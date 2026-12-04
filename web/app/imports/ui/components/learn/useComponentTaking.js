@@ -4,7 +4,7 @@ import { Random } from 'meteor/random'
 import { useTracker } from 'meteor/react-meteor-data'
 import { workshopNodeIds } from 'slateboxjs/workshops/model'
 import { CreativeStates } from '../../../api/client/creativeSlateStates'
-import { delightFor, gradedDelight } from '../../../api/common/delight.mjs'
+import { classOrderOf, delightContext, delightFor, delightKindOf, dropDelight, gradedDelight, gradedInteractionDelight, revealDelight } from '../../../api/common/delight.mjs'
 import { answeredCount, checkErrorWords, checkQuestions, checkStageView, createAnswerSync, nextQuestionIndex, placementsAfterMove, questionDone, questionsLeft, questionsLeftWords, takesCheck } from '../../../api/common/learn/check-taking.mjs'
 import { componentErrorWords, courseAttempt, courseTransport, revealChanges, wantsTally, withTally, writeRule } from '../../../api/common/learn/component-taking.mjs'
 // The delight kit loads the first time something celebrates, never with the page.
@@ -65,6 +65,10 @@ export default function useComponentTaking({ source = null, shareId = null, enab
   const [words, setWords] = React.useState(course ? from.saved?.text ?? '' : '')
   const attemptRef = React.useRef(null)
   attemptRef.current = attempt
+  // which component's class reveal already played (a ranking's agreement plays once, not on every count refresh)
+  const revealedRef = React.useRef(null)
+  const sourceKeyRef = React.useRef(sourceKey)
+  sourceKeyRef.current = sourceKey
   const boardRef = React.useRef(board)
   boardRef.current = board
   const fromRef = React.useRef(from)
@@ -77,19 +81,38 @@ export default function useComponentTaking({ source = null, shareId = null, enab
   const handlers = React.useRef({})
   handlers.current = { onSubmitted, onAnswered, onRelease }
   const refused = React.useCallback((error) => setSaid(course ? componentErrorWords(error) : checkErrorWords(error)), [course])
-  // What a component's events play (api/common/delight.mjs): the board may carry its own celebrate map.
-  const delight = React.useCallback((event, at = {}) => {
-    const plan = delightFor('knowledge-check', event, boardRef.current?.celebrate)
+  // What a component's events play (api/common/delight.mjs): its kind's (a column board plays the knowledge check's,
+  // a round 2 board its own: delightKindOf), and the board may carry its own celebrate map.
+  const delight = React.useCallback((event, at = {}, kind = delightKindOf(boardRef.current)) => {
+    const plan = delightFor(kind, event, boardRef.current?.celebrate)
     if (plan) kit().then(({ playDelight }) => playDelight(plan, { engine: engineRef.current?.() ?? null, ...at })).catch(() => {})
   }, [])
+  // A round 2 moment (a list of beats on cards and paths), played by the kit on this canvas's notes.
+  const moment = React.useCallback((beats) => {
+    if (!beats?.length) return
+    kit().then(({ playBeats }) => playBeats(delightKindOf(boardRef.current), beats, { engine: engineRef.current?.() ?? null, nodeOf: names.card, declared: boardRef.current?.celebrate })).catch(() => {})
+  }, [])
+  // The learner's own answer as the moments read it: what they sent (a round 2 response), else their placements.
+  const ownAnswer = (now) => now?.response ?? { t: 'placements', placements: now?.placements ?? [] }
 
   // The class's counts for a tallied board, once its rule allows (numbers by column, never who).
   const readTally = React.useCallback(async (answered) => {
     const now = fromRef.current
     // a preview (respond handed in: the course builder's) has no class to count
     if (now?.kind !== 'course' || now.respond || !wantsTally(boardRef.current, { answered, host })) return
-    try { setTally(await Meteor.callAsync('learn.tally', { itemId: now.itemId, componentId: now.componentId })) } catch { /* the plain counts stay */ }
-  }, [host])
+    try {
+      const counts = await Meteor.callAsync('learn.tally', { itemId: now.itemId, componentId: now.componentId })
+      setTally(counts)
+      // a ranking: once the class order is in (after this learner ranked: the tally rule), where you agree glows
+      const classOrder = classOrderOf(counts)
+      if (answered && classOrder.length && revealedRef.current !== sourceKeyRef.current) {
+        revealedRef.current = sourceKeyRef.current
+        const { beats, say } = revealDelight('rank', { order: delightContext(boardRef.current, ownAnswer(attemptRef.current)).order, classOrder })
+        setTimeout(() => moment(beats), SETTLE_MS)
+        if (say) setSaid(say)
+      }
+    } catch { /* the plain counts stay */ }
+  }, [host, moment])
 
   // A course answer came back: what it released, its counts, its celebration.
   const answered = React.useCallback((result, placements = null) => {
@@ -97,9 +120,12 @@ export default function useComponentTaking({ source = null, shareId = null, enab
       setRelease(result.release)
       handlers.current.onRelease?.(result.release, revealChanges(result.release))
     }
+    // a paired spectrum: the arrow from this learner's own earlier answer draws with a pulse
+    const earlier = result?.earlier ?? fromRef.current?.earlier ?? null
+    if (delightKindOf(boardRef.current) === 'spectrum' && earlier) setTimeout(() => moment(revealDelight('spectrum', { earlier }).beats), SETTLE_MS)
     handlers.current.onAnswered?.(result, placements)
     readTally(true)
-  }, [readTally])
+  }, [readTally, moment])
 
   // The learner's answers on their way to the server: a drop is drawn where they let go at once, and stays there
   // while its answer is on the way (createAnswerSync). One answer in flight at a time.
@@ -190,9 +216,15 @@ export default function useComponentTaking({ source = null, shareId = null, enab
     }
     // A ripple on the chip where it landed and a pulse on its column: the same for every answer (graded once sent).
     const landed = change?.cardId ? change : next.find((item) => !(now.placements ?? []).some((was) => was.cardId === item.cardId && was.laneId === item.laneId))
-    if (moved && landed?.cardId) setTimeout(() => delight('drop', { nodeId: names.card(landed.cardId), laneNodeId: names.column(landed.laneId) }), SETTLE_MS)
+    const kind = delightKindOf(whole)
+    if (moved && landed?.cardId && kind === 'knowledge-check') setTimeout(() => delight('drop', { nodeId: names.card(landed.cardId), laneNodeId: names.column(landed.laneId) }), SETTLE_MS)
+    // a round 2 board: its own drop (a ranking ticks only when the order changed), still nothing about right or wrong
+    else if (moved && landed?.cardId) {
+      const order = (placements) => delightContext(whole, { t: 'placements', placements }).order.join('|')
+      setTimeout(() => moment(dropDelight(kind, { cardId: landed.cardId, orderChanged: order(now.placements ?? []) !== order(next) })), SETTLE_MS)
+    }
     return moved
-  }, [qid, at, count, sync, delight, course, stopAdvance])
+  }, [qid, at, count, sync, delight, moment, course, stopAdvance])
 
   // A reflection: the learner's words in their own card (the write rule), kept for them alone (learn.respond { text }).
   const onWrite = React.useCallback(async (text) => {
@@ -213,9 +245,22 @@ export default function useComponentTaking({ source = null, shareId = null, enab
   const qidRef = React.useRef(null)
   const cheer = React.useCallback((graded, finale = false) => {
     const { marks, finale: ending } = gradedDelight(graded, { qid: qidRef.current, passMark: passMarkRef.current })
-    marks.forEach((mark, i) => setTimeout(() => delight(mark.event, { nodeId: names.card(mark.cardId) }), SETTLE_MS + 120 * i))
-    if (finale && ending) setTimeout(() => delight(ending, { reason: ending }), SETTLE_MS + 120 * marks.length + 150)
-  }, [delight])
+    const kind = delightKindOf(boardRef.current)
+    let after = SETTLE_MS + 120 * marks.length + 150
+    let burst = false
+    if (kind === 'knowledge-check') marks.forEach((mark, i) => setTimeout(() => delight(mark.event, { nodeId: names.card(mark.cardId) }), SETTLE_MS + 120 * i))
+    else if (graded?.state === 'submitted') {
+      // a round 2 board's graded moment: chips glowing in turn, a branch sweeping, a packet running, a wrong slot shaking
+      const question = graded.perQuestion?.find((item) => item.qid === qidRef.current) ?? graded.perQuestion?.[0] ?? null
+      const { beats } = gradedInteractionDelight(kind, question, { ...delightContext(boardRef.current, ownAnswer(graded)), closerThanMost: graded.closerThanMost === true })
+      setTimeout(() => moment(beats), SETTLE_MS)
+      after = SETTLE_MS + Math.max(0, ...beats.map((beat) => beat.delay)) + 150
+      burst = beats.some((beat) => delightFor(kind, beat.event, boardRef.current?.celebrate)?.burst)
+    }
+    // the step's pass or certificate, the knowledge check's celebration on every kind of board, once; a pass right
+    // after the moment's own burst (a whole tree, a flow that ran) is not burst a second time
+    if (finale && ending && !(burst && ending === 'pass')) setTimeout(() => delight(ending, { reason: ending }, 'knowledge-check'), after)
+  }, [delight, moment])
   // A course answer graded on drop is cheered as it comes back.
   const lastState = React.useRef(null)
   React.useEffect(() => {

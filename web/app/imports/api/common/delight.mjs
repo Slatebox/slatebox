@@ -10,6 +10,12 @@
 
 /** Effects on one note (slateboxjs core/effects). */
 export const NODE_EFFECTS = Object.freeze(['ripple', 'pulse', 'glow', 'shake'])
+/**
+ * Effects across several notes (slateboxjs core/effects, round 2): a flow running along a connector, a packet
+ * travelling a path of notes, a glow sweeping from the first note to the last. With reduced motion the engine draws one
+ * still glow on the end note instead, and stillPlan here says the same.
+ */
+export const PATH_EFFECTS = Object.freeze(['flow', 'travel', 'sweep'])
 /** Sounds (ui/delight/sounds): short tones made in the page, no files. */
 export const SOUNDS = Object.freeze(['tick', 'pop', 'chime', 'soft', 'fanfare'])
 /** Bursts over the canvas, smallest first. */
@@ -17,7 +23,13 @@ export const BURSTS = Object.freeze(['small', 'medium', 'big'])
 
 /**
  * The events each kind of component celebrates. `node`: the effect on the note that changed (a chip, a vote, a
- * card); `lane`: on the lane or column it landed in; `sound`; `burst`. Kinds without an entry celebrate nothing.
+ * card); `lane`: on the lane or column it landed in; `path`: an effect across several notes (PATH_EFFECTS); `sound`;
+ * `burst`. Kinds without an entry celebrate nothing.
+ *
+ * Round 2's interactions (timeline, estimate, spectrum, rank, tree, pipeline) each celebrate in their own way, chosen
+ * for what they teach. Every placement ripples the same whatever the answer; only once the component has graded do
+ * the right ones glow, sweep or run (and a wrong pipeline slot shake). An estimate never shakes: estimating is not
+ * failing, the drift line to the truth does the teaching.
  */
 export const DELIGHT_EVENTS = Object.freeze({
   'knowledge-check': Object.freeze({
@@ -27,6 +39,49 @@ export const DELIGHT_EVENTS = Object.freeze({
     pass: { burst: 'medium', sound: 'fanfare' },
     finish: { burst: 'big', sound: 'fanfare' },
     credential: { burst: 'big', sound: 'fanfare' },
+  }),
+  // Place on a timeline: a ripple and a tick on each drop; on reveal each chip within tolerance glows in turn, left to
+  // right; every chip within the half mark is a medium burst and a chime, every chip exact a big burst and a fanfare.
+  timeline: Object.freeze({
+    drop: { node: 'ripple', sound: 'tick' },
+    close: { node: 'glow' },
+    half: { burst: 'medium', sound: 'chime' },
+    exact: { burst: 'big', sound: 'fanfare' },
+  }),
+  // An estimate: a ripple on the marker; within 10% of the truth a small burst; closer than most of the class (the
+  // server says so from aggregates) a glow on the marker. No event for way off: nothing shakes.
+  estimate: Object.freeze({
+    drop: { node: 'ripple', sound: 'tick' },
+    near: { burst: 'small', sound: 'pop' },
+    closer: { node: 'glow' },
+  }),
+  // Where do you stand: a ripple on the drop; on a paired spectrum the shift arrow from the earlier answer draws with a
+  // pulse on the marker.
+  spectrum: Object.freeze({
+    drop: { node: 'ripple', sound: 'tick' },
+    shift: { node: 'pulse', sound: 'pop' },
+  }),
+  // Rank: a soft tick when the order changes; once the class order is in, each card where you match the class glows,
+  // and the same top pick as the class is a small burst.
+  rank: Object.freeze({
+    swap: { node: 'ripple', sound: 'tick' },
+    agree: { node: 'glow' },
+    top: { burst: 'small', sound: 'pop' },
+  }),
+  // Sort into a tree: a ripple on the drop; graded, each right branch sweeps from the root to its tip, and a whole tree
+  // right is a medium burst.
+  tree: Object.freeze({
+    drop: { node: 'ripple', sound: 'tick' },
+    branch: { path: 'sweep' },
+    whole: { burst: 'medium', sound: 'chime' },
+  }),
+  // Assemble the flow: a ripple on the drop; complete and right, a packet travels station to station, then a medium
+  // burst; graded, a piece in a wrong slot shakes gently.
+  pipeline: Object.freeze({
+    drop: { node: 'ripple', sound: 'tick' },
+    run: { path: 'travel' },
+    complete: { burst: 'medium', sound: 'fanfare' },
+    wrong: { node: 'shake', sound: 'soft' },
   }),
   // A course's own moments beyond its boards' answers (a course IS a slate: each board's drop, right and wrong play the
   // knowledge check's): finish / credential when the learner lands on the finale with the course done or a certificate
@@ -50,7 +105,8 @@ export function readCelebrate(input) {
     if (!/^[a-z][a-z-]{0,23}$/.test(event)) continue
     if (plan === null || plan === false) { out[event] = null; continue }
     if (!plan || typeof plan !== 'object') continue
-    out[event] = { node: pick(plan.node, NODE_EFFECTS), lane: pick(plan.lane, NODE_EFFECTS), sound: pick(plan.sound, SOUNDS), burst: pick(plan.burst, BURSTS) }
+    const path = pick(plan.path, PATH_EFFECTS)
+    out[event] = { node: pick(plan.node, NODE_EFFECTS), lane: pick(plan.lane, NODE_EFFECTS), ...(path && { path }), sound: pick(plan.sound, SOUNDS), burst: pick(plan.burst, BURSTS) }
   }
   return out
 }
@@ -61,9 +117,9 @@ export function readCelebrate(input) {
  */
 export function delightFor(kind, event, declared = null) {
   const own = readCelebrate(declared)
-  if (Object.prototype.hasOwnProperty.call(own, event)) return own[event] && (own[event].node || own[event].lane || own[event].sound || own[event].burst) ? own[event] : null
+  if (Object.prototype.hasOwnProperty.call(own, event)) return own[event] && (own[event].node || own[event].lane || own[event].path || own[event].sound || own[event].burst) ? own[event] : null
   const plan = DELIGHT_EVENTS[kind]?.[event]
-  return plan ? { node: plan.node ?? null, lane: plan.lane ?? null, sound: plan.sound ?? null, burst: plan.burst ?? null } : null
+  return plan ? { node: plan.node ?? null, lane: plan.lane ?? null, ...(plan.path && { path: plan.path }), sound: plan.sound ?? null, burst: plan.burst ?? null } : null
 }
 
 /**
@@ -104,4 +160,186 @@ export function finaleDelightEvent(progress) {
 export function recallDelight(round) {
   if (!round?.done) return null
   return Number.isFinite(round.score) && round.max > 0 && round.score === round.max ? 'pass' : null
+}
+
+// ---- round 2 interactions: what each moment plays -----------------------------------------------------------------
+//
+// A moment is a list of beats, each { event, delay (ms after the moment), cards: [card ids] for a note effect, path:
+// [card ids] for a path effect }. The host plays each beat's plan (delightFor) on the cards' notes. Pure: the host
+// reads the learner's own answer (their QuizResponse) and the board, and passes what the server graded.
+
+/** Round 2 kinds with their own delight. Every other answerable board plays the knowledge check's. */
+export const INTERACTION_DELIGHT_KINDS = Object.freeze(['timeline', 'estimate', 'spectrum', 'rank', 'tree', 'pipeline'])
+const AXIS_KIND = Object.freeze({ place: 'timeline', estimate: 'estimate', spectrum: 'spectrum' })
+/** Gaps between beats that play one after another, in ms. */
+export const BEAT_MS = Object.freeze({ chip: 140, branch: 260, shake: 120, travel: 1800, finale: 220 })
+/** An estimate within this share of the truth earns its small burst. */
+export const NEAR_SHARE = 0.1
+
+const isPlain = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+const arr = (value) => (Array.isArray(value) ? value : [])
+
+/** Which kind's delight a board plays: a round 2 kind (by its shape), else 'knowledge-check'. */
+export function delightKindOf(board) {
+  if (!isPlain(board)) return 'knowledge-check'
+  if (board.kind === 'axis' && AXIS_KIND[board.axis?.mode]) return AXIS_KIND[board.axis.mode]
+  if (isPlain(board.rank)) return 'rank'
+  if (board.kind === 'nest' && board.nest?.layout === 'tree') return 'tree'
+  if (board.quiz && arr(board.lanes).some((lane) => isPlain(lane?.station))) return 'pipeline'
+  return 'knowledge-check'
+}
+
+/**
+ * A placement's moment, the same for every answer (nothing here knows the key): a ripple on the card that landed, and
+ * for a ranking a tick when the order changed. `change` { cardId, orderChanged? }.
+ */
+export function dropDelight(kind, change = {}) {
+  const cards = change?.cardId ? [change.cardId] : []
+  if (kind === 'rank') return change?.orderChanged === false ? [] : [{ event: 'swap', delay: 0, cards, path: null }]
+  return [{ event: 'drop', delay: 0, cards, path: null }]
+}
+
+// The flow order of a pipeline's slots: from the slot no arrow points to, along each station's next (a loop starts at
+// its first slot), then any slot the arrows never reached.
+function slotRun(board) {
+  const named = new Set(arr(board?.quiz?.questions).flatMap((q) => arr(q?.lanes)))
+  const slots = arr(board?.lanes).filter((lane) => named.has(lane?.id) && isPlain(lane.station))
+  const ids = slots.map((lane) => lane.id)
+  const pointed = new Set(slots.flatMap((lane) => arr(lane.station.next)))
+  const start = ids.find((id) => !pointed.has(id)) ?? ids[0]
+  const run = []
+  const walk = (id) => {
+    if (!id || run.includes(id) || !ids.includes(id)) return
+    run.push(id)
+    walk(arr(slots.find((lane) => lane.id === id).station.next).find((next) => ids.includes(next)))
+  }
+  walk(start)
+  return [...run, ...ids.filter((id) => !run.includes(id))]
+}
+
+/**
+ * What a moment needs to know of the learner's own answer, from the board and their response (QuizResponse): chip
+ * values (timeline, estimate, spectrum), each card's parent (the board's fixed cards, then theirs), the pieces in flow
+ * order (null for an empty slot), their ranking.
+ */
+export function delightContext(board, response = null) {
+  const cards = arr(board?.cards)
+  const at = response?.t === 'values' && isPlain(response.at) ? { ...response.at } : Object.fromEntries(cards.filter((c) => Number.isFinite(c?.at)).map((c) => [c.id, c.at]))
+  const ranges = response?.t === 'ranges' && isPlain(response.ranges ?? response.at) ? { ...(response.ranges ?? response.at) } : {}
+  const parent = Object.fromEntries(cards.filter((c) => c?.id).map((c) => [c.id, c.parentId ?? null]))
+  if (response?.t === 'parents' && isPlain(response.parent)) Object.assign(parent, response.parent)
+  const placements = response?.t === 'placements' ? arr(response.placements) : cards.map((c) => ({ cardId: c.id, laneId: c.laneId, index: c.order }))
+  const run = slotRun(board).map((slot) => placements.find((p) => p?.laneId === slot)?.cardId ?? null)
+  const rankLane = board?.rank?.lane
+  const ranked = placements.filter((p) => rankLane && p?.laneId === rankLane).sort((a, b) => (Number(a.index) || 0) - (Number(b.index) || 0) || String(a.index ?? '').localeCompare(String(b.index ?? '')))
+  const order = response?.t === 'order' ? arr(response.order) : ranked.map((p) => p.cardId)
+  return { at, ranges, parent, run, order }
+}
+
+// A tree's branches root to tip (a tip: a card nothing sits under), by the parent map.
+function branches(parent) {
+  const ids = Object.keys(parent)
+  const hasKids = new Set(Object.values(parent).filter(Boolean))
+  const up = (id, seen = []) => (!id || seen.includes(id) ? seen : up(parent[id], [...seen, id]))
+  return ids.filter((id) => !hasKids.has(id) && parent[id]).map((tip) => up(tip).reverse())
+}
+
+/**
+ * A graded answer's moment, from the server's grade of the question shown (`result`: { marks, truth?, correct?,
+ * partial? }) and the learner's own answer (`context`, delightContext; an estimate also takes `closerThanMost`, which
+ * the server works out from aggregates). Nothing plays without a grade: a learner never hears right or wrong before
+ * the component has decided. → { beats, say }
+ */
+export function gradedInteractionDelight(kind, result, context = {}) {
+  if (!isPlain(result) || !isPlain(result.marks)) return { beats: [], say: null }
+  const { marks } = result
+  const beats = []
+  const beat = (event, delay, cards = [], path = null) => beats.push({ event, delay, cards, path })
+  switch (kind) {
+    case 'timeline': {
+      const close = result.truth?.t === 'values' && isPlain(result.truth.close) ? result.truth.close : null
+      const chips = Object.keys(close ?? marks)
+      const near = (id) => (close ? close[id] === 'full' || close[id] === 'half' : marks[id] === true)
+      const x = (id) => (Number.isFinite(context.at?.[id]) ? context.at[id] : result.truth?.at?.[id] ?? 0)
+      const glowing = chips.filter(near).sort((a, b) => x(a) - x(b))
+      glowing.forEach((id, i) => beat('close', i * BEAT_MS.chip, [id]))
+      const end = glowing.length * BEAT_MS.chip + BEAT_MS.finale
+      if (chips.length && close && chips.every((id) => close[id] === 'full')) beat('exact', end)
+      else if (chips.length && glowing.length === chips.length) beat('half', end)
+      break
+    }
+    case 'estimate': {
+      const truth = result.truth?.t === 'values' ? result.truth.at?.guess : undefined
+      const guess = context.at?.guess
+      const range = context.ranges?.guess
+      const inside = Array.isArray(range) && Number.isFinite(truth) && truth >= range[0] && truth <= range[1]
+      const near = Number.isFinite(truth) && Number.isFinite(guess) && Math.abs(guess - truth) <= Math.abs(truth) * NEAR_SHARE
+      if (near || (inside && result.truth?.close?.guess === 'full')) beat('near', 0)
+      if (context.closerThanMost === true) beat('closer', 0, ['guess'])
+      break
+    }
+    case 'tree': {
+      const placed = new Set(Object.keys(marks))
+      const right = (id) => !placed.has(id) || marks[id] === true
+      const lit = branches(context.parent ?? {}).filter((line) => line.some((id) => placed.has(id)) && line.every(right))
+      lit.forEach((line, i) => beat('branch', i * BEAT_MS.branch, [], line))
+      if (placed.size && [...placed].every((id) => marks[id] === true)) beat('whole', lit.length * BEAT_MS.branch + BEAT_MS.finale)
+      break
+    }
+    case 'pipeline': {
+      const run = arr(context.run)
+      const wrong = Object.keys(marks).filter((id) => marks[id] !== true)
+      const complete = run.length > 0 && run.every(Boolean)
+      if (complete && !wrong.length && run.every((id) => marks[id] === true)) {
+        beat('run', 0, [], run)
+        beat('complete', BEAT_MS.travel)
+      }
+      wrong.forEach((id, i) => beat('wrong', i * BEAT_MS.shake, [id]))
+      break
+    }
+    default:
+  }
+  return { beats, say: null }
+}
+
+/**
+ * An ungraded reveal's moment: a ranking once the class order is in (`classOrder`, never before the learner ranked:
+ * the server's rule), a paired spectrum once the learner answered (`earlier`: their own earlier answer). → { beats, say }
+ */
+export function revealDelight(kind, context = {}) {
+  if (kind === 'rank') {
+    const yours = arr(context.order)
+    const theirs = arr(context.classOrder)
+    if (!yours.length || !theirs.length) return { beats: [], say: null }
+    const same = yours.filter((id, i) => theirs[i] === id)
+    const beats = same.map((id, i) => ({ event: 'agree', delay: i * BEAT_MS.chip, cards: [id], path: null }))
+    const agree = yours[0] === theirs[0]
+    if (agree) beats.push({ event: 'top', delay: same.length * BEAT_MS.chip + BEAT_MS.finale, cards: [], path: null })
+    return { beats, say: agree ? 'You and the class agree on the top pick.' : null }
+  }
+  if (kind === 'spectrum' && isPlain(context.earlier) && Number.isFinite(context.earlier.me)) return { beats: [{ event: 'shift', delay: 0, cards: ['me'], path: null }], say: null }
+  return { beats: [], say: null }
+}
+
+/** The class's ranking from a rank tally ({ as: 'rank', points }: Borda points by card), most points first. */
+export const classOrderOf = (tally) => (tally?.as === 'rank' && isPlain(tally.points) ? Object.entries(tally.points).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([id]) => id) : [])
+
+/** The color of a still, neutral outline: the ripple's soft blue (slateboxjs EFFECT_COLORS), never right's green. */
+export const STILL_COLOR = '#2d6cdf'
+
+/**
+ * A plan with reduced motion asked for: a still outline instead of any motion. A ripple or pulse becomes a still
+ * outline in the ripple's neutral blue ('still': it says nothing about right or wrong, as the ripple did not); a glow
+ * stays a glow; a sweep or travel becomes one glow on its path's end note (they only ever play on a right answer); a
+ * shake becomes nothing (a still outline would read as right: the grade's own words say it). Sounds stay; a burst is
+ * the kit's calm, still "well done".
+ */
+export function stillPlan(plan) {
+  if (!plan) return null
+  const still = (effect) => {
+    if (effect === 'glow') return 'glow'
+    return effect === 'ripple' || effect === 'pulse' ? 'still' : null
+  }
+  const out = { node: still(plan.node), lane: still(plan.lane), sound: plan.sound ?? null, burst: plan.burst ?? null, ...(plan.path && plan.path !== 'flow' && { pathEnd: 'glow' }), ...(plan.path === 'flow' && { pathEnd: 'still' }) }
+  return out.node || out.lane || out.pathEnd || out.sound || out.burst ? out : null
 }
