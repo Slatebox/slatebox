@@ -20,6 +20,18 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.8.0] - 2026-12-04
+
+### Added
+
+- **learn:** course boards in the engine's learn mode, sized to read at the stop ([ca7dfbd3](https://github.com/Slatebox/slatebox/commit/ca7dfbd37ebf33c05184934748fc453f4b92f6fd))
+
+### Fixed
+
+- **learn:** a tree station is as tall as the lesson kit draws it, and wide enough for its answer ([4c18a2c4](https://github.com/Slatebox/slatebox/commit/4c18a2c4a5939512ca585e64fa79ef239712a28f))
+- **learn:** learn.respond takes a multi-question check's sub-question id (stepId~q2) exactly as the compiler names it ([11f8c2c6](https://github.com/Slatebox/slatebox/commit/11f8c2c6ce406dae4bfcccf54ebf68b39216c3c9))
+- **boards:** a timeline, an estimate or a spectrum draws on a plain slate (the live canvas and the still renderer fetch the axis kit) ([eae72f4e](https://github.com/Slatebox/slatebox/commit/eae72f4edf0d47399d9acb0528b2c150a0f82a51))
+
 ## [2.7.0] - 2026-12-04
 
 ### Added
@@ -2400,7 +2412,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.7.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.8.0...HEAD
+[2.8.0]: https://github.com/Slatebox/slatebox/compare/v2.7.0...v2.8.0
 [2.7.0]: https://github.com/Slatebox/slatebox/compare/v2.6.0...v2.7.0
 [2.6.0]: https://github.com/Slatebox/slatebox/compare/v2.5.0...v2.6.0
 [2.5.0]: https://github.com/Slatebox/slatebox/compare/v2.4.0...v2.5.0
