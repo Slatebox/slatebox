@@ -5,10 +5,10 @@ import { useTracker } from 'meteor/react-meteor-data'
 import { workshopNodeIds } from 'slateboxjs/workshops/model'
 import { CreativeStates } from '../../../api/client/creativeSlateStates'
 import { delightFor, gradedDelight } from '../../../api/common/delight.mjs'
-// The delight kit loads the first time something celebrates, never with the page.
-const kit = () => import('../../delight')
 import { answeredCount, checkErrorWords, checkQuestions, checkStageView, createAnswerSync, placementsAfterMove, takesCheck } from '../../../api/common/learn/check-taking.mjs'
 import { componentErrorWords, courseAttempt, courseTransport, revealChanges, wantsTally, withTally, writeRule } from '../../../api/common/learn/component-taking.mjs'
+// The delight kit loads the first time something celebrates, never with the page.
+const kit = () => import('../../delight')
 
 // Answering a smart component as one learner (Slatebox Learn): the one way a learner answers a board, on a course
 // slate (a course IS a slate) or on an ordinary slate's knowledge check. The board is drawn by the slate's own
@@ -39,7 +39,8 @@ export default function useComponentTaking({ source = null, shareId = null, enab
   const course = from?.kind === 'course'
   const slateId = course ? null : from?.shareId ?? null
   const record = useTracker(() => (enabled && slateId ? CreativeStates.findOne(slateId, { fields: { model: 1, canEdit: 1 } }) ?? null : null), [enabled, slateId])
-  const board = course ? (from.board ?? null) : (record?.model?.kind === 'workshop' ? record.model.workshop : null)
+  const slateBoard = record?.model?.kind === 'workshop' ? record.model.workshop : null
+  const board = course ? (from.board ?? null) : slateBoard
   const questions = checkQuestions(board)
   const write = writeRule(board)
   const taking = course ? Boolean(enabled && board && (questions || write)) : Boolean(record && takesCheck({ board, canEdit: Boolean(record.canEdit), learnStepKind }))
@@ -95,7 +96,7 @@ export default function useComponentTaking({ source = null, shareId = null, enab
   if (syncRef.current.key !== sourceKey) {
     const transport = course
       ? courseTransport({
-        componentId: from.componentId, stopId: from.stopId, board,
+        componentId: from.componentId, stopId: from.stopId, board: () => boardRef.current,
         respond: (input) => once('learn.respond', { itemId: fromRef.current.itemId, ...input }), onAnswered: (result) => answered(result),
       })
       : null
@@ -125,6 +126,8 @@ export default function useComponentTaking({ source = null, shareId = null, enab
     setIndex(0)
     setSaid('')
     setTally(null)
+    // another component: its own released reveal and words (or none), never the last component's
+    if (course) { setRelease(from.saved?.release ?? null); setWords(from.saved?.text ?? '') }
     if (!taking) return
     start()
     if (course) readTally(Boolean(from.saved))

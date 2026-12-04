@@ -38,6 +38,8 @@ export function everyQuestionAnswered(board, placements) {
   return questions.length > 0 && questions.every((q) => q.cards.some((c) => out.has(c)))
 }
 
+const scoreText = (r) => (r && r.max !== undefined ? `${r.score ?? 0} of ${r.max}` : undefined)
+
 /**
  * The learner's attempt at a course component, in the shape the check view and the answer sync read: their saved
  * answer (learn.course components[id]) when they have one, else an open, empty one. A graded answer is shown
@@ -53,8 +55,6 @@ export function courseAttempt(componentId, board, saved = null) {
   return { attemptId: componentId, rev: saved ? 1 : 0, state: 'open', placements, perQuestion: null }
 }
 
-const scoreText = (r) => (r && r.max !== undefined ? `${r.score ?? 0} of ${r.max}` : undefined)
-
 /** The attempt once learn.respond answered: graded and ringed, or (ungraded) still open on the learner's chip. */
 export function attemptAfterRespond(componentId, board, placements, result) {
   if (isGraded(board)) {
@@ -69,14 +69,18 @@ export function attemptAfterRespond(componentId, board, placements, result) {
  * `respond(input)` is learn.respond, given { componentId, stepId, answer }; `onAnswered(result)` hears every answer.
  */
 export function courseTransport({ componentId, stopId, board, respond, onAnswered = () => {} }) {
+  // `board` may be a getter: the hook keeps one transport per component and reads the board as it is at each answer
+  // (a board that arrives after the component is first shown still answers on drop)
+  const boardNow = () => (typeof board === 'function' ? board() : board)
   const answer = async (placements) => {
     const result = await respond({ componentId, ...(stopId && { stepId: stopId }), answer: { placements } })
     onAnswered(result)
-    return attemptAfterRespond(componentId, board, placements, result)
+    return attemptAfterRespond(componentId, boardNow(), placements, result)
   }
   return {
     async send({ placements }) {
-      if (answersOnDrop(board) && everyQuestionAnswered(board, placements)) return answer(placements)
+      const now = boardNow()
+      if (answersOnDrop(now) && everyQuestionAnswered(now, placements)) return answer(placements)
       // nothing to grade yet (a chip back in the tray, or an era check before Submit): theirs, drawn, not sent
       return { attemptId: componentId, rev: 1, state: 'open', placements, perQuestion: null }
     },

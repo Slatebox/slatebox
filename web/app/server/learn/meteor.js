@@ -341,6 +341,8 @@ indexed(LearnEnrollments.rawCollection().createIndex({ guestId: 1 }, { sparse: t
 indexed(LearnEnrollments.rawCollection().createIndex({ itemId: 1 }))
 indexed(LearnResponses.rawCollection().createIndex({ enrollmentId: 1 }))
 indexed(LearnResponses.rawCollection().createIndex({ itemId: 1 }))
+// learn.tally counts one component's rows (a poll or scale on a course slate) on every answer
+indexed(LearnResponses.rawCollection().createIndex({ itemId: 1, componentId: 1 }, { partialFilterExpression: { componentId: { $exists: true } } }))
 indexed(LearnResponses.rawCollection().createIndex({ userId: 1 }, { sparse: true }))
 indexed(certificateStore.ensureIndexes())
 indexed(LearnAssignments.rawCollection().createIndex({ projectId: 1 }))

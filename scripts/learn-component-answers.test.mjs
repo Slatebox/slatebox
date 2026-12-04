@@ -88,6 +88,10 @@ const PACKED = { ai: packCompiled(COMPILED.ai), sec: packCompiled(COMPILED.sec) 
 const COMPONENTS = { ai: componentsOf(PACKED.ai.content, PACKED.ai.secrets), sec: componentsOf(PACKED.sec.content, PACKED.sec.secrets) }
 const byKind = (which, kind) => [...COMPONENTS[which].values()].filter((c) => c.kind === kind)
 const AI_SECRETS = splitScript(scriptOf(AI)).secrets
+// What the lesson itself says in public (every step but the questions): an explanation may repeat a sentence of it.
+const QUESTION_KINDS = new Set(['poll', 'confidence', 'predict', 'check', 'eraCheck', 'reflect'])
+const lessonOf = (entry) => JSON.stringify(splitScript(scriptOf(entry)).script.steps.filter((s) => !QUESTION_KINDS.has(s.kind)))
+const LESSON = { ai: lessonOf(AI), sec: lessonOf(SEC) }
 
 // ---- the compiled course, split: what the browser may hold and what only the server reads -------------------------
 
@@ -99,9 +103,13 @@ test('every board of a compiled course is a component by its id; the client half
     assert.ok(!('keys' in PACKED[which].content) && !('releases' in PACKED[which].content), which)
     for (const [id, release] of Object.entries(COMPILED[which].releases)) {
       if (release.reveal) assert.ok(!client.includes(release.reveal), `${id}: the reveal is not in the client slates`)
-      // an explanation is never on a board (a short one may also be a sentence of the lesson itself, as a source title)
+      // an explanation is never on a board, and nowhere on the client slates unless the lesson itself says the same
+      // words (a short one may also be a sentence of a source card, as in the Security course)
       const boards = JSON.stringify(PACKED[which].content.slates.map((s) => s.boards))
-      for (const words of Object.values(release.explain || {})) assert.ok(!boards.includes(words), `${id}: an explanation is not on any board`)
+      for (const words of Object.values(release.explain || {})) {
+        assert.ok(!boards.includes(words), `${id}: an explanation is not on any board`)
+        if (!LESSON[which].includes(words)) assert.ok(!client.includes(words), `${id}: an explanation is not on the client slates`)
+      }
     }
     for (const c of COMPONENTS[which].values()) {
       if (c.kind === 'predict' || c.kind === 'check' || c.kind === 'eraCheck') assert.ok(c.keys, `${c.id} has its keys server side`)
@@ -385,6 +393,24 @@ test('the course transport answers a one-question component on drop and an era c
   assert.deepEqual(view.tally, { counts: { c1: 2, c2: 1 } })
   assert.equal(withTally(poll.model, null), poll.model)
   assert.deepEqual(revealChanges(null), [])
+})
+
+test('the course transport reads its board at each answer: a board that arrives after the component is shown still answers on drop', async () => {
+  const poll = byKind('ai', 'poll')[0]
+  const calls = []
+  let board = null
+  const t = courseTransport({ componentId: poll.id, stopId: poll.stepId, board: () => board, respond: async (input) => { calls.push(input); return { correct: null } } })
+  assert.equal((await t.send({ placements: chipIn(poll, 'c1').placements })).state, 'open')
+  assert.equal(calls.length, 0, 'no board yet: nothing is sent')
+  board = poll.model
+  await t.send({ placements: chipIn(poll, 'c1').placements })
+  assert.equal(calls.length, 1, 'the board arrived: the drop answers')
+})
+
+test('a hook moved to another component shows that component\'s own release and words, never the last one\'s', () => {
+  const hook = readFileSync(new URL('../web/app/imports/ui/components/learn/useComponentTaking.js', import.meta.url), 'utf8')
+  assert.match(hook, /board: \(\) => boardRef\.current/)
+  assert.match(hook, /setTally\(null\)\s*\n(?:\s*\/\/.*\n)*\s*if \(course\) \{ setRelease\(from\.saved\?\.release \?\? null\); setWords\(from\.saved\?\.text \?\? ''\) \}/)
 })
 
 test('useComponentTaking replaces useCheckTaking: one hook, learn.respond with a componentId and learn.tally, never a slate save', () => {
