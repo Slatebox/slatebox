@@ -3,6 +3,7 @@
 // the slate stores and where the board sits. The server saves it; the page draws it live.
 import { validateWorkshop } from 'slateboxjs/workshops/model'
 import { catalogEntry, catalogFits, catalogPreset, maxBoardsPerSlate } from 'slateboxjs/catalog'
+import { buildAxisComponent, buildLearnComponent } from 'slateboxjs/workshops/rules'
 import { besideExisting } from './conversation-preview.mjs'
 import { datedLaunchPlan } from './plan-dates.mjs'
 import { MAIN_BOARD, besideBoards, boardBoxes, furtherBoardSet, mainOriginSet, nextBoardId, slateBoards } from './slate-boards.mjs'
@@ -41,14 +42,46 @@ export function overlapsAny(box, frames) {
 }
 
 /**
- * A component request as exec sends it: `{ component, topic? }` (a catalogue entry) or `{ library: { itemId, version? }, topic? }`
+ * Round 2's smart components built from what a person or an agent said (`spec`): a timeline, an estimate, a
+ * spectrum, a ranking, a tree, a flow. Each kind's fields are the engine's (catalog entry `add.fields`, learnComponentKinds):
+ *   timeline  { title, range: [start, end], unit: year | month | day, chips?: [label], rows?: [label] }
+ *   estimate  { title, scale: linear | log, min, max, unit, range?: boolean, anchors?: [{ label, at }] }
+ *   spectrum  { title, labels: [left, right] }
+ *   rank      { title, items: [label], top?, graded?, prompt? }
+ *   tree      { title, root, parents: [{ label, under?, place? }], cards: [{ label, under }], graded?, prompt? }
+ *   pipeline  { title, stations: [{ label, caption? }], pieces: [label], decoys?, loop?, graded?, prompt? }
+ * A graded one's answers are never on the board: they are set after, with learn.setKey (nextStep says how).
+ */
+export const SPEC_KINDS = Object.freeze(['timeline', 'estimate', 'spectrum', 'rank', 'tree', 'pipeline'])
+const AXIS_KINDS = new Set(['timeline', 'estimate', 'spectrum'])
+
+/** The board a round 2 spec builds, through the engine's builders and the one gate. Throws the sentence. */
+export function specBoard(component, spec) {
+  if (AXIS_KINDS.has(component)) return validateWorkshop(buildAxisComponent({ ...spec, kind: component }))
+  // the key a graded builder hands back stays here: the answers are set apart from the board (learn.setKey)
+  return validateWorkshop(buildLearnComponent(component, spec).board)
+}
+
+/**
+ * A component request as exec sends it: `{ component, topic? }` (a catalogue entry), `{ component, spec }` (round 2's
+ * smart components, built from their fields: SPEC_KINDS) or `{ library: { itemId, version? }, topic? }`
  * (a smart component from the shared library: its board is resolved by the server, server/library/core.mjs componentFor). Checked.
  * Throws an Error with `code`.
  */
 export function readComponentRequest(input) {
   const fail = (message) => Object.assign(new Error(message), { code: 'invalid_component' })
   if (!input || typeof input !== 'object') throw fail('Name the component to add.')
-  const { component, topic, library } = input
+  const { component, topic, library, spec } = input
+  if (spec !== undefined) {
+    if (library !== undefined || !SPEC_KINDS.includes(component)) throw fail('spec builds ' + SPEC_KINDS.join(', ') + ': name one as component.')
+    if (!spec || typeof spec !== 'object' || Array.isArray(spec) || JSON.stringify(spec).length > 6000) throw fail('spec is an object of the component\'s fields (components.get), up to 6000 characters.')
+    if ('kind' in spec && spec.kind !== component) throw fail('spec.kind, when given, is the component (' + component + ').')
+    const { kind: _k, ...fields } = spec
+    // checked by building it: the engine's builder says what is wrong in a sentence a person can act on
+    try { specBoard(component, fields) } catch (error) { throw fail(error?.message || 'That spec does not build a ' + component + '.') }
+    if (topic !== undefined) throw fail('A spec names its board in its title: send title inside spec, not topic.')
+    return { component, spec: fields }
+  }
   if (topic !== undefined && (typeof topic !== 'string' || !topic.trim() || topic.length > 100 || /[<>\x00-\x1f]/.test(topic))) throw fail('A topic is up to 100 characters of plain text.')
   const about = topic !== undefined ? { topic: topic.replace(/\s+/g, ' ').trim() } : {}
   if (library !== undefined) {
@@ -75,7 +108,7 @@ export function namedBoard(workshop, topic) {
  * Read the slate as it stands at the write: the place and the id are computed again there. `samples` are the
  * business boards' samples (slateboxjs/workshops/samples).
  */
-export function componentAddition(slate, { component, topic, workshop: resolved }, samples = {}, room = boardRoom) {
+export function componentAddition(slate, { component, topic, spec, workshop: resolved }, samples = {}, room = boardRoom) {
   const held = slateBoards(slate).length
   // A slate of another creative kind (not a workshop) holds no board, and takes none.
   if (slate?.creative && !held) return { refused: 'This slate can’t hold a board.' }
@@ -85,7 +118,8 @@ export function componentAddition(slate, { component, topic, workshop: resolved 
     : catalogFits(component, { hasBoard: held > 0, many: true, boards: held })
   if (!fits.ok) return { refused: fits.reason }
   // A launch plan launches on the day its topic names (“launching in March”). A library item's board (resolved) is used as published.
-  const workshop = datedLaunchPlan(resolved ? validateWorkshop(namedBoard(resolved, topic)) : validateWorkshop(catalogPreset(component, topic, samples)), topic)
+  const workshop = spec ? specBoard(component, spec)
+    : datedLaunchPlan(resolved ? validateWorkshop(namedBoard(resolved, topic)) : validateWorkshop(catalogPreset(component, topic, samples)), topic)
   return { workshop, ...componentPlacing(slate, workshop, room) }
 }
 

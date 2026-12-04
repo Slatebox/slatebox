@@ -58,15 +58,25 @@ const loadFor = (need) => async (principal, input, ctx) => {
   return slate
 }
 
-/** The check: the board named (main by default), read by the engine, with its questions and its answer rule. */
-function checkOf(slate, boardId = MAIN_BOARD) {
+// Round 2's question types: a timeline (place), an estimate, a ranking, a tree and a flow (slot). Their boards are
+// answered on a line, in an order, in a tree or in slots, so they carry no quiz stages; their answers are kept here all
+// the same, under the keyRef their answer rule names.
+const ROUND2_TYPES = new Set(['place', 'estimate', 'rank', 'tree', 'slot'])
+
+/**
+ * The check: the board named (main by default), read by the engine, with its questions and its answer rule. With
+ * keys: true (learn.setKey, learn.getKey) a round 2 board (an answer rule whose questions are place, estimate, rank,
+ * tree or slot) counts too, quiz stages or none.
+ */
+function checkOf(slate, boardId = MAIN_BOARD, { keys = false } = {}) {
   const record = slateAsBoard(slate, boardId)
   const stored = record?.creative?.model?.kind === 'workshop' ? record.creative.model.workshop : null
   if (!stored) throw problem(404, 'not_found', 'That slate has no board by that boardId (slates.get boards[]).')
   let board
   try { board = validateWorkshop(structuredClone(stored)) } catch { throw problem(409, 'board_unreadable', 'That board could not be read.') }
   const rule = quizAnswerRule(board)
-  if (!board.quiz || !rule) throw problem(409, 'not_a_check', 'That board is not a knowledge check: it has no questions and answer rule.')
+  const round2 = keys && rule?.questions?.length && rule.questions.every((q) => ROUND2_TYPES.has(q.type))
+  if ((!board.quiz && !round2) || !rule) throw problem(409, 'not_a_check', 'That board is not a knowledge check: it has no questions and answer rule.')
   return { board, rule, boardId }
 }
 
@@ -306,12 +316,18 @@ export const learnAttempts = defineAction({
 
 const keyEntry = {
   type: 'object',
-  description: 'One question\'s answer: { lane } (single, truefalse), { lanes } (multi: the right columns; sort: { chipId: laneId }, each chip\'s group), { order: chip ids first to last } or { pairs: { chipId: laneId } } (match).',
+  description: 'One question\'s answer: { lane } (single, truefalse), { lanes } (multi: the right columns; sort: { chipId: laneId }, each chip\'s group), { order: chip ids first to last } (order, rank) or { pairs: { chipId: laneId } } (match); a timeline\'s { at: { chipId: value }, tolerance?: { full, half } }, an estimate\'s { value, tolerance?: { kind: ratio | abs, full, half } }, a tree\'s { parent: { cardId: parentId } }, a flow\'s { slot: { slotId: cardId }, captions?: { slotId: words shown after checking } }.',
   properties: {
     lane: { type: 'string', maxLength: 64 },
     lanes: { anyOf: [{ type: 'array', items: { type: 'string', maxLength: 64 }, maxItems: 5 }, { type: 'object', additionalProperties: { type: 'string', maxLength: 64 }, maxProperties: 8 }] },
-    order: { type: 'array', items: { type: 'string', maxLength: 64 }, maxItems: 6 },
+    order: { type: 'array', items: { type: 'string', maxLength: 64 }, maxItems: 8 },
     pairs: { type: 'object', additionalProperties: { type: 'string', maxLength: 64 } },
+    at: { type: 'object', additionalProperties: { type: 'number' }, maxProperties: 12 },
+    value: { type: 'number' },
+    tolerance: { type: 'object', properties: { kind: { type: 'string', enum: ['ratio', 'abs'] }, full: { type: 'number', minimum: 0 }, half: { type: 'number', minimum: 0 } }, required: ['full', 'half'], additionalProperties: false },
+    parent: { type: 'object', additionalProperties: { type: ['string', 'null'], maxLength: 64 }, maxProperties: 40 },
+    slot: { type: 'object', additionalProperties: { type: 'string', maxLength: 64 }, maxProperties: 6 },
+    captions: { type: 'object', additionalProperties: { type: 'string', maxLength: 160 }, maxProperties: 6 },
   },
   additionalProperties: false,
 }
@@ -334,7 +350,7 @@ export const learnSetKey = defineAction({
   id: 'learn.setKey',
   title: 'Set a knowledge check\'s answers',
   description:
-    'Set the answers of a knowledge check, by the keyRef its answer rule names for each question. They are kept apart from the board, so no read of the slate (the board, exports, the library, versions) carries them; learn.submit grades with them on the server. Each answer is checked against its question: { lane } for single and truefalse, { lanes } for multi, { order } for order (every chip, first to last), { pairs } for match, { lanes: { chipId: laneId } } for sort (the group of every chip). null takes an answer away. Needs edit access.',
+    'Set the answers of a knowledge check, by the keyRef its answer rule names for each question. They are kept apart from the board, so no read of the slate (the board, exports, the library, versions) carries them; learn.submit grades with them on the server. Each answer is checked against its question: { lane } for single and truefalse, { lanes } for multi, { order } for order (every chip, first to last), { pairs } for match, { lanes: { chipId: laneId } } for sort (the group of every chip); for a timeline { at, tolerance? }, an estimate { value, tolerance? }, a ranking { order }, a tree { parent } and a flow { slot, captions? }. null takes an answer away. Needs edit access.',
   toolset: TOOLSET,
   kind: 'write',
   scope: 'slates:write',
@@ -351,7 +367,7 @@ export const learnSetKey = defineAction({
   audit: { action: 'learn.keySet', target: slateTarget },
   tool: { name: 'set_check_key', title: 'Set a knowledge check\'s answers', description: 'Set the answers of a knowledge check (kept apart from the board; only editors read them).' },
   async handler(principal, input, { deps, resource: slate }) {
-    const { board, rule, boardId } = checkOf(slate, input.boardId)
+    const { board, rule, boardId } = checkOf(slate, input.boardId, { keys: true })
     const given = input.keys || {}
     const clear = Object.keys(given).filter((ref) => given[ref] === null)
     const read = asInvalid(() => readQuizKey(board, Object.fromEntries(Object.entries(given).filter(([, entry]) => entry !== null))))
@@ -377,7 +393,7 @@ export const learnGetKey = defineAction({
   load: loadFor('edit'),
   tool: { name: 'get_check_key', title: 'Read a knowledge check\'s answers', description: 'Read the answers of a knowledge check (editors only).' },
   async handler(_principal, input, { deps, resource: slate }) {
-    const { rule, boardId } = checkOf(slate, input.boardId)
+    const { rule, boardId } = checkOf(slate, input.boardId, { keys: true })
     try {
       const { keys, rev } = await learnOf(deps).keys.boardKeys(slate._id, boardId)
       return { ...keySummary(slate, boardId, rule, keys, rev), keys }

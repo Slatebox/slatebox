@@ -1510,8 +1510,8 @@ export function createPublicCourseBuilder({
     try { clean = readComponentAnswer(component, answer, grade) } catch (error) { throw problem(error?.status || 400, error?.code || 'invalid_request', error?.message || 'That answer does not fit this component.') }
     let marked = null
     try { marked = gradeComponent(component, clean, grade) } catch (error) { throw problem(error?.status || 409, error?.code || 'no_key', error?.message || 'This question can\'t be graded just now.') }
-    const correct = marked ? (component.kind === 'eraCheck' ? marked.percent >= PASS_MARK : marked.score === marked.max) : null
-    const release = releaseFor(component, { answered: true, perQuestion: marked?.perQuestion || null })
+    const correct = marked ? (component.kind === 'eraCheck' || component.checkStepId ? marked.percent >= PASS_MARK : marked.score >= marked.max) : null
+    const release = releaseFor(component, { answered: true, perQuestion: marked?.perQuestion || null, truth: marked?.truth || null })
     return {
       draftId: draft._id, componentId, stepId: component.stepId, kind: component.kind, correct, preview: true,
       ...(marked && { score: marked.score, max: marked.max, percent: marked.percent, perQuestion: marked.perQuestion }),
