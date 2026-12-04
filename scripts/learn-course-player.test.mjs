@@ -212,6 +212,7 @@ test('navigation: steps are timed on the server, an exhibit open 20 s reads its 
   const doc = w.enrollments.docs[0]
   assert.equal(doc.times[other.id], 3_000)
   assert.equal(doc.open, null)
+  assert.equal(doc.at, other.id, "leaving (the course bar's Close) keeps the place")
 })
 
 test('interspersed questions are recorded per learner: poll, confidence, predict (with reveal), check (with explanation), private reflection', async () => {

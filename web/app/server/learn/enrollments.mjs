@@ -389,7 +389,7 @@ export function createEnrollments({
           spent = Math.min(Math.max(0, at - new Date(left.at).getTime()), STEP_TIME_CAP_MS)
           times[left.stepId] = (times[left.stepId] || 0) + spent
         }
-        if (event === 'leave') return { times, open: null }
+        if (event === 'leave') return { times, open: null, at: stepId }
         seen.add(stepId)
         return { times, seen: [...seen], open: { stepId, at: new Date(at) }, at: stepId }
       })

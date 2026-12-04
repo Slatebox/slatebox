@@ -1,0 +1,162 @@
+// The course bar (learn/CourseBar.jsx): the top line over a course slate, as the old player drew it. It reads the
+// compiled tour (course-compile.mjs) and where the learner is in it; this file is the pure part, so the server, the
+// player and node tests share one answer to "which segment is lit, which can be clicked, what is saved on close".
+//
+//   crumb      the mono-caps breadcrumb: the course, then the stop's era (its span and title) and the stop itself,
+//              the era and stop drawn in the era's accent
+//   segments   one per tour stop, colored by its era: done (visited), current or upcoming; only stops the learner
+//              has reached, and none past an unmet gate, can be clicked
+//   save       what close (and every settled move) tells learn.courseStep: the stop, and the script step it stands for
+import { DEFAULT_TYPE, ERA_PALETTES } from './course-script.mjs'
+
+/** What a stop is called on the bar (its aria label and the place line). */
+export const STOP_WORDS = Object.freeze({
+  overview: 'Overview', frame: 'Era', door: 'Door', chapter: 'Chapter', exhibit: 'Moment', artifact: 'Source', video: 'Video',
+  poll: 'Poll', confidence: 'Confidence', predict: 'Predict', check: 'Check', reflect: 'Reflect', eraCheck: 'Knowledge check',
+  exercise: 'Group exercise', finale: 'Finish',
+})
+
+/**
+ * The era a stop belongs to, with its palette. The compiler's own stops (the overview, the eras frame) carry an era id
+ * the script may not name: they wear the opening era, else the first era.
+ */
+export function stopEra(eras = [], stop) {
+  const list = Array.isArray(eras) ? eras : []
+  return list.find((e) => e.id === stop?.era) || list.find((e) => e.id === 'opening') || list[0] || { id: 'opening', title: '', span: '', palette: ERA_PALETTES.opening }
+}
+
+const paletteOf = (era) => era?.palette || ERA_PALETTES.opening
+
+/**
+ * The furthest stop index the bar may move to: the furthest reached, but never past a stop whose gate is unmet (that
+ * stop itself can be visited: its question is what lets the learner on). `isMet(stop, index)` answers for gated stops.
+ */
+export function barLimit(tour, reached = 0, isMet = () => true) {
+  const steps = tour?.steps || []
+  const top = Math.max(0, Math.min(Number(reached) || 0, steps.length - 1))
+  for (let i = 0; i < top; i += 1) {
+    if (steps[i]?.gate && !isMet(steps[i], i)) return i
+  }
+  return top
+}
+
+/** Whether a click on segment `i` moves: a real stop, not the current one, within the limit. Back is never gated. */
+export function canGo(tour, { index, reached, isMet } = {}, i) {
+  const steps = tour?.steps || []
+  if (!Number.isInteger(i) || i < 0 || i >= steps.length || i === index) return false
+  return i <= Math.max(index ?? 0, barLimit(tour, reached, isMet))
+}
+
+/** The breadcrumb: { course, era: 'span · title' | '', stop } (the opening era adds nothing after the course title). */
+export function barCrumb({ title = '', eras = [], stop } = {}) {
+  const era = stopEra(eras, stop)
+  const own = era.id && era.id !== 'opening' && era.title ? `${era.span && era.span !== era.title ? era.span + ' · ' : ''}${era.title}` : ''
+  const kind = stop?.kind
+  // a frame or door is the era itself: naming it again would read "Deep learning · Deep learning"
+  const said = ['frame', 'door', 'overview'].includes(kind) ? '' : String(stop?.title || '').trim()
+  return { course: String(title || ''), era: own, stop: said && said !== era.title && said !== title ? said : '' }
+}
+
+/**
+ * The bar's whole picture for one moment. → { crumb, accent, palette, segments: [{ id, index, era, color, state,
+ * reachable, label }], limit, percent }. `visited` is the stop ids already seen (or a Set).
+ */
+export function courseBarModel({ title = '', eras = [], tour, index = 0, reached = 0, visited = [], isMet = () => true, percent = null } = {}) {
+  const steps = tour?.steps || []
+  const seen = visited instanceof Set ? visited : new Set(visited || [])
+  const stop = steps[index]
+  const era = stopEra(eras, stop)
+  const limit = barLimit(tour, Math.max(reached, index), isMet)
+  const segments = steps.map((s, i) => {
+    const e = stopEra(eras, s)
+    const state = i === index ? 'current' : (i < index || seen.has(s.id)) ? 'done' : 'upcoming'
+    return {
+      id: s.id, index: i, era: e.id, color: paletteOf(e).accent, state,
+      reachable: i !== index && i <= Math.max(index, limit),
+      label: `Step ${i + 1} of ${steps.length}: ${STOP_WORDS[s.kind] || 'Stop'}${s.title ? ', ' + s.title : ''}`,
+    }
+  })
+  const p = Number(percent)
+  return {
+    crumb: barCrumb({ title, eras, stop }), palette: paletteOf(era), accent: paletteOf(era).accent, era: era.id,
+    segments, limit, place: steps.length ? `Step ${index + 1} of ${steps.length}` : '',
+    percent: Number.isFinite(p) && percent !== null ? Math.max(0, Math.min(100, Math.round(p))) : null,
+  }
+}
+
+/** The learner's moves folded in: a settled stop is visited and may push the furthest reached. */
+export function visit(state, index, tour) {
+  const steps = tour?.steps || []
+  const stop = steps[index]
+  if (!stop) return state
+  const visited = state.visited.includes(stop.id) ? state.visited : [...state.visited, stop.id]
+  return { index, reached: Math.max(state.reached, index), visited }
+}
+
+/** Where a learner starts: the saved stop (or its nearest earlier stop), what they reached, what they have seen. */
+export function startState(tour, { at = null, seen = [] } = {}) {
+  const steps = tour?.steps || []
+  const ids = steps.map((s) => s.id)
+  let index = at ? ids.indexOf(at) : -1
+  if (index < 0 && at) index = nearestEarlier(tour, at)
+  index = Math.max(0, index)
+  const seenSet = new Set(seen || [])
+  let reached = index
+  steps.forEach((s, i) => { if (seenSet.has(s.id)) reached = Math.max(reached, i) })
+  return { index, reached, visited: ids.filter((id) => seenSet.has(id)) }
+}
+
+/**
+ * A saved stop missing from this version of the tour: a compiler stop ('<step>~frame', '<step>~door') falls back to
+ * the script step it was made for; anything else to the start (A7 widens this to the nearest earlier stop).
+ */
+export function nearestEarlier(tour, at) {
+  const steps = tour?.steps || []
+  const base = String(at || '').split('~')[0]
+  const exact = steps.findIndex((s) => s.id === base)
+  return exact >= 0 ? exact : 0
+}
+
+/**
+ * What a settled move (and close) saves. The tour's own stops (the overview, an era frame, a door) are not script
+ * steps; they save as the nearest script step at or before them, so learn.courseStep always names a step it knows.
+ * `stepIds` is the script's step ids. → { stopId, stepId | null }
+ */
+export function savePoint(tour, index, stepIds = []) {
+  const steps = tour?.steps || []
+  const known = stepIds instanceof Set ? stepIds : new Set(stepIds)
+  const stop = steps[index]
+  if (!stop) return { stopId: null, stepId: null }
+  for (let i = index; i >= 0; i -= 1) if (known.has(steps[i].id)) return { stopId: stop.id, stepId: steps[i].id }
+  return { stopId: stop.id, stepId: null }
+}
+
+
+/** The faces a course script names (the app's own fonts.css), with fallbacks: the bar's mono crumb and Inter UI. */
+export function barFaces(type = DEFAULT_TYPE) {
+  return {
+    mono: `"${type?.mono || DEFAULT_TYPE.mono}", ui-monospace, SFMono-Regular, Menlo, monospace`,
+    ui: '"Inter", system-ui, -apple-system, "Segoe UI", sans-serif',
+  }
+}
+
+/**
+ * The saver a page hands the bar: every settled stop opens its script step on learn.courseStep (the server times it
+ * and keeps it as the place to resume), close leaves it (the clock stops; the place stays). `call` is
+ * learnApi.player.step. A stop that stands for the step already open is not sent twice.
+ */
+export function courseSaver({ call, itemId, tour, stepIds }) {
+  const known = new Set(stepIds || [])
+  let open = null
+  return async function save(index, { leave = false } = {}) {
+    const { stepId } = savePoint(tour, index, known)
+    if (!stepId) return null
+    if (leave) {
+      open = null
+      return call({ itemId, stepId, event: 'leave' })
+    }
+    if (open === stepId) return null
+    open = stepId
+    return call({ itemId, stepId, event: 'open' })
+  }
+}
