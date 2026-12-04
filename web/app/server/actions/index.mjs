@@ -97,6 +97,8 @@ import attestationActions from './attestations.mjs'
 import feedbackActions from './feedback.mjs'
 import growthPromptActions from './growth-prompt.mjs'
 import voteActions from './votes.mjs'
+import brandActions from './brand.mjs'
+import pendingCardActions from './pending-cards.mjs'
 import ideaActions from './ideas.mjs'
 import walkthroughActions from './walkthroughs.mjs'
 import learnActions from './learn.mjs'
@@ -236,6 +238,10 @@ export const actions = [
   ...voteActions,
   // private ideas on a slate (server/ideas): a private round, revealed together, free for everyone
   ...ideaActions,
+  // the team brand kit read, and put on a slate with a preview first (brand.mjs)
+  ...brandActions,
+  // an agent's handoff for what only its person may do: a sign-off, a send to a compliance tool (pending-cards.mjs)
+  ...pendingCardActions,
   // walkthroughs on a slate (server/walkthroughs): a voice over the presentation, played back on the canvas
   ...walkthroughActions,
   // knowledge checks (server/learn): attempts graded on the server, answers kept apart from the board, free for everyone

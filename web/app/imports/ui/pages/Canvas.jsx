@@ -248,6 +248,8 @@ export default function Canvas() {
     if (brief) setStartDraw({ shareId: id, text: brief, nonce: Date.now() })
   }, [id, nativeBoard?.options?.startTalk?.state])
   const [nativeChatOpen,setNativeChatOpen] = useAtom(conversationOpen)
+  // ?card=<id>: a card an agent left for this person (signoffs.request, evidence.request) waits in Ask Slatebox: open it.
+  React.useEffect(() => { if (searchparams.get('card')) setNativeChatOpen(true) }, [searchparams.get('card')])
   const [chatMinimised,setChatMinimised] = useAtom(conversationMinimised)
   // The + menu's "Boards and starters" row asks for the library: Ask Slatebox opens on it (or sends the add message).
   const [libraryRequest,setLibraryRequest] = React.useState(null)

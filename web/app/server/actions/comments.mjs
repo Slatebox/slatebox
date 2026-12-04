@@ -9,7 +9,7 @@
 // slates.get counts each note's comments; these read and write the comments themselves.
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
-import { loadSlate } from './slate-access.mjs'
+import { loadSlate, loadSlateForCaller } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { slateboxRequest } from '../../imports/api/common/agent-mention.mjs'
 
@@ -88,8 +88,9 @@ export const commentsList = defineAction({
   toolset: 'slates',
   kind: 'read',
   scope: 'slates:read',
-  principals: ['agent'],
-  mounts: { http: { method: 'GET', path: '/slates/{shareId}/comments', operationId: 'listComments' } },
+  // Ask Slatebox ("show comments", "resolve all comments", Remove after its confirm card) calls it for its person too.
+  principals: ['person', 'agent'],
+  mounts: { ddp: true, http: { method: 'GET', path: '/slates/{shareId}/comments', operationId: 'listComments' } },
   input: {
     type: 'object',
     properties: { shareId: shareIdInput, noteId, unresolved: { type: 'boolean', default: false, description: 'Only comments not yet resolved.' } },
@@ -97,7 +98,7 @@ export const commentsList = defineAction({
     additionalProperties: false,
   },
   output: { type: 'object', properties: { comments: { type: 'array', items: comment } }, required: ['comments'] },
-  load: loadSlate(false),
+  load: loadSlateForCaller(false),
   tool: { name: 'list_comments', title: 'Read comments', description: 'Read the comments people left on a slate\'s notes, or on one note: the team\'s feedback on a diagram, plan or board.' },
   async handler(principal, input, { deps, resource: slate }) {
     const rows = await deps.comments.list({ slateId: slate._id, nodeId: input.noteId, unresolved: input.unresolved })
@@ -163,11 +164,12 @@ export const commentsResolve = defineAction({
   toolset: 'slates',
   kind: 'write',
   scope: 'slates:write',
-  principals: ['agent'],
+  // Ask Slatebox ("show comments", "resolve all comments", Remove after its confirm card) calls it for its person too.
+  principals: ['person', 'agent'],
   idempotent: true,
   idempotency: 'optional',
   replay: 'rerun',
-  mounts: { http: { method: 'POST', path: '/slates/{shareId}/comments/resolve', operationId: 'resolveComments' } },
+  mounts: { ddp: true, http: { method: 'POST', path: '/slates/{shareId}/comments/resolve', operationId: 'resolveComments' } },
   input: {
     type: 'object',
     properties: { shareId: shareIdInput, noteId, resolved: { type: 'boolean', default: true } },
@@ -196,14 +198,15 @@ export const commentsRemove = defineAction({
   toolset: 'slates',
   kind: 'write',
   scope: 'slates:delete',
-  principals: ['agent'],
+  // Ask Slatebox ("show comments", "resolve all comments", Remove after its confirm card) calls it for its person too.
+  principals: ['person', 'agent'],
   destructive: true,
   idempotency: 'optional',
-  mounts: { http: { method: 'DELETE', path: '/slates/{shareId}/comments/{commentId}', operationId: 'removeComment' } },
+  mounts: { ddp: true, http: { method: 'DELETE', path: '/slates/{shareId}/comments/{commentId}', operationId: 'removeComment' } },
   input: { type: 'object', properties: { shareId: shareIdInput, commentId }, required: ['shareId', 'commentId'], additionalProperties: false },
   output: { type: 'object', properties: { commentId: { type: 'string' }, removed: { type: 'boolean' } }, required: ['commentId', 'removed'] },
   successStatus: 200,
-  load: loadSlate(false),
+  load: loadSlateForCaller(false),
   tool: { name: 'remove_comment', title: 'Remove your comment', description: 'Remove a comment the person wrote on a slate.' },
   async handler(principal, input, { deps, resource: slate, access }) {
     const row = await deps.comments.get({ slateId: slate._id, commentId: input.commentId })

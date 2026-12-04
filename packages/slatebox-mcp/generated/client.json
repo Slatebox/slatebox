@@ -2774,6 +2774,141 @@
       }
     },
     {
+      "name": "brand.apply",
+      "id": "brand.apply",
+      "title": "Apply the brand kit",
+      "summary": "Put your team's brand kit on a slate: its background, its heading notes (a note with notes under it) and its other notes take the kit's colors and fonts. mode \"preview\" saves nothing and answers the canvas operations and a summary, to show before keeping; then call again in mode \"save\" with the expectedRevision the preview answered. A person's save is their own edit; an agent's is a suggestion people on the slate keep or discard, unless a person lets it edit directly. 409 slate_changed when a note it changes moved on since the preview. A slate already on brand, or a team with no kit: no operations, and reason says why.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "slates:write",
+      "modes": [
+        "save",
+        "preview"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/slates/{shareId}/brand",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "expectedRevision"
+        ]
+      },
+      "index": "brand.apply({shareId,expectedRevision?}): Apply the brand kit",
+      "toolset": "presenting",
+      "types": [],
+      "dts": "declare namespace slatebox.brand {\n  /** Apply the brand kit. Put your team's brand kit on a slate: its background, its heading notes (a note with notes under it) and its other notes take the kit's colors and fonts. mode \"preview\" saves nothing and answers the canvas operations and a summary, to show before keeping; then call again in mode \"save\" with the expectedRevision the preview answered. A person's save is their own edit; an agent's is a suggestion people on the slate keep or discard, unless a person lets it edit directly. 409 slate_changed when a note it changes moved on since the preview. A slate already on brand, or a team with no kit: no operations, and reason says why. @scope slates:write @modes save|preview */\n  function apply(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    /** The revision the preview answered. Left out, the slate's revision now. (at least 0) */\n    expectedRevision?: number;\n    /** preview returns what would change and saves nothing. (default \"save\") */\n    mode?: \"save\" | \"preview\";\n  }): Promise<({\n    shareId: string;\n    mode: \"save\" | \"preview\";\n    /** (at least 0) */\n    revision: number;\n    operations: Array<Record<string, unknown>>;\n    summary: {\n      background?: string | null;\n      headings?: number;\n      notes?: number;\n      [key: string]: unknown;\n    };\n    words?: string;\n    reason?: string | null;\n    /** save: saved, or suggested (an agent's change waiting for people to keep). */\n    outcome?: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" | \"preview\" }>;\n}",
+      "tool": {
+        "name": "apply_brand_kit",
+        "title": "Apply the brand kit to a slate",
+        "description": "Dress a slate in the team's brand kit (background, heading and note colors, fonts). Preview first (mode \"preview\"), then save; people keep or discard an agent's change.\n\nApply the brand kit. Put your team's brand kit on a slate: its background, its heading notes (a note with notes under it) and its other notes take the kit's colors and fonts. mode \"preview\" saves nothing and answers the canvas operations and a summary, to show before keeping; then call again in mode \"save\" with the expectedRevision the preview answered. A person's save is their own edit; an agent's is a suggestion people on the slate keep or discard, unless a person lets it edit directly. 409 slate_changed when a note it changes moved on since the preview. A slate already on brand, or a team with no kit: no operations, and reason says why.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "shareId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            },
+            "expectedRevision": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "The revision the preview answered. Left out, the slate's revision now."
+            },
+            "mode": {
+              "type": "string",
+              "enum": [
+                "save",
+                "preview"
+              ],
+              "default": "save",
+              "description": "save (the default) writes; preview returns what would change and saves nothing. The response says which happened."
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "shareId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Apply the brand kit to a slate",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "brand.get",
+      "id": "brand.get",
+      "title": "Brand kit",
+      "summary": "Your team's brand kit, as its admins set it in Team settings: its colors (with their roles: primary for headings, accent for notes, neutral for the background), the square logo, and the one slate style (background, heading and note colors, fonts). hasKit false when the team set none, or you are on no team. Read-only: only a team admin changes the kit, in the app.",
+      "kind": "read",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "slates:read",
+      "modes": [],
+      "idempotency": "none",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/brand",
+        "pathParams": [],
+        "queryParams": [
+          "teamId"
+        ],
+        "bodyParams": []
+      },
+      "index": "brand.get({teamId?}): Brand kit",
+      "toolset": "presenting",
+      "types": [],
+      "dts": "declare namespace slatebox.brand {\n  /** Brand kit. Your team's brand kit, as its admins set it in Team settings: its colors (with their roles: primary for headings, accent for notes, neutral for the background), the square logo, and the one slate style (background, heading and note colors, fonts). hasKit false when the team set none, or you are on no team. Read-only: only a team admin changes the kit, in the app. @scope slates:read */\n  function get(input: {\n    /** (1–64 characters) */\n    teamId?: string;\n  }): Promise<{\n    teamId: string | null;\n    hasKit: boolean;\n    colors: Array<{\n      name?: string;\n      value: string;\n      role?: string | null;\n      [key: string]: unknown;\n    }>;\n    logo: {\n      name?: string;\n      url?: string;\n      [key: string]: unknown;\n    } | null;\n    style: {\n      background?: string | null;\n      heading?: {\n        backgroundColor?: string;\n        foregroundColor?: string | null;\n        [key: string]: unknown;\n      } | null;\n      note?: {\n        backgroundColor?: string;\n        foregroundColor?: string | null;\n        [key: string]: unknown;\n      } | null;\n      headingFont?: string | null;\n      noteFont?: string | null;\n      [key: string]: unknown;\n    } | null;\n    [key: string]: unknown;\n  }>;\n}",
+      "tool": {
+        "name": "get_brand_kit",
+        "title": "Read the brand kit",
+        "description": "Read the person's team brand kit: its colors, logo and slate style, to make slates and presentations on brand.\n\nBrand kit. Your team's brand kit, as its admins set it in Team settings: its colors (with their roles: primary for headings, accent for notes, neutral for the background), the square logo, and the one slate style (background, heading and note colors, fonts). hasKit false when the team set none, or you are on no team. Read-only: only a team admin changes the kit, in the app.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "teamId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Read the brand kit",
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
       "name": "classes.addStudents",
       "id": "classes.addStudents",
       "title": "Add students",
@@ -6627,6 +6762,88 @@
           "readOnlyHint": true,
           "destructiveHint": false,
           "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "evidence.request",
+      "id": "evidence.request",
+      "title": "Ask your person to send evidence",
+      "summary": "Ask your person to send a slate's latest signed-off version to a compliance tool (Vanta, Drata, Sprinto and others: evidence.destinations lists them). Only a person sends (evidence.send is person-only, an outward write), so this sends nothing: it puts a Send card in their Ask Slatebox on the slate and answers { pending: true, cardId, url }. destination and target (where it goes in the tool) are filled in on the card, for them to check.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "slates:write",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/slates/{shareId}/evidence/request",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "destination",
+          "target"
+        ]
+      },
+      "index": "evidence.request({shareId,destination?,target?}): Ask your person to send evidence",
+      "toolset": "signoffs",
+      "types": [],
+      "dts": "declare namespace slatebox.evidence {\n  /** Ask your person to send evidence. Ask your person to send a slate's latest signed-off version to a compliance tool (Vanta, Drata, Sprinto and others: evidence.destinations lists them). Only a person sends (evidence.send is person-only, an outward write), so this sends nothing: it puts a Send card in their Ask Slatebox on the slate and answers { pending: true, cardId, url }. destination and target (where it goes in the tool) are filled in on the card, for them to check. @scope slates:write */\n  function request(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    /** The compliance tool's id (evidence.destinations). (1–40 characters) */\n    destination?: string;\n    /** Where it goes in the tool: a control's id or its link. (at most 500 characters) */\n    target?: string;\n  }): Promise<({\n    /** Always true: nothing was signed or sent. The person does it on the card. */\n    pending: boolean;\n    cardId: string;\n    /** The slate, with the card open in Ask Slatebox. Show it to the person. */\n    url: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "request_evidence_send",
+        "title": "Ask the person to send evidence",
+        "description": "Put a Send card in the person's Ask Slatebox, to send a slate's signed-off version to a compliance tool with their own click. Returns the link to show them; nothing is sent until they do.\n\nAsk your person to send evidence. Ask your person to send a slate's latest signed-off version to a compliance tool (Vanta, Drata, Sprinto and others: evidence.destinations lists them). Only a person sends (evidence.send is person-only, an outward write), so this sends nothing: it puts a Send card in their Ask Slatebox on the slate and answers { pending: true, cardId, url }. destination and target (where it goes in the tool) are filled in on the card, for them to check.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "shareId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            },
+            "destination": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40,
+              "pattern": "^[a-z0-9-]+$",
+              "description": "The compliance tool's id (evidence.destinations)."
+            },
+            "target": {
+              "type": "string",
+              "maxLength": 500,
+              "description": "Where it goes in the tool: a control's id or its link."
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "shareId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Ask the person to send evidence",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
           "openWorldHint": false
         }
       }
@@ -20906,6 +21123,80 @@
       }
     },
     {
+      "name": "signoffs.request",
+      "id": "signoffs.request",
+      "title": "Ask your person to sign off",
+      "summary": "Ask your person to sign off a slate (mark this version reviewed). Only a person signs off (slates.attest is person-only), so this signs nothing: it puts a Sign off card in their Ask Slatebox on the slate and answers { pending: true, cardId, url }. Show them the url. note: what they reviewed, as a suggestion they can change. The same request again answers the card already waiting.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "slates:write",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/slates/{shareId}/signoffs/request",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "note"
+        ]
+      },
+      "index": "signoffs.request({shareId,note?}): Ask your person to sign off",
+      "toolset": "signoffs",
+      "types": [],
+      "dts": "declare namespace slatebox.signoffs {\n  /** Ask your person to sign off. Ask your person to sign off a slate (mark this version reviewed). Only a person signs off (slates.attest is person-only), so this signs nothing: it puts a Sign off card in their Ask Slatebox on the slate and answers { pending: true, cardId, url }. Show them the url. note: what they reviewed, as a suggestion they can change. The same request again answers the card already waiting. @scope slates:write */\n  function request(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    /** What they reviewed, suggested. They can change it. (at most 500 characters) */\n    note?: string;\n  }): Promise<({\n    /** Always true: nothing was signed or sent. The person does it on the card. */\n    pending: boolean;\n    cardId: string;\n    /** The slate, with the card open in Ask Slatebox. Show it to the person. */\n    url: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "request_sign_off",
+        "title": "Ask the person to sign off a slate",
+        "description": "Put a Sign off card in the person's Ask Slatebox on a slate, for them to mark it reviewed with their own click. Returns the link to show them; nothing is signed until they do.\n\nAsk your person to sign off. Ask your person to sign off a slate (mark this version reviewed). Only a person signs off (slates.attest is person-only), so this signs nothing: it puts a Sign off card in their Ask Slatebox on the slate and answers { pending: true, cardId, url }. Show them the url. note: what they reviewed, as a suggestion they can change. The same request again answers the card already waiting.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "shareId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            },
+            "note": {
+              "type": "string",
+              "maxLength": 500,
+              "description": "What they reviewed, suggested. They can change it."
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "shareId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Ask the person to sign off a slate",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
       "name": "slates.addMedia",
       "id": "slates.addMedia",
       "title": "Add video",
@@ -22406,7 +22697,7 @@
       "name": "slates.updateSettings",
       "id": "slates.updateSettings",
       "title": "Slate settings",
-      "summary": "Turn the slate's agent conversation on or off (aiConversation.active; dormant keeps it but quiet), record the welcome conversation it started, or set the files attached to the conversation (at most 3, each by its web address). Only someone who may edit the slate can, and their agent. Who can see the slate is not a setting: change it through sharing (security.set, slates.issueInvite).",
+      "summary": "Turn the slate's agent conversation on or off (aiConversation.active; dormant keeps it but quiet), record the welcome conversation it started, or set the files attached to the conversation (at most 3, each by its web address). The view and style settings too: showGrid, snapToObjects, mindMapMode, autoResize (notes size to their words), followMe (everyone on the slate follows your view), background ({ color }) and defaultLineColor. Only someone who may edit the slate can, and their agent. Who can see the slate is not a setting: change it through sharing (security.set, slates.issueInvite).",
       "kind": "write",
       "readOnly": false,
       "destructive": false,
@@ -22427,16 +22718,23 @@
         "bodyParams": [
           "aiConversation",
           "welcomeAid",
-          "uploadedFiles"
+          "uploadedFiles",
+          "showGrid",
+          "snapToObjects",
+          "mindMapMode",
+          "autoResize",
+          "followMe",
+          "background",
+          "defaultLineColor"
         ]
       },
-      "index": "slates.updateSettings({shareId,aiConversation?,welcomeAid?,uploadedFiles?}): Slate settings",
+      "index": "slates.updateSettings({shareId,aiConversation?,welcomeAid?,uploadedFiles?,…}): Slate settings",
       "types": [],
-      "dts": "declare namespace slatebox.slates {\n  /** Slate settings. Turn the slate's agent conversation on or off (aiConversation.active; dormant keeps it but quiet), record the welcome conversation it started, or set the files attached to the conversation (at most 3, each by its web address). Only someone who may edit the slate can, and their agent. Who can see the slate is not a setting: change it through sharing (security.set, slates.issueInvite). @scope slates:write */\n  function updateSettings(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    aiConversation?: {\n      active?: boolean;\n      dormant?: boolean;\n    };\n    /** (1–128 characters) */\n    welcomeAid?: string;\n    /** (at most 3 items) */\n    uploadedFiles?: Array<{\n      /** (1–260 characters) */\n      fileName: string;\n      /** (at most 2048 characters) */\n      url?: string;\n      pending?: boolean;\n    }>;\n  }): Promise<({\n    shareId: string;\n    /** (at least 0) */\n    revision: number;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.slates {\n  /** Slate settings. Turn the slate's agent conversation on or off (aiConversation.active; dormant keeps it but quiet), record the welcome conversation it started, or set the files attached to the conversation (at most 3, each by its web address). The view and style settings too: showGrid, snapToObjects, mindMapMode, autoResize (notes size to their words), followMe (everyone on the slate follows your view), background ({ color }) and defaultLineColor. Only someone who may edit the slate can, and their agent. Who can see the slate is not a setting: change it through sharing (security.set, slates.issueInvite). @scope slates:write */\n  function updateSettings(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    aiConversation?: {\n      active?: boolean;\n      dormant?: boolean;\n    };\n    /** (1–128 characters) */\n    welcomeAid?: string;\n    /** (at most 3 items) */\n    uploadedFiles?: Array<{\n      /** (1–260 characters) */\n      fileName: string;\n      /** (at most 2048 characters) */\n      url?: string;\n      pending?: boolean;\n    }>;\n    /** Show the grid. */\n    showGrid?: boolean;\n    /** Notes snap to other notes as they are moved. */\n    snapToObjects?: boolean;\n    /** Mind map mode. */\n    mindMapMode?: boolean;\n    /** Notes grow and shrink to fit their words. */\n    autoResize?: boolean;\n    /** Everyone on the slate follows your view. */\n    followMe?: boolean;\n    /** The slate background, as a #rrggbb color. */\n    background?: {\n      color: string;\n    };\n    /** The color of lines (connectors), as #rrggbb. */\n    defaultLineColor?: string;\n  }): Promise<({\n    shareId: string;\n    /** (at least 0) */\n    revision: number;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "update_slate_settings",
         "title": "Change a slate setting",
-        "description": "Turn a slate's agent conversation on or off, or set the files attached to it. Only on a slate you may edit.\n\nSlate settings. Turn the slate's agent conversation on or off (aiConversation.active; dormant keeps it but quiet), record the welcome conversation it started, or set the files attached to the conversation (at most 3, each by its web address). Only someone who may edit the slate can, and their agent. Who can see the slate is not a setting: change it through sharing (security.set, slates.issueInvite).",
+        "description": "Change a slate's settings: the grid, snap to objects, mind map mode, auto-size notes, follow me, the background color, the line color, its agent conversation, or the files attached to it. Only on a slate you may edit.\n\nSlate settings. Turn the slate's agent conversation on or off (aiConversation.active; dormant keeps it but quiet), record the welcome conversation it started, or set the files attached to the conversation (at most 3, each by its web address). The view and style settings too: showGrid, snapToObjects, mindMapMode, autoResize (notes size to their words), followMe (everyone on the slate follows your view), background ({ color }) and defaultLineColor. Only someone who may edit the slate can, and their agent. Who can see the slate is not a setting: change it through sharing (security.set, slates.issueInvite).",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -22490,6 +22788,45 @@
                 ],
                 "additionalProperties": false
               }
+            },
+            "showGrid": {
+              "type": "boolean",
+              "description": "Show the grid."
+            },
+            "snapToObjects": {
+              "type": "boolean",
+              "description": "Notes snap to other notes as they are moved."
+            },
+            "mindMapMode": {
+              "type": "boolean",
+              "description": "Mind map mode."
+            },
+            "autoResize": {
+              "type": "boolean",
+              "description": "Notes grow and shrink to fit their words."
+            },
+            "followMe": {
+              "type": "boolean",
+              "description": "Everyone on the slate follows your view."
+            },
+            "background": {
+              "type": "object",
+              "properties": {
+                "color": {
+                  "type": "string",
+                  "pattern": "^#[0-9A-Fa-f]{6}$"
+                }
+              },
+              "required": [
+                "color"
+              ],
+              "additionalProperties": false,
+              "description": "The slate background, as a #rrggbb color."
+            },
+            "defaultLineColor": {
+              "type": "string",
+              "pattern": "^#[0-9A-Fa-f]{6}$",
+              "description": "The color of lines (connectors), as #rrggbb."
             },
             "confirm": {
               "type": "string",

@@ -69,10 +69,15 @@ test("one contract: reads with slates:read, a restore with slates:write that is 
   assert.deepEqual([list.kind, list.scope, list.mounts.http.method, list.mounts.http.path], ["read", "slates:read", "GET", "/slates/{shareId}/versions"]);
   assert.deepEqual([get.kind, get.scope, get.mounts.http.path], ["read", "slates:read", "/slates/{shareId}/versions/{versionId}"]);
   assert.deepEqual([restore.kind, restore.scope, restore.mounts.http.method, restore.mounts.http.path], ["write", "slates:write", "POST", "/slates/{shareId}/versions/{versionId}/restore"]);
-  for (const action of [list, get, restore]) {
-    assert.deepEqual(action.principals, ["agent"], `${action.id}: a person's agent (the app's panel has its own methods), never a guest`);
-    assert.equal(action.mounts.ddp, false, "no Meteor method no page calls");
+  // Restated (conversational parity u5, 2026-12-04): Ask Slatebox lists and restores for its person ("show versions",
+  // "restore yesterday's version", after its confirm card) through the same actions, so list and restore are Meteor
+  // methods for a person too. get stays a token's only (no page calls it). Never a guest.
+  for (const action of [list, restore]) {
+    assert.deepEqual(action.principals, ["person", "agent"], `${action.id}: a person (Ask Slatebox) and their agent, never a guest`);
+    assert.equal(action.mounts.ddp, true, "Ask Slatebox calls it");
   }
+  assert.deepEqual(get.principals, ["agent"], "versions.get: a person's agent, never a guest");
+  assert.equal(get.mounts.ddp, false, "no Meteor method no page calls");
   assert.equal(restore.destructive, true, "it replaces the notes there now");
   // held for a person's OK in a script as slates.delete is (the gate's removes rule); not confirm, which the gate
   // reads as widening who sees the slate: a restore keeps sharing and visibility as they are
@@ -123,9 +128,10 @@ test("refused: no scope (403), not theirs (403/404), another person's version (4
   const owner = await w.as("owner");
   await assert.rejects(owner("versions.get", { shareId: "demo", versionId: "v3" }), { status: 404, code: "version_not_found" });
   await assert.rejects(owner("versions.restore", { shareId: "demo", versionId: "v3" }), { status: 404, code: "version_not_found" });
-  // a guest or a person's session never calls these routes (a token's door only)
+  // a guest never calls these (Restated, conversational parity u5: a person's session does, for Ask Slatebox, by the
+  // panel's rule: another person's session is refused as their agent is)
   await assert.rejects(w.world.registry.run({ kind: "guest", userId: "g1", scopes: [] }, "versions.list", { shareId: "demo" }), { status: 403 });
-  await assert.rejects(w.world.registry.run({ kind: "person", userId: "owner", scopes: [...API_TOKEN_SCOPES] }, "versions.restore", { shareId: "demo", versionId: "v1" }), { status: 403, code: "forbidden" });
+  await assert.rejects(w.world.registry.run({ kind: "person", userId: "other", scopes: [...API_TOKEN_SCOPES] }, "versions.restore", { shareId: "demo", versionId: "v1" }), (error) => [403, 404].includes(error.status));
   // a workshop slate's history is its workshop's revisions
   await assert.rejects(owner("versions.list", { shareId: "workshop" }), { status: 409, code: "workshop_slate" });
   await assert.rejects(owner("versions.restore", { shareId: "workshop", versionId: "vw" }), { status: 409, code: "workshop_slate" });

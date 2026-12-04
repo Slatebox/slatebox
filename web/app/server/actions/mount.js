@@ -27,7 +27,8 @@ import { canCommentSlate } from '../common/slate-access'
 import { resolvePresentationSlate } from '../methods/creative-slates'
 import { slateSaveCore } from '../slate-save'
 import CONSTANTS from '../../imports/api/common/constants'
-import { DEFAULT_PRESET_QUERY, defaultPreset } from '../../imports/api/common/brandSettings.mjs'
+import { DEFAULT_PRESET_QUERY, currentLogo, defaultPreset } from '../../imports/api/common/brandSettings.mjs'
+import { createPendingCards } from '../pending-cards/core.mjs'
 import { presetLook } from '../../imports/ui/common/noteStyle.mjs'
 import AuthManager from '../../imports/api/common/AuthManager'
 import { slateListSelector, slateListSort } from './slate-list.mjs'
@@ -110,6 +111,8 @@ const McpSlateViews = new Mongo.Collection('mcpSlateViews')
 // An agent's export (exports.slate, exports.presentation), kept 15 minutes for its download address.
 // Every download checks again that the token that asked still stands and its person may still read the slate.
 const ExportFiles = new Mongo.Collection('exportFiles')
+// cards an agent left for its person in Ask Slatebox (server/pending-cards): a sign-off, a send to a compliance tool
+const PendingChatCards = new Mongo.Collection('pendingChatCards')
 const exportFiles = createExportFiles({
   collection: ExportFiles.rawCollection(),
   parentActive: exportParentActive({ tokenActive: viewParentActive({ apiTokens: SlateApiTokens, users: Meteor.users }), users: Meteor.users }),
@@ -397,6 +400,15 @@ deps.trash = trash
 deps.feedback = feedbackService
 // slates.versions.* (server/slate-versions): a slate's automatic versions, listed, read and restored
 deps.slateVersions = slateVersions
+// signoffs.request, evidence.request, pendingCards.* (server/pending-cards): an agent's card for its person to act on
+deps.pendingCards = createPendingCards({ collection: PendingChatCards.rawCollection(), appOrigin })
+// brand.get, brand.apply: the team's brand kit as its page keeps it (the colors, the logo in use, the one default preset)
+deps.teamBrand = async (orgId) => {
+  const settings = await OrganizationSettings.find({ orgId }).fetchAsync()
+  const fonts = {}
+  for (const setting of settings) if (setting?.type === 'typography' && setting.value?.name && setting.value.value) fonts[setting.value.name] = setting.value.value
+  return { colors: settings.filter((s) => s?.type === 'color'), logo: currentLogo(settings, 'squareLogo'), preset: defaultPreset(settings), fonts }
+}
 // growth.prompt (server/growth): a next-step offer shown or chosen, counted in the paid funnel on Slatebox Cloud only
 deps.growthPrompts = growthPrompts
 // free Slatebox Pro for teachers and staff (server/education/meteor.js): Slatebox Cloud only

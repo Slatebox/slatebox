@@ -93,6 +93,10 @@ const { createSlateIO } = await import(new URL("server/learn/slate-io.mjs", app)
 const { createRooms } = await import(new URL("server/rooms/core.mjs", app));
 const { roomCollections, fakeCollection: roomCollection } = await import(new URL("../../scripts/rooms-test-stores.mjs", app));
 const { createRoomAsks } = await import(new URL("server/rooms/asks.mjs", app));
+// An agent's card for its person (signoffs.request, evidence.request): the real store over an in-memory collection.
+const { createPendingCards } = await import(new URL("server/pending-cards/core.mjs", app));
+// The huddle's link (huddle.link, conversational parity U4): the real core, no call open, calls configured here.
+const { createHuddleLinks } = await import(new URL("server/huddle/link.mjs", app));
 // smartComponents.draft (2026-11-30): the drafting is a stand-in (no model); the builder slate is the library's own.
 const { createComponentDrafts } = await import(new URL("server/library/component-draft.mjs", app));
 const { parseComponentDraft } = await import(new URL("server/methods/workshop-component-draft.mjs", app));
@@ -286,6 +290,8 @@ async function instance(t) {
   const registry = createAppRegistry({ infographics: true, rooms: true, deps: {
     rooms,
     roomAsks: createRoomAsks({ collection: roomCollection("roomAsks") }),
+    huddleLinks: createHuddleLinks({ openCall: async () => null, configured: () => null, appOrigin: () => "http://127.0.0.1" }),
+    pendingCards: createPendingCards({ collection: roomCollection("pendingChatCards"), appOrigin: () => "http://127.0.0.1" }),
     photos: {
       store: async ({ userId, ext }) => { const key = `2026/12/03/u_${userId}_${roomFiles.size + 1}.${ext}`; roomFiles.set(key, true); return { key, url: `/files/${key}` }; },
       remove: async (key) => { roomFiles.set(key, false); },
@@ -1007,6 +1013,23 @@ return { count: list.walkthroughs.length, summary: one.summary, said: one.chapte
   const signoffs = await ok(`return slatebox.attestations.list({ shareId: "canvas" })`);
   assert.deepEqual([signoffs.current.reviewed, signoffs.chain.ok], [true, true]);
   assert.equal((await ok(`return slatebox.attestations.get({ attestationId: "attAbcdefgh123456789" })`)).chainOk, true);
+  // Conversational parity u5: the brand kit (none for a person on no team: nothing to apply) and an agent's card for its
+  // person, for what only the person does: a sign-off (slates.attest) and a send to a compliance tool (evidence.send).
+  assert.equal((await ok(`return slatebox.brand.get({})`)).hasKit, false);
+  assert.deepEqual((await ok(`return slatebox.brand.apply({ shareId: "canvas", mode: "preview" })`)).operations, []);
+  const signAsk = await ok(`return slatebox.signoffs.request({ shareId: "canvas", note: "Checked against the repo" })`);
+  assert.deepEqual([signAsk.pending, /\/canvas\/canvas\?card=/.test(signAsk.url)], [true, true]);
+  assert.equal((await ok(`return slatebox.evidence.request({ shareId: "canvas", destination: "vanta" })`)).pending, true);
+  // Conversational parity U4: the huddle's link starts nothing (no call open), and invite by email, where this server
+  // has no email-invite service, refuses with its status and code kept.
+  const huddle = await ok(`return slatebox.huddle.link({ shareId: "canvas" })`);
+  assert.deepEqual([huddle.available, huddle.open, huddle.joinsOnClick, huddle.url], [true, false, true, "http://127.0.0.1/canvas/canvas?huddle=join"]);
+  // it reaches an outside address, so it is held for the person's confirm first; confirmed, it refuses
+  const mailCode = `return slatebox.invites.email({ shareId: "canvas", email: "ana@example.com", role: "read" })`;
+  const heldMail = await exec(mailCode);
+  assert.equal(heldMail.status, "confirmation_required", JSON.stringify(heldMail).slice(0, 300));
+  const mailed = await exec(mailCode, { confirm: heldMail.confirmation.id, idempotencyKey: heldMail.idempotencyKey });
+  assert.deepEqual([mailed.error?.status, mailed.error?.code], [503, "unavailable"], JSON.stringify(mailed).slice(0, 300));
   // A smart component from plain words: on a new builder slate, saved to the library from there as a branch is.
   const drafted = await ok(`return slatebox.smartComponents.draft({ description: "A hiring pipeline: Applied, Phone screen, Onsite that holds five, Offer. Cards are candidates; one step at a time." })`);
   assert.deepEqual([drafted.title, drafted.outline.lanes.length, (await stored(drafted.shareId)).library.mode], ["Hiring pipeline", 4, "build"]);

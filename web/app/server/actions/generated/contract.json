@@ -10955,7 +10955,7 @@
     {
       "id": "slates.updateSettings",
       "title": "Slate settings",
-      "description": "Turn the slate's agent conversation on or off (aiConversation.active; dormant keeps it but quiet), record the welcome conversation it started, or set the files attached to the conversation (at most 3, each by its web address). Only someone who may edit the slate can, and their agent. Who can see the slate is not a setting: change it through sharing (security.set, slates.issueInvite).",
+      "description": "Turn the slate's agent conversation on or off (aiConversation.active; dormant keeps it but quiet), record the welcome conversation it started, or set the files attached to the conversation (at most 3, each by its web address). The view and style settings too: showGrid, snapToObjects, mindMapMode, autoResize (notes size to their words), followMe (everyone on the slate follows your view), background ({ color }) and defaultLineColor. Only someone who may edit the slate can, and their agent. Who can see the slate is not a setting: change it through sharing (security.set, slates.issueInvite).",
       "action": "slates.updateSettings",
       "toolset": "slates",
       "readOnly": false,
@@ -10983,7 +10983,14 @@
         "bodyParams": [
           "aiConversation",
           "welcomeAid",
-          "uploadedFiles"
+          "uploadedFiles",
+          "showGrid",
+          "snapToObjects",
+          "mindMapMode",
+          "autoResize",
+          "followMe",
+          "background",
+          "defaultLineColor"
         ],
         "idempotencyKey": "optional"
       },
@@ -11040,6 +11047,45 @@
               ],
               "additionalProperties": false
             }
+          },
+          "showGrid": {
+            "type": "boolean",
+            "description": "Show the grid."
+          },
+          "snapToObjects": {
+            "type": "boolean",
+            "description": "Notes snap to other notes as they are moved."
+          },
+          "mindMapMode": {
+            "type": "boolean",
+            "description": "Mind map mode."
+          },
+          "autoResize": {
+            "type": "boolean",
+            "description": "Notes grow and shrink to fit their words."
+          },
+          "followMe": {
+            "type": "boolean",
+            "description": "Everyone on the slate follows your view."
+          },
+          "background": {
+            "type": "object",
+            "properties": {
+              "color": {
+                "type": "string",
+                "pattern": "^#[0-9A-Fa-f]{6}$"
+              }
+            },
+            "required": [
+              "color"
+            ],
+            "additionalProperties": false,
+            "description": "The slate background, as a #rrggbb color."
+          },
+          "defaultLineColor": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "description": "The color of lines (connectors), as #rrggbb."
           }
         },
         "required": [
@@ -11066,7 +11112,7 @@
       "tool": {
         "name": "update_slate_settings",
         "title": "Change a slate setting",
-        "description": "Turn a slate's agent conversation on or off, or set the files attached to it. Only on a slate you may edit.",
+        "description": "Change a slate's settings: the grid, snap to objects, mind map mode, auto-size notes, follow me, the background color, the line color, its agent conversation, or the files attached to it. Only on a slate you may edit.",
         "annotations": {
           "readOnlyHint": false,
           "destructiveHint": false,
@@ -19418,6 +19464,7 @@
       "openWorld": false,
       "confirm": false,
       "principals": [
+        "person",
         "agent"
       ],
       "scope": "slates:read",
@@ -19627,6 +19674,7 @@
       "openWorld": false,
       "confirm": false,
       "principals": [
+        "person",
         "agent"
       ],
       "modes": [
@@ -26015,6 +26063,7 @@
       "openWorld": false,
       "confirm": false,
       "principals": [
+        "person",
         "agent"
       ],
       "modes": [
@@ -26408,6 +26457,7 @@
       "openWorld": false,
       "confirm": false,
       "principals": [
+        "person",
         "agent"
       ],
       "scope": "slates:read",
@@ -26640,6 +26690,7 @@
       "openWorld": false,
       "confirm": false,
       "principals": [
+        "person",
         "agent"
       ],
       "modes": [
@@ -26730,6 +26781,7 @@
       "openWorld": false,
       "confirm": false,
       "principals": [
+        "person",
         "agent"
       ],
       "modes": [
@@ -42755,6 +42807,489 @@
         "name": "cluster_ideas",
         "title": "Group revealed ideas",
         "description": "After a private round is revealed, have the Slatebox agent group its notes into themes, as suggestions people keep or discard.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "brand.get",
+      "title": "Brand kit",
+      "description": "Your team's brand kit, as its admins set it in Team settings: its colors (with their roles: primary for headings, accent for notes, neutral for the background), the square logo, and the one slate style (background, heading and note colors, fonts). hasKit false when the team set none, or you are on no team. Read-only: only a team admin changes the kit, in the app.",
+      "action": "brand.get",
+      "toolset": "presenting",
+      "readOnly": true,
+      "destructive": false,
+      "idempotent": true,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "scope": "slates:read",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/brand",
+        "pathParams": [],
+        "queryParams": [
+          "teamId"
+        ],
+        "bodyParams": [],
+        "idempotencyKey": "none"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "teamId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "teamId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hasKit": {
+            "type": "boolean"
+          },
+          "colors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                },
+                "role": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "value"
+              ]
+            }
+          },
+          "logo": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            }
+          },
+          "style": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "background": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "heading": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "backgroundColor": {
+                    "type": "string"
+                  },
+                  "foregroundColor": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              "note": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "backgroundColor": {
+                    "type": "string"
+                  },
+                  "foregroundColor": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              "headingFont": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "noteFont": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        "required": [
+          "teamId",
+          "hasKit",
+          "colors",
+          "logo",
+          "style"
+        ]
+      },
+      "tool": {
+        "name": "get_brand_kit",
+        "title": "Read the brand kit",
+        "description": "Read the person's team brand kit: its colors, logo and slate style, to make slates and presentations on brand.",
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "brand.apply",
+      "title": "Apply the brand kit",
+      "description": "Put your team's brand kit on a slate: its background, its heading notes (a note with notes under it) and its other notes take the kit's colors and fonts. mode \"preview\" saves nothing and answers the canvas operations and a summary, to show before keeping; then call again in mode \"save\" with the expectedRevision the preview answered. A person's save is their own edit; an agent's is a suggestion people on the slate keep or discard, unless a person lets it edit directly. 409 slate_changed when a note it changes moved on since the preview. A slate already on brand, or a team with no kit: no operations, and reason says why.",
+      "action": "brand.apply",
+      "toolset": "presenting",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "modes": [
+        "save",
+        "preview"
+      ],
+      "idempotency": "optional",
+      "scope": "slates:write",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/slates/{shareId}/brand",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "expectedRevision"
+        ],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The revision the preview answered. Left out, the slate's revision now."
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "save",
+              "preview"
+            ],
+            "default": "save",
+            "description": "save (the default) writes; preview returns what would change and saves nothing. The response says which happened."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "save",
+              "preview"
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "operations": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "summary": {
+            "type": "object",
+            "properties": {
+              "background": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "headings": {
+                "type": "integer"
+              },
+              "notes": {
+                "type": "integer"
+              }
+            }
+          },
+          "words": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "type": "string",
+            "description": "save: saved, or suggested (an agent's change waiting for people to keep)."
+          }
+        },
+        "required": [
+          "shareId",
+          "mode",
+          "revision",
+          "operations",
+          "summary"
+        ]
+      },
+      "tool": {
+        "name": "apply_brand_kit",
+        "title": "Apply the brand kit to a slate",
+        "description": "Dress a slate in the team's brand kit (background, heading and note colors, fonts). Preview first (mode \"preview\"), then save; people keep or discard an agent's change.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "signoffs.request",
+      "title": "Ask your person to sign off",
+      "description": "Ask your person to sign off a slate (mark this version reviewed). Only a person signs off (slates.attest is person-only), so this signs nothing: it puts a Sign off card in their Ask Slatebox on the slate and answers { pending: true, cardId, url }. Show them the url. note: what they reviewed, as a suggestion they can change. The same request again answers the card already waiting.",
+      "action": "signoffs.request",
+      "toolset": "signoffs",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "slates:write",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/slates/{shareId}/signoffs/request",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "note"
+        ],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "What they reviewed, suggested. They can change it."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "pending": {
+            "type": "boolean",
+            "description": "Always true: nothing was signed or sent. The person does it on the card."
+          },
+          "cardId": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "The slate, with the card open in Ask Slatebox. Show it to the person."
+          }
+        },
+        "required": [
+          "pending",
+          "cardId",
+          "url"
+        ]
+      },
+      "tool": {
+        "name": "request_sign_off",
+        "title": "Ask the person to sign off a slate",
+        "description": "Put a Sign off card in the person's Ask Slatebox on a slate, for them to mark it reviewed with their own click. Returns the link to show them; nothing is signed until they do.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "evidence.request",
+      "title": "Ask your person to send evidence",
+      "description": "Ask your person to send a slate's latest signed-off version to a compliance tool (Vanta, Drata, Sprinto and others: evidence.destinations lists them). Only a person sends (evidence.send is person-only, an outward write), so this sends nothing: it puts a Send card in their Ask Slatebox on the slate and answers { pending: true, cardId, url }. destination and target (where it goes in the tool) are filled in on the card, for them to check.",
+      "action": "evidence.request",
+      "toolset": "signoffs",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "slates:write",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/slates/{shareId}/evidence/request",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "destination",
+          "target"
+        ],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "destination": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "pattern": "^[a-z0-9-]+$",
+            "description": "The compliance tool's id (evidence.destinations)."
+          },
+          "target": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Where it goes in the tool: a control's id or its link."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "pending": {
+            "type": "boolean",
+            "description": "Always true: nothing was signed or sent. The person does it on the card."
+          },
+          "cardId": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "The slate, with the card open in Ask Slatebox. Show it to the person."
+          }
+        },
+        "required": [
+          "pending",
+          "cardId",
+          "url"
+        ]
+      },
+      "tool": {
+        "name": "request_evidence_send",
+        "title": "Ask the person to send evidence",
+        "description": "Put a Send card in the person's Ask Slatebox, to send a slate's signed-off version to a compliance tool with their own click. Returns the link to show them; nothing is sent until they do.",
         "annotations": {
           "readOnlyHint": false,
           "destructiveHint": false,

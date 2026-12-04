@@ -43,6 +43,10 @@ import {PendingInviteCards,SharePresentTurn,createCardSession} from './chat-card
 import {chatClientSteps,liveCanOpen,runChatAction} from '../../api/client/chatActions'
 import {roomsHere} from '../../api/common/rooms/flag.mjs'
 import {useSearchParams} from '../router'
+import {matchFacilitationIntent} from '../../api/common/chat-intents/facilitation-match.mjs'
+import {cardForPending,pressCard,startIntent} from '../../api/common/chat-intents/facilitation-run.mjs'
+import {facilitationContext} from '../../api/client/chatFacilitation.js'
+import ChatCard from './chat-cards/facilitation-cards.jsx'
 
 // The library (a view inside this conversation) and its cards: the library chunk, loaded on demand.
 const LibraryView=lazy(loadLibrary)
@@ -125,7 +129,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     try {
       const rows = JSON.parse(localStorage.getItem(historyKey) || '[]')
       return Array.isArray(rows) ? rows.filter(turn => typeof turn?.message === 'string' && typeof turn?.reply === 'string')
-        .map(({id,message,reply,attach,agent,failed,added,suggestion}) => ({id,message,reply,...(typeof suggestion?.actionId==='string' && suggestion.actionId && {suggestion:{actionId:suggestion.actionId}}),...(agentOfTurn(agent) && addedOf(added) && {added:addedOf(added)}),...(attach?.type==='catalog' && Array.isArray(attach.entries) && {attach:{type:'catalog',entries:attach.entries.filter(e=>typeof e==='string').slice(0,10)}}),...(attach?.type==='feedback' && typeof attach.draft?.text==='string' && {attach:{type:'feedback',draft:{text:attach.draft.text.slice(0,4000),kind:FEEDBACK_KINDS.includes(attach.draft.kind) ? attach.draft.kind : null}}}),...(attach?.type==='intent' && storedIntent(attach.intent) && {attach:{type:'intent',intent:storedIntent(attach.intent)}}),...(agentOfTurn(agent) && {agent:agentOfTurn(agent)}),...(failed===true && {failed:true})})).slice(-6) : []
+        .map(({id,message,reply,attach,agent,failed,added,suggestion}) => ({id,message,reply,...(typeof suggestion?.actionId==='string' && suggestion.actionId && {suggestion:{actionId:suggestion.actionId}}),...(agentOfTurn(agent) && addedOf(added) && {added:addedOf(added)}),...(attach?.type==='catalog' && Array.isArray(attach.entries) && {attach:{type:'catalog',entries:attach.entries.filter(e=>typeof e==='string').slice(0,10)}}),...(attach?.type==='feedback' && typeof attach.draft?.text==='string' && {attach:{type:'feedback',draft:{text:attach.draft.text.slice(0,4000),kind:FEEDBACK_KINDS.includes(attach.draft.kind) ? attach.draft.kind : null}}}),...(attach?.type==='intent' && storedIntent(attach.intent) && {attach:{type:'intent',intent:storedIntent(attach.intent)}}),...(attach?.type==='card' && typeof attach.card?.kind==='string' && JSON.stringify(attach.card).length<20000 && {attach:{type:'card',card:attach.card}}),...(agentOfTurn(agent) && {agent:agentOfTurn(agent)}),...(failed===true && {failed:true})})).slice(-6) : []
     } catch {return []}
   })
   const brief=board.options?.creationBrief
@@ -258,7 +262,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   }
   // notFeedback: asked again from a feedback card's "No, do it on the slate": the words go to the slate as they are.
   // outside: the words were not typed by the person (an agent's starter, a library entry's add message, the voice agent,
-  // the brief): a share/present card they open runs nothing until the person presses it (share-present-cards.mjs).
+  // the brief): a share/present card they open runs nothing, and an action they name waits for the person's click on its card.
   async function ask(message,{to=null,replace=null,notFeedback=false,outside=false}={}) {
     if(inFlight.current || !message.trim()) return
     inFlight.current=true;setBusy('asking');setError('');setRefusal(null)
@@ -308,6 +312,18 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
         const reply=openCard(sharePresent,{shareId,session:cardSession.current,typed})?.title || 'Here you go.'
         remember({id,message,reply,attach:{type:'sharePresent',match:{intent:sharePresent.intent,params:sharePresent.params,typed}}})
         return replyAnswer(reply)
+      }
+      // Facilitation and slate controls said in words ("start a vote", "delete this slate", "turn on the grid"): the
+      // registry action the slate menu, MCP and exec run, through its card (a confirm first for anything destructive,
+      // the person's own click for a sign-off or a send). A drawing request matches nothing here and goes on as before.
+      const facilitation=matchFacilitationIntent(message)
+      if(facilitation) {
+        remember({id,message,reply:'',pending:true})
+        pendingTurn.current=id
+        const out=await startIntent(facilitation,chatContext({typed:!outside}))
+        if(turn!==asked.current) return
+        remember({id,message,reply:out.reply || '',...(out.card && {attach:{type:'card',card:out.card}}),...(out.failed && {failed:true})})
+        return replyAnswer(out.reply || '')
       }
       remember({id,message,reply:'',pending:true})
       pendingTurn.current=id
@@ -393,6 +409,32 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     if(waiting) {forget(waiting.id);setText(waiting.message)}
     pendingTurn.current=null
   }
+  // The context a facilitation card runs in (chat-intents/facilitation-run.mjs): this slate, its notes now, the registry.
+  const chatContext=({typed=true}={})=>facilitationContext({shareId,board,readNodes,readSelection,typed})
+  // A press on a turn's card: the card says which button, facilitation-run says what it does; the turn shows what came of it.
+  const [cardBusy,setCardBusy]=useState(null)
+  async function pressTurnCard(turn,button,values) {
+    if(cardBusy) return
+    setCardBusy(turn.id)
+    try {
+      const out=await pressCard(turn.attach.card,{button,values},chatContext())
+      if(out.open) {window.open(out.open,'_blank','noopener');return}
+      remember({...turn,reply:out.reply ?? turn.reply,attach:out.card ? {type:'card',card:out.card} : undefined,...(out.failed && {failed:true})})
+    } finally {setCardBusy(null)}
+  }
+  // Cards an agent left for this person on this slate (a sign-off, a send to a compliance tool): shown once, as turns.
+  useEffect(() => {
+    if(!Meteor.userId() || Meteor.user()?.isAnonymous) return undefined
+    let live=true
+    Meteor.callAsync('pendingCards.list',{shareId}).then(async ({cards=[]}={}) => {
+      for(const pending of cards) {
+        if(!live || historyNow.current.some(turn=>turn.id==='pending-'+pending.cardId)) continue
+        const out=await cardForPending(pending,chatContext())
+        if(live && out.reply) remember({id:'pending-'+pending.cardId,message:'',reply:out.reply,...(out.card && {attach:{type:'card',card:out.card}})})
+      }
+    },()=>{})
+    return () => {live=false}
+  }, [shareId])
   async function keep() {
     if(inFlight.current) return undefined
     if(readNodes()!==before.current) {setError('Your drawing changed. Discard this preview and ask again.');return {text:'Your drawing changed. Discard this preview and ask again.',ok:false}}
@@ -563,11 +605,12 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     <PendingInviteCards invites={pendingInvites} host={cardHost} />
     {history.length>0 && <Box component="ol" aria-label="Kept conversation" sx={{listStyle:'none',p:0,my:1}}>
       {history.map(turn=><Box component="li" key={turn.id} data-turn-failed={turn.failed ? '' : undefined}>
-        {turn.message!==brief && <ChatTurn who="you" as="div">{turn.message}</ChatTurn>}
+        {turn.message && turn.message!==brief && <ChatTurn who="you" as="div">{turn.message}</ChatTurn>}
         {turn.pending ? (turn.agent ? <ChatTurn who="agent" agent={turn.agent} as="div"><Typography variant="body2" color="text.secondary">Working on it…</Typography></ChatTurn> : <ChatThinking as="div" />)
           : <ChatTurn who={turn.agent ? 'agent' : 'slatebox'} agent={turn.agent ?? null} as="div" after={turn.suggest && turn===history[history.length-1] && turn.attach?.type!=='intent' ? <EnterpriseSlot name="place.ask.suggest" shareId={shareId} />
             : turn.attach?.type==='catalog' ? <Suspense fallback={null}><CatalogTurn ids={turn.attach.entries} onAdd={addEntry} onOpen={entry=>browse({entry:entry.id})} onBrowse={()=>browse()} /></Suspense>
             : turn.attach?.type==='sharePresent' ? <SharePresentTurn match={turn.attach.match} host={cardHost} />
+            : turn.attach?.type==='card' ? <ChatCard card={turn.attach.card} busy={cardBusy===turn.id} onPress={(button,values)=>pressTurnCard(turn,button,values)} />
             : turn.attach?.type==='recipe' ? <RecipeCardSlot draft={turn.attach.draft} projectId={turn.attach.projectId} words={turn.attach.words} />
             : turn.attach?.type==='feedback' ? <FeedbackChatCard draft={turn.attach.draft}
               onSent={(to,{admin}={})=>remember({id:turn.id,message:turn.message,reply:to!=='admin' ? FEEDBACK_WORDS.thanksSlatebox : admin ? FEEDBACK_WORDS.thanksKept : FEEDBACK_WORDS.thanksAdmin})}

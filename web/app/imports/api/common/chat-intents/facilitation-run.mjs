@@ -1,0 +1,575 @@
+// What Ask Slatebox does with a facilitation or slate-control request (facilitation.mjs rows), and with
+// a press on the card it shows. Pure: the page passes call(actionId, input), the registry action over
+// DDP (the same action MCP, exec and /api/v1 run), and local hooks for what only the page can do (its
+// own canvas undo, drawing a settings change it saved). Tests pass fakes and read what was called.
+//
+// startIntent(found, ctx) -> { reply, card }      found: matchChatIntent's answer
+// pressCard(card, press, ctx) -> { reply, card }  press: { button, values? }
+//
+// Rules kept here, not in the cards:
+//  - destructive actions (delete the slate, restore a version, remove a comment, start a vote over the
+//    one running) answer with a confirm card and call nothing until Confirm;
+//  - person-only actions (slates.attest, evidence.send) are called only from the card's own button;
+//  - a tool that is not connected (Linear, a compliance tool) answers with a connect card, never a dead end;
+//  - an outward write (a sync to Linear) shows what it would change and runs only on Confirm;
+//  - words the person did not type (ctx.typed false: an agent's starter, a library entry's add message, the voice
+//    agent, a brief) never run anything by themselves: whatever would save at once waits on a Confirm card.
+
+const TRASH_DAYS = 30
+
+// What runs as soon as it is said (no card in between): for words the person did not type, a Confirm card first.
+const RUNS_AT_ONCE = new Set(['vote.start', 'timer.set', 'vote.reveal', 'vote.summarize', 'ideas.start', 'ideas.reveal', 'ideas.cluster',
+  'comments.resolve', 'slate.copy', 'trash.restore', 'settings', 'undo', 'redo', 'recipes.pauseMine', 'recipes.run'])
+// The requests a Confirm card may run again (rerun), and the actions a Confirm card may call (action): nothing else,
+// whatever a stored card says.
+const RERUN_ON_CONFIRM = new Set([...RUNS_AT_ONCE, 'cards.sync'])
+const CONFIRM_ACTIONS = new Set(['votes.start', 'versions.restore', 'slates.delete', 'comments.remove'])
+const SAID_AS = {
+  'vote.start': 'Start a dot vote', 'timer.set': 'Change the timer', 'vote.reveal': 'Reveal the votes', 'vote.summarize': 'Summarize the vote',
+  'ideas.start': 'Start a private round', 'ideas.reveal': 'Reveal everyone\'s private ideas', 'ideas.cluster': 'Group the ideas into themes',
+  'comments.resolve': 'Resolve the open comments', 'slate.copy': 'Make a copy of this slate', 'trash.restore': 'Restore a slate from the trash',
+  settings: 'Change the slate settings', undo: 'Undo your last change', redo: 'Redo your last change',
+  'recipes.pauseMine': 'Pause or resume your recipes', 'recipes.run': 'Run a recipe now',
+}
+const writesAtOnce = (found) => RUNS_AT_ONCE.has(found.intent) && !(found.intent === 'trash.restore' && !found.params?.name)
+  && !(found.intent === 'timer.set' && found.params?.action === 'start' && !found.params?.seconds)
+
+/** A Confirm card for words the person did not type: Confirm runs the request as if they had said it. */
+function outsideConfirm(found) {
+  const said = SAID_AS[found.intent] || 'Do this'
+  return {
+    reply: `${said}? This came from outside your typing, so it waits for your click.`,
+    card: { kind: 'confirm', intent: found.intent, tone: 'neutral', title: `${said}?`,
+      words: 'This request came from a starter, a library entry or the voice agent, not from your typing. Nothing changes until you confirm.',
+      confirmLabel: 'Go ahead', rerun: { intent: found.intent, params: found.params ?? {} } },
+  }
+}
+const DAY = 24 * 60 * 60 * 1000
+
+const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`
+const minutesOf = (seconds) => (seconds ? Math.max(1, Math.round(seconds / 60)) : null)
+const noteText = (node) => String(node?.options?.text ?? '').replace(/\s+/g, ' ').trim()
+const isNote = (node) => node?.options?.id && !node.options.isComment
+
+/** The notes a person can pick from: id and words, comments left out. */
+export function notePicks(nodes = []) {
+  return nodes.filter(isNote).map((node) => ({ id: node.options.id, text: noteText(node).slice(0, 80) || 'Untitled note' }))
+}
+
+/** The note named by some of its words (exact first, then the only one that contains them), or null. */
+export function findNote(nodes, words) {
+  const want = String(words ?? '').trim().toLowerCase()
+  if (!want) return null
+  const notes = (nodes || []).filter(isNote)
+  const exact = notes.filter((node) => noteText(node).toLowerCase() === want)
+  if (exact.length === 1) return exact[0]
+  const part = notes.filter((node) => noteText(node).toLowerCase().includes(want))
+  return part.length === 1 ? part[0] : null
+}
+
+const closest = (rows, words, nameOf) => {
+  const want = String(words ?? '').trim().toLowerCase()
+  if (!want) return null
+  return rows.find((row) => nameOf(row).toLowerCase() === want)
+    ?? (rows.filter((row) => nameOf(row).toLowerCase().includes(want)).length === 1 ? rows.find((row) => nameOf(row).toLowerCase().includes(want)) : null)
+}
+
+// What a refused call says, in the chat's words.
+function failure(error) {
+  return { reply: error?.reason || error?.message || 'That did not work.', card: null, failed: true }
+}
+const codeOf = (error) => error?.error || error?.code || null
+
+// A tool that is not connected: the connect card (U1's ConnectCard; it opens the person's own sign-in).
+export function connectCard(cardId, name) {
+  return { kind: 'connect', cardId, name, url: `/integrations?connect=${encodeURIComponent(cardId)}` }
+}
+
+const voteCard = (state = {}) => ({ kind: 'vote-timer', status: state.status ?? 'none', minutes: state.minutes ?? 5, timerMinutes: state.timerMinutes ?? null })
+const roundCard = (state = {}) => ({ kind: 'private-round', status: state.status ?? 'none', prompt: state.prompt ?? '' })
+
+// The settings a change saved, as said back, and the values Undo puts back.
+const SETTING_WORDS = {
+  showGrid: (on) => (on ? 'Turned the grid on.' : 'Turned the grid off.'),
+  snapToObjects: (on) => (on ? 'Notes snap to objects now.' : 'Notes no longer snap to objects.'),
+  mindMapMode: (on) => (on ? 'Mind map mode is on.' : 'Mind map mode is off.'),
+  autoResize: (on) => (on ? 'Notes size to their words now.' : 'Notes keep their size now.'),
+  followMe: (on) => (on ? 'Follow me is on: everyone here follows your view.' : 'Follow me is off.'),
+  background: (value) => `Changed the background to ${value?.color}.`,
+  defaultLineColor: (value) => `Changed the line color to ${value}.`,
+}
+/** A setting as the slate holds it now (Undo puts it back). */
+export function settingNow(options = {}, key) {
+  switch (key) {
+    case 'showGrid': return Boolean(options.viewPort?.showGrid)
+    case 'snapToObjects': return Boolean(options.viewPort?.snapToObjects)
+    case 'mindMapMode': return Boolean(options.mindMapMode)
+    case 'autoResize': return Boolean(options.autoResizeNodesBasedOnText)
+    case 'followMe': return Boolean(options.followMe)
+    case 'background': return { color: options.containerStyle?.backgroundColor || '#ffffff' }
+    case 'defaultLineColor': return options.defaultLineColor || '#333333'
+    default: return undefined
+  }
+}
+
+/** The engine's update_slate keys for a settings change (followMe is not one: the page sends its own package). */
+export function engineSettingChanges(changes = {}) {
+  const out = {}
+  for (const [key, value] of Object.entries(changes)) {
+    if (key === 'autoResize') out.autoResizeNodesBasedOnText = value
+    else if (key !== 'followMe') out[key] = value
+  }
+  return out
+}
+
+async function saveSettings(ctx, changes, previous) {
+  await ctx.call('slates.updateSettings', { shareId: ctx.shareId, ...changes })
+  ctx.local?.applySettings?.(changes)
+  const reply = Object.entries(changes).map(([key, value]) => SETTING_WORDS[key]?.(value) ?? 'Changed the setting.').join(' ')
+  return { reply, card: { kind: 'settings-changed', changes, previous } }
+}
+
+// A version's day, in words ("yesterday at 3:04 PM").
+function versionWords(version, now) {
+  const at = new Date(version.created)
+  if (Number.isNaN(at.getTime())) return 'an earlier version'
+  const days = Math.floor((startOfDay(now) - startOfDay(at)) / DAY)
+  const time = at.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+  const day = days <= 0 ? 'today' : days === 1 ? 'yesterday' : at.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  return `${day} at ${time}`
+}
+const startOfDay = (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
+
+function restoreConfirm(ctx, version, now) {
+  const when = versionWords(version, now)
+  return {
+    kind: 'confirm', intent: 'versions.restore', tone: 'danger',
+    title: `Restore the version from ${when}?`,
+    words: `The slate's notes and settings go back to how they were ${when} (${plural(version.notes ?? 0, 'note')}). The version there now is kept in the list, so you can come back to it.`,
+    confirmLabel: 'Restore', action: { actionId: 'versions.restore', input: { shareId: ctx.shareId, versionId: version.versionId } },
+    done: `Restored the version from ${when}.`,
+  }
+}
+
+const deleteConfirm = (ctx) => ({
+  kind: 'confirm', intent: 'slate.delete', tone: 'danger',
+  title: `Delete ${ctx.slate?.name ? `"${ctx.slate.name}"` : 'this slate'}?`,
+  words: `It goes to the trash with its sharing, comments and messages. You can restore it from the trash for ${TRASH_DAYS} days; after that it is deleted for good.`,
+  confirmLabel: 'Delete', action: { actionId: 'slates.delete', input: { shareId: ctx.shareId } },
+  done: `Deleted. It is in the trash for ${TRASH_DAYS} days: say "restore from trash" to bring it back.`,
+  after: 'deleted',
+})
+
+async function recipesInProject(ctx) {
+  if (!ctx.slate?.projectId) return []
+  try {
+    return (await ctx.call('recipes.list', { projectId: ctx.slate.projectId }))?.recipes ?? []
+  } catch { return [] }
+}
+
+async function recipeStatus(ctx, extra = {}) {
+  const mine = await ctx.call('recipes.mine', {})
+  const recipes = (await recipesInProject(ctx)).map((r) => ({ instanceId: r.instanceId, name: r.name, state: r.state, stateText: r.stateText ?? null }))
+  return { kind: 'recipe-status', paused: Boolean(mine?.paused), count: mine?.count ?? recipes.length, recipes, ...extra }
+}
+
+// The newest signed-off version of this slate, or null.
+async function latestSignOff(ctx) {
+  const listed = await ctx.call('attestations.list', { shareId: ctx.shareId })
+  return listed?.attestations?.[0] ?? null
+}
+
+/** Answer a matched request: a reply, with the card it shows (or none). */
+export async function startIntent(found, ctx) {
+  const p = found?.params ?? {}
+  const now = ctx.now ? ctx.now() : new Date()
+  if (ctx.typed === false && !ctx.confirmed && writesAtOnce(found)) return outsideConfirm(found)
+  try {
+    switch (found.intent) {
+      case 'vote.start': {
+        const input = { shareId: ctx.shareId, ...(p.seconds && { seconds: p.seconds }) }
+        try {
+          await ctx.call('votes.start', input)
+        } catch (error) {
+          if (codeOf(error) !== 'vote_in_progress') throw error
+          return {
+            reply: 'A vote is already running on this slate.',
+            card: { kind: 'confirm', intent: 'vote.start', tone: 'danger', title: 'Start a new vote?', words: 'The vote running now ends, and everyone\'s dots on it go.', confirmLabel: 'Start a new vote',
+              action: { actionId: 'votes.start', input: { ...input, replace: true } }, done: 'Started a new vote.', next: voteCard({ status: 'open', minutes: minutesOf(p.seconds) ?? 5, timerMinutes: minutesOf(p.seconds) }) },
+          }
+        }
+        const minutes = minutesOf(p.seconds)
+        return { reply: `Started a dot vote${minutes ? ` with a ${minutes}-minute timer` : ''}. Everyone here has 3 dots.`, card: voteCard({ status: 'open', minutes: minutes ?? 5, timerMinutes: minutes }) }
+      }
+      case 'timer.set': {
+        if (p.action === 'start' && !p.seconds) return { reply: 'How long should the timer run?', card: voteCard({ status: 'unknown' }) }
+        await ctx.call('timer.set', { shareId: ctx.shareId, action: p.action, ...(p.seconds && { seconds: p.seconds }) })
+        const said = { start: `Started a ${minutesOf(p.seconds)}-minute timer everyone here sees.`, pause: 'Paused the timer.', resume: 'The timer is running again.', reset: 'Reset the timer.' }[p.action]
+        return { reply: said, card: voteCard({ status: 'unknown', timerMinutes: minutesOf(p.seconds) }) }
+      }
+      case 'vote.reveal':
+        await ctx.call('votes.reveal', { shareId: ctx.shareId })
+        return { reply: 'Revealed the votes: the dots show on the notes.', card: voteCard({ status: 'revealed' }) }
+      case 'vote.summarize': {
+        const out = await ctx.call('votes.summarize', { shareId: ctx.shareId })
+        return { reply: out?.asked === false ? 'The summary is already on its way to the slate.' : 'Asked Slatebox for a summary of the vote. It lands on the slate as a note.', card: voteCard({ status: 'revealed' }) }
+      }
+      case 'ideas.start':
+        await ctx.call('ideas.start', { shareId: ctx.shareId, ...(p.prompt && { prompt: p.prompt }) })
+        return { reply: `Started a private round${p.prompt ? ` on "${p.prompt}"` : ''}. Everyone adds ideas only they see until you reveal them.`, card: roundCard({ status: 'open', prompt: p.prompt }) }
+      case 'ideas.reveal':
+        await ctx.call('ideas.reveal', { shareId: ctx.shareId })
+        return { reply: 'Revealed the ideas as notes on the slate.', card: roundCard({ status: 'revealed' }) }
+      case 'ideas.cluster':
+        await ctx.call('ideas.cluster', { shareId: ctx.shareId })
+        return { reply: 'Asked Slatebox to group the ideas into themes. The grouping comes as a suggestion to keep or discard.', card: roundCard({ status: 'revealed' }) }
+      case 'comments.add': {
+        const picks = notePicks(ctx.slate?.nodes)
+        const named = p.noteWords ? findNote(ctx.slate?.nodes, p.noteWords) : null
+        const selected = named?.options?.id ?? (p.noteWords ? null : ctx.selection?.noteId ?? null)
+        const reply = selected ? 'Check the comment, then post it.' : p.noteWords ? `Which note? I couldn't find one that says "${p.noteWords}".` : 'Pick the note to comment on, then post it.'
+        return { reply, card: { kind: 'comment', noteId: selected, notes: picks.slice(0, 40), text: p.text } }
+      }
+      case 'comments.list':
+        return await commentsCard(ctx)
+      case 'comments.resolve': {
+        const listed = await ctx.call('comments.list', { shareId: ctx.shareId })
+        const open = (listed?.comments ?? []).filter((c) => !c.resolved)
+        let notes = [...new Set(open.map((c) => c.noteId))]
+        if (p.noteWords) {
+          const note = findNote(ctx.slate?.nodes, p.noteWords)
+          notes = note ? notes.filter((id) => id === note.options.id) : []
+        }
+        if (!notes.length) return { reply: 'There are no open comments to resolve.', card: null }
+        for (const noteId of notes) await ctx.call('comments.resolve', { shareId: ctx.shareId, noteId, resolved: true })
+        const count = open.filter((c) => notes.includes(c.noteId)).length
+        return { reply: `Resolved ${plural(count, 'comment')} on ${plural(notes.length, 'note')}.`, card: { kind: 'comments-resolved', notes } }
+      }
+      case 'versions.list': {
+        const out = await ctx.call('versions.list', { shareId: ctx.shareId, limit: 10 })
+        const versions = out?.versions ?? []
+        if (!versions.length) return { reply: 'This slate has no earlier versions yet. Slatebox keeps one whenever it changes enough.', card: null }
+        return { reply: 'Pick a version to restore. You are asked before anything changes.', card: { kind: 'versions', versions: versions.map((v) => ({ ...v, words: versionWords(v, now) })) } }
+      }
+      case 'versions.restore': {
+        const out = await ctx.call('versions.list', { shareId: ctx.shareId, limit: 50 })
+        const versions = out?.versions ?? []
+        const yesterday = startOfDay(now) - DAY
+        const pick = p.which === 'yesterday'
+          ? versions.find((v) => { const t = startOfDay(new Date(v.created)); return t === yesterday })
+          : p.which === 'today' ? versions.find((v) => startOfDay(new Date(v.created)) === startOfDay(now)) : versions[0]
+        if (!pick) {
+          if (!versions.length) return { reply: 'This slate has no earlier versions yet.', card: null }
+          return { reply: `There is no version from ${p.which === 'yesterday' ? 'yesterday' : 'then'}. Pick one of these.`, card: { kind: 'versions', versions: versions.slice(0, 10).map((v) => ({ ...v, words: versionWords(v, now) })) } }
+        }
+        return { reply: 'Restoring replaces what is on the slate now. Confirm to go ahead.', card: restoreConfirm(ctx, pick, now) }
+      }
+      case 'slate.copy': {
+        const out = await ctx.call('slates.copy', { shareId: ctx.shareId, ...(p.name && { name: p.name }) })
+        return { reply: 'Made a private copy of this slate.', card: { kind: 'link', label: 'Open the copy', href: `/canvas/${out.shareId}` } }
+      }
+      case 'slate.delete':
+        return { reply: 'Deleting moves the slate to the trash. Confirm to go ahead.', card: deleteConfirm(ctx) }
+      case 'trash.restore': {
+        const out = await ctx.call('trash.list', {})
+        const slates = out?.slates ?? []
+        if (!slates.length) return { reply: 'Your trash is empty.', card: null }
+        const named = p.name ? closest(slates, p.name, (s) => s.name || '') : null
+        if (named) {
+          await ctx.call('trash.restore', { shareId: named.shareId })
+          return { reply: `Restored "${named.name}" from the trash.`, card: { kind: 'link', label: 'Open it', href: `/canvas/${named.shareId}` } }
+        }
+        return { reply: 'Pick the slate to bring back from the trash.', card: { kind: 'trash', slates: slates.slice(0, 20).map((s) => ({ shareId: s.shareId, name: s.name || 'Untitled slate', purgeAt: s.purgeAt })) } }
+      }
+      case 'project.move': {
+        const out = await ctx.call('projects.list', {})
+        const projects = (out?.projects ?? []).filter((x) => ['owner', 'manager', 'editor', undefined].includes(x.role)).map((x) => ({ projectId: x.projectId, name: x.name, kind: x.kind }))
+        if (!projects.length) return { reply: 'You have no projects to move it into yet. Make one from your dashboard.', card: null }
+        const named = p.projectWords ? closest(projects, p.projectWords, (x) => x.name || '') : null
+        return {
+          reply: named ? `Move this slate into ${named.name}? Everyone in it can open the slate at their role there.` : p.projectWords ? `There is no project called "${p.projectWords}". Pick one.` : 'Pick the project to move this slate into.',
+          card: { kind: 'project-picker', projects: projects.slice(0, 30), selected: named?.projectId ?? null },
+        }
+      }
+      case 'cards.sync': {
+        const status = await ctx.call('linear.status', {}).catch(() => null)
+        if (!status?.connected) return { reply: 'Connect Linear first. Then say "sync with Linear" again.', card: connectCard('linear', 'Linear') }
+        // An outward write: what it would change first (dryRun saves nothing), then the person's Confirm syncs.
+        if (!ctx.confirmed) {
+          const plan = await ctx.call('cards.sync', { shareId: ctx.shareId, dryRun: true })
+          const pushed = plan?.pushed ?? 0, pulled = plan?.pulled ?? 0, conflicts = plan?.conflicts ?? 0
+          if (!pushed && !pulled && !conflicts) return { reply: 'This board and Linear already match. Nothing to sync.', card: null }
+          return {
+            reply: 'Syncing changes issues in Linear. Confirm to go ahead.',
+            card: { kind: 'confirm', intent: 'cards.sync', tone: 'neutral', title: 'Sync with Linear?',
+              words: `${plural(pushed, 'issue')} change${pushed === 1 ? 's' : ''} status in Linear and ${plural(pulled, 'card')} move${pulled === 1 ? 's' : ''} here${conflicts ? `; ${plural(conflicts, 'conflict')} (both moved: the later change wins)` : ''}.`,
+              confirmLabel: 'Sync', rerun: { intent: 'cards.sync', params: {} } },
+          }
+        }
+        const out = await ctx.call('cards.sync', { shareId: ctx.shareId })
+        return { reply: `Synced with Linear: ${plural(out.pushed ?? 0, 'card')} moved its issue, ${plural(out.pulled ?? 0, 'issue')} moved its card${out.conflicts ? `, ${plural(out.conflicts, 'conflict')} (the later change won)` : ''}.`, card: null }
+      }
+      case 'cards.bind': {
+        const status = await ctx.call('linear.status', {}).catch(() => null)
+        if (!status?.connected) return { reply: 'Connect Linear first. Then bind your cards.', card: connectCard('linear', 'Linear') }
+        return { reply: 'Name the card and the Linear issue, or make a new issue from the card.', card: { kind: 'linear-bind', card: p.card ?? '', issue: p.issue ?? '', team: '', create: !p.issue && Boolean(p.card) } }
+      }
+      case 'signoff':
+        return { reply: 'Signing off records that you reviewed this version. Only your click signs it.', card: { kind: 'sign-off', note: '' } }
+      case 'evidence.send': {
+        const latest = await latestSignOff(ctx)
+        if (!latest) return { reply: 'Sign off this slate first: a compliance tool takes a signed-off version.', card: { kind: 'sign-off', note: '', then: { intent: 'evidence.send', destination: p.destination } } }
+        return await evidenceCard(ctx, latest, p.destination)
+      }
+      case 'settings': {
+        const previous = Object.fromEntries(Object.keys(p.changes).map((key) => [key, settingNow(ctx.slate?.options, key)]))
+        return await saveSettings(ctx, p.changes, previous)
+      }
+      case 'undo': {
+        const out = ctx.local?.undo?.()
+        return { reply: out === false ? 'There is nothing of yours to undo.' : 'Undid your last change.', card: { kind: 'undo-redo', last: 'undo' } }
+      }
+      case 'redo': {
+        const out = ctx.local?.redo?.()
+        return { reply: out === false ? 'There is nothing to redo.' : 'Redid it.', card: { kind: 'undo-redo', last: 'redo' } }
+      }
+      case 'recipes.pauseMine': {
+        await ctx.call('recipes.pauseMine', { paused: p.paused })
+        return { reply: p.paused ? 'Paused every recipe that runs for you. Nothing runs until you resume them.' : 'Your recipes run again.', card: await recipeStatus(ctx) }
+      }
+      case 'recipes.run': {
+        const recipes = await recipesInProject(ctx)
+        const named = closest(recipes, p.name, (r) => r.name || '')
+        if (!named) return { reply: recipes.length ? `There is no recipe called "${p.name}" in this slate's project. Pick one.` : 'This slate\'s project has no recipes yet. Say "make a recipe" to set one up.', card: recipes.length ? await recipeStatus(ctx) : null }
+        await ctx.call('recipes.run', { instanceId: named.instanceId, reason: 'Asked in Ask Slatebox' })
+        return { reply: `Running "${named.name}" now. Its changes come as suggestions to keep.`, card: await recipeStatus(ctx, { running: named.instanceId }) }
+      }
+      case 'recipes.list': {
+        const card = await recipeStatus(ctx)
+        return { reply: card.paused ? `Your recipes are paused (${plural(card.count, 'recipe')}).` : `${plural(card.count, 'recipe')} ${card.count === 1 ? 'runs' : 'run'} for you.`, card }
+      }
+      case 'library.submit':
+        return { reply: 'Send this slate for review to the shared library? Once approved anyone can find, use and change it (CC BY 4.0).', card: { kind: 'publish', title: ctx.slate?.name || '', summary: '', audience: 'everyone', withPresentation: false } }
+      case 'brand.apply': {
+        const out = await ctx.call('brand.apply', { shareId: ctx.shareId, mode: 'preview' })
+        if (!out?.operations?.length) return { reply: out?.reason || 'This slate already wears your brand kit.', card: null }
+        return { reply: 'Here is your brand kit on this slate. Keep it, or discard it to leave the slate as it is.', card: { kind: 'brand-preview', operations: out.operations, summary: out.summary, revision: out.revision } }
+      }
+      default:
+        return { reply: 'That is not something I can do here yet.', card: null }
+    }
+  } catch (error) {
+    if (codeOf(error) === 'linear_not_connected') return { reply: 'Connect Linear again first.', card: connectCard('linear', 'Linear') }
+    return failure(error)
+  }
+}
+
+async function commentsCard(ctx) {
+  const listed = await ctx.call('comments.list', { shareId: ctx.shareId })
+  const comments = listed?.comments ?? []
+  if (!comments.length) return { reply: 'There are no comments on this slate.', card: null }
+  const byNote = new Map()
+  const names = new Map(notePicks(ctx.slate?.nodes).map((n) => [n.id, n.text]))
+  for (const c of comments) {
+    if (!byNote.has(c.noteId)) byNote.set(c.noteId, { noteId: c.noteId, noteText: names.get(c.noteId) ?? 'A note', comments: [] })
+    byNote.get(c.noteId).comments.push({ commentId: c.commentId, author: c.author, text: c.text, yours: Boolean(c.yours), resolved: Boolean(c.resolved) })
+  }
+  const open = comments.filter((c) => !c.resolved).length
+  return { reply: `${plural(comments.length, 'comment')} on this slate, ${open} open.`, card: { kind: 'comments', notes: [...byNote.values()] } }
+}
+
+async function evidenceCard(ctx, latest, destination) {
+  const out = await ctx.call('evidence.destinations', {})
+  const destinations = (out?.destinations ?? []).map((d) => ({ id: d.id, name: d.name, connected: Boolean(d.connected) }))
+  if (!out?.enabled || !destinations.length) return { reply: 'This server does not send evidence to compliance tools.', card: null }
+  const picked = destination ? destinations.find((d) => d.id === destination || d.name.toLowerCase() === destination) : null
+  if (destination && !picked) return { reply: `This server cannot send to ${destination}. Pick one of these.`, card: { kind: 'evidence', attestationId: latest.attestationId, destinations, destination: null, target: '' } }
+  if (picked && !picked.connected) return { reply: `Connect ${picked.name} first. Then say "send to ${picked.name}" again.`, card: connectCard(picked.id, picked.name) }
+  return { reply: `The version you signed off ${latest.reviewedAt ? 'on ' + new Date(latest.reviewedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : ''} goes as its PDF report. Only your click sends it.`.replace(/ {2,}/g, ' '),
+    card: { kind: 'evidence', attestationId: latest.attestationId, destinations, destination: picked?.id ?? null, target: '' } }
+}
+
+/**
+ * A card an agent left for this person (pendingCards.list) as the chat card they act on: a sign-off, or a send
+ * to a compliance tool. The person's own press runs slates.attest or evidence.send; Not now sets it aside.
+ */
+export async function cardForPending(pending, ctx) {
+  const by = pending.by || 'An agent'
+  try {
+    if (pending.kind === 'signoff') return { reply: `${by} asked you to sign off this slate.`, card: { kind: 'sign-off', note: pending.fields?.note || '', by, pendingId: pending.cardId } }
+    if (pending.kind === 'evidence') {
+      const latest = await latestSignOff(ctx)
+      if (!latest) return { reply: `${by} asked you to send this slate to a compliance tool. Sign it off first.`, card: { kind: 'sign-off', note: '', by, pendingId: pending.cardId, then: { intent: 'evidence.send', destination: pending.fields?.destination ?? null } } }
+      const out = await evidenceCard(ctx, latest, pending.fields?.destination ?? null)
+      return { reply: `${by} asked you to send this slate to a compliance tool. ${out.reply}`, card: out.card?.kind === 'evidence' ? { ...out.card, target: pending.fields?.target || '', by, pendingId: pending.cardId } : out.card }
+    }
+  } catch (error) { return failure(error) }
+  return { reply: null, card: null }
+}
+
+/** A press on a card: what it did, and the card it leaves (or none). Cancel and Discard call nothing. */
+export async function pressCard(card, press, ctx) {
+  const { button, values = {} } = press || {}
+  try {
+    switch (card?.kind) {
+      case 'confirm': {
+        if (button !== 'confirm') return { reply: 'Nothing changed.', card: null, closed: true }
+        // A request held for the click (words not typed, a sync to Linear): run now, as said, confirmed.
+        if (card.rerun) {
+          if (!RERUN_ON_CONFIRM.has(card.rerun.intent)) return { reply: 'That is not something I can do here.', card: null, closed: true }
+          const out = await startIntent({ intent: card.rerun.intent, params: card.rerun.params ?? {} }, { ...ctx, typed: true, confirmed: true })
+          return { ...out, closed: true }
+        }
+        // Only the destructive actions this file asks about (a stored card names nothing else).
+        if (!CONFIRM_ACTIONS.has(card.action?.actionId) || card.action?.input?.shareId !== ctx.shareId) return { reply: 'That is not something I can do here.', card: null, closed: true }
+        await ctx.call(card.action.actionId, card.action.input)
+        if (card.after === 'deleted') ctx.local?.leaveSlate?.()
+        return { reply: card.done, card: card.next ?? null, closed: true }
+      }
+      case 'vote-timer': {
+        if (button === 'start') {
+          const seconds = values.minutes ? Math.round(Number(values.minutes) * 60) : null
+          return await startIntent({ intent: 'vote.start', params: { seconds } }, ctx)
+        }
+        if (button === 'timer') return await startIntent({ intent: 'timer.set', params: { action: 'start', seconds: Math.round(Number(values.minutes || card.minutes || 5) * 60) } }, ctx)
+        if (button === 'reveal') return await startIntent({ intent: 'vote.reveal', params: {} }, ctx)
+        if (button === 'summarize') return await startIntent({ intent: 'vote.summarize', params: {} }, ctx)
+        break
+      }
+      case 'private-round': {
+        if (button === 'start') return await startIntent({ intent: 'ideas.start', params: { prompt: values.prompt || card.prompt || null } }, ctx)
+        if (button === 'reveal') return await startIntent({ intent: 'ideas.reveal', params: {} }, ctx)
+        if (button === 'cluster') return await startIntent({ intent: 'ideas.cluster', params: {} }, ctx)
+        break
+      }
+      case 'comment': {
+        if (button !== 'post') return { reply: 'Not posted.', card: null, closed: true }
+        const noteId = values.noteId ?? card.noteId
+        const text = String(values.text ?? card.text ?? '').trim()
+        if (!noteId) return { reply: 'Pick a note first.', card }
+        if (!text) return { reply: 'Write the comment first.', card }
+        await ctx.call('comments.add', { shareId: ctx.shareId, noteId, text })
+        return { reply: 'Posted your comment.', card: null, closed: true }
+      }
+      case 'comments': {
+        if (button === 'resolve') {
+          await ctx.call('comments.resolve', { shareId: ctx.shareId, noteId: values.noteId, resolved: true })
+          return { reply: 'Resolved the comments on that note.', card: { ...card, notes: card.notes.map((n) => (n.noteId === values.noteId ? { ...n, comments: n.comments.map((c) => ({ ...c, resolved: true })) } : n)) } }
+        }
+        if (button === 'remove') {
+          return { reply: 'Removing a comment cannot be undone. Confirm to go ahead.', card: { kind: 'confirm', intent: 'comments.remove', tone: 'danger', title: 'Remove your comment?', words: 'It is removed for everyone. This cannot be undone.', confirmLabel: 'Remove', action: { actionId: 'comments.remove', input: { shareId: ctx.shareId, commentId: values.commentId } }, done: 'Removed your comment.' } }
+        }
+        break
+      }
+      case 'versions': {
+        if (button !== 'pick') break
+        const version = card.versions.find((v) => v.versionId === values.versionId)
+        if (!version) return { reply: 'Pick a version from the list.', card }
+        return { reply: 'Restoring replaces what is on the slate now. Confirm to go ahead.', card: restoreConfirm(ctx, version, ctx.now ? ctx.now() : new Date()) }
+      }
+      case 'trash': {
+        if (button !== 'restore') break
+        const slate = card.slates.find((s) => s.shareId === values.shareId)
+        await ctx.call('trash.restore', { shareId: values.shareId })
+        return { reply: `Restored "${slate?.name ?? 'the slate'}" from the trash.`, card: { kind: 'link', label: 'Open it', href: `/canvas/${values.shareId}` }, closed: true }
+      }
+      case 'project-picker': {
+        if (button !== 'move') return { reply: 'Not moved.', card: null, closed: true }
+        const projectId = values.projectId ?? card.selected
+        if (!projectId) return { reply: 'Pick a project first.', card }
+        const name = card.projects.find((x) => x.projectId === projectId)?.name ?? 'the project'
+        await ctx.call('projects.moveSlate', { shareId: ctx.shareId, projectId })
+        return { reply: `Moved this slate into ${name}.`, card: null, closed: true }
+      }
+      case 'linear-bind': {
+        if (button !== 'bind') return { reply: 'Not bound.', card: null, closed: true }
+        const input = { shareId: ctx.shareId, card: values.card || card.card, vendor: 'linear',
+          ...(values.create ?? card.create ? { create: true, ...((values.team || card.team) && { team: values.team || card.team }) } : { issue: values.issue || card.issue }) }
+        if (!input.card) return { reply: 'Name the card first.', card }
+        if (!input.create && !input.issue) return { reply: 'Name the Linear issue (ENG-212 or its link), or make a new one.', card }
+        const out = await ctx.call('cards.bind', input)
+        const issue = out?.card?.identifier || input.issue
+        return { reply: out?.card?.draft ? 'The new issue waits as a draft for a person to make it.' : `Bound the card to ${issue || 'a new Linear issue'}. Moving the card now moves the issue.`, card: null, closed: true }
+      }
+      case 'connect':
+        return { reply: null, card, open: card.url }
+      case 'sign-off': {
+        if (button !== 'signoff') {
+          if (card.pendingId) await ctx.call('pendingCards.resolve', { cardId: card.pendingId, outcome: 'dismissed' }).catch(() => null)
+          return { reply: 'Not signed off.', card: null, closed: true }
+        }
+        const note = String(values.note ?? card.note ?? '').trim()
+        if (!note) return { reply: 'Say what you reviewed, in a few words.', card }
+        const out = await ctx.call('slates.attest', { shareId: ctx.shareId, note })
+        if (card.pendingId) await ctx.call('pendingCards.resolve', { cardId: card.pendingId, outcome: 'done' }).catch(() => null)
+        const signed = { reply: 'Signed off. Anyone with the link can check it.', card: out?.attestation?.verifyUrl ? { kind: 'link', label: 'See the sign-off', href: out.attestation.verifyUrl } : null, closed: true }
+        if (card.then?.intent === 'evidence.send') {
+          const next = await evidenceCard(ctx, out.attestation, card.then.destination)
+          return { reply: `${signed.reply} ${next.reply}`, card: next.card, closed: true }
+        }
+        return signed
+      }
+      case 'evidence': {
+        if (button !== 'send') {
+          if (card.pendingId) await ctx.call('pendingCards.resolve', { cardId: card.pendingId, outcome: 'dismissed' }).catch(() => null)
+          return { reply: 'Not sent.', card: null, closed: true }
+        }
+        const destination = values.destination ?? card.destination
+        const target = String(values.target ?? card.target ?? '').trim()
+        if (!destination) return { reply: 'Pick the compliance tool first.', card }
+        const tool = card.destinations.find((d) => d.id === destination)
+        if (tool && !tool.connected) return { reply: `Connect ${tool.name} first.`, card: connectCard(tool.id, tool.name) }
+        if (!target) return { reply: `Say where it goes in ${tool?.name ?? 'the tool'}: a control's id or its link.`, card }
+        const out = await ctx.call('evidence.send', { destination, attestationId: card.attestationId, target })
+        if (card.pendingId) await ctx.call('pendingCards.resolve', { cardId: card.pendingId, outcome: 'done' }).catch(() => null)
+        return { reply: `Sent to ${out?.destinationName ?? tool?.name ?? destination}.`, card: out?.url ? { kind: 'link', label: `Open in ${out.destinationName ?? 'the tool'}`, href: out.url } : null, closed: true }
+      }
+      case 'settings-changed': {
+        if (button !== 'undo') break
+        const out = await saveSettings(ctx, card.previous, card.changes)
+        return { reply: `Put it back. ${out.reply}`, card: null, closed: true }
+      }
+      case 'undo-redo': {
+        if (button === 'undo') return await startIntent({ intent: 'undo', params: {} }, ctx)
+        if (button === 'redo') return await startIntent({ intent: 'redo', params: {} }, ctx)
+        break
+      }
+      case 'recipe-status': {
+        if (button === 'run') {
+          const recipe = card.recipes.find((r) => r.instanceId === values.instanceId)
+          await ctx.call('recipes.run', { instanceId: values.instanceId, reason: 'Asked in Ask Slatebox' })
+          return { reply: `Running "${recipe?.name ?? 'the recipe'}" now.`, card: { ...card, running: values.instanceId } }
+        }
+        if (button === 'pause') {
+          await ctx.call('recipes.pause', { instanceId: values.instanceId })
+          return { reply: 'Paused it.', card: { ...card, recipes: card.recipes.map((r) => (r.instanceId === values.instanceId ? { ...r, state: 'paused' } : r)) } }
+        }
+        if (button === 'pauseAll' || button === 'resumeAll') {
+          const paused = button === 'pauseAll'
+          await ctx.call('recipes.pauseMine', { paused })
+          return { reply: paused ? 'Paused every recipe that runs for you.' : 'Your recipes run again.', card: { ...card, paused } }
+        }
+        break
+      }
+      case 'publish': {
+        if (button !== 'submit') return { reply: 'Not sent.', card: null, closed: true }
+        const title = String(values.title ?? card.title ?? '').trim()
+        const summary = String(values.summary ?? card.summary ?? '').trim()
+        if (!title) return { reply: 'Give it a title first.', card }
+        await ctx.call('library.submit', { kind: 'slate', shareId: ctx.shareId, title, ...(summary && { summary }), withPresentation: Boolean(values.withPresentation ?? card.withPresentation) })
+        return { reply: 'Sent for review. You hear back in the library when it is approved.', card: null, closed: true }
+      }
+      case 'brand-preview': {
+        if (button !== 'keep') return { reply: 'Discarded. The slate is as it was.', card: null, closed: true }
+        await ctx.call('brand.apply', { shareId: ctx.shareId, mode: 'save', expectedRevision: card.revision })
+        return { reply: 'Your brand kit is on this slate now.', card: null, closed: true }
+      }
+      default:
+        break
+    }
+    return { reply: null, card }
+  } catch (error) {
+    if (codeOf(error) === 'linear_not_connected') return { reply: 'Connect Linear again first.', card: connectCard('linear', 'Linear') }
+    return { ...failure(error), card }
+  }
+}

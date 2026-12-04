@@ -1,3 +1,5 @@
+// Conversational parity u5 (2026-12-04): slates.updateSettings gained the view settings (grid, snap, mind map, auto-size,
+// follow me, background, line color), so the exec sites' method index line reads uploadedFiles?,… ; no prompt text changed.
 // The extraction contract (spec 5.2, slice S5): moving the prompts of custom shapes, board chat and
 // drafting, the canvas conversation, the Slatebox agent, presentation planning and library refine
 // into server/ai-control/prompts changed no byte the model is sent. The golden was captured from

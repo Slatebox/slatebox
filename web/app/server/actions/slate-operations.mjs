@@ -28,7 +28,7 @@ import { MAIN_BOARD, slateAsBoard } from '../../imports/api/common/slate-boards.
 // Where update_slate's keys are stored: the fields the engine applier writes on
 // the slate's options (slateboxjs/operations SLATE_KEYS). The line colour also
 // recolours connectors, which are saved with the notes.
-const SLATE_OPTION_PATHS = {
+export const SLATE_OPTION_PATHS = {
   name: 'options.name',
   description: 'options.description',
   background: 'options.containerStyle',

@@ -8,7 +8,7 @@
 // lets it edit directly.
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
-import { loadSlate } from './slate-access.mjs'
+import { loadSlate, loadSlateForCaller } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { slateTarget } from '../audit/action-specs.mjs'
 
@@ -21,6 +21,8 @@ const serviceOf = (deps) => {
 
 /** An agent restores by the rules its edits meet (slate-undo.mjs asAgent). */
 async function agentMay(principal, slate, deps) {
+  // a person restores by their own right (the panel's rule); paused agents and suggestion mode bind agents only
+  if (principal.kind !== 'agent') return
   const store = deps.suggestions
   if (!store) return
   if ((await store.controlsOf(slate._id)).paused)
@@ -51,8 +53,9 @@ export const slatesVersionsList = defineAction({
   toolset: 'signoffs',
   kind: 'read',
   scope: 'slates:read',
-  principals: ['agent'],
-  mounts: { http: { method: 'GET', path: '/slates/{shareId}/versions', operationId: 'listSlateVersions' } },
+  // Ask Slatebox ("show versions") calls it for its person too, by the same rule.
+  principals: ['person', 'agent'],
+  mounts: { ddp: true, http: { method: 'GET', path: '/slates/{shareId}/versions', operationId: 'listSlateVersions' } },
   tool: { name: 'list_slate_versions', title: 'List a slate\'s recent versions', description: 'List the earlier versions of a slate that Slatebox kept as it changed (the owner\'s, or a project manager\'s), newest first.' },
   input: {
     type: 'object',
@@ -65,7 +68,7 @@ export const slatesVersionsList = defineAction({
     properties: { shareId: { type: 'string' }, count: { type: 'integer', minimum: 0 }, versions: { type: 'array', items: versionSummary } },
     required: ['shareId', 'count', 'versions'],
   },
-  load: loadSlate(false),
+  load: loadSlateForCaller(false),
   handler(principal, input, { deps, resource }) {
     return serviceOf(deps).list(principal, resource, { skip: input.skip, limit: input.limit })
   },
@@ -108,8 +111,9 @@ export const slatesVersionsRestore = defineAction({
   kind: 'write',
   destructive: true,
   scope: 'slates:write',
-  principals: ['agent'],
-  mounts: { http: { method: 'POST', path: '/slates/{shareId}/versions/{versionId}/restore', operationId: 'restoreSlateVersion' } },
+  // Ask Slatebox restores for its person after the confirm card ("restore yesterday's version").
+  principals: ['person', 'agent'],
+  mounts: { ddp: true, http: { method: 'POST', path: '/slates/{shareId}/versions/{versionId}/restore', operationId: 'restoreSlateVersion' } },
   // Sent again with the same Idempotency-Key, it answers as it did the first time and saves nothing more.
   idempotency: 'optional',
   replay: 'stored',
@@ -129,7 +133,7 @@ export const slatesVersionsRestore = defineAction({
   // slate.versionRestored, beside the save core's own slate.edited (server/audit/events.mjs)
   audit: { action: 'slate.versionRestored', target: slateTarget },
   failure: { code: 'restore_failed', message: 'The version could not be restored. Try again.' },
-  load: loadSlate(true),
+  load: loadSlateForCaller(true),
   async handler(principal, input, { deps, resource }) {
     await agentMay(principal, resource, deps)
     return serviceOf(deps).restore(principal, resource, { versionId: input.versionId })

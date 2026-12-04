@@ -873,6 +873,74 @@ declare namespace slatebox.attestations {
   }>;
 }
 
+declare namespace slatebox.brand {
+  /** Apply the brand kit. Put your team's brand kit on a slate: its background, its heading notes (a note with notes under it) and its other notes take the kit's colors and fonts. mode "preview" saves nothing and answers the canvas operations and a summary, to show before keeping; then call again in mode "save" with the expectedRevision the preview answered. A person's save is their own edit; an agent's is a suggestion people on the slate keep or discard, unless a person lets it edit directly. 409 slate_changed when a note it changes moved on since the preview. A slate already on brand, or a team with no kit: no operations, and reason says why. @scope slates:write @modes save|preview */
+  function apply(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    /** The revision the preview answered. Left out, the slate's revision now. (at least 0) */
+    expectedRevision?: number;
+    /** preview returns what would change and saves nothing. (default "save") */
+    mode?: "save" | "preview";
+  }): Promise<({
+    shareId: string;
+    mode: "save" | "preview";
+    /** (at least 0) */
+    revision: number;
+    operations: Array<Record<string, unknown>>;
+    summary: {
+      background?: string | null;
+      headings?: number;
+      notes?: number;
+      [key: string]: unknown;
+    };
+    words?: string;
+    reason?: string | null;
+    /** save: saved, or suggested (an agent's change waiting for people to keep). */
+    outcome?: string;
+    [key: string]: unknown;
+  }) & { mode: "save" | "preview" }>;
+}
+
+declare namespace slatebox.brand {
+  /** Brand kit. Your team's brand kit, as its admins set it in Team settings: its colors (with their roles: primary for headings, accent for notes, neutral for the background), the square logo, and the one slate style (background, heading and note colors, fonts). hasKit false when the team set none, or you are on no team. Read-only: only a team admin changes the kit, in the app. @scope slates:read */
+  function get(input: {
+    /** (1–64 characters) */
+    teamId?: string;
+  }): Promise<{
+    teamId: string | null;
+    hasKit: boolean;
+    colors: Array<{
+      name?: string;
+      value: string;
+      role?: string | null;
+      [key: string]: unknown;
+    }>;
+    logo: {
+      name?: string;
+      url?: string;
+      [key: string]: unknown;
+    } | null;
+    style: {
+      background?: string | null;
+      heading?: {
+        backgroundColor?: string;
+        foregroundColor?: string | null;
+        [key: string]: unknown;
+      } | null;
+      note?: {
+        backgroundColor?: string;
+        foregroundColor?: string | null;
+        [key: string]: unknown;
+      } | null;
+      headingFont?: string | null;
+      noteFont?: string | null;
+      [key: string]: unknown;
+    } | null;
+    [key: string]: unknown;
+  }>;
+}
+
 declare namespace slatebox.classes {
   /** Add students. Add students to a class the teacher made (a district's roster manages its own classes). Only first names and last initials are kept. @scope classes:write */
   function addStudents(input: {
@@ -2794,6 +2862,25 @@ declare namespace slatebox.embeds {
     thumbnail_height?: number;
     [key: string]: unknown;
   }>;
+}
+
+declare namespace slatebox.evidence {
+  /** Ask your person to send evidence. Ask your person to send a slate's latest signed-off version to a compliance tool (Vanta, Drata, Sprinto and others: evidence.destinations lists them). Only a person sends (evidence.send is person-only, an outward write), so this sends nothing: it puts a Send card in their Ask Slatebox on the slate and answers { pending: true, cardId, url }. destination and target (where it goes in the tool) are filled in on the card, for them to check. @scope slates:write */
+  function request(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    /** The compliance tool's id (evidence.destinations). (1–40 characters) */
+    destination?: string;
+    /** Where it goes in the tool: a control's id or its link. (at most 500 characters) */
+    target?: string;
+  }): Promise<({
+    /** Always true: nothing was signed or sent. The person does it on the card. */
+    pending: boolean;
+    cardId: string;
+    /** The slate, with the card open in Ask Slatebox. Show it to the person. */
+    url: string;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
 }
 
 declare namespace slatebox.exports {
@@ -9949,6 +10036,23 @@ declare namespace slatebox.shapes {
   }>;
 }
 
+declare namespace slatebox.signoffs {
+  /** Ask your person to sign off. Ask your person to sign off a slate (mark this version reviewed). Only a person signs off (slates.attest is person-only), so this signs nothing: it puts a Sign off card in their Ask Slatebox on the slate and answers { pending: true, cardId, url }. Show them the url. note: what they reviewed, as a suggestion they can change. The same request again answers the card already waiting. @scope slates:write */
+  function request(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    /** What they reviewed, suggested. They can change it. (at most 500 characters) */
+    note?: string;
+  }): Promise<({
+    /** Always true: nothing was signed or sent. The person does it on the card. */
+    pending: boolean;
+    cardId: string;
+    /** The slate, with the card open in Ask Slatebox. Show it to the person. */
+    url: string;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
 declare namespace slatebox.slates {
   /** Add video. Add a video note to a slate from a YouTube, Vimeo or Loom address: the poster (stored in this app), a play button, and the title and host. It plays where it sits when someone presses play, never on its own, and plays inline in presentations. x and y place its top-left corner (320 by 180); without them it goes beside the slate's notes. One save, like slates.applyOperations; mode "preview" stores nothing. Added by an agent, the note is a live suggestion (202, outcome "suggested") for people on the slate to keep or discard, unless a person lets that agent edit directly. @scope slates:write @modes save|preview */
   function addMedia(input: {
@@ -10477,7 +10581,7 @@ declare namespace slatebox.slates {
 }
 
 declare namespace slatebox.slates {
-  /** Slate settings. Turn the slate's agent conversation on or off (aiConversation.active; dormant keeps it but quiet), record the welcome conversation it started, or set the files attached to the conversation (at most 3, each by its web address). Only someone who may edit the slate can, and their agent. Who can see the slate is not a setting: change it through sharing (security.set, slates.issueInvite). @scope slates:write */
+  /** Slate settings. Turn the slate's agent conversation on or off (aiConversation.active; dormant keeps it but quiet), record the welcome conversation it started, or set the files attached to the conversation (at most 3, each by its web address). The view and style settings too: showGrid, snapToObjects, mindMapMode, autoResize (notes size to their words), followMe (everyone on the slate follows your view), background ({ color }) and defaultLineColor. Only someone who may edit the slate can, and their agent. Who can see the slate is not a setting: change it through sharing (security.set, slates.issueInvite). @scope slates:write */
   function updateSettings(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId: string;
@@ -10495,6 +10599,22 @@ declare namespace slatebox.slates {
       url?: string;
       pending?: boolean;
     }>;
+    /** Show the grid. */
+    showGrid?: boolean;
+    /** Notes snap to other notes as they are moved. */
+    snapToObjects?: boolean;
+    /** Mind map mode. */
+    mindMapMode?: boolean;
+    /** Notes grow and shrink to fit their words. */
+    autoResize?: boolean;
+    /** Everyone on the slate follows your view. */
+    followMe?: boolean;
+    /** The slate background, as a #rrggbb color. */
+    background?: {
+      color: string;
+    };
+    /** The color of lines (connectors), as #rrggbb. */
+    defaultLineColor?: string;
   }): Promise<({
     shareId: string;
     /** (at least 0) */

@@ -65,6 +65,10 @@ export const ACTION_AUDIT = Object.freeze({
   'agentTasks.create': { off: 'a request to an agent on the slate; what the agent changes is recorded as its own' },
   'agentTasks.update': { off: 'a request to an agent on the slate; what the agent changes is recorded as its own' },
   'media.lookup': { off: "reads a video's title and poster; it changes nothing" },
+  'brand.apply': { inside: SAVE_CORE },
+  'signoffs.request': { off: "an agent's card asking its person to sign off; the sign-off itself (slates.attest) is recorded" },
+  'evidence.request': { off: "an agent's card asking its person to send evidence; the send itself (evidence.send) is recorded" },
+  'pendingCards.resolve': { off: 'the person answers or sets aside a card an agent left; what they then do is recorded' },
   // Sharing
   'slates.issueInvite': own('sharing.inviteIssued', { details: (input) => ({ role: input.role }) }),
   'slates.revokeInvite': own('sharing.inviteRevoked'),
