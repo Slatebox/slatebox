@@ -9,8 +9,11 @@
 // so scripts/learn-course-sources.mjs confirms it. Answers go to the course pack's secrets (splitScript), never onto a
 // slate. Lowercase prose in anything seeded; plain words and US spelling.
 
-/** A month on a month timeline: whole months counted from year 0 (the engine's axis unit), so Feb 2019 is ym(2019, 2). */
-export const ym = (year, month) => year * 12 + (month - 1)
+/** A month on a month timeline, as a script writes it: 'YYYY-MM' (course-script.mjs axisValue reads it). */
+export const ym = (year, month) => `${year}-${String(month).padStart(2, '0')}`
+
+/** A decoy piece of a pipeline: a piece with no slot (slot: null), its id made from its words. */
+const decoyPieces = (decoys) => decoys.map((label) => ({ id: 'd-' + label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40), label, slot: null }))
 
 const base = (id, pathStepId, era, kind, title, teaches, prompt) => ({ id, pathStepId, era, kind, title, interactionId: id, teaches, prompt })
 
@@ -49,7 +52,7 @@ export const timeline = (id, pathStepId, era, prompt, { unit = 'year', range, ch
  */
 export const pipeline = (id, pathStepId, era, prompt, { slots, pieces, decoys = [], factId, graded = true, title = 'Assemble the flow' }) => ({
   ...base(id, pathStepId, era, 'pipeline', title, 'flow', prompt),
-  slots: slots.map((s) => ({ ...s })), pieces: pieces.map((p) => ({ ...p })), ...(decoys.length && { decoys: [...decoys] }), factId, graded,
+  slots: slots.map((s) => ({ ...s })), pieces: [...pieces.map((p) => ({ ...p })), ...decoyPieces(decoys)], factId, graded,
 })
 
 /** Private reflection; toRetro: the learner may carry it into the course's retro as a starter card of their own. */
@@ -69,14 +72,14 @@ export const estimateQuestion = (prompt, { scale = 'linear', range, unit, format
   type: 'estimate', teaches: 'how-much', prompt, scale, range: [...range], unit, ...(format && { format }), mode: 'point', answer, ...(tolerance && { tolerance: { ...tolerance } }), explain, factId,
 })
 
-/** A graded tree question: { type: 'tree' }, a root, parents (given), and cards each under its parent. */
+/** A graded tree question: { type: 'tree' }, a root, parents (given, each with an id), and cards each under its parent's id. */
 export const treeQuestion = (prompt, { root, parents, cards, explain, factId }) => ({
   type: 'tree', teaches: 'is-a', prompt, root, parents: parents.map((p) => ({ ...p })), cards: cards.map((c) => ({ ...c })), explain, factId,
 })
 
 /** A graded pipeline question: { type: 'slot' }, each slot's piece and caption. */
 export const slotQuestion = (prompt, { slots, pieces, decoys = [], explain, factId }) => ({
-  type: 'slot', teaches: 'flow', prompt, slots: slots.map((s) => ({ ...s })), pieces: pieces.map((p) => ({ ...p })), ...(decoys.length && { decoys: [...decoys] }), explain, factId,
+  type: 'slot', teaches: 'flow', prompt, slots: slots.map((s) => ({ ...s })), pieces: [...pieces.map((p) => ({ ...p })), ...decoyPieces(decoys)], explain, factId,
 })
 
 /** Every fact id a step or question rests on: its own factId and each chip's, piece's or card's. */

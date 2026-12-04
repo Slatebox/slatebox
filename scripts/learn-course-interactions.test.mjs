@@ -90,11 +90,11 @@ test('source discipline: every graded truth rests on a fact the course holds, an
     for (const chip of item.chips || []) {
       const says = ai.get(chip.factId).text
       if ((item.unit || 'year') === 'month') {
-        const year = Math.floor(chip.at / 12), month = MONTHS[chip.at % 12]
+        const [year, m] = chip.at.split('-').map(Number), month = MONTHS[m - 1]
         assert.ok(says.includes(String(year)) && says.includes(month), `${id} ${chip.id}: ${month} ${year} in "${says}"`)
       } else assert.ok(says.includes(String(chip.at)), `${id} ${chip.id}: ${chip.at} in "${says}"`)
-      assert.ok(chip.at >= item.range[0] && chip.at <= item.range[1], `${id} ${chip.id} sits inside its line`)
-      assert.ok(chip.at !== item.range[0] && chip.at !== item.range[1], `${id} ${chip.id} is not at an end of the line (that would give it away)`)
+      // 'YYYY-MM' strings and years both compare in order
+      assert.ok(chip.at > item.range[0] && chip.at < item.range[1], `${id} ${chip.id} sits inside its line, not at an end (that would give it away)`)
     }
   }
   // an estimate's answer, and each anchor, is the number its fact gives
@@ -131,14 +131,14 @@ test('pipelines and the tree: one piece per slot, decoys fit nowhere, captions s
     for (const { id, kind, item } of interactions(course)) {
       if (kind === 'pipeline') {
         assert.ok(item.slots.length >= 3 && item.slots.length <= 6, `${id}: 3 to 6 slots`)
-        assert.deepEqual(item.pieces.map((p) => p.slot).sort(), item.slots.map((s) => s.id).sort(), `${id}: one piece per slot`)
+        assert.deepEqual(item.pieces.filter((p) => p.slot !== null).map((p) => p.slot).sort(), item.slots.map((s) => s.id).sort(), `${id}: one piece per slot`)
         for (const slot of item.slots) assert.ok(slot.label && slot.caption, `${id} ${slot.id}: a label and a caption`)
-        const labels = new Set(item.pieces.map((p) => p.label.toLowerCase()))
-        for (const decoy of item.decoys || []) assert.ok(!labels.has(decoy.toLowerCase()), `${id}: the decoy ${decoy} is not a piece`)
-        assert.ok(item.pieces.length + (item.decoys || []).length <= 10)
+        assert.equal(new Set(item.pieces.map((p) => p.label.toLowerCase())).size, item.pieces.length, `${id}: each piece named once`)
+        assert.equal(new Set(item.pieces.map((p) => p.id)).size, item.pieces.length, `${id}: each piece its own id`)
+        assert.ok(item.pieces.length <= 10)
       }
       if (kind === 'tree') {
-        const parents = new Set(item.parents.map((p) => p.label))
+        const parents = new Set(item.parents.map((p) => p.id))
         for (const card of item.cards) assert.ok(parents.has(card.under), `${id}: ${card.label} sits under a parent`)
         assert.ok(new Set(item.cards.map((c) => c.under)).size >= 2, `${id}: more than one branch`)
       }
@@ -146,7 +146,7 @@ test('pipelines and the tree: one piece per slot, decoys fit nowhere, captions s
   }
   const tree = checks(SECURITY_AWARENESS).get('check-social-engineering').questions[1]
   assert.equal(tree.root, 'Social engineering')
-  assert.deepEqual(tree.cards.filter((c) => c.under === 'Phishing').length, 3)
+  assert.deepEqual(tree.cards.filter((c) => c.under === 'phishing').length, 3)
 })
 
 test('copy: plain words, no all-caps placeholder, agent not AI in Security, nothing that names a real bank or brand', () => {
