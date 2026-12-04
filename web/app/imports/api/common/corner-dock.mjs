@@ -5,6 +5,7 @@
 /** Where each item sits in the stack, nearest Undo/Redo first (it grows upward). */
 export const DOCK_ORDER = Object.freeze({
   guestSave: 10, // the guest's "save your work" card
+  teammate: 15, // "Bring a teammate" (TeammateNudge): never beside the guest's card, so it takes the same place
   live: 20, // Listen to a call, its Listening bar or badge, Action items, a failure, Carry on listening
   recipes: 30, // the recipe row (CanvasRecipes): the Synced chip and "Kept up to date by N recipes", side by side
 })

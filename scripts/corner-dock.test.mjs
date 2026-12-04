@@ -10,9 +10,9 @@ import { chromeFootInset, dockReserve, DOCK_BOTTOM, DOCK_MOVE, DOCK_ORDER, HUDDL
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 
-test('the dock\'s order: the guest card nearest Undo/Redo, then Listen, then the recipe row (Synced chip + Kept up to date)', () => {
-  assert.deepEqual(Object.entries(DOCK_ORDER).sort((a, b) => a[1] - b[1]).map(([name]) => name), ['guestSave', 'live', 'recipes'])
-  assert.equal(new Set(Object.values(DOCK_ORDER)).size, 3)
+test('the dock\'s order: the guest card nearest Undo/Redo, then Bring a teammate, then Listen, then the recipe row (Synced chip + Kept up to date)', () => {
+  assert.deepEqual(Object.entries(DOCK_ORDER).sort((a, b) => a[1] - b[1]).map(([name]) => name), ['guestSave', 'teammate', 'live', 'recipes'])
+  assert.equal(new Set(Object.values(DOCK_ORDER)).size, 4)
 })
 
 test('dockReserve: from the canvas\'s foot to the dock\'s top, never under the Undo/Redo row', () => {
@@ -44,6 +44,7 @@ test('every corner item renders into the dock in its place; none keeps its own f
     'enterprise/client/live/ListeningBar.jsx': 'live',
     'enterprise/client/recipes/CanvasRecipes.jsx': 'recipes',
     'web/app/imports/ui/components/GuestSaveNudge.jsx': 'guestSave',
+    'web/app/imports/ui/components/TeammateNudge.jsx': 'teammate',
   }
   for (const [path, order] of Object.entries(items)) {
     const source = read(path)

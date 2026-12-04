@@ -5,6 +5,7 @@ import SBRoutes from '../SBRoutes'
 import Register from '../common/Register'
 import VideoHelpGuides from '../common/VideoHelpGuides'
 import GuestSaveNudge from './GuestSaveNudge'
+import TeammateNudge from './TeammateNudge'
 
 function MainPaper({ isOnCanvas, embeddedSlate, loadedUser }) {
   const theme = useTheme()
@@ -26,6 +27,7 @@ function MainPaper({ isOnCanvas, embeddedSlate, loadedUser }) {
       <Register user={loadedUser} />
       <VideoHelpGuides />
       <GuestSaveNudge />
+      <TeammateNudge />
     </Paper>
   )
 }

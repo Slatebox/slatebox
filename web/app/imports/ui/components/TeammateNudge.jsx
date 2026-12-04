@@ -1,0 +1,183 @@
+import React, { useEffect, useRef, useState } from 'react'
+import { Meteor } from 'meteor/meteor'
+import { useTracker } from 'meteor/react-meteor-data'
+import { useLocation } from '../router'
+import { useAtomValue, useSetAtom } from 'jotai'
+import { Box, Button, IconButton, Paper, Typography } from '@mui/material'
+import Close from '@mui/icons-material/Close'
+import { conversationMinimised, conversationOpen, currentSlate, isShareDialogOpen, slatePrivacy } from '../jotai/atoms'
+import CONSTANTS from '../../api/common/constants'
+import { CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
+import { nudgeSeenKey, slateNoteCount } from '../../api/common/guest-save.mjs'
+import { TEAMMATE_COPY, TEAMMATE_MIN_MS, TEAMMATE_SEEN_KEY, editLinkUrl, quietOver, teammateDue } from '../../api/common/teammate-nudge.mjs'
+import { SEND_LABEL, canSendLink, sendLink } from '../../api/client/send-link.mjs'
+
+const read = (key) => { try { return localStorage.getItem(key) } catch { return null } }
+const write = (key, value) => { try { localStorage.setItem(key, value) } catch { /* private mode: shown this visit only */ } }
+const today = () => new Date().toISOString().slice(0, 10)
+const matches = (query) => typeof window.matchMedia === 'function' && window.matchMedia(query).matches
+// The Listening UI (Slatebox Live's bar and badge) and the guest's save card sit in the same corner.
+const listening = () => Boolean(document.querySelector('[data-live-bar],[data-live-badge]'))
+const saveCardShowing = () => Boolean(document.querySelector('[data-guest-save-nudge]'))
+
+/**
+ * "Bring a teammate" (teammate-nudge.mjs): once the person has made something on their own private slate, a small
+ * card in the corner dock offers its edit link, copied or sent through the device's share sheet, without opening
+ * Share. Once in a while per browser, never on a phone, never over the conversation, the Listening UI or the guest's
+ * save card. The share it makes is counted with its source (nudge-copy, nudge-send).
+ */
+export default function TeammateNudge() {
+  const { pathname } = useLocation()
+  const shareId = /^\/canvas\/([^/]+)/.exec(pathname)?.[1] ?? null
+  const user = useTracker(() => {
+    const u = Meteor.user()
+    return u ? { id: u._id, guest: u.isAnonymous === true, student: Boolean(u.classroom?.student) } : null
+  }, [])
+  const slate = useAtomValue(currentSlate)
+  const privacy = useAtomValue(slatePrivacy)
+  const setPrivacy = useSetAtom(slatePrivacy)
+  const openShare = useSetAtom(isShareDialogOpen)
+  const open = useAtomValue(conversationOpen)
+  const minimised = useAtomValue(conversationMinimised)
+  const [shown, setShown] = useState(false)
+  const [away, setAway] = useState(null)
+  const [busy, setBusy] = useState(false)
+  // after a press: { state: 'copied' | 'sent' | 'manual' | 'failed', url }
+  const [result, setResult] = useState(null)
+  const [, tick] = useState(0)
+  const base = useRef({ shareId: null, at: 0, notes: 0, saveSeen: false })
+  const field = useRef(null)
+  const loaded = Boolean(shareId && slate && slate.shareId === shareId)
+  const notes = loaded ? slateNoteCount(slate) : 0
+  const saveShowing = loaded && saveCardShowing()
+
+  // A slate opening (or another one), or the guest's save card having its turn (on screen, or first marked seen):
+  // the count and the clock start again, so the card waits for two more notes and a quiet minute after either.
+  useEffect(() => {
+    if (!loaded) return
+    const saveSeen = Boolean(read(nudgeSeenKey(shareId)))
+    if (base.current.shareId !== shareId) {
+      base.current = { shareId, at: Date.now(), notes, saveSeen }
+      setShown(false)
+      setResult(null)
+    } else if (!shown && (saveShowing || (saveSeen && !base.current.saveSeen))) {
+      base.current = { shareId, at: Date.now(), notes, saveSeen }
+    }
+  })
+  const since = base.current.shareId === shareId ? Date.now() - base.current.at : 0
+  useEffect(() => {
+    if (!loaded || shown) return undefined
+    const timer = setTimeout(() => tick(n => n + 1), Math.max(0, TEAMMATE_MIN_MS - since) + 50)
+    return () => clearTimeout(timer)
+  }, [loaded, shown, shareId, notes])
+  useEffect(() => {
+    const again = () => tick(n => n + 1)
+    window.addEventListener('resize', again)
+    return () => window.removeEventListener('resize', again)
+  }, [])
+
+  const phone = matches('(max-width: 600px)')
+  const covered = (open && !minimised && !matches('(min-width: 1000px)')) || listening()
+  const due = !shown && loaded && teammateDue({
+    own: Boolean(user?.id && slate.userId === user.id),
+    private: privacy?.isPrivate === true,
+    student: Boolean(user?.student),
+    phone,
+    covered,
+    quiet: quietOver(read(TEAMMATE_SEEN_KEY), today()),
+    guest: Boolean(user?.guest),
+    saveSeen: Boolean(read(nudgeSeenKey(shareId))),
+    saveShowing,
+    notes,
+    baseNotes: base.current.shareId === shareId ? base.current.notes : notes,
+    sinceMs: since,
+  })
+  // Marked as it shows, so a reload or another slate does not show it again for a while.
+  useEffect(() => {
+    if (!due) return
+    write(TEAMMATE_SEEN_KEY, today())
+    setShown(true)
+  }, [due])
+
+  if (!shown || !loaded || phone || covered || away === shareId) return null
+  // shared another way meanwhile (the Share dialog): nothing left to ask
+  if (!result && privacy?.isPrivate !== true) return null
+  const dismiss = () => setAway(shareId)
+
+  // The slate's edit link, as the Share dialog's "Create edit link" makes it, counted with where it came from.
+  async function makeLink(send) {
+    const answer = await Meteor.callAsync(CONSTANTS.methods.slateAccess.configureLink, {
+      slateId: slate.options?.id, type: 'unlisted', permission: 'EDIT', source: send ? 'nudge-send' : 'nudge-copy',
+    })
+    const url = editLinkUrl(answer?.accessKey, window.location.origin)
+    if (!url) throw new Error('no link')
+    setPrivacy({ isPublic: false, isPrivate: false, isUnlisted: true })
+    return url
+  }
+  async function copyNow(url) {
+    try { await navigator.clipboard.writeText(url); setResult({ state: 'copied', url }) }
+    catch { setResult({ state: 'manual', url }) }
+  }
+  async function press(send) {
+    if (busy) return
+    setBusy(true)
+    try {
+      if (send) {
+        const url = await makeLink(true)
+        const sent = await sendLink({ url, title: slate.options?.name || '' })
+        // the sheet closed, or the browser would not open it this late: the link to copy instead
+        if (sent === 'sent') setResult({ state: 'sent', url })
+        else setResult({ state: 'manual', url })
+        return
+      }
+      // Copied in the press itself where the browser can wait for the link (a promised clipboard item), so it
+      // still counts as the person's own action once the server answers.
+      const link = makeLink(false)
+      if (typeof window.ClipboardItem === 'function' && typeof navigator.clipboard?.write === 'function') {
+        try {
+          await navigator.clipboard.write([new window.ClipboardItem({ 'text/plain': link.then(url => new Blob([url], { type: 'text/plain' })) })])
+          setResult({ state: 'copied', url: await link })
+          return
+        } catch { /* below: copy it the plain way, or show it */ }
+      }
+      await copyNow(await link)
+    } catch {
+      setResult({ state: 'failed', url: null })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const words = result?.state === 'copied' ? TEAMMATE_COPY.copied : result?.state === 'sent' ? TEAMMATE_COPY.sent
+    : result?.state === 'manual' ? TEAMMATE_COPY.selectToCopy : result?.state === 'failed' ? TEAMMATE_COPY.failed : TEAMMATE_COPY.body
+  return <CornerDockItem order={DOCK_ORDER.teammate} fallback={{ position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 72px)', zIndex: 1250 }}>
+  <Paper elevation={4} role="region" aria-label={TEAMMATE_COPY.title} data-teammate-nudge={result?.state || ''}
+    sx={{ width: 320, maxWidth: 'min(100%, calc(100vw - 32px))', p: 2, borderRadius: 2 }}>
+    <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
+      <Typography variant="subtitle2" component="h2" sx={{ flex: 1, fontWeight: 700 }}>{TEAMMATE_COPY.title}</Typography>
+      <IconButton size="small" aria-label="Close" onClick={dismiss} sx={{ mt: -.5, mr: -.5 }}><Close fontSize="small" /></IconButton>
+    </Box>
+    <Typography variant="body2" color="text.secondary" sx={{ mt: .5 }} role={result ? 'status' : undefined}>{words}</Typography>
+    {result?.state === 'manual' && result.url && <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
+      <Box component="input" ref={field} aria-label="Edit link" readOnly value={result.url} onFocus={e => e.target.select()}
+        sx={{ flex: 1, minWidth: 0, color: 'text.primary', bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 1, font: 'inherit', fontSize: 13, p: .75 }} />
+      <Button size="small" variant="contained" sx={{ textTransform: 'none' }} data-teammate-nudge-copy-again=""
+        onClick={() => copyNow(result.url).then(() => field.current?.select())}>Copy</Button>
+    </Box>}
+    <Box sx={{ display: 'flex', gap: 1, mt: 1.5, flexWrap: 'wrap' }}>
+      {!result && <>
+        <Button size="small" variant="contained" disabled={busy} data-teammate-nudge-copy="" sx={{ textTransform: 'none' }}
+          onClick={() => press(false)}>{TEAMMATE_COPY.copy}</Button>
+        {canSendLink() && <Button size="small" variant="outlined" disabled={busy} data-teammate-nudge-send="" sx={{ textTransform: 'none' }}
+          onClick={() => press(true)}>{SEND_LABEL}</Button>}
+        <Button size="small" disabled={busy} data-teammate-nudge-later="" sx={{ textTransform: 'none' }} onClick={dismiss}>{TEAMMATE_COPY.later}</Button>
+      </>}
+      {result && <>
+        <Button size="small" data-teammate-nudge-settings="" sx={{ textTransform: 'none' }}
+          onClick={() => { dismiss(); openShare(true) }}>{TEAMMATE_COPY.settings}</Button>
+        <Button size="small" sx={{ textTransform: 'none' }} onClick={dismiss}>Done</Button>
+      </>}
+    </Box>
+  </Paper>
+  </CornerDockItem>
+}

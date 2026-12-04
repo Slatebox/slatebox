@@ -53,6 +53,8 @@ export default function InvitePeopleDialog({ teamName, taken, own, onClose, onSe
     try {
       const delivery = await Meteor.callAsync(CONSTANTS.methods.users.invite, {
         orgId: Meteor.user().orgId,
+        // where it was sent from, for the growth funnel (growth.mjs INVITE_SOURCES)
+        source: 'team-page',
         invites: people.map(({ email, firstName, lastName }) => ({ email, firstName: firstName.trim(), lastName: lastName.trim() })),
       })
       onSent(delivery)

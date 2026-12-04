@@ -1,5 +1,6 @@
 import { configureGeneralLink } from './general-slate-link.mjs'
 import { growthStep } from '../growth/meteor'
+import { stepSource } from '../../imports/api/common/growth.mjs'
 // methods.js
 import CONSTANTS from '../../imports/api/common/constants'
 import { SlateAccess, Slates } from '../../imports/api/common/models'
@@ -87,7 +88,9 @@ async function changeSharing(slateId, userId, change) {
   }))
 }
 
-method[CONSTANTS.methods.slateAccess.configureLink] = async function ({ slateId, type, permission, initialize = false }) {
+// source: which control asked (growth.mjs SHARE_SOURCES), kept with a first share; any other value is ignored.
+// Answers { accessKey } for a link opened to others (the owner's own link, for the page to copy or send), else nothing.
+method[CONSTANTS.methods.slateAccess.configureLink] = async function ({ slateId, type, permission, initialize = false, source = null }) {
   if (!this.userId || typeof slateId !== 'string' || !['private', 'unlisted', 'public'].includes(type) ||
       !['READ', 'COMMENT', 'EDIT'].includes(permission)) throw new Meteor.Error('invalid-link', 'Choose a valid sharing option.')
   // The owner, or the owner or a manager of the slate's project (as the owner's change).
@@ -100,13 +103,15 @@ method[CONSTANTS.methods.slateAccess.configureLink] = async function ({ slateId,
     const refusal = classroomRefusal(me, type === 'public' ? 'publish' : 'publicLink')
     if (refusal) throw new Meteor.Error('classroom-blocked', refusal)
   }
-  await changeSharing(slateId, ownerId, store => configureGeneralLink(store, {
-    type, permission, initialize, generateKey: () => Random.id(8),
-  }))
-  // a link opened to others is a first share in the growth funnel (Slatebox Cloud only)
-  if (!initialize && type !== 'private') growthStep(this.userId, 'share')
+  let link = null
+  await changeSharing(slateId, ownerId, async store => {
+    link = await configureGeneralLink(store, { type, permission, initialize, generateKey: () => Random.id(8) })
+  })
+  // a link opened to others is a first share in the growth funnel (Slatebox Cloud only), with the control it came from
+  if (!initialize && type !== 'private') growthStep(this.userId, 'share', stepSource('share', source))
   // A link set up the first time the panel opens is not a person's choice.
   if (!initialize) await logSharing(slateId, { action: 'sharing.linkChanged', details: { mode: type, role: CAN[permission] || permission } })
+  return type !== 'private' && typeof link?.accessKey === 'string' ? { accessKey: link.accessKey } : undefined
 }
 
 method[CONSTANTS.methods.slateAccess.configureMember] = async function ({ slateId, memberId, permission }) {
@@ -130,7 +135,7 @@ method[CONSTANTS.methods.slateAccess.configureMember] = async function ({ slateI
       $setOnInsert: { _id: 'private_' + memberId + '_' + slateId, owningUserId: ownerId, orgId, accessKey: Random.id(8) },
     }, { upsert: true, session })
   })
-  growthStep(ownerId, 'share')
+  if (permission !== 'NONE') growthStep(ownerId, 'share', 'dialog-member')
   await logSharing(slateId, { action: 'sharing.memberChanged', details: { role: ACCESS[permission] || String(permission).toLowerCase() } })
 }
 

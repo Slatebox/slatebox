@@ -36,6 +36,23 @@ export const STEP_LABELS = Object.freeze({
   invite: 'Invited their team',
   paid: 'Paid or added their own key',
 })
+// Where a first share or a first invitation came from (growth tick 28): the page names the control, and the step
+// keeps it as its kind, so the funnel can say which way in works. Only these names are kept; anything else is
+// dropped and the step is counted with no kind, as before. A share is a link opened to others or a teammate given
+// access; an invitation is a team invitation sent.
+// - nudge-copy, nudge-send: the Bring a teammate card on a person's own private slate (TeammateNudge.jsx,
+//   teammate-nudge.mjs): Copy edit link, or Send (the device's own share sheet).
+// - dialog-quick: the Share dialog's one-step Create edit link on a private slate.
+// - dialog-link: the Share dialog's Unlisted or Public panel (Create link, Make public, Apply access).
+// - dialog-member: the Share dialog's team list (a teammate given access to a private slate).
+// - team-page: the Team page's Invite people; team-create: the invitations sent with a new team.
+export const SHARE_SOURCES = Object.freeze(['nudge-copy', 'nudge-send', 'dialog-quick', 'dialog-link', 'dialog-member'])
+export const INVITE_SOURCES = Object.freeze(['team-page', 'team-create'])
+/** A share's or an invitation's source as kept (SHARE_SOURCES, INVITE_SOURCES), or null. */
+export function stepSource(step, value) {
+  const known = step === 'share' ? SHARE_SOURCES : step === 'invite' ? INVITE_SOURCES : null
+  return known && typeof value === 'string' && known.includes(value) ? value : null
+}
 // Side steps beside the funnel (counted once per account, never in its shares): the free agent allowance
 // (server/metering/agent-allowance.mjs), so the funnel shows how many asked the agent for free and how many
 // used up a day's free requests, beside how many signed up and paid.

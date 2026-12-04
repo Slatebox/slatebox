@@ -7,6 +7,7 @@ import { Random } from 'meteor/random'
 import { JoinedSlates } from './joined-slates'
 import { deliverTeamInvitations } from './team-invitations.mjs'
 import { forgetGrowthOf, growthStep } from '../growth/meteor'
+import { stepSource } from '../../imports/api/common/growth.mjs'
 import { Meteor } from 'meteor/meteor'
 import { Email } from 'meteor/email'
 import { refundBalance } from './wallet'
@@ -528,7 +529,8 @@ async function inviteTeam(opts = {}, resend) {
     // this only catches a count that had drifted
     if (!resend) membersChanged(orgId, { recordedFirst: true })
     // the first team invitation counts in the growth funnel (Slatebox Cloud only)
-    if (!resend) growthStep(actor._id, 'invite')
+    // with where it was sent from (growth.mjs INVITE_SOURCES; anything else is ignored)
+    if (!resend) growthStep(actor._id, 'invite', stepSource('invite', opts.source))
     if (delivered?.sent) await audit.record({ action: 'member.invited', orgId, target: { type: 'team', id: orgId }, details: { count: delivered.sent, ...(resend && { reason: 'resent' }) } })
     return delivered
   } finally {

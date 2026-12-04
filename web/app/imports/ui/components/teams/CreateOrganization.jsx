@@ -88,6 +88,8 @@ export default function CreateOrganization({ privateBetaAccess, another = false 
       await Meteor.callAsync(CONSTANTS.methods.users.invite, {
         orgId,
         invites: currentInvites,
+        // where it was sent from, for the growth funnel (growth.mjs INVITE_SOURCES)
+        source: 'team-create',
       })
       setCurrentInvites([])
       setOrgCreated({ orgId, name: teamName })

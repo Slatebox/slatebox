@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import {
+  INVITE_SOURCES, SHARE_SOURCES, stepSource,
   DIRECT, EXISTING, automatedBrowser, GROWTH_STORAGE_KEY, OTHER, PROBE_PARAM, PROBE_UA_MARK, SHARED_LINK, STEPS, cleanLabel, funnelRows, growthOn, planVisit,
   privacySignal, privacySignalFromHeaders, probeFromHeaders, probeUserAgent, rate, readRemembered, referrerHost, remember, sourceFromLocation, weekOf,
 } from '../web/app/imports/api/common/growth.mjs'
@@ -398,10 +399,12 @@ test('no cookie, no third-party script: the beacon calls only its own method, an
 test('the steps are hooked where they happen, and removing an account removes its row', () => {
   assert.match(read('web/app/server/slate-save.js'), /growthStep\(actor\.userId, 'slate'\)/)
   const access = read('web/app/server/methods/slateAccess.js')
-  assert.match(access, /if \(!initialize && type !== 'private'\) growthStep\(this\.userId, 'share'\)/)
-  assert.match(access, /growthStep\(ownerId, 'share'\)/)
+  // each with the control it came from (growth tick 28): a known source only (stepSource)
+  assert.match(access, /if \(!initialize && type !== 'private'\) growthStep\(this\.userId, 'share', stepSource\('share', source\)\)/)
+  // a teammate given access is a share; access taken away is not
+  assert.match(access, /if \(permission !== 'NONE'\) growthStep\(ownerId, 'share', 'dialog-member'\)/)
   const users = read('web/app/server/methods/users.js')
-  assert.match(users, /if \(!resend\) growthStep\(actor\._id, 'invite'\)/)
+  assert.match(users, /if \(!resend\) growthStep\(actor\._id, 'invite', stepSource\('invite', opts\.source\)\)/)
   // a guest becomes a member in three places, and each counts signup (funnel-core keeps it to once)
   assert.match(users, /if \(user\.isAnonymous\) growthStep\(user\._id, 'signup'\)/)
   assert.match(read('web/app/server/passkeys/meteor.js'), /if \(updated === 1\) growthStep\(id, 'signup'\)/)
@@ -576,4 +579,44 @@ test('a student account (Slatebox Classes) is never counted: no visit, no landin
   assert.equal(stores.people.rows.size, 0)
   assert.equal(stores.days.rows.size, 0)
   assert.equal(stores.events.rows.size, 0)
+})
+
+test('a first share and a first invitation keep the control they came from, a known name only (growth tick 28)', async () => {
+  const accounts = { a: { createdAt: new Date(T0), isAnonymous: true }, b: { createdAt: new Date(T0), isAnonymous: false }, c: { createdAt: new Date(T0), isAnonymous: false } }
+  const { funnel, stores, count } = setup({ accounts })
+  for (const id of ['a', 'b', 'c']) await funnel.visit({ userId: id, input: { source: 'direct', first: true, since: '2026-11-27' } })
+  assert.equal(await funnel.step({ userId: 'a', step: 'share', kind: 'nudge-copy' }), true)
+  // once per account: a second share, from anywhere, is not counted again
+  assert.equal(await funnel.step({ userId: 'a', step: 'share', kind: 'dialog-link' }), false)
+  assert.equal(await funnel.step({ userId: 'b', step: 'share', kind: 'dialog-quick' }), true)
+  // an unknown name, or a share source on an invitation, is dropped: the step counts with no kind
+  assert.equal(await funnel.step({ userId: 'c', step: 'share', kind: 'Nudge-Copy' }), true)
+  assert.equal(await funnel.step({ userId: 'b', step: 'invite', kind: 'nudge-copy' }), true)
+  assert.equal(await funnel.step({ userId: 'c', step: 'invite', kind: 'team-page' }), true)
+  assert.equal(count('share', 'direct', 'nudge-copy'), 1)
+  assert.equal(count('share', 'direct', 'dialog-quick'), 1)
+  assert.equal(count('share', 'direct', 'dialog-link'), 0)
+  assert.equal(count('share', 'direct', null), 1)
+  assert.equal(count('invite', 'direct', null), 1)
+  assert.equal(count('invite', 'direct', 'team-page'), 1)
+  // the Growth page still counts every share and invitation in the funnel, whatever its kind
+  const s = growthSummary([...stores.days.rows.values()], { now: T0, weeks: 2 })
+  assert.equal(s.totals.steps.share, 3)
+  assert.equal(s.totals.steps.invite, 2)
+  assert.deepEqual([...SHARE_SOURCES], ['nudge-copy', 'nudge-send', 'dialog-quick', 'dialog-link', 'dialog-member'])
+  assert.deepEqual([...INVITE_SOURCES], ['team-page', 'team-create'])
+  for (const [step, value, want] of [['share', 'nudge-send', 'nudge-send'], ['share', 'team-page', null], ['invite', 'team-create', 'team-create'], ['slate', 'nudge-copy', null], ['share', null, null], ['share', { toString: () => 'nudge-copy' }, null]]) {
+    assert.equal(stepSource(step, value), want, `${step} ${value}`)
+  }
+})
+
+test('the pages name the control for each share and invitation', () => {
+  const sharing = read('web/app/imports/ui/components/slate/SlateSharing.jsx')
+  assert.match(sharing, /configureLink\('unlisted', 'EDIT', 'dialog-quick'\)/)
+  assert.match(sharing, /slateAccess\.configureLink, \{ slateId, type, permission: nextPermission, source \}/)
+  assert.match(sharing, /configure\(type, permission, 'dialog-link'\)/)
+  assert.match(read('web/app/imports/ui/components/teams/InvitePeopleDialog.jsx'), /source: 'team-page'/)
+  assert.match(read('web/app/imports/ui/components/teams/CreateOrganization.jsx'), /source: 'team-create'/)
+  const nudge = read('web/app/imports/ui/components/TeammateNudge.jsx')
+  assert.match(nudge, /source: send \? 'nudge-send' : 'nudge-copy'/)
 })

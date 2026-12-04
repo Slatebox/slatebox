@@ -47,6 +47,7 @@ import { educationActive } from '../../../api/education/entitlement.mjs'
 import { MORE_WAYS_WORDS, classroomPlacement } from '../../../api/education/classroom-scope.mjs'
 import ClassroomPostButton from '../../classroom/ClassroomPostButton'
 import usePhoneView from '../../common/usePhoneView'
+import { SEND_LABEL, canSendLink, sendLink } from '../../../api/client/send-link.mjs'
 
 import {
   isShareDialogOpen,
@@ -74,7 +75,7 @@ function useClassroomHint(slateId, open) {
   return hint
 }
 
-function LinkSettings({ type, active, grant, currentPermission, busy, configure, shareId }) {
+function LinkSettings({ type, active, grant, currentPermission, busy, configure, shareId, slateName = '' }) {
   const [choice, setChoice] = useState(null)
   const [copyState, setCopyState] = useState('')
   const urlField = React.useRef(null)
@@ -106,11 +107,18 @@ function LinkSettings({ type, active, grant, currentPermission, busy, configure,
       <Box component="input" ref={urlField} aria-label="Invitation link" readOnly value={url}
         sx={{ width: '100%', boxSizing: 'border-box', color: 'text.primary', bgcolor: 'background.paper',
           border: 1, borderColor: 'divider', borderRadius: 1, font: 'inherit', p: 1 }} />
-      <Button variant="contained" disabled={busy} onClick={copyLink}>Copy link</Button>
+      <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+        <Button variant="contained" disabled={busy} onClick={copyLink}>Copy link</Button>
+        {/* the device's own share sheet (Slack, Teams, Mail, Messages…), only where the browser has one */}
+        {canSendLink() && <Button variant="outlined" disabled={busy} data-share-send="" onClick={async () => {
+          const sent = await sendLink({ url, title: slateName })
+          if (sent === 'failed') setCopyState('Could not open sharing. Copy the link instead.')
+        }}>{SEND_LABEL}</Button>}
+      </Box>
       {copyState && <Typography role="status">{copyState}</Typography>}
       {type === 'unlisted' && <LinkProtection shareId={shareId} grant={grant} busy={busy} />}
     </> : <Button variant="contained" disabled={busy} onClick={async () => {
-      if (await configure(type, permission)) setChoice(null)
+      if (await configure(type, permission, 'dialog-link')) setChoice(null)
     }}>{active && url ? 'Apply access' : !active && type === 'public' ? 'Make public' : 'Create link'}</Button>}
   </Box>
 }
@@ -191,12 +199,13 @@ export default function SlateSharing({ slate }) {
   const panelPermission = link?.type === expandedPanel ? permission : CONSTANTS.slateAccessPermissions.read.id
   const [linkError, setLinkError] = useState('')
   const [savingLink, setSavingLink] = useState(false)
-  async function configureLink(type, nextPermission = permission) {
+  // source: which control asked (growth.mjs SHARE_SOURCES), counted with a first share
+  async function configureLink(type, nextPermission = permission, source = null) {
     if (savingLink) return
     setSavingLink(true)
     setLinkError('')
     try {
-      await Meteor.callAsync(CONSTANTS.methods.slateAccess.configureLink, { slateId, type, permission: nextPermission })
+      await Meteor.callAsync(CONSTANTS.methods.slateAccess.configureLink, { slateId, type, permission: nextPermission, source })
       setPanel(type)
       setSlatePrivacy({ isPublic: type === 'public', isPrivate: type === 'private', isUnlisted: type === 'unlisted' })
       return true
@@ -274,7 +283,7 @@ export default function SlateSharing({ slate }) {
       <DialogContent>
         {visibility === 'private' && expandedPanel === 'private' && <Box sx={{ mb: 2 }}>
           <Typography sx={{ mb: 1 }}>Invite a teammate. Anyone with the edit link can change this slate.</Typography>
-          <Button variant="contained" disabled={savingLink || !accessReady} onClick={() => configureLink('unlisted', 'EDIT')}>Create edit link</Button>
+          <Button variant="contained" disabled={savingLink || !accessReady} onClick={() => configureLink('unlisted', 'EDIT', 'dialog-quick')}>Create edit link</Button>
         </Box>}
         {linkError && <Typography role="alert" color="error">{linkError}</Typography>}
         {Meteor.user() && Meteor.user().orgId && (
@@ -458,7 +467,7 @@ export default function SlateSharing({ slate }) {
             </List>
           </AccordionSummary>
           <AccordionDetails>
-            {expandedPanel === 'unlisted' && <LinkSettings type="unlisted" active={visibility === 'unlisted'} grant={link} shareId={slate?.shareId}
+            {expandedPanel === 'unlisted' && <LinkSettings type="unlisted" active={visibility === 'unlisted'} grant={link} shareId={slate?.shareId} slateName={slate?.options?.name || ''}
               currentPermission={panelPermission} busy={savingLink || !visibility || !accessReady} configure={configureLink} />}
           </AccordionDetails>
         </Accordion>
@@ -485,7 +494,7 @@ export default function SlateSharing({ slate }) {
             </List>
           </AccordionSummary>
           <AccordionDetails>
-            {expandedPanel === 'public' && <LinkSettings type="public" active={visibility === 'public'} grant={link}
+            {expandedPanel === 'public' && <LinkSettings type="public" active={visibility === 'public'} grant={link} slateName={slate?.options?.name || ''}
               currentPermission={panelPermission} busy={savingLink || !visibility || !accessReady} configure={configureLink} />}
           </AccordionDetails>
         </Accordion>
