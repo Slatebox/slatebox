@@ -39,7 +39,9 @@
   <br><sub>Ask for a board and the agent draws it as a preview you keep or discard. Recorded in the real app (sped up while the agent works).</sub>
 </p>
 
-An open-source alternative to whiteboard tools such as Miro. Everything is MIT licensed except the `enterprise/` directory (see [License](#license)).
+A free, open-source alternative to whiteboard tools such as Miro, for teams and classrooms. Free and collaborative since 2009, open source since 2012. Everything is MIT licensed except the `enterprise/` directory (see [License](#license)).
+
+Compare: [open-source Miro alternative](https://slatebox.com/compare/open-source-miro-alternative/) · [free Miro alternatives](https://slatebox.com/compare/free-miro-alternatives/) · [self-hosted whiteboard](https://slatebox.com/compare/self-hosted-whiteboard/) · [whiteboard beside a video call](https://slatebox.com/compare/whiteboard-for-zoom-meetings/) · [Slatebox for education](https://slatebox.com/education/)
 
 <sub>*Not affiliated with or endorsed by Miro. Miro is a trademark of its owner.*</sub>
 
