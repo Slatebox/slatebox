@@ -44,11 +44,11 @@ The parts that run or ship, each on its own.
 It is what people use in the browser. 10 components.
 
 - **App Shell and Pages**: Browser entry points, routing, shared layout and the main page screens users move between. Folders: `web/app/client`, `web/app/imports/ui/classes`, `web/app/imports/ui/classroom` and `web/app/imports/ui/common` and 3 more.
-- **Shared API and Client**: Common data models and client-side API helpers shared by accounts, boards, billing and integrations. Folders: `web/app/imports/api/client`.
+- **Shared API and Client**: Common data models and client-side API helpers shared by accounts, boards, billing and integrations. Folders: `web/app/imports/api/client` and `web/app/imports/api/common/chat-intents`.
 - **Accounts and Teams**: Profile settings, organizations and teams, and sign-in through passkeys, SSO, social accounts and phone pairing. Folders: `web/app/imports/ui/components/phones`, `web/app/imports/ui/components/profile`, `web/app/imports/ui/components/teams` and `web/app/imports/ui/passkeys` and 2 more.
 - **Billing and Plans**: Credits and balances, checkout and payment panes, and pro and business pricing and plan catalogues. Folders: `web/app/imports/ui/components/billing`.
 - **Admin and Control**: Site administration, activity audit, AI controls and agent allowances, and product update notices. Folders: `web/app/imports/ui/components/audit` and `web/app/imports/ui/pages/admin`.
-- **Canvas and Boards**: Core board and canvas components, styling and node tools, plus projects, workshops, ideas, voting and personal boards. Folders: `web/app/imports/ui/components/ideas`, `web/app/imports/ui/components/ink`, `web/app/imports/ui/components/learn` and `web/app/imports/ui/components/node` and 8 more.
+- **Canvas and Boards**: Core board and canvas components, styling and node tools, plus projects, workshops, ideas, voting and personal boards. Folders: `web/app/imports/ui/components/chat-cards`, `web/app/imports/ui/components/ideas`, `web/app/imports/ui/components/ink` and `web/app/imports/ui/components/learn` and 9 more.
 - **Collaboration and Live**: Presentations, live listening and voice sessions, real-time presence and huddles, walkthroughs, starting live talks and feedback. Folders: `enterprise/client/live`, `web/app/imports/ui/components/feedback`, `web/app/imports/ui/components/huddle` and `web/app/imports/ui/components/presence` and 3 more.
 - **AI Agents and Integrations**: AI panels, enterprise agent policies, third-party integrations, imported places and self-hosted move-to-cloud tools. Folders: `enterprise/client/places`, `web/app/imports/ui/components/ai` and `web/app/imports/ui/components/selfhost`.
 - **Recipes and Library**: Recipe catalog and install wizards plus the library of boards and templates to browse, publish and add to a slate. Folders: `enterprise/client/recipes`, `web/app/imports/ui/components/library` and `web/app/imports/ui/components/recipes`.
@@ -58,7 +58,7 @@ It is what people use in the browser. 10 components.
 
 It serves the app, its methods and its API. 11 components.
 
-- **Core Server and Methods**: Runs the main Meteor server with core methods, actions and shared server utilities for boards, projects and everyday app features. Folders: `web/app/api`, `web/app/server/admin`, `web/app/server/agent-policy` and `web/app/server/bootstrap` and 39 more.
+- **Core Server and Methods**: Runs the main Meteor server with core methods, actions and shared server utilities for boards, projects and everyday app features. Folders: `web/app/api`, `web/app/server/admin`, `web/app/server/agent-policy` and `web/app/server/bootstrap` and 43 more.
 - **Accounts and Identity**: Handles user accounts, sign-in, single sign-on, OAuth, social login, profiles and team address provisioning. Folders: `enterprise/team-addresses`, `web/app/server/installs`, `web/app/server/oauth` and `web/app/server/profile` and 3 more.
 - **AI Agents and Control**: Provides AI agents, prompts, execution controls, MCP tool access and enterprise agent policies. Folders: `enterprise/server/agent-policy`, `web/app/server/agent-reach`, `web/app/server/agents` and `web/app/server/ai-control/prompts` and 3 more.
 - **Usage and Voice**: Tracks usage and allowances and supports voice metering, relay and walkthrough transcription. Folders: `web/app/server/metering`, `web/app/server/voice` and `web/app/server/walkthroughs`.

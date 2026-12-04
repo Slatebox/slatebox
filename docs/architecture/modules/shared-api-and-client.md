@@ -13,15 +13,17 @@ Common data models and client-side API helpers shared by accounts, boards, billi
 ```mermaid
 flowchart LR
   subgraph ga_snuuxnnphijt["Shared API and Client"]
-    ga_65eirssqxsim["Shared Data Models<br>Shared types and service definitions"]
-    ga_bxfdsgqswzwr("Education<br>Education entitlements and methods")
-    ga_dahqy45yqhlg["Client API Helpers<br>Browser API calls and client state"]
-    ga_jmnonce5pwpv("Security<br>Shared security panel logic")
-    ga_l3cynyetfsbj("Infographics<br>Infographic compilation and data model")
-    ga_qplxvxveb2u2("Learn<br>Learning checks and keyboard helpers")
-    ga_y7xiikrvnr6h["Vendor icons<br>Vendor icon information and metadata"]
+    ga_65eirssqxsim["Common data models<br>Shared account, agent, AI, chat definitions"]
+    ga_bxfdsgqswzwr("Education entitlements<br>Education entitlement and methods…")
+    ga_dahqy45yqhlg["Client API helpers<br>Client API helpers and status collections"]
+    ga_jmnonce5pwpv("Security<br>Security panel definition module")
+    ga_kh5xtvijujcw["Chat intents<br>Connect, export, facilitation and import…"]
+    ga_l3cynyetfsbj("Infographics<br>Infographic index and theme check")
+    ga_qplxvxveb2u2("Course learning modules<br>Course builder UI, layout and checks")
+    ga_y7xiikrvnr6h["Vendor icons<br>Vendor icon information definitions"]
   end
   ga_dahqy45yqhlg -->|"uses"| ga_65eirssqxsim
+  ga_dahqy45yqhlg -->|"uses"| ga_kh5xtvijujcw
 
   ga_bxfdsgqswzwr ~~~ ga_jmnonce5pwpv
   ga_l3cynyetfsbj ~~~ ga_qplxvxveb2u2

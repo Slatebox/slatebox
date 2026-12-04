@@ -15,7 +15,7 @@ flowchart LR
   ga_7raef7lcg7iv["Application Server<br>[Meteor on Node]<br>11 components ›"]
   ga_dt4nsc42i5oy["Work Tools"]
   subgraph ga_nimkdlxuwktn["Browser Application [Meteor client]"]
-    ga_2phce4lcsqt6[/"Shared API and Client<br>7 modules ›"/]
+    ga_2phce4lcsqt6[/"Shared API and Client<br>8 modules ›"/]
     ga_34t4iuny4cop["Billing and Plans<br>4 modules ›"]
     ga_5snj3gk4rruq["Recipes and Library"]
     ga_7zeojlqri3m5["AI Agents and Integrations"]
