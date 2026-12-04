@@ -8,6 +8,7 @@
 // AI is the subject of this course, so the copy says AI; plain words and US spelling otherwise.
 
 import { aiScript } from './ai-2010-2026.script.mjs'
+import { placeQuestion, ym } from './interactions.mjs'
 
 const WIKI = 'https://en.wikipedia.org/wiki/'
 const ARXIV = 'https://arxiv.org/abs/'
@@ -93,7 +94,16 @@ const CHECKS = [
   {
     stepId: 'check-era-1', kind: 'check', era: 'era-1', title: 'Check: 2010 to 2016', passMark: 75,
     questions: [
-      { type: 'order', prompt: 'Put these in the order they happened, first to last.', items: ['DeepMind is founded', 'AlexNet wins ImageNet', 'The GAN paper is posted', 'AlphaGo beats Lee Sedol'], explain: 'DeepMind 2010, AlexNet 2012, GANs 2014, AlphaGo 2016.', factId: fact('alexnet-f1') },
+      // a graded timeline, not an order: the gaps between the moments count too (exact year full marks, a year off half)
+      placeQuestion('Put each moment on the year it happened.', {
+        range: [2009, 2017], explain: 'DeepMind 2010, AlexNet 2012, GANs 2014, AlphaGo 2016.', factId: fact('alexnet-f1'),
+        chips: [
+          { id: 'deepmind', label: 'DeepMind is founded', at: 2010, factId: fact('deepmind-f1') },
+          { id: 'alexnet', label: 'AlexNet wins ImageNet', at: 2012, factId: fact('alexnet-f1') },
+          { id: 'gans', label: 'The GAN paper is posted', at: 2014, factId: fact('gans-f1') },
+          { id: 'alphago', label: 'AlphaGo beats Lee Sedol', at: 2016, factId: fact('alphago-f1') },
+        ],
+      }),
       { type: 'single', prompt: 'Which TV quiz show did IBM\'s Watson win in 2011?', choices: ['Jeopardy!', 'Who Wants to Be a Millionaire?', 'Wheel of Fortune', 'Family Feud'], answer: 'Jeopardy!', explain: 'Watson beat champions Brad Rutter and Ken Jennings on Jeopardy!.', factId: fact('watson-f1') },
       { type: 'match', prompt: 'Match each system to what it did.', targets: ['Played Go', 'Recognized images', 'Made new samples'], pairs: [{ item: 'AlphaGo', target: 'Played Go' }, { item: 'AlexNet', target: 'Recognized images' }, { item: 'GANs', target: 'Made new samples' }], explain: 'AlphaGo played Go, AlexNet sorted images, and a GAN\'s maker model makes samples.', factId: fact('gans-f1') },
       { type: 'truefalse', prompt: 'OpenAI was founded in 2015 as a nonprofit.', answer: true, explain: 'It was founded in December 2015 as a nonprofit.', factId: fact('openai-f1') },
@@ -104,7 +114,15 @@ const CHECKS = [
     questions: [
       { type: 'single', prompt: 'Which 2017 paper proposed the Transformer?', choices: ['Attention Is All You Need', 'Generative Adversarial Networks', 'Language Models are Few-Shot Learners', 'Deep Residual Learning'], answer: 'Attention Is All You Need', explain: 'Attention Is All You Need proposed a network built only on attention.', factId: fact('transformer-f1') },
       { type: 'multi', prompt: 'Which of these came out in 2018?', choices: ['GPT-1', 'BERT', 'GPT-3', 'ChatGPT'], answer: ['GPT-1', 'BERT'], explain: 'GPT-1 (June) and BERT (October) are from 2018; GPT-3 is from 2020 and ChatGPT from 2022.', factId: fact('bert-f1') },
-      { type: 'order', prompt: 'Put these in order, first to last.', items: ['GPT-2 is partly released', 'GPT-3 is introduced', 'Anthropic is founded'], explain: 'GPT-2 in February 2019, GPT-3 in May 2020, Anthropic in January 2021.', factId: fact('gpt3-f1') },
+      // to the month: GPT-3 and Anthropic are eight months apart, not a year
+      placeQuestion('Put each moment on the month it happened.', {
+        unit: 'month', range: [ym(2018, 7), ym(2021, 6)], explain: 'GPT-2 in February 2019, GPT-3 in May 2020, Anthropic in January 2021.', factId: fact('gpt3-f1'),
+        chips: [
+          { id: 'gpt2', label: 'GPT-2 is partly released', at: ym(2019, 2), factId: fact('gpt2-f1') },
+          { id: 'gpt3', label: 'GPT-3 is introduced', at: ym(2020, 5), factId: fact('gpt3-f1') },
+          { id: 'anthropic', label: 'Anthropic is founded', at: ym(2021, 1), factId: fact('anthropic-f1') },
+        ],
+      }),
       { type: 'truefalse', prompt: 'At CASP14 in 2020, AlphaFold 2 was far more accurate than any other entry.', answer: true, explain: 'Its accuracy was much higher than any other entry.', factId: fact('alphafold-f1') },
     ],
   },
@@ -112,7 +130,14 @@ const CHECKS = [
     stepId: 'check-era-3', kind: 'check', era: 'era-3', title: 'Check: 2022 to 2026', passMark: 75,
     questions: [
       { type: 'single', prompt: 'When was ChatGPT released?', choices: ['November 2022', 'March 2023', 'June 2018', 'January 2025'], answer: 'November 2022', explain: 'OpenAI released ChatGPT on November 30, 2022.', factId: fact('chatgpt-f1') },
-      { type: 'match', prompt: 'Match each moment to its year.', targets: ['2023', '2024', '2025'], pairs: [{ item: 'GPT-4 is released', target: '2023' }, { item: 'The EU AI Act enters into force', target: '2024' }, { item: 'DeepSeek-R1 launches', target: '2025' }], explain: 'GPT-4 in March 2023, the EU AI Act in August 2024, DeepSeek-R1 in January 2025.', factId: fact('euact-f1') },
+      placeQuestion('Put each moment on the year it happened.', {
+        range: [2022, 2026], explain: 'GPT-4 in March 2023, the EU AI Act in August 2024, DeepSeek-R1 in January 2025.', factId: fact('euact-f1'),
+        chips: [
+          { id: 'gpt4', label: 'GPT-4 is released', at: 2023, factId: fact('gpt4-f1') },
+          { id: 'euact', label: 'The EU AI Act enters into force', at: 2024, factId: fact('euact-f1') },
+          { id: 'deepseek', label: 'DeepSeek-R1 launches', at: 2025, factId: fact('deepseek-f1') },
+        ],
+      }),
       { type: 'multi', prompt: 'Who shared the 2024 Nobel Prize in Chemistry for protein structure prediction?', choices: ['Demis Hassabis', 'John Jumper', 'Geoffrey Hinton', 'John Hopfield'], answer: ['Demis Hassabis', 'John Jumper'], explain: 'Hassabis and Jumper won for protein structure prediction; Hinton and Hopfield won the physics prize.', factId: fact('nobel-f2') },
       { type: 'truefalse', prompt: 'Claude Code was released in 2023.', answer: false, explain: 'Claude Code was released in February 2025.', factId: fact('agents-f1') },
     ],
