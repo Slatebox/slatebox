@@ -666,11 +666,10 @@ export default function Canvas() {
 
         // special handling of deleted comment node
         if (pkg.data.isComment && pkg.type === 'onNodeDeleted') {
-          await Meteor.callAsync(CONSTANTS.methods.comments.remove, {
+          await Meteor.callAsync(CONSTANTS.methods.comments.removeForDeletedNote, {
             nodeId: pkg.data.id,
             slateId: slate.current.options.id,
-            orgId: Meteor.user().orgId,
-          })
+          }).catch((error) => console.warn("The deleted note's comments were not removed.", error?.reason ?? error))
         }
 
         // A public slate's share link shows a picture of its board (server/common/share-image.mjs): the

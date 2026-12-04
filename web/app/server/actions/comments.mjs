@@ -1,5 +1,5 @@
-// Comments on a slate's notes, by the rules the comment drawer follows (the drawer posts through
-// comments.add too, server/methods/comments.js resolves and removes):
+// Comments on a slate's notes, by the rules the comment drawer follows (the drawer posts, resolves
+// and removes through these actions; server/methods/comments.js keeps only the deleted-note cascade):
 //   read                anyone who may open the slate (a token acts as its account)
 //   add, resolve        the slate's comment role: COMMENT or EDIT by its sharing (owner decision
 //                       2026-11-23), never plain read access

@@ -19,6 +19,7 @@ import IconButton from '@mui/material/IconButton'
 import Switch from '@mui/material/Switch'
 import { Mention, MentionsInput } from 'react-mentions'
 import { MENTION_DEFAULTS } from './mention-defaults.mjs'
+import { commentCall } from './comment-calls.mjs'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import Box from '@mui/material/Box'
@@ -198,19 +199,16 @@ export default function CommentDrawer({
 
   const resolveCommentSwitched = comments.every((c) => c.resolved)
 
+  // Resolve and remove go through the registry (comments.resolve, comments.remove), as posting does.
+  const comment$ = { call: (id, input) => Meteor.callAsync(id, input), setMessage }
+
   const resolveComments = async (e) => {
-    await Meteor.callAsync(CONSTANTS.methods.comments.toggleResolve, {
-      resolved: e.target.checked,
-      slateId,
-      nodeId,
-    })
-    return true
+    const done = await commentCall(comment$, 'comments.resolve', { shareId, noteId: nodeId, resolved: e.target.checked }, 'The comments could not be resolved.')
+    return done.ok
   }
 
   const deleteComment = async (c) => {
-    await Meteor.callAsync(CONSTANTS.methods.comments.remove, {
-      commentId: c._id,
-    })
+    await commentCall(comment$, 'comments.remove', { shareId, commentId: c._id }, 'The comment could not be removed.')
   }
 
   const handleCommentChange = (e) => {
@@ -221,13 +219,9 @@ export default function CommentDrawer({
     if (comment.trim() !== '') {
       // Posted on the server (comments.add): the slate's comment role decides, and "@Slatebox …"
       // asks the Slatebox agent there, the same as from the API, MCP or exec.
-      let posted
-      try {
-        posted = await Meteor.callAsync('comments.add', { shareId, noteId: nodeId, text: comment })
-      } catch (e) {
-        setMessage({ visible: true, text: e.reason || e.message || 'The comment could not be posted.', severity: 'error' })
-        return
-      }
+      const done = await commentCall(comment$, 'comments.add', { shareId, noteId: nodeId, text: comment }, 'The comment could not be posted.')
+      if (!done.ok) return
+      const posted = done.value
       const commId = posted.commentId
       const mentioned = attachedTeamMembers()
       if (mentioned.length) await Comments.updateAsync({ _id: commId }, { $set: { mentionedTeamMembers: mentioned } })

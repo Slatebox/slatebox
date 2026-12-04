@@ -170,8 +170,12 @@ test('collection writes: no message, comment, AI row, icon pack or audit row of 
 })
 
 test('comments.remove and openai.deleteAIContent take no operators and need the owner', live, async () => {
-  const r = await errorOf(anon.call('messages.remove', { commentId: { $ne: null } }))
-  assert.ok(r.error || (r.value?.removeComments === 0), 'removed comments by operator: ' + JSON.stringify(r.value))
+  const r = await errorOf(anon.call('comments.remove', { shareId: slates.private.shareId, commentId: { $ne: null } }))
+  assert.ok(refused(r), 'removed comments by operator: ' + JSON.stringify(r.value))
+  const n = await errorOf(stranger.call('comments.removeForDeletedNote', { slateId: slates.private._id, nodeId: { $ne: null } }))
+  assert.ok(refused(n), 'removed a note\'s comments by operator: ' + JSON.stringify(n.value))
+  const s = await errorOf(stranger.call('comments.removeForDeletedNote', { slateId: slates.private._id, nodeId: 'n1' }))
+  assert.ok(refused(s), 'a stranger removed a note\'s comments: ' + JSON.stringify(s.value))
   const d = await errorOf(anon.call('openai.deleteAIContent', { _id: { $ne: null } }))
   assert.ok(refused(d), 'anonymous deleted AI content')
   await victim.subscribe('comments', { slateId: slates.private._id })
