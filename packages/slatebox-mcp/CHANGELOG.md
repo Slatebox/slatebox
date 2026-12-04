@@ -13,6 +13,15 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-04
+
+### Added
+
+- **learn:** the learning boards are smart components everywhere (course-slate A1) ([65025d3e](https://github.com/Slatebox/slatebox/commit/65025d3e4862e76cd365a314212c2026a4c7af82))
+- **learn:** A5 per-learner answers on a course slate (learn.respond componentId, learn.tally) ([e2bda1eb](https://github.com/Slatebox/slatebox/commit/e2bda1eb3d35f90f9a97360428e2bb6226cecff5))
+- **learn:** stop and resume a course slate anywhere; a guest who signs in keeps it all (course-slate A7) ([b7199590](https://github.com/Slatebox/slatebox/commit/b7199590eeed90bec860bc22a1d9d79ba2d3ab23))
+- **learn:** A9 switch over: a course IS a slate, and nothing else plays one ([e90cc948](https://github.com/Slatebox/slatebox/commit/e90cc9482e12a398b1f93de0ce616b6ce55faa5f))
+
 ## [0.15.0] - 2026-12-04
 
 ### Fixed
@@ -436,7 +445,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.15.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.16.0...HEAD
+[0.16.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.15.0...slatebox-mcp%400.16.0
 [0.15.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.14.0...slatebox-mcp%400.15.0
 [0.14.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.13.0...slatebox-mcp%400.14.0
 [0.13.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.12.0...slatebox-mcp%400.13.0
