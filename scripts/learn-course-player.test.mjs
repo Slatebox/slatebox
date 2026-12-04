@@ -9,8 +9,8 @@ import { gradeQuiz, readPlacements } from 'slateboxjs/workshops/model'
 import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
 import { coursePackContent, isLibraryCourseDrive, seedCoursePack } from '../web/app/server/learn/course-pack.mjs'
 import {
-  BODY_CONTRAST, DISPLAY_CONTRAST, ERA_PALETTES, boardQuestions, contrastRatio, gradeAnswer, placementsFrom, playerKey, readAnswer, resultsSummary,
-  resumeIndex, scriptCounts, scriptFromCourse, splitScript, stepPlaceText, validateScript, videoEmbed, SCRIPT_VIDEO_PROVIDERS,
+  BODY_CONTRAST, DISPLAY_CONTRAST, ERA_PALETTES, contrastRatio, gradeAnswer, readAnswer, resultsSummary,
+  resumeIndex, scriptCounts, scriptFromCourse, splitScript, stepPlaceText, validateScript, SCRIPT_VIDEO_PROVIDERS,
 } from '../web/app/imports/api/common/learn/course-script.mjs'
 import { MEDIA_PROVIDERS } from 'slateboxjs/operations'
 import { createLearnProgress } from '../web/app/server/learn/progress.mjs'
@@ -109,26 +109,11 @@ test('the course pack publishes the script with the version and its answers in t
   assert.ok(counts.artifacts >= 19)
 })
 
-test('player model: keys, resume, place, the privacy video player, era check placements', () => {
-  const target = (tag, role) => ({ tagName: tag, getAttribute: (name) => (name === 'role' ? role : null) })
-  assert.equal(playerKey({ key: 'ArrowRight', target: target('div') }), 'next')
-  assert.equal(playerKey({ key: 'PageUp', target: target('div') }), 'back')
-  assert.equal(playerKey({ key: 'End', target: target('main') }), 'last')
-  assert.equal(playerKey({ key: 'ArrowRight', target: target('textarea') }), null, 'typing in a reflection never turns the page')
-  assert.equal(playerKey({ key: 'ArrowRight', target: target('span', 'slider') }), null, 'a confidence slider keeps its arrows')
-  assert.equal(playerKey({ key: 'Escape', target: target('input') }), 'close')
+test('course page model: resume and place (the course itself plays as slates: learn-course-slate-play.test.mjs)', () => {
   const script = sampleScript()
   assert.equal(resumeIndex(script, 'q-1'), script.steps.findIndex((s) => s.id === 'q-1'))
   assert.equal(resumeIndex(script, 'gone'), 0)
   assert.equal(stepPlaceText(6, 48), 'Step 7 of 48')
-  const embed = videoEmbed(script.steps.find((s) => s.kind === 'video').media)
-  assert.equal(embed.provider, 'youtube')
-  assert.match(embed.src, /^https:\/\/www\.youtube-nocookie\.com\/embed\/WXuK6gekU1Y/)
-  const board = coursePackContent(AI).content.steps['check-era-1'].slate.creative.model.workshop
-  const qs = boardQuestions(board)
-  assert.deepEqual(qs.map((q) => q.type), ['order', 'single', 'match', 'truefalse'])
-  const placements = placementsFrom(qs, { q2: 0, q4: 0 })
-  assert.deepEqual(placements.map((p) => p.laneId), ['c1', 'c1'])
 })
 
 // ---- enrolling and taking a course ---------------------------------------------------------------------------------

@@ -195,6 +195,12 @@ API and exec. The agent only proposes; the author keeps or discards each part, a
 - **Review** (`learn.build.review`, `review_course`): a checklist of fixes before publishing: what stops publishing,
   a lesson with no knowledge check after it, a fact with no source, an overview that does not link each moment, a
   timeline out of date order, and minutes that do not fit the steps. It spends nothing.
+- **Make it into slates** (`learn.build.slates`, `make_course_slates`): a course IS a slate. What was kept (the path,
+  each lesson's facts with their sources, each knowledge check's kept questions) goes through the one course compiler,
+  the same one the library's courses use: locked notes with the art baked in, a smart component board for every
+  question (its answers go to the key store, never onto a slate), and the tour saved as the root slate's presentation.
+  The slates belong to the project's owner and are read-only to everyone else; each run is a new version. A check with
+  no kept questions is left out and listed. It spends nothing.
 
 After every kept change the course is checked; a keep that would break the path is refused with a plain sentence.
 Each proposal or draft is one agent request (surface `learn`, meter feature `course-build`): the free agent allowance,
@@ -205,6 +211,12 @@ versioned there (`server/ai-control/prompts/learn.mjs`).
 
 Slatebox puts two courses in the library, as items of kind `course`, refreshed at every start like the other built-in
 items (`server/learn/course-pack.mjs`, content in `imports/api/common/learn/library-courses/`):
+
+Taking a library course (`/library/<slug>/play`) plays its real slates in the presenter's learn mode under the course
+bar: pan and zoom between stops, every poll, scale, prediction, check, reflection and era check answered on the slate's
+own smart component (graded on the server, kept for the learner alone), and stop and resume anytime, as a guest or
+signed in. There is no other player. A preview server (dev, test, stage) seeds every library course; production and
+self-hosted servers keep held courses out of the library until they are released.
 
 - **AI from 2010 to 2026**: an overview played as a deck, a drill-in slate for each of 19 moments in date order, a
   knowledge check after each era, a badge, and a closing retro (optional, run with your team).

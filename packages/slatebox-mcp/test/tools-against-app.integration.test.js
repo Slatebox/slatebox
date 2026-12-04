@@ -977,7 +977,7 @@ return { count: list.walkthroughs.length, summary: one.summary, said: one.chapte
   // submissions by saying so (selfReview); a second administrator would review them instead. Submitting and approving widen who sees something, so they wait for the person;
   // discarding and unpublishing take something away, so they do too.
   assert.equal((await ok(`return slatebox.library.stats({})`)).components.total, builtinCatalog.length);
-  assert.deepEqual((await ok(`return slatebox.library.list({ kind: "component", category: "meetings" })`)).items.map((item) => item.slug).sort(), ["incident-review", "retro"]);
+  assert.deepEqual((await ok(`return slatebox.library.list({ kind: "component", category: "meetings" })`)).items.map((item) => item.slug).sort(), ["confidence-scale", "incident-review", "quick-poll", "retro"]);
   assert.equal((await ok(`return slatebox.library.get({ itemId: "retro" })`)).version.content.kind, "component");
   // Counted inside the script: the whole export (every board with its content) is larger than a
   // script result may be, and a longer result comes back truncated (exec/result.js).
@@ -1187,6 +1187,10 @@ const r = await slatebox.learn.build.revise({ projectId: DRIVE, stepId: "intro",
 const review = await slatebox.learn.build.review({ projectId: DRIVE })
 return { first: d.draft.notes[0].text, revised: r.draft.notes[0].text, from: r.revisedFrom === d.suggestionId, items: review.items.map((i) => i.code) }`));
   assert.deepEqual(stepDraft, { first: "A model learns from examples.", revised: "Models learn from examples, simply put.", from: true, items: ["lesson_without_check", "lesson_without_check"] });
+  // Making the course into slates (A9: a course IS a slate) goes through the course publisher; this probe server has
+  // none, so it answers 501 not_available as it says (scripts/learn-course-slate-play.test.mjs publishes for real).
+  const noPublisher = await exec(P(`return slatebox.learn.build.slates({ projectId: DRIVE })`));
+  assert.deepEqual([noPublisher.error?.status, noPublisher.error?.code], [501, "not_available"]);
   // Group exercises (Learn U5b): the facilitator starts the tabletop (no injects drafted: it waits), a learner joins and
   // reads it; an idea or a dot before a round is refused, as is Next with no inject left; ending it credits nobody.
   const ran = await ok(P(`const start = await slatebox.learn.exercise.start({ projectId: DRIVE, stepId: "drill" })

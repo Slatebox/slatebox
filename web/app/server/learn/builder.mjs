@@ -11,6 +11,11 @@
 //            board (its answers go to the key store, never the slate; every question cites a lesson fact that has a
 //            source, or it is rejected in code), or an exercise's board (its injects stay on the server).
 // review_course reads the course and answers a checklist of fixes (no agent request, nothing written).
+// slates (learn.build.slates) makes the course what every course is: a course IS a slate. What the builder kept
+// (buildCourseEntry: the path, each lesson's facts with sources, each check's kept questions) goes through the one
+// course compiler (course-compile.mjs) and is published as real slates (course-publish.mjs: locked notes with the art
+// baked in, a smart component board for every piece of feedback, the tour as the root slate's presentation, the
+// answers in the key store), owned by the project's owner; each run is a new version of them.
 //
 // Each proposal or draft is one agent request (surface learn, meter feature course-build): the free agent allowance
 // pays for it, then Pro credits, a balance or the person's own key. After every kept change the course is checked
@@ -25,15 +30,18 @@
 //                    remove(principal, slate), setParent(childShareId, parentShareId), present?(principal, slate) }
 //   readSource     (url, principal) → { ok, text, address, reason? }   a named site, read as outside data
 //   request, run   the model call (feature course-build) and the meter
+//   publisher      course-publish.mjs createCoursePublisher (learn.build.slates); without one, slates is not available
 import { problem } from '../actions/errors.mjs'
 import { atLeast } from '../../imports/api/common/project-roles.mjs'
 import { codePromptText, promptText } from '../ai-control/prompts/index.mjs'
 import { slatePathOf } from '../../imports/api/common/drill-links.mjs'
 import { buildQuizBoard } from '../../imports/api/common/learn/quiz.mjs'
 import { buildExerciseBoard, EXERCISE_TEMPLATE_IDS } from '../../imports/api/common/learn/exercises.mjs'
+import { compileCourse } from '../../imports/api/common/learn/course-compile.mjs'
+import { scriptFromCourse } from '../../imports/api/common/learn/course-script.mjs'
 import { STEP_KINDS } from '../../imports/api/common/learn/course-model.mjs'
 import {
-  BUILD_LIMITS, BuildError, cleanOutline, cleanSource, cleanStepDraft, draftPreview, drillNoteText, keptSteps, outlinePath, reviewCourse,
+  BUILD_LIMITS, BuildError, buildCourseEntry, cleanOutline, cleanSource, cleanStepDraft, draftPreview, drillNoteText, keptSteps, outlinePath, reviewCourse,
 } from '../../imports/api/common/learn/course-build.mjs'
 
 export const BUILD_FEATURE = 'course-build'
@@ -177,7 +185,7 @@ const asProblem = (error) => (error instanceof BuildError || error?.name === 'Le
 
 export function createCourseBuilder({
   suggestions, buildStore, projects, slates, projectsCore, courses, keys, slateIO, readSource = null,
-  request, run, audit = { record: async () => null }, newId, now = () => new Date(), appOrigin = () => '',
+  request, run, audit = { record: async () => null }, newId, now = () => new Date(), appOrigin = () => '', publisher = null,
 }) {
   const record = (entry) => Promise.resolve(audit.record(entry)).catch(() => null)
   const notFound = () => problem(404, 'not_found', 'That suggestion is not here any more.')
@@ -766,12 +774,53 @@ export function createCourseBuilder({
     return { projectId: drive._id, ok: out.ok, items: out.items, checkedAt: now().toISOString() }
   }
 
+  /** The item a project course's slates are published under (options.learn.itemId: never a library item's id). */
+  const courseItemOf = (driveId) => `project-${driveId}`
+
+  /**
+   * learn.build.slates: the course as slates. What the builder kept, compiled by the one course compiler and published
+   * as real slates owned by the project's owner (a new version each time; the earlier ones stay as they were).
+   * → { projectId, version, root (share id), url, presentationId, slates, stops, split, skipped, stats }
+   */
+  async function courseSlates(principal, { projectId }) {
+    const { drive } = await editorOf(principal, projectId)
+    if (!drive.course) throw problem(404, 'no_course', 'This project is not a course yet. Ask the agent for an outline first.')
+    if (!publisher) throw problem(501, 'not_available', 'Course slates are not available on this server.')
+    const build = await readBuild(drive._id)
+    // each step's kept draft: the latest applied one (its questions and answers stay on the server)
+    const drafts = {}
+    const rows = await suggestions.find({ driveId: drive._id, kind: 'step', status: 'applied' }, { sort: { created: -1 } }).toArray()
+    for (const row of rows) if (row.stepId && !drafts[row.stepId] && row.draft) drafts[row.stepId] = row.draft
+    const { entry, skipped } = buildCourseEntry({ projectId: drive._id, course: drive.course, build, drafts })
+    if (!entry.steps.some((step) => step.kind !== 'check')) throw problem(409, 'course_not_ready', 'The course has no lesson to make into slates yet. Keep an outline and draft its lessons first.')
+    let compiled
+    try {
+      compiled = compileCourse(scriptFromCourse(entry), { path: entry.steps })
+    } catch (error) {
+      throw problem(409, 'course_not_ready', `The course can't be made into slates yet: ${String(error?.message || error).replace(/^compileCourse:\s*/, '')}`)
+    }
+    const version = (Number(build.slates?.version) || 0) + 1
+    const owner = { userId: drive.ownerId, ...(drive.orgId && { orgId: drive.orgId }) }
+    const published = await publisher.publish({ compiled, itemId: courseItemOf(drive._id), version, owner, name: drive.course.title, readable: true })
+    const stats = { slates: compiled.stats.slates.map(({ key, notes, boards, steps }) => ({ key, notes, boards, steps })), split: compiled.stats.split }
+    await buildStore.updateOne(
+      { _id: drive._id },
+      { $set: { slates: { version, at: now(), root: published.root, rootSlateId: published.rootSlateId, presentationId: published.presentationId, slates: published.slates, stops: compiled.tour.steps.length } } },
+      { upsert: true },
+    )
+    await record({ action: 'learn.course_changed', target: { type: 'project', id: drive._id, name: drive.course.title }, ...(drive.orgId && { orgId: drive.orgId }), details: { projectId: drive._id, mode: 'course slates', version } })
+    return {
+      projectId: drive._id, version, root: published.root, url: linkTo(published.root), presentationId: published.presentationId,
+      slates: Object.keys(published.slates).length, stops: compiled.tour.steps.length, split: compiled.stats.split !== 'none', skipped, stats,
+    }
+  }
+
   /** What the course's build record keeps for an exercise step (its injects stay here until a session reveals them). */
   async function exerciseOf(driveId, stepId) {
     return (await readBuild(driveId)).steps?.[stepId]?.exercise || null
   }
 
-  return Object.freeze({ propose, list, apply, discard, undo, draftStep, revise, review, exerciseOf, factsFor, view })
+  return Object.freeze({ propose, list, apply, discard, undo, draftStep, revise, review, slates: courseSlates, exerciseOf, factsFor, view })
 }
 
 // Drill-ins come right after their parent, the ones already there first (path order otherwise kept).

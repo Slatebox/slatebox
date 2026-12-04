@@ -4272,6 +4272,46 @@
       "kind": "write"
     },
     {
+      "name": "make_course_slates",
+      "title": "Make a course into slates",
+      "description": "Compile a course built with the agent into real slates: art baked in as notes, a smart component for every question, the tour as a presentation. Answers the root slate's address.\n\nMake a course into slates. Make the course what every Slatebox course is: real slates, played with pan and zoom. What was kept for the course (its path, each lesson's facts with their sources, each knowledge check's kept questions) goes through the course compiler: locked notes with the art baked in, a smart component board for every question (the answers go to the key store, never onto a slate), and the tour saved as the root slate's presentation. The slates belong to the project's owner, are read-only to everyone else and readable by anyone holding their address. Each run makes a new version; the earlier slates stay as they were. A check with no kept questions is left out and listed in skipped. No agent request. An editor of the project.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "A project (a drive) or one of its folders."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "projectId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Make a course into slates",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "learn.build.slates",
+      "kind": "write"
+    },
+    {
       "name": "undo_course_suggestion",
       "title": "Undo a kept course suggestion",
       "description": "Take back a kept course outline or step draft, within 30 days, leaving anything someone changed since. Waits for the person's yes.\n\nUndo a kept course suggestion. Take back a kept outline or step draft within 30 days. An outline: its steps leave the course (the course is as it was before, when nobody changed it since), the slates it made go while nobody changed them, and a project it made goes while it holds nothing. A step's draft: the slate goes back to how it was, the moments it made go, a check's answers go back; refused when someone changed the slate since (their work would be lost). undone.left names what stayed and why. A script or agent waits for a person's yes.",

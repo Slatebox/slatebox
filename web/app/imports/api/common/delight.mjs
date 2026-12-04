@@ -76,15 +76,3 @@ export function gradedDelight(attempt, { qid = null, passMark = null } = {}) {
   const finale = attempt.credential?.verifyUrl ? 'credential' : attemptPassed({ score: attempt.score, max: attempt.max, passMark }) ? 'pass' : null
   return { marks, finale }
 }
-
-/**
- * The guided course player's event for a step's answer, once the server has given it back (never before): a check
- * or a prediction answered right or not ('right' / 'wrong'), an era check passed ('pass'). Polls, confidence and
- * private reflections celebrate nothing (there is no right answer). → an event of 'knowledge-check', or null.
- */
-export function playerDelightEvent(step, answer) {
-  if (!step || !answer || typeof answer !== 'object') return null
-  if (step.kind === 'eraCheck') return answer.correct === true ? 'pass' : null
-  if (step.kind === 'check' || step.kind === 'predict') return answer.correct === true ? 'right' : answer.correct === false ? 'wrong' : null
-  return null
-}

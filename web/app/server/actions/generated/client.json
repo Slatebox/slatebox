@@ -7836,6 +7836,73 @@
       }
     },
     {
+      "name": "learn.build.slates",
+      "id": "learn.build.slates",
+      "title": "Make a course into slates",
+      "summary": "Make the course what every Slatebox course is: real slates, played with pan and zoom. What was kept for the course (its path, each lesson's facts with their sources, each knowledge check's kept questions) goes through the course compiler: locked notes with the art baked in, a smart component board for every question (the answers go to the key store, never onto a slate), and the tour saved as the root slate's presentation. The slates belong to the project's owner, are read-only to everyone else and readable by anyone holding their address. Each run makes a new version; the earlier slates stay as they were. A check with no kept questions is left out and listed in skipped. No agent request. An editor of the project.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "projects:write",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/projects/{projectId}/course/slates",
+        "pathParams": [
+          "projectId"
+        ],
+        "queryParams": [],
+        "bodyParams": []
+      },
+      "index": "learn.build.slates({projectId}): Make a course into slates",
+      "toolset": "learning",
+      "types": [],
+      "dts": "declare namespace slatebox.learn.build {\n  /** Make a course into slates. Make the course what every Slatebox course is: real slates, played with pan and zoom. What was kept for the course (its path, each lesson's facts with their sources, each knowledge check's kept questions) goes through the course compiler: locked notes with the art baked in, a smart component board for every question (the answers go to the key store, never onto a slate), and the tour saved as the root slate's presentation. The slates belong to the project's owner, are read-only to everyone else and readable by anyone holding their address. Each run makes a new version; the earlier slates stay as they were. A check with no kept questions is left out and listed in skipped. No agent request. An editor of the project. @scope projects:write */\n  function slates(input: {\n    /** A project (a drive) or one of its folders. (1–64 characters) */\n    projectId: string;\n  }): Promise<({\n    projectId: string;\n    /** This run's version of the course slates. */\n    version: number;\n    /** The share id of the course's root slate. */\n    root: string;\n    /** The root slate's address. */\n    url?: string;\n    /** The tour: the root slate's presentation. */\n    presentationId: string;\n    /** How many slates (more than one when the course is split per era). */\n    slates: number;\n    /** The tour's stops. */\n    stops: number;\n    split?: boolean;\n    skipped: Array<{\n      stepId: string;\n      reason: \"no_questions\" | \"no_exercise\";\n      [key: string]: unknown;\n    }>;\n    stats?: Record<string, unknown>;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "make_course_slates",
+        "title": "Make a course into slates",
+        "description": "Compile a course built with the agent into real slates: art baked in as notes, a smart component for every question, the tour as a presentation. Answers the root slate's address.\n\nMake a course into slates. Make the course what every Slatebox course is: real slates, played with pan and zoom. What was kept for the course (its path, each lesson's facts with their sources, each knowledge check's kept questions) goes through the course compiler: locked notes with the art baked in, a smart component board for every question (the answers go to the key store, never onto a slate), and the tour saved as the root slate's presentation. The slates belong to the project's owner, are read-only to everyone else and readable by anyone holding their address. Each run makes a new version; the earlier slates stay as they were. A check with no kept questions is left out and listed in skipped. No agent request. An editor of the project.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "projectId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "A project (a drive) or one of its folders."
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "projectId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Make a course into slates",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
       "name": "learn.build.undo",
       "id": "learn.build.undo",
       "title": "Undo a kept course suggestion",

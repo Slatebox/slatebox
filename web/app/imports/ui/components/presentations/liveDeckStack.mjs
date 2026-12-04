@@ -20,6 +20,10 @@
 //     ...rest    passed to every mountLiveDeck (name, reduced, and whatever a mode adds)
 //   → controller { goTo, index, resize, setInset, view(), look(box), destroy, slate, slateKey(), layers(), stats(), reduced }
 //     view() and look(box) are the shown slate's own (a saved explore view is in that slate's units; slateKey() names it)
+//   Learn mode (mode: 'learn', a course split over several slates): every slate's Next, Back and pill move the STACK (a
+//   Next at a door drills into the next slate), and the controller adds the learner's own: next(), back(), resume(),
+//   paused(), canNext(), board(id) (on whichever slate holds it), setGate(id, state) and setTop(px) (kept for slates
+//   mounted later), fill(changes) and refresh(). Each slate attaches its own boards (learn.boards(slateJSON)).
 import { mountLiveDeck } from './livePresenter.mjs'
 import { isStacked, moveBetween, rootSlateOf, slateChain, slateTree, slatesAhead, stepSlates } from './presentationDrill.mjs'
 import { screenBoxOf } from '../../../api/common/drill-zoom.mjs'
@@ -78,6 +82,12 @@ export async function mountLiveDeckStack({ host, Slatebox, slateJSON = null, dec
   }
   const prefetch = (index) => slatesAhead(deck, index, { root, tree }).forEach((key) => quiet(fetchSlate(key)))
 
+  // Learn mode: every slate's own Next and Back move the stack; what the host told the learner is kept for later slates.
+  const learning = presenterOptions.mode === 'learn'
+  const layerOptions = learning ? { ...presenterOptions, learn: { ...(presenterOptions.learn || {}), go: (i, o) => goTo(i, o) } } : presenterOptions
+  const gates = new Map()
+  let barTop = 0
+
   let layers = [] // the slates mounted, the root side first; the last is the one shown
   const counts = { mounted: 0, destroyed: 0 }
   let inset = 0
@@ -103,7 +113,7 @@ export async function mountLiveDeckStack({ host, Slatebox, slateJSON = null, dec
     stage.appendChild(el)
     try {
       layer.ctl = await mountLiveDeck({
-        ...presenterOptions, host: el, Slatebox, slateJSON: json, deck, reduced: calm,
+        ...layerOptions, host: el, Slatebox, slateJSON: json, deck, reduced: calm,
         // a layer speaks for the stack only while it is the one shown, and not while the stack lands it itself
         onStep: (event) => { if (!dead && layer === top() && !layer.muted) onStep?.(event) },
       })
@@ -113,6 +123,10 @@ export async function mountLiveDeckStack({ host, Slatebox, slateJSON = null, dec
     }
     counts.mounted += 1
     layer.ctl.setInset(inset)
+    if (learning) {
+      layer.ctl.setTop?.(barTop)
+      for (const [id, known] of gates) layer.ctl.setGate?.(id, known)
+    }
     if (dead) { drop(layer); throw Object.assign(new Error('The presentation was closed.'), { name: 'AbortError' }) }
     return layer
   }
@@ -298,5 +312,30 @@ export async function mountLiveDeckStack({ host, Slatebox, slateJSON = null, dec
     stats: () => ({ ...counts, alive: layers.length, fetched: [...fetched.keys()] }),
     reduced: calm,
     stacked: true,
+    ...(learning && {
+      mode: 'learn',
+      next: () => top()?.ctl.next?.(),
+      back: () => top()?.ctl.back?.(),
+      resume: () => top()?.ctl.resume?.(),
+      paused: () => Boolean(top()?.ctl.paused?.()),
+      canNext: () => Boolean(top()?.ctl.canNext?.()),
+      board(id) {
+        for (let i = layers.length - 1; i >= 0; i -= 1) {
+          const board = layers[i].ctl?.board?.(id)
+          if (board) return board
+        }
+        return null
+      },
+      setGate(id, known = {}) {
+        gates.set(String(id), { ...(gates.get(String(id)) || {}), ...known })
+        layers.forEach((l) => l.ctl?.setGate?.(id, known))
+      },
+      setTop(px) {
+        barTop = Math.max(0, Math.round(Number(px) || 0))
+        layers.forEach((l) => l.ctl?.setTop?.(barTop))
+      },
+      fill: (changes) => layers.reduce((n, l) => n + (l.ctl?.fill?.(changes) || 0), 0),
+      refresh: () => top()?.ctl.refresh?.(),
+    }),
   }
 }

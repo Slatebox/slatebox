@@ -229,8 +229,11 @@ function versionHash(content, secrets, compiled = null) {
   return hash.digest('hex')
 }
 
-/** The course's guided script compiled to slates (null for a course without one: it plays as before). */
-export const compiledCourse = (entry) => (entry.script ? compileCourse(entry.script, { path: entry.steps }) : null)
+/**
+ * The course compiled to slates (a course IS a slate): its own guided script, else the script made from its course
+ * (scriptFromCourse), the same script the version plays. Every course plays as slates; there is no other player.
+ */
+export const compiledCourse = (entry) => compileCourse(entry.script || scriptFromCourse(entry), { path: entry.steps })
 
 /** What a version records of its published slates (no answer): which slate each key is, its root, its tour. */
 const compiledRecord = (compiled, published) => ({

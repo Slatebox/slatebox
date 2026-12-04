@@ -130,7 +130,8 @@ const easeOut = (t) => 1 - Math.pow(1 - t, 3)
  * `onStep({ index, step, flying })` reports moves.
  *
  * `mode: 'learn'` plays a course slate for a learner (see the top of this file and learnMode.mjs). `learn` then holds:
- *   boards     the slate's smart components (the compiler's slate.boards: { id, scope, origin, model, style, kind })
+ *   boards     the slate's smart components (the compiler's slate.boards: { id, scope, origin, model, style, kind, written? }),
+ *              or (slateJSON) => that list (a course on several slates: each slate its own)
  *   attach     the engine's attachWorkshop (slateboxjs/workshops/model), and `kitFor(kind)` for a kit board
  *   onAnswer(componentId, next, change)  a learner's move or words on the current stop's board → true to keep it
  *   isMet(step, index, state)            whether a gate is met (the learner's saved answers); default: answered here
@@ -392,7 +393,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
 
   // Learn mode: the learner's controls, the boards that take answers, gates and exploring (none of it in present mode).
   const learner = learning ? await mountLearner({
-    doc, root, canvas, slate, camera, deck, calm, size, options: learnOptions || {}, goTo: (i, o) => goTo(i, o), current: () => current,
+    doc, root, canvas, slate, camera, deck, calm, size, options: learnerOptions(learnOptions, slateJSON), goTo: (i, o) => goTo(i, o), current: () => current,
     side: () => side, insets: () => ({ top, inset }), base: (index) => targetFor(index), onTop: (px) => {
       const next = Math.max(0, Math.round(Number(px) || 0))
       if (next === top) return
@@ -406,6 +407,18 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
 }
 
 /**
+ * The learn options as the learner reads them: `boards` may be a list, or `(slateJSON) => list` (a course on several
+ * slates: each slate attaches its own boards; the function is given the slateJSON this presenter was mounted with).
+ */
+export function learnerOptions(options, slateJSON) {
+  const own = options || {}
+  if (typeof own.boards !== 'function') return own
+  let boards = []
+  try { boards = own.boards(slateJSON) || [] } catch { boards = [] }
+  return { ...own, boards: Array.isArray(boards) ? boards : [] }
+}
+
+/**
  * Learn mode's part of the presenter: the learner's controls (Back, Next, where they are, the gate's words, the "Back to
  * step n" pill), the smart component boards (only the current stop's take answers), gates, exploring and its keys.
  * Everything it adds to the page is player chrome beside the canvas; nothing it does reaches the slate or its room.
@@ -414,7 +427,10 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
   const steps = deck.steps
   const count = steps.length
   const win = doc.defaultView || null
-  const { boards: specs = [], attach = null, kitFor = null, onAnswer = null, isMet = null, onExplore = null, paletteOf = null } = options
+  const { boards: specs = [], attach = null, kitFor = null, onAnswer = null, isMet = null, onExplore = null, paletteOf = null, go = null } = options
+  // Where Next, Back and the pill move: this presenter, or the host's own move (a stack of slates, liveDeckStack.mjs,
+  // moves between slates, so a Next at a door drills into the next slate)
+  const move = typeof go === 'function' ? go : goTo
   // What the presenter knows of each component: answered, passed, tries (the host's setGate and the learner's moves).
   const state = new Map()
   let paused = false
@@ -477,6 +493,8 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
         const board = attach(slate, spec.model, {
           readOnly: true, answering: true, controls: 'off', chrome: true,
           ...(spec.scope && { scope: spec.scope }), ...(spec.origin && { origin: spec.origin }), ...(spec.style && { style: spec.style }),
+          // a reflection's card shows the learner's own words when they come back (kept for them, never on the board)
+          ...(spec.written && { written: spec.written }),
           ...(typeof kitFor === 'function' && spec.kind && kitFor(spec.kind) && { kit: kitFor(spec.kind) }),
           onChange: (model, change) => answer(id, model, change),
         })
@@ -562,24 +580,24 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
 
   function next() {
     const index = current()
-    const move = nextMove({ index, count, open: open(index) })
-    if (move.kind === 'go') return goTo(move.to)
-    if (move.why === 'gate') blocked(index)
+    const step = nextMove({ index, count, open: open(index) })
+    if (step.kind === 'go') return move(step.to)
+    if (step.why === 'gate') blocked(index)
     else say(LEARN_WORDS.last)
     return undefined
   }
   function back() {
     const index = current()
-    const move = backMove({ index, paused })
-    if (move.kind === 'resume') return resume()
-    if (move.kind === 'go') return goTo(move.to)
+    const step = backMove({ index, paused })
+    if (step.kind === 'resume') return resume()
+    if (step.kind === 'go') return move(step.to)
     say(LEARN_WORDS.first)
     return undefined
   }
   function resume() {
     const index = current()
     if (index < 0) return undefined
-    return goTo(index)
+    return move(index)
   }
 
   // Explore: a pan or zoom of the learner's own (the wheel, a drag on the canvas, a pinch) pauses the path.
@@ -721,6 +739,25 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
         refresh()
       },
       refresh,
+      /**
+       * Words a component released to this learner alone (a prediction's reveal: component-taking.mjs revealChanges),
+       * drawn into its notes on this screen only: the slate is never saved from here. [{ id, text }] -> how many drawn.
+       */
+      fill(changes = []) {
+        let drew = 0
+        const said = []
+        for (const change of Array.isArray(changes) ? changes : []) {
+          const node = change?.id ? slate.nodes?.one?.(String(change.id)) : null
+          if (!node || typeof change.text !== 'string') continue
+          try {
+            node.setText?.(change.text)
+            drew += 1
+            said.push(change.text)
+          } catch { /* a note gone */ }
+        }
+        if (drew) say(said.join(' '))
+        return drew
+      },
       setTop: onTop,
       /** Resume a saved explore view (A7): show `view` (world box on screen) at the current stop, paused. */
       async look(view) {

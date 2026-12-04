@@ -20,9 +20,17 @@ import { SECURITY_AWARENESS } from './security-awareness.mjs'
 
 export const LIBRARY_COURSES = Object.freeze([AI_2010_2026, SECURITY_AWARENESS])
 
-// Held back from the PUBLIC library until the guided course player ships (owner, 2026-12-03: both use the old
-// free-canvas Start course flow): the startup seed leaves
-// these out, so a held course already published is unpublished (course-pack.mjs, never deleted). The course itself
-// stays here and in the tests; drop its slug from HELD_LIBRARY_COURSES to publish it.
+// Held back from the PUBLIC library on production (and on a self-hosted server) until the owner says so (owner,
+// 2026-12-03: the AI course stays held on prod): the startup seed there leaves these out, so a held course already
+// published is unpublished (course-pack.mjs, never deleted). A preview server (dev, test, stage) seeds every course,
+// so both play end to end as course slates before they reach anyone else. The course itself stays here and in the
+// tests; drop its slug from HELD_LIBRARY_COURSES to publish it on production too.
 export const HELD_LIBRARY_COURSES = Object.freeze(new Set(['ai-2010-2026', 'security-awareness']))
-export const SEEDED_LIBRARY_COURSES = Object.freeze(LIBRARY_COURSES.filter((entry) => !HELD_LIBRARY_COURSES.has(entry.slug)))
+/** The servers that seed held courses too: previews, never production or a self-hosted server. */
+export const PREVIEW_ENVS = Object.freeze(new Set(['dev', 'test', 'stage']))
+/** The courses a server seeds, by its settings.public.env: every course on a preview, the unheld ones elsewhere. */
+export function seededLibraryCourses(env) {
+  return Object.freeze(PREVIEW_ENVS.has(env) ? [...LIBRARY_COURSES] : LIBRARY_COURSES.filter((entry) => !HELD_LIBRARY_COURSES.has(entry.slug)))
+}
+/** What production seeds. */
+export const SEEDED_LIBRARY_COURSES = seededLibraryCourses('prod')

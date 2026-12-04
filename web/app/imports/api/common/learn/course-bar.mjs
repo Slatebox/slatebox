@@ -49,10 +49,10 @@ export function canGo(tour, { index, reached, isMet } = {}, i) {
   return i <= Math.max(index ?? 0, barLimit(tour, reached, isMet))
 }
 
-/** The breadcrumb: { course, era: 'span · title' | '', stop } (the opening era adds nothing after the course title). */
+/** The breadcrumb: { course, era: 'span · title' | '', stop } (the opening era, and an era named as the course is, add nothing after the course title). */
 export function barCrumb({ title = '', eras = [], stop } = {}) {
   const era = stopEra(eras, stop)
-  const own = era.id && era.id !== 'opening' && era.title ? `${era.span && era.span !== era.title ? era.span + ' · ' : ''}${era.title}` : ''
+  const own = era.id && era.id !== 'opening' && era.title && era.title !== title ? `${era.span && era.span !== era.title ? era.span + ' · ' : ''}${era.title}` : ''
   const kind = stop?.kind
   // a frame or door is the era itself: naming it again would read "Deep learning · Deep learning"
   const said = ['frame', 'door', 'overview'].includes(kind) ? '' : String(stop?.title || '').trim()

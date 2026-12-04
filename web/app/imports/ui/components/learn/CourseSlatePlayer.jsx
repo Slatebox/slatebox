@@ -1,0 +1,231 @@
+// A library course as the learner takes it: a course IS a slate. The course's real slates (course-publish.mjs), played
+// by the core presenter in learn mode (livePresenter.mjs; several slates as a stack, liveDeckStack.mjs) under the
+// course bar (CourseBar), which stays fixed at the top and says where the learner is. The art is the slate's own
+// notes; every feedback piece is the slate's own smart component board, answered in answering mode as any board is
+// (useComponentTaking: the learner's chips and words are theirs alone, graded on the server, never saved on the slate).
+// A graded board brings the knowledge check strip every slate's check has (CheckBar), in the era's colors. Nothing
+// else is drawn: no React quiz widget, no step renderer, no fallback player.
+//
+// Stop and resume (useCourseBar, course-resume.mjs): every settled stop and explore pause is saved on the server
+// (learn.courseStep), so the learner picks up on any device, guest or signed in; Close saves the place, then leaves.
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Meteor } from 'meteor/meteor'
+import { Slatebox } from 'slateboxjs'
+import Box from '@mui/material/Box'
+import learnApi from '../../../api/client/learn'
+import { courseSaver } from '../../../api/common/learn/course-bar.mjs'
+import { checkStageView } from '../../../api/common/learn/check-taking.mjs'
+import { isGraded, revealChanges, writeRule } from '../../../api/common/learn/component-taking.mjs'
+import {
+  answerOfChange, askedStart, componentGate, courseBoardSpecs, eraPalette, gatesOf, slateShareOf, stopComponent,
+} from '../../../api/common/learn/course-play.mjs'
+import { mountPresentation } from '../presentations/liveDeckStack.mjs'
+import CourseBar from './CourseBar'
+import CheckBar from './CheckBar'
+import useCourseBar from './useCourseBar'
+import useComponentTaking from './useComponentTaking'
+
+/** A course slate's JSON and its boards (presentations.stepSlate: a course slate carries its smart components). */
+async function readCourseSlate(shareId) {
+  const out = await Meteor.callAsync('presentations.stepSlate', { shareId })
+  return { json: JSON.parse(out.slateJSON), boards: courseBoardSpecs(out.boards) }
+}
+
+/** The learner's own words in a reflection's card, so a returning learner sees what they wrote. */
+const writtenOf = (spec, saved) => {
+  const rule = writeRule(spec?.model)
+  return rule?.card && typeof saved?.text === 'string' && saved.text ? { [rule.card]: saved.text } : null
+}
+
+export default function CourseSlatePlayer({ state, asked = null, onClose, onEarned, onPlace }) {
+  const itemId = state.item.id
+  const tour = state.slates.tour
+  const script = state.script
+  const rootKey = state.slates.rootKey || tour.steps[0]?.slate || null
+  const hostRef = useRef(null)
+  const presenter = useRef(null)
+  const [mounted, setMounted] = useState(null)
+  const [failed, setFailed] = useState(false)
+  const [barHeight, setBarHeight] = useState(0)
+  const barHeightRef = useRef(0)
+  barHeightRef.current = barHeight
+  const [components, setComponents] = useState(() => state.components || {})
+  const [progress, setProgress] = useState(state.progress)
+  const [gates, setGates] = useState(() => gatesOf(tour, state.components))
+  const gatesRef = useRef(gates)
+  gatesRef.current = gates
+  // every board of every course slate read so far, by componentId (the slate's JSON names its own: boardsOf)
+  const specs = useRef(new Map())
+  const boardsOf = useRef(new WeakMap())
+
+  const heard = useCallback((out) => {
+    if (out?.progress) setProgress(out.progress)
+    if (out?.progress?.credential?.issuedNow) onEarned?.(out.progress.credential)
+  }, [onEarned])
+  const save = useMemo(() => courseSaver({
+    call: async (input) => { const out = await learnApi.player.step(input); heard(out); return out },
+    itemId, tour, stepIds: script.steps.map((s) => s.id),
+  }), [itemId, tour, script, heard])
+
+  const isMet = useCallback((stop) => {
+    const id = stop?.gate?.component
+    if (!id) return true
+    const g = gatesRef.current[id] || {}
+    return stop.gate.need === 'passed' ? Boolean(g.passed) : Boolean(g.answered || g.passed)
+  }, [])
+  const start = useMemo(() => {
+    const at = askedStart(tour, asked)
+    const e = state.enrollment
+    return at ? { at, seen: e.seen || [] } : { at: e.at, atStep: e.atStep, seen: e.seen || [], cam: e.cam }
+  }, [tour, asked, state.enrollment])
+  const course = useCourseBar({
+    tour, eras: script.eras, title: state.item.title, start, isMet, percent: progress?.percent ?? null,
+    onSave: save, onClose,
+  })
+  const courseRef = useRef(course)
+  courseRef.current = course
+
+  // the stop's smart component, answered as one learner
+  const componentId = stopComponent(tour, course.index)
+  const spec = componentId ? specs.current.get(componentId) || null : null
+  const stop = tour.steps[course.index]
+  const taking = useComponentTaking({
+    source: spec ? { kind: 'course', itemId, componentId, stopId: stop?.id, board: spec.model, saved: components[componentId] || null } : null,
+    enabled: Boolean(spec),
+    engine: () => presenter.current?.slate || null,
+    passMark: state.course?.passMark ?? null,
+    onAnswered: (result) => {
+      if (!result?.componentId) return
+      const id = result.componentId
+      setComponents((had) => ({ ...had, [id]: { ...(had[id] || {}), correct: result.correct ?? null, ...(result.score !== undefined && { score: result.score, max: result.max, perQuestion: result.perQuestion }), ...(result.release && { release: result.release }) } }))
+      const need = tour.steps.find((s) => s.gate?.component === id)?.gate?.need || 'answered'
+      const gate = componentGate({ correct: result.correct ?? null }, need)
+      setGates((had) => ({ ...had, [id]: gate }))
+      presenter.current?.setGate?.(id, gate)
+      heard(result)
+    },
+    onRelease: (_release, changes) => { presenter.current?.fill?.(changes) },
+  })
+  const takingRef = useRef(taking)
+  takingRef.current = taking
+  const componentRef = useRef(componentId)
+  componentRef.current = componentId
+
+  // A learner's move on the stop's board: their chip or their words, theirs alone (never the board's).
+  const onAnswer = useCallback(async (id, model, change) => {
+    const check = takingRef.current?.check
+    if (id !== componentRef.current || !check) return false
+    const answer = answerOfChange(model, change)
+    if (!answer) return false
+    if (answer.write !== undefined) return check.onWrite ? (await check.onWrite(answer.write)) === true : false
+    return check.onMove(model, answer.move) === true
+  }, [])
+
+  // The course mounts once: its root slate (or, resuming inside an era slate, that slate) in learn mode, the saved
+  // gates and released reveals put back, then a cut straight to where the learner left off.
+  useEffect(() => {
+    const host = hostRef.current
+    if (!host) return undefined
+    let alive = true
+    let live = null
+    setFailed(false)
+    const loadSlate = async (key) => {
+      const shareId = slateShareOf(state.slates, key)
+      if (!shareId) throw new Error(`The course has no slate ${key}.`)
+      const { json, boards } = await readCourseSlate(shareId)
+      const saved = state.components || {}
+      const own = boards.map((b) => {
+        const written = writtenOf(b, saved[b.id])
+        return written ? { ...b, written } : b
+      })
+      for (const b of own) specs.current.set(b.id, b)
+      boardsOf.current.set(json, own)
+      return json
+    }
+    ;(async () => {
+      const [model] = await Promise.all([import('slateboxjs/workshops/model'), import('slateboxjs/workshops/behaviour')])
+      const first = tour.steps[courseRef.current.index]?.slate || rootKey
+      const slateJSON = await loadSlate(first)
+      if (!alive) return
+      const ctl = await mountPresentation({
+        host, Slatebox, slateJSON, deck: tour, slateKey: first, loadSlate, start: courseRef.current.index, mode: 'learn', name: state.item.title,
+        onStep: (event) => {
+          courseRef.current.onStep(event)
+          if (!event.flying) onPlace?.(event.step)
+        },
+        learn: {
+          boards: (json) => boardsOf.current.get(json) || [],
+          attach: model.attachWorkshop,
+          onAnswer: (id, next, change) => onAnswer(id, next, change),
+          onExplore: ({ view }) => courseRef.current.explore(view),
+          paletteOf: (step) => eraPalette(script, step),
+        },
+      })
+      if (!alive) { ctl.destroy(); return }
+      live = ctl
+      presenter.current = ctl
+      for (const [id, gate] of Object.entries(gatesRef.current)) ctl.setGate?.(id, gate)
+      // what the learner answered before: their chips on each board, and every reveal released to them
+      const saved = state.components || {}
+      for (const [id, mine] of Object.entries(saved)) {
+        const b = specs.current.get(id)
+        if (b && Array.isArray(mine?.placements) && b.model?.quiz) {
+          try { ctl.board?.(id)?.update(checkStageView(b.model, { placements: mine.placements, perQuestion: mine.perQuestion || null })) } catch { /* the plain board stays */ }
+        }
+        const changes = revealChanges(mine?.release)
+        if (changes.length) ctl.fill?.(changes)
+      }
+      ctl.setTop?.(barHeightRef.current)
+      courseRef.current.attach(ctl)
+      setMounted(ctl)
+    })().catch((error) => {
+      console.error('The course could not be drawn:', error)
+      if (alive) setFailed(true)
+    })
+    return () => {
+      alive = false
+      if (presenter.current === live) presenter.current = null
+      live?.destroy()
+    }
+  }, [tour, rootKey])
+
+  // The stop's board shows this learner's own view: their chips, ringed once graded, the class's counts once allowed.
+  const version = taking.check?.version
+  useEffect(() => {
+    const ctl = presenter.current
+    if (!ctl || !componentId || !taking.check || !spec?.model?.quiz) return
+    try { ctl.board?.(componentId)?.update(taking.check.view(spec.model)) } catch { /* the plain board stays */ }
+  }, [mounted, componentId, version])
+
+  // the bar's height: the camera keeps every stop clear of it
+  useEffect(() => { presenter.current?.setTop?.(barHeight) }, [barHeight, mounted])
+
+  // a resize refits the stop
+  useEffect(() => {
+    const host = hostRef.current
+    if (!host || typeof ResizeObserver === 'undefined') return undefined
+    const watch = new ResizeObserver(() => presenter.current?.resize?.())
+    watch.observe(host)
+    return () => watch.disconnect()
+  }, [])
+
+  const palette = eraPalette(script, stop)
+  const strip = Boolean(spec?.model && isGraded(spec.model) && taking.taking)
+  return (
+    <Box data-course-slate={rootKey || ''} data-course-mode="learn" sx={{ position: 'fixed', inset: 0, bgcolor: palette.bg, overflow: 'hidden' }}>
+      <div ref={hostRef} data-course-stage="" style={{ position: 'absolute', inset: 0, overflow: 'clip' }} />
+      <CourseBar bar={course.bar} type={script.type} onGo={course.go} onClose={course.close} onHeight={setBarHeight} />
+      {strip && <CheckBar check={taking} top={barHeight + 12} palette={palette} />}
+      {!strip && taking.said && (
+        <Box role="status" data-course-said="" sx={{ position: 'absolute', top: barHeight + 12, left: 12, zIndex: 6, px: 1.5, py: 0.75, borderRadius: 1.5, fontSize: 14, bgcolor: palette.bg2, color: palette.ink, border: `1px solid ${palette.accent}` }}>
+          {taking.said}
+        </Box>
+      )}
+      {failed && (
+        <Box role="alert" sx={{ position: 'absolute', top: barHeight + 24, left: '50%', transform: 'translateX(-50%)', zIndex: 7, px: 2, py: 1, borderRadius: 1.5, bgcolor: palette.bg2, color: palette.ink, border: `1px solid ${palette.accent}` }}>
+          This course could not be drawn just now. Close it and open it again; your place is kept.
+        </Box>
+      )}
+    </Box>
+  )
+}

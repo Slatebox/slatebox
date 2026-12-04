@@ -45,6 +45,7 @@ import './enterprise'
 
 // Pages a first visit to a slate never opens: each loads when its route is first opened.
 const Present = lazy(() => import('../imports/ui/pages/Present'))
+const LibraryPlay = lazy(() => import('../imports/ui/pages/LibraryPlay'))
 const Workshops = lazy(() => import('../imports/ui/pages/DecisionWorkshopPage.jsx'))
 const OAuthConsent = lazy(() => import('../imports/ui/pages/OAuthConsent'))
 const DeviceSignIn = lazy(() => import('../imports/ui/pages/DeviceSignIn'))
@@ -169,8 +170,8 @@ function AppWrapper() {
         <Routes>
           <Route path="/workshops" element={<Workshops />} />
           <Route path="/present/:slateShareId" element={<Present />} />
-          {/* A library item's presentation (Play on its card): full screen, as a published one plays. */}
-          <Route path="/library/:slug/play" element={<Present />} />
+          {/* Play on a library item: a course plays as its course slate (learn mode), a presentation as a published one plays. */}
+          <Route path="/library/:slug/play" element={<LibraryPlay />} />
           {/* Making a slate, on a phone too (phoneView.mjs, 2026-12-03); building a smart component waits for a larger screen (CreationEntry). */}
           <Route path="/start" element={<CreationEntry alias />} />
           <Route path="/canvas/new" element={<CreationEntry alias />} />

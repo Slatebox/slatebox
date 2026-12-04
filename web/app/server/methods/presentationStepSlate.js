@@ -8,7 +8,8 @@ import { canReadSlate } from '../common/slate-access'
 import { readStepSlate } from './presentationStepSlate.mjs'
 
 const NAME = 'presentations.stepSlate'
-const FIELDS = { _id: 1, shareId: 1, userId: 1, orgId: 1, projectId: 1, nodes: 1, options: 1 }
+// a course slate's boards come with it (the course player attaches them: presentationStepSlate.mjs courseSlateBoards)
+const FIELDS = { _id: 1, shareId: 1, userId: 1, orgId: 1, projectId: 1, nodes: 1, options: 1, creative: 1, boards: 1 }
 
 Meteor.methods({
   async [NAME]({ shareId } = {}) {

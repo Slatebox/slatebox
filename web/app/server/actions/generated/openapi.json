@@ -26749,6 +26749,167 @@
         }
       }
     },
+    "/projects/{projectId}/course/slates": {
+      "post": {
+        "operationId": "makeCourseSlates",
+        "summary": "Make a course into slates",
+        "description": "Make the course what every Slatebox course is: real slates, played with pan and zoom. What was kept for the course (its path, each lesson's facts with their sources, each knowledge check's kept questions) goes through the course compiler: locked notes with the art baked in, a smart component board for every question (the answers go to the key store, never onto a slate), and the tour saved as the root slate's presentation. The slates belong to the project's owner, are read-only to everyone else and readable by anyone holding their address. Each run makes a new version; the earlier slates stay as they were. A check with no kept questions is left out and listed in skipped. No agent request. An editor of the project.",
+        "x-required-scope": "projects:write",
+        "x-slatebox": {
+          "action": "learn.build.slates",
+          "toolset": "learning",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "projectId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "A project (a drive) or one of its folders."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "projectId": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "integer",
+                      "description": "This run's version of the course slates."
+                    },
+                    "root": {
+                      "type": "string",
+                      "description": "The share id of the course's root slate."
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "The root slate's address."
+                    },
+                    "presentationId": {
+                      "type": "string",
+                      "description": "The tour: the root slate's presentation."
+                    },
+                    "slates": {
+                      "type": "integer",
+                      "description": "How many slates (more than one when the course is split per era)."
+                    },
+                    "stops": {
+                      "type": "integer",
+                      "description": "The tour's stops."
+                    },
+                    "split": {
+                      "type": "boolean"
+                    },
+                    "skipped": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "stepId": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string",
+                            "enum": [
+                              "no_questions",
+                              "no_exercise"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "stepId",
+                          "reason"
+                        ]
+                      }
+                    },
+                    "stats": {
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "projectId",
+                    "version",
+                    "root",
+                    "presentationId",
+                    "slates",
+                    "stops",
+                    "skipped"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/projects/{projectId}/course/steps/{stepId}/draft": {
       "post": {
         "operationId": "draftCourseStep",

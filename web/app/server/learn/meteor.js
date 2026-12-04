@@ -54,7 +54,7 @@ import { slateSaveCore, SlateEvents } from '../slate-save'
 import { slateTrail } from '../methods/slate-trail'
 import { trash } from '../trash/meteor'
 import { moveCountsSince } from '../workshop-move-log.mjs'
-import { SEEDED_LIBRARY_COURSES } from '../../imports/api/common/learn/library-courses/index.mjs'
+import { seededLibraryCourses } from '../../imports/api/common/learn/library-courses/index.mjs'
 
 export const LearnKeys = new Mongo.Collection('learnKeys')
 export const LearnAttempts = new Mongo.Collection('learnAttempts')
@@ -197,6 +197,10 @@ async function readSource(url, principal) {
   return { ok: Boolean(read?.ok), text: read?.text || '', address: url, reason: read?.reason || null }
 }
 
+// The library courses this server seeds: every course on a preview (dev, test, stage), the unheld ones on production
+// and self-hosted servers (library-courses/index.mjs: the AI course stays held on production).
+const SEEDED_LIBRARY_COURSES = seededLibraryCourses(Meteor.settings.public?.env)
+
 const sessions = createLearnSessions({ collection: LearnSessions.rawCollection(), newId: () => Random.id(17) })
 
 export const learn = {
@@ -278,6 +282,8 @@ learn.builder = createCourseBuilder({
   newId: () => Random.id(),
   now: () => new Date(),
   appOrigin,
+  // learn.build.slates: the course as real slates, through the one course publisher (made below; read when called)
+  publisher: { publish: (input) => coursePublisher.publish(input) },
 })
 
 /**

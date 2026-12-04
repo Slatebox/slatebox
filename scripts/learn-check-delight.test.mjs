@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
-import { BURSTS, DELIGHT_EVENTS, NODE_EFFECTS, SOUNDS, attemptPassed, delightFor, gradedDelight, playerDelightEvent, readCelebrate } from '../web/app/imports/api/common/delight.mjs'
+import { BURSTS, DELIGHT_EVENTS, NODE_EFFECTS, SOUNDS, attemptPassed, delightFor, gradedDelight, readCelebrate } from '../web/app/imports/api/common/delight.mjs'
 
 const src = (path) => readFileSync(new URL('../web/app/imports/' + path, import.meta.url), 'utf8')
 
@@ -70,14 +70,11 @@ test('the kit: effects through the engine\'s slate.effect (none on the legacy sh
   for (const text of [kit, sounds, confetti, hook, strip, src('api/common/delight.mjs')]) assert.doesNotMatch(text, /\bAI\b|colour|favourite/)
 })
 
-test('the guided course player plays the same kit: a right check chimes, an era check passed bursts, polls and reflections stay quiet', () => {
-  assert.equal(playerDelightEvent({ kind: 'check' }, { correct: true }), 'right')
-  assert.equal(playerDelightEvent({ kind: 'predict' }, { correct: false }), 'wrong')
-  assert.equal(playerDelightEvent({ kind: 'eraCheck' }, { correct: true, score: 4, max: 4 }), 'pass')
-  assert.equal(playerDelightEvent({ kind: 'eraCheck' }, { correct: false, score: 1, max: 4 }), null)
-  for (const kind of ['poll', 'confidence', 'reflect', 'chapter']) assert.equal(playerDelightEvent({ kind }, { value: 1 }), null)
-  assert.equal(playerDelightEvent({ kind: 'check' }, null), null, 'nothing before the server answers')
-  const view = src('ui/components/learn/player/CoursePlayerView.jsx')
-  assert.match(view, /playDelight\(delightFor\('knowledge-check', event\)/)
-  assert.match(view, /playerDelightEvent\(step, stepAnswer\)/)
+test('a course slate celebrates with the same kit: its components are answered through useComponentTaking, which plays the knowledge check\'s delight on the presenter\'s engine', () => {
+  const player = src('ui/components/learn/CourseSlatePlayer.jsx')
+  assert.match(player, /useComponentTaking\(\{/)
+  assert.match(player, /engine: \(\) => presenter\.current\?\.slate/)
+  const hook = src('ui/components/learn/useComponentTaking.js')
+  assert.match(hook, /delightFor\('knowledge-check', event/)
+  assert.match(hook, /gradedDelight\(graded/)
 })

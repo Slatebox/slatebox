@@ -1,0 +1,105 @@
+// Playing a library course: a course IS a slate. The page (/library/<slug>/play, pages/CoursePlayer.jsx) mounts the
+// course's real slates in the core presenter's learn mode (livePresenter.mjs, liveDeckStack.mjs) under the course bar,
+// and every feedback piece is the slate's own smart component board, answered in answering mode
+// (useComponentTaking). There is no other player: no React quiz widget, no DOM step renderer. Pure: the page and the
+// tests read it.
+//
+//   coursePlayable(state)            whether an enrollment's version plays as slates, or must move to the latest
+//   stopComponent(tour, index)       the smart component a stop asks about (its gate's, else the first it names)
+//   componentGate(saved, need)       what the presenter's gate knows of a component from the learner's saved answer
+//   gatesOf(tour, components)        every gated component's state, for setGate when the course opens
+//   eraPalette(script, step)         the palette a stop's controls and board wear (its era's)
+//   courseBoardSpecs(boards)         a course slate's boards as learn mode attaches them
+//   slateShareOf(slates, key)        the shareId of a course slate the tour names by its key
+//   answerOfChange(model, change)    what a learner's move on a board is: { write } words, { move } a chip, or null
+//   askedStart(tour, asked)          the stop an address's ?step= opens (a stop id, or the first stop of a path step)
+import { ERA_PALETTES } from './course-script.mjs'
+
+/**
+ * → 'play' (the version's slates and tour are here), 'latest' (an older version that predates its slates: move to the
+ * latest, the place comes along) or 'unavailable' (nothing to play yet: the course could not be published as slates).
+ */
+export function coursePlayable(state) {
+  const slates = state?.slates
+  if (slates?.tour?.steps?.length && slates.root) return 'play'
+  const enrollment = state?.enrollment
+  if (enrollment && enrollment.latestVersion && enrollment.version !== enrollment.latestVersion) return 'latest'
+  return 'unavailable'
+}
+
+/** The smart component stop `index` asks about: its gate's component, else the first board it names, else null. */
+export function stopComponent(tour, index) {
+  const step = tour?.steps?.[index]
+  if (!step) return null
+  if (step.gate?.component) return String(step.gate.component)
+  const first = Array.isArray(step.boards) ? step.boards.find(Boolean) : null
+  return first ? String(first) : null
+}
+
+/**
+ * What a gate knows of a component from the learner's saved answer (learn.course components[id], or a result
+ * learn.respond answered with): answered once there is an answer; passed once a graded answer is right (an ungraded
+ * one, a poll or a reflection, passes by being answered).
+ */
+export function componentGate(saved, need = 'answered') {
+  if (!saved) return { answered: false, passed: false }
+  const graded = saved.correct === true || saved.correct === false
+  const passed = graded ? saved.correct === true : need !== 'passed'
+  return { answered: true, passed }
+}
+
+/** Every gated component of the tour with what the learner's saved answers say of it. */
+export function gatesOf(tour, components = {}) {
+  const out = {}
+  for (const step of tour?.steps || []) {
+    const id = step.gate?.component
+    if (!id || out[id]) continue
+    out[id] = componentGate(components?.[id] || null, step.gate.need)
+  }
+  return out
+}
+
+/** The palette stop `step` wears: its era's, else the course's first era's, else the opening palette. */
+export function eraPalette(script, step) {
+  const eras = script?.eras || []
+  const era = eras.find((e) => e.id === step?.era) || eras[0]
+  return era?.palette || ERA_PALETTES.opening
+}
+
+/** A course slate's boards (presentations.stepSlate boards) as learn mode attaches them: an id and a model each. */
+export function courseBoardSpecs(boards) {
+  return (Array.isArray(boards) ? boards : [])
+    .filter((b) => b && typeof b.id === 'string' && b.model && typeof b.model === 'object')
+    .map((b) => ({ ...b, id: b.id }))
+}
+
+/** The shareId of the course slate the tour names `key` (the enrollment's slates), else null. */
+export function slateShareOf(slates, key) {
+  if (!key) return null
+  return slates?.slates?.[key]?.shareId || null
+}
+
+/**
+ * A learner's move on a board, as the presenter reports it (onAnswer(componentId, model, change)): words written in
+ * their own card ({ write: text }), a chip moved between columns ({ move: { cardId, laneId } }), or null (anything
+ * else is not an answer: a learner never edits the board itself).
+ */
+export function answerOfChange(model, change) {
+  if (!change || typeof change !== 'object') return null
+  if (typeof change.write === 'string') return { write: change.write }
+  if (change.write && typeof change.write === 'object' && typeof change.write.text === 'string') return { write: change.write.text }
+  if (change.cardToNote || change.noteToCard || change.rename || change.edits) return null
+  if (change.cardId && change.laneId) return { move: { cardId: String(change.cardId), laneId: String(change.laneId) }, model }
+  return null
+}
+
+/**
+ * The stop an address's ?step= opens: a stop of the tour by its id (the player writes these), else the first stop that
+ * plays that script or path step (the course page links a path step). null: none asked, or none in this version.
+ */
+export function askedStart(tour, asked) {
+  if (typeof asked !== 'string' || !asked) return null
+  const steps = tour?.steps || []
+  if (steps.some((s) => s.id === asked)) return asked
+  return steps.find((s) => s.pathStepId === asked)?.id || null
+}

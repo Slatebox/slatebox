@@ -9,6 +9,7 @@
 //   learn.build.draftStep  the agent drafts one step: a lesson, an overview, a knowledge check or an exercise
 //   learn.build.revise     the agent drafts a step again, changed the way you ask
 //   learn.build.review     a checklist of what to fix before publishing (no agent request)
+//   learn.build.slates     the course as slates: compiled by the one course compiler and published as real slates
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { projectIdInput } from './project-schemas.mjs'
@@ -248,4 +249,38 @@ export const learnBuildReview = defineAction({
   handler: (principal, input, { deps }) => run(() => builderOf(deps).review(principal, input)),
 })
 
-export default [learnBuildPropose, learnBuildList, learnBuildApply, learnBuildUndo, learnBuildDraftStep, learnBuildRevise, learnBuildReview]
+export const learnBuildSlates = defineAction({
+  id: 'learn.build.slates',
+  title: 'Make a course into slates',
+  description: 'Make the course what every Slatebox course is: real slates, played with pan and zoom. What was kept for the course (its path, each lesson\'s facts with their sources, each knowledge check\'s kept questions) goes through the course compiler: locked notes with the art baked in, a smart component board for every question (the answers go to the key store, never onto a slate), and the tour saved as the root slate\'s presentation. The slates belong to the project\'s owner, are read-only to everyone else and readable by anyone holding their address. Each run makes a new version; the earlier slates stay as they were. A check with no kept questions is left out and listed in skipped. No agent request. An editor of the project.',
+  toolset: TOOLSET,
+  kind: 'write',
+  scope: 'projects:write',
+  principals: ['person', 'agent'],
+  changesNoSlate: true,
+  idempotency: 'optional',
+  replay: 'stored',
+  successStatus: 200,
+  mounts: { ddp: true, http: { method: 'POST', path: '/projects/{projectId}/course/slates', operationId: 'makeCourseSlates' } },
+  input: { type: 'object', properties: { projectId: projectIdInput }, required: ['projectId'], additionalProperties: false },
+  output: {
+    type: 'object',
+    properties: {
+      projectId: { type: 'string' },
+      version: { type: 'integer', description: 'This run\'s version of the course slates.' },
+      root: { type: 'string', description: 'The share id of the course\'s root slate.' },
+      url: { type: 'string', description: 'The root slate\'s address.' },
+      presentationId: { type: 'string', description: 'The tour: the root slate\'s presentation.' },
+      slates: { type: 'integer', description: 'How many slates (more than one when the course is split per era).' },
+      stops: { type: 'integer', description: 'The tour\'s stops.' },
+      split: { type: 'boolean' },
+      skipped: { type: 'array', items: { type: 'object', properties: { stepId: { type: 'string' }, reason: { type: 'string', enum: ['no_questions', 'no_exercise'] } }, required: ['stepId', 'reason'] } },
+      stats: { type: 'object' },
+    },
+    required: ['projectId', 'version', 'root', 'presentationId', 'slates', 'stops', 'skipped'],
+  },
+  tool: { name: 'make_course_slates', title: 'Make a course into slates', description: 'Compile a course built with the agent into real slates: art baked in as notes, a smart component for every question, the tour as a presentation. Answers the root slate\'s address.' },
+  handler: (principal, input, { deps }) => run(() => builderOf(deps).slates(principal, input)),
+})
+
+export default [learnBuildPropose, learnBuildList, learnBuildApply, learnBuildUndo, learnBuildDraftStep, learnBuildRevise, learnBuildReview, learnBuildSlates]

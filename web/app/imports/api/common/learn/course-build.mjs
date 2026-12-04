@@ -399,3 +399,57 @@ const fixFor = (code) => FIXES[code] || 'Fix it in the path.'
 
 /** About how many minutes a path takes. */
 export const pathMinutes = (path) => (path || []).reduce((sum, step) => sum + (STEP_MINUTES[step.kind] || 0), 0)
+
+// ---- the course as slates (a course IS a slate) ------------------------------------------------------------------
+
+/**
+ * A course the agent helped build, as the entry the course compiler reads (the library's entry shape: course-pack.mjs,
+ * library-courses/index.mjs): its record, and each path step with what the builder kept for it. The compiler
+ * (course-compile.mjs, through scriptFromCourse) turns it into the same real slates every library course plays as:
+ * exhibits from a lesson's facts with sources, chapters for lessons without, an era check board per knowledge check,
+ * an exercise card per exercise. Pure.
+ *   course  the project's course record (path, title, badge...)
+ *   build   the build record ({ steps: { [stepId]: { goal, facts, when, exercise? } } })
+ *   drafts  { [stepId]: the step's kept draft } (the latest applied learn.build draft: a check's questions and answers,
+ *           a lesson's notes, an overview's intro)
+ * → { entry, skipped: [{ stepId, reason }] }: a step the compiler cannot play yet (a check with no kept questions) is
+ * left out and said, never guessed.
+ */
+export function buildCourseEntry({ projectId, course, build = {}, drafts = {} }) {
+  const kept = build?.steps || {}
+  const skipped = []
+  const steps = []
+  for (const step of course?.path || []) {
+    const mine = kept[step.stepId] || {}
+    const draft = drafts[step.stepId] || null
+    const base = { stepId: step.stepId, kind: step.kind, title: step.title || step.stepId, ...(step.parentStepId && { parentStepId: step.parentStepId }), ...(step.required === false && { required: false }) }
+    if (step.kind === 'check') {
+      const questions = (draft?.questions || []).filter((q) => q && q.prompt)
+      if (!questions.length) { skipped.push({ stepId: step.stepId, reason: 'no_questions' }); continue }
+      steps.push({ ...base, passMark: step.passMark ?? course?.completion?.passMark ?? 80, questions: structuredClone(questions) })
+      continue
+    }
+    if (step.kind === 'exercise') {
+      const exercise = mine.exercise || (draft?.template ? { template: draft.template, title: step.title, prompt: draft.prompt || '', roles: draft.roles || [], injects: (draft.injects || []).map((i) => (typeof i === 'string' ? i : i?.text)).filter(Boolean) } : null)
+      if (!exercise?.template) { skipped.push({ stepId: step.stepId, reason: 'no_exercise' }); continue }
+      steps.push({ ...base, exercise: structuredClone(exercise) })
+      continue
+    }
+    const facts = citable(mine.facts).map((f, i) => ({ id: f.id || `${step.stepId}-f${i + 1}`, text: String(f.text || ''), source: f.source }))
+    const notes = (draft?.notes || []).map((n) => (typeof n === 'string' ? n : n?.text)).filter(Boolean)
+    steps.push({
+      ...base, ...(mine.when && { when: mine.when }), ...(mine.goal && { short: mine.goal }), facts, notes, after: [],
+      ...(step.kind === 'present' && { intro: draft?.intro || course?.summary || '', closing: draft?.closing || '' }),
+    })
+  }
+  const entry = {
+    slug: String(projectId || 'course'),
+    title: course?.title || 'Course',
+    course: {
+      title: course?.title || 'Course', summary: course?.summary || '', level: course?.level, minutes: course?.minutes,
+      completion: { passMark: course?.completion?.passMark ?? 80 }, ...(course?.badge && { badge: course.badge }),
+    },
+    steps,
+  }
+  return { entry, skipped }
+}

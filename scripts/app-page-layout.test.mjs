@@ -63,7 +63,7 @@ const LAYOUT = {
 // Routed pages that are not pages of the app's own: each says why.
 const EXEMPT = {
   Canvas: 'the slate itself: the canvas runs edge to edge',
-  CoursePlayer: 'the guided course player: a full-screen presentation, as Present is',
+  LibraryPlay: 'Play on a library item: a course slate in learn mode, or a presentation, full screen as Present is',
   AIPassthrough: 'a hand-off that shows a loading picture, then opens a slate',
   VerifyEmail: 'a sign-in card, centered as /login is',
   LoginLink: 'a sign-in card, centered as /login is',

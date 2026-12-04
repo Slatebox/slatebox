@@ -2,7 +2,8 @@
 // question itself is the board on the canvas (its title, its columns and the learner's own chips, which they drag);
 // the strip says which question it is and how many are answered, turns the questions (‹ ›), submits the attempt, and
 // once graded says the score and the question's sentence (right or not quite, and why) with Try again.
-// `check` is useComponentTaking's answer.
+// `check` is useComponentTaking's answer. `palette` ({ bg, bg2, ink, accent }, a course slate's era): the strip wears
+// it, so it reads on a dark course slate as the board does.
 import React from 'react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -28,7 +29,14 @@ function SoundsToggle() {
   )
 }
 
-export default function CheckBar({ check, top = 12 }) {
+// The era's colors on the strip: its second ground, its ink, its accent for the edge and the buttons.
+const worn = (p) => ({
+  bgcolor: p.bg2, color: p.ink, borderColor: p.accent, boxShadow: '0 2px 10px rgba(0,0,0,0.35)',
+  '& .MuiButton-root': { color: p.ink }, '& .MuiButton-contained': { bgcolor: p.accent, color: p.bg }, '& .MuiButton-outlined': { borderColor: p.accent },
+  '& .MuiIconButton-root': { color: p.ink }, '& [data-check-said]': { color: p.ink },
+})
+
+export default function CheckBar({ check, top = 12, palette = null }) {
   if (!check?.taking) return null
   const { attempt, index, count, qid, answered, busy, said } = check
   const submitted = attempt?.state === 'submitted'
@@ -38,7 +46,8 @@ export default function CheckBar({ check, top = 12 }) {
   return (
     <Box role="group" aria-label="Knowledge check" data-check-bar={qid || ''}
       sx={{ position: 'absolute', top, left: 12, zIndex: 6, minHeight: 32, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.5, px: 1, py: 0.25,
-        bgcolor: 'rgba(255,255,255,0.96)', border: '1px solid rgba(45,108,223,0.35)', borderRadius: 1.5, boxShadow: '0 1px 3px rgba(0,0,0,0.08)', maxWidth: 'calc(100% - 24px)' }}>
+        bgcolor: 'rgba(255,255,255,0.96)', border: '1px solid rgba(45,108,223,0.35)', borderRadius: 1.5, boxShadow: '0 1px 3px rgba(0,0,0,0.08)', maxWidth: 'calc(100% - 24px)',
+        ...(palette?.bg2 && worn(palette)) }}>
       {count > 1 && <Button {...control} disabled={busy || index === 0} aria-label="Previous question" data-check-prev="" onClick={() => check.turn(-1)}>‹</Button>}
       <Box component="span" aria-live="polite" sx={{ fontSize: 13, mx: 0.5 }} data-check-status="">
         {checkStripWords({ index, count, attempt, answered })}

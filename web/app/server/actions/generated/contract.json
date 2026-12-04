@@ -50915,6 +50915,133 @@
       }
     },
     {
+      "id": "learn.build.slates",
+      "title": "Make a course into slates",
+      "description": "Make the course what every Slatebox course is: real slates, played with pan and zoom. What was kept for the course (its path, each lesson's facts with their sources, each knowledge check's kept questions) goes through the course compiler: locked notes with the art baked in, a smart component board for every question (the answers go to the key store, never onto a slate), and the tour saved as the root slate's presentation. The slates belong to the project's owner, are read-only to everyone else and readable by anyone holding their address. Each run makes a new version; the earlier slates stay as they were. A check with no kept questions is left out and listed in skipped. No agent request. An editor of the project.",
+      "action": "learn.build.slates",
+      "toolset": "learning",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "projects:write",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/projects/{projectId}/course/slates",
+        "pathParams": [
+          "projectId"
+        ],
+        "queryParams": [],
+        "bodyParams": [],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "A project (a drive) or one of its folders."
+          }
+        },
+        "required": [
+          "projectId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "description": "This run's version of the course slates."
+          },
+          "root": {
+            "type": "string",
+            "description": "The share id of the course's root slate."
+          },
+          "url": {
+            "type": "string",
+            "description": "The root slate's address."
+          },
+          "presentationId": {
+            "type": "string",
+            "description": "The tour: the root slate's presentation."
+          },
+          "slates": {
+            "type": "integer",
+            "description": "How many slates (more than one when the course is split per era)."
+          },
+          "stops": {
+            "type": "integer",
+            "description": "The tour's stops."
+          },
+          "split": {
+            "type": "boolean"
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "stepId": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string",
+                  "enum": [
+                    "no_questions",
+                    "no_exercise"
+                  ]
+                }
+              },
+              "required": [
+                "stepId",
+                "reason"
+              ]
+            }
+          },
+          "stats": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "projectId",
+          "version",
+          "root",
+          "presentationId",
+          "slates",
+          "stops",
+          "skipped"
+        ]
+      },
+      "tool": {
+        "name": "make_course_slates",
+        "title": "Make a course into slates",
+        "description": "Compile a course built with the agent into real slates: art baked in as notes, a smart component for every question, the tour as a presentation. Answers the root slate's address.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
       "id": "learn.exercise.start",
       "title": "Start a group exercise",
       "description": "Run a course's group exercise step on its slate. You become its facilitator (an editor of the project). A private round, a dot-vote decision or a retro opens a private round on the step's prompt with the shared timer; an incident tabletop waits for Next inject. schedule async (with closesAt) leaves it open for people to take part in their own time, until then; live runs while you present or huddle. Starting a run that is open already carries on with it.",

@@ -2994,6 +2994,36 @@ declare namespace slatebox.learn.build {
 }
 
 declare namespace slatebox.learn.build {
+  /** Make a course into slates. Make the course what every Slatebox course is: real slates, played with pan and zoom. What was kept for the course (its path, each lesson's facts with their sources, each knowledge check's kept questions) goes through the course compiler: locked notes with the art baked in, a smart component board for every question (the answers go to the key store, never onto a slate), and the tour saved as the root slate's presentation. The slates belong to the project's owner, are read-only to everyone else and readable by anyone holding their address. Each run makes a new version; the earlier slates stay as they were. A check with no kept questions is left out and listed in skipped. No agent request. An editor of the project. @scope projects:write */
+  function slates(input: {
+    /** A project (a drive) or one of its folders. (1–64 characters) */
+    projectId: string;
+  }): Promise<({
+    projectId: string;
+    /** This run's version of the course slates. */
+    version: number;
+    /** The share id of the course's root slate. */
+    root: string;
+    /** The root slate's address. */
+    url?: string;
+    /** The tour: the root slate's presentation. */
+    presentationId: string;
+    /** How many slates (more than one when the course is split per era). */
+    slates: number;
+    /** The tour's stops. */
+    stops: number;
+    split?: boolean;
+    skipped: Array<{
+      stepId: string;
+      reason: "no_questions" | "no_exercise";
+      [key: string]: unknown;
+    }>;
+    stats?: Record<string, unknown>;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.learn.build {
   /** Undo a kept course suggestion. Take back a kept outline or step draft within 30 days. An outline: its steps leave the course (the course is as it was before, when nobody changed it since), the slates it made go while nobody changed them, and a project it made goes while it holds nothing. A step's draft: the slate goes back to how it was, the moments it made go, a check's answers go back; refused when someone changed the slate since (their work would be lost). undone.left names what stayed and why. A script or agent waits for a person's yes. @scope projects:write @destructive @confirm */
   function undo(input: {
     /** A suggestion, as learn.build.propose, learn.build.draftStep or learn.build.list give it. (1–64 characters) */

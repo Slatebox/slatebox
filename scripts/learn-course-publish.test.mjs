@@ -269,8 +269,10 @@ test('seeding publishes a compiled course as slates once; republishing makes a n
   assert.doesNotMatch(json(v1), /"keys":|"releases":/, 'no answer in the version')
   const kept = w.secrets.docs.find((row) => row._id === `${ITEM}:1`)
   assert.ok(kept.releases && Object.keys(kept.releases).length, 'what a learner gets once they answer stays with the version\'s secrets')
-  // a course without a guided script names no slates (it plays as before)
-  assert.equal(w.versions.docs.find((v) => v._id === `${COURSE_PACK_PREFIX}${SECURITY.slug}:1`).compiled, undefined)
+  // a course without a guided script of its own is compiled from its course too (A9: every course plays as slates)
+  const security = w.versions.docs.find((v) => v._id === `${COURSE_PACK_PREFIX}${SECURITY.slug}:1`)
+  assert.ok(security.compiled?.root, 'the security course names its slates')
+  assert.ok(w.slates.docs.some((doc) => doc.options.learn.itemId === COURSE_PACK_PREFIX + SECURITY.slug && doc.shareId === security.compiled.root))
   const slatesAfterFirst = w.slates.docs.length
   // every start: nothing changed, nothing made
   const again = await w.seed([AI, SECURITY])
@@ -331,23 +333,28 @@ test('a course that cannot be published is reported and left as it was; the othe
   assert.ok(report.failed[0].message.length > 0, 'what went wrong is said')
   assert.deepEqual(report.created, [COURSE_PACK_PREFIX + SECURITY.slug], 'the next course is still seeded')
   assert.equal(w.items.docs.some((i) => i._id === ITEM), false, 'nothing half made for the broken one')
-  assert.equal(w.slates.docs.length, 0)
+  assert.equal(w.slates.docs.filter((doc) => doc.options.learn.itemId === ITEM).length, 0, 'no slate of the broken course')
   // fixed at the next start: published as usual
   const next = await w.seed([AI, SECURITY])
   assert.deepEqual([next.failed, next.created], [[], [ITEM]])
   assert.ok(w.versions.docs.find((v) => v._id === `${ITEM}:1`).compiled)
 })
 
-test('a course with no compiled slates hashes and publishes exactly as before', async () => {
+test('a seed without a publisher hashes as before; with one, every course (its own script or one made from its course) is published as slates over the same content', async () => {
   const plain = { items: libraryCollection(), versions: libraryCollection(), events: libraryCollection(), secrets: libraryCollection() }
   let n = 0
   await seedCoursePack({ ...plain, newId: () => 'x' + (n += 1), courses: [SECURITY, AI] })
+  assert.ok(plain.versions.docs.every((v) => v.compiled === undefined), 'no publisher, no slates')
   const w = await seedWorld()
   await w.seed([SECURITY, AI])
   const before = plain.versions.docs.find((v) => v.itemId.endsWith(SECURITY.slug))
   const after = w.versions.docs.find((v) => v.itemId.endsWith(SECURITY.slug))
-  assert.equal(after.contentHash, before.contentHash, 'the same version hash: a live course is not bumped')
-  assert.equal(json(after.content), json(before.content))
+  assert.equal(json(after.content), json(before.content), 'the content a version holds is the same with or without slates')
+  assert.ok(after.compiled?.root, 'the security course, which has no script of its own, is published as slates')
+  assert.notEqual(after.contentHash, before.contentHash, 'its slates are part of its version')
+  // its tour plays one era check per knowledge check of its path
+  const tour = w.presentations.docs.find((p) => p._id === after.compiled.presentationId).deck
+  assert.equal(tour.steps.filter((step) => step.kind === 'eraCheck').length, SECURITY.steps.filter((step) => step.kind === 'check').length)
   // the course content a version holds (what the library and the old player read) is the same with or without slates
   const ai = (vs) => vs.docs.find((v) => v.itemId === ITEM)
   assert.equal(json(ai(w.versions).content), json(ai(plain.versions).content))
@@ -390,6 +397,8 @@ test('the app publishes the library\'s compiled courses through the save core, a
   const learnMeteor = readFileSync(new URL('../web/app/server/learn/meteor.js', import.meta.url), 'utf8')
   assert.match(learnMeteor, /const coursePublisher = createCoursePublisher\(\{\s*saveCore: \{ create: \(request\) => slateSaveCore\.create\(request\) \}/)
   assert.match(learnMeteor, /courses: SEEDED_LIBRARY_COURSES, publisher: coursePublisher/)
+  // what a server seeds follows its env: every course on a preview, the unheld ones on production (library-courses)
+  assert.match(learnMeteor, /const SEEDED_LIBRARY_COURSES = seededLibraryCourses\(Meteor\.settings\.public\?\.env\)/)
   assert.match(learnMeteor, /presentations: SlatePresentations\.rawCollection\(\),\n\}\)/)
   // the held course stays held: only the seeded list is compiled and published
   assert.doesNotMatch(learnMeteor, /courses: LIBRARY_COURSES, publisher/)

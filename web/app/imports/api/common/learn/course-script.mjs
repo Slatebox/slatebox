@@ -42,7 +42,7 @@
 //
 // Interactive steps (poll, confidence, predict, check, reflect, eraCheck) never block Next: a learner may skip one.
 // Only eraCheck counts toward completion (its path step's pass mark and the certificate rule, as before).
-import { parseMediaUrl, mediaEmbedUrl } from 'slateboxjs/operations'
+import { parseMediaUrl } from 'slateboxjs/operations'
 
 export const SCRIPT_VERSION = 1
 export const SCRIPT_KINDS = Object.freeze(['chapter', 'exhibit', 'artifact', 'video', 'poll', 'confidence', 'predict', 'check', 'reflect', 'eraCheck', 'exercise', 'finale'])
@@ -467,10 +467,7 @@ function normalizedSteps(input) {
   return (input?.course?.path || []).map((step) => ({ ...step, ...(own[step.stepId]?.when && { when: own[step.stepId].when }), facts: own[step.stepId]?.facts || [] }))
 }
 
-// ---- the player's model ------------------------------------------------------------------------------------------
-
-/** The palette a step wears. */
-export const eraOfStep = (script, step) => (script?.eras || []).find((era) => era.id === step?.era) || script?.eras?.[0] || { palette: ERA_PALETTES.opening }
+// ---- the course page's model ------------------------------------------------------------------------------------------
 
 /** Where a learner picks up: their last step if the script still has it, else the first. */
 export function resumeIndex(script, at) {
@@ -478,55 +475,8 @@ export function resumeIndex(script, at) {
   return i >= 0 ? i : 0
 }
 
-// ---- an era check answered in the player ---------------------------------------------------------------------------
-
-/** The questions of a quiz board as the player asks them: prompt, type, the columns' labels and the chips. */
-export function boardQuestions(board) {
-  const types = Object.fromEntries((board?.behaviour?.rules || []).find((rule) => rule.kind === 'answer')?.questions?.map((q) => [q.qid, q.type]) || [])
-  const label = Object.fromEntries((board?.cards || []).map((card) => [card.id, card.label]))
-  return (board?.quiz?.questions || []).map((q) => ({ ...q, type: types[q.qid] || 'single', chips: q.cards.map((id) => ({ id, label: label[id] || '' })) }))
-}
-
-/** The placements (the engine's answer shape) from the player's answers to each question. */
-export function placementsFrom(questions, answers) {
-  const out = []
-  for (const q of questions) {
-    const a = answers[q.qid]
-    if (a === undefined || a === null) continue
-    if (q.type === 'single' || q.type === 'truefalse') out.push({ cardId: q.cards[0], laneId: q.lanes[a], index: 0 })
-    else if (q.type === 'multi') a.forEach((j) => out.push({ cardId: q.cards[j], laneId: q.lanes[j], index: 0 }))
-    else if (q.type === 'order') a.forEach((cardId, k) => out.push({ cardId, laneId: q.lanes[k], index: 0 }))
-    else Object.entries(a).forEach(([cardId, k]) => { if (Number.isInteger(k)) out.push({ cardId, laneId: q.lanes[k], index: 0 }) })
-  }
-  return out
-}
-
 /** "Step 7 of 48". */
 export const stepPlaceText = (index, count) => `Step ${index + 1} of ${count}`
-
-/**
- * What a key does in the player: next, back, first, last, close (the side reader) or null. Keys typed into a field or
- * pressed on a control that uses them (a slider, a radio group) are left to it.
- */
-export function playerKey(event) {
-  const tag = String(event?.target?.tagName || '').toLowerCase()
-  const role = String(event?.target?.getAttribute?.('role') || '')
-  if (event?.altKey || event?.ctrlKey || event?.metaKey) return null
-  if (event?.key === 'Escape') return 'close'
-  if (['input', 'textarea', 'select'].includes(tag) || event?.target?.isContentEditable || ['slider', 'radio', 'checkbox', 'textbox', 'tab'].includes(role)) return null
-  if (['ArrowRight', 'PageDown'].includes(event?.key)) return 'next'
-  if (['ArrowLeft', 'PageUp'].includes(event?.key)) return 'back'
-  if (event?.key === 'Home') return 'first'
-  if (event?.key === 'End') return 'last'
-  return null
-}
-
-/** The privacy player address of a script video (YouTube without cookies, Vimeo with do-not-track), or null. */
-export function videoEmbed(media, { play = true } = {}) {
-  const parsed = parseMediaUrl(media?.url)
-  if (!parsed || !SCRIPT_VIDEO_PROVIDERS.includes(parsed.provider)) return null
-  return { provider: parsed.provider, src: mediaEmbedUrl(parsed, { play }) }
-}
 
 /** What the course page counts, from the script: "19 moments · 31 papers · 12 videos" (never typed by hand). */
 export function scriptCounts(script) {
