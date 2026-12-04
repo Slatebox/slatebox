@@ -47,8 +47,9 @@ export const LIVE_DEFAULTS = Object.freeze({
   limits: Object.freeze({ sessionMinutes: 180, idleMinutes: 10, perPod: 20, perPerson: 1 }),
   // Owner, 2026-11-29: Pro 5 hours a month, Business 10 hours a seat a month (pooled).
   // educationMinutesPerMonth: verified teachers and staff (owner, 2026-12-03); null is Pro's
-  // tryMinutes: a free account's one try (growth tick 31, 2026-12-04): long enough for one short call
-  allowances: Object.freeze({ proMinutesPerMonth: 300, businessMinutesPerSeatPerMonth: 600, afterCallWeight: 0.25, educationMinutesPerMonth: null, tryMinutes: 10 }),
+  // tryMinutes: a free account's one try (growth tick 31, 2026-12-04). 0 (off) by default: a pricing decision the
+  // owner has not made, so a wiped stored setting never turns on a free try; an administrator sets it (TEST: 10)
+  allowances: Object.freeze({ proMinutesPerMonth: 300, businessMinutesPerSeatPerMonth: 600, afterCallWeight: 0.25, educationMinutesPerMonth: null, tryMinutes: 0 }),
   dailyBudgetMicros: 25_000_000,
   hold: 'none',
   retentionDays: 30,

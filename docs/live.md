@@ -275,7 +275,7 @@ once at start (`enterprise/live/config.mjs`).
 | `allowances.proMinutesPerMonth` | `300` | Slatebox Cloud: listening minutes a month for Slatebox Pro (0 turns it off) |
 | `allowances.businessMinutesPerSeatPerMonth` | `600` | Slatebox Cloud: listening minutes a month per Business seat, pooled for the team |
 | `allowances.afterCallWeight` | `0.25` | Slatebox Cloud: what one minute of an imported past meeting counts as |
-| `allowances.tryMinutes` | `10` | Slatebox Cloud: a free, email-confirmed account's one try of listening, once per account (never given back; 0 turns the try off, as Slatebox Cloud has it for now) |
+| `allowances.tryMinutes` | `0` | Slatebox Cloud: a free, email-confirmed account's one try of listening, once per account (never given back; 0, the default, keeps the try off, as Slatebox Cloud has it for now) |
 | `allowances.educationMinutesPerMonth` | `null` | Slatebox Cloud: listening minutes a month for a verified teacher or staff member, their own like Pro. `null` uses `proMinutesPerMonth` |
 | `dailyBudgetMicros` | `25000000` | Slatebox Cloud: what all listening and building may cost Slatebox in a day, in micro-dollars; once reached, no new session starts until the next day (0: none starts) |
 | `hold` | `'none'` | `'none'`, `'new-sessions'` (no new session starts) or `'all'` (running sessions also close at the end of their current minute) |

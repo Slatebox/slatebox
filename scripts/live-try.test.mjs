@@ -31,16 +31,19 @@ const selfHost = { public: { edition: 'self-host' } }
 const confirmed = (id, extra = {}) => ({ _id: id, emails: [{ address: `${id}@example.com`, verified: true }], profile: { name: 'Ana Lopez' }, ...extra })
 const pro = { status: 'active', currentPeriodEnd: NOW + 10 * DAY }
 const person = (userId, kind = 'person') => ({ kind, userId, tokenId: null, tokenName: null, scopes: [] })
-const TRY = LIVE_DEFAULTS.allowances.tryMinutes
+// the try as an administrator turns it on (the code default is 0: off until the owner decides)
+const TRY = 10
+const ON = Object.freeze({ allowances: Object.freeze({ tryMinutes: TRY }) })
 const C = LIVE_WORDS.cloud
 
-test('the try is config-driven: 10 minutes by default, 0 turns it off, out of range is the default', () => {
-  assert.equal(TRY, 10)
-  assert.equal(liveConfig({}).allowances.tryMinutes, 10)
+test('the try is config-driven: OFF (0) by default, an administrator turns it on, out of range is the default', () => {
+  assert.equal(LIVE_DEFAULTS.allowances.tryMinutes, 0, 'off by default: a wiped setting never turns on a free try')
+  assert.equal(liveConfig({}).allowances.tryMinutes, 0)
+  assert.equal(liveConfig({}, ON).allowances.tryMinutes, TRY)
   assert.equal(liveConfig({ live: { allowances: { tryMinutes: 0 } } }).allowances.tryMinutes, 0)
   assert.equal(liveConfig({}, { allowances: { tryMinutes: 5 } }).allowances.tryMinutes, 5, 'the administrator\'s stored value wins')
   const odd = liveConfig({ live: { allowances: { tryMinutes: 1000 } } })
-  assert.equal(odd.allowances.tryMinutes, 10)
+  assert.equal(odd.allowances.tryMinutes, 0)
   assert.ok(odd.problems.some((line) => /tryMinutes/.test(line)))
   assert.ok(LIVE_PLANS.includes('try'))
 })
@@ -68,7 +71,7 @@ test('liveAccess: a free, confirmed Cloud account gets the try; everyone else is
 })
 
 test('the try\'s counter: the person\'s own, with no month in it (it never comes back), and it stops at the cap', async () => {
-  const config = liveConfig({})
+  const config = liveConfig({}, ON)
   const allowance = allowanceFor({ access: { on: true, plan: 'try' }, userId: 'free', config, now: NOW })
   assert.deepEqual(allowance, { metered: true, plan: 'try', key: 'live:try:free', cap: TRY, personKey: null })
   assert.equal(allowanceFor({ access: { on: true, plan: 'try' }, userId: 'free', config, now: NOW + 40 * DAY }).key, allowance.key, 'next month is the same try')
@@ -82,7 +85,7 @@ test('the try\'s counter: the person\'s own, with no month in it (it never comes
   assert.equal(closingMessage('plan', { cloud: true, code: 'allowance-used', plan: 'try' }), C.tryUsed)
 })
 
-function statusWorld({ users, cloudServer = true, stored = null }) {
+function statusWorld({ users, cloudServer = true, stored = ON }) {
   const io = createLiveUsageIo(createMemoryCollection('liveUsage'))
   const config = liveConfig({}, stored)
   const asked = []
@@ -155,7 +158,7 @@ test('live.status\'s and live.usage\'s schemas name the try; live.open takes whe
   assert.deepEqual(actions['live.open'].input.required, ['source', 'toldAt'], 'entry is optional')
 })
 
-function openWorld({ config = liveConfig({}), cloudServer = true } = {}) {
+function openWorld({ config = liveConfig({}, ON), cloudServer = true } = {}) {
   const io = createLiveUsageIo(createMemoryCollection('liveUsage'))
   const tickets = createListenTickets({ store: memoryTicketStore(), now: () => NOW })
   const opened = []
@@ -200,7 +203,7 @@ test('live.open: a free account starts its try, counted with where Start was pre
 
 function openWorldDeps() {
   return {
-    config: () => liveConfig({}), cloud: true, settings: cloud, io: createLiveUsageIo(createMemoryCollection('liveUsage')),
+    config: () => liveConfig({}, ON), cloud: true, settings: cloud, io: createLiveUsageIo(createMemoryCollection('liveUsage')),
     person: async () => ({ user: confirmed('free'), org: null, members: 1 }),
     findSlate: async () => ({ _id: 'slate-1', shareId: 'share-1', orgId: null }), canEdit: async () => true,
     resolveListen: async () => ({ connection: { protocol: 'deepgram-listen', baseUrl: 'wss://x.test', apiKey: 'k', model: 'nova-3' } }),
@@ -292,7 +295,8 @@ test('Admin › Listening to calls shows and takes the try on Cloud; a self-host
   }
   const root = person('root')
   const onCloud = make(true)
-  assert.equal((await onCloud.admin.get(root)).allowances.tryMinutes, 10)
+  assert.equal((await onCloud.admin.get(root)).allowances.tryMinutes, 0, 'off until an administrator turns it on')
+  assert.equal((await onCloud.admin.set(root, { allowances: { tryMinutes: TRY } })).allowances.tryMinutes, TRY)
   const changed = await onCloud.admin.set(root, { allowances: { tryMinutes: 0 } })
   assert.equal(changed.allowances.tryMinutes, 0)
   assert.equal(liveConfig({}, onCloud.doc()).allowances.tryMinutes, 0, 'every server reads it from the stored settings')
