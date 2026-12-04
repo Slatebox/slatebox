@@ -4,10 +4,12 @@
    "destroy",
    "goTo",
    "index",
+   "look",
    "reduced",
    "resize",
    "setInset",
-   "slate"
+   "slate",
+   "view"
   ],
   "index": 3,
   "reduced": false,
@@ -199,10 +201,12 @@
    "destroy",
    "goTo",
    "index",
+   "look",
    "reduced",
    "resize",
    "setInset",
-   "slate"
+   "slate",
+   "view"
   ],
   "index": 3,
   "reduced": true,
