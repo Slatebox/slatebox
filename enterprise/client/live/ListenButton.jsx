@@ -24,10 +24,10 @@ import CONSTANTS from '/imports/api/common/constants'
 import { paymentsHere } from '/imports/ui/components/billing/pay/pay-env.js'
 import { UI_WORDS, liveWords } from '../../common/live/words.mjs'
 import { LiveListening } from '../collections'
-import { barState, listenButtonState, tellTheRoomText, viewerBadge } from './live-ui-model.mjs'
+import { barState, listenButtonState, nextSlateAskAction, tellTheRoomText, viewerBadge } from './live-ui-model.mjs'
 import { minutesLine } from './gate-model.mjs'
 import { followHuddle } from './daily-source.js'
-import { liveContext, onHuddleAsk, onListenAsk } from './live-context.js'
+import { liveContext, nextSlateAskWaiting, onHuddleAsk, onListenAsk, takeNextSlateAsk } from './live-context.js'
 import useCallListening from './useCallListening'
 import ListenDialog from './ListenDialog'
 import ListeningBar, { ListeningBadge, useTick } from './ListeningBar'
@@ -88,7 +88,7 @@ function BrowserListen({ slate, canEdit }) {
   const [callActions, reloadActions] = useCallActions(shareId, Boolean(canEdit && user && !user.isAnonymous))
   const [serverAdmin, setServerAdmin] = useState(false)
   const session = useCallListening({ shareId })
-  const [dialog, setDialog] = useState(null) // null | { huddle: callObject | null, source?: 'zoom' }
+  const [dialog, setDialog] = useState(null) // null | { huddle: callObject | null, source?: 'zoom', entry?: 'new-tile' }
   const [gateOpen, setGateOpen] = useState(false)
   // The button docked over the canvas: the camera's fit keeps the diagram clear of it.
   const reserve = useCanvasReserve()
@@ -129,10 +129,31 @@ function BrowserListen({ slate, canEdit }) {
     let entry = 'dock'
     if (huddle) entry = 'huddle'
     else if (dialog?.source === 'zoom') entry = 'zoom-invite'
+    else if (dialog?.entry === 'new-tile') entry = 'new-tile'
     setDialog(null)
     session.start({ ...options, entry })
     if (huddle) huddleFollow.current = followHuddle(huddle, { add: session.addTrack, remove: session.removeTrack })
   }
+
+  const view = listenButtonState({ status, cloud, canEdit, serverAdmin, billingHere: paymentsHere() })
+  // The start page's "Turn a call into a slate" opened this slate (live-context.js askOnNextSlate): once live.status has
+  // answered here, its ask opens the dialog for someone who may listen, or the notice (the guest's sign-up that opens the
+  // free try). Used up either way, so it opens once.
+  // A slate this page has just made may not be saved yet when live.status first asks (no-edit): it asks again, a few times.
+  const askRetries = useRef(0)
+  useEffect(() => {
+    if (!status || !nextSlateAskWaiting()) return undefined
+    if (status.code === 'no-edit' && askRetries.current < 3) {
+      askRetries.current += 1
+      const again = setTimeout(reload, 1500)
+      return () => clearTimeout(again)
+    }
+    const ask = takeNextSlateAsk()
+    const action = ask ? nextSlateAskAction(view) : 'none'
+    if (action === 'dialog') setDialog({ huddle: null, source: null, entry: ask.entry })
+    else if (action === 'gate') setGateOpen(true)
+    return undefined
+  }, [status, view.kind]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const bar = barState(state, { cloud, plan: status?.plan ?? null, now: Date.now() })
   if (bar) {
@@ -150,7 +171,6 @@ function BrowserListen({ slate, canEdit }) {
   if (!canEdit) return null
 
   const failed = state.phase === 'failed' ? state.error?.message : null
-  const view = listenButtonState({ status, cloud, canEdit, serverAdmin, billingHere: paymentsHere() })
   if (session.carry && view.kind === 'button') {
     return (
       <CornerDockItem order={DOCK_ORDER.live} fallback={PLACE}>

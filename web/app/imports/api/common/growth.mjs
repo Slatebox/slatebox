@@ -172,11 +172,12 @@ export const ARCH_STEP_LABELS = Object.freeze({
 // Side steps too: Slatebox Live (growth tick 31): listening to a call started (live.open handed out its ticket after every
 // check passed), once per account, so the funnel shows who tried the agent on a call, from which link (the row's source)
 // and from where in the app. kind '<entry>.<plan>': entry is where Start was pressed (LIVE_START_ENTRIES: the slate's
-// Listen to a call, a huddle's, the + menu's Invite Slatebox to a Zoom meeting; anything else 'other'), plan the plan it
+// Listen to a call, a huddle's, the + menu's Invite Slatebox to a Zoom meeting, the start page's Turn a call into a slate
+// (new-tile, growth tick 37); anything else 'other'), plan the plan it
 // ran on (LIVE_START_PLANS: 'try' is a free account's one try).
 export const LIVE_STEPS = Object.freeze(['live-start'])
 export const LIVE_STEP_LABELS = Object.freeze({ 'live-start': 'Started the agent listening to a call' })
-export const LIVE_START_ENTRIES = Object.freeze(['dock', 'huddle', 'zoom-invite'])
+export const LIVE_START_ENTRIES = Object.freeze(['dock', 'huddle', 'zoom-invite', 'new-tile'])
 export const LIVE_START_PLANS = Object.freeze(['try', 'pro', 'business', 'education', 'self-host'])
 /** A live-start's kind as stored: '<entry>.<plan>' from known names only ('other' for an unknown entry), or null. */
 export function liveStartKind(entry, plan) {

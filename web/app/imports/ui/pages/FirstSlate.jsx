@@ -7,7 +7,8 @@
 // (components/start/StartInterview.jsx): the plan it ends with is kept as the person's own tile, shown
 // under "Yours" (components/start/YourTiles.jsx) with Make another, Make a fresh version, Rename and
 // Remove; For you's ideas follow as "Made for you" (personal/ForYou.jsx), then "Or start from a job" and
-// the eight jobs. A member, or anyone who keeps tiles, comes back to it on "Create slate": it then asks what
+// the eight jobs. Under the talk, where Slatebox Live runs, "Turn a call into a slate" (EnterpriseSlot start.live): a new
+// slate with Listen to a call opened on it, for someone with a call coming up. A member, or anyone who keeps tiles, comes back to it on "Create slate": it then asks what
 // this slate should do, and keeps "Start with an empty slate" at the top.
 // Theme tokens only; no timers; reduced motion turns the transitions off. Copy in lowercase prose.
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react'
@@ -38,6 +39,7 @@ import { JOBS, STEP_TWO, STORAGE_KEY, asksStepTwo, buildingLine, firstSlatePlan,
 import { WELCOMED_KEY, launchWelcome, linkedWords } from '../../api/common/first-slate-route.mjs'
 import { initialPrompt, createSlateWithAIContent } from '../jotai/atoms'
 import SlateLoading from '../components/SlateLoading'
+import EnterpriseSlot from '../common/EnterpriseSlot'
 import StartInterview from '../components/start/StartInterview'
 import YourTiles from '../components/start/YourTiles'
 import ForYou from '../components/personal/ForYou'
@@ -70,6 +72,8 @@ const cardSx = { display: 'flex', flexDirection: { xs: 'row', sm: 'column' }, al
   '&.Mui-focusVisible, &:focus-visible': ring, ...still }
 const iconBox = { flex: 'none', display: 'grid', placeItems: 'center', width: { xs: 40, sm: 48 }, height: { xs: 40, sm: 48 }, borderRadius: 3, bgcolor: 'action.hover', color: 'primary.main' }
 const cardTitle = { display: 'block', fontWeight: 700, fontSize: { xs: 16, sm: 19 }, lineHeight: 1.25, letterSpacing: '-.01em' }
+// a card across the page (the talk's, and the call's)
+const rowCardSx = { ...cardSx, width: '100%', flexDirection: 'row', alignItems: 'center', minHeight: { xs: 64, sm: 112 } }
 const cardLine = { display: 'block', color: 'text.secondary', fontSize: { xs: 14, sm: 15 }, lineHeight: 1.45, mt: { xs: .25, sm: space.hair } }
 
 /** This tab already had a launch-day welcome (sessionStorage), so the first run asks as usual. */
@@ -348,15 +352,18 @@ export default function FirstSlate() {
           sx={{ minHeight: 56, px: 3, borderRadius: 7, textTransform: 'none', fontWeight: 700, fontSize: 16, flex: 'none', width: { xs: '100%', sm: 'auto' }, '&:focus-visible': ring }}>Make it</Button>
       </Box>
 
-      {/* the talk: its own card, right under their own words, not one of the jobs */}
-      <ButtonBase data-start-talk="" onClick={openTalk} aria-label={TALK.title + '. ' + talkLine}
-        sx={{ ...cardSx, width: '100%', flexDirection: 'row', alignItems: 'center', minHeight: { xs: 64, sm: 112 }, mb: space.section }}>
-        <Box aria-hidden="true" sx={iconBox}><TalkIcon /></Box>
-        <Box sx={{ minWidth: 0 }}>
-          <Typography component="span" sx={cardTitle}>{TALK.title}</Typography>
-          <Typography component="span" sx={cardLine}>{talkLine}</Typography>
-        </Box>
-      </ButtonBase>
+      {/* the talk: its own card, right under their own words, not one of the jobs; then, where Slatebox Live runs and
+          can listen or offer its free try, "Turn a call into a slate" (enterprise code; nothing elsewhere) */}
+      <Box sx={{ display: 'grid', gap: space.text, mb: space.section }}>
+        <ButtonBase data-start-talk="" onClick={openTalk} aria-label={TALK.title + '. ' + talkLine} sx={rowCardSx}>
+          <Box aria-hidden="true" sx={iconBox}><TalkIcon /></Box>
+          <Box sx={{ minWidth: 0 }}>
+            <Typography component="span" sx={cardTitle}>{TALK.title}</Typography>
+            <Typography component="span" sx={cardLine}>{talkLine}</Typography>
+          </Box>
+        </ButtonBase>
+        <EnterpriseSlot name="start.live" onOpen={() => startEmpty('/new?empty=1')} sx={{ card: rowCardSx, icon: iconBox, title: cardTitle, line: cardLine }} />
+      </Box>
 
       <YourTiles tiles={tiles} icons={icons} busy={Boolean(tileBusy)} error={tileError}
         onBuild={tile => buildTile(tile)} onRebuild={tile => buildTile(tile, { fresh: true })} onRename={renameTile} onRemove={removeTile} />
