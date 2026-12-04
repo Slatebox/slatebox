@@ -348,12 +348,19 @@ test('shelves: public shelves for a visitor; a learner also gets Continue learni
     await world.ratings.insertOne({ _id: `${tides}:guest:${g}`, itemId: tides, learner: `guest:${g}`, userId: null, guestId: g, stars: 5, at: new Date(NOW - DAY / 4) })
   }
 
+  // and guests starting it: only the newest trendingGuestStarts (3) count, so 50 made guests never outrun three real
+  // learners and a completion
+  for (let i = 0; i < 50; i += 1) await world.enrollments.insertOne({ _id: `lib:${tides}:gs${i}`, itemId: tides, learner: `guest:gs${i}`, userId: null, guestId: `gs${i}`, startedAt: new Date(NOW - DAY / 4), updatedAt: new Date(NOW - DAY / 4), seen: [] })
+
   const visitor = await world.catalog.shelves(null)
   assert.equal('continue' in visitor, false)
   assert.equal('badges' in visitor, false)
   const trending = visitor.shelves.find((s) => s.id === 'trending').courses
   assert.deepEqual(trending.map((c) => c.slug), ['black-holes', 'tides', 'ai-2010-2026'], 'the counted week decides the order')
   assert.ok(trending[0].trending > trending[1].trending)
+  const guestLift = trendingScore({ enrollments: Array(3).fill(new Date(NOW - DAY / 4)) }, { now: NOW })
+  const tidesOwn = trendingScore({ enrollments: [new Date(NOW - 6 * DAY)], ratings: [{ stars: 5, at: new Date(NOW - DAY) }] }, { now: NOW })
+  assert.ok(Math.abs(trending[1].trending - (tidesOwn + guestLift)) < 0.002, 'exactly 3 guest starts counted, of 50')
 
   // the recall store (courses.recall) is the one source of a recall's day: without it, no recall is offered
   const noRecalls = await world.catalog.shelves({ kind: 'person', userId: 'me' })

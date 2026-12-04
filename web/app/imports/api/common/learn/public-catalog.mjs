@@ -22,6 +22,7 @@ export const CATALOG_LIMITS = Object.freeze({
   trendingWindowDays: 7, // Trending reads the last 7 days
   trendingHalfLifeDays: 2, // an enrollment 2 days old counts half
   completionWeight: 3, // a completion counts 3 enrollments
+  trendingGuestStarts: 3, // guests are made automatically: at most this many guest starts count, per course, per window
   newDays: 60, // New: published in the last 60 days (the newest first)
   citations: 20, // JSON-LD citation: at most this many sources
   continueSize: 8, // Continue learning: at most this many courses

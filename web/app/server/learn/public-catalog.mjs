@@ -23,7 +23,6 @@ const SLUG = /^[a-z0-9][a-z0-9-]{0,119}$/
 const fail = (status, code, message, details) => new LearnError(status, code, message, details)
 const DAY = 86_400_000
 
-/** The learner key of a caller (as enrollments keep it), or null for a visitor. */
 /** The share of a script's steps a learner has opened (an enrollment's seen list also holds tour stops: not counted). */
 export function stepsSeenPercent(script, seen) {
   const ids = new Set((script?.steps || []).map((s) => s.id).filter(Boolean))
@@ -31,6 +30,7 @@ export function stepsSeenPercent(script, seen) {
   return (new Set(seen.filter((id) => ids.has(id))).size / ids.size) * 100
 }
 
+/** The learner key of a caller (as enrollments keep it), or null for a visitor. */
 const learnerKey = (principal) => (!principal?.userId ? null : principal.kind === 'guest' ? 'guest:' + principal.userId : 'user:' + principal.userId)
 
 const readCursor = (cursor) => {
@@ -79,6 +79,8 @@ export function createPublicCatalog({
 
   // The last trendingWindowDays of enrollments, completions and ratings, per course. Completions and ratings weigh more
   // than a start, so only a signed-in person's count (a guest is made automatically: a guest farm must not lift a course).
+  // Guest starts count too (most learners start as guests), but only the newest trendingGuestStarts per course: a script
+  // making guests (60 an address) and opening one course with each never outweighs a few real people.
   async function recentEvents() {
     const since = new Date(now() - limits.trendingWindowDays * DAY)
     const out = new Map()
@@ -86,7 +88,21 @@ export function createPublicCatalog({
       if (!out.has(itemId)) out.set(itemId, { enrollments: [], completions: [], ratings: [] })
       return out.get(itemId)
     }
-    if (enrollments) for (const e of await enrollments.find({ startedAt: { $gte: since } }).toArray()) if (e.itemId) of(e.itemId).enrollments.push(e.startedAt)
+    if (enrollments) {
+      const guestStarts = new Map() // itemId -> [startedAt] of guests' enrollments
+      for (const e of await enrollments.find({ startedAt: { $gte: since } }).toArray()) {
+        if (!e.itemId) continue
+        const guest = !e.userId && (e.guestId || String(e.learner || '').startsWith('guest:'))
+        if (!guest) { of(e.itemId).enrollments.push(e.startedAt); continue }
+        if (!guestStarts.has(e.itemId)) guestStarts.set(e.itemId, [])
+        guestStarts.get(e.itemId).push(e.startedAt)
+      }
+      const cap = Math.max(0, Number(limits.trendingGuestStarts) || 0)
+      for (const [itemId, list] of guestStarts) {
+        const newest = list.sort((a, b) => new Date(b) - new Date(a)).slice(0, cap)
+        if (newest.length) of(itemId).enrollments.push(...newest)
+      }
+    }
     if (progress) {
       for (const p of await progress.find({ completedAt: { $gte: since } }).toArray()) {
         const match = /^lib:(.+)$/.exec(String(p.projectId || ''))
