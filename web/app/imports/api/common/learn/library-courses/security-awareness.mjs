@@ -5,6 +5,13 @@
 // Every fact names the page it comes from (CISA, NIST and the UK's NCSC), and `check` is a phrase copied from that page
 // when the fact was written (scripts/learn-course-sources.mjs fetches each page again and looks for it). Plain words, US
 // spelling, "agent" not "AI".
+//
+// The guided script (security-awareness.script.mjs) plays the lessons with the learner's answers in between. Each
+// check mixes the classic questions with the component that teaches its idea best (course interactions round 2): an
+// estimate for the length to commit to, pipelines for steps that feed each other, a tree for the kinds of social
+// engineering. Every graded truth names its fact.
+import { estimateQuestion, slotQuestion, treeQuestion } from './interactions.mjs'
+import { securityScript } from './security-awareness.script.mjs'
 
 const CISA = 'https://www.cisa.gov/'
 const PHISH = CISA + 'secure-our-world/recognize-and-report-phishing'
@@ -33,8 +40,21 @@ const steps = [
   check('check-phishing', 'Check: phishing', [
     { type: 'multi', prompt: 'Which of these are common signs of phishing?', choices: ['Urgent or emotional language', 'A request for personal information', 'A slightly wrong email address', 'A message you were expecting'], answer: ['Urgent or emotional language', 'A request for personal information', 'A slightly wrong email address'], explain: 'Urgency, requests for information and slightly wrong addresses are all common signs.', factId: 'phishing-f2' },
     { type: 'truefalse', prompt: 'A message with perfect grammar is safe.', answer: false, explain: 'Some phishing emails now have perfect grammar and spelling.', factId: 'phishing-f3' },
-    { type: 'single', prompt: 'A message from your bank might be real. What do you do?', choices: ['Call the number in the message', 'Reply and ask if it is real', 'Contact the bank through its website', 'Click the link to check'], answer: 'Contact the bank through its website', explain: 'Use another way to reach them, not the message\'s own links or numbers.', factId: 'phishing-f4' },
-    { type: 'multi', prompt: 'How can phishing reach you?', choices: ['Email', 'Text message', 'Phone call', 'Social media message'], answer: ['Email', 'Text message', 'Phone call', 'Social media message'], explain: 'Phishing can come by any of these.', factId: 'phishing-f1' },
+    // a flow, not one pick: what to do, in order, with the message's own ways back in as decoys
+    slotQuestion('A message from your bank might be real. Assemble what you do, first step on the left.', {
+      slots: [
+        { id: 'leave', label: 'First', caption: 'Leave the message\'s links and phone numbers alone.' },
+        { id: 'find', label: 'Then', caption: 'Look up another way to reach the bank, such as its official website.' },
+        { id: 'contact', label: 'Finally', caption: 'Contact the bank that way and ask.' },
+      ],
+      pieces: [
+        { id: 'p-leave', label: 'Leave its links and numbers alone', slot: 'leave', factId: 'phishing-f4' },
+        { id: 'p-find', label: 'Find the bank\'s own website', slot: 'find', factId: 'phishing-f4' },
+        { id: 'p-contact', label: 'Contact the bank from there', slot: 'contact', factId: 'phishing-f4' },
+      ],
+      decoys: ['Call the number in the message', 'Reply and ask if it is real'],
+      explain: 'Use another way to reach them, not the message\'s own links or numbers.', factId: 'phishing-f4',
+    }),
   ]),
   lesson('passwords-mfa', 'Passwords and multifactor sign-in', [
     'A strong password is long, random and used for one account only. A password manager remembers them for you.',
@@ -46,9 +66,30 @@ const steps = [
     { id: 'passwords-f4', text: 'The NCSC suggests three random words as one way to make a strong password, and notes that password managers can help protect against phishing.', source: NCSC_PASSWORDS, check: 'three random words is a good method' },
   ]),
   check('check-passwords-mfa', 'Check: passwords and multifactor sign-in', [
-    { type: 'single', prompt: 'How long does CISA advise a password to be?', choices: ['At least 8 characters', 'At least 12 characters', 'At least 16 characters', 'Exactly 10 characters'], answer: 'At least 16 characters', explain: 'At least 16 characters: longer is stronger.', factId: 'passwords-f1' },
+    // an estimate, not four options: you commit to a length (exactly 16 full marks, one off half)
+    estimateQuestion('At least how many characters does CISA advise a password to have? Drag the marker.', {
+      range: [4, 32], unit: 'number', format: 'plain', answer: 16, tolerance: { kind: 'abs', full: 0, half: 1 },
+      explain: 'At least 16 characters: longer is stronger. NIST\'s minimum for a password used on its own is 15.', factId: 'passwords-f1',
+    }),
     { type: 'truefalse', prompt: 'NIST guidance says services should make people change their passwords every few months.', answer: false, explain: 'NIST says services should not require periodic password changes.', factId: 'passwords-f2' },
-    { type: 'truefalse', prompt: 'With multifactor sign-in, a stolen password alone is not enough to get into your account.', answer: true, explain: 'The attacker still needs your second proof.', factId: 'passwords-f3' },
+    // the flow shows why a stolen password is not enough: each step causes the next, and the decoy is the ending
+    // multifactor sign-in prevents
+    slotQuestion('Someone stole your password, but you use multifactor sign-in. Assemble what happens, from the left.', {
+      slots: [
+        { id: 'stolen', label: 'First', caption: 'An attacker has your password.' },
+        { id: 'try', label: 'Then', caption: 'They try to sign in with it.' },
+        { id: 'second', label: 'Next', caption: 'The service asks for a second proof of who you are.' },
+        { id: 'out', label: 'Finally', caption: 'Without it they stay out: a stolen password alone is not enough.' },
+      ],
+      pieces: [
+        { id: 'p-stolen', label: 'A stolen password', slot: 'stolen', factId: 'passwords-f3' },
+        { id: 'p-try', label: 'A sign-in attempt', slot: 'try', factId: 'passwords-f3' },
+        { id: 'p-second', label: 'A second proof is asked for', slot: 'second', factId: 'passwords-f3' },
+        { id: 'p-out', label: 'No way in', slot: 'out', factId: 'passwords-f3' },
+      ],
+      decoys: ['They are signed in'],
+      explain: 'Multifactor sign-in asks for two or more proofs, so a stolen password alone is not enough.', factId: 'passwords-f3',
+    }),
     { type: 'single', prompt: 'Which way of making a strong password does the NCSC suggest?', choices: ['Three random words', 'Your pet\'s name and a number', 'One password for everything', 'A word with letters swapped for symbols'], answer: 'Three random words', explain: 'Three random words is one good method.', factId: 'passwords-f4' },
   ]),
   lesson('social-engineering', 'Social engineering', [
@@ -60,9 +101,20 @@ const steps = [
     { id: 'social-f3', text: 'Phishing is a form of social engineering. Vishing is the same approach by voice, and caller ID can be spoofed.', source: SOCIAL, check: 'Vishing is the social engineering approach that leverages voice communication' },
   ]),
   check('check-social-engineering', 'Check: social engineering', [
-    { type: 'single', prompt: 'What is social engineering?', choices: ['Using human interaction to get information', 'Breaking encryption with fast computers', 'A kind of computer virus', 'A firewall setting'], answer: 'Using human interaction to get information', explain: 'It works on people, through human interaction.', factId: 'social-f1' },
     { type: 'truefalse', prompt: 'Caller ID can be spoofed, so a familiar number does not prove who is calling.', answer: true, explain: 'Caller ID can be faked.', factId: 'social-f3' },
-    { type: 'match', prompt: 'Match each attempt to its kind.', targets: ['Phishing', 'Vishing', 'In person'], pairs: [{ item: 'A fake email from your bank', target: 'Phishing' }, { item: 'A phone call asking for your password', target: 'Vishing' }, { item: 'A visitor posing as a repair person', target: 'In person' }], explain: 'Email is phishing, voice is vishing, and posing as a visitor is social engineering in person.', factId: 'social-f3' },
+    // a tree, not three columns: phishing, vishing and in-person tricks are all kinds of social engineering
+    treeQuestion('Sort each attempt under its kind of social engineering.', {
+      root: 'Social engineering',
+      parents: [{ label: 'Phishing' }, { label: 'Vishing' }, { label: 'In person' }],
+      cards: [
+        { label: 'A fake email from your bank', under: 'Phishing', factId: 'phishing-f1' },
+        { label: 'A text message with a link', under: 'Phishing', factId: 'phishing-f1' },
+        { label: 'A direct message on social media', under: 'Phishing', factId: 'phishing-f1' },
+        { label: 'A phone call asking for your password', under: 'Vishing', factId: 'social-f3' },
+        { label: 'A visitor posing as a repair person', under: 'In person', factId: 'social-f1' },
+      ],
+      explain: 'Phishing is a form of social engineering and can arrive by email, text or social media; vishing is the same by voice; posing as a visitor works in person.', factId: 'social-f3',
+    }),
     { type: 'truefalse', prompt: 'An attacker may use what one colleague told them to seem believable to another.', answer: true, explain: 'Attackers build credibility one person at a time.', factId: 'social-f2' },
   ]),
   lesson('data-handling', 'Handle data with care', [
@@ -74,8 +126,22 @@ const steps = [
     { id: 'data-f3', text: 'Before a device or drive is reused or thrown away, its data should be sanitized, so that getting it back is not feasible, as NIST\'s media sanitization guide describes.', source: NIST_SANITIZE, check: 'renders access to target data on the media infeasible' },
   ]),
   check('check-data-handling', 'Check: data handling', [
+    // a flow, not one pick: get to the real site yourself, then check its address, then share; pressure is the decoy
+    slotQuestion('You are about to type sensitive information into a website. Assemble the checks, first on the left.', {
+      slots: [
+        { id: 'official', label: 'First', caption: 'Go to the official website yourself, not through a link in a message.' },
+        { id: 'secure', label: 'Then', caption: 'Look for a lock or https:// in the address: you are connected safely.' },
+        { id: 'share', label: 'Finally', caption: 'Only then share the information.' },
+      ],
+      pieces: [
+        { id: 'p-official', label: 'Go to the official site yourself', slot: 'official', factId: 'phishing-f4' },
+        { id: 'p-secure', label: 'Look for the lock or https://', slot: 'secure', factId: 'data-f1' },
+        { id: 'p-share', label: 'Share the information', slot: 'share', factId: 'data-f1' },
+      ],
+      decoys: ['Hurry because a pop-up says so', 'Trust the bright colors'],
+      explain: 'Share sensitive information only on official, secure websites.', factId: 'data-f1',
+    }),
     { type: 'truefalse', prompt: 'It is fine to keep your passwords in a file on your computer.', answer: false, explain: 'Use a password manager instead.', factId: 'data-f2' },
-    { type: 'single', prompt: 'Before you type sensitive information into a website, check for:', choices: ['A lock or https:// in the address', 'Bright colors', 'A pop-up asking you to hurry', 'A long page'], answer: 'A lock or https:// in the address', explain: 'Share sensitive information only on official, secure websites.', factId: 'data-f1' },
     { type: 'single', prompt: 'An old laptop is being given away. What happens to its data first?', choices: ['It is sanitized so it can\'t be recovered', 'The desktop icons are deleted', 'The files are renamed', 'Nothing'], answer: 'It is sanitized so it can\'t be recovered', explain: 'Sanitizing makes getting the data back not feasible.', factId: 'data-f3' },
   ]),
   lesson('incident-reporting', 'Report it fast', [
@@ -88,7 +154,21 @@ const steps = [
     { id: 'report-f4', text: 'Report a phish to protect yourself and others, often with the report option next to the sender\'s address or a report spam button, then delete it.', source: PHISH, check: 'report the phish to protect yourself and others' },
   ]),
   check('check-incident-reporting', 'Check: reporting', [
-    { type: 'order', prompt: 'You get a phishing email. Put the steps in order.', items: ['Recognize the signs', 'Report it instead of clicking', 'Delete it'], explain: 'Recognize, resist and report, then delete.', factId: 'report-f4' },
+    // a flow with a decoy: forwarding it to colleagues to ask is the step that spreads it
+    slotQuestion('A phishing email arrives. Assemble what you do, first on the left.', {
+      slots: [
+        { id: 'recognize', label: 'First', caption: 'Recognize the signs: urgency, a request for information, a slightly wrong address.' },
+        { id: 'report', label: 'Then', caption: 'Report it, often with the report option next to the sender\'s address.' },
+        { id: 'delete', label: 'Finally', caption: 'Delete it.' },
+      ],
+      pieces: [
+        { id: 'p-recognize', label: 'Recognize the signs', slot: 'recognize', factId: 'phishing-f2' },
+        { id: 'p-report', label: 'Report it instead of clicking', slot: 'report', factId: 'report-f4' },
+        { id: 'p-delete', label: 'Delete it', slot: 'delete', factId: 'report-f4' },
+      ],
+      decoys: ['Click the link to check it'],
+      explain: 'Recognize, resist and report, then delete.', factId: 'report-f4',
+    }),
     { type: 'truefalse', prompt: 'If you already clicked a phishing link, it is better not to tell anyone.', answer: false, explain: 'Report it, including messages you clicked: it is an early warning for everyone.', factId: 'report-f2' },
     { type: 'single', prompt: 'In the US, where can an organization report a cyber incident at any hour?', choices: ['CISA, at report@cisa.gov', 'Only its internet provider', 'Nowhere until Monday', 'A social media page'], answer: 'CISA, at report@cisa.gov', explain: 'CISA takes reports 24/7 at report@cisa.gov or 1-844-Say-CISA.', factId: 'report-f1' },
   ]),
@@ -124,4 +204,6 @@ export const SECURITY_AWARENESS = Object.freeze({
     recertMonths: 12,
   },
   steps,
+  // the guided player plays this (course v2): each lesson's exhibit, the learner's answers, and its check
+  script: securityScript(steps),
 })

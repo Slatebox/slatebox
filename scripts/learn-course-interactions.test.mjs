@@ -1,0 +1,175 @@
+// The library courses' interactions (course interactions round 2, A6 and A7): every interactive step names what it
+// teaches, every graded truth rests on a sourced fact the course already holds (and says the same date or number),
+// the kinds are varied (no run of three, columns at most 40%), and production keeps the walked Security course until
+// the rework walks on TEST. node --test scripts/learn-course-interactions.test.mjs
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { AI_2010_2026 } from '../web/app/imports/api/common/learn/library-courses/ai-2010-2026.mjs'
+import { SECURITY_AWARENESS } from '../web/app/imports/api/common/learn/library-courses/security-awareness.mjs'
+import { SECURITY_AWARENESS_WALKED } from '../web/app/imports/api/common/learn/library-courses/security-awareness.walked.mjs'
+import { LIBRARY_COURSES, WALKED_LIBRARY_VERSIONS, seededLibraryCourses } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
+import { factIdsOf, ym } from '../web/app/imports/api/common/learn/library-courses/interactions.mjs'
+
+const COURSES = [AI_2010_2026, SECURITY_AWARENESS]
+const facts = (course) => new Map(course.steps.flatMap((step) => step.facts || []).map((fact) => [fact.id, fact]))
+const checks = (course) => new Map(course.steps.filter((step) => step.kind === 'check').map((step) => [step.stepId, step]))
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+
+/** A check question's interaction kind, as the variety rule counts it. */
+const QUESTION_KIND = { single: 'check', multi: 'check', truefalse: 'check', order: 'sort', match: 'sort', sort: 'sort', place: 'timeline', estimate: 'estimate', slot: 'pipeline', tree: 'tree', rank: 'rank' }
+/** The kinds that are a column sort underneath (design section 4: poll, confidence, predict, check, sort). */
+const COLUMN = new Set(['poll', 'confidence', 'predict', 'check', 'sort'])
+
+/** Every interaction in the order a learner meets it: script steps, and an era check's questions in its place. */
+function interactions(course) {
+  const byStep = checks(course)
+  return course.script.steps.flatMap((step) => {
+    if (step.kind === 'eraCheck') return byStep.get(step.pathStepId).questions.map((q, i) => ({ id: `${step.pathStepId}#${i + 1}`, kind: QUESTION_KIND[q.type], item: q }))
+    if (!step.interactionId) return []
+    return [{ id: step.id, kind: step.kind === 'check' ? 'check' : step.kind, item: step }]
+  })
+}
+
+test('every interactive step and every new-kind check question names what it teaches', () => {
+  const TEACHES = new Set(['when', 'how-much', 'stance', 'priority', 'is-a', 'flow', 'leads-to', 'two-factors', 'spot', 'depends', 'decide', 'recall', 'reflect'])
+  for (const course of COURSES) {
+    for (const { id, kind, item } of interactions(course)) {
+      if (kind === 'check' || kind === 'sort') continue // classic questions: recall, by their type
+      assert.ok(TEACHES.has(item.teaches), `${course.slug} ${id} (${kind}) teaches ${item.teaches}`)
+    }
+  }
+})
+
+test('varied by machine: at least 6 kinds, never 3 of a kind in a row, column sorts at most 40%', () => {
+  for (const course of COURSES) {
+    const list = interactions(course)
+    const kinds = new Set(list.map((x) => x.kind))
+    assert.ok(kinds.size >= 6, `${course.slug}: ${kinds.size} kinds (${[...kinds].join(', ')})`)
+    for (let i = 2; i < list.length; i += 1) {
+      assert.ok(!(list[i].kind === list[i - 1].kind && list[i].kind === list[i - 2].kind), `${course.slug}: three ${list[i].kind} in a row ending at ${list[i].id}`)
+    }
+    const share = list.filter((x) => COLUMN.has(x.kind)).length / list.length
+    assert.ok(share <= 0.4, `${course.slug}: column share ${(share * 100).toFixed(1)}%`)
+  }
+  // the AI course lands near the design's 38% in wave A; Security near it too
+  const share = (course) => interactions(course).filter((x) => COLUMN.has(x.kind)).length / interactions(course).length
+  assert.ok(share(AI_2010_2026) > 0.3 && share(AI_2010_2026) <= 0.4)
+  assert.ok(share(SECURITY_AWARENESS) > 0.3 && share(SECURITY_AWARENESS) <= 0.4)
+})
+
+test('the wave A choices from the design: each reworked step plays its new kind', () => {
+  const kindOf = (course, id) => interactions(course).find((x) => x.id === id)?.kind
+  const AI = {
+    'q-start-confidence': 'spectrum', 'q-start-poll': 'rank', 'q-predict-alexnet': 'estimate', 'q-poll-gans': 'spectrum', 'q-predict-alphago': 'predict',
+    'q-check-watson': 'timeline', 'q-reflect-era-1': 'reflect', 'check-era-1#1': 'timeline', 'check-era-1#2': 'check', 'check-era-1#3': 'sort', 'check-era-1#4': 'check',
+    'q-confidence-transformer': 'pipeline', 'q-check-transformer': 'check', 'q-poll-gpt2': 'spectrum', 'q-predict-gpt3': 'estimate', 'q-check-alphafold': 'timeline',
+    'q-poll-era-2': 'rank', 'check-era-2#3': 'timeline', 'q-check-chatgpt': 'timeline', 'q-poll-ai-act': 'rank', 'q-predict-deepseek': 'estimate',
+    'q-check-claude-code': 'pipeline', 'q-end-confidence': 'spectrum', 'check-era-3#2': 'timeline', 'check-era-3#3': 'check',
+  }
+  for (const [id, kind] of Object.entries(AI)) assert.equal(kindOf(AI_2010_2026, id), kind, `ai ${id}`)
+  const SEC = {
+    'q-start-confidence': 'spectrum', 'check-passwords-mfa#1': 'estimate', 'check-passwords-mfa#3': 'pipeline', 'check-social-engineering#2': 'tree',
+    'check-social-engineering#3': 'check', 'q-leak-rank': 'rank', 'check-incident-reporting#1': 'pipeline', 'q-first-move': 'rank', 'q-end-confidence': 'spectrum', 'check-phishing#1': 'check',
+  }
+  for (const [id, kind] of Object.entries(SEC)) assert.equal(kindOf(SECURITY_AWARENESS, id), kind, `security ${id}`)
+  // spectra pair start and end; reflections the learner may carry into the retro say so
+  const end = AI_2010_2026.script.steps.find((s) => s.id === 'q-end-confidence')
+  assert.equal(end.pairsWith, 'q-start-confidence')
+  assert.deepEqual(AI_2010_2026.script.steps.filter((s) => s.toRetro).map((s) => s.id), ['q-reflect-era-1', 'q-reflect-era-3'])
+  assert.equal(SECURITY_AWARENESS.script.steps.find((s) => s.id === 'q-end-confidence').pairsWith, 'q-start-confidence')
+})
+
+test('source discipline: every graded truth rests on a fact the course holds, and the fact says the same date or number', () => {
+  for (const course of COURSES) {
+    const known = facts(course)
+    for (const { id, item } of interactions(course)) for (const factId of factIdsOf(item)) assert.ok(known.has(factId), `${course.slug} ${id} rests on ${factId}`)
+  }
+  const ai = facts(AI_2010_2026)
+  // a chip's year (a month chip: its month and year) is written in its fact
+  for (const { id, item } of interactions(AI_2010_2026)) {
+    for (const chip of item.chips || []) {
+      const says = ai.get(chip.factId).text
+      if ((item.unit || 'year') === 'month') {
+        const year = Math.floor(chip.at / 12), month = MONTHS[chip.at % 12]
+        assert.ok(says.includes(String(year)) && says.includes(month), `${id} ${chip.id}: ${month} ${year} in "${says}"`)
+      } else assert.ok(says.includes(String(chip.at)), `${id} ${chip.id}: ${chip.at} in "${says}"`)
+      assert.ok(chip.at >= item.range[0] && chip.at <= item.range[1], `${id} ${chip.id} sits inside its line`)
+      assert.ok(chip.at !== item.range[0] && chip.at !== item.range[1], `${id} ${chip.id} is not at an end of the line (that would give it away)`)
+    }
+  }
+  // an estimate's answer, and each anchor, is the number its fact gives
+  const NUMBERS = { 'q-predict-alexnet': ['alexnet-f1', '15.3%'], 'q-predict-gpt3': ['gpt3-f1', '175 billion'], 'q-predict-deepseek': ['deepseek-f1', '18% drop'] }
+  for (const [id, [factId, phrase]] of Object.entries(NUMBERS)) {
+    const step = AI_2010_2026.script.steps.find((s) => s.id === id)
+    assert.equal(step.factId, factId)
+    assert.ok(ai.get(factId).text.includes(phrase), `${id}: "${phrase}" in its fact`)
+    assert.ok(step.answer > step.range[0] && step.answer < step.range[1], `${id}: the answer is not at an end of the line`)
+  }
+  assert.ok(ai.get('gpt2-f1').text.includes('1.5-billion'))
+  assert.deepEqual(AI_2010_2026.script.steps.find((s) => s.id === 'q-predict-gpt3').anchors.map((a) => [a.at, a.factId]), [[1.5e9, 'gpt2-f1']])
+  const sec = facts(SECURITY_AWARENESS)
+  const password = checks(SECURITY_AWARENESS).get('check-passwords-mfa').questions[0]
+  assert.equal(password.answer, 16)
+  assert.ok(sec.get(password.factId).text.includes('at least 16 characters'))
+  assert.deepEqual(password.tolerance, { kind: 'abs', full: 0, half: 1 })
+})
+
+test('the timelines teach spacing: era 2 puts GPT-3 and AlphaFold 2 in one year, the month check is to the month', () => {
+  const tl = AI_2010_2026.script.steps.find((s) => s.id === 'q-check-alphafold')
+  const at = Object.fromEntries(tl.chips.map((c) => [c.id, c.at]))
+  assert.equal(at.gpt3, at.alphafold)
+  const monthly = checks(AI_2010_2026).get('check-era-2').questions[2]
+  assert.equal(monthly.unit, 'month')
+  assert.deepEqual(monthly.chips.map((c) => c.at), [ym(2019, 2), ym(2020, 5), ym(2021, 1)])
+  assert.deepEqual(monthly.tolerance, { full: 0, half: 1 })
+  // a timeline whose chips all share one year would teach nothing
+  for (const { item } of interactions(AI_2010_2026)) if (item.chips?.length > 1) assert.ok(new Set(item.chips.map((c) => c.at)).size > 1)
+})
+
+test('pipelines and the tree: one piece per slot, decoys fit nowhere, captions say what each step does, the tree is two levels deep', () => {
+  for (const course of COURSES) {
+    for (const { id, kind, item } of interactions(course)) {
+      if (kind === 'pipeline') {
+        assert.ok(item.slots.length >= 3 && item.slots.length <= 6, `${id}: 3 to 6 slots`)
+        assert.deepEqual(item.pieces.map((p) => p.slot).sort(), item.slots.map((s) => s.id).sort(), `${id}: one piece per slot`)
+        for (const slot of item.slots) assert.ok(slot.label && slot.caption, `${id} ${slot.id}: a label and a caption`)
+        const labels = new Set(item.pieces.map((p) => p.label.toLowerCase()))
+        for (const decoy of item.decoys || []) assert.ok(!labels.has(decoy.toLowerCase()), `${id}: the decoy ${decoy} is not a piece`)
+        assert.ok(item.pieces.length + (item.decoys || []).length <= 10)
+      }
+      if (kind === 'tree') {
+        const parents = new Set(item.parents.map((p) => p.label))
+        for (const card of item.cards) assert.ok(parents.has(card.under), `${id}: ${card.label} sits under a parent`)
+        assert.ok(new Set(item.cards.map((c) => c.under)).size >= 2, `${id}: more than one branch`)
+      }
+    }
+  }
+  const tree = checks(SECURITY_AWARENESS).get('check-social-engineering').questions[1]
+  assert.equal(tree.root, 'Social engineering')
+  assert.deepEqual(tree.cards.filter((c) => c.under === 'Phishing').length, 3)
+})
+
+test('copy: plain words, no all-caps placeholder, agent not AI in Security, nothing that names a real bank or brand', () => {
+  const said = (course) => JSON.stringify(interactions(course).map((x) => x.item))
+  for (const course of COURSES) assert.ok(!/\b[A-Z]{4,}(?:\s+[A-Z]{3,})+\b/.test(said(course)), `${course.slug}: an all-caps phrase`)
+  assert.ok(!/\bAI\b/.test(said(SECURITY_AWARENESS)))
+  assert.ok(!/(Chase|Wells Fargo|Barclays|HSBC|PayPal|Citibank|Bank of America)/i.test(said(SECURITY_AWARENESS)))
+  for (const course of COURSES) assert.ok(!/(colour|organis|favour|behaviour|centre)/.test(said(course)), `${course.slug}: US spelling`)
+})
+
+test('production keeps seeding the Security course that walked; previews seed the rework until it walks on TEST', () => {
+  assert.deepEqual(Object.keys(WALKED_LIBRARY_VERSIONS), ['security-awareness'])
+  const prod = seededLibraryCourses('prod')
+  assert.deepEqual(prod.map((e) => e.slug), ['ai-2010-2026', 'security-awareness'])
+  assert.equal(prod[1], SECURITY_AWARENESS_WALKED)
+  assert.equal(prod[1].script, undefined)
+  assert.equal(prod[0], AI_2010_2026)
+  for (const env of ['dev', 'test', 'stage']) assert.deepEqual(seededLibraryCourses(env), [...LIBRARY_COURSES], env)
+  assert.equal(seededLibraryCourses('test')[1], SECURITY_AWARENESS)
+  assert.equal(seededLibraryCourses(undefined)[1], SECURITY_AWARENESS_WALKED)
+  // the walked copy is the course as it walked: the same slug and badge, its classic checks
+  assert.equal(SECURITY_AWARENESS_WALKED.slug, SECURITY_AWARENESS.slug)
+  assert.deepEqual(SECURITY_AWARENESS_WALKED.course.badge, SECURITY_AWARENESS.course.badge)
+  const types = SECURITY_AWARENESS_WALKED.steps.filter((s) => s.kind === 'check').flatMap((s) => s.questions.map((q) => q.type))
+  assert.ok(types.every((t) => ['single', 'multi', 'truefalse', 'match', 'order'].includes(t)))
+})
