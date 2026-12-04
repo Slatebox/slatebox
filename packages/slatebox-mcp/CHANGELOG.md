@@ -13,6 +13,14 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.20.1] - 2026-12-04
+
+### Fixed
+
+- **mcp:** honest hints for create_slate_invite and add_comment (OpenAI plugin review) ([d878d1fc](https://github.com/Slatebox/slatebox/commit/d878d1fcd90bcc3cad5e7e916a1c1411b5b92194))
+- **mcp:** delete_slate says it goes to the 30-day trash; protect_slate_invite is destructive (an end date or password takes access away) ([1aeb8f76](https://github.com/Slatebox/slatebox/commit/1aeb8f7666a1c71d71d4ebadc37090e81d6560f2))
+- **slatebox-mcp:** classify an out-of-memory script as memory in CI ([60f8b02d](https://github.com/Slatebox/slatebox/commit/60f8b02deefdb041c729977d80c0884d29b0aa55))
+
 ## [0.20.0] - 2026-12-04
 
 ### Added
@@ -520,7 +528,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.1...HEAD
+[0.20.1]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.0...slatebox-mcp%400.20.1
 [0.20.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.19.0...slatebox-mcp%400.20.0
 [0.19.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.18.0...slatebox-mcp%400.19.0
 [0.18.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.17.2...slatebox-mcp%400.18.0
