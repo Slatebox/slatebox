@@ -340,6 +340,8 @@ export function createEnrollments({
     const script = versionScript(version)
     const tour = await tourFor(item, version)
     const doc = await progress.get(courseKey(item._id), learner)
+    // a badge already earned: Claim your badge opens it after a reload too (its address from the certificate id kept)
+    if (credential === undefined && doc?.credentialId && appOrigin()) credential = { certificateId: doc.credentialId, verifyUrl: new URL(`/verify/${encodeURIComponent(doc.credentialId)}`, appOrigin()).href }
     const mine = await responses.find({ enrollmentId: enrollment._id }).toArray()
     const answers = {}
     const components = {}
