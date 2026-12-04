@@ -5214,7 +5214,7 @@
     {
       "name": "answer_course_step",
       "title": "Answer a course question",
-      "description": "Answer a poll, scale, prediction, check, reflection or era check in a course you are taking.\n\nAnswer a question in a course. Answer a question in a course you are taking. poll: an option's index; confidence: 1 to the scale; predict: a choice's index (answers the reveal); check: a choice's index, or indexes for a multi question (answers right or not and the explanation, never the answer key); reflect: your words (private: the course's owner sees only that you wrote one); eraCheck: { placements } for the whole knowledge check, graded on the server (counts toward the certificate; an agent's answers are practice). Answering again replaces your answer.",
+      "description": "Answer a poll, scale, prediction, check, reflection or era check in a course you are taking.\n\nAnswer a question in a course. Answer a question in a course you are taking. poll: an option's index; confidence: 1 to the scale; predict: a choice's index (answers the reveal); check: a choice's index, or indexes for a multi question (answers right or not and the explanation, never the answer key); reflect: your words (private: the course's owner sees only that you wrote one); eraCheck: { placements } for the whole knowledge check, graded on the server (counts toward the certificate; an agent's answers are practice). With a componentId (a smart component on the course slate, at this step): { placements } where you put your chips, or { text } for a reflection; graded on the server against keys you never receive, and the reveal or explanations come back only once you have answered. Answering again replaces your answer.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -5232,8 +5232,15 @@
             "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
             "description": "A step of the course script."
           },
+          "componentId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_:.-]*$",
+            "description": "A smart component on the course slate: its board id."
+          },
           "answer": {
-            "description": "An index, a list of indexes, your words, or { placements } for an era check.",
+            "description": "An index, a list of indexes, your words, or { placements } for an era check. With a componentId: { placements } or { text }.",
             "anyOf": [
               {
                 "type": "integer",
@@ -5286,6 +5293,20 @@
                 },
                 "required": [
                   "placements"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "text"
                 ],
                 "additionalProperties": false
               }
@@ -5779,6 +5800,44 @@
       },
       "method": "learn.submit",
       "kind": "write"
+    },
+    {
+      "name": "get_course_tally",
+      "title": "Read how the class answered",
+      "description": "Read the class counts for a poll or scale in a course you are taking (numbers by column, never who).\n\nHow the class answered. How everyone taking a course answered a poll or confidence scale on its slate: the count in each answer column and the total. Numbers only, never who answered or what anyone else wrote. Shown as the component's tally rule says: always, once you have answered (refused with answer_first before), or only to the course's owner (host_only).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+            "description": "The library course: its item id or its slug (such as ai-2010-2026)."
+          },
+          "componentId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_:.-]*$",
+            "description": "A smart component on the course slate: its board id."
+          }
+        },
+        "required": [
+          "itemId",
+          "componentId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Read how the class answered",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "learn.tally",
+      "kind": "read"
     },
     {
       "name": "unassign_course",

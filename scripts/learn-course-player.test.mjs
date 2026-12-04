@@ -341,9 +341,9 @@ test('migration: progress made in an old copy (the earlier Start course) comes o
   assert.ok(await w.progress.get('proj-old', ann), 'the copy keeps its own progress')
 })
 
-test('the actions: six learn.* actions on every surface, a learner\'s own records never audited, results for people and agents only', () => {
+test('the actions: seven learn.* actions on every surface, a learner\'s own records never audited, results for people and agents only', () => {
   const ids = enrollActions.map((a) => a.id)
-  assert.deepEqual(ids, ['learn.enroll', 'learn.course', 'learn.courseStep', 'learn.respond', 'learn.courseResults', 'learn.myEnrollments'])
+  assert.deepEqual(ids, ['learn.enroll', 'learn.course', 'learn.courseStep', 'learn.respond', 'learn.tally', 'learn.courseResults', 'learn.myEnrollments'])
   for (const action of enrollActions) {
     assert.ok(action.mounts.ddp && action.mounts.http, action.id)
     if (action.kind === 'write') assert.ok(action.audit?.off, action.id)

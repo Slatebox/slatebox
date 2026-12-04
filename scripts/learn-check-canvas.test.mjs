@@ -98,12 +98,12 @@ test('the wiring: the canvas draws the learner\'s view, their moves go to learn.
   assert.match(hook, /return Promise\.resolve\(checkRef\.current\.onMove\(_next, change\)\)/)
   assert.match(hook, /controller\?\.setReadOnly\(!\(editable \|\| taking\)\)/)
   assert.match(hook, /editable && !taking && controlsMode !== 'off'/)
-  const taking = ui('components/learn/useCheckTaking.js')
+  const taking = ui('components/learn/useComponentTaking.js')
   for (const call of ["'learn.startAttempt'", "'learn.answer'", "'learn.submit'"]) assert.ok(taking.includes(call), call)
   const strip = ui('components/learn/CheckBar.jsx')
   for (const marker of ['data-check-submit', 'data-check-again', 'data-check-next', 'data-check-prev', 'onClick={check.submit}', 'onClick={check.again}']) assert.ok(strip.includes(marker), marker)
   const canvas = ui('pages/Canvas.jsx')
-  assert.match(canvas, /const checkTaking = useCheckTaking\(\{ shareId: id, enabled: Boolean\(workshopSlate && !asEmbed\), learnStepKind: learnMode\.place\?\.step\.kind \?\? null,\s*engine: getCheckEngine, passMark: learnMode\.place\?\.step\.passMark \?\? null \}\)/)
+  assert.match(canvas, /const checkTaking = useComponentTaking\(\{ shareId: id, enabled: Boolean\(workshopSlate && !asEmbed\), learnStepKind: learnMode\.place\?\.step\.kind \?\? null,\s*engine: getCheckEngine, passMark: learnMode\.place\?\.step\.passMark \?\? null \}\)/)
   assert.match(canvas, /check: checkTaking\.check,/)
   assert.match(canvas, /<LearnBar shareId=\{slate\.current\.shareId \?\? id\} mode=\{learnMode\} check=\{checkTaking\}/)
   assert.match(canvas, /!learnMode\.place && \(\s*<CheckBar check=\{checkTaking\}/)
@@ -232,7 +232,7 @@ test('the card bar of an answer chip: Move to only, never rename, Ask or remove 
 })
 
 test('the wiring of the fix: drops go through createAnswerSync, submit waits for it, a Move to while taking is the learner\'s answer', () => {
-  const taking = ui('components/learn/useCheckTaking.js')
+  const taking = ui('components/learn/useComponentTaking.js')
   assert.match(taking, /createAnswerSync\(\{/)
   assert.match(taking, /await sync\.idle\(\)\s*\n\s*const now = attemptRef\.current/)
   assert.match(taking, /const next = placementsAfterMove\(whole, now\.placements, drawn, qid\)\s*\n\s*const moved = sync\.move\(next\)/)

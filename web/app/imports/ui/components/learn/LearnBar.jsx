@@ -4,7 +4,7 @@
 // it opens is a step too. What the learner does is told to the server (learn.markSeen), which decides what is done:
 //   a lesson (read)      opened, and still open READ_DWELL_SECONDS later (the server's clock)
 //   an overview          Present opens on its deck when the step opens (for a learner); its last slide is told
-//   a knowledge check    taken on the canvas (CheckBar under the bar, useCheckTaking): its attempts count on their own
+//   a knowledge check    taken on the canvas (CheckBar under the bar, useComponentTaking): its attempts count on their own
 //                        (learn.submit); a graded attempt reads the progress again, and says a certificate it earned
 //   a group exercise     its strip under the bar (ExerciseBar): the facilitator runs it, learners join and take part;
 //                        ending it credits each who took part
@@ -53,7 +53,7 @@ export function useLearnMode(shareId) {
 
 /**
  * `mode`: the page's own useLearnMode (the canvas reads it too, to take a check step's knowledge check); left out, the
- * bar reads it. `check`: the page's useCheckTaking, drawn under the bar on a check step.
+ * bar reads it. `check`: the page's useComponentTaking, drawn under the bar on a check step.
  */
 export default function LearnBar({ shareId, top = 12, mode = null, check = null }) {
   const history = useNavigate()

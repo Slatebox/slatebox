@@ -90,7 +90,7 @@ import MoveAnywayDialog from '../components/workshop/MoveAnywayDialog'
 import SlateTrail, { SlateLinkSheet, useSlateTrail, pulseNote, reducedMotion } from '../components/SlateTrail'
 import LearnBar, { useLearnMode } from '../components/learn/LearnBar'
 import CheckBar from '../components/learn/CheckBar'
-import useCheckTaking from '../components/learn/useCheckTaking'
+import useComponentTaking from '../components/learn/useComponentTaking'
 import { SHEET_SETTLE_MS, drillHint, linkOrigins, slateLinkOf, stackFor, trailFocusAllows, trailKey, trailLabel } from '../../api/common/slate-links.mjs'
 import { drillDirection, noteIdsOf, screenBoxIn, screenBoxOf, solidColor } from '../../api/common/drill-zoom.mjs'
 import { backgroundOf, cameraOf, drillMemory, lowerVeil, raiseVeil, rememberDrill, saveCamera, noteBackFrom } from '../common/drillVeil'
@@ -1490,7 +1490,7 @@ export default function Canvas() {
   const learnMode = useLearnMode(asEmbed ? null : id)
   // The canvas's engine, for the check's delight effects (a ripple as a chip lands, a glow on a right answer).
   const getCheckEngine = React.useCallback(() => slate.current?.v2 ?? null, [])
-  const checkTaking = useCheckTaking({ shareId: id, enabled: Boolean(workshopSlate && !asEmbed), learnStepKind: learnMode.place?.step.kind ?? null,
+  const checkTaking = useComponentTaking({ shareId: id, enabled: Boolean(workshopSlate && !asEmbed), learnStepKind: learnMode.place?.step.kind ?? null,
     engine: getCheckEngine, passMark: learnMode.place?.step.passMark ?? null })
   const workshop = useWorkshopOnCanvas({
     ...boardOptions('main'),

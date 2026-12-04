@@ -75,6 +75,8 @@ const { createCourses } = await import(new URL("server/learn/courses.mjs", app))
 // Taking a library course in the guided player (Learn v2: enrollments, never copies; their rules: scripts/learn-course-player.test.mjs).
 const { createEnrollments } = await import(new URL("server/learn/enrollments.mjs", app));
 const { seedCoursePack } = await import(new URL("server/learn/course-pack.mjs", app));
+// a course IS a slate: a seeded course's smart components, compiled as the server compiles them (course-compiled.mjs)
+const { createCompiledFallback } = await import(new URL("server/learn/course-compiled.mjs", app));
 const { libraryCollection } = await import(new URL("../../scripts/library-test-stores.mjs", app));
 const { gradeQuiz, readPlacements } = await import("slateboxjs/workshops/model");
 // Certificates, assignments and the learners report (Learn U4; their rules: scripts/learn-credentials.test.mjs).
@@ -322,6 +324,7 @@ async function instance(t) {
       const enrollments = createEnrollments({
         enrollments: libraryCollection(), responses: libraryCollection(), items: coursePack.items, versions: coursePack.versions, secrets: coursePack.secrets,
         progress, attempts, certificates, grade: { read: readPlacements, quiz: gradeQuiz }, isReviewer: async (userId) => userId === "owner", appOrigin: () => "https://app.example",
+        compiledFallback: createCompiledFallback(),
       });
       return { keys, attempts, progress, courses, certificates, assignments, report, builder, sessions, enrollments, moveCounts: async () => ({}) };
     })(),
@@ -1152,8 +1155,10 @@ const answer = await slatebox.learn.respond({ itemId: "ai-2010-2026", stepId: ch
 const course = await slatebox.learn.course({ itemId: "ai-2010-2026" })
 const list = await slatebox.learn.myEnrollments({})
 const results = await slatebox.learn.courseResults({ itemId: "ai-2010-2026" })
-return { at: course.enrollment.at === first, step: step.stepId === first, graded: answer.kind, list: list.courses.map((c) => c.slug), learners: results.learners, label: results.people[0].label }`);
-  assert.deepEqual(taken, { at: true, step: true, graded: "eraCheck", list: ["ai-2010-2026"], learners: 1, label: "Learner 1" });
+const voted = await slatebox.learn.respond({ itemId: "ai-2010-2026", stepId: "q-start-poll", componentId: "q-start-poll__board", answer: { placements: [{ cardId: "vote", laneId: "c2" }] } })
+const tally = await slatebox.learn.tally({ itemId: "ai-2010-2026", componentId: "q-start-poll__board" })
+return { at: course.enrollment.at === first, step: step.stepId === first, graded: answer.kind, list: list.courses.map((c) => c.slug), learners: results.learners, label: results.people[0].label, voted: voted.componentId, tally: [tally.total, tally.counts.c2] }`);
+  assert.deepEqual(taken, { at: true, step: true, graded: "eraCheck", list: ["ai-2010-2026"], learners: 1, label: "Learner 1", voted: "q-start-poll__board", tally: [1, 1] });
   // Certificates, assignments and the learners report (Learn U4): assign the course to a person and take it back, read
   // the learners as its owner, list the person's certificates (none yet); a certificate that is not there is a 404.
   const learners = await ok(P(`const given = await slatebox.learn.assign({ projectId: DRIVE, email: "fay@example.com", dueAt: "2026-12-31" })

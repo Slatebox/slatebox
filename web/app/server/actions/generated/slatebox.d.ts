@@ -3218,6 +3218,8 @@ declare namespace slatebox.learn {
     };
     /** Your own answers by interaction id (with the reveal or explanation once answered). */
     answers: Record<string, unknown>;
+    /** Your own answers to the smart components on the course slate, by componentId: your placements or words, whether right, and what was released to you once you answered. */
+    components?: Record<string, unknown>;
     [key: string]: unknown;
   }>;
 }
@@ -3316,6 +3318,8 @@ declare namespace slatebox.learn {
     };
     /** Your own answers by interaction id (with the reveal or explanation once answered). */
     answers: Record<string, unknown>;
+    /** Your own answers to the smart components on the course slate, by componentId: your placements or words, whether right, and what was released to you once you answered. */
+    components?: Record<string, unknown>;
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }
@@ -4357,13 +4361,15 @@ declare namespace slatebox.learn {
 }
 
 declare namespace slatebox.learn {
-  /** Answer a question in a course. Answer a question in a course you are taking. poll: an option's index; confidence: 1 to the scale; predict: a choice's index (answers the reveal); check: a choice's index, or indexes for a multi question (answers right or not and the explanation, never the answer key); reflect: your words (private: the course's owner sees only that you wrote one); eraCheck: { placements } for the whole knowledge check, graded on the server (counts toward the certificate; an agent's answers are practice). Answering again replaces your answer. @scope projects:read */
+  /** Answer a question in a course. Answer a question in a course you are taking. poll: an option's index; confidence: 1 to the scale; predict: a choice's index (answers the reveal); check: a choice's index, or indexes for a multi question (answers right or not and the explanation, never the answer key); reflect: your words (private: the course's owner sees only that you wrote one); eraCheck: { placements } for the whole knowledge check, graded on the server (counts toward the certificate; an agent's answers are practice). With a componentId (a smart component on the course slate, at this step): { placements } where you put your chips, or { text } for a reflection; graded on the server against keys you never receive, and the reveal or explanations come back only once you have answered. Answering again replaces your answer. @scope projects:read */
   function respond(input: {
     /** The library course: its item id or its slug (such as ai-2010-2026). (1–128 characters) */
     itemId: string;
     /** A step of the course script. (1–64 characters) */
     stepId: string;
-    /** An index, a list of indexes, your words, or { placements } for an era check. */
+    /** A smart component on the course slate: its board id. (1–128 characters) */
+    componentId?: string;
+    /** An index, a list of indexes, your words, or { placements } for an era check. With a componentId: { placements } or { text }. */
     answer: number | number[] | string | {
       /** (at most 24 items) */
       placements: Array<{
@@ -4374,12 +4380,18 @@ declare namespace slatebox.learn {
         /** (0 to 64) */
         index?: number;
       }>;
+    } | {
+      /** (1–2000 characters) */
+      text: string;
     };
   }): Promise<({
     stepId: string;
+    componentId?: string;
     interactionId: string;
     kind: string;
     correct: boolean | null;
+    /** What you are given now that you answered: the reveal text and the notes it is drawn into, and each graded question's explanation. */
+    release?: Record<string, unknown>;
     reveal?: string;
     explain?: string;
     score?: number;
@@ -4764,6 +4776,24 @@ declare namespace slatebox.learn {
     };
     [key: string]: unknown;
   }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.learn {
+  /** How the class answered. How everyone taking a course answered a poll or confidence scale on its slate: the count in each answer column and the total. Numbers only, never who answered or what anyone else wrote. Shown as the component's tally rule says: always, once you have answered (refused with answer_first before), or only to the course's owner (host_only). @scope projects:read */
+  function tally(input: {
+    /** The library course: its item id or its slug (such as ai-2010-2026). (1–128 characters) */
+    itemId: string;
+    /** A smart component on the course slate: its board id. (1–128 characters) */
+    componentId: string;
+  }): Promise<{
+    componentId: string;
+    show: "always" | "after-answer" | "host";
+    /** Answers in each column, by column id. */
+    counts: Record<string, number>;
+    total: number;
+    viewer?: "host";
+    [key: string]: unknown;
+  }>;
 }
 
 declare namespace slatebox.learn {

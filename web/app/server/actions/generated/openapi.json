@@ -14185,6 +14185,10 @@
                     "answers": {
                       "type": "object",
                       "description": "Your own answers by interaction id (with the reveal or explanation once answered)."
+                    },
+                    "components": {
+                      "type": "object",
+                      "description": "Your own answers to the smart components on the course slate, by componentId: your placements or words, whether right, and what was released to you once you answered."
                     }
                   },
                   "required": [
@@ -14194,6 +14198,111 @@
                     "script",
                     "progress",
                     "answers"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/learning/courses/{itemId}/components/{componentId}/tally": {
+      "get": {
+        "operationId": "getCourseTally",
+        "summary": "How the class answered",
+        "description": "How everyone taking a course answered a poll or confidence scale on its slate: the count in each answer column and the total. Numbers only, never who answered or what anyone else wrote. Shown as the component's tally rule says: always, once you have answered (refused with answer_first before), or only to the course's owner (host_only).",
+        "x-required-scope": "projects:read",
+        "x-slatebox": {
+          "action": "learn.tally",
+          "toolset": "learning",
+          "readOnly": true,
+          "destructive": false,
+          "idempotent": true,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "guest",
+            "agent"
+          ]
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+              "description": "The library course: its item id or its slug (such as ai-2010-2026)."
+            }
+          },
+          {
+            "in": "path",
+            "name": "componentId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_:.-]*$",
+              "description": "A smart component on the course slate: its board id."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "componentId": {
+                      "type": "string"
+                    },
+                    "show": {
+                      "type": "string",
+                      "enum": [
+                        "always",
+                        "after-answer",
+                        "host"
+                      ]
+                    },
+                    "counts": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "integer"
+                      },
+                      "description": "Answers in each column, by column id."
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "viewer": {
+                      "type": "string",
+                      "enum": [
+                        "host"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "componentId",
+                    "show",
+                    "counts",
+                    "total"
                   ]
                 }
               }
@@ -14437,6 +14546,10 @@
                     "answers": {
                       "type": "object",
                       "description": "Your own answers by interaction id (with the reveal or explanation once answered)."
+                    },
+                    "components": {
+                      "type": "object",
+                      "description": "Your own answers to the smart components on the course slate, by componentId: your placements or words, whether right, and what was released to you once you answered."
                     }
                   },
                   "required": [
@@ -14742,7 +14855,7 @@
       "post": {
         "operationId": "answerCourseStep",
         "summary": "Answer a question in a course",
-        "description": "Answer a question in a course you are taking. poll: an option's index; confidence: 1 to the scale; predict: a choice's index (answers the reveal); check: a choice's index, or indexes for a multi question (answers right or not and the explanation, never the answer key); reflect: your words (private: the course's owner sees only that you wrote one); eraCheck: { placements } for the whole knowledge check, graded on the server (counts toward the certificate; an agent's answers are practice). Answering again replaces your answer.",
+        "description": "Answer a question in a course you are taking. poll: an option's index; confidence: 1 to the scale; predict: a choice's index (answers the reveal); check: a choice's index, or indexes for a multi question (answers right or not and the explanation, never the answer key); reflect: your words (private: the course's owner sees only that you wrote one); eraCheck: { placements } for the whole knowledge check, graded on the server (counts toward the certificate; an agent's answers are practice). With a componentId (a smart component on the course slate, at this step): { placements } where you put your chips, or { text } for a reflection; graded on the server against keys you never receive, and the reveal or explanations come back only once you have answered. Answering again replaces your answer.",
         "x-required-scope": "projects:read",
         "x-slatebox": {
           "action": "learn.respond",
@@ -14817,8 +14930,15 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "componentId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_:.-]*$",
+                    "description": "A smart component on the course slate: its board id."
+                  },
                   "answer": {
-                    "description": "An index, a list of indexes, your words, or { placements } for an era check.",
+                    "description": "An index, a list of indexes, your words, or { placements } for an era check. With a componentId: { placements } or { text }.",
                     "anyOf": [
                       {
                         "type": "integer",
@@ -14873,6 +14993,20 @@
                           "placements"
                         ],
                         "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "text": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 2000
+                          }
+                        },
+                        "required": [
+                          "text"
+                        ],
+                        "additionalProperties": false
                       }
                     ]
                   }
@@ -14896,6 +15030,9 @@
                     "stepId": {
                       "type": "string"
                     },
+                    "componentId": {
+                      "type": "string"
+                    },
                     "interactionId": {
                       "type": "string"
                     },
@@ -14907,6 +15044,10 @@
                         "boolean",
                         "null"
                       ]
+                    },
+                    "release": {
+                      "type": "object",
+                      "description": "What you are given now that you answered: the reveal text and the notes it is drawn into, and each graded question's explanation."
                     },
                     "reveal": {
                       "type": "string"

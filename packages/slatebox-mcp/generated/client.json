@@ -7979,7 +7979,7 @@
       "index": "learn.course({itemId}): A course you are taking",
       "toolset": "learning",
       "types": [],
-      "dts": "declare namespace slatebox.learn {\n  /** A course you are taking. A library course as you take it: the script the player plays (chapters, exhibits with their cited papers and videos, questions), the step you were on, your progress and your own answers. Refused with not_enrolled before learn.enroll. @scope projects:read */\n  function course(input: {\n    /** The library course: its item id or its slug (such as ai-2010-2026). (1–128 characters) */\n    itemId: string;\n  }): Promise<{\n    item: {\n      id: string;\n      slug: string;\n      title: string;\n      license?: string;\n      [key: string]: unknown;\n    };\n    enrollment: {\n      id: string;\n      /** The published version you take. */\n      version: number;\n      latestVersion?: number;\n      /** The step you were last on (resume here). */\n      at: string | null;\n      startedAt?: string | null;\n      completedAt?: string | null;\n      /** Projects made by the older Start course whose progress came over. */\n      migratedFrom?: string[];\n      seen?: string[];\n      playUrl?: string | null;\n      [key: string]: unknown;\n    };\n    /** The course record: title, minutes, badge, pass mark and path. */\n    course: Record<string, unknown>;\n    /** What the player plays: eras and steps (course-script v1). No answer keys. */\n    script: Record<string, unknown>;\n    /** Your progress: required steps done, the next one, and the certificate once earned. */\n    progress: {\n      done: number;\n      required: number;\n      percent: number;\n      complete: boolean;\n      next?: string | null;\n      credentialId?: string | null;\n      credential?: Record<string, unknown> | null;\n      steps?: Array<Record<string, unknown>>;\n      [key: string]: unknown;\n    };\n    /** Your own answers by interaction id (with the reveal or explanation once answered). */\n    answers: Record<string, unknown>;\n    [key: string]: unknown;\n  }>;\n}",
+      "dts": "declare namespace slatebox.learn {\n  /** A course you are taking. A library course as you take it: the script the player plays (chapters, exhibits with their cited papers and videos, questions), the step you were on, your progress and your own answers. Refused with not_enrolled before learn.enroll. @scope projects:read */\n  function course(input: {\n    /** The library course: its item id or its slug (such as ai-2010-2026). (1–128 characters) */\n    itemId: string;\n  }): Promise<{\n    item: {\n      id: string;\n      slug: string;\n      title: string;\n      license?: string;\n      [key: string]: unknown;\n    };\n    enrollment: {\n      id: string;\n      /** The published version you take. */\n      version: number;\n      latestVersion?: number;\n      /** The step you were last on (resume here). */\n      at: string | null;\n      startedAt?: string | null;\n      completedAt?: string | null;\n      /** Projects made by the older Start course whose progress came over. */\n      migratedFrom?: string[];\n      seen?: string[];\n      playUrl?: string | null;\n      [key: string]: unknown;\n    };\n    /** The course record: title, minutes, badge, pass mark and path. */\n    course: Record<string, unknown>;\n    /** What the player plays: eras and steps (course-script v1). No answer keys. */\n    script: Record<string, unknown>;\n    /** Your progress: required steps done, the next one, and the certificate once earned. */\n    progress: {\n      done: number;\n      required: number;\n      percent: number;\n      complete: boolean;\n      next?: string | null;\n      credentialId?: string | null;\n      credential?: Record<string, unknown> | null;\n      steps?: Array<Record<string, unknown>>;\n      [key: string]: unknown;\n    };\n    /** Your own answers by interaction id (with the reveal or explanation once answered). */\n    answers: Record<string, unknown>;\n    /** Your own answers to the smart components on the course slate, by componentId: your placements or words, whether right, and what was released to you once you answered. */\n    components?: Record<string, unknown>;\n    [key: string]: unknown;\n  }>;\n}",
       "tool": {
         "name": "get_enrolled_course",
         "title": "Read a course you are taking",
@@ -8179,7 +8179,7 @@
       "index": "learn.enroll({itemId,latest?}): Start a library course",
       "toolset": "learning",
       "types": [],
-      "dts": "declare namespace slatebox.learn {\n  /** Start a library course. Start a course from the library, or pick it up where you left off: an enrollment tied to the course's published version, taken in the guided course player. Nothing is copied: the course's slates stay read-only, and your progress, answers and badge are your own records. latest: true moves you to the latest published version. To make a course of your own to change, copy it instead (library.fork). Guests may enroll; their progress comes with them when they sign up. @scope projects:read @idempotent */\n  function enroll(input: {\n    /** The library course: its item id or its slug (such as ai-2010-2026). (1–128 characters) */\n    itemId: string;\n    /** Move to the latest published version. (default false) */\n    latest?: boolean;\n  }): Promise<({\n    item: {\n      id: string;\n      slug: string;\n      title: string;\n      license?: string;\n      [key: string]: unknown;\n    };\n    enrollment: {\n      id: string;\n      /** The published version you take. */\n      version: number;\n      latestVersion?: number;\n      /** The step you were last on (resume here). */\n      at: string | null;\n      startedAt?: string | null;\n      completedAt?: string | null;\n      /** Projects made by the older Start course whose progress came over. */\n      migratedFrom?: string[];\n      seen?: string[];\n      playUrl?: string | null;\n      [key: string]: unknown;\n    };\n    /** The course record: title, minutes, badge, pass mark and path. */\n    course: Record<string, unknown>;\n    /** What the player plays: eras and steps (course-script v1). No answer keys. */\n    script: Record<string, unknown>;\n    /** Your progress: required steps done, the next one, and the certificate once earned. */\n    progress: {\n      done: number;\n      required: number;\n      percent: number;\n      complete: boolean;\n      next?: string | null;\n      credentialId?: string | null;\n      credential?: Record<string, unknown> | null;\n      steps?: Array<Record<string, unknown>>;\n      [key: string]: unknown;\n    };\n    /** Your own answers by interaction id (with the reveal or explanation once answered). */\n    answers: Record<string, unknown>;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.learn {\n  /** Start a library course. Start a course from the library, or pick it up where you left off: an enrollment tied to the course's published version, taken in the guided course player. Nothing is copied: the course's slates stay read-only, and your progress, answers and badge are your own records. latest: true moves you to the latest published version. To make a course of your own to change, copy it instead (library.fork). Guests may enroll; their progress comes with them when they sign up. @scope projects:read @idempotent */\n  function enroll(input: {\n    /** The library course: its item id or its slug (such as ai-2010-2026). (1–128 characters) */\n    itemId: string;\n    /** Move to the latest published version. (default false) */\n    latest?: boolean;\n  }): Promise<({\n    item: {\n      id: string;\n      slug: string;\n      title: string;\n      license?: string;\n      [key: string]: unknown;\n    };\n    enrollment: {\n      id: string;\n      /** The published version you take. */\n      version: number;\n      latestVersion?: number;\n      /** The step you were last on (resume here). */\n      at: string | null;\n      startedAt?: string | null;\n      completedAt?: string | null;\n      /** Projects made by the older Start course whose progress came over. */\n      migratedFrom?: string[];\n      seen?: string[];\n      playUrl?: string | null;\n      [key: string]: unknown;\n    };\n    /** The course record: title, minutes, badge, pass mark and path. */\n    course: Record<string, unknown>;\n    /** What the player plays: eras and steps (course-script v1). No answer keys. */\n    script: Record<string, unknown>;\n    /** Your progress: required steps done, the next one, and the certificate once earned. */\n    progress: {\n      done: number;\n      required: number;\n      percent: number;\n      complete: boolean;\n      next?: string | null;\n      credentialId?: string | null;\n      credential?: Record<string, unknown> | null;\n      steps?: Array<Record<string, unknown>>;\n      [key: string]: unknown;\n    };\n    /** Your own answers by interaction id (with the reveal or explanation once answered). */\n    answers: Record<string, unknown>;\n    /** Your own answers to the smart components on the course slate, by componentId: your placements or words, whether right, and what was released to you once you answered. */\n    components?: Record<string, unknown>;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "enroll_in_course",
         "title": "Start a library course",
@@ -9387,7 +9387,7 @@
       "name": "learn.respond",
       "id": "learn.respond",
       "title": "Answer a question in a course",
-      "summary": "Answer a question in a course you are taking. poll: an option's index; confidence: 1 to the scale; predict: a choice's index (answers the reveal); check: a choice's index, or indexes for a multi question (answers right or not and the explanation, never the answer key); reflect: your words (private: the course's owner sees only that you wrote one); eraCheck: { placements } for the whole knowledge check, graded on the server (counts toward the certificate; an agent's answers are practice). Answering again replaces your answer.",
+      "summary": "Answer a question in a course you are taking. poll: an option's index; confidence: 1 to the scale; predict: a choice's index (answers the reveal); check: a choice's index, or indexes for a multi question (answers right or not and the explanation, never the answer key); reflect: your words (private: the course's owner sees only that you wrote one); eraCheck: { placements } for the whole knowledge check, graded on the server (counts toward the certificate; an agent's answers are practice). With a componentId (a smart component on the course slate, at this step): { placements } where you put your chips, or { text } for a reflection; graded on the server against keys you never receive, and the reveal or explanations come back only once you have answered. Answering again replaces your answer.",
       "kind": "write",
       "readOnly": false,
       "destructive": false,
@@ -9407,17 +9407,18 @@
         ],
         "queryParams": [],
         "bodyParams": [
+          "componentId",
           "answer"
         ]
       },
-      "index": "learn.respond({itemId,stepId,answer}): Answer a question in a course",
+      "index": "learn.respond({itemId,stepId,componentId?,answer}): Answer a question in a course",
       "toolset": "learning",
       "types": [],
-      "dts": "declare namespace slatebox.learn {\n  /** Answer a question in a course. Answer a question in a course you are taking. poll: an option's index; confidence: 1 to the scale; predict: a choice's index (answers the reveal); check: a choice's index, or indexes for a multi question (answers right or not and the explanation, never the answer key); reflect: your words (private: the course's owner sees only that you wrote one); eraCheck: { placements } for the whole knowledge check, graded on the server (counts toward the certificate; an agent's answers are practice). Answering again replaces your answer. @scope projects:read */\n  function respond(input: {\n    /** The library course: its item id or its slug (such as ai-2010-2026). (1–128 characters) */\n    itemId: string;\n    /** A step of the course script. (1–64 characters) */\n    stepId: string;\n    /** An index, a list of indexes, your words, or { placements } for an era check. */\n    answer: number | number[] | string | {\n      /** (at most 24 items) */\n      placements: Array<{\n        /** (at most 64 characters) */\n        cardId: string;\n        /** (at most 64 characters) */\n        laneId: string;\n        /** (0 to 64) */\n        index?: number;\n      }>;\n    };\n  }): Promise<({\n    stepId: string;\n    interactionId: string;\n    kind: string;\n    correct: boolean | null;\n    reveal?: string;\n    explain?: string;\n    score?: number;\n    max?: number;\n    percent?: number;\n    perQuestion?: Array<Record<string, unknown>>;\n    /** Your progress: required steps done, the next one, and the certificate once earned. */\n    progress?: {\n      done: number;\n      required: number;\n      percent: number;\n      complete: boolean;\n      next?: string | null;\n      credentialId?: string | null;\n      credential?: Record<string, unknown> | null;\n      steps?: Array<Record<string, unknown>>;\n      [key: string]: unknown;\n    };\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.learn {\n  /** Answer a question in a course. Answer a question in a course you are taking. poll: an option's index; confidence: 1 to the scale; predict: a choice's index (answers the reveal); check: a choice's index, or indexes for a multi question (answers right or not and the explanation, never the answer key); reflect: your words (private: the course's owner sees only that you wrote one); eraCheck: { placements } for the whole knowledge check, graded on the server (counts toward the certificate; an agent's answers are practice). With a componentId (a smart component on the course slate, at this step): { placements } where you put your chips, or { text } for a reflection; graded on the server against keys you never receive, and the reveal or explanations come back only once you have answered. Answering again replaces your answer. @scope projects:read */\n  function respond(input: {\n    /** The library course: its item id or its slug (such as ai-2010-2026). (1–128 characters) */\n    itemId: string;\n    /** A step of the course script. (1–64 characters) */\n    stepId: string;\n    /** A smart component on the course slate: its board id. (1–128 characters) */\n    componentId?: string;\n    /** An index, a list of indexes, your words, or { placements } for an era check. With a componentId: { placements } or { text }. */\n    answer: number | number[] | string | {\n      /** (at most 24 items) */\n      placements: Array<{\n        /** (at most 64 characters) */\n        cardId: string;\n        /** (at most 64 characters) */\n        laneId: string;\n        /** (0 to 64) */\n        index?: number;\n      }>;\n    } | {\n      /** (1–2000 characters) */\n      text: string;\n    };\n  }): Promise<({\n    stepId: string;\n    componentId?: string;\n    interactionId: string;\n    kind: string;\n    correct: boolean | null;\n    /** What you are given now that you answered: the reveal text and the notes it is drawn into, and each graded question's explanation. */\n    release?: Record<string, unknown>;\n    reveal?: string;\n    explain?: string;\n    score?: number;\n    max?: number;\n    percent?: number;\n    perQuestion?: Array<Record<string, unknown>>;\n    /** Your progress: required steps done, the next one, and the certificate once earned. */\n    progress?: {\n      done: number;\n      required: number;\n      percent: number;\n      complete: boolean;\n      next?: string | null;\n      credentialId?: string | null;\n      credential?: Record<string, unknown> | null;\n      steps?: Array<Record<string, unknown>>;\n      [key: string]: unknown;\n    };\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "answer_course_step",
         "title": "Answer a course question",
-        "description": "Answer a poll, scale, prediction, check, reflection or era check in a course you are taking.\n\nAnswer a question in a course. Answer a question in a course you are taking. poll: an option's index; confidence: 1 to the scale; predict: a choice's index (answers the reveal); check: a choice's index, or indexes for a multi question (answers right or not and the explanation, never the answer key); reflect: your words (private: the course's owner sees only that you wrote one); eraCheck: { placements } for the whole knowledge check, graded on the server (counts toward the certificate; an agent's answers are practice). Answering again replaces your answer.",
+        "description": "Answer a poll, scale, prediction, check, reflection or era check in a course you are taking.\n\nAnswer a question in a course. Answer a question in a course you are taking. poll: an option's index; confidence: 1 to the scale; predict: a choice's index (answers the reveal); check: a choice's index, or indexes for a multi question (answers right or not and the explanation, never the answer key); reflect: your words (private: the course's owner sees only that you wrote one); eraCheck: { placements } for the whole knowledge check, graded on the server (counts toward the certificate; an agent's answers are practice). With a componentId (a smart component on the course slate, at this step): { placements } where you put your chips, or { text } for a reflection; graded on the server against keys you never receive, and the reveal or explanations come back only once you have answered. Answering again replaces your answer.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -9435,8 +9436,15 @@
               "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
               "description": "A step of the course script."
             },
+            "componentId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_:.-]*$",
+              "description": "A smart component on the course slate: its board id."
+            },
             "answer": {
-              "description": "An index, a list of indexes, your words, or { placements } for an era check.",
+              "description": "An index, a list of indexes, your words, or { placements } for an era check. With a componentId: { placements } or { text }.",
               "anyOf": [
                 {
                   "type": "integer",
@@ -9489,6 +9497,20 @@
                   },
                   "required": [
                     "placements"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2000
+                    }
+                  },
+                  "required": [
+                    "text"
                   ],
                   "additionalProperties": false
                 }
@@ -10124,6 +10146,70 @@
         "annotations": {
           "title": "Submit a knowledge check",
           "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "learn.tally",
+      "id": "learn.tally",
+      "title": "How the class answered",
+      "summary": "How everyone taking a course answered a poll or confidence scale on its slate: the count in each answer column and the total. Numbers only, never who answered or what anyone else wrote. Shown as the component's tally rule says: always, once you have answered (refused with answer_first before), or only to the course's owner (host_only).",
+      "kind": "read",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "projects:read",
+      "modes": [],
+      "idempotency": "none",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/learning/courses/{itemId}/components/{componentId}/tally",
+        "pathParams": [
+          "itemId",
+          "componentId"
+        ],
+        "queryParams": [],
+        "bodyParams": []
+      },
+      "index": "learn.tally({itemId,componentId}): How the class answered",
+      "toolset": "learning",
+      "types": [],
+      "dts": "declare namespace slatebox.learn {\n  /** How the class answered. How everyone taking a course answered a poll or confidence scale on its slate: the count in each answer column and the total. Numbers only, never who answered or what anyone else wrote. Shown as the component's tally rule says: always, once you have answered (refused with answer_first before), or only to the course's owner (host_only). @scope projects:read */\n  function tally(input: {\n    /** The library course: its item id or its slug (such as ai-2010-2026). (1–128 characters) */\n    itemId: string;\n    /** A smart component on the course slate: its board id. (1–128 characters) */\n    componentId: string;\n  }): Promise<{\n    componentId: string;\n    show: \"always\" | \"after-answer\" | \"host\";\n    /** Answers in each column, by column id. */\n    counts: Record<string, number>;\n    total: number;\n    viewer?: \"host\";\n    [key: string]: unknown;\n  }>;\n}",
+      "tool": {
+        "name": "get_course_tally",
+        "title": "Read how the class answered",
+        "description": "Read the class counts for a poll or scale in a course you are taking (numbers by column, never who).\n\nHow the class answered. How everyone taking a course answered a poll or confidence scale on its slate: the count in each answer column and the total. Numbers only, never who answered or what anyone else wrote. Shown as the component's tally rule says: always, once you have answered (refused with answer_first before), or only to the course's owner (host_only).",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "itemId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+              "description": "The library course: its item id or its slug (such as ai-2010-2026)."
+            },
+            "componentId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_:.-]*$",
+              "description": "A smart component on the course slate: its board id."
+            }
+          },
+          "required": [
+            "itemId",
+            "componentId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Read how the class answered",
+          "readOnlyHint": true,
           "destructiveHint": false,
           "idempotentHint": true,
           "openWorldHint": false

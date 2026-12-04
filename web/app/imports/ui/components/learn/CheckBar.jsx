@@ -2,7 +2,7 @@
 // question itself is the board on the canvas (its title, its columns and the learner's own chips, which they drag);
 // the strip says which question it is and how many are answered, turns the questions (‹ ›), submits the attempt, and
 // once graded says the score and the question's sentence (right or not quite, and why) with Try again.
-// `check` is useCheckTaking's answer.
+// `check` is useComponentTaking's answer.
 import React from 'react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'

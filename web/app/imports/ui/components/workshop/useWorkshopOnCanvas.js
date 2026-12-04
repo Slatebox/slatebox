@@ -70,7 +70,7 @@ function changedLane(change, workshop) {
  * each other) and one view: only the board that `frames` the page fits the view when it is drawn and
  * when the canvas changes size; any board fits it when it is put in focus. `avoid`: the room the other
  * boards keep, which a note put "beside the board" goes past.
- * `check`: a learner taking the board's knowledge check (learn/useCheckTaking): { view, onMove, version }. The board
+ * `check`: a learner taking the board's knowledge check (learn/useComponentTaking): { view, onMove, version }. The board
  * is drawn as check.view makes it (one question, the learner's own chips) and only its answer chips move, on a
  * view-only slate too (the engine's `answering`); a move goes to check.onMove (their attempt), never to the board.
  * `host`: this person hosts the slate (its owner). A poll whose shares show to the host only shows them here (tally-viewer.mjs).

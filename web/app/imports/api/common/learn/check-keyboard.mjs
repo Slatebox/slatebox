@@ -4,7 +4,7 @@
 // The row lists the shown question's answer chips. Arrow keys (or Home and End) move between them; Enter or Space picks
 // one up. Then the arrow keys move between the question's columns (the tray first, as "Not answered"), and Enter or
 // Space puts the chip at the end of that column; Escape puts it down where it was. Each step is said aloud through a
-// polite live region. The placement goes through the same path as a drag (useCheckTaking onMove → learn.answer), so
+// polite live region. The placement goes through the same path as a drag (useComponentTaking onMove → learn.answer), so
 // the canvas redraws the chip where the keyboard put it.
 import { checkQuestions, checkStageView } from './check-taking.mjs'
 
@@ -25,7 +25,7 @@ export function keyboardStage(board, { placements = [], qid } = {}) {
 
 /**
  * The drawn board after the keyboard puts a chip in a column (at its end): what the canvas would hold after a drag, for
- * useCheckTaking's onMove (placementsAfterMove reads it). Null when the chip or the column is not on this question.
+ * useComponentTaking's onMove (placementsAfterMove reads it). Null when the chip or the column is not on this question.
  */
 export function drawnAfterKeyboard(board, { placements = [], qid, cardId, laneId } = {}) {
   const questions = checkQuestions(board)

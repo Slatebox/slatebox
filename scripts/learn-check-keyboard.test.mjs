@@ -72,7 +72,7 @@ test('arrow keys wrap, Home and End jump, other keys do nothing; the words said 
 test('the wiring: the strip carries the keyboard row, which answers through the drag\'s own path and says each step politely', () => {
   const bar = ui('components/learn/CheckBar.jsx')
   assert.match(bar, /<CheckKeys check=\{check\} \/>/)
-  const hook = ui('components/learn/useCheckTaking.js')
+  const hook = ui('components/learn/useComponentTaking.js')
   assert.match(hook, /\n    board,\n/, 'the hook hands the whole board to the keyboard row')
   const keysUi = ui('components/learn/CheckKeys.jsx')
   assert.match(keysUi, /check\.check\.onMove\(drawn\)/, 'a placement goes where a drag goes (learn.answer)')

@@ -1,7 +1,7 @@
 // Answering a knowledge check by keyboard (Slatebox Learn), inside the check strip: a toolbar of the shown question's
 // answer chips. Tab reaches it (it shows itself while it has focus, and stays out of the way of the pointer otherwise);
 // arrow keys choose a chip, Enter or Space picks it up, arrow keys choose a column, Enter or Space puts it there, Escape
-// cancels. Every step is said through a polite live region. A placement is the same answer a drag makes (useCheckTaking
+// cancels. Every step is said through a polite live region. A placement is the same answer a drag makes (useComponentTaking
 // onMove → learn.answer), so the canvas redraws the chip where it went. Rules: check-keyboard.mjs.
 import React from 'react'
 import Box from '@mui/material/Box'

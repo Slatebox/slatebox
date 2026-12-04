@@ -10,7 +10,11 @@
 //                     open READ_DWELL_SECONDS reads its lesson, the last overview chapter is the deck's last slide)
 //   learnAttempts     an era check's attempts, graded on the server against the course pack's keys (slate id
 //                     '<itemId>.<stepId>'), so certificates (certificates.mjs) read them as they read any check
-//   learnResponses    one per learner per question: the answer, right or not, the time on the step, how often changed
+//   learnResponses    one per learner per question: the answer, right or not, the time on the step, how often changed.
+//                     On a course slate (a course IS a slate) one per learner per smart component, _id
+//                     '<enrollment id>:<componentId>' (component-answers.mjs): learn.respond with a componentId grades
+//                     it on the server against the compiled keys and releases the reveal or explanation only then;
+//                     learn.tally counts everyone's rows by column, never who
 // Copy course (library.fork, course-pack.mjs createCourseStarter) is the separate way to make a course of your own to
 // edit. Copies made by the old Start course keep working: their progress comes over into the enrollment the first time
 // the learner opens the course in the player (migratedFrom), and the copy stays the learner's own project.
@@ -20,6 +24,7 @@ import { LearnError } from './keys.mjs'
 import { learnerOf } from './attempts.mjs'
 import { mergeFacts } from './progress.mjs'
 import { progressView } from './courses.mjs'
+import { componentsOf, gradeComponent, isComponentId, legacyAnswer, maySeeTally, readComponentAnswer, releaseFor, tallyOf } from './component-answers.mjs'
 
 const DWELL_MS = (READ_DWELL_SECONDS - 2) * 1000
 // Time on one step counts up to this much (a tab left open overnight is not an hour of reading).
@@ -53,7 +58,7 @@ const boardOf = (slate) => slate?.creative?.model?.workshop || null
 
 export function createEnrollments({
   enrollments, responses, items, versions, secrets, progress, attempts, certificates = null, buildStore = null,
-  grade, isReviewer = async () => false, now = () => Date.now(), appOrigin = () => '', rate = RESPOND_RATE, presentations = null,
+  grade, isReviewer = async () => false, now = () => Date.now(), appOrigin = () => '', rate = RESPOND_RATE, presentations = null, compiledFallback = null,
 }) {
   if (!enrollments || !responses || !items || !versions || !secrets || !progress || !attempts || !grade) throw new Error('createEnrollments needs its stores and a grader')
   const recent = new Map()
@@ -86,6 +91,32 @@ export function createEnrollments({
     return version
   }
   const hiddenOf = async (item, n) => (await secrets.findOne({ _id: `${item._id}:${n}` })) || {}
+
+  // The smart components of the version an enrollment takes (a course IS a slate): from the version's compiled slates
+  // and the pack's compiled secrets (component-answers.mjs packCompiled), else from compiledFallback (the server
+  // compiles a seeded course whose version predates its compiled slates). Kept per version: a version never changes.
+  const compiledCache = new Map()
+  async function componentsFor(item, version, hidden) {
+    const key = `${item._id}:${version.n}`
+    if (compiledCache.has(key)) return compiledCache.get(key)
+    let content = version.content?.compiled || null
+    let kept = hidden?.compiled || null
+    if (!content || !kept) {
+      const made = compiledFallback ? await compiledFallback(item, version) : null
+      if (made) { content = made.content; kept = made.secrets }
+    }
+    const components = content ? componentsOf(content, kept || {}) : new Map()
+    if (compiledCache.size > 200) compiledCache.clear()
+    compiledCache.set(key, components)
+    return components
+  }
+  async function componentFor(item, version, hidden, componentId) {
+    if (!isComponentId(componentId)) throw fail(404, 'not_found', 'That component is not in this course.')
+    const component = (await componentsFor(item, version, hidden)).get(componentId)
+    if (!component) throw fail(404, 'not_found', 'That component is not in this course.')
+    return component
+  }
+  const isHost = async (principal, item) => Boolean(principal?.userId && principal.kind !== 'guest' && ((item.authorId && item.authorId === principal.userId) || (await isReviewer(principal.userId))))
 
   async function write(doc, fields) {
     const result = await enrollments.updateOne({ _id: doc._id, rev: doc.rev }, { $set: { ...fields, rev: doc.rev + 1, updatedAt: new Date(now()) } })
@@ -155,6 +186,86 @@ export function createEnrollments({
     }
   }
 
+  // An era check is graded as a knowledge check attempt (learnAttempts, under the check's slot '<itemId>.<stepId>'), so
+  // the certificates read it as they read any check; the learner's best counts toward completion. The placements are
+  // read against the board they were made on (the old player's check slate, or the course slate's era-check component).
+  async function gradeEraCheck({ item, version, course, doc, learner, via, at, pathStepId, board, keys, placements }) {
+    if (!board?.quiz || !keys) throw fail(409, 'no_key', 'This check can’t be graded just now. Try again later.')
+    if (!placements) throw fail(400, 'invalid_request', 'Answer every question you can, then submit.')
+    const slate = { _id: checkSlateId(item._id, pathStepId), shareId: null }
+    let checked
+    try { checked = grade.read(board, placements) } catch (error) { throw fail(400, 'invalid_request', error?.message || 'Those answers don’t fit this check.') }
+    const open = await attempts.start(slate, 'main', learner, { via, projectId: courseKey(item._id), courseVersion: doc.version })
+    const answered = await attempts.answer(slate, learner, { attemptId: open._id, boardId: 'main', placements: checked, rev: open.rev, via })
+    const { doc: graded } = await attempts.submit(slate, learner, { attemptId: answered._id, boardId: 'main', via }, async (attempt) => ({ ...grade.quiz(board, attempt.placements, keys), keyRev: version.n }))
+    const percent = percentOf(graded.score, graded.max)
+    const pathStep = course.path.find((p) => p.stepId === pathStepId)
+    // the learner's checks, read afresh from their attempts (as courses.mjs refresh does for a project course)
+    const mineAll = (await attempts.mine(slate._id, 'main', learner)).filter((a) => a.state === 'submitted')
+    const best = (list) => list.reduce((top, a) => (!top || percentOf(a.score, a.max) > percentOf(top.score, top.max) ? a : top), null)
+    const any = best(mineAll)
+    const own = best(mineAll.filter((a) => a.via === 'app'))
+    const kept = await progress.update(courseKey(item._id), learner, (mine) => ({
+      steps: { ...mine.steps, [pathStepId]: { ...(mine.steps[pathStepId] || {}), seenAt: mine.steps[pathStepId]?.seenAt || new Date(at), attempts: mineAll.length, best: any ? { score: any.score, max: any.max, via: any.via } : null, bestApp: own ? { score: own.score, max: own.max } : null } },
+      courseVersion: doc.version,
+    }), { limit: false })
+    const out = await stampAndAward(item, course, learner, kept)
+    return {
+      record: { answer: null, correct: percent >= passMarkOf(course, pathStep), score: graded.score, max: graded.max, percent, perQuestion: graded.perQuestion || [], attemptId: graded._id },
+      credential: out.credential, progress: progressView(course, out.doc),
+    }
+  }
+
+  // learn.respond with a componentId: the learner's answer to a smart component on the course slate. Read against the
+  // component's own board, graded here against the compiled keys (never in the browser), kept as the learner's row
+  // (never on the slate), and only then is the reveal or explanation released to them.
+  async function respondComponent(principal, { learner, item, doc, version, script, stepId, componentId, answer }) {
+    const hidden = await hiddenOf(item, doc.version)
+    const component = await componentFor(item, version, hidden, componentId)
+    if (stepId !== undefined && stepId !== component.stepId) throw fail(404, 'not_found', 'That component is not at this step.')
+    const step = script.steps.find((s) => s.id === component.stepId) || null
+    const via = principal.kind === 'agent' ? 'agent' : 'app'
+    const at = now()
+    const msOnStep = doc.open?.stepId === component.stepId ? Math.min(Math.max(0, at - new Date(doc.open.at).getTime()), STEP_TIME_CAP_MS) : null
+    const clean = readComponentAnswer(component, answer, grade)
+    const course = libraryCourse(item, version)
+    let record
+    let credential = null
+    let progressOut = null
+    if (component.kind === 'eraCheck') {
+      const out = await gradeEraCheck({ item, version, course, doc, learner, via, at, pathStepId: component.pathStepId, board: component.model, keys: component.keys, placements: clean.placements })
+      const { answer: _a, ...rest } = out.record
+      record = rest
+      credential = out.credential
+      progressOut = out.progress
+    } else {
+      const marked = gradeComponent(component, clean, grade)
+      record = marked ? { ...marked, correct: marked.score === marked.max } : { correct: null }
+    }
+    const release = releaseFor(component, { answered: true, perQuestion: record.perQuestion })
+    const _id = `${doc._id}:${componentId}`
+    const had = await responses.findOne({ _id })
+    const legacy = legacyAnswer(component, clean)
+    const interactionId = component.interactionId || (component.pathStepId && component.kind === 'eraCheck' ? 'check:' + component.pathStepId : componentId)
+    const kind = step?.kind || component.kind
+    const row = {
+      _id, enrollmentId: doc._id, itemId: item._id, version: doc.version, componentId, component: component.component, stopId: component.stepId, stepId: component.stepId,
+      interactionId, kind, learner: learner.key, userId: learner.userId, guestId: learner.guestId, via,
+      answer: legacy, ...(clean.placements && { placements: clean.placements }), ...(clean.text !== undefined && { text: clean.text }), ...record,
+      ...(release && { release }), private: Boolean(component.write && component.write.private !== false),
+      msOnStep: msOnStep ?? had?.msOnStep ?? null, firstAnswer: had ? had.firstAnswer : (legacy ?? record.percent ?? null),
+      firstCorrect: had ? had.firstCorrect : (record.correct ?? null), changes: had ? (had.changes || 0) + 1 : 0,
+      firstAt: had?.firstAt || new Date(at), answeredAt: new Date(at),
+    }
+    await responses.updateOne({ _id }, { $set: row }, { upsert: true })
+    return {
+      stepId: component.stepId, componentId, interactionId, kind, correct: row.correct ?? null,
+      ...(record.score !== undefined && { score: record.score, max: record.max, percent: record.percent, perQuestion: record.perQuestion }),
+      ...(release && { release }), ...(release?.reveal && { reveal: release.reveal.text }),
+      ...(progressOut && { progress: { ...progressOut, credential } }),
+    }
+  }
+
   const iso = (value) => (value ? new Date(value).toISOString() : null)
   const playUrl = (item, stepId) => (appOrigin() ? new URL(`/library/${item.slug || item._id}/play${stepId ? '?step=' + encodeURIComponent(stepId) : ''}`, appOrigin()).href : null)
 
@@ -165,7 +276,17 @@ export function createEnrollments({
     const doc = await progress.get(courseKey(item._id), learner)
     const mine = await responses.find({ enrollmentId: enrollment._id }).toArray()
     const answers = {}
+    const components = {}
     for (const r of mine) {
+      if (r.componentId) {
+        // a smart component's answer is the learner's own: their placements or words, graded, and what was released
+        components[r.componentId] = {
+          stopId: r.stopId, kind: r.kind, component: r.component, ...(r.placements && { placements: r.placements }), ...(r.text !== undefined && { text: r.text }),
+          correct: r.correct ?? null, at: iso(r.answeredAt), ...(r.score !== undefined && { score: r.score, max: r.max, percent: r.percent, perQuestion: r.perQuestion || [] }),
+          ...(r.release && { release: r.release }),
+        }
+        continue
+      }
       answers[r.interactionId] = {
         stepId: r.stepId, kind: r.kind, answer: r.answer, correct: r.correct ?? null, at: iso(r.answeredAt),
         ...(r.reveal && { reveal: r.reveal }), ...(r.explain && { explain: r.explain }),
@@ -184,6 +305,7 @@ export function createEnrollments({
       ...(version.compiled && { slates: await courseSlatesOf(version) }),
       progress: { ...progressView(course, doc), ...(credential !== undefined && { credential }) },
       answers,
+      components,
     }
   }
 
@@ -302,14 +424,16 @@ export function createEnrollments({
      * learn.respond: a learner's answer to a question in the course. A poll, a confidence scale and a reflection are
      * kept as they are; a predict or check is graded against the course pack's secret (the reveal or explanation comes
      * back, never the answer key); an era check (answer: { placements }) is graded as a knowledge check attempt and
-     * counts toward completion and the certificate.
+     * counts toward completion and the certificate. With a componentId it answers a smart component on the course
+     * slate (respondComponent): { placements } on a board of chips, { text } on a reflection.
      */
-    async respond(principal, { itemId, stepId, answer }) {
+    async respond(principal, { itemId, stepId, componentId, answer }) {
       const { learner, item, doc } = await enrollmentFor(principal, itemId)
       if (!doc) throw fail(404, 'not_enrolled', 'Start the course first.')
       take(doc._id)
       const version = await versionOf(item, doc.version)
       const script = versionScript(version)
+      if (componentId !== undefined) return respondComponent(principal, { learner, item, doc, version, script, stepId, componentId, answer })
       const step = script.steps.find((s) => s.id === stepId)
       if (!step || (!ANSWER_KINDS.includes(step.kind) && step.kind !== 'eraCheck')) throw fail(404, 'not_found', 'That step takes no answer.')
       const via = principal.kind === 'agent' ? 'agent' : 'app'
@@ -323,30 +447,11 @@ export function createEnrollments({
       if (step.kind === 'eraCheck') {
         const board = boardOf(version.content.steps?.[step.pathStepId]?.slate)
         const keys = hidden.keys?.[step.pathStepId]
-        if (!board?.quiz || !keys) throw fail(409, 'no_key', 'This check can’t be graded just now. Try again later.')
         const placements = Array.isArray(answer?.placements) ? answer.placements : null
-        if (!placements) throw fail(400, 'invalid_request', 'Answer every question you can, then submit.')
-        const slate = { _id: checkSlateId(item._id, step.pathStepId), shareId: null }
-        let checked
-        try { checked = grade.read(board, placements) } catch (error) { throw fail(400, 'invalid_request', error?.message || 'Those answers don’t fit this check.') }
-        const open = await attempts.start(slate, 'main', learner, { via, projectId: courseKey(item._id), courseVersion: doc.version })
-        const answered = await attempts.answer(slate, learner, { attemptId: open._id, boardId: 'main', placements: checked, rev: open.rev, via })
-        const { doc: graded } = await attempts.submit(slate, learner, { attemptId: answered._id, boardId: 'main', via }, async (attempt) => ({ ...grade.quiz(board, attempt.placements, keys), keyRev: version.n }))
-        const percent = percentOf(graded.score, graded.max)
-        const pathStep = course.path.find((p) => p.stepId === step.pathStepId)
-        // the learner's checks, read afresh from their attempts (as courses.mjs refresh does for a project course)
-        const mineAll = (await attempts.mine(slate._id, 'main', learner)).filter((a) => a.state === 'submitted')
-        const best = (list) => list.reduce((top, a) => (!top || percentOf(a.score, a.max) > percentOf(top.score, top.max) ? a : top), null)
-        const any = best(mineAll)
-        const own = best(mineAll.filter((a) => a.via === 'app'))
-        const kept = await progress.update(courseKey(item._id), learner, (mine) => ({
-          steps: { ...mine.steps, [step.pathStepId]: { ...(mine.steps[step.pathStepId] || {}), seenAt: mine.steps[step.pathStepId]?.seenAt || new Date(at), attempts: mineAll.length, best: any ? { score: any.score, max: any.max, via: any.via } : null, bestApp: own ? { score: own.score, max: own.max } : null } },
-          courseVersion: doc.version,
-        }), { limit: false })
-        const out = await stampAndAward(item, course, learner, kept)
+        const out = await gradeEraCheck({ item, version, course, doc, learner, via, at, pathStepId: step.pathStepId, board, keys, placements })
+        record = out.record
         credential = out.credential
-        progressOut = progressView(course, out.doc)
-        record = { answer: null, correct: percent >= passMarkOf(course, pathStep), score: graded.score, max: graded.max, percent, perQuestion: graded.perQuestion || [], attemptId: graded._id }
+        progressOut = out.progress
       } else {
         const clean = (() => { try { return readAnswer(step, answer) } catch (error) { throw fail(400, 'invalid_request', error.message) } })()
         const graded = step.kind === 'predict' || step.kind === 'check' ? gradeAnswer(hidden.script?.[step.interactionId], clean) : { correct: null }
@@ -371,6 +476,28 @@ export function createEnrollments({
     },
 
     /**
+     * learn.tally: how the class answered a tallied component (a poll, a confidence scale): each answer column's count
+     * and the total, numbers only, never who. Shown as the component's tally rule says: always; once this learner has
+     * answered (after-answer); or only to the course's host (its author, a reviewer for Slatebox's own).
+     */
+    async tally(principal, { itemId, componentId }) {
+      const { item, doc } = await enrollmentFor(principal, itemId)
+      const host = await isHost(principal, item)
+      if (!doc && !host) throw fail(404, 'not_enrolled', 'Start the course first.')
+      if (doc) take(doc._id)
+      const version = await versionOf(item, doc ? doc.version : item.publishedVersion)
+      const component = await componentFor(item, version, await hiddenOf(item, version.n), componentId)
+      if (!component.tally) throw fail(404, 'not_found', 'That component keeps no tally.')
+      const answered = Boolean(doc && (await responses.findOne({ _id: `${doc._id}:${componentId}` })))
+      if (!maySeeTally(component, { answered, host })) {
+        throw fail(403, component.tally === 'host' ? 'host_only' : 'answer_first', component.tally === 'host' ? 'Only the course’s owner sees how everyone answered.' : 'Answer first to see how everyone answered.')
+      }
+      const rows = await responses.find({ itemId: item._id, componentId }, { projection: { placements: 1 } }).toArray()
+      const { counts, total } = tallyOf(component, rows)
+      return { componentId, show: component.tally, counts, total, ...(host && { viewer: 'host' }) }
+    },
+
+    /**
      * learn.courseResults: the course's owner (its author; a reviewer for Slatebox's own) sees how learners did: per
      * step how many reached it and the median time on it, per question the totals, and each learner's place and
      * answers under a label (Learner 1, 2 ...), never their name or address. A reflection is never shown, only counted.
@@ -384,7 +511,15 @@ export function createEnrollments({
       const script = versionScript(version)
       const course = libraryCourse(item, version)
       const all = (await enrollments.find({ itemId: item._id }).toArray()).sort((a, b) => new Date(a.startedAt) - new Date(b.startedAt))
-      const rows = await responses.find({ itemId: item._id }).toArray()
+      // one answer per learner per question: a course slate's component row and an older player's row for the same
+      // question count once (the latest)
+      const latest = new Map()
+      for (const r of await responses.find({ itemId: item._id }).toArray()) {
+        const key = `${r.enrollmentId}\u0000${r.interactionId || r.componentId}`
+        const had = latest.get(key)
+        if (!had || new Date(r.answeredAt) >= new Date(had.answeredAt)) latest.set(key, r)
+      }
+      const rows = [...latest.values()]
       const facts = await progress.everyone(courseKey(item._id))
       const factsOf = new Map(facts.map((doc) => [doc.learner, doc]))
       const people = all.map((enrollment, i) => {
@@ -431,7 +566,8 @@ export function createEnrollments({
         if (!theirs) await enrollments.insertOne({ ...doc, _id, userId, guestId: null, learner: 'user:' + userId, rev: 1 }).catch(() => null)
         const rows = await responses.find({ enrollmentId: doc._id }).toArray()
         for (const row of rows) {
-          const next = `${_id}:${row.interactionId}`
+          // the row's own key after its enrollment's (an interaction id, or a course slate's componentId)
+          const next = `${_id}:${row._id.slice(doc._id.length + 1)}`
           if (!(await responses.findOne({ _id: next }))) await responses.updateOne({ _id: next }, { $set: { ...row, _id: next, enrollmentId: _id, userId, guestId: null, learner: 'user:' + userId } }, { upsert: true })
           await responses.deleteOne({ _id: row._id })
         }

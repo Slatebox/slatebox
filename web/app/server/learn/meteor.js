@@ -40,6 +40,7 @@ import { createSlateIO } from './slate-io.mjs'
 import { createCourseStarter, isLibraryCourseDrive, seedCoursePack } from './course-pack.mjs'
 import { createCoursePublisher } from './course-publish.mjs'
 import { createEnrollments } from './enrollments.mjs'
+import { createCompiledFallback } from './course-compiled.mjs'
 import { setLibraryCourses } from '../library/course-hooks.mjs'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { validateWorkshop, gradeQuiz, readPlacements } from 'slateboxjs/workshops/model'
@@ -244,6 +245,8 @@ learn.enrollments = createEnrollments({
   certificates,
   buildStore: LearnBuild.rawCollection(),
   grade: { read: readPlacements, quiz: gradeQuiz },
+  // a seeded course whose version predates its compiled slates: compiled here from the same library entry
+  compiledFallback: createCompiledFallback({ courses: SEEDED_LIBRARY_COURSES }),
   // read when called: the library's Meteor side loads its own dependencies
   isReviewer: async (userId) => Boolean(userId) && (await import('../library/meteor')).isLibraryReviewer(userId),
   appOrigin,

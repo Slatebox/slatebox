@@ -4,7 +4,9 @@
 //   learn.course          the course as you take it: the script, your place, your progress, your own answers
 //   learn.courseStep      you opened or left a step (the server times it; lessons read, the overview's last slide)
 //   learn.respond         your answer to a question in the course (polls, scales, predictions, checks, reflections,
-//                         era checks graded on the server)
+//                         era checks graded on the server); with a componentId, your answer to a smart component on
+//                         the course slate, graded on the server, its reveal or explanation released only then
+//   learn.tally           how the class answered a poll or scale on the course slate: counts by column, never who
 //   learn.courseResults   the course's owner: per step and per question totals, each learner under a label
 //   learn.myEnrollments   the library courses you are taking ("My learning")
 // Copy course (library.fork) stays the way to make a course of your own to edit.
@@ -24,6 +26,7 @@ const run = async (fn) => {
 }
 
 const itemIdInput = { type: 'string', minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]*$', description: 'The library course: its item id or its slug (such as ai-2010-2026).' }
+const componentIdInput = { type: 'string', minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9][A-Za-z0-9_:.-]*$', description: 'A smart component on the course slate: its board id.' }
 const stepIdInput = { type: 'string', minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]*$', description: 'A step of the course script.' }
 const progressOutput = {
   type: 'object',
@@ -52,6 +55,7 @@ const stateOutput = {
     script: { type: 'object', description: 'What the player plays: eras and steps (course-script v1). No answer keys.' },
     progress: progressOutput,
     answers: { type: 'object', description: 'Your own answers by interaction id (with the reveal or explanation once answered).' },
+    components: { type: 'object', description: 'Your own answers to the smart components on the course slate, by componentId: your placements or words, whether right, and what was released to you once you answered.' },
   },
   required: ['item', 'enrollment', 'course', 'script', 'progress', 'answers'],
 }
@@ -118,7 +122,7 @@ export const learnRespond = defineAction({
   id: 'learn.respond',
   title: 'Answer a question in a course',
   description:
-    'Answer a question in a course you are taking. poll: an option\'s index; confidence: 1 to the scale; predict: a choice\'s index (answers the reveal); check: a choice\'s index, or indexes for a multi question (answers right or not and the explanation, never the answer key); reflect: your words (private: the course\'s owner sees only that you wrote one); eraCheck: { placements } for the whole knowledge check, graded on the server (counts toward the certificate; an agent\'s answers are practice). Answering again replaces your answer.',
+    'Answer a question in a course you are taking. poll: an option\'s index; confidence: 1 to the scale; predict: a choice\'s index (answers the reveal); check: a choice\'s index, or indexes for a multi question (answers right or not and the explanation, never the answer key); reflect: your words (private: the course\'s owner sees only that you wrote one); eraCheck: { placements } for the whole knowledge check, graded on the server (counts toward the certificate; an agent\'s answers are practice). With a componentId (a smart component on the course slate, at this step): { placements } where you put your chips, or { text } for a reflection; graded on the server against keys you never receive, and the reveal or explanations come back only once you have answered. Answering again replaces your answer.',
   toolset: TOOLSET,
   kind: 'write',
   scope: 'projects:read',
@@ -133,8 +137,9 @@ export const learnRespond = defineAction({
     properties: {
       itemId: itemIdInput,
       stepId: stepIdInput,
+      componentId: componentIdInput,
       answer: {
-        description: 'An index, a list of indexes, your words, or { placements } for an era check.',
+        description: 'An index, a list of indexes, your words, or { placements } for an era check. With a componentId: { placements } or { text }.',
         anyOf: [
           { type: 'integer', minimum: 0, maximum: 10 },
           { type: 'array', maxItems: 6, items: { type: 'integer', minimum: 0, maximum: 10 } },
@@ -145,6 +150,7 @@ export const learnRespond = defineAction({
             required: ['placements'],
             additionalProperties: false,
           },
+          { type: 'object', properties: { text: { type: 'string', minLength: 1, maxLength: 2000 } }, required: ['text'], additionalProperties: false },
         ],
       },
     },
@@ -154,7 +160,8 @@ export const learnRespond = defineAction({
   output: {
     type: 'object',
     properties: {
-      stepId: { type: 'string' }, interactionId: { type: 'string' }, kind: { type: 'string' }, correct: { type: ['boolean', 'null'] },
+      stepId: { type: 'string' }, componentId: { type: 'string' }, interactionId: { type: 'string' }, kind: { type: 'string' }, correct: { type: ['boolean', 'null'] },
+      release: { type: 'object', description: 'What you are given now that you answered: the reveal text and the notes it is drawn into, and each graded question\'s explanation.' },
       reveal: { type: 'string' }, explain: { type: 'string' }, score: { type: 'integer' }, max: { type: 'integer' }, percent: { type: 'integer' },
       perQuestion: { type: 'array', items: { type: 'object' } }, progress: progressOutput,
     },
@@ -163,6 +170,29 @@ export const learnRespond = defineAction({
   audit: off,
   tool: { name: 'answer_course_step', title: 'Answer a course question', description: 'Answer a poll, scale, prediction, check, reflection or era check in a course you are taking.' },
   handler: (principal, input, { deps }) => run(() => enrollmentsOf(deps).respond(principal, input)),
+})
+
+export const learnTally = defineAction({
+  id: 'learn.tally',
+  title: 'How the class answered',
+  description: 'How everyone taking a course answered a poll or confidence scale on its slate: the count in each answer column and the total. Numbers only, never who answered or what anyone else wrote. Shown as the component\'s tally rule says: always, once you have answered (refused with answer_first before), or only to the course\'s owner (host_only).',
+  toolset: TOOLSET,
+  kind: 'read',
+  scope: 'projects:read',
+  principals: ['person', 'guest', 'agent'],
+  mounts: { ddp: true, http: { method: 'GET', path: '/learning/courses/{itemId}/components/{componentId}/tally', operationId: 'getCourseTally' } },
+  input: { type: 'object', properties: { itemId: itemIdInput, componentId: componentIdInput }, required: ['itemId', 'componentId'], additionalProperties: false },
+  output: {
+    type: 'object',
+    properties: {
+      componentId: { type: 'string' }, show: { type: 'string', enum: ['always', 'after-answer', 'host'] },
+      counts: { type: 'object', additionalProperties: { type: 'integer' }, description: 'Answers in each column, by column id.' },
+      total: { type: 'integer' }, viewer: { type: 'string', enum: ['host'] },
+    },
+    required: ['componentId', 'show', 'counts', 'total'],
+  },
+  tool: { name: 'get_course_tally', title: 'Read how the class answered', description: 'Read the class counts for a poll or scale in a course you are taking (numbers by column, never who).' },
+  handler: (principal, input, { deps }) => run(() => enrollmentsOf(deps).tally(principal, input)),
 })
 
 export const learnCourseResults = defineAction({
@@ -219,4 +249,4 @@ export const learnMyEnrollments = defineAction({
   handler: (principal, _input, { deps }) => run(() => enrollmentsOf(deps).mine(principal)),
 })
 
-export default [learnEnroll, learnCourse, learnCourseStep, learnRespond, learnCourseResults, learnMyEnrollments]
+export default [learnEnroll, learnCourse, learnCourseStep, learnRespond, learnTally, learnCourseResults, learnMyEnrollments]

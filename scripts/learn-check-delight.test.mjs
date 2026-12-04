@@ -59,7 +59,7 @@ test('the kit: effects through the engine\'s slate.effect (none on the legacy sh
   assert.match(confetti, /pointerEvents: 'none'/)
   assert.match(confetti, /canvas\.remove\(\)/)
   // The check loads the kit when something celebrates; its strip offers the one sounds setting.
-  const hook = src('ui/components/learn/useCheckTaking.js')
+  const hook = src('ui/components/learn/useComponentTaking.js')
   assert.match(hook, /const kit = \(\) => import\('\.\.\/\.\.\/delight'\)/)
   assert.doesNotMatch(hook, /^import .*\/delight'/m)
   assert.match(hook, /delight\('drop', \{ nodeId: names\.card\(landed\.cardId\), laneNodeId: names\.column\(landed\.laneId\) \}\)/)
