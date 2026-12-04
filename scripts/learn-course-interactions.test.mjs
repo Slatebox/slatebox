@@ -90,10 +90,9 @@ test('source discipline: every graded truth rests on a fact the course holds, an
     for (const chip of item.chips || []) {
       const says = ai.get(chip.factId).text
       if ((item.unit || 'year') === 'month') {
-        const [year, m] = chip.at.split('-').map(Number), month = MONTHS[m - 1]
+        const year = Math.floor(chip.at / 12), month = MONTHS[chip.at % 12]
         assert.ok(says.includes(String(year)) && says.includes(month), `${id} ${chip.id}: ${month} ${year} in "${says}"`)
       } else assert.ok(says.includes(String(chip.at)), `${id} ${chip.id}: ${chip.at} in "${says}"`)
-      // 'YYYY-MM' strings and years both compare in order
       assert.ok(chip.at > item.range[0] && chip.at < item.range[1], `${id} ${chip.id} sits inside its line, not at an end (that would give it away)`)
     }
   }

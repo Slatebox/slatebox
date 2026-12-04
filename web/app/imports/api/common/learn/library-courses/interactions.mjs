@@ -9,8 +9,11 @@
 // so scripts/learn-course-sources.mjs confirms it. Answers go to the course pack's secrets (splitScript), never onto a
 // slate. Lowercase prose in anything seeded; plain words and US spelling.
 
-/** A month on a month timeline, as a script writes it: 'YYYY-MM' (course-script.mjs axisValue reads it). */
-export const ym = (year, month) => `${year}-${String(month).padStart(2, '0')}`
+/**
+ * A month on a month timeline: whole months counted from year 0, the engine's axis unit (Feb 2019 is ym(2019, 2) =
+ * 2019 * 12 + 1). A number, which course-script.mjs axisValue takes as it is and course-quality.mjs can range-check.
+ */
+export const ym = (year, month) => year * 12 + (month - 1)
 
 /** A decoy piece of a pipeline: a piece with no slot (slot: null), its id made from its words. */
 const decoyPieces = (decoys) => decoys.map((label) => ({ id: 'd-' + label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40), label, slot: null }))
