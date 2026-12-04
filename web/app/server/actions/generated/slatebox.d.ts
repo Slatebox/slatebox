@@ -5524,9 +5524,21 @@ declare namespace slatebox.learn {
       /** (at most 64 characters) */
       lane?: string;
       lanes?: string[] | Record<string, string>;
-      /** (at most 6 items) */
+      /** (at most 8 items) */
       order?: string[];
       pairs?: Record<string, string>;
+      at?: Record<string, number>;
+      value?: number;
+      tolerance?: {
+        kind?: "ratio" | "abs";
+        /** (at least 0) */
+        full: number;
+        /** (at least 0) */
+        half: number;
+      };
+      parent?: Record<string, string | null>;
+      slot?: Record<string, string>;
+      captions?: Record<string, string>;
     }>;
     [key: string]: unknown;
   }>;
@@ -6177,7 +6189,7 @@ declare namespace slatebox.learn {
 }
 
 declare namespace slatebox.learn {
-  /** Answer a question in a course. Answer a question in a course you are taking. poll: an option's index; confidence: 1 to the scale; predict: a choice's index (answers the reveal); check: a choice's index, or indexes for a multi question (answers right or not and the explanation, never the answer key); reflect: your words (private: the course's owner sees only that you wrote one); eraCheck: { placements } for the whole knowledge check, graded on the server (counts toward the certificate; an agent's answers are practice). With a componentId (a smart component on the course slate, at this step): { placements } where you put your chips, or { text } for a reflection; graded on the server against keys you never receive, and the reveal or explanations come back only once you have answered. The finale's rating board ("Was this worth your time?") takes { placements } with your chip in column c1 to c5: your rating, 1 to 5, as courses.rate keeps it. Answering again replaces your answer. @scope projects:read */
+  /** Answer a question in a course. Answer a question in a course you are taking. poll: an option's index; confidence: 1 to the scale; predict: a choice's index (answers the reveal); check: a choice's index, or indexes for a multi question (answers right or not and the explanation, never the answer key); reflect: your words (private: the course's owner sees only that you wrote one); eraCheck: { placements } for the whole knowledge check, graded on the server (counts toward the certificate; an agent's answers are practice). With a componentId (a smart component on the course slate, at this step): { placements } where you put your chips, or { text } for a reflection; on a timeline, estimate, spectrum, ranking, tree or flow its own answer: { t: 'values', at: { cardId: number } }, { t: 'ranges', at: { cardId: [low, high] } }, { t: 'order', order: [cardId] }, { t: 'parents', parent: { cardId: parentId } } or { t: 'placements', placements } (a flow's slots); graded on the server against keys you never receive, and the reveal or explanations come back only once you have answered. The finale's rating board ("Was this worth your time?") takes { placements } with your chip in column c1 to c5: your rating, 1 to 5, as courses.rate keeps it. Answering again replaces your answer. @scope projects:read */
   function respond(input: {
     /** The library course: its item id or its slug (such as ai-2010-2026). (1–128 characters) */
     itemId: string;
@@ -6185,7 +6197,7 @@ declare namespace slatebox.learn {
     stepId: string;
     /** A smart component on the course slate: its board id. (1–128 characters) */
     componentId?: string;
-    /** An index, a list of indexes, your words, or { placements } for an era check. With a componentId: { placements } or { text }. */
+    /** An index, a list of indexes, your words, or { placements } for an era check. With a componentId: { placements }, { text }, or a tagged answer { t, ... } (values, ranges, order, parents or placements). */
     answer: number | number[] | string | {
       /** (at most 24 items) */
       placements: Array<{
@@ -6199,6 +6211,21 @@ declare namespace slatebox.learn {
     } | {
       /** (1–2000 characters) */
       text: string;
+    } | {
+      t: "placements" | "values" | "ranges" | "order" | "parents";
+      /** (at most 24 items) */
+      placements?: Array<{
+        /** (at most 64 characters) */
+        cardId: string;
+        /** (at most 64 characters) */
+        laneId: string;
+        /** (0 to 64) */
+        index?: number;
+      }>;
+      at?: Record<string, number | number[]>;
+      /** (at most 24 items) */
+      order?: string[];
+      parent?: Record<string, string | null>;
     };
   }): Promise<({
     stepId: string;
@@ -6206,13 +6233,20 @@ declare namespace slatebox.learn {
     interactionId: string;
     kind: string;
     correct: boolean | null;
-    /** What you are given now that you answered: the reveal text and the notes it is drawn into, and each graded question's explanation. */
+    /** What you are given now that you answered: the reveal text and the notes it is drawn into, each graded question's explanation, and once graded the truth the board draws for you alone (true values, the right order, the expert tree, a flow's slots). */
     release?: Record<string, unknown>;
     reveal?: string;
     explain?: string;
+    /** Points earned; round 2 boards give partial credit (0.5). */
     score?: number;
     max?: number;
     percent?: number;
+    /** A board of a check group (an era check, one board per question): how many of its boards you answered and, once all are, the group's score and whether it passed (a percentage over the summed points). */
+    group?: Record<string, unknown>;
+    /** An estimate: closerThanMost, whether you came closer than most of the class (a yes or no, never anyone's number). */
+    delight?: Record<string, unknown>;
+    /** A spectrum asked again: your own earlier answer (never anyone else's), to show how far you moved. */
+    paired?: Record<string, unknown>;
     perQuestion?: Array<Record<string, unknown>>;
     /** Your progress: required steps done, the next one, and the certificate once earned. */
     progress?: {
@@ -6479,7 +6513,7 @@ declare namespace slatebox.learn {
 }
 
 declare namespace slatebox.learn {
-  /** Set a knowledge check's answers. Set the answers of a knowledge check, by the keyRef its answer rule names for each question. They are kept apart from the board, so no read of the slate (the board, exports, the library, versions) carries them; learn.submit grades with them on the server. Each answer is checked against its question: { lane } for single and truefalse, { lanes } for multi, { order } for order (every chip, first to last), { pairs } for match, { lanes: { chipId: laneId } } for sort (the group of every chip). null takes an answer away. Needs edit access. @scope slates:write @idempotent */
+  /** Set a knowledge check's answers. Set the answers of a knowledge check, by the keyRef its answer rule names for each question. They are kept apart from the board, so no read of the slate (the board, exports, the library, versions) carries them; learn.submit grades with them on the server. Each answer is checked against its question: { lane } for single and truefalse, { lanes } for multi, { order } for order (every chip, first to last), { pairs } for match, { lanes: { chipId: laneId } } for sort (the group of every chip); for a timeline { at, tolerance? }, an estimate { value, tolerance? }, a ranking { order }, a tree { parent } and a flow { slot, captions? }. null takes an answer away. Needs edit access. @scope slates:write @idempotent */
   function setKey(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId: string;
@@ -6490,9 +6524,21 @@ declare namespace slatebox.learn {
       /** (at most 64 characters) */
       lane?: string;
       lanes?: string[] | Record<string, string>;
-      /** (at most 6 items) */
+      /** (at most 8 items) */
       order?: string[];
       pairs?: Record<string, string>;
+      at?: Record<string, number>;
+      value?: number;
+      tolerance?: {
+        kind?: "ratio" | "abs";
+        /** (at least 0) */
+        full: number;
+        /** (at least 0) */
+        half: number;
+      };
+      parent?: Record<string, string | null>;
+      slot?: Record<string, string>;
+      captions?: Record<string, string>;
     } | null>;
   }): Promise<({
     shareId: string;
@@ -6616,7 +6662,7 @@ declare namespace slatebox.learn {
 }
 
 declare namespace slatebox.learn {
-  /** How the class answered. How everyone taking a course answered a poll or confidence scale on its slate: the count in each answer column and the total. Numbers only, never who answered or what anyone else wrote. Shown as the component's tally rule says: always, once you have answered (refused with answer_first before), or only to the course's owner (host_only). @scope projects:read */
+  /** How the class answered. How everyone taking a course answered a poll, confidence scale, estimate, spectrum or ranking on its slate: the count in each answer column and the total; or, as: distribution, the spread under a line (bins and the class median); or, as: rank, the class order as Borda points and means. Aggregates only, from 3 answers up, never who answered or what anyone else wrote. Shown as the component's tally rule says: always, once you have answered (refused with answer_first before), or only to the course's owner (host_only). @scope projects:read */
   function tally(input: {
     /** The library course: its item id or its slug (such as ai-2010-2026). (1–128 characters) */
     itemId: string;
@@ -6626,9 +6672,17 @@ declare namespace slatebox.learn {
     componentId: string;
     show: "always" | "after-answer" | "host";
     /** Answers in each column, by column id. */
-    counts: Record<string, number>;
+    counts?: Record<string, number>;
     total: number;
     viewer?: "host";
+    /** Left out for counts by column. */
+    as?: "distribution" | "rank";
+    /** The spread (bins, n, median) or the class order (points, n), as the board draws it. */
+    tally?: Record<string, unknown>;
+    /** A ranking: each item's mean Borda points. */
+    means?: Record<string, number>;
+    /** An estimate you answered: whether you came closer than most of the class. */
+    closerThanMost?: boolean;
     [key: string]: unknown;
   }>;
 }
@@ -11607,7 +11661,7 @@ interface AddComponentPlan {
   operations: Array<{
     kind: "add_component";
     /** The library entry to add (components.list ids). Or name a shared library item with library instead. */
-    component?: "now-next-later" | "pros-cons" | "must-should-could" | "decision-path" | "retro" | "triage" | "team-board" | "launch-plan" | "customer-go-live" | "hiring-plan" | "sort-evidence" | "discovery-tree" | "break-down-problem" | "incident-review" | "impact-effort" | "reorg-sandbox" | "goals-owners" | "printable-page" | "sales-pipeline" | "budget" | "quick-poll" | "confidence-scale" | "predict" | "reflect" | "graded-sort";
+    component?: "now-next-later" | "pros-cons" | "must-should-could" | "decision-path" | "retro" | "triage" | "team-board" | "launch-plan" | "customer-go-live" | "hiring-plan" | "sort-evidence" | "discovery-tree" | "break-down-problem" | "incident-review" | "impact-effort" | "reorg-sandbox" | "goals-owners" | "printable-page" | "sales-pipeline" | "budget" | "quick-poll" | "confidence-scale" | "predict" | "reflect" | "graded-sort" | "timeline" | "estimate" | "spectrum" | "rank" | "tree" | "pipeline";
     /** A smart component from the shared library (in place of component). */
     library?: {
       /** A smart component from library.list (kind component), or one of your own. (1–120 characters) */
@@ -11617,6 +11671,8 @@ interface AddComponentPlan {
     };
     /** What it is about: names the board ("Retro: Q3 launch"). (1–100 characters) */
     topic?: string;
+    /** Build a timeline, estimate, spectrum, rank, tree or pipeline from its fields (components.get lists them), e.g. { title, range: [2010, 2016], unit: "year", chips: ["AlexNet", "AlphaGo"] } for a timeline. In place of topic; graded answers are set after with learn.setKey. */
+    spec?: Record<string, unknown>;
     /** The slate revision you read (slates.get). (at least 0) */
     expectedRevision: number;
   }>;
@@ -12456,7 +12512,7 @@ interface SlateRead {
 
 interface Workshop {
   title: string;
-  kind: "lanes" | "release-plan" | "customer-interviews" | "experiment-budget" | "map" | "launch-plan" | "pipeline" | "budget" | "hiring-plan" | "nest" | "grid";
+  kind: "lanes" | "release-plan" | "customer-interviews" | "experiment-budget" | "map" | "launch-plan" | "pipeline" | "budget" | "hiring-plan" | "nest" | "grid" | "axis";
   /** Launch plans: launch day, and the day the last task ends (name: what the plan calls its line, such as go-live). */
   launch?: {
     day: number;
@@ -12796,6 +12852,8 @@ interface WorkshopEditsPlan {
       };
       /** True to move it anyway when a rule refuses it, once the person agreed to break that rule (every board but release plans and startup experiences). The card shows who moved it anyway and when. */
       override?: boolean;
+      /** A ranking: the place it takes in the ranked column, 0 first (a card already there is reordered). Left out, it goes last. (0 to 24) */
+      index?: number;
     } | {
       kind: "advance_card";
       /** The token. */
@@ -13135,7 +13193,7 @@ interface WorkshopEditsPlan {
       kind: "add_rule";
       /** The rule, lanes by id or name. */
       rule: {
-        kind: "capacity" | "path" | "gate" | "bin" | "answer" | "tally" | "reveal" | "write" | "deadline" | "overlap" | "snap" | "workdays" | "blackout" | "cascade" | "locked" | "nests" | "children" | "depth" | "rank" | "emptyDrop" | "quadrant" | "parent" | "contains" | "sameOwnerAs" | "tileTypes" | "tileMax" | "tileNeeds" | "tileSpan";
+        kind: "capacity" | "path" | "gate" | "bin" | "answer" | "tally" | "reveal" | "write" | "deadline" | "overlap" | "snap" | "workdays" | "blackout" | "cascade" | "locked" | "nests" | "children" | "depth" | "rank" | "emptyDrop" | "quadrant" | "parent" | "contains" | "sameOwnerAs" | "tileTypes" | "tileMax" | "tileNeeds" | "tileSpan" | "axisSnap" | "axisRows" | "axisSpacing" | "rangeWidth";
         severity?: "refuse" | "warn";
         where?: string | {
           /** (1–64 characters) */
@@ -13221,6 +13279,11 @@ interface WorkshopEditsPlan {
         rows?: number;
         /** (1 to 8) */
         cols?: number;
+        step?: number;
+        /** (at least 0) */
+        min?: number;
+        as?: "counts" | "distribution";
+        truth?: boolean;
       };
     } | {
       kind: "set_rule";
@@ -13560,6 +13623,47 @@ interface WorkshopEditsPlan {
       shuffle?: boolean;
       /** Its name. Left out, “Page N”. (1–80 characters) */
       label?: string;
+    } | {
+      kind: "place_card";
+      /** The chip. */
+      card: string | {
+        /** (1–64 characters) */
+        id: string;
+      };
+      /** The value: a year, a month (year × 12 + month − 1), a number or a percent, on the line. */
+      at?: number;
+      /** A timeline with rows: the row, by id or name. */
+      row?: string | {
+        /** (1–64 characters) */
+        id: string;
+      };
+      /** True to take the chip back to the tray. */
+      tray?: boolean;
+    } | {
+      kind: "set_value";
+      /** The marker. Left out, the board’s one marker. */
+      card?: string | {
+        /** (1–64 characters) */
+        id: string;
+      };
+      /** Its value, on the line. */
+      value?: number;
+      /** A range: its low end. */
+      low?: number;
+      /** A range: its high end. */
+      high?: number;
+    } | {
+      kind: "set_axis";
+      /** Where the line starts. */
+      min?: number;
+      /** Where it ends. */
+      max?: number;
+      /** The space between its marks. */
+      tick?: number;
+      /** year, month, day, number or percent. */
+      unit?: "year" | "month" | "day" | "number" | "percent";
+      /** linear or log (a log line starts above 0). */
+      scale?: "linear" | "log";
     }>;
     /** (at least 0) */
     expectedRevision: number;

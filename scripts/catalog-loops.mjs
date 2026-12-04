@@ -25,6 +25,12 @@ const fills = ['#d5e9e3', '#fbdfac', '#dedef4', '#dcebf3', '#efd7dc']
 /** The sentence a loop is captioned with: the rule's own, from the engine. */
 export function loopCaption(entry) {
   const board = validateWorkshop(catalogPreset(entry.id, undefined, samples))
+  // Round 2's smart components: a timeline's snap, an estimate's or a spectrum's spread, a ranking's top n, a tree's
+  // own line (its rules only say where each role sits), a flow's slots.
+  if (entry.id === 'timeline') return behaviourLines(board).find(line => /snap/.test(line))
+  if (board.kind === 'axis') return behaviourLines(board).find(line => /spread/.test(line))
+  if (board.rank) return behaviourLines(board).find(line => / holds \d+\.$/.test(line))
+  if (entry.id === 'tree') return entry.loop.caption
   // A learning board (a poll, a scale, a prediction, a reflection, a sorting quiz): the line of its one rule.
   if (board.behaviour?.rules.some(rule => ['tally', 'write', 'answer'].includes(rule.kind))) return behaviourLines(board)[0]
   switch (entry.id) {
@@ -80,6 +86,56 @@ function lanesLoop(entry, board, caption) {
   body += `<rect class="m-${id}" x="9" y="32" width="${w - 8}" height="10" rx="2" fill="${paper}" stroke="${ink}" stroke-width=".6"/>`
   const keyframes = `@keyframes mv-${id}{0%,12%{transform:translate(0,0)}40%,60%{transform:translate(${tx - 9}px,${ty - 32}px)}52%{transform:translate(${tx - 9 + 2}px,${ty - 32}px)}56%{transform:translate(${tx - 9 - 2}px,${ty - 32}px)}88%,100%{transform:translate(0,0)}}` +
     `.m-${id}{animation-name:mv-${id}}@keyframes dm-${id}{0%,38%,66%,100%{opacity:1}44%,60%{opacity:.45;stroke:${refuse}}}.d-${id}{animation-name:dm-${id};stroke-width:1}`
+  return frame(id, body, caption, keyframes)
+}
+
+// A timeline, an estimate, a spectrum: a line with its ticks, a chip that slides along it and stands on its value.
+function axisLoop(entry, board, caption) {
+  const id = entry.id
+  let body = '<line x1="12" y1="46" x2="148" y2="46" stroke="' + ink + '" stroke-width="1.2"/>'
+  for (let i = 0; i <= 8; i++) body += '<line x1="' + (12 + i * 17) + '" y1="43" x2="' + (12 + i * 17) + '" y2="49" stroke="' + ink + '" stroke-width=".6"/>'
+  const ends = board.axis.labels ?? [String(board.axis.min), String(board.axis.max)]
+  body += '<text class="t-' + id + '" x="12" y="58">' + esc(String(ends[0]).slice(0, 14)) + '</text><text class="t-' + id + '" x="148" y="58" text-anchor="end">' + esc(String(ends[1]).slice(0, 14)) + '</text>'
+  // the class's spread under the line (an estimate, a spectrum) fades in once the chip stands
+  if (board.axis.mode !== 'place') [3, 6, 9, 5, 2].forEach((h, i) => { body += '<rect class="d-' + id + '" x="' + (70 + i * 8) + '" y="' + (70 - h) + '" width="6" height="' + h + '" fill="' + fills[0] + '"/>' })
+  body += '<g class="m-' + id + '"><rect x="14" y="14" width="30" height="12" rx="3" fill="' + fills[1] + '" stroke="' + ink + '" stroke-width=".6"/><line x1="29" y1="26" x2="29" y2="46" stroke="' + ink + '" stroke-width=".6"/></g>'
+  const keyframes = '@keyframes mv-' + id + '{0%,12%{transform:translate(0,0)}45%,85%{transform:translate(68px,0)}100%{transform:translate(0,0)}}.m-' + id + '{animation-name:mv-' + id + '}' +
+    '@keyframes dm-' + id + '{0%,45%,95%,100%{opacity:0}55%,85%{opacity:1}}.d-' + id + '{animation-name:dm-' + id + '}'
+  return frame(id, body, caption, keyframes)
+}
+
+// A ranking: numbered places, a card lifted from the tray into a place while the others spring aside.
+function rankLoop(entry, board, caption) {
+  const id = entry.id
+  const items = board.cards.slice(0, 4)
+  let body = ''
+  items.forEach((card, i) => {
+    body += '<text class="t-' + id + '" x="48" y="' + (17 + i * 14) + '" text-anchor="end">' + (i + 1) + '.</text>' +
+      '<rect ' + (i === 1 ? 'class="d-' + id + '" ' : '') + 'x="52" y="' + (8 + i * 14) + '" width="60" height="11" rx="2" fill="' + fills[i] + '" stroke="#b9b3a3" stroke-width=".5"/>' +
+      '<text class="t-' + id + '" x="56" y="' + (15.5 + i * 14) + '">' + esc(card.label.slice(0, 14)) + '</text>'
+  })
+  body += '<rect class="m-' + id + '" x="118" y="50" width="36" height="11" rx="2" fill="' + paper + '" stroke="' + ink + '" stroke-width=".6"/>'
+  const keyframes = '@keyframes mv-' + id + '{0%,12%{transform:translate(0,0)}45%,85%{transform:translate(-66px,-28px)}100%{transform:translate(0,0)}}.m-' + id + '{animation-name:mv-' + id + '}' +
+    '@keyframes dm-' + id + '{0%,30%,90%,100%{transform:translate(0,0)}45%,85%{transform:translate(0,14px)}}.d-' + id + '{animation-name:dm-' + id + '}'
+  return frame(id, body, caption, keyframes)
+}
+
+// A flow: slots joined by arrows; a piece drops into the empty one, then a packet runs along the arrows.
+function slotsLoop(entry, board, caption) {
+  const id = entry.id
+  const slots = board.lanes.filter(lane => lane.station && board.quiz?.questions.some(q => q.lanes.includes(lane.id))).slice(0, 4)
+  const w = 140 / slots.length
+  let body = ''
+  slots.forEach((slot, i) => {
+    const x = 10 + i * w
+    if (i) body += '<line x1="' + (x - 6) + '" y1="30" x2="' + (x + 2) + '" y2="30" stroke="#7d8f86" stroke-width="1.2"/>'
+    body += '<rect x="' + (x + 2) + '" y="20" width="' + (w - 10) + '" height="20" rx="3" fill="' + fills[i] + '" stroke="' + ink + '" stroke-width=".4" stroke-dasharray="2 1"/>' +
+      '<text class="t-' + id + '" x="' + (x + w / 2 - 3) + '" y="50" text-anchor="middle">' + esc(slot.label.slice(0, 10)) + '</text>'
+  })
+  body += '<rect class="m-' + id + '" x="' + (14 + w) + '" y="58" width="' + (w - 18) + '" height="10" rx="2" fill="' + paper + '" stroke="' + ink + '" stroke-width=".6"/>' +
+    '<circle class="d-' + id + '" cx="14" cy="30" r="3" fill="#ffda75" stroke="' + ink + '" stroke-width=".5"/>'
+  const keyframes = '@keyframes mv-' + id + '{0%,10%{transform:translate(0,0)}35%,100%{transform:translate(0,-33px)}}.m-' + id + '{animation-name:mv-' + id + '}' +
+    '@keyframes dm-' + id + '{0%,45%{transform:translate(0,0);opacity:0}50%{opacity:1}90%{transform:translate(132px,0);opacity:1}100%{opacity:0}}.d-' + id + '{animation-name:dm-' + id + '}'
   return frame(id, body, caption, keyframes)
 }
 
@@ -317,6 +373,9 @@ export function loopSvg(entry) {
   const caption = loopCaption(entry)
   if (board.lanes[0].station) return mapLoop(entry, board, caption)
   if (board.kind === 'launch-plan') return launchLoop(entry, board, caption)
+  if (board.kind === 'axis') return axisLoop(entry, board, caption)
+  if (board.rank) return rankLoop(entry, board, caption)
+  if (board.quiz && board.lanes.some(lane => lane.station)) return slotsLoop(entry, board, caption)
   if (board.kind === 'hiring-plan') return hiringLoop(entry, board, caption)
   if (board.kind === 'pipeline') return pipelineLoop(entry, board, caption)
   if (board.kind === 'budget') return budgetLoop(entry, board, caption)

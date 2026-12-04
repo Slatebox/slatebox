@@ -7,6 +7,17 @@
 // write this store (server/actions/learn.mjs checks it; learn.submit grades with it on the server, so a learner
 // never receives it). Every write is read, merged and written only if nothing changed since the read (rev).
 // No Meteor here: the store takes a MongoDB driver collection (server/learn/meteor.js gives it the real one).
+//
+// An entry's shape is the engine's (readQuizKey checks it against the board before it is kept here; a compiled
+// course's keys sit in its pack's secrets, never on its client slates: course-compile.mjs forClient leaves them out):
+//   single, truefalse  { lane }                multi  { lanes: [laneId] }        sort  { lanes: { chipId: laneId } }
+//   order, rank        { order: [cardId] }     match  { pairs: { chipId: laneId } }
+//   place (timeline)   { at: { chipId: value }, tolerance?: { full, half } }
+//   estimate           { value, tolerance?: { kind: 'ratio' | 'abs', full, half } }
+//   tree               { parent: { cardId: parentId } }
+//   slot (a flow)      { slot: { stationId: cardId }, captions?: { stationId: words } }
+// Once a learner's answer is graded, what a reveal draws from the key (the truth) goes to that learner alone, in their
+// answer's release (component-answers.mjs releaseFor): never on the board, never in anyone else's state.
 
 export class LearnError extends Error {
   constructor(status, code, message, details) {

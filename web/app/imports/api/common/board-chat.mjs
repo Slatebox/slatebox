@@ -12,6 +12,7 @@ import { useBoardChat } from './lane-conversation.mjs'
 import { planChat } from './plan-chat.mjs'
 import { nestChat } from './nest-chat.mjs'
 import { gridChat } from './grid-chat.mjs'
+import { axisChat } from './axis-chat.mjs'
 
 const N = '(\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|twelve)'
 const words = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve']
@@ -225,6 +226,9 @@ export function proposeBoardChange(board, message, selection = null, actor = nul
   const grid = gridChat(board, text, selection)
   if (grid?.reply) return { reply: grid.reply, ...(grid.action && { action: grid.action }) }
   if (grid?.edits) return make(board, grid.edits, actor)
+  // An axis board's own sentences (axis-chat.mjs): place a chip at a value, set a marker or a range, back to the tray.
+  const axis = axisChat(board, text)
+  if (axis?.edits) return make(board, axis.edits, actor)
   const answer = takesRules(board) || businessKind(board) ? question(board, text) : null
   if (answer) return answer
   if (/\?$/.test(text)) return null

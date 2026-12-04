@@ -432,7 +432,7 @@ test('useComponentTaking replaces useCheckTaking: one hook, learn.respond with a
   assert.doesNotMatch(pure, /from 'meteor\/|gradeQuiz|keyRef/)
 })
 
-test('the actions: learn.respond takes a componentId and { text }; learn.tally is a read whose output is counts only', () => {
+test('the actions: learn.respond takes a componentId and { text }; learn.tally is a read whose output is aggregates only', () => {
   const respond = enrollActions.find((a) => a.id === 'learn.respond')
   assert.ok(respond.input.properties.componentId)
   assert.ok(respond.input.properties.answer.anyOf.some((s) => s.properties?.text))
@@ -440,6 +440,8 @@ test('the actions: learn.respond takes a componentId and { text }; learn.tally i
   const tally = enrollActions.find((a) => a.id === 'learn.tally')
   assert.equal(tally.kind, 'read')
   assert.deepEqual(tally.principals, ['person', 'guest', 'agent'])
-  assert.deepEqual(Object.keys(tally.output.properties).sort(), ['componentId', 'counts', 'show', 'total', 'viewer'])
+  // round 2 (A1): counts by column, or a distribution / a ranking's Borda points (as, tally, means) and an estimate's
+  // closerThanMost yes or no: still an exact list, and nothing that names a learner, an answer or a time
+  assert.deepEqual(Object.keys(tally.output.properties).sort(), ['as', 'closerThanMost', 'componentId', 'counts', 'means', 'show', 'tally', 'total', 'viewer'])
   assert.equal(tally.mounts.http.path, '/learning/courses/{itemId}/components/{componentId}/tally')
 })

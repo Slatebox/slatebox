@@ -44,7 +44,8 @@ test('the list filters by kind and category, and a visitor sees published items 
   await env.run(env.person('owner'), 'library.submit', { kind: 'slate', shareId: 'many', summary: 'Many notes' }, { confirmed: true })
 
   const all = await env.run(visitor, 'library.list', listInput({}))
-  assert.equal(all.total, 26)
+  // the catalog's 25 entries, round 2's six smart components and the one published slate
+  assert.equal(all.total, 32)
   const slates = await env.run(visitor, 'library.list', listInput({ kind: 'slate' }))
   assert.deepEqual(slates.items.map(item => item.id), [slateId])
   const decide = await env.run(visitor, 'library.list', listInput({ kind: 'component', category: 'decide' }))
@@ -62,7 +63,7 @@ test('the list filters by kind and category, and a visitor sees published items 
   const waiting = env.world.library.items.docs.find(doc => doc.status === 'submitted')
   await assert.rejects(env.run(visitor, 'library.get', { itemId: waiting.slug }), { status: 404 })
   // The count line reads the stats.
-  assert.equal(countLine(await env.run(visitor, 'library.stats', {})), '25 smart components, 1 slate, 0 presentations')
+  assert.equal(countLine(await env.run(visitor, 'library.stats', {})), '31 smart components, 1 slate, 0 presentations')
 })
 
 test('each tab counts what its categories hold, so the gallery shows only chips that lead somewhere (owner 2026-12-02)', async (t) => {

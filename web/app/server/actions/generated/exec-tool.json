@@ -6907,7 +6907,7 @@
     {
       "name": "answer_course_step",
       "title": "Answer a course question",
-      "description": "Answer a poll, scale, prediction, check, reflection or era check in a course you are taking.\n\nAnswer a question in a course. Answer a question in a course you are taking. poll: an option's index; confidence: 1 to the scale; predict: a choice's index (answers the reveal); check: a choice's index, or indexes for a multi question (answers right or not and the explanation, never the answer key); reflect: your words (private: the course's owner sees only that you wrote one); eraCheck: { placements } for the whole knowledge check, graded on the server (counts toward the certificate; an agent's answers are practice). With a componentId (a smart component on the course slate, at this step): { placements } where you put your chips, or { text } for a reflection; graded on the server against keys you never receive, and the reveal or explanations come back only once you have answered. The finale's rating board (\"Was this worth your time?\") takes { placements } with your chip in column c1 to c5: your rating, 1 to 5, as courses.rate keeps it. Answering again replaces your answer.",
+      "description": "Answer a poll, scale, prediction, check, reflection or era check in a course you are taking.\n\nAnswer a question in a course. Answer a question in a course you are taking. poll: an option's index; confidence: 1 to the scale; predict: a choice's index (answers the reveal); check: a choice's index, or indexes for a multi question (answers right or not and the explanation, never the answer key); reflect: your words (private: the course's owner sees only that you wrote one); eraCheck: { placements } for the whole knowledge check, graded on the server (counts toward the certificate; an agent's answers are practice). With a componentId (a smart component on the course slate, at this step): { placements } where you put your chips, or { text } for a reflection; on a timeline, estimate, spectrum, ranking, tree or flow its own answer: { t: 'values', at: { cardId: number } }, { t: 'ranges', at: { cardId: [low, high] } }, { t: 'order', order: [cardId] }, { t: 'parents', parent: { cardId: parentId } } or { t: 'placements', placements } (a flow's slots); graded on the server against keys you never receive, and the reveal or explanations come back only once you have answered. The finale's rating board (\"Was this worth your time?\") takes { placements } with your chip in column c1 to c5: your rating, 1 to 5, as courses.rate keeps it. Answering again replaces your answer.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -6933,7 +6933,7 @@
             "description": "A smart component on the course slate: its board id."
           },
           "answer": {
-            "description": "An index, a list of indexes, your words, or { placements } for an era check. With a componentId: { placements } or { text }.",
+            "description": "An index, a list of indexes, your words, or { placements } for an era check. With a componentId: { placements }, { text }, or a tagged answer { t, ... } (values, ranges, order, parents or placements).",
             "anyOf": [
               {
                 "type": "integer",
@@ -7000,6 +7000,91 @@
                 },
                 "required": [
                   "text"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "description": "A tagged answer (round 2 smart components), read against the board on the server.",
+                "properties": {
+                  "t": {
+                    "type": "string",
+                    "enum": [
+                      "placements",
+                      "values",
+                      "ranges",
+                      "order",
+                      "parents"
+                    ]
+                  },
+                  "placements": {
+                    "type": "array",
+                    "maxItems": 24,
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "cardId": {
+                          "type": "string",
+                          "maxLength": 64
+                        },
+                        "laneId": {
+                          "type": "string",
+                          "maxLength": 64
+                        },
+                        "index": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 64
+                        }
+                      },
+                      "required": [
+                        "cardId",
+                        "laneId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "at": {
+                    "type": "object",
+                    "maxProperties": 24,
+                    "additionalProperties": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "array",
+                          "minItems": 2,
+                          "maxItems": 2,
+                          "items": {
+                            "type": "number"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "order": {
+                    "type": "array",
+                    "maxItems": 24,
+                    "items": {
+                      "type": "string",
+                      "maxLength": 64
+                    }
+                  },
+                  "parent": {
+                    "type": "object",
+                    "maxProperties": 40,
+                    "additionalProperties": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "maxLength": 64
+                    }
+                  }
+                },
+                "required": [
+                  "t"
                 ],
                 "additionalProperties": false
               }
@@ -7298,7 +7383,7 @@
     {
       "name": "set_check_key",
       "title": "Set a knowledge check's answers",
-      "description": "Set the answers of a knowledge check (kept apart from the board; only editors read them).\n\nSet a knowledge check's answers. Set the answers of a knowledge check, by the keyRef its answer rule names for each question. They are kept apart from the board, so no read of the slate (the board, exports, the library, versions) carries them; learn.submit grades with them on the server. Each answer is checked against its question: { lane } for single and truefalse, { lanes } for multi, { order } for order (every chip, first to last), { pairs } for match, { lanes: { chipId: laneId } } for sort (the group of every chip). null takes an answer away. Needs edit access.",
+      "description": "Set the answers of a knowledge check (kept apart from the board; only editors read them).\n\nSet a knowledge check's answers. Set the answers of a knowledge check, by the keyRef its answer rule names for each question. They are kept apart from the board, so no read of the slate (the board, exports, the library, versions) carries them; learn.submit grades with them on the server. Each answer is checked against its question: { lane } for single and truefalse, { lanes } for multi, { order } for order (every chip, first to last), { pairs } for match, { lanes: { chipId: laneId } } for sort (the group of every chip); for a timeline { at, tolerance? }, an estimate { value, tolerance? }, a ranking { order }, a tree { parent } and a flow { slot, captions? }. null takes an answer away. Needs edit access.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -7320,7 +7405,7 @@
               "anyOf": [
                 {
                   "type": "object",
-                  "description": "One question's answer: { lane } (single, truefalse), { lanes } (multi: the right columns; sort: { chipId: laneId }, each chip's group), { order: chip ids first to last } or { pairs: { chipId: laneId } } (match).",
+                  "description": "One question's answer: { lane } (single, truefalse), { lanes } (multi: the right columns; sort: { chipId: laneId }, each chip's group), { order: chip ids first to last } (order, rank) or { pairs: { chipId: laneId } } (match); a timeline's { at: { chipId: value }, tolerance?: { full, half } }, an estimate's { value, tolerance?: { kind: ratio | abs, full, half } }, a tree's { parent: { cardId: parentId } }, a flow's { slot: { slotId: cardId }, captions?: { slotId: words shown after checking } }.",
                   "properties": {
                     "lane": {
                       "type": "string",
@@ -7352,7 +7437,7 @@
                         "type": "string",
                         "maxLength": 64
                       },
-                      "maxItems": 6
+                      "maxItems": 8
                     },
                     "pairs": {
                       "type": "object",
@@ -7360,6 +7445,68 @@
                         "type": "string",
                         "maxLength": 64
                       }
+                    },
+                    "at": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "number"
+                      },
+                      "maxProperties": 12
+                    },
+                    "value": {
+                      "type": "number"
+                    },
+                    "tolerance": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "ratio",
+                            "abs"
+                          ]
+                        },
+                        "full": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "half": {
+                          "type": "number",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "full",
+                        "half"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "parent": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "maxLength": 64
+                      },
+                      "maxProperties": 40
+                    },
+                    "slot": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string",
+                        "maxLength": 64
+                      },
+                      "maxProperties": 6
+                    },
+                    "captions": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string",
+                        "maxLength": 160
+                      },
+                      "maxProperties": 6
                     }
                   },
                   "additionalProperties": false
@@ -7497,7 +7644,7 @@
     {
       "name": "get_course_tally",
       "title": "Read how the class answered",
-      "description": "Read the class counts for a poll or scale in a course you are taking (numbers by column, never who).\n\nHow the class answered. How everyone taking a course answered a poll or confidence scale on its slate: the count in each answer column and the total. Numbers only, never who answered or what anyone else wrote. Shown as the component's tally rule says: always, once you have answered (refused with answer_first before), or only to the course's owner (host_only).",
+      "description": "Read the class counts for a poll or scale in a course you are taking (numbers by column, never who).\n\nHow the class answered. How everyone taking a course answered a poll, confidence scale, estimate, spectrum or ranking on its slate: the count in each answer column and the total; or, as: distribution, the spread under a line (bins and the class median); or, as: rank, the class order as Borda points and means. Aggregates only, from 3 answers up, never who answered or what anyone else wrote. Shown as the component's tally rule says: always, once you have answered (refused with answer_first before), or only to the course's owner (host_only).",
       "inputSchema": {
         "type": "object",
         "properties": {

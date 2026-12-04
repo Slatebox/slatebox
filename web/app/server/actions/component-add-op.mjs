@@ -19,8 +19,8 @@ function readPlan(plan) {
   if (ops.length !== 1 || typeof plan.message !== 'string' || !plan.message.trim())
     throw problem(400, 'invalid_operation_plan', 'An add_component plan holds one operation and a message.')
   const op = ops[0]
-  const extra = Object.keys(op).filter((key) => !['kind', 'component', 'library', 'topic', 'expectedRevision'].includes(key))
-  if (extra.length) throw problem(400, 'invalid_operation_plan', 'add_component takes component (or library), topic and expectedRevision only.')
+  const extra = Object.keys(op).filter((key) => !['kind', 'component', 'library', 'topic', 'spec', 'expectedRevision'].includes(key))
+  if (extra.length) throw problem(400, 'invalid_operation_plan', 'add_component takes component (or library), topic or spec, and expectedRevision only.')
   if (!Number.isSafeInteger(op.expectedRevision) || op.expectedRevision < 0)
     throw problem(400, 'invalid_request', 'add_component names the slate revision it was made on (expectedRevision, from slates.get).', { details: { field: 'expectedRevision' } })
   let request
@@ -40,6 +40,11 @@ export function nextStep(workshop, boardId) {
   const answer = rules.find((rule) => rule.kind === 'answer')
   const keyRefs = (answer?.questions ?? []).map((question) => question.keyRef)
   const reveal = rules.some((rule) => rule.kind === 'reveal')
+  // round 2's graded boards: each keeps its answer under its keyRef in its own shape (server/learn/keys.mjs)
+  const round2 = { place: '{ at: { chipId: value } }', estimate: '{ value }', rank: '{ order: [cardId, ...] }', tree: '{ parent: { cardId: parentId } }', slot: '{ slot: { slotId: cardId } }' }
+  const typed = (answer?.questions ?? []).filter((question) => round2[question.type])
+  if (typed.length) return 'Set the answers with learn.setKey { boardId: "' + boardId + '", keys: { ' + typed.map((q) => q.keyRef + ': ' + round2[q.type]).join(', ') + ' } }. They are kept apart from the board; each person sees the truth only once their answer is graded.'
+  if (workshop.kind === 'axis' && !answer) return workshop.axis?.mode === 'place' ? 'Rename the chips to the events to place (rename_card) and move each onto its spot with place_card.' : 'Each person drags their marker; under the line everyone\'s answers show as a spread once they have answered.'
   if (answer && workshop.quiz?.mode === 'practice' && !reveal)
     return 'Add a note that says what really happened, then a workshop edit on board ' + boardId + ': add_rule { kind: "reveal", after: "answer", notes: [that note\'s id] }. It stays hidden until each person answers. Rename the choices to fit the question (rename_lane); set the right choice with learn.setKey { boardId: "' + boardId + '", keys: { ' + keyRefs.join(', ') + ': { lane: laneId } } }.'
   if (answer) return 'Rename the groups and the cards to fit, then set each card\'s right group with learn.setKey { boardId: "' + boardId + '", keys: { ' + keyRefs.join(', ') + ': { lanes: { cardId: laneId } } } }. The answers are kept apart from the board.'
@@ -66,7 +71,7 @@ export async function applyAddComponent(principal, input, { deps, mode, now, ide
     shareId: slate.shareId,
     revision,
     message: input.plan.message,
-    operations: [{ kind: 'add_component', ...named, ...(op.topic && { topic: op.topic }), expectedRevision: op.expectedRevision }],
+    operations: [{ kind: 'add_component', ...named, ...(op.topic && { topic: op.topic }), ...(op.spec && { spec: op.spec }), expectedRevision: op.expectedRevision }],
     // The board's id on the slate (main for its first board): what workshop operations name it by (boardId).
     boardId: made.boardId,
     report: { ...(op.component ? { component: op.component } : { library: { itemId: fromLibrary.item._id, version: fromLibrary.version } }), boardId: made.boardId, origin: made.origin, rules: lines(made.workshop),
