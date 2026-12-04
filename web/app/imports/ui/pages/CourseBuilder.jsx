@@ -1,9 +1,12 @@
 // Build a public course by talking with the agent (/courses/new?topic=..., public courses u07). Anyone can: a visitor
 // becomes a guest on their first send, as on /new. On the right, Ask Slatebox in course-builder mode: the topic, the
 // interview's chips, the agent at work, each drafted part as a suggestion to keep, discard or revise, what is left of
-// the build's agent time in plain words, the quality checklist with Fix this, and Publish. On the left, the preview:
-// the course as the slates it will be published as (a course IS a slate: compileCourse() is the only renderer),
-// played in the presenter's learn mode under the course bar, its answers checked and saved nowhere.
+// the build's agent time in plain words, the quality checklist with Fix this, and Publish. On the left, the course AS
+// the slate it compiles to (a course IS a slate: compileCourse() is the only renderer), live on the canvas and
+// read-only (CourseLiveSlate: the presenter's read-only mount, the native boards), redrawn as parts are kept,
+// discarded or revised, the camera flying to the part the conversation is on. Play the course enters the preview:
+// the presenter's learn mode under the course bar, its answers checked and saved nowhere. A phone keeps the compact
+// pane (title, what the course holds, Play) with See the slate to open the live slate.
 // noindex (a person's work in progress; the server says so in the page head too).
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
@@ -12,10 +15,13 @@ import { useLocation } from '../router'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
+import Chip from '@mui/material/Chip'
 import Typography from '@mui/material/Typography'
+import useMediaQuery from '@mui/material/useMediaQuery'
 import AutoAwesome from '@mui/icons-material/AutoAwesome'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
 import { BUILDER_WORDS, topicFromQuery } from '../../api/common/learn/course-builder-ui.mjs'
+import { LIVE_WORDS, arrivingSection, liveFocus, regionChips, sectionRegions } from '../../api/common/learn/course-builder-slate.mjs'
 import ConversationPanel, { ConversationComposer } from '../components/ConversationPanel'
 import CourseBuilderTurns from '../components/learn/builder/CourseBuilderTurns'
 import CoursePublishDialog from '../components/learn/builder/CoursePublishDialog'
@@ -23,6 +29,8 @@ import useCourseBuild from '../components/learn/builder/useCourseBuild'
 
 // The preview loads the engine, so it comes with its own chunk when there is a course to play.
 const CoursePreviewPlayer = lazy(() => import('../components/learn/builder/CoursePreviewPlayer'))
+// The live slate loads the engine too: its own chunk, once there is a course to show.
+const CourseLiveSlate = lazy(() => import('../components/learn/builder/CourseLiveSlate'))
 
 // Writes carry an idempotency key, so a retried send (a reconnect) runs once.
 const WRITES = new Set(['courses.build.start', 'courses.build.answer', 'courses.build.revise', 'courses.build.keep', 'courses.build.discard', 'courses.publish'])
@@ -52,6 +60,10 @@ export default function CourseBuilder() {
   const [playing, setPlaying] = useState(false)
   const [publishing, setPublishing] = useState(false)
   const [today, setToday] = useState(null)
+  // the part's card the author points at or tabs into (the live slate flies there), and a phone's See the slate
+  const [hovered, setHovered] = useState(null)
+  const [seeSlate, setSeeSlate] = useState(false)
+  const phone = useMediaQuery('(max-width:599.95px)')
   const inputRef = useRef(null)
 
   // A busy day says so before anyone starts (signed in or a guest already: a visitor is not made a guest to ask).
@@ -71,6 +83,26 @@ export default function CourseBuilder() {
   const hold = mode.mode === 'held' ? { reason: mode.reason, actions: null } : null
   const canSubmit = !build.busy && (mode.mode === 'angle' || ((mode.mode === 'topic' || mode.mode === 'revise') && build.value.trim().length > 0))
   const pendingTitle = build.previewing ? draft?.sections?.find((s) => s.sectionId === build.previewing)?.pending?.title : null
+  // The live slate follows the conversation: the card pointed at, the part being revised, the change on the slate, the
+  // part last changed, the part that just arrived (while they arrive one by one).
+  const regions = useMemo(() => sectionRegions(preview?.course), [preview])
+  const arriving = draft?.stage === 'ready' && build.shown < (draft.sections || []).length ? arrivingSection(draft, build.shown) : null
+  const focus = liveFocus({ hovered, target: mode.mode === 'revise' ? mode.sectionId : null, previewing: build.previewing, touched: build.touched, arriving, regions })
+  const chips = useMemo(() => regionChips(draft, regions), [draft, regions])
+  const [picked, setPicked] = useState(null)
+  // a chip the author pressed holds until the conversation moves on
+  useEffect(() => { setPicked(null) }, [hovered, build.touched, build.previewing, mode.mode])
+  const shownFocus = picked !== null ? (picked || null) : focus
+  const live = Boolean(preview) && !playing && (!phone || seeSlate)
+  // the left pane: the learn-mode preview (Play the course), the live slate, or the compact cover (a phone, no course yet)
+  let pane = 'cover'
+  if (preview && playing) pane = 'play'
+  else if (live) pane = 'live'
+  const previewState = live ? 'live' : 'ready'
+  const stats = preview ? `${preview.slates.stops} stops on ${preview.slates.slates === 1 ? 'one slate' : `${preview.slates.slates} slates`}, with ${preview.slates.boards} smart component${preview.slates.boards === 1 ? '' : 's'} to answer.` : null
+  const playButton = preview && (
+    <Button variant="contained" disableElevation onClick={() => setPlaying(true)} data-builder-play="" sx={{ textTransform: 'none', bgcolor: '#f3c969', color: '#15110e', '&:hover': { bgcolor: '#f7d98c' } }}>{BUILDER_WORDS.play}</Button>
+  )
 
   const composer = mode.mode === 'idle'
     ? (
@@ -98,20 +130,58 @@ export default function CourseBuilder() {
         )}
       </Box>
       <Box sx={{ flex: '1 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column', '@media (min-width:1000px)': { flexDirection: 'row' } }}>
-        <Box component="section" aria-label="Course preview" data-builder-preview={preview ? 'ready' : 'empty'} sx={{ position: 'relative', flex: '1 1 auto', minHeight: 280, overflow: 'hidden', bgcolor: '#15110e', color: '#f6efe3' }}>
-          {preview && playing ? (
+        <Box component="section" aria-label="Course preview" data-builder-preview={preview ? previewState : 'empty'} sx={{ position: 'relative', flex: '1 1 auto', minHeight: live && phone ? '58vh' : 280, overflow: 'hidden', bgcolor: '#15110e', color: '#f6efe3' }}>
+          {pane === 'play' && (
             <Suspense fallback={null}>
               <CoursePreviewPlayer key={JSON.stringify([preview.draftId, preview.sectionId, preview.course?.stats])} preview={preview} onTry={build.tryAnswer} onLeave={() => setPlaying(false)} />
             </Suspense>
-          ) : (
+          )}
+          {pane === 'live' && (
+            <>
+              <Suspense fallback={null}>
+                <CourseLiveSlate key={preview.draftId} preview={preview} focus={shownFocus} reduced={reduced()} />
+              </Suspense>
+              <Box data-builder-live-head="" sx={{ position: 'absolute', top: 12, left: 12, right: 12, zIndex: 2, display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 1.5, pointerEvents: 'none' }}>
+                {/* a phone's short pane keeps the slate in view: the title and counts stay in the conversation */}
+                {!phone && (
+                  <Box sx={{ minWidth: 0, flex: '0 1 auto', px: 1.5, py: 1, borderRadius: 1.5, bgcolor: 'rgba(21,17,14,0.82)', maxWidth: 560 }}>
+                    <Typography variant="subtitle1" component="h2" sx={{ fontFamily: 'Fraunces, Georgia, serif', fontWeight: 700, lineHeight: 1.25 }}>{preview.title || draft?.title || 'Your course'}</Typography>
+                    <Typography variant="body2" sx={{ opacity: 0.8 }} data-builder-live-stats="">{stats}</Typography>
+                    {pendingTitle && <Typography variant="body2" sx={{ color: '#f3c969', mt: 0.25 }} data-builder-live-pending="">{LIVE_WORDS.pending(pendingTitle)}</Typography>}
+                  </Box>
+                )}
+                <Box sx={{ flex: 'none', display: 'flex', gap: 1, ml: 'auto', pointerEvents: 'auto' }}>
+                  {phone && <Button variant="outlined" onClick={() => setSeeSlate(false)} data-builder-see-slate="hide" sx={{ textTransform: 'none', color: '#f6efe3', borderColor: 'rgba(246,239,227,0.5)', bgcolor: 'rgba(21,17,14,0.82)' }}>{LIVE_WORDS.hide}</Button>}
+                  {playButton}
+                </Box>
+              </Box>
+              {chips.length > 1 && (
+                <Box role="group" aria-label={LIVE_WORDS.regions} data-builder-live-regions="" sx={{ position: 'absolute', left: 12, right: 12, bottom: 12, zIndex: 2, display: 'flex', flexWrap: 'wrap', gap: 0.75, justifyContent: 'center' }}>
+                  {chips.map((c) => {
+                    const on = (shownFocus || null) === c.id
+                    return (
+                      <Chip key={c.id || 'whole'} label={c.label} size="small" clickable aria-pressed={on} onClick={() => setPicked(c.id || '')} data-live-region={c.id || 'whole'}
+                        sx={{ color: on ? '#15110e' : '#f6efe3', bgcolor: on ? '#f3c969' : 'rgba(21,17,14,0.82)', border: '1px solid rgba(246,239,227,0.35)', '&:hover': { bgcolor: on ? '#f7d98c' : 'rgba(46,38,32,0.95)' } }} />
+                    )
+                  })}
+                </Box>
+              )}
+            </>
+          )}
+          {pane === 'cover' && (
             <Box sx={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', p: 3, textAlign: 'center' }}>
               <Box sx={{ maxWidth: 460, display: 'grid', gap: 1.5, justifyItems: 'center' }}>
                 <Typography variant="h5" component="h2" sx={{ fontFamily: 'Fraunces, Georgia, serif', fontWeight: 700 }}>{preview?.title || draft?.title || 'Your course'}</Typography>
                 <Typography variant="body2" sx={{ opacity: 0.8 }}>
-                  {preview ? `${preview.slates.stops} stops on ${preview.slates.slates === 1 ? 'one slate' : `${preview.slates.slates} slates`}, with ${preview.slates.boards} smart component${preview.slates.boards === 1 ? '' : 's'} to answer.` : BUILDER_WORDS.previewEmpty}
+                  {stats || BUILDER_WORDS.previewEmpty}
                 </Typography>
                 {pendingTitle && <Typography variant="body2" sx={{ color: '#f3c969' }}>{BUILDER_WORDS.previewPending(pendingTitle)}</Typography>}
-                {preview && <Button variant="contained" disableElevation onClick={() => setPlaying(true)} data-builder-play="" sx={{ textTransform: 'none', bgcolor: '#f3c969', color: '#15110e', '&:hover': { bgcolor: '#f7d98c' } }}>{BUILDER_WORDS.play}</Button>}
+                {preview && (
+                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, justifyContent: 'center' }}>
+                    {playButton}
+                    {phone && <Button variant="outlined" onClick={() => setSeeSlate(true)} data-builder-see-slate="" sx={{ textTransform: 'none', color: '#f6efe3', borderColor: 'rgba(246,239,227,0.5)' }}>{LIVE_WORDS.see}</Button>}
+                  </Box>
+                )}
               </Box>
             </Box>
           )}
@@ -120,7 +190,7 @@ export default function CourseBuilder() {
           <ConversationPanel title="Ask Slatebox" onClose={() => setPanelOpen(false)} composer={composer} anchor="bottom">
             {build.notice && !build.notice.busy && <Alert severity={build.notice.tone === 'warn' ? 'warning' : 'error'} sx={{ my: 1 }} onClose={() => build.setNotice(null)} data-builder-notice="">{build.notice.text}</Alert>}
             <CourseBuilderTurns draft={draft} shown={build.shown} picks={build.picks} busy={build.busy} previewing={build.previewing} published={build.published}
-              onPick={build.pick} onSkip={build.skip} onAction={build.act} onFix={build.fix} onPublish={() => setPublishing(true)} onRetry={build.retry} onNew={build.reset} />
+              onPick={build.pick} onSkip={build.skip} onAction={build.act} onFix={build.fix} onPublish={() => setPublishing(true)} onRetry={build.retry} onNew={build.reset} onFocusSection={setHovered} />
           </ConversationPanel>
         )}
       </Box>

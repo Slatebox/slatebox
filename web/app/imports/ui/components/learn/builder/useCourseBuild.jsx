@@ -19,6 +19,11 @@ export default function useCourseBuild({ call, ensureUser = async () => {}, init
   const [preview, setPreview] = useState(null)
   const [previewing, setPreviewing] = useState(null)
   const [published, setPublished] = useState(null)
+  // the part the author last changed (kept, discarded, revised, fixed): the live slate follows it, and a change that
+  // waits on it (a revision) is what the slate shows in place
+  const [touched, setTouchedState] = useState(null)
+  const touchedRef = useRef(null)
+  const setTouched = useCallback((id) => { touchedRef.current = id; setTouchedState(id) }, [])
   const draftRef = useRef(null)
   draftRef.current = draft
   const callRef = useRef(call)
@@ -59,7 +64,8 @@ export default function useCourseBuild({ call, ensureUser = async () => {}, init
     return () => clearTimeout(timer)
   }, [count, shown, reducedMotion, beat])
 
-  // The preview follows the draft: every change to it is played as the slates it would publish as.
+  // The preview follows the draft: every change to it is played as the slates it would publish as. A revision just
+  // asked for is shown in place (the slate the author keeps or discards it from); otherwise the course as it stands.
   const loadPreview = useCallback(async (sectionId = null) => {
     const now = draftRef.current
     if (now?.stage !== 'ready' || !now.draftId) return
@@ -73,7 +79,12 @@ export default function useCourseBuild({ call, ensureUser = async () => {}, init
     }
   }, [refused])
   const version = draft?.stage === 'ready' ? JSON.stringify((draft.sections || []).map((s) => [s.sectionId, s.status, s.versions, Boolean(s.pending)])) : ''
-  useEffect(() => { if (version) loadPreview(null) }, [version])
+  useEffect(() => {
+    if (!version) return
+    const id = touchedRef.current
+    const waiting = id && (draftRef.current?.sections || []).some((s) => s.sectionId === id && s.pending)
+    loadPreview(waiting ? id : null)
+  }, [version])
 
   const mode = composerMode(draft, target)
   const send = useCallback(async () => {
@@ -89,6 +100,7 @@ export default function useCourseBuild({ call, ensureUser = async () => {}, init
         setPicks({ audience: null, minutes: null })
         setPublished(null)
         setPreview(null)
+        setTouched(null)
         if (out.stage !== 'declined') setValue('')
       }
     } else if (mode.mode === 'angle') {
@@ -99,9 +111,9 @@ export default function useCourseBuild({ call, ensureUser = async () => {}, init
     } else if (mode.mode === 'revise') {
       if (!words) return
       const out = await run(() => callRef.current('courses.build.revise', { draftId: draftRef.current.draftId, sectionId: mode.sectionId, message: words }))
-      if (out) { heard(out); setValue(''); setTarget(null) }
+      if (out) { setTouched(mode.sectionId); heard(out); setValue(''); setTarget(null) }
     }
-  }, [value, mode.mode, mode.sectionId, picks, run, heard, ensureUser])
+  }, [value, mode.mode, mode.sectionId, picks, run, heard, ensureUser, setTouched])
 
   const skip = useCallback(async () => {
     const now = draftRef.current
@@ -123,8 +135,8 @@ export default function useCourseBuild({ call, ensureUser = async () => {}, init
 
   const choose = useCallback(async (method, sectionId) => {
     const out = await run(() => callRef.current(method, { draftId: draftRef.current.draftId, sectionId }))
-    if (out) heard(out)
-  }, [run, heard])
+    if (out) { setTouched(sectionId); heard(out) }
+  }, [run, heard, setTouched])
 
   /** A suggested part's button (course-builder-ui.mjs sectionActions). */
   const act = useCallback(async (action, sectionId) => {
@@ -139,9 +151,9 @@ export default function useCourseBuild({ call, ensureUser = async () => {}, init
   const fix = useCallback(async (item) => {
     if (item.action === 'keep') return choose('courses.build.keep', item.sectionId)
     const out = await run(() => callRef.current('courses.build.revise', { draftId: draftRef.current.draftId, sectionId: item.sectionId, message: item.message }))
-    if (out) heard(out)
+    if (out) { setTouched(item.sectionId); heard(out) }
     return out
-  }, [choose, run, heard])
+  }, [choose, run, heard, setTouched])
 
   /** The preview's answer to one component: checked against the draft's keys, saved nowhere. */
   const tryAnswer = useCallback((input) => callRef.current('courses.build.try', { draftId: draftRef.current.draftId, ...(previewing && { sectionId: previewing }), ...input }), [previewing])
@@ -150,11 +162,11 @@ export default function useCourseBuild({ call, ensureUser = async () => {}, init
   const done = useCallback((out) => setPublished(out), [])
 
   const reset = useCallback(() => {
-    setDraft(null); setPreview(null); setPreviewing(null); setPublished(null); setTarget(null); setValue(''); setNotice(null); setShown(0)
-  }, [])
+    setDraft(null); setPreview(null); setPreviewing(null); setPublished(null); setTarget(null); setValue(''); setNotice(null); setShown(0); setTouched(null)
+  }, [setTouched])
 
   return {
     draft, value, setValue, target, setTarget, picks, pick: (name, v) => setPicks((had) => ({ ...had, [name]: v })), busy, notice, setNotice, shown,
-    preview, previewing, published, mode, send, skip, retry, act, fix, tryAnswer, publish, done, reset, loadPreview,
+    preview, previewing, published, touched, mode, send, skip, retry, act, fix, tryAnswer, publish, done, reset, loadPreview,
   }
 }

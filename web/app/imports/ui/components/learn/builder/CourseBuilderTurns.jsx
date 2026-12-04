@@ -30,11 +30,16 @@ function Picks({ label, options, value, onPick, disabled, name }) {
   )
 }
 
-function SectionCard({ section, budget, busy, previewing, onAction }) {
+// Pointing at a part's card, or moving into it with the keyboard, flies the live slate there (onFocus(sectionId));
+// leaving it lets the slate go back to what it followed (onFocus(null)).
+function SectionCard({ section, budget, busy, previewing, onAction, onFocus }) {
   const actions = sectionActions(section, budget)
   const shownTitle = section.pending ? section.pending.title : section.title
   return (
-    <Box data-builder-section={section.sectionId} data-section-status={section.status} sx={{ border: 1, borderColor: section.pending ? 'primary.main' : 'divider', borderRadius: 2, p: 1.5, bgcolor: 'background.paper', opacity: section.status === 'discarded' ? 0.7 : 1 }}>
+    <Box data-builder-section={section.sectionId} data-section-status={section.status}
+      onPointerEnter={onFocus ? () => onFocus(section.sectionId) : undefined} onPointerLeave={onFocus ? () => onFocus(null) : undefined}
+      onFocus={onFocus ? () => onFocus(section.sectionId) : undefined} onBlur={onFocus ? (e) => { if (!e.currentTarget.contains(e.relatedTarget)) onFocus(null) } : undefined}
+      sx={{ border: 1, borderColor: section.pending ? 'primary.main' : 'divider', borderRadius: 2, p: 1.5, bgcolor: 'background.paper', opacity: section.status === 'discarded' ? 0.7 : 1 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, justifyContent: 'space-between' }}>
         <Typography variant="subtitle2" component="h3" sx={{ fontWeight: 700, lineHeight: 1.3 }}>{shownTitle}</Typography>
         <Chip size="small" label={section.pending ? 'Changed' : STATUS_WORDS[section.status] || section.status} color={section.status === 'kept' && !section.pending ? 'success' : 'default'} variant="outlined" />
@@ -46,7 +51,7 @@ function SectionCard({ section, budget, busy, previewing, onAction }) {
           {section.advice.slice(0, 3).map((a) => <Typography key={a} component="li" variant="body2" color="text.secondary">{a}</Typography>)}
         </Box>
       )}
-      {previewing && <Typography variant="caption" color="primary" component="div" sx={{ mt: 0.5 }}>On the slate now.</Typography>}
+      {previewing && <Typography variant="caption" color="primary" component="div" sx={{ mt: 0.5 }} data-section-on-slate="">On the slate now.</Typography>}
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mt: 1 }}>
         {actions.map((a) => (
           <Button key={a} size="small" variant={a === 'keep' || a === 'keepChange' || a === 'bringBack' ? 'contained' : 'outlined'} disableElevation disabled={busy}
@@ -95,8 +100,9 @@ function Checklist({ quality, budget, busy, onFix, onPublish }) {
  * busy         a call is on its way (every control waits)
  * previewing   the section whose pending change is on the slate, or null
  * published    the published course ({ url, title, visibility }), or null
+ * onFocusSection(sectionId | null)  the author points at or tabs into a part's card (the live slate flies there)
  */
-export default function CourseBuilderTurns({ draft, shown = Infinity, picks = {}, busy = false, previewing = null, published = null, onPick, onSkip, onAction, onFix, onPublish, onRetry, onNew }) {
+export default function CourseBuilderTurns({ draft, shown = Infinity, picks = {}, busy = false, previewing = null, published = null, onPick, onSkip, onAction, onFix, onPublish, onRetry, onNew, onFocusSection = null }) {
   const budget = draft?.budget || null
   const money = draft?.stage === 'ready' ? budgetLine(budget) : null
   const parts = draft?.stage === 'ready' ? revealed(draft.sections, shown) : []
@@ -140,7 +146,7 @@ export default function CourseBuilderTurns({ draft, shown = Infinity, picks = {}
       )}
       {parts.map((section) => (
         <ChatTurn key={section.sectionId} who="slatebox" data-builder-suggestion={section.sectionId}>
-          <SectionCard section={section} budget={budget} busy={busy} previewing={previewing === section.sectionId} onAction={onAction} />
+          <SectionCard section={section} budget={budget} busy={busy} previewing={previewing === section.sectionId} onAction={onAction} onFocus={onFocusSection} />
         </ChatTurn>
       ))}
       {allIn && money && <ChatTurn who="slatebox" data-builder-budget={money.tone}>{money.text}</ChatTurn>}
