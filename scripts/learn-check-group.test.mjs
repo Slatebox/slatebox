@@ -12,7 +12,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { gradeQuiz, readPlacements } from 'slateboxjs/workshops/model'
-import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
+import { seededLibraryCourses } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
 import { compileCourse } from '../web/app/imports/api/common/learn/course-compile.mjs'
 import { scriptFromCourse } from '../web/app/imports/api/common/learn/course-script.mjs'
 import { seedCoursePack } from '../web/app/server/learn/course-pack.mjs'
@@ -28,7 +28,9 @@ import {
 } from '../web/app/imports/api/common/learn/check-taking.mjs'
 import { libraryCollection } from './library-test-stores.mjs'
 
-const entry = (slug) => LIBRARY_COURSES.find((e) => e.slug === slug)
+// the courses production seeds, where the owner met the bug: the walked versions while the round 2 reworks wait for
+// their TEST walk (a rework's era checks are check groups, one question a stop)
+const entry = (slug) => seededLibraryCourses('prod').find((e) => e.slug === slug)
 const COURSES = { 'security-awareness': entry('security-awareness'), 'ai-2010-2026': entry('ai-2010-2026') }
 const ITEM = (slug) => `builtin-course-${slug}`
 const grade = { read: readPlacements, quiz: gradeQuiz }
@@ -234,8 +236,10 @@ test('the strip shows labeled question controls and the hook turns, gates Submit
   assert.match(hook, /const left = count > 1 \? questionsLeft\(boardRef\.current, attemptRef\.current\.placements\) : \[\]\s*\n\s*if \(left\.length\)/)
   // Try again: a fresh attempt, question 1, nothing turning
   assert.match(hook, /await start\(true\)\s*\n\s*lastState\.current = attemptRef\.current\?\.state \?\? null\s*\n\s*setIndex\(0\)/)
-  // the player keeps the placements with the score, and an era slate read later draws the answers as they are now
+  // the player keeps what was sent (a check's placements) with the score, and an era slate read later draws the answers
+  // as they are now
   const player = read('CourseSlatePlayer.jsx')
-  assert.match(player, /onAnswered: \(result, placements\) =>/)
+  assert.match(player, /onAnswered: \(result, sent\) =>/)
+  assert.match(player, /Array\.isArray\(sent\.placements\) \? \{ placements: sent\.placements \}/)
   assert.match(player, /const saved = componentsRef\.current/)
 })
