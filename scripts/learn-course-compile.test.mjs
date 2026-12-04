@@ -160,6 +160,55 @@ test('the client output contains no keys: answers, reveals and explanations stay
   assert.match(ai.releases[predict.id].reveal, /15\.3%/)
 })
 
+test('an order or match chip\'s id and tray place say nothing of the answer, and the keys follow the ids', () => {
+  let seen = 0
+  for (const c of BUILT) {
+    for (const slate of c.out.slates) {
+      for (const board of slate.boards) {
+        const rule = board.model.behaviour?.rules?.find((r) => r.kind === 'answer')
+        for (const q of rule?.questions || []) {
+          if (q.type !== 'order' && q.type !== 'match') continue
+          seen++
+          const stage = board.model.quiz.questions.find((s) => s.qid === q.qid)
+          const key = c.out.keys[slate.key][board.id][q.keyRef]
+          const keyed = q.type === 'order' ? key.order : Object.keys(key.pairs)
+          // buildQuizBoard names them by place (q1-i1 first, q1-m1 the first pair): a reader of the slate had the key
+          for (const id of stage.cards) assert.doesNotMatch(id, /^q\d+-[im]\d+$/, `${board.id}: ${id} is named by its place`)
+          assert.deepEqual([...keyed].sort(), [...stage.cards].sort(), `${board.id} ${q.qid}: the key names the board's chips`)
+          // the tray holds them in the order of their names, which carry no place
+          const tray = board.model.cards.filter((card) => stage.cards.includes(card.id)).map((card) => card.id)
+          assert.deepEqual(tray, [...tray].sort(), board.id)
+          // each chip keeps its words
+          for (const card of board.model.cards.filter((x) => stage.cards.includes(x.id))) assert.ok(card.label && card.laneId === 'answers', card.id)
+        }
+      }
+    }
+  }
+  assert.ok(seen >= 2, 'the AI course\'s era checks ask order and match questions')
+})
+
+test('every slate line paints over the notes it is drawn on: holders come first, as the engine\'s line layer reads them', () => {
+  // the engine paints frames, then lines, then every other note; a frame is a note in the leading run of notes that
+  // each hold a note drawn after them (slateboxjs core/lineLayer.ts firstNoteOverLines)
+  const holds = (o, i) => o !== i && o.width * o.height > i.width * i.height && o.x <= i.x && o.y <= i.y && o.x + o.width >= i.x + i.width && o.y + o.height >= i.y + i.height
+  for (const c of [...BUILT, { name: 'AI split', out: compile(COURSES[0], { split: 'era' }) }]) {
+    for (const slate of c.out.slates) {
+      const N = slate.nodes
+      let first = N.length
+      for (let i = 0; i < N.length; i++) {
+        let frame = false
+        for (let j = i + 1; j < N.length && !frame; j++) frame = holds(N[i], N[j])
+        if (!frame) { first = i; break }
+      }
+      for (const line of slate.lines) {
+        const a = nodeOf(slate, line.from), b = nodeOf(slate, line.to)
+        const cover = N.slice(first).find((n) => n.style.opacity !== 0 && (holds(n, a) || holds(n, b)))
+        assert.ok(!cover, `${c.name} ${slate.key}: the line ${line.from} -> ${line.to} is painted over by ${cover?.id}`)
+      }
+    }
+  }
+})
+
 // ---- the art -------------------------------------------------------------------------------------------------------
 
 test('the art is baked in as kitArtwork notes, each in its era\'s palette', () => {
