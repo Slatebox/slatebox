@@ -20,6 +20,27 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.9.0] - 2026-12-04
+
+### Added
+
+- **growth:** save card right after a guest's first own change; count every showing ([2f7a1b60](https://github.com/Slatebox/slatebox/commit/2f7a1b609909169b8c3a8e8df1fb9a5159ff5d0f))
+- **growth:** ask once after sign-up how someone heard about Slatebox ([3f1e550d](https://github.com/Slatebox/slatebox/commit/3f1e550d9e5058fe8d332b5dbf41771c736169a8))
+- **start:** a #brief in plain words opens Ask Slatebox with the brief already sent ([f51238f7](https://github.com/Slatebox/slatebox/commit/f51238f71d4f781052bb0afb6930d1e9040bb060))
+
+### Fixed
+
+- **sharing:** one sharing rule; students cannot invite by email ([de563e4d](https://github.com/Slatebox/slatebox/commit/de563e4d0671464874a1dba28b66516aacb95e1a))
+- **comments:** drawer resolves and removes through the registry actions ([60620128](https://github.com/Slatebox/slatebox/commit/60620128e0fd09ae5f79970c38e95c4139bd7a28))
+- **parity:** one delete door, no shared method names, room access by the slate rule ([03bbeaa3](https://github.com/Slatebox/slatebox/commit/03bbeaa34ffcf0aa5d8196953b87ee45b5b4c19b))
+- **parity:** wave-1 review: students publish no decks, one published-deck rule everywhere, delete refusals shown ([cb72fa34](https://github.com/Slatebox/slatebox/commit/cb72fa34b8d332c69ba4e1413b63168821e30c45))
+- **sharing:** the one sharing rule at the student gaps the wave-1 review found ([a3435dbd](https://github.com/Slatebox/slatebox/commit/a3435dbd1e57b9d27a12d86d4bc5124678fabaeb))
+- **slates:** a guest deletes its own slate again (parity wave-1 regression) ([14e2a101](https://github.com/Slatebox/slatebox/commit/14e2a1015dc706e0f1cce51d320f14dbb1ff3366))
+- **growth:** our own probes are recorded from automated browsers too ([6b9dc009](https://github.com/Slatebox/slatebox/commit/6b9dc009c7ec5abcab0c600dc3b2bea7abda6ddb))
+- **growth:** crawlers that run the page make no guest copy; count a person's first input ([ab74ac34](https://github.com/Slatebox/slatebox/commit/ab74ac34213699008a3a08c4cd737f94d122ab4a))
+- **growth:** the found-us card waits for the cookie notice to be answered ([05a395b8](https://github.com/Slatebox/slatebox/commit/05a395b887e1bff43c02b8b467ee6dae92acf91a))
+- **growth-train:** integrate t43 + t44 with the side-step and phone-made-slate guards ([4bd864e8](https://github.com/Slatebox/slatebox/commit/4bd864e8272313d881769f69c2b92fec6c72d0ff))
+
 ## [2.8.0] - 2026-12-04
 
 ### Added
@@ -2412,7 +2433,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.8.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.9.0...HEAD
+[2.9.0]: https://github.com/Slatebox/slatebox/compare/v2.8.0...v2.9.0
 [2.8.0]: https://github.com/Slatebox/slatebox/compare/v2.7.0...v2.8.0
 [2.7.0]: https://github.com/Slatebox/slatebox/compare/v2.6.0...v2.7.0
 [2.6.0]: https://github.com/Slatebox/slatebox/compare/v2.5.0...v2.6.0
