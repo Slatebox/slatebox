@@ -37,7 +37,6 @@ import { progressView } from './courses.mjs'
 import { componentsOf, gradeComponent, isComponentId, legacyAnswer, maySeeTally, readComponentAnswer, releaseFor, tallyOf } from './component-answers.mjs'
 import { cleanCam, continuePlace, mergeEnrollment, nearestStop, pickAnswer, stepOfStop, stopOrder } from '../../imports/api/common/learn/course-resume.mjs'
 import { choicePlacements, nextCourse, ratingOf, readRecallAnswers, recallDeck, starsOfPlacements } from '../../imports/api/common/learn/recall.mjs'
-import { badgeView } from './certificates.mjs'
 import { badgeView, CERTIFICATE_POLICY, heldOf, policyHeldMessage } from './certificates.mjs'
 
 const DWELL_MS = (READ_DWELL_SECONDS - 2) * 1000
