@@ -18,7 +18,7 @@ import { problem } from '../actions/errors.mjs'
 import { callerAddress } from '../metering/meteor'
 import { publicCourseCaps } from './public-caps-meteor'
 import { createSourceVerifier, safeFetchUrl, videoPublishersFrom } from './source-verify.mjs'
-import { createPublicCourseBuilder, PUBLIC_FEATURE } from './public-builder.mjs'
+import { RESEARCH_MAX_TOKENS, createPublicCourseBuilder, PUBLIC_FEATURE, searchPlanOf } from './public-builder.mjs'
 import { coursePublisher } from './meteor'
 
 export const CourseDrafts = new Mongo.Collection('courseDrafts')
@@ -33,21 +33,23 @@ const usageOf = (usage) => {
 
 // The research: one call to the learn surface's model with its provider's web search where it has one (OpenAI's
 // Responses API, Anthropic's web search tool, OpenRouter's web plugin); a provider without one answers from what the
-// model knows, and the source checker drops whatever it made up. Charged on the build's meter like any other call.
+// model knows, and the source checker drops whatever it made up. The answer says which (webSearch), so a build that
+// confirms too few sources without a web search says this server's agent can't search the web, not that the topic is
+// thin. Charged on the build's meter like any other call.
 async function search({ system, user, maxUses }, principal) {
   const chosen = await resolveRequestConnection({ feature: PUBLIC_FEATURE, userId: principal?.userId, forRequest: true })
   if (chosen?.disabled || chosen?.gap || chosen?.error || !chosen?.connection) throw problem(503, 'agent_unavailable', chosen?.message || 'The agent cannot research a course on this server just now.')
   const connection = chosen.connection
-  const mode = searchModeOf({ baseUrl: connection.baseUrl, protocol: protocolOf(connection) })
+  const plan = searchPlanOf(searchModeOf({ baseUrl: connection.baseUrl, protocol: protocolOf(connection) }))
   const answer = await plainChat({
-    connection, system, user, fetchImpl: guardedFetch(chosen.rules), maxTokens: 6000, timeoutMs: 150_000,
-    search: mode === 'native' ? null : mode, maxUses,
+    connection, system, user, fetchImpl: guardedFetch(chosen.rules), maxTokens: RESEARCH_MAX_TOKENS, timeoutMs: 240_000,
+    search: plan.search, maxUses,
   }).catch((error) => { throw problem(502, 'agent_unavailable', `The research did not finish: ${String(error?.message || 'the model did not answer').slice(0, 160)}`) })
   if (!chosen.own) {
     const usage = usageOf(answer.usage)
     await chargeProviderCall({ ref: `course_research_${Random.id()}`, provider: chosen.provider || connection.type, model: connection.model, usage, connection: chosen.ref ?? null })
   }
-  return { text: answer.text }
+  return { text: answer.text, webSearch: plan.webSearch }
 }
 
 const verifierFor = () => createSourceVerifier({ fetchUrl: safeFetchUrl(), videoPublishers: videoPublishersFrom(Meteor.settings) })

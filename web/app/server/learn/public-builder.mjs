@@ -19,7 +19,10 @@
 //                 (the lengths the build's tier allows: guests 10 or 15) and an optional angle, policy-checked too
 //   3. research   one web-search call ('learn.public.research': Anthropic web_search_20250305 or OpenAI Responses
 //                 web_search, through agent-reach/plain-chat.mjs; max_uses 6, 8 or 10 by length) answering candidate
-//                 sources, each checked by source-verify.mjs verifySources; anything not confirmed is dropped
+//                 sources, each checked by source-verify.mjs verifySources; anything not confirmed is dropped. A
+//                 provider with no web search still tries (the model may cite real sources it knows, and the checker
+//                 drops the rest); when too few are confirmed it says plainly that this server's agent can't search the
+//                 web (no_web_search, BUILD_WORDS.noWebSearch) instead of blaming the topic (few_sources)
 //   4. draft      one forced tool call, draft_course_script, that names sources only by the ids of confirmed ones;
 //                 code builds the course-script v1 from them (eras with ERA_PALETTES or a generated palette that
 //                 passes contrast, exhibits, artifact and video steps, polls, predictions, checks, an eraCheck per
@@ -42,7 +45,8 @@
 //   caps         publicCourseCaps: startBuild({ userId, buildId, address }), runCall({ userId, build }, opts, fn),
 //                takeRevision({ userId, build }), buildStatus({ build })
 //   request(options, principal)     one forced tool call on the learn surface's model (req)
-//   search({ system, user, maxUses }, principal) → { text }   one call with the provider's web search
+//   search({ system, user, maxUses }, principal) → { text, webSearch }   one call with the provider's web search;
+//                webSearch false: the model answered without one (searchPlanOf)
 //   verifier     { verifySources(candidates) } (source-verify.mjs)
 //   readSource   (url, principal) → { ok, text, address }   a page the author named, read as outside data (optional)
 //   slatePreview { publish, removeSlates } (course-publish.mjs): the preview made into private slates (optional, u11)
@@ -68,6 +72,17 @@ export const PUBLIC_FEATURE = 'course-public-build'
 export const AUDIENCES = Object.freeze(['new', 'some', 'deep'])
 export const AUDIENCE_WORDS = Object.freeze({ new: 'New to it', some: 'Some background', deep: 'Deep dive' })
 export const SEARCH_USES = Object.freeze({ 10: 6, 15: 8, 30: 10 })
+/** The research answer's token budget: a 30-candidate list with quotes runs past 6000 tokens on a talkative model. */
+export const RESEARCH_MAX_TOKENS = 12000
+
+/**
+ * How the research call searches, from agent-reach/sov-core.mjs searchModeOf: 'openai-responses', 'anthropic-tool' and
+ * 'openrouter-online' are plainChat search modes; 'native' (Perplexity) searches on every answer, so plainChat sends
+ * none; null is a provider with no web search. → { search, webSearch }
+ */
+export function searchPlanOf(mode) {
+  return { search: mode && mode !== 'native' ? mode : null, webSearch: Boolean(mode) }
+}
 export const PUBLIC_BUILD_LIMITS = Object.freeze({
   draftDays: 30, workingMinutes: 10, revise: 600, sections: [2, 4], minArtifacts: 3, candidates: 30, eraQuestions: [3, 6], history: 10, versions: 12,
   // courses.build.slates: preview slate sets one draft may make (each one writes real slates, then removes the last)
@@ -103,6 +118,7 @@ export const BUILD_WORDS = Object.freeze({
   notFound: 'That course build is not here any more. Start a new one.',
   busy: 'The agent is already working on this course. Wait a moment, then look again.',
   fewSources: 'I could not confirm enough sources for this topic. Try another angle, or a broader topic.',
+  noWebSearch: 'This server\'s agent can\'t search the web, so it can\'t research a course; an admin can connect a model with web search in AI control.',
   noDraft: 'The agent could not draft this course just now. Try again.',
   needsAnswer: 'This build is not waiting for answers.',
   notReady: 'This course is not drafted yet.',
@@ -298,7 +314,44 @@ export function reviewRequest({ script, sources, minutes, audience }) {
 
 // ---- research: candidates and confirmed sources (pure) -------------------------------------------------------------
 
-/** The candidate sources from the research answer's text (a JSON object or list somewhere in it). → [candidate] */
+/**
+ * The JSON at the start of a reply that was cut off (the model ran out of tokens part way): the value up to the last
+ * list item that closed, with the lists and objects still open closed after it. Only whole items of the shallowest
+ * list are kept, never half an item. text starts at its '{' or '['. → value | null
+ */
+export function salvageJson(text) {
+  const raw = String(text ?? '')
+  const stack = []
+  let inString = false
+  let escaped = false
+  let best = null // { at, depth, closers }
+  for (let i = 0; i < raw.length; i += 1) {
+    const c = raw[i]
+    if (inString) {
+      if (escaped) escaped = false
+      else if (c === '\\') escaped = true
+      else if (c === '"') inString = false
+    } else if (c === '"') inString = true
+    else if (c === '{' || c === '[') stack.push(c)
+    else if (c === '}' || c === ']') {
+      if (stack.pop() !== (c === '}' ? '{' : '[')) return null
+      if (!stack.length) { try { return JSON.parse(raw.slice(0, i + 1)) } catch { return null } } // nothing was cut off
+      // a whole item of a list: a place the reply can be cut and closed again
+      if (stack[stack.length - 1] === '[' && (!best || stack.length <= best.depth)) {
+        best = { at: i + 1, depth: stack.length, closers: stack.slice().reverse().map((o) => (o === '{' ? '}' : ']')).join('') }
+      }
+    }
+  }
+  if (!best) return null
+  try { return JSON.parse(raw.slice(0, best.at) + best.closers) } catch { return null }
+}
+
+const candidateItems = (value) => (Array.isArray(value) ? value : list(value?.candidates))
+
+/**
+ * The candidate sources from the research answer's text (a JSON object or list somewhere in it). A reply cut off part
+ * way keeps the candidates it finished (salvageJson). → [candidate]
+ */
 export function parseCandidates(text) {
   const raw = String(text ?? '')
   let value = null
@@ -308,7 +361,14 @@ export function parseCandidates(text) {
     if (start < 0 || end <= start) continue
     try { value = JSON.parse(raw.slice(start, end + 1)); break } catch { value = null }
   }
-  const items = Array.isArray(value) ? value : list(value?.candidates)
+  let items = candidateItems(value)
+  if (!items.length) {
+    for (const open of ['{', '[']) {
+      const start = raw.indexOf(open)
+      const salvaged = start < 0 ? [] : candidateItems(salvageJson(raw.slice(start)))
+      if (salvaged.length > items.length) items = salvaged
+    }
+  }
   const out = []
   for (const item of items.slice(0, PUBLIC_BUILD_LIMITS.candidates)) {
     if (!plain(item)) continue
@@ -1047,6 +1107,8 @@ export function createPublicCourseBuilder({
     const droppedSources = candidates.length - sources.artifacts.length - sources.videos.length
     if (sources.artifacts.length < PUBLIC_BUILD_LIMITS.minArtifacts) {
       await save(draft, { sources, droppedSources })
+      // a model with no web search tried from what it knows; too few held up, so say why instead of blaming the topic
+      if (answered?.webSearch === false) throw problem(422, 'no_web_search', BUILD_WORDS.noWebSearch, { details: { webSearch: false, confirmed: sources.artifacts.length } })
       throw problem(422, 'few_sources', BUILD_WORDS.fewSources)
     }
     return save(draft, { sources, droppedSources: Math.max(0, droppedSources), working: 'draft' })
