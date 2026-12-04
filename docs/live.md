@@ -275,7 +275,7 @@ once at start (`enterprise/live/config.mjs`).
 | `allowances.proMinutesPerMonth` | `300` | Slatebox Cloud: listening minutes a month for Slatebox Pro (0 turns it off) |
 | `allowances.businessMinutesPerSeatPerMonth` | `600` | Slatebox Cloud: listening minutes a month per Business seat, pooled for the team |
 | `allowances.afterCallWeight` | `0.25` | Slatebox Cloud: what one minute of an imported past meeting counts as |
-| `allowances.tryMinutes` | `10` | Slatebox Cloud: a free, email-confirmed account's one try of listening, once per account (never given back; 0 turns the try off) |
+| `allowances.tryMinutes` | `10` | Slatebox Cloud: a free, email-confirmed account's one try of listening, once per account (never given back; 0 turns the try off, as Slatebox Cloud has it for now) |
 | `allowances.educationMinutesPerMonth` | `null` | Slatebox Cloud: listening minutes a month for a verified teacher or staff member, their own like Pro. `null` uses `proMinutesPerMonth` |
 | `dailyBudgetMicros` | `25000000` | Slatebox Cloud: what all listening and building may cost Slatebox in a day, in micro-dollars; once reached, no new session starts until the next day (0: none starts) |
 | `hold` | `'none'` | `'none'`, `'new-sessions'` (no new session starts) or `'all'` (running sessions also close at the end of their current minute) |
@@ -378,16 +378,18 @@ they cost is on the pricing page, not here.
 - **Verified teachers and staff** (free Slatebox Pro for education) get Pro's listening hours
   for themselves (`allowances.educationMinutesPerMonth`, Pro's when `null`), at no cost and with no
   card. They are never a Business seat, and paid Pro wins for someone who has both.
-- **Free accounts** get one try: their first 10 listening minutes (`allowances.tryMinutes`), once
-  per account, with no card, so they can see the agent build a slate from a real call. The dialog
-  says "Free try: 10 listening minutes left." Once the try is used they see an honest
-  upgrade prompt instead of **Start listening**: "Your free listening minutes are used. Listening
-  to calls comes with Slatebox Pro and Business…", with the one action that works for them (Get Slatebox
-  Pro, Get Slatebox Business, or ask a team admin). A free account whose team's Business or whose
-  free access for teachers and staff lapsed gets no try: it is told how to get listening back.
-- **Guests** see **Listen to a call** too, and it offers the try: "Sign up to try it: your first 10
-  listening minutes are free, with no card." Sign up opens the registration dialog in place, so the
-  slate stays theirs. An account must confirm its email address before its try starts.
+- **Free accounts** see an honest upgrade prompt instead of **Start listening**: "Listening to
+  calls is part of Slatebox Pro and Business." An administrator can instead offer each free,
+  email-confirmed account one try (`allowances.tryMinutes` above 0; it is 0 on Slatebox Cloud for
+  now): its first minutes once per account, with no card. The dialog then says how many minutes
+  of the try are left, and once it is used the upgrade prompt says so ("Your free listening
+  minutes are used...") with the one action that works for them. A free account whose team's
+  Business or whose free access for teachers and staff lapsed gets no try: it is told how to get
+  listening back.
+- **Guests** see **Listen to a call** only while the try is on, and it offers the try ("Sign up to
+  try it..."). Sign up opens the registration dialog in place, so the slate stays theirs. An
+  account must confirm its email address before its try starts. With the try off, guests do not
+  see it.
 - A minute is taken before it is heard. When the minutes run out the agent says so a minute ahead,
   then stops and adds the recap; minutes come back on the 1st of the month (UTC).
 - An imported past meeting counts a quarter of a minute for each minute of the meeting
