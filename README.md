@@ -29,6 +29,7 @@
 <p align="center">
   <a href="https://registry.modelcontextprotocol.io/v0/servers?search=com.slatebox/slatebox"><img alt="MCP Registry: com.slatebox/slatebox" src="https://img.shields.io/badge/MCP%20Registry-com.slatebox%2Fslatebox-2f5d50"></a>
   <a href="https://glama.ai/mcp/servers/Slatebox/slatebox"><img alt="Slatebox MCP server on Glama" src="https://glama.ai/mcp/servers/Slatebox/slatebox/badges/score.svg"></a>
+  <a href="https://www.opensourcealternatives.to"><img src="https://www.opensourcealternatives.to/badge-osa.svg" alt="As seen on Open Source Alternatives" height="20"></a>
   <a href="https://github.com/Slatebox/slatebox/discussions"><img alt="GitHub Discussions" src="https://img.shields.io/github/discussions/Slatebox/slatebox?color=2f5d50"></a>
   <a href="https://github.com/Slatebox/slatebox/commits/main"><img alt="Commit activity" src="https://img.shields.io/github/commit-activity/m/Slatebox/slatebox?color=2f5d50"></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/Slatebox/slatebox"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/Slatebox/slatebox/badge"></a>
