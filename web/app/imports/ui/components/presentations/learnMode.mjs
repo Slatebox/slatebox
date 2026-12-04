@@ -86,7 +86,8 @@ const EDITABLE = /^(INPUT|TEXTAREA|SELECT)$/
 /** Surfaces that own their keys (a dialog, a menu, a list): the presenter never takes a key pressed inside one. */
 /** A chip the learner moves (the engine marks a governed note it may move), or a board's own link button. */
 const MOVABLE = '[data-governed="movable"],[data-board-link]'
-const OWN_KEYS = '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"],[role="combobox"],[contenteditable="true"]'
+// a toolbar or a slider owns its arrow keys (ARIA): the check strip's keyboard rows (CheckKeys, Round2Keys) answer with them
+const OWN_KEYS = '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"],[role="combobox"],[role="toolbar"],[role="slider"],[contenteditable="true"]'
 
 /**
  * What a key does in learn mode: 'next', 'back', 'resume' or null (not the presenter's). The presenter listens in the

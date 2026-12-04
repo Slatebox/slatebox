@@ -413,6 +413,18 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   return learner ? { ...controller, ...learner.api, mode: 'learn' } : controller
 }
 
+/**
+ * The note a learner writes in that Enter was pressed on (a reflection's card: the slate's editsWhileViewOnly), not yet
+ * open for typing, or null.
+ */
+export function writeCardOf(event, slate) {
+  if (!event || event.key !== 'Enter' || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.repeat) return null
+  const id = event.target?.closest?.('g[data-node-id]')?.getAttribute?.('data-node-id')
+  const node = id ? slate?.nodes?.one?.(id) : null
+  if (!node || typeof node.editor?.startInline !== 'function' || node.editor.isInlineEditing?.()) return null
+  return slate.editsWhileViewOnly?.(node) ? node : null
+}
+
 /** The board kinds that draw with a kit (slateboxjs/boards kitFor): the business boards, a nested board, an axis. */
 export const KIT_KINDS = Object.freeze(new Set(['launch-plan', 'hiring-plan', 'pipeline', 'budget', 'nest', 'grid', 'axis']))
 
@@ -692,6 +704,16 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
     // A chip being dragged owns Escape (the engine cancels the drag): the presenter never takes a key mid-drag.
     // eslint-disable-next-line no-underscore-dangle -- the engine marks the note under a governed drag here
     if (slate._governedDragNode?._governed?.started) return
+    // Enter on a card the learner writes in (a reflection: the engine's editsWhileViewOnly) opens it as a tap does, its
+    // words all selected, so typing replaces the prompt. The view-only course slate has no keyboard of its own, so
+    // without this Enter did nothing and typing was added after "Write your answer here".
+    const writes = writeCardOf(event, slate)
+    if (writes) {
+      event.preventDefault()
+      event.stopImmediatePropagation?.()
+      writes.editor.startInline()
+      return
+    }
     const action = keyAction(event, { canvas, paused })
     if (!action) return
     // Taken before the engine's own arrow-key note navigation sees it.
