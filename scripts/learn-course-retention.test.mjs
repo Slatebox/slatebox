@@ -224,7 +224,8 @@ test('every finale carries a native rating board ("Was this worth your time?", 1
     assert.equal(finale.gate, undefined, 'never holding anyone')
     assert.deepEqual(rating.model.lanes.slice(1).map((l) => l.label), RATING_WORDS.map((w, i) => `${i + 1} · ${w}`))
     assert.deepEqual(rating.model.behaviour.rules, [], 'no key and no tally: a rating is the learner\'s own')
-    assert.equal(rating.model.quiz.questions[0].prompt, RATING_PROMPT)
+    // course polish (the question once): a one-question board asks its instruction; the station heading asks the question
+    assert.equal(rating.model.quiz.questions[0].prompt, 'Drag your chip to your answer')
     assert.ok(!(rating.id in (out.keys[Object.keys(out.keys)[0]] || {})) && !out.releases[rating.id])
     const slate = out.slates.find((s) => s.boards.includes(rating))
     const prompt = slate.nodes.find((n) => n.id === rating.prompt)

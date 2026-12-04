@@ -86,7 +86,8 @@ test('the published course IS compileCourse() slates: real slate docs the author
   const { compiled } = version
   assert.ok(compiled, 'the version records its compiled slates')
   assert.equal(compiled.split, 'none', 'a small course is one slate')
-  assert.equal(compiled.stops, 15)
+  // course polish: the opening is a cover and a map stop (~map) follows it
+  assert.equal(compiled.stops, 16)
   const docs = w.course.slates.docs.filter((doc) => doc.options?.learn?.itemId === out.itemId)
   assert.equal(docs.length, Object.keys(compiled.slates).length)
   const root = docs.find((doc) => doc._id === compiled.rootSlateId)
