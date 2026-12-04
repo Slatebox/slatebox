@@ -22,6 +22,8 @@ import { createLearnKeys } from '../web/app/server/learn/keys.mjs'
 import { createSlateSaveCore } from '../web/app/server/slate-save-core.mjs'
 import { readStepSlate } from '../web/app/server/methods/presentationStepSlateRead.mjs'
 import { libraryCollection } from './library-test-stores.mjs'
+import { createGrowthFunnel } from '../web/app/server/growth/funnel-core.mjs'
+import { certificateCourseKind } from '../web/app/imports/api/common/growth.mjs'
 import { world as certificateWorld } from './learn-test-world.mjs'
 
 const AI = LIBRARY_COURSES.find((entry) => entry.slug === 'ai-2010-2026')
@@ -34,8 +36,8 @@ function store(rows = []) {
 }
 
 /** The AI course published as slates (the real publisher), taken through the real enrollments and certificates (unsigned). */
-async function world() {
-  const t = await certificateWorld({ signing: false })
+async function world({ funnel = null, onIssued = null } = {}) {
+  const t = await certificateWorld({ signing: false, onIssued })
   const now = t.clock.now
   const slates = store(); const events = store(); const access = store(); const presentations = store()
   let share = 0; let key = 0
@@ -51,7 +53,7 @@ async function world() {
   const svc = createEnrollments({
     enrollments: store(), responses: store(), items, versions, secrets, progress: t.learn.progress, attempts: t.learn.attempts,
     certificates: t.learn.certificates, buildStore: store(), grade: { read: readPlacements, quiz: gradeQuiz }, isReviewer: async () => false,
-    now, appOrigin: () => 'https://app.example', presentations, compiledFallback: createCompiledFallback({ courses: [AI] }),
+    now, appOrigin: () => 'https://app.example', presentations, compiledFallback: createCompiledFallback({ courses: [AI] }), funnel,
   })
   const stepSlate = (shareId) => readStepSlate({ findSlate: async (id) => slates.docs.find((d) => d.shareId === id) || null, canRead: async () => true }, { shareId })
   return { t, svc, stepSlate }
@@ -185,4 +187,100 @@ test('a guest walks the whole course, then signs up: the progress comes over and
   assert.equal(after.progress.percent, 100)
   assert.equal(after.progress.complete, true)
   assert.match(String(claimAction({ progress: after.progress }).open || ''), /^https?:\/\//)
+})
+
+// --- the growth funnel's course steps (growth course funnel, 2026-12-04) -------------------------------------------
+// The real enrollments and certificates, wired to the real funnel recorder as learn/meteor.js wires growthStep: each
+// step once per account per course, under the account's own source, kind the course's library item id; a failing
+// recorder never stops the course.
+function memory() {
+  const rows = new Map()
+  let next = 0
+  const pick = (doc, path) => path.split('.').reduce((v, k) => (v == null ? undefined : v[k]), doc)
+  const put = (doc, path, value) => { const keys = path.split('.'); let at = doc; for (const k of keys.slice(0, -1)) at = at[k] ??= {}; at[keys.at(-1)] = value }
+  const fits = (doc, filter) => Object.entries(filter).every(([path, want]) => (want && typeof want === 'object' && '$exists' in want ? (pick(doc, path) !== undefined) === want.$exists : pick(doc, path) === want))
+  return {
+    rows,
+    async insertOne(doc) { const _id = doc._id ?? `r${++next}`; rows.set(_id, { ...structuredClone(doc), _id }) },
+    async findOne(filter) { return [...rows.values()].find((d) => fits(d, filter)) ?? null },
+    async updateOne(filter, update, options = {}) {
+      let doc = [...rows.values()].find((d) => fits(d, filter))
+      if (!doc) {
+        if (!options.upsert) return { matchedCount: 0, modifiedCount: 0 }
+        doc = { _id: filter._id ?? `r${++next}` }
+        for (const [k, v] of Object.entries(update.$setOnInsert || {})) put(doc, k, structuredClone(v))
+        rows.set(doc._id, doc)
+      }
+      for (const [k, v] of Object.entries(update.$set || {})) put(doc, k, v)
+      for (const [k, v] of Object.entries(update.$inc || {})) put(doc, k, (pick(doc, k) || 0) + v)
+      return { matchedCount: 1, modifiedCount: 1 }
+    },
+  }
+}
+
+function growthWorld(people) {
+  const stores = { events: memory(), days: memory(), people: memory() }
+  for (const [id, source] of Object.entries(people)) stores.people.rows.set(id, { _id: id, source, campaign: null, firstDay: '2026-12-03', steps: {} })
+  const recorder = createGrowthFunnel({ ...stores, io: { account: async () => null, state: async () => null }, on: () => true, log: { warn() {} } })
+  const calls = []
+  // growth/meteor.js growthStep: fire and forget
+  const growthStep = (userId, step, kind) => { calls.push(recorder.step({ userId, step, kind })) }
+  const settle = () => Promise.all(calls)
+  const events = (step) => [...stores.events.rows.values()].filter((r) => r.step === step)
+  return { stores, growthStep, settle, events }
+}
+
+test('growth: a course started, finished and its certificate issued, once each, under the account\'s source', async () => {
+  const g = growthWorld({ hal: 'show-hn' })
+  const w = await world({
+    funnel: (accountId, step, itemId) => g.growthStep(accountId, step, itemId),
+    onIssued: ({ drive, userId }) => g.growthStep(userId, 'certificate-issued', certificateCourseKind(drive)),
+  })
+  const hal = { kind: 'person', userId: 'hal' }
+  const { progress } = await walk(w, hal)
+  assert.equal(progress.complete, true)
+  // again: enroll, the finale, a reload: nothing counts twice
+  await w.svc.enroll(hal, { itemId: AI.slug })
+  await w.svc.state(hal, { itemId: ITEM })
+  await g.settle()
+  for (const step of ['course-start', 'course-finish', 'certificate-issued']) {
+    const rows = g.events(step)
+    assert.equal(rows.length, 1, `${step} once`)
+    assert.equal(rows[0].source, 'show-hn', `${step} carries the account's source`)
+    assert.equal(rows[0].kind, ITEM, `${step} names the course by its library item id`)
+    // nothing about the learner in the raw row
+    assert.deepEqual(Object.keys(rows[0]).sort(), ['_id', 'at', 'campaign', 'day', 'kind', 'source', 'step', 'week'])
+  }
+  assert.ok(g.stores.people.rows.get('hal').steps[`course-start:${ITEM}`], 'the once-per-course mark is on the account\'s row')
+})
+
+test('growth: a guest\'s course start counts under the guest; the certificate after sign-in counts under the account', async () => {
+  const g = growthWorld({ gina: 'compare-miro', hal: 'direct' })
+  const w = await world({
+    funnel: (accountId, step, itemId) => g.growthStep(accountId, step, itemId),
+    onIssued: ({ drive, userId }) => g.growthStep(userId, 'certificate-issued', certificateCourseKind(drive)),
+  })
+  await walk(w, { kind: 'guest', userId: 'gina' })
+  await g.settle()
+  assert.deepEqual(g.events('course-start').map((r) => r.source), ['compare-miro'], 'the guest\'s own row, as every guest step')
+  assert.deepEqual(g.events('course-finish').map((r) => r.source), ['compare-miro'])
+  assert.equal(g.events('certificate-issued').length, 0, 'no certificate for a guest')
+  // the guest signs in to another account (learn.claimGuest then awardClaimed): the certificate is the account's
+  await w.t.learn.attempts.claimGuest('gina', 'hal')
+  await w.t.learn.progress.claimGuest('gina', 'hal')
+  await w.svc.claimGuest('gina', 'hal')
+  assert.equal(await w.svc.awardClaimed('hal'), 1)
+  await g.settle()
+  assert.deepEqual(g.events('certificate-issued').map((r) => [r.source, r.kind]), [['direct', ITEM]])
+  assert.equal(g.events('course-start').length, 1, 'the enrollment that came over is not a second start')
+})
+
+test('growth: a recorder that throws or fails never stops the course', async () => {
+  for (const funnel of [() => { throw new Error('down') }, async () => { throw new Error('down') }]) {
+    const w = await world({ funnel, onIssued: () => { throw new Error('down') } })
+    const hal = { kind: 'person', userId: 'hal' }
+    const { progress } = await walk(w, hal)
+    assert.equal(progress.complete, true)
+    assert.equal(w.t.certCollection.docs().length, 1, 'the certificate is still issued')
+  }
 })

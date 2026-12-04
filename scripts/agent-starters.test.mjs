@@ -255,7 +255,9 @@ test('growth: "starter shown" and "starter used" are side steps beside the free 
     // a public repo's architecture (2026-12-02, architecture-public.test.mjs): opened, made, joined, join asked
     'arch-view', 'arch-make', 'arch-join', 'arch-join-requested',
     // listening to a call started (growth tick 31, live-try.test.mjs)
-    'live-start'])
+    'live-start',
+    // courses: started, finished, certificate issued (growth course funnel 2026-12-04, growth-funnel.test.mjs)
+    'course-start', 'course-finish', 'certificate-issued'])
   for (const step of STARTER_STEPS) {
     assert.ok(!AGENT_STEPS.includes(step) && !STEPS.includes(step), step)
     assert.doesNotMatch(STARTER_STEP_LABELS[step], /\bAI\b/)

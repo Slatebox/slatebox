@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import {
-  INVITE_SOURCES, SHARE_SOURCES, stepSource,
+  INVITE_SOURCES, SHARE_SOURCES, stepSource, COURSE_STEPS, COURSE_STEP_LABELS, PROJECT_COURSE_KIND, SIDE_STEPS, certificateCourseKind, courseStepKind,
   DIRECT, EXISTING, automatedBrowser, GROWTH_STORAGE_KEY, OTHER, PROBE_PARAM, PROBE_UA_MARK, SHARED_LINK, STEPS, cleanLabel, funnelRows, growthOn, planVisit,
   privacySignal, privacySignalFromHeaders, probeFromHeaders, probeUserAgent, rate, readRemembered, referrerHost, remember, sourceFromLocation, weekOf,
 } from '../web/app/imports/api/common/growth.mjs'
@@ -619,4 +619,73 @@ test('the pages name the control for each share and invitation', () => {
   assert.match(read('web/app/imports/ui/components/teams/CreateOrganization.jsx'), /source: 'team-create'/)
   const nudge = read('web/app/imports/ui/components/TeammateNudge.jsx')
   assert.match(nudge, /source: send \? 'nudge-send' : 'nudge-copy'/)
+})
+
+// --- courses (growth course funnel, 2026-12-04) -----------------------------------------------------------------------
+test('course steps: side steps with labels, the kind a library item id as it is, never a name or an address', () => {
+  assert.deepEqual(COURSE_STEPS, ['course-start', 'course-finish', 'certificate-issued'])
+  for (const step of COURSE_STEPS) {
+    assert.ok(SIDE_STEPS.includes(step) && !STEPS.includes(step), step)
+    assert.ok(COURSE_STEP_LABELS[step], step)
+    assert.doesNotMatch(COURSE_STEP_LABELS[step], /\bAI\b/)
+  }
+  assert.equal(courseStepKind('course:ai-2010-2026'), null)
+  assert.equal(courseStepKind('AbC123xyz'), 'AbC123xyz', 'an item id keeps its case')
+  assert.equal(courseStepKind('ai-2010-2026'), 'ai-2010-2026')
+  assert.equal(courseStepKind(PROJECT_COURSE_KIND), 'project')
+  // a certificate's course: the built-in course's item, a public course's 'lib:<itemId>', else a project course
+  assert.equal(certificateCourseKind({ _id: 'lib:abc', libraryCourse: { itemId: 'abc' } }), 'abc')
+  assert.equal(certificateCourseKind({ _id: 'lib:Pub42', ownerId: 'ana' }), 'Pub42')
+  assert.equal(certificateCourseKind({ _id: 'projSecret1', orgId: 't1' }), 'project', 'never a project id')
+  for (const bad of [null, undefined, '', 'a.b', 'ana@example.com', 'https://x.test/c', 'x'.repeat(65), 42]) assert.equal(courseStepKind(bad), null, String(bad))
+})
+
+test('course steps: once per account per course, under the account\'s source, with the course as kind', async () => {
+  const { funnel, stores, count } = setup({ accounts: { u1: { createdAt: new Date(T0), isAnonymous: false } } })
+  await funnel.visit({ userId: 'u1', input: { source: 'show-hn', first: true, since: '2026-11-27' } })
+  for (const step of COURSE_STEPS) {
+    assert.equal(await funnel.step({ userId: 'u1', step, kind: 'ai-2010-2026' }), true, step)
+    assert.equal(await funnel.step({ userId: 'u1', step, kind: 'ai-2010-2026' }), false, `${step} once`)
+    assert.equal(count(step, 'show-hn', 'ai-2010-2026'), 1)
+  }
+  // another course is its own start
+  assert.equal(await funnel.step({ userId: 'u1', step: 'course-start', kind: 'Xy7pQ' }), true)
+  assert.equal(count('course-start', 'show-hn', 'Xy7pQ'), 1)
+  // without a course, or with anything that is not an item id: not counted, and no mark taken
+  assert.equal(await funnel.step({ userId: 'u1', step: 'course-start' }), false)
+  assert.equal(await funnel.step({ userId: 'u1', step: 'course-start', kind: 'ana@example.com' }), false)
+  const marks = Object.keys(stores.people.rows.get('u1').steps).filter((k) => k.startsWith('course-') || k.startsWith('certificate-'))
+  assert.deepEqual(marks.sort(), ['certificate-issued:ai-2010-2026', 'course-finish:ai-2010-2026', 'course-start:Xy7pQ', 'course-start:ai-2010-2026'])
+  for (const row of stores.events.rows.values()) assert.ok(!JSON.stringify(row).includes('u1'), 'no account id in a raw event')
+})
+
+test('course steps: a guest counts under the guest account and keeps it on signing up in place; never for an unreported account', async () => {
+  const { funnel, accounts, count } = setup({ accounts: { g9: { createdAt: new Date(T0), isAnonymous: true } } })
+  await funnel.visit({ userId: 'g9', input: { source: 'compare-miro', first: true, since: '2026-11-27' } })
+  assert.equal(await funnel.step({ userId: 'g9', step: 'course-start', kind: 'c1' }), true)
+  // signs up in place (users.identify: the same id): the same row, so the same course is not started twice
+  accounts.g9.isAnonymous = false
+  assert.equal(await funnel.step({ userId: 'g9', step: 'course-start', kind: 'c1' }), false)
+  assert.equal(await funnel.step({ userId: 'g9', step: 'certificate-issued', kind: 'c1' }), true)
+  assert.equal(count('course-start', 'compare-miro', 'c1'), 1)
+  assert.equal(count('certificate-issued', 'compare-miro', 'c1'), 1)
+  // an account its browser never reported (opted out, or not Cloud): nothing
+  assert.equal(await funnel.step({ userId: 'nobody', step: 'course-start', kind: 'c1' }), false)
+})
+
+test('course steps: a failure to record never fails the learning path', async () => {
+  const broken = { insertOne: async () => { throw new Error('down') }, updateOne: async () => { throw new Error('down') }, findOne: async () => { throw new Error('down') } }
+  const funnel = createGrowthFunnel({ events: broken, days: broken, people: broken, io: { account: async () => null, state: async () => null }, on: () => true, log: { warn() {} } })
+  for (const step of COURSE_STEPS) assert.equal(await funnel.step({ userId: 'u', step, kind: 'c1' }), false)
+})
+
+test('course steps are hooked where they happen: enroll, completion, the certificate issue path', () => {
+  const enrollments = read('web/app/server/learn/enrollments.mjs')
+  assert.match(enrollments, /await enrollments\.insertOne\(doc\)\n\s*\/\/[^\n]*\n\s*count\(learner, 'course-start', item\)/)
+  assert.match(enrollments, /if \(finished\) count\(learner, 'course-finish', item\)/)
+  const certificates = read('web/app/server/learn/certificates.mjs')
+  assert.match(certificates, /onIssued\(\{ drive, userId: user\._id \}\)/)
+  const learn = read('web/app/server/learn/meteor.js')
+  assert.match(learn, /onIssued: \(\{ drive, userId \}\) => growthStep\(userId, 'certificate-issued', certificateCourseKind\(drive\)\)/)
+  assert.match(learn, /funnel: \(accountId, step, itemId\) => growthStep\(accountId, step, itemId\)/)
 })

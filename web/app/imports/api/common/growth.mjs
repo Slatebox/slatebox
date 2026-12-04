@@ -192,6 +192,40 @@ export function readLiveStartKind(kind) {
   return kind
 }
 
+// Side steps too: courses (growth course funnel, 2026-12-04), so the funnel shows which links bring learners: a course
+// started (the account's first learn.enroll of a library course, built-in or public), finished (the enrollment reached
+// every required step of its badge criteria: deriveProgress complete) and its certificate issued (certificates.mjs
+// certify, also when a guest's progress comes over to an account: enrollments.mjs awardClaimed). Each once per account
+// per course, under the account's own source like every step. kind: the course's library item id (courseStepKind), never
+// a title, a name or anything about the learner; a project course's certificate (no library item) is kind 'project'.
+// A guest counts under their guest account, as every step does: signing up in place keeps the id (and the row); a guest
+// who signs in to another account leaves the steps they reached on the guest's row, and what the account then earns
+// (a certificate in awardClaimed) counts under the account.
+export const COURSE_STEPS = Object.freeze(['course-start', 'course-finish', 'certificate-issued'])
+export const COURSE_STEP_LABELS = Object.freeze({
+  'course-start': 'Started a course',
+  'course-finish': 'Finished a course',
+  'certificate-issued': 'Earned a course certificate',
+})
+/** The kind a project course's certificate is kept under (a project id names a team's own drive: never kept). */
+export const PROJECT_COURSE_KIND = 'project'
+const COURSE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
+/** A course step's kind as stored: the library item id as it is (case kept), 'project', or null for anything else. */
+export function courseStepKind(itemId) {
+  if (itemId === PROJECT_COURSE_KIND) return PROJECT_COURSE_KIND
+  return typeof itemId === 'string' && COURSE_ID.test(itemId) ? itemId : null
+}
+/**
+ * A certificate's course as a course step's kind (certificates.mjs certify's drive): a built-in library course's item id
+ * (drive.libraryCourse), a public course's ('lib:<itemId>', enrollments.mjs courseKey), else 'project' (a project
+ * course: its project id names a team's own drive, never kept).
+ */
+export function certificateCourseKind(drive) {
+  if (typeof drive?.libraryCourse?.itemId === 'string') return courseStepKind(drive.libraryCourse.itemId)
+  const id = typeof drive?._id === 'string' ? drive._id : ''
+  return id.startsWith('lib:') ? courseStepKind(id.slice(4)) : PROJECT_COURSE_KIND
+}
+
 // The pay sheet's own steps (growth pay funnel, 2026-12-02), for Pro and Business: the sheet shown (with where it was
 // opened), a Checkout session made for it (checkout-started; the sheet makes one as soon as it opens a payable pane),
 // the payment completed, a session that ran out unpaid (checkout-expired, from the processor's webhook), and the sheet
@@ -231,7 +265,7 @@ export function readPayKind(kind) {
 }
 
 /** Every side step beside the funnel. */
-export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS, ...ARCH_STEPS, ...LIVE_STEPS])
+export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS, ...ARCH_STEPS, ...LIVE_STEPS, ...COURSE_STEPS])
 export const PAID_LABELS = Object.freeze({
   business: 'Slatebox Business',
   pro: 'Slatebox Pro',

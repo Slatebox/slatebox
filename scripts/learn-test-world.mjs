@@ -30,7 +30,7 @@ const QUESTIONS = [
 ]
 export const DAY = 86_400_000
 
-export async function world({ signing = true, key = TEST_KEY, teams = { t1: 'Team One' }, teamDomains = {} } = {}) {
+export async function world({ signing = true, key = TEST_KEY, teams = { t1: 'Team One' }, teamDomains = {}, onIssued = null } = {}) {
   const w = projectWorld({ users: [{ _id: 'gina', isAnonymous: true }, { _id: 'hal', profile: { firstName: 'Hal' }, emails: [{ address: 'hal@example.com', verified: true }] }] })
   let t = Date.parse('2026-12-03T10:00:00Z')
   const clock = { now: () => t, add: (ms) => { t += ms } }
@@ -81,6 +81,8 @@ export async function world({ signing = true, key = TEST_KEY, teams = { t1: 'Tea
         return false
       }
     },
+    // the growth funnel's certificate-issued hook (learn/meteor.js wires growthStep), when a test listens
+    onIssued,
     log: () => {},
   }), { store })
   const courses = createCourses({ projects: w.projects, slates: w.slates, access: w.access, keys, attempts, progress, certificates, now: clock.now, appOrigin: () => 'https://app.example' })

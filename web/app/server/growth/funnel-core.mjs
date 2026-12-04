@@ -25,7 +25,7 @@
 // - for an account with no people row (one only the browser beacon makes, so an account whose
 //   browser asked not to be tracked is never counted by the server either).
 import {
-  AGENT_STEPS, ARCH_STEPS, LIVE_STEPS, readLiveStartKind, CONVERSION_OFFER, MOMENT_OFFERS, PAID_KINDS, PAY_PLANS, PAY_STEPS, PROMPT_CONVERT_DAYS, PROMPT_MOMENTS, PROMPT_STEPS, SIDE_STEPS, STARTER_STEPS, STEPS, DIRECT, EXISTING, OTHER,
+  AGENT_STEPS, ARCH_STEPS, COURSE_STEPS, LIVE_STEPS, courseStepKind, readLiveStartKind, CONVERSION_OFFER, MOMENT_OFFERS, PAID_KINDS, PAY_PLANS, PAY_STEPS, PROMPT_CONVERT_DAYS, PROMPT_MOMENTS, PROMPT_STEPS, SIDE_STEPS, STARTER_STEPS, STEPS, DIRECT, EXISTING, OTHER,
   cleanLabel, dayOf, payKind, paySurface, privacySignalFromHeaders, probeFromHeaders, promptKind, promptStep, readPromptKind, stepSource, weekOf,
 } from '../../imports/api/common/growth.mjs'
 
@@ -83,6 +83,8 @@ const PROMPT_FIELDS = Object.freeze({
 })
 // where a prompt's once-per-account mark lives on the people row: steps.<step>:<kind>, a dot-free field name
 export const promptMark = (step, kind) => `${step}:${String(kind).replace(/\./g, '~')}`
+// where a course step's once-per-account-per-course mark lives on the people row: steps.<step>:<itemId> (an id has no dot)
+export const courseMark = (step, kind) => `${step}:${kind}`
 // the day a moment was last shown (by either door), for the conversion window: promptLast.<moment>
 export const promptLastField = (moment) => `promptLast.${moment}`
 // where a pay step's once-a-day mark lives on the people row: payDay.<step>:<kind>, a dot-free field name
@@ -209,6 +211,13 @@ export function createGrowthFunnel({ events, days, people, io, on = () => false,
         counted = true
       }
       return counted
+    }
+    // a course step: once per account per course (courseMark), its kind the course's library item id; none, not counted
+    if (COURSE_STEPS.includes(step)) {
+      const course = courseStepKind(kind)
+      if (!course || !(await markOnce(person, courseMark(step, course)))) return false
+      await bump({ step, kind: course, source: person.source, campaign: person.campaign, probe: person.probe === true })
+      return true
     }
     if (await markOnce(person, step)) {
       // an agent starter says which (the slate's origin, the starter's id): a clean label, else none

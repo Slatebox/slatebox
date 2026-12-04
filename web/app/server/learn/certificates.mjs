@@ -297,7 +297,7 @@ export function credentialInput(row, user, { verifyUrl, description = null }) {
  *   teamDomains(orgId) → [domain]  the team's verified sign-in domains (server/sso), for a team named like a brand
  *   newId() now() origin()
  */
-export function createCertificates({ store, users, attempts, record = async () => null, lastIssued = null, recertFor = async () => null, teamName = async () => '', libraryCourse = async () => false, teamDomains = async () => [], newId = () => randomBytes(18).toString('base64').replace(/[^A-Za-z0-9]/g, '').slice(0, 24).padEnd(24, 'x'), now = () => Date.now(), origin = () => '', credentials = null, linkedInOrganizationId = () => null, canRevoke = async () => false, log = (message, detail) => console.error(message, detail) }) { // eslint-disable-line no-console
+export function createCertificates({ store, users, attempts, record = async () => null, lastIssued = null, recertFor = async () => null, teamName = async () => '', libraryCourse = async () => false, teamDomains = async () => [], newId = () => randomBytes(18).toString('base64').replace(/[^A-Za-z0-9]/g, '').slice(0, 24).padEnd(24, 'x'), now = () => Date.now(), origin = () => '', credentials = null, linkedInOrganizationId = () => null, canRevoke = async () => false, onIssued = null, log = (message, detail) => console.error(message, detail) }) { // eslint-disable-line no-console
   if (!store || !users || !attempts) throw new Error('createCertificates needs store, users and attempts')
   const verifyUrl = (id) => (origin() ? new URL(`/verify/${id}`, origin()).href : `/verify/${id}`)
 
@@ -534,6 +534,10 @@ export function createCertificates({ store, users, attempts, record = async () =
         details: { certificateId: row._id, projectId: drive._id, seq: row.seq, chain: row.chain, revision: row.course.version, count: row.score.percent, ...(latest && { mode: 'renewed' }) },
       })
       await attachCredential(row, user)
+      // the growth funnel's certificate-issued (learn/meteor.js): fire and forget, never fails the certificate
+      if (typeof onIssued === 'function') {
+        try { Promise.resolve(onIssued({ drive, userId: user._id })).catch(() => {}) } catch { /* never in the way */ }
+      }
       return { certificate: view(row), issued: true }
     }
     throw new LearnError(409, 'busy', 'Several certificates were issued for this course at the same moment. Try again.')

@@ -75,9 +75,18 @@ export function createEnrollments({
   // the one rating store and its rules (public courses u06: course-moderation.mjs rate), set at start by
   // public-courses-meteor.js through connectRatings (it is made after this service)
   ratings = null, rateCourse = null,
+  // the growth funnel's course steps (growth.mjs COURSE_STEPS): funnel(accountId, step, itemId), the learner's account
+  // (a guest's own guest account); fire and forget, never waited on, and a failure never reaches the learner
+  funnel = null,
 }) {
   if (!enrollments || !responses || !items || !versions || !secrets || !progress || !attempts || !grade) throw new Error('createEnrollments needs its stores and a grader')
   const recent = new Map()
+  function count(learner, step, item) {
+    if (typeof funnel !== 'function') return
+    try {
+      Promise.resolve(funnel(learner.userId || learner.guestId, step, item._id)).catch(() => {})
+    } catch { /* the funnel never stops the course */ }
+  }
   function take(key) {
     const at = now()
     const times = (recent.get(key) || []).filter((t) => at - t < rate.windowMs)
@@ -208,13 +217,17 @@ export function createEnrollments({
     const at = now()
     const fresh = Object.entries(derived.steps).some(([stepId, state]) => state.done && !doc.steps?.[stepId]?.doneAt) || (derived.complete && !doc.completedAt)
     let kept = doc
+    let finished = false
     if (fresh) {
       kept = await progress.update(courseKey(item._id), learner, (mine) => {
         const steps = { ...mine.steps }
         for (const [stepId, state] of Object.entries(deriveProgress(course, mine.steps).steps)) if (state.done && !steps[stepId]?.doneAt) steps[stepId] = { ...(steps[stepId] || {}), doneAt: new Date(at) }
         return { steps, completedAt: mine.completedAt || (deriveProgress(course, steps).complete ? new Date(at) : null) }
       }, { limit: false })
+      // the course reached every required step just now (the growth funnel's course-finish, once per account per course)
+      finished = Boolean(kept?.completedAt && !doc.completedAt)
     }
+    if (finished) count(learner, 'course-finish', item)
     if (!certificates || !kept?.completedAt || !learner.userId) return { doc: kept, credential: null }
     try {
       // a built-in library course taken in the player (no copy, no drive of the learner's) is Slatebox's own course:
@@ -498,6 +511,8 @@ export function createEnrollments({
         }
         try {
           await enrollments.insertOne(doc)
+          // this learner's first enrollment in this course (the growth funnel's course-start, once per account per course)
+          count(learner, 'course-start', item)
         } catch (error) {
           if (error?.code !== 11000) throw error
           doc = await enrollments.findOne({ _id })

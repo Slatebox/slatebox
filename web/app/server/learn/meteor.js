@@ -41,6 +41,8 @@ import { createSlateIO } from './slate-io.mjs'
 import { createCourseStarter, isLibraryCourseDrive, seedCoursePack } from './course-pack.mjs'
 import { createCoursePublisher } from './course-publish.mjs'
 import { createEnrollments } from './enrollments.mjs'
+import { growthStep } from '../growth/meteor.js'
+import { certificateCourseKind } from '../../imports/api/common/growth.mjs'
 import { createCompiledFallback } from './course-compiled.mjs'
 import { setLibraryCourses } from '../library/course-hooks.mjs'
 import { applyPlanToJSON } from 'slateboxjs/operations'
@@ -164,6 +166,9 @@ const certificates = Object.assign(createCertificates({
     } catch { /* the project is gone, or they cannot open it: a team admin still may */ }
     return Boolean(row.orgId) && Boolean((await teamPerson(principal.userId, row.orgId))?.isAdmin)
   },
+  // the growth funnel's certificate-issued (Cloud only, once per account per course: growthStep keeps to its own rules),
+  // kind: the library course's item id (a built-in or public course: drive 'lib:<itemId>'), else 'project'
+  onIssued: ({ drive, userId }) => growthStep(userId, 'certificate-issued', certificateCourseKind(drive)),
 }), { store: certificateStore })
 
 // The course builder's writes to slates: through the save core, as the person keeping a draft; a slate an undo takes
@@ -267,6 +272,8 @@ learn.enrollments = createEnrollments({
   isReviewer: async (userId) => Boolean(userId) && (await import('../library/meteor')).isLibraryReviewer(userId),
   appOrigin,
   presentations: SlatePresentations.rawCollection(),
+  // the growth funnel's course-start and course-finish (Cloud only, once per account per course; never waited on)
+  funnel: (accountId, step, itemId) => growthStep(accountId, step, itemId),
 })
 
 learn.builder = createCourseBuilder({
