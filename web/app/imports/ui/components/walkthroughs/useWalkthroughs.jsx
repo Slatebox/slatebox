@@ -12,6 +12,9 @@ import MicIcon from '@mui/icons-material/Mic'
 import PlayCircleOutline from '@mui/icons-material/PlayCircleOutline'
 import { clock, transcriptNotice, walkthroughPath } from '../../../api/common/walkthroughs.mjs'
 import { canRecord } from './recording.mjs'
+import { useAtomValue } from 'jotai'
+import { slatePrivacy } from '../../jotai/atoms'
+import { COPY_LINK_WORDS } from '../../../api/common/copy-link.mjs'
 
 // The recorder and the player load when first used: a slate's first paint never needs them.
 const WalkthroughRecorder = lazy(() => import('./WalkthroughRecorder'))
@@ -33,6 +36,9 @@ export function useWalkthroughs({ enabled, shareId, slate, title, workshop, mayR
   const [recording, setRecording] = useState(false)
   const [listOpen, setListOpen] = useState(false)
   const [told, setTold] = useState('')
+  // A walkthrough's link is the slate's address: on a private slate it opens only for people the slate is shared with,
+  // and the person copying it is told so (copy-link.mjs).
+  const closed = useAtomValue(slatePrivacy)?.isPrivate === true
 
   async function refresh() {
     if (!enabled || !shareId || !userId) { setRows([]); return }
@@ -52,7 +58,7 @@ export function useWalkthroughs({ enabled, shareId, slate, title, workshop, mayR
     setSearch(next, { replace: true })
   }
   async function copy(id) {
-    try { await navigator.clipboard.writeText(new URL(walkthroughPath(shareId, id), window.location.origin).href); setTold('Link copied') }
+    try { await navigator.clipboard.writeText(new URL(walkthroughPath(shareId, id), window.location.origin).href); setTold(closed ? COPY_LINK_WORDS.walkthroughPrivate : 'Link copied') }
     catch { setTold('Open it, then copy the link from the address bar') }
   }
   async function remove(id) {

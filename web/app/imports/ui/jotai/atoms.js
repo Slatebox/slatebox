@@ -165,6 +165,9 @@ export const autoInvokeConversation = atom(null)
 
 export const isShareDialogOpen = atom(false)
 
+// Why Share was opened, when it was for a link to copy (copy-link.mjs COPY_SOURCE): Share opens at its copy step.
+export const shareDialogAsk = atom(null)
+
 export const getSlateCheckmarks = atom([])
 
 export const getSVGCheckmarks = atom([])

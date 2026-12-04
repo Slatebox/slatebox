@@ -45,8 +45,10 @@ export const STEP_LABELS = Object.freeze({
 // - dialog-quick: the Share dialog's one-step Create edit link on a private slate.
 // - dialog-link: the Share dialog's Unlisted or Public panel (Create link, Make public, Apply access).
 // - dialog-member: the Share dialog's team list (a teammate given access to a private slate).
+// - menu-copy: Copy link on the owner's private slate (slate menu, a phone's slate sheet), which opens Share at its
+//   Copy edit link / Copy view link step (copy-link.mjs).
 // - team-page: the Team page's Invite people; team-create: the invitations sent with a new team.
-export const SHARE_SOURCES = Object.freeze(['nudge-copy', 'nudge-send', 'dialog-quick', 'dialog-link', 'dialog-member'])
+export const SHARE_SOURCES = Object.freeze(['nudge-copy', 'nudge-send', 'dialog-quick', 'dialog-link', 'dialog-member', 'menu-copy'])
 export const INVITE_SOURCES = Object.freeze(['team-page', 'team-create'])
 /** A share's or an invitation's source as kept (SHARE_SOURCES, INVITE_SOURCES), or null. */
 export function stepSource(step, value) {

@@ -48,9 +48,12 @@ import { MORE_WAYS_WORDS, classroomPlacement } from '../../../api/education/clas
 import ClassroomPostButton from '../../classroom/ClassroomPostButton'
 import usePhoneView from '../../common/usePhoneView'
 import { SEND_LABEL, canSendLink, sendLink } from '../../../api/client/send-link.mjs'
+import { COPY_LINK_WORDS, COPY_SOURCE, copiedWords } from '../../../api/common/copy-link.mjs'
+import { editLinkUrl } from '../../../api/common/teammate-nudge.mjs'
 
 import {
   isShareDialogOpen,
+  shareDialogAsk,
   slatePrivacy,
 } from '../../jotai/atoms'
 
@@ -205,10 +208,10 @@ export default function SlateSharing({ slate }) {
     setSavingLink(true)
     setLinkError('')
     try {
-      await Meteor.callAsync(CONSTANTS.methods.slateAccess.configureLink, { slateId, type, permission: nextPermission, source })
+      const answer = await Meteor.callAsync(CONSTANTS.methods.slateAccess.configureLink, { slateId, type, permission: nextPermission, source })
       setPanel(type)
       setSlatePrivacy({ isPublic: type === 'public', isPrivate: type === 'private', isUnlisted: type === 'unlisted' })
-      return true
+      return answer || true
     } catch (error) {
       setLinkError(error.reason || 'Could not update sharing.')
     } finally {
@@ -216,10 +219,42 @@ export default function SlateSharing({ slate }) {
     }
   }
 
+  // Opened from Copy link on a private slate (copy-link.mjs): its copy step first. One press makes the slate's link
+  // (unlisted, edit or view) and copies it, in the press itself where the browser can wait for the link (a promised
+  // clipboard item), and says the slate is now unlisted. Counted as a share from 'menu-copy'.
+  const [shareAsk, setShareAsk] = useAtom(shareDialogAsk)
+  const copyAsked = shareAsk === COPY_SOURCE
+  // after a press: { words, url, manual }
+  const [copied, setCopied] = useState(null)
+  // however Share was closed, the next opening starts plain
+  useEffect(() => { if (!openShareDialog) { setShareAsk(null); setCopied(null) } }, [openShareDialog])
+  async function copyNewLink(nextPermission) {
+    if (savingLink) return
+    const made = configureLink('unlisted', nextPermission, COPY_SOURCE).then(answer => {
+      const url = editLinkUrl(answer?.accessKey, window.location.origin)
+      if (!url) throw new Error('no link')
+      return url
+    })
+    try {
+      if (typeof window.ClipboardItem === 'function' && typeof navigator.clipboard?.write === 'function') {
+        try {
+          await navigator.clipboard.write([new window.ClipboardItem({ 'text/plain': made.then(url => new Blob([url], { type: 'text/plain' })) })])
+          setCopied({ words: copiedWords(nextPermission), url: await made })
+          return
+        } catch { /* below: copy it the plain way, or show it */ }
+      }
+      const url = await made
+      try { await navigator.clipboard.writeText(url); setCopied({ words: copiedWords(nextPermission), url }) }
+      catch { setCopied({ words: copiedWords(nextPermission, false), url, manual: true }) }
+    } catch { /* configureLink says why (linkError) */ }
+  }
+
   const closeShareDialog = () => {
     if (savingLink) return
     setPanel(null)
     setLinkError('')
+    setShareAsk(null)
+    setCopied(null)
     setOpenShareDialog(false)
   }
 
@@ -281,7 +316,22 @@ export default function SlateSharing({ slate }) {
         Share this slate
       </DialogTitle>
       <DialogContent>
-        {visibility === 'private' && expandedPanel === 'private' && <Box sx={{ mb: 2 }}>
+        {copyAsked && (copied || visibility === 'private') && <Box sx={{ mb: 2 }} data-share-copy-step={copied ? 'copied' : ''}>
+          {!copied ? <>
+            <Typography component="h3" sx={{ fontWeight: 700, mb: .5 }}>{COPY_LINK_WORDS.heading}</Typography>
+            <Typography sx={{ mb: 1 }}>{COPY_LINK_WORDS.body}</Typography>
+            <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+              <Button variant="contained" disabled={savingLink || !accessReady} data-share-copy-edit="" onClick={() => copyNewLink('EDIT')}>{COPY_LINK_WORDS.edit}</Button>
+              <Button variant="outlined" disabled={savingLink || !accessReady} data-share-copy-view="" onClick={() => copyNewLink('READ')}>{COPY_LINK_WORDS.view}</Button>
+            </Box>
+          </> : <>
+            <Typography role="status">{copied.words}</Typography>
+            {copied.manual && <Box component="input" aria-label="Slate link" readOnly value={copied.url} onFocus={e => e.target.select()}
+              sx={{ mt: 1, width: '100%', boxSizing: 'border-box', color: 'text.primary', bgcolor: 'background.paper',
+                border: 1, borderColor: 'divider', borderRadius: 1, font: 'inherit', p: 1 }} />}
+          </>}
+        </Box>}
+        {!copyAsked && visibility === 'private' && expandedPanel === 'private' && <Box sx={{ mb: 2 }}>
           <Typography sx={{ mb: 1 }}>Invite a teammate. Anyone with the edit link can change this slate.</Typography>
           <Button variant="contained" disabled={savingLink || !accessReady} onClick={() => configureLink('unlisted', 'EDIT', 'dialog-quick')}>Create edit link</Button>
         </Box>}

@@ -43,10 +43,11 @@ import { useWalkthroughs } from './walkthroughs/useWalkthroughs'
 import { presentTarget } from './presentations/presentTarget.mjs'
 import { CreativeStates } from '../../api/client/creativeSlateStates'
 import copySlate from '../../api/client/copySlate'
-import { Slates } from '../../api/common/models'
+import { SlateAccess, Slates } from '../../api/common/models'
+import { COPY_LINK_WORDS, COPY_SOURCE, copyLinkPlan, ownLinkKey, slateLinkUrl } from '../../api/common/copy-link.mjs'
 import { originCredit } from './library/libraryCopy.mjs'
 import confirmService from '../common/confirm'
-import { builderHeaderSlot, collaborationUsers, conversationArrival, conversationAvailable, conversationOpen, importDiagramDialog, isPresentOpen, mermaidDialog, signOffDialog } from '../jotai/atoms'
+import { builderHeaderSlot, collaborationUsers, conversationArrival, conversationAvailable, conversationOpen, importDiagramDialog, isPresentOpen, mermaidDialog, shareDialogAsk, signOffDialog } from '../jotai/atoms'
 import { toggledConversation } from '../../api/common/conversation-toggle.mjs'
 import { presentedBoards } from './presentations/workshopScenes.mjs'
 import usePhoneView from '../common/usePhoneView'
@@ -181,9 +182,22 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
     startPresentation()
   }, [presentAsked, Boolean(slate), manage])
 
+  // Copy link (copy-link.mjs): a link that opens for whoever it is sent to. On the owner's private slate the address
+  // opens for nobody else, so Copy link opens Share at its copy step (Copy edit link, Copy view link: the slate becomes
+  // unlisted, and Share says so). Otherwise it copies the Share dialog's own link where the owner has one (a
+  // password-protected link asks for its password; the bare address would not), or the address, saying on a private
+  // slate who it opens for. The same from the slate menu on a wide screen and from a phone's slate sheet.
+  const setShareAsk = useSetAtom(shareDialogAsk)
+  const copyPlan = copyLinkPlan({ owner, privacy })
+  const linkType = privacy.isPublic ? 'public' : privacy.isUnlisted ? 'unlisted' : 'private'
+  const ownKey = useTracker(() => (owner && slate?.options?.id && linkType !== 'private'
+    ? ownLinkKey(SlateAccess.find({ slateId: slate.options.id }, { fields: { slateId: 1, userId: 1, accessKey: 1, type: 1 } }).fetch(), slate.options.id, linkType)
+    : null), [owner, slate?.options?.id, linkType])
   async function copyLink() {
-    try { await navigator.clipboard.writeText(window.location.href); setTold('Link copied') }
-    catch { setTold('Copy the link from the address bar') }
+    if (copyPlan === 'share') { setShareAsk(COPY_SOURCE); openShare(); return }
+    const url = slateLinkUrl({ accessKey: ownKey, href: window.location.href, origin: window.location.origin })
+    try { await navigator.clipboard.writeText(url); setTold(copyPlan === 'copy-private' ? COPY_LINK_WORDS.privateCopied : COPY_LINK_WORDS.copied) }
+    catch { setTold(url === window.location.href ? COPY_LINK_WORDS.manual : COPY_LINK_WORDS.shareToCopy) }
   }
 
   async function makeCopy() {
@@ -242,7 +256,7 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
     user && !guest && (manage || (user.orgId && slate?.orgId === user.orgId)) && { key: 'review', label: 'Mark as reviewed', hint: 'Sign off this version', icon: <VerifiedOutlined />, run: () => openSignOff('review'), disabled: busy },
     user && !guest && { key: 'history', label: 'Versions', icon: <History />, run: onHistory, disabled: busy },
     'divider',
-    { key: 'link', label: 'Copy link', icon: <LinkIcon />, run: copyLink },
+    { key: 'link', label: 'Copy link', hint: copyPlan === 'share' ? 'Private: make a link that opens' : undefined, icon: <LinkIcon />, run: copyLink },
     // Where it came from, on a phone too (the header shows it beside the name on a wide screen).
     credit && { key: 'origin', label: credit.text, hint: 'Open it in the library', icon: <ContentCopy />, run: () => navigate(credit.href) },
     // Mermaid: any slate as Mermaid text, and Mermaid drawn as notes. A guest and a reader use it too: the text is

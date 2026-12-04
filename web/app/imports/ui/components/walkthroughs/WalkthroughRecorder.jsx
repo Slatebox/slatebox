@@ -10,9 +10,10 @@ import StopIcon from '@mui/icons-material/Stop'
 import PresentSlate from '../PresentSlate'
 import confirmService from '../../common/confirm'
 import PresenterFrame from '../presentations/PresenterFrame'
-import { currentPresentation, slateBackgroundColorAtom } from '../../jotai/atoms'
+import { currentPresentation, slateBackgroundColorAtom, slatePrivacy } from '../../jotai/atoms'
 import { WALKTHROUGH_LIMITS, clock, walkthroughPath } from '../../../api/common/walkthroughs.mjs'
 import { createMarks, recordingType, toParts } from './recording.mjs'
+import { COPY_LINK_WORDS } from '../../../api/common/copy-link.mjs'
 
 const LIMIT_MS = WALKTHROUGH_LIMITS.maxMinutes * 60_000
 
@@ -24,6 +25,8 @@ const LIMIT_MS = WALKTHROUGH_LIMITS.maxMinutes * 60_000
  * with the models AI control binds, the transcript and summary. It stops and saves itself at the limit.
  */
 export default function WalkthroughRecorder({ slate, shareId, title, workshop, onClose, onSaved }) {
+  // on a private slate the link opens only for people the slate is shared with (copy-link.mjs)
+  const closed = useAtomValue(slatePrivacy)?.isPrivate === true
   const theme = useTheme()
   const background = useAtomValue(slateBackgroundColorAtom)
   const playing = useAtomValue(currentPresentation)
@@ -131,7 +134,7 @@ export default function WalkthroughRecorder({ slate, shareId, title, workshop, o
   }
 
   async function copy() {
-    try { await navigator.clipboard.writeText(new URL(walkthroughPath(shareId, saved.id), window.location.origin).href); setProgress('Link copied') }
+    try { await navigator.clipboard.writeText(new URL(walkthroughPath(shareId, saved.id), window.location.origin).href); setProgress(closed ? COPY_LINK_WORDS.walkthroughPrivate : 'Link copied') }
     catch { setProgress('Copy the link from the address bar after you press Play') }
   }
 
