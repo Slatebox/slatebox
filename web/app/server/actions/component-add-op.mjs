@@ -41,10 +41,10 @@ export function nextStep(workshop, boardId) {
   const keyRefs = (answer?.questions ?? []).map((question) => question.keyRef)
   const reveal = rules.some((rule) => rule.kind === 'reveal')
   if (answer && workshop.quiz?.mode === 'practice' && !reveal)
-    return 'Add a note that says what really happened, then a workshop edit on board ' + boardId + ': add_rule { kind: "reveal", after: "answer", notes: [that note\'s id] }. It stays hidden until each person answers. Rename the choices to fit the question (rename_lane); set the right choice with learn.setKey (keyRef ' + keyRefs.join(', ') + ').'
-  if (answer) return 'Rename the groups and the cards to fit, then set each card\'s right group with learn.setKey (keyRef ' + keyRefs.join(', ') + ': { lanes: { cardId: laneId } }). The answers are kept apart from the board.'
+    return 'Add a note that says what really happened, then a workshop edit on board ' + boardId + ': add_rule { kind: "reveal", after: "answer", notes: [that note\'s id] }. It stays hidden until each person answers. Rename the choices to fit the question (rename_lane); set the right choice with learn.setKey { boardId: "' + boardId + '", keys: { ' + keyRefs.join(', ') + ': { lane: laneId } } }.'
+  if (answer) return 'Rename the groups and the cards to fit, then set each card\'s right group with learn.setKey { boardId: "' + boardId + '", keys: { ' + keyRefs.join(', ') + ': { lanes: { cardId: laneId } } } }. The answers are kept apart from the board.'
   if (rules.some((rule) => rule.kind === 'tally')) return 'Rename the choices to fit the question (rename_lane). Each column shows its share of everyone once a person has answered.'
-  if (rules.some((rule) => rule.kind === 'write')) return 'Rename the column and the card to fit (rename_lane, rename_card). Each person writes in the card; a private answer is kept for them alone.'
+  if (rules.some((rule) => rule.kind === 'write')) return 'Rename the column and the card to fit (rename_lane, rename_card). On a course slate each learner writes in the card and their words are kept for them alone; on a team slate the card is the board\'s, so everyone sees what is written in it.'
   return null
 }
 

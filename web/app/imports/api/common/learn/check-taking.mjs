@@ -6,7 +6,7 @@
 // learner put them (applyPlacements). They drag the chips like any card. Where the chips are is theirs alone: it goes
 // to the server as their attempt (learn.answer), and the board everyone else sees never moves. Once they submit
 // (learn.submit), each placed chip shows a green or red ring (markQuizResults) and the strip says the score.
-import { applyPlacements, markQuizResults, quizStageBoard } from 'slateboxjs/workshops/model'
+import { applyPlacements, markQuizResults, quizAnswerRule, quizStageBoard } from 'slateboxjs/workshops/model'
 
 /** The questions of a board that is a knowledge check, or null for any other board. */
 export function checkQuestions(board) {
@@ -16,10 +16,13 @@ export function checkQuestions(board) {
 
 /**
  * Whether this person takes the check on this slate rather than editing its board: always on a course's check step
- * (learn mode, whoever they are), otherwise when they cannot edit the slate.
+ * (learn mode, whoever they are), otherwise when they cannot edit the slate. Only a board the server grades is a check:
+ * its questions and an answer rule (learn.mjs checkOf). A poll or a confidence scale has questions (its chip and its
+ * columns) but no answer rule, so a viewer of a team slate whose first board is one is never shown a check strip that
+ * the server would refuse (409 not_a_check).
  */
 export function takesCheck({ board, canEdit = false, learnStepKind = null } = {}) {
-  if (!checkQuestions(board)) return false
+  if (!checkQuestions(board) || !quizAnswerRule(board)) return false
   return learnStepKind === 'check' || !canEdit
 }
 

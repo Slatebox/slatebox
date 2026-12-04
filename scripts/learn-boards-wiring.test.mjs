@@ -32,6 +32,9 @@ import { LIBRARY_CATEGORIES, CATEGORY_LABELS } from "../web/app/imports/api/comm
 import { slateBoards } from "../web/app/imports/api/common/slate-boards.mjs";
 import { listComponents } from "../web/app/server/actions/components-list.mjs";
 import { makeExecWorld, memoryCollection } from "./exec-test-world.mjs";
+import { memoryDriverCollection } from "./action-test-stores.mjs";
+import { createLearnKeys } from "../web/app/server/learn/keys.mjs";
+import { createLearnAttempts } from "../web/app/server/learn/attempts.mjs";
 
 const LEARNING = ["quick-poll", "confidence-scale", "predict", "reflect", "graded-sort"];
 const RULE = { "quick-poll": "tally", "confidence-scale": "tally", predict: "answer", reflect: "write", "graded-sort": "answer" };
@@ -157,10 +160,14 @@ test("an agent adds each learning board to a team slate through MCP edit_slate a
   // What each still needs, in words the agent acts on.
   const next = Object.fromEntries(made.map(({ id, next }) => [id, next]));
   assert.match(next.predict, /add_rule \{ kind: "reveal", after: "answer", notes: \[/);
-  assert.match(next.predict, /learn\.setKey \(keyRef predict\)/);
-  assert.match(next["graded-sort"], /learn\.setKey \(keyRef sort: \{ lanes: \{ cardId: laneId \} \}\)/);
+  // A quiz's answers are set on its own board: the hint names it (a slate holds up to 8 boards; setKey without a boardId is main's).
+  const boardOfId = Object.fromEntries(made.map(({ id, boardId }) => [id, boardId]));
+  assert.ok(next.predict.includes('learn.setKey { boardId: "' + boardOfId.predict + '", keys: { predict: { lane: laneId } } }'), next.predict);
+  assert.ok(next["graded-sort"].includes('learn.setKey { boardId: "' + boardOfId["graded-sort"] + '", keys: { sort: { lanes: { cardId: laneId } } } }'), next["graded-sort"]);
   assert.match(next["quick-poll"], /share of everyone/);
+  // Truthful on a team slate: the reflection card there is the board's, seen by everyone (private words are a course's).
   assert.match(next.reflect, /kept for them alone/);
+  assert.match(next.reflect, /on a team slate the card is the board's, so everyone sees what is written in it/);
 });
 
 test("a prediction's reveal is native: the agent adds the answer note, then a reveal rule naming it, through the same tools", async (t) => {
@@ -243,4 +250,58 @@ test("a host-only poll shows its shares to the slate's owner alone: the page han
   const app = (path) => readFileSync(new URL("../web/app/" + path, import.meta.url), "utf8");
   assert.match(app("imports/ui/components/workshop/useWorkshopOnCanvas.js"), /const drawnModel = useCallback\(model => withTallyViewer\(checkRef\.current \? checkRef\.current\.view\(model\) : model, \{ host: hostRef\.current \}\), \[\]\)/);
   assert.match(app("imports/ui/pages/Canvas.jsx"), /host: Boolean\(Meteor\.userId\(\) && Meteor\.userId\(\) === nativeBoard\?\.userId\) \}\)/);
+});
+
+test("an agent follows the add's hint on a board that is not the slate's first: the answers land on that board, and a reader's attempt there grades", async (t) => {
+  const world = makeExecWorld();
+  t.after(() => world.close());
+  world.deps.learn = { keys: createLearnKeys({ collection: memoryDriverCollection() }), attempts: createLearnAttempts({ collection: memoryDriverCollection() }) };
+  world.slate("demo").options.isPublic = true;
+  world.deps.resolveSlateForUser = async (shareId, userId) => {
+    const found = world.slate(shareId);
+    if (!found) return null;
+    const own = found.userId === userId;
+    return { slate: structuredClone(found), canRead: own || found.options?.isPublic === true, canEdit: own };
+  };
+  const agent = await world.principalFor(["slates:read", "slates:write"], "owner");
+  const run = (principal, id, input, options) => world.registry.run(principal, id, { shareId: "demo", ...input }, options).then((r) => r.body);
+  const add = async (component) => (await run(agent, "slates.applyOperations", addComponent(world, component), { idempotencyKey: "add-" + component }));
+  // A poll first (the slate's main board), then a sorting quiz and a prediction beside it.
+  await add("quick-poll");
+  const sort = await add("graded-sort");
+  const predict = await add("predict");
+  assert.deepEqual([sort.boardId, predict.boardId], ["b2", "b3"]);
+  // The hint names the board the answers belong to.
+  assert.ok(sort.report.next.includes('learn.setKey { boardId: "b2", keys: { sort: '), sort.report.next);
+  assert.ok(predict.report.next.includes('learn.setKey { boardId: "b3", keys: { predict: '), predict.report.next);
+  // Without the boardId the call reaches the main board, the poll, which is no knowledge check.
+  await assert.rejects(run(agent, "learn.setKey", { keys: { sort: { lanes: { "item-1": "group-a" } } } }), (e) => e.status === 409 && e.code === "not_a_check");
+  const sortKey = { "item-1": "group-a", "item-2": "group-b", "item-3": "group-a", "item-4": "group-b" };
+  const set = await run(agent, "learn.setKey", { boardId: "b2", keys: { sort: { lanes: sortKey } } });
+  assert.deepEqual([set.boardId, set.missing], ["b2", []]);
+  assert.deepEqual((await run(agent, "learn.setKey", { boardId: "b3", keys: { predict: { lane: "choice-b" } } })).missing, []);
+  // A sort answer that leaves a chip out, or puts one in the tray, is refused.
+  await assert.rejects(run(agent, "learn.setKey", { boardId: "b2", keys: { sort: { lanes: { "item-1": "group-a" } } } }), (e) => e.status === 400);
+  await assert.rejects(run(agent, "learn.setKey", { boardId: "b2", keys: { sort: { lanes: { ...sortKey, "item-4": "sort-tray" } } } }), (e) => e.status === 400);
+  // No read of the slate carries the answers.
+  const text = JSON.stringify(world.slate("demo"));
+  assert.doesNotMatch(text, /"lanes":\{"item-|"lane":"choice-b"/);
+  // A reader takes the sorting quiz on its own board: three of four right.
+  const ben = { kind: "person", userId: "ben", tokenId: null, scopes: ["slates:read", "slates:write"] };
+  const started = await run(ben, "learn.startAttempt", { boardId: "b2" });
+  assert.equal(started.boardId, "b2");
+  const placements = [["item-1", "group-a"], ["item-2", "group-b"], ["item-3", "group-a"], ["item-4", "group-a"]].map(([cardId, laneId]) => ({ cardId, laneId, index: 0 }));
+  await run(ben, "learn.answer", { boardId: "b2", attemptId: started.attemptId, rev: started.rev, placements });
+  const graded = await run(ben, "learn.submit", { boardId: "b2", attemptId: started.attemptId });
+  assert.equal(graded.scoreText, "3 of 4");
+  assert.equal(graded.perQuestion[0].type, "sort");
+});
+
+test("a viewer of a team slate whose first board is a poll, a scale or a reflection is shown no check strip (the server grades none of them)", async () => {
+  const { takesCheck } = await import("../web/app/imports/api/common/learn/check-taking.mjs");
+  const takes = Object.fromEntries(LEARNING.map((id) => [id, takesCheck({ board: validateWorkshop(catalogPreset(id)), canEdit: false })]));
+  assert.deepEqual(takes, { "quick-poll": false, "confidence-scale": false, predict: true, reflect: false, "graded-sort": true });
+  // On a course's check step too: only a graded board is a check.
+  assert.equal(takesCheck({ board: validateWorkshop(catalogPreset("quick-poll")), canEdit: true, learnStepKind: "check" }), false);
+  assert.equal(takesCheck({ board: validateWorkshop(catalogPreset("graded-sort")), canEdit: true, learnStepKind: "check" }), true);
 });
