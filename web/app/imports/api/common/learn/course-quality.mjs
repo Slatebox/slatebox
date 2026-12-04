@@ -114,7 +114,7 @@ export function inlineUrls(script) {
 // ---- time ---------------------------------------------------------------------------------------------------------
 
 /** Seconds a learner spends on each kind of step, on average (a video uses its own length when it has one). */
-export const STEP_SECONDS = Object.freeze({ chapter: 40, exhibit: 90, artifact: 60, video: 150, poll: 20, confidence: 15, predict: 40, check: 35, reflect: 75, eraCheck: 30, exercise: 180, component: 90, finale: 20 })
+export const STEP_SECONDS = Object.freeze({ chapter: 40, exhibit: 90, artifact: 60, video: 150, poll: 20, confidence: 15, predict: 40, check: 35, reflect: 75, eraCheck: 30, exercise: 180, finale: 20 })
 const EXTRA_ARTIFACT_SECONDS = 15
 const ERA_CHECK_QUESTION_SECONDS = 30
 
@@ -245,7 +245,9 @@ export function courseQuality(input = {}) {
   // schema and contrast
   const valid = validateScript(script, course)
   const contrast = valid.problems.filter((p) => p.code === 'contrast')
-  const schema = valid.problems.filter((p) => p.code !== 'contrast')
+  // cites have their own item below (validateScript checks them too since the u02 port): counted once, there
+  const CITE_CODES = new Set(['cites', 'cite_unknown', 'cites_required'])
+  const schema = valid.problems.filter((p) => p.code !== 'contrast' && !CITE_CODES.has(p.code))
   item('schema', 'The course follows the course format', schema.length === 0, {
     detail: schema.slice(0, 5).map((p) => p.message).join(' '),
     fixHint: 'Revise the steps named here so each has every field its kind needs.',

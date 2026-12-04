@@ -24,9 +24,11 @@
 //               played in the provider's privacy player only once the learner presses play
 //   poll        { interactionId, prompt, options: [2 to 6] }             ungraded
 //   confidence  { interactionId, prompt, scale: 5, labels: [low, high] }
-//   predict     { interactionId, prompt, choices: [2 to 4], answer, reveal }   answer and reveal go to the secrets
-//   check       { interactionId, question: { type: single|truefalse|multi, prompt, choices?, answer, explain? } }
+//   predict     { interactionId, prompt, choices: [2 to 4], answer, reveal, cites? }   answer and reveal go to the secrets
+//   check       { interactionId, question: { type: single|truefalse|multi, prompt, choices?, answer, explain? }, cites? }
 //               one question; answer and explain go to the secrets
+//               cites: [artifact url] (1 to 4), the artifacts of this script the question rests on. Optional here; a
+//               public course must cite on every predict and check (validateScript's requireCites).
 //   reflect     { interactionId, prompt, maxChars (<= 1200, default 600) }   private: the course's owner sees a count only
 //   eraCheck    { pathStepId (a check step) }                            the step's whole knowledge check, graded on the
 //               server against the course pack's keys; passing counts toward the certificate
@@ -56,6 +58,8 @@ export const SCRIPT_VIDEO_PROVIDERS = Object.freeze(['youtube', 'vimeo'])
 /** The faces the app serves itself (web/app/public/fonts/fonts.css): no font CDN. */
 export const SELF_HOSTED_FONTS = Object.freeze(['Fraunces', 'Lora', 'Inter', 'IBM Plex Mono', 'Space Grotesk', 'Anton', 'Abril Fatface', 'Manrope', 'PT Sans'])
 export const SCRIPT_LIMITS = Object.freeze({ steps: 200, title: 140, text: 700, prompt: 300, option: 90, options: 6, choices: 4, artifacts: 8, quoteWords: 25, reflectChars: 1200, credits: 12 })
+/** The most artifacts one predict or check may cite. */
+export const CITE_LIMIT = 4
 export const BODY_CONTRAST = 4.5
 export const DISPLAY_CONTRAST = 3
 /** Which kind of path step each script kind stands for (deriveProgress keeps working on the path). */
@@ -127,9 +131,10 @@ export function paletteVars(palette) {
 /**
  * Every problem a script has, at once. `course` is the course record (its path) the script plays: every pathStepId
  * must name a step of the right kind, and every required read, present and check step must be played somewhere, so
- * finishing the script can finish the course. → { ok, problems: [{ code, stepId?, message }] }
+ * finishing the script can finish the course. requireCites (the public gate): every predict and check cites the
+ * artifacts it rests on. A cite always names an artifact of this script. → { ok, problems: [{ code, stepId?, message }] }
  */
-export function validateScript(script, course = null) {
+export function validateScript(script, course = null, { requireCites = false } = {}) {
   const problems = []
   const bad = (code, message, stepId) => problems.push({ code, message, ...(stepId && { stepId }) })
   if (!plain(script)) return { ok: false, problems: [{ code: 'not_a_script', message: 'A course script is an object with eras and steps.' }] }
@@ -185,6 +190,17 @@ export function validateScript(script, course = null) {
     for (const credit of step.credits || []) {
       if (!plain(credit) || !text(credit.what) || !text(credit.who) || !text(credit.license) || !https(credit.url)) bad('credit', `${where}: each credit names what, who, license and an https url.`, step.id)
     }
+  }
+  const cited = new Set(artifactUrls({ steps }))
+  for (const step of steps) {
+    if (!plain(step) || !['predict', 'check'].includes(step.kind)) continue
+    const where = SLUG.test(String(step.id || '')) ? step.id : 'a step'
+    if (step.cites === undefined) {
+      if (requireCites) bad('cites_required', `${where}: a public course's ${step.kind} cites the artifacts it rests on (cites).`, step.id)
+      continue
+    }
+    if (!Array.isArray(step.cites) || !step.cites.length || step.cites.length > CITE_LIMIT || step.cites.some((url) => !https(url))) bad('cites', `${where}: cites lists 1 to ${CITE_LIMIT} https artifact addresses.`, step.id)
+    else for (const url of step.cites) if (!cited.has(urlKey(url))) bad('cite_unknown', `${where} cites ${url}, which is not an artifact of this course.`, step.id)
   }
   for (const own of course?.path || []) {
     if (own.required === false || !['read', 'present', 'check'].includes(own.kind)) continue
@@ -288,6 +304,116 @@ function kindProblems(step, where, bad) {
     default:
       break
   }
+}
+
+// ---- only verified sources -----------------------------------------------------------------------------------------
+
+/** An address as the checks compare it (the URL parser's own spelling), or '' when it is not an https address. */
+export function urlKey(value) {
+  try {
+    const url = new URL(String(value).trim())
+    return url.protocol === 'https:' ? url.href : ''
+  } catch { return '' }
+}
+
+/** Every artifact address a script cites (exhibits' artifacts and artifact steps), in their compared spelling. */
+export function artifactUrls(script) {
+  return (script?.steps || []).flatMap((step) => (step?.kind === 'exhibit' ? step.artifacts || [] : step?.kind === 'artifact' && step.artifact ? [step.artifact] : []))
+    .map((artifact) => urlKey(artifact?.url)).filter(Boolean)
+}
+
+const URL_IN_TEXT = /\b(?:https?:\/\/|www\.)[^\s<>"'()]+/gi
+// A path on the app itself (never //host or /\host, which a browser reads as another site).
+const OWN_PATH = /^\/(?![/\\])/
+const URL_FIELDS = new Set(['url', 'source', 'image', 'cites'])
+
+/**
+ * The script with every address that is not a verified artifact taken out (the public builder runs it on a draft
+ * before anything reaches the author; nothing unverified reaches a course). verified: the addresses source-verify
+ * confirmed (strings, or { url }). An exhibit's unverified artifacts go (the exhibit goes if none is left); an
+ * artifact or video step on an unverified address goes; a quote from an unverified source goes; cites keep only
+ * verified addresses (the field goes when none is left); a credit linking elsewhere goes; a hero image not our own
+ * (a path on the app) goes, its scene stays; an address written into any text is cut out. Nothing is changed in place.
+ * → { script, dropped: [{ stepId, what, url? }] }
+ */
+export function cleanScript(script, verified = []) {
+  const ok = new Set([...verified].map((v) => urlKey(typeof v === 'string' ? v : v?.url)).filter(Boolean))
+  const dropped = []
+  const keeps = (url) => ok.has(urlKey(url))
+  const scrub = (value, stepId) => {
+    if (typeof value === 'string') {
+      let cut = false
+      const out = value.replace(URL_IN_TEXT, (found) => {
+        const bare = found.replace(/[.,;:!?]+$/, '')
+        if (keeps(bare)) return found
+        cut = true
+        dropped.push({ stepId, what: 'address in text', url: bare })
+        return found.slice(bare.length)
+      })
+      return cut ? out.replace(/[ \t]{2,}/g, ' ').replace(/\s+([.,;:!?])/g, '$1').trim() : value
+    }
+    if (Array.isArray(value)) return value.map((item) => scrub(item, stepId))
+    if (plain(value)) {
+      const out = {}
+      for (const [key, item] of Object.entries(value)) {
+        if (!URL_FIELDS.has(key)) { out[key] = scrub(item, stepId); continue }
+        // an address field anywhere (a field the kinds above don't name, an extra key on a card): kept only when verified
+        const fine = (url) => typeof url === 'string' && (keeps(url) || (key === 'image' && OWN_PATH.test(url)))
+        if (typeof item === 'string') {
+          if (fine(item)) out[key] = item
+          else dropped.push({ stepId, what: 'address field', url: item })
+        } else if (Array.isArray(item) && item.every((url) => typeof url === 'string')) {
+          const kept = item.filter(fine)
+          for (const url of item) if (!fine(url)) dropped.push({ stepId, what: 'address field', url })
+          if (kept.length) out[key] = kept
+        } else out[key] = scrub(item, stepId)
+      }
+      return out
+    }
+    return value
+  }
+  const steps = []
+  for (const raw of script?.steps || []) {
+    if (!plain(raw)) continue
+    let step = structuredClone(raw)
+    const id = step.id
+    if (step.kind === 'exhibit') {
+      const kept = (step.artifacts || []).filter((artifact) => {
+        if (keeps(artifact?.url)) return true
+        dropped.push({ stepId: id, what: 'artifact', url: artifact?.url })
+        return false
+      })
+      if (!kept.length) { dropped.push({ stepId: id, what: 'step' }); continue }
+      step.artifacts = kept
+      if (step.quote && !keeps(step.quote.source)) { dropped.push({ stepId: id, what: 'quote', url: step.quote.source }); delete step.quote }
+    }
+    if (step.kind === 'artifact' && !keeps(step.artifact?.url)) { dropped.push({ stepId: id, what: 'step', url: step.artifact?.url }); continue }
+    if (step.kind === 'video' && !keeps(step.media?.url)) { dropped.push({ stepId: id, what: 'step', url: step.media?.url }); continue }
+    if (Array.isArray(step.cites)) {
+      const kept = step.cites.filter((url) => keeps(url))
+      for (const url of step.cites) if (!keeps(url)) dropped.push({ stepId: id, what: 'cite', url })
+      if (kept.length) step.cites = kept
+      else delete step.cites
+    }
+    if (Array.isArray(step.credits)) {
+      step.credits = step.credits.filter((credit) => {
+        if (keeps(credit?.url)) return true
+        dropped.push({ stepId: id, what: 'credit', url: credit?.url })
+        return false
+      })
+      if (!step.credits.length) delete step.credits
+    }
+    if (step.hero?.image && !OWN_PATH.test(String(step.hero.image))) {
+      dropped.push({ stepId: id, what: 'hero image', url: step.hero.image })
+      const { image: _gone, ...hero } = step.hero
+      if (text(hero.scene)) step.hero = hero
+      else delete step.hero
+    }
+    step = scrub(step, id)
+    steps.push(step)
+  }
+  const { steps: _steps, ...rest } = plain(script) ? script : {}
+  return { script: { ...scrub(rest, null), steps }, dropped }
 }
 
 // ---- the answers kept apart --------------------------------------------------------------------------------------
