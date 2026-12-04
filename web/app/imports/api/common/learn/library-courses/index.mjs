@@ -24,7 +24,5 @@ export const LIBRARY_COURSES = Object.freeze([AI_2010_2026, SECURITY_AWARENESS])
 // free-canvas Start course flow): the startup seed leaves
 // these out, so a held course already published is unpublished (course-pack.mjs, never deleted). The course itself
 // stays here and in the tests; drop its slug from HELD_LIBRARY_COURSES to publish it.
-// AI 2010-2026 is unheld with the guided course player (TEST for the owner's look; PROD only once the owner OKs it,
-// 2026-12-03). Security awareness basics stays held: it has no player script yet.
-export const HELD_LIBRARY_COURSES = Object.freeze(new Set(['security-awareness']))
+export const HELD_LIBRARY_COURSES = Object.freeze(new Set(['ai-2010-2026', 'security-awareness']))
 export const SEEDED_LIBRARY_COURSES = Object.freeze(LIBRARY_COURSES.filter((entry) => !HELD_LIBRARY_COURSES.has(entry.slug)))
