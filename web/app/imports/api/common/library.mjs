@@ -251,7 +251,23 @@ export function entryOfBoard(board) {
   if (kind !== 'lanes') return catalog.find(entry => entry.build.kind === kind) ?? null
   const labels = board.lanes.map(lane => lane.label.toLowerCase()).join('|')
   return catalog.find(entry => entry.build.kind === 'lanes' && catalogPreset(entry.id).lanes.map(lane => lane.label.toLowerCase()).join('|') === labels)
-    ?? catalogEntry('team-board')
+    ?? learningEntryOf(board) ?? catalogEntry('team-board')
+}
+
+/**
+ * A learning board's entry by its rules (tally.ts, learnRules.ts, quiz.ts), when its columns were renamed: a poll or a
+ * scale counts shares (tally), a reflection has a card to write in (write), a sorting quiz grades a sort, a prediction is a
+ * practice question with one guess. Any other knowledge check is none of these. Null when it is not a learning board.
+ */
+export function learningEntryOf(board) {
+  const rules = (board?.behaviour?.rules ?? []).filter(rule => rule.on !== false)
+  const has = kind => rules.find(rule => rule.kind === kind)
+  if (has('tally')) return catalogEntry(board.lanes.length === 6 && board.quiz?.questions?.[0]?.lanes?.length === 5 && /sure|confiden/i.test(board.title + ' ' + board.lanes.map(lane => lane.label).join(' ')) ? 'confidence-scale' : 'quick-poll')
+  if (has('write')) return catalogEntry('reflect')
+  const answer = has('answer')
+  if (answer?.questions?.some(question => question.type === 'sort')) return catalogEntry('graded-sort')
+  if (answer && board.quiz?.mode === 'practice' && answer.questions.length === 1 && answer.questions[0].type === 'single' && board.quiz.questions?.[0]?.cards?.length === 1) return catalogEntry('predict')
+  return null
 }
 
 /**

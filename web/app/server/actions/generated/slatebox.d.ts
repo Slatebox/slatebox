@@ -1382,18 +1382,22 @@ declare namespace slatebox.components {
     shareId?: string;
   }): Promise<{
     catalogVersion: string;
+    /** What each edit kind this entry takes does (the workshop_edits table's summary). */
+    edits: Record<string, string>;
     component: Record<string, unknown>;
     [key: string]: unknown;
   }>;
 }
 
 declare namespace slatebox.components {
-  /** Library. Everything a person can add to a slate from the library (boards and starters): each entry with its group, one line, the message that adds it ("Add a retro"), the edits it takes (joined to the workshop_edits table), the rule kinds it can be given by chat, its limits and its looping picture. The phrases that make each change (moves) and the picture's steps come with components.get for one entry. With shareId, whether each fits that slate: a slate holds up to 8 boards, side by side. slates.applyOperations adds one (plan operation add_component, with the slate revision), the same door as the chat's Add; it goes beside the boards already there. @scope slates:read */
+  /** Library. Everything a person can add to a slate from the library (boards and starters): each entry with its group, one line, the message that adds it ("Add a retro"), the edit kinds it takes (edits says once what each does, from the workshop_edits table), the rule kinds it can be given by chat, its limits and its looping picture. The phrases that make each change (moves) and the picture's steps come with components.get for one entry. With shareId, whether each fits that slate: a slate holds up to 8 boards, side by side. slates.applyOperations adds one (plan operation add_component, with the slate revision), the same door as the chat's Add; it goes beside the boards already there. @scope slates:read */
   function list(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId?: string;
   }): Promise<{
     catalogVersion: string;
+    /** What each edit kind the entries take does (the workshop_edits table's summary), once per kind. */
+    edits: Record<string, string>;
     components: Array<Record<string, unknown>>;
     [key: string]: unknown;
   }>;
@@ -2427,7 +2431,7 @@ declare namespace slatebox.learn {
     scoreText: string | null;
     perQuestion: Array<{
       qid: string;
-      type: "single" | "multi" | "truefalse" | "order" | "match";
+      type: "single" | "multi" | "truefalse" | "order" | "match" | "sort";
       correct: boolean;
       points: number;
       max: number;
@@ -2523,7 +2527,7 @@ declare namespace slatebox.learn {
       scoreText: string | null;
       perQuestion: Array<{
         qid: string;
-        type: "single" | "multi" | "truefalse" | "order" | "match";
+        type: "single" | "multi" | "truefalse" | "order" | "match" | "sort";
         correct: boolean;
         points: number;
         max: number;
@@ -3975,8 +3979,7 @@ declare namespace slatebox.learn {
     keys: Record<string, {
       /** (at most 64 characters) */
       lane?: string;
-      /** (at most 4 items) */
-      lanes?: string[];
+      lanes?: string[] | Record<string, string>;
       /** (at most 6 items) */
       order?: string[];
       pairs?: Record<string, string>;
@@ -4627,7 +4630,7 @@ declare namespace slatebox.learn {
 }
 
 declare namespace slatebox.learn {
-  /** Set a knowledge check's answers. Set the answers of a knowledge check, by the keyRef its answer rule names for each question. They are kept apart from the board, so no read of the slate (the board, exports, the library, versions) carries them; learn.submit grades with them on the server. Each answer is checked against its question: { lane } for single and truefalse, { lanes } for multi, { order } for order (every chip, first to last), { pairs } for match. null takes an answer away. Needs edit access. @scope slates:write @idempotent */
+  /** Set a knowledge check's answers. Set the answers of a knowledge check, by the keyRef its answer rule names for each question. They are kept apart from the board, so no read of the slate (the board, exports, the library, versions) carries them; learn.submit grades with them on the server. Each answer is checked against its question: { lane } for single and truefalse, { lanes } for multi, { order } for order (every chip, first to last), { pairs } for match, { lanes: { chipId: laneId } } for sort (the group of every chip). null takes an answer away. Needs edit access. @scope slates:write @idempotent */
   function setKey(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId: string;
@@ -4637,8 +4640,7 @@ declare namespace slatebox.learn {
     keys: Record<string, {
       /** (at most 64 characters) */
       lane?: string;
-      /** (at most 4 items) */
-      lanes?: string[];
+      lanes?: string[] | Record<string, string>;
       /** (at most 6 items) */
       order?: string[];
       pairs?: Record<string, string>;
@@ -4688,7 +4690,7 @@ declare namespace slatebox.learn {
     scoreText: string | null;
     perQuestion: Array<{
       qid: string;
-      type: "single" | "multi" | "truefalse" | "order" | "match";
+      type: "single" | "multi" | "truefalse" | "order" | "match" | "sort";
       correct: boolean;
       points: number;
       max: number;
@@ -4739,7 +4741,7 @@ declare namespace slatebox.learn {
     scoreText: string | null;
     perQuestion: Array<{
       qid: string;
-      type: "single" | "multi" | "truefalse" | "order" | "match";
+      type: "single" | "multi" | "truefalse" | "order" | "match" | "sort";
       correct: boolean;
       points: number;
       max: number;
@@ -4990,8 +4992,8 @@ declare namespace slatebox.library {
       origin: "builtin" | "user";
       title: string;
       summary: string;
-      /** One of the categories plan, decide, meetings, track, map, make. An integration takes work, workspace, dev, design, business, research or web. */
-      category?: "plan" | "decide" | "meetings" | "track" | "map" | "make" | "work" | "workspace" | "dev" | "design" | "business" | "research" | "web";
+      /** One of the categories plan, decide, meetings, track, map, make, learn. An integration takes work, workspace, dev, design, business, research or web. */
+      category?: "plan" | "decide" | "meetings" | "track" | "map" | "make" | "learn" | "work" | "workspace" | "dev" | "design" | "business" | "research" | "web";
       authorName: string;
       publishedAt?: string;
       counts: {
@@ -5057,11 +5059,11 @@ declare namespace slatebox.library {
 }
 
 declare namespace slatebox.library {
-  /** Library. Published items of the shared library: smart components (boards that keep their rules: the ones built into Slatebox and the ones people built), slates and presentations anyone can copy, infographics (kind infographic, where they are turned on: a copy stays an infographic, its facts and sources kept), and recipes (agents that keep a project's slates up to date: kind recipe, where recipes run), plus the items your team shared with you (audience team). Filter by kind, category (plan, decide, meetings, track, map, make), origin (builtin or user), audience (public or team) or words (q); sort new or popular. A slate or infographic published with its presentation says so (preview.presentation). 24 per page by default (at most 48); pass next as cursor for more. Open to anyone. @scope slates:read */
+  /** Library. Published items of the shared library: smart components (boards that keep their rules: the ones built into Slatebox and the ones people built), slates and presentations anyone can copy, infographics (kind infographic, where they are turned on: a copy stays an infographic, its facts and sources kept), and recipes (agents that keep a project's slates up to date: kind recipe, where recipes run), plus the items your team shared with you (audience team). Filter by kind, category (plan, decide, meetings, track, map, make, learn), origin (builtin or user), audience (public or team) or words (q); sort new or popular. A slate or infographic published with its presentation says so (preview.presentation). 24 per page by default (at most 48); pass next as cursor for more. Open to anyone. @scope slates:read */
   function list(input: {
     kind?: "component" | "slate" | "presentation" | "integration" | "recipe" | "course" | "infographic";
-    /** One of the categories plan, decide, meetings, track, map, make. An integration takes work, workspace, dev, design, business, research or web. */
-    category?: "plan" | "decide" | "meetings" | "track" | "map" | "make" | "work" | "workspace" | "dev" | "design" | "business" | "research" | "web";
+    /** One of the categories plan, decide, meetings, track, map, make, learn. An integration takes work, workspace, dev, design, business, research or web. */
+    category?: "plan" | "decide" | "meetings" | "track" | "map" | "make" | "learn" | "work" | "workspace" | "dev" | "design" | "business" | "research" | "web";
     /** (1–100 characters) */
     q?: string;
     /** (default "new") */
@@ -5081,8 +5083,8 @@ declare namespace slatebox.library {
       origin: "builtin" | "user";
       title: string;
       summary: string;
-      /** One of the categories plan, decide, meetings, track, map, make. An integration takes work, workspace, dev, design, business, research or web. */
-      category?: "plan" | "decide" | "meetings" | "track" | "map" | "make" | "work" | "workspace" | "dev" | "design" | "business" | "research" | "web";
+      /** One of the categories plan, decide, meetings, track, map, make, learn. An integration takes work, workspace, dev, design, business, research or web. */
+      category?: "plan" | "decide" | "meetings" | "track" | "map" | "make" | "learn" | "work" | "workspace" | "dev" | "design" | "business" | "research" | "web";
       authorName: string;
       publishedAt?: string;
       counts: {
@@ -5302,8 +5304,8 @@ declare namespace slatebox.library.review {
     summary?: string;
     /** Plain text, up to 2,000 characters. (at most 2000 characters) */
     description?: string;
-    /** One of the categories plan, decide, meetings, track, map, make. An integration takes work, workspace, dev, design, business, research or web. */
-    category?: "plan" | "decide" | "meetings" | "track" | "map" | "make" | "work" | "workspace" | "dev" | "design" | "business" | "research" | "web";
+    /** One of the categories plan, decide, meetings, track, map, make, learn. An integration takes work, workspace, dev, design, business, research or web. */
+    category?: "plan" | "decide" | "meetings" | "track" | "map" | "make" | "learn" | "work" | "workspace" | "dev" | "design" | "business" | "research" | "web";
     /** Smart components only: words people might search for. (at most 12 items) */
     synonyms?: string[];
     /** Review your own submission. Allowed only on a server with one administrator; the thread records it. */
@@ -5316,8 +5318,8 @@ declare namespace slatebox.library.review {
       origin: "builtin" | "user";
       title: string;
       summary: string;
-      /** One of the categories plan, decide, meetings, track, map, make. An integration takes work, workspace, dev, design, business, research or web. */
-      category?: "plan" | "decide" | "meetings" | "track" | "map" | "make" | "work" | "workspace" | "dev" | "design" | "business" | "research" | "web";
+      /** One of the categories plan, decide, meetings, track, map, make, learn. An integration takes work, workspace, dev, design, business, research or web. */
+      category?: "plan" | "decide" | "meetings" | "track" | "map" | "make" | "learn" | "work" | "workspace" | "dev" | "design" | "business" | "research" | "web";
       authorName: string;
       publishedAt?: string;
       counts: {
@@ -5393,8 +5395,8 @@ declare namespace slatebox.library {
     summary?: string;
     /** Plain text, up to 2,000 characters. (at most 2000 characters) */
     description?: string;
-    /** One of the categories plan, decide, meetings, track, map, make. An integration takes work, workspace, dev, design, business, research or web. */
-    category?: "plan" | "decide" | "meetings" | "track" | "map" | "make" | "work" | "workspace" | "dev" | "design" | "business" | "research" | "web";
+    /** One of the categories plan, decide, meetings, track, map, make, learn. An integration takes work, workspace, dev, design, business, research or web. */
+    category?: "plan" | "decide" | "meetings" | "track" | "map" | "make" | "learn" | "work" | "workspace" | "dev" | "design" | "business" | "research" | "web";
     /** Smart components only: words people might search for. (at most 12 items) */
     synonyms?: string[];
   }): Promise<({
@@ -5465,8 +5467,8 @@ declare namespace slatebox.library {
     summary?: string;
     /** Plain text, up to 2,000 characters. (at most 2000 characters) */
     description?: string;
-    /** One of the categories plan, decide, meetings, track, map, make. An integration takes work, workspace, dev, design, business, research or web. */
-    category?: "plan" | "decide" | "meetings" | "track" | "map" | "make" | "work" | "workspace" | "dev" | "design" | "business" | "research" | "web";
+    /** One of the categories plan, decide, meetings, track, map, make, learn. An integration takes work, workspace, dev, design, business, research or web. */
+    category?: "plan" | "decide" | "meetings" | "track" | "map" | "make" | "learn" | "work" | "workspace" | "dev" | "design" | "business" | "research" | "web";
     /** Smart components only: words people might search for. (at most 12 items) */
     synonyms?: string[];
     /** kind integration: the connected integration to submit (integrations.list). (1–64 characters) */
@@ -9696,7 +9698,7 @@ interface AddComponentPlan {
   operations: Array<{
     kind: "add_component";
     /** The library entry to add (components.list ids). Or name a shared library item with library instead. */
-    component?: "now-next-later" | "pros-cons" | "must-should-could" | "decision-path" | "retro" | "triage" | "team-board" | "launch-plan" | "customer-go-live" | "hiring-plan" | "sort-evidence" | "discovery-tree" | "break-down-problem" | "incident-review" | "impact-effort" | "reorg-sandbox" | "goals-owners" | "printable-page" | "sales-pipeline" | "budget";
+    component?: "now-next-later" | "pros-cons" | "must-should-could" | "decision-path" | "retro" | "triage" | "team-board" | "launch-plan" | "customer-go-live" | "hiring-plan" | "sort-evidence" | "discovery-tree" | "break-down-problem" | "incident-review" | "impact-effort" | "reorg-sandbox" | "goals-owners" | "printable-page" | "sales-pipeline" | "budget" | "quick-poll" | "confidence-scale" | "predict" | "reflect" | "graded-sort";
     /** A smart component from the shared library (in place of component). */
     library?: {
       /** A smart component from library.list (kind component), or one of your own. (1–120 characters) */
@@ -10324,7 +10326,7 @@ interface PresentationOrderPlan {
   /** (1–1 items) */
   operations: Array<{
     kind: "set_presentation_order";
-    /** All lane or station IDs exactly once, in presentation order. Board positions and routes stay intact. (2–5 items) */
+    /** All lane or station IDs exactly once, in presentation order. Board positions and routes stay intact. (2–6 items) */
     laneIds: string[];
     /** (at least 0) */
     expectedRevision: number;
@@ -10637,7 +10639,7 @@ interface Workshop {
   };
   /** (at least 0) */
   revision: number;
-  /** All lane or station IDs exactly once, in presentation order. Board positions and routes stay intact. (2–5 items) */
+  /** All lane or station IDs exactly once, in presentation order. Board positions and routes stay intact. (2–6 items) */
   presentationOrder: string[];
   lanes: Array<{
     id: string;
@@ -11224,7 +11226,7 @@ interface WorkshopEditsPlan {
       kind: "add_rule";
       /** The rule, lanes by id or name. */
       rule: {
-        kind: "capacity" | "path" | "gate" | "bin" | "answer" | "deadline" | "overlap" | "snap" | "workdays" | "blackout" | "cascade" | "locked" | "nests" | "children" | "depth" | "rank" | "emptyDrop" | "quadrant" | "parent" | "contains" | "sameOwnerAs" | "tileTypes" | "tileMax" | "tileNeeds" | "tileSpan";
+        kind: "capacity" | "path" | "gate" | "bin" | "answer" | "tally" | "reveal" | "write" | "deadline" | "overlap" | "snap" | "workdays" | "blackout" | "cascade" | "locked" | "nests" | "children" | "depth" | "rank" | "emptyDrop" | "quadrant" | "parent" | "contains" | "sameOwnerAs" | "tileTypes" | "tileMax" | "tileNeeds" | "tileSpan";
         severity?: "refuse" | "warn";
         where?: string | {
           /** (1–64 characters) */
@@ -11252,11 +11254,22 @@ interface WorkshopEditsPlan {
           /** (1–64 characters) */
           id: string;
         };
+        show?: "after-answer" | "always" | "host";
+        after?: "answer";
+        /** (1–8 items) */
+        notes?: string[];
+        card?: string | {
+          /** (1–64 characters) */
+          id: string;
+        };
+        /** (20 to 2000) */
+        maxChars?: number;
+        private?: boolean;
         /** (1–12 items) */
         questions?: Array<{
           /** (at most 64 characters) */
           qid: string;
-          type: "single" | "multi" | "truefalse" | "order" | "match";
+          type: "single" | "multi" | "truefalse" | "order" | "match" | "sort";
           /** (at most 64 characters) */
           keyRef: string;
           /** (at most 300 characters) */
@@ -11315,8 +11328,16 @@ interface WorkshopEditsPlan {
         /** (1–64 characters) */
         id: string;
       }>;
-      /** An answer rule: how each question is graded, [{qid, type (single, multi, truefalse, order or match), keyRef, explain?}]. Never the answer. (at most 12 items) */
+      /** An answer rule: how each question is graded, [{qid, type (single, multi, truefalse, order, match or sort), keyRef, explain?}]. Never the answer. (at most 12 items) */
       questions?: Array<Record<string, unknown>>;
+      /** A tally: when the columns show how everyone chose. */
+      show?: "after-answer" | "always" | "host";
+      /** A reveal: the IDs of the slate notes shown after an answer. (1–8 items) */
+      notes?: string[];
+      /** A write rule: how many characters the card takes. (20 to 2000) */
+      maxChars?: number;
+      /** A write rule: kept for the person alone, never saved on the board. */
+      private?: boolean;
       /** A runway floor, in months. (1 to 60) */
       floor?: number;
       /** A slip pushes the tasks that wait on it, or stops at them. */
@@ -11357,7 +11378,7 @@ interface WorkshopEditsPlan {
         /** (1–64 characters) */
         id: string;
       };
-      /** Its questions: [{qid, prompt, lanes (2 to 4 column ids), labels? (what each column says on this question), cards (its answer chip ids)}]. (at most 12 items) */
+      /** Its questions: [{qid, prompt, lanes (2 to 5 column ids), labels? (what each column says on this question), cards (its answer chip ids)}]. (at most 12 items) */
       questions?: Array<Record<string, unknown>>;
     } | {
       kind: "set_appearance";

@@ -19,7 +19,8 @@ function entrySummary(entry, slate) {
   return {
     id: entry.id, group: entry.group, name: entry.name, line: entry.line, kind: entry.build.kind,
     add: entry.addSay[0], addAbout: entry.addSay[1],
-    edits: entry.edits.map((kind) => ({ kind, summary: summaries.get(kind) })),
+    // The edit kinds it takes; what each does is said once for the whole answer (editsSaid), not again on every entry.
+    edits: [...entry.edits],
     rules: entry.rules, limits: entry.limits, loop: { src: entry.loop.src, alt: entry.loop.alt, caption: entry.loop.caption },
     ...(slate && { fits: fitsOn(entry.id, slate) }),
   }
@@ -33,8 +34,14 @@ function fitsOn(id, slate) {
   return catalogFits(id, { hasBoard: boards > 0, many: true, boards })
 }
 
+// What each edit kind the entries take does: the workshop_edits table's own summary, once per kind. Said once for the
+// whole list (25 entries share a handful of kinds), so the list stays well inside exec's result as the library grows.
+function editsSaid(entries) {
+  return Object.fromEntries([...new Set(entries.flatMap((entry) => entry.edits))].map((kind) => [kind, summaries.get(kind)]))
+}
+
 export function listComponents(slate = null) {
-  return { catalogVersion, components: catalog.map((entry) => entrySummary(entry, slate)) }
+  return { catalogVersion, edits: editsSaid(catalog), components: catalog.map((entry) => entrySummary(entry, slate)) }
 }
 
 export function getComponent(id, slate = null) {
@@ -43,6 +50,7 @@ export function getComponent(id, slate = null) {
   const summary = entrySummary(entry, slate)
   return {
     catalogVersion,
+    edits: editsSaid([entry]),
     component: {
       ...summary,
       moves: entry.moves.map(({ words, say, edit }) => ({ words, say, edit })),
@@ -55,16 +63,16 @@ export default defineAction({
   id: 'components.list',
   title: 'Library',
   description:
-    'Everything a person can add to a slate from the library (boards and starters): each entry with its group, one line, the message that adds it ("Add a retro"), the edits it takes (joined to the workshop_edits table), the rule kinds it can be given by chat, its limits and its looping picture. The phrases that make each change (moves) and the picture\'s steps come with components.get for one entry. With shareId, whether each fits that slate: a slate holds up to 8 boards, side by side. slates.applyOperations adds one (plan operation add_component, with the slate revision), the same door as the chat\'s Add; it goes beside the boards already there.',
+    'Everything a person can add to a slate from the library (boards and starters): each entry with its group, one line, the message that adds it ("Add a retro"), the edit kinds it takes (edits says once what each does, from the workshop_edits table), the rule kinds it can be given by chat, its limits and its looping picture. The phrases that make each change (moves) and the picture\'s steps come with components.get for one entry. With shareId, whether each fits that slate: a slate holds up to 8 boards, side by side. slates.applyOperations adds one (plan operation add_component, with the slate revision), the same door as the chat\'s Add; it goes beside the boards already there.',
   toolset: 'slates',
   kind: 'read',
   scope: 'slates:read',
   principals: ['agent', 'visitor'],
   mounts: { http: { method: 'GET', path: '/components', operationId: 'listComponents' } },
   input: { type: 'object', properties: { shareId: shareIdInput }, additionalProperties: false },
-  output: { type: 'object', properties: { catalogVersion: { type: 'string' }, components: { type: 'array', items: { type: 'object' } } }, required: ['catalogVersion', 'components'] },
+  output: { type: 'object', properties: { catalogVersion: { type: 'string' }, edits: { type: 'object', additionalProperties: { type: 'string' }, description: 'What each edit kind the entries take does (the workshop_edits table\'s summary), once per kind.' }, components: { type: 'array', items: { type: 'object' } } }, required: ['catalogVersion', 'edits', 'components'] },
   load: (principal, input, ctx) => (input.shareId ? loadSlate(false)(principal, input, ctx) : null),
-  tool: { name: 'list_components', title: 'Find a board: retro, kanban lanes, pipeline, budget', description: 'List the boards a person can add to a slate for the team to work on, such as a retro, team board (kanban lanes), pros and cons, now / next / later, impact × effort, decision path, triage, launch plan, hiring plan, sales pipeline, budget and incident review, with what each one is for. edit_slate adds one to a slate. A slate holds up to 8 boards side by side.' },
+  tool: { name: 'list_components', title: 'Find a board: retro, kanban lanes, pipeline, budget', description: 'List the boards a person can add to a slate for the team to work on, such as a retro, team board (kanban lanes), pros and cons, now / next / later, impact × effort, decision path, triage, launch plan, hiring plan, sales pipeline, budget and incident review, and the learning boards (quick poll, confidence scale, prediction, reflection and sorting quiz), with what each one is for. edit_slate adds one to a slate. A slate holds up to 8 boards side by side.' },
   handler: (_principal, _input, { resource: slate }) => listComponents(slate ?? null),
 })
 
@@ -84,7 +92,7 @@ export const componentsGet = defineAction({
     required: ['id'],
     additionalProperties: false,
   },
-  output: { type: 'object', properties: { catalogVersion: { type: 'string' }, component: { type: 'object' } }, required: ['catalogVersion', 'component'] },
+  output: { type: 'object', properties: { catalogVersion: { type: 'string' }, edits: { type: 'object', additionalProperties: { type: 'string' }, description: 'What each edit kind this entry takes does (the workshop_edits table\'s summary).' }, component: { type: 'object' } }, required: ['catalogVersion', 'edits', 'component'] },
   load: (principal, input, ctx) => (input.shareId ? loadSlate(false)(principal, input, ctx) : null),
   tool: { name: 'get_component', title: 'Read a board or starter', description: 'Read one board or starter in full (such as the retro, sales pipeline or budget board): its lanes, rules and the edits it takes, by the id list_components gives.' },
   handler: (_principal, input, { resource: slate }) => getComponent(input.id, slate ?? null),

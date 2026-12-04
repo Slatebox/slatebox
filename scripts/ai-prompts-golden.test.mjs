@@ -126,6 +126,9 @@
 // a published version really reaches the request, while no published version (or no snapshot)
 // serves the built-in text. (The recordings no longer carry a provider, model or fallback per call:
 // which model answers is chosen in Admin → AI control, not at the call site.)
+// The learning boards (course-slate A1, 2026-12-04): the library gained the Learn category and the engine's edit table the
+// tally, reveal and write rules (add_rule, set_rule), so the three library sites (component, locked, slate) were captured again;
+// every other site kept its bytes.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'

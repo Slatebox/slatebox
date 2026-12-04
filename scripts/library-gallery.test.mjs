@@ -44,7 +44,7 @@ test('the list filters by kind and category, and a visitor sees published items 
   await env.run(env.person('owner'), 'library.submit', { kind: 'slate', shareId: 'many', summary: 'Many notes' }, { confirmed: true })
 
   const all = await env.run(visitor, 'library.list', listInput({}))
-  assert.equal(all.total, 21)
+  assert.equal(all.total, 26)
   const slates = await env.run(visitor, 'library.list', listInput({ kind: 'slate' }))
   assert.deepEqual(slates.items.map(item => item.id), [slateId])
   const decide = await env.run(visitor, 'library.list', listInput({ kind: 'component', category: 'decide' }))
@@ -62,7 +62,7 @@ test('the list filters by kind and category, and a visitor sees published items 
   const waiting = env.world.library.items.docs.find(doc => doc.status === 'submitted')
   await assert.rejects(env.run(visitor, 'library.get', { itemId: waiting.slug }), { status: 404 })
   // The count line reads the stats.
-  assert.equal(countLine(await env.run(visitor, 'library.stats', {})), '20 smart components, 1 slate, 0 presentations')
+  assert.equal(countLine(await env.run(visitor, 'library.stats', {})), '25 smart components, 1 slate, 0 presentations')
 })
 
 test('each tab counts what its categories hold, so the gallery shows only chips that lead somewhere (owner 2026-12-02)', async (t) => {
@@ -70,7 +70,7 @@ test('each tab counts what its categories hold, so the gallery shows only chips 
   const slateId = await publishedSlate(env)
   // The Slates tab: one slate, in Plan. Its facets say so, and only All and Plan are offered, with their counts.
   const slates = await env.run(visitor, 'library.list', listInput({ kind: 'slate' }))
-  assert.deepEqual(slates.facets, { all: 1, categories: { plan: 1, decide: 0, meetings: 0, track: 0, map: 0, make: 0 } })
+  assert.deepEqual(slates.facets, { all: 1, categories: { plan: 1, decide: 0, meetings: 0, track: 0, map: 0, make: 0, learn: 0 } })
   assert.deepEqual(categoryChipsFor(slates.facets).map(chip => [chip.id, chip.count]), [[null, 1], ['plan', 1]])
   // A chosen category leaves the counts as they are: they describe the tab, not the chip.
   const planned = await env.run(visitor, 'library.list', listInput({ kind: 'slate', category: 'plan' }))
@@ -88,7 +88,7 @@ test('each tab counts what its categories hold, so the gallery shows only chips 
   }
   // The components tab offers the categories its built-ins fill (Map has no smart component).
   const components = await env.run(visitor, 'library.list', listInput({ kind: 'component' }))
-  assert.deepEqual(categoryChipsFor(components.facets).map(chip => chip.label), ['All', 'Plan', 'Decide', 'Meetings', 'Track', 'Make & print'])
+  assert.deepEqual(categoryChipsFor(components.facets).map(chip => chip.label), ['All', 'Plan', 'Decide', 'Meetings', 'Track', 'Make & print', 'Learn'])
   // Words narrow the counts too.
   const pros = await env.run(visitor, 'library.list', listInput({ kind: 'component', q: 'pros' }))
   assert.equal(pros.facets.categories.decide, pros.total)
@@ -191,7 +191,7 @@ test('slatebox.com\'s ?copy=1 runs once: the page reads the flag, then puts the 
 
 test('the gallery\'s words: tabs, chips, author, provenance, uses, license, version, and the URL its filters live in', () => {
   assert.deepEqual(KIND_TABS.map(tab => tab.label), ['All', 'Smart components', 'Slates', 'Presentations', 'Courses'])
-  assert.deepEqual(CATEGORY_CHIPS.map(chip => chip.label), ['All', 'Plan', 'Decide', 'Meetings', 'Track', 'Map', 'Make & print'])
+  assert.deepEqual(CATEGORY_CHIPS.map(chip => chip.label), ['All', 'Plan', 'Decide', 'Meetings', 'Track', 'Map', 'Make & print', 'Learn'])
   assert.equal(countLine({ components: { total: 1 }, slates: 2, presentations: 1 }), '1 smart component, 2 slates, 1 presentation')
   assert.equal(authorLine({ origin: 'builtin', authorName: 'Slatebox' }), 'Built by Slatebox')
   assert.equal(authorLine({ origin: 'user', authorName: 'Ada Lee' }), 'By Ada Lee')

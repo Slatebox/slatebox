@@ -12,6 +12,7 @@ import { BOARD_STEP_SAID, boardStepLabel, drawingOwnsBoardChange, rebaseBoardSte
 import { ensureBoardChromeStyles } from './boardChromeStyles'
 import { KIT_KINDS } from './boardRender'
 import { moverName } from '../../../api/common/mover-name.mjs'
+import { withTallyViewer } from '../../../api/common/learn/tally-viewer.mjs'
 
 // The boards whose cards are numbers worked out from where they are: a move made anyway works them out again.
 const NUMBER_BOARDS = new Set(['pipeline', 'budget', 'launch-plan', 'hiring-plan'])
@@ -72,9 +73,10 @@ function changedLane(change, workshop) {
  * `check`: a learner taking the board's knowledge check (learn/useCheckTaking): { view, onMove, version }. The board
  * is drawn as check.view makes it (one question, the learner's own chips) and only its answer chips move, on a
  * view-only slate too (the engine's `answering`); a move goes to check.onMove (their attempt), never to the board.
+ * `host`: this person hosts the slate (its owner). A poll whose shares show to the host only shows them here (tally-viewer.mjs).
  */
 export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded, guestAdmitted, namesSlate, onTitle, origin, onPlaced,
-  boardId = MAIN, serial = alone, avoid, frames = true, controls = 'selected', plainCards = false, check = null }) {
+  boardId = MAIN, serial = alone, avoid, frames = true, controls = 'selected', plainCards = false, host = false, check = null }) {
   const main = boardId === MAIN
   const { state, subscribed, connected } = useTracker(() => {
     if (!enabled || !shareId || !boardId) return { state: null, subscribed: false, connected: true }
@@ -97,7 +99,10 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
   const taking = Boolean(check)
   const checkRef = useRef(check)
   checkRef.current = check
-  const drawnModel = useCallback(model => (checkRef.current ? checkRef.current.view(model) : model), [])
+  const hostRef = useRef(host)
+  hostRef.current = host
+  // The board as this screen draws it: the learner's own view of a check, and a host-only poll's shares for its host.
+  const drawnModel = useCallback(model => withTallyViewer(checkRef.current ? checkRef.current.view(model) : model, { host: hostRef.current }), [])
   // Someone taking the check (its author too, on a course's check step) answers it: the board itself is not theirs to
   // change here, so the card bar, a card taken off and a rename are not offered (a Move to is their answer).
   const editsBoard = editable && !taking

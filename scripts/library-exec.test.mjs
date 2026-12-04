@@ -41,7 +41,9 @@ test("components.list is the panel's cards, one for one, and says what fits this
   assert.deepEqual(out.value.components.map((entry) => entry.id), listedEntries().map((entry) => entry.id));
   const retro = out.value.components.find((entry) => entry.id === "retro");
   assert.equal(retro.add, "Add a retro");
-  assert.ok(retro.edits.some((edit) => edit.kind === "add_rule" && /rule/i.test(edit.summary)));
+  // Its edit kinds, each said once for the whole list (the workshop_edits table's summary).
+  assert.ok(retro.edits.includes("add_rule") && /rule/i.test(out.value.edits.add_rule));
+  assert.ok(out.value.components.every((entry) => entry.edits.every((kind) => typeof out.value.edits[kind] === "string" && out.value.edits[kind].length > 0)));
   // Many boards on a slate (boards S4a): a slate that has a board takes another beside it.
   assert.deepEqual(retro.fits, { ok: true });
   const bare = await gate.call(context(), { seq: 2, method: "components.list", input: {} });

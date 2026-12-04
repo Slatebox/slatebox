@@ -30,6 +30,24 @@ function readPlan(plan) {
 
 const lines = (workshop) => (workshop.behaviour ? rulebook().lines(workshop) : [])
 
+/**
+ * The step a learning board still needs, in words an agent acts on (null for every other board). Adding a board changes no
+ * note, so a prediction comes without the note it reveals: the agent adds one, then a reveal rule naming it. A graded
+ * board's answers are kept apart from it, set with learn.setKey under the keyRef its answer rule names.
+ */
+export function nextStep(workshop, boardId) {
+  const rules = workshop.behaviour?.rules ?? []
+  const answer = rules.find((rule) => rule.kind === 'answer')
+  const keyRefs = (answer?.questions ?? []).map((question) => question.keyRef)
+  const reveal = rules.some((rule) => rule.kind === 'reveal')
+  if (answer && workshop.quiz?.mode === 'practice' && !reveal)
+    return 'Add a note that says what really happened, then a workshop edit on board ' + boardId + ': add_rule { kind: "reveal", after: "answer", notes: [that note\'s id] }. It stays hidden until each person answers. Rename the choices to fit the question (rename_lane); set the right choice with learn.setKey (keyRef ' + keyRefs.join(', ') + ').'
+  if (answer) return 'Rename the groups and the cards to fit, then set each card\'s right group with learn.setKey (keyRef ' + keyRefs.join(', ') + ': { lanes: { cardId: laneId } }). The answers are kept apart from the board.'
+  if (rules.some((rule) => rule.kind === 'tally')) return 'Rename the choices to fit the question (rename_lane). Each column shows its share of everyone once a person has answered.'
+  if (rules.some((rule) => rule.kind === 'write')) return 'Rename the column and the card to fit (rename_lane, rename_card). Each person writes in the card; a private answer is kept for them alone.'
+  return null
+}
+
 /** Preview or save an add_component plan on `slate` (ctx as the registry hands it). */
 export async function applyAddComponent(principal, input, { deps, mode, now, idempotencyKey, resource: slate }) {
   if (input.expectedRevision !== undefined)
@@ -52,7 +70,7 @@ export async function applyAddComponent(principal, input, { deps, mode, now, ide
     // The board's id on the slate (main for its first board): what workshop operations name it by (boardId).
     boardId: made.boardId,
     report: { ...(op.component ? { component: op.component } : { library: { itemId: fromLibrary.item._id, version: fromLibrary.version } }), boardId: made.boardId, origin: made.origin, rules: lines(made.workshop),
-      targets: made.workshop.lanes.map((lane) => workshopNodeIds.of(made.boardId).lane(lane.id)) },
+      targets: made.workshop.lanes.map((lane) => workshopNodeIds.of(made.boardId).lane(lane.id)), ...(nextStep(made.workshop, made.boardId) && { next: nextStep(made.workshop, made.boardId) }) },
     workshop: { boardId: made.boardId, title: made.workshop.title, revision: 0, lanes: made.workshop.lanes.map(({ id, label }) => ({ id, label })), cards: made.workshop.cards.length },
   })
   const first = componentAddition(slate, op, samples)

@@ -1858,7 +1858,7 @@
     {
       "name": "list_components",
       "title": "Find a board: retro, kanban lanes, pipeline, budget",
-      "description": "List the boards a person can add to a slate for the team to work on, such as a retro, team board (kanban lanes), pros and cons, now / next / later, impact × effort, decision path, triage, launch plan, hiring plan, sales pipeline, budget and incident review, with what each one is for. edit_slate adds one to a slate. A slate holds up to 8 boards side by side.\n\nLibrary. Everything a person can add to a slate from the library (boards and starters): each entry with its group, one line, the message that adds it (\"Add a retro\"), the edits it takes (joined to the workshop_edits table), the rule kinds it can be given by chat, its limits and its looping picture. The phrases that make each change (moves) and the picture's steps come with components.get for one entry. With shareId, whether each fits that slate: a slate holds up to 8 boards, side by side. slates.applyOperations adds one (plan operation add_component, with the slate revision), the same door as the chat's Add; it goes beside the boards already there.",
+      "description": "List the boards a person can add to a slate for the team to work on, such as a retro, team board (kanban lanes), pros and cons, now / next / later, impact × effort, decision path, triage, launch plan, hiring plan, sales pipeline, budget and incident review, and the learning boards (quick poll, confidence scale, prediction, reflection and sorting quiz), with what each one is for. edit_slate adds one to a slate. A slate holds up to 8 boards side by side.\n\nLibrary. Everything a person can add to a slate from the library (boards and starters): each entry with its group, one line, the message that adds it (\"Add a retro\"), the edit kinds it takes (edits says once what each does, from the workshop_edits table), the rule kinds it can be given by chat, its limits and its looping picture. The phrases that make each change (moves) and the picture's steps come with components.get for one entry. With shareId, whether each fits that slate: a slate holds up to 8 boards, side by side. slates.applyOperations adds one (plan operation add_component, with the slate revision), the same door as the chat's Add; it goes beside the boards already there.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -5584,7 +5584,7 @@
     {
       "name": "set_check_key",
       "title": "Set a knowledge check's answers",
-      "description": "Set the answers of a knowledge check (kept apart from the board; only editors read them).\n\nSet a knowledge check's answers. Set the answers of a knowledge check, by the keyRef its answer rule names for each question. They are kept apart from the board, so no read of the slate (the board, exports, the library, versions) carries them; learn.submit grades with them on the server. Each answer is checked against its question: { lane } for single and truefalse, { lanes } for multi, { order } for order (every chip, first to last), { pairs } for match. null takes an answer away. Needs edit access.",
+      "description": "Set the answers of a knowledge check (kept apart from the board; only editors read them).\n\nSet a knowledge check's answers. Set the answers of a knowledge check, by the keyRef its answer rule names for each question. They are kept apart from the board, so no read of the slate (the board, exports, the library, versions) carries them; learn.submit grades with them on the server. Each answer is checked against its question: { lane } for single and truefalse, { lanes } for multi, { order } for order (every chip, first to last), { pairs } for match, { lanes: { chipId: laneId } } for sort (the group of every chip). null takes an answer away. Needs edit access.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -5606,19 +5606,31 @@
               "anyOf": [
                 {
                   "type": "object",
-                  "description": "One question's answer: { lane } (single, truefalse), { lanes } (multi), { order: chip ids first to last } or { pairs: { chipId: laneId } } (match).",
+                  "description": "One question's answer: { lane } (single, truefalse), { lanes } (multi: the right columns; sort: { chipId: laneId }, each chip's group), { order: chip ids first to last } or { pairs: { chipId: laneId } } (match).",
                   "properties": {
                     "lane": {
                       "type": "string",
                       "maxLength": 64
                     },
                     "lanes": {
-                      "type": "array",
-                      "items": {
-                        "type": "string",
-                        "maxLength": 64
-                      },
-                      "maxItems": 4
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "maxLength": 64
+                          },
+                          "maxItems": 5
+                        },
+                        {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string",
+                            "maxLength": 64
+                          },
+                          "maxProperties": 8
+                        }
+                      ]
                     },
                     "order": {
                       "type": "array",
@@ -6245,7 +6257,7 @@
     {
       "name": "list_library",
       "title": "Browse the library of boards, slates, decks and recipes",
-      "description": "Browse the shared Slatebox library: smart components (boards with rules, such as retro, planning and pipeline boards), slates, presentations and infographics anyone can copy, recipes that keep slates up to date, and what your team shared, by kind, category or words.\n\nLibrary. Published items of the shared library: smart components (boards that keep their rules: the ones built into Slatebox and the ones people built), slates and presentations anyone can copy, infographics (kind infographic, where they are turned on: a copy stays an infographic, its facts and sources kept), and recipes (agents that keep a project's slates up to date: kind recipe, where recipes run), plus the items your team shared with you (audience team). Filter by kind, category (plan, decide, meetings, track, map, make), origin (builtin or user), audience (public or team) or words (q); sort new or popular. A slate or infographic published with its presentation says so (preview.presentation). 24 per page by default (at most 48); pass next as cursor for more. Open to anyone.",
+      "description": "Browse the shared Slatebox library: smart components (boards with rules, such as retro, planning and pipeline boards), slates, presentations and infographics anyone can copy, recipes that keep slates up to date, and what your team shared, by kind, category or words.\n\nLibrary. Published items of the shared library: smart components (boards that keep their rules: the ones built into Slatebox and the ones people built), slates and presentations anyone can copy, infographics (kind infographic, where they are turned on: a copy stays an infographic, its facts and sources kept), and recipes (agents that keep a project's slates up to date: kind recipe, where recipes run), plus the items your team shared with you (audience team). Filter by kind, category (plan, decide, meetings, track, map, make, learn), origin (builtin or user), audience (public or team) or words (q); sort new or popular. A slate or infographic published with its presentation says so (preview.presentation). 24 per page by default (at most 48); pass next as cursor for more. Open to anyone.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -6270,6 +6282,7 @@
               "track",
               "map",
               "make",
+              "learn",
               "work",
               "workspace",
               "dev",
@@ -6278,7 +6291,7 @@
               "research",
               "web"
             ],
-            "description": "One of the categories plan, decide, meetings, track, map, make. An integration takes work, workspace, dev, design, business, research or web."
+            "description": "One of the categories plan, decide, meetings, track, map, make, learn. An integration takes work, workspace, dev, design, business, research or web."
           },
           "q": {
             "type": "string",
@@ -6794,6 +6807,7 @@
               "track",
               "map",
               "make",
+              "learn",
               "work",
               "workspace",
               "dev",
@@ -6802,7 +6816,7 @@
               "research",
               "web"
             ],
-            "description": "One of the categories plan, decide, meetings, track, map, make. An integration takes work, workspace, dev, design, business, research or web."
+            "description": "One of the categories plan, decide, meetings, track, map, make, learn. An integration takes work, workspace, dev, design, business, research or web."
           },
           "synonyms": {
             "type": "array",
@@ -6916,6 +6930,7 @@
               "track",
               "map",
               "make",
+              "learn",
               "work",
               "workspace",
               "dev",
@@ -6924,7 +6939,7 @@
               "research",
               "web"
             ],
-            "description": "One of the categories plan, decide, meetings, track, map, make. An integration takes work, workspace, dev, design, business, research or web."
+            "description": "One of the categories plan, decide, meetings, track, map, make, learn. An integration takes work, workspace, dev, design, business, research or web."
           },
           "synonyms": {
             "type": "array",
@@ -7095,6 +7110,7 @@
               "track",
               "map",
               "make",
+              "learn",
               "work",
               "workspace",
               "dev",
@@ -7103,7 +7119,7 @@
               "research",
               "web"
             ],
-            "description": "One of the categories plan, decide, meetings, track, map, make. An integration takes work, workspace, dev, design, business, research or web."
+            "description": "One of the categories plan, decide, meetings, track, map, make, learn. An integration takes work, workspace, dev, design, business, research or web."
           },
           "synonyms": {
             "type": "array",

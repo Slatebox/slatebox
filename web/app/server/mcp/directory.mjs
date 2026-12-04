@@ -101,7 +101,7 @@ export const DIRECTORY_TOOLS = Object.freeze([
   },
   {
     name: 'list_components',
-    description: 'List the boards that can be added to a slate for the team to work on, such as a retro, team board (kanban lanes), pros and cons, impact and effort, launch plan, sales pipeline or budget, with what each is for. edit_slate adds one.',
+    description: 'List the boards that can be added to a slate for the team to work on, such as a retro, team board (kanban lanes), pros and cons, impact and effort, launch plan, sales pipeline or budget, or a quick poll, confidence scale, prediction, reflection or sorting quiz, with what each is for. edit_slate adds one.',
   },
   {
     name: 'get_component',

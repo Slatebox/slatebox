@@ -1482,7 +1482,9 @@ export default function Canvas() {
   const boardOptions = boardId => ({ engine: workshopSlate && boardId ? slate.current?.v2 : null, shareId: id, enabled: Boolean(workshopSlate && boardId),
     embedded: Boolean(asEmbed), guestAdmitted: guestEditLink === id, boardId: boardId ?? 'main', serial, avoid: avoidFor(boardId), frames: boardId === framer, plainCards,
     // A builder slate of the shared library shows its board's rule controls at all times; any other, on a selected board.
-    controls: nativeBoard?.library?.mode === 'build' ? 'always' : 'selected' })
+    controls: nativeBoard?.library?.mode === 'build' ? 'always' : 'selected',
+    // The slate's owner hosts its boards: a poll whose shares show to the host only shows them to them.
+    host: Boolean(Meteor.userId() && Meteor.userId() === nativeBoard?.userId) })
   // Learn mode (?learn=<projectId>) and a knowledge check on this slate: a learner takes the check on its own board,
   // one question at a time, their chips theirs alone (on a course's check step, or when they cannot edit the slate).
   const learnMode = useLearnMode(asEmbed ? null : id)

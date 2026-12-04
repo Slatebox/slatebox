@@ -25,6 +25,8 @@ const fills = ['#d5e9e3', '#fbdfac', '#dedef4', '#dcebf3', '#efd7dc']
 /** The sentence a loop is captioned with: the rule's own, from the engine. */
 export function loopCaption(entry) {
   const board = validateWorkshop(catalogPreset(entry.id, undefined, samples))
+  // A learning board (a poll, a scale, a prediction, a reflection, a sorting quiz): the line of its one rule.
+  if (board.behaviour?.rules.some(rule => ['tally', 'write', 'answer'].includes(rule.kind))) return behaviourLines(board)[0]
   switch (entry.id) {
     case 'decision-path': return 'Not connected'
     // A plan: the line of its note the loop shows (a slip, working days, the snap).
@@ -53,8 +55,10 @@ export function loopCaption(entry) {
 // show stills (WCAG 2.2.2: nothing there moves on its own); the library plays one loop at a time.
 let still = false
 
+// A caption fits the picture's width: 7px, a longer rule sentence set smaller so it never runs off the edge.
+const captionSize = caption => Math.min(7, Math.floor(150 / (String(caption).length * 0.6) * 10) / 10)
 const frame = (id, body, caption, keyframes) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 90" role="img" class="sb-loop-svg"><style>` +
-  `.c-${id}{font:600 7px system-ui,sans-serif;fill:${ink}}.t-${id}{font:5.5px system-ui,sans-serif;fill:${ink}}` +
+  `.c-${id}{font:600 ${captionSize(caption)}px system-ui,sans-serif;fill:${ink}}.t-${id}{font:5.5px system-ui,sans-serif;fill:${ink}}` +
   (still ? '' : `.m-${id},.r-${id},.d-${id}{animation:5s ease-in-out infinite}` + keyframes +
     // Reduced motion: the picture holds still wherever it is shown, an <img> included.
     `@media (prefers-reduced-motion:reduce){.m-${id},.r-${id},.d-${id}{animation:none}}`) +
@@ -209,6 +213,98 @@ function gridLoop(entry, board, caption) {
   return frame(id, body, caption, keyframes)
 }
 
+// The learning boards (tally.ts, learnRules.ts, quiz.ts): a chip from the tray (the first column) into a choice, and what
+// the board answers once it is in: each column's share (a poll or a scale), the note that was hidden (a prediction), a tick
+// or a cross on each sorted card (a sorting quiz). A reflection is one card, written in line by line. A still shows the
+// answer too: the picture without its motion says what the board does.
+const ruleOf = (board, kind) => board.behaviour?.rules.find(rule => rule.kind === kind && rule.on)
+const n1 = value => Number(value.toFixed(1))
+// A column's name on one line, or two when it is long (never cut mid-word), set smaller only when a word is wider still.
+function laneLabel(id, label, cx, w) {
+  const room = w - 3, fits = (text, size) => text.length * size * 0.56 <= room
+  if (fits(label, 5.5)) return `<text class="t-${id}" x="${n1(cx)}" y="14" text-anchor="middle">${esc(label)}</text>`
+  const words = label.split(/\s+/)
+  let best = [label, '']
+  for (let i = 1; i < words.length; i++) {
+    const pair = [words.slice(0, i).join(' '), words.slice(i).join(' ')]
+    if (Math.max(...pair.map(t => t.length)) < Math.max(...best.map(t => t.length))) best = pair
+  }
+  const longest = Math.max(...best.map(t => t.length))
+  const size = fits('x'.repeat(longest), 5.5) ? 5.5 : n1(room / (longest * 0.56))
+  const style = size === 5.5 ? '' : ` style="font-size:${size}px"`
+  return `<text class="t-${id}" x="${n1(cx)}" y="11.5" text-anchor="middle"${style}>${esc(best[0])}` +
+    (best[1] ? `<tspan x="${n1(cx)}" dy="6">${esc(best[1])}</tspan>` : '') + '</text>'
+}
+function learnColumns(id, board, chosen) {
+  const lanes = board.lanes, w = 150 / lanes.length
+  let body = ''
+  lanes.forEach((lane, i) => {
+    const x = 5 + i * w
+    body += `<rect${i === chosen ? ` class="d-${id}"` : ''} x="${n1(x + 1)}" y="6" width="${n1(w - 2)}" height="64" rx="3" fill="${i ? fills[(i - 1) % 5] : '#efeadb'}"/>` +
+      laneLabel(id, lane.label, x + w / 2, w)
+  })
+  return { body, w, at: i => 5 + i * w }
+}
+const chip = (id, x, w) => `<rect class="m-${id}" x="${n1(x)}" y="24" width="${n1(w)}" height="9" rx="4.5" fill="${paper}" stroke="${ink}" stroke-width=".6"/>`
+const carried = (id, dx, dy = 0) => `@keyframes mv-${id}{0%,10%{transform:translate(0,0)}35%,90%{transform:translate(${n1(dx)}px,${dy}px)}100%{transform:translate(0,0)}}.m-${id}{animation-name:mv-${id}}`
+const shown = (id, from, to) => `@keyframes rv-${id}{0%,${from}%{opacity:0}${to}%,88%{opacity:1}98%,100%{opacity:0}}.r-${id}{animation-name:rv-${id}}`
+const lit = (id, color) => `@keyframes dm-${id}{0%,30%,90%,100%{stroke:none}38%,86%{stroke:${color};stroke-width:1}}.d-${id}{animation-name:dm-${id}}`
+
+// A poll or a scale: the vote goes into a column, then every column shows its share (made up for the picture).
+function tallyLoop(entry, board, caption) {
+  const id = entry.id, chosen = 2, { body: columns, w, at } = learnColumns(id, board, chosen)
+  const shares = board.lanes.slice(1).map((_, i) => (i + 1 === chosen ? 46 : [18, 22, 9, 3, 2][i] ?? 2))
+  let body = columns + `<g class="r-${id}">`
+  shares.forEach((share, i) => {
+    const x = at(i + 1), h = Math.max(2, share * 0.55)
+    body += `<rect x="${n1(x + 4)}" y="${n1(66 - h)}" width="${n1(w - 8)}" height="${n1(h)}" rx="1.5" fill="${accept}" opacity=".35"/>` +
+      `<text class="t-${id}" x="${n1(x + w / 2)}" y="${n1(63 - h)}" text-anchor="middle">${share}%</text>`
+  })
+  const cw = Math.min(w - 8, 22)
+  body += '</g>' + chip(id, at(0) + (w - cw) / 2, cw)
+  return frame(id, body, caption, carried(id, at(chosen) - at(0)) + shown(id, 38, 48) + lit(id, accept))
+}
+
+// A prediction: the guess goes into a choice, then the note that was hidden appears beside the board.
+function predictLoop(entry, board, caption) {
+  const id = entry.id, chosen = 2, { body: columns, w, at } = learnColumns(id, board, chosen)
+  const cw = Math.min(w - 8, 24)
+  const body = columns + `<g class="r-${id}"><rect x="40" y="44" width="80" height="22" rx="3" fill="#fff7d6" stroke="#c9a227" stroke-width=".6"/>` +
+    `<text class="t-${id}" x="80" y="53" text-anchor="middle">What really happened</text><rect x="52" y="57" width="56" height="3" rx="1.5" fill="#d9c27a"/></g>` +
+    chip(id, at(0) + (w - cw) / 2, cw)
+  return frame(id, body, caption, carried(id, at(chosen) - at(0)) + shown(id, 40, 52) + lit(id, ink))
+}
+
+// A sorting quiz: two cards sorted with a tick each, one carried in, and a cross on the one in the wrong group.
+function sortLoop(entry, board, caption) {
+  const id = entry.id, { body: columns, w, at } = learnColumns(id, board, -1)
+  const cw = w - 10
+  let body = columns
+  for (const [lane, row, right] of [[1, 0, true], [2, 0, true], [2, 1, false]]) {
+    const x = at(lane) + 5, y = 23 + row * 13
+    body += `<rect x="${n1(x)}" y="${y}" width="${n1(cw)}" height="10" rx="2" fill="${paper}" stroke="#b9b3a3" stroke-width=".5"/>` +
+      `<text${right ? '' : ` class="r-${id}"`} x="${n1(x + cw - 5)}" y="${y + 7.5}" text-anchor="middle" style="font:700 7px system-ui,sans-serif;fill:${right ? accept : refuse}">${right ? '✓' : '✗'}</text>`
+  }
+  for (let n = 0; n < 2; n++) body += `<rect x="${n1(at(0) + 5)}" y="${46 + n * 12}" width="${n1(cw)}" height="10" rx="2" fill="${paper}" stroke="#b9b3a3" stroke-width=".5"/>`
+  body += `<rect class="m-${id}" x="${n1(at(0) + 5)}" y="23" width="${n1(cw)}" height="10" rx="2" fill="${paper}" stroke="${ink}" stroke-width=".6"/>` +
+    `<text class="r-${id}" x="${n1(at(1) + 5 + cw - 5)}" y="43.5" text-anchor="middle" style="font:700 7px system-ui,sans-serif;fill:${accept}">✓</text>`
+  return frame(id, body, caption, carried(id, at(1) - at(0), 13) + shown(id, 40, 50))
+}
+
+// A reflection: one card that is yours, written in line by line; the words stay with you.
+function writeLoop(entry, board, caption) {
+  const id = entry.id
+  let body = `<rect x="20" y="6" width="120" height="64" rx="3" fill="${fills[2]}"/><text class="t-${id}" x="80" y="14" text-anchor="middle">${esc(board.lanes[0].label)}</text>` +
+    `<rect x="30" y="19" width="100" height="46" rx="2" fill="${paper}" stroke="${ink}" stroke-width=".6"/>`
+  ;[78, 84, 52].forEach((width, i) => {
+    body += `<rect class="${['m', 'r', 'd'][i]}-${id}" x="36" y="${26 + i * 9}" width="${width}" height="3" rx="1.5" fill="#8a9a92" style="transform-box:fill-box;transform-origin:left"/>`
+  })
+  body += `<text class="t-${id}" x="125" y="61" text-anchor="end" style="fill:#5d6b65">Only you see it</text>`
+  const grow = (name, from, to) => `@keyframes ${name}-${id}{0%,${from}%{transform:scaleX(0)}${to}%,90%{transform:scaleX(1)}100%{transform:scaleX(0)}}`
+  return frame(id, body, caption, grow('wa', 5, 30) + grow('wb', 30, 55) + grow('wc', 55, 75) +
+    `.m-${id}{animation-name:wa-${id}}.r-${id}{animation-name:wb-${id}}.d-${id}{animation-name:wc-${id}}`)
+}
+
 /** The SVG text of one entry's still: the loop's first frame, with no motion. */
 export function stillSvg(entry) {
   still = true
@@ -227,6 +323,10 @@ export function loopSvg(entry) {
   if (board.kind === 'nest' && board.nest.layout === 'matrix') return matrixLoop(entry, board, caption)
   if (board.kind === 'nest') return board.nest.layout === 'clusters' ? pilesLoop(entry, board, caption) : treeLoop(entry, board, caption)
   if (board.kind === 'grid') return gridLoop(entry, board, caption)
+  if (ruleOf(board, 'tally')) return tallyLoop(entry, board, caption)
+  if (ruleOf(board, 'write')) return writeLoop(entry, board, caption)
+  if (board.quiz && ruleOf(board, 'answer')?.questions?.some(question => question.type === 'sort')) return sortLoop(entry, board, caption)
+  if (board.quiz) return predictLoop(entry, board, caption)
   return lanesLoop(entry, board, caption)
 }
 

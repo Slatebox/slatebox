@@ -101,7 +101,7 @@ const questionResult = {
   type: 'object',
   properties: {
     qid: { type: 'string' },
-    type: { type: 'string', enum: ['single', 'multi', 'truefalse', 'order', 'match'] },
+    type: { type: 'string', enum: ['single', 'multi', 'truefalse', 'order', 'match', 'sort'] },
     correct: { type: 'boolean' },
     points: { type: 'integer' },
     max: { type: 'integer' },
@@ -306,10 +306,10 @@ export const learnAttempts = defineAction({
 
 const keyEntry = {
   type: 'object',
-  description: 'One question\'s answer: { lane } (single, truefalse), { lanes } (multi), { order: chip ids first to last } or { pairs: { chipId: laneId } } (match).',
+  description: 'One question\'s answer: { lane } (single, truefalse), { lanes } (multi: the right columns; sort: { chipId: laneId }, each chip\'s group), { order: chip ids first to last } or { pairs: { chipId: laneId } } (match).',
   properties: {
     lane: { type: 'string', maxLength: 64 },
-    lanes: { type: 'array', items: { type: 'string', maxLength: 64 }, maxItems: 4 },
+    lanes: { anyOf: [{ type: 'array', items: { type: 'string', maxLength: 64 }, maxItems: 5 }, { type: 'object', additionalProperties: { type: 'string', maxLength: 64 }, maxProperties: 8 }] },
     order: { type: 'array', items: { type: 'string', maxLength: 64 }, maxItems: 6 },
     pairs: { type: 'object', additionalProperties: { type: 'string', maxLength: 64 } },
   },
@@ -334,7 +334,7 @@ export const learnSetKey = defineAction({
   id: 'learn.setKey',
   title: 'Set a knowledge check\'s answers',
   description:
-    'Set the answers of a knowledge check, by the keyRef its answer rule names for each question. They are kept apart from the board, so no read of the slate (the board, exports, the library, versions) carries them; learn.submit grades with them on the server. Each answer is checked against its question: { lane } for single and truefalse, { lanes } for multi, { order } for order (every chip, first to last), { pairs } for match. null takes an answer away. Needs edit access.',
+    'Set the answers of a knowledge check, by the keyRef its answer rule names for each question. They are kept apart from the board, so no read of the slate (the board, exports, the library, versions) carries them; learn.submit grades with them on the server. Each answer is checked against its question: { lane } for single and truefalse, { lanes } for multi, { order } for order (every chip, first to last), { pairs } for match, { lanes: { chipId: laneId } } for sort (the group of every chip). null takes an answer away. Needs edit access.',
   toolset: TOOLSET,
   kind: 'write',
   scope: 'slates:write',

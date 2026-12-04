@@ -11,8 +11,8 @@
 // slate is, under its own kind, and only where infographics are turned on (infographics/flag.mjs).
 export const LIBRARY_KINDS = Object.freeze(['component', 'slate', 'presentation', 'integration', 'recipe', 'course', 'infographic'])
 // The engine catalogue's groups less "All", which is a filter, not a category (slateboxjs/catalog catalogGroups).
-export const LIBRARY_CATEGORIES = Object.freeze(['plan', 'decide', 'meetings', 'track', 'map', 'make'])
-export const CATEGORY_LABELS = Object.freeze({ plan: 'Plan', decide: 'Decide', meetings: 'Meetings', track: 'Track', map: 'Map', make: 'Make & print' })
+export const LIBRARY_CATEGORIES = Object.freeze(['plan', 'decide', 'meetings', 'track', 'map', 'make', 'learn'])
+export const CATEGORY_LABELS = Object.freeze({ plan: 'Plan', decide: 'Decide', meetings: 'Meetings', track: 'Track', map: 'Map', make: 'Make & print', learn: 'Learn' })
 export const KIND_LABELS = Object.freeze({ component: 'smart component', slate: 'slate', presentation: 'presentation', integration: 'integration', recipe: 'recipe', course: 'course', infographic: 'infographic' })
 // Who sees an item: only its author (private), the author's team (team: no review, the team's own
 // trust, as sharing a project is), or everyone once a reviewer approved it (public). Any kind.

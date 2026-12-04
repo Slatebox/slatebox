@@ -8126,7 +8126,7 @@
       "get": {
         "operationId": "listComponents",
         "summary": "Library",
-        "description": "Everything a person can add to a slate from the library (boards and starters): each entry with its group, one line, the message that adds it (\"Add a retro\"), the edits it takes (joined to the workshop_edits table), the rule kinds it can be given by chat, its limits and its looping picture. The phrases that make each change (moves) and the picture's steps come with components.get for one entry. With shareId, whether each fits that slate: a slate holds up to 8 boards, side by side. slates.applyOperations adds one (plan operation add_component, with the slate revision), the same door as the chat's Add; it goes beside the boards already there.",
+        "description": "Everything a person can add to a slate from the library (boards and starters): each entry with its group, one line, the message that adds it (\"Add a retro\"), the edit kinds it takes (edits says once what each does, from the workshop_edits table), the rule kinds it can be given by chat, its limits and its looping picture. The phrases that make each change (moves) and the picture's steps come with components.get for one entry. With shareId, whether each fits that slate: a slate holds up to 8 boards, side by side. slates.applyOperations adds one (plan operation add_component, with the slate revision), the same door as the chat's Add; it goes beside the boards already there.",
         "x-required-scope": "slates:read",
         "security": [
           {},
@@ -8172,6 +8172,13 @@
                     "catalogVersion": {
                       "type": "string"
                     },
+                    "edits": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      },
+                      "description": "What each edit kind the entries take does (the workshop_edits table's summary), once per kind."
+                    },
                     "components": {
                       "type": "array",
                       "items": {
@@ -8181,6 +8188,7 @@
                   },
                   "required": [
                     "catalogVersion",
+                    "edits",
                     "components"
                   ]
                 }
@@ -8261,12 +8269,20 @@
                     "catalogVersion": {
                       "type": "string"
                     },
+                    "edits": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      },
+                      "description": "What each edit kind this entry takes does (the workshop_edits table's summary)."
+                    },
                     "component": {
                       "type": "object"
                     }
                   },
                   "required": [
                     "catalogVersion",
+                    "edits",
                     "component"
                   ]
                 }
@@ -14989,7 +15005,7 @@
       "get": {
         "operationId": "listLibrary",
         "summary": "Library",
-        "description": "Published items of the shared library: smart components (boards that keep their rules: the ones built into Slatebox and the ones people built), slates and presentations anyone can copy, infographics (kind infographic, where they are turned on: a copy stays an infographic, its facts and sources kept), and recipes (agents that keep a project's slates up to date: kind recipe, where recipes run), plus the items your team shared with you (audience team). Filter by kind, category (plan, decide, meetings, track, map, make), origin (builtin or user), audience (public or team) or words (q); sort new or popular. A slate or infographic published with its presentation says so (preview.presentation). 24 per page by default (at most 48); pass next as cursor for more. Open to anyone.",
+        "description": "Published items of the shared library: smart components (boards that keep their rules: the ones built into Slatebox and the ones people built), slates and presentations anyone can copy, infographics (kind infographic, where they are turned on: a copy stays an infographic, its facts and sources kept), and recipes (agents that keep a project's slates up to date: kind recipe, where recipes run), plus the items your team shared with you (audience team). Filter by kind, category (plan, decide, meetings, track, map, make, learn), origin (builtin or user), audience (public or team) or words (q); sort new or popular. A slate or infographic published with its presentation says so (preview.presentation). 24 per page by default (at most 48); pass next as cursor for more. Open to anyone.",
         "x-required-scope": "slates:read",
         "security": [
           {},
@@ -15043,6 +15059,7 @@
                 "track",
                 "map",
                 "make",
+                "learn",
                 "work",
                 "workspace",
                 "dev",
@@ -15051,7 +15068,7 @@
                 "research",
                 "web"
               ],
-              "description": "One of the categories plan, decide, meetings, track, map, make. An integration takes work, workspace, dev, design, business, research or web."
+              "description": "One of the categories plan, decide, meetings, track, map, make, learn. An integration takes work, workspace, dev, design, business, research or web."
             }
           },
           {
@@ -15177,6 +15194,7 @@
                               "track",
                               "map",
                               "make",
+                              "learn",
                               "work",
                               "workspace",
                               "dev",
@@ -15185,7 +15203,7 @@
                               "research",
                               "web"
                             ],
-                            "description": "One of the categories plan, decide, meetings, track, map, make. An integration takes work, workspace, dev, design, business, research or web."
+                            "description": "One of the categories plan, decide, meetings, track, map, make, learn. An integration takes work, workspace, dev, design, business, research or web."
                           },
                           "authorName": {
                             "type": "string"
@@ -15460,6 +15478,7 @@
                       "track",
                       "map",
                       "make",
+                      "learn",
                       "work",
                       "workspace",
                       "dev",
@@ -15468,7 +15487,7 @@
                       "research",
                       "web"
                     ],
-                    "description": "One of the categories plan, decide, meetings, track, map, make. An integration takes work, workspace, dev, design, business, research or web."
+                    "description": "One of the categories plan, decide, meetings, track, map, make, learn. An integration takes work, workspace, dev, design, business, research or web."
                   },
                   "synonyms": {
                     "type": "array",
@@ -15998,6 +16017,7 @@
                       "track",
                       "map",
                       "make",
+                      "learn",
                       "work",
                       "workspace",
                       "dev",
@@ -16006,7 +16026,7 @@
                       "research",
                       "web"
                     ],
-                    "description": "One of the categories plan, decide, meetings, track, map, make. An integration takes work, workspace, dev, design, business, research or web."
+                    "description": "One of the categories plan, decide, meetings, track, map, make, learn. An integration takes work, workspace, dev, design, business, research or web."
                   },
                   "synonyms": {
                     "type": "array",
@@ -16079,6 +16099,7 @@
                             "track",
                             "map",
                             "make",
+                            "learn",
                             "work",
                             "workspace",
                             "dev",
@@ -16087,7 +16108,7 @@
                             "research",
                             "web"
                           ],
-                          "description": "One of the categories plan, decide, meetings, track, map, make. An integration takes work, workspace, dev, design, business, research or web."
+                          "description": "One of the categories plan, decide, meetings, track, map, make, learn. An integration takes work, workspace, dev, design, business, research or web."
                         },
                         "authorName": {
                           "type": "string"
@@ -16314,6 +16335,7 @@
                             "track",
                             "map",
                             "make",
+                            "learn",
                             "work",
                             "workspace",
                             "dev",
@@ -16322,7 +16344,7 @@
                             "research",
                             "web"
                           ],
-                          "description": "One of the categories plan, decide, meetings, track, map, make. An integration takes work, workspace, dev, design, business, research or web."
+                          "description": "One of the categories plan, decide, meetings, track, map, make, learn. An integration takes work, workspace, dev, design, business, research or web."
                         },
                         "authorName": {
                           "type": "string"
@@ -17795,6 +17817,7 @@
                       "track",
                       "map",
                       "make",
+                      "learn",
                       "work",
                       "workspace",
                       "dev",
@@ -17803,7 +17826,7 @@
                       "research",
                       "web"
                     ],
-                    "description": "One of the categories plan, decide, meetings, track, map, make. An integration takes work, workspace, dev, design, business, research or web."
+                    "description": "One of the categories plan, decide, meetings, track, map, make, learn. An integration takes work, workspace, dev, design, business, research or web."
                   },
                   "synonyms": {
                     "type": "array",
@@ -18177,6 +18200,7 @@
                             "track",
                             "map",
                             "make",
+                            "learn",
                             "work",
                             "workspace",
                             "dev",
@@ -18185,7 +18209,7 @@
                             "research",
                             "web"
                           ],
-                          "description": "One of the categories plan, decide, meetings, track, map, make. An integration takes work, workspace, dev, design, business, research or web."
+                          "description": "One of the categories plan, decide, meetings, track, map, make, learn. An integration takes work, workspace, dev, design, business, research or web."
                         },
                         "authorName": {
                           "type": "string"
@@ -41408,7 +41432,8 @@
                               "multi",
                               "truefalse",
                               "order",
-                              "match"
+                              "match",
+                              "sort"
                             ]
                           },
                           "correct": {
@@ -41657,7 +41682,8 @@
                                     "multi",
                                     "truefalse",
                                     "order",
-                                    "match"
+                                    "match",
+                                    "sort"
                                   ]
                                 },
                                 "correct": {
@@ -42033,7 +42059,8 @@
                               "multi",
                               "truefalse",
                               "order",
-                              "match"
+                              "match",
+                              "sort"
                             ]
                           },
                           "correct": {
@@ -42307,7 +42334,8 @@
                               "multi",
                               "truefalse",
                               "order",
-                              "match"
+                              "match",
+                              "sort"
                             ]
                           },
                           "correct": {
@@ -42412,7 +42440,7 @@
       "post": {
         "operationId": "setCheckKey",
         "summary": "Set a knowledge check's answers",
-        "description": "Set the answers of a knowledge check, by the keyRef its answer rule names for each question. They are kept apart from the board, so no read of the slate (the board, exports, the library, versions) carries them; learn.submit grades with them on the server. Each answer is checked against its question: { lane } for single and truefalse, { lanes } for multi, { order } for order (every chip, first to last), { pairs } for match. null takes an answer away. Needs edit access.",
+        "description": "Set the answers of a knowledge check, by the keyRef its answer rule names for each question. They are kept apart from the board, so no read of the slate (the board, exports, the library, versions) carries them; learn.submit grades with them on the server. Each answer is checked against its question: { lane } for single and truefalse, { lanes } for multi, { order } for order (every chip, first to last), { pairs } for match, { lanes: { chipId: laneId } } for sort (the group of every chip). null takes an answer away. Needs edit access.",
         "x-required-scope": "slates:write",
         "x-slatebox": {
           "action": "learn.setKey",
@@ -42486,19 +42514,31 @@
                       "anyOf": [
                         {
                           "type": "object",
-                          "description": "One question's answer: { lane } (single, truefalse), { lanes } (multi), { order: chip ids first to last } or { pairs: { chipId: laneId } } (match).",
+                          "description": "One question's answer: { lane } (single, truefalse), { lanes } (multi: the right columns; sort: { chipId: laneId }, each chip's group), { order: chip ids first to last } or { pairs: { chipId: laneId } } (match).",
                           "properties": {
                             "lane": {
                               "type": "string",
                               "maxLength": 64
                             },
                             "lanes": {
-                              "type": "array",
-                              "items": {
-                                "type": "string",
-                                "maxLength": 64
-                              },
-                              "maxItems": 4
+                              "anyOf": [
+                                {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "maxLength": 64
+                                  },
+                                  "maxItems": 5
+                                },
+                                {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "type": "string",
+                                    "maxLength": 64
+                                  },
+                                  "maxProperties": 8
+                                }
+                              ]
                             },
                             "order": {
                               "type": "array",
@@ -42667,19 +42707,31 @@
                       "type": "object",
                       "additionalProperties": {
                         "type": "object",
-                        "description": "One question's answer: { lane } (single, truefalse), { lanes } (multi), { order: chip ids first to last } or { pairs: { chipId: laneId } } (match).",
+                        "description": "One question's answer: { lane } (single, truefalse), { lanes } (multi: the right columns; sort: { chipId: laneId }, each chip's group), { order: chip ids first to last } or { pairs: { chipId: laneId } } (match).",
                         "properties": {
                           "lane": {
                             "type": "string",
                             "maxLength": 64
                           },
                           "lanes": {
-                            "type": "array",
-                            "items": {
-                              "type": "string",
-                              "maxLength": 64
-                            },
-                            "maxItems": 4
+                            "anyOf": [
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "maxLength": 64
+                                },
+                                "maxItems": 5
+                              },
+                              {
+                                "type": "object",
+                                "additionalProperties": {
+                                  "type": "string",
+                                  "maxLength": 64
+                                },
+                                "maxProperties": 8
+                              }
+                            ]
                           },
                           "order": {
                             "type": "array",
@@ -63100,7 +63152,7 @@
                       {
                         "type": "object",
                         "additionalProperties": false,
-                        "description": "Add a rule (capacity, path from a lane or \"any\", gate or bin; refuse or warn). It moves no card. Boards: lanes, pipeline, launch-plan, hiring-plan, nest, grid.",
+                        "description": "Add a rule (capacity, path from a lane or \"any\", gate or bin; refuse or warn; on a poll a tally, a reveal of notes after an answer, or a card to write in). It moves no card. Boards: lanes, pipeline, launch-plan, hiring-plan, nest, grid.",
                         "required": [
                           "kind",
                           "rule"
@@ -63123,6 +63175,9 @@
                                   "gate",
                                   "bin",
                                   "answer",
+                                  "tally",
+                                  "reveal",
+                                  "write",
                                   "deadline",
                                   "overlap",
                                   "snap",
@@ -63288,6 +63343,56 @@
                                   }
                                 ]
                               },
+                              "show": {
+                                "enum": [
+                                  "after-answer",
+                                  "always",
+                                  "host"
+                                ]
+                              },
+                              "after": {
+                                "const": "answer"
+                              },
+                              "notes": {
+                                "type": "array",
+                                "minItems": 1,
+                                "maxItems": 8,
+                                "items": {
+                                  "type": "string",
+                                  "maxLength": 128
+                                }
+                              },
+                              "card": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  },
+                                  {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": [
+                                      "id"
+                                    ],
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 64
+                                      }
+                                    }
+                                  }
+                                ]
+                              },
+                              "maxChars": {
+                                "type": "integer",
+                                "minimum": 20,
+                                "maximum": 2000
+                              },
+                              "private": {
+                                "type": "boolean"
+                              },
                               "questions": {
                                 "type": "array",
                                 "minItems": 1,
@@ -63311,7 +63416,8 @@
                                         "multi",
                                         "truefalse",
                                         "order",
-                                        "match"
+                                        "match",
+                                        "sort"
                                       ]
                                     },
                                     "keyRef": {
@@ -63502,7 +63608,7 @@
                       {
                         "type": "object",
                         "additionalProperties": false,
-                        "description": "Change a rule: on, severity, max (a limit) or to (a path). Boards: lanes, pipeline, launch-plan, hiring-plan, nest, grid.",
+                        "description": "Change a rule: on, severity, max (a limit), to (a path), show (a tally), notes (a reveal), or maxChars and private (a write rule). Boards: lanes, pipeline, launch-plan, hiring-plan, nest, grid.",
                         "required": [
                           "kind",
                           "rule"
@@ -63569,7 +63675,36 @@
                               "type": "object"
                             },
                             "maxItems": 12,
-                            "description": "An answer rule: how each question is graded, [{qid, type (single, multi, truefalse, order or match), keyRef, explain?}]. Never the answer."
+                            "description": "An answer rule: how each question is graded, [{qid, type (single, multi, truefalse, order, match or sort), keyRef, explain?}]. Never the answer."
+                          },
+                          "show": {
+                            "enum": [
+                              "after-answer",
+                              "always",
+                              "host"
+                            ],
+                            "description": "A tally: when the columns show how everyone chose."
+                          },
+                          "notes": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 128
+                            },
+                            "minItems": 1,
+                            "maxItems": 8,
+                            "description": "A reveal: the IDs of the slate notes shown after an answer."
+                          },
+                          "maxChars": {
+                            "type": "integer",
+                            "minimum": 20,
+                            "maximum": 2000,
+                            "description": "A write rule: how many characters the card takes."
+                          },
+                          "private": {
+                            "type": "boolean",
+                            "description": "A write rule: kept for the person alone, never saved on the board."
                           },
                           "floor": {
                             "type": "integer",
@@ -63747,7 +63882,7 @@
                               "type": "object"
                             },
                             "maxItems": 12,
-                            "description": "Its questions: [{qid, prompt, lanes (2 to 4 column ids), labels? (what each column says on this question), cards (its answer chip ids)}]."
+                            "description": "Its questions: [{qid, prompt, lanes (2 to 5 column ids), labels? (what each column says on this question), cards (its answer chip ids)}]."
                           }
                         }
                       },
@@ -65114,7 +65249,12 @@
                     "goals-owners",
                     "printable-page",
                     "sales-pipeline",
-                    "budget"
+                    "budget",
+                    "quick-poll",
+                    "confidence-scale",
+                    "predict",
+                    "reflect",
+                    "graded-sort"
                   ],
                   "description": "The library entry to add (components.list ids). Or name a shared library item with library instead."
                 },
@@ -65185,7 +65325,7 @@
                 "laneIds": {
                   "type": "array",
                   "minItems": 2,
-                  "maxItems": 5,
+                  "maxItems": 6,
                   "uniqueItems": true,
                   "items": {
                     "type": "string",
@@ -65672,7 +65812,7 @@
           "presentationOrder": {
             "type": "array",
             "minItems": 2,
-            "maxItems": 5,
+            "maxItems": 6,
             "uniqueItems": true,
             "items": {
               "type": "string",

@@ -20,7 +20,8 @@ const record = (properties, required = Object.keys(properties)) => ({
 const sceneOrder = {
   type: 'array',
   minItems: 2,
-  maxItems: 5,
+  // A quiz board's tray and its 5 columns (a confidence scale): 6.
+  maxItems: 6,
   uniqueItems: true,
   items: { type: 'string', minLength: 1 },
   description:

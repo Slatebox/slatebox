@@ -160,7 +160,7 @@ test('with infographics off nothing changes: no kind, tab, count, listing, item,
   const stats = await env.run(visitor, 'library.stats', {})
   assert.equal('infographics' in stats, false)
   assert.equal(stats.categories.make, makeBefore, 'no category counts it')
-  assert.equal(countLine(stats), '20 smart components, 0 slates, 0 presentations')
+  assert.equal(countLine(stats), '25 smart components, 0 slates, 0 presentations')
   assert.deepEqual(kindTabsFor(tabsShown(stats)).map((tab) => tab.id), [null, 'component', 'slate', 'presentation', 'course'])
   assert.deepEqual(await env.run(visitor, 'library.list', { kind: 'infographic' }), { items: [], total: 0 })
   assert.ok(!(await env.run(visitor, 'library.list', {})).items.some((item) => item.id === itemId))
