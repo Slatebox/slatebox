@@ -488,7 +488,13 @@ test('sign-up in place (the same id): everything stays, now the member\'s; My le
   await w.svc.respond(g, { itemId: ITEM, componentId: poll.id, answer: chipIn(poll, poll.model.quiz.questions[0].lanes[0]) })
   const member = person('same')
   assert.equal((await w.svc.mine(member)).courses.length, 1, 'listed even before the records are marked the member\'s')
+  // every sign-up runs this: answers are found by their enrollment (indexed), never by scanning on guestId
+  const asked = []
+  const find = w.responses.find.bind(w.responses)
+  w.responses.find = (query, ...rest) => { asked.push(query); return find(query, ...rest) }
   assert.equal(await w.claim('same', 'same'), 1)
+  w.responses.find = find
+  assert.ok(asked.length > 0 && asked.every((q) => Object.keys(q).join() === 'enrollmentId'), JSON.stringify(asked))
   assert.equal(w.enrollments.docs.length, 1)
   assert.equal(w.enrollments.docs[0].userId, 'same')
   assert.equal(w.enrollments.docs[0].guestId, null)

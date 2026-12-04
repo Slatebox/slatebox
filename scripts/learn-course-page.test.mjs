@@ -224,6 +224,9 @@ test('Start course enrolls (the player), never copies; Continue where you left o
   assert.equal(COURSE_COPY.label, 'Copy this course to edit it')
   assert.match(COURSE_COPY.caption, /CC BY 4\.0/)
   assert.doesNotMatch(COURSE_COPY.startCaption, /project|copy/i, 'starting makes nothing of the person\'s own')
+  // a learner with a place sees Continue: the caption beside it never says Start
+  assert.doesNotMatch(COURSE_COPY.continueCaption, /\bStart\b|project|copy/i)
+  assert.match(ui('components/learn/coursePage/CourseHero.jsx'), /place \? `You are at \$\{place\.text\}\. \$\{COURSE_COPY\.continueCaption\}` : COURSE_COPY\.startCaption/)
   assert.equal(forkErrorText({ error: 'sign_in_to_use' }), 'Sign up to copy this course and edit it.')
   const server = readFileSync(new URL('../web/app/server/learn/course-pack.mjs', import.meta.url), 'utf8')
   assert.equal(server.match(/Sign up to copy this course and edit it\. You can take the course without an account\./g).length, 2)

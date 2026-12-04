@@ -617,8 +617,11 @@ export function createEnrollments({
       const member = { userId, guestId: null, learner: 'user:' + userId }
       if (guestId === userId) {
         const mine = await enrollments.find({ guestId }).toArray()
-        for (const doc of mine) await enrollments.updateOne({ _id: doc._id }, { $set: member })
-        for (const row of await responses.find({ guestId }).toArray()) await responses.updateOne({ _id: row._id }, { $set: member })
+        for (const doc of mine) {
+          await enrollments.updateOne({ _id: doc._id }, { $set: member })
+          // by enrollment (indexed): a sign-up never scans every learner's answers
+          for (const row of await responses.find({ enrollmentId: doc._id }).toArray()) await responses.updateOne({ _id: row._id }, { $set: member })
+        }
         return mine.length
       }
       const docs = await enrollments.find({ guestId }).toArray()

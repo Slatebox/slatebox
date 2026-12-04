@@ -102,7 +102,7 @@ export default function CourseHero({ item, course, look, counts, actions, player
         )}
       </Stack>
       <Typography component="p" sx={{ fontFamily: fonts.text, fontSize: 14, color: hero.muted, mt: 1.5, maxWidth: '46em' }} data-course-caption="">
-        {place ? `You are at ${place.text}. ` : ''}{COURSE_COPY.startCaption}{actions.copy ? ` ${COURSE_COPY.caption}` : ''}
+        {place ? `You are at ${place.text}. ${COURSE_COPY.continueCaption}` : COURSE_COPY.startCaption}{actions.copy ? ` ${COURSE_COPY.caption}` : ''}
       </Typography>
       </Box>
 

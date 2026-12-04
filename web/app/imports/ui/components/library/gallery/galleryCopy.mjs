@@ -211,6 +211,8 @@ export const COURSE_COPY = Object.freeze({
   label: 'Copy this course to edit it',
   caption: 'Copy this course to edit it: CC BY 4.0, a project of your own you can change.',
   startCaption: 'Start course walks you through it step by step: watch, read and answer as you go. Your progress, answers and badge are kept for you; the course stays as published.',
+  // once a learner has a place: the button continues, so the caption must not say Start
+  continueCaption: 'Continue opens the course right where you stopped, on this device or any other. Your progress, answers and badge are kept for you; the course stays as published.',
 })
 
 /** A refusal from library.fork, in words a person can act on. */
