@@ -138,7 +138,11 @@ test('the start: the saved stop, what was seen sets the furthest reached; a lost
 
 test('a move saves the stop and the script step it stands for; the tour\'s own stops save as the step before them', () => {
   assert.deepEqual(savePoint(tour, at('x-alexnet'), STEP_IDS), { stopId: 'x-alexnet', stepId: 'x-alexnet' })
-  assert.deepEqual(savePoint(tour, at('ch-era-2~frame'), STEP_IDS), { stopId: 'ch-era-2~frame', stepId: tour.steps[at('ch-era-2~frame') - 1].id })
+  // the stop before era 2's frame is the last board of era 1's check group (c-check-era-1~q4, a stop of the tour's
+  // own): both save as the script step they stand for, the era check
+  assert.equal(tour.steps[at('ch-era-2~frame') - 1].id, 'c-check-era-1~q4')
+  assert.deepEqual(savePoint(tour, at('ch-era-2~frame'), STEP_IDS), { stopId: 'ch-era-2~frame', stepId: 'c-check-era-1' })
+  assert.deepEqual(savePoint(tour, at('c-check-era-1~q2'), STEP_IDS), { stopId: 'c-check-era-1~q2', stepId: 'c-check-era-1' })
   assert.deepEqual(savePoint(tour, 0, STEP_IDS), { stopId: '~overview', stepId: null }, 'the overview is before any step')
   assert.deepEqual(savePoint(tour, 999, STEP_IDS), { stopId: null, stepId: null })
 })
@@ -247,7 +251,7 @@ test('drawn: reached segments are buttons, the rest are not (no dead controls); 
   const buttons = html.match(/<button[^>]*data-bar-segment="[^"]+"/g) || []
   assert.equal(buttons.length, i, 'every reached stop but the current one')
   assert.doesNotMatch(html, /<button[^>]*data-bar-segment="x-gans"/)
-  assert.match(html, new RegExp(`<span[^>]*aria-current="step"[^>]*aria-label="Step ${poll + 1} of ${tour.steps.length}: Poll, [^"]*"[^>]*data-bar-segment="q-start-poll"[^>]*data-state="current"`))
+  assert.match(html, new RegExp(`<span[^>]*aria-current="step"[^>]*aria-label="Step ${poll + 1} of ${tour.steps.length}: Ranking, [^"]*"[^>]*data-bar-segment="q-start-poll"[^>]*data-state="current"`))
   assert.match(html, /<span class="[^"]*" aria-hidden="true" data-bar-segment="x-gans" data-state="upcoming" data-era="era-1"><\/span>/)
   const none = render({ bar: courseBarModel({ title: TITLE, eras: ERAS, tour }) })
   assert.doesNotMatch(none, /data-bar-progress/, 'no percent until the server sends one')

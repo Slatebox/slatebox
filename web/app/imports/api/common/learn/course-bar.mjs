@@ -16,6 +16,8 @@ export const STOP_WORDS = Object.freeze({
   overview: 'Overview', map: 'Map', frame: 'Era', door: 'Door', chapter: 'Chapter', exhibit: 'Moment', artifact: 'Source', video: 'Video',
   poll: 'Poll', confidence: 'Confidence', predict: 'Predict', check: 'Check', reflect: 'Reflect', eraCheck: 'Knowledge check',
   exercise: 'Group exercise', finale: 'Finish',
+  // round 2 interactions (course-script.mjs ROUND2_KINDS)
+  timeline: 'Timeline', estimate: 'Estimate', spectrum: 'Where you stand', rank: 'Ranking', tree: 'Tree', pipeline: 'Flow',
 })
 
 /**

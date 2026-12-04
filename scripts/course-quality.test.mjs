@@ -8,6 +8,7 @@ import { DISCLAIMER_TEXT } from '../web/app/imports/api/common/learn/course-poli
 import { scriptFromCourse } from '../web/app/imports/api/common/learn/course-script.mjs'
 import { AI_2010_2026 } from '../web/app/imports/api/common/learn/library-courses/ai-2010-2026.mjs'
 import { SECURITY_AWARENESS } from '../web/app/imports/api/common/learn/library-courses/security-awareness.mjs'
+import { AI_2010_2026_CLASSIC, SECURITY_AWARENESS_CLASSIC } from './fixtures/classic-courses/index.mjs'
 import {
   BETTER_THAN_COLUMN, COLUMN_KINDS, COLUMN_SHARE_MAX, FIT, LENGTH_MINIMUMS, QUALITY_LIMITS, RUBRIC_KEYS, RUN_MAX, TEACHES, VARIETY_MIN, cleanUrl,
   courseQuality, courseText, estimateMinutes, failingItems, fitPromptText, hasTracking, interactionItems, minhashSignature, registrableDomain,
@@ -474,13 +475,14 @@ test('a varied round 2 course passes every interaction item', () => {
   assert.deepEqual(items.filter((i) => !i.pass).map((i) => i.id), [])
 })
 
-// The live library scripts are column courses: they fail the new items until the course-rework units (A6, A7) land
-// in the same ship train.
+// The library courses as they were (frozen classic fixtures) are column courses and fail the new items; their round 2
+// reworks (A6, A7, the live library courses) pass every one of them.
 const checkKinds = (entry) => Object.fromEntries(entry.steps.filter((s) => s.kind === 'check').map((s) => [s.stepId, s.questions.map((q) => q.type)]))
 const checkCounts = (entry) => Object.fromEntries(entry.steps.filter((s) => s.kind === 'check').map((s) => [s.stepId, s.questions.length]))
 
-test('the current AI 2010-2026 script fails the interaction items (column share, fit)', () => {
-  const result = courseQuality({ script: AI_2010_2026.script, minutes: AI_2010_2026.course.minutes, library: true, eraCheckQuestions: checkCounts(AI_2010_2026), eraCheckKinds: checkKinds(AI_2010_2026), now: NOW })
+test('the classic AI 2010-2026 script (before its rework) fails the interaction items (column share, fit)', () => {
+  const AI = AI_2010_2026_CLASSIC
+  const result = courseQuality({ script: AI.script, minutes: AI.course.minutes, library: true, eraCheckQuestions: checkCounts(AI), eraCheckKinds: checkKinds(AI), now: NOW })
   const failed = failing(result)
   assert.equal(result.ok, false)
   for (const id of ['column-share', 'interaction-fit']) assert.ok(failed.includes(id), `${id}: ${failed}`)
@@ -488,11 +490,25 @@ test('the current AI 2010-2026 script fails the interaction items (column share,
   assert.match(itemOf(result, 'interaction-fit').detail, /q-start-confidence \(confidence-scale\) names no concept/)
 })
 
-test('the security awareness course (the default script) fails variety and column share', () => {
-  const script = scriptFromCourse(SECURITY_AWARENESS)
-  const result = courseQuality({ script, minutes: SECURITY_AWARENESS.course.minutes, library: true, eraCheckQuestions: checkCounts(SECURITY_AWARENESS), eraCheckKinds: checkKinds(SECURITY_AWARENESS), now: NOW })
+test('the security awareness course as it walked (the default script) fails variety and column share', () => {
+  const SEC = SECURITY_AWARENESS_CLASSIC
+  const script = scriptFromCourse(SEC)
+  const result = courseQuality({ script, minutes: SEC.course.minutes, library: true, eraCheckQuestions: checkCounts(SEC), eraCheckKinds: checkKinds(SEC), now: NOW })
   const failed = failing(result)
   for (const id of ['interaction-variety', 'column-share']) assert.ok(failed.includes(id), `${id}: ${failed}`)
+})
+
+test('the reworked library courses (A6, A7) pass every interaction item: 6 kinds or more, no run of 3, columns at most 40%, each fitting its concept, something to keep', () => {
+  const INTERACTION_ITEMS = ['interaction-variety', 'interaction-runs', 'column-share', 'interaction-fit', 'interaction-useful']
+  for (const entry of [AI_2010_2026, SECURITY_AWARENESS]) {
+    const result = courseQuality({ script: entry.script, minutes: entry.course.minutes, library: true, eraCheckQuestions: checkCounts(entry), eraCheckKinds: checkKinds(entry), now: NOW })
+    for (const id of INTERACTION_ITEMS) assert.equal(itemOf(result, id).pass, true, `${entry.slug} ${id}: ${itemOf(result, id).detail}`)
+    assert.ok(Number(/^(\d+) kinds/.exec(itemOf(result, 'interaction-variety').detail)[1]) >= 7, entry.slug)
+    const [columns, of] = /^(\d+) of (\d+)/.exec(itemOf(result, 'column-share').detail).slice(1).map(Number)
+    assert.ok(columns / of <= 0.4 && columns / of >= 0.3, `${entry.slug}: ${columns} of ${of}`)
+    // the schema and the engagement items pass too (the other items are about public courses: length, freshness, rubric)
+    for (const id of ['schema', 'contrast', 'engagement', 'finale', 'exhibit_sources', 'era_checks']) assert.equal(itemOf(result, id)?.pass, true, `${entry.slug} ${id}: ${itemOf(result, id)?.detail}`)
+  }
 })
 
 test('a course maker that cannot make the wave A kinds yet: the interaction items are warnings that say so, never a block', () => {

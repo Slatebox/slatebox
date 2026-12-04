@@ -15,6 +15,7 @@ import 'slateboxjs/workshops/behaviour'
 import { gradeResponse, readResponseKeyEntry, validateWorkshop } from 'slateboxjs/workshops/model'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
+import { AI_2010_2026_CLASSIC, SECURITY_AWARENESS_CLASSIC } from './fixtures/classic-courses/index.mjs'
 import { scriptFromCourse, sceneTokens } from '../web/app/imports/api/common/learn/course-script.mjs'
 import { kitArtwork } from '../web/app/imports/api/common/infographics/kit/index.mjs'
 import {
@@ -25,14 +26,25 @@ import { stationBoard } from '../web/app/imports/api/common/learn/course-station
 import { ERA1_GROUP, R2_STEPS, r2Script } from './learn-course-r2-fixture.mjs'
 import { NOTE_MAX, boardScope, isNoteId, noteId } from '../web/app/imports/api/common/learn/course-layout.mjs'
 
-const AI = LIBRARY_COURSES.find((entry) => entry.slug === 'ai-2010-2026')
-const SEC = LIBRARY_COURSES.find((entry) => entry.slug === 'security-awareness')
+// The compiler's classic coverage is pinned to the two courses as they were before the round 2 rework (frozen fixtures:
+// every classic kind, byte-identical compiles), so a content change to a live course never weakens it. The live library
+// courses, now round 2 courses, are compiled and checked in their own section at the end.
+const AI = AI_2010_2026_CLASSIC
+const SEC = SECURITY_AWARENESS_CLASSIC
+const LIVE_AI = LIBRARY_COURSES.find((entry) => entry.slug === 'ai-2010-2026')
+const LIVE_SEC = LIBRARY_COURSES.find((entry) => entry.slug === 'security-awareness')
 const COURSES = [
   { name: 'AI 2010 to 2026', entry: AI, script: AI.script },
   { name: 'Security awareness', entry: SEC, script: SEC.script || scriptFromCourse(SEC) },
 ]
 const compile = (c, opts = {}) => compileCourse(c.script, { path: c.entry.steps, ...opts })
 const BUILT = COURSES.map((c) => ({ ...c, out: compile(c) }))
+// the live library courses (round 2 reworks, A6 and A7): every generic invariant below holds for them too
+const LIVE = [
+  { name: 'AI 2010 to 2026 (live)', entry: LIVE_AI, script: LIVE_AI.script },
+  { name: 'Security awareness (live)', entry: LIVE_SEC, script: LIVE_SEC.script },
+]
+const LIVE_BUILT = LIVE.map((c) => ({ ...c, out: compile(c) }))
 const E1_RULES = new Set(['tally', 'reveal', 'write'])
 const within = (inner, outer) => inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.width <= outer.x + outer.width && inner.y + inner.height <= outer.y + outer.height
 const overlap = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
@@ -41,7 +53,7 @@ const nodeOf = (slate, id) => slate.nodes.find((n) => n.id === id)
 // ---- pure and deterministic ----------------------------------------------------------------------------------------
 
 test('compiling the same script twice gives identical output, byte for byte, for both courses', () => {
-  for (const c of BUILT) {
+  for (const c of [...BUILT, ...LIVE_BUILT]) {
     const again = compile(c)
     assert.equal(JSON.stringify(again), JSON.stringify(c.out), c.name)
     // a deep copy of the script compiles the same (nothing is read by identity or changed in place)
@@ -298,11 +310,17 @@ test('a split can be asked for, and a course too small to need one stays on one 
 // ---- stable ids ------------------------------------------------------------------------------------------------------
 
 test('every stop id is unique, every script step is a stop under its own id, and derived stops are marked', () => {
-  for (const c of BUILT) {
+  for (const c of [...BUILT, ...LIVE_BUILT]) {
     const ids = c.out.tour.steps.map((t) => t.id)
     assert.equal(new Set(ids).size, ids.length, c.name)
     for (const step of c.script.steps) assert.equal(ids.filter((id) => id === step.id).length, 1, `${c.name}: ${step.id} is one stop`)
-    for (const id of ids.filter((item) => !c.script.steps.some((s) => s.id === item))) assert.match(id, /^(~overview|~map|[A-Za-z0-9_-]+~(frame|door|back)|~end)$/, id)
+    // a check group's question stops are its era check's own id with ~q2, ~q3... (the first is the step's own id)
+    const groupStop = (id) => /^(.+)~q(\d+)$/.exec(id)
+    for (const id of ids.filter((item) => !c.script.steps.some((s) => s.id === item))) {
+      const g = groupStop(id)
+      if (g && c.script.steps.some((s) => s.id === g[1] && s.kind === 'eraCheck') && Number(g[2]) >= 2) continue
+      assert.match(id, /^(~overview|~map|[A-Za-z0-9_-]+~(frame|door|back)|~end)$/, id)
+    }
     assert.equal(c.out.tour.version, 5)
     for (const t of c.out.tour.steps) {
       for (const k of ['x', 'y', 'width', 'height']) assert.ok(Number.isFinite(t.box[k]), `${t.id} box`)
@@ -335,7 +353,7 @@ test('ids are stable: adding a step leaves every other stop, board, scope and no
 // ---- what the engine draws ------------------------------------------------------------------------------------------
 
 test('every compiled slate is drawn by the engine\'s own applier: every note and line is one it accepts', () => {
-  for (const c of [...BUILT, { name: 'AI split', out: compile(COURSES[0], { split: 'era' }) }]) {
+  for (const c of [...BUILT, ...LIVE_BUILT, { name: 'AI split', out: compile(COURSES[0], { split: 'era' }) }, { name: 'AI split (live)', out: compile(LIVE[0], { split: 'era' }) }]) {
     for (const slate of c.out.slates) {
       const ops = slateOperations(slate)
       let doc = { options: { name: slate.title }, nodes: [] }
@@ -382,7 +400,7 @@ test('every board is an engine workshop; E1\'s rule kinds and wider tallied boar
 })
 
 test('the era backdrop is tiled along the gutters: every note and board sits wholly on one tile, so none is painted over', () => {
-  for (const c of [...BUILT, { name: 'AI split', out: compile(COURSES[0], { split: 'era' }) }]) {
+  for (const c of [...BUILT, ...LIVE_BUILT, { name: 'AI split', out: compile(COURSES[0], { split: 'era' }) }, { name: 'AI split (live)', out: compile(LIVE[0], { split: 'era' }) }]) {
     for (const slate of c.out.slates) {
       const tiles = slate.nodes.filter((n) => /__frame(-\d+)?$/.test(n.id))
       assert.ok(tiles.length >= slate.frames.length)
@@ -406,10 +424,22 @@ test('the era backdrop is tiled along the gutters: every note and board sits who
 })
 
 test('nothing on a slate is drawn over anything else: rooms, stations, chapters and cards each keep their own place', () => {
-  for (const c of BUILT) {
+  for (const c of [...BUILT, ...LIVE_BUILT]) {
     for (const slate of c.out.slates) {
       const blocks = slate.nodes.filter((n) => /__(room|plate|card|door)$/.test(n.id) && !/__src\d+__card$/.test(n.id))
-      for (let i = 0; i < blocks.length; i++) for (let j = i + 1; j < blocks.length; j++) assert.ok(!overlap(blocks[i], blocks[j]), `${blocks[i].id} / ${blocks[j].id}`)
+      // a check group's room holds its own plates (the era check's and one per question), each wholly inside it
+      const checks = new Set(slate.boards.filter((b) => b.checkStepId).map((b) => b.checkStepId))
+      const holds = (room, plate) => {
+        const m = /^(.+)__room$/.exec(room.id)
+        return Boolean(m && checks.has(m[1]) && new RegExp(`^${m[1]}(-q\\d+)?__plate$`).test(plate.id))
+      }
+      for (let i = 0; i < blocks.length; i++) {
+        for (let j = i + 1; j < blocks.length; j++) {
+          const [a, b] = [blocks[i], blocks[j]]
+          if (holds(a, b) || holds(b, a)) { assert.ok(within(holds(a, b) ? b : a, holds(a, b) ? a : b), `${a.id} / ${b.id}: wholly inside its check room`); continue }
+          assert.ok(!overlap(a, b), `${a.id} / ${b.id}`)
+        }
+      }
       // and the sections sit side by side, frames apart
       const frames = slate.frames.map((f) => f.box)
       for (let i = 1; i < frames.length; i++) assert.ok(frames[i].x >= frames[i - 1].x + frames[i - 1].width)
@@ -418,7 +448,7 @@ test('nothing on a slate is drawn over anything else: rooms, stations, chapters 
 })
 
 test('the copy is the course\'s own words in plain case (caps are a text transform), and no control is dead', () => {
-  for (const c of BUILT) {
+  for (const c of [...BUILT, ...LIVE_BUILT]) {
     for (const slate of c.out.slates) {
       for (const n of slate.nodes) {
         if (n.style.textTransform === 'uppercase') assert.notEqual(n.text, n.text.toUpperCase(), `${n.id}: written in plain case`)
@@ -660,4 +690,104 @@ test('round 2: steps the round 2 kinds do not touch compile exactly as before', 
   assert.equal(same, was.size - 1)
   // and their stops keep their gates
   for (const t of ai.tour.steps.filter((s) => s.gate && s.id !== 'c-check-era-1')) assert.deepEqual(R2_OUT.tour.steps.find((s) => s.id === t.id).gate, t.gate, t.id)
+})
+
+// ---- the live library courses: round 2 reworks (course-interactions-r2, units A6 and A7) ----------------------------
+//   - every interactive step is its catalog's smart component with its own stop and gate; every era check is a check
+//     group of a board per question (the path's own questions, in order), gated on the last at the path's pass mark;
+//   - every board is a valid engine workshop whose keys grade the right answer at full marks, with the truth to draw;
+//   - nothing the server keeps (a date, a number, an order, a parent, a slot, a caption, a reveal) reaches the client;
+//   - each fits the size budget on one slate.
+
+const R2_RESPONSE = {
+  place: (key) => ({ t: 'values', at: { ...key.at } }),
+  estimate: (key, board) => (board.model.axis?.range ? { t: 'ranges', at: { guess: [key.value - 1, key.value + 1] } } : { t: 'values', at: { guess: key.value } }),
+  rank: (key) => ({ t: 'order', order: [...key.order] }),
+  tree: (key) => ({ t: 'parents', parent: { ...key.parent } }),
+  slot: (key) => ({ t: 'placements', placements: Object.entries(key.slot).map(([laneId, cardId]) => ({ cardId, laneId, index: 0 })) }),
+}
+const GROUP_KIND = { place: 'timeline', estimate: 'estimate', rank: 'rank', tree: 'tree', slot: 'pipeline' }
+
+test('live courses: every interactive step is its smart component with a stop and a gate; every era check is a group, gated on its last board', () => {
+  for (const c of LIVE_BUILT) {
+    const all = c.out.slates.flatMap((s) => s.boards.map((b) => ({ ...b, slate: s })))
+    for (const step of c.script.steps.filter((s) => STATION_KINDS[s.kind] && s.kind !== 'eraCheck')) {
+      const mine = all.filter((b) => b.stepId === step.id)
+      assert.equal(mine.length, 1, `${c.name}: ${step.id} is one board`)
+      const [board] = mine
+      assert.equal(board.kind, STATION_KINDS[step.kind].kind, step.id)
+      assert.ok(board.slate.lines.some((l) => l.from === board.callout && l.to === board.prompt), `${step.id}: callout joined to its prompt`)
+      const stop = c.out.tour.steps.find((t) => t.id === step.id)
+      assert.deepEqual(stop.gate, { component: board.id, need: STATION_KINDS[step.kind].need, callout: board.callout }, step.id)
+      if (step.teaches) assert.equal(board.teaches ?? step.teaches, step.teaches, step.id)
+    }
+    for (const step of c.script.steps.filter((s) => s.kind === 'eraCheck')) {
+      const path = c.entry.steps.find((s) => s.stepId === step.pathStepId)
+      const members = all.filter((b) => b.checkStepId === step.id)
+      assert.equal(members.length, path.questions.length, `${c.name}: ${step.id} is a board per question`)
+      assert.deepEqual(members.map((b) => b.kind), path.questions.map((q) => GROUP_KIND[q.type] ?? 'quiz'), step.id)
+      assert.deepEqual(members.map((b) => b.group.passMark), members.map(() => path.passMark), step.id)
+      const ids = c.out.tour.steps.map((t) => t.id)
+      const at = ids.indexOf(step.id)
+      const stops = c.out.tour.steps.slice(at, at + members.length)
+      assert.deepEqual(stops.map((t) => Boolean(t.gate)), members.map((_, i) => i === members.length - 1), `${step.id}: the gate on the last board only`)
+      assert.deepEqual(stops.at(-1).gate, { component: members.at(-1).id, need: 'passed', callout: members.at(-1).callout, group: step.id })
+    }
+    assert.deepEqual(Object.keys(checkGroups(c.out.slates)).sort(), c.script.steps.filter((s) => s.kind === 'eraCheck').map((s) => s.id).sort(), c.name)
+  }
+})
+
+test('live courses: every board is a valid engine workshop, and every key grades the right answer at full marks with its truth', () => {
+  let graded = 0
+  for (const c of LIVE_BUILT) {
+    for (const slate of c.out.slates) {
+      for (const board of slate.boards.filter((b) => Object.values(GROUP_KIND).includes(b.kind) || b.kind === 'spectrum')) {
+        assert.doesNotThrow(() => validateWorkshop(board.model), `${c.name}: ${board.id}`)
+        const rule = board.model.behaviour.rules.find((r) => r.kind === 'answer')
+        const keys = c.out.keys[slate.key]?.[board.id]
+        if (!rule) { assert.equal(keys, undefined, `${board.id}: no answer rule, no key`); continue }
+        for (const q of rule.questions) {
+          assert.doesNotThrow(() => readResponseKeyEntry(board.model, q, keys[q.keyRef]), board.id)
+          const right = gradeResponse(board.model, R2_RESPONSE[q.type](keys[q.keyRef], board), keys)
+          assert.equal(right.score, right.max, `${c.name}: ${board.id}: the right answer earns every point`)
+          assert.ok(right.perQuestion.every((r) => r.correct && r.truth), board.id)
+          graded++
+        }
+      }
+    }
+  }
+  // AI: 3 estimates, 3 practice timelines, 2 pipelines, 3 graded timelines; Security: an estimate, 4 pipelines, a tree
+  assert.equal(graded, 17)
+  // the password length: exactly 16 is full marks, one off is half, two off is nothing
+  const sec = LIVE_BUILT[1].out
+  const pw = sec.slates.flatMap((s) => s.boards.map((b) => ({ ...b, slate: s }))).find((b) => b.kind === 'estimate')
+  const key = sec.keys[pw.slate.key][pw.id]
+  const at = (v) => gradeResponse(pw.model, { t: 'values', at: { guess: v } }, key).score
+  assert.deepEqual([at(16), at(15), at(17), at(14)], [1, 0.5, 0.5, 0])
+})
+
+test('live courses: nothing the server keeps reaches the client, and each fits the budget on one slate', () => {
+  for (const c of LIVE_BUILT) {
+    const client = forClient(c.out)
+    assert.deepEqual(Object.keys(client).sort(), ['courseId', 'slates', 'stats', 'tour', 'v'])
+    const json = JSON.stringify(client)
+    for (const release of Object.values(c.out.releases)) if (release.reveal) assert.ok(!json.includes(release.reveal), `${c.name}: a reveal stays on the server`)
+    for (const slate of c.out.slates) {
+      for (const board of slate.boards) {
+        assert.equal(board.model.truth, undefined, `${board.id}: no truth on the board`)
+        for (const q of board.model.behaviour?.rules?.find((r) => r.kind === 'answer')?.questions || []) assert.deepEqual(Object.keys(q).sort(), ['keyRef', 'qid', 'type'], board.id)
+        if (board.model.kind === 'axis') for (const card of board.model.cards) assert.ok(card.at === undefined && card.laneId === 'tray', `${board.id}: ${card.id} waits in the tray`)
+        for (const entry of Object.values(c.out.keys[slate.key]?.[board.id] || {})) {
+          for (const caption of Object.values(entry.captions || {})) assert.ok(!json.includes(caption), `${board.id}: a caption shows only once answered`)
+          if (entry.order) assert.notDeepEqual(board.model.cards.filter((x) => entry.order.includes(x.id)).map((x) => x.id), entry.order, board.id)
+          if (entry.slot) assert.notDeepEqual(board.model.cards.filter((x) => Object.values(entry.slot).includes(x.id)).map((x) => x.id), Object.values(entry.slot), board.id)
+        }
+      }
+    }
+    for (const n of ['175000000000', '1.75e11', '15.3']) assert.ok(!json.includes(n), `${c.name}: ${n} stays on the server`)
+    assert.equal(c.out.slates.length, 1, c.name)
+    assert.deepEqual(c.out.stats.over, [], c.name)
+    const [row] = c.out.stats.slates
+    for (const [limit, max] of Object.entries(COURSE_BUDGET)) assert.ok(row[limit] <= max, `${c.name} ${limit}: ${row[limit]} of ${max}`)
+  }
 })

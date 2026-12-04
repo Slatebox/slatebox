@@ -35,8 +35,10 @@ import { mountLiveDeck, learnerOptions } from '../web/app/imports/ui/components/
 import { mountLiveDeckStack } from '../web/app/imports/ui/components/presentations/liveDeckStack.mjs'
 import buildActions from '../web/app/server/actions/learn-build.mjs'
 import { libraryCollection } from './library-test-stores.mjs'
+import { AI_2010_2026_CLASSIC } from './fixtures/classic-courses/index.mjs'
 
 const AI = LIBRARY_COURSES.find((entry) => entry.slug === 'ai-2010-2026')
+const LIVE_AI = AI
 const SEC = LIBRARY_COURSES.find((entry) => entry.slug === 'security-awareness')
 const app = (path) => readFileSync(new URL('../web/app/' + path, import.meta.url), 'utf8')
 const person = (userId) => ({ kind: 'person', userId })
@@ -126,6 +128,8 @@ test('/library/<slug>/play mounts the learn-mode course slate for a course, and 
 // ---- the player's model --------------------------------------------------------------------------------------------
 
 test('the player model: what plays, the stop\'s component, gates from saved answers, the era palette, a learner\'s move', () => {
+  // the player's gate logic over every classic kind (the AI course as it was before round 2: it has a poll)
+  const AI = AI_2010_2026_CLASSIC
   const compiled = forClient(compileCourse(AI.script, { path: AI.steps }))
   const tour = compiled.tour
   assert.equal(coursePlayable({ slates: { root: 'sh1', tour }, enrollment: { version: 1, latestVersion: 1 } }), 'play')
@@ -143,6 +147,13 @@ test('the player model: what plays, the stop\'s component, gates from saved answ
   const gates = gatesOf(tour, { [poll.gate.component]: { correct: null } })
   assert.deepEqual(gates[poll.gate.component], { answered: true, passed: true })
   assert.equal(Object.keys(gates).length, new Set(tour.steps.filter((s) => s.gate).map((s) => s.gate.component)).size)
+  // the live course: an ungraded spectrum passes by being answered too, and a check group holds only on its last board
+  const live = forClient(compileCourse(LIVE_AI.script, { path: LIVE_AI.steps })).tour
+  const spectrum = live.steps.find((s) => s.gate && s.kind === 'spectrum')
+  assert.deepEqual(gatesOf(live, { [spectrum.gate.component]: { correct: null } })[spectrum.gate.component], { answered: true, passed: true })
+  const group = live.steps.find((s) => s.gate?.group)
+  assert.equal(group.gate.need, 'passed')
+  assert.deepEqual(gatesOf(live, { [group.gate.component]: { correct: false } })[group.gate.component], { answered: true, passed: false })
   for (const step of tour.steps) assert.deepEqual(eraPalette(AI.script, step), (AI.script.eras.find((e) => e.id === step.era) || AI.script.eras[0]).palette)
   assert.equal(askedStart(tour, tour.steps[5].id), tour.steps[5].id)
   const pathStep = tour.steps.find((s) => s.pathStepId)
@@ -167,6 +178,7 @@ test('the player model: what plays, the stop\'s component, gates from saved answ
 
 test('a reflection says its words are saved once they are, and is the prompt again while changed or cleared', () => {
   const AI = LIBRARY_COURSES.find((entry) => entry.slug === 'ai-2010-2026')
+const LIVE_AI = AI
   const course = forClient(compileCourse(AI.script, { path: AI.steps }))
   const board = course.slates.flatMap((sl) => sl.boards).find((b) => b.model?.behaviour?.rules?.some((r) => r.kind === 'write'))
   assert.ok(board, 'the course has a reflection')

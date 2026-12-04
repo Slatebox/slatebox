@@ -15,7 +15,7 @@ import { readFileSync } from 'node:fs'
 import { MEDIA_PROVIDERS, parseMediaUrl } from 'slateboxjs/operations'
 import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
 import {
-  ANSWER_KINDS, CLASSIC_ANSWER_KINDS, ROUND2_KINDS, BODY_CONTRAST, DISPLAY_CONTRAST, SCRIPT_VIDEO_PROVIDERS, SELF_HOSTED_FONTS, contrastRatio, gradeAnswer,
+  ANSWER_KINDS, CLASSIC_ANSWER_KINDS, ROUND2_KINDS, BODY_CONTRAST, holdsTruth, DISPLAY_CONTRAST, SCRIPT_VIDEO_PROVIDERS, SELF_HOSTED_FONTS, contrastRatio, gradeAnswer,
   questionChoices, scriptCounts, splitScript, validateScript,
 } from '../web/app/imports/api/common/learn/course-script.mjs'
 import { coursePackContent, factNoteText } from '../web/app/server/learn/course-pack.mjs'
@@ -52,7 +52,7 @@ test('validateScript catches a long quote, a weak palette, a step off the path, 
   check((s) => { s.steps.find((x) => x.kind === 'exhibit').quote.text = Array(26).fill('word').join(' ') }, 'quote_long')
   check((s) => { s.eras[0].palette.muted = '#3a4560' }, 'contrast')
   check((s) => { s.steps.find((x) => x.kind === 'exhibit').pathStepId = 'nowhere' }, 'path_step')
-  check((s) => { s.steps.find((x) => x.kind === 'poll').interactionId = s.steps.find((x) => x.kind === 'confidence').interactionId }, 'interaction_twice')
+  check((s) => { s.steps.find((x) => x.kind === 'spectrum').interactionId = s.steps.find((x) => x.kind === 'rank').interactionId }, 'interaction_twice')
   check((s) => { s.steps.find((x) => x.kind === 'video').media.url = 'https://www.tiktok.com/@a/video/1' }, 'video')
   check((s) => { s.steps.find((x) => x.kind === 'video').credits[0].license = '' }, 'credit')
   check((s) => { s.steps.find((x) => x.kind === 'exhibit').artifacts[0].check = '' }, 'artifact_check')
@@ -93,18 +93,22 @@ test('an exhibit per moment in path order, with a hero, artifacts, a short quote
   assert.deepEqual([...new Set(artifactsOf(SCRIPT).map((a) => a.type))].sort(), ['announcement', 'code', 'dataset', 'law', 'model', 'paper', 'record'])
 })
 
-test('feedback is mixed into the flow: each era has a poll or confidence, a predict or check, a video and a reflection before its era check', () => {
+test('feedback is mixed into the flow: each era has a stance (spectrum or rank), a committed guess (predict or estimate), a timeline, a video and a reflection before its era check', () => {
   for (const era of momentEras) {
     const from = SCRIPT.steps.findIndex((step) => step.kind === 'chapter' && step.era === era.id)
     const to = SCRIPT.steps.findIndex((step) => step.kind === 'eraCheck' && step.era === era.id)
     const between = SCRIPT.steps.slice(from, to)
-    assert.ok(between.some((step) => ['poll', 'confidence'].includes(step.kind)), era.id)
-    assert.ok(between.some((step) => ['predict', 'check'].includes(step.kind)), era.id)
+    assert.ok(between.some((step) => ['spectrum', 'rank'].includes(step.kind)), era.id)
+    assert.ok(between.some((step) => ['predict', 'estimate'].includes(step.kind)), era.id)
+    assert.ok(between.some((step) => step.kind === 'timeline'), era.id)
     assert.ok(between.some((step) => step.kind === 'reflect'), era.id)
     assert.ok(between.some((step) => step.kind === 'video'), era.id)
   }
-  // a predict comes right before the exhibit that reveals it
+  // a predict or an estimate comes right before the exhibit that reveals it
   for (const step of stepsOf('predict')) assert.equal(SCRIPT.steps[SCRIPT.steps.indexOf(step) + 1].id, step.revealStepId, step.id)
+  for (const step of stepsOf('estimate')) assert.equal(SCRIPT.steps[SCRIPT.steps.indexOf(step) + 1].id, `x-${step.pathStepId}`, step.id)
+  // the closing spectrum pairs with the opening one, so the learner sees how far they moved
+  assert.equal(SCRIPT.steps.find((step) => step.id === 'q-end-confidence').pairsWith, SCRIPT.steps.find((step) => step.kind === 'spectrum').interactionId)
   // a one-question check is the era check's own question
   for (const step of stepsOf('check')) {
     const q = AI.steps.find((s) => s.stepId === step.questionRef.stepId).questions[step.questionRef.index]
@@ -115,13 +119,30 @@ test('feedback is mixed into the flow: each era has a poll or confidence, a pred
 })
 
 test('every graded step tests a fact with a source, and its answer is kept apart: never in what the library publishes', () => {
-  const graded = SCRIPT.steps.filter((step) => step.kind === 'predict' || step.kind === 'check')
+  const classic = SCRIPT.steps.filter((step) => step.kind === 'predict' || step.kind === 'check')
+  const round2 = SCRIPT.steps.filter((step) => ROUND2_KINDS.includes(step.kind) && holdsTruth(step))
+  const graded = [...classic, ...round2]
   assert.ok(graded.length >= 8)
-  for (const step of graded) assert.ok(facts.get(step.factId)?.source, `${step.id} tests ${step.factId}`)
-  assert.doesNotMatch(JSON.stringify(PUBLISHED), /"answer":|"reveal":|"explain":|"check":/)
+  for (const step of classic) assert.ok(facts.get(step.factId)?.source, `${step.id} tests ${step.factId}`)
+  // a round 2 truth names its facts too: an estimate's number, each chip's date, each piece's slot
+  for (const step of round2) {
+    const ids = [step.factId, ...(step.chips || []).map((c) => c.factId), ...(step.pieces || []).filter((p) => p.slot !== null).map((p) => p.factId)].filter(Boolean)
+    assert.ok(ids.length && ids.every((id) => facts.get(id)?.source), `${step.id} tests ${ids.join(', ')}`)
+  }
+  assert.doesNotMatch(JSON.stringify(PUBLISHED), /"answer":|"reveal":|"explain":|"check":|"slot":/)
+  // a chip's date and a slot's caption are secrets (an estimate's anchors and a video's caption are shown on purpose)
+  for (const step of PUBLISHED.steps.filter((x) => x.kind === 'timeline')) for (const chip of step.chips) assert.equal(chip.at, undefined, `${step.id} ${chip.id}`)
+  for (const step of PUBLISHED.steps.filter((x) => x.kind === 'pipeline')) for (const slot of step.slots) assert.equal(slot.caption, undefined, `${step.id} ${slot.id}`)
   const secrets = PACK.secrets.script
+  for (const id of Object.keys(secrets).filter((key) => key.startsWith('check:'))) delete secrets[id]
   assert.deepEqual(Object.keys(secrets).sort(), graded.map((step) => step.interactionId).sort())
-  for (const step of graded) {
+  for (const step of round2) {
+    const secret = secrets[step.interactionId]
+    if (step.kind === 'estimate') assert.deepEqual([secret.answer, secret.reveal], [step.answer, step.reveal], step.id)
+    if (step.kind === 'timeline') assert.deepEqual(secret.at, Object.fromEntries(step.chips.map((c) => [c.id, c.at])), step.id)
+    if (step.kind === 'pipeline') assert.deepEqual(secret.slot, Object.fromEntries(step.pieces.map((p) => [p.id, p.slot])), step.id)
+  }
+  for (const step of classic) {
     const secret = secrets[step.interactionId]
     const choices = step.kind === 'predict' ? step.choices : questionChoices(step.question)
     const right = step.kind === 'predict' ? choices.indexOf(step.answer) : step.question.type === 'truefalse' ? (step.question.answer ? 0 : 1) : choices.indexOf(step.question.answer)
@@ -132,9 +153,10 @@ test('every graded step tests a fact with a source, and its answer is kept apart
   // splitScript leaves the source script as it was
   splitScript(SCRIPT)
   assert.ok(stepsOf('predict')[0].answer && stepsOf('exhibit')[0].artifacts[0].check)
-  // the course plays every classic answer kind (round 2 kinds are played by their own reworks: course-interactions-r2 A6, A7)
+  // the course plays every wave A round 2 kind but the tree (Security awareness has it), and a prediction, a one-question
+  // check and reflections; polls and confidence scales gave way to spectrums and rankings (course-interactions-r2 A6)
   assert.deepEqual(ANSWER_KINDS, [...CLASSIC_ANSWER_KINDS, ...ROUND2_KINDS])
-  for (const kind of CLASSIC_ANSWER_KINDS) assert.ok(PUBLISHED.steps.some((s) => s.kind === kind), kind)
+  for (const kind of [...ROUND2_KINDS.filter((k) => k !== 'tree'), 'predict', 'check', 'reflect']) assert.ok(PUBLISHED.steps.some((s) => s.kind === kind), kind)
 })
 
 test('the version is read-only for learners, and each chapter points at the deck viewpoint that plays it', () => {
