@@ -279,7 +279,7 @@ test('on a phone the page stacks (hero, tabs, content) and Start course is there
   assert.match(page('CourseAbout.jsx'), /gridTemplateColumns: \{ xs: '1fr', md: 'minmax\(0, 2fr\) minmax\(260px, 1fr\)' \}/)
   assert.match(page('CoursePage.jsx'), /courseActions\(\{ progress, place, signedIn, guest, phone \}\)/)
   const item = ui('pages/LibraryItem.jsx')
-  assert.ok(item.indexOf("if (item?.kind === 'course') {") < item.indexOf('Open this on a computer to use it.'), 'the course page returns before the computer-only note')
+  assert.ok(item.indexOf("if (item?.kind === 'course') {") < item.indexOf('Open this on a larger screen to use it.'), 'the course page returns before the larger-screen note (phone-create wording)')
 })
 
 test('the hero art is our own illustration kit, loaded after the page, decorative, in the era\'s colors; no font host', () => {
