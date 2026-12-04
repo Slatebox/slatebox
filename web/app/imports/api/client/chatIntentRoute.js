@@ -27,13 +27,13 @@ export function createIntentRouter({ shareId }) {
     return vendorsRead
   }
   return {
-    async route(message, { board = null } = {}) {
+    async route(message, { board = null, boardOwns = null } = {}) {
       const found = routeNeedsVendors(message) ? await vendors() : []
       return routeChatIntent(message, {
         importSources: enterpriseSlots.get('chat.importSources') || [],
         acceptImportCard: name => Boolean(chatCard(name)),
         rooms: roomsHere(), live: liveCanOpen(), places: enterpriseState(Meteor.settings).unlocked,
-        vendors: found, shareId, integrations: integrationsOpen(), board,
+        vendors: found, shareId, integrations: integrationsOpen(), board, boardOwns,
       })
     },
     async answer(routed, { typed = true, session, context }) {

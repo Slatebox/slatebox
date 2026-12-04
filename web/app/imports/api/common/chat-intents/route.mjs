@@ -28,7 +28,10 @@ const GRID_PRINT = /\b(?:print|pdf)\b/i
 /**
  * What a chat message asks the router for, or null (the message goes on: a board edit, the library, a drawing).
  * ctx: { importSources, acceptImportCard(name) → boolean, rooms, live, places, vendors, shareId, integrations,
- *        board (a workshop model, when the chat is a board's) }
+ *        board (a workshop model, when the chat is a board's), boardOwns(text) → boolean (the board's own sentences read it) }
+ * On a board, a slate control (facilitation: "turn on the grid", "set the background to blue") that is also one of the
+ * board's own sentences stays the board's (its grid lines, its lanes' colors); connect, import, export, share and present
+ * are never board sentences, so they always route.
  */
 export function routeChatIntent(message, ctx = {}) {
   const text = String(message ?? '')
@@ -39,7 +42,7 @@ export function routeChatIntent(message, ctx = {}) {
   const shared = matchSharePresent(text, { rooms: Boolean(here.rooms), live: Boolean(here.live), places: here.places })
   if (shared) return { kind: 'sharePresent', match: shared }
   const facilitation = matchFacilitationIntent(text)
-  if (facilitation) return { kind: 'facilitation', match: facilitation }
+  if (facilitation) return here.board && typeof here.boardOwns === 'function' && here.boardOwns(text) ? null : { kind: 'facilitation', match: facilitation }
   const intent = matchChatIntent(text, { vendors: here.vendors || [], shareId: here.shareId, integrations: here.integrations })
   if (intent) {
     if (here.board?.kind === 'grid' && intent.intent.startsWith('export.') && GRID_PRINT.test(text)) return null
