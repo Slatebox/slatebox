@@ -21,6 +21,7 @@ import {
   COURSE_BUDGET, STATION_KINDS, STATION_SIZES, checkGroups, compileCourse, forClient, sections, slateOperations,
 } from '../web/app/imports/api/common/learn/course-compile.mjs'
 import { axisLayout } from 'slateboxjs/boards/axis'
+import { stationBoard } from '../web/app/imports/api/common/learn/course-stations.mjs'
 import { ERA1_GROUP, R2_STEPS, r2Script } from './learn-course-r2-fixture.mjs'
 import { NOTE_MAX, boardScope, isNoteId, noteId } from '../web/app/imports/api/common/learn/course-layout.mjs'
 
@@ -536,6 +537,19 @@ test('round 2: every board is a valid engine workshop, and its keys are the engi
   const key = R2_OUT.keys[tl.slate.key][tl.id]
   const off = gradeResponse(tl.model, { t: 'values', at: { watson: 2012, alexnet: 2012, gans: 2016, alphago: 2016 } }, key)
   assert.ok(off.score > 0 && off.score < off.max)
+})
+
+test('round 2: a pipeline\'s tray is the same whichever slot takes which piece (no shuffle anyone can undo)', () => {
+  // the engine's pipeline shuffles by a fixed stride of the piece count, so a tray in that order hands anyone who can
+  // read the slate its slots; the tray must not move when only the answer does
+  const base = R2_STEPS.pipeline
+  const trayOf = (step) => stationBoard(step, {}).model.cards.map((c) => c.id)
+  const swap = { text: 'use', ship: null, rules: 'data' }
+  const moved = { ...base, pieces: base.pieces.map((pc) => ({ ...pc, slot: Object.hasOwn(swap, pc.id) ? swap[pc.id] : pc.slot })) }
+  assert.notDeepEqual(stationBoard(moved, {}).keys, stationBoard(base, {}).keys)
+  assert.deepEqual(trayOf(moved), trayOf(base))
+  const board = stationBoard(base, {}).model
+  assert.deepEqual(board.quiz.questions[0].cards, board.cards.filter((c) => c.laneId === board.quiz.tray).map((c) => c.id))
 })
 
 test('round 2: no truth reaches the client, and a tray never lists its cards in the answer\'s order', () => {
