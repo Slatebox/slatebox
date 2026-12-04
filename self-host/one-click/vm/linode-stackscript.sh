@@ -102,7 +102,7 @@ cat > /opt/slatebox-host/install-host.sh <<'SLATEBOX_FILE_END'
 # Safe to run again. Runs as root.
 set -euo pipefail
 
-SLATEBOX_CLI_VERSION="${SLATEBOX_CLI_VERSION:-0.5.4}"
+SLATEBOX_CLI_VERSION="${SLATEBOX_CLI_VERSION:-0.5.5}"
 NODE_MAJOR=22
 HOST_DIR=/opt/slatebox-host
 export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a NEEDRESTART_SUSPEND=1
