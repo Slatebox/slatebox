@@ -372,8 +372,10 @@ test('places.run refuses what is not offered here: unknown entries, viewers, a s
   await assert.rejects(world({ outsideAgents: 'off' }).service.placesRun(w.ada, { shareId: 'shareP', entryId: 'gamma.gamma-deck' }), (e) => e.code === 'agents_off')
   await assert.rejects(w.service.placesRun(w.ada, { shareId: 'shareP', entryId: 'gamma.gamma-deck', format: 'png' }), (e) => e.code === 'invalid_request')
   await assert.rejects(w.service.placesRun(w.ada, { shareId: 'shareP', entryId: 'googledrive.drive', format: 'svg' }), (e) => e.code === 'invalid_request')
-  // Docs draws pictures in the browser: a person's click in the app, never a waiting card
-  await assert.rejects(w.service.placesRun(w.adaToken, { shareId: 'shareP', entryId: 'googledrive.gdocs' }), (e) => e.code === 'runs_in_app')
+  // Docs draws pictures in the browser: never a waiting card. An agent's run is a pending card for Ada
+  // (conversational parity, scripts/places-handoff.test.mjs), which only her click in the app runs.
+  const docs = await w.service.placesRun(w.adaToken, { shareId: 'shareP', entryId: 'googledrive.gdocs' })
+  assert.deepEqual([docs.pending, docs.cards], [true, []])
   await assert.rejects(world({ origin: 'https://slates.example.com' }).service.placesRun(w.ada, { shareId: 'shareP', entryId: 'gamma.gamma-deck' }), (e) => e.code === 'not_found')
   assert.equal(w.outside.rows.length, 0)
 })
@@ -602,7 +604,7 @@ test('the Mongo hidden store is one atomic update per hide and per restore (no r
 test('hide, show again and the way back are rate-limited per person (30 a minute), like Cloud connect', () => {
   const src = readFileSync(new URL('../enterprise/server/meteor.js', import.meta.url), 'utf8')
   assert.match(src, /import \{ DDPRateLimiter \} from 'meteor\/ddp-rate-limiter'/)
-  assert.match(src, /PLACE_MEMORY_METHODS = Object\.freeze\(\['places\.hide', 'places\.restore', 'places\.resumeStart', 'places\.resumeTake'\]\)/)
+  assert.match(src, /PLACE_MEMORY_METHODS = Object\.freeze\(\['places\.hide', 'places\.restore', 'places\.resumeStart', 'places\.resumeTake', 'places\.pending', 'places\.settlePending'\]\)/)
   assert.match(src, /DDPRateLimiter\.addRule\(\{ type: 'method', name: \(name\) => PLACE_MEMORY_METHODS\.includes\(name\), userId: \(\) => true \}, 30, 60_000\)/)
   const actions = readFileSync(new URL('../enterprise/server/actions.mjs', import.meta.url), 'utf8')
   for (const id of ['places.hide', 'places.restore', 'places.resumeStart', 'places.resumeTake']) assert.ok(actions.includes(`id: '${id}'`), `${id} is the method the rule names`)

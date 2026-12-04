@@ -27987,6 +27987,7 @@
           "openWorld": false,
           "confirm": false,
           "principals": [
+            "person",
             "agent",
             "visitor"
           ]
@@ -51649,6 +51650,7 @@
           "openWorld": false,
           "confirm": false,
           "principals": [
+            "person",
             "agent"
           ]
         },
@@ -55228,6 +55230,7 @@
           "openWorld": false,
           "confirm": false,
           "principals": [
+            "person",
             "agent",
             "visitor"
           ]
@@ -57416,6 +57419,7 @@
           "openWorld": false,
           "confirm": false,
           "principals": [
+            "person",
             "agent"
           ]
         },

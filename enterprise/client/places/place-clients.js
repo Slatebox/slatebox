@@ -8,6 +8,7 @@
 //           slate's picture; Slides one picture per step of the slate's presentation. draw(format) is the
 //           host's own drawing (the Export dialog's, or the Present menu's from the slate on this page).
 import { Meteor } from 'meteor/meteor'
+import { plainArgs, renderArgs } from './place-model.mjs'
 
 const CLIENTS = new Map()
 const CHOICES = new Map()
@@ -34,7 +35,7 @@ export async function clientChoices(entry, context) {
 /** The args a client step adds to the entry's run ({} when the entry names none). */
 export async function clientArgs(entry, context) {
   // No browser step: an entry offering one format (Canva's design or graphic) runs with it.
-  if (!entry.client) return entry.formats?.length === 1 ? { format: entry.formats[0] } : {}
+  if (!entry.client) return plainArgs(entry)
   const fn = CLIENTS.get(entry.client)
   if (!fn) throw new Error('This needs a part of Slatebox this page does not have. Reload the page and try again.')
   return (await fn(entry, context)) || {}
@@ -47,12 +48,7 @@ const drawn = async (draw, format) => {
   return data
 }
 
-registerPlaceClient('render', async (entry, { format, draw, choice }) => {
-  if (entry.action === 'google.exportDoc') return { image: await drawn(draw, 'png'), ...(choice === 'update' && { update: true }) }
-  if (entry.action === 'google.exportSlides') return { slides: await drawn(draw, 'slides') }
-  if (!format || format === 'slate' || format === 'slatebox') return { format: 'slatebox' }
-  return { format, data: await drawn(draw, format) }
-})
+registerPlaceClient('render', (entry, { format, draw, choice }) => renderArgs(entry, { format, choice, draw: (f) => drawn(draw, f) }))
 
 // Google Docs: write over the Doc made last from this slate, or make a new one (the first is new).
 CHOICES.set('render', async (entry, { shareId }) => {

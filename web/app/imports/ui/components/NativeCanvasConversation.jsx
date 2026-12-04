@@ -32,6 +32,7 @@ import {infographicsHere} from '../../api/common/infographics/flag.mjs'
 import {readAddToProjectRequest} from '../../api/common/project-items.mjs'
 import {leftOutLine,usedLookWords} from './infographics/picker-model.mjs'
 import {intentReply,matchChatIntent,needsVendors,storedIntent} from '../../api/common/chat-intents/index.mjs'
+import EnterpriseSlot from '../common/EnterpriseSlot'
 
 // The library (a view inside this conversation) and its cards: the library chunk, loaded on demand.
 const LibraryView=lazy(loadLibrary)
@@ -355,7 +356,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       // a library board the way its own add message does.
       const lib=draft.component ? await libraryModule().catch(()=>null) : null
       const reply = keptReply(draft,{addSay:lib?.catalogEntry(draft.component)?.addSay?.[0] ?? null})
-      remember({id:draft.id,message:draft.message,reply})
+      // what connected tools offer after a reply (ask.suggest: "Make a Gamma deck"), under it while it is the newest
+      remember({id:draft.id,message:draft.message,reply,suggest:true})
       setText('')
       // A board kept here is drawn on this page as it is (no reload): the board's own chat takes over.
       if(draft.mode==='play' && kept?.kept) {
@@ -499,6 +501,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   </ConversationPanel>
   return <ConversationPanel anchor={firstTurn ? 'top' : 'bottom'} onClose={onClose} composer={composer}>
     {about}
+    {/* A save into this person's own Canva or Google that an agent asked for (MCP, exec, the API): it waits here for them. */}
+    <EnterpriseSlot name="chat.pendingPlaces" shareId={shareId} />
     {brief && <Box aria-label="Opening message" sx={{my:1}}>
       <ChatTurn who="you" as="div" after={!draft && !history.some(turn=>turn.message===brief) &&
         <Button size="small" disabled={Boolean(busy)} onClick={()=>ask(brief,{to:'slatebox'})}>Draft from this brief</Button>}>{brief}</ChatTurn></Box>}
@@ -508,7 +512,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       {history.map(turn=><Box component="li" key={turn.id} data-turn-failed={turn.failed ? '' : undefined}>
         {turn.message!==brief && <ChatTurn who="you" as="div">{turn.message}</ChatTurn>}
         {turn.pending ? (turn.agent ? <ChatTurn who="agent" agent={turn.agent} as="div"><Typography variant="body2" color="text.secondary">Working on it…</Typography></ChatTurn> : <ChatThinking as="div" />)
-          : <ChatTurn who={turn.agent ? 'agent' : 'slatebox'} agent={turn.agent ?? null} as="div" after={turn.attach?.type==='catalog' ? <Suspense fallback={null}><CatalogTurn ids={turn.attach.entries} onAdd={addEntry} onOpen={entry=>browse({entry:entry.id})} onBrowse={()=>browse()} /></Suspense>
+          : <ChatTurn who={turn.agent ? 'agent' : 'slatebox'} agent={turn.agent ?? null} as="div" after={turn.suggest && turn===history[history.length-1] && turn.attach?.type!=='intent' ? <EnterpriseSlot name="place.ask.suggest" shareId={shareId} />
+            : turn.attach?.type==='catalog' ? <Suspense fallback={null}><CatalogTurn ids={turn.attach.entries} onAdd={addEntry} onOpen={entry=>browse({entry:entry.id})} onBrowse={()=>browse()} /></Suspense>
             : turn.attach?.type==='recipe' ? <RecipeCardSlot draft={turn.attach.draft} projectId={turn.attach.projectId} words={turn.attach.words} />
             : turn.attach?.type==='feedback' ? <FeedbackChatCard draft={turn.attach.draft}
               onSent={(to,{admin}={})=>remember({id:turn.id,message:turn.message,reply:to!=='admin' ? FEEDBACK_WORDS.thanksSlatebox : admin ? FEEDBACK_WORDS.thanksKept : FEEDBACK_WORDS.thanksAdmin})}
@@ -516,7 +521,9 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
               onDismiss={()=>remember({id:turn.id,message:turn.message,reply:'Not sent.'})}
               onNotFeedback={busy ? null : ()=>ask(turn.message,{replace:turn.id,notFeedback:true})} />
             // An intent's card (Connect, Disconnect, What's connected, Invite…): once it settles, its words replace it.
-            : turn.attach?.type==='intent' ? <Suspense fallback={null}><ChatIntentCard intent={turn.attach.intent} shareId={shareId} onSettled={said=>remember({id:turn.id,message:turn.message,reply:said})} /></Suspense>
+            : turn.attach?.type==='intent' ? <><Suspense fallback={null}><ChatIntentCard intent={turn.attach.intent} shareId={shareId} onSettled={said=>remember({id:turn.id,message:turn.message,reply:said})} /></Suspense>
+              {/* after a Save to or a download, what connected tools offer (ask.suggest: "Make a Gamma deck"), while it is the newest turn */}
+              {['save-to','download'].includes(turn.attach.intent.card) && turn===history[history.length-1] && <EnterpriseSlot name="place.ask.suggest" shareId={shareId} />}</>
             : turn.hint ? <Box sx={{display:'flex',flexWrap:'wrap',gap:.5}}>
               <Button size="small" variant="contained" data-hint-ask={turn.hint.name} disabled={Boolean(busy)} onClick={()=>ask(turn.message,{to:turn.hint.agentId,replace:turn.id})}>Ask @{turn.hint.name}</Button>
               <Button size="small" disabled={Boolean(busy)} onClick={()=>ask(turn.message,{to:'slatebox',replace:turn.id})}>Ask Slatebox anyway</Button>

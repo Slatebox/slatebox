@@ -114,3 +114,53 @@ export function entryTitle(entry, slateName) {
   const name = String(slateName ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120)
   return name || 'Untitled slate'
 }
+
+// ---------- Save to by name (Ask Slatebox's "export to Canva", MCP save_to) ----------
+// A destination a person or an agent names in words is found among a place's entries by their own data
+// (the card's name and the entry's label: "Canva design", "Google Docs"), never by vendor code here.
+
+// Words that say nothing about where: dropped before matching.
+const DESTINATION_FILLER = new Set(['a', 'an', 'the', 'my', 'our', 'your', 'this', 'it', 'as', 'to', 'in', 'into', 'on', 'onto', 'new', 'one', 'copy', 'version', 'file', 'account', 'please', 'slate', 'of', 'from', 'for', 'me'])
+// The same word written another way ("doc" and "docs", "web page" and "webpage", "image" and "graphic").
+const DESTINATION_SAME = Object.freeze({ docs: 'doc', document: 'doc', documents: 'doc', slide: 'slides', deck: 'slides', presentation: 'slides', webpage: 'web', website: 'web', site: 'web', page: 'web', image: 'graphic', picture: 'graphic', png: 'graphic', designs: 'design', graphics: 'graphic' })
+
+/** The words of a destination, as matching reads them: lower case, filler dropped, one spelling per word. */
+export function destinationWords(text) {
+  return String(text ?? '').toLowerCase().replace(/[’']s\b/g, '').replace(/[^a-z0-9]+/g, ' ').trim().split(' ')
+    .filter((word) => word && !DESTINATION_FILLER.has(word))
+    .map((word) => DESTINATION_SAME[word] || word)
+}
+
+/**
+ * The entry a destination in words names, among one place's entries (places.list rows, in their order):
+ * { entry, others } where others are the entries that match as well (another Canva format, say), or null
+ * when none does. An entry matches when a word names its agent (its system, "Canva"); then the more of
+ * the words its label holds ("graphic", "doc"), the better; on a tie the first entry wins.
+ */
+export function matchSaveTo(entries, words) {
+  const asked = destinationWords(words)
+  if (!asked.length) return null
+  const scored = []
+  for (const [index, entry] of (Array.isArray(entries) ? entries : []).entries()) {
+    if (!entry || typeof entry !== 'object') continue
+    const system = destinationWords(entry.system || entry.cardId || '')
+    const label = destinationWords(entry.label || '')
+    const own = new Set([...label, ...destinationWords(entry.cardId || '')])
+    // Naming its agent counts most (Gamma), then each word of its own label (graphic, doc); a word
+    // that is neither counts against it.
+    const bySystem = asked.filter((word) => system.includes(word)).length
+    const byLabel = asked.filter((word) => !system.includes(word) && own.has(word)).length
+    if (!bySystem && !byLabel) continue
+    const missing = asked.length - bySystem - byLabel
+    scored.push({ entry, index, score: bySystem * 4 + byLabel * 3 - missing })
+  }
+  if (!scored.length) return null
+  scored.sort((a, b) => b.score - a.score || a.index - b.index)
+  const best = scored[0]
+  return { entry: best.entry, others: scored.slice(1).filter((s) => s.score === best.score || (s.entry.cardId && s.entry.cardId === best.entry.cardId)).map((s) => s.entry) }
+}
+
+// A native entry an agent runs (Save to Canva, Google Docs or Slides): a pending card for its person,
+// shown in their Ask Slatebox and on the slate, which only they approve. It waits this long.
+export const PLACE_PENDING_MS = 24 * 60 * 60 * 1000
+export const PLACE_PENDING_MAX = 20

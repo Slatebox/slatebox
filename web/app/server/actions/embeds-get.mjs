@@ -23,10 +23,10 @@ export default defineAction({
   toolset: 'embeds',
   kind: 'read',
   scope: 'slates:read',
-  principals: ['agent', 'visitor'],
+  principals: ['person', 'agent', 'visitor'],
   // oEmbed readers add their own parameters (WordPress dnt, JSONP callback, Iframely lang, theme...):
   // the spec says a provider ignores what it does not know (http.mjs readHttpInput).
-  mounts: { http: { method: 'GET', path: '/oembed', operationId: 'getOembed', ignoreUnknownQuery: true } },
+  mounts: { ddp: true, http: { method: 'GET', path: '/oembed', operationId: 'getOembed', ignoreUnknownQuery: true } },
   // A slate made private again leaves shared caches within a minute, as a library item taken out does.
   publicCache: { maxAge: 60 },
   input: {

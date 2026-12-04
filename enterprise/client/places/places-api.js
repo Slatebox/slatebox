@@ -80,6 +80,21 @@ export const placesApi = {
     const answer = await call('connectors.outsideActions', { shareId, ...(connectionId && { connectionId }) })
     return (answer?.cards || []).find((card) => card.cardId === cardId) || null
   },
+  /**
+   * Save to by name (Ask Slatebox's "export to Canva"): which entry those words name on this slate, with its
+   * state, the others that match, and where to connect it; nothing is queued (places.saveTo, check).
+   */
+  saveToCheck({ shareId, to }) {
+    return call('places.saveTo', { shareId, to, check: true })
+  },
+  /** The pending cards an agent asked for, waiting for this person on this slate ({ pending }). */
+  pending({ shareId }) {
+    return call('places.pending', { shareId })
+  },
+  /** This person's answer to one pending card: approved (their click then runs its action) or declined. */
+  settlePending({ cardId, outcome }) {
+    return call('places.settlePending', { cardId, outcome })
+  },
   /** A note on this slate as one more step of its presentation. */
   addAsStep({ shareId, nodeId }) {
     return call('places.addStep', { shareId, nodeId })

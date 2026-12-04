@@ -136,8 +136,9 @@ export default defineAction({
   toolset: EXPORT_TOOLSET,
   kind: 'read',
   scope: 'slates:read',
-  principals: ['agent'],
-  mounts: { http: { method: 'GET', path: '/slates/{shareId}/export', operationId: 'exportSlate' } },
+  // The person too, from Ask Slatebox's Download card ("download as PDF"): the same file, checks and audit as MCP and exec.
+  principals: ['person', 'agent'],
+  mounts: { ddp: true, http: { method: 'GET', path: '/slates/{shareId}/export', operationId: 'exportSlate' } },
   input: {
     type: 'object',
     properties: {

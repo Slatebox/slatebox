@@ -13,6 +13,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const root = resolvePath(dirname(fileURLToPath(import.meta.url)), '..')
 const app = join(root, 'web/app')
 const imports = pathToFileURL(join(app, 'imports')).href + '/'
+// The enterprise browser code renders through the same hooks (Ask Slatebox's Save to card: enterprise/client/places).
+const enterpriseClient = pathToFileURL(join(root, 'enterprise/client')).href + '/'
+const appFile = (url) => url.startsWith(imports) || url.startsWith(enterpriseClient)
 const appParent = pathToFileURL(join(app, 'package.json')).href
 const appRequire = createRequire(appParent)
 const babel = appRequire('@babel/core')
@@ -82,7 +85,7 @@ function resolveHook(specifier, context, next) {
     // one jotai, one router, one MUI theme context)
     if (specifier.startsWith('app:')) return resolveHook(specifier.slice(4), { ...context, parentURL: pathToFileURL(join(app, 'imports/index.js')).href }, next)
     const parent = context.parentURL || ''
-    const fromApp = parent.startsWith(imports) || parent.startsWith(STUB_URL)
+    const fromApp = appFile(parent) || parent.startsWith(STUB_URL)
     if (fromApp && (specifier.startsWith('./') || specifier.startsWith('../'))) {
       const url = fileIn(parent, specifier)
       if (url) return { url, shortCircuit: true }
@@ -112,7 +115,7 @@ registerHooks({
       const real = JSON.stringify(url.slice(0, -MUI_WRAP.length))
       return { format: 'module', source: `export * from ${real}; import m from ${real}; export default (m && m.__esModule && 'default' in m ? m.default : m);`, shortCircuit: true }
     }
-    if (url.startsWith(imports) && /\.(jsx|js)$/.test(url)) {
+    if (appFile(url) && /\.(jsx|js)$/.test(url)) {
       const filename = fileURLToPath(url)
       const { code } = babel.transformSync(readFileSync(filename, 'utf8'), {
         filename, babelrc: false, configFile: false, sourceType: 'module', parserOpts: { plugins: ['jsx'] }, plugins: [jsxPlugin],

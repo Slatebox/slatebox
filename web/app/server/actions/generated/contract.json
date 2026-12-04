@@ -1358,6 +1358,7 @@
       "openWorld": false,
       "confirm": false,
       "principals": [
+        "person",
         "agent",
         "visitor"
       ],
@@ -11047,6 +11048,7 @@
       "openWorld": false,
       "confirm": false,
       "principals": [
+        "person",
         "agent",
         "visitor"
       ],
@@ -11227,6 +11229,7 @@
       "openWorld": false,
       "confirm": false,
       "principals": [
+        "person",
         "agent"
       ],
       "scope": "slates:read",
@@ -25075,6 +25078,7 @@
       "openWorld": false,
       "confirm": false,
       "principals": [
+        "person",
         "agent"
       ],
       "scope": "slates:read",

@@ -9,12 +9,21 @@ import ConnectCard from './ConnectCard'
 import DisconnectCard from './DisconnectCard'
 import ConnectedListCard from './ConnectedListCard'
 import InviteCard from './InviteCard'
+import SaveToCard from './SaveToCard'
+import DownloadCard from './DownloadCard'
+import MermaidCard from './MermaidCard'
+import EmbedCard from './EmbedCard'
 
 export const CHAT_CARDS = Object.freeze({
   connect: ConnectCard,
   disconnect: DisconnectCard,
   connected: ConnectedListCard,
   invite: InviteCard,
+  // Export, download and Save to (unit 3): "export to Canva", "download as PDF", "give me the Mermaid", "make an embed"
+  'save-to': ({ intent, shareId }) => <SaveToCard shareId={shareId} to={intent?.args?.to || ''} />,
+  download: ({ intent, shareId }) => <DownloadCard shareId={shareId} format={intent?.args?.format || null} />,
+  mermaid: ({ shareId }) => <MermaidCard shareId={shareId} />,
+  embed: ({ shareId }) => <EmbedCard shareId={shareId} />,
 })
 
 export const isChatCard = (kind) => typeof kind === 'string' && Object.prototype.hasOwnProperty.call(CHAT_CARDS, kind)

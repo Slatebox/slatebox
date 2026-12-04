@@ -6,6 +6,11 @@
 // costs and where the result lands; Approve sends it. When the agent may see only what is typed to it, the
 // card first asks what it may see (never chosen for the person). Once made, the result is a note (shown in place where the entry lands as embed-note) or a linked note
 // beside the slate, which a presentation can take as a step.
+// The same card shows in Ask Slatebox (inline: "export to Canva", and a pending card an agent asked for):
+//   inline       drawn in place (the chat's turn), not beside a menu
+//   requestedBy  a pending card's asker ("Claude's token"): said on the card
+//   onApprove    a pending card: settled first (places.settlePending), then the same action runs from this click
+//   onDecline    a pending card: declined on the server too
 import React, { useEffect, useReducer, useRef, useState } from 'react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -16,9 +21,11 @@ import Popover from '@mui/material/Popover'
 import Radio from '@mui/material/Radio'
 import RadioGroup from '@mui/material/RadioGroup'
 import Typography from '@mui/material/Typography'
+import ToggleButton from '@mui/material/ToggleButton'
+import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import CircularProgress from '@mui/material/CircularProgress'
 import IntegrationLogo from '../IntegrationLogo'
-import { cardLines, cardOfRun, firstStep, nextStep, resultOfRun } from './place-model.mjs'
+import { cardLines, cardOfRun, firstStep, FORMAT_WORDS, nextStep, resultOfRun } from './place-model.mjs'
 import { landResult, placesApi } from './places-api'
 import { clientArgs, clientChoices } from './place-clients'
 import { openExportWindow } from '/imports/api/client/exportWindow.mjs'
@@ -29,7 +36,7 @@ const POLL_FOR_MS = 10 * 60 * 1000
 const NOTE_WAIT_MS = 30 * 1000
 const errorText = (e) => e?.reason || e?.message || 'That did not work. Try again.'
 
-export default function PlaceCard({ entry, shareId, anchorEl = null, selection = [], context = {}, onClose }) {
+export default function PlaceCard({ entry, shareId, anchorEl = null, selection = [], context = {}, onClose, inline = false, requestedBy = null, onApprove = null, onDecline = null }) {
   const [state, dispatch] = useReducer(nextStep, entry, firstStep)
   const [busy, setBusy] = useState(false)
   const [showAll, setShowAll] = useState(false)
@@ -39,6 +46,9 @@ export default function PlaceCard({ entry, shareId, anchorEl = null, selection =
   // A choice the entry's card asks before Approve (a new Doc, or update the last one): the first is chosen.
   const [choices, setChoices] = useState([])
   const [choice, setChoice] = useState(null)
+  // A built-in save that offers files (Google Drive: picture, PDF or slate file): the first is chosen.
+  const formatChoices = state.local && entry.formats?.length > 1 ? entry.formats : []
+  const [format, setFormat] = useState(entry.formats?.[0] ?? null)
   useEffect(() => {
     if (!state.local) return
     clientChoices(entry, { ...context, shareId }).then((list) => {
@@ -103,7 +113,9 @@ export default function PlaceCard({ entry, shareId, anchorEl = null, selection =
     return act(async () => {
       dispatch({ type: 'approve' })
       try {
-        const extra = await clientArgs(entry, { ...context, choice })
+        // A pending card: settled as approved by this person first (refused once it expired or was answered).
+        if (onApprove) await onApprove()
+        const extra = await clientArgs(entry, { ...context, choice, ...(formatChoices.length && { format }) })
         tab?.step(1)
         const result = resultOfRun(await placesApi.runAction(entry, { shareId, args: extra }))
         tab?.step(2)
@@ -117,6 +129,7 @@ export default function PlaceCard({ entry, shareId, anchorEl = null, selection =
     })()
   }
   const decline = act(async () => {
+    if (onDecline) await onDecline()
     if (!state.local) await placesApi.decline(state.card.cardId)
     send({ type: 'decline' })
   })
@@ -160,6 +173,7 @@ export default function PlaceCard({ entry, shareId, anchorEl = null, selection =
 
       {state.step === 'card' && (
         <>
+          {requestedBy && <Typography variant="body2" data-place-line="asked"><b>Asked by:</b> {requestedBy}. Nothing is sent until you approve it.</Typography>}
           {cardLines(entry, state.card).map((line) => (
             <Typography key={line.key} variant="body2" data-place-line={line.key}><b>{line.label}:</b> {line.text}</Typography>
           ))}
@@ -175,6 +189,12 @@ export default function PlaceCard({ entry, shareId, anchorEl = null, selection =
                 </Box>
               )}
             </Box>
+          )}
+          {formatChoices.length > 0 && (
+            <ToggleButtonGroup size="small" exclusive value={format} aria-label={`${entry.label}: format`} data-place-format=""
+              onChange={(_, next) => next && setFormat(next)}>
+              {formatChoices.map((f) => <ToggleButton key={f} value={f} sx={{ px: 1, py: 0.25, whiteSpace: 'nowrap' }}>{FORMAT_WORDS[f] || f}</ToggleButton>)}
+            </ToggleButtonGroup>
           )}
           {state.local && choices.length > 0 && (
             <RadioGroup value={choice || ''} onChange={(e) => setChoice(e.target.value)} aria-label={entry.label} data-place-choice="">
@@ -230,6 +250,8 @@ export default function PlaceCard({ entry, shareId, anchorEl = null, selection =
     </Box>
   )
 
+  // In place (Ask Slatebox's turn): the same card, bordered like the Export dialog's.
+  if (inline) return <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 2, bgcolor: 'background.paper', maxWidth: 400, '& > div': { width: 'auto' } }} data-place-inline="">{body}</Box>
   // Beside the menu it came from; a dialog where there is nothing to sit beside.
   if (anchorEl && anchorEl.isConnected !== false) {
     return (

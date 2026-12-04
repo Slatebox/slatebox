@@ -65,8 +65,8 @@ import { quarantine, safeLink } from './results.mjs'
 import { actsWithoutAsking as actsByChoice, APPROVERS, CARD_LIMITS, cardLabel, cardText, failureOf, isApiToken, linkOf, previewOf, publicCard } from './outside.mjs'
 import { CONTEXT_LEVELS, packContext } from './context.mjs'
 import { knownWriteArgs, proposalOf, proposeKnownWrite, slateContent } from './write-proposal.mjs'
-import { entriesFor, entryTitle, parseEntryId, PLACE_FORMAT_SENDS, PLACE_IDS, PLACE_STATES, PLACES } from '../common/places.mjs'
-import { tileIdOf } from '../common/integrations-overview.mjs'
+import { entriesFor, entryTitle, matchSaveTo, parseEntryId, PLACE_FORMAT_SENDS, PLACE_IDS, PLACE_STATES, PLACES } from '../common/places.mjs'
+import { hrefFor, tileIdOf } from '../common/integrations-overview.mjs'
 import { createPlaceMemory, hiddenMemoryStore } from './place-memory.mjs'
 // The plan and layout words: the registry's (a version an administrator published, else the code's).
 import { promptText } from '/server/ai-control/prompts/index.mjs'
@@ -1395,13 +1395,37 @@ export function createConnectorService({
   async function placesList(principal, { shareId, place, discover = false }) {
     const at = PLACES[place]
     if (!at) refuse(400, 'invalid_request', 'That is not a place in Slatebox.')
-    const found = await requireReader(principal, shareId)
     const empty = { place, where: at.where, entries: [] }
-    if (!signedInPerson(principal) || !found.canEdit || principal.connector) return empty
+    const rows = await placeRows(principal, { shareId, place, discover })
+    if (!rows) return empty
+    const offering = (row) => row.state === 'connect' || row.state === 'unset'
+    const rank = (row) => (row.state === 'invite' ? 1 : offering(row) ? 2 : 0)
+    const sorted = rows.map((row, index) => ({ row, index })).sort((a, b) => rank(a.row) - rank(b.row) || a.index - b.index).map(({ row }) => row)
+    const shown = sorted.filter((row) => !offering(row)).slice(0, at.max)
+    // Connect rows the person hid stay hidden for them (and for agents acting for them); hidden counts
+    // them, so the place can offer Show hidden.
+    const hiddenIds = discover ? await placeMemory.hiddenOf(principal.userId) : new Set()
+    const offered = sorted.filter(offering)
+    // One Connect row per agent ("Connect Canva" once, however many of its entries this place has),
+    // so a second agent's row is not crowded out by the first one's other entries.
+    const agents = new Set()
+    const connect = offered.filter((row) => !hiddenIds.has(row.entryId)).filter((row) => !agents.has(row.cardId) && agents.add(row.cardId)).slice(0, at.discover)
+    const hidden = offered.filter((row) => hiddenIds.has(row.entryId)).length
+    return { ...empty, entries: [...shown, ...connect], ...(discover && { hidden }) }
+  }
+
+  /**
+   * Every entry one place has for this person on this slate, each with its state, in the cards' order
+   * (null: nothing shows here for them). places.list orders and caps these; Save to by name (save_to,
+   * Ask Slatebox) looks among all of them, so a vendor named in words is found past the place's caps.
+   */
+  async function placeRows(principal, { shareId, place, discover = false }) {
+    const found = await requireReader(principal, shareId)
+    if (!signedInPerson(principal) || !found.canEdit || principal.connector) return null
     const slate = found.slate
     const setting = await outsideAgentsOf(slate)
-    if (setting === 'off' || (setting === 'owner' && slate.userId !== principal.userId)) return empty
-    if (await suggestions.paused?.(slate)) return empty
+    if (setting === 'off' || (setting === 'owner' && slate.userId !== principal.userId)) return null
+    if (await suggestions.paused?.(slate)) return null
     const live = (await connections.find({ slateId: slate._id, status: { $ne: 'removed' } })).filter((doc) => doc.ownerId === principal.userId)
     const mine = await integrations.find({ ownerId: principal.userId })
     const person = principal.kind === 'person'
@@ -1454,20 +1478,7 @@ export function createConnectorService({
         ...(integration && { integrationId: integration._id }),
       })
     }
-    const offering = (row) => row.state === 'connect' || row.state === 'unset'
-    const rank = (row) => (row.state === 'invite' ? 1 : offering(row) ? 2 : 0)
-    const sorted = rows.map((row, index) => ({ row, index })).sort((a, b) => rank(a.row) - rank(b.row) || a.index - b.index).map(({ row }) => row)
-    const shown = sorted.filter((row) => !offering(row)).slice(0, at.max)
-    // Connect rows the person hid stay hidden for them (and for agents acting for them); hidden counts
-    // them, so the place can offer Show hidden.
-    const hiddenIds = discover ? await placeMemory.hiddenOf(principal.userId) : new Set()
-    const offered = sorted.filter(offering)
-    // One Connect row per agent ("Connect Canva" once, however many of its entries this place has),
-    // so a second agent's row is not crowded out by the first one's other entries.
-    const agents = new Set()
-    const connect = offered.filter((row) => !hiddenIds.has(row.entryId)).filter((row) => !agents.has(row.cardId) && agents.add(row.cardId)).slice(0, at.discover)
-    const hidden = offered.filter((row) => hiddenIds.has(row.entryId)).length
-    return { ...empty, entries: [...shown, ...connect], ...(discover && { hidden }) }
+    return rows
   }
 
   // The agent notes for cards an agent's run made: placed on the slate as one suggestion, so the
@@ -1577,6 +1588,11 @@ export function createConnectorService({
     // from a person's own click in the app, never as a waiting card.
     // An import is its own action, for people and agents alike (Import from Canva: canva.importDesign).
     if (!write && entry.verb === 'import' && entry.action) refuse(409, 'runs_as_action', `${entry.label} is its own action: run ${entry.action}${entry.pick ? ` with what ${entry.pick} lists` : ''}.`)
+    // A built-in action into the person's own account (Save to Canva, Google Docs or Slides) runs only from
+    // that person's own click. Run here (an agent through MCP or exec, or the person's own Ask Slatebox), it
+    // becomes a pending card for that person on this slate: shown in their Ask Slatebox and on the slate,
+    // approved by them alone, which runs the same person-only action from their click. Nothing is sent here.
+    if (!write && entry.action) return queueHandoff(principal, { slate, card, entry, entryId, format })
     if (!write) refuse(409, 'runs_in_app', `${entry.label} runs from a person's own click in the ${PLACES[entry.place].where}, in the app.`)
     if (entry.formats && format && !entry.formats.includes(format)) refuse(400, 'invalid_request', `Choose ${entry.formats.join(', ')}.`)
     if (format && !entry.formats) refuse(400, 'invalid_request', `${entry.label} takes no format.`)
@@ -1625,7 +1641,89 @@ export function createConnectorService({
     if (!person) await landCards(doc, slate, cards, { message: `${plainText(doc.name, 40)}: ${entry.label}`, view })
     audit({ kind: 'place_run', userId: principal.userId, entryId, connectionId: doc._id, cardId: cards[0]?._id || null, ...(principal.tokenId && { tokenId: principal.tokenId }) })
     const approver = approversOf(doc) === 'editors' ? 'anyone who can edit this slate' : doc.inviterName || 'its inviter'
-    return { cards: cards.map((c) => publicCard(c, principal.userId)), say: `${cards[0].label} waits for approval by ${approver}.` }
+    // An agent's run of a built-in save into the person's own account (Google Drive): its card is on the
+    // slate for them, said the way every pending hand-off is (pending, the card, where the person sees it).
+    const handoff = !person && entry.action ? { pending: true, cardId: cards[0]._id, url: slateUrl(slate.shareId) } : {}
+    return { cards: cards.map((c) => publicCard(c, principal.userId)), ...handoff, say: `${cards[0].label} waits for approval by ${approver}.` }
+  }
+
+  // ---------- pending hand-offs: a built-in action an agent asked for, approved by its person ----------
+
+  const appOrigin = () => { try { return (typeof origin === 'function' && origin()) || '' } catch { return '' } }
+  const slateUrl = (shareId, cardId = null) => `${appOrigin()}/canvas/${encodeURIComponent(shareId)}${cardId ? `?place-pending=${encodeURIComponent(cardId)}` : ''}`
+  const connectUrlOf = (card) => `${appOrigin()}${hrefFor({ open: tileIdOf(card.id) })}`
+  // The row places.list gives this entry for this person (its state), among all of the place's rows.
+  async function entryRowFor(principal, shareId, place, entryId) {
+    return ((await placeRows(principal, { shareId, place, discover: true })) || []).find((row) => row.entryId === entryId) || null
+  }
+
+  async function queueHandoff(principal, { slate, card, entry, entryId, format }) {
+    if (entry.formats && format && !entry.formats.includes(format)) refuse(400, 'invalid_request', `Choose ${entry.formats.join(', ')}.`)
+    if (format && !entry.formats) refuse(400, 'invalid_request', `${entry.label} takes no format.`)
+    const row = await entryRowFor(principal, slate.shareId, entry.place, entryId)
+    const name = plainText(card.name, 40)
+    if (row?.state === 'unset') refuse(409, 'not_configured', `${name} isn't set up on this server yet. An admin sets it up in Admin › AI control › Integration apps.`, { cardId: card.id })
+    // Not connected: the person connects it themselves (their consent, their click); this is where.
+    if (!row || row.state === 'connect' || row.state === 'paused') refuse(409, 'needs_connect', `Connect ${name} first, on the Integrations page: ${connectUrlOf(card)}`, { cardId: card.id, url: connectUrlOf(card) })
+    const one = entry.formats?.length === 1 ? entry.formats[0] : null
+    const by = principal.kind === 'person' ? { kind: 'person', name: 'You' } : { kind: principal.kind, tokenId: principal.tokenId || null, name: plainText(principal.tokenName || '', 60) || 'An agent' }
+    const made = await placeMemory.queue(principal.userId, { shareId: slate.shareId, entryId, place: entry.place, format: format || one, by }).catch((e) => refuse(e.status || 409, e.code || 'refused', e.message))
+    audit({ kind: 'place_handoff', userId: principal.userId, entryId, cardId: made.cardId, ...(principal.tokenId && { tokenId: principal.tokenId }) })
+    return {
+      pending: true,
+      cardId: made.cardId,
+      url: slateUrl(slate.shareId, made.cardId),
+      expiresAt: made.expiresAt,
+      ...(made.repeated && { repeated: true }),
+      cards: [],
+      say: `${entry.label} waits for you: approve it in Ask Slatebox or on the slate. Nothing is sent until you do.`,
+    }
+  }
+
+  /**
+   * places.pending: the cards waiting for this person on a slate (agents' runs of built-in actions into
+   * their own account), each with its entry as places.list gives it, so the app shows the same card.
+   * The person's own: an agent (any token) never lists, approves or declines them.
+   */
+  async function placesPending(principal, { shareId }) {
+    requireOwnPerson(principal)
+    const found = await requireReader(principal, shareId)
+    if (!found.canEdit) return { pending: [] }
+    const waiting = await placeMemory.pendingOf(principal.userId, { shareId })
+    const out = []
+    for (const item of waiting) {
+      const entry = await entryRowFor(principal, shareId, item.place, item.entryId)
+      if (entry) out.push({ ...item, entry })
+    }
+    return { pending: out }
+  }
+
+  /** places.settlePending: the person approves (their click then runs the entry's own action) or declines one. */
+  async function placesSettlePending(principal, { cardId, outcome }) {
+    requireOwnPerson(principal)
+    const settled = await placeMemory.settle(principal.userId, cardId, outcome).catch((e) => refuse(e.status || 410, e.code || 'expired', e.message))
+    if (outcome === 'approved') await requireEditor(principal, settled.shareId)
+    audit({ kind: 'place_handoff_' + outcome, userId: principal.userId, entryId: settled.entryId, cardId })
+    return { ...settled, state: outcome }
+  }
+
+  /**
+   * places.saveTo (save_to): Save to by name ("Canva", "a Google Doc", "Gamma webpage"), found among this
+   * slate's Save to entries by their own words. check: which entry that is, with its state (connect,
+   * unset, ready...) and the others that match too; nothing runs. Else places.run on it,
+   * so a built-in action becomes a pending card for the person and Gamma's change a card that waits.
+   */
+  async function placesSaveTo(principal, { shareId, to, format = null, check = false, selection = [] }) {
+    const rows = await placeRows(principal, { shareId, place: 'export.saveTo', discover: true })
+    if (!rows) refuse(403, 'not_allowed', 'Save to is not offered to you on this slate.')
+    const names = [...new Set(rows.map((row) => row.label))]
+    const match = matchSaveTo(rows, to)
+    if (!match) refuse(404, 'not_found', names.length ? `Slatebox can save this slate to ${names.join(', ')}.` : 'Nothing is set up to save to from this slate yet.', { offered: names })
+    const { entry, others } = match
+    const card = (await placeCards()).find((c) => c.id === entry.cardId)
+    const connectUrl = card && (entry.state === 'connect' || entry.state === 'paused') ? connectUrlOf(card) : null
+    if (check) return { entry, others, ...(connectUrl && { connectUrl }) }
+    return placesRun(principal, { shareId, entryId: entry.entryId, format, ...(selection?.length && { selection }) })
   }
 
   // ---------- action cards: changes outside Slatebox ----------
@@ -2932,6 +3030,9 @@ export function createConnectorService({
     placesRestore,
     placesResumeStart,
     placesResumeTake,
+    placesPending,
+    placesSettlePending,
+    placesSaveTo,
     lookAround,
     readOwnTools,
     disconnectRef,

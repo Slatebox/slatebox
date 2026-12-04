@@ -572,6 +572,22 @@ const placeEntryOut = {
   description: 'One entry: entryId (run it with run_place_action), place, cardId, system (the agent\'s name), label ("Make a Gamma version"), icon (the card id), verb, kind (write, read or native), state (ready; needs-see: its agent may see only what is typed and the entry sends notes, so It may see must change first; paused: its tools changed; invite: you connected it, running it invites it here; connect: nothing connected yet; unset: a built-in integration this server has not set up yet, hint says so and there is nothing to connect), runs (card: running it makes an action card that waits for approval; action: a person\'s own click runs the named action at once, into their own account; person: only a person\'s click in the app runs it), sends and sendsWords (what it sends out), costWords (what approving spends), hint, lands (where its result lands), then, formats, client, connectionId, sees, integrationId.',
 }
 
+// What places.run and save_to answer: the card that waits (Gamma), or a pending card for the person (a save into
+// their own Canva or Google, approved by them alone in Ask Slatebox or on the slate).
+const placeRunOut = {
+  cards: { type: 'array', items: cardOut },
+  repeated: { type: 'boolean', description: 'true: the same entry\'s card was already waiting, so it is the answer.' },
+  pending: { type: 'boolean', description: 'true: a pending card waits for the person to approve it in Ask Slatebox or on the slate; nothing was sent.' },
+  cardId: { type: 'string', description: 'With pending: the card the person approves.' },
+  url: { type: 'string', description: 'With pending: the slate address that opens that card for the person. Show it to them; never open it for them.' },
+  expiresAt: { type: 'string', description: 'With pending: when the card stops waiting.' },
+  say: { type: 'string' },
+}
+const handoffOut = {
+  type: 'object',
+  description: 'One pending card: cardId, shareId, entryId, place, format, by (who asked: an agent\'s token name, or You), createdAt, expiresAt, and entry (the place entry, as list_place_actions gives it).',
+}
+
 /** places.list and places.run, over a getter for the running service: the same entries on every surface. */
 export function placeActions(service) {
   const run = (name) => async (principal, input) => ({ status: 200, body: await service()[name](principal, input) })
@@ -602,7 +618,7 @@ export function placeActions(service) {
     defineAction({
       id: 'places.run',
       title: 'Run an entry from a Slatebox menu',
-      description: 'Run one entry places.list gave (entryId) on a slate. Nothing is sent: it makes the entry\'s action card, filled by Slatebox (the notes its agent may see, the slate\'s name as the title), which waits for approval like every change outside Slatebox (approve_agent_change, or Approve on its card). An API token never approves a card for an agent that always asks (Gamma, Slack), and only its inviter approves a save into their own account (Google Drive). When you connected the agent but it is not on this slate, running the entry invites it. A person may set sees to let the agent see the selection or the slate on purpose; an agent never widens what an agent sees (needs_see says how). Entries that draw pictures in the browser (Google Docs, Slides) run from a person\'s click in the app (runs_in_app).',
+      description: 'Run one entry places.list gave (entryId) on a slate. Nothing is sent: it makes the entry\'s action card, filled by Slatebox (the notes its agent may see, the slate\'s name as the title), which waits for approval like every change outside Slatebox (approve_agent_change, or Approve on its card). An API token never approves a card for an agent that always asks (Gamma, Slack), and only its inviter approves a save into their own account (Google Drive). When you connected the agent but it is not on this slate, running the entry invites it. A person may set sees to let the agent see the selection or the slate on purpose; an agent never widens what an agent sees (needs_see says how). A built-in action into the person\'s own account (Save to Canva, Google Docs, Google Slides) is never run here: it becomes a pending card for that person on the slate ({ pending: true, cardId, url }), shown in their Ask Slatebox and on the slate, which only they approve; it expires after a day. Not connected yet: needs_connect, with the Integrations address where the person connects it.',
       toolset: 'connectors',
       kind: 'write',
       idempotency: 'optional',
@@ -624,10 +640,70 @@ export function placeActions(service) {
         required: ['shareId', 'entryId'],
         additionalProperties: false,
       },
-      output: obj({ cards: { type: 'array', items: cardOut }, repeated: { type: 'boolean', description: 'true: the same entry\'s card was already waiting, so it is the answer.' }, say: { type: 'string' } }),
-      tool: { name: 'run_place_action', title: 'Run an entry from a Slatebox menu (it waits on a card)', description: 'Run an entry from a Slatebox menu, such as "Make a Gamma version": it makes an action card that waits for approval; nothing is sent before.' },
+      output: obj(placeRunOut),
+      tool: { name: 'run_place_action', title: 'Run an entry from a Slatebox menu (it waits on a card)', description: 'Run an entry from a Slatebox menu, such as "Make a Gamma version": it makes an action card that waits for approval; nothing is sent before. A save into the person\'s own Canva or Google comes back pending, with the address where they approve it.' },
       audit: { action: 'integration.proposed', target: (input) => ({ type: 'slate', id: input.shareId }), details: (input) => ({ actionId: 'places.run', source: input.entryId }) },
       handler: run('placesRun'),
+    }),
+    defineAction({
+      id: 'places.saveTo',
+      title: 'Save a slate to a connected tool, by name',
+      description: 'Save to by name: to is where, in words ("Canva", "Canva graphic", "Google Drive", "a Google Doc", "Google Slides", "Gamma webpage"), found among the slate\'s Save to entries (list_place_actions export.saveTo) by their own names, never a fixed list. By default it runs that entry as places.run does: a save into the person\'s own Canva or Google becomes a pending card for them ({ pending: true, cardId, url }) that only they approve, and a Gamma doc or webpage makes an action card that waits for approval. Nothing is sent before. check: true only says which entry it is (entry, with its state: ready, connect, unset...), the others that match too, and connectUrl when it is not connected yet (the person connects it there, themselves). Unknown: not_found, naming what this slate can be saved to.',
+      toolset: 'connectors',
+      kind: 'write',
+      idempotency: 'optional',
+      changesNoSlate: true,
+      openWorld: true,
+      scope: 'slates:write',
+      principals: ['person', 'agent'],
+      mounts: { ddp: true, http: { method: 'POST', path: '/slates/{shareId}/save-to', operationId: 'saveSlateTo' } },
+      input: {
+        type: 'object',
+        properties: {
+          shareId: shareIdInput,
+          to: { type: 'string', minLength: 2, maxLength: 80, description: 'Where, in words: Canva, Canva graphic, Google Drive, Google Docs, Google Slides, Gamma doc, Gamma webpage (whatever this slate\'s Save to offers).' },
+          format: { type: 'string', enum: [...PLACE_FORMATS], description: 'For an entry that offers formats: Google Drive takes png, pdf or slate.' },
+          check: { type: 'boolean', default: false, description: 'true: only say which entry it is (and its state); nothing is queued.' },
+          selection: { type: 'array', maxItems: 60, items: { type: 'string', minLength: 1, maxLength: 128 }, description: 'Selected note ids, when its agent may see your selection.' },
+        },
+        required: ['shareId', 'to'],
+        additionalProperties: false,
+      },
+      output: obj({ ...placeRunOut, entry: placeEntryOut, others: { type: 'array', items: placeEntryOut }, connectUrl: { type: 'string', description: 'With check, when it is not connected yet: where the person connects it.' } }),
+      tool: { name: 'save_to', title: 'Save a slate to Canva, Google Drive, Docs, Slides or Gamma', description: 'Save a slate to a tool the person connected, by name ("Canva", "a Google Doc", "Gamma webpage"): a save into their own account comes back pending, with the address where they approve it; nothing is sent before they do.' },
+      audit: { action: 'integration.proposed', target: (input) => ({ type: 'slate', id: input.shareId }), details: (input) => ({ actionId: 'places.saveTo', source: String(input.to || '').slice(0, 80) }) },
+      handler: run('placesSaveTo'),
+    }),
+    // Pending cards (an agent's save into the person's own account): the person's own, in the app only.
+    defineAction({
+      id: 'places.pending',
+      title: 'List the cards waiting for you on a slate',
+      description: 'The pending cards waiting for you on a slate: saves into your own Canva or Google an agent asked for (places.run, save_to), each with its entry. Yours alone: an agent never lists, approves or declines them.',
+      toolset: 'connectors',
+      kind: 'read',
+      scope: 'slates:read',
+      principals: ['person'],
+      mounts: { ddp: true },
+      input: { type: 'object', properties: { shareId: shareIdInput }, required: ['shareId'], additionalProperties: false },
+      output: obj({ pending: { type: 'array', items: handoffOut } }),
+      handler: run('placesPending'),
+    }),
+    defineAction({
+      id: 'places.settlePending',
+      title: 'Approve or decline a card waiting for you',
+      description: 'Approve (your click then runs the entry\'s own action, such as Save to Canva, from the app) or decline one pending card, once, before it expires. Yours alone: an agent never approves.',
+      toolset: 'connectors',
+      kind: 'write',
+      idempotency: 'optional',
+      changesNoSlate: true,
+      scope: 'slates:write',
+      principals: ['person'],
+      audit: { off: 'the person\'s own answer to a pending card; the action it runs records its own audit row' },
+      successStatus: 200,
+      mounts: { ddp: true },
+      input: { type: 'object', properties: { cardId: { type: 'string', minLength: 11, maxLength: 41, pattern: '^h[A-Za-z0-9_-]+$' }, outcome: { type: 'string', enum: ['approved', 'declined'] } }, required: ['cardId', 'outcome'], additionalProperties: false },
+      output: obj({ cardId: { type: 'string' }, shareId: { type: 'string' }, entryId: { type: 'string' }, place: { type: 'string' }, format: { type: 'string' }, by: { type: 'string' }, state: { type: 'string', enum: ['approved', 'declined'] }, createdAt: { type: 'string' }, expiresAt: { type: 'string' } }),
+      handler: run('placesSettlePending'),
     }),
     // Connect rows (slice 2): a person's own menus, in the app only (an agent never hides a person's rows,
     // nor starts or takes their way back into a card).

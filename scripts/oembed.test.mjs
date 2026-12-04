@@ -495,7 +495,9 @@ test("boot binding: embeds.get is a read every surface serves (REST, the get_emb
   const registry = createAppRegistry();
   const action = registry.get ? registry.get("embeds.get") : registry.list().find((a) => a.id === "embeds.get");
   assert.equal(action.kind, "read");
-  assert.deepEqual(action.principals, ["agent", "visitor"]);
+  // a person too (conversational parity u3): Ask Slatebox's Embed card calls it through its Meteor method
+  assert.deepEqual(action.principals, ["person", "agent", "visitor"]);
+  assert.equal(action.mounts.ddp, true);
   assert.deepEqual(action.mounts.http, { method: "GET", path: "/oembed", operationId: "getOembed", ignoreUnknownQuery: true });
   assert.equal(action.tool.name, "get_embed");
   const resolve = (schema) => resolveRef(schema, registry.components);

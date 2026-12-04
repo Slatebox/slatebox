@@ -21,8 +21,8 @@ export default defineAction({
   toolset: 'slates',
   kind: 'read',
   scope: 'slates:read',
-  principals: ['agent', 'visitor'],
-  mounts: { http: { method: 'GET', path: '/slates/{shareId}/mermaid', operationId: 'exportMermaid' } },
+  principals: ['person', 'agent', 'visitor'],
+  mounts: { ddp: true, http: { method: 'GET', path: '/slates/{shareId}/mermaid', operationId: 'exportMermaid' } },
   input: {
     type: 'object',
     properties: {

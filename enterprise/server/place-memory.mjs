@@ -9,8 +9,13 @@
 //   resumes  a Connect row's way back: the row asks for a short-lived token bound to the person, the slate and
 //            the entry; Integrations hands it back once the agent is connected, and the slate opens straight
 //            into that entry's card (no lost context). One use, a quarter of an hour, the same person only.
+//   handoffs a native entry an agent ran (Save to Canva, Google Docs or Slides: places.run, save_to): a pending
+//            card bound to one person and one slate, shown in their Ask Slatebox and on the slate, which only
+//            they approve (the approval runs the same person-only action from their click) or decline. It
+//            expires; nobody else sees it, and an agent can neither see nor approve it.
 // Only the token's hash is kept, never the token.
 import { createHash, randomBytes } from 'node:crypto'
+import { PLACE_PENDING_MAX, PLACE_PENDING_MS } from '../common/places.mjs'
 
 export const RESUME_MS = 15 * 60 * 1000
 export const HIDDEN_MAX = 200
@@ -32,6 +37,9 @@ const EXPIRED = 'That way back to your slate has expired. Open the slate again; 
  *          one row per person: { _id: userId, entries: [entryId] }; add and remove are ONE atomic update each
  *          (an upsert for the first hide), so two hides at once never lose one or meet on a duplicate key.
  * resumes: { findOne({ _id }), insert(doc), claim(id, from, set) } one row per token:  { _id: hash, userId, shareId, entryId, place, state, expiresAt }
+ * handoffs: { findOne({ _id }), find(query), insert(doc), claim(id, from, set) } one row per pending card:
+ *           { _id, userId, shareId, entryId, place, format, by: { kind, tokenId, name }, state, createdAt, expiresAt }
+ *           state: waiting -> approved | declined (claimed once)
  */
 /**
  * The hidden-rows store in memory (tests, and a server without the database wiring): the same contract as the
@@ -58,7 +66,31 @@ export function hiddenMemoryStore() {
   }
 }
 
-export function createPlaceMemory({ hidden, resumes, now = Date.now, token = () => randomBytes(32).toString('base64url') }) {
+export const HANDOFF_STATES = Object.freeze(['waiting', 'approved', 'declined'])
+const HANDOFF_ID = /^h[A-Za-z0-9_-]{10,40}$/
+const GONE = 'That card is no longer waiting. Ask again if you still want it.'
+
+/** A pending card's store in memory (tests, and a server without the database wiring). */
+export function handoffMemoryStore() {
+  const rows = []
+  const matches = (row, query) => Object.entries(query).every(([key, value]) => row[key] === value)
+  return {
+    rows,
+    findOne: async (query) => rows.find((row) => matches(row, query)) || null,
+    find: async (query) => rows.filter((row) => matches(row, query)),
+    insert: async (doc) => { rows.push({ ...doc }) },
+    claim: async (id, from, set) => {
+      const row = rows.find((r) => r._id === id && from.includes(r.state))
+      if (!row) return false
+      Object.assign(row, set)
+      return true
+    },
+  }
+}
+
+export function createPlaceMemory({ hidden, resumes, handoffs = handoffMemoryStore(), now = Date.now, token = () => randomBytes(32).toString('base64url') }) {
+  const live = (row) => row && row.state === 'waiting' && new Date(row.expiresAt).getTime() > now()
+  const pendingRow = (row) => ({ cardId: row._id, shareId: row.shareId, entryId: row.entryId, place: row.place, ...(row.format && { format: row.format }), by: row.by?.name || 'An agent', createdAt: new Date(row.createdAt).toISOString(), expiresAt: new Date(row.expiresAt).toISOString() })
   async function hiddenOf(userId) {
     if (typeof userId !== 'string' || !userId) return new Set()
     const row = await hidden.findOne({ _id: userId })
@@ -96,6 +128,44 @@ export function createPlaceMemory({ hidden, resumes, now = Date.now, token = () 
       if (row.state !== 'open' || new Date(row.expiresAt).getTime() <= now()) refuse(410, 'expired', EXPIRED)
       if (!(await resumes.claim(id, ['open'], { state: 'used', usedAt: new Date(now()) }))) refuse(410, 'expired', EXPIRED)
       return { shareId: row.shareId, entryId: row.entryId, place: row.place }
+    },
+    /**
+     * A native entry an agent ran, waiting for its person: one per person, slate and entry (the same one again
+     * is that card, repeated). -> { cardId, expiresAt, repeated }
+     */
+    async queue(userId, { shareId, entryId, place, format = null, by = {} }) {
+      const waiting = (await handoffs.find({ userId, shareId, entryId, state: 'waiting' })).filter(live)
+      if (waiting[0]) return { ...pendingRow(waiting[0]), repeated: true }
+      const open = (await handoffs.find({ userId, state: 'waiting' })).filter(live)
+      if (open.length >= PLACE_PENDING_MAX) refuse(429, 'too_many', 'Too many cards are waiting for this person already. They approve or decline those first.')
+      const row = {
+        _id: 'h' + token().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24),
+        userId, shareId, entryId, place,
+        ...(format && { format }),
+        by: { kind: by.kind || 'agent', ...(by.tokenId && { tokenId: by.tokenId }), name: String(by.name || 'An agent').slice(0, 60) },
+        state: 'waiting',
+        createdAt: new Date(now()),
+        expiresAt: new Date(now() + PLACE_PENDING_MS),
+      }
+      await handoffs.insert(row)
+      return { ...pendingRow(row), repeated: false }
+    },
+    /** The cards waiting for this person (on one slate, or all of theirs), oldest first. */
+    async pendingOf(userId, { shareId = null } = {}) {
+      if (typeof userId !== 'string' || !userId) return []
+      const rows = (await handoffs.find({ userId, state: 'waiting', ...(shareId && { shareId }) })).filter(live)
+      return rows.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt)).map(pendingRow)
+    },
+    /** Approve or decline one, once, by its own person before it expires. -> the pending row */
+    async settle(userId, cardId, outcome) {
+      if (!['approved', 'declined'].includes(outcome)) refuse(400, 'invalid_request', 'Approve or decline it.')
+      if (typeof cardId !== 'string' || !HANDOFF_ID.test(cardId)) refuse(404, 'not_found', GONE)
+      const row = await handoffs.findOne({ _id: cardId })
+      // another person's card reads as no card at all: it says nothing about whose it is
+      if (!row || row.userId !== userId) refuse(404, 'not_found', GONE)
+      if (!live(row)) refuse(410, 'expired', GONE)
+      if (!(await handoffs.claim(cardId, ['waiting'], { state: outcome, settledAt: new Date(now()) }))) refuse(410, 'expired', GONE)
+      return pendingRow(row)
     },
   }
 }

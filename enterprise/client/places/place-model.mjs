@@ -282,3 +282,73 @@ export function importPickState(answer, { loading = false } = {}) {
     .map((item) => ({ id: item.id, title: String(item.title || 'Untitled design').slice(0, 200), ...(typeof item.thumbnail === 'string' && /^https:\/\//.test(item.thumbnail) && { thumbnail: item.thumbnail }) }))
   return { kind: 'ready', message: null, again: false, items }
 }
+
+// ---------- Ask Slatebox's Save to card ("export to Canva"): the Export dialog's card, in the chat ----------
+
+/**
+ * What the chat's Save to card shows for a destination named in words, from places.saveTo (mode resolve:
+ * { entry, others, connectUrl }) or its refusal:
+ *   connect  not connected yet: the Connect card (the person connects it, their own consent)
+ *   unset    not set up on this server: the Connect card's not-set-up state, nothing to click through
+ *   place    the entry's own card (PlaceCard), the same one the Export dialog opens
+ *   none     no Save to entry by that name: says what this slate can be saved to (offered)
+ * others: the entries that match as well (Canva's graphic beside its design), as chips to switch to.
+ */
+export function saveToState(answer, refusal = null) {
+  if (refusal) {
+    const offered = Array.isArray(refusal?.details?.offered) ? refusal.details.offered.filter((v) => typeof v === 'string') : []
+    return { kind: 'none', entry: null, others: [], offered, message: text(refusal?.reason || refusal?.message, 200) || 'That is not something this slate can be saved to.' }
+  }
+  const entry = readEntry(answer?.entry)
+  if (!entry) return { kind: 'none', entry: null, others: [], offered: [], message: 'That is not something this slate can be saved to.' }
+  const others = (Array.isArray(answer?.others) ? answer.others : []).map(readEntry).filter(Boolean).filter((e) => e.id !== entry.id && e.state === entry.state)
+  if (entry.state === 'unset') return { kind: 'unset', entry, others: [], offered: [], message: rowHint(entry) }
+  if (entry.state === 'connect' || entry.state === 'paused') return { kind: 'connect', entry, others: [], offered: [], connectUrl: typeof answer?.connectUrl === 'string' ? answer.connectUrl : connectHref(entry) }
+  return { kind: 'place', entry: chatEntry(entry), others: others.map(chatEntry), offered: [] }
+}
+
+/**
+ * An entry as the chat shows it: its card first, always (a Drive save the Export dialog runs on one click
+ * shows its card here, and the person's click on it runs the same action).
+ */
+export const chatEntry = (entry) => (entry?.oneClick ? { ...entry, oneClick: false } : entry)
+
+/**
+ * What a person's click on an entry's card runs, in order: a built-in action into their own account draws
+ * what it takes first where it names a browser step (render), then runs its own action (slates.saveToCanva,
+ * google.saveToDrive, google.exportDoc, google.exportSlides); a change an agent makes (Gamma) makes its card
+ * on the server ('card': placesApi.run), and Approve sends it ('approve': placesApi.approve).
+ */
+export function clickSteps(entry) {
+  if (!entry) return []
+  if (entry.runs === 'action' && entry.action) return [...(entry.client === 'render' ? ['render'] : []), entry.action]
+  if (entry.runs === 'card') return ['card', 'approve']
+  return []
+}
+
+/** A pending card from places.pending: { cardId, by, expiresAt, entry } with its entry read, or null. */
+export function readPending(raw) {
+  if (!raw || typeof raw !== 'object' || typeof raw.cardId !== 'string') return null
+  const entry = readEntry(raw.entry)
+  if (!entry || entry.runs !== 'action') return null
+  return { cardId: raw.cardId, by: text(raw.by, 60) || 'An agent', expiresAt: text(raw.expiresAt, 40), format: text(raw.format, 20) || null, entry: chatEntry(raw.format && entry.formats.includes(raw.format) ? { ...entry, formats: [raw.format, ...entry.formats.filter((f) => f !== raw.format)] } : entry) }
+}
+
+/** The address that opens a pending card on its slate (?place-pending=), as the server writes it. */
+export const pendingOf = (search) => { const c = paramOf(search, 'place-pending'); return c && /^h[A-Za-z0-9_-]{10,40}$/.test(c) ? c : null }
+
+/** What an entry offering one file runs with when it names no browser step (Canva's design or graphic). */
+export const plainArgs = (entry) => (entry?.formats?.length === 1 ? { format: entry.formats[0] } : {})
+
+/**
+ * What a built-in action into the person's own Google takes, drawn in the browser first (the 'render' step):
+ * Docs the slate's picture (update: write over the Doc made last), Slides one picture per step of its
+ * presentation, Drive the picture or PDF picked (nothing for the slate file: the server writes it).
+ * draw(format) draws it ('png', 'pdf', 'slides').
+ */
+export async function renderArgs(entry, { format = null, choice = null, draw }) {
+  if (entry.action === 'google.exportDoc') return { image: await draw('png'), ...(choice === 'update' && { update: true }) }
+  if (entry.action === 'google.exportSlides') return { slides: await draw('slides') }
+  if (!format || format === 'slate' || format === 'slatebox') return { format: 'slatebox' }
+  return { format, data: await draw(format) }
+}

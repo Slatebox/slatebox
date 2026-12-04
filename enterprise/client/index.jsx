@@ -11,6 +11,11 @@ import AgentsOnSlate, { InvitedAgentControls } from './AgentsOnSlate'
 import IntegrationsPage from './IntegrationsPage'
 import { GoogleImport } from './GoogleIntegration'
 import PlaceEntries from './places/PlaceEntries'
+import ChatSaveTo from './places/ChatSaveTo'
+import ChatPendingPlaces from './places/ChatPendingPlaces'
+import { GALLERY, NATIVE_CARDS } from '../common/gallery.mjs'
+import { entriesFor } from '../common/places.mjs'
+import { registerSaveToNames } from '/imports/api/common/chat-intents/export.mjs'
 import TeamAddressesAdmin from './TeamAddressesAdmin'
 import SendToCompliance from './SendToCompliance'
 import ProjectRecipes, { AddRecipeButton, RecipesTab } from './recipes/ProjectRecipes'
@@ -59,6 +64,7 @@ function ImportSources(props) {
 // Agent places: one renderer for every place the app leaves (place.<id>), fed by the server's entries.
 const PresentMenuPlace = (props) => <PlaceEntries place="present.menu" {...props} />
 const SaveToPlace = (props) => <PlaceEntries place="export.saveTo" {...props} />
+const AskSuggestPlace = (props) => <PlaceEntries place="ask.suggest" variant="suggest" {...props} />
 
 export function register(api, context) {
   // Admin tools › Team addresses: Slatebox Cloud only (the server refuses everywhere else too).
@@ -109,6 +115,13 @@ export function register(api, context) {
   // place with nothing connected draws nothing.
   api.fill('place.present.menu', PresentMenuPlace)
   api.fill('place.export.saveTo', SaveToPlace)
+  // Ask Slatebox (conversational parity): "export to Canva" shows that entry's own card in the chat; a save
+  // into the person's own account an agent asked for waits there for them; ask.suggest's entries follow a reply.
+  // "make Google Slides" is read as a Save to only for the entries' own names, from the gallery's data.
+  registerSaveToNames(entriesFor([...GALLERY, ...NATIVE_CARDS.filter((n) => !GALLERY.some((c) => c.id === n.id))], 'export.saveTo').map(({ entry }) => entry.label))
+  api.fill('chat.saveTo', ChatSaveTo)
+  api.fill('chat.pendingPlaces', ChatPendingPlaces)
+  api.fill('place.ask.suggest', AskSuggestPlace)
   // Send to compliance tool beside a signed-off version (Drata, Sprinto, Vanta and the rest)
   api.fill('attestation.sendEvidence', SendToCompliance)
   // and Slatebox Live's "Invite Slatebox to a Zoom meeting" and "Turn a past Zoom meeting into a

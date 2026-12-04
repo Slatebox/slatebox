@@ -120,11 +120,13 @@ test('without Canva connected, Save to shows one Connect Canva row (beside Gamma
   assert.ok(!(await w.service.placesList(w.ada, { shareId: 'shareC', place: 'export.saveTo' })).entries.some((e) => e.cardId === 'canva'), 'no dead control without discover')
 })
 
-test('an agent never sends to the person\'s Canva: places.run refuses it, and nothing reaches Canva', async () => {
+test('an agent never sends to the person\'s Canva: places.run only queues a pending card for Ada, and nothing reaches Canva', async () => {
   const w = world()
-  for (const who of [w.adaToken, w.ada]) {
-    await assert.rejects(w.service.placesRun(who, { shareId: 'shareC', entryId: 'canva.canva-design' }), (e) => e.code === 'runs_in_app')
-  }
+  const ran = await w.service.placesRun(w.adaToken, { shareId: 'shareC', entryId: 'canva.canva-design' })
+  assert.deepEqual([ran.pending, ran.cards], [true, []])
+  assert.equal(ran.url, `https://slatebox.com/canvas/shareC?place-pending=${ran.cardId}`)
+  // only Ada answers it, in the app; her click then runs slates.saveToCanva (scripts/places-handoff.test.mjs)
+  await assert.rejects(w.service.placesSettlePending(w.adaToken, { cardId: ran.cardId, outcome: 'approved' }), (e) => e.code === 'not_allowed')
   assert.equal(w.calls.length, 0)
 })
 

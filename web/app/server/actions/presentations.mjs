@@ -469,8 +469,9 @@ export const presentationsExport = defineAction({
   toolset: EXPORT_TOOLSET,
   kind: 'read',
   scope: 'slates:read',
-  principals: ['agent'],
-  mounts: { http: { method: 'GET', path: '/slates/{shareId}/presentation/export', operationId: 'exportPresentation' } },
+  // The person too, from Ask Slatebox's Download card ("download as PowerPoint").
+  principals: ['person', 'agent'],
+  mounts: { ddp: true, http: { method: 'GET', path: '/slates/{shareId}/presentation/export', operationId: 'exportPresentation' } },
   input: {
     type: 'object',
     properties: { shareId: shareIdInput, format: { type: 'string', enum: DECK_FORMATS, default: 'pdf', description: 'pdf, or pptx (PowerPoint, with speaker notes).' } },

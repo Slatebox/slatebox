@@ -6,6 +6,10 @@
 //   variant 'items': rows for the host's own menu (reported through onItems, the shape the Present menu's
 //                    items have), and the entry's card beside the menu once one is picked.
 //   variant 'card':  a card of the Export dialog ("Save to"), one row per entry.
+//   variant 'suggest': Ask Slatebox's suggestions (ask.suggest: "Make a Gamma deck"), small buttons under a reply,
+//                    each opening the entry's card beside it.
+// The Present menu's renderer (on every slate a person edits) also opens a pending card an agent asked for
+// when the slate is opened from its link (?place-pending=<cardId>, places.run's url): the same card, in a dialog.
 // Every entry opens its card (PlaceCard) and waits for Approve, except the person's own one-click save to
 // their own account (owner decision 1), which runs on the click and is audited on the server.
 // No place with nothing in it draws anything (no empty card, no dead row).
@@ -27,7 +31,8 @@ import IntegrationLogo from '../IntegrationLogo'
 import PlaceCard from './PlaceCard'
 import { placesApi } from './places-api'
 import { clientArgs } from './place-clients'
-import { connectHref, FORMAT_WORDS, listStep, placeEntries, resultOfRun, resumeEntryOf, rowHint, rowLabel, showHiddenLabel, unsetRow, withoutResumeEntry } from './place-model.mjs'
+import { connectHref, FORMAT_WORDS, listStep, pendingOf, placeEntries, resultOfRun, resumeEntryOf, rowHint, rowLabel, showHiddenLabel, unsetRow, withoutResumeEntry } from './place-model.mjs'
+import { PendingCard, usePending } from './ChatPendingPlaces'
 
 export const PLACES_CHANGED = 'sb-places-changed'
 const errorText = (e) => e?.reason || e?.message || 'That did not work. Try again.'
@@ -112,6 +117,22 @@ function useResume({ shareId, host, entries, onOpen }) {
     }).catch(forget)
   }, [host, shareId, entries]) // eslint-disable-line react-hooks/exhaustive-deps
 }
+// A pending card's link (?place-pending=<cardId>): its card opens on the slate, once; the address then drops it.
+function usePendingLink({ shareId, host }) {
+  const [cardId] = useState(() => (host && typeof window !== 'undefined' ? pendingOf(window.location.search) : null))
+  const [pending] = usePending(cardId ? shareId : null)
+  const [done, setDone] = useState(false)
+  const item = cardId && !done ? pending.find((p) => p.cardId === cardId) || null : null
+  useEffect(() => {
+    if (!cardId) return
+    try {
+      const url = new URL(window.location.href)
+      url.searchParams.delete('place-pending')
+      window.history.replaceState(window.history.state, '', url.pathname + (url.search || '') + (url.hash || ''))
+    } catch { /* the address stays as it was */ }
+  }, [cardId])
+  return item ? <PendingCard item={item} shareId={shareId} inline={false} onClose={() => setDone(true)} /> : null
+}
 function withoutPlace(href) {
   try {
     const url = new URL(href)
@@ -178,6 +199,7 @@ export default function PlaceEntries({ place, variant = 'items', shareId, select
   }
   const showHidden = () => placesApi.restore({ place }).then(changed).catch((e) => setMessage({ visible: true, text: errorText(e), severity: 'error', autoHide: 6000 }))
   useResume({ shareId, host: variant === 'items' && place === 'present.menu', entries, onOpen: (entry) => setOpen({ entry, anchorEl: null }) })
+  const pendingCard = usePendingLink({ shareId, host: variant === 'items' && place === 'present.menu' })
 
   // The host's menu rows, reported only when they change.
   useEffect(() => {
@@ -208,7 +230,24 @@ export default function PlaceEntries({ place, variant = 'items', shareId, select
     <PlaceCard key={open.entry.id} entry={open.entry} shareId={shareId} anchorEl={open.anchorEl} selection={selection} context={context}
       onClose={() => setOpen(null)} />
   )
-  if (variant === 'items') return card || null
+  if (variant === 'items') return (card || pendingCard) ? <>{card}{pendingCard}</> : null
+  if (variant === 'suggest') {
+    // Ask Slatebox's suggestions: only what can run (no Connect rows under a reply), each opening its card beside it.
+    const ready = entries.filter((entry) => entry.state !== 'connect' && !unsetRow(entry))
+    if (!ready.length) return card || null
+    return (
+      <>
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, alignItems: 'center', mt: 0.5 }} data-place-suggest={place} role="group" aria-label="Suggestions from your connected tools">
+          <Typography variant="caption" color="text.secondary">You could also</Typography>
+          {ready.map((entry) => (
+            <Button key={entry.id} size="small" variant="outlined" color="secondary" data-place-row={entry.id} onClick={(e) => pick(entry, e.currentTarget)}
+              startIcon={<IntegrationLogo card={entry.icon} decorative size={18} mark={12} radius="5px" />} sx={{ textTransform: 'none' }}>{rowLabel(entry)}</Button>
+          ))}
+        </Box>
+        {card}
+      </>
+    )
+  }
   if (!entries.length && !hidden) return card || null
 
   return (

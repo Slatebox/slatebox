@@ -105,6 +105,9 @@ const CloudCatalog = new Mongo.Collection('connectorCloudCatalog')
 // Connect's way back into a card (one row per token hash, gone after its quarter of an hour).
 const PlaceHidden = new Mongo.Collection('placeHidden')
 const PlaceResumes = new Mongo.Collection('placeResumes')
+// Pending cards (place-memory.mjs handoffs): a save into a person's own Canva or Google an agent asked for,
+// waiting for that person alone (a day at most). Never published: read through places.pending.
+const PlaceHandoffs = new Mongo.Collection('placeHandoffs')
 // The OAuth apps an administrator entered (Admin › AI control › Integration apps): one row per
 // provider, the client secret sealed. Never published: read through connectors.apps.list.
 const ConnectorOAuthApps = new Mongo.Collection('connectorOAuthApps')
@@ -206,7 +209,7 @@ const outsideStore = {
 }
 // A person's own Connect rows (hide, show again) and Connect's way back: people only, never an agent, so the
 // registry's agent limits do not cover them. Each start makes a row for a quarter of an hour: at most 30 a minute.
-export const PLACE_MEMORY_METHODS = Object.freeze(['places.hide', 'places.restore', 'places.resumeStart', 'places.resumeTake'])
+export const PLACE_MEMORY_METHODS = Object.freeze(['places.hide', 'places.restore', 'places.resumeStart', 'places.resumeTake', 'places.pending', 'places.settlePending'])
 DDPRateLimiter.addRule({ type: 'method', name: (name) => PLACE_MEMORY_METHODS.includes(name), userId: () => true }, 30, 60_000)
 
 const placeMemory = createPlaceMemory({
@@ -235,6 +238,16 @@ const placeMemory = createPlaceMemory({
     // Taken once: only a token still open is handed back (two tabs taking it get it once).
     async claim(id, from, set) {
       const changed = await PlaceResumes.updateAsync({ _id: id, state: { $in: from } }, { $set: set })
+      return changed > 0
+    },
+  },
+  handoffs: {
+    findOne: (query) => PlaceHandoffs.findOneAsync(query),
+    find: (query) => PlaceHandoffs.find(query, { sort: { createdAt: 1 }, limit: 200 }).fetchAsync(),
+    insert: (doc) => PlaceHandoffs.insertAsync(doc),
+    // Settled once: only a card still waiting is approved or declined (two tabs answering it count once).
+    async claim(id, from, set) {
+      const changed = await PlaceHandoffs.updateAsync({ _id: id, state: { $in: from } }, { $set: set })
       return changed > 0
     },
   },
@@ -866,12 +879,15 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
         // the Connect rows they hid and their ways back into a card (place-memory.mjs)
         await PlaceHidden.removeAsync({ _id: id })
         await PlaceResumes.removeAsync({ userId: id })
+        await PlaceHandoffs.removeAsync({ userId: id })
       },
     }),
   })
   Meteor.startup(async () => {
     await McpConnections.rawCollection().createIndex({ slateId: 1, status: 1 })
     await PlaceResumes.rawCollection().createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
+    await PlaceHandoffs.rawCollection().createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
+    await PlaceHandoffs.rawCollection().createIndex({ userId: 1, shareId: 1, state: 1 })
     await VantaDeliveries.rawCollection().createIndex({ ownerId: 1, attestationId: 1, sentAt: -1 })
     await EvidenceAccounts.rawCollection().createIndex({ ownerId: 1 })
     await EvidenceDeliveries.rawCollection().createIndex({ ownerId: 1, attestationId: 1, sentAt: -1 })
