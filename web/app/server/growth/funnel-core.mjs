@@ -22,11 +22,14 @@
 // Counting never fails the request it rides on, and counts nothing:
 // - where this is not Slatebox Cloud (on() false),
 // - for a request whose headers say Do Not Track or Global Privacy Control,
+// - for a crawler or a headless browser by its user agent (automatedFromHeaders, growth tick 42) that is not our own
+//   probe: the browser leaves itself out (uncountedBrowser), and the server does too, so a crawler that runs the page
+//   is never a visit or a guest,
 // - for an account with no people row (one only the browser beacon makes, so an account whose
 //   browser asked not to be tracked is never counted by the server either).
 import {
   AGENT_STEPS, ARCH_STEPS, COURSE_STEPS, LIVE_STEPS, courseStepKind, readLiveStartKind, CONVERSION_OFFER, MOMENT_OFFERS, PAID_KINDS, PAY_PLANS, PAY_STEPS, PROMPT_CONVERT_DAYS, PROMPT_MOMENTS, PROMPT_STEPS, SIDE_STEPS, STARTER_STEPS, STEPS, DIRECT, EXISTING, OTHER,
-  cleanLabel, dayOf, payKind, paySurface, privacySignalFromHeaders, probeFromHeaders, promptKind, promptStep, readPromptKind, stepSource, weekOf,
+  automatedFromHeaders, cleanLabel, dayOf, payKind, paySurface, privacySignalFromHeaders, probeFromHeaders, promptKind, promptStep, readPromptKind, stepSource, weekOf,
 } from '../../imports/api/common/growth.mjs'
 
 /**
@@ -109,6 +112,8 @@ export function readVisit(input) {
     tagSource: tagged ? cleanLabel(value.tagSource) || 'other' : null,
     tagCampaign: tagged ? cleanLabel(value.tagCampaign ?? '') || null : null,
     ...(value.probe === true && { probe: true }),
+    // the page had a person's first trusted input (GrowthBeacon): the side step 'first-input' (HUMAN_STEPS)
+    ...(value.human === true && { human: true }),
   }
 }
 
@@ -309,6 +314,8 @@ export function createGrowthFunnel({ events, days, people, io, on = () => false,
     const report = readVisit(input)
     if (probeFromHeaders(headers)) report.probe = true
     const probe = report.probe === true
+    // a crawler or headless browser counts nothing, unless it is our own probe (?probe=1 in a headless browser): kept apart
+    if (!probe && automatedFromHeaders(headers)) return { counted: [] }
     ;({ source: report.source, campaign: report.campaign } = admit(report.source, report.campaign))
     if (report.tagged) ({ source: report.tagSource, campaign: report.tagCampaign } = admit(report.tagSource, report.tagCampaign))
     const counted = []
@@ -327,6 +334,7 @@ export function createGrowthFunnel({ events, days, people, io, on = () => false,
     if (!found) return { counted }
     const { person, account } = found
     if (report.first && (await reach(person, 'visit'))) counted.push('visit')
+    if (report.human && (await reach(person, 'first-input'))) counted.push('first-input')
     counted.push(...(await reconcile(person, account)))
     return { counted }
   }

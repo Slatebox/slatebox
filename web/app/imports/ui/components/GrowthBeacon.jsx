@@ -6,6 +6,9 @@
 // Global Privacy Control on, it sends nothing, removes its local entry and asks the server to forget
 // what it kept for the account. A load with ?probe=1 marks this browser as our own probe for good
 // (growth.mjs PROBE_PARAM): its reports say so, and the funnel keeps them out of its counts.
+// A crawler or headless browser by its user agent counts as automated too (growth tick 42). And once per page load,
+// the first trusted press, key, touch or wheel turn by a signed-in person or guest is reported (human: true, the side
+// step 'first-input'), so a read can tell people from pages a program opened.
 import { useEffect } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
@@ -23,6 +26,8 @@ let reported = false
 let lastAt = 0
 let lastUser
 let forgotten = false
+let pressed = false
+const INPUTS = ['pointerdown', 'keydown', 'touchstart', 'wheel']
 
 const silent = () => uncountedBrowser({ location: initial, remembered: readRemembered() })
 
@@ -56,6 +61,21 @@ export default function GrowthBeacon() {
     }
     if (!reported || userId !== lastUser) report(userId)
   }, [userId, loggingIn])
+
+  // The first trusted input on this page, by someone with an account (a guest included): one more report, once.
+  useEffect(() => {
+    if (typeof window === 'undefined' || pressed) return undefined
+    const done = new AbortController()
+    const first = (event) => {
+      if (!event.isTrusted || pressed || !reported || !Meteor.userId()) return
+      if (!growthOn(Meteor.settings) || silent() || privacySignal() || Meteor.loggingIn()) return
+      pressed = true
+      done.abort()
+      Meteor.callAsync(CONSTANTS.methods.growth.visit, { source: plan.keep.s, campaign: plan.keep.c, first: false, tagged: false, since: plan.keep.d, human: true, ...(plan.keep.p === 1 && { probe: true }) }).catch(() => {})
+    }
+    INPUTS.forEach(name => window.addEventListener(name, first, { capture: true, passive: true, signal: done.signal }))
+    return () => done.abort()
+  }, [])
 
   useEffect(() => {
     if (typeof document === 'undefined') return undefined

@@ -6,7 +6,7 @@ import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import {
   INVITE_SOURCES, SHARE_SOURCES, stepSource, COURSE_STEPS, COURSE_STEP_LABELS, PROJECT_COURSE_KIND, SIDE_STEPS, certificateCourseKind, courseStepKind,
-  DIRECT, EXISTING, automatedBrowser, probeBrowser, uncountedBrowser, GROWTH_STORAGE_KEY, OTHER, PROBE_PARAM, PROBE_UA_MARK, SHARED_LINK, STEPS, cleanLabel, funnelRows, growthOn, planVisit,
+  DIRECT, EXISTING, HUMAN_STEPS, automatedBrowser, automatedFromHeaders, crawlerUserAgent, probeBrowser, uncountedBrowser, GROWTH_STORAGE_KEY, OTHER, PROBE_PARAM, PROBE_UA_MARK, SHARED_LINK, STEPS, cleanLabel, funnelRows, growthOn, planVisit,
   privacySignal, privacySignalFromHeaders, probeFromHeaders, probeUserAgent, rate, readRemembered, referrerHost, remember, sourceFromLocation, weekOf,
 } from '../web/app/imports/api/common/growth.mjs'
 import { RAW_TTL_DAYS, createGrowthFunnel, ensureGrowthIndexes, growthSummary, readVisit } from '../web/app/server/growth/funnel-core.mjs'
@@ -707,4 +707,79 @@ test('course steps are hooked where they happen: enroll, completion, the certifi
   const learn = read('web/app/server/learn/meteor.js')
   assert.match(learn, /onIssued: \(\{ drive, userId \}\) => growthStep\(userId, 'certificate-issued', certificateCourseKind\(drive\)\)/)
   assert.match(learn, /funnel: \(accountId, step, itemId\) => growthStep\(accountId, step, itemId\)/)
+})
+
+// --- growth tick 42: crawlers that run the page, and people's first input ----------------------------------------
+const UA = {
+  googlebot: 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Googlebot/2.1; +http://www.google.com/bot.html) Chrome/131.0.0.0 Safari/537.36',
+  bingbot: 'Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)',
+  headless: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/143.0.7499.4 Safari/537.36',
+  chrome: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+  iphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
+  cubot: 'Mozilla/5.0 (Linux; Android 13; CUBOT P80) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36',
+  pinterestApp: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 [Pinterest/iOS]',
+  probe: 'Mozilla/5.0 HeadlessChrome/143 slatebox-probe/1',
+}
+
+test('a crawler, a link preview or a headless browser is automated; a person\'s browser, a phone that ends in "bot" and an in-app browser are not', () => {
+  for (const key of ['googlebot', 'bingbot', 'headless']) {
+    assert.equal(crawlerUserAgent(UA[key]), true, key)
+    assert.equal(automatedBrowser({ userAgent: UA[key] }), true, key)
+    assert.equal(automatedFromHeaders({ 'user-agent': UA[key] }), true, key)
+  }
+  for (const key of ['chrome', 'iphone', 'cubot', 'pinterestApp']) {
+    assert.equal(crawlerUserAgent(UA[key]), false, key)
+    assert.equal(automatedBrowser({ userAgent: UA[key], webdriver: false }), false, key)
+    assert.equal(automatedFromHeaders({ 'user-agent': UA[key] }), false, key)
+  }
+  // our own probe stays a probe (counted apart, end to end), never dropped as a crawler
+  assert.equal(automatedBrowser({ userAgent: UA.probe }), false)
+  assert.equal(automatedFromHeaders({ 'user-agent': UA.probe }), false)
+  assert.equal(automatedFromHeaders(null), false)
+  assert.equal(automatedFromHeaders({}), false)
+})
+
+test('a crawler that runs the page is never a visit, a landing or a counted guest; the same report from a person is', async () => {
+  const { funnel, stores } = setup({ accounts: { bot: { createdAt: new Date(T0), isAnonymous: true }, g: { createdAt: new Date(T0), isAnonymous: true } } })
+  const input = { source: 'direct', first: true, tagged: true, tagSource: 'slatebox.com', since: '2026-11-27' }
+  assert.deepEqual(await funnel.visit({ input, headers: { 'user-agent': UA.googlebot } }), { counted: [] })
+  assert.deepEqual(await funnel.visit({ userId: 'bot', input, headers: { 'user-agent': UA.headless } }), { counted: [] })
+  assert.equal(stores.events.rows.size + stores.days.rows.size + stores.people.rows.size, 0)
+  // and with no people row, nothing the server sees later counts for it either
+  assert.equal(await funnel.step({ userId: 'bot', step: 'slate' }), false)
+  const out = await funnel.visit({ userId: 'g', input, headers: { 'user-agent': UA.chrome } })
+  assert.deepEqual(out.counted, ['landing', 'visit'])
+})
+
+test('first input: once per account, a side step under the account\'s source, only from a cleaned report that says exactly true', async () => {
+  assert.deepEqual(HUMAN_STEPS, ['first-input'])
+  assert.ok(SIDE_STEPS.includes('first-input'))
+  assert.equal(readVisit({ source: 'hn', human: true }).human, true)
+  assert.equal('human' in readVisit({ source: 'hn', human: 'yes' }), false)
+  assert.equal('human' in readVisit({ source: 'hn' }), false)
+  const { funnel, count } = setup({ accounts: { g: { createdAt: new Date(T0), isAnonymous: true } } })
+  await funnel.visit({ userId: 'g', input: { source: 'chatgpt.com', first: true, since: '2026-11-27' } })
+  let out = await funnel.visit({ userId: 'g', input: { source: 'chatgpt.com', first: false, since: '2026-11-27', human: true } })
+  assert.ok(out.counted.includes('first-input'))
+  out = await funnel.visit({ userId: 'g', input: { source: 'chatgpt.com', first: false, since: '2026-11-27', human: true } })
+  assert.equal(out.counted.includes('first-input'), false)
+  assert.equal(count('first-input', 'chatgpt.com'), 1)
+  // no account, no row: an anonymous visitor's input is not counted
+  out = await funnel.visit({ input: { source: 'hn', first: false, human: true } })
+  assert.deepEqual(out.counted, [])
+})
+
+test('the page side: the beacon reports a person\'s first trusted input once, crawlers make no copy and run no example, and crawler guests are marked', () => {
+  const beacon = read('web/app/imports/ui/components/GrowthBeacon.jsx')
+  assert.match(beacon, /const INPUTS = \['pointerdown', 'keydown', 'touchstart', 'wheel'\]/)
+  assert.match(beacon, /if \(!event\.isTrusted \|\| pressed \|\| !reported \|\| !Meteor\.userId\(\)\) return/)
+  assert.match(beacon, /human: true/)
+  // the same opt-outs as every other report
+  assert.match(beacon, /if \(!growthOn\(Meteor\.settings\) \|\| silent\(\) \|\| privacySignal\(\) \|\| Meteor\.loggingIn\(\)\) return\n      pressed = true/)
+  // slatebox.com's "Open a copy" link (?copy=1): a crawler reads the item and makes nothing
+  assert.match(read('web/app/imports/ui/pages/LibraryItem.jsx'), /useEffect\(\(\) => \{\n(\s*\/\/.*\n)+\s*if \(automatedBrowser\(\)\) return\n\s*\/\/ A course is taken, never copied, from the link/)
+  // the agent never runs its example by itself for a crawler
+  assert.match(read('web/app/imports/ui/components/AgentStarters.jsx'), /automated: automatedBrowser\(\) \}/)
+  // a guest made by a crawler is marked on the account (server only)
+  assert.match(read('web/app/server/methods/users.js'), /if \(automatedFromHeaders\(this\.connection\?\.httpHeaders\)\) await Meteor\.users\.updateAsync\(\{ _id: userId \}, \{ \$set: \{ automated: true \} \}\)/)
 })

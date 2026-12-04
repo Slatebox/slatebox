@@ -257,7 +257,9 @@ test('growth: "starter shown" and "starter used" are side steps beside the free 
     // listening to a call started (growth tick 31, live-try.test.mjs)
     'live-start',
     // courses: started, finished, certificate issued (growth course funnel 2026-12-04, growth-funnel.test.mjs)
-    'course-start', 'course-finish', 'certificate-issued'])
+    'course-start', 'course-finish', 'certificate-issued',
+    // a person's first trusted input on a page (growth tick 42, growth-funnel.test.mjs)
+    'first-input'])
   for (const step of STARTER_STEPS) {
     assert.ok(!AGENT_STEPS.includes(step) && !STEPS.includes(step), step)
     assert.doesNotMatch(STARTER_STEP_LABELS[step], /\bAI\b/)
@@ -319,7 +321,9 @@ test('the page: the agent\'s own run asks the allowance first, is marked once pe
   // the allowance's own count (meter.agentAllowance), only where the meter runs
   assert.match(page, /if \(Meteor\.settings\.public\?\.metered !== true\) return null\n\s*try \{ const summary = await Meteor\.callAsync\(CONSTANTS\.methods\.meter\.agentAllowance\)/)
   // decided again with the answer and this browser's mark; then marked, counted as auto-…, and sent through Ask Slatebox
-  assert.match(page, /const base = \{ origin, itemId: slate\.libraryOrigin\?\.itemId \?\? null, starters, place, done: Boolean\(read\(STARTER_AUTO_KEY\)\), automated: navigator\.webdriver === true \}/)
+  assert.match(page, /const base = \{ origin, itemId: slate\.libraryOrigin\?\.itemId \?\? null, starters, place, done: Boolean\(read\(STARTER_AUTO_KEY\)\), automated: automatedBrowser\(\) \}/)
+  // automated: navigator.webdriver, or a crawler or headless user agent (growth tick 42, growth-funnel.test.mjs)
+  assert.match(page, /import \{ automatedBrowser, growthOn, privacySignal \} from '\.\.\/\.\.\/api\/common\/growth\.mjs'/)
   assert.match(page, /const item = autoStarter\(\{ \.\.\.base, done: Boolean\(read\(STARTER_AUTO_KEY\)\), left \}\)\n\s*if \(!item\) return\n\s*write\(STARTER_AUTO_KEY, shareId\)\n\s*report\('used', autoKind\(item\.id\)\)\n\s*setAuto\(shareId\)\n\s*setRun\(\{ shareId, text: item\.text, example: autoKind\(item\.id\), nonce: Date\.now\(\) \}\)/)
   // never opens Ask Slatebox by itself: only setRun (the panel is already open: place 'panel')
   const effect = page.slice(page.indexOf('agentRequestsLeft().then'), page.indexOf('}, [due])'))
