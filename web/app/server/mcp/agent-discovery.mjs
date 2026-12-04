@@ -67,8 +67,13 @@ export function serverCard(origin) {
 }
 
 // origin() is read on each request (the settings can be read before Meteor has its ROOT_URL).
+// The MCP server card (server/mcp/endpoint.mjs SERVER_CARD_PATH) sits below /.well-known/mcp: that one path goes on to
+// its own route (mountMcp, mounted after this), every other path below these answers 404 JSON.
+export const MCP_SERVER_CARD_FILE = '/.well-known/mcp/server-card.json'
+
 export function mountAgentDiscovery(app, { origin }) {
-  const only = (send) => (req, res) => {
+  const only = (send) => (req, res, next) => {
+    if (req.path !== '/' && req.baseUrl + req.path === MCP_SERVER_CARD_FILE) return next()
     if (req.path !== '/') {
       res.setHeader('Cache-Control', 'no-store')
       return res.status(404).json({ error: 'not_found', error_description: 'There is nothing here.' })

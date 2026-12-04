@@ -6,7 +6,8 @@
 import assert from "node:assert/strict";
 import express from "express";
 import { test } from "node:test";
-import { AGENT_DISCOVERY_PATHS, llmsText, mountAgentDiscovery, serverCard } from "../web/app/server/mcp/agent-discovery.mjs";
+import { AGENT_DISCOVERY_PATHS, MCP_SERVER_CARD_FILE, llmsText, mountAgentDiscovery, serverCard } from "../web/app/server/mcp/agent-discovery.mjs";
+import { SERVER_CARD_PATH } from "../web/app/server/mcp/endpoint.mjs";
 import { mountHttp, servedOpenApi } from "../web/app/server/actions/http.mjs";
 import { createAppRegistry } from "../web/app/server/actions/index.mjs";
 import { buildOpenApi } from "../web/app/server/actions/openapi.mjs";
@@ -83,4 +84,19 @@ test("the served OpenAPI document names this server's absolute API base", async 
   const served = await (await fetch(base + "/api/v1/openapi.json")).json();
   assert.deepEqual(served.servers, [{ url: "https://slatebox.example.org/api/v1" }]);
   assert.deepEqual({ ...served, servers: doc.servers }, JSON.parse(JSON.stringify(doc)));
+});
+
+test("/.well-known/mcp/server-card.json reaches the MCP server card route mounted after discovery; other paths below still 404", async (t) => {
+  assert.equal(MCP_SERVER_CARD_FILE, SERVER_CARD_PATH);
+  const app = express();
+  mountAgentDiscovery(app, { origin: () => "https://app.slatebox.com" });
+  // stands in for mountMcp's card route, which apiHooks.js mounts after discovery
+  app.get(SERVER_CARD_PATH, (_req, res) => res.status(200).json({ toolList: { typedInAll: 1 } }));
+  const base = await listen(t, app);
+  const card = await fetch(base + SERVER_CARD_PATH);
+  assert.equal(card.status, 200);
+  assert.deepEqual(await card.json(), { toolList: { typedInAll: 1 } });
+  const other = await fetch(base + "/.well-known/mcp/elsewhere.json");
+  assert.equal(other.status, 404);
+  assert.match(other.headers.get("content-type"), /^application\/json/);
 });
