@@ -29,4 +29,5 @@ flowchart LR
   ga_etlradm56kr7 -->|"shows"| ga_bytrg4m7xihd
   ga_etlradm56kr7 -->|"reads and writes"| ga_emtsoeio6klq
   ga_etlradm56kr7 -->|"uses"| ga_md6z332hb5am
+  ga_md6z332hb5am -->|"calls"| ga_3exhuke3tj33
 ```
