@@ -47,7 +47,7 @@ test('Save to in words: each destination the Export dialog offers, with what fol
   assert.equal(to('send to Gamma'), 'Gamma')
   assert.equal(to('send it to Gamma webpage'), 'Gamma webpage')
   assert.equal(to('put it in my Drive'), 'my Drive')
-  assert.equal(to('can you export it to canva graphic please'), 'canva graphic please')
+  assert.equal(to('can you export it to canva graphic please'), 'canva graphic')
   // "make ..." only for an entry's own name: nothing registered, nothing read
   registerSaveToNames([])
   assert.equal(matchChatIntent('make Google Slides'), null)
@@ -134,4 +134,61 @@ test('the words above each card, and the Embed card\'s states', () => {
   // copy: agent, not AI; US spelling
   for (const row of EXPORT_ROWS) assert.ok(!/\bAI\b/.test(JSON.stringify(row)) && !/\bAI\b/.test(row.personOnlyReason || ''))
   assert.ok(!/colour|organis|favour/i.test(readFileSync(new URL('../web/app/imports/api/common/chat-intents/export.mjs', import.meta.url), 'utf8')))
+})
+
+// Review of unit 3 (2026-12-04): everyday ways to ask, and words that are not a Save to stay with the drawing or Share.
+test('Save to in everyday words: courtesy is not part of the destination; a copy, over to, open in, I want it in, Canva export', () => {
+  registerSaveToNames(SAVE_TO_LABELS)
+  const vendors = [{ id: 'canva', name: 'Canva' }, { id: 'notion', name: 'Notion' }, { id: 'posthog', name: 'PostHog' }]
+  const to = (say) => {
+    const m = matchChatIntent(say, { vendors })
+    assert.equal(m?.intent, 'export.saveTo', say)
+    return m.args
+  }
+  assert.deepEqual(to('export this to canva please'), { to: 'canva' })
+  assert.deepEqual(to('can you export this slate to Canva for me?'), { to: 'Canva' })
+  assert.deepEqual(to('save a copy to my Google Drive'), { to: 'my Google Drive' })
+  assert.deepEqual(to('send this over to Gamma'), { to: 'Gamma' })
+  assert.deepEqual(to('open this in Canva'), { to: 'Canva' })
+  assert.deepEqual(to('I want this in Canva'), { to: 'Canva' })
+  assert.deepEqual(to('Canva export'), { to: 'Canva' })
+  assert.deepEqual(to('share this to canva'), { to: 'canva' })
+  assert.deepEqual(to('get this into Google Drive'), { to: 'Google Drive' })
+  assert.deepEqual(to('save the slate to google docs thanks'), { to: 'google docs' })
+  // a Drive save that names its file: the card starts on it
+  assert.deepEqual(to('save it to my drive as a pdf'), { to: 'my drive as a pdf', format: 'pdf' })
+  // export and upload say out of Slatebox on their own: the card then says what this slate can be saved to
+  assert.deepEqual(to('export to notion'), { to: 'notion' })
+  assert.deepEqual(to('export this to figma'), { to: 'figma' })
+})
+
+test('not a Save to: places on the slate, people, projects and Slatebox\'s own things go on to the drawing, Share or projects', () => {
+  registerSaveToNames(SAVE_TO_LABELS)
+  for (const say of [
+    'put this in a box', 'copy it to the right', 'push it to the left', 'put it on the board', 'save it in my notes',
+    'send this to the team', 'send this to sarah@example.com', 'export to sarah@example.com', 'copy this into a new slate',
+    'save this to a project', 'save to Q4 planning project', 'open this in a new tab', 'save for later', 'export for print',
+    'copy this to my clipboard',
+  ]) {
+    const m = matchChatIntent(say, { vendors: [{ id: 'canva', name: 'Canva' }] })
+    assert.ok(!m || !m.intent.startsWith('export.'), say + ' -> ' + m?.intent)
+  }
+})
+
+test('Download in everyday words: a bare export, the slides or deck, an image', () => {
+  const format = (say) => {
+    const m = matchChatIntent(say)
+    assert.equal(m?.intent, 'export.download', say)
+    return m.args.format
+  }
+  assert.equal(format('export'), null)
+  assert.equal(format('export this slate'), null)
+  assert.equal(format('download the slides'), 'pptx')
+  assert.equal(format('export the presentation'), 'pptx')
+  assert.equal(format('export the deck'), 'pptx')
+  assert.equal(format('can I get this as an image'), 'png')
+  assert.equal(format('send me a pdf'), 'pdf')
+  assert.equal(matchChatIntent('download the slides').actionId, 'exports.presentation')
+  // Google Slides is a Save to, never the PowerPoint download
+  assert.equal(matchChatIntent('export to google slides')?.intent, 'export.saveTo')
 })

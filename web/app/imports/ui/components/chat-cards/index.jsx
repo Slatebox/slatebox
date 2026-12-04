@@ -20,7 +20,7 @@ export const CHAT_CARDS = Object.freeze({
   connected: ConnectedListCard,
   invite: InviteCard,
   // Export, download and Save to (unit 3): "export to Canva", "download as PDF", "give me the Mermaid", "make an embed"
-  'save-to': ({ intent, shareId }) => <SaveToCard shareId={shareId} to={intent?.args?.to || ''} />,
+  'save-to': ({ intent, shareId }) => <SaveToCard shareId={shareId} to={intent?.args?.to || ''} format={intent?.args?.format || null} />,
   download: ({ intent, shareId }) => <DownloadCard shareId={shareId} format={intent?.args?.format || null} />,
   mermaid: ({ shareId }) => <MermaidCard shareId={shareId} />,
   embed: ({ shareId }) => <EmbedCard shareId={shareId} />,

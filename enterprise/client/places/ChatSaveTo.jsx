@@ -25,7 +25,10 @@ import PlaceCard from './PlaceCard'
 import { placesApi } from './places-api'
 import { rowLabel, saveToState } from './place-model.mjs'
 
-export default function ChatSaveTo({ shareId, to }) {
+// A file the words named ("to my Drive as a PDF"), first among an entry's formats so its card starts on it.
+const preferring = (entry, format) => (format && entry?.formats?.includes(format) ? { ...entry, formats: [format, ...entry.formats.filter((f) => f !== format)] } : entry)
+
+export default function ChatSaveTo({ shareId, to, format = null }) {
   const [asked, setAsked] = useState(to)
   const [state, setState] = useState(null)
   const [entryId, setEntryId] = useState(null)
@@ -66,7 +69,7 @@ export default function ChatSaveTo({ shareId, to }) {
   }
 
   if (state.kind === 'closed') return null
-  const entry = [state.entry, ...state.others].find((e) => e.id === entryId) || state.entry
+  const entry = preferring([state.entry, ...state.others].find((e) => e.id === entryId) || state.entry, format)
   return (
     <Box data-chat-card="saveTo" data-state="place" data-place-entry={entry.id} sx={{ display: 'grid', gap: 1 }}>
       {state.others.length > 0 && (

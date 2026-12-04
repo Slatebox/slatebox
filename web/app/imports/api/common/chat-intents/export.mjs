@@ -13,6 +13,7 @@
 // "make ..." is read as a Save to only when it names one of those entries (registered by the enterprise
 // code from its gallery data: registerSaveToNames); anything else ("make a flowchart") is left to the drawing.
 // Pure: no Meteor, no React, so the tests drive it directly.
+import { resolveVendor } from './words.mjs'
 
 // The built-in files, in the Download card's order. pptx is the slate's presentation (exports.presentation);
 // every other is the slate itself (exports.slate).
@@ -66,6 +67,19 @@ export function namesSaveTo(words, names = saveToNames) {
   return names.some((name) => name.every((w) => said.has(w)))
 }
 
+// Words in the entries' names that say what is made, not where ("Canva design", "Google Docs"): the tool is the rest.
+const KIND_WORDS = new Set(['doc', 'design', 'graphic', 'webpage', 'web', 'page', 'slide', 'make', 'deck', 'file'])
+/**
+ * Whether the words name a tool: a word of a Save to entry's own name that is not a kind of thing ("Canva",
+ * "Drive", "Gamma"), or a whole phrase that is one of the gallery's cards (ctx.vendors, data only). "the left",
+ * "a box" or "the team" never is one, so those stay with the drawing (or Share).
+ */
+export function namesTool(words, { names = saveToNames, vendors = [] } = {}) {
+  const tools = new Set(names.flat().filter((w) => !KIND_WORDS.has(w)))
+  if (nameWords(words).some((w) => tools.has(w))) return true
+  return Boolean(resolveVendor(String(words ?? ''), vendors))
+}
+
 // ---------- the rows ----------
 
 const MAX_WORDS = 14
@@ -92,16 +106,34 @@ const EMBED = [
 
 // "download as PDF", "export as PNG", "save it as PowerPoint", "download", "export to SVG", "give me a PDF"
 const DOWNLOAD_VERB = re(String.raw`(?:download|export|save|get|give\s+me|send\s+me|make)\s+(?:me\s+)?${what}\s*(?:(?:as|to|in|into)\s+)?(?:an?\s+)?(.*?)(?:\s+(?:file|version|copy))?`)
-const DOWNLOAD_ONLY = re(String.raw`download\s*${what}`)
+// "download", "export", "export this slate": the Download card, a format still to pick
+const DOWNLOAD_ONLY = re(String.raw`(?:download|export)\s*${what}`)
+// "download the slides", "export the deck as a file": the slate's presentation (PowerPoint)
+const PRESENTATION = /^(?:the\s+|my\s+|our\s+|this\s+)?(?:slides?|deck|presentation)$/i
 
-// "export to Canva", "save this to Google Drive", "send it to Gamma", "put it in my Drive"
-const SAVE_TO = re(String.raw`(?:export|save|send|put|copy|push|upload|publish)\s+${what}\s*(?:to|into|in|on|onto)\s+(.+?)`)
+// "export to Canva", "save this to Google Drive", "send it over to Gamma", "put it in my Drive",
+// "save a copy to my Google Drive", "share this to Canva", "export for Canva"
+const SAVE_TO = re(String.raw`(export|save|send|put|copy|push|upload|publish|share)\s+(?:a\s+copy(?:\s+of)?\s+)?${what}\s*(?:over\s+|across\s+)?(to|into|in|on|onto|for)\s+(.+?)`)
 // "save as a Google Doc", "export as Google Slides"
-const SAVE_AS = re(String.raw`(?:export|save|send)\s+${what}\s*as\s+(.+?)`)
+const SAVE_AS = re(String.raw`(export|save|send)\s+${what}\s*(as)\s+(.+?)`)
+// "open this in Canva", "I want this in Canva", "get this into Google Drive" (only when a tool is named)
+const OPEN_IN = re(String.raw`(open|edit|view|i\s+(?:want|need)|i(?:'|’)?d\s+like|i\s+would\s+like|get|have)\s+${what}\s*(in|into|on|as)\s+(?:an?\s+)?(.+?)`)
+// "Canva export", "Google Drive export" (only when a tool is named)
+const TOOL_EXPORT = /^(?:an?\s+)?((?:\S+\s+){0,2}?\S+)\s+(?:export|save)$/i
+// Export and upload say "out of Slatebox" on their own; the rest ("put it on the left", "copy it into a box",
+// "send this to the team") say so only with a tool's name.
+const OUTWARD_VERBS = new Set(['export', 'upload', 'publish'])
+// Never a tool: a person, a place on the slate, Slatebox's own things (Share, projects, the drawing take these).
+const NOT_A_TOOL = /@|\b(?:left|right|top|bottom|middle|cent(?:er|re)|corner|side|front|back|box|group|frame|notes?|sticky|column|row|lane|section|slates?|boards?|canvas|whiteboard|projects?|folders?|team|everyone|people|channel|trash|library|clipboard|me|us|him|her|them)\b/i
+// Courtesy after the destination ("export to Canva for me", "…now"): not part of it.
+const TRAILING = /\s+(?:for\s+(?:me|us)|right\s+now|now|please|pls|thanks|thank\s+you)$/i
+const destinationOf = (said) => { let to = String(said ?? '').trim(); for (let i = 0; i < 3; i += 1) to = to.replace(TRAILING, '').trim(); return to }
 // "make Google Slides", "create a Canva design from this", "turn this into a Google Doc"
 const MAKE = re(String.raw`(?:make|create|turn\s+${what}\s+into|convert\s+${what}\s+(?:to|into))\s+(.+?)`)
 
 const firstMatch = (patterns, message) => patterns.some((p) => p.test(message))
+// The names a row reads tools by: the entries' own (or the test's ctx.saveToNames) and the gallery's cards.
+const toolsOf = (ctx) => ({ names: Array.isArray(ctx?.saveToNames) ? ctx.saveToNames.map(nameWords) : saveToNames, vendors: Array.isArray(ctx?.vendors) ? ctx.vendors : [] })
 
 export const EXPORT_ROWS = Object.freeze([
   Object.freeze({
@@ -133,14 +165,16 @@ export const EXPORT_ROWS = Object.freeze([
     card: 'download',
     mcpTool: 'export_slate',
     reply: (args) => EXPORT_WORDS.download(args?.format || null),
-    match(message) {
+    match(message, ctx = {}) {
       const text = clean(message)
       if (!short(text)) return null
       if (DOWNLOAD_ONLY.test(text)) return { args: { format: null } }
       const m = DOWNLOAD_VERB.exec(text)
       if (!m) return null
-      const rest = m[1] || ''
-      const format = formatOf(rest)
+      const rest = destinationOf(m[1] || '')
+      // a tool named with the format ("save it to my Drive as a PDF") is a Save to, not a download
+      if (namesTool(rest, toolsOf(ctx))) return null
+      const format = PRESENTATION.test(rest) ? 'pptx' : formatOf(rest)
       // only a format, said plainly ("as a PDF", "PowerPoint file"): never "a launch plan as a PDF"
       if (!format || nameWords(rest).length > 3) return null
       // PowerPoint is the slate's presentation: its own action and tool (exports.presentation, export_presentation).
@@ -158,17 +192,35 @@ export const EXPORT_ROWS = Object.freeze([
     personOnlyReason: 'Saving into a tool outside Slatebox runs only on the person\'s own click on its card.',
     mcpTool: 'save_to',
     reply: (args) => EXPORT_WORDS.saveTo(args?.to || 'that tool'),
+    // the gallery is read for these words, so a vendor named here is known (needsVendors)
+    cue: /^(?:export|save|send|put|copy|push|upload|publish|share|open|edit|view|i|get|have)\b|\s(?:export|save)$/i,
     match(message, ctx = {}) {
       const text = clean(message)
       if (!short(text)) return null
+      const tools = toolsOf(ctx)
+      const saveTo = (said) => {
+        const to = destinationOf(said)
+        // a Drive save may name its file ("to my Drive as a PDF"): the card starts on it
+        const format = formatOf(to)
+        return { args: { to: to.slice(0, 80), ...(['png', 'pdf'].includes(format) && { format }) } }
+      }
       const m = SAVE_TO.exec(text) || SAVE_AS.exec(text)
       if (m) {
-        const to = m[1].trim()
-        if (!to || formatOf(to)) return null
-        return { args: { to: to.slice(0, 80) } }
+        const [, verb, prep, said] = m
+        const to = destinationOf(said)
+        if (!to) return null
+        if (namesTool(to, tools)) return /@/.test(to) ? null : saveTo(to)
+        // not a tool by name: only "export to Notion"-like words (the card then says what it can be saved to);
+        // never a format alone (the Download row), a person, a place on the slate, or "for ..."
+        if (formatOf(to) || prep.toLowerCase() === 'for' || NOT_A_TOOL.test(to) || !OUTWARD_VERBS.has(verb.toLowerCase())) return null
+        return saveTo(to)
       }
+      const open = OPEN_IN.exec(text)
+      if (open && !/@/.test(open[3]) && namesTool(destinationOf(open[3]), tools)) return saveTo(open[3])
+      const named = TOOL_EXPORT.exec(text)
+      if (named && namesTool(named[1], tools)) return saveTo(named[1])
       const made = MAKE.exec(text)
-      if (made && namesSaveTo(made[1], ctx?.saveToNames ? ctx.saveToNames.map(nameWords) : saveToNames)) return { args: { to: made[1].trim().slice(0, 80) } }
+      if (made && namesSaveTo(made[1], tools.names)) return saveTo(made[1])
       return null
     },
   }),

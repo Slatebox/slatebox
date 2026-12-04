@@ -12,11 +12,11 @@ import { enterpriseSlots } from '../../../api/client/enterprise-slots.mjs'
 import { EXPORT_WORDS } from '../../../api/common/chat-intents/export.mjs'
 import DownloadCard from './DownloadCard.jsx'
 
-export default function SaveToCard({ shareId, to }) {
+export default function SaveToCard({ shareId, to, format = null }) {
   const filled = useSyncExternalStore(enterpriseSlots.subscribe, () => Boolean(enterpriseSlots.get('chat.saveTo')))
   const [download, setDownload] = useState(false)
-  if (filled) return <EnterpriseSlot name="chat.saveTo" shareId={shareId} to={to} />
-  if (download) return <DownloadCard shareId={shareId} />
+  if (filled) return <EnterpriseSlot name="chat.saveTo" shareId={shareId} to={to} format={format} />
+  if (download) return <DownloadCard shareId={shareId} format={format} />
   return (
     <Box data-chat-card="saveTo" data-state="none" sx={{ display: 'grid', gap: 1 }}>
       <Typography variant="body2">{EXPORT_WORDS.noSaveTo}</Typography>

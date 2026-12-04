@@ -671,7 +671,7 @@ export function placeActions(service) {
       },
       output: obj({ ...placeRunOut, entry: placeEntryOut, others: { type: 'array', items: placeEntryOut }, connectUrl: { type: 'string', description: 'With check, when it is not connected yet: where the person connects it.' } }),
       tool: { name: 'save_to', title: 'Save a slate to Canva, Google Drive, Docs, Slides or Gamma', description: 'Save a slate to a tool the person connected, by name ("Canva", "a Google Doc", "Gamma webpage"): a save into their own account comes back pending, with the address where they approve it; nothing is sent before they do.' },
-      audit: { action: 'integration.proposed', target: (input) => ({ type: 'slate', id: input.shareId }), details: (input) => ({ actionId: 'places.saveTo', source: String(input.to || '').slice(0, 80) }) },
+      audit: { action: 'integration.proposed', target: (input) => ({ type: 'slate', id: input.shareId }), details: (input) => ({ actionId: 'places.saveTo', source: String(input.to || '').slice(0, 80), ...(input.check && { check: true }) }) },
       handler: run('placesSaveTo'),
     }),
     // Pending cards (an agent's save into the person's own account): the person's own, in the app only.

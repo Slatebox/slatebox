@@ -71,6 +71,9 @@ const { matchChatIntent } = await import('../web/app/imports/api/common/chat-int
 const h = React.createElement
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 enterpriseSlots.api.fill('chat.saveTo', ChatSaveTo)
+// the Save to entries' own names, as enterprise/client/index.jsx registers them from the gallery's data
+const { registerSaveToNames } = await import('../web/app/imports/api/common/chat-intents/export.mjs')
+registerSaveToNames(['Gamma doc', 'Gamma webpage', 'Google Drive', 'Google Docs', 'Google Slides', 'Canva design', 'Canva graphic'])
 
 const settle = async () => {
   for (let i = 0; i < 6; i++) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
@@ -146,7 +149,7 @@ test('"save as a Google Doc": the card draws the slate\'s picture and calls goog
 test('a name this slate cannot be saved to: what it can be saved to, one click each', async () => {
   calls.length = 0
   answers = { 'places.saveTo': () => { throw Object.assign(new Error('Slatebox can save this slate to Canva design, Google Docs.'), { reason: 'Slatebox can save this slate to Canva design, Google Docs.', error: 'not_found', details: { offered: ['Canva design', 'Google Docs'] } }) } }
-  const chat = await mount(card('save to my notes'))
+  const chat = await mount(card('export to Notion'))
   assert.equal(chat.q('[data-chat-card="saveTo"]').getAttribute('data-state'), 'none')
   assert.ok(chat.q('[data-save-to-pick="Google Docs"]'))
   await chat.done()
