@@ -8,8 +8,8 @@
 //      (fill, cover, roll, deep) and several screen shapes;
 //   2. the file: a PowerPoint file made for agents is opened (unzipped) and holds one slide per step,
 //      each picture 16:9 at a good size and drawn from exactly that frame, and the speaker notes;
-//   3. the dialog (Export, slate/ExportCards.jsx) rendered: one card per kind of file, named, said in
-//      plain words, the PowerPoint card and the presentation PDF only with a presentation.
+//   3. the dialog (Export, slate/ExportCards.jsx) rendered: a Download list, one row per kind of file,
+//      named, said in plain words; PowerPoint and the presentation PDF only with a presentation.
 // Run: node --import ./scripts/enterprise-resolve.mjs --test scripts/presentation-slides.test.mjs
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -226,8 +226,10 @@ test('a PowerPoint file opened: one slide per step, each picture 16:9 at 2667 ×
 })
 
 // ─── 3. The Export dialog ───────────────────────────────────────────────
+// Restated (2026-12-04, export modal cleanup): six cards became two lists, Download (one row per kind of
+// file, one Download button each, extras in the row's More menu, options behind Options) and Send to.
 
-const { default: ExportCards, DECK_PDF_ITEM, NO_DECK } = await import('../web/app/imports/ui/components/slate/ExportCards.jsx')
+const { default: ExportCards, DECK_PDF_ITEM, NO_DECK, COPY_LINK_ITEM } = await import('../web/app/imports/ui/components/slate/ExportCards.jsx')
 const noop = () => {}
 const cardsHtml = (props = {}) => renderToStaticMarkup(React.createElement(ExportCards, {
   pngScale: 2, onPngScale: noop, layout: 'fit', onLayout: noop, paper: 'letter', onPaper: noop,
@@ -235,73 +237,80 @@ const cardsHtml = (props = {}) => renderToStaticMarkup(React.createElement(Expor
   slides: 6, ...props,
 })).replace(/<style[^>]*>[^<]*<\/style>/g, '')
 const text = (html) => html.replace(/<[^>]+>/g, ' ').replace(/&#x27;|&apos;/g, '\'').replace(/\s+/g, ' ')
+const buttonOf = (html, marker) => new RegExp(`<button[^>]*${marker}[^>]*>`).exec(html)?.[0] || ''
 
-test('the dialog: one bordered card per kind of file, each a named region with one plain line, in three columns, two on a tablet, one on a phone', () => {
+test('the dialog: a Download list, a named region with one plain line, one row per kind of file, each said plainly with one Download button', () => {
   const html = cardsHtml()
-  const names = [...html.matchAll(/<h3[^>]*>([^<]+)<\/h3>/g)].map((m) => m[1])
-  assert.deepEqual(names, ['PNG', 'SVG', 'PDF', 'PowerPoint', 'Open in another tool'])
   const sections = [...html.matchAll(/<section([^>]*)>/g)].map((m) => m[1])
-  assert.equal(sections.length, 5)
-  for (const attrs of sections) {
-    const labelled = /aria-labelledby="([^"]+)"/.exec(attrs)[1]
-    const described = /aria-describedby="([^"]+)"/.exec(attrs)[1]
-    assert.match(html, new RegExp(`<h3[^>]*id="${labelled}"`))
-    assert.match(html, new RegExp(`id="${described}"[^>]*>[^<]{10,}<`), 'a line saying what it makes')
-  }
-  assert.deepEqual([...html.matchAll(/data-export-card="([a-z]+)"/g)].map((m) => m[1]), ['png', 'svg', 'pdf', 'pptx', 'tools'])
+  assert.equal(sections.length, 1, 'Download only: Send to is the agent place\'s, drawn by enterprise code')
+  const labelled = /aria-labelledby="([^"]+)"/.exec(sections[0])[1]
+  assert.match(html, new RegExp(`<h3[^>]*id="${labelled}"[^>]*>Download</h3>`))
+  assert.deepEqual([...html.matchAll(/data-export-row="([a-z]+)"/g)].map((m) => m[1]), ['png', 'svg', 'pdf', 'pptx', 'diagram'])
+  assert.deepEqual([...html.matchAll(/<h4[^>]*>([^<]+)<\/h4>/g)].map((m) => m[1]), ['PNG', 'SVG', 'PDF', 'PowerPoint', 'Diagram tools'])
   const words = text(html)
-  for (const said of ['A picture of the whole slate.', 'Sharp at any size, for web pages and design tools.', 'The whole slate, to print or send.', '6 slides, each the frame the presentation comes to rest on, with your speaker notes.', 'Files other diagram tools open, made from the slate as it is.'])
+  for (const said of ['A picture of the whole slate, at 2x.', 'Sharp at any size, for the web and design tools.', 'The whole slate on one Letter page.', '6 slides with your speaker notes.', 'For draw.io, Excalidraw or Mermaid.'])
     assert.ok(words.includes(said), said)
-  // Three columns on a wide screen, two on a tablet, one on a phone; the dialog is wide for Export only.
+  // each Download button names its file for a screen reader; one main button (PNG, the most common)
+  for (const [marker, name] of [['data-export-png', 'PNG'], ['data-export-svg', 'SVG'], ['data-export-pdf=""', 'PDF'], ['data-export-deck-pptx', 'PowerPoint']])
+    assert.match(buttonOf(html, marker), new RegExp(`aria-label="Download ${name}"`), marker)
+  assert.match(buttonOf(html, 'data-export-png'), /MuiButton-contained/)
+  assert.doesNotMatch(buttonOf(html, 'data-export-svg'), /MuiButton-contained/)
+  // the diagram tools are one menu button, not three
+  assert.match(buttonOf(html, 'data-export-diagram'), /aria-haspopup="menu"[^>]*aria-expanded="false"/)
+  assert.doesNotMatch(html, /data-export-(drawio|excalidraw|mermaid)=""/, 'in the menu, not on the dialog')
+  // side by side on a wide screen, one above the other on a phone; the dialog is md for Export only
   const source = app('imports/ui/components/slate/ExportCards.jsx')
-  assert.match(source, /gridTemplateColumns: \{ xs: '1fr', sm: '1fr 1fr', md: 'repeat\(3, minmax\(0, 1fr\)\)' \}/)
-  assert.match(app('imports/ui/components/slate/SlateOutputDialog.jsx'), /maxWidth=\{wide \? 'lg' : 'xs'\}/)
-  // Plain words: no "AI", no giant Mermaid button, Mermaid a peer of draw.io and Excalidraw.
+  assert.match(source, /gridTemplateColumns: \{ xs: '1fr', md: 'repeat\(auto-fit, minmax\(320px, 1fr\)\)' \}/)
+  assert.match(app('imports/ui/components/slate/SlateOutputDialog.jsx'), /maxWidth=\{wide \? 'md' : 'xs'\}/)
+  // plain words: no "AI"; the options are not on the dialog until asked for
   assert.doesNotMatch(words, /\bAI\b/)
-  assert.doesNotMatch(words, /Mermaid: export or import/)
-  const tools = html.slice(html.indexOf('data-export-card="tools"'))
-  assert.deepEqual([...tools.matchAll(/data-export-(drawio|excalidraw|mermaid)=""[^>]*>([^<]+)</g)].map((m) => [m[1], m[2]]), [['drawio', 'draw.io'], ['excalidraw', 'Excalidraw'], ['mermaid', 'Mermaid']])
+  assert.doesNotMatch(html, /data-export-options=""/)
+  assert.doesNotMatch(words, /\b1x\b|Tiled, true size/)
 })
 
-test('the dialog: PDF is a split button whose menu holds the presentation PDF, said plainly; PowerPoint downloads with a presentation and says how to make one without', () => {
+test('the dialog: the presentation PDF is in the PDF row\'s More menu; PowerPoint downloads with a presentation and waits, with its reason, without', () => {
   const withDeck = cardsHtml({ slides: 6 })
-  assert.match(withDeck, /aria-label="PDF downloads"/)
-  assert.match(withDeck, /<button[^>]*aria-label="More PDF downloads"[^>]*aria-haspopup="menu"[^>]*aria-expanded="false"/)
+  assert.match(buttonOf(withDeck, 'data-export-more="pdf"'), /aria-label="More PDF downloads"[^>]*aria-haspopup="menu"[^>]*aria-expanded="false"/)
   assert.deepEqual({ ...DECK_PDF_ITEM }, { primary: 'Presentation PDF', secondary: 'One page per slide of this slate\'s presentation' })
-  assert.match(app('imports/ui/components/slate/ExportCards.jsx'), /<ListItemText primary=\{DECK_PDF_ITEM\.primary\} secondary=\{DECK_PDF_ITEM\.secondary\} \/>/)
-  assert.match(withDeck, /data-export-deck-pptx=""[^>]*>Download PowerPoint</)
-  assert.doesNotMatch(withDeck, /data-export-no-deck/)
+  assert.match(app('imports/ui/components/slate/ExportCards.jsx'), /more=\{hasDeck \? \[\{ key: 'deck', \.\.\.DECK_PDF_ITEM, run: onDeckPdf, attrs: \{ 'data-export-deck-pdf': '' \} \}\] : \[\]\}/)
+  assert.doesNotMatch(buttonOf(withDeck, 'data-export-deck-pptx'), /disabled/)
 
   const none = cardsHtml({ slides: 0 })
-  assert.doesNotMatch(none, /More PDF downloads|data-export-deck-pptx/, 'no menu with nothing in it, no dead button')
-  assert.ok(text(none).includes(NO_DECK))
-  assert.ok(text(none).includes('One slide per step of this slate\'s presentation, with your speaker notes.'))
+  assert.doesNotMatch(none, /data-export-more="pdf"/, 'no menu with nothing in it')
+  assert.match(buttonOf(none, 'data-export-deck-pptx'), /disabled=""/, 'PowerPoint waits until there is a presentation')
+  assert.ok(text(none).includes(NO_DECK), 'and says why, in one line')
   const looking = cardsHtml({ slides: null })
-  assert.match(looking, /data-export-deck-looking=""/)
-  assert.doesNotMatch(looking, /data-export-deck-pptx|data-export-no-deck/)
-  assert.ok(text(cardsHtml({ slides: 1 })).includes('1 slide, each'))
+  assert.match(buttonOf(looking, 'data-export-deck-pptx'), /disabled=""/)
+  assert.ok(text(looking).includes('Looking for this slate\'s presentation…'))
+  assert.ok(text(cardsHtml({ slides: 1 })).includes('1 slide with your speaker notes.'))
 })
 
-test('the dialog: hosted links are named buttons (no bare copy icons), only where the host stores images; every button waits while a file is made', () => {
-  const off = cardsHtml({ cloudLinks: false })
-  assert.doesNotMatch(off, /Copy hosted link|data-export-cloud-link/)
+test('the dialog: hosted links are one Copy link in the PNG and SVG rows\' More menus, only where the host stores images; every button waits while a file is made', () => {
+  const off = cardsHtml({ cloudLinks: false, slides: 0 })
+  assert.doesNotMatch(off, /data-export-more=|Copy hosted link|Copy link/, 'no More menus with nothing in them')
   const on = cardsHtml({ cloudLinks: true })
-  assert.deepEqual([...on.matchAll(/aria-label="(Copy hosted link to the [A-Z]+)"[^>]*data-export-cloud-link="([a-z]+)"[^>]*>(?:<span[^>]*>.*?<\/span>)?Copy hosted link</g)].map((m) => [m[1], m[2]]),
-    [['Copy hosted link to the PNG', 'png'], ['Copy hosted link to the SVG', 'svg']])
+  assert.deepEqual([...on.matchAll(/aria-label="(More [A-Z]+ downloads)"[^>]*data-export-more="([a-z]+)"/g)].map((m) => [m[1], m[2]]),
+    [['More PNG downloads', 'png'], ['More SVG downloads', 'svg'], ['More PDF downloads', 'pdf']])
+  assert.deepEqual({ ...COPY_LINK_ITEM }, { primary: 'Copy link', secondary: 'A hosted copy anyone with the link can open' })
+  assert.match(app('imports/ui/components/slate/ExportCards.jsx'), /cloudLinks \? \[\{ key: 'link', \.\.\.COPY_LINK_ITEM, run, attrs: \{ 'data-export-cloud-link': kind \} \}\] : \[\]/)
+  assert.doesNotMatch(on, /Copy hosted link/, 'no link buttons on the dialog itself')
   assert.doesNotMatch(app('imports/ui/components/slate/SlateExport.jsx'), /FileCopyIcon|IconButton/)
   const busy = cardsHtml({ busy: true, cloudLinks: true })
   const buttons = [...busy.matchAll(/<button([^>]*)>/g)].map((m) => m[1])
-  assert.ok(buttons.length >= 14)
+  assert.equal(buttons.length, 9, 'five Downloads, three More menus and Options')
   for (const attrs of buttons) assert.match(attrs, /disabled=""/, attrs)
   assert.match(busy, /aria-busy="true"/)
   assert.match(busy, /role="status" aria-live="polite"/)
 })
 
-test('the dialog: Save to is the agent place\'s card (its entries from the server), in the same card as the others; the dialog stays free of gates', () => {
+test('the dialog: Send to is the agent place\'s list (its entries from the server), beside Download; the dialog stays free of gates', () => {
   const places = readFileSync(new URL('../enterprise/client/places/PlaceEntries.jsx', import.meta.url), 'utf8')
-  assert.match(places, /<ExportCard title="Save to" description="[^"]+" data-export-card="save-to" data-place=\{place\}>/)
-  // nothing to show and nothing hidden: no empty Save to card (rows the person hid leave Show hidden, a real control)
-  assert.match(places, /if \(!entries\.length && !hidden\) return card \|\| null/, 'nothing connected: no empty Save to card')
+  assert.match(places, /<SaveToList place=\{place\} groups=\{groups\.groups\} connects=\{groups\.connects\} hidden=\{hidden\}/)
+  const list = readFileSync(new URL('../enterprise/client/places/SaveToList.jsx', import.meta.url), 'utf8')
+  assert.match(list, /<ExportCard title="Send to" description=\{SEND_TO_ABOUT\} data-export-card="save-to" data-place=\{place\}>/)
+  // nothing to show and nothing hidden: no empty Send to (rows the person hid leave Show hidden, a real control)
+  assert.match(places, /if \(!entries\.length && !hidden\) return card \|\| null/, 'nothing connected: no empty Send to')
+  assert.match(list, /if \(!groups\.length && !connects\.length && !hidden\) return null/)
   const container = app('imports/ui/components/slate/SlateExport.jsx')
   assert.match(container, /saveTo=\{<EnterpriseSlot name="place\.export\.saveTo" variant="card" shareId=\{slate\?\.shareId\} draw=\{draw\} \/>\}/)
   assert.doesNotMatch(container + app('imports/ui/components/slate/ExportCards.jsx'), /\b(upgrade|Pro|plan|price)\b/)

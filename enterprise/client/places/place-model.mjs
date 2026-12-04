@@ -211,6 +211,43 @@ export function resultOfRun(answer) {
 export const FORMAT_WORDS = Object.freeze({ png: 'PNG', pdf: 'PDF', slate: 'Slate file', slatebox: 'Slate file', svg: 'SVG' })
 
 /**
+ * Export > Send to, one row per tool: an agent's entries grouped under it (Canva's design and graphic under
+ * one Canva, Gamma's doc and webpage under one Gamma), and a one-click save's file choices each an item of
+ * their own (Drive: PNG, PDF, Slate file). The Connect and not-set-up rows stand apart, for Connect more.
+ * Each item's words drop the tool's name the row already says ("Canva design" under Canva is "Design").
+ *   { groups: [{ key, label, icon, items: [{ key, entry, format, label }] }], connects: [entry] }
+ */
+function itemLabel(entry, format, tool) {
+  const lower = entry.label.toLowerCase()
+  const says = tool && (lower === tool.toLowerCase() || lower.startsWith(`${tool.toLowerCase()} `))
+  const named = says ? entry.label.slice(tool.length).trim() : entry.label
+  const name = named ? named[0].toUpperCase() + named.slice(1) : ''
+  const file = format ? FORMAT_WORDS[format] || format : ''
+  return [name, file].filter(Boolean).join(' · ') || entry.label
+}
+
+export function saveToGroups(entries) {
+  const groups = []
+  const byKey = new Map()
+  const list = Array.isArray(entries) ? entries : []
+  const connects = list.filter((entry) => entry.state === 'connect' || entry.state === 'unset')
+  list.filter((entry) => !connects.includes(entry)).forEach((entry) => {
+    const key = entry.cardId || entry.id
+    if (!byKey.has(key)) {
+      const group = { key, label: entry.system || entry.label, icon: entry.icon, items: [] }
+      byKey.set(key, group)
+      groups.push(group)
+    }
+    const group = byKey.get(key)
+    const choices = entry.oneClick && entry.formats.length > 1 ? entry.formats : [null]
+    choices.forEach((format) => {
+      group.items.push({ key: format ? `${entry.id}:${format}` : entry.id, entry, format: format || undefined, label: itemLabel(entry, format, group.label) })
+    })
+  })
+  return { groups, connects }
+}
+
+/**
  * Where a Connect row goes: that agent's page on Integrations, which connects it. With a way back (a
  * places.resumeStart token), Integrations brings the person back to this slate, into the entry's card.
  */

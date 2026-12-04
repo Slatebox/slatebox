@@ -5,29 +5,23 @@
 // that place on this slate (places.list), drawn as the host asks.
 //   variant 'items': rows for the host's own menu (reported through onItems, the shape the Present menu's
 //                    items have), and the entry's card beside the menu once one is picked.
-//   variant 'card':  a card of the Export dialog ("Save to"), one row per entry.
+//   variant 'card':  the Export dialog's Send to list (SaveToList), one row per tool, its ways in a menu.
 // Every entry opens its card (PlaceCard) and waits for Approve, except the person's own one-click save to
 // their own account (owner decision 1), which runs on the click and is audited on the server.
 // No place with nothing in it draws anything (no empty card, no dead row).
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useAtomValue, useSetAtom } from 'jotai'
 import Box from '@mui/material/Box'
-import Button from '@mui/material/Button'
-import IconButton from '@mui/material/IconButton'
-import CloseIcon from '@mui/icons-material/Close'
 import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined'
-import ToggleButton from '@mui/material/ToggleButton'
-import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
-import Typography from '@mui/material/Typography'
-import ExportCard from '/imports/ui/components/slate/ExportCard.jsx'
 import { currentSlate, globalMessage } from '/imports/ui/jotai/atoms'
 import { placeDrawer } from '/imports/ui/components/slate/placeDraw'
 import { openExportWindow } from '/imports/api/client/exportWindow.mjs'
 import IntegrationLogo from '../IntegrationLogo'
 import PlaceCard from './PlaceCard'
+import SaveToList from './SaveToList'
 import { placesApi } from './places-api'
 import { clientArgs } from './place-clients'
-import { connectHref, FORMAT_WORDS, listStep, placeEntries, resultOfRun, resumeEntryOf, rowHint, rowLabel, showHiddenLabel, unsetRow, withoutResumeEntry } from './place-model.mjs'
+import { connectHref, listStep, placeEntries, resultOfRun, resumeEntryOf, rowHint, rowLabel, saveToGroups, showHiddenLabel, unsetRow, withoutResumeEntry } from './place-model.mjs'
 
 export const PLACES_CHANGED = 'sb-places-changed'
 const errorText = (e) => e?.reason || e?.message || 'That did not work. Try again.'
@@ -129,7 +123,6 @@ export default function PlaceEntries({ place, variant = 'items', shareId, select
   // The host's own drawing (the Export dialog's), else the slate drawn on this page (the Present menu).
   const context = useMemo(() => ({ draw: draw || placeDrawer({ slate: () => window.slate, shareId, title: slate?.options?.name || 'Slate' }) }), [draw, shareId, slate?.options?.name])
   const oneClick = useOneClick({ shareId, context })
-  const [formats, setFormats] = useState({})
   const reported = useRef('')
 
   const setMessage = useSetAtom(globalMessage)
@@ -210,47 +203,12 @@ export default function PlaceEntries({ place, variant = 'items', shareId, select
   )
   if (variant === 'items') return card || null
   if (!entries.length && !hidden) return card || null
+  const groups = saveToGroups(entries)
 
   return (
     <>
-      <ExportCard title="Save to" description="A copy in a tool you connected. Anything that leaves your own account waits for your approval first." data-export-card="save-to" data-place={place}>
-        <Box sx={{ mt: 'auto' }} />
-        <Box sx={{ display: 'grid', gap: 1 }}>
-          {entries.map((entry) => {
-            const choices = entry.oneClick ? entry.formats : []
-            const format = formats[entry.id] ?? choices[0]
-            const hint = rowHint(entry)
-            return (
-              <Box key={entry.id} data-place-row={entry.id} data-place-state={entry.state} sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'stretch', minWidth: 0 }}>
-                {/* The row keeps to the card: long words are cut short (the whole of them in its title), and the
-                    format choice moves under the row when it does not fit beside it. */}
-                <Button variant="outlined" color="secondary" size="small" title={hint || undefined}
-                  sx={{ justifyContent: 'flex-start', textAlign: 'left', minWidth: 0, flex: '1 1 150px', overflow: 'hidden', gap: 1, py: 0.5 }}
-                  onClick={(e) => pick(entry, e.currentTarget, format)} data-place-pick="">
-                  <IntegrationLogo card={entry.icon} decorative size={22} mark={14} radius="6px" />
-                  <Box component="span" sx={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flex: choices.length > 1 ? 1 : '0 0 auto', maxWidth: '100%' }}>{rowLabel(entry)}</Box>
-                  {choices.length <= 1 && hint && (
-                    <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 'auto', pl: 1, minWidth: 0, flexShrink: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontWeight: 400 }}>{hint}</Typography>
-                  )}
-                </Button>
-                {(entry.state === 'connect' || unsetRow(entry)) && (
-                  <IconButton size="small" aria-label={`Hide ${rowLabel(entry)}`} title="Hide" data-place-dismiss="" onClick={() => hide(entry)}><CloseIcon fontSize="small" /></IconButton>
-                )}
-                {choices.length > 1 && (
-                  <ToggleButtonGroup size="small" exclusive value={format} aria-label={`${entry.label}: format`}
-                    onChange={(_, next) => next && setFormats({ ...formats, [entry.id]: next })}>
-                    {choices.map((f) => <ToggleButton key={f} value={f} sx={{ px: 1, py: 0.25, whiteSpace: 'nowrap' }}>{FORMAT_WORDS[f] || f}</ToggleButton>)}
-                  </ToggleButtonGroup>
-                )}
-              </Box>
-            )
-          })}
-          {hidden > 0 && (
-            <Button size="small" color="secondary" startIcon={<VisibilityOutlined fontSize="small" />} sx={{ justifySelf: 'start' }}
-              onClick={showHidden} data-place-show-hidden="">{showHiddenLabel(hidden)}</Button>
-          )}
-        </Box>
-      </ExportCard>
+      <SaveToList place={place} groups={groups.groups} connects={groups.connects} hidden={hidden}
+        onPick={pick} onHide={hide} onShowHidden={showHidden} />
       {card}
     </>
   )

@@ -464,13 +464,15 @@ test('boot binding: every bound action binds (writes declare idempotency), the e
 test('people: Export has PNG at 1x, 2x and 4x, a PDF of the slate (one page or tiled, Letter or A4) and of the presentation', () => {
   const panel = app('imports/ui/components/slate/SlateExport.jsx')
   // Restated (2026-12-01): the cards live in ExportCards.jsx; the presentation PDF is the PDF button's menu.
+  // Restated (2026-12-04): one row per file; the presentation PDF is the PDF row's More menu, the options
+  // sit behind Options and are remembered (exportOptions.mjs).
   const cards = app('imports/ui/components/slate/ExportCards.jsx')
   assert.match(cards, /options=\{\[\[1, '1x'\], \[2, '2x'\], \[4, '4x'\]\]\}/)
   assert.match(panel, /onExport\('png', \{ scale \}, /)
   assert.match(cards, /\['fit', 'One page'\], \['tiled', 'Tiled, true size'\]/)
   assert.match(cards, /\['letter', 'Letter'\], \['a4', 'A4'\]/)
   assert.match(panel, /noteDownload\(slate\?\.shareId, 'pdf'\)/)
-  assert.match(cards, /data-export-pdf="" onClick=\{onPdf\}[^>]*>Download PDF</)
+  assert.match(cards, /\{download\('PDF', \{ 'data-export-pdf': '' \}, onPdf\)\}/)
   assert.match(cards, /primary: 'Presentation PDF', secondary: 'One page per slide of this slate\\'s presentation'/)
   assert.match(panel, /onPdf=\{\(\) => downloadPdf\('slate'\)\}/)
   assert.match(panel, /onDeckPdf=\{\(\) => downloadPdf\('deck'\)\}/)
@@ -783,15 +785,20 @@ test('people: the browser caps a PNG by its area too, and an empty picture is sa
 test('people: the dialog labels Paper, says how far a PDF is, and holds every download while one is made', () => {
   const panel = app('imports/ui/components/slate/SlateExport.jsx')
   // Restated (2026-12-01): the cards are ExportCards.jsx; a label names its choice for a screen reader.
+  // Restated (2026-12-04): every Download is one helper and every menu one MenuButton, each waiting on busy
+  // (the rendered dialog with busy has every button disabled: presentation-slides.test.mjs).
   const cards = app('imports/ui/components/slate/ExportCards.jsx')
   assert.match(cards, /<Choice label="Paper" disabled=\{busy\} value=\{paper\}/)
   assert.match(cards, /<Typography id=\{id\} variant="caption" component="div"[^>]*>\{label\}<\/Typography>\s*<ToggleButtonGroup[^>]*aria-labelledby=\{id\}/)
   assert.match(cards, /aria-busy=\{busy\}/)
   assert.match(panel, /setProgress\(`Making page \$\{n\} of \$\{total\}…`\)/)
   assert.match(cards, /role="status" aria-live="polite"/)
-  for (const marker of ['data-export-png', 'data-export-svg', 'data-export-pdf', 'data-export-pdf-more', 'data-export-deck-pdf', 'data-export-drawio', 'data-export-excalidraw', 'data-export-mermaid', 'data-export-deck-pptx'])
-    assert.match(cards, new RegExp(`disabled=\\{busy\\}[^>]*${marker}|${marker}[^>]*disabled=\\{busy\\}`), marker)
-  assert.equal((cards.match(/disabled=\{busy\}/g) || []).length, 13, 'the three choices, PNG, SVG, the hosted links, the PDF and its menu button, the presentation PDF, the PowerPoint file and the draw.io, Excalidraw and Mermaid files')
+  assert.match(cards, /<Button variant=\{main \? 'contained' : 'outlined'\} color="secondary" size="small" disableElevation disabled=\{busy\}/)
+  for (const marker of ['data-export-png', 'data-export-svg', 'data-export-pdf', 'data-export-deck-pptx'])
+    assert.match(cards, new RegExp(`\\{download\\('[A-Za-z]+', \\{ '${marker}': ''`), marker)
+  assert.match(cards, /ref: anchor, disabled: busy, 'aria-haspopup': 'menu'/, 'the More and diagram menu buttons wait')
+  assert.match(cards, /<MenuItem key=\{item\.key\} disabled=\{busy\}/, 'and so does each menu item')
+  assert.equal((cards.match(/<Choice label="[^"]+" disabled=\{busy\}/g) || []).length, 3, 'the three options')
   assert.match(panel, /if \(made\.trueSize === false\) msg\(SMALLER_TILES_NOTE, saved\)/)
   // no propTypes or defaultProps (React 19 ignores both on a function component): defaults are parameters
   assert.doesNotMatch(panel, /SlateExport\.(propTypes|defaultProps)/)
@@ -888,8 +895,10 @@ test('people: Export saves a draw.io or an Excalidraw file of the slate as it is
   assert.match(panel, /slateToDiagram\(\{ \.\.\.slateJSONOf\(engine\(\)\), shareId: slate\?\.shareId \}, format\)/)
   assert.match(panel, /noteDownload\(slate\?\.shareId, format\)/)
   // Restated (2026-12-01): the buttons sit in the "Open in another tool" card (ExportCards.jsx).
+  // Restated (2026-12-04): they are the Diagram tools row's one menu.
   assert.match(panel, /onDiagram=\{downloadDiagram\}/)
   const cards = app('imports/ui/components/slate/ExportCards.jsx')
-  assert.match(cards, /data-export-drawio="" onClick=\{\(\) => onDiagram\('drawio'\)\}>draw\.io</)
-  assert.match(cards, /data-export-excalidraw="" onClick=\{\(\) => onDiagram\('excalidraw'\)\}>Excalidraw</)
+  assert.match(cards, /Object\.freeze\(\{ key: 'drawio', primary: 'draw\.io file' \}\)/)
+  assert.match(cards, /Object\.freeze\(\{ key: 'excalidraw', primary: 'Excalidraw file' \}\)/)
+  assert.match(cards, /attrs: \{ \[`data-export-\$\{item\.key\}`\]: '' \},\n\s+run: item\.key === 'mermaid' \? onMermaid : \(\) => onDiagram\(item\.key\)/)
 })

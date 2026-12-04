@@ -1,11 +1,18 @@
-// What the Export dialog shows (SlateExport.jsx makes the files): one bordered card per kind of
-// file, in three columns on a wide screen, two on a tablet and one on a phone. Each card has its name, one plain line
-// saying what it makes, its own choices and one main download. Every button waits while a file is
-// being made (busy), and a status line says how far it is. Props only, no Meteor: a test renders it.
-import React, { useRef, useState } from 'react'
+// What the Export dialog shows (SlateExport.jsx makes the files): two lists, side by side on a wide
+// screen and one above the other on a phone.
+//   Download: one row per kind of file, made here in the browser. Each row has its name, one plain line
+//     saying what it makes (with the options it will use) and one Download button. Anything more for
+//     that file (a hosted link, the presentation's PDF) is in the row's More menu, drawn only when it
+//     holds something. The few options (PNG size, PDF pages and paper) sit behind Options; the dialog
+//     remembers them (exportOptions.mjs).
+//   Send to: the agent place's list (saveTo: enterprise/client/places/SaveToList.jsx), one row per
+//     connected tool; nothing where enterprise code does not run or nothing is connected.
+// Every button waits while a file is being made (busy), and a status line says how far it is.
+// Props only, no Meteor: a test renders it.
+import React, { useId, useRef, useState } from 'react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
-import ButtonGroup from '@mui/material/ButtonGroup'
+import IconButton from '@mui/material/IconButton'
 import Menu from '@mui/material/Menu'
 import MenuItem from '@mui/material/MenuItem'
 import ListItemText from '@mui/material/ListItemText'
@@ -13,17 +20,44 @@ import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown'
-import LinkIcon from '@mui/icons-material/Link'
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
+import MoreHorizIcon from '@mui/icons-material/MoreHoriz'
 import ExportCard from './ExportCard.jsx'
 
-/** The PDF button's menu: the presentation's PDF, said in plain words. */
+/** The PDF row's More menu: the presentation's PDF, said in plain words. */
 export const DECK_PDF_ITEM = Object.freeze({ primary: 'Presentation PDF', secondary: 'One page per slide of this slate\'s presentation' })
-/** What the PowerPoint card says when the slate has no presentation. */
+/** What the PowerPoint row says (its Download waits) when the slate has no presentation. */
 export const NO_DECK = 'This slate has no presentation yet. Press Present to make one.'
+/** The hosted link in the PNG and SVG rows' More menus. */
+export const COPY_LINK_ITEM = Object.freeze({ primary: 'Copy link', secondary: 'A hosted copy anyone with the link can open' })
+/** The diagram row's menu: a file each tool opens, or Mermaid text. */
+export const DIAGRAM_ITEMS = Object.freeze([
+  Object.freeze({ key: 'drawio', primary: 'draw.io file' }),
+  Object.freeze({ key: 'excalidraw', primary: 'Excalidraw file' }),
+  Object.freeze({ key: 'mermaid', primary: 'Mermaid text' }),
+])
+
+const slideCount = (n) => (n === 1 ? '1 slide' : `${n} slides`)
+const PAPER_WORDS = { letter: 'Letter', a4: 'A4' }
+
+/** The plain line each row says, with the options it will use. */
+export function rowAbout({ pngScale = 2, layout = 'fit', paper = 'letter', slides = null } = {}) {
+  const paperWord = PAPER_WORDS[paper] || paper
+  let pptx = 'Looking for this slate\'s presentation…'
+  if (slides > 0) pptx = `${slideCount(slides)} with your speaker notes.`
+  else if (slides === 0) pptx = NO_DECK
+  return {
+    png: `A picture of the whole slate, at ${pngScale}x.`,
+    svg: 'Sharp at any size, for the web and design tools.',
+    pdf: layout === 'tiled' ? `Tiled at true size, on ${paperWord} pages.` : `The whole slate on one ${paperWord} page.`,
+    pptx,
+    diagram: 'For draw.io, Excalidraw or Mermaid.',
+  }
+}
 
 // A labelled choice: its label is visible and names the group for a screen reader.
 function Choice({ label, value, onChange, options, disabled = false }) {
-  const id = React.useId()
+  const id = useId()
   return (
     <Box>
       <Typography id={id} variant="caption" component="div" color="text.secondary" sx={{ mb: 0.5 }}>{label}</Typography>
@@ -35,80 +69,111 @@ function Choice({ label, value, onChange, options, disabled = false }) {
   )
 }
 
-const slideCount = (n) => (n === 1 ? '1 slide' : `${n} slides`)
+// A button that opens a menu: its items are { key, primary, secondary?, run, attrs? }.
+function MenuButton({ items, busy, label, menuLabel, attrs = {}, children, icon = false }) {
+  const [open, setOpen] = useState(false)
+  const anchor = useRef(null)
+  const menuId = useId()
+  const common = {
+    ref: anchor, disabled: busy, 'aria-haspopup': 'menu', 'aria-expanded': open ? 'true' : 'false',
+    'aria-controls': open ? menuId : undefined, onClick: () => setOpen(true), ...attrs,
+  }
+  return (
+    <>
+      {icon
+        ? <IconButton size="small" aria-label={label} {...common}>{children}</IconButton>
+        : <Button variant="outlined" color="secondary" size="small" aria-label={label} endIcon={<ArrowDropDownIcon />} {...common}>{children}</Button>}
+      <Menu id={menuId} anchorEl={anchor.current} open={open} onClose={() => setOpen(false)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+        slotProps={{ list: { 'aria-label': menuLabel } }}>
+        {items.map((item) => (
+          <MenuItem key={item.key} disabled={busy} {...item.attrs} onClick={() => { setOpen(false); item.run() }}>
+            <ListItemText primary={item.primary} secondary={item.secondary} />
+          </MenuItem>
+        ))}
+      </Menu>
+    </>
+  )
+}
+
+// One file: its name, its plain line, its action, and its More menu when that holds anything.
+function Row({ id, name, about, more = [], busy, children }) {
+  return (
+    <Box component="li" data-export-row={id}
+      sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 1, rowGap: 0.75, py: 1.25, borderTop: 1, borderColor: 'divider', '&:first-of-type': { borderTop: 0, pt: 0.5 } }}>
+      <Box sx={{ flex: '1 1 150px', minWidth: 0 }}>
+        <Typography component="h4" variant="subtitle2" sx={{ fontWeight: 700, lineHeight: 1.3 }}>{name}</Typography>
+        <Typography variant="body2" color="text.secondary" data-export-about={id}>{about}</Typography>
+      </Box>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, ml: 'auto' }}>
+        {children}
+        {more.length > 0
+          ? <MenuButton icon busy={busy} items={more} label={`More ${name} downloads`} menuLabel={`More ${name} downloads`} attrs={{ 'data-export-more': id }}><MoreHorizIcon fontSize="small" /></MenuButton>
+          : <Box aria-hidden="true" sx={{ width: 34, flex: '0 0 auto' }} />}
+      </Box>
+    </Box>
+  )
+}
 
 export default function ExportCards({
   busy = false, cloudLinks = false, slides = null, progress = '',
-  pngScale, onPngScale, layout, onLayout, paper, onPaper,
+  pngScale = 2, onPngScale, layout = 'fit', onLayout, paper = 'letter', onPaper,
   onPng, onPngLink, onSvg, onSvgLink, onPdf, onDeckPdf, onPptx, onDiagram, onMermaid,
-  saveTo = null,
+  saveTo = null, optionsOpen = false,
 }) {
-  const [pdfMenu, setPdfMenu] = useState(false)
-  const pdfGroup = useRef(null)
+  const [options, setOptions] = useState(optionsOpen)
+  const optionsId = useId()
   const hasDeck = slides > 0
-  const main = { variant: 'contained', color: 'secondary', fullWidth: true, disableElevation: true }
-  const hostedLink = (kind, onClick) => cloudLinks && (
-    <Button size="small" color="secondary" startIcon={<LinkIcon />} disabled={busy} onClick={onClick}
-      aria-label={`Copy hosted link to the ${kind}`} data-export-cloud-link={kind.toLowerCase()} sx={{ alignSelf: 'flex-start' }}>
-      Copy hosted link
+  const about = rowAbout({ pngScale, layout, paper, slides })
+  const link = (kind, run) => (cloudLinks ? [{ key: 'link', ...COPY_LINK_ITEM, run, attrs: { 'data-export-cloud-link': kind } }] : [])
+  const download = (name, attrs, onClick, main = false) => (
+    <Button variant={main ? 'contained' : 'outlined'} color="secondary" size="small" disableElevation disabled={busy}
+      aria-label={`Download ${name}`} onClick={onClick} {...attrs} sx={{ minWidth: 112 }}>
+      Download
     </Button>
   )
+  const diagrams = DIAGRAM_ITEMS.map((item) => ({
+    ...item,
+    attrs: { [`data-export-${item.key}`]: '' },
+    run: item.key === 'mermaid' ? onMermaid : () => onDiagram(item.key),
+  }))
 
   return (
     <Box aria-busy={busy} data-export-panel="">
-      <Box data-export-cards="" sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', md: 'repeat(3, minmax(0, 1fr))' }, gap: 2, alignItems: 'stretch' }}>
-        <ExportCard title="PNG" description="A picture of the whole slate." data-export-card="png">
-          <Choice label="Size" disabled={busy} value={pngScale} onChange={onPngScale} options={[[1, '1x'], [2, '2x'], [4, '4x']]} />
-          <Box sx={{ mt: 'auto' }} />
-          <Button {...main} disabled={busy} data-export-png="" onClick={onPng}>Download PNG</Button>
-          {hostedLink('PNG', onPngLink)}
-        </ExportCard>
-
-        <ExportCard title="SVG" description="Sharp at any size, for web pages and design tools." data-export-card="svg">
-          <Box sx={{ mt: 'auto' }} />
-          <Button {...main} disabled={busy} data-export-svg="" onClick={onSvg}>Download SVG</Button>
-          {hostedLink('SVG', onSvgLink)}
-        </ExportCard>
-
-        <ExportCard title="PDF" description="The whole slate, to print or send." data-export-card="pdf">
-          <Choice label="Pages" disabled={busy} value={layout} onChange={onLayout} options={[['fit', 'One page'], ['tiled', 'Tiled, true size']]} />
-          <Choice label="Paper" disabled={busy} value={paper} onChange={onPaper} options={[['letter', 'Letter'], ['a4', 'A4']]} />
-          <ButtonGroup {...main} ref={pdfGroup} aria-label="PDF downloads">
-            <Button disabled={busy} data-export-pdf="" onClick={onPdf} sx={{ flex: 1 }}>Download PDF</Button>
-            {hasDeck && (
-              <Button size="small" disabled={busy} aria-label="More PDF downloads" aria-haspopup="menu" aria-expanded={pdfMenu ? 'true' : 'false'}
-                aria-controls={pdfMenu ? 'sb-export-pdf-menu' : undefined} data-export-pdf-more="" onClick={() => setPdfMenu(true)}
-                sx={{ flex: '0 0 auto', width: 44, minWidth: 44, px: 0 }}>
-                <ArrowDropDownIcon />
-              </Button>
+      <Box data-export-cards="" sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(auto-fit, minmax(320px, 1fr))' }, gap: 2, alignItems: 'start' }}>
+        <ExportCard title="Download" description="Made here in your browser. Free, with nothing added." data-export-card="download">
+          <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
+            <Row id="png" name="PNG" about={about.png} busy={busy} more={link('png', onPngLink)}>
+              {download('PNG', { 'data-export-png': '' }, onPng, true)}
+            </Row>
+            <Row id="svg" name="SVG" about={about.svg} busy={busy} more={link('svg', onSvgLink)}>
+              {download('SVG', { 'data-export-svg': '' }, onSvg)}
+            </Row>
+            <Row id="pdf" name="PDF" about={about.pdf} busy={busy}
+              more={hasDeck ? [{ key: 'deck', ...DECK_PDF_ITEM, run: onDeckPdf, attrs: { 'data-export-deck-pdf': '' } }] : []}>
+              {download('PDF', { 'data-export-pdf': '' }, onPdf)}
+            </Row>
+            <Row id="pptx" name="PowerPoint" about={about.pptx} busy={busy}>
+              {/* Waits, with its reason on the line above, until the slate has a presentation: never a dead button. */}
+              {download('PowerPoint', { 'data-export-deck-pptx': '', ...(!hasDeck && { disabled: true }) }, onPptx)}
+            </Row>
+            <Row id="diagram" name="Diagram tools" about={about.diagram} busy={busy}>
+              <MenuButton busy={busy} items={diagrams} label="Download for a diagram tool" menuLabel="Diagram tools" attrs={{ 'data-export-diagram': '', sx: { minWidth: 112 } }}>Download</MenuButton>
+            </Row>
+          </Box>
+          <Box>
+            <Button size="small" color="secondary" disabled={busy} aria-expanded={options ? 'true' : 'false'} aria-controls={optionsId}
+              data-export-options-toggle="" onClick={() => setOptions(!options)}
+              startIcon={<ExpandMoreIcon sx={{ transition: 'transform 150ms', transform: options ? 'rotate(180deg)' : 'none' }} />}>
+              Options
+            </Button>
+            {options && (
+              <Box id={optionsId} role="group" aria-label="Export options" data-export-options="" sx={{ display: 'grid', gap: 1.25, mt: 1 }}>
+                <Choice label="PNG size" disabled={busy} value={pngScale} onChange={onPngScale} options={[[1, '1x'], [2, '2x'], [4, '4x']]} />
+                <Choice label="PDF pages" disabled={busy} value={layout} onChange={onLayout} options={[['fit', 'One page'], ['tiled', 'Tiled, true size']]} />
+                <Choice label="Paper" disabled={busy} value={paper} onChange={onPaper} options={[['letter', 'Letter'], ['a4', 'A4']]} />
+              </Box>
             )}
-          </ButtonGroup>
-          {hasDeck && (
-            <Menu id="sb-export-pdf-menu" anchorEl={pdfGroup.current} open={pdfMenu} onClose={() => setPdfMenu(false)}
-              anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}>
-              <MenuItem disabled={busy} data-export-deck-pdf="" onClick={() => { setPdfMenu(false); onDeckPdf() }}>
-                <ListItemText primary={DECK_PDF_ITEM.primary} secondary={DECK_PDF_ITEM.secondary} />
-              </MenuItem>
-            </Menu>
-          )}
-        </ExportCard>
-
-        <ExportCard title="PowerPoint" data-export-card="pptx"
-          description={hasDeck
-            ? `${slideCount(slides)}, each the frame the presentation comes to rest on, with your speaker notes.`
-            : 'One slide per step of this slate\'s presentation, with your speaker notes.'}>
-          <Box sx={{ mt: 'auto' }} />
-          {hasDeck && <Button {...main} disabled={busy} data-export-deck-pptx="" onClick={onPptx}>Download PowerPoint</Button>}
-          {slides === 0 && <Typography variant="body2" data-export-no-deck="">{NO_DECK}</Typography>}
-          {slides == null && <Typography variant="body2" color="text.secondary" data-export-deck-looking="">Looking for this slate&apos;s presentation…</Typography>}
-        </ExportCard>
-
-        <ExportCard title="Open in another tool" description="Files other diagram tools open, made from the slate as it is." data-export-card="tools">
-          <Box sx={{ mt: 'auto' }} />
-          <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 1, '& .MuiButton-root': { px: 1, minWidth: 0 } }}>
-            <Button variant="outlined" color="secondary" disabled={busy} data-export-drawio="" onClick={() => onDiagram('drawio')}>draw.io</Button>
-            <Button variant="outlined" color="secondary" disabled={busy} data-export-excalidraw="" onClick={() => onDiagram('excalidraw')}>Excalidraw</Button>
-            <Button variant="outlined" color="secondary" disabled={busy} data-export-mermaid="" onClick={onMermaid}>Mermaid</Button>
           </Box>
         </ExportCard>
 

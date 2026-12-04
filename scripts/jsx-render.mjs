@@ -9,7 +9,9 @@ import { createRequire, registerHooks } from 'node:module'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
+const appPackage = fileURLToPath(new URL('../web/app/package.json', import.meta.url))
+const appDir = fileURLToPath(new URL('../web/app', import.meta.url))
+const appRequire = createRequire(appPackage)
 const babel = appRequire('@babel/core')
 
 // React's rule for text between tags: lines trimmed where they meet a line break, joined by a space.
@@ -71,7 +73,23 @@ registerHooks({
     const code = babel.transformSync(readFileSync(fileURLToPath(url), 'utf8'), {
       babelrc: false, configFile: false, sourceType: 'module', parserOpts: { plugins: ['jsx'] }, plugins: [jsxToCreateElement],
     }).code
-    const source = `import { createRequire as __createRequire } from 'node:module'\nconst __require = __createRequire(import.meta.url)\n${code}`
+    // A file that imports by the app's root paths ('/imports/...') or reaches the app's packages from
+    // outside web/app (enterprise/, which the app stages at web/app/enterprise) finds them as the app does.
+    const source = `import { createRequire as __createRequire } from 'node:module'
+const __local = __createRequire(import.meta.url)
+const __app = __createRequire(${JSON.stringify(appPackage)})
+const __require = (s) => {
+  if (/^\\/(imports|server|client)\\//.test(s)) return __app(${JSON.stringify(appDir)} + s)
+  // outside web/app, a package is the app's one copy (one React), as in the staged app
+  if (${!fileURLToPath(url).startsWith(appDir + '/')} && !s.startsWith('.') && !s.startsWith('/') && !s.startsWith('node:')) return __app(s)
+  try { return __local(s) } catch (e) {
+    if (e?.code !== 'MODULE_NOT_FOUND') throw e
+    // the app's bundler finds a .jsx file named without its extension ('../IntegrationLogo')
+    if (s.startsWith('.')) { if (/\\.[a-z]+$/.test(s)) throw e; return __local(s + '.jsx') }
+    return __app(s)
+  }
+}
+${code}`
     return { format: 'module', source, shortCircuit: true }
   },
 })
