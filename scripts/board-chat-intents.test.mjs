@@ -13,6 +13,8 @@ import { CONNECT_ONLY_CARDS } from '../enterprise/common/connect-targets.mjs'
 import { ROUTE_ORDER, routeChatIntent, storedRouted } from '../web/app/imports/api/common/chat-intents/route.mjs'
 import { storedIntent } from '../web/app/imports/api/common/chat-intents/index.mjs'
 import { proposeLaneReply } from '../web/app/imports/api/common/lane-conversation.mjs'
+// the board's rule, appearance and grid sentences, as WorkshopConversation loads them (loadGrammar) before routing
+import '../web/app/imports/api/common/board-chat.mjs'
 
 // the import sources read the app's absolute imports: the same resolver test:enterprise uses, before loading them
 await import('./enterprise-resolve.mjs')
@@ -21,7 +23,9 @@ const seen = new Set()
 const vendors = [...INVITE_CARDS, ...NATIVE_CARDS, ...CONNECT_ONLY_CARDS].filter((card) => !seen.has(card.id) && seen.add(card.id))
 const board = createLaneWorkshop()
 // What a signed-in board page on Cloud knows (chatIntentRoute.js): import sources, rooms, Live, places, the gallery.
-const here = { importSources: chatImportSources(), rooms: true, live: true, places: true, vendors, shareId: 'slate-1', integrations: true, board }
+// boardOwns: WorkshopConversation's boardReads (the board's own sentences read the words, with no AI call)
+const boardReads = (words) => { try { proposeLaneReply(board, words, null, { by: 'Ana' }); return true } catch { return false } }
+const here = { importSources: chatImportSources(), rooms: true, live: true, places: true, vendors, shareId: 'slate-1', integrations: true, board, boardOwns: boardReads }
 const read = (path) => readFileSync(new URL('../web/app/' + path, import.meta.url), 'utf8')
 
 // Each phrase the router knows, said on a board: [phrase, kind, intent]
@@ -45,7 +49,9 @@ const ON_A_BOARD = [
   ['set a timer for 5 minutes', 'facilitation', 'timer.set'],
   ['start a private ideas round', 'facilitation', 'ideas.start'],
   ['delete this slate', 'facilitation', 'slate.delete'],
-  ['turn on the grid', 'facilitation', 'settings'],
+  ['add a comment: looks good', 'facilitation', 'comments.add'],
+  ['show versions', 'facilitation', 'versions.list'],
+  ['undo', 'facilitation', 'undo'],
 ]
 
 test('each router phrase on a board answers with the router\'s card, never a board edit', () => {
@@ -55,7 +61,7 @@ test('each router phrase on a board answers with the router\'s card, never a boa
     assert.equal(routed.kind, kind, phrase)
     assert.equal(routed.match.intent, intent, phrase)
     // the router's card, the same one Ask Slatebox shows on a plain slate (same match, no board context)
-    const slate = routeChatIntent(phrase, { ...here, board: undefined })
+    const slate = routeChatIntent(phrase, { ...here, board: undefined, boardOwns: undefined })
     assert.deepEqual({ kind: slate.kind, intent: slate.match.intent, card: slate.match.card ?? null }, { kind, intent, card: routed.match.card ?? null }, phrase)
   }
 })
@@ -72,6 +78,17 @@ test('the board\'s own edits are never taken by the router', () => {
     assert.equal(routeChatIntent(phrase, here), null, phrase)
 })
 
+test('a slate control the board reads itself stays the board\'s (its grid lines, its lanes\' colors); connect and share never do', () => {
+  for (const phrase of ['turn on the grid', 'set the background to blue', 'hide the grid']) {
+    assert.ok(boardReads(phrase), `${phrase} is a board sentence`)
+    assert.equal(routeChatIntent(phrase, here), null, phrase)
+    assert.equal(routeChatIntent(phrase, { ...here, board: undefined, boardOwns: undefined })?.kind, 'facilitation', `${phrase} on a plain slate is a slate setting`)
+  }
+  const greedy = { ...here, boardOwns: () => true }
+  for (const phrase of ['connect PostHog', 'download as PDF', 'share with x@example.com as viewer', 'import from Canva', 'present to everyone'])
+    assert.ok(routeChatIntent(phrase, greedy), `${phrase} always routes`)
+})
+
 test('a grid sheet keeps its own print and PDF (grid-chat.mjs); connect and share still route there', () => {
   const grid = { ...board, kind: 'grid' }
   assert.equal(routeChatIntent('download as PDF', { ...here, board: grid }), null)
@@ -84,7 +101,8 @@ test('the board chat reads the router after feedback and before the library, the
   const src = read('imports/ui/components/workshop/WorkshopConversation.jsx')
   const body = src.slice(src.indexOf('async function submit('))
   const at = (marker) => { const i = body.indexOf(marker); assert.ok(i >= 0, marker); return i }
-  const route = at('intentRouter.current.route(said')
+  const route = at('intentRouter.current.route(said, { board: model, boardOwns: boardReads })')
+  assert.ok(at('await loadGrammar()') < route, 'the board\'s sentences are loaded before routing')
   assert.ok(at('isFeedbackRequest(said)') < route, 'feedback first')
   for (const later of ['lib?.catalogAddRequest(said)', 'pickBoard(boards, said', 'await drawOnSlate(said)', 'await propose(message, target)'])
     assert.ok(route < at(later), `router before ${later}`)

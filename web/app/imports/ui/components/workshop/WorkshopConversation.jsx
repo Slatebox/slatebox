@@ -164,6 +164,10 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   const intentRouter = useRef(null)
   intentRouter.current ??= createIntentRouter({ shareId })
   const cardHost = useCardHost(shareId)
+  // Whether this board's own sentences read the words (its lanes, cards, rules, grid lines, colors), with no AI call.
+  const boardReads = words => {
+    try { (map ? proposeDirectMapEdit(model, words, context ?? undefined) : proposeLaneReply(model, words, context, actor)); return true } catch { return false }
+  }
   const routedContext = typed => facilitationContext({ shareId, board: null, readNodes, readSelection: null, typed })
   // A routed card settled or pressed: its words replace the turn's, and its next card (if any) stays.
   const settleRouted = (index, { reply, attach, failed }) => setHistory(prev => keep(prev.map((turn, i) => (i === index
@@ -357,7 +361,9 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     if (!chosenId) {
       running.current = true
       try {
-        const routed = await intentRouter.current.route(said, { board: model })
+        // the board's own sentences first load, so a slate control the board reads itself ("turn on the grid") stays the board's
+        await loadGrammar()
+        const routed = await intentRouter.current.route(said, { board: model, boardOwns: boardReads })
         if (routed) {
           setRequest('')
           const out = await intentRouter.current.answer(routed, { typed: !byAgent, session: cardHost.session, context: routedContext })
