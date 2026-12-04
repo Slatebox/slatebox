@@ -101,16 +101,25 @@ test("exec refuses input it does not declare, and unknown tools, before anything
   assert.equal(requests.length, 0);
 });
 
-test("describe lists every method with rules and recipes, and slices declarations by name or query", async (t) => {
+// Restated (the describe trim, 2026-12-04): no input gives a short index of areas (method names and titles); an area,
+// q or methods give the declarations. The content text is the same JSON as structuredContent (the MCP spec's
+// backwards-compatible form: a client that reads only the text still learns the client).
+test("describe gives an index of areas with rules and recipes, and slices declarations by area, name or query", async (t) => {
   const { client, requests } = await connected(t, ok);
-  const all = (await client.callTool({ name: "describe", arguments: {} })).structuredContent;
-  assert.deepEqual(all.methods.map((m) => m.name), [...generated.methods.keys()]);
-  assert.ok(!all.methods.some((m) => m.name.startsWith("apiTokens.")));
+  const reply = await client.callTool({ name: "describe", arguments: {} });
+  const all = reply.structuredContent;
+  assert.deepEqual(JSON.parse(reply.content[0].text), all);
+  assert.deepEqual(all.areas.flatMap((a) => Object.keys(a.methods)).sort(), [...generated.methods.keys()].sort());
+  assert.ok(!all.areas.some((a) => a.area === "apiTokens"));
   assert.equal(all.recipes.length, 3);
-  assert.ok(all.errors.some((e) => e.code === "confirmation_required"));
   assert.equal(all.limits.callsPerScript, 64);
   assert.match(all.rules, /^Runs a short JavaScript or TypeScript program\. The global `slatebox` is a typed client/);
-  assert.equal(all.methods[0].dts, undefined, "the index carries no declarations");
+  assert.equal(all.methods, undefined, "the index carries no declarations");
+  assert.ok(JSON.stringify(all).length < 24000, String(JSON.stringify(all).length));
+  const area = (await client.callTool({ name: "describe", arguments: { area: "comments" } })).structuredContent;
+  assert.deepEqual(area.methods.map((m) => m.name), [...generated.methods.keys()].filter((name) => name.startsWith("comments.")));
+  assert.ok(area.methods.every((m) => m.dts));
+  assert.ok(area.errors.some((e) => e.code === "confirmation_required"));
   const sliced = (await client.callTool({ name: "describe", arguments: { methods: ["slates.applyOperations"] } })).structuredContent;
   assert.deepEqual(sliced.methods.map((m) => m.name), ["slates.applyOperations"]);
   assert.match(sliced.methods[0].dts, /function applyOperations\(input:/);
@@ -123,7 +132,6 @@ test("describe lists every method with rules and recipes, and slices declaration
   assert.deepEqual(tokens.methods, [], "token management is not part of the client");
   const bad = await client.callTool({ name: "describe", arguments: { methods: "slates.get" } });
   assert.equal(bad.isError, true);
-  assert.ok(JSON.stringify(all).length <= 40000);
   assert.equal(requests.length, 0, "describe reads the generated files, not the network");
 });
 

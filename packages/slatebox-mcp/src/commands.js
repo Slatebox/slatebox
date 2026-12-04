@@ -14,7 +14,7 @@ import { runCourse } from "./course.js";
 const help = `Usage:
   slatebox exec FILE | - | -e CODE  [--intent TEXT] [--preview] [--confirm ID]
                                     [--idempotency-key KEY] [--remote] [--json] [--base-url ORIGIN]
-  slatebox describe [QUERY] [--method NAME ...] [--json]
+  slatebox describe [QUERY] [--area AREA] [--method NAME ...] [--json]
   slatebox course start "TOPIC" | answer | status | revise | keep | discard | component | check
                   | preview | publish | list | visibility | unpublish | report | catalog
   slatebox exec --help | slatebox course --help
@@ -27,8 +27,8 @@ interview, keep, discard or revise sections, change a component, check, preview 
 exec runs a JavaScript or TypeScript script. The global \`slatebox\` is a typed client for
 what your token may do: slatebox.slates.get({ shareId }), and so on. Top-level await and
 return work; the returned value is printed as JSON. Use - to read the script from standard
-input, or -e to pass it inline. describe lists the methods; describe --method NAME prints
-a method's TypeScript declaration (this release's; nothing is sent). A script run here
+input, or -e to pass it inline. describe lists the areas and their methods; describe --area AREA
+or --method NAME prints their TypeScript declarations (this release's; nothing is sent). A script run here
 uses the methods your Slatebox serves (GET /api/v1/client.json): recipes, integrations and
 Live where it runs them.
 
@@ -69,6 +69,7 @@ function parse(argv) {
       json: { type: "boolean" },
       "base-url": { type: "string" },
       method: { type: "string", multiple: true },
+      area: { type: "string" },
     } });
   } catch {
     throw new UsageError("Unknown option or missing option value.");
@@ -80,10 +81,10 @@ function parse(argv) {
     if (rest.length > 1) throw new UsageError("describe takes at most one QUERY. Quote a query with spaces.");
     for (const name of ["e", "intent", "preview", "confirm", "idempotency-key", "remote", "base-url"])
       if (values[name] !== undefined) throw new UsageError(`--${name} goes with exec.`);
-    return { command, query: rest[0], methods: values.method, json: values.json };
+    return { command, query: rest[0], area: values.area, methods: values.method, json: values.json };
   }
   if (command !== "exec") throw new UsageError("Choose exec, describe or help.");
-  if (values.method !== undefined) throw new UsageError("--method goes with describe.");
+  if (values.method !== undefined || values.area !== undefined) throw new UsageError("--method and --area go with describe.");
   if (values.e !== undefined && rest.length) throw new UsageError("Pass FILE, - or -e CODE, not more than one.");
   if (values.e === undefined && rest.length !== 1) throw new UsageError("Pass the script as FILE, - for standard input, or -e CODE.");
   return {
@@ -130,10 +131,13 @@ async function main(argv, io) {
   // help and describe stay offline: describe lists this release's methods (the MCP server's describe tool, and
   // exec run against a server, use the server's own). Nothing is asked of a server before the usage is checked.
   if (args.command === "describe") {
-    const out = await describe({ query: args.query, methods: args.methods }, { generated: defaultGenerated() });
+    const input = Object.fromEntries(Object.entries({ query: args.query, area: args.area, methods: args.methods }).filter(([, v]) => v !== undefined));
+    const out = await describe(input, { generated: defaultGenerated() });
     if (args.json) io.stdout.write(JSON.stringify(out, null, 2) + "\n");
-    else if (out.methods.some((m) => m.dts)) io.stdout.write(out.methods.map((m) => m.dts).join("\n\n") + "\n\n" + out.types + "\n");
-    else io.stdout.write(out.methods.map((m) => `${m.name.padEnd(28)} ${m.title}`).join("\n") + "\n");
+    else if (out.areas)
+      io.stdout.write(out.areas.map((a) => `# ${a.area}${a.purpose ? ": " + a.purpose : ""}\n` + Object.entries(a.methods).map(([name, title]) => `${name.padEnd(28)} ${title}`).join("\n")).join("\n\n") + "\n");
+    else if (out.methods.length) io.stdout.write(out.methods.map((m) => m.dts).join("\n\n") + "\n\n" + out.types + "\n" + (out.more ? `\n${out.next}\n${out.more.join(" ")}\n` : ""));
+    else io.stdout.write((out.next ?? "No method matches.") + "\n");
     return 0;
   }
   const token = io.env.SLATEBOX_API_TOKEN;

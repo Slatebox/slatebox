@@ -18,8 +18,9 @@
 // typed tools only, no exec and no describe, the resources and prompts that need neither, and
 // results without the run's own data.
 import { DEFAULT_TYPED_TOOLS, TYPED_TOOLS_MODES, clientGuide, matchSlateResource, promptMessages, resourceExecArgs, servedPrompt, typedExecArgs, typedToolResult, typedToolsMode } from '../actions/agent-surface.mjs'
-import { describeClient, instructionsFor, listedPrompts, listedTemplates, listedTools, renderDeclarations } from '../actions/client-render.mjs'
+import { describeClient, instructionsFor, wantsInstance, listedPrompts, listedTemplates, listedTools, renderDeclarations } from '../actions/client-render.mjs'
 import { ActionError } from '../actions/errors.mjs'
+import { DESCRIBE_INCLUDES, describeInput } from '../actions/exec-schemas.mjs'
 import { clientAddress } from '../actions/http.mjs'
 import { withAuditContext } from '../audit/recorder.mjs'
 import { cleanClient } from '../agent-reach/usage-core.mjs'
@@ -116,17 +117,21 @@ export function execText(output) {
   return lines.join('\n')
 }
 
+const DESCRIBE_REFUSAL =
+  'invalid_request: describe takes {area?: string, q?: string, methods?: string[] (at most 12), include?: ["instance"]}; none gives the index.'
 function validDescribe(args) {
   if (args === undefined || args === null) return {}
   if (typeof args !== 'object' || Array.isArray(args)) return null
-  const allowed = new Set(['query', 'methods'])
+  const allowed = new Set(Object.keys(describeInput.properties))
   if (Object.keys(args).some((key) => !allowed.has(key))) return null
-  if (args.query !== undefined && (typeof args.query !== 'string' || args.query.length > 200)) return null
+  const text = (value, max) => value === undefined || (typeof value === 'string' && value.length <= max)
+  if (!text(args.query, 200) || !text(args.q, 200) || !text(args.area, 80)) return null
   if (
     args.methods !== undefined &&
     (!Array.isArray(args.methods) || args.methods.length > 12 || args.methods.some((m) => typeof m !== 'string' || m.length > 80))
   )
     return null
+  if (args.include !== undefined && (!Array.isArray(args.include) || args.include.some((item) => !DESCRIBE_INCLUDES.includes(item)))) return null
   return args
 }
 
@@ -299,9 +304,10 @@ export function createMcpHandler({
         return { isError: true, content: [{ type: 'text', text: `unknown_tool: there is no tool ${String(name).slice(0, 40)}.` }] }
       if (name === 'describe') {
         const input = validDescribe(args)
-        if (!input) return { isError: true, content: [{ type: 'text', text: 'invalid_request: describe takes {query?: string, methods?: string[]} (at most 12 methods).' }] }
+        if (!input) return { isError: true, content: [{ type: 'text', text: DESCRIBE_REFUSAL }] }
         let instance
-        if (registry.get('instance.describe')) {
+        // The instance descriptor is large: read only when asked for (include ["instance"], or area "instance").
+        if (wantsInstance(input) && registry.get('instance.describe')) {
           try {
             instance = (await registry.run(principal, 'instance.describe', {})).body
           } catch {}

@@ -2,145 +2,138 @@
 // A port of describeClient in the app's web/app/server/actions/client-render.mjs, so the local
 // and hosted describe tools answer alike (test/describe-parity.test.js holds them equal).
 // Everything comes from generated/client.json.
+//
+// Since the describe trim (2026-12-04): with no input, a short index (every area with its purpose and its methods'
+// names and titles, the rules, limits and recipes); with area, q (or query) or methods, those methods whole, within
+// DESCRIBE_BUDGET. include ["instance"] (or area "instance") adds the instance descriptor, which is large.
 
+// The most a detailed answer is, in characters (about 10,000 tokens), and the most the index is (about 6,000).
 export const DESCRIBE_BUDGET = 40000;
+export const DESCRIBE_INDEX_BUDGET = 24000;
+export const DESCRIBE_INCLUDES = Object.freeze(["instance"]);
 
 export class DescribeInputError extends Error {
   constructor(message) { super(message); this.code = "invalid_request"; this.status = 400; }
 }
 
+const KEYS = new Set(["area", "q", "query", "methods", "include"]);
+const text = (value, max) => value === undefined || (typeof value === "string" && value.length <= max);
+
 // The describe tool's inputSchema, checked here because this server serves raw JSON schemas.
 function checkInput(input) {
   if (input === null || typeof input !== "object" || Array.isArray(input)) throw new DescribeInputError("describe takes an object.");
-  const extra = Object.keys(input).filter((key) => key !== "query" && key !== "methods");
-  if (extra.length) throw new DescribeInputError(`describe takes query and methods only, not ${extra.join(", ")}.`);
-  if (input.query !== undefined && (typeof input.query !== "string" || input.query.length > 200)) throw new DescribeInputError("query is text of at most 200 characters.");
+  const extra = Object.keys(input).filter((key) => !KEYS.has(key));
+  if (extra.length) throw new DescribeInputError(`describe takes area, q, methods and include only, not ${extra.join(", ")}.`);
+  if (!text(input.query, 200) || !text(input.q, 200)) throw new DescribeInputError("q is text of at most 200 characters.");
+  if (!text(input.area, 80)) throw new DescribeInputError("area is text of at most 80 characters.");
   if (input.methods !== undefined && (!Array.isArray(input.methods) || input.methods.length > 12 || input.methods.some((n) => typeof n !== "string" || n.length > 80)))
     throw new DescribeInputError("methods is a list of at most 12 method names.");
+  if (input.include !== undefined && (!Array.isArray(input.include) || input.include.some((item) => !DESCRIBE_INCLUDES.includes(item))))
+    throw new DescribeInputError(`include is a list of ${DESCRIBE_INCLUDES.join(", ")}.`);
 }
 
-// The toolsets whose methods are typed tools only, never lines of the exec description (the app's
-// server/actions/client-render.mjs TOOL_ONLY_TOOLSETS; test/describe-parity.test.js holds the two lists equal).
-export const TOOL_ONLY_TOOLSETS = Object.freeze(["feedback", "organize", "drafting", "signoffs", "presenting", "team", "embeds", "facilitation", "exports", "safety", "cards", "infographics", "learning", "education", "classes"]);
+// The area a method is in: its name's first part (slates.applyOperations is in slates).
+export const areaOf = (name) => String(name).split(".")[0];
 
-// The start of a summary, what the describe index shows so the index of every method stays within the budget: its
-// first sentence, and the next one too when the first is short (under 60 characters), cut at a word to at most
-// INDEX_SUMMARY_MAX characters (a query or methods give the whole summary). 120 since agent parity (2026-11-30): with
-// project folders, smart components, sign-offs and recipes bound, 160 no longer kept the index of every method in the budget.
-// 100 since dot voting (2026-11-30): with agent parity 2 and the seven votes.* and timer.set methods bound, 120
-// came to 40,800. 90 since sharing safety (2026-11-30): with export and the four invites.protect and trash.* methods
-// bound, 100 came to 40,348. 80 since private ideas (2026-11-30): with the six ideas.* methods bound, 90 came to
-// 40,670. 76 since walkthroughs (2026-12-01): with list_walkthroughs, get_walkthrough and delete_walkthrough
-// bound, 80 came to 40,354. 74 since empty the trash (2026-12-02): with empty_trash (trash.purgeAll) bound, 76 came
-// to 40,033. 68 since course certificates (Learn U4, 2026-12-03): with list_certificates, get_certificate,
-// assign_course, unassign_course and course_report bound, 74 came to 40,343.
-// 57 since the course builder and group exercises (Learn U5, 2026-12-03).
-// 54 since library items in projects (Learn U1, 2026-12-03): with add_library_item_to_project and list_project_items
-// bound, 57 came to 40,180.
-// 34 since Learn and Join by phone together (2026-12-03): with the eighteen rooms.* methods bound beside Learn,
-// 54 came to 42,076 (34 gives 39,998). The index is at its floor: the next method needs a structural cut, not a shorter summary.
-// to 40,033. 72 since Classes copy forward (2026-12-03): with copy_class_forward bound and set_classroom_policy's
-// studentSignIn, 74 came to 40,130.
-const SENTENCES = /[^]*?[.!?](?=\s+[A-Z("“]|$)/g;
-export const INDEX_SUMMARY_MAX = 34;
-export function firstSentence(text) {
-  const whole = String(text ?? "");
-  const [first = whole, second = ""] = whole.match(SENTENCES) ?? [];
-  const start = (first.length < 60 ? first + second : first).trim();
-  if (start.length <= INDEX_SUMMARY_MAX) return start;
-  const cut = start.slice(0, INDEX_SUMMARY_MAX);
-  return (cut.lastIndexOf(" ") > 0 ? cut.slice(0, cut.lastIndexOf(" ")) : cut).trimEnd();
-}
+// What the describe index tells an agent to do next.
+export const DESCRIBE_NEXT =
+  "describe({ area }) gives an area's methods with full declarations and types; describe({ q }) finds methods by words; describe({ methods }) gives named methods; include [\"instance\"] adds this server's vocabularies.";
 
-// A method's flags. The index leaves out the one its kind already says (a read reads, a write writes); a write
-// that changes nothing still says read.
-const describedFlags = (method, detailed) =>
-  [
-    method.readOnly ? "read" : "write",
-    method.destructive && "destructive",
-    method.openWorld && "openWorld",
-    method.confirm && "confirm",
-  ].filter((flag, index) => Boolean(flag) && (detailed || index > 0 || flag !== method.kind));
+// Whether a describe input asks for the instance descriptor: only then is it read.
+export const wantsInstance = (input) =>
+  Boolean(input) && ((Array.isArray(input.include) && input.include.includes("instance")) || input.area === "instance");
 
-// What the describe index gives as a method's index: its inputs, "({kind,text})". The index line
-// ("name({inputs}): title") would say the name and the title again, which the entry already gives.
-const inputsOf = (method) => {
-  const call = method.index.endsWith(`: ${method.title}`) ? method.index.slice(0, -(method.title.length + 2)) : method.index;
-  return call.startsWith(method.name + "(") ? call.slice(method.name.length) : call;
-};
+const methodFlags = (method) =>
+  [method.readOnly ? "read" : "write", method.destructive && "destructive", method.openWorld && "openWorld", method.confirm && "confirm"].filter(Boolean);
 
-export function describeClient(manifest, input = {}, { instance } = {}) {
-  const { query, methods: names } = input || {};
-  let chosen = manifest.methods;
-  let detailed = false;
-  if (Array.isArray(names) && names.length) {
-    const wanted = new Set(names);
-    chosen = manifest.methods.filter((method) => wanted.has(method.name));
-    detailed = true;
-  } else if (typeof query === "string" && query.trim()) {
-    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-    chosen = manifest.methods
-      .filter((method) => {
-        const hay = `${method.name} ${method.title} ${method.summary}`.toLowerCase();
-        return words.some((word) => hay.includes(word));
-      })
-      .slice(0, 12);
-    detailed = true;
+const detailedEntry = (method) => ({
+  name: method.name,
+  title: method.title,
+  summary: method.summary,
+  kind: method.kind,
+  flags: methodFlags(method),
+  scope: method.scope,
+  modes: method.modes,
+  dts: method.dts,
+});
+
+function describeIndex(manifest) {
+  const areas = new Map();
+  for (const method of manifest.methods) {
+    const area = areaOf(method.name);
+    if (!areas.has(area)) areas.set(area, { area, ...(manifest.areas?.[area] && { purpose: manifest.areas[area] }), methods: {} });
+    areas.get(area).methods[method.name] = method.title;
   }
-  const typeNames = new Set(detailed ? chosen.flatMap((method) => method.types) : []);
-  const out = {
+  return {
     contract: manifest.contract,
     rules: manifest.rules,
-    methods: chosen.map((method) => ({
-      name: method.name,
-      // A tool-only method gives no title in the index either: its typed tool carries its own title and description,
-      // and its name says what it is (education, 2026-12-03: with education.get, .verify and .request bound beside Learn
-      // and Join by phone, the index came to 40,421 at the summary floor; this cut, not a shorter summary, keeps it in budget).
-      // A query or methods give the title as for every method.
-      ...((detailed || !TOOL_ONLY_TOOLSETS.includes(method.toolset)) && { title: method.title }),
-      // The index (no methods, no query) gives each method's first sentence; a query or methods give the whole summary.
-      // A tool-only method gives none in the index (the hosted describe, 2026-12-02); a query or methods give it whole.
-      // (a tool-only method's index entry leaves the empty summary out: Learn U5, 2026-12-03)
-      ...((detailed || !TOOL_ONLY_TOOLSETS.includes(method.toolset)) && { summary: detailed ? method.summary : firstSentence(method.summary) }),
-      // A tool-only method leaves its kind out of the index as well: its typed tool's annotations say whether it reads or
-      // writes (readOnlyHint, destructiveHint) (public courses, 2026-12-04: the builder page's courses.build.try beside u11's
-      // course tools took the index to 40,024 at the summary floor; this cut, not a shorter summary or a bigger budget,
-      // keeps it in). A query or methods give it as for every method.
-      ...((detailed || !TOOL_ONLY_TOOLSETS.includes(method.toolset)) && { kind: method.kind }),
-      // The index leaves out a method's flags when it has none beyond its kind; a query or methods always give them.
-      ...((detailed || describedFlags(method, detailed).length) && { flags: describedFlags(method, detailed) }),
-      // A tool-only method leaves its scope out of the index too: its typed tool states it and a refusal names it (patch2,
-      // 2026-12-03: Google Classroom beside Learn, Join, education, LTI and Classes took the index to 40,249 at the summary
-      // floor; this cut, not a shorter summary or a bigger budget, keeps it in). A query or methods give it as for every method.
-      ...((detailed || !TOOL_ONLY_TOOLSETS.includes(method.toolset)) && { scope: method.scope }),
-      // The index names modes only where a write does more than save (preview); a query or methods always do.
-      ...((detailed || method.modes.some((mode) => mode !== "save")) && { modes: method.modes }),
-      // The index gives each method's inputs; a query or methods give its declaration.
-      ...(detailed ? { dts: method.dts } : { index: inputsOf(method) }),
-    })),
-    types: [manifest.errorDeclaration, ...[...typeNames].sort().map((name) => manifest.types[name])].join("\n\n"),
-    errors: manifest.errors,
     limits: manifest.limits,
-    ...(!detailed && { recipes: manifest.recipes }),
-    ...(instance && { instance }),
+    areas: [...areas.values()],
+    recipes: manifest.recipes,
+    next: DESCRIBE_NEXT,
   };
-  const text = JSON.stringify(out);
-  if (text.length > DESCRIBE_BUDGET) {
-    out.types = out.types.slice(0, Math.max(0, out.types.length - (text.length - DESCRIBE_BUDGET) - 200));
-    out.truncated = true;
-  }
+}
+
+function describeDetail(manifest, chosen, extra = {}) {
+  const base = { contract: manifest.contract, rules: manifest.rules, methods: [], types: "", errors: manifest.errors, limits: manifest.limits, ...extra };
+  const entries = chosen.map(detailedEntry);
+  const build = (count) => {
+    const out = { ...base, methods: entries.slice(0, count) };
+    const shown = new Set(out.methods.map((entry) => entry.name));
+    const typeNames = new Set(chosen.filter((method) => shown.has(method.name)).flatMap((method) => method.types));
+    out.types = [manifest.errorDeclaration, ...[...typeNames].sort().map((name) => manifest.types[name])].join("\n\n");
+    const more = entries.slice(count).map((entry) => entry.name);
+    if (more.length) {
+      out.more = more;
+      out.next = `${more.length} more did not fit: describe({ methods: [...] }) with up to 12 of the names in more.`;
+    }
+    const over = JSON.stringify(out).length - DESCRIBE_BUDGET;
+    if (over > 0) {
+      out.types = out.types.slice(0, Math.max(0, out.types.length - over - 200));
+      out.truncated = true;
+    }
+    return out;
+  };
+  let count = entries.length;
+  let out = build(count);
+  while (count > 1 && JSON.stringify({ ...out, types: "" }).length > DESCRIBE_BUDGET) out = build(--count);
   return out;
 }
 
+const matchesWords = (method, words) => {
+  const hay = `${method.name} ${method.title} ${method.summary}`.toLowerCase();
+  return words.some((word) => hay.includes(word));
+};
+
+export function describeClient(manifest, input = {}, { instance } = {}) {
+  const { methods: names, area } = input || {};
+  const q = typeof input?.q === "string" && input.q.trim() ? input.q : input?.query;
+  const words = typeof q === "string" ? q.toLowerCase().split(/\s+/).filter(Boolean) : [];
+  const withInstance = wantsInstance(input) && instance ? { instance } : {};
+  if (Array.isArray(names) && names.length) {
+    const wanted = new Set(names);
+    return describeDetail(manifest, manifest.methods.filter((method) => wanted.has(method.name)), withInstance);
+  }
+  if (typeof area === "string" && area.trim()) {
+    const prefix = area.trim();
+    const inArea = manifest.methods.filter((method) => method.name === prefix || method.name.startsWith(prefix + "."));
+    const chosen = words.length ? inArea.filter((method) => matchesWords(method, words)) : inArea;
+    const known = inArea.length ? {} : { next: `There is no area ${prefix.slice(0, 40)}. Areas: ${Object.keys(manifest.areas ?? {}).join(", ")}.` };
+    return describeDetail(manifest, chosen, { ...known, ...withInstance });
+  }
+  if (words.length) return describeDetail(manifest, manifest.methods.filter((method) => matchesWords(method, words)).slice(0, 12), withInstance);
+  return { ...describeIndex(manifest), ...withInstance };
+}
+
 /**
- * The describe tool. instance: an async function returning the instance descriptor once the
- * client binds instance.describe (wave 2, P08); until then the field is left out.
+ * The describe tool. instance: an async function returning the instance descriptor; read only when the input asks for
+ * it (include ["instance"], or area "instance") and the client binds instance.describe.
  */
 export async function describe(input = {}, { generated, instance } = {}) {
   checkInput(input ?? {});
   let descriptor;
-  if (instance && generated.methods.has("instance.describe")) {
+  if (instance && wantsInstance(input) && generated.methods.has("instance.describe")) {
     try { descriptor = await instance(); } catch { /* optional: describe still answers */ }
   }
-  return describeClient(generated.manifest, input, { instance: descriptor });
+  return describeClient(generated.manifest, input ?? {}, { instance: descriptor });
 }

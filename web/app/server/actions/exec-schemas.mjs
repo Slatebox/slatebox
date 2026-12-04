@@ -142,24 +142,49 @@ export const execOutput = {
   required: ['execId', 'status', 'mode', 'idempotencyKey', 'logs', 'calls', 'usage'],
 }
 
+// describe's input (2026-12-04, the describe trim): none for the index; area, q (or query) or methods for full types.
+export const DESCRIBE_INCLUDES = Object.freeze(['instance'])
 export const describeInput = {
   type: 'object',
   properties: {
-    query: { type: 'string', maxLength: 200, description: 'Words to find methods by name, title or summary.' },
+    area: { type: 'string', maxLength: 80, description: 'An area from the index, such as slates or ai.prompts: its methods with full declarations.' },
+    q: { type: 'string', maxLength: 200, description: 'Words to find methods by name, title or summary.' },
+    query: { type: 'string', maxLength: 200, description: 'The same as q.' },
     methods: {
       type: 'array',
       maxItems: 12,
       items: { type: 'string', maxLength: 80 },
       description: 'Method names, such as slates.applyOperations, to return their full declarations.',
     },
+    include: {
+      type: 'array',
+      maxItems: DESCRIBE_INCLUDES.length,
+      items: { type: 'string', enum: [...DESCRIBE_INCLUDES] },
+      description: 'instance adds this server\'s descriptor: canvas and board vocabularies, routes, capabilities (large).',
+    },
   },
   additionalProperties: false,
 }
 
+// One shape for the index and a detailed answer: the index has areas (no methods), a detailed answer methods and types.
 export const describeOutput = {
   type: 'object',
   properties: {
     contract: { type: 'string' },
+    rules: { type: 'string' },
+    limits: { type: 'object' },
+    areas: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          area: { type: 'string' },
+          purpose: { type: 'string' },
+          methods: { type: 'object', additionalProperties: { type: 'string' }, description: 'Method name to title.' },
+        },
+        required: ['area', 'methods'],
+      },
+    },
     methods: {
       type: 'array',
       items: {
@@ -174,20 +199,19 @@ export const describeOutput = {
           modes: { type: 'array', items: { type: 'string' } },
           dts: { type: 'string' },
         },
-        // title is left out of a tool-only method's index entry (education, 2026-12-03), as summary is; so is kind (public
-        // courses, 2026-12-04: its typed tool's annotations say it). A query or methods give both for every method.
-        required: ['name'],
+        required: ['name', 'title', 'summary', 'kind', 'dts'],
       },
     },
     types: { type: 'string' },
-    rules: { type: 'string' },
     errors: { type: 'array', items: { type: 'object' } },
-    limits: { type: 'object' },
     recipes: {
       type: 'array',
       items: { type: 'object', properties: { title: { type: 'string' }, code: { type: 'string' } } },
     },
+    more: { type: 'array', items: { type: 'string' }, description: 'Methods past the size bound: ask for them with methods.' },
+    truncated: { type: 'boolean' },
+    next: { type: 'string' },
     instance: { type: 'object' },
   },
-  required: ['contract', 'methods', 'rules'],
+  required: ['contract', 'rules'],
 }

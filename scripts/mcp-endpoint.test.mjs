@@ -553,6 +553,41 @@ test("prompts list and fill; resources give the client docs and a slate as JSON 
   await assert.rejects(() => client.readResource({ uri: "slatebox://other" }), /no resource/);
 });
 
+// The describe trim (2026-12-04): a no-input describe measured about 448 KB on the wire on TEST (the index of every
+// method with its inputs, the instance block, both twice). Now: a short index, an area whole, the instance on request.
+test("describe: a short index by default, an area whole, the instance only on request", async (t) => {
+  let instanceReads = 0;
+  const instance = { view: "account", canvas: { operations: ["add_nodes"] } };
+  const { world } = await setup(t);
+  const registry = new Proxy(world.registry, {
+    get(target, key) {
+      if (key === "get") return (id) => (id === "instance.describe" ? { id } : target.get(id));
+      if (key === "run") return (principal, id, input) => (id === "instance.describe" ? (instanceReads++, { body: instance }) : target.run(principal, id, input));
+      const value = Reflect.get(target, key);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  const { connect } = await setup(t, { registry });
+  const client = await connect();
+  const index = await client.callTool({ name: "describe", arguments: {} });
+  const text = index.content[0].text;
+  assert.ok(text.length < 24000, String(text.length));
+  assert.deepEqual(JSON.parse(text), index.structuredContent);
+  assert.equal(index.structuredContent.instance, undefined);
+  assert.equal(index.structuredContent.methods, undefined);
+  assert.ok(index.structuredContent.areas.some((area) => area.area === "slates" && area.methods["slates.applyOperations"]));
+  const area = (await client.callTool({ name: "describe", arguments: { area: "slates", q: "mermaid" } })).structuredContent;
+  assert.ok(area.methods.length && area.methods.every((m) => m.name.startsWith("slates.") && m.dts));
+  assert.ok(JSON.stringify(area).length <= 40000);
+  assert.equal(instanceReads, 0, "the instance is read only when asked for");
+  const withInstance = (await client.callTool({ name: "describe", arguments: { include: ["instance"] } })).structuredContent;
+  assert.deepEqual(withInstance.instance, instance);
+  assert.equal(instanceReads, 1);
+  const refused = await client.callTool({ name: "describe", arguments: { include: ["everything"] } });
+  assert.equal(refused.isError, true);
+  assert.match(refused.content[0].text, /^invalid_request: describe takes \{area\?/);
+});
+
 test("exec runs a script with the caller's token; describe teaches the client", async (t) => {
   const { world, connect } = await setup(t);
   const client = await connect();

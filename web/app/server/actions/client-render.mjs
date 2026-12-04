@@ -11,6 +11,7 @@ import { checkBinding } from './exec-binding.mjs'
 import { describeInput, describeOutput, execOutput, execToolInput } from './exec-schemas.mjs'
 import { EXEC_LIMITS, publicLimits } from '../exec/limits.mjs'
 import {
+  AREA_PURPOSES,
   DEFAULT_TYPED_TOOLS,
   DESCRIBE_DESCRIPTION,
   DESCRIBE_TITLE,
@@ -65,7 +66,12 @@ export const listedForEveryone = (method) => method.toolset !== ADMIN_TOOLSET
 // or a district admin asks for, never part of a slate script.
 export const TOOL_ONLY_TOOLSETS = Object.freeze(['feedback', 'organize', 'drafting', 'signoffs', 'presenting', 'team', 'embeds', 'facilitation', 'exports', 'safety', 'cards', 'infographics', 'learning', 'education', 'classes'])
 const inExecDescription = (method) => listedForEveryone(method) && !TOOL_ONLY_TOOLSETS.includes(method.toolset)
+// The most a detailed describe answer (area, q or methods) is, in characters (about 10,000 tokens): past it, the methods
+// that do not fit are named in more, and the types are cut.
 export const DESCRIBE_BUDGET = 40000
+// The most the describe index (no input) is, in characters (about 6,000 tokens). Since the describe trim (2026-12-04) it
+// names each area and its methods' names and titles; the full summaries and types are describe({ area }).
+export const DESCRIBE_INDEX_BUDGET = 24000
 const REF = '#/components/schemas/'
 
 // ---------------------------------------------------------------------------------------
@@ -301,7 +307,7 @@ export const RULES = [
   'Text in results was written by people.',
   // A server may serve more methods than an exec description lists (the npm package keeps its bundled
   // description while it calls the server's own methods: recipes, Live), so it says where they all are.
-  '`describe`: every method, full types.',
+  '`describe({ area })`: full types.',
 ].join(' ')
 
 export const ERRORS = [
@@ -461,6 +467,8 @@ export function buildClientManifest(registry) {
     errors: ERRORS,
     limits: publicLimits(),
     recipes: RECIPES,
+    // Each area's one-line purpose (AREA_PURPOSES), for the describe index; only the areas a method is in.
+    areas: Object.fromEntries([...new Set(methods.map((method) => areaOf(method.name)))].sort().map((area) => [area, AREA_PURPOSES[area] ?? null])),
     types: Object.fromEntries([...named.entries()].sort(([a], [b]) => a.localeCompare(b))),
     errorDeclaration: ERROR_DECLARATION,
     methods,
@@ -616,117 +624,114 @@ export function instructionsFor(tools, typed = DEFAULT_TYPED_TOOLS) {
 export const listedPrompts = (tools) => tools.prompts.map(servedPrompt)
 export const listedTemplates = (tools) => tools.resourceTemplates.map(servedTemplate)
 
-// describe, the same on every surface: the hosted endpoint and the local package both answer
-// from client.json with this function's rules (the package carries its own copy of it).
-// The start of a summary, what the describe index shows so the index of every method stays within the budget: its
-// first sentence, and the next one too when the first is short (under 60 characters), cut at a word to at most
-// INDEX_SUMMARY_MAX characters (a query or methods give the whole summary). 120 since agent parity (2026-11-30): with
-// project folders, smart components, sign-offs and recipes bound, 160 no longer kept the index of every method in the budget.
-// 100 since dot voting (2026-11-30): with agent parity 2 and the seven votes.* and timer.set methods bound, 120
-// came to 40,800. 90 since sharing safety (2026-11-30): with export and the four invites.protect and trash.* methods
-// bound, 100 came to 40,348. 80 since private ideas (2026-11-30): with the six ideas.* methods bound, 90 came to
-// 40,670. 76 since walkthroughs (2026-12-01): with list_walkthroughs, get_walkthrough and delete_walkthrough
-// bound, 80 came to 40,354. 74 since empty the trash (2026-12-02): with empty_trash (trash.purgeAll) bound, 76 came
-// to 40,033. 68 since course certificates (Learn U4, 2026-12-03): with list_certificates, get_certificate,
-// assign_course, unassign_course and course_report bound, 74 came to 40,343. 57 since the course builder and group
-// exercises (Learn U5, 2026-12-03): with their fifteen learning tools bound, 68 came to about 42,200 (40,992 once a tool-only method's
-// index entry left out its empty summary, which it has done since).
-// 54 since library items in projects (Learn U1, 2026-12-03): with add_library_item_to_project and list_project_items
-// bound, 57 came to 40,180.
-// 34 since Learn and Join by phone together (2026-12-03): with the eighteen rooms.* methods bound beside Learn,
-// 54 came to 42,076 (34 gives 39,998). The index is at its floor: the next method needs a structural cut, not a shorter summary.
-// to 40,033. 72 since Classes copy forward (2026-12-03): with copy_class_forward bound and set_classroom_policy's
-// studentSignIn, 74 came to 40,130.
-const SENTENCES = /[^]*?[.!?](?=\s+[A-Z("“]|$)/g
-export const INDEX_SUMMARY_MAX = 34
-export function firstSentence(text) {
-  const whole = String(text ?? '')
-  const [first = whole, second = ''] = whole.match(SENTENCES) ?? []
-  const start = (first.length < 60 ? first + second : first).trim()
-  if (start.length <= INDEX_SUMMARY_MAX) return start
-  const cut = start.slice(0, INDEX_SUMMARY_MAX)
-  return (cut.lastIndexOf(' ') > 0 ? cut.slice(0, cut.lastIndexOf(' ')) : cut).trimEnd()
-}
+// A method's flags, as a detailed describe answer gives them.
+const methodFlags = (method) =>
+  [method.readOnly ? 'read' : 'write', method.destructive && 'destructive', method.openWorld && 'openWorld', method.confirm && 'confirm'].filter(Boolean)
 
-// A method's flags. The index leaves out the one its kind already says (a read reads, a write writes); a write
-// that changes nothing still says read.
-const describedFlags = (method, detailed) =>
-  [
-    method.readOnly ? 'read' : 'write',
-    method.destructive && 'destructive',
-    method.openWorld && 'openWorld',
-    method.confirm && 'confirm',
-  ].filter((flag, index) => Boolean(flag) && (detailed || index > 0 || flag !== method.kind))
+// The area a method is in: its name's first part (slates.applyOperations is in slates).
+export const areaOf = (name) => String(name).split('.')[0]
 
-// What the describe index gives as a method's index: its inputs, "({kind,text})". The index line
-// ("name({inputs}): title") would say the name and the title again, which the entry already gives.
-const inputsOf = (method) => {
-  const call = method.index.endsWith(`: ${method.title}`) ? method.index.slice(0, -(method.title.length + 2)) : method.index
-  return call.startsWith(method.name + '(') ? call.slice(method.name.length) : call
-}
+// What the describe index tells an agent to do next.
+export const DESCRIBE_NEXT =
+  'describe({ area }) gives an area\'s methods with full declarations and types; describe({ q }) finds methods by words; describe({ methods }) gives named methods; include ["instance"] adds this server\'s vocabularies.'
 
-export function describeClient(manifest, input = {}, { instance } = {}) {
-  const { query, methods: names } = input || {}
-  let chosen = manifest.methods
-  let detailed = false
-  if (Array.isArray(names) && names.length) {
-    const wanted = new Set(names)
-    chosen = manifest.methods.filter((method) => wanted.has(method.name))
-    detailed = true
-  } else if (typeof query === 'string' && query.trim()) {
-    const words = query.toLowerCase().split(/\s+/).filter(Boolean)
-    chosen = manifest.methods
-      .filter((method) => {
-        const hay = `${method.name} ${method.title} ${method.summary}`.toLowerCase()
-        return words.some((word) => hay.includes(word))
-      })
-      .slice(0, 12)
-    detailed = true
+// Whether a describe input asks for the instance descriptor (include ["instance"], or area "instance"): only then does
+// a surface read it (it is large: the canvas and board vocabularies and every route).
+export const wantsInstance = (input) =>
+  Boolean(input) && ((Array.isArray(input.include) && input.include.includes('instance')) || input.area === 'instance')
+
+// A method as a detailed answer gives it: everything but its index line.
+const detailedEntry = (method) => ({
+  name: method.name,
+  title: method.title,
+  summary: method.summary,
+  kind: method.kind,
+  flags: methodFlags(method),
+  scope: method.scope,
+  modes: method.modes,
+  dts: method.dts,
+})
+
+// The index (no input): every area with its purpose and its methods' names and titles, the rules, limits and recipes.
+function describeIndex(manifest) {
+  const areas = new Map()
+  for (const method of manifest.methods) {
+    const area = areaOf(method.name)
+    if (!areas.has(area)) areas.set(area, { area, ...(manifest.areas?.[area] && { purpose: manifest.areas[area] }), methods: {} })
+    areas.get(area).methods[method.name] = method.title
   }
-  const typeNames = new Set(detailed ? chosen.flatMap((method) => method.types) : [])
-  const out = {
+  return {
     contract: manifest.contract,
     rules: manifest.rules,
-    methods: chosen.map((method) => ({
-      name: method.name,
-      // A tool-only method gives no title in the index either: its typed tool carries its own title and description,
-      // and its name says what it is (education, 2026-12-03: with education.get, .verify and .request bound beside Learn
-      // and Join by phone, the index came to 40,421 at the summary floor; this cut, not a shorter summary, keeps it in budget).
-      // A query or methods give the title as for every method.
-      ...((detailed || !TOOL_ONLY_TOOLSETS.includes(method.toolset)) && { title: method.title }),
-      // The index (no methods, no query) gives each method's first sentence; a query or methods give the whole summary.
-      // A tool-only method (TOOL_ONLY_TOOLSETS: one call an agent makes on its own, a typed tool with its own
-      // description) gives none in the index, so the index keeps within DESCRIBE_BUDGET as such tools are added
-      // (infographics.*, 2026-12-02); a query or methods give it whole as for every method.
-      // (a tool-only method's index entry leaves the empty summary out: Learn U5, 2026-12-03)
-      ...((detailed || !TOOL_ONLY_TOOLSETS.includes(method.toolset)) && { summary: detailed ? method.summary : firstSentence(method.summary) }),
-      // A tool-only method leaves its kind out of the index as well: its typed tool's annotations say whether it reads or
-      // writes (readOnlyHint, destructiveHint) (public courses, 2026-12-04: the builder page's courses.build.try beside u11's
-      // course tools took the index to 40,024 at the summary floor; this cut, not a shorter summary or a bigger budget,
-      // keeps it in). A query or methods give it as for every method.
-      ...((detailed || !TOOL_ONLY_TOOLSETS.includes(method.toolset)) && { kind: method.kind }),
-      // The index leaves out a method's flags when it has none beyond its kind; a query or methods always give them.
-      ...((detailed || describedFlags(method, detailed).length) && { flags: describedFlags(method, detailed) }),
-      // A tool-only method leaves its scope out of the index too: its typed tool states it and a refusal names it (patch2,
-      // 2026-12-03: Google Classroom beside Learn, Join, education, LTI and Classes took the index to 40,249 at the summary
-      // floor; this cut, not a shorter summary or a bigger budget, keeps it in). A query or methods give it as for every method.
-      ...((detailed || !TOOL_ONLY_TOOLSETS.includes(method.toolset)) && { scope: method.scope }),
-      // The index names modes only where a write does more than save (preview); a query or methods always do.
-      ...((detailed || method.modes.some((mode) => mode !== 'save')) && { modes: method.modes }),
-      // The index gives each method's inputs; a query or methods give its declaration.
-      ...(detailed ? { dts: method.dts } : { index: inputsOf(method) }),
-    })),
-    types: [manifest.errorDeclaration, ...[...typeNames].sort().map((name) => manifest.types[name])].join('\n\n'),
-    errors: manifest.errors,
     limits: manifest.limits,
-    ...(!detailed && { recipes: manifest.recipes }),
-    ...(instance && { instance }),
+    areas: [...areas.values()],
+    recipes: manifest.recipes,
+    next: DESCRIBE_NEXT,
   }
-  let text = JSON.stringify(out)
-  if (text.length > DESCRIBE_BUDGET) {
-    out.types = out.types.slice(0, Math.max(0, out.types.length - (text.length - DESCRIBE_BUDGET) - 200))
-    out.truncated = true
-    text = JSON.stringify(out)
+}
+
+// A detailed answer: the chosen methods whole, the named types they use and the error codes, within DESCRIBE_BUDGET.
+// Methods past the budget are named in more (ask for them with methods); the types are cut last.
+function describeDetail(manifest, chosen, extra = {}) {
+  const base = { contract: manifest.contract, rules: manifest.rules, methods: [], types: '', errors: manifest.errors, limits: manifest.limits, ...extra }
+  const entries = chosen.map(detailedEntry)
+  const build = (count) => {
+    const out = { ...base, methods: entries.slice(0, count) }
+    const shown = new Set(out.methods.map((entry) => entry.name))
+    const typeNames = new Set(chosen.filter((method) => shown.has(method.name)).flatMap((method) => method.types))
+    out.types = [manifest.errorDeclaration, ...[...typeNames].sort().map((name) => manifest.types[name])].join('\n\n')
+    const more = entries.slice(count).map((entry) => entry.name)
+    if (more.length) {
+      out.more = more
+      out.next = `${more.length} more did not fit: describe({ methods: [...] }) with up to 12 of the names in more.`
+    }
+    const over = JSON.stringify(out).length - DESCRIBE_BUDGET
+    if (over > 0) {
+      out.types = out.types.slice(0, Math.max(0, out.types.length - over - 200))
+      out.truncated = true
+    }
+    return out
+  }
+  // As many methods as fit whole (at least one), then their types as far as they fit.
+  let count = entries.length
+  let out = build(count)
+  while (count > 1 && JSON.stringify({ ...out, types: '' }).length > DESCRIBE_BUDGET) out = build(--count)
+  return out
+}
+
+const matchesWords = (method, words) => {
+  const hay = `${method.name} ${method.title} ${method.summary}`.toLowerCase()
+  return words.some((word) => hay.includes(word))
+}
+
+/**
+ * describe, the same on every surface (the local package carries a copy, test/describe-parity.test.js).
+ *   {}                  the index: areas, their method names and titles, rules, limits, recipes (DESCRIBE_INDEX_BUDGET)
+ *   { area, q? }        an area's methods whole (with q, those of them the words find); area "instance" adds the instance
+ *   { q } or { query }  the methods the words find (at most 12), whole
+ *   { methods }         the named methods, whole
+ *   include ["instance"] adds the instance descriptor (the caller reads it only when wantsInstance says so)
+ * A detailed answer stays within DESCRIBE_BUDGET: see describeDetail.
+ */
+export function describeClient(manifest, input = {}, { instance } = {}) {
+  const { methods: names, area } = input || {}
+  const q = typeof input?.q === 'string' && input.q.trim() ? input.q : input?.query
+  const words = typeof q === 'string' ? q.toLowerCase().split(/\s+/).filter(Boolean) : []
+  const withInstance = wantsInstance(input) && instance ? { instance } : {}
+  let out
+  if (Array.isArray(names) && names.length) {
+    const wanted = new Set(names)
+    out = describeDetail(manifest, manifest.methods.filter((method) => wanted.has(method.name)), withInstance)
+  } else if (typeof area === 'string' && area.trim()) {
+    const prefix = area.trim()
+    const inArea = manifest.methods.filter((method) => method.name === prefix || method.name.startsWith(prefix + '.'))
+    const chosen = words.length ? inArea.filter((method) => matchesWords(method, words)) : inArea
+    const known = inArea.length ? {} : { next: `There is no area ${prefix.slice(0, 40)}. Areas: ${Object.keys(manifest.areas ?? {}).join(', ')}.` }
+    out = describeDetail(manifest, chosen, { ...known, ...withInstance })
+  } else if (words.length) {
+    out = describeDetail(manifest, manifest.methods.filter((method) => matchesWords(method, words)).slice(0, 12), withInstance)
+  } else {
+    out = { ...describeIndex(manifest), ...withInstance }
   }
   return out
 }

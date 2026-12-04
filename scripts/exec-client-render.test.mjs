@@ -10,9 +10,10 @@ import { createRegistry, defineAction } from "../web/app/server/actions/registry
 import { API_TOKEN_SCOPES } from "../web/app/server/api-token-core.mjs";
 import { boundActions, NEVER_BOUND } from "../web/app/server/actions/exec-binding.mjs";
 import {
-  buildClientManifest, compactLine, describeClient, firstSentence, DESCRIPTION_BUDGET, execDescription, renderClientFiles,
+  buildClientManifest, compactLine, describeClient, wantsInstance, DESCRIBE_BUDGET, DESCRIBE_INDEX_BUDGET, DESCRIPTION_BUDGET, execDescription, renderClientFiles,
   renderDeclarations, renderExecTool, renderPrelude, RESERVED_WORDS, TOOL_ONLY_TOOLSETS, wrapScript,
 } from "../web/app/server/actions/client-render.mjs";
+import { AREA_PURPOSES } from "../web/app/server/actions/agent-surface.mjs";
 
 const registry = createAppRegistry();
 const manifest = buildClientManifest(registry);
@@ -204,63 +205,70 @@ test("the exec description stays within 3,500 characters and sends the rest to d
   assert.ok(tool.instructionsCore.length <= 1000);
 });
 
-test("describe: the index by default, declarations on request, a query finds at most 12, all within 40,000 characters", () => {
+// Restated (the describe trim, 2026-12-04): a no-input describe came to about 52,000 tokens on TEST (the index of every
+// method with its inputs, plus the instance block); it is now a short index of areas, and an area, q or methods give
+// the full declarations within DESCRIBE_BUDGET.
+test("describe: a short index by default, an area or a query whole, all within their budgets", () => {
   const all = describeClient(manifest);
-  assert.equal(all.methods.length, manifest.methods.length);
-  assert.ok(all.methods.every((m) => m.index && !m.dts));
+  assert.ok(JSON.stringify(all).length < DESCRIBE_INDEX_BUDGET, String(JSON.stringify(all).length));
+  assert.ok(JSON.stringify(all).length < 24000);
+  assert.equal(all.methods, undefined);
+  assert.equal(all.types, undefined);
   assert.equal(all.recipes.length, 3);
-  assert.ok(all.errors.some((e) => e.code === "confirmation_required"));
   assert.equal(all.limits.callsPerScript, 64);
+  assert.match(all.next, /describe\(\{ area \}\)/);
+  // every method is named once, under its area, with its title; every area says what it is for
+  const named = all.areas.flatMap((area) => Object.entries(area.methods));
+  assert.deepEqual(named.map(([name]) => name).sort(), manifest.methods.map((m) => m.name).sort());
+  for (const [name, title] of named) assert.equal(title, manifest.methods.find((m) => m.name === name).title, name);
+  for (const area of all.areas) assert.ok(area.purpose && AREA_PURPOSES[area.area] === area.purpose, area.area);
+  for (const area of all.areas) for (const name of Object.keys(area.methods)) assert.ok(name === area.area || name.startsWith(area.area + "."), name);
+  assert.deepEqual(Object.keys(manifest.areas), all.areas.map((area) => area.area));
   const one = describeClient(manifest, { methods: ["slates.applyOperations"] });
   assert.equal(one.methods.length, 1);
   assert.match(one.methods[0].dts, /function applyOperations/);
   assert.match(one.types, /interface CanvasPlan/);
   assert.equal(one.recipes, undefined);
+  assert.ok(one.errors.some((e) => e.code === "confirmation_required"));
   const found = describeClient(manifest, { query: "invitation" });
   assert.ok(found.methods.length >= 1 && found.methods.length <= 12);
   assert.ok(found.methods.every((m) => /invit/i.test(m.name + m.title + m.summary)));
-  for (const out of [all, one, found]) assert.ok(JSON.stringify(out).length <= 40000);
-  assert.deepEqual(describeClient(manifest, {}, { instance: { contract: "1.0" } }).instance, { contract: "1.0" });
+  assert.deepEqual(describeClient(manifest, { q: "invitation" }), found);
+  const comments = describeClient(manifest, { area: "comments" });
+  assert.deepEqual(comments.methods.map((m) => m.name), manifest.methods.filter((m) => m.name.startsWith("comments.")).map((m) => m.name));
+  assert.ok(comments.methods.every((m) => m.dts && m.summary === manifest.methods.find((x) => x.name === m.name).summary));
+  const prompts = describeClient(manifest, { area: "ai.prompts" });
+  assert.ok(prompts.methods.length && prompts.methods.every((m) => m.name.startsWith("ai.prompts.")));
+  assert.deepEqual(describeClient(manifest, { area: "slates", q: "mermaid" }).methods.map((m) => m.name).sort(),
+    manifest.methods.filter((m) => m.name.startsWith("slates.") && /mermaid/i.test(m.name + " " + m.title + " " + m.summary)).map((m) => m.name).sort());
+  assert.match(describeClient(manifest, { area: "nope" }).next, /There is no area nope\. Areas: account, /);
+  // every area within the budget, whole or with the rest named in more
+  for (const area of all.areas) {
+    const detail = describeClient(manifest, { area: area.area });
+    assert.ok(JSON.stringify(detail).length <= DESCRIBE_BUDGET, area.area);
+    assert.deepEqual([...detail.methods.map((m) => m.name), ...(detail.more ?? [])], Object.keys(area.methods), area.area);
+    if (detail.more) assert.match(detail.next, /more did not fit/);
+  }
+  for (const out of [one, found, comments, prompts]) assert.ok(JSON.stringify(out).length <= DESCRIBE_BUDGET);
 });
 
-test("describe's index gives each method the start of its summary; a query or methods give all of it", () => {
-  const index = describeClient(manifest).methods;
-  const full = (name) => manifest.methods.find((m) => m.name === name).summary;
-  for (const method of index) {
-    const toolOnly = TOOL_ONLY_TOOLSETS.includes(manifest.methods.find((m) => m.name === method.name).toolset)
-    // a tool-only method (its own typed tool) gives no summary in the index; every other gives the start of its own
-    if (toolOnly) assert.equal(method.summary, undefined, method.name)
-    else assert.ok(method.summary && full(method.name).startsWith(method.summary), method.name)
-  }
-  const copy = index.find((m) => m.name === "slates.copy");
-  assert.ok(copy.summary.length < full("slates.copy").length);
-  assert.equal(describeClient(manifest, { methods: ["slates.copy"] }).methods[0].summary, full("slates.copy"));
-  // a tool-only method asked for by name gives its kind (the index leaves it out)
-  const toolOnlyName = manifest.methods.find((m) => TOOL_ONLY_TOOLSETS.includes(m.toolset)).name;
-  assert.ok(["read", "write"].includes(describeClient(manifest, { methods: [toolOnlyName] }).methods[0].kind), toolOnlyName);
-  assert.equal(describeClient(manifest, { query: "copy" }).methods.find((m) => m.name === "slates.copy").summary, full("slates.copy"));
-  // A first sentence under 60 characters takes the next one with it.
-  // (a fixture within INDEX_SUMMARY_MAX, 34 since Learn and Join by phone: the cut at a word is checked just below)
-  assert.equal(firstSentence("Short one. Next says more. A third."), "Short one. Next says more.");
-  assert.equal(firstSentence("Short one. And the next one says more. A third."), "Short one. And the next one says");
-  assert.equal(firstSentence("No full stop at all"), "No full stop at all");
-  // Said once: the index gives each method's inputs (its name and title are the entry's own fields), and its
-  // modes only where a write does more than save. A query or methods give the declaration and every mode.
-  for (const method of index) {
-    const whole = manifest.methods.find((m) => m.name === method.name);
-    // Restated (education, 2026-12-03): a tool-only method gives no title in the index either (its typed tool has its own),
-    // so its line is checked against the manifest's title; every other method's entry carries its title.
-    const toolOnly = TOOL_ONLY_TOOLSETS.includes(whole.toolset);
-    if (toolOnly) assert.equal(method.title, undefined, method.name);
-    // Restated (public courses, 2026-12-04): a tool-only method gives no kind in the index either (its typed tool annotations say it); every other method entry has its own kind
-    if (toolOnly) assert.equal(method.kind, undefined, method.name);
-    else assert.equal(method.kind, whole.kind, method.name);
-    assert.equal(whole.index, `${method.name}${method.index}: ${toolOnly ? whole.title : method.title}`, method.name);
-    assert.deepEqual(method.modes, whole.modes.some((mode) => mode !== "save") ? whole.modes : undefined, method.name);
-  }
-  assert.equal(index.find((m) => m.name === "slates.copy").index, "({shareId,name?,projectId?})");
+test("describe gives the instance only when asked for", () => {
+  const instance = { contract: "1.0" };
+  assert.equal(describeClient(manifest, {}, { instance }).instance, undefined);
+  assert.equal(describeClient(manifest, { area: "slates" }, { instance }).instance, undefined);
+  assert.deepEqual(describeClient(manifest, { include: ["instance"] }, { instance }).instance, instance);
+  assert.deepEqual(describeClient(manifest, { area: "instance" }, { instance }).instance, instance);
+  assert.deepEqual(describeClient(manifest, { area: "instance" }, { instance }).methods.map((m) => m.name), ["instance.describe"]);
+  assert.equal(wantsInstance({}), false);
+  assert.equal(wantsInstance({ q: "instance" }), false);
+  assert.equal(wantsInstance({ include: ["instance"] }), true);
+});
+
+test("a detailed describe gives each method whole: title, summary, kind, flags, scope, modes, declaration", () => {
   const detailed = describeClient(manifest, { methods: ["slates.copy"] }).methods[0];
-  assert.deepEqual([detailed.title, detailed.kind, detailed.modes, detailed.index], ["Copy slate", "write", ["save"], undefined]);
+  const whole = manifest.methods.find((m) => m.name === "slates.copy");
+  assert.deepEqual([detailed.title, detailed.summary, detailed.kind, detailed.modes, detailed.dts, detailed.index], ["Copy slate", whole.summary, "write", ["save"], whole.dts, undefined]);
+  assert.deepEqual(detailed.flags, ["write"]);
 });
 
 test("the guest prelude is one line, so the caller's code starts on line 2", () => {
