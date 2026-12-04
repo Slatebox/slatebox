@@ -494,6 +494,48 @@ test('each stop frames only itself: the matte clears its own box and keeps the n
   s.player.destroy()
 })
 
+test('the matte hides neighbors, never dims them: opaque era ground, on a deep link, clear of every other stop', async () => {
+  // the matte's paint: the era's ground at full strength (no color-mix, no transparency, no opacity)
+  const css = read('imports/ui/components/presentations/livePresenter.mjs')
+  const rule = css.match(/\.sbp-learn-matte\{[^}]*\}/g).find((r) => r.includes('box-shadow'))
+  assert.ok(rule, 'the matte rule')
+  assert.match(rule, /box-shadow:0 0 0 200vmax var\(--sbp-learn-matte,#[0-9a-f]{6}\)\}/, 'opaque era ground')
+  assert.doesNotMatch(rule, /color-mix|transparent|opacity|rgba/, 'a neighbor is hidden, not shaded')
+  for (const size of [{ w: 1440, h: 900 }, { w: 1280, h: 720 }, { w: 1024, h: 1366 }]) {
+    const side = Math.ceil(Math.hypot(size.w, size.h)) + 4
+    const boxes = TOUR.steps.map((step) => step.box).filter(Boolean)
+    let checked = 0
+    for (let i = 0; i < TOUR.steps.length; i += 1) {
+      const a = TOUR.steps[i].box
+      if (!a) continue
+      // a deep link (?step=): a fresh player whose first move is an instant cut to this stop
+      const s = await stage({ learn: { isMet: () => true }, size })
+      s.player.setTop(110)
+      await s.player.goTo(i, { instant: true })
+      const matte = s.q('[data-learn-matte]')
+      assert.equal(matte.hidden, false, `deep link to stop ${i + 1} is matted (${size.w}x${size.h})`)
+      const shown = visibleBox(s.slate.canvas.viewbox(), size, side)
+      const k = size.w / shown.width
+      const clear = { left: parseFloat(matte.style.left), top: parseFloat(matte.style.top), width: parseFloat(matte.style.width), height: parseFloat(matte.style.height) }
+      // the stop itself stays inside its frame (to the rounding pixel, where the stage allows)
+      const own = { left: (a.x - shown.x) * k, top: (a.y - shown.y) * k, right: (a.x + a.width - shown.x) * k, bottom: (a.y + a.height - shown.y) * k }
+      assert.ok(clear.left <= Math.max(0, own.left) + 1 && clear.top <= Math.max(0, own.top) + 1, `stop ${i + 1} starts inside its frame`)
+      assert.ok(clear.left + clear.width >= Math.min(size.w, own.right) - 1 && clear.top + clear.height >= Math.min(size.h, own.bottom) - 1, `stop ${i + 1} ends inside its frame`)
+      for (const b of boxes) {
+        if (b === a) continue
+        const apart = a.y + a.height <= b.y || b.y + b.height <= a.y || a.x + a.width <= b.x || b.x + b.width <= a.x
+        if (!apart) continue
+        const nb = { left: (b.x - shown.x) * k, top: (b.y - shown.y) * k, right: (b.x + b.width - shown.x) * k, bottom: (b.y + b.height - shown.y) * k }
+        const overlaps = nb.left < clear.left + clear.width - 0.5 && nb.right > clear.left + 0.5 && nb.top < clear.top + clear.height - 0.5 && nb.bottom > clear.top + 0.5
+        assert.equal(overlaps, false, `stop ${i + 1} (${TOUR.steps[i].id}) frames none of another stop at ${size.w}x${size.h}`)
+        checked += 1
+      }
+      s.player.destroy()
+    }
+    assert.ok(checked > 100, `neighbors were checked at ${size.w}x${size.h}`)
+  }
+})
+
 // ---- the pure part ----------------------------------------------------------------------------------------------------
 
 test('learnMode: matteRect frames the stop\'s box on screen, padded and kept on the stage', () => {
@@ -503,6 +545,12 @@ test('learnMode: matteRect frames the stop\'s box on screen, padded and kept on 
   assert.deepEqual(matteRect({ x: -50, y: -50, width: 5000, height: 5000 }, shown, { w: 1440, h: 900 }), { left: 0, top: 0, width: 1440, height: 900 }, 'never past the stage')
   assert.equal(matteRect({ x: 5000, y: 0, width: 10, height: 10 }, shown, { w: 1440, h: 900 }), null, 'off screen')
   assert.equal(matteRect(null, shown, { w: 1440, h: 900 }), null)
+  // the pad never reaches a neighbor: half the gap to the nearest stop apart from this one; a box around it is no neighbor
+  const stop = { x: 100, y: 200, width: 400, height: 100 }
+  const below = { x: 100, y: 310, width: 400, height: 100 }
+  const room = { x: 0, y: 0, width: 1440, height: 900 }
+  assert.deepEqual(matteRect(stop, shown, { w: 1440, h: 900 }, 16, [stop, below, room]), { left: 95, top: 195, width: 410, height: 110 }, 'a stop 10 below: 5px of pad')
+  assert.deepEqual(matteRect(stop, shown, { w: 1440, h: 900 }, 16, [stop, room]), { left: 84, top: 184, width: 432, height: 132 }, 'no neighbor: the full pad')
 })
 
 test('learnMode: moves, gates, words, keys and boxes', () => {

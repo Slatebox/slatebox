@@ -100,7 +100,7 @@ const CSS = `
 .sbp-learn-where{font:500 12px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.12em;color:var(--sbp-learn-ink,#fff);background:var(--sbp-learn-chip,rgba(0,0,0,.55));border-radius:999px;padding:9px 12px}
 .sbp-learn-gate{position:absolute;right:clamp(12px,2vw,28px);bottom:calc(clamp(12px,2.4vh,24px) + 58px);z-index:4;max-width:min(360px,80vw);padding:10px 14px;border-radius:12px;font:500 14px/1.35 system-ui,sans-serif;color:var(--sbp-learn-ink,#fff);background:var(--sbp-learn-chip,rgba(0,0,0,.62))}
 .sbp-learn-gate[hidden],.sbp-learn-resume[hidden],.sbp-learn-matte[hidden]{display:none}
-.sbp-learn-matte{position:absolute;z-index:2;pointer-events:none;border-radius:18px;box-shadow:0 0 0 200vmax color-mix(in srgb,var(--sbp-learn-matte,#10231c) 84%,transparent)}
+.sbp-learn-matte{position:absolute;z-index:2;pointer-events:none;border-radius:18px;box-shadow:0 0 0 200vmax var(--sbp-learn-matte,#10231c)}
 .sbp-learn-resume{position:absolute;left:50%;bottom:clamp(12px,2.4vh,24px);transform:translateX(-50%);z-index:4;color:var(--sbp-learn-on-accent,#10231c);background:var(--sbp-learn-accent,#f2c14e);font:600 15px/1 system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.35);animation:sbp-pill-in .28s ease-out}
 .sbp-reduced .sbp-learn-resume{animation:none}
 .sbp-reduced .sbp-learn-controls button{transition:none}
@@ -724,7 +724,7 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
     },
     /** The camera rests on stop `index` (landed, or refitted after a resize or the bar's height): the matte frames it. */
     frame(index) {
-      const rect = paused ? null : matteRect(steps[index]?.box, shownNow(), size())
+      const rect = paused ? null : matteRect(steps[index]?.box, shownNow(), size(), 16, steps.map((step) => step?.box))
       matte.hidden = !rect
       if (!rect) return
       matte.style.left = `${rect.left}px`

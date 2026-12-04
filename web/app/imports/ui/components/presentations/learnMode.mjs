@@ -137,15 +137,27 @@ export function exploreLimits(box, shown = null) {
  * The stop's own frame on screen (px), for the matte that keeps a stop to itself: stops on a course slate sit close
  * (a room's videos 40 apart, its stations 90), and a stop framed at its fill shows the edges of the stops around it.
  * `box` is the stop's box and `shown` the slate on screen (world units, visibleBox), `view` the stage's size; the frame
- * is the box grown by `pad` px, never past the stage. Null when either is missing or the box is off screen.
+ * is the box grown by `pad` px, never past the stage. `others` are the other stops' boxes: the pad shrinks to half the
+ * gap to the nearest one apart from this box (a box that overlaps or holds it, like a room around its stations, is not
+ * a neighbor), so the frame never reaches into a neighbor however far out the camera sits. The matte laid around the
+ * frame is opaque (the era's ground, not a dim): a neighbor outside it is hidden, not shaded. Null when either is
+ * missing or the box is off screen.
  */
-export function matteRect(box, shown, view, pad = 16) {
+export function matteRect(box, shown, view, pad = 16, others = []) {
   if (!box || !(box.width > 0) || !(box.height > 0) || !shown?.width || !shown?.height || !(view?.w > 0) || !(view?.h > 0)) return null
   const k = view.w / shown.width
-  const left = Math.max(0, (box.x - shown.x) * k - pad)
-  const top = Math.max(0, (box.y - shown.y) * k - pad)
-  const right = Math.min(view.w, (box.x + box.width - shown.x) * k + pad)
-  const bottom = Math.min(view.h, (box.y + box.height - shown.y) * k + pad)
+  let room = pad
+  for (const other of Array.isArray(others) ? others : []) {
+    if (!other || other === box || !(other.width > 0) || !(other.height > 0)) continue
+    const dx = Math.max(0, other.x - (box.x + box.width), box.x - (other.x + other.width))
+    const dy = Math.max(0, other.y - (box.y + box.height), box.y - (other.y + other.height))
+    const gap = Math.max(dx, dy)
+    if (gap > 0) room = Math.min(room, (gap * k) / 2)
+  }
+  const left = Math.max(0, (box.x - shown.x) * k - room)
+  const top = Math.max(0, (box.y - shown.y) * k - room)
+  const right = Math.min(view.w, (box.x + box.width - shown.x) * k + room)
+  const bottom = Math.min(view.h, (box.y + box.height - shown.y) * k + room)
   if (right <= left || bottom <= top) return null
   return { left: Math.round(left), top: Math.round(top), width: Math.round(right - left), height: Math.round(bottom - top) }
 }
