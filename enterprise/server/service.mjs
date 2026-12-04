@@ -345,6 +345,10 @@ export function createConnectorService({
   // 'connect', 'unset': not set up on this server), or null to read it from their integration row
   // (Canva keeps its connection in its own account row: enterprise/server/canva/canva.mjs placeState).
   nativeState = async () => null,
+  // async (pick, principal) -> a pick entry's state ('ready', 'connect', 'unset') from its status action
+  // (places.mjs PLACE_PICK_SHAPES: Miro's import, a past Zoom meeting), for cards that are not native; null
+  // to read it as before. Never calls the vendor: the status actions read Slatebox's own rows.
+  pickState = async () => null,
   forget = async () => {}, // async (integration): what a native integration kept per slate, forgotten when it is disconnected
   // async ({ ownerId, address }) -> whether another sign-in stands on the same vendor grant (Google Drive and
   // Google Classroom share one Google app, and Google ends the whole grant on any revoke): forgotten here,
@@ -1441,7 +1445,8 @@ export function createConnectorService({
       // card (Docs, Slides: pictures drawn in the browser) runs from a person's click only.
       const runs = entry.action && person && (card.ownAccount || card.kind === 'native') ? 'action' : write ? 'card' : 'person'
       let state
-      const own = card.kind === 'native' ? await Promise.resolve().then(() => nativeState(card.url, principal.userId)).catch(() => null) : null
+      const own = card.kind === 'native' ? await Promise.resolve().then(() => nativeState(card.url, principal.userId)).catch(() => null)
+        : entry.pick ? await Promise.resolve().then(() => pickState(entry.pick, principal)).catch(() => null) : null
       if (own && PLACE_STATES.includes(own)) state = own
       else if (runs === 'action' || (runs === 'person' && entry.action)) state = integration?.status === 'active' ? 'ready' : integration?.status === 'paused' ? 'paused' : 'connect'
       else if (doc) state = doc.status === 'paused' ? 'paused' : doc.status !== 'active' ? 'connect' : entry.sends === 'maySee' && (doc.contextLevel || 'request') === 'request' ? 'needs-see' : 'ready'

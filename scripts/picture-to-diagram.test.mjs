@@ -346,6 +346,38 @@ test('on a slate, what the agent read arrives as the Slatebox agent\'s suggestio
   assert.ok(w.slate('demo').nodes.some((node) => node.options.text === 'Create account'))
 })
 
+// Conversational parity unit 2 (2026-12-04): Ask Slatebox's import cards ("import this drawio", "import from
+// Canva") ask for suggest: a diagram file drawn on the slate as suggestions to keep or discard, as a picture is.
+test('suggest: a diagram file on a slate arrives as suggestions to keep or discard; without it, saved as before', async (t) => {
+  const { memoryCollection, makeExecWorld } = await import('./exec-test-world.mjs')
+  const w = makeExecWorld()
+  t.after(() => w.close())
+  let n = 0
+  w.deps.suggestions = createSuggestionStore({
+    collection: memoryCollection(), controls: memoryCollection(), identify: w.presence.identify,
+    applyPlan: async () => { throw new Error('keep passes its own save') }, findName: async () => 'Ada', newId: () => `s${++n}`,
+  })
+  w.deps.resolveSlateForUser = async (shareId, userId) => {
+    const slate = w.slate(shareId)
+    return slate ? { slate, canRead: true, canEdit: slate.userId === userId } : null
+  }
+  w.deps.appOrigin = () => 'https://slatebox.test'
+  const owner = { kind: 'person', userId: w.slate('demo').userId, tokenId: null, scopes: ['slates:read', 'slates:write'] }
+  const before = structuredClone(w.slate('demo').nodes)
+  const out = await w.registry.run(owner, 'slates.importDiagram', { shareId: 'demo', fileName: 'flow.dot', text: 'digraph { ask -> check -> pay }', suggest: true })
+  assert.equal(out.status, 202)
+  assert.equal(out.body.outcome, 'suggested')
+  assert.match(out.body.message, /^Graphviz: 3 notes and 2 lines, suggested on the slate to keep or discard\.$/)
+  assert.deepEqual(w.slate('demo').nodes, before, 'nothing saved')
+  assert.equal(out.body.suggestions[0].items.filter((item) => item.kind === 'add').length, 3)
+  const kept = await w.registry.run(owner, 'suggestions.decide', { shareId: 'demo', decision: 'keep', actionId: out.body.suggestions[0].actionId })
+  assert.ok(kept.body.kept.length >= 3)
+  assert.ok(w.slate('demo').nodes.some((node) => node.options.text === 'check'))
+  const saved = await w.registry.run(owner, 'slates.importDiagram', { shareId: 'demo', fileName: 'more.dot', text: 'digraph { a -> b }' })
+  assert.equal(saved.status, 201)
+  assert.equal(saved.body.outcome, undefined)
+})
+
 test('the action names the picture path on every surface: one route, one tool, one method; its inputs say what they cost', () => {
   const w = world()
   const action = w.registry.get('slates.importDiagram')

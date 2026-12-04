@@ -33,6 +33,10 @@ import {readAddToProjectRequest} from '../../api/common/project-items.mjs'
 import {leftOutLine,usedLookWords} from './infographics/picker-model.mjs'
 import {intentReply,matchChatIntent,needsVendors,storedIntent} from '../../api/common/chat-intents/index.mjs'
 import EnterpriseSlot from '../common/EnterpriseSlot'
+import {matchImportIntent} from '../../api/common/chat-intents/import-match.mjs'
+import {importReply} from '../../api/common/chat-intents/import.mjs'
+import {chatCard} from './chat-cards/import-cards.jsx'
+import {enterpriseSlots} from '../../api/client/enterprise-slots.mjs'
 
 // The library (a view inside this conversation) and its cards: the library chunk, loaded on demand.
 const LibraryView=lazy(loadLibrary)
@@ -192,7 +196,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   function store(next) {
     historyNow.current=next
     setHistory(next)
-    try {localStorage.setItem(historyKey,JSON.stringify(next.filter(turn=>!turn.pending).map(({next:_n,hint:_h,pending:_p,...turn})=>turn)))} catch {}
+    try {localStorage.setItem(historyKey,JSON.stringify(next.filter(turn=>!turn.pending).map(({next:_n,hint:_h,pending:_p,...turn})=>keptTurn(turn))))} catch {}
   }
   // A turn kept in the conversation (and on this device), with what it shows; it replaces a turn of the same id.
   function remember(entry) {
@@ -255,6 +259,14 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
         }
         const reply='That sounds like feedback for the people who make Slatebox. Check it, then send it.'
         remember({id,message,reply,attach:{type:'feedback',draft}})
+        return replyAnswer(reply)
+      }
+      // An action said in words ("import from Canva", "import this file"): its card, here, with no agent call.
+      // Only the person's click on the card runs the action: the same registry actions as MCP, exec and the API.
+      const picked=matchImportIntent(message,{importSources:enterpriseSlots.get('chat.importSources') || []})
+      if(picked && chatCard(picked.card)) {
+        const reply=importReply(picked) || 'Here it is.'
+        remember({id,message,reply,card:{name:picked.card,intent:picked.intent,params:picked.params}})
         return replyAnswer(reply)
       }
       remember({id,message,reply:'',pending:true})
@@ -528,6 +540,11 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
               <Button size="small" variant="contained" data-hint-ask={turn.hint.name} disabled={Boolean(busy)} onClick={()=>ask(turn.message,{to:turn.hint.agentId,replace:turn.id})}>Ask @{turn.hint.name}</Button>
               <Button size="small" disabled={Boolean(busy)} onClick={()=>ask(turn.message,{to:'slatebox',replace:turn.id})}>Ask Slatebox anyway</Button>
             </Box>
+            : turn.card ? <ChatCardTurn card={turn.card} shareId={shareId} onDone={outcome=>{
+              // What the card did is the turn's reply: a suggestion keeps Keep and Discard here, a new slate its link.
+              remember({id:turn.id,message:turn.message,reply:outcome.reply,...(outcome.kind==='suggestion' && {suggestion:{actionId:outcome.actionId}}),...(outcome.kind==='slate' && {link:{shareId:outcome.shareId}})})
+              if(outcome.kind==='suggestion') revealSuggestion(shareId,outcome.actionId)}} />
+            : turn.link ? <Button size="small" variant="contained" data-turn-link="" href={`/canvas/${turn.link.shareId}`}>Open the new slate</Button>
             : turn.suggestion ? <SuggestionChoice shareId={shareId} actionId={turn.suggestion.actionId} />
             : turn.next?.kind==='pay' ? <PayNotice refusal={turn.next.refusal} from="draft" retry={() => ask(turn.message,{replace:turn.id})} inline ownKey />
             : turn.next?.kind==='signIn' || turn.next?.kind==='chip' ? <Button size="small" data-turn-next={turn.next.kind} onClick={()=>openChip(turn.next.agentId)}>{turn.next.kind==='signIn' ? 'Sign in again' : 'Open its details'}</Button>
@@ -584,6 +601,36 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       </Box></ChatTurn>
     </Box>}
   </ConversationPanel>
+}
+
+/**
+ * A turn as this device keeps it: an action's card comes back closed (resumed: it neither lists from the
+ * tool again nor runs anything until the person opens it) and never keeps a file's bytes, so reopening the
+ * conversation can never repeat an import.
+ */
+export function keptTurn(turn) {
+  if(!turn.card) return turn
+  const {attachment:_a,...params}=turn.card.params || {}
+  return {...turn,card:{...turn.card,resumed:true,params}}
+}
+
+/** An action's card (chat-cards), its click running the registry action with the person's own rights. */
+function ChatCardTurn({card,shareId,onDone}) {
+  const [open,setOpen]=useState(!card.resumed)
+  const Card=chatCard(card.name)
+  if(!Card) return null
+  if(!open) return <Button size="small" data-chat-card-again={card.name} onClick={()=>setOpen(true)}>Show it again</Button>
+  // A kept source is plain data: take today's entry (with its own sign-in) where the enterprise client has it.
+  const kept=card.params?.source
+  const source=kept && ((enterpriseSlots.get('chat.importSources') || []).find(s=>s.entryId===kept.entryId) || kept)
+  return <Card {...card.params} {...(source && {source})} call={(method,input)=>Meteor.callAsync(method,input)} shareId={shareId} onDone={onDone}
+    ConnectCard={PickerConnectCard} Picker={enterpriseSlots.get('chat.googlePicker')} />
+}
+
+// Not connected on a picker card: U1's Connect card for that tool (the person's own sign-in), then the list loads again.
+const LazyConnectCard=lazy(()=>import('./chat-cards/ConnectCard'))
+function PickerConnectCard({cardId,name,onConnected}) {
+  return <Suspense fallback={null}><LazyConnectCard intent={{intent:'integrations.connect',card:'connect',args:{cardId,vendor:name}}} onSettled={()=>onConnected?.()} /></Suspense>
 }
 
 /** A catalogue turn: the entries the conversation answered with, as cards (the library chunk). */

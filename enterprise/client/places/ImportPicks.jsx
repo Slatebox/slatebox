@@ -22,7 +22,11 @@ import { entriesFor } from '../../common/places.mjs'
 import { hrefFor, tileIdOf } from '../../common/integrations-overview.mjs'
 import { importPickState } from './place-model.mjs'
 
-const PICKS = entriesFor([...GALLERY, ...NATIVE_CARDS], 'import.from').filter(({ entry }) => entry.action && entry.pick && entry.verb === 'import')
+// Miro's boards and a past Zoom meeting are import.from data too (Ask Slatebox's picker card, places.list),
+// but this dialog keeps their own components: Import from Miro (MiroImport, its own sign-in) beside these,
+// and the meeting import in the + menu (PastMeetingImport: it builds the open slate).
+const OWN_COMPONENT = new Set(['miro.boards', 'live.zoom.meetings'])
+const PICKS = entriesFor([...GALLERY, ...NATIVE_CARDS], 'import.from').filter(({ entry }) => entry.action && entry.pick && entry.verb === 'import' && !OWN_COMPONENT.has(entry.pick))
 
 const say = (error) => {
   enterpriseSlots.lockIfRefused(error)

@@ -153,6 +153,22 @@ export function GoogleImport({ onDone, variant = 'row', dark = false }) {
   return <button type="button" className="sb-btn" data-import-google-open="" onClick={go} style={{ marginTop: 6, marginLeft: 6, height: 'auto' }}>Import from Google Drive</button>
 }
 
+/**
+ * chat.googlePicker: Ask Slatebox's "Choose in Google Picker" (the google.picker hook): Google's own Picker
+ * from the person's click, connecting Google first where needed; onChosen gets the file (or null). The chat's
+ * Google card sends it to google.importFile.
+ */
+export function ChatGooglePick({ onChosen, disabled = false, label = 'Choose in Google Picker' }) {
+  const { status, run } = useGoogleAction()
+  useEffect(() => { if (status?.enabled && status?.pickerReady) preloadGoogle({ picker: true }).catch(() => {}) }, [status?.enabled, status?.pickerReady])
+  if (status && (!status.enabled || !status.configured || !status.pickerReady)) return <Typography variant="body2" color="text.secondary" data-chat-google-pick="unset">{GOOGLE_NOT_SET_UP}</Typography>
+  const go = () => run(async () => {
+    const [file] = await pickFiles({ clientId: status.clientId, apiKey: Meteor.settings.public?.google?.pickerApiKey, appId: Meteor.settings.public?.google?.appId, account: status.account || null })
+    onChosen(file || null)
+  })
+  return <Button size="small" variant="contained" data-chat-google-pick="" disabled={disabled || !status} onClick={go}>{label}</Button>
+}
+
 /** On the Google Drive agent's chip (its owner only): the Drive files it may read on this slate. */
 export function DriveFiles({ shareId }) {
   const { status, run, say } = useGoogleAction()

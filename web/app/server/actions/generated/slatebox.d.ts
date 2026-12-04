@@ -10188,6 +10188,8 @@ declare namespace slatebox.slates {
     instructions?: string;
     /** Draw beside what this slate holds. Leave out to make a new private slate. (1–80 characters) */
     shareId?: string;
+    /** With shareId: draw it as suggestions people keep or discard on the slate (outcome suggested), nothing saved until they keep it. */
+    suggest?: boolean;
     /** Make the new slate in this project or folder (without shareId; you need to be an editor of it). (1–64 characters) */
     projectId?: string;
     /** preview returns what would change and saves nothing. (default "save") */

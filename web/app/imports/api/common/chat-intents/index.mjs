@@ -32,7 +32,15 @@ import { FACILITATION_ROWS } from './facilitation.mjs'
 
 export { cleanRequest, foldName, resolveVendor, vendorNames } from './words.mjs'
 
+// Every area's rows: the one list of what Ask Slatebox can do by words (scripts/conversational-parity.test.mjs and
+// scripts/conversational-guard.test.mjs read it).
 export const INTENT_ROWS = Object.freeze([...CONNECT_ROWS, ...IMPORT_ROWS, ...EXPORT_ROWS, ...SHARE_PRESENT_ROWS, ...FACILITATION_ROWS])
+
+// The rows this file's matcher answers (connect, export). Import, share/present and facilitation rows keep their own
+// matchers, each run earlier in NativeCanvasConversation send(): import-match.mjs matchImportIntent,
+// share-present.mjs matchSharePresent, facilitation-match.mjs matchFacilitationIntent. Their rows read a context
+// (import sources, rooms, Live) and words cleaned their own way, so they are never matched here.
+export const ROUTED_ROWS = Object.freeze([...CONNECT_ROWS, ...EXPORT_ROWS])
 
 function rowMatch(row, text, ctx) {
   if (typeof row.match === 'function') return row.match(text, ctx) || null
@@ -64,7 +72,7 @@ function shapeOf(row, found) {
  * board or drawing). → { intent, actionId, card, args, confirm, personOnly, mcpTool } (and
  * personOnlyReason for a personOnly row).
  */
-export function matchChatIntent(text, ctx = {}, rows = INTENT_ROWS) {
+export function matchChatIntent(text, ctx = {}, rows = ROUTED_ROWS) {
   const clean = cleanRequest(text)
   if (!clean) return null
   const context = { vendors: [], verbs: [], ...(ctx || {}) }
@@ -82,13 +90,13 @@ export function matchChatIntent(text, ctx = {}, rows = INTENT_ROWS) {
 }
 
 /** Whether a message might name a vendor, so the page reads the gallery (once) before matching it. */
-export function needsVendors(text, rows = INTENT_ROWS) {
+export function needsVendors(text, rows = ROUTED_ROWS) {
   const clean = cleanRequest(text)
   return Boolean(clean) && rows.some((row) => row.cue instanceof RegExp && row.cue.test(clean))
 }
 
 /** The words Ask Slatebox says above an intent's card (its row's reply, else a plain line). */
-export function intentReply(found, rows = INTENT_ROWS) {
+export function intentReply(found, rows = ROUTED_ROWS) {
   const row = found && rows.find((r) => r.intent === found.intent)
   try {
     const said = typeof row?.reply === 'function' ? row.reply(found.args || {}) : ''

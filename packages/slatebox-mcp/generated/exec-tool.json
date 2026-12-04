@@ -13410,6 +13410,10 @@
             "pattern": "^[A-Za-z0-9_-]+$",
             "description": "Draw beside what this slate holds. Leave out to make a new private slate."
           },
+          "suggest": {
+            "type": "boolean",
+            "description": "With shareId: draw it as suggestions people keep or discard on the slate (outcome suggested), nothing saved until they keep it."
+          },
           "projectId": {
             "type": "string",
             "minLength": 1,

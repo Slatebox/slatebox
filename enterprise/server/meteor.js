@@ -44,6 +44,7 @@ import { createPlaceMemory } from './place-memory.mjs'
 import { connectorSettings } from './connector-settings.mjs'
 import { createIntegrationApps } from './integration-apps.mjs'
 import { cardFor, retiredFor } from '../common/gallery.mjs'
+import { PLACE_PICK_SHAPES, pickStateOf } from '../common/places.mjs'
 import { communityCard, liveGallery } from './gallery-admin.mjs'
 import { CLOUD_LIBRARY_LIMITS, CLOUD_ORIGIN, cloudLibraryOn, createCloudCatalog } from './cloud-library.mjs'
 import { createVault } from './credentials.mjs'
@@ -800,6 +801,14 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     nativeOn: (address) => (address === GOOGLE_ADDRESS ? googleService.usable() : address === SLACK_ADDRESS ? slackService.usable() : address === CANVA_ADDRESS ? nativeEnabled('canva') : true),
     // Canva's place entries: ready, connect, or unset (not set up on this server: they say so, no Connect).
     nativeState: (address, userId) => (address === CANVA_ADDRESS ? canvaService.placeState(userId) : null),
+    // Miro's and a past Zoom meeting's Import entries: their own status action (places.mjs PLACE_PICK_SHAPES),
+    // run as the person, says unset, connect or ready. Anything it refuses leaves the row as it was.
+    pickState: async (pick, principal) => {
+      const status = PLACE_PICK_SHAPES[pick]?.status
+      if (!status || !principal?.userId) return null
+      const answer = await registry.run({ kind: 'person', userId: principal.userId }, status, {})
+      return pickStateOf(answer?.body ?? answer)
+    },
     // Async for every integration: the service awaits it (a plain null here once failed every non-Google disconnect).
     forget: async (integration) => (integration.address === GOOGLE_ADDRESS ? googleService.forget(integration.ownerId) : null),
     // Google Drive and Google Classroom share one Google app, and Google ends the whole grant on any

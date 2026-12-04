@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { INVITE_CARDS, NATIVE_CARDS } from '../enterprise/common/gallery.mjs'
 import { CONNECT_ONLY_CARDS } from '../enterprise/common/connect-targets.mjs'
-import { INTENT_ROWS, cleanRequest, matchChatIntent, needsVendors, resolveVendor, vendorNames } from '../web/app/imports/api/common/chat-intents/index.mjs'
+import { INTENT_ROWS, ROUTED_ROWS, cleanRequest, matchChatIntent, needsVendors, resolveVendor, vendorNames } from '../web/app/imports/api/common/chat-intents/index.mjs'
 import { CONNECT_ROWS } from '../web/app/imports/api/common/chat-intents/connect.mjs'
 
 const seen = new Set()
@@ -24,8 +24,10 @@ test('the module is pure: no Meteor, no React, no enterprise code', () => {
 })
 
 test('every row keeps the contract: intent, actionId, card, mcpTool or a reason only a person can do it', () => {
-  assert.ok(INTENT_ROWS.length >= CONNECT_ROWS.length)
-  for (const row of INTENT_ROWS) {
+  assert.ok(INTENT_ROWS.length >= ROUTED_ROWS.length && ROUTED_ROWS.length >= CONNECT_ROWS.length)
+  // the rows matchChatIntent answers (connect, export); the other areas keep their own matchers and contracts, and
+  // scripts/conversational-guard.test.mjs checks every INTENT_ROWS row names its action and its agent tool
+  for (const row of ROUTED_ROWS) {
     assert.match(row.intent, /^[a-z][A-Za-z]*(\.[a-z][A-Za-z]*)+$/, row.intent)
     assert.match(row.actionId, /^[a-z][A-Za-z0-9]*(\.[a-z][A-Za-z0-9]*)+$/, row.intent)
     assert.equal(typeof row.card, 'string', row.intent)

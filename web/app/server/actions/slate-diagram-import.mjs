@@ -75,7 +75,8 @@ async function storePictures(principal, model, { deps, mode }, fetchVia = {}) {
  * fetchVia: a connection's own fetcher for its linked pictures ({ miro }).
  * → the action's { status, body }
  */
-export async function drawImport(principal, input, model, source, { deps, mode, now, idempotencyKey }, checked = {}, { fetchVia = {} } = {}) {
+export async function drawImport(principal, input, model, source, ctx, checked = {}, { fetchVia = {} } = {}) {
+  const { deps, mode, now, idempotencyKey } = ctx
   const plansFor = (options, settled) => {
     try {
       return importPlans(settled, { ...options, label: source.format === 'outline' ? 'outline' : source.label })
@@ -91,6 +92,12 @@ export async function drawImport(principal, input, model, source, { deps, mode, 
   if (!slate && (!user || user.isAnonymous)) throw problem(403, 'registration_required', 'Create an account to do this.')
   const pictures = await storePictures(principal, model, { deps, mode }, fetchVia)
   try {
+    // suggest (Ask Slatebox's import cards, or an agent that wants a person's yes): drawn on the slate as
+    // suggestions people keep or discard, nothing saved yet. Where suggestions are not available, saved as before.
+    if (slate && input.suggest === true) {
+      const suggested = await suggestOnto(principal, input, slate, pictures.model, source, ctx, `${source.label}: {drawn}, suggested on the slate to keep or discard.`)
+      if (suggested) return { ...suggested, body: { ...suggested.body, ...(source.sha256 && { fileSha256: source.sha256 }) } }
+    }
     return await drawOnto(principal, input, pictures.model, source, { deps, mode, now, idempotencyKey }, { slate, user, plansFor, told })
   } catch (error) {
     // Nothing points at a picture whose import was not saved.
@@ -167,7 +174,7 @@ async function agentDraft(principal, input, source, deps, format) {
  * The agent's reading drawn on a slate as suggestions (Keep or Discard), one per plan, each built on
  * the ones before it; where suggestions are not available (no presence), saved as an import is.
  */
-async function suggestOnto(principal, input, slate, model, source, ctx) {
+async function suggestOnto(principal, input, slate, model, source, ctx, said = null) {
   const { deps, mode } = ctx
   if (mode === 'preview' || !deps.suggestions || !deps.presence?.identify) return null
   let drawn
@@ -195,7 +202,7 @@ async function suggestOnto(principal, input, slate, model, source, ctx) {
       revision: slate.revision ?? 0,
       outcome: 'suggested',
       suggestions,
-      message: `The agent drew ${AGENT_FORMATS[source.format]} as ${plural(drawn.notes, 'note')} and ${plural(drawn.lines, 'line')}, suggested on the slate for people to keep or discard.`,
+      message: said ? said.replace('{drawn}', `${plural(drawn.notes, 'note')} and ${plural(drawn.lines, 'line')}`) : `The agent drew ${AGENT_FORMATS[source.format]} as ${plural(drawn.notes, 'note')} and ${plural(drawn.lines, 'line')}, suggested on the slate for people to keep or discard.`,
     },
   }
 }
@@ -318,6 +325,7 @@ export default defineAction({
       draft: DRAFT_INPUT,
       instructions: { type: 'string', minLength: 1, maxLength: VISION_LIMITS.instructionsChars, description: 'A picture or document: what to draw, or your answers to the plan\'s questions, in your words.' },
       shareId: { ...shareIdInput, description: 'Draw beside what this slate holds. Leave out to make a new private slate.' },
+      suggest: { type: 'boolean', description: 'With shareId: draw it as suggestions people keep or discard on the slate (outcome suggested), nothing saved until they keep it.' },
       projectId: { type: 'string', minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$', description: 'Make the new slate in this project or folder (without shareId; you need to be an editor of it).' },
     },
     additionalProperties: false,

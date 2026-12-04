@@ -702,6 +702,11 @@ const LISTED = [
     lands: 'Brings the content of your Miro boards onto the slate, such as stickies, frames and tables, and adds notes or diagrams to a board when you approve.',
     try: 'Bring the sticky notes from our retro board', signIn: 'oauth', cost: 'Uses your Miro account',
     recipe: { rounds: 1, calls: 2, intents: [ask('boards', 'From Miro', ['\\b(boards?|stick(y|ies)|frames?)\\b'], ['board_list_items', 'context_get_board_docs', 'board_search'])] },
+    // Import from Miro (enterprise/server/miro): pick a board (miro.boards), it is drawn as notes, lines and
+    // frames you can edit (miro.importBoard). Its own Miro sign-in (miro.connect), not this MCP card's.
+    places: [
+      { place: 'import.from', key: 'miro-import', action: 'miro.importBoard', pick: 'miro.boards', verb: 'import', label: 'From Miro', lands: 'notes' },
+    ],
   },
   {
     id: 'lucid', group: 'design', name: 'Lucid', url: 'https://mcp.lucid.app/mcp', job: 'Diagrams',
@@ -876,6 +881,11 @@ const LISTED = [
     lands: 'Brings your Zoom meetings, notes and recording summaries onto the slate for retros and decision maps.',
     try: 'Put the action items from this morning\'s standup on the slate', signIn: 'oauth', cost: 'Uses your Zoom account',
     recipe: { rounds: 1, calls: 2, intents: [] },
+    // Turn a past Zoom meeting into a slate (enterprise/server/live/zoom/import.mjs): pick a meeting
+    // (live.zoom.meetings), the Slatebox agent builds this slate from its transcript (live.zoom.import).
+    places: [
+      { place: 'import.from', key: 'zoom-meeting', action: 'live.zoom.import', pick: 'live.zoom.meetings', verb: 'import', label: 'From a Zoom meeting', lands: 'notes' },
+    ],
   },
   {
     id: 'calendly', group: 'workspace', name: 'Calendly', url: 'https://mcp.calendly.com', job: 'Scheduling',

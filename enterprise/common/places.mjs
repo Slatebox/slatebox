@@ -70,6 +70,32 @@ export const PLACE_CLIENT_HOOKS = Object.freeze(['render', 'google.picker', 'mir
 // and runs the entry's action with the id picked. Data, never per-vendor code.
 export const PLACE_PICK = /^[a-z][A-Za-z0-9]*(\.[a-z][A-Za-z0-9]*){1,3}$/
 
+// How each pick action answers, as data (owner, 2026-12-04: "import from Canva" shows the list in Ask
+// Slatebox): the list it answers (list), each item's id, title and thumbnail fields, the input field the
+// entry's action takes the picked id as (arg), the word for one item (noun), whether the action builds on
+// the open slate only (slate: it needs shareId), and the read action that says, without calling the vendor,
+// whether the person can pick here now (status: it answers configured/enabled/on and connected; Canva's
+// state comes from its own native card). The one picker (Import a diagram, Ask Slatebox's picker card) and
+// places.list read this; no vendor code anywhere else. queryMax: the pick action's longest query, where under 120.
+export const PLACE_PICK_SHAPES = Object.freeze({
+  'canva.designs': Object.freeze({ list: 'designs', id: 'id', title: 'title', thumbnail: 'thumbnail', arg: 'design', noun: 'design', more: 'continuation' }),
+  'miro.boards': Object.freeze({ list: 'boards', id: 'id', title: 'name', arg: 'board', noun: 'board', status: 'miro.status', queryMax: 60 }),
+  'live.zoom.meetings': Object.freeze({ list: 'meetings', id: 'uuid', title: 'topic', when: 'startTime', arg: 'uuid', noun: 'meeting', slate: true, status: 'live.zoom.importReady' }),
+})
+
+/**
+ * A pick entry's state from its status action's answer (PLACE_PICK_SHAPES[pick].status): unset where the
+ * server has not set it up or turned it off (configured, enabled or on false), ready once the person is
+ * connected, else connect. null for anything else (the caller reads the integration row as before).
+ */
+export function pickStateOf(answer) {
+  if (!answer || typeof answer !== 'object') return null
+  if (answer.configured === false || answer.enabled === false || answer.on === false) return 'unset'
+  if (answer.connected === true) return 'ready'
+  if (answer.connected === false) return 'connect'
+  return null
+}
+
 /** One entry's id across every surface: the card's id and the entry's key ("gamma.gamma-deck"). */
 export const entryIdOf = (cardId, key) => `${cardId}.${key}`
 

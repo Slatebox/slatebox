@@ -116,6 +116,7 @@ export function miroActions(service) {
         properties: {
           board: { type: 'string', minLength: 6, maxLength: 300, description: 'The board\'s link (https://miro.com/app/board/…/) or id.' },
           shareId: { ...shareIdInput, description: 'Draw beside what this slate holds. Leave out to make a new private slate.' },
+          suggest: { type: 'boolean', description: 'With shareId: draw it as suggestions people keep or discard on the slate (outcome suggested), nothing saved until they keep it.' },
           name: { type: 'string', minLength: 1, maxLength: 200, description: 'The new slate\'s name (without shareId; else the board\'s name).' },
           projectId: { type: 'string', minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$', description: 'Make the new slate in this project or folder (without shareId).' },
         },

@@ -9,7 +9,7 @@
 import React from 'react'
 import AgentsOnSlate, { InvitedAgentControls } from './AgentsOnSlate'
 import IntegrationsPage from './IntegrationsPage'
-import { GoogleImport } from './GoogleIntegration'
+import { ChatGooglePick, GoogleImport } from './GoogleIntegration'
 import PlaceEntries from './places/PlaceEntries'
 import ChatSaveTo from './places/ChatSaveTo'
 import ChatPendingPlaces from './places/ChatPendingPlaces'
@@ -31,8 +31,9 @@ import SyncedCardsDialog from './SyncedCardsDialog'
 import { registerLive, ZoomImportEntry, ZoomInviteEntry } from './live/index.js'
 import SlackInstalled from './SlackInstalled'
 import ZoomInstalled from './ZoomInstalled'
-import MiroImport from './MiroImport'
 import ImportPicks from './places/ImportPicks'
+import { chatImportSources } from './places/chat-import-sources.mjs'
+import MiroImport, { connectMiro } from './MiroImport'
 import AgentPolicy from './AgentPolicy'
 import TeamLearningReport from './TeamLearningReport'
 import { runChatSignIn } from './chat-connect'
@@ -93,6 +94,10 @@ export function register(api, context) {
   // Import from Miro (only where the server has the Miro app) and from connected tools such as Canva, in
   // the app's Import a diagram dialog.
   api.fill('diagramimport.sources', ImportSources)
+  // Ask Slatebox's import cards (conversational parity): the same import.from entries as data for the chat's
+  // picker card, and Google's Picker from the person's click.
+  api.fill('chat.importSources', chatImportSources(undefined, { connects: { 'miro.boards': connectMiro } }))
+  api.fill('chat.googlePicker', ChatGooglePick)
   // Slatebox Live: the agent that builds a slate from a call (./live). Not behind the invited agents' switch.
   registerLive(api, context)
   // /integrations/slack/installed: Add to Slack begun at Slack, finished here once signed in
