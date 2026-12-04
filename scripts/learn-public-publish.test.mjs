@@ -5,7 +5,8 @@
 // indexed site gallery) holds only indexable ones; item-meta says noindex until then.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createPublicCoursePublisher, reverifyScript, scriptSources, learnerText } from '../web/app/server/learn/public-publish.mjs'
+import { readFileSync } from 'node:fs'
+import { createPublicCoursePublisher, guestCourseHandover, reverifyScript, scriptSources, learnerText } from '../web/app/server/learn/public-publish.mjs'
 import { libraryItemHead } from '../web/app/server/library/item-meta.mjs'
 import { COURSE_VERSION_BYTES, readPublishChoices } from '../web/app/imports/api/common/learn/public-course-model.mjs'
 import { libraryCollection, makeLibrary } from './library-test-stores.mjs'
@@ -21,10 +22,12 @@ const okVerifier = (seen = []) => ({
 })
 
 function world({ drafts = [], verifier = null, caps = null, users = {}, clock = FIXTURE_NOW, contentClassifier = null, maxVersionBytes } = {}) {
-  const lib = makeLibrary({ slates: libraryCollection(), saveCore: {}, users: { ann: { name: 'Ann Baker' }, guest1: { isAnonymous: true }, ...users } })
+  const slateWorld = courseSlateWorld({ now: () => clock })
+  // the learn code's library hooks as server/learn/meteor.js sets them: a course taken down has its slates made private
+  const courses = () => ({ preview: async () => null, start: async () => null, setReadable: (itemId, readable) => slateWorld.publisher.setReadable(itemId, readable) })
+  const lib = makeLibrary({ slates: libraryCollection(), saveCore: {}, users: { ann: { name: 'Ann Baker' }, guest1: { isAnonymous: true }, ...users }, courses })
   const store = { drafts: libraryCollection(drafts), secrets: libraryCollection(), taken: [] }
   let n = 0
-  const slateWorld = courseSlateWorld({ now: () => clock })
   const publisher = createPublicCoursePublisher({
     items: lib.items, versions: lib.versions, events: lib.events, secrets: store.secrets, drafts: store.drafts,
     newId: () => `id${++n}`, now: () => clock, appOrigin: () => 'https://app.example',
@@ -134,6 +137,61 @@ test('a course hidden while it is checked stays private when its author publishe
   assert.equal(again.status, 'hidden')
   const docs = w.course.slates.docs.filter((doc) => doc.options?.learn?.itemId === first.itemId)
   assert.ok(docs.length > 0 && docs.every((doc) => doc.options.isPrivate === true))
+})
+
+test('a course hidden while it is checked: the new version\'s slates are made private, never readable for a moment', async () => {
+  const w = world({ drafts: [fixtureDraft('ann')] })
+  const first = await w.publisher.publish(ANN, { draftId: 'draft-ann' })
+  await w.items.updateOne({ _id: first.itemId }, { $set: { status: 'hidden' } })
+  await w.drafts.updateOne({ _id: 'draft-ann' }, { $set: { 'entry.script.steps.0.headline': 'Bread in eleven minutes' } })
+  const asked = []
+  const publish = w.course.publisher.publish
+  w.course.publisher.publish = (input) => { asked.push(input.readable); return publish(input) }
+  const before = new Set(w.course.slates.docs.map((doc) => doc._id))
+  const again = await w.publisher.publish(ANN, { draftId: 'draft-ann' })
+  assert.equal(again.version, 2)
+  assert.deepEqual(asked, [false], 'version 2\'s slates are written private, not opened and then closed')
+  const made = w.course.slates.docs.filter((doc) => !before.has(doc._id))
+  assert.ok(made.length > 0 && made.every((doc) => doc.options.isPrivate === true && doc.options.isUnlisted === false))
+})
+
+test('a course taken down (its author withdraws it, or an administrator unpublishes it): its slates go private', async () => {
+  const w = world({ drafts: [fixtureDraft('ann')] })
+  const out = await w.publisher.publish(ANN, { draftId: 'draft-ann' })
+  const docs = () => w.course.slates.docs.filter((doc) => doc.options?.learn?.itemId === out.itemId)
+  assert.ok(docs().length > 0 && docs().every((doc) => doc.options.isUnlisted === true))
+  await w.library.withdraw(ANN, { itemId: out.itemId })
+  assert.equal((await w.items.findOne({ _id: out.itemId })).status, 'unpublished')
+  assert.ok(docs().every((doc) => doc.options.isPrivate === true && doc.options.isUnlisted === false), 'withdrawn: the addresses stop opening them')
+
+  const w2 = world({ drafts: [fixtureDraft('ann')] })
+  const out2 = await w2.publisher.publish(ANN, { draftId: 'draft-ann' })
+  await w2.library.review.unpublish({ kind: 'person', userId: 'admin' }, { itemId: out2.itemId, message: 'Copyright claim upheld.' })
+  assert.equal((await w2.items.findOne({ _id: out2.itemId })).status, 'unpublished')
+  const docs2 = w2.course.slates.docs.filter((doc) => doc.options?.learn?.itemId === out2.itemId)
+  assert.ok(docs2.length > 0 && docs2.every((doc) => doc.options.isPrivate === true), 'unpublished by an administrator: private too')
+})
+
+test('a guest who signs in to another account keeps the courses they published as the guest', async () => {
+  const w = world({ drafts: [fixtureDraft('guest1')] })
+  const out = await w.publisher.publish(GUEST, { draftId: 'draft-guest1', authorName: 'Sam the baker' })
+  const move = guestCourseHandover({ drafts: w.drafts, items: w.items })
+  assert.equal(await move('guest1', 'guest1'), 0)
+  assert.equal(await move('guest1', 'ann'), 2, 'the draft and the course')
+  const item = await w.items.findOne({ _id: out.itemId })
+  assert.equal(item.authorId, 'ann')
+  assert.equal(item.authorName, 'Sam the baker', 'the name they chose stays')
+  // the member now publishes again from the same draft and chooses who finds it; the old guest can do neither
+  await w.drafts.updateOne({ _id: 'draft-guest1' }, { $set: { 'entry.script.steps.0.headline': 'Bread in eleven minutes' } })
+  const again = await w.publisher.publish(ANN, { draftId: 'draft-guest1', authorName: 'Sam the baker' })
+  assert.deepEqual([again.itemId, again.version], [out.itemId, 2])
+  assert.equal((await w.publisher.setVisibility(ANN, { itemId: out.itemId, visibility: 'unlisted' })).course.visibility, 'unlisted')
+  await assert.rejects(w.publisher.publish(GUEST, { draftId: 'draft-guest1', authorName: 'Sam' }), (e) => e.status === 404)
+  await assert.rejects(w.publisher.setVisibility(GUEST, { itemId: out.itemId, visibility: 'public' }), (e) => e.status === 403)
+  // users.handOverGuest runs it after the guest's slates (the course slates among them) come over
+  const handover = readFileSync(new URL('../web/app/server/methods/guest-handover.js', import.meta.url), 'utf8')
+  assert.match(handover, /\{ name: 'courses', move: handOverGuestCourses \}/)
+  assert.ok(handover.indexOf("name: 'slates'") < handover.indexOf("name: 'courses'"))
 })
 
 test('a step with no native board is refused before a publish is taken, and nothing is made', async () => {

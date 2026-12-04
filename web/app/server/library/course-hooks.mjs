@@ -4,8 +4,10 @@
 //
 //   preview(principal, { item, version }) → { shareId: null, name, course }   the course's record and path, nothing made
 //   start(principal, { item, version, name }) → { shareId, projectId, name } a project of the person's own with the course
+//   setReadable(itemId, readable) optional: a person's public course taken down (withdrawn by its author or unpublished
+//     by an administrator) has its published slates made private, so their addresses stop opening them
 
-const hooks = { preview: null, start: null }
+const hooks = { preview: null, start: null, setReadable: null }
 
 export function setLibraryCourses(next = {}) {
   for (const key of Object.keys(hooks)) hooks[key] = typeof next[key] === 'function' ? next[key] : null

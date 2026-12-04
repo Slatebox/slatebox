@@ -126,6 +126,21 @@ export function learnerText(entry) {
 /** The knowledge checks' question counts, by path step: what the gate's "3 or more questions" reads. */
 export const eraCheckQuestionsOf = (entry) => Object.fromEntries((entry?.steps || []).filter((step) => step.kind === 'check').map((step) => [step.stepId, (step.questions || []).length]))
 
+/**
+ * A guest who signs in to another account takes the public courses they built and published as the guest with them
+ * (users.handOverGuest, server/methods/guest-handover.js): their drafts and the courses they author, so they can
+ * still publish again, choose who finds them and read them while they are checked. The course slates come over with
+ * the guest's other slates (the handover's 'slates' move). The author name they chose stays. → how many moved.
+ */
+export function guestCourseHandover({ drafts, items }) {
+  return async (fromId, toId) => {
+    if (!fromId || !toId || fromId === toId) return 0
+    const moved = await drafts.updateMany({ userId: fromId }, { $set: { userId: toId } })
+    const authored = await items.updateMany({ kind: 'course', origin: 'user', authorId: fromId }, { $set: { authorId: toId } })
+    return (moved?.modifiedCount || 0) + (authored?.modifiedCount || 0)
+  }
+}
+
 export function createPublicCoursePublisher(deps) {
   const {
     items, versions, events, secrets, drafts, newId, now = Date.now, appOrigin = () => '',
@@ -242,7 +257,8 @@ export function createPublicCoursePublisher(deps) {
       // (what a learner is given once they answer, the reveals, stays with the version's secrets, as course-pack does)
       await secrets.updateOne({ _id: `${id}:${n}` }, { $set: { itemId: id, n, ...structuredClone(pack.secrets), releases: structuredClone(compiled.releases || {}), sources, updatedAt: at() } }, { upsert: true })
       // then its slates: real slate documents the author owns (only they edit them; anyone holding the address reads)
-      const published = await slates.publish({ compiled, itemId: id, version: n, owner: { userId: principal.userId }, name: entry.title })
+      // a course hidden while it is checked: the new version's slates are made private, never readable for a moment
+      const published = await slates.publish({ compiled, itemId: id, version: n, owner: { userId: principal.userId }, name: entry.title, readable: existing?.status !== 'hidden' })
       await versions.insertOne({
         _id: `${id}:${n}`, itemId: id, n, source: 'course-builder', createdAt: at(), createdBy: principal.userId, meta, content: pack.content, contentHash: hash, sizeBytes,
         compiled: compiledRecord(compiled, published),

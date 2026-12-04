@@ -13,7 +13,7 @@ import { Email } from 'meteor/email'
 import { LibraryEvents, LibraryItems, LibraryVersions, Messages } from '../../imports/api/common/models'
 import { resolveCourseModeration } from '../../imports/api/common/learn/public-course-model.mjs'
 import { checkText } from '../../imports/api/common/learn/course-policy.mjs'
-import { createPublicCoursePublisher, learnerText } from './public-publish.mjs'
+import { createPublicCoursePublisher, guestCourseHandover, learnerText } from './public-publish.mjs'
 import { createCourseModeration } from './course-moderation.mjs'
 import { createSourceVerifier, videoPublishersFrom } from './source-verify.mjs'
 import { enrollmentId } from './enrollments.mjs'
@@ -88,6 +88,9 @@ export const publicCourses = {
   runIndexRule: () => moderation.runIndexRule(),
   recheckSources: () => moderation.recheckSources(),
 }
+
+// users.handOverGuest's move: a guest's course drafts and the public courses they published come with them
+export const handOverGuestCourses = guestCourseHandover({ drafts: raw(CourseDrafts), items: raw(LibraryItems) })
 
 Meteor.startup(async () => {
   const drafts = raw(CourseDrafts)

@@ -1013,6 +1013,12 @@ export function createLibraryCore(deps) {
     return { itemId: item._id, slug: item.slug, status: next.status, reviewStatus: next.reviewStatus, version: version.n }
   }
 
+  // A person's public course taken down: its published slates (course-publish.mjs) go private, so the addresses a
+  // learner kept stop opening them, as a hidden course's do (course-moderation.mjs).
+  async function courseTakenDown(item) {
+    if (isPublicCourse(item)) await courses()?.setReadable?.(item._id, false)
+  }
+
   async function withdraw(principal, input) {
     const item = await authoredItem(principal, input.itemId)
     const next = transition(item, 'withdraw', 'author')
@@ -1025,6 +1031,7 @@ export function createLibraryCore(deps) {
       if (pending && (item.kind === 'component' || item.kind === 'recipe')) set.draft = pending.content
     }
     await items.updateOne({ _id: item._id }, { $set: set, $unset: { pendingVersion: '', pendingMeta: '', pendingIntegration: '', ...REVIEW_LEFTOVERS } })
+    if (next.status === 'unpublished') await courseTakenDown(item)
     await log(item, 'withdrawn', await authorActor(principal))
     return { itemId: item._id, status: next.status }
   }
@@ -1426,6 +1433,7 @@ export function createLibraryCore(deps) {
     }
     await items.updateOne({ _id: item._id }, { $set: set, $unset: unset })
     if (item.kind === 'integration' && next.status === 'unpublished') await integrations()?.changed?.()
+    if (next.status === 'unpublished') await courseTakenDown(item)
     await log(item, type, await reviewerActor(principal), { message, ...(item.pendingVersion && { version: item.pendingVersion }) })
     await notify({ item: { ...item, ...set }, type, message })
     return { itemId: item._id, status: next.status, reviewStatus: next.reviewStatus }

@@ -292,7 +292,7 @@ learn.builder = createCourseBuilder({
  * Start course in the library (library.fork, kind course): a project of the person's own with the course, made the way
  * the course builder makes one. mount.js calls it once its shared deps (the presentation copy) exist.
  */
-learn.connectLibrary = ({ copyPresentation, loadUser }) => setLibraryCourses(createCourseStarter({
+learn.connectLibrary = ({ copyPresentation, loadUser }) => setLibraryCourses({ ...createCourseStarter({
   projectsCore: {
     caller: (...args) => projectsCore.caller(...args),
     create: (...args) => projectsCore.create(...args),
@@ -307,7 +307,9 @@ learn.connectLibrary = ({ copyPresentation, loadUser }) => setLibraryCourses(cre
   copyPresentation,
   loadUser,
   appOrigin,
-}))
+}),
+// a person's public course taken down in the library: its published slates go private
+setReadable: (itemId, readable) => coursePublisher.setReadable(itemId, readable) })
 
 // A course with a guided script is published as real slates (course-publish.mjs): through the save core, unlisted with
 // one general READ link, the tour as the root slate's presentation, each board's answers in the key store.
