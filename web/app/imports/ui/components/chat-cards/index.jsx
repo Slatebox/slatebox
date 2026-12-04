@@ -1,0 +1,26 @@
+// The chat cards Ask Slatebox answers an intent with (chat-intents/index.mjs: each row names its card
+// kind). One map from kind to component: a unit that adds a card adds its file here and one line
+// below. The conversation's own cards (catalog, recipe, feedback, hint, preview, InfographicLooks,
+// SuggestionChoice) stay where they are, in NativeCanvasConversation.jsx.
+// Every card gets { intent, shareId, onSettled(reply) }: onSettled says what happened in words, as
+// the turn's reply (and what a voice session hears).
+import React from 'react'
+import ConnectCard from './ConnectCard'
+import DisconnectCard from './DisconnectCard'
+import ConnectedListCard from './ConnectedListCard'
+import InviteCard from './InviteCard'
+
+export const CHAT_CARDS = Object.freeze({
+  connect: ConnectCard,
+  disconnect: DisconnectCard,
+  connected: ConnectedListCard,
+  invite: InviteCard,
+})
+
+export const isChatCard = (kind) => typeof kind === 'string' && Object.prototype.hasOwnProperty.call(CHAT_CARDS, kind)
+
+/** The card for an intent, or nothing for a kind this build has no card for. */
+export default function ChatIntentCard({ intent, shareId = null, onSettled = null }) {
+  const Card = isChatCard(intent?.card) ? CHAT_CARDS[intent.card] : null
+  return Card ? <Card intent={intent} shareId={shareId} onSettled={onSettled} /> : null
+}

@@ -520,6 +520,8 @@ they are Slatebox's own OAuth clients. See [Zapier and Make: the server side](za
 | Action | Route | MCP tool |
 | --- | --- | --- |
 | `integrations.list` | `GET /api/v1/integrations` | `list_integrations` |
+| `integrations.connectLink` | `GET /api/v1/integrations/{cardId}/connect-link` | `get_connect_link` |
+| `integrations.connectables` | `GET /api/v1/integrations/connectable` | |
 | `integrations.discover` | `POST /api/v1/integrations/discover` | |
 | `integrations.review` | `POST /api/v1/integrations/{integrationId}/review` | |
 | `integrations.invite` | `POST /api/v1/slates/{shareId}/integrations/{integrationId}` | `invite_integration_to_slate` |
@@ -537,6 +539,14 @@ they are Slatebox's own OAuth clients. See [Zapier and Make: the server side](za
 | `google.exportSlides` | `POST /api/v1/slates/{shareId}/google/slides` | |
 | `google.importFile` | `POST /api/v1/slates/{shareId}/google/import` | `import_google_file` |
 | `google.slateFiles` / `attachFiles` | `GET`/`POST /api/v1/slates/{shareId}/google/files` | |
+
+`integrations.connectLink` (`get_connect_link`) is how an agent helps someone connect an integration:
+it says whether PostHog, GitHub, Canva or any other one is connected for them, ready to connect, or not
+set up on this server, and gives the link to its Integrations page (`/integrations?connect=<id>`).
+The person opens the link, signs in and approves there themselves; signing in and choosing tools stay
+person-only, so an agent never consents for anyone. Ask Slatebox answers "connect to PostHog" the same
+way, with a Connect card whose button opens the sign-in in the person's own window, and also answers
+"disconnect GitHub" (it confirms first), "what's connected" and "invite GitHub onto this slate".
 
 Places are what connected agents offer in Slatebox's own menus: the Present menu (`present.menu`),
 Export > Save to (`export.saveTo`), Ask Slatebox's suggestions (`ask.suggest`) and others, such as

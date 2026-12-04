@@ -60,7 +60,8 @@ import useServerAdmin from '/imports/ui/common/useServerAdmin'
 import { useSocialProviders } from '/imports/ui/social/SocialSignIn.jsx'
 import InviteWalkthrough, { fallbackGallery } from './InviteWalkthrough'
 import { changesOffer, toolSummary } from '../common/integration-words.mjs'
-import { GALLERY, settingsLinkOf } from '../common/gallery.mjs'
+import { GALLERY, NATIVE_CARDS, settingsLinkOf } from '../common/gallery.mjs'
+import { nativeConnectAddress } from '../common/connect-targets.mjs'
 import {
   GOOGLE_SIBLINGS, NOT_SET_UP_HERE, buildTiles, defaultTab, findTile, hrefFor, moreTiles, ownerTab, parseLocation, rememberedTab, tabMemoryKey,
   tabOr, tabTiles, visibleTabs,
@@ -397,6 +398,12 @@ export default function IntegrationsPage() {
   // ?connect=<card id>: the walkthrough, opened on that card (once; the address keeps only the Agents tab)
   useEffect(() => {
     const wanted = GALLERY.find((item) => item.id === query.get('connect') && /^https:\/\//.test(item.url || ''))
+    // A built-in integration (Canva, Google Drive, Slack, Vanta: Ask Slatebox's connect link): its own tile, or its search.
+    const native = !wanted && query.get('connect') ? nativeConnectAddress(query.get('connect'), NATIVE_CARDS.find((card) => card.id === query.get('connect'))?.name) : null
+    if (native) {
+      navigate(hrefFor(native.open ? { open: native.open } : { tab: native.tab, q: native.q }), { replace: true })
+      return
+    }
     if (!wanted) return
     setStart({ address: wanted.url })
     setConnecting(true)

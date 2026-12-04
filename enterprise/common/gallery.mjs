@@ -787,7 +787,7 @@ const LISTED = [
     recipe: { rounds: 1, calls: 2, intents: [ask('sites', 'Wix sites', ['\\bsites?\\b'], ['ListWixSites', 'list_sites'])], tools: { CallWixSiteAPI: 'destructive', ManageWixSite: 'destructive' } },
   },
   {
-    id: 'adobefirefly', group: 'design', name: 'Adobe Firefly workflows', url: 'https://run-workflow.adobe.io/mcp', job: 'Creative production',
+    id: 'adobefirefly', say: ['firefly'], group: 'design', name: 'Adobe Firefly workflows', url: 'https://run-workflow.adobe.io/mcp', job: 'Creative production',
     lands: 'Runs the Firefly creative production workflows your team set up, such as image variants for a campaign, when you approve. For Firefly enterprise customers.',
     try: 'Make banner variants for each market on this slate', signIn: 'oauth', cost: 'Uses your Adobe account',
     recipe: { rounds: 1, calls: 2, intents: [] },
@@ -798,7 +798,7 @@ const LISTED = [
   // OneDrive; and its directory server). Microsoft offers no automatic registration: an operator
   // registers one Entra app (oauthApps.microsoft) and each tenant's administrator consents to it.
   {
-    id: 'microsoft365', needsApp: 'microsoft', group: 'workspace', name: 'Microsoft 365', url: 'https://workiq.svc.cloud.microsoft/mcp', job: 'Mail, Teams and files',
+    id: 'microsoft365', needsApp: 'microsoft', say: ['microsoft', 'office 365', 'm365', 'outlook'], group: 'workspace', name: 'Microsoft 365', url: 'https://workiq.svc.cloud.microsoft/mcp', job: 'Mail, Teams and files',
     lands: 'Brings your Outlook mail and calendar, Teams chats and SharePoint and OneDrive files onto the slate as linked notes. Changes start off. Your Microsoft 365 admin turns it on.',
     try: 'What did my team decide in Teams about the launch?', signIn: 'oauth', cost: 'Uses your Microsoft work account',
     accessLinks: Object.freeze([link('Microsoft: apps you allowed', 'https://support.microsoft.com/en-US/accounts-billing/work-school/edit-or-revoke-application-permissions-in-the-my-apps-portal')]),
@@ -824,7 +824,7 @@ const LISTED = [
     recipe: { rounds: 1, calls: 2, intents: [ask('threads', 'Email threads', [ASK_WORDS], ['search_threads'])] },
   },
   {
-    id: 'googlecalendar', needsApp: 'google', signInFirst: true, group: 'workspace', name: 'Google Calendar', url: 'https://calendarmcp.googleapis.com/mcp/v1', job: 'Calendar',
+    id: 'googlecalendar', needsApp: 'google', say: ['gcal'], signInFirst: true, group: 'workspace', name: 'Google Calendar', url: 'https://calendarmcp.googleapis.com/mcp/v1', job: 'Calendar',
     lands: 'Brings the events on your Google Calendar onto the slate, for week plans and meeting maps. It only reads, unless your administrator allows changes.',
     try: 'Lay out my meetings for next week', signIn: 'oauth', cost: 'Uses your Google account',
     accessLinks: GOOGLE_ACCESS,
@@ -899,7 +899,7 @@ const LISTED = [
   {
     // Coda is Superhuman Docs now (2026-11): its new server signs in at id.superhuman.com; the coda.io
     // server, where earlier agents were invited, still answers for now and is the same card.
-    id: 'coda', group: 'workspace', name: 'Superhuman Docs', url: 'https://docs.superhuman.com/apis/mcp', aliases: ['https://coda.io/apis/mcp'], job: 'Docs and tables',
+    id: 'coda', say: ['coda'], group: 'workspace', name: 'Superhuman Docs', url: 'https://docs.superhuman.com/apis/mcp', aliases: ['https://coda.io/apis/mcp'], job: 'Docs and tables',
     lands: 'Brings pages and table rows from your Superhuman Docs (formerly Coda) onto the slate, and adds rows you approve. In beta at Superhuman.',
     try: 'Bring in the OKR table from our planning doc', signIn: 'oauth', cost: 'Uses your Superhuman account',
     recipe: { rounds: 1, calls: 2, intents: [] },
@@ -1074,6 +1074,8 @@ export const NATIVE_CARDS = Object.freeze([
   {
     id: 'googledrive',
     kind: 'native',
+    // Other words people use for it in Ask Slatebox ("connect my drive"): chat-intents resolves names from data.
+    say: ['drive', 'gdrive', 'my drive'],
     name: 'Google Drive',
     url: NATIVE_ADDRESSES.googledrive,
     job: 'Your Drive files',

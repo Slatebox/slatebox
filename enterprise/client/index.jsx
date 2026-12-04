@@ -30,6 +30,7 @@ import MiroImport from './MiroImport'
 import ImportPicks from './places/ImportPicks'
 import AgentPolicy from './AgentPolicy'
 import TeamLearningReport from './TeamLearningReport'
+import { runChatSignIn } from './chat-connect'
 
 export const manifest = Object.freeze({ name: 'slatebox-enterprise', features: ['agents.invite'] })
 
@@ -99,6 +100,8 @@ export function register(api, context) {
   api.fill('agents.chip', InvitedAgentControls)
   // /integrations: everything a person connected once (agents and Google), and the standing rules.
   api.fill('integrations.page', IntegrationsPage)
+  // Ask Slatebox's Connect card ("connect to PostHog"): the same sign-in window, started by the person's click.
+  api.fill('chat.connectSignIn', runChatSignIn)
   // A board's "Linear cards" (slate menu): cards that are live Linear issues, both ways.
   api.fill('canvas.syncedCards', SyncedCardsDialog)
   // Agent places: the Present menu's "Make with an agent" rows and the Export dialog's Save to, each entry's

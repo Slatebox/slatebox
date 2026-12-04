@@ -31,6 +31,7 @@ import {FEEDBACK_WORDS,KINDS as FEEDBACK_KINDS,feedbackDraft,isFeedbackRequest} 
 import {infographicsHere} from '../../api/common/infographics/flag.mjs'
 import {readAddToProjectRequest} from '../../api/common/project-items.mjs'
 import {leftOutLine,usedLookWords} from './infographics/picker-model.mjs'
+import {intentReply,matchChatIntent,needsVendors,storedIntent} from '../../api/common/chat-intents/index.mjs'
 
 // The library (a view inside this conversation) and its cards: the library chunk, loaded on demand.
 const LibraryView=lazy(loadLibrary)
@@ -39,6 +40,8 @@ const FirstTurn=lazy(()=>loadLibrary().then(m=>({default:m.FirstTurn})))
 const libraryModule=()=>import('../../api/common/library.mjs')
 // An infographic's Compare looks (the picker and the compiler), loaded only when a preview offers it.
 const InfographicLooks=lazy(()=>import('./infographics/InfographicLooks.jsx'))
+// An intent's card (Connect, Disconnect, What's connected, Invite…: chat-cards/index.jsx), loaded only when one is shown.
+const ChatIntentCard=lazy(()=>import('./chat-cards/index'))
 
 // What landed for an agent's turn, as counts only (null when nothing did).
 const addedOf=added=>{
@@ -111,7 +114,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     try {
       const rows = JSON.parse(localStorage.getItem(historyKey) || '[]')
       return Array.isArray(rows) ? rows.filter(turn => typeof turn?.message === 'string' && typeof turn?.reply === 'string')
-        .map(({id,message,reply,attach,agent,failed,added,suggestion}) => ({id,message,reply,...(typeof suggestion?.actionId==='string' && suggestion.actionId && {suggestion:{actionId:suggestion.actionId}}),...(agentOfTurn(agent) && addedOf(added) && {added:addedOf(added)}),...(attach?.type==='catalog' && Array.isArray(attach.entries) && {attach:{type:'catalog',entries:attach.entries.filter(e=>typeof e==='string').slice(0,10)}}),...(attach?.type==='feedback' && typeof attach.draft?.text==='string' && {attach:{type:'feedback',draft:{text:attach.draft.text.slice(0,4000),kind:FEEDBACK_KINDS.includes(attach.draft.kind) ? attach.draft.kind : null}}}),...(agentOfTurn(agent) && {agent:agentOfTurn(agent)}),...(failed===true && {failed:true})})).slice(-6) : []
+        .map(({id,message,reply,attach,agent,failed,added,suggestion}) => ({id,message,reply,...(typeof suggestion?.actionId==='string' && suggestion.actionId && {suggestion:{actionId:suggestion.actionId}}),...(agentOfTurn(agent) && addedOf(added) && {added:addedOf(added)}),...(attach?.type==='catalog' && Array.isArray(attach.entries) && {attach:{type:'catalog',entries:attach.entries.filter(e=>typeof e==='string').slice(0,10)}}),...(attach?.type==='feedback' && typeof attach.draft?.text==='string' && {attach:{type:'feedback',draft:{text:attach.draft.text.slice(0,4000),kind:FEEDBACK_KINDS.includes(attach.draft.kind) ? attach.draft.kind : null}}}),...(attach?.type==='intent' && storedIntent(attach.intent) && {attach:{type:'intent',intent:storedIntent(attach.intent)}}),...(agentOfTurn(agent) && {agent:agentOfTurn(agent)}),...(failed===true && {failed:true})})).slice(-6) : []
     } catch {return []}
   })
   const brief=board.options?.creationBrief
@@ -144,6 +147,14 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   const mentionList=mentionItems(agents,{replyingTo:replying?.agentId ?? null})
   const mentionInvite=inviteAvailable ? {onInvite:()=>requestInvite(input.current)} : integrationsOpen ? {href:'/integrations'} : null
   const mentions=mentionList.length || mentionInvite ? {items:mentionList,invite:mentionInvite} : null
+  // The vendors a message may name ("connect to PostHog"): the integrations this server offers, read once and only
+  // where integrations run (integrations.connectables). Elsewhere there are none, so no message is read as one.
+  const vendorsRead=useRef(null)
+  const chatVendors=()=>{
+    if(!integrationsOpen) return Promise.resolve([])
+    if(!vendorsRead.current) vendorsRead.current=Meteor.callAsync('integrations.connectables',{}).then(res=>Array.isArray(res?.cards) ? res.cards : []).catch(()=>{vendorsRead.current=null;return []})
+    return vendorsRead.current
+  }
   // "Ask in chat" on an agent's chip: replying to it, the box ready to type.
   const [chatWith,setChatWith]=useAtom(openChatWithAtom)
   useEffect(() => {
@@ -256,6 +267,16 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
           remember({id,message,reply:added.reply})
           return replyAnswer(added.reply)
         }
+      }
+      // Something a person can do on the slate UI, asked in words ("connect to PostHog", "what's connected"): its card,
+      // which runs the same registry action MCP, exec and the API call (chat-intents/index.mjs). Anything else goes on as before.
+      const vendors=needsVendors(message) ? await chatVendors() : []
+      if(turn!==asked.current) return
+      const intent=matchChatIntent(message,{vendors,shareId,integrations:integrationsOpen})
+      if(intent) {
+        const reply=intentReply(intent)
+        remember({id,message,reply,attach:{type:'intent',intent:storedIntent(intent)}})
+        return replyAnswer(reply)
       }
       // The library reads "Add a retro" and answers "what can I add?" here, with no AI call.
       const lib=await libraryModule().catch(()=>null)
@@ -494,6 +515,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
               onEdit={()=>{openFeedback({...turn.attach.draft,via:'chat'});remember({id:turn.id,message:turn.message,reply:'Opened in Send feedback to finish there.'})}}
               onDismiss={()=>remember({id:turn.id,message:turn.message,reply:'Not sent.'})}
               onNotFeedback={busy ? null : ()=>ask(turn.message,{replace:turn.id,notFeedback:true})} />
+            // An intent's card (Connect, Disconnect, What's connected, Invite…): once it settles, its words replace it.
+            : turn.attach?.type==='intent' ? <Suspense fallback={null}><ChatIntentCard intent={turn.attach.intent} shareId={shareId} onSettled={said=>remember({id:turn.id,message:turn.message,reply:said})} /></Suspense>
             : turn.hint ? <Box sx={{display:'flex',flexWrap:'wrap',gap:.5}}>
               <Button size="small" variant="contained" data-hint-ask={turn.hint.name} disabled={Boolean(busy)} onClick={()=>ask(turn.message,{to:turn.hint.agentId,replace:turn.id})}>Ask @{turn.hint.name}</Button>
               <Button size="small" disabled={Boolean(busy)} onClick={()=>ask(turn.message,{to:'slatebox',replace:turn.id})}>Ask Slatebox anyway</Button>

@@ -1,0 +1,197 @@
+// Ask Slatebox's Connect card, rendered (the app's own JSX, React and MUI, under jsdom): its four
+// states (connected, connect, add, unset) as the link from integrations.connectLink says, what each
+// offers, and what a click runs: Connect starts the sign-in window (the enterprise slot's runner) with
+// the link's own plan, then the tools are chosen here and saved with integrations.connect; Add puts a
+// no-sign-in vendor onto the slate; unset offers nothing to click. Also the disconnect card's
+// Confirm and Cancel, and the connected list.
+// Run: node --test scripts/chat-cards-render.test.mjs
+import './pay-sheet-render-hooks.mjs'
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createRequire, registerHooks } from 'node:module'
+import { existsSync, statSync } from 'node:fs'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+// The app's root paths ('/imports/...'), as Meteor resolves them (VendorLogo.jsx imports one).
+const app = fileURLToPath(new URL('../web/app', import.meta.url))
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier.startsWith('/imports/')) {
+      for (const ext of ['', '.mjs', '.js', '.jsx']) {
+        const file = app + specifier + ext
+        if (existsSync(file) && statSync(file).isFile()) return { url: pathToFileURL(file).href, shortCircuit: true }
+      }
+    }
+    return next(specifier, context)
+  },
+})
+
+const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
+const { JSDOM } = await import(pathToFileURL(appRequire.resolve('jsdom')).href)
+const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/canvas/x', pretendToBeVisual: true })
+const win = dom.window
+for (const k of ['window', 'document', 'navigator', 'HTMLElement', 'Element', 'Node', 'SVGElement', 'DocumentFragment', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'MouseEvent']) {
+  Object.defineProperty(globalThis, k, { value: win[k], configurable: true, writable: true })
+}
+win.matchMedia = (query) => ({ matches: false, media: query, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} })
+globalThis.matchMedia = win.matchMedia
+
+const calls = []
+let answers = {}
+globalThis.__paySheetTest = {
+  settings: { public: {} }, userId: () => 'ana', user: () => null, subscribe: () => ({ ready: () => true }), watch: () => () => {},
+  call: async (name, args) => {
+    calls.push({ name, args })
+    const answer = answers[name]
+    if (answer === undefined) throw Object.assign(new Error(`no answer for ${name}`), { reason: `no answer for ${name}` })
+    return typeof answer === 'function' ? answer(args) : structuredClone(answer)
+  },
+}
+
+const React = (await import('app:react')).default
+const { createRoot } = await import('app:react-dom/client')
+const { act } = await import('app:react')
+const { default: ChatIntentCard, CHAT_CARDS } = await import('../web/app/imports/ui/components/chat-cards/index.jsx')
+const { enterpriseSlots } = await import('../web/app/imports/api/client/enterprise-slots.mjs')
+const h = React.createElement
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+const signIns = []
+enterpriseSlots.api.fill('chat.connectSignIn', async (plan) => {
+  signIns.push(plan)
+  return { ok: true }
+})
+
+const settle = async () => {
+  for (let i = 0; i < 4; i++) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+}
+async function mount(node) {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  await act(async () => { root.render(node) })
+  await settle()
+  return { host, done: async () => { await act(async () => root.unmount()); host.remove() } }
+}
+const click = async (el) => {
+  assert.ok(el, 'a button to click')
+  await act(async () => { el.dispatchEvent(new win.MouseEvent('click', { bubbles: true })) })
+  await settle()
+}
+
+const POSTHOG = { name: 'PostHog', job: 'Product numbers', lands: 'Brings product trends, funnels, feature flags and experiments onto the slate.', cost: 'Uses your PostHog account', kind: 'mcp', signIn: 'oauth' }
+const linkOf = (cardId, card, extra) => ({ cardId, url: `https://app.slatebox.test/integrations?connect=${cardId}`, needsApp: null, signIn: card.signIn, card: { id: cardId, ...card }, integrationId: null, onSlate: null, connect: null, consent: null, disconnect: null, invite: null, ...extra })
+const intent = (card, cardId, vendor, extra = {}) => ({ intent: `integrations.${card}`, actionId: 'integrations.connectLink', card, args: { cardId, vendor, ...extra }, confirm: card === 'disconnect', personOnly: true, mcpTool: 'get_connect_link' })
+
+test('the card registry maps each kind to its component', () => {
+  assert.deepEqual(Object.keys(CHAT_CARDS).sort(), ['connect', 'connected', 'disconnect', 'invite'])
+})
+
+test('connect: logo, what it is for, what lands, how to sign in, the cost; Connect runs the link\'s plan in the sign-in window, then the tools are chosen here', async () => {
+  calls.length = 0
+  answers = {
+    'integrations.connectLink': linkOf('posthog', POSTHOG, { state: 'connect', connect: { actionId: 'connectors.signIn', args: { address: 'https://mcp.posthog.com/mcp' } }, consent: { discover: 'integrations.discover', save: 'integrations.connect', address: 'https://mcp.posthog.com/mcp' } }),
+    'integrations.discover': { tools: [{ name: 'query-run', title: 'Run a query', group: 'lookup', hash: 'a'.repeat(64), policy: 'allow' }, { name: 'feature-flag-update', title: 'Update a flag', group: 'change', hash: 'b'.repeat(64), policy: 'off' }] },
+    'integrations.connect': { integrationId: 'int-ph', name: 'PostHog', status: 'active' },
+  }
+  const settled = []
+  const card = await mount(h(ChatIntentCard, { intent: intent('connect', 'posthog', 'PostHog'), shareId: 'slate-1', onSettled: (said) => settled.push(said) }))
+  const q = (sel) => card.host.querySelector(sel)
+  assert.deepEqual(calls[0], { name: 'integrations.connectLink', args: { cardId: 'posthog', shareId: 'slate-1' } })
+  assert.equal(q('[data-connect-state]').getAttribute('data-connect-state'), 'connect')
+  assert.ok(q('[data-vendor-logo="posthog"]'), 'PostHog\'s logo')
+  assert.match(card.host.textContent, /Connect PostHog/)
+  assert.match(card.host.textContent, /Product numbers/)
+  assert.match(card.host.textContent, /funnels, feature flags/)
+  assert.match(q('[data-connect-signin]').textContent, /Sign in on PostHog's own page/)
+  assert.equal(q('[data-connect-cost]').textContent, 'Uses your PostHog account')
+  assert.equal(q('[data-connect-link]').getAttribute('href'), 'https://app.slatebox.test/integrations?connect=posthog')
+  // nothing has been asked of PostHog until the person clicks
+  assert.equal(signIns.length, 0)
+  await click(q('[data-connect-go="connect"]'))
+  assert.deepEqual(signIns.at(-1), { actionId: 'connectors.signIn', args: { address: 'https://mcp.posthog.com/mcp' }, cardId: 'posthog' })
+  assert.equal(q('[data-connect-state]').getAttribute('data-connect-state'), 'consent')
+  assert.match(card.host.textContent, /Choose what PostHog may do/)
+  assert.match(card.host.textContent, /Update a flag \(makes changes, each on a card you approve\)/)
+  calls.length = 0
+  answers['integrations.connectLink'] = linkOf('posthog', POSTHOG, { state: 'connected', integrationId: 'int-ph' })
+  await click(q('[data-connect-allow]'))
+  assert.deepEqual(calls[0], { name: 'integrations.connect', args: { address: 'https://mcp.posthog.com/mcp', name: 'PostHog', tools: [{ name: 'query-run', hash: 'a'.repeat(64), policy: 'allow' }, { name: 'feature-flag-update', hash: 'b'.repeat(64), policy: 'off' }], rule: 'ask' } })
+  assert.deepEqual(settled, ['PostHog is connected.'])
+  assert.equal(q('[data-connect-state]').getAttribute('data-connect-state'), 'connected')
+  await card.done()
+})
+
+test('add: a vendor with no sign-in goes straight onto this slate', async () => {
+  calls.length = 0
+  answers = {
+    'integrations.connectLink': linkOf('context7', { name: 'Context7', job: 'Library docs', lands: 'Adds current docs for the libraries named in your notes.', cost: 'Free tier', kind: 'mcp', signIn: null }, { state: 'connect', connect: { actionId: 'connectors.connect', args: { shareId: 'slate-1', address: 'https://mcp.context7.com/mcp', name: 'Context7', contextLevel: 'request' } } }),
+    'connectors.discover': { tools: [{ name: 'query-docs', hash: 'c'.repeat(64), policy: 'allow' }] },
+    'connectors.connect': { connectionId: 'c-1' },
+  }
+  const card = await mount(h(ChatIntentCard, { intent: intent('connect', 'context7', 'Context7'), shareId: 'slate-1' }))
+  assert.equal(card.host.querySelector('[data-connect-state]').getAttribute('data-connect-state'), 'add')
+  assert.match(card.host.textContent, /No sign-in/)
+  const before = signIns.length
+  await click(card.host.querySelector('[data-connect-go="add"]'))
+  assert.equal(signIns.length, before, 'no sign-in window')
+  assert.deepEqual(calls.slice(1).map((c) => c.name), ['connectors.discover', 'connectors.connect', 'integrations.connectLink'])
+  assert.deepEqual(calls[2].args.tools, [{ name: 'query-docs', hash: 'c'.repeat(64), policy: 'allow' }])
+  await card.done()
+})
+
+test('unset: "not set up on this server", and nothing to click', async () => {
+  answers = { 'integrations.connectLink': linkOf('canva', { name: 'Canva', job: 'Designs', lands: 'Saves a slate to your Canva.', cost: 'Uses your Canva account', kind: 'native', signIn: 'canva' }, { state: 'unset', message: 'Canva isn\'t set up on this server yet.' }) }
+  const card = await mount(h(ChatIntentCard, { intent: intent('connect', 'canva', 'Canva') }))
+  assert.equal(card.host.querySelector('[data-connect-state]').getAttribute('data-connect-state'), 'unset')
+  assert.match(card.host.textContent, /Canva isn't set up on this server/)
+  assert.equal(card.host.querySelectorAll('button').length, 0)
+  assert.equal(card.host.querySelector('[data-connect-cost]'), null)
+  await card.done()
+})
+
+test('connected: says so, offers Invite here on a slate it is not on, and Manage in Integrations', async () => {
+  calls.length = 0
+  answers = {
+    'integrations.connectLink': linkOf('github', { name: 'GitHub', job: 'Code and issues', lands: 'Adds your commits.', cost: 'Uses your GitHub account', kind: 'mcp', signIn: 'oauth' }, { state: 'connected', integrationId: 'int-gh', invite: { actionId: 'integrations.invite', args: { shareId: 'slate-1', integrationId: 'int-gh' } }, disconnect: { actionId: 'integrations.disconnect', args: { integrationId: 'int-gh' } } }),
+    'integrations.invite': { connectionId: 'c-2' },
+  }
+  const card = await mount(h(ChatIntentCard, { intent: intent('connect', 'github', 'GitHub'), shareId: 'slate-1' }))
+  assert.equal(card.host.querySelector('[data-connect-state]').getAttribute('data-connect-state'), 'connected')
+  assert.match(card.host.textContent, /GitHub is connected/)
+  assert.match(card.host.querySelector('[data-connect-link]').textContent, /Manage in Integrations/)
+  await click(card.host.querySelector('[data-connect-invite]'))
+  assert.deepEqual(calls.find((c) => c.name === 'integrations.invite').args, { shareId: 'slate-1', integrationId: 'int-gh' })
+  await card.done()
+})
+
+test('disconnect: nothing runs until Confirm; Cancel runs nothing', async () => {
+  const link = linkOf('github', { name: 'GitHub', job: 'Code and issues', lands: '', cost: '', kind: 'mcp', signIn: 'oauth' }, { state: 'connected', integrationId: 'int-gh', disconnect: { actionId: 'integrations.disconnect', args: { integrationId: 'int-gh' } } })
+  answers = { 'integrations.connectLink': link, 'integrations.disconnect': { ok: true } }
+  calls.length = 0
+  const kept = []
+  const cancel = await mount(h(ChatIntentCard, { intent: intent('disconnect', 'github', 'GitHub', { from: 'account' }), onSettled: (said) => kept.push(said) }))
+  assert.match(cancel.host.textContent, /Disconnect GitHub\?/)
+  await click(cancel.host.querySelector('[data-disconnect-cancel]'))
+  assert.deepEqual(calls.map((c) => c.name), ['integrations.connectLink'])
+  assert.deepEqual(kept, ['Kept GitHub connected.'])
+  await cancel.done()
+  calls.length = 0
+  const confirm = await mount(h(ChatIntentCard, { intent: intent('disconnect', 'github', 'GitHub', { from: 'account' }) }))
+  await click(confirm.host.querySelector('[data-disconnect-confirm]'))
+  assert.deepEqual(calls.map((c) => c.name), ['integrations.connectLink', 'integrations.disconnect'])
+  assert.deepEqual(calls[1].args, { integrationId: 'int-gh' })
+  assert.match(confirm.host.textContent, /GitHub is disconnected/)
+  await confirm.done()
+})
+
+test('what\'s connected: each integration, where it is, and one that needs signing in again', async () => {
+  answers = {
+    'integrations.list': { integrations: [{ integrationId: 'int-gh', galleryId: 'github', name: 'GitHub', status: 'active', slateCount: 3 }, { integrationId: 'int-ln', galleryId: 'linear', name: 'Linear', status: 'needs_sign_in', slateCount: 1 }] },
+    'connectors.list': { connections: [{ connectionId: 'c-1', integrationId: 'int-gh' }] },
+  }
+  const card = await mount(h(ChatIntentCard, { intent: { intent: 'integrations.list', actionId: 'integrations.list', card: 'connected', args: {} }, shareId: 'slate-1' }))
+  assert.match(card.host.querySelector('[data-connected-row="github"]').textContent, /On this slate, on 3 slates/)
+  assert.match(card.host.querySelector('[data-connected-row="linear"]').textContent, /Needs you to sign in again/)
+  await card.done()
+})

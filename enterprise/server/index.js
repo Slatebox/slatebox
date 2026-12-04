@@ -15,6 +15,7 @@
 // isUnlocked() says whether enterprise code may still run (Cloud's key, checked hourly; always true
 // on a self-hosted install; actions, methods and routes are already guarded by the app).
 import { connectorActions, integrationActions, placeActions } from './actions.mjs'
+import { connectLinkActions } from './connect-link.mjs'
 import { galleryActions } from './gallery-admin.mjs'
 import { integrationAppActions } from './integration-apps.mjs'
 import { googleActions } from './google/actions.mjs'
@@ -92,6 +93,12 @@ export function register(api, context) {
   api.addActions(connectorActions(running))
   // Integrations: connect once, invite onto any slate, standing rules (integrations.*).
   api.addActions(integrationActions(running))
+  // The connect link (integrations.connectLink, get_connect_link) and the vendors Ask Slatebox can name
+  // (integrations.connectables): where an integration stands and the page where the person connects it.
+  api.addActions(connectLinkActions(() => {
+    if (!started) throw starting()
+    return started
+  }))
   // Places: what connected agents offer in Slatebox's menus (places.list, places.run), the same entries
   // on every surface (enterprise/common/places.mjs).
   api.addActions(placeActions(running))

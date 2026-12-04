@@ -1,0 +1,189 @@
+// Conversational parity's intent table (web/app/imports/api/common/chat-intents/): what Ask Slatebox
+// reads a message as before the drawing model. Vendors come from the gallery's data (here the built-in
+// cards, as integrations.connectables lists them), never per-vendor code; a drawing that only mentions
+// connecting stays a drawing.
+// Run: node --test scripts/chat-intents.test.mjs
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync, readdirSync } from 'node:fs'
+import { INVITE_CARDS, NATIVE_CARDS } from '../enterprise/common/gallery.mjs'
+import { CONNECT_ONLY_CARDS } from '../enterprise/common/connect-targets.mjs'
+import { INTENT_ROWS, cleanRequest, matchChatIntent, needsVendors, resolveVendor, vendorNames } from '../web/app/imports/api/common/chat-intents/index.mjs'
+import { CONNECT_ROWS } from '../web/app/imports/api/common/chat-intents/connect.mjs'
+
+const seen = new Set()
+const vendors = [...INVITE_CARDS, ...NATIVE_CARDS, ...CONNECT_ONLY_CARDS].filter((card) => !seen.has(card.id) && seen.add(card.id))
+const ctx = { vendors, shareId: 'slate-1' }
+const dir = new URL('../web/app/imports/api/common/chat-intents/', import.meta.url)
+
+test('the module is pure: no Meteor, no React, no enterprise code', () => {
+  for (const file of readdirSync(dir).filter((name) => name.endsWith('.mjs'))) {
+    const source = readFileSync(new URL(file, dir), 'utf8')
+    assert.doesNotMatch(source, /from\s+['"](?:meteor\/|react|\/imports|\/server|.*enterprise)/, file)
+  }
+})
+
+test('every row keeps the contract: intent, actionId, card, mcpTool or a reason only a person can do it', () => {
+  assert.ok(INTENT_ROWS.length >= CONNECT_ROWS.length)
+  for (const row of INTENT_ROWS) {
+    assert.match(row.intent, /^[a-z][A-Za-z]*(\.[a-z][A-Za-z]*)+$/, row.intent)
+    assert.match(row.actionId, /^[a-z][A-Za-z0-9]*(\.[a-z][A-Za-z0-9]*)+$/, row.intent)
+    assert.equal(typeof row.card, 'string', row.intent)
+    assert.ok(typeof row.match === 'function' || Array.isArray(row.patterns), row.intent)
+    assert.ok(typeof row.mcpTool === 'string' || (row.personOnly && row.personOnlyReason), `${row.intent}: an MCP tool, or why only a person can`)
+    if (row.mcpTool) assert.match(row.mcpTool, /^[a-z][a-z0-9_]{0,63}$/)
+  }
+  // the areas later units fill exist now, each its own file
+  for (const area of ['connect', 'import', 'export', 'share-present', 'facilitation']) assert.ok(readdirSync(dir).includes(`${area}.mjs`), area)
+})
+
+const CONNECTS = [
+  ['connect to PostHog', 'posthog'],
+  ['Connect GitHub', 'github'],
+  ['connect canva', 'canva'],
+  ['connect Google Drive', 'googledrive'],
+  ['set up Slack', 'slack'],
+  ['link my Linear account', 'linear'],
+  ['connect Miro', 'miroboard'],
+  ['connect Vanta', 'vanta'],
+  ['connect context7', 'context7'],
+  // alias and case variants
+  ['CONNECT TO POSTHOG', 'posthog'],
+  ['connect to post hog', 'posthog'],
+  ['please connect my posthog account.', 'posthog'],
+  ['Can you hook up GitHub?', 'github'],
+  ['connect drive', 'googledrive'],
+  ['connect Jira', 'atlassian'],
+  ['connect monday', 'monday'],
+  ['connect Apollo', 'apollo'],
+  ['integrate with Notion', 'notion'],
+  ['connect Slatebox to Linear', 'linear'],
+  ['sign in to Sentry', 'sentry'],
+  ['connect the Hugging Face integration', 'huggingface'],
+]
+
+test('"connect (to) X", "set up X", "link my X": every vendor named in the gallery resolves, any case or alias', () => {
+  for (const [said, cardId] of CONNECTS) {
+    const found = matchChatIntent(said, ctx)
+    assert.ok(found, said)
+    assert.equal(found.intent, 'integrations.connect', said)
+    assert.equal(found.actionId, 'integrations.connectLink', said)
+    assert.equal(found.card, 'connect', said)
+    assert.equal(found.args.cardId, cardId, said)
+    assert.equal(found.personOnly, true)
+    assert.match(found.personOnlyReason, /your window/)
+    assert.equal(found.mcpTool, 'get_connect_link')
+    assert.equal(found.confirm, false)
+  }
+})
+
+test('"disconnect X" confirms first; "remove X from this slate" takes its agent off this slate only', () => {
+  const off = matchChatIntent('disconnect GitHub', ctx)
+  assert.deepEqual({ ...off, personOnlyReason: undefined }, { intent: 'integrations.disconnect', actionId: 'integrations.disconnect', card: 'disconnect', args: { cardId: 'github', vendor: 'GitHub', from: 'account' }, confirm: true, personOnly: true, personOnlyReason: undefined, mcpTool: 'remove_agent' })
+  assert.equal(matchChatIntent('unlink my Slack', ctx).args.cardId, 'slack')
+  assert.equal(matchChatIntent('remove the Notion integration', ctx).args.cardId, 'notion')
+  const here = matchChatIntent('remove the GitHub agent from this slate', ctx)
+  assert.equal(here.actionId, 'connectors.disconnect')
+  assert.equal(here.args.from, 'slate')
+  assert.equal(here.confirm, true)
+  assert.equal(matchChatIntent('remove this note', ctx), null)
+  assert.equal(matchChatIntent('remove GitHub', ctx), null, 'too short to be sure: it could be a note')
+})
+
+test('"what\'s connected" and its phrasings give the connected list', () => {
+  for (const said of ['what\'s connected', 'What is connected?', 'what integrations do I have', 'which integrations are connected', 'show my integrations', 'list our connections', 'what\'s connected here', 'my integrations']) {
+    const found = matchChatIntent(said, ctx)
+    assert.equal(found?.intent, 'integrations.list', said)
+    assert.equal(found.card, 'connected')
+    assert.equal(found.mcpTool, 'list_integrations')
+  }
+})
+
+test('"invite X onto this slate" and "add the X agent here" give the invite card', () => {
+  for (const [said, cardId] of [['invite GitHub onto this slate', 'github'], ['invite Linear here', 'linear'], ['add the PostHog agent here', 'posthog'], ['bring Notion onto this slate', 'notion'], ['add Sentry to this slate', 'sentry']]) {
+    const found = matchChatIntent(said, ctx)
+    assert.equal(found?.intent, 'integrations.invite', said)
+    assert.equal(found.args.cardId, cardId, said)
+    assert.equal(found.actionId, 'integrations.invite')
+    assert.equal(found.mcpTool, 'invite_integration_to_slate')
+  }
+})
+
+test('drawings, notes and questions that mention connecting are not intents: the drawing model gets them', () => {
+  for (const said of [
+    'draw a flowchart of our connect flow',
+    'connect the login note to the signup note',
+    'connect these two notes',
+    'link the notes about pricing',
+    'set up a retro board',
+    'add a note about GitHub',
+    'add 5 notes about onboarding risks',
+    'make a diagram of how we connect to Slack',
+    'what is connected to the database note?',
+    'invite people to the retro',
+    'connect',
+    '',
+  ]) assert.equal(matchChatIntent(said, ctx), null, said)
+})
+
+test('with no vendors (a build without integrations) nothing names a vendor, so nothing is intercepted', () => {
+  assert.equal(matchChatIntent('connect to PostHog', {}), null)
+  assert.equal(matchChatIntent('connect to PostHog', { vendors: [] }), null)
+  // the list asks no vendor, so it still answers (its card says what this server has)
+  assert.equal(matchChatIntent('what\'s connected', {}).intent, 'integrations.list')
+  assert.equal(matchChatIntent('what\'s connected', { integrations: false }), null, 'nothing to list where integrations do not run')
+})
+
+test('needsVendors: the gallery is read only for messages that could name one', () => {
+  assert.equal(needsVendors('connect to PostHog'), true)
+  assert.equal(needsVendors('disconnect GitHub'), true)
+  assert.equal(needsVendors('invite Linear here'), true)
+  assert.equal(needsVendors('draw a flowchart'), false)
+  assert.equal(needsVendors('Add a retro'), true, '"add" may be "add the X agent": a read, then nothing matches')
+})
+
+test('vendors resolve from data: id, name, joined names, say words, domain endings', () => {
+  const jira = vendors.find((card) => card.id === 'atlassian')
+  assert.ok(vendorNames(jira).includes('jira'))
+  assert.ok(vendorNames(jira).includes('confluence'))
+  assert.equal(resolveVendor('my GitHub account', vendors)?.id, 'github')
+  assert.equal(resolveVendor('Monday.com', vendors)?.id, 'monday')
+  assert.equal(resolveVendor('the login note', vendors), null)
+  assert.equal(resolveVendor('g', vendors), null)
+  // a new card is understood the day it is listed: no code names it
+  assert.equal(matchChatIntent('connect Acme Widgets', { vendors: [...vendors, { id: 'acmewidgets', name: 'Acme Widgets' }] }).args.cardId, 'acmewidgets')
+  assert.equal(cleanRequest('  Hey Slatebox, please   connect to PostHog!! '), 'connect to PostHog')
+})
+
+test('storedIntent: what a conversation keeps on this device, read back with its fields checked', async () => {
+  const { storedIntent, intentReply } = await import('../web/app/imports/api/common/chat-intents/index.mjs')
+  const found = matchChatIntent('connect to PostHog', ctx)
+  assert.deepEqual(storedIntent(found), { intent: 'integrations.connect', actionId: 'integrations.connectLink', card: 'connect', args: { cardId: 'posthog', vendor: 'PostHog' }, confirm: false, personOnly: true, mcpTool: 'get_connect_link' })
+  assert.equal(storedIntent({ intent: 'x', card: '<script>' }), null)
+  assert.deepEqual(storedIntent({ intent: 'x', card: 'connect', args: { cardId: 'posthog', evil: { nested: 1 }, 'bad key': 'y' } }).args, { cardId: 'posthog' })
+  assert.match(intentReply(found), /^Here is PostHog\. Signing in and approving are always your own click\.$/)
+  assert.match(intentReply(matchChatIntent('disconnect GitHub', ctx)), /Nothing changes until you confirm/)
+  assert.equal(intentReply({ intent: 'nope' }), 'Here it is.')
+})
+
+test('Ask Slatebox reads intents after an @mention, feedback and add-to-project, and before the library, recipes and previews', () => {
+  const chat = readFileSync(new URL('../web/app/imports/ui/components/NativeCanvasConversation.jsx', import.meta.url), 'utf8')
+  const at = (needle) => {
+    const i = chat.indexOf(needle)
+    assert.ok(i > 0, needle)
+    return i
+  }
+  const intent = at('matchChatIntent(message,')
+  assert.ok(at('routeMessage(message,') < intent)
+  assert.ok(at('isFeedbackRequest(message)') < intent)
+  assert.ok(at('readAddToProjectRequest(message)') < intent)
+  assert.ok(intent < at('lib?.libraryTurn(message)'))
+  assert.ok(intent < at("Meteor.callAsync('nativeCanvas.recipe'"))
+  assert.ok(intent < at("Meteor.callAsync(via+'.preview'"))
+  // the gallery is read only for a message that could name a vendor, and only where integrations run
+  assert.match(chat, /needsVendors\(message\) \? await chatVendors\(\) : \[\]/)
+  assert.match(chat, /if\(!integrationsOpen\) return Promise\.resolve\(\[\]\)/)
+  // the card is its own chunk, and a card that settles leaves its words as the turn's reply
+  assert.match(chat, /const ChatIntentCard=lazy\(\(\)=>import\('\.\/chat-cards\/index'\)\)/)
+  assert.match(chat, /onSettled=\{said=>remember\(\{id:turn\.id,message:turn\.message,reply:said\}\)\}/)
+})
