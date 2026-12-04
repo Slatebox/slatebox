@@ -11453,7 +11453,7 @@
       "destructive": false,
       "openWorld": false,
       "confirm": false,
-      "scope": "projects:read",
+      "scope": "slates:read",
       "modes": [],
       "idempotency": "none",
       "http": {
@@ -11466,7 +11466,7 @@
       "index": "learn.publicCourses.today({}): What you can build today",
       "toolset": "learning",
       "types": [],
-      "dts": "declare namespace slatebox.learn.publicCourses {\n  /** What you can build today. What you may still do today with public courses: how many course builds you can start (null: no limit), how many courses you can publish, the course lengths open to you, whether course building is busy for the day, and all of it in plain words. Guests, saved accounts, confirmed members, Pro and Business, and people whose own key pays have different caps. Reading the course catalog never counts. @scope projects:read */\n  function today(input: Record<string, unknown>): Promise<{\n    tier: \"guest\" | \"unconfirmed\" | \"member\" | \"pro\" | \"ownKey\";\n    caps: {\n      tier?: \"guest\" | \"unconfirmed\" | \"member\" | \"pro\" | \"ownKey\";\n      metered?: boolean;\n      /** Course builds you can start a day (0: building is off for you). */\n      buildsPerDay?: number;\n      publishesPerDay?: number;\n      /** What one build may cost Slatebox, in micro-dollars; null: no limit (your own key pays, or no meter). */\n      buildMicros?: number | null;\n      maxMinutes?: number;\n      revisionsPerBuild?: number | null;\n      /** The course lengths (minutes) you can pick. */\n      lengths?: number[];\n      [key: string]: unknown;\n    };\n    buildsLeft: number | null;\n    publishesLeft: number;\n    /** Course building is busy for the rest of the day (UTC); reading courses goes on. */\n    busy: boolean;\n    words: string;\n    [key: string]: unknown;\n  }>;\n}",
+      "dts": "declare namespace slatebox.learn.publicCourses {\n  /** What you can build today. What you may still do today with public courses: how many course builds you can start (null: no limit), how many courses you can publish, the course lengths open to you, whether course building is busy for the day, and all of it in plain words. Guests, saved accounts, confirmed members, Pro and Business, and people whose own key pays have different caps. Reading the course catalog never counts. @scope slates:read */\n  function today(input: Record<string, unknown>): Promise<{\n    tier: \"guest\" | \"unconfirmed\" | \"member\" | \"pro\" | \"ownKey\";\n    caps: {\n      tier?: \"guest\" | \"unconfirmed\" | \"member\" | \"pro\" | \"ownKey\";\n      metered?: boolean;\n      /** Course builds you can start a day (0: building is off for you). */\n      buildsPerDay?: number;\n      publishesPerDay?: number;\n      /** What one build may cost Slatebox, in micro-dollars; null: no limit (your own key pays, or no meter). */\n      buildMicros?: number | null;\n      maxMinutes?: number;\n      revisionsPerBuild?: number | null;\n      /** The course lengths (minutes) you can pick. */\n      lengths?: number[];\n      [key: string]: unknown;\n    };\n    buildsLeft: number | null;\n    publishesLeft: number;\n    /** Course building is busy for the rest of the day (UTC); reading courses goes on. */\n    busy: boolean;\n    words: string;\n    [key: string]: unknown;\n  }>;\n}",
       "tool": {
         "name": "get_public_course_allowance",
         "title": "Public course allowance today",

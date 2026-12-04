@@ -5887,7 +5887,7 @@ declare namespace slatebox.learn.publicCourses.caps {
 }
 
 declare namespace slatebox.learn.publicCourses {
-  /** What you can build today. What you may still do today with public courses: how many course builds you can start (null: no limit), how many courses you can publish, the course lengths open to you, whether course building is busy for the day, and all of it in plain words. Guests, saved accounts, confirmed members, Pro and Business, and people whose own key pays have different caps. Reading the course catalog never counts. @scope projects:read */
+  /** What you can build today. What you may still do today with public courses: how many course builds you can start (null: no limit), how many courses you can publish, the course lengths open to you, whether course building is busy for the day, and all of it in plain words. Guests, saved accounts, confirmed members, Pro and Business, and people whose own key pays have different caps. Reading the course catalog never counts. @scope slates:read */
   function today(input: Record<string, unknown>): Promise<{
     tier: "guest" | "unconfirmed" | "member" | "pro" | "ownKey";
     caps: {

@@ -1,7 +1,8 @@
 // The public course research is honest about the server it runs on (fix 2026-12-04, after TEST): a reply cut off by
 // the token limit keeps the candidates it finished (parseCandidates, salvageJson); a model with no web search still
 // tries, and when too few sources are confirmed it says this server's agent can't search the web (no_web_search)
-// instead of blaming the topic (few_sources, which still applies with a web search).
+// instead of blaming the topic (few_sources, which still applies with a web search). And the allowance tool
+// (get_public_course_allowance) answers a token with the default scopes.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -11,6 +12,7 @@ import {
 import { searchModeOf } from '../web/app/server/agent-reach/sov-core.mjs'
 import { refusalWords } from '../web/app/imports/api/common/learn/course-builder-ui.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
+import { DEFAULT_SCOPES } from '../web/app/server/oauth/core.mjs'
 import { CANDIDATES, guest, world } from './public-builder-fixture.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
@@ -113,4 +115,24 @@ test('the answer tool documents both codes, so an agent knows to pass the words 
   const answer = createAppRegistry().list().find((a) => a.id === 'courses.build.answer')
   assert.match(answer.description, /422 few_sources/)
   assert.match(answer.description, /422 no_web_search/)
+})
+
+// ---- the allowance with a new token's scopes ---------------------------------------------------------------------
+
+test('get_public_course_allowance answers a token with the default scopes (slates:read and slates:write)', async () => {
+  const developerForm = read('web/app/imports/ui/components/profile/DeveloperAccess.jsx')
+  assert.match(developerForm, /React\.useState\(\['slates:read', 'slates:write'\]\)/, 'a new token in Profile → Developer starts with these')
+  assert.deepEqual([...DEFAULT_SCOPES], ['slates:read', 'slates:write'])
+  const today = { tier: 'member', caps: {}, buildsLeft: 2, publishesLeft: 1, busy: false, words: 'You can build 2 more courses today.' }
+  const registry = createAppRegistry({ deps: { publicCourseCaps: { today: async (userId) => ({ ...today, words: `${today.words} (${userId})` }) } } })
+  const action = registry.list().find((a) => a.id === 'learn.publicCourses.today')
+  assert.equal(action.tool.name, 'get_public_course_allowance')
+  assert.equal(action.scope, 'slates:read', 'the same scope as the course build reads (get_course_build)')
+  const out = await registry.run({ kind: 'agent', userId: 'u1', tokenId: 't1', scopes: [...DEFAULT_SCOPES] }, 'learn.publicCourses.today', {})
+  assert.equal(out.status, 200)
+  assert.equal(out.body.words, 'You can build 2 more courses today. (u1)')
+  const viaApp = await registry.run({ kind: 'agent', userId: 'u1', tokenId: 't2', oauth: true, scopes: ['slates:read'] }, 'learn.publicCourses.today', {})
+  assert.equal(viaApp.body.buildsLeft, 2, 'a directory connection (slate scopes only) can read it too')
+  const none = await registry.run({ kind: 'agent', userId: 'u1', tokenId: 't3', scopes: ['profile:read'] }, 'learn.publicCourses.today', {}).catch((e) => e)
+  assert.equal(none.code, 'insufficient_scope', 'still a scoped read')
 })

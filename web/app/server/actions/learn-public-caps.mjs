@@ -40,7 +40,9 @@ export const publicCoursesToday = defineAction({
     'What you may still do today with public courses: how many course builds you can start (null: no limit), how many courses you can publish, the course lengths open to you, whether course building is busy for the day, and all of it in plain words. Guests, saved accounts, confirmed members, Pro and Business, and people whose own key pays have different caps. Reading the course catalog never counts.',
   toolset: 'learning',
   kind: 'read',
-  scope: 'projects:read',
+  // the caller's own build budget, read beside the course build tools (learn-public-build.mjs: slates:read and
+  // slates:write, which every new token and the MCP directory profile have), not a projects permission
+  scope: 'slates:read',
   principals: ['person', 'guest', 'agent'],
   mounts: { ddp: true, http: { method: 'GET', path: '/learn/public-courses/today', operationId: 'getPublicCoursesToday' } },
   tool: { name: 'get_public_course_allowance', title: 'Public course allowance today', description: 'How many public courses you can still build and publish today, and the course lengths open to you, in plain words.' },

@@ -54207,7 +54207,7 @@
         "guest",
         "agent"
       ],
-      "scope": "projects:read",
+      "scope": "slates:read",
       "http": {
         "method": "GET",
         "path": "/api/v1/learn/public-courses/today",

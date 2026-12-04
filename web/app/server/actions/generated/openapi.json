@@ -19402,7 +19402,7 @@
         "operationId": "getPublicCoursesToday",
         "summary": "What you can build today",
         "description": "What you may still do today with public courses: how many course builds you can start (null: no limit), how many courses you can publish, the course lengths open to you, whether course building is busy for the day, and all of it in plain words. Guests, saved accounts, confirmed members, Pro and Business, and people whose own key pays have different caps. Reading the course catalog never counts.",
-        "x-required-scope": "projects:read",
+        "x-required-scope": "slates:read",
         "x-slatebox": {
           "action": "learn.publicCourses.today",
           "toolset": "learning",
