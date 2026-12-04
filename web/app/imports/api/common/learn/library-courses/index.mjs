@@ -17,6 +17,7 @@
 // where AI is the subject), no ALL-CAPS placeholder words.
 import { AI_2010_2026 } from './ai-2010-2026.mjs'
 import { SECURITY_AWARENESS } from './security-awareness.mjs'
+import { SECURITY_AWARENESS_WALKED } from './security-awareness.walked.mjs'
 
 export const LIBRARY_COURSES = Object.freeze([AI_2010_2026, SECURITY_AWARENESS])
 
@@ -33,11 +34,22 @@ export const LIBRARY_COURSE_CATALOG = Object.freeze({
 // so both play end to end as course slates before they reach anyone else. The course itself stays here and in the
 // tests; drop its slug from HELD_LIBRARY_COURSES to publish it on production too.
 export const HELD_LIBRARY_COURSES = Object.freeze(new Set([]))
+/**
+ * A course whose newest version waits for its own full walk on TEST: production and self-hosted servers keep seeding
+ * the version that walked (frozen beside it), previews seed the newest. Security awareness's round 2 rework (its first
+ * guided script, with estimates, pipelines and a tree) is held here until it walks to a claimed badge on TEST; then drop
+ * its entry and delete security-awareness.walked.mjs.
+ */
+export const WALKED_LIBRARY_VERSIONS = Object.freeze({ 'security-awareness': SECURITY_AWARENESS_WALKED })
 /** The servers that seed held courses too: previews, never production or a self-hosted server. */
 export const PREVIEW_ENVS = Object.freeze(new Set(['dev', 'test', 'stage']))
-/** The courses a server seeds, by its settings.public.env: every course on a preview, the unheld ones elsewhere. */
+/**
+ * The courses a server seeds, by its settings.public.env: every course at its newest on a preview; elsewhere the unheld
+ * ones, each at its walked version when its newest still waits for a walk.
+ */
 export function seededLibraryCourses(env) {
-  return Object.freeze(PREVIEW_ENVS.has(env) ? [...LIBRARY_COURSES] : LIBRARY_COURSES.filter((entry) => !HELD_LIBRARY_COURSES.has(entry.slug)))
+  if (PREVIEW_ENVS.has(env)) return Object.freeze([...LIBRARY_COURSES])
+  return Object.freeze(LIBRARY_COURSES.filter((entry) => !HELD_LIBRARY_COURSES.has(entry.slug)).map((entry) => WALKED_LIBRARY_VERSIONS[entry.slug] ?? entry))
 }
 /** What production seeds. */
 export const SEEDED_LIBRARY_COURSES = seededLibraryCourses('prod')

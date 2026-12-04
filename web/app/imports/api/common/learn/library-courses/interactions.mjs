@@ -1,0 +1,91 @@
+// The round 2 interaction steps the library courses' scripts use (course-script.mjs has the schema): a timeline, an
+// estimate, a spectrum, a ranking, a tree and a pipeline, each a real smart component a team can add to any slate. One
+// set of constructors, so the AI course and Security awareness write their steps the same way.
+//
+// Standing rule for every course (AGENTS.md, Learn): each interactive step names what it `teaches`, and its kind is
+// picked from that concept (course-quality.mjs FIT), never by habit. A column sort is fine for "pick one of four";
+// everything else uses the component that shows the idea better. Every graded truth (a date, a number, a slot, a
+// parent) names the fact it rests on (`factId`), and that fact already has its source and check phrase in the course,
+// so scripts/learn-course-sources.mjs confirms it. Answers go to the course pack's secrets (splitScript), never onto a
+// slate. Lowercase prose in anything seeded; plain words and US spelling.
+
+/** A month on a month timeline: whole months counted from year 0 (the engine's axis unit), so Feb 2019 is ym(2019, 2). */
+export const ym = (year, month) => year * 12 + (month - 1)
+
+const base = (id, pathStepId, era, kind, title, teaches, prompt) => ({ id, pathStepId, era, kind, title, interactionId: id, teaches, prompt })
+
+/** Where do you stand: a marker on a line between two ends, the class spread after you answer. Ungraded. */
+export const spectrum = (id, pathStepId, era, prompt, labels, { pairsWith, title = 'Where do you stand?' } = {}) => ({
+  ...base(id, pathStepId, era, 'spectrum', title, 'stance', prompt), labels: [...labels], ...(pairsWith && { pairsWith }),
+})
+
+/** Rank, then see the class: a forced order (ungraded unless `answer` is given, the secret order). */
+export const rank = (id, pathStepId, era, prompt, items, { top, title = 'Rank it', teaches = 'priority' } = {}) => ({
+  ...base(id, pathStepId, era, 'rank', title, teaches, prompt), items: [...items], ...(top && { top }),
+})
+
+/**
+ * Estimate on a number line: one marker (mode 'point') or a range (mode 'range'), on a linear or log scale. `answer`
+ * and `reveal` are secrets; `anchors` are sourced values shown from the start.
+ */
+export const estimate = (id, pathStepId, era, prompt, { scale = 'linear', range, unit, format, mode = 'point', answer, tolerance, anchors, reveal, factId, title = 'Estimate it' }) => ({
+  ...base(id, pathStepId, era, 'estimate', title, 'how-much', prompt),
+  scale, range: [...range], unit, ...(format && { format }), mode, answer, ...(tolerance && { tolerance }),
+  ...(anchors && { anchors: anchors.map((a) => ({ ...a })) }), reveal, factId,
+})
+
+/**
+ * Place moments on a timeline. Each chip's `at` is a secret and names its fact. graded: false is practice (the true
+ * spots draw after you place them, nothing counts); graded steps live in an era check.
+ */
+export const timeline = (id, pathStepId, era, prompt, { unit = 'year', range, chips, tolerance, graded = false, title = 'Place it on the timeline' }) => ({
+  ...base(id, pathStepId, era, 'timeline', title, 'when', prompt),
+  unit, range: [...range], chips: chips.map((c) => ({ ...c })), ...(tolerance && { tolerance }), graded,
+})
+
+/**
+ * Assemble the flow: slots joined by fixed arrows, a piece for each (its slot a secret) and decoys that fit nowhere.
+ * Each slot's caption is a secret too: it shows once the flow is checked.
+ */
+export const pipeline = (id, pathStepId, era, prompt, { slots, pieces, decoys = [], factId, graded = true, title = 'Assemble the flow' }) => ({
+  ...base(id, pathStepId, era, 'pipeline', title, 'flow', prompt),
+  slots: slots.map((s) => ({ ...s })), pieces: pieces.map((p) => ({ ...p })), ...(decoys.length && { decoys: [...decoys] }), factId, graded,
+})
+
+/** Private reflection; toRetro: the learner may carry it into the course's retro as a starter card of their own. */
+export const reflect = (id, pathStepId, era, prompt, { toRetro = false } = {}) => ({
+  id, pathStepId, era, kind: 'reflect', title: 'Reflect', interactionId: id, teaches: 'reflect', prompt, maxChars: 600, private: true, ...(toRetro && { toRetro: true }),
+})
+
+// ---- era-check questions of the new graded kinds (a check step's questions; their keys go to the key store) --------
+
+/** A graded timeline question: { type: 'place' }, each chip's true spot from its fact. */
+export const placeQuestion = (prompt, { unit = 'year', range, chips, tolerance = { full: 0, half: 1 }, explain, factId }) => ({
+  type: 'place', teaches: 'when', prompt, unit, range: [...range], chips: chips.map((c) => ({ ...c })), tolerance: { ...tolerance }, explain, factId,
+})
+
+/** A graded estimate question: { type: 'estimate' }, one marker. */
+export const estimateQuestion = (prompt, { scale = 'linear', range, unit, format, answer, tolerance, explain, factId }) => ({
+  type: 'estimate', teaches: 'how-much', prompt, scale, range: [...range], unit, ...(format && { format }), mode: 'point', answer, ...(tolerance && { tolerance: { ...tolerance } }), explain, factId,
+})
+
+/** A graded tree question: { type: 'tree' }, a root, parents (given), and cards each under its parent. */
+export const treeQuestion = (prompt, { root, parents, cards, explain, factId }) => ({
+  type: 'tree', teaches: 'is-a', prompt, root, parents: parents.map((p) => ({ ...p })), cards: cards.map((c) => ({ ...c })), explain, factId,
+})
+
+/** A graded pipeline question: { type: 'slot' }, each slot's piece and caption. */
+export const slotQuestion = (prompt, { slots, pieces, decoys = [], explain, factId }) => ({
+  type: 'slot', teaches: 'flow', prompt, slots: slots.map((s) => ({ ...s })), pieces: pieces.map((p) => ({ ...p })), ...(decoys.length && { decoys: [...decoys] }), explain, factId,
+})
+
+/** Every fact id a step or question rests on: its own factId and each chip's, piece's or card's. */
+export function factIdsOf(item) {
+  return [item?.factId, ...(item?.chips || []).map((c) => c.factId), ...(item?.pieces || []).map((p) => p.factId), ...(item?.cards || []).map((c) => c.factId)].filter(Boolean)
+}
+
+/** Throws when a step or question names a fact the course does not hold (source discipline: no unsourced truth). */
+export function assertSourced(items, facts, where) {
+  const known = new Set(facts.map((f) => f.id))
+  for (const item of items) for (const id of factIdsOf(item)) if (!known.has(id)) throw new Error(`${where}: ${item.id || item.prompt} rests on ${id}, which is not a fact of the course`)
+}
