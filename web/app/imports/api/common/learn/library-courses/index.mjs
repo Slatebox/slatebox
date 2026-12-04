@@ -48,11 +48,11 @@ export const PREVIEW_ENVS = Object.freeze(new Set(['dev', 'test', 'stage']))
 /**
  * Whether the course player answers round 2 boards (timelines, estimates, spectrums, rankings, trees, pipelines and
  * check groups): it sends their answers, shows the truth the server releases, and passes class tallies and an earlier
- * spectrum answer. Until it does, a rework on a preview would stop every learner at its first round 2 board (no era
- * check, no badge), so previews keep seeding the walked versions too. The player unit that makes those boards
- * answerable flips this in the same commit; nothing else needs to change.
+ * spectrum answer. It does (the player unit, 2026-12-04: both reworks walk to a claimed badge in the player harness),
+ * so previews (TEST among them) seed the reworks. Production and self-hosted servers still seed the walked versions
+ * (WALKED_LIBRARY_VERSIONS) until the owner says so: this switch never reaches them.
  */
-export const ROUND2_PLAYER_READY = false
+export const ROUND2_PLAYER_READY = true
 /**
  * The courses a server seeds, by its settings.public.env: every course at its newest on a preview (once the player
  * answers round 2 boards); elsewhere the unheld ones, each at its walked version when its newest still waits for a walk.
