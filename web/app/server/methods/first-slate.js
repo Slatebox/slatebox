@@ -55,12 +55,16 @@ Meteor.methods({
   // and options.startTalk, so Ask Slatebox opens beside it as a conversation with the agent (server/start: slate mode).
   // No agent call here and nothing metered: the first turn is the page's, through start.interview.turn.
   // A job tile, talked through (the same switch): { job } instead of { text }, the job's own title as the first note.
+  // A #brief link in plain words (first-slate-route.mjs briefTalkWords): { text, via: 'brief' }, counted apart, and a
+  // person who already answered the first run keeps that answer.
   async [CONSTANTS.methods.firstSlate.open](answer) {
     check(answer, {
       text: Match.Optional(Match.Where(value => typeof value === 'string' && value.trim().length > 0 && value.length <= FIRST_TEXT_LIMIT)),
       job: Match.Optional(Match.Where(value => typeof value === 'string' && JOBS.some(job => job.id === value))),
       requestId: Match.Where(value => typeof value === 'string' && /^[a-zA-Z0-9]{17}$/.test(value)),
+      via: Match.Optional('brief'),
     })
+    if (answer.via === 'brief' && answer.job) throw new Meteor.Error('invalid-answer', 'Say what this slate should do, in a few words.')
     if (Boolean(answer.text) === Boolean(answer.job)) throw new Meteor.Error('invalid-answer', 'Say what this slate should do, in a few words.')
     // the switch is the server's (start/text-talk.mjs): off, the page builds from their words instead (firstSlate.create)
     if (!textTalkOn(process.env, Meteor.settings)) throw new Meteor.Error('turned-off', 'Talking a new slate through is off right now. Reload the page and try again.')
@@ -76,8 +80,9 @@ Meteor.methods({
     }
     const shareId = await createWorkshopSlate(user, content, 'first-' + user._id + '-' + answer.requestId, 'first-run')
     const start = { job: answer.job ?? null, with: null, via: 'talk', resolved: answer.job ? 'talk.' + answer.job : 'talk', at: new Date(), v: FIRST_SLATE_VERSION }
-    await Meteor.users.updateAsync({ _id: user._id }, { $set: { 'profile.start': start } })
-    growthStep(user._id, 'start-talk', answer.job ? 'tile' : 'typed')
+    if (answer.via !== 'brief' || !user.profile?.start) await Meteor.users.updateAsync({ _id: user._id }, { $set: { 'profile.start': start } })
+    const kind = answer.job ? 'tile' : 'typed'
+    growthStep(user._id, 'start-talk', answer.via === 'brief' ? 'brief' : kind)
     return shareId
   },
   // Share was opened once on a first-run slate: its one-time label ("Invite your team") is not shown again.

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { Random } from 'meteor/random'
 import { useTracker } from 'meteor/react-meteor-data'
@@ -12,6 +12,8 @@ import { createBudgetWorkshop, encodeWorkshopFragment } from 'slateboxjs/worksho
 import { rememberLegacyWorkshop, readStoredWorkshop } from '../../api/common/legacy-workshop-entry.mjs'
 import { mapFromQuestion } from '../../api/common/map-direct-edits.mjs'
 import { readCreationBrief } from '../../api/common/native-diagram-brief.mjs'
+import { briefTalkWords } from '../../api/common/first-slate-route.mjs'
+import CONSTANTS from '../../api/common/constants'
 import { readTeamMapBrief, workshopFromTeamBrief } from '../../api/common/team-map-brief.mjs'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
 import { guestRefusal } from '../../api/common/guest-refusal.mjs'
@@ -48,6 +50,53 @@ function OpenBuilder({ itemId }) {
   </Box>
 }
 
+/**
+ * `/new#brief=<plain words>` (first-slate-route.mjs briefTalkWords): the start conversation, as if the words were typed
+ * on /new. firstSlate.open makes the slate (their words its first note, nothing metered); the canvas opens Ask
+ * Slatebox, which sends the words as the first message at once (useStartTalk), so the agent answers within seconds and
+ * builds a preview to keep. The same link opened again in this tab (a reload) names the same request: one slate.
+ * With the switch off on the server, the brief draws as before (onOff).
+ */
+const talks = new Map()
+function OpenBriefTalk({ words, onOff }) {
+  const navigate = useNavigate()
+  const loggingIn = useTracker(() => Meteor.loggingIn(), [])
+  const [error, setError] = useState('')
+  const [retry, setRetry] = useState(0)
+  useEffect(() => {
+    if (loggingIn) return undefined
+    let active = true
+    setError('')
+    const key = `${words}\u0000${retry}`
+    if (!talks.has(key)) {
+      const previous = window.history.state || {}
+      const id = previous.briefTalk?.key === key ? previous.briefTalk.id : Random.id()
+      window.history.replaceState({ ...previous, briefTalk: { key, id } }, '')
+      talks.set(key, (async () => {
+        if (!Meteor.userId()) await createAnonymousUser()
+        return Meteor.callAsync(CONSTANTS.methods.firstSlate.open, { text: words, via: 'brief', requestId: id })
+      })())
+    }
+    talks.get(key).then(shareId => {
+      if (!active) return
+      // made here: on a phone it opens editing (phoneView.mjs)
+      openMadeSlateEditing(shareId)
+      navigate(`/canvas/${shareId}`, { replace: true })
+    }).catch(failure => {
+      talks.delete(key)
+      if (!active) return
+      if (failure?.error === 'turned-off') onOff()
+      else setError(guestRefusal(failure) || failure?.reason || 'Could not open this slate. Try again.')
+    })
+    return () => { active = false }
+  }, [words, loggingIn, retry, navigate, onOff])
+  return <Box component="main" sx={{ p: 4 }}>
+    {error ? <><Typography role="alert">{error}</Typography>
+      <Button onClick={() => setRetry(n => n + 1)}>Try again</Button></>
+      : <Typography role="status">Opening Ask Slatebox with your brief…</Typography>}
+  </Box>
+}
+
 export default function NewCreativeSlate(props) {
   const { fromBrief } = props
   const { hash } = useLocation()
@@ -56,8 +105,13 @@ export default function NewCreativeSlate(props) {
   // note instead, before any guest is made. Starters and boards open on a phone (phoneView.mjs, 2026-12-03).
   const phone = usePhoneView()
   const build = fromBrief ? readBuildHash(hash) : null
+  // A brief in plain words is talked through first (owner 2026-12-02: "the first note is the opening line to the conversation").
+  const [drawBrief, setDrawBrief] = useState(false)
+  const onOff = useCallback(() => setDrawBrief(true), [])
+  const talkWords = fromBrief && !build && !drawBrief ? briefTalkWords(hash, { textTalk: Meteor.settings.public?.start?.textTalk === true }) : ''
   if (phone && !fromBrief && creativeSlates.has(creativeKind)) return <PhoneViewGate line={PHONE_GATE_COPY.kindLine} />
   if (build) return <OpenBuilder itemId={build.itemId} />
+  if (talkWords) return <OpenBriefTalk words={talkWords} onOff={onOff} />
   return <NewSlateFromRoute {...props} />
 }
 
@@ -150,7 +204,7 @@ function NewSlateFromRoute({fromBrief = false}) {
       }
       // made here: on a phone it opens editing (phoneView.mjs)
       openMadeSlateEditing(shareId)
-      navigate('/canvas/' + shareId, { replace: true })
+      navigate(`/canvas/${shareId}`, { replace: true })
     }).catch(failure => { if (active) setError(guestRefusal(failure) || 'Could not open this slate.') })
     return () => { active = false }
   }, [creativeKind, title, data, invalidLink, loggingIn, navigate, retry, starterMap, state, creation, waiting])

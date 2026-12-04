@@ -327,6 +327,25 @@ test('the switch is the server\'s: off, no talk slate opens and no talk turn run
   assert.match(canvas, /Meteor\.userId\(\) === nativeBoard\?\.userId/)
 })
 
+test('a #brief link in plain words opens the start conversation with the brief already sent, counted apart', () => {
+  const page = app('imports/ui/pages/NewCreativeSlate.jsx')
+  assert.match(page, /briefTalkWords\(hash, \{ textTalk: Meteor\.settings\.public\?\.start\?\.textTalk === true \}\)/)
+  assert.match(page, /firstSlate\.open, \{ text: words, via: 'brief', requestId: id \}/)
+  // a guest is made on the way, like the typed path; the switch off on the server: the brief draws as before
+  assert.ok(page.indexOf('if (!Meteor.userId()) await createAnonymousUser()') < page.indexOf("via: 'brief'"))
+  assert.match(page, /failure\?\.error === 'turned-off'\) onOff\(\)/)
+  // the canvas sends the slate's brief as the talk's first message at once (no button to press first)
+  const talk = app('imports/ui/components/start/useStartTalk.js')
+  assert.match(talk, /sentFirst\.current = true\s*send\(brief\)/)
+  const open = app('server/methods/first-slate.js')
+  const method = open.slice(open.indexOf('CONSTANTS.methods.firstSlate.open]'), open.indexOf('CONSTANTS.methods.firstSlate.shareSeen]'))
+  assert.match(method, /via: Match\.Optional\('brief'\)/)
+  assert.match(method, /growthStep\(user\._id, 'start-talk', answer\.via === 'brief' \? 'brief' : kind\)/)
+  // someone who already answered the first run keeps that answer
+  assert.match(method, /if \(answer\.via !== 'brief' \|\| !user\.profile\?\.start\) await Meteor\.users\.updateAsync/)
+  assert.ok(method.indexOf('textTalkOn(process.env, Meteor.settings)') < method.indexOf('createWorkshopSlate'))
+})
+
 test('job tiles, with the switch on, open the start conversation with the job as the first note; off, they build as before', () => {
   for (const job of JOBS) {
     assert.equal(jobOpening(job.id), job.title)

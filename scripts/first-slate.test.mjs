@@ -216,6 +216,28 @@ test('routing: what /new opens', async () => {
   assert.equal(creationRoute({ search: '?templateId=tplprocon001&topic=x' }), 'blank')
 })
 
+test('a #brief in plain words opens the start conversation; steps, lists, lanes, sources and play draw at once', async () => {
+  const { briefTalkWords } = await import('../web/app/imports/api/common/first-slate-route.mjs')
+  const on = { textTalk: true }
+  const link = (brief, extra = '') => '#brief=' + encodeURIComponent(brief).replace(/%20/g, '+') + extra
+  // the homepage's own plain-words briefs (slatebox-home index.html), and the owner's 2026-12-02 example
+  for (const words of ['Add an impact × effort board. Which of our ideas go in Do now?',
+    'Add a hiring plan. Can we hire two engineers this year and keep 12 months of runway?', 'explanation for k12 architecture']) {
+    assert.equal(briefTalkWords(link(words), on), words, words)
+  }
+  // off (the switch, or not strictly true), nothing to talk: every brief draws as before
+  assert.equal(briefTalkWords(link('Which ideas go in Do now?'), {}), '')
+  assert.equal(briefTalkWords(link('Which ideas go in Do now?'), { textTalk: 'true' }), '')
+  for (const hash of ['', '#', '#build', '#build=new', '#brief=', '#brief=a&nope=1', '#brief=a&brief=b', '#brief=%3Cb%3E']) assert.equal(briefTalkWords(hash, on), '', hash)
+  // a drawing: steps, a list of steps, lanes, a named source's drawing, an interactive map
+  assert.equal(briefTalkWords(link('Refund request → Finance review\nFinance review → Refund issued'), on), '')
+  assert.equal(briefTalkWords(link('Sign up -> Verify email -> Open a first slate'), on), '')
+  assert.equal(briefTalkWords(link('Make a workshop with Heard today, Rings longest and Fades at once, limit Rings longest to two cards'), on), '')
+  assert.equal(briefTalkWords(link('What should we test before customers import their own files?', '&source=interview-notes'), on), '')
+  assert.equal(briefTalkWords(link('Explore the gallery', '&play=1'), on), '')
+  assert.equal(briefTalkWords(link('Create an interactive map of our onboarding'), on), '')
+})
+
 test('Make it yours: a same-kind brief rebuilds an untouched first-run board in place', async () => {
   const { firstRunReplace } = await import('../web/app/server/first-slate-board.mjs')
   const content = firstSlateContent(firstSlatePlan({ job: 'ship', with: 'team' }), { today })
