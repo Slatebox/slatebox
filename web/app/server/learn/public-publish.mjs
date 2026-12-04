@@ -34,6 +34,7 @@
 import { createHash } from 'node:crypto'
 import { BUILTIN_AUTHOR, LIBRARY_LICENSE, libraryError, slugify } from '../../imports/api/common/library-model.mjs'
 import { courseQuality, failingItems, QUALITY_LIMITS, scriptArtifacts } from '../../imports/api/common/learn/course-quality.mjs'
+import { BUILDER_KINDS } from './public-builder.mjs'
 import { checkBadge, checkText, claimedAuthority } from '../../imports/api/common/learn/course-policy.mjs'
 import { cleanScript, validateScript } from '../../imports/api/common/learn/course-script.mjs'
 import {
@@ -126,6 +127,8 @@ export function learnerText(entry) {
 
 /** The knowledge checks' question counts, by path step: what the gate's "3 or more questions" reads. */
 export const eraCheckQuestionsOf = (entry) => Object.fromEntries((entry?.steps || []).filter((step) => step.kind === 'check').map((step) => [step.stepId, (step.questions || []).length]))
+/** What each knowledge check's questions play, for the quality gate's interaction items: { [stepId]: [{ type, teaches? }] }. */
+export const eraCheckKindsOf = (entry) => Object.fromEntries((entry?.steps || []).filter((step) => step.kind === 'check').map((step) => [step.stepId, (step.questions || []).map((q) => ({ type: q?.type, ...(q?.teaches && { teaches: q.teaches }) }))]))
 
 /**
  * A guest who signs in to another account takes the public courses they built and published as the guest with them
@@ -221,8 +224,8 @@ export function createPublicCoursePublisher(deps) {
     const ownCourses = (await signaturesOf({ kind: 'course', origin: 'user', authorId: principal.userId, status: { $in: ['published', 'hidden'] } })).filter((row) => row.id !== existing?._id)
     const otherCourses = await signaturesOf({ kind: 'course', origin: 'user', status: 'published', authorId: { $ne: principal.userId } })
     const quality = courseQuality({
-      script: entry.script, minutes: draft.minutes ?? entry.course.minutes, eraCheckQuestions: eraCheckQuestionsOf(entry), sensitive,
-      rubric: draft.rubric || null, ownCourses, otherCourses, now: nowMs,
+      script: entry.script, minutes: draft.minutes ?? entry.course.minutes, eraCheckQuestions: eraCheckQuestionsOf(entry), eraCheckKinds: eraCheckKindsOf(entry), sensitive,
+      rubric: draft.rubric || null, ownCourses, otherCourses, now: nowMs, producerKinds: BUILDER_KINDS,
     })
     const strict = validateScript(entry.script, null, { requireCites: true }).problems.filter((p) => p.code !== 'contrast' && p.code !== 'cite_unknown')
     if (!quality.ok || strict.length) {
@@ -371,8 +374,8 @@ export function createPublicCoursePublisher(deps) {
     const ownCourses = (await signaturesOf({ kind: 'course', origin: 'user', authorId: principal.userId, status: { $in: ['published', 'hidden'] } })).filter((row) => row.id !== existing?._id)
     const otherCourses = await signaturesOf({ kind: 'course', origin: 'user', status: 'published', authorId: { $ne: principal.userId } })
     const quality = courseQuality({
-      script: entry.script, minutes: draft.minutes ?? entry.course.minutes, eraCheckQuestions: eraCheckQuestionsOf(entry), sensitive,
-      rubric: draft.rubric || null, ownCourses, otherCourses, now: now(),
+      script: entry.script, minutes: draft.minutes ?? entry.course.minutes, eraCheckQuestions: eraCheckQuestionsOf(entry), eraCheckKinds: eraCheckKindsOf(entry), sensitive,
+      rubric: draft.rubric || null, ownCourses, otherCourses, now: now(), producerKinds: BUILDER_KINDS,
     })
     // a review of an older course: publish reviews it again first (one agent call); here it is a warning, not a pass
     if (draft.rubric?.stale) add('rubric_current', 'The quality review has seen your latest changes', false, { severity: 'warn', detail: 'The course changed after its quality review. Publish reviews it again first, using some of the build\'s agent time.', fixHint: 'Nothing to do: publish runs the review again. Its scores must still pass.' })

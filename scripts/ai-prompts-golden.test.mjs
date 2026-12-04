@@ -134,6 +134,12 @@
 // The learning boards (course-slate A1, 2026-12-04): the library gained the Learn category and the engine's edit table the
 // tally, reveal and write rules (add_rule, set_rule), so the three library sites (component, locked, slate) were captured again;
 // every other site kept its bytes.
+// Course interactions, round 2 (2026-12-04, owner: "vary how this data is collected in a meaningful and fun way"): the
+// builders pick each interaction from the concept it teaches. learn:outline (and its source variant) says concept first;
+// learn:step and its feedback variant vary the check question kinds (runMax, columnShare from course-quality.mjs);
+// learn.public:draft and :revise carry the shared FIT table (fitPromptText) and a teaches field on steps and questions;
+// learn.public:review scores engagement as varied interactions that fit their concept. Those seven sites were
+// recorded again; every other site kept its bytes.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'

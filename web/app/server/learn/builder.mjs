@@ -38,6 +38,7 @@ import { slatePathOf } from '../../imports/api/common/drill-links.mjs'
 import { buildQuizBoard } from '../../imports/api/common/learn/quiz.mjs'
 import { buildExerciseBoard, EXERCISE_TEMPLATE_IDS } from '../../imports/api/common/learn/exercises.mjs'
 import { compileCourse } from '../../imports/api/common/learn/course-compile.mjs'
+import { COLUMN_SHARE_MAX, RUN_MAX } from '../../imports/api/common/learn/course-quality.mjs'
 import { scriptFromCourse } from '../../imports/api/common/learn/course-script.mjs'
 import { STEP_KINDS } from '../../imports/api/common/learn/course-model.mjs'
 import {
@@ -153,7 +154,7 @@ export function stepRequest({ brief, draft = null, feedback = '' }) {
   const prompts = [{ role: 'user', content: [{ type: 'text', text: promptText('learn.step.user', { step: JSON.stringify(brief) }) }] }]
   if (feedback) prompts.push({ role: 'user', content: [{ type: 'text', text: promptText('learn.step.feedback', { draft: JSON.stringify(draft || {}), feedback }) }] })
   return {
-    system: promptText('learn.step.system', { maxNotes: BUILD_LIMITS.notes, maxQuestions: BUILD_LIMITS.questions, maxInjects: BUILD_LIMITS.injects }),
+    system: promptText('learn.step.system', { maxNotes: BUILD_LIMITS.notes, maxQuestions: BUILD_LIMITS.questions, maxInjects: BUILD_LIMITS.injects, runMax: RUN_MAX, columnShare: Math.round(COLUMN_SHARE_MAX * 100) }),
     prompts,
     functions: [stepTool()],
     function_call: { name: STEP_TOOL.name },
