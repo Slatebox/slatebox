@@ -18,7 +18,8 @@
 //     start      the step to mount on (a resume inside a child slate mounts that slate first, not the root)
 //     onSlate({ key, slate, controller })  the slate shown changed (learn mode attaches the stop's boards to it)
 //     ...rest    passed to every mountLiveDeck (name, reduced, and whatever a mode adds)
-//   → controller { goTo, index, resize, setInset, destroy, slate, slateKey(), layers(), stats(), reduced }
+//   → controller { goTo, index, resize, setInset, view(), look(box), destroy, slate, slateKey(), layers(), stats(), reduced }
+//     view() and look(box) are the shown slate's own (a saved explore view is in that slate's units; slateKey() names it)
 import { mountLiveDeck } from './livePresenter.mjs'
 import { isStacked, moveBetween, rootSlateOf, slateChain, slateTree, slatesAhead, stepSlates } from './presentationDrill.mjs'
 import { screenBoxOf } from '../../../api/common/drill-zoom.mjs'
@@ -288,6 +289,8 @@ export async function mountLiveDeckStack({ host, Slatebox, slateJSON = null, dec
     index: () => current,
     resize,
     setInset,
+    view: () => top()?.ctl.view?.() ?? null,
+    look: (box) => top()?.ctl.look?.(box),
     destroy,
     get slate() { return top()?.ctl.slate || null },
     slateKey: () => top()?.key || null,

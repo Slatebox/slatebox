@@ -230,6 +230,17 @@ test('ten round trips into an era and back leave no engine instance behind', asy
   assert.equal(s.world.made, s.world.destroyed)
 })
 
+test('the stack hands view() and look(box) to the slate on show, so a course resumes an explore view inside an era', async () => {
+  const s = stage()
+  const player = await s.mount()
+  assert.equal(typeof player.view, 'function')
+  assert.equal(typeof player.look, 'function')
+  await player.goTo(DRILL_IN, { instant: true })
+  assert.equal(player.slateKey(), CHILD)
+  assert.equal(player.view(), null, 'resting on the stop: nothing to keep')
+  player.destroy()
+})
+
 test('the whole tour forward and back: never more than two engines, and every slate left behind is destroyed', async () => {
   const s = stage()
   const player = await s.mount()
