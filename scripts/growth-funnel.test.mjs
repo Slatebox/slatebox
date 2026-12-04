@@ -144,10 +144,11 @@ test('an automated browser that is our own probe is still recorded (marked probe
   assert.equal(uncountedBrowser({ nav: { webdriver: false, userAgent: 'Mozilla/5.0' }, location: {} }), false)
   assert.equal(probeBrowser({ location: { search: '?probe=0' }, nav: { userAgent: 'x' } }), false)
   assert.equal(probeBrowser({ location: { search: '?ref=hn&probe=1' }, nav: { userAgent: 'x' } }), true)
-  // both of the beacon's checks (page load, tab back) use it, with the load's own address and memory
+  // every one of the beacon's checks (page load, tab back, and the first input since growth tick 42) uses it, with the
+  // load's own address and memory
   const beacon = read('web/app/imports/ui/components/GrowthBeacon.jsx')
   assert.match(beacon, /const silent = \(\) => uncountedBrowser\(\{ location: initial, remembered: readRemembered\(\) \}\)/)
-  assert.equal(beacon.match(/silent\(\)/g).length, 2)
+  assert.equal(beacon.match(/silent\(\)/g).length, 3)
   assert.doesNotMatch(beacon, /automatedBrowser\(\)/)
 })
 
@@ -749,6 +750,12 @@ test('a crawler that runs the page is never a visit, a landing or a counted gues
   assert.equal(await funnel.step({ userId: 'bot', step: 'slate' }), false)
   const out = await funnel.visit({ userId: 'g', input, headers: { 'user-agent': UA.chrome } })
   assert.deepEqual(out.counted, ['landing', 'visit'])
+  // our own probe in a headless browser (?probe=1, no probe user agent) is still recorded end to end, kept apart
+  const probe = setup({ accounts: { p: { createdAt: new Date(T0), isAnonymous: true } } })
+  const marked = await probe.funnel.visit({ userId: 'p', input: { ...input, probe: true }, headers: { 'user-agent': UA.headless } })
+  assert.deepEqual(marked.counted, ['landing', 'visit'])
+  assert.equal(probe.stores.people.rows.get('p').probe, true)
+  assert.equal(probe.stores.days.rows.size, 0)
 })
 
 test('first input: once per account, a side step under the account\'s source, only from a cleaned report that says exactly true', async () => {
