@@ -82,7 +82,7 @@ flowchart LR
   ga_fq5strccolt5 -->|"calls tools [MCP]"| ga_wzafgueqy2b7
   ga_grdjte5oa7ao -->|"routes pages and methods [HTTPS]"| ga_7raef7lcg7iv
   ga_rhv4wnbz5f5f -->|"calls methods and subscribes [DDP]"| ga_7raef7lcg7iv
-  ga_rhv4wnbz5f5f -->|"reads code [HTTPS]"| ga_t5qgodsapgam
+  ga_rhv4wnbz5f5f -->|"syncs work items [HTTPS]"| ga_t5qgodsapgam
   ga_wzafgueqy2b7 -->|"calls the API [HTTPS]"| ga_7raef7lcg7iv
   ga_zpvpufbcnhai -->|"sets up"| ga_jhxn5tqfruyx
 
