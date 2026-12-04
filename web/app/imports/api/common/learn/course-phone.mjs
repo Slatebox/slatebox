@@ -39,7 +39,8 @@ export const calloutWidth = (words) => Math.min(PHONE.width - 2 * PHONE.pad, Mat
  */
 const phoneStyle = (style) => ({ ...style, fontSize: Math.min(22, style.fontSize), laneFontSize: Math.min(22, Math.max(20, style.laneFontSize || 20)), captionFontSize: 18 })
 /**
- * How many columns a board of columns draws to a row on a phone: one for two (a ranking), two for four, else three, or
+ * How many columns a board of columns draws to a row on a phone: two for two (a ranking: tray and order side by side)
+ * or four, three for three (a true or false check: its answer chip and both columns in one row) or more, or
  * two when a column's name holds a word too long to wrap in a third of the row (a check's answer "CISA, at
  * report@cisa.gov" was fitted down to 8px there). The names a column shows: a check question's labels, else the lanes'.
  */
@@ -48,7 +49,7 @@ const shownNames = (model) => [...(model.quiz?.questions || []).flatMap((q) => q
 const perRowOf = (model) => {
   const n = model.lanes.length
   if (n <= 1) return 1
-  if (n <= 4) return 2
+  if (n === 2 || n === 4) return 2
   return shownNames(model).some((name) => String(name || '').split(/\s+/).some((word) => word.length > LONG_WORD)) ? 2 : 3
 }
 
