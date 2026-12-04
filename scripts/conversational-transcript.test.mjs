@@ -3,7 +3,10 @@
 // it), lists the tools, and finds what integration work by conversation needs, one test per action group: a connect
 // link, places.list (import.from), places.run (save to, a pending card for the person), Canva designs, Miro boards,
 // Zoom meetings, recipes, synced cards and compliance destinations. Each tool has an input schema that compiles.
-// Nothing is called: listing is what discovery is (conversational parity U6, 2026-12-04).
+// Nothing outward is called: listing is what discovery is (conversational parity U6, 2026-12-04).
+// Exec-first (2026-12-04): the default tools/list is exec, describe and the core typed tools, so each tool here is
+// checked where an agent finds it: listed under typed tools "all" (/mcp?tools=all), and reachable by name on the
+// default server (tools/call routes it to exec though it is not in the default list).
 // Run: node --test scripts/conversational-transcript.test.mjs
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
@@ -20,7 +23,7 @@ const ajv = new Ajv({ strict: false, allErrors: true, validateFormats: false })
 
 // The package at start: it asks the Slatebox what it serves (a stub answering with the served client), as
 // packages/slatebox-mcp/src/mcp.js does with a token.
-async function connectedClient() {
+async function connectedClient(typedTools = 'all') {
   const asked = []
   const generated = await generatedFor('https://slatebox.example', {
     fetchImpl: async (url, init) => { asked.push({ url: String(url), init }); return new Response(JSON.stringify(served)) },
@@ -28,21 +31,42 @@ async function connectedClient() {
   assert.equal(generated.served, true)
   assert.equal(asked[0].url, 'https://slatebox.example/api/v1/client.json')
   assert.equal(asked[0].init.headers.authorization, undefined, 'the token is never sent for it')
-  const server = createSlateboxMcpServer({ exec: async () => { throw new Error('not called') }, generated, origin: 'https://slatebox.example' })
+  const called = []
+  const exec = async (args) => { called.push(args); return { result: { ok: true }, logs: [] } }
+  const server = createSlateboxMcpServer({ exec, generated, origin: 'https://slatebox.example', typedTools })
   const client = new Client({ name: 'transcript', version: '1' })
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
   await Promise.all([server.connect(serverSide), client.connect(clientSide)])
   const { tools } = await client.listTools()
-  return { client, tools: new Map(tools.map((tool) => [tool.name, tool])) }
+  return { client, called, tools: new Map(tools.map((tool) => [tool.name, tool])) }
 }
 
-const session = connectedClient()
+const session = connectedClient('all')
+const defaultSession = connectedClient()
+// A typed tool that is not in the default (core) list still answers by name on the default server: it routes to exec.
+const reachable = async (name) => {
+  const { client, called, tools } = await defaultSession
+  const before = called.length
+  // {} may miss required fields: a validation error still means the server knows the tool; an unknown name does not
+  const reply = await client.callTool({ name, arguments: {} }).catch((error) => ({ isError: true, thrown: String(error?.message || error) }))
+  const text = reply.thrown || (reply.content || []).map((c) => c.text || '').join(' ')
+  assert.ok(called.length > before || (reply.isError && !/unknown tool|not found|no tool/i.test(text)), `${name} is reachable by name on the default server${tools.has(name) ? '' : ' (not in the default list)'}: ${text.slice(0, 120)}`)
+}
+
+test('a name the server does not have is not reachable (the reachability check can fail)', async () => {
+  const { client } = await defaultSession
+  const reply = await client.callTool({ name: 'no_such_tool_xyz', arguments: {} }).catch((error) => ({ isError: true, thrown: String(error?.message || error) }))
+  const text = reply.thrown || (reply.content || []).map((c) => c.text || '').join(' ')
+  assert.ok(reply.isError, 'an unknown tool is an error')
+  assert.match(text, /unknown tool|not found|no tool/i)
+})
 const findTool = async (name) => {
   const { tools } = await session
   const tool = tools.get(name)
-  assert.ok(tool, `tools/list has ${name}`)
+  assert.ok(tool, `tools/list (typed tools all) has ${name}`)
   assert.equal(tool.inputSchema.type, 'object')
   ajv.compile(tool.inputSchema)
+  await reachable(name)
   return tool
 }
 const fieldOf = (tool, field) => tool.inputSchema.properties?.[field]
