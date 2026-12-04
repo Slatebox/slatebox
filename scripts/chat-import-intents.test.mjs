@@ -208,10 +208,13 @@ test('the chat runs the router before the drawing fallback, and renders a matche
 test('a card kept on this device comes back closed and without a file\'s bytes, so reopening never repeats an import', () => {
   const chat = readFileSync(new URL('../web/app/imports/ui/components/NativeCanvasConversation.jsx', import.meta.url), 'utf8')
   assert.match(chat, /\.map\(\(\{next:_n,hint:_h,pending:_p,\.\.\.turn\}\)=>keptTurn\(turn\)\)/, 'every stored turn goes through keptTurn')
-  assert.match(chat, /useState\(!card\.resumed\)/, 'a resumed card waits for the person')
-  assert.match(chat, /data-chat-card-again=\{card\.name\}/)
+  // the import card's turn is shared with the board's chat (chat-cards/RoutedIntentCard.jsx ChatCardTurn)
+  assert.match(chat, /import \{ChatCardTurn\} from '\.\/chat-cards\/RoutedIntentCard\.jsx'/)
+  const cardTurn = readFileSync(new URL('../web/app/imports/ui/components/chat-cards/RoutedIntentCard.jsx', import.meta.url), 'utf8')
+  assert.match(cardTurn, /useState\(!card\.resumed\)/, 'a resumed card waits for the person')
+  assert.match(cardTurn, /data-chat-card-again=\{card\.name\}/)
   // keptTurn itself (the same lines, run here without React)
-  const body = chat.slice(chat.indexOf('export function keptTurn'), chat.indexOf('/** An action\'s card (chat-cards)'))
+  const body = chat.slice(chat.indexOf('export function keptTurn'), chat.indexOf('/** A catalogue turn:'))
   const keptTurn = new Function(`${body.replace('export function', 'return function')}`)()
   const file = { id: 't1', reply: 'Bringing in flow.drawio.', card: { name: 'file', intent: 'import.file', params: { attachment: { name: 'flow.drawio', data: 'QUJD' } } } }
   assert.deepEqual(keptTurn(file).card, { name: 'file', intent: 'import.file', resumed: true, params: {} })
