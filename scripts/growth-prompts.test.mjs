@@ -79,7 +79,7 @@ test('the moments, their offers and their kinds: side steps beside the funnel, n
   assert.deepEqual([promptStep('shown'), promptStep('clicked', 'app'), promptStep('shown', 'agent'), promptStep('clicked', 'agent'), promptStep('converted', 'agent')],
     ['prompt-shown', 'prompt-clicked', 'prompt-agent-shown', 'prompt-agent-clicked', 'prompt-converted'])
   for (const step of PROMPT_STEPS) assert.ok(SIDE_STEPS.includes(step), step)
-  assert.deepEqual(PROMPT_MOMENTS, ['agent-limit', 'business-sso', 'business-scim', 'business-log', 'business-live', 'save-after-keep', 'menu-pro', 'save-after-edit', 'save-nudge'])
+  assert.deepEqual(PROMPT_MOMENTS, ['agent-limit', 'business-sso', 'business-scim', 'business-log', 'business-live', 'save-after-keep', 'menu-pro', 'save-after-edit', 'save-nudge', 'live-try-end'])
   // growth tick 41: the save nudge right after a guest's own first change, and by its other rules; saving is the one offer
   for (const moment of ['save-after-edit', 'save-nudge']) {
     assert.deepEqual(MOMENT_OFFERS[moment], ['sign-up'], moment)
@@ -500,4 +500,25 @@ test('menu-pro (growth tick 21): the account menu\'s Get Slatebox Pro row shown,
   states.m21 = { ...states.m21, paid: { pro: true } }
   await funnel.visit({ userId: 'm21', input: { source: 'direct' } })
   assert.equal(count('prompt-converted', 'menu-pro.pro'), 1)
+})
+
+test('live-try-end (growth tick 45): a free listening try that ran out during a call, shown on the ended bar, chosen, and converted by Pro', async () => {
+  assert.deepEqual(MOMENT_OFFERS['live-try-end'], ['pro', 'business'])
+  assert.equal(promptKind('live-try-end', 'pro'), 'live-try-end.pro')
+  assert.equal(promptKind('live-try-end', 'business'), 'live-try-end.business')
+  assert.equal(promptKind('live-try-end', 'sign-up'), null, 'a guest has no try: never a sign-up offer')
+  const states = { t45: { slate: true, share: false, invite: false, paid: {} } }
+  const { funnel, count, clock } = setup({ accounts: { t45: member() }, states })
+  await funnel.visit({ userId: 't45', input: { source: 'direct', first: true } })
+  assert.equal(await funnel.prompt({ userId: 't45', moment: 'live-try-end', stage: 'shown' }), true)
+  assert.equal(await funnel.prompt({ userId: 't45', moment: 'live-try-end', stage: 'shown' }), false, 'once per account')
+  assert.equal(await funnel.prompt({ userId: 't45', moment: 'live-try-end', stage: 'clicked', offer: 'topup' }), false, 'not an offer it makes')
+  assert.equal(await funnel.prompt({ userId: 't45', moment: 'live-try-end', stage: 'clicked', offer: 'pro' }), true)
+  assert.equal(count('prompt-shown', 'live-try-end'), 1)
+  assert.equal(count('prompt-clicked', 'live-try-end.pro'), 1)
+  clock.at += DAY
+  states.t45 = { ...states.t45, paid: { pro: true } }
+  await funnel.visit({ userId: 't45', input: { source: 'direct' } })
+  assert.equal(count('prompt-converted', 'live-try-end.pro'), 1)
+  assert.equal(count('prompt-converted', 'live-try-end.business'), 0)
 })

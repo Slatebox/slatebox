@@ -57,6 +57,8 @@ const GOALS = {
   plan: { title: 'Plan your presentation', back: 'Back to your slate', again: 'your plan is ready to make again' },
   agents: { title: 'Invite your agent', back: 'Back to your slate', again: 'your agent is ready to join' },
   voice: { title: 'Talk with the agent', back: 'Back to your conversation', again: 'voice is ready to turn on again' },
+  // the ended Listening bar after a free listening try (growth tick 45)
+  live: { title: 'Keep the agent listening', back: 'Back to your slate', again: 'listening is ready to start again' },
 }
 
 /** The sheet's eyebrow and heading. */

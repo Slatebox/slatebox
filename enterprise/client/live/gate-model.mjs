@@ -17,10 +17,14 @@
 // signing up opens (the try's minutes) beside Sign up.
 // A self-hosted server never names a plan, a price or a payment: only what its administrator set; its
 // administrator is offered AI control when no speech-to-text service is chosen.
+// Where the notice offers Slatebox Pro for sale here, it says Pro's price plainly (price, growth tick 45): the amounts
+// from pro/prices.mjs, plus tax, and the listening Pro includes a month (live.status gate.proMinutes). Business's amount
+// is never stated by the app (business/catalog.mjs), and a self-hosted server never names a price.
 import { BUSINESS } from '/imports/api/business/catalog.mjs'
 import { BILLING_CONTACT_URL } from '/imports/api/common/contact.mjs'
 import { BUSINESS_SECTION_PATH } from '/imports/ui/components/teams/security/business-gate-model.mjs'
 import { proSheetPath } from '/imports/ui/components/billing/pay/pay-url.mjs'
+import { proPricesInWords } from '/imports/api/pro/prices.mjs'
 import { SETTINGS_WORDS, liveMessage, liveWords } from '../../common/live/words.mjs'
 
 export const AI_CONTROL_PATH = '/admin/ai'
@@ -40,6 +44,21 @@ function upgradeAction({ manager, onTeam, proOnSale, billingHere }) {
 /** A free account's one try, used up (live.status: allowance-used on plan 'try'). */
 export const triedOut = (status) => Boolean(status && status.code === 'allowance-used' && status.plan === 'try')
 
+const listeningAmount = (minutes) => {
+  if (minutes % 60) return `${minutes} minutes`
+  return minutes === 60 ? '1 hour' : `${minutes / 60} hours`
+}
+
+/**
+ * Slatebox Pro's price in words, for the notice where Pro is for sale: "Slatebox Pro is $5 a month or $50 a year, plus
+ * tax where applicable, and includes 5 hours of listening a month." minutes: Live's proMinutesPerMonth (the listening
+ * clause is left out when it is unknown or 0).
+ */
+export function proPriceLine(minutes = null) {
+  const listening = Number.isInteger(minutes) && minutes > 0 ? `, and includes ${listeningAmount(minutes)} of listening a month` : ''
+  return `Slatebox Pro is ${proPricesInWords()}, plus tax where applicable${listening}.`
+}
+
 /**
  * The notice for listening that cannot start here, or null when it can.
  *   status       live.status's answer ({ available, plan, code, lapsed, tryMinutes })
@@ -53,7 +72,7 @@ export const triedOut = (status) => Boolean(status && status.code === 'allowance
  *       more?: a second action (a team member's own Pro), upgrade?: true where it is the paid plans' notice (needs-plan,
  *       or a free try used up) }
  */
-export function liveGate({ status, cloud, manager = false, onTeam = false, proOnSale = false, billingHere = false, serverAdmin = false }) {
+export function liveGate({ status, cloud, manager = false, onTeam = false, proOnSale = false, billingHere = false, serverAdmin = false, proMinutes = null }) {
   if (!status || status.available) return null
   const code = status.code || 'turned-off'
   const text = liveMessage(code, { cloud, plan: status.plan ?? null, lapsed: Boolean(status.lapsed), tryMinutes: Number.isInteger(status.tryMinutes) ? status.tryMinutes : null }) || liveWords({ cloud }).noProvider
@@ -65,7 +84,9 @@ export function liveGate({ status, cloud, manager = false, onTeam = false, proOn
   else if (cloud && (code === 'needs-plan' || triedOut(status))) {
     action = upgradeAction({ manager: Boolean(manager), onTeam: Boolean(onTeam), proOnSale: Boolean(proOnSale), billingHere: Boolean(billingHere) })
     if (onTeam && !manager && proOnSale) more = { kind: 'link', to: PRO_SHEET_PATH, label: liveWords({ cloud: true }).proAction }
-    return { code, text, action, ...(more && { more }), upgrade: true }
+    // Pro for sale here: its price, plainly (never for "Talk to us", never for Business)
+    const sellsPro = [action, more].some((a) => a?.kind === 'link' && a.to === PRO_SHEET_PATH)
+    return { code, text, action, ...(more && { more }), upgrade: true, ...(sellsPro && { price: proPriceLine(proMinutes) }) }
   } else if (!cloud && code === 'no-provider' && serverAdmin) action = { kind: 'link', to: AI_CONTROL_PATH, label: SETTINGS_WORDS.providerLink }
   return { code, text, action, ...(more && { more }) }
 }
@@ -87,6 +108,19 @@ export function liveOffer(action) {
  * Someone told to ask a team admin (kind 'ask') can't buy there and is not counted.
  */
 export const livePromptShown = (gate) => Boolean(gate && (gate.code === 'needs-plan' || gate.upgrade === true) && (liveOffer(gate.action) || liveOffer(gate.more)))
+
+/**
+ * The ended Listening bar's way on (growth tick 45): a free account's one try ran out during the call (closing reason
+ * 'plan') and live.status, asked again once the call ended, says the try is used. → the paid plans' notice (liveGate:
+ * Get Slatebox Pro with its price, or Get Slatebox Business for a team owner or admin), or null. Slatebox Cloud only;
+ * never for a paid plan's month used up, and never where there is nothing to click (a member told to ask an admin
+ * with no Pro for sale).
+ */
+export function tryEndOffer({ closing = null, status = null, cloud = false, billingHere = false } = {}) {
+  if (!cloud || closing?.reason !== 'plan' || !triedOut(status)) return null
+  const gate = liveGate({ status, cloud, ...(status.gate || {}), billingHere })
+  return gate?.upgrade && (liveOffer(gate.action) || liveOffer(gate.more)) ? gate : null
+}
 
 /** The line under Listen to a call while listening is available: minutes left this month, or null (self-host). */
 export function minutesLine(status, { cloud }) {

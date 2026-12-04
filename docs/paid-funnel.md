@@ -16,8 +16,13 @@ counted there.
 | `business-scim` | The same, for SCIM | The same. |
 | `business-log` | The same, for the activity log | The same. |
 | `business-live` | Listening to a call (Slatebox Live) without Pro or Business | **Get Slatebox Business** for a team owner or admin, **Get Slatebox Pro credits** for anyone else (or talk to us about either). Counted only when there is one of these to click. |
+| `live-try-end` | A free account's one listening try (Slatebox Live on Cloud) runs out during a call (growth tick 45) | Right on the ended Listening bar, under "Your free listening minutes are used": Pro's price in plain words ("Slatebox Pro is $5 a month or $50 a year, plus tax where applicable, and includes 5 hours of listening a month", from `pro/prices.mjs` and Live's `proMinutesPerMonth`) and **Get Slatebox Pro**, which opens the pay sheet in place over the slate (surface `live`). A team owner or admin gets **Get Slatebox Business** instead (Business's amount is never stated by the app). Saved accounts only: a guest has no try. Before this, the bar offered only Close. |
 | `save-after-keep` | A guest presses **Keep changes** on an agent change on their own slate (growth tick 24) | The save nudge asks right then, once per slate and never for a member, on a phone or over the conversation: **Save your work** (free), with what saving brings a day as the meter says it (13 agent requests instead of a guest's 10 by default). Guests only; its one offer is `sign-up`, converted by the account's signup. |
 | `menu-pro` | The account menu opens with its **Get Slatebox Pro** row (growth tick 21), for a guest or a member | The row itself: **Get Slatebox Pro** with the monthly price and what it brings, one click to the pay sheet (surface `menu`). Not counted for **Your Pro**, or where there is no row (Pro not sold here, a verified educator, a summary not read yet). Its one offer is `pro`. |
+
+Slatebox Live's notice (`business-live`, and `live-try-end`) says Pro's price plainly wherever it offers Pro for sale
+(`gate-model.mjs` `proPriceLine`), never for "Talk to us" and never on a self-hosted server. A free try's last minute
+says so ("This is the last minute of your free try"), never "the last listening minute this month".
 
 The free allowance's words stay honest: the chat says what was free and that it comes back tomorrow, then the buttons.
 It never says the request "needs Pro". The words are in [free-agent-allowance.md](free-agent-allowance.md).
@@ -97,6 +102,7 @@ opened, and converted, by offer, with the app's click rate and the conversion ra
   as they are credited (`stripeHooks.js`, `growthTopUp`).
 - The action: `web/app/server/actions/growth-prompt.mjs`.
 - The page: `PayNotice.jsx`, `GuestSaveTurn.jsx`, `teams/security/BusinessGate.jsx`, `enterprise/client/live/GateAction.jsx`,
+  `enterprise/client/live/TryEndOffer.jsx` (live-try-end),
   and the agent links in `billing/pay/PaySheetHost.jsx`, through `billing/report-prompt.js`.
 - Tests: `scripts/growth-prompts.test.mjs`, `scripts/growth-prompt-action.test.mjs` (in `npm run test:growth`),
   `scripts/meter-refusal-action-error.test.mjs` (in `npm run test:exec`) and `scripts/live-gate-prompt.test.mjs` (in
@@ -127,7 +133,7 @@ Steps, counted once per account per day per step and kind (`PAY_STEPS` in `growt
 | `pay-sheet-closed` | the page | `<plan>.<surface>.<stage>`: `before-card`, `after-card` (something was typed in the card field), `after-error` (a payment was refused) |
 
 `plan` is `pro` or `business`. `surface` is `menu`, `profile`, `team`, `site` (the site's /pro and /business links),
-`link` (any other `?pay=` link), `manage` (Your Pro), `recovery` (the note below), the in-place refusals by what the
+`link` (any other `?pay=` link), `manage` (Your Pro), `recovery` (the note below), `live` (the ended Listening bar after a free listening try), the in-place refusals by what the
 person was doing (`draft`, `call`, `image`, …), or `other`. No card data, no email and no account id are stored in a
 counted row. The card field reports only that it is no longer empty. The webhook counts a step only from the delivery
 that first records the event in `stripeEvents`, so a retried or concurrent delivery is never counted twice.

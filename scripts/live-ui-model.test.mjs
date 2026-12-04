@@ -11,7 +11,7 @@ import {
 import { PRO_SHEET_PATH } from '../enterprise/client/live/gate-model.mjs'
 import { listeningRow, firstName } from '../enterprise/live/listening.mjs'
 import { NOTICE_PATH, noticePage, noticeRoute, providerName } from '../enterprise/live/notice-page.mjs'
-import { UI_WORDS } from '../enterprise/common/live/words.mjs'
+import { LIVE_WORDS, NOTICE_WORDS, UI_WORDS } from '../enterprise/common/live/words.mjs'
 
 const PRICE = /\$\d|\b(prices?|pay|paid|payments?|upgrade|plans?|Pro|Business|minutes? left)\b/i
 const available = { available: true, plan: 'pro', minutesLeft: 540, minutesPerMonth: 600, zoom: { rtms: false, panel: false, import: true } }
@@ -256,4 +256,22 @@ test('a reload waits for every live session on the page (voice and listening) to
   reloadPage()
   assert.equal(reloaded, 2, 'with none, at once')
   delete globalThis.window
+})
+
+test('a free try\'s last minute says so, never "the last listening minute this month" (growth tick 45)', () => {
+  let s = liveReducer(initialLiveState, { type: 'start', source: 'mic' })
+  s = liveReducer(s, { type: 'connecting' })
+  s = liveReducer(s, { type: 'server', msg: { type: 'ready', sessionId: 'sess-t', inRate: 16000, resumed: false, limits: {}, elapsedMs: 0 } }, 0)
+  s = liveReducer(s, { type: 'server', msg: { type: 'notice', reason: 'allowance', seconds: 60 } })
+  const tryBar = barState(s, { cloud: true, plan: 'try', now: 1000 })
+  assert.equal(tryBar.message, LIVE_WORDS.cloud.tryLastMinute)
+  assert.match(tryBar.message, /last minute of your free try/)
+  assert.doesNotMatch(tryBar.message, /this month/)
+  // Pro's and Business's months keep the month's words; a self-hosted server never has a try
+  assert.equal(barState(s, { cloud: true, plan: 'pro', now: 1000 }).message, NOTICE_WORDS.allowance)
+  assert.equal(barState(s, { cloud: true, plan: 'business', now: 1000 }).message, NOTICE_WORDS.allowance)
+  assert.equal(barState(s, { cloud: false, plan: 'try', now: 1000 }).message, NOTICE_WORDS.allowance)
+  // any later line replaces it as before
+  s = liveReducer(s, { type: 'server', msg: { type: 'saved', receiptId: 'r1', summary: 'Added 2 notes', counts: { added: 2 } } })
+  assert.equal(barState(s, { cloud: true, plan: 'try', now: 2000 }).message, UI_WORDS.saved('Added 2 notes'))
 })

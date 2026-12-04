@@ -120,7 +120,8 @@ test('live.status: the try with its minutes left, then the honest upgrade notice
   assert.equal(used.message, C.tryUsed)
   assert.match(used.message, /Slatebox Pro and Business/)
   assert.doesNotMatch(used.message, /\$\d|come back on the 1st/)
-  assert.deepEqual(used.gate, { manager: false, onTeam: false, proOnSale: true }, 'the upgrade notice\'s one action')
+  // proMinutes (growth tick 45): the listening Pro includes a month, for the notice's price line; the sentence itself names no price
+  assert.deepEqual(used.gate, { manager: false, onTeam: false, proOnSale: true, proMinutes: 300 }, 'the upgrade notice\'s one action')
   assert.deepEqual(asked, ['free'])
 
   const guest = await status.status(person('guest', 'guest'))
