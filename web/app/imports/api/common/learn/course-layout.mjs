@@ -209,6 +209,14 @@ export function boardFootprint(model, style, layout = null) {
   }
   const five = drawnSize(trimmed, style, layout)
   const extra = lanes.length - ENGINE_MAX_LANES
+  const perRow = layout?.lanesPerRow
+  if (perRow) {
+    // columns wrapped into rows (a phone): the extra columns go on the rows, never on the width (a finale's six
+    // ratings measured 612 wide for three 170 columns, and its plate ran off a phone's screen for it)
+    const rows = Math.ceil(lanes.length / perRow), fiveRows = Math.ceil(ENGINE_MAX_LANES / perRow)
+    const perLane = Math.round((five.notes - (model.cards || []).length) / ENGINE_MAX_LANES)
+    return { width: five.width, height: Math.ceil(five.height * rows / fiveRows), notes: five.notes + extra * perLane }
+  }
   const pitch = five.width / ENGINE_MAX_LANES
   const perLane = Math.round((five.notes - (model.cards || []).length) / ENGINE_MAX_LANES)
   return { width: Math.ceil(five.width + extra * pitch), height: five.height, notes: five.notes + extra * perLane }
