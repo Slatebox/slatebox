@@ -508,8 +508,9 @@ test('round 2: each kind is its catalog\'s smart component at its natural size, 
     const n = board.model.cards.length
     if (['timeline', 'estimate', 'spectrum'].includes(kind)) {
       assert.equal(board.model.kind, 'axis')
-      // at least the natural strip, and at least what the axis kit draws (an estimate's room for the class's spread)
-      const drawn = axisLayout(board.model)
+      // at least the natural strip, and at least what the axis kit draws as a learner takes it (learn mode's chips and
+      // words a size up, an estimate's room for the class's spread)
+      const drawn = axisLayout(board.model, { lesson: true })
       assert.equal(board.footprint.width, Math.max(STATION_SIZES.axis.width, drawn.width), step.id)
       assert.equal(board.footprint.height, Math.max(STATION_SIZES.axis.height + (board.model.axis.rows?.length || 0) * STATION_SIZES.axis.row, drawn.height), step.id)
       assert.ok(drawn.histTop === null || kind !== 'timeline', 'a timeline keeps no room for a spread')

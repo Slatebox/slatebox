@@ -87,15 +87,26 @@ function looks(p, T) {
   }
 }
 
-/** The host style a station's board is attached with: the era's faces (its colors come from appearance.palette). */
-export function boardStyle(p, T) {
+/** The round 2 boards of columns drawn a size up in learn mode (a line's and a tree's kits do it themselves). */
+const LESSON_TYPE_KINDS = new Set(['rank', 'pipeline'])
+/** A ranking's two columns are drawn wide enough for its cards' words a size up (the engine's 244 holds 20). */
+export const RANK_LAYOUT = Object.freeze({ laneWidth: 420 })
+
+/**
+ * The host style a station's board is attached with: the era's faces (its colors come from appearance.palette); in learn
+ * mode (the engine's lesson) a column's name takes the course's display face. A ranking's or a flow's cards are read from
+ * as far as a line's chips are, so they are set a size up.
+ */
+export function boardStyle(p, T, kind = null) {
   // laneNames 'wrap': a long column name ("How computers use language") takes two lines at the lane size, never shrinks
-  return { fontFamily: T.text, fontSize: 20, laneFontSize: 20, captionFontSize: 16, cornerRadius: 14, laneNames: 'wrap' }
+  const big = LESSON_TYPE_KINDS.has(kind)
+  return { fontFamily: T.text, headerFontFamily: T.display, fontSize: big ? 26 : 20, laneFontSize: big ? 26 : 20, captionFontSize: big ? 20 : 16, cornerRadius: 14, laneNames: 'wrap' }
 }
 
 /** The geometry a station's board is drawn at: a reflection gets a roomy column and card to write in. */
 export const REFLECT_LAYOUT = Object.freeze({ laneWidth: 760, writeCardHeight: 240 })
-const boardLayout = (kind) => (kind === 'reflect' ? REFLECT_LAYOUT : null)
+const BOARD_LAYOUTS = { reflect: REFLECT_LAYOUT, rank: RANK_LAYOUT }
+const boardLayout = (kind) => BOARD_LAYOUTS[kind] ?? null
 
 /**
  * A board on a course slate takes its era's palette (the engine's appearance.palette: columns, headers, counters, cards
@@ -212,7 +223,7 @@ function stationCell(step, era, ctx, minWidth, spec = STATION_KINDS[step.kind], 
   const revealNote = step.kind === 'predict' || (step.kind === 'estimate' && text(step.reveal)) ? id('reveal') : null
   const built = opts.built || stationBoard(step, { checks: ctx.checks, revealNote })
   built.model = themed(built.model, p)
-  const style = boardStyle(p, T)
+  const style = boardStyle(p, T, step.kind)
   const layout = boardLayout(step.kind)
   const measured = !built.size || built.measure ? boardFootprint(built.model, style, layout) : null
   const footprint = !built.size ? measured
@@ -227,7 +238,7 @@ function stationCell(step, era, ctx, minWidth, spec = STATION_KINDS[step.kind], 
   // its left half with an empty right one (a reflection, a check of four short answers). A round 2 board's title row
   // and rule chips may wrap to more rows (a ranking or a tree is narrow): it gets the room its chrome takes, grown as
   // far as the player lets it grow (CHROME_GROWTH), so nothing it draws above itself runs under the callout
-  const titleRoom = built.size ? Math.max(BOARD_TITLE_ROOM, Math.ceil(-boardChromeBox(built.model, footprint, { room: footprint.width }).y * CHROME_GROWTH)) : BOARD_TITLE_ROOM
+  const titleRoom = built.size ? Math.max(BOARD_TITLE_ROOM, Math.ceil(-boardChromeBox(built.model, footprint, { room: footprint.width, lesson: true }).y * CHROME_GROWTH)) : BOARD_TITLE_ROOM
   // a board of lanes is measured by the engine exactly (a ranking, a pipeline): it is centered by what it draws
   const drawnWidth = built.size && measured && !built.model.kind ? measured.width : footprint.width
   const origin = { x: Math.max(60, Math.round((width - drawnWidth) / 2)), y: top + titleRoom }

@@ -277,3 +277,44 @@ test('wiring: the presenter finds a kit by the board\'s own kind; the player han
   const preview = app('imports/ui/components/learn/builder/CoursePreviewPlayer.jsx')
   assert.match(preview, /import \{ kitsFor \} from '\.\.\/courseKits'/)
 })
+
+// ---- learn-mode polish (2026-12-04, the owner: "beautiful and art-directed") --------------------------------------
+// The player attaches every course board in the engine's learn mode (lesson): no editor rule chips over a board, an
+// emptied tray folded, headers in the course's display face. Present mode (no learn options) attaches no boards at all,
+// and the course builder's live slate (an editor's view) keeps its chips: lesson is the player's alone.
+test('learn mode: the player attaches its boards with lesson, in the course display face; the builder slate does not', () => {
+  const presenter = app('imports/ui/components/presentations/livePresenter.mjs')
+  const attach = presenter.slice(presenter.indexOf('const board = attach(slate'), presenter.indexOf('onChange: (model, change) => answer(id, model, change)'))
+  assert.match(attach, /readOnly: true, answering: true, controls: 'off', chrome: true,[\s\S]*lesson: true,/)
+  assert.match(presenter, /root\.style\.setProperty\('--slatebox-board-display-font', display\)/)
+  const builder = app('imports/ui/components/learn/builder/CourseLiveSlate.jsx')
+  assert.doesNotMatch(builder, /lesson: true/)
+})
+
+test('learn mode: every round 2 board wears the course display face for its headers; a ranking and a flow are a size up', () => {
+  for (const entry of LIBRARY_COURSES) {
+    for (const slate of compiledCourse(entry).slates) {
+      for (const b of slate.boards || []) {
+        if (!b.model) continue
+        assert.ok(b.style?.headerFontFamily && b.style.headerFontFamily !== b.style.fontFamily, `${b.id}: headers in the display face`)
+        const kind = b.model.rank ? 'rank' : b.model.lanes.some((l) => l.station) && b.model.quiz ? 'pipeline' : null
+        if (kind) assert.equal(b.style.fontSize, 26, `${b.id}: a ${kind} a size up`)
+        if (kind === 'rank') assert.equal(b.layout?.laneWidth, 420, `${b.id}: a ranking's columns hold its words`)
+      }
+    }
+  }
+})
+
+test('learn mode: a flow\'s pieces wait on its left, on its row, and its slots follow left to right (one row to frame)', () => {
+  const flows = ofKind('pipeline')
+  assert.ok(flows.length >= 4)
+  for (const c of flows) {
+    const tray = c.model.quiz.tray
+    const lanes = c.model.lanes
+    assert.deepEqual(lanes.find((l) => l.id === tray).station, { ...lanes.find((l) => l.id === tray).station, column: 0, row: 0 }, c.id)
+    const slots = lanes.filter((l) => l.id !== tray)
+    slots.forEach((l, i) => { assert.equal(l.station.row, 0, c.id); assert.equal(l.station.column, i + 1, c.id) })
+    // the arrows still run slot to slot (a loop's last one back to the first), never through the pieces
+    for (const l of slots) for (const next of l.station.next) assert.notEqual(next, tray, c.id)
+  }
+})
