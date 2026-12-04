@@ -781,6 +781,9 @@ test('live courses: nothing the server keeps reaches the client, and each fits t
           for (const caption of Object.values(entry.captions || {})) assert.ok(!json.includes(caption), `${board.id}: a caption shows only once answered`)
           if (entry.order) assert.notDeepEqual(board.model.cards.filter((x) => entry.order.includes(x.id)).map((x) => x.id), entry.order, board.id)
           if (entry.slot) assert.notDeepEqual(board.model.cards.filter((x) => Object.values(entry.slot).includes(x.id)).map((x) => x.id), Object.values(entry.slot), board.id)
+          // a timeline's tray in date order would be its answer (dates that tie have no one order, so they are left out)
+          const dates = Object.values(entry.at || {})
+          if (dates.length > 1 && new Set(dates).size === dates.length) assert.notDeepEqual(board.model.cards.filter((x) => Object.hasOwn(entry.at, x.id)).map((x) => x.id), Object.keys(entry.at).sort((a, b) => entry.at[a] - entry.at[b]), board.id)
         }
       }
     }

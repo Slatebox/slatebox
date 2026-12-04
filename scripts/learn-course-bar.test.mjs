@@ -72,7 +72,7 @@ test('the breadcrumb: the course, then the era (span and title) and the stop; th
   assert.deepEqual(barCrumb({ title: TITLE, eras: ERAS, stop: tour.steps[0] }), { course: TITLE, era: '', stop: '' }, 'the overview is the course itself')
   assert.equal(barCrumb({ title: TITLE, eras: ERAS, stop: tour.steps[at('ch-era-2~frame')] }).stop, '', 'a frame is the era, not named again')
   assert.equal(barCrumb({ title: TITLE, eras: ERAS, stop: tour.steps[at('ch-era-2')] }).stop, '', 'the chapter titled as its era is not named twice')
-  assert.equal(barCrumb({ title: TITLE, eras: ERAS, stop: tour.steps[at('q-start-poll')] }).era, '', 'the opening era reads as the course')
+  assert.equal(barCrumb({ title: TITLE, eras: ERAS, stop: tour.steps[at('q-start-rank')] }).era, '', 'the opening era reads as the course')
   const bar = courseBarModel({ title: TITLE, eras: ERAS, tour, index: at('x-transformer') })
   assert.equal(bar.accent, ERAS.find((e) => e.id === 'era-2').palette.accent, 'the bar wears the stop\'s era')
   assert.equal(bar.era, 'era-2')
@@ -88,7 +88,7 @@ test('"N% of the badge": the server\'s percent, whole and within 0..100; none un
 // ---- where a segment can take you ----------------------------------------------------------------------------------
 
 test('segments reach only visited stops: the furthest reached, never past an unmet gate; Back is never gated', () => {
-  const poll = at('q-start-poll')
+  const poll = at('q-start-rank')
   const far = at('x-alexnet')
   assert.ok(tour.steps[poll].gate, 'the opening poll gates')
   const later = (stop) => at(stop.id) <= poll
@@ -98,7 +98,7 @@ test('segments reach only visited stops: the furthest reached, never past an unm
   assert.ok(!canGo(tour, { index: 1, reached: far }, far + 1), 'never past the furthest reached')
   assert.ok(!canGo(tour, { index: far, reached: far }, far), 'the current stop is not a move')
   // the poll left unanswered: the bar stops at the poll itself
-  const met = (stop) => !(stop.id === 'q-start-poll')
+  const met = (stop) => !(stop.id === 'q-start-rank')
   assert.equal(barLimit(tour, far, met), poll)
   assert.ok(canGo(tour, { index: 0, reached: far, isMet: met }, poll), 'the gated stop itself can be visited')
   assert.ok(!canGo(tour, { index: 0, reached: far, isMet: met }, poll + 1))
@@ -246,12 +246,12 @@ test('drawn: fixed at the top, the mono-caps breadcrumb with the era and stop in
 
 test('drawn: reached segments are buttons, the rest are not (no dead controls); the current one is marked', () => {
   const i = at('x-alexnet')
-  const poll = at('q-start-poll')
+  const poll = at('q-start-rank')
   const html = render({ bar: courseBarModel({ title: TITLE, eras: ERAS, tour, index: poll, reached: i }) })
   const buttons = html.match(/<button[^>]*data-bar-segment="[^"]+"/g) || []
   assert.equal(buttons.length, i, 'every reached stop but the current one')
   assert.doesNotMatch(html, /<button[^>]*data-bar-segment="x-gans"/)
-  assert.match(html, new RegExp(`<span[^>]*aria-current="step"[^>]*aria-label="Step ${poll + 1} of ${tour.steps.length}: Ranking, [^"]*"[^>]*data-bar-segment="q-start-poll"[^>]*data-state="current"`))
+  assert.match(html, new RegExp(`<span[^>]*aria-current="step"[^>]*aria-label="Step ${poll + 1} of ${tour.steps.length}: Ranking, [^"]*"[^>]*data-bar-segment="q-start-rank"[^>]*data-state="current"`))
   assert.match(html, /<span class="[^"]*" aria-hidden="true" data-bar-segment="x-gans" data-state="upcoming" data-era="era-1"><\/span>/)
   const none = render({ bar: courseBarModel({ title: TITLE, eras: ERAS, tour }) })
   assert.doesNotMatch(none, /data-bar-progress/, 'no percent until the server sends one')
@@ -280,8 +280,8 @@ test('in a page: the presenter\'s steps light the bar, a reached segment moves i
     }
     function Host() {
       course = useCourseBar({
-        tour, eras: ERAS, title: TITLE, start: { at: 'q-start-confidence', seen: ['~overview', 'ch-open'] }, percent: 12,
-        isMet: (stop) => stop.id !== 'q-start-poll' || gateMet,
+        tour, eras: ERAS, title: TITLE, start: { at: 'q-start-spectrum', seen: ['~overview', 'ch-open'] }, percent: 12,
+        isMet: (stop) => stop.id !== 'q-start-rank' || gateMet,
         onSave: async (index, opts = {}) => { saved.push([tour.steps[index].id, Boolean(opts.leave)]); order.push('save') },
         onClose: () => order.push('close'),
       })
@@ -291,19 +291,19 @@ test('in a page: the presenter\'s steps light the bar, a reached segment moves i
     await act(async () => { root.render(React.createElement(Host)) })
     const q = (sel) => dom.window.document.querySelector(sel)
     const seg = (id) => q(`[data-bar-segment="${id}"]`)
-    assert.equal(seg('q-start-confidence').getAttribute('data-state'), 'current', 'the saved stop is lit before the presenter mounts')
+    assert.equal(seg('q-start-spectrum').getAttribute('data-state'), 'current', 'the saved stop is lit before the presenter mounts')
 
     // attach: the presenter cuts straight to the saved stop
     await act(async () => { course.attach(presenter) })
-    assert.deepEqual(presenter.moves, [[at('q-start-confidence'), true]])
-    assert.deepEqual(saved.at(-1), ['q-start-confidence', false], 'a settled stop is saved')
+    assert.deepEqual(presenter.moves, [[at('q-start-spectrum'), true]])
+    assert.deepEqual(saved.at(-1), ['q-start-spectrum', false], 'a settled stop is saved')
 
     // the presenter moves on its own (Next): the bar follows, and the furthest reached grows
-    await act(async () => { presenter.goTo(at('q-start-poll')) })
-    assert.equal(seg('q-start-poll').getAttribute('data-state'), 'current')
-    assert.equal(seg('q-start-confidence').getAttribute('data-state'), 'done')
+    await act(async () => { presenter.goTo(at('q-start-rank')) })
+    assert.equal(seg('q-start-rank').getAttribute('data-state'), 'current')
+    assert.equal(seg('q-start-spectrum').getAttribute('data-state'), 'done')
     assert.equal(q('[data-bar-era]'), null, 'the opening era reads as the course')
-    assert.equal(q('[data-bar-stop]').textContent, ' · ' + tour.steps[at('q-start-poll')].title)
+    assert.equal(q('[data-bar-stop]').textContent, ' · ' + tour.steps[at('q-start-rank')].title)
 
     // the poll is unanswered: nothing after it is a button; back to the opening chapter is
     assert.equal(seg('ch-era-1~frame').tagName, 'SPAN')
@@ -320,14 +320,14 @@ test('in a page: the presenter\'s steps light the bar, a reached segment moves i
     await act(async () => { presenter.goTo(at('ch-era-1')) })
     assert.equal(q('[data-course-bar]').getAttribute('data-era'), 'era-1')
     assert.match(q('[data-bar-era]').textContent, /Deep learning takes off/)
-    await act(async () => { seg('q-start-poll').click() })
+    await act(async () => { seg('q-start-rank').click() })
     assert.equal(seg('ch-era-1').tagName, 'BUTTON', 'a reached stop stays reachable after going back')
 
     // Close: the place is saved (leave), then the page leaves
     order.length = 0
     await act(async () => { q('[data-bar-close]').click() })
     assert.deepEqual(order, ['save', 'close'])
-    assert.deepEqual(saved.at(-1), ['q-start-poll', true])
+    assert.deepEqual(saved.at(-1), ['q-start-rank', true])
     await act(async () => { root.unmount() })
   } finally {
     for (const k of keys) before[k] ? Object.defineProperty(globalThis, k, before[k]) : delete globalThis[k]

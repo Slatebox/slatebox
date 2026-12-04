@@ -102,11 +102,17 @@ const steps = [
   ]),
   check('check-social-engineering', 'Check: social engineering', [
     { type: 'truefalse', prompt: 'Caller ID can be spoofed, so a familiar number does not prove who is calling.', answer: true, explain: 'Caller ID can be faked.', factId: 'social-f3' },
-    // a tree, not three columns: phishing, vishing and in-person tricks are all kinds of social engineering
-    treeQuestion('Sort each attempt under its kind of social engineering.', {
+    // a real family tree, not three columns: vishing is phishing by voice, so it hangs under phishing (the learner
+    // places it), and a phone call under phishing alone earns half (right family, not the exact kind). Columns would
+    // flatten that "is a kind of" into three equal buckets.
+    treeQuestion('Build the family tree of social engineering: put vishing under the kind it belongs to, then sort each attempt under its closest kind.', {
       root: 'Social engineering',
-      parents: [{ id: 'phishing', label: 'Phishing' }, { id: 'vishing', label: 'Vishing' }, { id: 'in-person', label: 'In person' }],
-      // listed mixed, never grouped by parent: the tray shows them in this order
+      parents: [
+        { id: 'phishing', label: 'Phishing' },
+        { id: 'in-person', label: 'In person' },
+        { id: 'vishing', label: 'Vishing (by voice)', under: 'phishing', place: true },
+      ],
+      // listed mixed, never grouped by parent: the tray shows them in an order of their own
       cards: [
         { id: 'text', label: 'A text message with a link', under: 'phishing', factId: 'phishing-f1' },
         { id: 'visitor', label: 'A visitor posing as a repair person', under: 'in-person', factId: 'social-f1' },
@@ -114,7 +120,7 @@ const steps = [
         { id: 'call', label: 'A phone call asking for your password', under: 'vishing', factId: 'social-f3' },
         { id: 'social-dm', label: 'A direct message on social media', under: 'phishing', factId: 'phishing-f1' },
       ],
-      explain: 'Phishing is a form of social engineering and can arrive by email, text or social media; vishing is the same by voice; posing as a visitor works in person.', factId: 'social-f3',
+      explain: 'Phishing is a form of social engineering and can arrive by email, text, social media or a phone call; vishing is phishing by voice; posing as a repair person works in person.', factId: 'social-f3',
     }),
     { type: 'truefalse', prompt: 'An attacker may use what one colleague told them to seem believable to another.', answer: true, explain: 'Attackers build credibility one person at a time.', factId: 'social-f2' },
   ]),
