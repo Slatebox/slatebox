@@ -21,12 +21,12 @@
 //   keys     { [keyRef]: entry } for the key store (keys.mjs), or null
 //   release  { reveal?, explain?: { [qid]: text }, truth?: 'place'|'estimate'|'rank'|'tree'|'slot' } or null
 //   size     { width, height, notes } a round 2 board's natural size (a classic board is measured: boardFootprint);
-//            measure: true when the engine can measure it too (a ranking, a tree, a pipeline: lanes, a nest, stations), so
+//            measure: true when the engine can measure it too (a ranking, a pipeline: lanes, stations; a tree is the nest kit's own size), so
 //            the station takes the larger of the two and the board never spills off its plate
 //   kind, role, need  where a board stands for something other than its script kind's STATION_KINDS entry (a check
 //            group's questions are graded era-check boards of their own kind)
 import { estimateLine, pipelineBoard, rankBoard, treeBoard } from 'slateboxjs/workshops/rules'
-import { axisLayout } from 'slateboxjs/boards/axis'
+import { axisLessonSize } from './course-phone.mjs'
 import { buildQuizBoard, keyRefFor } from './quiz.mjs'
 import { GROUP_TYPES, axisValue, questionChoices, rankItemIds, splitRound2 } from './course-script.mjs'
 import { RATING_WORDS } from './recall.mjs'
@@ -67,7 +67,8 @@ export const STATION_SIZES = Object.freeze({
   tall: Object.freeze({ width: 760, top: 120, per: 96 }),
   // a tree is drawn a size up in learn mode (the nest kit's lesson): its tray and its cards' spread are wider
   // its height is the lesson kit's too: the tray's header (top), a card and its gap a row (per), a level of the tree (rise)
-  tree: Object.freeze({ tray: 302, leaf: 250, pad: 8, top: 110, per: 91, rise: 140, foot: 73, levels: 4 }),
+  // (learn mode's tree is set closer: a card 70 tall, a level 109: the nest kit's lesson card and stem)
+  tree: Object.freeze({ tray: 302, leaf: 250, pad: 8, top: 110, per: 78, rise: 109, foot: 31, levels: 4 }),
   pipeline: Object.freeze({ pad: 120, pitch: 272, height: 520 }),
 })
 
@@ -257,8 +258,9 @@ const axisCount = (axis) => (axis.scale === 'log' ? Math.floor(Math.log10(axis.m
 function axisSize(model) {
   const { width, height, row } = STATION_SIZES.axis
   const rows = model.axis.rows?.length || 0
-  // drawn as a learner takes it: learn mode's chips, bands and words a size up (the axis kit's lesson)
-  const drawn = axisLayout(model, { lesson: true })
+  // drawn as a learner takes it: learn mode's chips, bands and words a size up (the axis kit's lesson), at its tallest:
+  // its tray waiting in the spread's room, or answered with the spread under the line
+  const drawn = axisLessonSize(model)
   return { width: Math.max(width, drawn.width), height: Math.max(height + rows * row, drawn.height), notes: 8 + axisCount(model.axis) + 2 * model.cards.length + (model.axis.anchors?.length || 0) }
 }
 const axisLanes = (line, tray) => [{ id: 'line', label: line }, { id: 'tray', label: tray }]
@@ -370,7 +372,8 @@ function treeSize(model) {
   const { tray, leaf, pad, top, per, rise, foot, levels } = STATION_SIZES.tree
   const tall = tallSize(model)
   const leaves = model.cards.filter((c) => c.laneId === 'tray').length
-  return { ...tall, width: Math.max(tall.width, tray + leaves * leaf + pad), height: Math.max(top + (leaves + 1) * per, top + levels * rise + foot) }
+  // (a lesson's full tray keeps no empty slot under its last card)
+  return { ...tall, width: Math.max(tall.width, tray + leaves * leaf + pad), height: Math.max(top + leaves * per, top + levels * rise + foot) }
 }
 /** A board on its own is practice (truth revealed, nothing held against the learner); in a check group it is graded. */
 const asMode = (model, graded) => (model.quiz ? { ...model, quiz: { ...model.quiz, mode: graded ? 'graded' : 'practice' } } : model)
@@ -420,7 +423,9 @@ function tree(step, { graded = false } = {}) {
   })
   const model = stamped(withoutCallout({ ...built.board, title }))
   return {
-    model: asMode(model, graded), keys: built.key, release: { truth: 'tree', ...explainOf(step, 'tree') }, size: treeSize(model), measure: true,
+    // its size is the nest kit's own (treeSize, the lesson geometry): measured as plain columns, its nine cards stacked in
+    // one column reserved a third more height than the kit ever draws, and the stop was framed further out for it
+    model: asMode(model, graded), keys: built.key, release: { truth: 'tree', ...explainOf(step, 'tree') }, size: treeSize(model),
     ...(graded && { role: 'era-check', need: 'passed' }),
   }
 }
