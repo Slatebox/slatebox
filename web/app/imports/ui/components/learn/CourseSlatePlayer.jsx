@@ -27,7 +27,7 @@ import { checkStageView } from '../../../api/common/learn/check-taking.mjs'
 import { isMember } from '../../../api/common/account-kind.mjs'
 import { isGraded, revealChanges, writeRule } from '../../../api/common/learn/component-taking.mjs'
 import {
-  answerOfChange, askedStart, claimAction, claimNotes, componentGate, courseBoardSpecs, eraPalette, gatesOf, mapNotes, mapWords, nextNotes, slateShareOf, stopComponent,
+  answerOfChange, askedStart, claimAction, claimNotes, componentGate, courseBoardSpecs, eraPalette, gatesOf, mapNotes, mapWords, nextNotes, reflectView, slateShareOf, stopComponent,
 } from '../../../api/common/learn/course-play.mjs'
 import { mountPresentation } from '../presentations/liveDeckStack.mjs'
 import { nextCourseWords, recallTour } from '../../../api/common/learn/recall.mjs'
@@ -93,6 +93,14 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   const [gates, setGates] = useState(() => gatesOf(tour, saved0))
   const gatesRef = useRef(gates)
   gatesRef.current = gates
+  // which reflections hold the learner's saved words (componentId -> true): their card's column says so (reflectView)
+  const reflected = useRef(new Map(Object.entries(saved0).filter(([, mine]) => typeof mine?.text === 'string' && mine.text).map(([id]) => [id, true])))
+  const showReflect = useCallback((id, saved) => {
+    reflected.current.set(id, saved)
+    const b = specs.current.get(id)
+    if (!b?.model || !writeRule(b.model)) return
+    try { presenter.current?.board?.(id)?.update(reflectView(b.model, saved)) } catch { /* the plain board stays */ }
+  }, [])
   // every board of every course slate read so far, by componentId (the slate's JSON names its own: boardsOf)
   const specs = useRef(new Map())
   const boardsOf = useRef(new WeakMap())
@@ -176,7 +184,14 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
     if (id !== componentRef.current || !check) return false
     const answer = answerOfChange(model, change)
     if (!answer) return false
-    if (answer.write !== undefined) return check.onWrite ? (await check.onWrite(answer.write)) === true : false
+    if (answer.write !== undefined) {
+      if (!check.onWrite) return false
+      // changed words are the prompt again until they are saved
+      showReflect(id, false)
+      const kept = (await check.onWrite(answer.write)) === true
+      showReflect(id, kept ? Boolean(String(answer.write).trim()) : false)
+      return kept
+    }
     return check.onMove(model, answer.move) === true
   }, [])
 
@@ -200,7 +215,9 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
         if (b.model?.quiz?.questions?.length) {
           try { shown = checkStageView(b.model, { placements: saved[b.id]?.placements || [], perQuestion: saved[b.id]?.perQuestion || null }) } catch { shown = null }
         }
-        return { ...b, ...(written && { written }), ...(shown && { shown }) }
+        // a reflection already written shows its saved state from the start
+        const said = written && writeRule(b.model) ? reflectView(b.model, true) : null
+        return { ...b, ...(written && { written }), ...(shown && { shown }), ...(said && { shown: said }) }
       })
       for (const b of own) specs.current.set(b.id, b)
       boardsOf.current.set(json, own)

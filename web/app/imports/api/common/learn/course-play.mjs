@@ -21,6 +21,7 @@
 //   nextNotes(tour, noteId)          the finale's "Next course" slots, note id -> its finale stop (the player draws the
 //                                    learner's next course into them: a link for them alone)
 import { ERA_PALETTES } from './course-script.mjs'
+import { writeRule } from './component-taking.mjs'
 
 /**
  * → 'play' (the version's slates and tour are here), 'latest' (an older version that predates its slates: move to the
@@ -169,4 +170,27 @@ export function mapWords(tour, to) {
   const stop = (tour?.steps || []).find((s) => s.id === to)
   const name = String(stop?.title || '').trim() || 'this part of the course'
   return { label: `Go to ${name}`, locked: `You reach ${name} by walking the path: press Next to go on.` }
+}
+
+/** A reflection's words around the learner's card: the prompt while it is unwritten or being changed, then saved. */
+export const REFLECT_WORDS = Object.freeze({
+  prompt: 'Write your answer here',
+  lane: 'Your reflection',
+  saved: 'Your answer, saved',
+})
+
+/**
+ * A reflection board as this learner sees it (component-taking.mjs writeRule): once their words are saved, the card's
+ * column reads "Your answer, saved" (the card shows the words themselves); unwritten, being changed or cleared, it is
+ * the prompt again. Only the labels change, never the board's ids or rules; any other board comes back as it was.
+ */
+export function reflectView(model, saved) {
+  const rule = writeRule(model)
+  const card = rule?.card && model?.cards?.find((c) => c.id === rule.card)
+  if (!card) return model
+  return {
+    ...model,
+    lanes: (model.lanes || []).map((lane) => (lane.id === card.laneId ? { ...lane, label: saved ? REFLECT_WORDS.saved : REFLECT_WORDS.lane } : lane)),
+    cards: model.cards.map((c) => (c.id === card.id ? { ...c, label: saved ? REFLECT_WORDS.saved : REFLECT_WORDS.prompt } : c)),
+  }
 }

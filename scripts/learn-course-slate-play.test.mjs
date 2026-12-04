@@ -18,7 +18,7 @@ import { scriptFromCourse } from '../web/app/imports/api/common/learn/course-scr
 import { barCrumb, savePoint } from '../web/app/imports/api/common/learn/course-bar.mjs'
 import { buildCourseEntry } from '../web/app/imports/api/common/learn/course-build.mjs'
 import {
-  answerOfChange, askedStart, claimAction, claimNotes, componentGate, courseBoardSpecs, coursePlayable, eraPalette, gatesOf, slateShareOf, stopComponent,
+  answerOfChange, askedStart, claimAction, claimNotes, componentGate, courseBoardSpecs, coursePlayable, eraPalette, gatesOf, REFLECT_WORDS, reflectView, slateShareOf, stopComponent,
 } from '../web/app/imports/api/common/learn/course-play.mjs'
 import { noteId } from '../web/app/imports/api/common/learn/course-layout.mjs'
 import { COURSE_PACK_PREFIX, compiledCourse, seedCoursePack } from '../web/app/server/learn/course-pack.mjs'
@@ -164,6 +164,31 @@ test('the player model: what plays, the stop\'s component, gates from saved answ
 })
 
 // ---- seeding: test plays both, production keeps them held ---------------------------------------------------------
+
+test('a reflection says its words are saved once they are, and is the prompt again while changed or cleared', () => {
+  const AI = LIBRARY_COURSES.find((entry) => entry.slug === 'ai-2010-2026')
+  const course = forClient(compileCourse(AI.script, { path: AI.steps }))
+  const board = course.slates.flatMap((sl) => sl.boards).find((b) => b.model?.behaviour?.rules?.some((r) => r.kind === 'write'))
+  assert.ok(board, 'the course has a reflection')
+  const model = board.model
+  const card = model.cards[0]
+  assert.equal(card.label, REFLECT_WORDS.prompt, 'compiled with the prompt')
+  const saved = reflectView(model, true)
+  assert.equal(saved.cards.find((c) => c.id === card.id).label, 'Your answer, saved')
+  assert.equal(saved.lanes.find((l) => l.id === card.laneId).label, 'Your answer, saved', 'the card\'s column reads saved over the learner\'s words')
+  assert.deepEqual(saved.behaviour, model.behaviour, 'rules untouched')
+  assert.deepEqual(saved.cards.map((c) => c.id), model.cards.map((c) => c.id))
+  const again = reflectView(saved, false)
+  assert.equal(again.cards.find((c) => c.id === card.id).label, REFLECT_WORDS.prompt, 'edited again: the prompt')
+  assert.equal(again.lanes.find((l) => l.id === card.laneId).label, REFLECT_WORDS.lane)
+  const quiz = course.slates.flatMap((sl) => sl.boards).find((b) => b.model?.quiz)
+  assert.equal(reflectView(quiz.model, true), quiz.model, 'any other board is left as it was')
+  // the player: a write shows the prompt while it saves, then saved (or the prompt again when cleared or refused);
+  // a reflection already written opens saved
+  const player = readFileSync(new URL('../web/app/imports/ui/components/learn/CourseSlatePlayer.jsx', import.meta.url), 'utf8')
+  assert.match(player, /showReflect\(id, false\)\s*const kept = \(await check\.onWrite\(answer\.write\)\) === true\s*showReflect\(id, kept \? Boolean\(String\(answer\.write\)\.trim\(\)\) : false\)/)
+  assert.match(player, /written && writeRule\(b\.model\) \? reflectView\(b\.model, true\)/)
+})
 
 test('the finale\'s Claim your badge note is never a dead control: it names a real note of each course, opens the certificate, or says what is left', () => {
   for (const entry of [AI, SEC]) {
