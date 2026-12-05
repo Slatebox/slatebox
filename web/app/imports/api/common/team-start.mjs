@@ -18,7 +18,7 @@ export const TEAM_START_WORDS = Object.freeze({
   body: 'Copy a link and paste it where your team is talking: Slack, Teams or your call’s chat. Anyone with an edit link can join this board and add to it with you, no account needed. The slate becomes unlisted: anyone with the link can open it.',
   edit: 'Copy edit link',
   view: 'Copy view link',
-  after: 'Paste it in your team’s chat. You will see them on the board as they join.',
+  after: 'Paste it in your team’s chat. Whoever opens it joins this board.',
 })
 
 /**
