@@ -20,6 +20,17 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.10.8] - 2026-12-05
+
+### Fixed
+
+- **learn:** course research answers a list again (TEST v2.10.6 few_sources regression) ([097fe2ff](https://github.com/Slatebox/slatebox/commit/097fe2ff23e09e0531cbdf83f4998b13f2a73d56))
+- **rooms:** chat card draws the join card; Present's plan no longer holds the room's calls ([90270e19](https://github.com/Slatebox/slatebox/commit/90270e190da0c728cfbd48f7f62097aee6d75e98))
+- **start:** the start page's talk goes on by itself; Save your work with no tile goes back, not to a blank slate ([d3f317c0](https://github.com/Slatebox/slatebox/commit/d3f317c050c18a98d4840aaa18a8aab51b4f608a))
+- **canvas:** "+ Add" waits for the write token after a visitor joins a board ([526e8151](https://github.com/Slatebox/slatebox/commit/526e815180edabc9ab16fd617fe7c86ba2cea62a))
+- **chat:** an off-board drawing on a board slate is previewed beside the boards, not on them ([07269e9c](https://github.com/Slatebox/slatebox/commit/07269e9c887e05ccc1f5520ca649012abf9b7e88))
+- **train:** learn test-run samples cover the research retry prompt ([06e444d6](https://github.com/Slatebox/slatebox/commit/06e444d60cd3607cfee8bf79fc10cb0654e5da02))
+
 ## [2.10.7] - 2026-12-05
 
 ### Fixed
@@ -2552,7 +2563,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.10.7...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.10.8...HEAD
+[2.10.8]: https://github.com/Slatebox/slatebox/compare/v2.10.7...v2.10.8
 [2.10.7]: https://github.com/Slatebox/slatebox/compare/v2.10.6...v2.10.7
 [2.10.6]: https://github.com/Slatebox/slatebox/compare/v2.10.5...v2.10.6
 [2.10.5]: https://github.com/Slatebox/slatebox/compare/v2.10.4...v2.10.5
