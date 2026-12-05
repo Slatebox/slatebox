@@ -100,6 +100,7 @@ export function keptReply(draft, { addSay = null } = {}) {
 // exec-chat) is said in one plain sentence with what to try, never as the checker's list of operations.
 // `builder`: the slate is building a smart component, whose first turn offers shapes to start from.
 export function chatUnavailableWords(error, { builder = false } = {}) {
+  if (error?.reason === 'placeholder') return 'Slatebox\'s agent drafted only placeholder notes for that, so nothing was added. Try again, or name what the notes should say, for example "web app, API, database, queue and workers".'
   if (error?.reason === 'no_change') return 'Slatebox found nothing to change on this slate for that. Say what to add or change, for example "add three notes about the launch".'
   if (error?.reason === 'failed' && planRefusal(error)) {
     const next = builder ? 'Try saying it more simply, or start from one of the shapes.' : 'Try saying it more simply, for example "add five notes about the launch", or ask for fewer notes at once.'
