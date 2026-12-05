@@ -584,9 +584,9 @@ test('agent starters: "starter shown" and "starter used" count once per account,
   assert.equal(count('preview-abandoned', 'direct', 'auto-fill'), 1)
   // the Growth page: totals and weeks beside the free agent allowance, never in the funnel's shares
   const s = growthSummary([...stores.days.rows.values()], { now: T0, weeks: 2 })
-  assert.deepEqual(s.totals.starter, { 'starter-shown': 2, 'starter-used': 1, 'preview-shown': 1, 'preview-kept': 1, 'preview-discarded': 0, 'preview-abandoned': 1 })
+  assert.deepEqual(s.totals.starter, { 'starter-shown': 2, 'starter-used': 1, 'preview-shown': 1, 'preview-kept': 1, 'preview-discarded': 0, 'preview-abandoned': 1, 'example-failed': 0 })
   assert.equal(s.byWeek.at(-1).starter['starter-used'], 1)
-  assert.deepEqual(s.starterSteps, ['starter-shown', 'starter-used', 'preview-shown', 'preview-kept', 'preview-discarded', 'preview-abandoned'])
+  assert.deepEqual(s.starterSteps, ['starter-shown', 'starter-used', 'preview-shown', 'preview-kept', 'preview-discarded', 'preview-abandoned', 'example-failed'])
   // apart from the free allowance's own counts and the funnel's
   assert.deepEqual(s.totals.agent, { agent: 0, 'agent-limit': 0 })
   assert.equal(s.totals.steps.share, 1)

@@ -29,8 +29,8 @@ import { drawingHeading, previewKeepSentence } from '../../../api/common/convers
 import { ANSWER, previewAnswer, replyAnswer } from '../../../api/common/voice-answers.mjs'
 import { reloadPage } from '../../voice/voiceReload'
 import useAgentLeft from '../billing/useAgentLeft'
-import { examplePreview } from '../AgentStarters'
-import { STARTER_COPY } from '../../../api/common/agent-starters.mjs'
+import { exampleFailed, examplePreview } from '../AgentStarters'
+import { STARTER_COPY, applyExampleFallback, runExample } from '../../../api/common/agent-starters.mjs'
 import { useAtom, useSetAtom } from 'jotai'
 import { agentStarterRun, exampleDecision, feedbackOpenAtom } from '../../jotai/atoms'
 import { FEEDBACK_WORDS, KINDS as FEEDBACK_KINDS, feedbackDraft, isFeedbackRequest } from '../../../api/common/feedback.mjs'
@@ -50,7 +50,9 @@ const newSlateTurnOf = (lib, id, said) => ({ ...lib.newSlateTurn(lib.catalogEntr
 // A library entry on a slate that holds 8 boards opens on a new slate, with its add message as the
 // new slate's opening message. Below that it is added beside the boards here (boards S4a).
 // Beside Keep changes: the agent's own example is asked about as theirs to keep (growth tick 25); any other preview holds the box.
-const keepAsk = example => (example ? STARTER_COPY.autoKeep : 'Keep or discard the preview to write again.')
+// The board's ready-made example (growth tick 60) is asked about as that, never as one the agent made.
+const exampleKeepAsk = fallback => (fallback ? STARTER_COPY.fallbackKeep : STARTER_COPY.autoKeep)
+const keepAsk = (example, fallback = false) => (example ? exampleKeepAsk(fallback) : 'Keep or discard the preview to write again.')
 // The request a drawing answered, as a turn: the agent's own when it was its example (growth tick 26).
 const drawingAsk = drawing => ({ role: 'user', content: drawing.message, ...(drawing.example && { example: true }) })
 const onNewSlate = say => { window.location.assign('/new#' + new URLSearchParams({ brief: say }).toString()) }
@@ -312,6 +314,24 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   // The AI turn names a further board (b2…); the first board's turn is as it always was.
   const boardOf = target => target?.boardId && target.boardId !== 'main' ? { boardId: target.boardId } : {}
 
+  // The agent's own example on a guest's first library board (growth tick 60: on test it once declined its own example,
+  // and the guest saw an empty board with a refusal): agent-starters.mjs runExample. A first answer that is words only, no
+  // change, or an error (other than the allowance's own refusals, which keep their turn and ways on) is asked once more in
+  // plainer words; if that fails too, the board's ready-made example is made by its own sentences, with no agent call.
+  // Either way it is a preview with Keep and Discard: nothing is kept without a press. Counted as example-failed.
+  async function exampleRun(run, ask, message, target) {
+    const onMap = Boolean(target.model.lanes[0].station)
+    const answer = await runExample({ ask, model: target.model, board: run.board, message,
+      stops: err => ['sign-in', 'guest', 'drafting-off'].includes(err.error) || isCreditRefusal(err.error),
+      fallback: async () => {
+        if (!onMap) await loadGrammar()
+        return applyExampleFallback(run.board, target.model, onMap ? (now, sentence) => proposeDirectMapEdit(now, sentence)
+          : (now, sentence) => proposeLaneReply(now, sentence, null, actor))
+      },
+      failed: exampleFailed })
+    return answer?.fallback ? { ...answer, revision: target.revision } : answer
+  }
+
   // `chosenId`: the board a person picked for this message from "Which board?" (it is for the slate, so never feedback).
   // `notFeedback`: asked again from a feedback card's "No, do it on the slate".
   async function submit(again = null, chosenId = null, { notFeedback = false } = {}) {
@@ -359,8 +379,14 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     setError('')
     setPayRefusal(null)
     askedAgent.current = false
+    // The agent's own example (growth tick 60): asked once more on a refusal, no change or an error, then the board's
+    // ready-made example, so it always ends in a preview (runExample).
+    const byExample = byAgent ? starterAsk.current : null
+    const ask = text => (onSlate ? drawOnSlate(text) : propose(text, target))
     try {
-      const proposal = onSlate ? await drawOnSlate(said) : await propose(message, target)
+      let proposal
+      if (byExample) proposal = await exampleRun(byExample, ask, onSlate ? said : message, target)
+      else proposal = onSlate ? await drawOnSlate(said) : await propose(message, target)
       if (!mounted.current || turn !== asked.current) return undefined
       if (askedAgent.current) checkAgentLeft()
       setRequest('')
@@ -384,6 +410,8 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       // The preview is the target board's: focus stays on it until Keep or Discard.
       if (proposal.workshop) target.setPreview({ workshop: proposal.workshop, revision: proposal.revision ?? target.revision, summary: proposal.reply,
         ...(proposal.toCanvas ? { toCanvas: proposal.toCanvas } : {}), ...(proposal.diff ? { diff: proposal.diff } : {}), ...(example ? { example } : {}),
+        // the board's ready-made example, previewed when the agent's two tries failed (its note says so)
+        ...(example && proposal.fallback ? { fallback: true } : {}),
         // A move the rules refuse, made only if the person says so: "Move anyway" or "Cancel", with the rule (move-anyway.mjs).
         ...(proposal.override ? { override: proposal.override } : {}) })
       // What the agent of a voice session hears: the reply, and the proposal waiting for Keep when there is one.
@@ -560,7 +588,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     : preview ? {
       reason: stale ? (map ? 'A teammate changed this map. Discard this preview and ask again.' : 'A teammate changed the workshop. Discard this preview and ask again.')
         : busy || locked ? 'Saving the preview…' : preview.override ? 'Choose Move anyway or Cancel, then write again.'
-        : keepAsk(preview.example),
+        : keepAsk(preview.example, preview.fallback),
       actions: preview.override ? <>
         <Button variant="contained" size="small" data-move-anyway="" disabled={locked || busy || stale} onClick={keepChanges}>Move anyway</Button>
         <Button size="small" disabled={busy} onClick={discard}>Cancel</Button>
@@ -604,15 +632,17 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   exampleActs.current = { keep: () => (drawing ? keepDrawing() : keepChanges()), discard: () => (drawing ? discardDrawing() : discard()) }
   const waitingExample = (drawing ?? preview)?.example ?? null
   const exampleBlocked = busy || (drawing ? drawingStale : stale || locked)
+  // the board's ready-made example in place of the agent's (growth tick 60): the note names it as such
+  const waitingFallback = Boolean(!drawing && preview?.fallback)
   useEffect(() => {
-    setExampleDecision(waitingExample ? { shareId, disabled: exampleBlocked, keep: () => exampleActs.current.keep(), discard: () => exampleActs.current.discard() } : null)
-  }, [waitingExample, exampleBlocked, shareId])
+    setExampleDecision(waitingExample ? { shareId, disabled: exampleBlocked, fallback: waitingFallback, keep: () => exampleActs.current.keep(), discard: () => exampleActs.current.discard() } : null)
+  }, [waitingExample, exampleBlocked, waitingFallback, shareId])
   useEffect(() => () => setExampleDecision(null), [])
   useEffect(() => {
     if (!starterRun || starterRun.shareId !== shareId || access === null || busy || running.current || locked || drawing || boards.some(item => item.preview)) return
     setStarterRun(null)
     setView(null)
-    starterAsk.current = starterRun.example ? { text: starterRun.text.trim(), kind: starterRun.example } : null
+    starterAsk.current = starterRun.example ? { text: starterRun.text.trim(), kind: starterRun.example, board: starterRun.board ?? null } : null
     submit(starterRun.text)
   }, [starterRun?.nonce, access, busy, locked, Boolean(drawing)])
   useEffect(() => {

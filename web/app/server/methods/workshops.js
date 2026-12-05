@@ -2,7 +2,7 @@ import { mapObjectSelection } from '../../imports/api/common/map-object-edits.mj
 import { Meteor } from 'meteor/meteor'
 import { validateWorkshop, workshopToSlate } from 'slateboxjs/workshops/model'
 import { withoutMoveMarks } from '../../imports/api/common/workshop-marks.mjs'
-import { laneInstructions, laneTool, prepareLaneReply } from './lane-chat.mjs'
+import { boardFull, laneInstructions, laneTool, prepareLaneReply } from './lane-chat.mjs'
 import { laneObjectSelection } from '../../imports/api/common/lane-conversation.mjs'
 import { mapChatHistory, mapChatInstructions, mapChatTool, prepareMapReply } from './map-chat.mjs'
 import { resolveCreativeSlate } from './creative-slates'
@@ -101,6 +101,7 @@ async function chatTurn(input, map, forUser = null) {
   let selection
   try { selection = (map ? mapObjectSelection : laneObjectSelection)(workshop, input.selection) }
   catch (error) { throw new Meteor.Error('invalid-selection', error.message) }
+  const full = map ? [] : boardFull(workshop)
   // req chooses the model: the part's in Admin → AI control, or a person's own connection
   const now = Date.now()
   const acquired = await Meteor.users.updateAsync({ _id: user._id, $or: [
@@ -112,7 +113,8 @@ async function chatTurn(input, map, forUser = null) {
       // the board conversation's own surface (ai-control/catalogue.mjs: workshop, which follows chat)
       feature: map ? 'map-chat' : 'lane-chat', sdkChat: true, shareId,
       system: map ? mapChatInstructions() : laneInstructions(workshop),
-      prompts: [...history, { role: 'user', content: JSON.stringify({ [map ? 'currentMap' : 'currentWorkshop']: workshop, ...(waited && { waited }), ...(selection && {selection}), message }) }],
+      // what is already full on a lane board (boardFull, growth tick 60), so a proposal never lands where the rules refuse it
+      prompts: [...history, { role: 'user', content: JSON.stringify({ [map ? 'currentMap' : 'currentWorkshop']: workshop, ...(waited && { waited }), ...(full.length && { fullNow: full }), ...(selection && {selection}), message }) }],
       functions: [tool], allowPlainText: true, maxResponseValidationRetries: 1,
       validateResponse: ({ message: response, toolCall }) => {
         try {
