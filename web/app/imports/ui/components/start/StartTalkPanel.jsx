@@ -3,7 +3,7 @@ import { Link as RouterLink } from '../../router'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
-import { BOARD_KIND_LABELS, START_LIMITS, START_TALK_WORDS, START_WORDS } from '../../../api/common/start-interview.mjs'
+import { BOARD_KIND_LABELS, START_LIMITS, START_TALK_WORDS, START_WORDS, planTurnLines } from '../../../api/common/start-interview.mjs'
 import ConversationPanel, { ConversationComposer } from '../ConversationPanel'
 import ChatTurn, { ChatThinking } from '../ChatTurn'
 import PayNotice from '../PayNotice'
@@ -79,6 +79,8 @@ export default function StartTalkPanel({ shareId, startTalk, onClose, onBuilt })
           if (turn.role === 'status') return <Box component="li" key={turn.id} role="status" data-start-talk-status="" sx={{ listStyle: 'none', my: .5, typography: 'caption', color: 'text.secondary', textAlign: 'center' }}>{turn.content}</Box>
           if (turn.role === 'user') return <ChatTurn key={turn.id} who="you">{turn.content}</ChatTurn>
           const chips = index === lastAsk && !waiting && !turn.plan ? turn.suggestions || [] : []
+          // a plan turn: Slatebox's own line, the card, then the agent's refining question as optional (planTurnLines)
+          const lines = turn.plan ? planTurnLines(turn.plan) : null
           return (
             <ChatTurn key={turn.id} who="slatebox" after={(
               <>
@@ -89,8 +91,9 @@ export default function StartTalkPanel({ shareId, startTalk, onClose, onBuilt })
                 )}
                 {turn.plan && index === lastPlan && <PlanCard plan={turn.plan} busy={waiting === 'build'} onBuild={build}
                   onChange={() => { setText(CHANGE); requestAnimationFrame(() => input.current?.focus()) }} />}
+                {lines?.refine && index === lastPlan && <Typography variant="body2" color="text.secondary" data-start-talk-refine="" sx={{ mt: .75, overflowWrap: 'anywhere' }}>{lines.refine}</Typography>}
               </>
-            )}>{turn.content}</ChatTurn>
+            )}>{lines ? lines.lead : turn.content}</ChatTurn>
           )
         })}
         {waiting && waiting !== 'build' && <Box component="li" role="status" data-start-talk-status="" sx={{ listStyle: 'none', my: .5, typography: 'caption', color: 'text.secondary', textAlign: 'center' }}>
