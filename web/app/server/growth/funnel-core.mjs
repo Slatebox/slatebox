@@ -128,7 +128,9 @@ export function readVisit(input) {
  * on(): whether this server is Slatebox Cloud.
  */
 /** A counted step's kind, as kept: see reach (a known name, a clean label, or none). */
-const sideLabel = (step, kind) => (LIVE_STEPS.includes(step) ? readLiveStartKind(kind) : TEAMMATE_STEPS.includes(step) ? teammateReasonKind(kind) : (STARTER_STEPS.includes(step) || ARCH_STEPS.includes(step)) && kind ? cleanLabel(kind) : stepSource(step, kind))
+const baseSideLabel = (step, kind) => (LIVE_STEPS.includes(step) ? readLiveStartKind(kind) : (STARTER_STEPS.includes(step) || ARCH_STEPS.includes(step)) && kind ? cleanLabel(kind) : stepSource(step, kind))
+// "Bring a teammate" shown: why (kept | notes), a known reason only (growth tick 53)
+const sideLabel = (step, kind) => (TEAMMATE_STEPS.includes(step) ? teammateReasonKind(kind) : baseSideLabel(step, kind))
 
 export function createGrowthFunnel({ events, days, people, io, on = () => false, now = () => Date.now(), log = console, recheckMs = RECHECK_MS, remembered = 5000, labelsPerDay = LABELS_PER_DAY }) {
   // when each account's state was last read, so a busy account costs a few reads a while, not a read per report
