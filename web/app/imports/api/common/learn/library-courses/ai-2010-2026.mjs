@@ -95,7 +95,7 @@ const CHECKS = [
     stepId: 'check-era-1', kind: 'check', era: 'era-1', title: 'Check: 2010 to 2016', passMark: 75,
     questions: [
       // a graded timeline, not an order: the gaps between the moments count too (exact year full marks, a year off half)
-      placeQuestion('Put each moment on the year it happened.', {
+      placeQuestion('When did each of these happen?', {
         range: [2009, 2017], explain: 'DeepMind 2010, AlexNet 2012, GANs 2014, AlphaGo 2016.', factId: fact('alexnet-f1'),
         chips: [
           { id: 'deepmind', label: 'DeepMind is founded', at: 2010, factId: fact('deepmind-f1') },
@@ -105,7 +105,7 @@ const CHECKS = [
         ],
       }),
       { type: 'single', prompt: 'Which TV quiz show did IBM\'s Watson win in 2011?', choices: ['Jeopardy!', 'Who Wants to Be a Millionaire?', 'Wheel of Fortune', 'Family Feud'], answer: 'Jeopardy!', explain: 'Watson beat champions Brad Rutter and Ken Jennings on Jeopardy!.', factId: fact('watson-f1') },
-      { type: 'match', prompt: 'Match each system to what it did.', targets: ['Played Go', 'Recognized images', 'Made new samples'], pairs: [{ item: 'AlphaGo', target: 'Played Go' }, { item: 'AlexNet', target: 'Recognized images' }, { item: 'GANs', target: 'Made new samples' }], explain: 'AlphaGo played Go, AlexNet sorted images, and a GAN\'s maker model makes samples.', factId: fact('gans-f1') },
+      { type: 'match', prompt: 'What did each system do?', targets: ['Played Go', 'Recognized images', 'Made new samples'], pairs: [{ item: 'AlphaGo', target: 'Played Go' }, { item: 'AlexNet', target: 'Recognized images' }, { item: 'GANs', target: 'Made new samples' }], explain: 'AlphaGo played Go, AlexNet sorted images, and a GAN\'s maker model makes samples.', factId: fact('gans-f1') },
       { type: 'truefalse', prompt: 'OpenAI was founded in 2015 as a nonprofit.', answer: true, explain: 'It was founded in December 2015 as a nonprofit.', factId: fact('openai-f1') },
     ],
   },
@@ -115,7 +115,7 @@ const CHECKS = [
       { type: 'single', prompt: 'Which 2017 paper proposed the Transformer?', choices: ['Attention Is All You Need', 'Generative Adversarial Networks', 'Language Models are Few-Shot Learners', 'Deep Residual Learning'], answer: 'Attention Is All You Need', explain: 'Attention Is All You Need proposed a network built only on attention.', factId: fact('transformer-f1') },
       { type: 'multi', prompt: 'Which of these came out in 2018?', choices: ['GPT-1', 'BERT', 'GPT-3', 'ChatGPT'], answer: ['GPT-1', 'BERT'], explain: 'GPT-1 (June) and BERT (October) are from 2018; GPT-3 is from 2020 and ChatGPT from 2022.', factId: fact('bert-f1') },
       // to the month: GPT-3 and Anthropic are eight months apart, not a year
-      placeQuestion('Put each moment on the month it happened.', {
+      placeQuestion('In which month did each of these happen?', {
         unit: 'month', range: [ym(2018, 7), ym(2021, 6)], explain: 'GPT-2 in February 2019, GPT-3 in May 2020, Anthropic in January 2021.', factId: fact('gpt3-f1'),
         chips: [
           { id: 'gpt2', label: 'GPT-2 is partly released', at: ym(2019, 2), factId: fact('gpt2-f1') },
@@ -130,7 +130,7 @@ const CHECKS = [
     stepId: 'check-era-3', kind: 'check', era: 'era-3', title: 'Check: 2022 to 2026', passMark: 75,
     questions: [
       { type: 'single', prompt: 'When was ChatGPT released?', choices: ['November 2022', 'March 2023', 'June 2018', 'January 2025'], answer: 'November 2022', explain: 'OpenAI released ChatGPT on November 30, 2022.', factId: fact('chatgpt-f1') },
-      placeQuestion('Put each moment on the year it happened.', {
+      placeQuestion('When did each of these happen?', {
         range: [2022, 2026], explain: 'GPT-4 in March 2023, the EU AI Act in August 2024, DeepSeek-R1 in January 2025.', factId: fact('euact-f1'),
         chips: [
           { id: 'gpt4', label: 'GPT-4 is released', at: 2023, factId: fact('gpt4-f1') },

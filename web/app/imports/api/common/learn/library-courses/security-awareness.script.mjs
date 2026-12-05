@@ -77,14 +77,14 @@ export function securityScript(path) {
     chapter('ch-phishing', 'phishing', 'phishing', 'Lesson 1', 'Spot a phishing message', { scene: 'team-meeting', alt: 'A team around a table, reading their messages.' }),
     lessonExhibit(lesson('phishing'), 'phishing', 'magnifier', 'A magnifying glass over a message: look before you click.', TITLES),
     // a ranking with the class view: where your team should look hardest
-    rank('q-phish-channels', 'phishing', 'phishing', 'Where do suspicious messages reach you most? Rank them, most often first.', ['Email', 'Text message', 'Phone call', 'Social media message'], { title: 'Rank it, then see the class', direction: 'most often first' }),
+    rank('q-phish-channels', 'phishing', 'phishing', 'Where do suspicious messages reach you most?', ['Email', 'Text message', 'Phone call', 'Social media message'], { title: 'Rank it, then see the class', direction: 'most often first' }),
     eraCheck('phishing', 'check-phishing', 'Check: phishing'),
     // ---- lesson 2: passwords and multifactor sign-in
     chapter('ch-passwords', 'passwords', 'passwords-mfa', 'Lesson 2', 'Passwords and multifactor sign-in', { scene: 'data-cloud', alt: 'Servers linked to a cloud, behind a lock.' }),
     lessonExhibit(lesson('passwords-mfa'), 'passwords', 'lock', 'A padlock: one strong key for each door.', TITLES),
     // honest answers stay private: the class sees only the spread
     spectrum('q-password-reuse', 'passwords-mfa', 'passwords', 'Be honest, only the class spread is shown: how many of your accounts share a password?', ['None of them', 'Most of them']),
-    rank('q-mfa-first', 'passwords-mfa', 'passwords', 'You can turn on multifactor sign-in for one account today. Rank where you would start.', ['Email', 'Bank', 'Social media', 'Online shopping'], { title: 'Where would you start?', direction: 'where you would start first' }),
+    rank('q-mfa-first', 'passwords-mfa', 'passwords', 'You can turn on multifactor sign-in for one account today. Where would you start?', ['Email', 'Bank', 'Social media', 'Online shopping'], { title: 'Where would you start?', direction: 'where you would start first' }),
     eraCheck('passwords', 'check-passwords-mfa', 'Check: passwords and multifactor sign-in'),
     // ---- lesson 3: social engineering
     chapter('ch-social', 'social', 'social-engineering', 'Lesson 3', 'Social engineering', { scene: 'city-skyline', alt: 'An office tower at dusk: attacks aimed at people.' }),
@@ -95,7 +95,7 @@ export function securityScript(path) {
     chapter('ch-data', 'data', 'data-handling', 'Lesson 4', 'Handle data with care', { scene: 'science-lab', alt: 'A careful workbench: handle with care.' }),
     lessonExhibit(lesson('data-handling'), 'data', 'shield', 'A shield: guarding what is sensitive.', TITLES),
     // the result is the start of a real list: what your team should protect first
-    rank('q-leak-rank', 'data-handling', 'data', 'Which leak would hurt your team most? Rank them, worst first.', ['Customer details', 'Passwords', 'Money and payment details', 'Plans that are not public yet'], { title: 'Rank it, then see the class', direction: 'worst first' }),
+    rank('q-leak-rank', 'data-handling', 'data', 'Which leak would hurt your team most?', ['Customer details', 'Passwords', 'Money and payment details', 'Plans that are not public yet'], { title: 'Rank it, then see the class', direction: 'worst first' }),
     eraCheck('data', 'check-data-handling', 'Check: data handling'),
     // ---- lesson 5: reporting
     chapter('ch-reporting', 'reporting', 'incident-reporting', 'Lesson 5', 'Report it fast', { scene: 'civic-building', alt: 'A building with its lights on: someone is always there to call.' }),
@@ -103,7 +103,7 @@ export function securityScript(path) {
     spectrum('q-report-click', 'incident-reporting', 'reporting', 'You clicked a link you should not have. How likely are you to tell someone straight away?', ['I would keep quiet', 'I would tell them at once']),
     eraCheck('reporting', 'check-incident-reporting', 'Check: reporting'),
     // the tabletop's first question, asked alone first: the class order starts the team's discussion
-    rank('q-first-move', 'tabletop', 'reporting', 'A colleague typed their password into a fake page. What should happen first? Rank these, first at the top.', ['Tell the security team', 'Change that password', 'Warn the people who got the same email', 'Check the account for changes'], { title: 'What comes first?', direction: 'first step at the top' }),
+    rank('q-first-move', 'tabletop', 'reporting', 'A colleague typed their password into a fake page. What should happen first?', ['Tell the security team', 'Change that password', 'Warn the people who got the same email', 'Check the account for changes'], { title: 'What comes first?', direction: 'first step at the top' }),
     reflect('q-reflect', 'incident-reporting', 'reporting', 'What is one thing you will do differently this week?'),
     // paired with the first step: the second marker draws an arrow from where you started
     spectrum('q-end-confidence', 'incident-reporting', 'opening', 'Now: how confident are you at spotting a scam message?', ['Not at all', 'Very confident'], { pairsWith: 'q-start-confidence', title: 'How far did you move?' }),
