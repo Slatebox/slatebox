@@ -1,6 +1,7 @@
 // Join by phone on the presenter's screen, the rules the room chrome (RoomChrome.jsx) follows. Pure, so
 // scripts/rooms-presenter.test.mjs reads them without a browser.
 import { REACTIONS } from '../../../api/common/rooms/reactions.mjs'
+import { stepHolding } from '../../../api/common/rooms/layout.mjs'
 
 /** The badge's words: the code people type and how many are in. */
 export function badgeText(code, seats) {
@@ -8,15 +9,24 @@ export function badgeText(code, seats) {
   return `${code || '…'} · ${n === 1 ? '1 person' : `${n} people`}`
 }
 
-/** The ask on the step the presenter shows (a deck's viewpoint index), or null. */
-export const askForStep = (asks, view) => (Number.isInteger(view) && view >= 0 ? (asks || []).find((ask) => ask.stepIndex === view) || null : null)
+/**
+ * The step of the deck being played that shows an ask: the step framing its question card or results area (the
+ * fewest notes wins, so a segment over an overview), else the step it was asked on. A poll asked before the slate had
+ * a presentation was asked on step 0, wherever the deck made later put it. `steps`: the viewpoints played.
+ */
+export const stepOfAsk = (ask, steps) =>
+  (Array.isArray(steps) && steps.length ? stepHolding({ viewpoints: steps }, [ask?.noteIds?.card, ask?.noteIds?.results], ask?.stepIndex ?? 0) : ask?.stepIndex ?? 0)
+
+/** The ask on the step the presenter shows (a deck's viewpoint index, in `steps` when given), or null. */
+export const askForStep = (asks, view, steps = null) =>
+  (Number.isInteger(view) && view >= 0 ? (asks || []).find((ask) => stepOfAsk(ask, steps) === view) || null : null)
 
 /**
  * The ask the room panel offers to open: while presenting, the one on the step shown (askForStep); otherwise the
  * slate's first (a slate with no presentation keeps its questions beside its notes, on step 0). Null when none.
  */
-export function askInPanel(asks, view) {
-  if (Number.isInteger(view) && view >= 0) return askForStep(asks, view)
+export function askInPanel(asks, view, steps = null) {
+  if (Number.isInteger(view) && view >= 0) return askForStep(asks, view, steps)
   return [...(asks || [])].sort((a, b) => (a.stepIndex ?? 0) - (b.stepIndex ?? 0))[0] || null
 }
 

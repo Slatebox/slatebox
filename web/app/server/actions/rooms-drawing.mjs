@@ -22,7 +22,9 @@ import { problem } from './errors.mjs'
 import { loadSlate } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { applyToCanvas } from './slate-operations.mjs'
-import { askCardPlan, boxOf, joinCardPlan, placeBeside, questionsPlan, removeNotes, resultsPlan, revealedAreaChanges } from '../../imports/api/common/rooms/layout.mjs'
+import { ASK_CARD, JOIN_CARD, RESULTS_AREA, askCardPlan, boxOf, clearSpot, joinCardPlan, placeBeside, questionsPlan, removeNotes, resultsPlan, resultsPrefix, revealedAreaChanges } from '../../imports/api/common/rooms/layout.mjs'
+import { boardBoxes } from '../../imports/api/common/slate-boards.mjs'
+import { boardRoom } from '../board-room.mjs'
 import { POLL_OPTIONS, OPTION_TEXT_MAX, QUESTION_TEXT_MAX } from '../../imports/api/common/rooms/activity.mjs'
 import { addToStep, deckFor, stepBox, stepHolding } from '../rooms/steps.mjs'
 import { qrPng, shortLinkOf } from '../rooms/join-card.mjs'
@@ -55,6 +57,18 @@ const call = async (fn) => {
   }
 }
 const poke = (deps, roomId) => deps.roomFeeds?.poke?.(roomId)
+
+/**
+ * What a drawing must not cover: every note on the slate (less `without`, the ones it replaces) and the room each
+ * board keeps (a board's lanes are drawn by the page from its model, so they are not among the stored notes).
+ */
+export function takenOn(slate, { without = [] } = {}) {
+  const skip = new Set(without.map(String))
+  const notes = (slate?.nodes || []).filter((node) => !skip.has(String(node?.options?.id))).map((node) => boxOf([node])).filter(Boolean)
+  let boards = []
+  try { boards = boardBoxes(slate, boardRoom) } catch { /* a board whose room cannot be read is left out */ }
+  return [...notes, ...boards]
+}
 
 /** The slate, for someone who may edit (present) it: a person by their access, an agent by its token's. */
 export async function editableSlate(principal, shareId, ctx) {
@@ -97,8 +111,9 @@ export async function drawJoinCard(principal, ctx, { room, slate, code, link, st
     code,
     shortLink: shortLinkOf(link),
     qr: { url: stored.url, width: png.width, height: png.height },
-    // Drawn again on the same step: where it was. Else beside the step's own notes.
-    at: (previous?.stepIndex === stepIndex && boxOf(slate.nodes || [], previous.noteIds)) || placeBeside(slate.nodes || [], stepBox(slate, deck, stepIndex, { without: previous?.noteIds || [] })),
+    // Drawn again on the same step: where it was. Else beside the step's own notes, on free space.
+    at: (previous?.stepIndex === stepIndex && boxOf(slate.nodes || [], previous.noteIds))
+      || clearSpot(placeBeside(slate.nodes || [], stepBox(slate, deck, stepIndex, { without: previous?.noteIds || [] })), JOIN_CARD, takenOn(slate, { without: previous?.noteIds || [] })),
     nodes: slate.nodes || [],
   })
   // The card drawn before goes in the same save (its ids are the same: they are taken off, then added again).
@@ -211,8 +226,10 @@ export const roomsAsk = defineAction({
     const ask = await call(() => asks.check({ stepIndex: input.stepIndex ?? 0, kind: input.kind, publicPart: input.publicPart || {} }))
     const deck = await deckFor(deps, principal, slate)
     const box = stepBox(slate, deck, ask.stepIndex)
-    // Under the step's notes, so the step frames the question with them.
-    const at = box ? { x: Math.round(box.x), y: Math.round(box.y + box.height + 60) } : placeBeside(slate.nodes || [])
+    // Under the step's notes, so the step frames the question with them; on free space (never over a board's
+    // lanes or another note: the nearest clear spot).
+    const wanted = box ? { x: Math.round(box.x), y: Math.round(box.y + box.height + 60) } : placeBeside(slate.nodes || [])
+    const at = clearSpot(wanted, { width: ASK_CARD.width, height: ASK_CARD.cardHeight + ASK_CARD.gap + RESULTS_AREA.height }, takenOn(slate))
     const plan = askCardPlan({ askId: ask.askId, kind: ask.kind, publicPart: ask.publicPart, at, nodes: slate.nodes || [] })
     await save(principal, slate, ctx, plan, 'Ask the room')
     await addToStep(deps, { slate, deck, stepIndex: ask.stepIndex, add: plan.noteIds })
@@ -236,7 +253,9 @@ export const roomsAsks = defineAction({
   tool: { name: 'list_room_asks', title: 'List questions for the room', description: 'List the steps of a slate\'s presentation that ask the room a poll, rating or pace check.' },
   async handler(principal, _input, { deps, resource: slate }) {
     const deck = await deckFor(deps, principal, slate)
-    return { asks: await asksOf(deps).list(slate._id), steps: deck?.viewpoints?.length || 0 }
+    // The step that shows each question now: a deck made after the ask places it where its notes fell.
+    const asks = (await asksOf(deps).list(slate._id)).map((ask) => ({ ...ask, stepIndex: stepHolding(deck, [ask.noteIds?.card, ask.noteIds?.results], ask.stepIndex) }))
+    return { asks, steps: deck?.viewpoints?.length || 0 }
   },
 })
 
@@ -282,10 +301,18 @@ async function revealActivity(principal, ctx) {
   let plan
   try {
     const ask = deps.roomAsks ? await deps.roomAsks.get(slate._id, activity.id) : null
+    // What an earlier reveal of the same question drew (in this room, or in one before it: opened again, the activity
+    // starts with no noteIds) is taken off in the same save, so the bars are drawn again in place, never twice.
+    const prefix = resultsPrefix(activity.id)
+    const before = [...new Set([...(activity.noteIds || []), ...(slate.nodes || []).map((node) => String(node?.options?.id ?? '')).filter((id) => id.startsWith(prefix))])]
     const area = ask ? boxOf(slate.nodes || [], [ask.noteIds.results]) : null
-    plan = resultsPlan({ activity, results: claim.results, area, nodes: slate.nodes || [] })
+    // No results area: where it was drawn before, else beside the slate's notes, on free space.
+    const drawnAt = boxOf(slate.nodes || [], before)
+    const others = (slate.nodes || []).filter((node) => !before.includes(String(node?.options?.id)))
+    const at = area || { ...RESULTS_AREA, ...(drawnAt ? { x: drawnAt.x, y: drawnAt.y } : clearSpot(placeBeside(others), RESULTS_AREA, takenOn(slate, { without: before }))) }
+    plan = resultsPlan({ activity, results: claim.results, area: at, nodes: slate.nodes || [] })
     const operations = [
-      ...removeNotes(slate.nodes, activity.noteIds || []),
+      ...removeNotes(slate.nodes, before),
       // The results area's words make way for the bars drawn in it, and its dashed placeholder edge becomes a panel.
       ...(area ? [{ kind: 'update_nodes', target: { ids: [ask.noteIds.results] }, changes: revealedAreaChanges() }] : []),
       ...plan.operations,
@@ -295,7 +322,7 @@ async function revealActivity(principal, ctx) {
     // The step that shows the question now: a deck made after the ask places it where its notes fell.
     const asked = ask?.stepIndex ?? activity.stepIndex ?? 0
     const stepIndex = ask ? stepHolding(deck, [ask.noteIds.card, ask.noteIds.results], asked) : asked
-    await addToStep(deps, { slate, deck, stepIndex, add: plan.noteIds, remove: activity.noteIds || [] })
+    await addToStep(deps, { slate, deck, stepIndex, add: plan.noteIds, remove: before })
     room = await rooms.finishReveal(stored._id, activity.id, { noteIds: plan.noteIds })
   } catch (error) {
     await rooms.releaseReveal(stored._id, activity.id).catch(() => {})

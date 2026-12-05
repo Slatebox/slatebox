@@ -125,7 +125,7 @@ test('the wiring: the route, the verify page, the profile, the canvas and the se
   assert.match(method, /input\.start === 'poll' && !rooms\) throw/)
   assert.match(method, /DDPRateLimiter\.addRule/)
   assert.match(read('web/app/server/main.js'), /import '\.\/methods\/educator-start'/)
-  assert.match(read('web/app/imports/ui/components/rooms/RoomChrome.jsx'), /const ask = askInPanel\(asks, view\)/)
+  assert.match(read('web/app/imports/ui/components/rooms/RoomChrome.jsx'), /const ask = askInPanel\(asks, view, steps\)/)
 })
 
 test('the copy: plain words, "agent" not "AI", no pay words, no all-caps placeholders', () => {

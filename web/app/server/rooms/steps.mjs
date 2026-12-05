@@ -5,7 +5,7 @@
 // presentation yet takes the notes beside its others, and they join the deck the presenter makes later as any
 // note does. No Meteor here.
 import { playedDeckOf } from '../actions/presentations.mjs'
-import { boxOf } from '../../imports/api/common/rooms/layout.mjs'
+import { boxOf, stepHolding } from '../../imports/api/common/rooms/layout.mjs'
 
 const idsOf = (point) => [point?.nodeIds ?? []].flat().filter((id) => typeof id === 'string' && id)
 
@@ -28,22 +28,8 @@ export function stepBox(slate, deck, stepIndex, { without = [] } = {}) {
   return ids.length ? boxOf(slate.nodes || [], ids) : null
 }
 
-/**
- * The step that shows any of `ids` closest: of the steps holding one, the one framing the fewest notes (a segment,
- * not an overview of the whole slate), `preferred` on a tie. `preferred` when no step does (or there is no deck).
- */
-export function stepHolding(deck, ids, preferred = 0) {
-  const want = new Set(ids.map(String))
-  const points = deck?.viewpoints || []
-  let best = null
-  points.forEach((point, i) => {
-    const held = idsOf(point)
-    if (!held.some((id) => want.has(id))) return
-    const most = best === null ? Infinity : idsOf(points[best]).length
-    if (held.length < most || (held.length === most && i === preferred)) best = i
-  })
-  return best ?? preferred
-}
+/** The step that shows any of `ids` closest (shared with the presenter's room chrome: rooms/layout.mjs). */
+export { stepHolding }
 
 const joined = (ids, add, remove) => {
   const gone = new Set(remove.map(String))
