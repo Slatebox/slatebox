@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import 'slateboxjs/workshops/behaviour'
 import {
-  BOARD_KINDS, SLATE_BOARD_KINDS, START_LIMITS, START_TALK_WORDS, mustPlan, readPlan, readStartTurn, readSuggestions, talkWords,
+  BOARD_KINDS, SLATE_BOARD_KINDS, START_LIMITS, START_TALK_WORDS, mustPlan, planTurnLines, readPlan, readStartTurn, readSuggestions, talkWords,
 } from '../web/app/imports/api/common/start-interview.mjs'
 import { createStartInterview, siteStatusLine, talkRequest, talkTools } from '../web/app/server/start/interview-core.mjs'
 import { createTalkBuild, drawBriefOf } from '../web/app/server/start/talk-build.mjs'
@@ -364,4 +364,27 @@ test('job tiles, with the switch on, open the start conversation with the job as
   assert.match(method, /Boolean\(answer\.text\) === Boolean\(answer\.job\)/)
   assert.match(method, /answer\.job \? jobOpening\(answer\.job\) : answer\.text/)
   assert.ok(method.indexOf('textTalkOn(process.env, Meteor.settings)') > 0 && method.indexOf('textTalkOn(process.env, Meteor.settings)') < method.indexOf('createWorkshopSlate'), 'the same switch, before any slate is made')
+})
+
+test('a proposed plan leads with Build it: the agent\'s refining question follows the card as optional (growth tick 48)', () => {
+  // PROD 12-03: a guest got a plan whose turn read as a question ("What's your target launch date…?") and left it unbuilt
+  const asked = planTurnLines({ ...K12, next: '  What is your target launch date,\n and who owns it? ' })
+  assert.equal(asked.lead, START_TALK_WORDS.planLead)
+  assert.doesNotMatch(asked.lead, /\?/, 'Slatebox\'s own line asks nothing')
+  assert.match(asked.lead, /Build it/)
+  assert.equal(asked.refine, 'Optional, to fit it closer: What is your target launch date, and who owns it?')
+  const plain = planTurnLines({ ...K12, next: undefined })
+  assert.deepEqual(plain, { lead: START_TALK_WORDS.planLead, refine: '' })
+  assert.deepEqual(planTurnLines(null), { lead: START_TALK_WORDS.planLead, refine: '' })
+  assert.equal(planTurnLines({ next: 42 }).refine, '')
+  // the page: the turn's words are the lead (also for a talk kept in this browser before, whose content was the question);
+  // the refine line sits under the plan card of the latest plan only; the hook stores the lead, never plan.next
+  const panel = app('imports/ui/components/start/StartTalkPanel.jsx')
+  assert.match(panel, /const lines = turn\.plan \? planTurnLines\(turn\.plan\) : null/)
+  assert.match(panel, /\{lines \? lines\.lead : turn\.content\}<\/ChatTurn>/)
+  assert.ok(panel.indexOf('data-start-talk-refine=""') > panel.indexOf('<PlanCard plan={turn.plan}'), 'the question comes after the card')
+  assert.match(panel, /lines\?\.refine && index === lastPlan/)
+  const hook = app('imports/ui/components/start/useStartTalk.js')
+  assert.match(hook, /content: planTurnLines\(out\.plan\)\.lead, plan: out\.plan/)
+  assert.doesNotMatch(hook, /out\.plan\.next \|\|/)
 })

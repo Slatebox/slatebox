@@ -3,7 +3,7 @@ import { Meteor } from 'meteor/meteor'
 import CONSTANTS from '../../../api/common/constants'
 import { isGuestRefusal } from '../../../api/common/guest-save.mjs'
 import { isCreditRefusal } from '../PayNotice'
-import { START_LIMITS, START_TALK_WORDS, START_WORDS, planTurnText, startHistoryFor } from '../../../api/common/start-interview.mjs'
+import { START_LIMITS, START_TALK_WORDS, START_WORDS, planTurnLines, planTurnText, startHistoryFor } from '../../../api/common/start-interview.mjs'
 
 // The start conversation on a new slate (slate mode of start.interview.turn): the person's words from /new are the
 // first message, sent once when the panel first opens; each answer after is one turn; the plan the agent proposes is
@@ -54,7 +54,7 @@ export default function useStartTalk({ shareId, brief, onBuilt }) {
       const out = await Meteor.callAsync(M.interview.turn, { shareId, message: words, history, planNow })
       const status = (out.siteStatus || []).filter((line) => typeof line === 'string' && line).map((line) => ({ id: newId(), role: 'status', content: line }))
       const reply = out.plan
-        ? { id: newId(), role: 'assistant', content: out.plan.next || 'Here is what I’d build.', plan: out.plan }
+        ? { id: newId(), role: 'assistant', content: planTurnLines(out.plan).lead, plan: out.plan }
         : { id: newId(), role: 'assistant', content: out.reply, ...(Array.isArray(out.suggestions) && out.suggestions.length && { suggestions: out.suggestions.slice(0, 4) }) }
       store([...now.current, ...status, reply])
       return true

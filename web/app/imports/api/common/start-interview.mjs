@@ -304,7 +304,21 @@ export const START_TALK_WORDS = Object.freeze({
   building: 'Building your slate…',
   drawing: 'Drawing your slate…',
   buildSave: 'Save your account to build it.',
+  // a proposed plan's own line (growth tick 48): the plan comes first and Build it is the next step; the agent's refining
+  // question (plan.next) follows the card as optional, never as the turn's words (a question there read as a step to
+  // answer before anything is built, and people left with the plan unbuilt)
+  planLead: 'Here’s what I’d build. Build it now, or tell me more first.',
+  planRefine: 'Optional, to fit it closer: {q}',
 })
+
+/**
+ * What a plan turn says (growth tick 48): { lead, refine }. lead is Slatebox's own line, never the model's; refine is the
+ * agent's refining question (plan.next) as an optional line under the plan card, or '' when it asked none.
+ */
+export function planTurnLines(plan) {
+  const next = typeof plan?.next === 'string' ? plan.next.replace(/\s+/g, ' ').trim() : ''
+  return { lead: START_TALK_WORDS.planLead, refine: next ? START_TALK_WORDS.planRefine.replace('{q}', next) : '' }
+}
 
 /** A status line with its values put in ({host}, {n}, {names}); one page reads "1 page". */
 export function talkWords(key, values = {}) {
