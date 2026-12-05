@@ -27,6 +27,12 @@ export const TEAMMATE_SEEN_KEY = 'slatebox:teammate-nudge:seen'
 // Marked in local storage per slate (markTeammateKept), so the reload after a build keeps it.
 export const TEAMMATE_KEPT_PREFIX = 'slatebox:teammate-kept:'
 export const TEAMMATE_KEPT_PAUSE_MS = 20 * 1000
+// Fix forward (growth tick 53b, TEST v2.10.2): a member's kept result waited for the minute on the slate too, and the start
+// plan's build reloads the page, which starts that minute again: the card came about 75 s after the build finished
+// (about 105 s after Build it), so a 90 s look saw nothing. A member's kept result now waits only TEAMMATE_KEPT_PAUSE_MS
+// after the Keep, and TEAMMATE_SETTLE_MS after the page opened (the slate drawn, not mid-reload). A guest's still waits the
+// minute after the save card had its turn (saving comes first).
+export const TEAMMATE_SETTLE_MS = 5 * 1000
 export const teammateKeptKey = (shareId) => TEAMMATE_KEPT_PREFIX + shareId
 // said on the page when a mark is made, so the card reads it again without waiting for the slate to change
 export const TEAMMATE_KEPT_EVENT = 'slatebox:teammate-kept'
@@ -68,7 +74,8 @@ export function quietOver(lastDay, today, days = TEAMMATE_QUIET_DAYS) {
 /**
  * Why the card shows now ('kept' | 'notes'), or null (teammateDue: whether it does). The same state as teammateDue, and
  *   keptAt: when an agent result was last kept on this slate (teammateKeptAt), or null; now: the time.
- * Neither rule asks before the minute (sinceMs), on a slate that is not the person's own and private, for a student, on a
+ * The notes rule never asks before the minute (sinceMs); a member's kept result asks TEAMMATE_KEPT_PAUSE_MS after the Keep
+ * once the page has settled (TEAMMATE_SETTLE_MS), a guest's after the minute. Neither asks on a slate that is not the person's own and private, for a student, on a
  * phone, under the conversation or the Listening UI, while the browser is quiet, beside the guest's save card, or for a
  * guest before that card has had its turn.
  */
@@ -76,9 +83,21 @@ export function teammateReason(state) {
   const { own, private: isPrivate, student = false, phone = false, covered = false, quiet = true, guest = false, saveSeen = false, saveShowing = false, notes = 0, baseNotes = 0, sinceMs = 0, keptAt = null, now = 0 } = state || {}
   if (!own || !isPrivate || student || phone || covered || !quiet || saveShowing) return null
   if (guest && !saveSeen) return null
+  const kept = Number.isFinite(keptAt) && keptAt > 0
+  if (kept && now - keptAt >= TEAMMATE_KEPT_PAUSE_MS && sinceMs >= (guest ? TEAMMATE_MIN_MS : TEAMMATE_SETTLE_MS)) return 'kept'
   if (sinceMs < TEAMMATE_MIN_MS) return null
-  if (Number.isFinite(keptAt) && keptAt > 0 && now - keptAt >= TEAMMATE_KEPT_PAUSE_MS) return 'kept'
   return notes - baseNotes >= TEAMMATE_ADDED ? 'notes' : null
+}
+
+/**
+ * How long until teammateReason could answer otherwise (ms, at least 0), for the page's one timer: the minute, and for a
+ * kept result its pause and the settle (or a guest's minute). sinceMs, keptAt, now and guest as teammateReason reads them.
+ */
+export function teammateWaitMs({ guest = false, sinceMs = 0, keptAt = null, now = 0 } = {}) {
+  const minute = Math.max(0, TEAMMATE_MIN_MS - sinceMs)
+  if (!(Number.isFinite(keptAt) && keptAt > 0)) return minute
+  const kept = Math.max(0, TEAMMATE_KEPT_PAUSE_MS - (now - keptAt), (guest ? TEAMMATE_MIN_MS : TEAMMATE_SETTLE_MS) - sinceMs)
+  return Math.min(minute, kept)
 }
 
 /**
