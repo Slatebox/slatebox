@@ -18,6 +18,7 @@ import { previewCanvasOf } from '../../imports/api/common/conversation-preview.m
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { deriveKey, newExecId as defaultExecId } from './keys.mjs'
 import { execChat } from '../methods/ai/exec-chat.mjs'
+import { placeholderDrawing, placeholderWhy } from '../../imports/api/common/draft-placeholders.mjs'
 
 export const sessionPrincipal = (userId, connectionId) => ({
   kind: 'agent',
@@ -188,6 +189,12 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
         message,
         history,
         selection,
+        // a drawing whose notes are placeholders ("placeholder" five times, "Goal 1/2/3") is drafted again, once
+        judge: (drawn) => {
+          const verdict = placeholderDrawing(canvasOfWrites(board, drawn, shareId)?.nodes, { message })
+          if (verdict) console.warn(`[canvasConversation] placeholder draft: ${verdict.junk} of ${verdict.notes} notes`) // eslint-disable-line no-console
+          return verdict ? placeholderWhy(verdict) : null
+        },
         // wallMs: the conversation's own infographics.create program only (exec-chat.mjs INFOGRAPHIC_WALL_MS)
         run: (intent, code, options) =>
           service.run({ principal, surface: 'app', intent, code, mode: 'preview', writableShareIds: [shareId], ...(options?.wallMs && { wallMs: options.wallMs }) }),

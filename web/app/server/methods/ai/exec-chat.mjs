@@ -161,17 +161,22 @@ export function plainReply(text) {
     .trim()
 }
 
-// model({system, prompts, tool}) -> {toolCall: {name, arguments} | null, text?, abort?}
+// model({system, prompts, tool}) -> {toolCall: {name, arguments} | null, text?, abort?, rejected?(code, final)}
+//   rejected: counts the call on its own record (aiAudit) as an answer that failed a quality check
 // run(intent, code) -> the exec output of a preview run limited to shareId
 // attempts: programs that may fail or change nothing (the first and its repairs, each sent back with
 // what was wrong). looks: programs that only read the slate, answered "now make the change" without
 // spending an attempt. Every model call is charged to the one request the caller opened.
-export async function execChat({ model, manifest, tool, shareId, board, message, history, selection = null, run, attempts = 3, looks = 1 }) {
+// judge(writes) -> null, or why a drawing that ran says nothing (its notes placeholders: draft-placeholders.mjs).
+//   Such a drawing is sent back once (redrafts) with what to write instead; when the next one says nothing too, there
+//   is no preview but the usual failure (reason 'placeholder').
+export async function execChat({ model, manifest, tool, shareId, board, message, history, selection = null, run, attempts = 3, looks = 1, judge = null, redrafts = 1 }) {
   const system = chatSystemPrompt(manifest, shareId)
   let prompts = chatPrompts({ board, shareId, message, history, selection })
   let last
   let failures = 0
   let looked = 0
+  let redrafted = 0
   // an explicit ask for an infographic is made with infographics.create first; what it could not do (numbers with no
   // source, a plan that failed) goes to the model with the runner's words, as a repair does
   const infographic = infographicsHere() && infographicAsk(message)
@@ -206,7 +211,21 @@ export async function execChat({ model, manifest, tool, shareId, board, message,
     const writes = writesTo(last, shareId)
     // an infographic ask is answered with an infographic or not at all: notes drawn to look like one are no answer
     const drawnInstead = infographic && writes.length > 0 && !writes.some((write) => write.method === 'infographics.create')
-    if (last.status === 'completed' && writes.length && !drawnInstead) return { result: last, writes }
+    if (last.status === 'completed' && writes.length && !drawnInstead) {
+      const junk = judge ? judge(writes) : null
+      if (!junk) return { result: last, writes }
+      const final = redrafted >= redrafts
+      // counted on the call's own record as an answer that failed its check (aiAudit invalid_response, placeholderDraft)
+      try { await turn.rejected?.('placeholderDraft', final) } catch { /* the count never fails the turn */ }
+      if (final) throw new ChatUnavailable('Its drawing held only placeholder notes.', 'placeholder')
+      redrafted += 1
+      prompts = [
+        ...prompts,
+        { role: 'assistant', content: `exec ${JSON.stringify({ intent, code: code.slice(0, 8000) })}` },
+        { role: 'user', content: promptText('exec.chat.fix', { why: junk, shareId: String(shareId) }) },
+      ]
+      continue
+    }
     if (infographic && last.status !== 'completed' && infographicStop(last.error))
       throw new ChatUnavailable(last.error?.message || 'The infographic could not be made just now.', 'failed', { said: Boolean(last.error?.message), code: last.error?.code ?? null })
     const look = last.status === 'completed' && looked < looks && onlyRead(last)

@@ -10,7 +10,7 @@
 // outside one. Everything else takes the direct path, with no model, no code and no runner.
 import { Meteor } from 'meteor/meteor'
 import { Random } from 'meteor/random'
-import { SlateAccess, Slates } from '../../imports/api/common/models'
+import { AIAudit, SlateAccess, Slates } from '../../imports/api/common/models'
 import { draftingRefusal, drawsRequestAsNote, nativeRequestKind, needsDrafting, unrecordedWorkshopOrigin } from '../../imports/api/common/native-canvas-conversation.mjs'
 import { noteRequest, noteRequestProblem } from '../../imports/api/common/note-requests.mjs'
 import { lineRequest } from '../../imports/api/common/line-requests.mjs'
@@ -81,9 +81,21 @@ async function resolve(shareId, uid) {
 // accounting and response validation all stay in req(). The Slatebox agent (server/agents) drafts
 // through it too, under its own request feature (agent: the agent.slatebox surface, which follows
 // the canvas conversation and then chat until an administrator chooses a model for it).
-export function modelFor(shareId, feature = 'canvas') {
+// A drafted drawing that failed the conversation's quality check (placeholder notes: exec-chat.mjs judge) is counted on
+// its call's own aiAudit row, as an answer that failed its check is (req.js: status invalid_response, the check's code
+// as error): the redrafted one and the one that ended the turn (rejectedFinal). The one-draft-a-minute lock keeps one
+// conversation turn per account at a time, so the account's latest answered call on this slate is that call.
+async function rejectCall({ userId, shareId, feature, since }, code, final) {
+  if (!userId) return
+  const audit = AIAudit.rawCollection()
+  const row = await audit.findOne({ userId, feature, slateShareId: shareId, status: 'success', created: { $gte: since } }, { sort: { created: -1 }, projection: { _id: 1 } })
+  if (row) await audit.updateOne({ _id: row._id }, { $set: { status: 'invalid_response', error: code, ...(final && { rejectedFinal: true }) } })
+}
+
+export function modelFor(shareId, feature = 'canvas', userId = null) {
   // req chooses the model: the part's in Admin → AI control, or a person's own connection
   return async ({ system, prompts, tool }) => {
+    const since = Date.now()
     const turn = await req({
       feature, sdkChat: true, shareId,
       system, prompts, functions: [tool], function_call: { name: tool.name }, allowPlainText: true,
@@ -98,7 +110,7 @@ export function modelFor(shareId, feature = 'canvas') {
     // the administrator's own message when the part is turned off (turn.disabled), as for a model that cannot do this
     if (turn.abort) return { abort: true, ...((turn.capability || turn.unusable || turn.disabled) && { message: turn.abortMessage }) }
     const text = typeof turn.message?.content === 'string' ? turn.message.content : turn.message?.content?.find?.(part => part.type === 'text')?.text
-    return { toolCall: turn.toolCall || null, text }
+    return { toolCall: turn.toolCall || null, text, rejected: (code, final) => rejectCall({ userId, shareId, feature, since }, code, final) }
   }
 }
 
@@ -157,7 +169,7 @@ Meteor.methods({
           // The same one-draft-a-minute lock workshops.draft takes.
           if (!acquired) throw new Meteor.Error('busy', 'Please wait a minute before requesting another draft.')
         }
-        return conversation.preview({ principal, shareId, board, message, history, useAI, id, selection, model: useAI ? modelFor(shareId) : null })
+        return conversation.preview({ principal, shareId, board, message, history, useAI, id, selection, model: useAI ? modelFor(shareId, 'canvas', this.userId) : null })
       }
       // The meter decides first (who pays, or a refusal), as workshops.draft does.
       const result = useAI ? await runAIAction({ feature: 'workshop' }, turn) : await turn()
