@@ -3,14 +3,14 @@
 import { Meteor } from 'meteor/meteor'
 import { Random } from 'meteor/random'
 import CONSTANTS from '../common/constants'
-import { ROOM_CODE_ACTIONS, rememberRoomCode } from '../../ui/components/rooms/room-codes.mjs'
+import { ROOM_CODE_ACTIONS, rememberRoomCode, withRoomCode } from '../../ui/components/rooms/room-codes.mjs'
 
 /**
  * run(actionId, input): one press, one key, so a reconnect's resend is answered once. A room's code (rooms.open,
  * rooms.rotateCode) is kept on this screen, so the presenter's badge shows the code the card showed (room-codes.mjs).
  */
 export const runChatAction = (actionId, input) =>
-  Meteor.callAsync('chatActions.run', actionId, input, { idempotencyKey: 'chat-' + Random.id(20) })
+  Meteor.callAsync('chatActions.run', actionId, withRoomCode(actionId, input), { idempotencyKey: 'chat-' + Random.id(20) })
     .then((body) => (ROOM_CODE_ACTIONS.has(actionId) ? rememberRoomCode(body) : body))
 
 export const LIVE_ASK_EVENT = 'slatebox:live-ask'

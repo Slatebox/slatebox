@@ -116,7 +116,8 @@ test('8. "let people join by phone": rooms.open and the room card (QR, code, joi
   assert.deepEqual([card.kind, card.data.code, card.data.link], ['room', 'K7Q-4MZ', 'https://app.example/j/K7Q4MZ#k=x'])
   assert.deepEqual(card.buttons.map((b) => b.id), ['joinCard', 'lock', 'end'])
   await chat.press('joinCard')
-  assert.deepEqual(chat.calls[1], { actionId: 'rooms.showJoinCard', input: { roomId: 'room1' } })
+  // the code and link rooms.open answered: the server keeps only their hashes and refuses the card without them
+  assert.deepEqual(chat.calls[1], { actionId: 'rooms.showJoinCard', input: { roomId: 'room1', code: 'K7Q-4MZ', link: 'https://app.example/j/K7Q4MZ#k=x' } })
   await chat.press('end')
   assert.equal(chat.actions().length, 2, 'End asks first')
   await chat.press('yes')

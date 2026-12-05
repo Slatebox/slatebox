@@ -406,6 +406,21 @@ export function singleFlight(key, fn) {
   return running
 }
 
+/**
+ * Present's plan for a person on a slate (presentations.analyze, unblocked: calls on the same connection run beside
+ * it). A second press while a plan runs gets the same result; a refinement never shares a plain plan (it would answer
+ * without the change asked for): each kind waits for the other one running to settle, then makes its own, so two
+ * plans never pick the same next version.
+ */
+export function planFlight(key, fn, { refining = false } = {}) {
+  const own = refining ? `${key}:refine` : key
+  const other = inFlight.get(refining ? key : `${key}:refine`)
+  return singleFlight(own, async () => {
+    if (other) await other.catch(() => {})
+    return fn()
+  })
+}
+
 const changedByHand = (deck) => Boolean(deck?.viewpointsManuallyChanged?.updated?.length || deck?.viewpointsManuallyChanged?.deleted?.length)
 
 /**

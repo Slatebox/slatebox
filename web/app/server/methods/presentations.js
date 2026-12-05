@@ -19,7 +19,7 @@ import {
 import { PLAN_VERSION, isTrivialLayout, needsPlan, planFailureReason, planKey } from '../../imports/ui/components/presentations/presentationPlan.mjs'
 import {
   EMPTY_SLATE, MAX_REFINEMENT_CHARS, TOO_MANY_NOTES,
-  PLAN_HEDGE_MS, PLAN_OUTPUT_TOKENS, planEstimateMicros, planFunctions, planModels, planWithAI, presentationPrompts, reusableDeck, sanitizeLayout, singleFlight,
+  PLAN_HEDGE_MS, PLAN_OUTPUT_TOKENS, planEstimateMicros, planFunctions, planModels, planWithAI, presentationPrompts, planFlight, reusableDeck, sanitizeLayout, singleFlight,
 } from './presentationRequest.mjs'
 import { FIXED_PRICES, actionCeilingMicros, aiPrice } from '../metering/prices.mjs'
 import { workshopScenes } from '../../imports/ui/components/presentations/workshopScenes.mjs'
@@ -751,7 +751,12 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
 // Present: the deck this person keeps, or a new plan. The layout is checked and capped before
 // anything else (presentationRequest.mjs): an empty slate is not planned or counted, a slate too
 // large for the AI gets the automatic plan, and two presses at once share one plan.
-method[CONSTANTS.methods.presentations.analyze] = async (args) => {
+// A plan takes the AI up to half a minute: unblocked, so the presenter's other calls on this
+// connection (Join by phone's rooms.rotateCode and its badge code, End room) answer meanwhile.
+// Nothing sent after it waits on its answer: Present awaits it, and planFlight keeps one plan at a
+// time per person and slate (a refinement waits for a plan running, never shares it).
+method[CONSTANTS.methods.presentations.analyze] = async function analyze(args) {
+  this.unblock()
   const user = await Meteor.userAsync()
   if (!user) return null
   check(args?.slate, Match.ObjectIncluding({ shareId: String }))
@@ -764,7 +769,7 @@ method[CONSTANTS.methods.presentations.analyze] = async (args) => {
   if (kept) return kept
   // The AI's request is counted like any other (its estimate worked out from its prompt).
   const counted = (estimateMicros) => (fn) => runAIAction({ feature: 'presentation', estimateMicros }, fn)
-  return singleFlight(`${user._id}:${args.slate.shareId}`, () => analyzePresentation(args, user, stored, layout, counted))
+  return planFlight(`${user._id}:${args.slate.shareId}`, () => analyzePresentation(args, user, stored, layout, counted), { refining: Boolean(args.refinementMessage) })
 }
 
 // presentations.create (the create_presentation tool, exec and the API): Present's plan, made on

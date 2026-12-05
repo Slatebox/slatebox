@@ -22,6 +22,16 @@ export function rememberRoomCode(answer) {
 /** The code this screen was shown for a room ({ code, link }), or null. */
 export const knownRoomCode = (roomId) => codes.get(roomId) || null
 
+/**
+ * rooms.showJoinCard from Ask Slatebox's card: the newest code this screen was shown for the room (the presenter's
+ * New code changes it after the card showed its own), else the one the card sends. → input
+ */
+export function withRoomCode(actionId, input) {
+  if (actionId !== 'rooms.showJoinCard' || typeof input?.roomId !== 'string') return input
+  const known = knownRoomCode(input.roomId)
+  return known?.code && known.link ? { ...input, code: known.code, link: known.link } : input
+}
+
 /** The actions whose answer carries a room's code. */
 export const ROOM_CODE_ACTIONS = new Set(['rooms.open', 'rooms.rotateCode'])
 
