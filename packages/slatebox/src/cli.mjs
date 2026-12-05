@@ -948,7 +948,7 @@ async function aiCommand(ctx, flags, sub, rest) {
       ctx.out.say(`Endpoint:     ${report.baseUrl}`)
       ctx.out.say(`Models:       ${Array.isArray(report.models) ? report.models.slice(0, 8).join(', ') || '(none listed)' : report.models}`)
       ctx.out.say(`Tool calls:   ${report.toolCalls === null ? '-' : report.toolCalls ? 'yes' : 'no'}`)
-      ctx.out.say(`tool_choice:  ${report.toolChoiceHonoured === null ? '-' : report.toolChoiceHonoured ? 'honoured' : 'ignored (Slatebox falls back to plain text for this model)'}`)
+      ctx.out.say(`tool_choice:  ${report.toolChoiceHonoured === null ? '-' : report.toolChoiceHonoured ? 'honored' : 'ignored (Slatebox falls back to plain text for this model)'}`)
       ctx.out.say(`Latency:      ${report.latencyMs ?? '-'} ms`)
       if (report.error) ctx.out.say(`Problem:      ${report.error}`)
     }

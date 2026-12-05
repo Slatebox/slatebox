@@ -368,7 +368,7 @@ SlateboxJS, and the Slatebox collaboration relay
 ```
 
 The script builds from committed files only and prints the image name and the
-command to run it. The image is labelled with the three source revisions. It
+command to run it. The image is labeled with the three source revisions. It
 targets the Docker host's own architecture; set `TARGET_PLATFORM=linux/amd64`
 or `linux/arm64` to choose, or `TARGET_PLATFORM=linux/amd64,linux/arm64` for
 one tag that holds both (this needs Docker's containerd image store; the

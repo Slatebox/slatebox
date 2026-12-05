@@ -135,7 +135,7 @@ export function colourName(colour) {
   if (sat < 0.12 || max - min < 0.06) {
     if (light > 0.95) return 'White'
     if (light < 0.08) return 'Black'
-    return cap(light > 0.7 ? 'light grey' : light < 0.3 ? 'dark grey' : 'grey')
+    return cap(light > 0.7 ? 'light gray' : light < 0.3 ? 'dark gray' : 'gray')
   }
   let hue = 0
   if (max === r) hue = ((g - b) / (max - min)) % 6

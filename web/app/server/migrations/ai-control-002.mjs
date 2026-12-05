@@ -457,7 +457,7 @@ export async function runAIControl002({ raw, store, master, settings = {}, env =
     if (drop) await drop('aiBindingVersions').catch(() => {})
   }
   await raw.state.updateOne({ _id: AI_CONTROL_002 }, { $set: { at: new Date(), written, converted } }, { upsert: true })
-  log.info?.(`ai-control-002: the AI catalogue is in place (default ${modelId(BUILTIN_DEFAULT.preset, BUILTIN_DEFAULT.model)}; bindings ${written.bindings.join(', ') || 'none'})`)
+  log.info?.(`ai-control-002: the AI catalog is in place (default ${modelId(BUILTIN_DEFAULT.preset, BUILTIN_DEFAULT.model)}; bindings ${written.bindings.join(', ') || 'none'})`)
   return { done: true, written, converted }
 }
 

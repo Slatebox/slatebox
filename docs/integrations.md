@@ -74,7 +74,7 @@ are not built in (paste any of them under **Custom**); **Community** cards are s
 and Slatebox reviewed. Agents that only draw what Slatebox draws (Excalidraw,
 tldraw) are not listed; Miro is, because it brings in a person's own boards. Canva is built in on
 its Connect API instead of a card here ([canva.md](canva.md)). A card whose vendor needs an app the server's administrator registers
-(see [Apps an operator registers](#apps-an-operator-registers)) shows greyed out, *Not set up on this
+(see [Apps an operator registers](#apps-an-operator-registers)) shows grayed out, *Not set up on this
 server yet*, until that app is set up. Use the chips (**All**, **Work**, **Docs, chat and meetings**, **Developer tools**, **Design**,
 **Business**, **Research**, **Web and facts**) or the search box to find one. Any MCP server works
 too: paste its address.
