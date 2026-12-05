@@ -148,6 +148,13 @@ test('(1) the finale\'s "Still to do" and the bar\'s unfinished stops come from 
   const todoSteps = new Set(todo.map((s) => stopToStep.get(s.id)))
   assert.deepEqual([...todoSteps].sort(), steps.map((s) => s.stepId).filter((id) => [...stopToStep.values()].includes(id)).sort(), 'the bar marks exactly the steps still to do')
   assert.equal(bar.left, steps.length, 'the bar counts what the finale counts')
+  // what a learner counts by eye: one unfinished mark per step the finale names (a lesson over several stops, an era
+  // check of four questions: one mark each), never one per stop (the walk counted 49 marks under "16 still to do")
+  assert.equal(todo.length, steps.length, `${todo.length} unfinished marks on the bar, ${steps.length} steps still to do`)
+  assert.equal(new Set(todo.map((s) => stopToStep.get(s.id))).size, todo.length, 'one mark per step')
+  // a lesson's mark is its moment (its exhibit), not a question asked before it or its video
+  const kindOf = new Map(script.steps.map((s) => [s.id, s.kind]))
+  for (const s of todo) if (lessons.some((p) => p.stepId === stopToStep.get(s.id))) assert.equal(kindOf.get(s.id), 'exhibit', `${s.id} marks a lesson`)
   for (const s of bar.segments) if (s.state === 'done') assert.ok(!left.stops.has(s.id), `${s.id}: done on the bar, not still to do`)
   // the finale's words count the same steps
   const said = leftWords(progress, path)
@@ -409,4 +416,8 @@ test('(7) counts agree with their nouns: "1 moment", never "1 moments" (and the 
   const files = ['imports/api/common/learn/course-quality.mjs', 'imports/ui/pages/LibraryItem.jsx', 'imports/ui/pages/Classes.jsx', 'imports/ui/components/learn/coursePage/CourseOverviewStage.jsx']
   const shape = /\$\{[^}]*(?:length|counts\?\.\w+ \?\? 0)\} (?:moments|steps|exhibits|sections|classes|people)\b/
   for (const f of files) assert.doesNotMatch(app(f), shape, f)
+  // the LTI class page's member count ("1 people in the class list here")
+  const lti = app('imports/ui/lti/lti.jsx')
+  assert.doesNotMatch(lti, /\$\{data\.members\} people/)
+  assert.match(lti, /\$\{data\.members === 1 \? 'person' : 'people'\}/)
 })
