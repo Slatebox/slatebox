@@ -20,6 +20,18 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.10.1] - 2026-12-05
+
+### Added
+
+- **mcp:** a browser opening /mcp or /mcp/apps gets a setup page ([348b2ada](https://github.com/Slatebox/slatebox/commit/348b2ada1957ff09d49cdbef20eeb0f625d44634))
+
+### Fixed
+
+- **start:** a proposed plan leads with Build it; the agent's question follows as optional ([db589d1c](https://github.com/Slatebox/slatebox/commit/db589d1ca31332e935544c73b85b4ded6416bf3d))
+- **chat:** a drawing or notes asked on a board's slate is drawn beside it, not refused ([0770dcb1](https://github.com/Slatebox/slatebox/commit/0770dcb1a9490783724df5823c5577b719c1f95a))
+- **slatebox:** install the signed 2.9.1 image, not 2.2.1 ([4a0ef646](https://github.com/Slatebox/slatebox/commit/4a0ef646e851b7f0f38ec745f280a78a65d45c7a))
+
 ## [2.10.0] - 2026-12-05
 
 ### Added
@@ -2452,7 +2464,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.10.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.10.1...HEAD
+[2.10.1]: https://github.com/Slatebox/slatebox/compare/v2.10.0...v2.10.1
 [2.10.0]: https://github.com/Slatebox/slatebox/compare/v2.9.1...v2.10.0
 [2.9.1]: https://github.com/Slatebox/slatebox/compare/v2.9.0...v2.9.1
 [2.9.0]: https://github.com/Slatebox/slatebox/compare/v2.8.0...v2.9.0
