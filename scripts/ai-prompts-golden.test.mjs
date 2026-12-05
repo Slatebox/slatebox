@@ -146,6 +146,10 @@
 // learn.public:draft and :revise carry the shared FIT table (fitPromptText) and a teaches field on steps and questions;
 // learn.public:review scores engagement as varied interactions that fit their concept. Those seven sites were
 // recorded again; every other site kept its bytes.
+// A kind they name wins (launch walk, 2026-12-05: "A mind map for our team offsite: goals, agenda, budget…" built a
+// kanban): start.talk.system says a named mind map, flowchart, org chart, timeline, Gantt chart, journey map, diagram or
+// presentation is a slate whose brief names it, and a kanban or a retro a component. start:talkFirst, :talkSite and
+// :talkPlan were recorded again; every other site kept its bytes.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
