@@ -204,6 +204,9 @@ test('the gallery\'s words: tabs, chips, author, provenance, uses, license, vers
   assert.equal(usesLine({ kind: 'slate', counts: { copies: 1 } }), 'Copied once')
   assert.equal(usesLine({ kind: 'slate', counts: {} }), '')
   assert.equal(licenseLine({ origin: 'user', authorName: 'Ada Lee' }), 'Free to use, change and share under CC BY 4.0, crediting Ada Lee.')
+  // A share-alike item (the catalog decks adapted from CC BY-SA 4.0 sources) is listed under its own license, never CC BY.
+  assert.equal(licenseLine({ origin: 'builtin', license: 'CC-BY-SA-4.0' }), 'Free to use, change and share under CC BY-SA 4.0, crediting Slatebox. Copies stay CC BY-SA.')
+  assert.equal(licenseLine({ origin: 'builtin', license: 'CC-BY-4.0' }), 'Free to use, change and share under CC BY 4.0, crediting Slatebox.')
   // The version shown is the stored publishedVersion: what approval said, what the thread says, what a branch names.
   assert.equal(versionLine({ publishedAt: '2026-11-23T12:00:00Z', publishedVersion: 1 }, { n: 1 }), 'Version 1 · published 23 Nov 2026')
   assert.equal(versionLine({ publishedAt: '2026-11-23T12:00:00Z', publishedVersion: 3, publishedCount: 2 }, { n: 3 }), 'Version 3 · published 23 Nov 2026')

@@ -82,7 +82,7 @@ export const RISKS = Object.freeze([
   { code: 'A09', name: 'Security Logging and Alerting Failures', phase: 'run', icon: 'broadcast',
     what: 'Attacks go unseen: events are not logged, logs are not watched, or alerts never lead to action.',
     fix: 'Log sign-in, access and validation failures with context. Alert on sensible thresholds. Keep the playbook current.',
-    fact: '“Great logging with no alerting is of minimal value.” (Top 10:2025, Introduction)' },
+    fact: '“Great logging with no alerting is of minimal value…” (Top 10:2025, Introduction)' },
   { code: 'A10', name: 'Mishandling of Exceptional Conditions', phase: 'build', icon: 'bolt',
     what: 'The application cannot prevent, notice or recover from the unusual: errors leak details, failures fail open.',
     fix: 'Catch errors where they happen. Fail closed: roll back the whole transaction. Handle errors in one place. Limit everything.',
