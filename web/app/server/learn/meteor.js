@@ -25,7 +25,7 @@ import { createLearnKeys } from './keys.mjs'
 import { createLearnAttempts } from './attempts.mjs'
 import { createLearnProgress } from './progress.mjs'
 import { createCourses } from './courses.mjs'
-import { createCertificateStore, createCertificates, lastIssuedFrom } from './certificates.mjs'
+import { createCertificateStore, createCertificates, lastIssuedFrom, platformIssuerName } from './certificates.mjs'
 import { createLearnAssignments } from './assignments.mjs'
 import { classroomMailBlock, courseMailRoutes, createAssignmentMail, serverMailBlock } from './assignment-mail.mjs'
 import { accessIds } from '../projects/core.mjs'
@@ -45,6 +45,8 @@ import { growthStep } from '../growth/meteor.js'
 import { certificateCourseKind } from '../../imports/api/common/growth.mjs'
 import { createCompiledFallback } from './course-compiled.mjs'
 import { setLibraryCourses } from '../library/course-hooks.mjs'
+import { setLibraryPackageHooks } from '../library/package-hooks.mjs'
+import { COMPILE_VERSION, createCourseImporter, createCourseSource } from './course-import.mjs'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { validateWorkshop, gradeQuiz, readPlacements } from 'slateboxjs/workshops/model'
 import { catalogSamples } from 'slateboxjs/workshops/samples'
@@ -146,6 +148,10 @@ const certificates = Object.assign(createCertificates({
   teamName: async (orgId) => (await Organizations.findOneAsync({ _id: orgId }, { fields: { name: 1 } }))?.name || '',
   // Slatebox issues only its own library courses' certificates: the drive's server-side flag, never the course's words
   libraryCourse: (drive) => isLibraryCourseDrive(drive, { items: LibraryItems.rawCollection() }),
+  // "Slatebox" issues its library courses on Slatebox Cloud only; a self-hosted install issues them as itself
+  platformIssuer: () => platformIssuerName({ cloud: isCloudEdition(Meteor.settings), settings: Meteor.settings, origin: appOrigin() }),
+  // no signing key here: a completion record, never something that reads as a verifiable badge
+  completionRecords: () => !credentials?.ready?.(),
   // a team named like a brand issues as that brand only with that brand's domain verified for its sign-in (server/sso),
   // and still routing (a domain whose record has been gone past the grace days no longer counts)
   teamDomains: async (orgId) => {
@@ -341,6 +347,14 @@ export const coursePublisher = createCoursePublisher({
   newKey: () => Random.id(8),
   // a student account's course slates are never made readable by address (the one sharing rule)
   loadUser: (userId) => Meteor.users.findOneAsync({ _id: userId }, { fields: { _id: 1, classroom: 1 } }),
+})
+
+// Courses in library packages (server/library/package-import.mjs): the source a published version was made from, and a
+// course brought in, published here as this server's own (course-import.mjs).
+setLibraryPackageHooks({
+  compilerVersion: COMPILE_VERSION,
+  courseEntry: createCourseSource({ secrets: LearnCoursePacks.rawCollection(), drafts: { findOne: (...args) => MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection('courseDrafts').findOne(...args) } }),
+  importCourse: createCourseImporter({ versions: LibraryVersions.rawCollection(), secrets: LearnCoursePacks.rawCollection(), publisher: { publish: (input) => coursePublisher.publish(input) } }),
 })
 
 /** The courses Slatebox puts in the library, published or refreshed at every start (server/startup.js). */

@@ -6917,7 +6917,7 @@ declare namespace slatebox.library {
       id: string;
       slug: string;
       kind: "component" | "slate" | "presentation" | "integration" | "recipe" | "course" | "infographic";
-      origin: "builtin" | "user";
+      origin: "builtin" | "user" | "imported";
       title: string;
       summary: string;
       /** One of the categories plan, decide, meetings, track, map, make, learn. An integration takes work, workspace, dev, design, business, research or web. */
@@ -6930,7 +6930,7 @@ declare namespace slatebox.library {
         branches?: number;
         [key: string]: unknown;
       };
-      /** branchedFrom or forkedFrom: { itemId, version, title }; madeFor: { kind: "for-you", ideaId } for a component Slatebox built for its author from an idea in For you, or { kind: "tile", tileId } for one built from their tile on the start page. */
+      /** branchedFrom or forkedFrom: { itemId, version, title }; upstream (origin imported): { origin, itemId, version, digest, author, license, url, title, importedAt }, where a library package brought it from; madeFor: { kind: "for-you", ideaId } for a component Slatebox built for its author from an idea in For you, or { kind: "tile", tileId } for one built from their tile on the start page. */
       provenance?: Record<string, unknown>;
       url: string;
       preview?: {
@@ -6953,6 +6953,8 @@ declare namespace slatebox.library {
       description?: string;
       synonyms?: string[];
       license?: string;
+      /** An item brought in from a library package: its author and where it came from before ({ author, chain: [{ origin, itemId, version, author, license, title }], credits }). */
+      attribution?: Record<string, unknown>;
       categoryLocked?: boolean;
       versionCount?: number;
       publishedVersion?: number;
@@ -7008,7 +7010,7 @@ declare namespace slatebox.library {
       id: string;
       slug: string;
       kind: "component" | "slate" | "presentation" | "integration" | "recipe" | "course" | "infographic";
-      origin: "builtin" | "user";
+      origin: "builtin" | "user" | "imported";
       title: string;
       summary: string;
       /** One of the categories plan, decide, meetings, track, map, make, learn. An integration takes work, workspace, dev, design, business, research or web. */
@@ -7021,7 +7023,7 @@ declare namespace slatebox.library {
         branches?: number;
         [key: string]: unknown;
       };
-      /** branchedFrom or forkedFrom: { itemId, version, title }; madeFor: { kind: "for-you", ideaId } for a component Slatebox built for its author from an idea in For you, or { kind: "tile", tileId } for one built from their tile on the start page. */
+      /** branchedFrom or forkedFrom: { itemId, version, title }; upstream (origin imported): { origin, itemId, version, digest, author, license, url, title, importedAt }, where a library package brought it from; madeFor: { kind: "for-you", ideaId } for a component Slatebox built for its author from an idea in For you, or { kind: "tile", tileId } for one built from their tile on the start page. */
       provenance?: Record<string, unknown>;
       url: string;
       preview?: {
@@ -7243,7 +7245,7 @@ declare namespace slatebox.library.review {
       id: string;
       slug: string;
       kind: "component" | "slate" | "presentation" | "integration" | "recipe" | "course" | "infographic";
-      origin: "builtin" | "user";
+      origin: "builtin" | "user" | "imported";
       title: string;
       summary: string;
       /** One of the categories plan, decide, meetings, track, map, make, learn. An integration takes work, workspace, dev, design, business, research or web. */
@@ -7256,7 +7258,7 @@ declare namespace slatebox.library.review {
         branches?: number;
         [key: string]: unknown;
       };
-      /** branchedFrom or forkedFrom: { itemId, version, title }; madeFor: { kind: "for-you", ideaId } for a component Slatebox built for its author from an idea in For you, or { kind: "tile", tileId } for one built from their tile on the start page. */
+      /** branchedFrom or forkedFrom: { itemId, version, title }; upstream (origin imported): { origin, itemId, version, digest, author, license, url, title, importedAt }, where a library package brought it from; madeFor: { kind: "for-you", ideaId } for a component Slatebox built for its author from an idea in For you, or { kind: "tile", tileId } for one built from their tile on the start page. */
       provenance?: Record<string, unknown>;
       url: string;
       preview?: {
@@ -7279,6 +7281,8 @@ declare namespace slatebox.library.review {
       description?: string;
       synonyms?: string[];
       license?: string;
+      /** An item brought in from a library package: its author and where it came from before ({ author, chain: [{ origin, itemId, version, author, license, title }], credits }). */
+      attribution?: Record<string, unknown>;
       categoryLocked?: boolean;
       versionCount?: number;
       publishedVersion?: number;
@@ -7579,6 +7583,145 @@ declare namespace slatebox.media {
     /** False when the host shared nothing about the video (private, removed, or not answering). */
     found: boolean;
     notice?: string;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.packages {
+  /** Library catalog. What this server shares in its library, lightly, for other installs to browse: each published smart component, slate, presentation and course with its author, license, version and the address of its package. Never its content or a course's answers. 50 per page, oldest first; pass next as cursor for more. Open to anyone. @scope slates:read */
+  function catalog(input: {
+    kind?: "component" | "slate" | "presentation" | "course";
+    /** (1–100 characters) */
+    q?: string;
+    /** (at most 12 characters) */
+    cursor?: string;
+  }): Promise<{
+    items: Array<{
+      id: string;
+      slug?: string;
+      kind: "component" | "slate" | "presentation" | "integration" | "recipe" | "course" | "infographic";
+      origin?: string;
+      title: string;
+      summary?: string;
+      category?: string;
+      author?: string;
+      license?: string;
+      version: number;
+      contentHash?: string | null;
+      updatedAt?: string;
+      url?: string;
+      packageUrl?: string;
+      /** remoteCatalog only: this server already holds a copy ({ itemId, version, newer: whether this entry is a newer version }). */
+      here?: Record<string, unknown>;
+      [key: string]: unknown;
+    }>;
+    next?: string;
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.packages {
+  /** Library package. One published library item as a library package (slatebox-library-package, version 1): its content at the published version, its license and attribution, its pictures inlined, a course's source to compile again, and this server's signature when it has a signing key. A draft, hidden or in-review item answers 404; one taken out of the library answers 410 withdrawn. Open to anyone. @scope slates:read */
+  function get(input: {
+    /** The item: its id or its slug (library.list items[].id or .slug). (1–120 characters) */
+    itemId: string;
+    /** A version number (item.publishedVersion by default). (at least 1) */
+    version?: number;
+  }): Promise<{
+    format: string;
+    version: number;
+    item: Record<string, unknown>;
+    digest: string;
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.packages {
+  /** Bring in a library package. Bring a library package into this server: an uploaded package (package), or an item of the Slatebox library by id (remote.itemId: from its live catalog, else the copy this server carries). It is checked in full, signed or not, and becomes your own draft here (origin imported) that keeps where it came from, its author and license; copy true also makes your own copy at once (a course: a project of yours). An administrator of this server may publish it to everyone here at once (publish true). 20 a day. @scope slates:write */
+  function import_(input: {
+    /** A library package (format slatebox-library-package). */
+    package?: Record<string, unknown>;
+    remote?: {
+      /** The item: its id or its slug (library.list items[].id or .slug). (1–120 characters) */
+      itemId: string;
+      /** A version number (item.publishedVersion by default). (at least 1) */
+      version?: number;
+    };
+    /** Also make your own copy now (library.fork). */
+    copy?: boolean;
+    /** An administrator of this server: publish it to everyone here. */
+    publish?: boolean;
+    /** With copy: the copy's name. (1–200 characters) */
+    name?: string;
+  }): Promise<({
+    itemId: string;
+    slug?: string;
+    kind: string;
+    status: string;
+    signature?: "verified" | "unsigned" | "unknown_signer";
+    repeated?: boolean;
+    upstream?: Record<string, unknown> | null;
+    copy?: {
+      shareId?: string | null;
+      projectId?: string;
+      [key: string]: unknown;
+    };
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+  export { import_ as import };
+}
+
+declare namespace slatebox.packages {
+  /** The Slatebox library. The Slatebox library as this server reaches it: Slatebox Cloud's live catalog while getting more from the Slatebox library is on, else (off, or Cloud unreachable) the copy this server carries. Each entry says when a copy is already here, and whether this one is newer. source says which answered (cloud, cache or snapshot). @scope slates:read */
+  function remote(input: {
+    kind?: "component" | "slate" | "presentation" | "course";
+    /** (1–100 characters) */
+    q?: string;
+    /** (at most 12 characters) */
+    cursor?: string;
+  }): Promise<{
+    items: Array<{
+      id: string;
+      slug?: string;
+      kind: "component" | "slate" | "presentation" | "integration" | "recipe" | "course" | "infographic";
+      origin?: string;
+      title: string;
+      summary?: string;
+      category?: string;
+      author?: string;
+      license?: string;
+      version: number;
+      contentHash?: string | null;
+      updatedAt?: string;
+      url?: string;
+      packageUrl?: string;
+      /** remoteCatalog only: this server already holds a copy ({ itemId, version, newer: whether this entry is a newer version }). */
+      here?: Record<string, unknown>;
+      [key: string]: unknown;
+    }>;
+    next?: string;
+    source: "cloud" | "cache" | "snapshot" | "none";
+    fetchedAt?: string;
+    builtAt?: string;
+    reason?: string;
+    sync?: {
+      on?: boolean;
+      locked?: boolean;
+      by?: string;
+      [key: string]: unknown;
+    };
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.packages {
+  /** Get more from the Slatebox library. An administrator of this server turns getting more from the Slatebox library on or off (Admin › Library). Off, this server never reaches it and lists only the copy it carries. An operator's SLATEBOX_LIBRARY_SYNC setting wins. @scope library:review */
+  function setSync(input: {
+    on: boolean;
+  }): Promise<({
+    on?: boolean;
+    locked?: boolean;
+    by?: string;
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }

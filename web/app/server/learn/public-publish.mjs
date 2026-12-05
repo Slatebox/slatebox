@@ -43,6 +43,8 @@ import {
 import { checkSize, contentHash } from '../library/snapshot.mjs'
 import { previewOf } from '../library/core.mjs'
 import { compiledCourse, compiledRecord, coursePackContent } from './course-pack.mjs'
+// the course's source kept with its answers, so the published version travels as a library package (course-import.mjs)
+import { cleanEntry } from './course-import.mjs'
 import { answerableRecord } from './component-answers.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
 
@@ -278,7 +280,7 @@ export function createPublicCoursePublisher(deps) {
     if (changed) {
       // the answers (and the sources to check again later) first: a version is never published before its answers are kept
       // (what a learner is given once they answer, the reveals, stays with the version's secrets, as course-pack does)
-      await secrets.updateOne({ _id: `${id}:${n}` }, { $set: { itemId: id, n, ...structuredClone(pack.secrets), releases: structuredClone(compiled.releases || {}), compiled: answerable.secrets, sources, updatedAt: at() } }, { upsert: true })
+      await secrets.updateOne({ _id: `${id}:${n}` }, { $set: { itemId: id, n, ...structuredClone(pack.secrets), releases: structuredClone(compiled.releases || {}), compiled: answerable.secrets, sources, entry: cleanEntry(entry), updatedAt: at() } }, { upsert: true })
       // then its slates: real slate documents the author owns (only they edit them; anyone holding the address reads)
       // a course hidden while it is checked: the new version's slates are made private, never readable for a moment
       const published = await slates.publish({ compiled, itemId: id, version: n, owner: { userId: principal.userId }, name: entry.title, readable: existing?.status !== 'hidden' })

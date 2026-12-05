@@ -1,0 +1,118 @@
+// Where a server finds library items it does not hold: Slatebox Cloud's public catalog (live, on demand) and the
+// snapshot of it the self-hosted image carries (self-host/library-snapshot/, made at release by
+// scripts/library-snapshot-build.mjs). MIT core: every install may use it; nothing in enterprise/ is needed.
+//
+//   - One switch for everything the library fetches (librarySyncState): settings.library.sync (default on), the
+//     operator's SLATEBOX_LIBRARY_SYNC=off, and Admin › Library's "Get more from the Slatebox library". Off, nothing
+//     is fetched, ever: the snapshot alone answers.
+//   - Fetched only when someone opens the list or copies an item: there is no timer.
+//   - GET only, to one origin, with no cookies, no install id and no identifying header: the fetch sends only its
+//     User-Agent (Slatebox) and the kind, q and cursor of the query.
+//   - The last list for each query is kept (store) and answered when Cloud can't be reached, for at most 7 days; past
+//     that, or with nothing kept, the snapshot answers.
+// No Meteor here: tested over fakes in scripts/library-cloud-source.test.mjs.
+import { libraryError } from '../../imports/api/common/library-model.mjs'
+
+export const CLOUD_LIBRARY_ORIGIN = 'https://app.slatebox.com'
+export const CLOUD_SOURCE_LIMITS = Object.freeze({ listBytes: 2 * 1024 * 1024, packageBytes: 8 * 1024 * 1024, timeoutMs: 15000, maxAgeMs: 7 * 24 * 3600 * 1000 })
+export const SYNC_SETTING_ID = 'library-sync'
+const ITEM_ID = /^[A-Za-z0-9_-]{1,120}$/
+const LIST_KEYS = ['kind', 'q', 'cursor']
+
+/**
+ * Whether this server fetches from the Slatebox library: { on, locked, by }. The operator's environment wins
+ * (SLATEBOX_LIBRARY_SYNC=off: locked off; =on: locked on), then settings.library.sync, then Admin › Library's stored
+ * choice, then on.
+ */
+export function librarySyncState({ env = {}, settings = {}, stored = null } = {}) {
+  const fromEnv = String(env.SLATEBOX_LIBRARY_SYNC ?? '').trim().toLowerCase()
+  if (['off', 'false', '0', 'no'].includes(fromEnv)) return { on: false, locked: true, by: 'env' }
+  if (['on', 'true', '1', 'yes'].includes(fromEnv)) return { on: true, locked: true, by: 'env' }
+  if (settings?.library?.sync === false) return { on: false, locked: true, by: 'settings' }
+  if (typeof stored?.on === 'boolean') return { on: stored.on, locked: false, by: 'admin' }
+  return { on: true, locked: false, by: 'default' }
+}
+
+/** The query a list request sends: kind, q and cursor only, each checked. */
+export function listQuery(input = {}) {
+  const query = {}
+  for (const key of LIST_KEYS) {
+    const value = input[key]
+    if (value === undefined || value === null || value === '') continue
+    const text = String(value).slice(0, key === 'q' ? 100 : 20)
+    if (key === 'cursor' && !/^[0-9]{1,9}$/.test(text)) continue
+    if (key === 'kind' && !/^[a-z]{1,20}$/.test(text)) continue
+    query[key] = text
+  }
+  return query
+}
+
+const cacheKey = (query) => `list:${LIST_KEYS.map((key) => query[key] ?? '').join('|')}`
+
+/** The snapshot's list for a query, as the catalog answers it (its own paging: 50 at a time). */
+export function snapshotList(index, query = {}) {
+  const items = Array.isArray(index?.items) ? index.items : []
+  const q = String(query.q || '').toLowerCase()
+  const kept = items.filter((entry) => (!query.kind || entry.kind === query.kind) && (!q || `${entry.title} ${entry.summary}`.toLowerCase().includes(q)))
+  const start = Number(query.cursor || 0)
+  const page = kept.slice(start, start + 50)
+  return { items: page, ...(start + 50 < kept.length && { next: String(start + 50) }) }
+}
+
+/**
+ * fetchJson(url, { maxBytes }) → the parsed body (throws on any failure); store: { get(key), put(key, doc) };
+ * snapshot: { index() → { builtAt, items } | null, package(itemId) → package | null }; sync() → librarySyncState.
+ */
+export function createCloudSource({ fetchJson, store, snapshot, sync, origin = CLOUD_LIBRARY_ORIGIN, now = Date.now, log = () => {} }) {
+  const base = String(origin).replace(/\/+$/, '')
+
+  async function fromSnapshot(query, reason) {
+    const index = await snapshot?.index?.()
+    return { ...snapshotList(index, query), source: 'snapshot', ...(index?.builtAt && { builtAt: index.builtAt }), ...(reason && { reason }) }
+  }
+
+  /** A page of the catalog: { items, next?, source: cloud | cache | snapshot, fetchedAt?, reason? }. */
+  async function list(input = {}) {
+    const query = listQuery(input)
+    const state = await sync()
+    if (!state.on) return { ...(await fromSnapshot(query, 'sync_off')), sync: state }
+    const url = new URL('/api/v1/library/catalog', base)
+    for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value)
+    try {
+      const body = await fetchJson(url.href, { maxBytes: CLOUD_SOURCE_LIMITS.listBytes })
+      const items = Array.isArray(body?.items) ? body.items.filter((entry) => entry && ITEM_ID.test(String(entry.id || ''))) : []
+      const page = { items, ...(typeof body?.next === 'string' && /^[0-9]{1,9}$/.test(body.next) && { next: body.next }) }
+      const fetchedAt = new Date(now()).toISOString()
+      await store?.put?.(cacheKey(query), { ...page, fetchedAt })
+      return { ...page, source: 'cloud', fetchedAt, sync: state }
+    } catch (error) {
+      log(`[library] the Slatebox library could not be reached: ${error?.message || error}`)
+      const kept = await store?.get?.(cacheKey(query))
+      if (kept && now() - Date.parse(kept.fetchedAt) <= CLOUD_SOURCE_LIMITS.maxAgeMs) return { items: kept.items || [], ...(kept.next && { next: kept.next }), source: 'cache', fetchedAt: kept.fetchedAt, sync: state }
+      return { ...(await fromSnapshot(query, 'unreachable')), sync: state }
+    }
+  }
+
+  /** One package: from Cloud while sync is on (the snapshot's when Cloud can't be reached), else the snapshot's. */
+  async function packageOf(itemId, { version } = {}) {
+    if (!ITEM_ID.test(String(itemId || ''))) throw libraryError(400, 'invalid_request', 'Name the library item (itemId).', { field: 'itemId' })
+    const state = await sync()
+    if (state.on) {
+      const url = new URL(`/api/v1/library/package/${encodeURIComponent(itemId)}`, base)
+      if (Number.isInteger(version)) url.searchParams.set('version', String(version))
+      try {
+        return { pkg: await fetchJson(url.href, { maxBytes: CLOUD_SOURCE_LIMITS.packageBytes }), source: 'cloud' }
+      } catch (error) {
+        if (error?.status === 410) throw libraryError(410, 'withdrawn', 'This item was taken out of the Slatebox library at its source.')
+        log(`[library] a package could not be fetched: ${error?.message || error}`)
+      }
+    }
+    const kept = await snapshot?.package?.(itemId)
+    if (kept) return { pkg: kept, source: 'snapshot' }
+    throw libraryError(503, 'library_unreachable', state.on
+      ? 'The Slatebox library can’t be reached just now, and this item is not in the copy this server carries. Try again later.'
+      : 'Getting more from the Slatebox library is off on this server, and this item is not in the copy it carries.')
+  }
+
+  return { list, package: packageOf, origin: base }
+}

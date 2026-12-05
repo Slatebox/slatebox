@@ -145,7 +145,7 @@ let counter = 0;
  * the rest of the world uses, and who reviews. → { library, items, versions, events, notices, decks, ready } (ready: the seed).
  */
 export function makeLibrary({ slates, saveCore, reviewers = ["admin"], users = {}, teamAdmins = [], resolveSlateForUser, latestPresentation, publishedPresentation,
-  copyPresentation, applyWorkshopOperations, refineWithAI, listingGate, agentsPaused, integrations, recipes, courses, infographics, now = () => Date.parse("2026-11-23T12:00:00.000Z"), seed = true } = {}) {
+  copyPresentation, applyWorkshopOperations, refineWithAI, listingGate, agentsPaused, integrations, recipes, courses, infographics, packages, now = () => Date.parse("2026-11-23T12:00:00.000Z"), seed = true } = {}) {
   const items = libraryCollection();
   const versions = libraryCollection();
   const events = libraryCollection();
@@ -157,7 +157,7 @@ export function makeLibrary({ slates, saveCore, reviewers = ["admin"], users = {
     items, versions, events, counters, slates, saveCore,
     isLibraryReviewer: async (userId) => reviewers.includes(userId),
     countReviewers: async () => reviewers.length,
-    loadUser: async (userId) => (userId ? { _id: userId, orgId: users[userId]?.orgId ?? null, isAnonymous: Boolean(users[userId]?.isAnonymous), name: users[userId]?.name ?? "", ...(users[userId]?.classroom && { classroom: users[userId].classroom }) } : null),
+    loadUser: async (userId) => (userId ? { _id: userId, orgId: users[userId]?.orgId ?? null, isAnonymous: Boolean(users[userId]?.isAnonymous), name: users[userId]?.name ?? "", ...(users[userId]?.probe && { probe: true }), ...(users[userId]?.classroom && { classroom: users[userId].classroom }) } : null),
     isTeamAdmin: async (userId, orgId) => teamAdmins.some((admin) => admin.userId === userId && admin.orgId === orgId),
     resolveSlateForUser: resolveSlateForUser || (async (shareId, userId) => {
       const slate = await slates.findOne({ shareId });
@@ -176,6 +176,7 @@ export function makeLibrary({ slates, saveCore, reviewers = ["admin"], users = {
     ...(recipes && { recipes }),
     ...(courses && { courses }),
     ...(infographics && { infographics }),
+    ...(packages && { packages }),
     notify: async (notice) => { notices.push({ type: notice.type, itemId: notice.item._id, message: notice.message }); },
     generateShareId: async () => "lib" + (++share),
     newId: () => "id" + String(++counter).padStart(8, "0"),

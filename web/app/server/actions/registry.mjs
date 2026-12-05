@@ -133,8 +133,12 @@ export function defineAction(definition) {
   if (definition.publicCache != null) {
     const maxAge = definition.publicCache?.maxAge
     if (kind !== 'read' || !principals.includes('visitor')) fail(id, 'publicCache is for a read a visitor may make')
-    if (!Number.isInteger(maxAge) || maxAge < 1 || maxAge > 86400 || Object.keys(definition.publicCache).length !== 1)
-      fail(id, 'publicCache is { maxAge } in whole seconds, 1 to 86400')
+    // browserMaxAge (optional): how long a browser keeps it, at most maxAge (60 seconds when left out)
+    const browserMaxAge = definition.publicCache?.browserMaxAge
+    const extra = Object.keys(definition.publicCache).filter((key) => key !== 'maxAge' && key !== 'browserMaxAge')
+    if (!Number.isInteger(maxAge) || maxAge < 1 || maxAge > 86400 || extra.length ||
+      (browserMaxAge !== undefined && (!Number.isInteger(browserMaxAge) || browserMaxAge < 1 || browserMaxAge > maxAge)))
+      fail(id, 'publicCache is { maxAge, browserMaxAge? } in whole seconds, 1 to 86400 (browserMaxAge at most maxAge)')
   }
   if (mounts.ddp && !principals.some((p) => p !== 'agent' && p !== 'visitor'))
     fail(id, 'a Meteor method is called by a signed-in session')
@@ -211,7 +215,7 @@ export function defineAction(definition) {
     successStatus: definition.successStatus || (kind === 'write' ? 201 : 200),
     bodyLimit: definition.bodyLimit || '100kb',
     tool: definition.tool || null,
-    publicCache: definition.publicCache ? { maxAge: definition.publicCache.maxAge } : null,
+    publicCache: definition.publicCache ? { maxAge: definition.publicCache.maxAge, ...(definition.publicCache.browserMaxAge && { browserMaxAge: definition.publicCache.browserMaxAge }) } : null,
     audit: definition.audit || null,
   })
 }

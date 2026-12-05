@@ -18,6 +18,7 @@
 //   - settings.enterprise.cloudLibrary: false turns it off (the operator's switch).
 // No credentials are sent: the export is public.
 import { secretInPath } from '/imports/api/common/library-model.mjs'
+import { librarySyncState } from '/server/library/cloud-source.mjs'
 import { communityCard } from './gallery-admin.mjs'
 import { checkMcpUrl } from './mcp-fetch.mjs'
 
@@ -26,7 +27,8 @@ export const CLOUD_LIBRARY_LIMITS = Object.freeze({ pages: 20, cards: 400, maxBy
 export const CLOUD_EXPORT_PATH = '/api/v1/library/export'
 
 /** Whether this install pulls Community cards from Slatebox Cloud: a self-hosted install, unless its operator says no. */
-export const cloudLibraryOn = ({ via, settings }) => via === 'self-host' && settings?.enterprise?.cloudLibrary !== false
+// The library's one switch (core: server/library/cloud-source.mjs librarySyncState) turns this pull off too.
+export const cloudLibraryOn = ({ via, settings, env = process.env }) => via === 'self-host' && settings?.enterprise?.cloudLibrary !== false && librarySyncState({ env, settings }).on
 
 /**
  * fetch: the guarded fetch (createMcpFetch with methods ['GET'], no redirects, small answers);

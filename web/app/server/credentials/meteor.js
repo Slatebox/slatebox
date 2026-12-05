@@ -58,6 +58,19 @@ export const credentials = createCredentials({
   },
 })
 
+/**
+ * This server's library package signer (server/library/package.mjs signPackage): its issuer DID and current key, or null
+ * while it has none. A package is signed over its digest; the DID document this server already publishes checks it.
+ */
+export function packageSigner() {
+  if (!ring) return null
+  const { did } = issuer()
+  const signer = ring.signer(did)
+  return { did, kid: ring.current.id, sign: (bytes) => signer.sign({ data: bytes }) }
+}
+export const issuerDid = () => issuer().did
+export const ownDidDocument = () => (ring ? credentials.didDocument() : null)
+
 export function mountCredentials(app) {
   const forwardedCount = Number.parseInt(process.env.HTTP_FORWARDED_COUNT, 10) || 0
   mountCredentialRoutes(app, { credentials, origin, addressOf: (req) => clientAddress(req, forwardedCount) })

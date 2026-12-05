@@ -33,9 +33,9 @@ const counts = { type: 'object', properties: { copies: { type: 'integer' }, adds
 export const itemSummary = {
   type: 'object',
   properties: {
-    id: { type: 'string' }, slug: { type: 'string' }, kind: kindInput, origin: { type: 'string', enum: ['builtin', 'user'] },
+    id: { type: 'string' }, slug: { type: 'string' }, kind: kindInput, origin: { type: 'string', enum: ['builtin', 'user', 'imported'] },
     title: { type: 'string' }, summary: { type: 'string' }, category: categoryInput, authorName: { type: 'string' },
-    publishedAt: { type: 'string' }, counts, provenance: { type: 'object', description: 'branchedFrom or forkedFrom: { itemId, version, title }; madeFor: { kind: "for-you", ideaId } for a component Slatebox built for its author from an idea in For you, or { kind: "tile", tileId } for one built from their tile on the start page.' },
+    publishedAt: { type: 'string' }, counts, provenance: { type: 'object', description: 'branchedFrom or forkedFrom: { itemId, version, title }; upstream (origin imported): { origin, itemId, version, digest, author, license, url, title, importedAt }, where a library package brought it from; madeFor: { kind: "for-you", ideaId } for a component Slatebox built for its author from an idea in For you, or { kind: "tile", tileId } for one built from their tile on the start page.' },
     url: { type: 'string' }, preview: { type: 'object', properties: { kind: kindInput, boardKind: { type: 'string' }, notes: { type: 'integer' }, trigger: { type: ['string', 'null'] }, repeat: { type: ['string', 'null'], description: 'A recipe: when it runs again, in words ("On every push", "Every Monday at 7:30"), from its spec.' }, integrations: { type: 'array', items: { type: 'string' } }, lines: { type: 'array', items: { type: 'string' } }, presentation: { type: 'boolean', description: 'A slate or infographic published with its presentation (its card says "Has a presentation" and offers Play).' }, steps: { type: 'integer', description: 'How many steps its presentation plays.' } } },
     audience: audienceInput,
   },
@@ -46,6 +46,7 @@ export const itemDetail = {
   properties: {
     ...itemSummary.properties,
     description: { type: 'string' }, synonyms: { type: 'array', items: { type: 'string' } }, license: { type: 'string' },
+    attribution: { type: 'object', description: 'An item brought in from a library package: its author and where it came from before ({ author, chain: [{ origin, itemId, version, author, license, title }], credits }).' },
     categoryLocked: { type: 'boolean' }, versionCount: { type: 'integer' }, publishedVersion: { type: 'integer' }, publishedCount: { type: 'integer', description: 'How many times it has been published, when more than once (absent: once).' },
     status: { type: 'string', enum: [...LIBRARY_STATUSES], description: 'Its author and reviewers only.' },
     reviewStatus: { type: 'string', description: 'The state of the version waiting for review (its author and reviewers only).' },

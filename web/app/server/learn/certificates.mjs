@@ -156,8 +156,25 @@ export function initialsOf(user) {
 /** The name a certificate shows for an account: initials only for a student under 13 or of unknown age. */
 export const shownNameOf = (user) => (initialsOnly(user) ? initialsOf(user) : authorNameOf(user))
 
-/** Slatebox, the issuer of its own library courses only. */
+/** Slatebox, the issuer of its own library courses only, and only on Slatebox Cloud. */
 export const PLATFORM_ISSUER = 'Slatebox'
+
+/**
+ * Who issues a Slatebox library course's certificates on this server: "Slatebox" on Slatebox Cloud only. A self-hosted
+ * install issues them itself, under its own name (settings.credentials.issuer.name) or "Slatebox at <its host>", and
+ * signs them with its own DID: a badge earned on an install never says slatebox.com issued it.
+ */
+export function platformIssuerName({ cloud = false, settings = {}, origin = '' } = {}) {
+  if (cloud) return PLATFORM_ISSUER
+  const own = String(settings?.credentials?.issuer?.name || '').replace(/\s+/g, ' ').trim().slice(0, 100)
+  if (own) return own
+  let host = ''
+  try { host = new URL(origin).host } catch { host = '' }
+  return host ? `Slatebox at ${host}` : 'This Slatebox server'
+}
+
+/** What an unsigned completion record says it is (a server with no signing key issues these instead of badges). */
+export const completionRecordNote = (issuer) => `Completion record from ${issuer || 'this server'}. Not a verifiable badge.`
 /** The note an author's credential carries: who signs it, and why. */
 export const ISSUED_ON = 'Issued on Slatebox. Slatebox hosts this course and signs this credential to attest that its record is genuine; the course author named here issued it.'
 /** Badge problems that only change the badge's name (it is issued under the course title); every other one refuses. */
@@ -297,7 +314,7 @@ export function credentialInput(row, user, { verifyUrl, description = null }) {
  *   teamDomains(orgId) → [domain]  the team's verified sign-in domains (server/sso), for a team named like a brand
  *   newId() now() origin()
  */
-export function createCertificates({ store, users, attempts, record = async () => null, lastIssued = null, recertFor = async () => null, teamName = async () => '', libraryCourse = async () => false, teamDomains = async () => [], newId = () => randomBytes(18).toString('base64').replace(/[^A-Za-z0-9]/g, '').slice(0, 24).padEnd(24, 'x'), now = () => Date.now(), origin = () => '', credentials = null, linkedInOrganizationId = () => null, canRevoke = async () => false, onIssued = null, log = (message, detail) => console.error(message, detail) }) { // eslint-disable-line no-console
+export function createCertificates({ store, users, attempts, record = async () => null, lastIssued = null, recertFor = async () => null, teamName = async () => '', libraryCourse = async () => false, platformIssuer = () => PLATFORM_ISSUER, completionRecords = () => false, teamDomains = async () => [], newId = () => randomBytes(18).toString('base64').replace(/[^A-Za-z0-9]/g, '').slice(0, 24).padEnd(24, 'x'), now = () => Date.now(), origin = () => '', credentials = null, linkedInOrganizationId = () => null, canRevoke = async () => false, onIssued = null, log = (message, detail) => console.error(message, detail) }) { // eslint-disable-line no-console
   if (!store || !users || !attempts) throw new Error('createCertificates needs store, users and attempts')
   const verifyUrl = (id) => (origin() ? new URL(`/verify/${id}`, origin()).href : `/verify/${id}`)
 
@@ -305,9 +322,13 @@ export function createCertificates({ store, users, attempts, record = async () =
   function view(row, chain = null) {
     const at = now()
     const expiresAt = iso(row.expiresAt)
+    // a server with no signing key (completionRecords) issues a plain completion record, never something that reads as a
+    // verifiable badge; one already signed stays a certificate
+    const unsigned = !row.credential?.id && completionRecords()
     const out = {
       certificateId: row._id,
-      kind: 'certificate',
+      kind: unsigned ? 'completion-record' : 'certificate',
+      ...(unsigned && { note: completionRecordNote(row.issuer) }),
       learner: { name: row.learner?.name || 'Someone' },
       course: { projectId: row.course.projectId, title: row.course.title, version: row.course.version, contentHash: row.course.contentHash },
       badge: row.badge,
@@ -343,7 +364,7 @@ export function createCertificates({ store, users, attempts, record = async () =
 
   /** Who issues a drive's course certificates: Slatebox (a library course), the project's team, or its owner. */
   async function issuerOf(drive) {
-    if (await libraryCourse(drive)) return { name: PLATFORM_ISSUER, issuedBy: { kind: 'library' } }
+    if (await libraryCourse(drive)) return { name: platformIssuer() || PLATFORM_ISSUER, issuedBy: { kind: 'library' } }
     const team = drive.orgId ? String((await teamName(drive.orgId)) || '').trim() : ''
     if (team) return { name: authorIssuerName(team), raw: team, issuedBy: { kind: 'team' } }
     const owner = drive.ownerId ? await users.findOne({ _id: drive.ownerId }, { projection: USER_FIELDS }) : null
