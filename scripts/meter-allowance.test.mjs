@@ -556,6 +556,68 @@ test('in the running meter: a guest builds although other guests on the network 
   assert.equal(late.stores.counters.get(`address:guest:${ADDR}:${dayKey(NOW)}`)[allowanceField('start.build')], 150, 'nothing taken past the network\'s share')
 })
 
+const CLOUD_BUILDS_USED_UP = `Free builds for guests are used up for today. ${SAVE_WAY}`
+const CLOUD_TURNS_USED_UP = `Free talks with Slatebox for guests are used up for today. ${SAVE_WAY}`
+
+test('launch/caps review: guests from many networks never pass what all guests may cost a day (guestCloudMicrosPerDay), the free agent allowance\'s guests counted with them', async () => {
+  // 150 a network lets a rotation of addresses take 150 builds and 150 turns each; the shared budget's month was the
+  // only bound past that, so it is the day's guest share now, the one the owner's launch caps set
+  const rows = new Map()
+  const io = {
+    async get(_, key) { await new Promise(r => setImmediate(r)); return rows.get(key) ? { ...rows.get(key) } : null },
+    async incIf(_, key, inc, guards) { await new Promise(r => setImmediate(r)); const row = rows.get(key) || {}; if (!guardsPass(row, guards)) return false; for (const [k, v] of Object.entries(inc)) row[k] = (row[k] || 0) + v; rows.set(key, row); return true },
+    async add(_, key, fields) { const row = rows.get(key) || {}; for (const [k, v] of Object.entries(fields)) row[k] = (row[k] || 0) + v; rows.set(key, row) },
+  }
+  const hold = (who, n, cap = 10_000) => holdAllowance(io, { feature: 'start.build', perDay: 1, perAddress: 150, keys: { day: `user:${who}:d`, global: 'g', address: `address:guest:198.51.100.${n}:d`, globalDay: 'gd' }, ceilingMicros: 1000, estimateMicros: 100, globalCap: 1e12, guestCloudMicrosPerDay: cap, now: NOW })
+  // 30 guests, each from its own address, all at once: the day's 10,000 holds 10 builds of 1,000, never more
+  const all = await Promise.all(Array.from({ length: 30 }, (_, i) => hold('rot' + i, i)))
+  assert.equal(all.filter(h => h.ok).length, 10)
+  assert.ok(all.filter(h => !h.ok).every(h => h.code === 'guest-cloud'), JSON.stringify(all.filter(h => !h.ok)))
+  assert.equal(rows.get('gd').agentGuestHeldMicros, 10_000)
+  assert.ok(all.every(h => !h.ok || h.guestShare === true))
+  // a refused one took nothing: not the guest's build, not the address's
+  const refusedAt = all.findIndex(h => !h.ok)
+  assert.equal(rows.get(`user:rot${refusedAt}:d`)?.allowance_start_build || 0, 0)
+  assert.equal(rows.get(`address:guest:198.51.100.${refusedAt}:d`)?.allowance_start_build || 0, 0)
+  // what a hold did not spend comes back to the day's share, and another guest can build
+  await releaseAllowance(io, { ...all.find(h => h.ok) }, { ok: true }, NOW)
+  assert.equal(rows.get('gd').agentGuestHeldMicros, 9_000)
+  assert.equal((await hold('late', 99)).ok, true)
+  // the free agent allowance's guests spend on the same count: spent there, none here
+  rows.set('gd', { agentGuestMicros: 10_000 })
+  assert.equal((await hold('after-agent', 98)).code, 'guest-cloud')
+  // no number (or 0, which turns the agent allowance's guest part off): the start page keeps only the month's ceiling
+  assert.equal((await hold('uncapped', 97, 0)).ok, true)
+  // the words: never "you've used", and the way on keeps the work
+  const ask = (taken, feature = 'start.build') => route({ kind: 'ai', feature, person: { id: 'rot-x', anonymous: true }, keys: {}, usage: {}, wallets: {}, global: {}, settings: cloud(), allowanceTaken: taken, now: NOW })
+  assert.deepEqual([ask('guest-cloud').code, ask('guest-cloud').message], ['guest', CLOUD_BUILDS_USED_UP])
+  assert.equal(ask('guest-cloud', 'start.interview').message, CLOUD_TURNS_USED_UP)
+  assert.equal(ask('paused').message, CLOUD_BUILDS_USED_UP)
+  assert.equal(route({ kind: 'ai', feature: 'start.build', person: { id: 'rot-y', anonymous: true }, keys: {}, usage: {}, wallets: {}, global: { monthFreeMicros: 1_100_000_000 }, settings: cloud(), now: NOW }).message, CLOUD_BUILDS_USED_UP)
+  assert.equal(ask('address').message, NETWORK_BUILDS_USED_UP)
+  // a stopped guest reads the plain words whatever else stopped it
+  assert.equal(route({ kind: 'ai', feature: 'start.build', person: { id: 'rot-z', anonymous: true, freeStopped: true }, keys: {}, usage: {}, wallets: {}, global: {}, settings: cloud(), allowanceTaken: 'guest-cloud', now: NOW }).message, GUEST_BUILD_USED_UP)
+})
+
+test('in the running meter: a guest\'s start page spend counts in all guests\' share of Cloud\'s day; at its end the guest is refused in its words and nothing is taken', async () => {
+  const ADDR = '203.0.113.61'
+  const w = await meterWorld({ person: { anonymous: true }, settings: cloud(), address: ADDR })
+  assert.equal(await startTurn('start.build', 9000), 'allowance')
+  const gd = w.stores.counters.get(`global:${dayKey(NOW)}`)
+  assert.deepEqual([gd.agentGuestMicros, gd.agentGuestHeldMicros || 0], [9000, 0], 'spent on the guests\' day, nothing left held')
+  const cap = DEFAULT_METERING.agentAllowance.guestCloudMicrosPerDay
+  const late = await meterWorld({ person: { anonymous: true }, settings: cloud(), address: '203.0.113.62' })
+  late.stores.counters.set(`global:${dayKey(NOW)}`, { agentGuestMicros: cap })
+  await assert.rejects(startTurn('start.build'), error => error.error === 'guest' && error.reason === CLOUD_BUILDS_USED_UP)
+  await assert.rejects(startTurn(), error => error.error === 'guest' && error.reason === CLOUD_TURNS_USED_UP)
+  assert.equal(late.stores.counters.get(`address:guest:203.0.113.62:${dayKey(NOW)}`)?.[allowanceField('start.build')] || 0, 0)
+  // a signed-in person's start page is not a guest's: it never counts there
+  const p = await meterWorld({ person: fresh, settings: cloud(), address: '203.0.113.63' })
+  p.stores.counters.set(`global:${dayKey(NOW)}`, { agentGuestMicros: cap })
+  assert.equal(await startTurn(), 'allowance')
+  assert.equal(p.stores.counters.get(`global:${dayKey(NOW)}`).agentGuestMicros, cap)
+})
+
 test('the start page\'s guest refusal: Save your work turns the same guest into the account and comes back to /new (to=start)', async () => {
   for (const file of ['web/app/imports/ui/pages/FirstSlate.jsx', 'web/app/imports/ui/components/start/StartInterview.jsx']) {
     const ui = read(file)

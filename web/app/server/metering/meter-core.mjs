@@ -99,9 +99,12 @@ export function createMeter({ enabled, io, settings: loadSettings, decide, crede
         // address's count one place could take any number of guests' allowances (allowance.mjs GUEST_NO_ADDRESS).
         const guest = decision.allowance.guest === true
         if (guest && !place) return meter.begin({ ...opts, allowanceTaken: 'no-address' })
+        // A guest's start page use also counts in what all guests may cost Cloud a day (the free agent allowance's
+        // guestCloudMicrosPerDay), so guests from many networks never pass it (allowance.mjs holdAllowance).
+        const guestCloud = guest ? (settings.agentAllowance || DEFAULT_AGENT_ALLOWANCE).guestCloudMicrosPerDay : null
         const hold = await holdAllowance(io, {
-          feature: decision.allowance.feature, perDay: decision.allowance.perDay, ...(guest && { perAddress: decision.allowance.perAddress }),
-          keys: { day: `user:${decision.payer.id}:${dayKey(at)}`, global: `global:${monthKey(at)}`, ...(place && { address: `address:${guest ? 'guest:' : ''}${place}:${dayKey(at)}` }) },
+          feature: decision.allowance.feature, perDay: decision.allowance.perDay, ...(guest && { perAddress: decision.allowance.perAddress, guestCloudMicrosPerDay: guestCloud }),
+          keys: { day: `user:${decision.payer.id}:${dayKey(at)}`, global: `global:${monthKey(at)}`, ...(place && { address: `address:${guest ? 'guest:' : ''}${place}:${dayKey(at)}` }), ...(guest && { globalDay: `global:${dayKey(at)}` }) },
           ceilingMicros: action.ceilingMicros, estimateMicros, globalCap: Math.floor(budget.monthlyMicros * budget.pauseAiAt / 100), now: at,
         })
         if (!hold.ok) return meter.begin({ ...opts, allowanceTaken: hold.code })

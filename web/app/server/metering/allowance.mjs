@@ -97,9 +97,16 @@ const GUEST_ADDRESS_USED_UP = Object.freeze({
   'start.interview': `Free talks with Slatebox from this network are used up for today. ${SAVE_WAY}`,
   'start.build': `Free builds from this network are used up for today. ${SAVE_WAY}`,
 })
-/** The words for a guest whose allowance for a feature is used up today (reason 'address': their network's share). */
+// reason 'cloud': what all guests together may cost Slatebox today (the free agent allowance's guestCloudMicrosPerDay)
+// is spent, or the shared budget's ceiling stopped it: this guest may have used none of theirs, so never "you've used"
+const GUEST_CLOUD_USED_UP = Object.freeze({
+  'start.interview': `Free talks with Slatebox for guests are used up for today. ${SAVE_WAY}`,
+  'start.build': `Free builds for guests are used up for today. ${SAVE_WAY}`,
+})
+/** The words for a guest whose allowance for a feature is used up today (reason 'address': their network's share;
+ *  'cloud': all guests' share of Cloud's day, or the shared budget). */
 export const guestUsedUpWords = (feature, reason = null) => {
-  const words = reason === 'address' ? GUEST_ADDRESS_USED_UP : GUEST_USED_UP
+  const words = reason === 'address' ? GUEST_ADDRESS_USED_UP : reason === 'cloud' ? GUEST_CLOUD_USED_UP : GUEST_USED_UP
   return words[feature] || words['start.interview']
 }
 // A guest whose network address is not known (only a proxy's or the cluster's is seen): the allowance's share per
@@ -217,7 +224,8 @@ export function allowanceCheck({ kind, feature, person, usage = {}, settings, le
  * → null (not about this request), { ok: true, feature, perDay, perAddress, guest: true },
  *   or { ok: false, usedUp: true, reason? } (theirs or their address's is gone today, or it is turned off, or the
  *   shared budget paused it: a guest has no other way to pay, so the refusal says to save the account;
- *   reason 'address': the network address's share was used, not the guest's own: guestUsedUpWords),
+ *   reason 'address': the network address's share was used, not the guest's own; reason 'cloud': all guests' share
+ *   of Cloud's day, or the shared budget, stopped it: guestUsedUpWords),
  *   or { ok: false, noAddress: true } (the caller's network address is not known: GUEST_NO_ADDRESS).
  */
 export function guestAllowanceCheck({ kind, feature, person, usage = {}, settings, level = 0, taken = null }) {
@@ -227,8 +235,11 @@ export function guestAllowanceCheck({ kind, feature, person, usage = {}, setting
   if (!Number.isInteger(perDay) || perDay <= 0 || !Number.isInteger(perAddress) || perAddress <= 0) return { ok: false, usedUp: true }
   // the caller's address is not known: not given, in words of its own (nothing was used up)
   if (taken === 'no-address') return { ok: false, usedUp: false, noAddress: true }
-  if (taken === 'address' && person.freeStopped !== true && level < settings.budget.pauseAiAt) return { ok: false, usedUp: true, reason: 'address' }
-  if (person.freeStopped === true || level >= settings.budget.pauseAiAt || taken) return { ok: false, usedUp: true }
+  if (person.freeStopped === true) return { ok: false, usedUp: true }
+  // all guests' share of Cloud's day spent (holdAllowance 'guest-cloud'), or the shared budget at its ceiling
+  if (level >= settings.budget.pauseAiAt || taken === 'guest-cloud' || taken === 'paused') return { ok: false, usedUp: true, reason: 'cloud' }
+  if (taken === 'address') return { ok: false, usedUp: true, reason: 'address' }
+  if (taken) return { ok: false, usedUp: true }
   if ((usage.allowanceToday?.[feature] || 0) >= perDay) return { ok: false, usedUp: true }
   return { ok: true, feature, perDay, perAddress, guest: true }
 }
@@ -241,33 +252,47 @@ const negate = fields => Object.fromEntries(Object.entries(fields).map(([k, v]) 
  * sets the request's most possible spend aside on the shared budget's month, each with one
  * conditional update, so two requests at the same moment cannot both take the last use, nor pass
  * the budget's ceiling. keys: { day, global, address? } (address: `address:<bucket>:<UTC day>`).
- * → { ok: true, route: 'allowance', feature, field, keys, holdMicros, leftMicros, used: false }
- *   | { ok: false, code: 'used-up' | 'address' | 'paused' }
+ * The guest allowance (guestCloudMicrosPerDay, a positive number, with keys.globalDay `global:<UTC day>`) also sets the
+ * hold aside on Cloud's day as guests' spend (agentGuestHeldMicros, then agentGuestMicros once recorded: record.mjs),
+ * the count the free agent allowance's guestCloudMicrosPerDay bounds, so the start page's guests, from however many
+ * networks, never cost more a day than all guests may (launch/caps review 2026-12-05).
+ * → { ok: true, route: 'allowance', feature, field, keys, holdMicros, leftMicros, used: false, guestShare? }
+ *   | { ok: false, code: 'used-up' | 'address' | 'paused' | 'guest-cloud' }
  */
-export async function holdAllowance(io, { feature, perDay, perAddress: addressCap = null, keys, ceilingMicros, estimateMicros, globalCap, now }) {
+export async function holdAllowance(io, { feature, perDay, perAddress: addressCap = null, keys, ceilingMicros, estimateMicros, globalCap, guestCloudMicrosPerDay = null, now }) {
   const field = allowanceField(feature)
   const need = Math.max(1, estimateMicros)
   // the guest allowance names its own share per address; the personalization allowance's is PEOPLE_PER_ADDRESS people's worth
   const perAddress = Number.isInteger(addressCap) && addressCap > 0 ? addressCap : perDay * PEOPLE_PER_ADDRESS
+  // all guests' share of Cloud's day (the guest allowance only), counted with the free agent allowance's guests
+  const guestShare = Boolean(keys.globalDay) && Number.isFinite(guestCloudMicrosPerDay) && guestCloudMicrosPerDay > 0
   for (let attempt = 0; attempt < 5; attempt++) {
-    const [day, global, place] = (await Promise.all([io.get('counters', keys.day), io.get('counters', keys.global),
-      keys.address ? io.get('counters', keys.address) : null])).map(d => d || {})
+    const [day, global, place, globalDay] = (await Promise.all([io.get('counters', keys.day), io.get('counters', keys.global),
+      keys.address ? io.get('counters', keys.address) : null, guestShare ? io.get('counters', keys.globalDay) : null])).map(d => d || {})
     if ((day[field] || 0) >= perDay) return refuse('used-up')
     if (keys.address && (place[field] || 0) >= perAddress) return refuse('address')
     const globalLeft = globalCap - (global.freeMicros || 0) - (global.heldMicros || 0)
     if (globalLeft < need) return refuse('paused')
-    const hold = Math.max(1, Math.min(ceilingMicros, globalLeft))
+    const guestCloudLeft = guestShare ? guestCloudMicrosPerDay - (globalDay.agentGuestMicros || 0) - (globalDay.agentGuestHeldMicros || 0) : Infinity
+    if (guestCloudLeft < need) return refuse('guest-cloud')
+    const hold = Math.max(1, Math.min(ceilingMicros, globalLeft, guestCloudLeft))
     if (!await io.incIf('counters', keys.day, { [field]: 1 }, [{ sum: { [field]: 1 }, max: perDay - 1 }], now)) continue
     if (keys.address && !await io.incIf('counters', keys.address, { [field]: 1 }, [{ sum: { [field]: 1 }, max: perAddress - 1 }], now)) {
       await io.add('counters', keys.day, negate({ [field]: 1 }), now)
       continue
     }
-    if (!await io.incIf('counters', keys.global, { heldMicros: hold }, [{ sum: { freeMicros: 1, heldMicros: 1 }, max: globalCap - hold }], now)) {
+    if (guestShare && !await io.incIf('counters', keys.globalDay, { agentGuestHeldMicros: hold }, [{ sum: { agentGuestMicros: 1, agentGuestHeldMicros: 1 }, max: guestCloudMicrosPerDay - hold }], now)) {
       await io.add('counters', keys.day, negate({ [field]: 1 }), now)
       if (keys.address) await io.add('counters', keys.address, negate({ [field]: 1 }), now)
       continue
     }
-    return { ok: true, route: 'allowance', feature, field, keys, holdMicros: hold, leftMicros: hold, used: false }
+    if (!await io.incIf('counters', keys.global, { heldMicros: hold }, [{ sum: { freeMicros: 1, heldMicros: 1 }, max: globalCap - hold }], now)) {
+      await io.add('counters', keys.day, negate({ [field]: 1 }), now)
+      if (keys.address) await io.add('counters', keys.address, negate({ [field]: 1 }), now)
+      if (guestShare) await io.add('counters', keys.globalDay, { agentGuestHeldMicros: -hold }, now)
+      continue
+    }
+    return { ok: true, route: 'allowance', feature, field, keys, holdMicros: hold, leftMicros: hold, used: false, ...(guestShare && { guestShare: true }) }
   }
   return refuse('used-up')
 }
@@ -281,6 +306,7 @@ export async function releaseAllowance(io, hold, { ok }, now) {
   const left = hold.leftMicros
   hold.leftMicros = 0
   if (left) await io.add('counters', hold.keys.global, { heldMicros: -left }, now)
+  if (left && hold.guestShare) await io.add('counters', hold.keys.globalDay, { agentGuestHeldMicros: -left }, now)
   if (!hold.used && (!ok || hold.ownServed === true)) {
     await io.add('counters', hold.keys.day, { [hold.field]: -1 }, now)
     if (hold.keys.address) await io.add('counters', hold.keys.address, { [hold.field]: -1 }, now)
