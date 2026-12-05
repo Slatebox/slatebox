@@ -20,6 +20,31 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.10.10] - 2026-12-05
+
+### Added
+
+- **library:** library packages, the public catalog, imports and self-host badge issuer ([5e30e69f](https://github.com/Slatebox/slatebox/commit/5e30e69fd1a2ab75624df9b0ba3eddbbb5d214c2))
+- **self-host:** the image carries a snapshot of the Slatebox library ([77794082](https://github.com/Slatebox/slatebox/commit/77794082dfcf75c88ae46dae76e3974bae3cc7dc))
+- **library:** Download package, Upload a package, Get more from the Slatebox library ([794a8307](https://github.com/Slatebox/slatebox/commit/794a8307f6fba0c721b8030803abbd7c153aa082))
+- **self-host:** SLATEBOX_LIBRARY_SYNC and SLATEBOX_LIBRARY_ORIGIN ([366a1c32](https://github.com/Slatebox/slatebox/commit/366a1c32923bdb2ad74e4f8db2dab20bb8dabe6b))
+- **courses:** make a course from your own posts, in conversation with Slatebox ([b83ad94a](https://github.com/Slatebox/slatebox/commit/b83ad94a7ccd6ede734a390269d4a04409aefea9))
+
+### Fixed
+
+- **credentials:** Open Badges 3.0 conformance and badge standards for courses ([4b9b5074](https://github.com/Slatebox/slatebox/commit/4b9b5074be523655d33373a97a1adca327214fec))
+- **library:** Get more from the Slatebox library shows past its first 50 items ([f9fd6c56](https://github.com/Slatebox/slatebox/commit/f9fd6c561c3f847c44fcb4a04028f83015262069))
+- **library:** review fixes for library packages ([0628a19f](https://github.com/Slatebox/slatebox/commit/0628a19f8667000d84f114d1c8c81ee652230745))
+- **library:** answer keys to signed-in accounts, publish an imported draft, one switch, bounded cache ([6782e33c](https://github.com/Slatebox/slatebox/commit/6782e33ce77c64ebecf861c7927871da838bc371))
+- **library:** packages.* on train/launch3: catalog category from the fixed set; guards list the new pages and writes ([aa69d29b](https://github.com/Slatebox/slatebox/commit/aa69d29bb9b71fabb0062045f09955069e249c21))
+- **copy:** US spelling sweep, builtin version words refresh, guard test ([5a8e8120](https://github.com/Slatebox/slatebox/commit/5a8e8120225ad8539d753aa351a0dc8df327b6bf))
+- **courses:** a link that moves to another site says so; a post's words never make a course sensitive ([a90b5ead](https://github.com/Slatebox/slatebox/commit/a90b5ead232402ea572a3bfd9e5d3ba2f182362c))
+- **courses:** adversarial review of courses from your own posts ([0cdb11dd](https://github.com/Slatebox/slatebox/commit/0cdb11dd795aeb00a4b6e9da40f18f05781509c0))
+- **train:** next train c11: US spelling in the course train's words; course tools within the profile limits ([c22cedb0](https://github.com/Slatebox/slatebox/commit/c22cedb0176924a36b2822a609ab8e5958a33ada))
+- **train:** next train c11: the picked branches meet the train's guards ([0be6e46f](https://github.com/Slatebox/slatebox/commit/0be6e46f274b7ffacae9cc98ec0d07100809e4cf))
+- **canvas-conversation:** redraft a drawing of placeholder notes once, then fail gracefully ([0870f805](https://github.com/Slatebox/slatebox/commit/0870f805bb9ed499314bfe4921fec36d342cb2df))
+- **canvas-conversation:** a title over empty boxes is a placeholder draft too ([4817a1de](https://github.com/Slatebox/slatebox/commit/4817a1ded02fe63ac2407a32108bfd8bf5796e0d))
+
 ## [2.10.9] - 2026-12-05
 
 ### Added
@@ -2599,7 +2624,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.10.9...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.10.10...HEAD
+[2.10.10]: https://github.com/Slatebox/slatebox/compare/v2.10.9...v2.10.10
 [2.10.9]: https://github.com/Slatebox/slatebox/compare/v2.10.8...v2.10.9
 [2.10.8]: https://github.com/Slatebox/slatebox/compare/v2.10.7...v2.10.8
 [2.10.7]: https://github.com/Slatebox/slatebox/compare/v2.10.6...v2.10.7
