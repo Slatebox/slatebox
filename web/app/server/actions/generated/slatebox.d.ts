@@ -2766,7 +2766,7 @@ declare namespace slatebox.courses.resources {
     /** The stored resource, for courses.build.start resources (null when it could not be read). */
     resourceId: string | null;
     readable: boolean;
-    /** Why it could not be read: invalid, private_address, robots, paywalled, login, too_short, not_text, unreadable, too_large, file_type, video, empty or declined. */
+    /** Why it could not be read: invalid, private_address, off_site, robots, paywalled, login, too_short, not_text, unreadable, too_large, file_type, video, empty or declined. */
     reason?: string;
     /** Why, in one plain sentence to pass on (and what to do instead). */
     message?: string;

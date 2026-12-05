@@ -33,6 +33,7 @@ const VIDEO_HOSTS = /(^|\.)(youtube\.com|youtu\.be|vimeo\.com)$/i
 export const RESOURCE_WORDS = Object.freeze({
   invalid: 'Give the address of a web page, starting with https://.',
   private_address: 'That address is not a public web page, so Slatebox could not read it.',
+  off_site: 'That link sends readers on to another site, so Slatebox did not follow it. Share the address of the page itself.',
   robots: 'That site asks automated readers not to read this page, so Slatebox did not. If you wrote it, paste the text or attach it.',
   paywalled: 'That page is behind a paywall, so Slatebox will not read it. If you wrote it, paste the text or attach it.',
   login: 'That page needs a sign-in, so Slatebox will not read it. If you wrote it, paste the text or attach it.',
@@ -239,7 +240,7 @@ export function createResourceReader({ fetch: fetchPage = safeFetch, ca = undefi
     if (/not public|credentials|not a web address|Only https/i.test(message)) return 'private_address'
     if (/too large/i.test(message)) return 'too_large'
     if (/file type/i.test(message)) return 'not_text'
-    if (/not one this fetch may reach/i.test(message)) return 'private_address'
+    if (/not one this fetch may reach/i.test(message)) return 'off_site'
     return 'unreadable'
   }
 

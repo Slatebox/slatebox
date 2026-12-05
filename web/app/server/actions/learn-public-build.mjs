@@ -131,7 +131,7 @@ const resourceOutput = {
   properties: {
     resourceId: { type: ['string', 'null'], description: 'The stored resource, for courses.build.start resources (null when it could not be read).' },
     readable: { type: 'boolean' },
-    reason: { type: 'string', description: 'Why it could not be read: invalid, private_address, robots, paywalled, login, too_short, not_text, unreadable, too_large, file_type, video, empty or declined.' },
+    reason: { type: 'string', description: 'Why it could not be read: invalid, private_address, off_site, robots, paywalled, login, too_short, not_text, unreadable, too_large, file_type, video, empty or declined.' },
     message: { type: 'string', description: 'Why, in one plain sentence to pass on (and what to do instead).' },
     kind: { type: 'string', enum: ['url', 'text', 'upload', 'slate'] },
     title: { type: 'string' },
