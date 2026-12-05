@@ -126,6 +126,14 @@ test('the storyboard: the course map first, the question on the road, the era en
   assert.equal(watson[0].move, 'pan')
   assert.equal(watson[0].path.length, 1)
   assert.ok(holdsMiddle(watson[0].box, R.get('pin:x-watson').box) && holdsMiddle(watson[0].path[0], R.get('pin:x-deepmind').box), 'from the last moment\'s pin to this one\'s')
+  // the walk lights the timeline up to this moment and leaves the moments ahead dim (review 2026-12-05: the whole rail
+  // lit read as the same frame at every moment, nothing said where the course now stands)
+  const lit = (beat, id) => beat.focus.some((f) => holdsMiddle(f, R.get(id).box))
+  for (const [id, before, ahead] of [['x-watson', 'x-deepmind', 'x-alexnet'], ['x-gans', 'x-alexnet', 'x-openai']]) {
+    const walk = stop(AI_C, id).beats[0]
+    assert.ok(lit(walk, `pin:${id}`) && lit(walk, `pin:${before}`), `${id}: this moment and the one walked from are lit`)
+    assert.ok(!lit(walk, `pin:${ahead}`), `${id}: ${ahead}, still ahead, stays dim`)
+  }
   assert.equal(watson[2].move, 'push')
   assert.deepEqual(watson[2].box, R.get('specimen:x-watson').box)
   // a moment that builds on another: pulled back to the two, the thread lit
@@ -163,6 +171,9 @@ test('the script\'s own journey: presets and moves by name, refused when unknown
   const steps = AI.script.steps.map((s) => (s.id === 'x-chatgpt' ? { ...s, journey: { before: ['walk'], after: ['compare', { move: 'pull', target: 'era', reason: 'context' }] } } : s.id === 'x-watson' ? { ...s, journey: { skip: true } } : s))
   const c = compileCourse({ ...AI.script, steps }, { path: AI.steps })
   assert.deepEqual(stop(c, 'x-chatgpt').beats.map((b) => b.id), ['walk', 'rest', 'compare', 'pull-1'])
+  // a journey written for one part only keeps the defaults for the other: an added connect still walks to the moment
+  const half = compileCourse({ ...AI.script, steps: AI.script.steps.map((s) => (s.id === 'x-watson' ? { ...s, journey: { after: [{ move: 'pull', target: 'era', reason: 'context' }] } } : s)) }, { path: AI.steps })
+  assert.deepEqual(stop(half, 'x-watson').beats.map((b) => b.id), ['walk', 'rest', 'pull-1'])
   assert.equal(stop(c, 'x-watson').beats, undefined, 'skip: its rest alone')
   const bad = (journey, at = 'x-gpt2') => validateScript({ ...AI.script, steps: AI.script.steps.map((s) => (s.id === at ? { ...s, journey } : s)) }).problems.filter((p) => p.code === 'journey')
   assert.match(bad({ before: ['fly-around'] })[0].message, /not a preset/)
