@@ -440,6 +440,32 @@ export function lengthPlan(minutes) {
   return `The course must play in ${budget.least} to ${budget.most} minutes; aim for ${minutes}. What each step costs a learner: ${table}. It needs ${needs}.${plan}`
 }
 
+/**
+ * The rubric the quality review scores against, in the review's own words (learn.public.review.system's paragraph
+ * that defines each of RUBRIC_KEYS, as AI control serves it now), so the draft and the polish aim at exactly what the
+ * review reads, never a paraphrase that drifts from it. Pure. → string
+ */
+export function rubricText() {
+  const review = promptText('learn.public.review.system', { keys: RUBRIC_KEYS.join(', ') })
+  const paragraphs = review.split(/\n\n+/)
+  return (paragraphs.find((p) => RUBRIC_KEYS.every((key) => p.includes(`${key}:`))) || paragraphs[1] || review).trim()
+}
+
+/** The rubric's line for each dimension (rubricText cut at each key), plus its closing note ('note'). Pure. → { [key]: string } */
+export function rubricLines(text = rubricText()) {
+  const at = RUBRIC_KEYS.map((key) => ({ key, i: text.search(new RegExp(`(^|\\s)${key}:`)) })).filter((k) => k.i >= 0).sort((a, b) => a.i - b.i)
+  const out = {}
+  at.forEach(({ key, i }, n) => {
+    const end = n + 1 < at.length ? at[n + 1].i : text.length
+    out[key] = text.slice(i, end).trim()
+  })
+  // the closing note ("Score honestly: ...") rides on the last line: split it off
+  const last = at[at.length - 1]?.key
+  const note = last ? /\s(Score honestly:.*)$/s.exec(out[last]) : null
+  if (note) { out[last] = out[last].slice(0, note.index).trim(); out.note = note[1].trim() }
+  return out
+}
+
 export function draftRequest({ topic, audience, minutes, angle = '', sources, sensitive = [], improve = null }) {
   const catalog = sourceCatalog(sources)
   // a course from the person's own material: the draft teaches it, with its full text beside the sources (data)
@@ -447,7 +473,7 @@ export function draftRequest({ topic, audience, minutes, angle = '', sources, se
   return {
     system: [promptText('learn.public.draft.system', {
       minSections: PUBLIC_BUILD_LIMITS.sections[0], maxSections: PUBLIC_BUILD_LIMITS.sections[1], minQuestions: PUBLIC_BUILD_LIMITS.eraQuestions[0],
-      scenes: SCENE_IDS.join(', '), palettes: PALETTE_NAMES.join(', '), fit: fitPromptText(), journey: journeyPromptText(),
+      scenes: SCENE_IDS.join(', '), palettes: PALETTE_NAMES.join(', '), fit: fitPromptText(), journey: journeyPromptText(), rubric: rubricText(),
     }), ...(mine.system ? [mine.system] : [])].join('\n\n'),
     prompts: [
       ...mine.prompts,
@@ -472,6 +498,68 @@ export function reviseRequest({ section, message, sources }) {
     prompts: [...mine.prompts, ...userText('learn.public.revise.user', { section: JSON.stringify(section), sources: JSON.stringify(sourceCatalog(sources)), message })],
     functions: [withText(REVISE_TOOL)],
     function_call: { name: REVISE_TOOL.name },
+  }
+}
+
+/**
+ * The polish (the self-review's targeted pass): one section written again by the builder itself, driven by the
+ * review's own per-dimension feedback. feedback: { scores, below: [{ dimension, score, rubric }], findings (this
+ * section's), course (findings that name no section) }; keep: what the section must keep (its steps, in order, and
+ * its check's question count) so the course keeps its length and its mix of interactions. The revise system text
+ * and tool; the feedback and the section reach the model only as data. Pure.
+ */
+export function polishRequest({ section, feedback, keep, sources }) {
+  return {
+    system: promptText('learn.public.revise.system', { minQuestions: PUBLIC_BUILD_LIMITS.eraQuestions[0], scenes: SCENE_IDS.join(', '), fit: fitPromptText(), journey: journeyPromptText() }),
+    prompts: userText('learn.public.polish.user', {
+      section: JSON.stringify(section), sources: JSON.stringify(sourceCatalog(sources)), review: JSON.stringify(feedback), keep: JSON.stringify(keep),
+      floor: QUALITY_LIMITS.rubricMin, mean: QUALITY_LIMITS.rubricMean,
+    }),
+    functions: [withText(REVISE_TOOL)],
+    function_call: { name: REVISE_TOOL.name },
+    maxTokens: DRAFT_MAX_TOKENS,
+  }
+}
+
+/** The score the polish aims each dimension at: the gate needs every score at rubricMin and a mean of rubricMean,
+ * which whole scores reach only with dimensions above the floor, so every dimension below this is worked on. */
+export const POLISH_AIM = 4
+// sections written again per polish round (each one revise call on the build's spending limit)
+export const POLISH_LIMITS = Object.freeze({ sections: 3 })
+
+/**
+ * What the polish works on, from a review: the dimensions under POLISH_AIM (lowest first) with the rubric's line for
+ * each, and the sections to write again: those the findings name (most findings first; a dimension under the floor
+ * pulls in every content section when no finding names one), at most POLISH_LIMITS.sections. Pure.
+ * → { below, targets: [sectionId], findings: Map(sectionId → [text]), course: [text] }
+ */
+export function polishPlan(rubric, sections, { lines = rubricLines() } = {}) {
+  const live = list(sections).filter((s) => s.status !== 'discarded')
+  const ids = new Set(live.map((s) => s.sectionId))
+  const below = RUBRIC_KEYS.filter((key) => Number.isFinite(rubric?.scores?.[key]) && rubric.scores[key] < POLISH_AIM)
+    .sort((a, b) => rubric.scores[a] - rubric.scores[b])
+    .map((key) => ({ dimension: key, score: rubric.scores[key], rubric: lines[key] || '' }))
+  const findings = new Map()
+  const course = []
+  for (const f of list(rubric?.findings)) {
+    const text = words(f?.text, 300)
+    if (!text) continue
+    if (f.sectionId && ids.has(f.sectionId)) findings.set(f.sectionId, [...(findings.get(f.sectionId) || []), text])
+    else course.push(text)
+  }
+  const order = live.map((s) => s.sectionId)
+  let targets = [...findings.keys()].sort((a, b) => findings.get(b).length - findings.get(a).length || order.indexOf(a) - order.indexOf(b))
+  if (!targets.length && below.length) targets = live.filter((s) => s.kind === 'section').map((s) => s.sectionId)
+  return { below, targets: targets.slice(0, POLISH_LIMITS.sections), findings, course }
+}
+
+/** What a polished section keeps: each step's kind in order (the section check's question count with it). Pure. */
+export function polishKeep(steps) {
+  const shown = list(steps).filter((s) => s.id !== 'overview-disclaimer')
+  const check = shown.find((s) => s.kind === 'eraCheck')
+  return {
+    steps: shown.filter((s) => s.kind !== 'eraCheck').map((s) => s.kind),
+    ...(check && { checkQuestions: list(check.questions).length, checkTypes: list(check.questions).map((q) => q.type) }),
   }
 }
 
@@ -2245,10 +2333,20 @@ export function createPublicCourseBuilder({
       const history = [...list(best.rubric.history), { scores: review.scores, mean: review.mean }]
       let tried = null
       let failed = null
+      // a course whose shape passes and whose review alone holds it under the bar is polished (the sections the review
+      // names written again, driven by its per-dimension feedback, the rest kept); a shape item failing still gets
+      // the whole course written again, as the shape is the course's, not a section's
+      const by = !bestGaps.length && !rubricPasses(best.rubric) ? 'polish' : 'rewrite'
       try {
-        const rewritten = await drafting(principal, person, best, { improve: { draft: bestInput, review } })
-        const reviewed = await reviewing(principal, person, rewritten.draft)
-        tried = { draft: reviewed, input: rewritten.input }
+        if (by === 'polish') {
+          const polished = await polishing(principal, person, best)
+          if (polished) tried = { draft: polished.draft, input: bestInput }
+          else failed = { code: 'polish_unchanged' }
+        } else {
+          const rewritten = await drafting(principal, person, best, { improve: { draft: bestInput, review } })
+          const reviewed = await reviewing(principal, person, rewritten.draft)
+          tried = { draft: reviewed, input: rewritten.input }
+        }
       } catch (error) {
         tried = null
         // what stopped the rewrite, kept with the review's history (a code and what the compiler said, never the agent's words)
@@ -2262,11 +2360,80 @@ export function createPublicCourseBuilder({
         bestGaps = triedGaps
       } else {
         // the rewrite did not help (or did not finish): the course before it stands, with its own review
-        best = await save(current, { ...Object.fromEntries(DRAFTED.map((key) => [key, best[key] ?? null])), rubric: { ...best.rubric, history: [...list(best.rubric.history), ...(tried?.draft.rubric ? [{ scores: { ...tried.draft.rubric.scores }, mean: tried.draft.rubric.mean, kept: false }] : failed ? [{ failed }] : [])] } })
+        best = await save(current, { ...Object.fromEntries(DRAFTED.map((key) => [key, best[key] ?? null])), rubric: { ...best.rubric, history: [...list(best.rubric.history), ...(tried?.draft.rubric ? [{ scores: { ...tried.draft.rubric.scores }, mean: tried.draft.rubric.mean, kept: false, by }] : failed ? [{ failed, by }] : [])] } })
         if (!tried) break
       }
     }
     return best
+  }
+
+  /**
+   * The polish: the sections the review names (polishPlan) written again one call each with the review's own
+   * per-dimension feedback (the scores, the rubric's line for each dimension under POLISH_AIM, that section's findings
+   * and the course-wide ones), each keeping its steps (polishKeep), every call on the build's spending limit and only
+   * while the build keeps its reserve. The course is then shaped as a draft is (fitToLength, repairToCompile,
+   * trimColumns) and compiled; a section whose rewrite still breaks a shape item or the compiler goes back to what
+   * it was, so a better-reviewed polish is never thrown out over a shape it changed. One review of the result.
+   * → { draft (reviewed), revised: [sectionId] } | null (nothing usable came back)
+   */
+  async function polishing(principal, person, best) {
+    const plan = polishPlan(best.rubric, best.sections)
+    const sensitive = best.policy?.sensitive || []
+    const minutes = best.interview?.minutes
+    const revised = new Map()
+    for (const sectionId of plan.targets) {
+      if (revised.size && !(await canImprove(best))) break
+      const section = best.sections.find((s) => s.sectionId === sectionId)
+      if (!section || section.versions.length >= PUBLIC_BUILD_LIMITS.versions) continue
+      const base = section.versions[section.current]
+      const shown = { sectionId, kind: section.kind, title: base.title, steps: base.steps.filter((s) => s.id !== 'overview-disclaimer').map((s) => sourceIdsOf(s, best.sources)) }
+      const feedback = { scores: { ...best.rubric.scores }, mean: best.rubric.mean, below: plan.below, findings: plan.findings.get(sectionId) || [], course: plan.course }
+      try {
+        const response = await ask(person, best, polishRequest({ section: shown, feedback, keep: polishKeep(base.steps), sources: best.sources }), principal)
+        revised.set(sectionId, revisedSteps(best, section, sectionId, base, readToolInput(response, ['steps', 'check', 'headline'])))
+      } catch (error) {
+        // the spending limit ran out: what came back so far is used; any other failure leaves that section as it was
+        if (error?.status === 402) break
+      }
+    }
+    if (!revised.size) return null
+    const at = now().toISOString()
+    const shaped = (ids) => {
+      const sections = best.sections.map((s) => (ids.has(s.sectionId) ? { ...s, versions: [...s.versions, { ...revised.get(s.sectionId), by: 'polish', at }], current: s.versions.length } : s))
+      const live = sections.filter((s) => s.status !== 'discarded')
+      const parts = live.map(partOf)
+      const fitted = fitToLength(parts, { minutes, trim: [...ids] })
+      const drawable = repairToCompile(fitted.removed.length ? fitted.parts : parts, { sources: best.sources, sensitive }).parts
+      const stepsOf = new Map(trimColumns(drawable, { sources: best.sources, sensitive, minutes, now: now().getTime() }).parts.map((p) => [p.sectionId, p.steps]))
+      // what the shaping changed is written back: on the polished version, or as a version of its own elsewhere
+      const out = sections.map((s) => {
+        const steps = stepsOf.get(s.sectionId)
+        if (!steps || s.status === 'discarded' || JSON.stringify(steps) === JSON.stringify(s.versions[s.current].steps)) return s
+        if (ids.has(s.sectionId)) return { ...s, versions: s.versions.map((v, i) => (i === s.current ? { ...v, steps } : v)) }
+        return { ...s, versions: [...s.versions, { title: s.versions[s.current].title, steps, by: 'polish', at }], current: s.versions.length }
+      })
+      const final = scriptFrom(out.filter((s) => s.status !== 'discarded').map(partOf), { sources: best.sources, sensitive })
+      if (!compileDraft(final.script, final.path, { courseId: previewId(best._id) }).ok) return null
+      return { sections: out, script: final.script, path: final.path, gaps: gapsOf({ script: final.script, interview: best.interview, policy: best.policy }).length }
+    }
+    let ids = new Set(revised.keys())
+    let tried = shaped(ids)
+    // the polish runs only on a course whose shape passes: a section whose rewrite breaks it goes back, the one whose
+    // return mends the most first, until nothing fails (or nothing polished is left)
+    while (ids.size && (!tried || tried.gaps > 0)) {
+      let pick = null
+      for (const id of ids) {
+        const fewer = new Set([...ids].filter((x) => x !== id))
+        const out = fewer.size ? shaped(fewer) : null
+        const gaps = out ? out.gaps : Infinity
+        if (!pick || gaps < pick.gaps) pick = { ids: fewer, out, gaps }
+      }
+      ids = pick.ids
+      tried = pick.out
+    }
+    if (!ids.size || !tried) return null
+    const saved = await save(best, { sections: tried.sections, script: tried.script, path: tried.path, rubric: null, working: 'improve' })
+    return { draft: await reviewing(principal, person, saved), revised: [...ids] }
   }
 
   async function reviewing(principal, person, draft) {
@@ -2356,28 +2523,7 @@ export function createPublicCourseBuilder({
     const base = section.versions[section.pending ?? section.current]
     const shownSection = { sectionId, kind: section.kind, title: base.title, steps: base.steps.filter((s) => s.id !== 'overview-disclaimer').map((s) => sourceIdsOf(s, draft.sources)) }
     const response = await ask(person, draft, reviseRequest({ section: shownSection, message: wish, sources: draft.sources }), principal)
-    const input = readToolInput(response, ['steps', 'check', 'headline'])
-    let steps
-    let title = base.title
-    if (section.kind === 'finale') {
-      const headline = words(input.headline || base.steps[0].headline, SCRIPT_LIMITS.title)
-      steps = [{ ...base.steps[0], title: headline, headline, ...(words(input.body, SCRIPT_LIMITS.text) && { body: words(input.body, SCRIPT_LIMITS.text) }) }]
-    } else {
-      const eraId = section.kind === 'overview' ? 'opening' : sectionId
-      const ctx = { sources: draft.sources, eraId, part: `${sectionId}r${section.versions.length}`, read: section.kind === 'overview' ? 'overview' : `${sectionId}-read`, check: `${sectionId}-check` }
-      steps = partSteps(input.steps, ctx).steps
-      if (section.kind === 'section') {
-        const check = eraCheckStep(input.check, { ...ctx, part: ctx.part }) || base.steps.find((s) => s.kind === 'eraCheck')
-        if (check) steps.push({ ...check, id: `${ctx.part}-check`, pathStepId: ctx.check })
-        title = words(scrubBareHosts(words(input.title, SCRIPT_LIMITS.title), sourceHosts(draft.sources)), SCRIPT_LIMITS.title) || base.title
-      } else {
-        const disclaimer = disclaimerChapter(draft.policy.sensitive)
-        if (disclaimer) steps.unshift(disclaimer)
-      }
-      if (!steps.some((s) => s.kind !== 'eraCheck' && s.id !== 'overview-disclaimer')) throw problem(502, 'agent_unavailable', 'The agent could not revise that section. Say it another way.')
-    }
-    steps = cleanSteps(steps, draft.sources)
-    if (checkText(visibleText(steps, section.kind === 'section' ? [{ title }] : []), { mode: 'content' }).verdict !== 'ok') throw problem(422, 'declined', DECLINE_COPY.blocked)
+    let { title, steps } = revisedSteps(draft, section, sectionId, base, readToolInput(response, ['steps', 'check', 'headline']))
     // a revision is a suggestion the learner would play as slates too: one the compiler cannot draw is not offered
     // (a discarded section's revision too: keep brings the section back with it)
     const course = (candidate) => draft.sections.map((s, i) => (i === index ? { ...s, versions: [...s.versions, { title, steps: candidate }], current: s.versions.length } : s))
@@ -2404,6 +2550,36 @@ export function createPublicCourseBuilder({
     section.pending = section.versions.length - 1
     // the draft (and its script) still holds the version in force; the revision waits for keep or discard
     return view(await save(draft, { sections: draft.sections.map((s, i) => (i === index ? section : s)) }))
+  }
+
+  /**
+   * A section's steps from what revise_course_section answered (an author's revision or the polish): the finale's
+   * headline and body, or the steps through partSteps with the section's check (the one before it when the answer
+   * has none), policy-checked and cleaned. Throws as revise always has. → { title, steps }
+   */
+  function revisedSteps(draft, section, sectionId, base, input) {
+    let steps
+    let title = base.title
+    if (section.kind === 'finale') {
+      const headline = words(input.headline || base.steps[0].headline, SCRIPT_LIMITS.title)
+      steps = [{ ...base.steps[0], title: headline, headline, ...(words(input.body, SCRIPT_LIMITS.text) && { body: words(input.body, SCRIPT_LIMITS.text) }) }]
+    } else {
+      const eraId = section.kind === 'overview' ? 'opening' : sectionId
+      const ctx = { sources: draft.sources, eraId, part: `${sectionId}r${section.versions.length}`, read: section.kind === 'overview' ? 'overview' : `${sectionId}-read`, check: `${sectionId}-check` }
+      steps = partSteps(input.steps, ctx).steps
+      if (section.kind === 'section') {
+        const check = eraCheckStep(input.check, { ...ctx, part: ctx.part }) || base.steps.find((s) => s.kind === 'eraCheck')
+        if (check) steps.push({ ...check, id: `${ctx.part}-check`, pathStepId: ctx.check })
+        title = words(scrubBareHosts(words(input.title, SCRIPT_LIMITS.title), sourceHosts(draft.sources)), SCRIPT_LIMITS.title) || base.title
+      } else {
+        const disclaimer = disclaimerChapter(draft.policy.sensitive)
+        if (disclaimer) steps.unshift(disclaimer)
+      }
+      if (!steps.some((s) => s.kind !== 'eraCheck' && s.id !== 'overview-disclaimer')) throw problem(502, 'agent_unavailable', 'The agent could not revise that section. Say it another way.')
+    }
+    steps = cleanSteps(steps, draft.sources)
+    if (checkText(visibleText(steps, section.kind === 'section' ? [{ title }] : []), { mode: 'content' }).verdict !== 'ok') throw problem(422, 'declined', DECLINE_COPY.blocked)
+    return { title, steps }
   }
 
   // ---- status -------------------------------------------------------------------------------------------------------
