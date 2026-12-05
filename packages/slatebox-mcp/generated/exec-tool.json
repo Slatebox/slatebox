@@ -3632,6 +3632,51 @@
       "kind": "write"
     },
     {
+      "name": "set_educator_mode",
+      "title": "Turn educator mode (staff preview) on or off",
+      "description": "For Slatebox staff only: preview Slatebox as a verified teacher sees it, or turn the preview off.\n\nEducator mode (staff preview). For Slatebox staff only (a verified @slatebox.com primary email address; anyone else is refused 403 forbidden): on (true) shows Slatebox as a verified teacher sees it, with the school type to preview as (k12, the default, or higher-ed); off (false) puts back the education record the account had before. A preview, never a real verification: it is not on badges or certificates and Admin › Education leaves it out. Slatebox Cloud only.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "on": {
+            "type": "boolean",
+            "description": "true turns educator mode on, false turns it off."
+          },
+          "track": {
+            "type": "string",
+            "enum": [
+              "k12",
+              "higher-ed"
+            ],
+            "description": "The school type to preview as (on only). k12 when left out."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "on"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Turn educator mode (staff preview) on or off",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "education.staffMode",
+      "kind": "write"
+    },
+    {
       "name": "verify_education",
       "title": "Send a teacher or staff verification link",
       "description": "Send the link that verifies the person as a teacher or school staff member to their school email, when they ask for Slatebox for teachers.\n\nVerify a teacher or staff member. Sends a link to the person's school email address that verifies them as a teacher or school staff member, for Slatebox Pro at no cost on Slatebox Cloud. attest is true only when the person told you they teach or work at that school and are not a student; they confirm it again when they open the link. The answer says sent (a link went out, it works once for 24 hours and only for this account) or review (a person at Slatebox checks first). Never the link or its token. A school Slatebox does not know answers unrecognized with canRequest: use education.request. Personal addresses, student addresses and addresses already used by another account are refused. Slatebox Cloud only.",

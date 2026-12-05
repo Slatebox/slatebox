@@ -1,5 +1,7 @@
 import React from 'react'
 import Box from '@mui/material/Box'
+import Link from '@mui/material/Link'
+import Typography from '@mui/material/Typography'
 import ChoiceGroup from './ChoiceGroup'
 import PayArea from './PayArea'
 import { CheckList } from './SheetParts'
@@ -7,6 +9,7 @@ import { PRO_FIGURES, liveIncluded, money, proBrings } from './pay-copy.mjs'
 import { billingDate, dayOfMonth } from '../billing-date.mjs'
 import { useProOffer } from './useProOffer'
 import useLiveStatus from './useLiveStatus'
+import { TEACH_ENTRY } from '../../../../api/education/methods.mjs'
 
 // Get Pro: month or year, what Pro brings (the meter's own numbers), then pay (design §5.1).
 export default function ProPane({ state, summary = null, onChoose, pay, guest = false }) {
@@ -49,6 +52,12 @@ export default function ProPane({ state, summary = null, onChoose, pay, guest = 
         }))}
       />
       <CheckList rows={proBrings(credits, { live })} />
+      {/* a teacher never pays: free Pro once their school email is verified (Profile › Education). A member only: a guest saves their work first */}
+      {!guest && (
+        <Typography variant="body2" sx={{ mt: 1.25, color: 'text.secondary' }} data-pay-teach="">
+          {TEACH_ENTRY.sheetHint} <Link href={TEACH_ENTRY.path} color="secondary" sx={{ fontWeight: 700 }}>{TEACH_ENTRY.sheet}</Link>
+        </Typography>
+      )}
     </>
   )
 

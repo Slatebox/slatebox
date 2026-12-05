@@ -3,7 +3,7 @@ import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { useNavigate } from '../router'
 import { useAtom, useSetAtom } from 'jotai'
-import { Box, Button, ButtonBase, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Divider, ListItemIcon,
+import { Box, Button, ButtonBase, Chip, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Divider, ListItemIcon,
   ListItemText, MenuItem, Tooltip, Typography } from '@mui/material'
 import { useColorScheme } from '@mui/material/styles'
 import AccountCircle from '@mui/icons-material/AccountCircle'
@@ -14,6 +14,8 @@ import Save from '@mui/icons-material/Save'
 import Savings from '@mui/icons-material/Savings'
 import AdminPanelSettings from '@mui/icons-material/AdminPanelSettings'
 import AutoAwesome from '@mui/icons-material/AutoAwesome'
+import School from '@mui/icons-material/School'
+import CastForEducation from '@mui/icons-material/CastForEducation'
 import HeaderMenu from './HeaderMenu'
 import useServerAdmin from '../common/useServerAdmin'
 import { adminLinksFor } from '../../api/common/server-admin.mjs'
@@ -28,6 +30,10 @@ import { menuProItem, menuProMoment } from './billing/pay/menu-pro.mjs'
 import { reportPrompt } from './billing/report-prompt'
 import SocialSignIn from '../social/SocialSignIn'
 import { TeamsMenuSection, multiTeamHere } from './teams/TeamSwitcher'
+import { educationActive } from '../../api/education/entitlement.mjs'
+import { EDUCATION_METHODS, TEACH_ENTRY } from '../../api/education/methods.mjs'
+import { STAFF_WORDS, isStaffMode, staffModeEligible } from '../../api/education/staff-mode.mjs'
+import { isStudentAccount } from '../../api/common/classroom.mjs'
 
 // Only a server with a meter (Slatebox Cloud) has credits, a balance and Slatebox Pro to show.
 const metered = () => Meteor.settings.public.metered === true
@@ -111,6 +117,14 @@ export default function AccountMenu({ sheet = false }) {
   const offersPro = pro?.action === 'pro'
   React.useEffect(() => { if (menuOpen && offersPro) warmPayments({ idle: true }) }, [menuOpen, offersPro])
   if (!user) return null
+  // Free Slatebox Pro for teachers and staff: the way in for a member not verified yet (Profile › Education),
+  // on Slatebox Cloud. Never a student (nothing to verify) or a guest (save your work first).
+  const teaching = educationActive(user.education)
+  const offerTeach = !guest && metered() && !isStudentAccount(user) && !teaching
+  // Slatebox staff's educator mode (staff-mode.mjs): only a verified @slatebox.com primary address; the server checks again
+  const staffEligible = metered() && staffModeEligible(user)
+  const staffOn = isStaffMode(user.education)
+  const toggleStaff = () => Meteor.callAsync(EDUCATION_METHODS.staffMode, { on: !staffOn }).catch(() => {})
   const dark = (mode === 'system' ? systemMode : mode) === 'dark'
   const close = () => setAnchorEl(null)
   const go = (action) => () => { close(); action() }
@@ -133,6 +147,7 @@ export default function AccountMenu({ sheet = false }) {
           <Typography variant="caption" sx={{ color: 'text.secondary' }} noWrap component="p">{guest ? 'Not signed in' : email}</Typography>
         </Box>
       </Box>
+      {staffOn && <Chip size="small" color="warning" variant="outlined" label={STAFF_WORDS.chip} data-educator-mode-chip="" sx={{ mt: 1 }} />}
       {guest && <Typography variant="caption" component="p" sx={{ mt: 1, color: 'text.secondary', maxWidth: 248 }}>
         Save your work to keep your slates in an account.</Typography>}
       </>}>
@@ -151,6 +166,9 @@ export default function AccountMenu({ sheet = false }) {
       {!guest && <MenuItem onClick={go(() => navigate('/profile'))}>
         <ListItemIcon><AccountCircle fontSize="small" /></ListItemIcon><ListItemText>Profile</ListItemText>
       </MenuItem>}
+      {offerTeach && <MenuItem onClick={go(() => navigate(TEACH_ENTRY.path))} data-account-teach="">
+        <ListItemIcon><School fontSize="small" /></ListItemIcon><ListItemText>{TEACH_ENTRY.menu}</ListItemText>
+      </MenuItem>}
       {!guest && metered() && <MenuItem onClick={go(() => navigate('/profile?tab=credits'))}>
         <ListItemIcon><Savings fontSize="small" /></ListItemIcon><ListItemText>Credits</ListItemText>
       </MenuItem>}
@@ -160,6 +178,11 @@ export default function AccountMenu({ sheet = false }) {
       {/* Teams: switch, invitations to another team, a new team (where people may be in more than one) */}
       {!guest && multiTeamHere() && <TeamsMenuSection open={Boolean(anchorEl)} onDone={close} />}
       <Divider />
+      {staffEligible && <MenuItem role="menuitemcheckbox" aria-checked={staffOn} onClick={toggleStaff} data-educator-mode={staffOn ? 'on' : 'off'}>
+        <ListItemIcon><CastForEducation fontSize="small" /></ListItemIcon>
+        <ListItemText primary={STAFF_WORDS.toggle} secondary={STAFF_WORDS.hint} secondaryTypographyProps={{ sx: { whiteSpace: 'normal' } }} />
+        <SwitchLook on={staffOn} />
+      </MenuItem>}
       <MenuItem role="menuitemcheckbox" aria-checked={dark} onClick={() => setMode(dark ? 'light' : 'dark')}>
         <ListItemIcon><Brightness4 fontSize="small" /></ListItemIcon>
         <ListItemText>Dark mode</ListItemText>
