@@ -18,7 +18,7 @@ import GuestSaveTurn, { useRerunWhenSaved } from '../GuestSaveTurn'
 import { isGuestRefusal } from '../../../api/common/guest-save.mjs'
 import { isAgentLimitRefusal } from '../../../api/billing/next-step.mjs'
 import { nativeRequestKind } from '../../../api/common/native-canvas-conversation.mjs'
-import { asksForSlateDrawing } from '../../../api/common/slate-ask.mjs'
+import { asksForSlateDrawing, slateAskAfterRefusal } from '../../../api/common/slate-ask.mjs'
 import AddStrip, { AddShort } from '../library/AddStrip'
 import ChatTurn, { ChatThinking } from '../ChatTurn'
 import { loadLibrary } from '../library/libraryBus'
@@ -288,6 +288,9 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       const answer = await viaAgent(Meteor.callAsync('workshops.laneChat', { shareId, revision, selection: context, message, history: spoken(history), ...boardOf(board) }))
       const named = answer?.recommend && lib?.catalogEntry(answer.recommend.component)
       if (named && !answer.workshop) return { reply: answer.reply, catalog: [named.id], adds: named.addSay[0] }
+      // The board's turn changed nothing and named no board that would ("This needs a different kind of board"): a request
+      // that is not about this board is drawn beside it by the slate's conversation, so it never ends in a refusal.
+      if (answer && !answer.workshop && answer.reply && slateAskAfterRefusal(message, model)) return drawOnSlate(message)
       return answer
     }
   }
