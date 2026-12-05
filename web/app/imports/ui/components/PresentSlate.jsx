@@ -59,7 +59,7 @@ import { planArrival } from './presentations/presentationSteps.mjs'
 import { carryImages, composeDeck, deckRecord, pictureSlots, remixDirection } from './presentations/presentationCompose.mjs'
 import { hasStyleOriginal, isBakedDeck, ownNotesOf, playsLook, revertToOriginal, revertedPresentation, wearStyle } from './presentations/presentationBake.mjs'
 import { layoutOfNodes } from '../../api/common/slate-layout-core.mjs'
-import { missingNotes, stageCopy } from './presentations/stageCopy.mjs'
+import { missingNotes, sameOrient, stageCopy, whenDrawn } from './presentations/stageCopy.mjs'
 import { composeInfographicDeck } from './presentations/presentationInfographic.mjs'
 import { infographicsHere } from '../../api/common/infographics/flag.mjs'
 import StyleSheet from './presentations/StyleSheet'
@@ -534,6 +534,33 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     recopy()
     return () => { gone = true }
   }, [workshopKey])
+
+  // Join by phone draws on the slate while it is presented (a reveal's bars, the questions list: RoomChrome sends
+  // slatebox:room-drawn). The stage plays a copy of the slate made when it started, so once the canvas has the new
+  // notes it takes a new copy: the live stage draws again on the step it is on, and the snapshot is taken again when
+  // the slate's bounds did not move (the steps are framed in them).
+  useEffect(() => {
+    let gone = false
+    const onDrawn = async (event) => {
+      const { shareId, noteIds } = event?.detail || {}
+      if (shareId && slate?.shareId && shareId !== slate.shareId) return
+      if (!(await whenDrawn(slate?.v2 ?? slate, noteIds, { alive: () => !gone }))) return
+      // The same save's changes (the results area losing its placeholder) land with the notes.
+      await new Promise((resolve) => { setTimeout(resolve, 250) })
+      if (gone) return
+      setCurPresentation((prev) => (prev.slateJSON ? { ...prev, slateJSON: stageCopy(slate) } : prev))
+      try {
+        const surface = await prepareSlateSurface(slate, { drawn: workshopScenes(workshop).map((scene) => scene.nodeIds[0]) })
+        if (gone) return
+        setCurPresentation((prev) => (prev.slateSVG && sameOrient(prev.orientData, surface.orient) ? { ...prev, slateSVG: surface.svg } : prev))
+      } catch { /* the snapshot stays as it was */ }
+    }
+    window.addEventListener('slatebox:room-drawn', onDrawn)
+    return () => {
+      gone = true
+      window.removeEventListener('slatebox:room-drawn', onDrawn)
+    }
+  }, [slate, workshop])
 
   const handleUnpublish = async (presentation) => {
     await Meteor.callAsync(CONSTANTS.methods.presentations.unpublish, {

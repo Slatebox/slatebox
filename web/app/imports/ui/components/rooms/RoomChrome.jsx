@@ -27,7 +27,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import CloseIcon from '@mui/icons-material/Close'
 import { currentPresentation } from '../../jotai/atoms'
-import { askForStep, askInPanel, badgeText, floatsFor, liveCount, opensOnArrival, questionQueue, personLabel } from './room-chrome.mjs'
+import { askForStep, askInPanel, badgeText, drawnOnSlate, floatsFor, liveCount, opensOnArrival, questionQueue, personLabel } from './room-chrome.mjs'
 
 // The presenter's view of their room, as rooms.forHost publishes it (never the code hashes, never who answered).
 const HostRooms = new Mongo.Collection('rooms')
@@ -181,6 +181,20 @@ export default function RoomChrome({ shareId, onClose }) {
       questions: HostQuestions.find({ roomId }).fetch(),
     }
   }, [roomId])
+
+  // A reveal (from this panel, another device or an agent) draws on the slate: a running presentation plays a copy of
+  // the slate made when it started, so it is told to take a new one (PresentSlate, slatebox:room-drawn). What was
+  // drawn before this panel opened is in the copy already.
+  const drawn = drawnOnSlate(room)
+  const lastDrawn = useRef(undefined)
+  useEffect(() => {
+    if (!room) return
+    const key = drawn?.key || ''
+    if (lastDrawn.current === undefined) { lastDrawn.current = key; return }
+    if (key === lastDrawn.current) return
+    lastDrawn.current = key
+    if (drawn) window.dispatchEvent(new CustomEvent('slatebox:room-drawn', { detail: { shareId, noteIds: drawn.noteIds } }))
+  }, [Boolean(room), drawn?.key])
 
   // Arriving at a step that asks the room something opens it (once; Open in the panel opens it again).
   const opened = useRef(new Set())

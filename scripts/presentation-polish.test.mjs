@@ -169,8 +169,9 @@ test('the live stage plays the notes a board draws: a kept deck\'s board steps a
   assert.deepEqual(JSON.parse(facade.exportJSON()).nodes, ['title'])
   // The presenter and a follower play that copy; saving (wear a style, revert) keeps slateCopy.
   const presenter = read('imports/ui/components/PresentSlate.jsx')
-  // The opening copy, a kept look's arrival, and the boards drawn after Present opened.
-  assert.equal((presenter.match(/stageCopy\(slate\)/g) || []).length, 3)
+  // The opening copy, a kept look's arrival, the boards drawn after Present opened, and what a room draws while it
+  // is presented (a reveal's bars: rooms-presented-live.test.mjs).
+  assert.equal((presenter.match(/stageCopy\(slate\)/g) || []).length, 4)
   assert.match(presenter, /const current = slateCopy\(slate\)/)
   assert.match(read('imports/ui/components/presentations/FollowPresentation.jsx'), /copy = looks \? stageCopy\(slate\) : null/)
 })
