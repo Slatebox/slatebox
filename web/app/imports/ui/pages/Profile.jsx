@@ -31,6 +31,7 @@ import SignInSettings from '../components/profile/SignInSettings'
 import EducationPane from '../components/profile/EducationPane'
 import Chip from '@mui/material/Chip'
 import { educationActive } from '../../api/education/entitlement.mjs'
+import { STAFF_WORDS, isStaffMode } from '../../api/education/staff-mode.mjs'
 import { enterpriseState } from '../../api/common/edition.mjs'
 import { adminLinksFor } from '../../api/common/server-admin.mjs'
 import useServerAdmin from '../common/useServerAdmin'
@@ -253,8 +254,15 @@ export default function Profile() {
 
   // one column, three fields wide enough to read and no wider
   const field = { maxWidth: 480 }
+  // Slatebox staff's educator mode reads as the preview it is, never as the Education badge
+  let educationChip = null
+  if (user && educationActive(user.education)) {
+    educationChip = isStaffMode(user.education)
+      ? <Chip label={STAFF_WORDS.chip} color="warning" variant="outlined" data-educator-mode-chip="" />
+      : <Chip label={EDUCATION_BADGE} color="secondary" variant="outlined" data-education-badge="" />
+  }
   return (
-    <AppPage title={user ? t('profile.header') : null} actions={user && educationActive(user.education) ? <Chip label={EDUCATION_BADGE} color="secondary" variant="outlined" data-education-badge="" /> : null}>
+    <AppPage title={user ? t('profile.header') : null} actions={educationChip}>
       {user && (
         <>
           <AccountTabs value={tabValue} onChange={changeTab}>

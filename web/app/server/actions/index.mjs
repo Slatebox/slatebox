@@ -34,6 +34,7 @@ import accountGet from './account-get.mjs'
 import educationGet from './education-status.mjs'
 import educationVerify from './education-verify.mjs'
 import educationRequest from './education-request.mjs'
+import educationStaffMode from './education-staff-mode.mjs'
 import classroomActions from './classroom.mjs'
 import execRun from './exec-run.mjs'
 import execGet from './exec-get.mjs'
@@ -150,6 +151,8 @@ export const actions = [
   educationGet,
   educationVerify,
   educationRequest,
+  // Slatebox staff's educator mode (a preview; @slatebox.com verified primary address only)
+  educationStaffMode,
   // Google Classroom for teachers: classes in, slates and Learn courses out as assignments, scores back (server/classroom)
   ...classroomActions,
   execRun,

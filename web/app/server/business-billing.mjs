@@ -17,6 +17,7 @@
 import { randomUUID } from 'node:crypto'
 import { HELD_STATUSES, PRO_GRACE_MS, chargePaidAnInvoice, proActive, refundTargetOfInvoice } from './pro-billing.mjs'
 import { educationActive } from '../imports/api/education/entitlement.mjs'
+import { isStaffMode } from '../imports/api/education/staff-mode.mjs'
 import { SHEET_INTEGRATION, attemptPart, checkUi, checkoutMinute, sessionAnswer, sessionUi } from './pay-attempt.mjs'
 import { probeMetadata, reportUnlinked } from './unlinked-subscriptions.mjs'
 import { businessActive } from '../imports/api/business/membership.mjs'
@@ -118,14 +119,15 @@ const movingIntoTeam = (user, orgId) => {
  * leaves them out while it runs (metering/pool.mjs teamPool), so a seat would buy them nothing:
  * no double billing. A member whose Pro is being moved into this team is a seat from then on.
  * A verified teacher or staff member (free Slatebox Pro for education) is no seat either, and a student account
- * (Slatebox Classes) is never a seat.
+ * (Slatebox Classes) is never a seat. Staff educator mode (staff-mode.mjs) changes no team's bill: still a seat.
  */
 export function billableMember(user, { orgId = null, now = Date.now() } = {}) {
   if (!acceptedMember(user)) return false
   // a student account (Slatebox Classes) is never a seat: a school is never billed for its students
   if (user.classroom?.student === true) return false
   if (movingIntoTeam(user, orgId)) return true
-  return !proActive(user.pro, now) && !educationActive(user.education, now)
+  // Slatebox staff's educator mode (source 'staff') is a preview, never a reason to stop paying a seat
+  return !proActive(user.pro, now) && !(educationActive(user.education, now) && !isStaffMode(user.education))
 }
 
 /**
@@ -143,7 +145,7 @@ export function billableMembers(users, { orgId = null, now = Date.now(), include
 export const MEMBER_FIELDS = Object.freeze({
   isAnonymous: 1, isDisabled: 1, emails: 1, 'classroom.student': 1, 'services.password.bcrypt': 1, 'services.password.argon2': 1, 'services.resume.loginTokens.when': 1,
   'pro.status': 1, 'pro.hold': 1, 'pro.currentPeriodEnd': 1, 'pro.subscriptionId': 1, 'pro.moveToBusiness.orgId': 1, 'pro.moveToBusiness.proSubscriptionId': 1,
-  'education.status': 1, 'education.expiresAt': 1,
+  'education.status': 1, 'education.expiresAt': 1, 'education.source': 1,
 })
 
 /** Whether this person may buy or change Business for their team: its owner, or an admin of it. */

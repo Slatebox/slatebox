@@ -12,6 +12,8 @@
 //   educationDomains        Admin › Education's allow and deny lists: { _id: domain, kind, track, by, at }
 // users.education           the account's record (entitlement.mjs). A unique index on its emailHash while
 //                           verified: one school address verifies one account.
+// users.educationStaffPrev  { record }: the record there was before Slatebox staff turned on educator mode
+//                           (staff-mode.mjs), put back exactly when they turn it off. Never published.
 import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
 import { check, Match } from 'meteor/check'
@@ -28,7 +30,8 @@ import academicDomains from './data/academic-domains.json'
 import k12Districts from './data/k12-districts.json'
 import { educationLinkMail, educationDecisionMail, educationReminderMail } from './mail.mjs'
 import { DAY_MS, EDUCATION_TRACKS, educationActive, educatorSummary } from '../../imports/api/education/entitlement.mjs'
-import { classroomReason } from '../../imports/api/education/classroom-scope.mjs'
+import { classesNavShown, classroomReason } from '../../imports/api/education/classroom-scope.mjs'
+import { STAFF_SOURCE, staffModeChange } from '../../imports/api/education/staff-mode.mjs'
 import { EDUCATION_METHODS } from '../../imports/api/education/methods.mjs'
 
 // the school-domain data files (scripts/build-academic-domains.mjs), bundled through Meteor's JSON import
@@ -255,15 +258,15 @@ const personRow = (user, now) => ({
   revokedReason: user.education?.revokedReason ?? null,
 })
 
-// Share to Google Classroom in the share dialog: open for a verified educator, an address at a school
+// Share to Google Classroom in the share dialog, and Classes in the menu (classes): open for a verified educator, an address at a school
 // Slatebox recognizes, a class team (a teacher's classes team, organizations.classroom from Classes
 // rostering, or a team whose owner is a verified educator) or classroom mode (a rostered student,
 // users.classroom.student, or the host of a classroom-mode room; server/rooms, read here by name, not
 // imported); behind More ways to share for everyone else (classroom-scope.mjs). Any server, Cloud or
 // not: the share link needs no plan. → { show, reason }, never the address or its domain.
 export async function classroomHint(userId, slateId = null, now = Date.now()) {
-  const user = userId && await Meteor.users.findOneAsync(userId, { fields: { education: 1, isAnonymous: 1, emails: 1, orgId: 1, classroom: 1 } })
-  if (!user) return { show: false, reason: null }
+  const user = userId && await Meteor.users.findOneAsync(userId, { fields: { education: 1, isAnonymous: 1, emails: 1, orgId: 1, classroom: 1, teams: 1 } })
+  if (!user) return { show: false, reason: null, classes: false }
   const { graceDays } = (educationHere() && await educationSettings()) || {}
   const active = (education) => educationActive(education, now, graceDays === undefined ? undefined : { graceDays })
   const member = user.isAnonymous !== true
@@ -283,10 +286,42 @@ export async function classroomHint(userId, slateId = null, now = Date.now()) {
     { projection: { _id: 1 } },
   )))
   const reason = classroomReason({ educator, schoolEmail, classTeam, classroomMode })
-  return { show: Boolean(reason), reason }
+  // Classes in the menu (classesNavShown): these reasons, or a rostered co-teacher; never a student or a guest
+  const coTeacher = member && (Array.isArray(user.teams) ? user.teams : []).some((m) => m?.role === 'coteacher' && m.disabled !== true)
+  const classes = classesNavShown({ guest: !member, student, reason, coTeacher })
+  return { show: Boolean(reason), reason, classes }
+}
+
+// Educator mode for Slatebox staff (staff-mode.mjs): on, the education record a verified teacher has (source
+// staff, a year, slatebox.com), the one there was kept in users.educationStaffPrev; off, that one put back
+// exactly (or none). Only an account whose verified primary address is @slatebox.com, read here on every call.
+// Cloud only, like the rest of education. Each change is in the activity log (education.staffToggle).
+export async function educationStaffMode(userId, { on, track = null } = {}, now = Date.now()) {
+  notHere()
+  const user = userId && await Meteor.users.findOneAsync(userId, { fields: { emails: 1, isAnonymous: 1, isDisabled: 1, classroom: 1, education: 1, educationStaffPrev: 1 } })
+  const answer = staffModeChange(user || null, { on, track }, now)
+  if (!answer.ok) fail(answer)
+  const modifier = { ...(answer.set && { $set: answer.set }), ...(answer.unset && { $unset: answer.unset }) }
+  if (Object.keys(modifier).length) {
+    try {
+      await Meteor.users.updateAsync({ _id: user._id }, modifier)
+    } catch (error) {
+      // the record put back holds a school address another account verified meanwhile: none, rather than two
+      if (error?.code !== 11000) throw error
+      await Meteor.users.updateAsync({ _id: user._id }, { $unset: { education: '', educationStaffPrev: '' } })
+    }
+  }
+  if (answer.changed) {
+    await audit.record({ scope: 'server', action: 'education.staffToggle', target: { type: 'person', id: user._id }, details: { mode: answer.on ? 'on' : 'off', source: STAFF_SOURCE, ...(answer.track && { kind: answer.track }) } })
+  }
+  return { ...(await educationStatus(user._id, now)), staffMode: answer.on }
 }
 
 Meteor.methods({
+  async [M.staffMode](input) {
+    check(input, { on: Boolean, track: Match.Maybe(Match.OneOf(...EDUCATION_TRACKS)) })
+    return educationStaffMode(this.userId, input)
+  },
   async [M.classroomHint]({ slateId = null } = {}) {
     check(slateId, Match.Maybe(String))
     return classroomHint(this.userId, slateId)
@@ -355,6 +390,8 @@ Meteor.methods({
     const re = text ? { $regex: text, $options: 'i' } : null
     const selector = {
       ...(status === 'any' ? { education: { $exists: true } } : { 'education.status': status }),
+      // Slatebox staff's educator mode is a preview, never a teacher to review or count
+      'education.source': { $ne: STAFF_SOURCE },
       ...(re && { $or: [{ 'emails.0.address': re }, { 'profile.firstName': re }, { 'profile.lastName': re }, { 'education.domain': re }] }),
     }
     const now = Date.now()
@@ -405,7 +442,7 @@ Meteor.methods({
 })
 
 // A person typing, never a loop: links and requests are few; reads a little more.
-const LIMITS = { [M.start]: 5, [M.request]: 3, [M.confirm]: 10, [M.signIn]: 5, [M.status]: 30, [M.classroomHint]: 30 }
+const LIMITS = { [M.staffMode]: 10, [M.start]: 5, [M.request]: 3, [M.confirm]: 10, [M.signIn]: 5, [M.status]: 30, [M.classroomHint]: 30 }
 for (const [name, count] of Object.entries(LIMITS)) {
   DDPRateLimiter.addRule({ type: 'method', name, userId: (userId) => Boolean(userId) }, count, 60_000)
 }
@@ -420,7 +457,7 @@ async function yearlySweep(now = Date.now()) {
   if (!educationHere()) return
   const settings = await educationSettings()
   const due = new Date(now + (settings.reminderDays ?? 30) * DAY_MS).getTime()
-  const rows = await Meteor.users.find({ 'education.status': 'verified', 'education.expiresAt': { $lte: due } }, { fields: { education: 1, emails: 1, profile: 1 }, limit: 500 }).fetchAsync()
+  const rows = await Meteor.users.find({ 'education.status': 'verified', 'education.source': { $ne: STAFF_SOURCE }, 'education.expiresAt': { $lte: due } }, { fields: { education: 1, emails: 1, profile: 1 }, limit: 500 }).fetchAsync()
   for (const user of rows) {
     const step = yearlyStep(user.education, settings, now)
     if (step === 'lapse') {
@@ -457,6 +494,7 @@ Meteor.startup(async () => {
 export const educationService = {
   here: educationHere,
   status: educationStatus,
+  staffMode: educationStaffMode,
   start: educationStart,
   request: educationRequest,
 }

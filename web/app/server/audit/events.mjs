@@ -206,6 +206,8 @@ export const AUDIT_ACTIONS = Object.freeze({
   'education.review.denied': { group: 'education', text: 'turned down a request for free access for teachers and staff ({domain})' },
   'education.domain.added': { group: 'education', text: 'added {target} to the recognized schools' },
   'education.domain.blocked': { group: 'education', text: 'blocked {target} from school verification' },
+  // Slatebox staff's educator mode (imports/api/education/staff-mode.mjs): a preview, never a real verification
+  'education.staffToggle': { group: 'education', text: 'turned educator mode (staff preview) {mode}' },
   'feedback.sent': { group: 'feedback', text: 'sent feedback ({kind}) to {to}' },
   'feedback.statusChanged': { group: 'feedback', text: 'marked a feedback item {to}' },
   'feedback.replied': { group: 'feedback', text: 'replied to a feedback item by email' },

@@ -3254,7 +3254,8 @@ declare namespace slatebox.education {
     track?: "k12" | "higher-ed" | null;
     /** The school's domain. */
     domain?: string | null;
-    source?: "email-link" | "google" | "microsoft" | "admin" | null;
+    /** How they verified; staff is Slatebox staff's educator mode, a preview. */
+    source?: "email-link" | "google" | "microsoft" | "admin" | "staff" | null;
     verifiedOn?: string | null;
     /** Renew by this date (once a year); it stays on for a short grace after. */
     renewsBy?: string | null;
@@ -3286,6 +3287,38 @@ declare namespace slatebox.education {
   }): Promise<({
     review: boolean;
     message: string;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.education {
+  /** Educator mode (staff preview). For Slatebox staff only (a verified @slatebox.com primary email address; anyone else is refused 403 forbidden): on (true) shows Slatebox as a verified teacher sees it, with the school type to preview as (k12, the default, or higher-ed); off (false) puts back the education record the account had before. A preview, never a real verification: it is not on badges or certificates and Admin › Education leaves it out. Slatebox Cloud only. @scope profile:write */
+  function staffMode(input: {
+    /** true turns educator mode on, false turns it off. */
+    on: boolean;
+    /** The school type to preview as (on only). k12 when left out. */
+    track?: "k12" | "higher-ed";
+  }): Promise<({
+    status: "none" | "pending" | "review" | "verified" | "denied" | "revoked" | "lapsed";
+    /** Everything in Slatebox Pro is theirs now, at no cost. */
+    active: boolean;
+    track?: "k12" | "higher-ed" | null;
+    /** The school's domain. */
+    domain?: string | null;
+    /** How they verified; staff is Slatebox staff's educator mode, a preview. */
+    source?: "email-link" | "google" | "microsoft" | "admin" | "staff" | null;
+    verifiedOn?: string | null;
+    /** Renew by this date (once a year); it stays on for a short grace after. */
+    renewsBy?: string | null;
+    inGrace?: boolean;
+    /** A person at Slatebox is checking their school. */
+    inReview?: boolean;
+    /** Whether Slatebox is verifying teachers and staff now. */
+    on?: boolean;
+    /** pro: the month's agent use and listening time are Pro's. Past them, their own key only. */
+    allowance?: "pro" | null;
+    /** Whether educator mode is on now. */
+    staffMode: boolean;
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }

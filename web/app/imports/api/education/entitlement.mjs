@@ -6,14 +6,15 @@
 //   status    'pending' (a link was sent), 'review' (a person at Slatebox looks first), 'verified',
 //             'denied', 'revoked' (by an administrator, with a reason), 'lapsed' (not renewed in time)
 //   track     'k12' | 'higher-ed'
-//   source    'email-link' | 'google' | 'microsoft' | 'admin'
+//   source    'email-link' | 'google' | 'microsoft' | 'admin' | 'staff' (Slatebox staff's educator mode, a
+//             preview turned on from the account menu: staff-mode.mjs; never a real verification)
 //   expiresAt when it needs renewing (ms); it stays on for graceDays after, then lapses
 // Never read: the old per-person and team-wide certification flags (removed). A team
 // is never verified; each person is.
 
 export const EDUCATION_STATUSES = Object.freeze(['pending', 'review', 'verified', 'denied', 'revoked', 'lapsed'])
 export const EDUCATION_TRACKS = Object.freeze(['k12', 'higher-ed'])
-export const EDUCATION_SOURCES = Object.freeze(['email-link', 'google', 'microsoft', 'admin'])
+export const EDUCATION_SOURCES = Object.freeze(['email-link', 'google', 'microsoft', 'admin', 'staff'])
 export const EDUCATION_DEFAULTS = Object.freeze({ renewDays: 365, graceDays: 14, reminderDays: 30 })
 export const DAY_MS = 24 * 3600_000
 
