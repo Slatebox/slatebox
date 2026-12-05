@@ -3,7 +3,8 @@
 // the strip says which question it is and what is left to answer, turns the questions (Previous question / Next
 // question, labeled buttons; a question done turns to the next by itself), submits the attempt once every question has
 // an answer, and once graded says the score, whether it passed, and the question's sentence (right or not quite, and
-// why) with Try again.
+// why) with Try again. An answer on a course board of columns graded not quite right says so at once (a short line,
+// shaken once, said aloud) and the learner just moves a chip again: no Try again button there (check.retry).
 // `check` is useComponentTaking's answer. `palette` ({ bg, bg2, ink, accent }, a course slate's era): the strip wears
 // it, so it reads on a dark course slate as the board does. `docked` (a course slate): the strip is a band edge to edge
 // under the course bar, its words centered, the same height whatever it says (its sentence row is always kept), and it
@@ -45,6 +46,22 @@ const worn = (p) => ({
   '& .MuiButton-root.Mui-disabled, & .MuiIconButton-root.Mui-disabled': { color: p.ink, opacity: 0.38 },
 })
 
+// The not-quite line shakes once, side to side (never with reduced motion: then it only appears, in the error color).
+const SHAKE = {
+  '@keyframes sbpCheckShake': { '0%,100%': { transform: 'translateX(0)' }, '20%,60%': { transform: 'translateX(-6px)' }, '40%,80%': { transform: 'translateX(6px)' } },
+  animation: 'sbpCheckShake 360ms ease-in-out 1',
+  '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
+}
+// Seen by a screen reader only (the not-quite line is said through it once per answer).
+const HIDDEN = { position: 'absolute', width: 1, height: 1, p: 0, m: -1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', border: 0 }
+
+/** The grade's own sentence after the not-quite words: its "Not quite." is said once, by the strip's own line. */
+export function wrongLine(wrong, graded = '') {
+  if (!wrong?.text) return ''
+  const rest = String(graded || '').replace(/^(Question \d+: )?not quite\.\s*/i, '').trim()
+  return rest ? `${wrong.text} ${rest}` : wrong.text
+}
+
 export default function CheckBar({ check, top = 12, palette = null, docked = false, onHeight = null }) {
   const self = React.useRef(null)
   React.useEffect(() => {
@@ -59,7 +76,7 @@ export default function CheckBar({ check, top = 12, palette = null, docked = fal
   if (!check?.taking) return null
   // group: a board of one question in a check group ({ index, of }: the strip names it as its card does); practice: a
   // board graded for feedback that counts toward nothing (it is checked, never submitted for a grade)
-  const { attempt, index, count, qid, answered, busy, said, left = null, done = false, note = '', board = null, group = null, practice = false } = check
+  const { attempt, index, count, qid, answered, busy, said, left = null, done = false, note = '', board = null, group = null, practice = false, wrong = null, retry = false } = check
   const submitted = attempt?.state === 'submitted'
   const open = attempt?.state === 'open'
   const several = count > 1
@@ -70,7 +87,7 @@ export default function CheckBar({ check, top = 12, palette = null, docked = fal
   // how its own drag answers, check.hint).
   const hint = open && !done ? check.hint || questionHint(board, qid, { count, last, practice }) : ''
   const graded = questionSentence(attempt, qid, { count, group, practice })
-  const sentence = graded || note || hint || (open && answered === 0 ? firstHint(practice) : '')
+  const sentence = (wrong ? wrongLine(wrong, graded) : graded) || note || hint || (open && answered === 0 ? firstHint(practice) : '')
   // on a phone the how-to line is left out: the board's own instruction line says it, and the strip's second and third
   // rows pushed the stop down a quarter of the screen. A grade, a turn just made or a refusal still shows.
   const hintOnly = !said && !graded && !note
@@ -97,13 +114,16 @@ export default function CheckBar({ check, top = 12, palette = null, docked = fal
       {attempt && !submitted && (
         <Button {...control} sx={{ ...control.sx, px: 1.5, height: docked ? 36 : 28, fontWeight: 600 }} variant={ready ? 'contained' : 'outlined'} disableElevation data-check-submit="" data-check-ready={ready ? 'yes' : 'no'} data-check-practice={practice ? '' : undefined} onClick={check.submit}>{practice ? PRACTICE_WORDS.button : 'Submit'}</Button>
       )}
-      {submitted && <Button {...control} sx={{ ...control.sx, px: 1.5, height: docked ? 36 : 28, fontWeight: 600 }} variant={attempt?.correct === true ? 'outlined' : 'contained'} disableElevation data-check-again="" onClick={check.again}>Try again</Button>}
+      {submitted && !retry && <Button {...control} sx={{ ...control.sx, px: 1.5, height: docked ? 36 : 28, fontWeight: 600 }} variant={attempt?.correct === true ? 'outlined' : 'contained'} disableElevation data-check-again="" onClick={check.again}>Try again</Button>}
       <SoundsToggle />
       {(said || sentence || docked) && (
-        <Box component="span" sx={{ fontSize: docked ? 14 : 13, color: said ? 'error.main' : 'text.secondary', flexBasis: '100%', px: 0.5, pb: 0.25, textAlign: docked ? 'center' : 'left', minHeight: docked ? 20 : 0, ...(hintOnly && phoneLine) }} data-check-said="">
+        <Box component="span" key={!said && wrong ? `wrong-${wrong.n}` : 'said'} sx={{ fontSize: docked ? 14 : 13, color: said || wrong ? 'error.main' : 'text.secondary', flexBasis: '100%', px: 0.5, pb: 0.25, textAlign: docked ? 'center' : 'left', minHeight: docked ? 20 : 0, ...(!said && wrong && { fontWeight: 600, ...SHAKE }), ...(hintOnly && !wrong && phoneLine) }} data-check-said="" data-check-wrong={!said && wrong ? wrong.n : undefined}>
           {said || sentence}
         </Box>
       )}
+      <Box component="span" role="status" aria-live="polite" aria-atomic="true" sx={HIDDEN} data-check-wrong-said="">
+        {wrong ? <span key={wrong.n}>{wrong.text}</span> : null}
+      </Box>
       {!attempt && !said && <Box component="span" sx={{ fontSize: 13, color: 'text.secondary' }} data-check-wait="">Opening your attempt…</Box>}
       {/* answering by keyboard: shows itself while it has focus (CheckKeys.jsx; a timeline, an estimate, a spectrum or a
           tree: Round2Keys.jsx, its markers along the line or its cards under the card they belong to) */}

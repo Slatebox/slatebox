@@ -28,7 +28,7 @@ import { isMember } from '../../../api/common/account-kind.mjs'
 import { earlierOnBoard, isGraded, isRound2, revealChanges, round2Shown, writeRule } from '../../../api/common/learn/component-taking.mjs'
 import { kitsFor } from './courseKits'
 import {
-  answerOfChange, askedStart, claimAction, claimNotes, componentGate, courseBoardSpecs, courseSignupPath, eraPalette, finaleFill, finaleJump, gatesOf, mapNotes, mapWords, nextNotes, practiceBoard, reflectView, regroupComponents, slateShareOf, stopComponent, stopsLeft,
+  answerOfChange, askedStart, claimAction, claimNotes, componentGate, courseBoardSpecs, courseSignupPath, eraPalette, finaleFill, finaleJump, gatesOf, mapNotes, mapWords, nextNotes, practiceBoard, reflectView, regroupComponents, slateShareOf, stopComponent, stopsLeft, answerCutOff,
 } from '../../../api/common/learn/course-play.mjs'
 import { MOMENT_READ_SECONDS } from '../../../api/common/learn/course-model.mjs'
 import { mountPresentation } from '../presentations/liveDeckStack.mjs'
@@ -195,6 +195,18 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   const componentId = stopComponent(tour, course.index)
   const spec = componentId ? specs.current.get(componentId) || null : null
   const stop = tour.steps[course.index]
+  // A learner who explored (zoomed or panned in) while answering, so the stop's question or reveal is cut off on screen:
+  // the path resumes at this stop's own framing (course-play.mjs answerCutOff). One who kept everything in view stays.
+  const frameAnswer = (id) => {
+    const p = presenter.current
+    const b = specs.current.get(id)
+    const host = hostRef.current
+    if (!p?.paused?.() || !b || !host) return
+    const rects = [b.prompt, b.reveal?.note].filter(Boolean)
+      .map((note) => host.querySelector(`g[data-node-id="${String(note).replace(/["\\]/g, '')}"]`)?.getBoundingClientRect())
+      .filter(Boolean)
+    if (answerCutOff(rects, host.getBoundingClientRect())) p.resume?.()
+  }
   const taking = useComponentTaking({
     source: spec ? {
       kind: 'course', itemId, componentId, stopId: stop?.id, board: spec.model, saved: components[componentId] || null,
@@ -209,6 +221,8 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
     onAnswered: (result, sent) => {
       if (!result?.componentId) return
       const id = result.componentId
+      // the answer is seen whole: zoomed or panned in while answering, the camera comes back to the stop's framing
+      setTimeout(() => frameAnswer(id), 0)
       // what was sent is kept with the result: a round 2 answer (its response) or chips, so coming back to the stop
       // draws the board as the learner left it
       const answer = sent && typeof sent === 'object' ? (typeof sent.t === 'string' ? { response: sent } : Array.isArray(sent.placements) ? { placements: sent.placements } : {}) : {}

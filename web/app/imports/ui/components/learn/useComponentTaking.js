@@ -6,7 +6,7 @@ import { workshopNodeIds } from 'slateboxjs/workshops/model'
 import { CreativeStates } from '../../../api/client/creativeSlateStates'
 import { delightContext, delightFor, delightKindOf, dropDelight, gradedDelight, gradedInteractionDelight, rankClassOf, rankNeed, revealDelight } from '../../../api/common/delight.mjs'
 import { answeredCount, checkErrorWords, checkQuestions, checkStageView, createAnswerSync, nextQuestionIndex, placementsAfterMove, PRACTICE_WORDS, questionDone, questionsLeft, questionsLeftWords, submitWord, takesCheck } from '../../../api/common/learn/check-taking.mjs'
-import { answerShape, answersWhenWhole, applyResponse, componentErrorWords, courseAttempt, courseTransport, earlierOnBoard, isRound2, responseAnswered, responseOfBoard, revealChanges, round2Qid, wantsTally, withTally, withTruth, writeRule } from '../../../api/common/learn/component-taking.mjs'
+import { answerShape, answersWhenWhole, applyResponse, componentErrorWords, courseAttempt, courseTransport, earlierOnBoard, isRound2, responseAnswered, responseOfBoard, reopenedAttempt, retriesOnMove, revealChanges, round2Qid, wantsTally, withTally, withTruth, writeRule, wrongWords } from '../../../api/common/learn/component-taking.mjs'
 // The delight kit loads the first time something celebrates, never with the page.
 const kit = () => import('../../delight')
 
@@ -81,6 +81,7 @@ export default function useComponentTaking({ source = null, shareId = null, enab
   const [words, setWords] = React.useState(course ? from.saved?.text ?? '' : '')
   const attemptRef = React.useRef(null)
   attemptRef.current = attempt
+  const lastState = React.useRef(null)
   // which component's class reveal already played (a ranking's agreement plays once, not on every count refresh)
   const revealedRef = React.useRef(null)
   const sourceKeyRef = React.useRef(sourceKey)
@@ -89,6 +90,14 @@ export default function useComponentTaking({ source = null, shareId = null, enab
   boardRef.current = board
   const fromRef = React.useRef(from)
   fromRef.current = from
+  // an answer just graded not quite right: { text, n } (n counts them, so the strip shakes and says it again each time)
+  const [wrong, setWrong] = React.useState(null)
+  const wrongAt = React.useRef(0)
+  const sayWrong = React.useCallback((graded) => {
+    if (!course || !retriesOnMove(graded, boardRef.current)) return
+    wrongAt.current += 1
+    setWrong({ text: wrongWords(boardRef.current, { practice: Boolean(fromRef.current?.practice) }), n: wrongAt.current })
+  }, [course])
   const show = React.useCallback((next) => { attemptRef.current = next; setAttempt(next); setVersion((n) => n + 1) }, [])
   const engineRef = React.useRef(engine)
   engineRef.current = engine
@@ -194,6 +203,7 @@ export default function useComponentTaking({ source = null, shareId = null, enab
       if (course) sync.reset(courseAttempt(from.componentId, boardRef.current, fresh ? null : from.saved ?? null))
       else sync.reset(await once('learn.startAttempt', { shareId: slateId }))
       setSaid('')
+      setWrong(null)
     } catch (error) { refused(error) }
   }, [sourceKey, sync])
   React.useEffect(() => {
@@ -201,6 +211,7 @@ export default function useComponentTaking({ source = null, shareId = null, enab
     stopAdvance()
     setIndex(0)
     setSaid('')
+    setWrong(null)
     setNote('')
     setTally(null)
     // another component: its own released reveal and words (or none), never the last component's
@@ -231,10 +242,17 @@ export default function useComponentTaking({ source = null, shareId = null, enab
 
   // A chip moved on the canvas: the learner's placements for this question as the canvas now has them. They are
   // theirs at once (drawn where they let go) and go to their answer in turn. False puts the chip back (a graded
-  // answer before Try again, none open yet).
+  // answer before Try again, none open yet). An answer graded not quite right on a course board of columns is simply
+  // answered again: the move reopens it where the chips are (component-taking.mjs retriesOnMove), no Try again press.
   const onMove = React.useCallback((drawn, change = null) => {
-    const now = attemptRef.current
+    let now = attemptRef.current
     const whole = boardRef.current
+    if (course && qid && retriesOnMove(now, whole)) {
+      now = reopenedAttempt(now)
+      sync.reset(now)
+      lastState.current = 'open'
+    }
+    setWrong(null)
     if (!now || now.state !== 'open' || !whole || !qid) {
       if (now?.state === 'submitted') setSaid(course ? 'You answered this one. Choose Try again to answer again.' : 'This attempt is submitted. Choose Try again to answer again.')
       // the chip goes back where the answer has it: the board is drawn again from the learner's answer
@@ -319,12 +337,14 @@ export default function useComponentTaking({ source = null, shareId = null, enab
     // after the moment's own burst (a whole tree, a flow that ran) is not burst a second time
     if (finale && ending && !(burst && ending === 'pass')) setTimeout(() => delight(ending, { reason: ending }, 'knowledge-check'), after)
   }, [delight, moment])
-  // A course answer graded on drop is cheered as it comes back.
-  const lastState = React.useRef(null)
+  // A course answer graded on drop is cheered as it comes back (lastState: the attempt's state as last seen, above).
   React.useEffect(() => {
     const was = lastState.current
     lastState.current = attempt?.state ?? null
-    if (course && was === 'open' && attempt?.state === 'submitted') cheer(attempt, true)
+    if (course && was === 'open' && attempt?.state === 'submitted') {
+      cheer(attempt, true)
+      sayWrong(attempt)
+    }
   }, [attempt])
 
   const submit = React.useCallback(async () => {
@@ -352,6 +372,7 @@ export default function useComponentTaking({ source = null, shareId = null, enab
       setSaid('')
       handlers.current.onSubmitted?.(graded)
       cheer(graded, true)
+      sayWrong(graded)
     } catch (error) { refused(error) } finally { setBusy(false) }
   }, [sourceKey, sync, transport, count, stopAdvance, practice])
 
@@ -406,6 +427,9 @@ export default function useComponentTaking({ source = null, shareId = null, enab
     practice,
     busy,
     said,
+    // an answer just graded not quite right ({ text, n }), and whether a move answers it again (no Try again needed)
+    wrong,
+    retry: Boolean(course && retriesOnMove(attempt, board)),
     submit,
     again,
     turn,
