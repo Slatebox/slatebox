@@ -11,7 +11,7 @@ tool may read or write it.
 | Route | What it does |
 | --- | --- |
 | `GET /api/v1/library/catalog?kind&q&cursor` | Lists what a server shares, 50 items per page. Lists no content and no answers. Anyone may read it. Shared caches keep it for an hour, browsers for five minutes. |
-| `GET /api/v1/library/package/{itemId}?version=n` | Returns one published item as a package. Drafts, hidden items and items in review answer 404. Items taken down answer 410 `withdrawn`. |
+| `GET /api/v1/library/package/{itemId}?version=n` | Returns one published item as a package. Drafts, hidden items, items in review, link-only courses, and a person's public course that the public gallery does not show yet (not yet indexable, or with a report open) answer 404. Items taken down answer 410 `withdrawn`. |
 | `POST /api/v1/library/import` | Brings a package in: `{ package }`, or `{ remote: { itemId } }` for an item of the Slatebox library. Add `copy: true` to make your own copy at once. `publish: true` publishes it to everyone on the server and is for administrators only. |
 | `GET /api/v1/library/remote` | Lists the Slatebox library as the server reaches it: live from Cloud, from a kept copy, or from the snapshot in the image. |
 

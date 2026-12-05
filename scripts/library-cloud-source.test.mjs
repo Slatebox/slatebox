@@ -72,6 +72,7 @@ test("a package from Cloud while sync is on, else the snapshot's; one taken down
   assert.equal((await w.source.package("retro", { version: 2 })).source, "cloud");
   assert.match(w.calls[0].url, /^https:\/\/app\.slatebox\.com\/api\/v1\/library\/package\/retro\?version=2$/);
   assert.equal((await w.source.package("retro")).source, "snapshot", "Cloud down: the copy the image carries");
+  w.add(CLOUD_SOURCE_LIMITS.retryAfterMs + 1);
   await assert.rejects(w.source.package("taken-down"), { status: 410, code: "withdrawn" });
   await assert.rejects(w.source.package("../etc/passwd"), { status: 400 });
 });
@@ -94,4 +95,19 @@ test("the Meteor side reaches only Slatebox's own origin through the guarded fet
   assert.doesNotMatch(meteor, /installId|x-slatebox-install/i, "nothing that names the install");
   const enterprise = readFileSync(new URL("../enterprise/server/cloud-library.mjs", import.meta.url), "utf8");
   assert.match(enterprise, /librarySyncState\(\{ env, settings \}\)\.on/);
+});
+
+test("Cloud not answering is remembered for a minute: an install with no way out answers at once, then tries again", async () => {
+  const w = world({ answers: [new Error("timed out"), { items: [{ id: "cloud1", kind: "slate", title: "From Cloud", version: 2 }] }] });
+  assert.equal((await w.source.list({ kind: "course" })).source, "snapshot");
+  assert.equal(w.calls.length, 1);
+  // within the minute: no fetch at all, for the list or a copy
+  assert.equal((await w.source.list({ kind: "course" })).source, "snapshot");
+  assert.equal((await w.source.package("retro")).source, "snapshot");
+  assert.equal(w.calls.length, 1, "no second wait on a server that can't reach Cloud");
+  // a minute later it asks again
+  w.add(CLOUD_SOURCE_LIMITS.retryAfterMs + 1);
+  const back = await w.source.list({ kind: "slate" });
+  assert.equal(back.source, "cloud");
+  assert.equal(w.calls.length, 2);
 });

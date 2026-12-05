@@ -7,7 +7,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
 import { COURSE_PACK_PREFIX, createCourseStarter, seedCoursePack } from '../web/app/server/learn/course-pack.mjs'
-import { createCourseImporter, createCourseSource } from '../web/app/server/learn/course-import.mjs'
+import { cleanEntry, createCourseImporter, createCourseSource } from '../web/app/server/learn/course-import.mjs'
+import { coursePackContent } from '../web/app/server/learn/course-pack.mjs'
 import { buildPackage, canonicalDigest } from '../web/app/server/library/package.mjs'
 import { LIBRARY_LIMITS } from '../web/app/imports/api/common/library-model.mjs'
 import { libraryCollection, makeLibrary } from './library-test-stores.mjs'
@@ -47,7 +48,7 @@ async function server({ seed = false, users = {} } = {}) {
   hooks.courseEntry = createCourseSource({ secrets })
   hooks.importCourse = createCourseImporter({ versions: lib.versions, secrets, publisher: null })
   await lib.ready
-  return { t, lib, secrets }
+  return { t, lib, secrets, hooks }
 }
 
 async function cloudWithCourses() {
@@ -172,4 +173,43 @@ test('integrations and recipes never come in; a guest is refused; the allowance 
   over.source.itemId = 'up2-over'
   over.digest = canonicalDigest(over)
   await assert.rejects(here.lib.library.importPackage(here.t.person('ana'), { package: over }), { status: 429 })
+})
+
+test('a course goes out only as the source of the version published: never a builder draft edited since, with or without a script', async () => {
+  const source = LIBRARY_COURSES.find((entry) => entry.slug === SECURITY)
+  const entry = cleanEntry(source)
+  const slug = 'my-course'
+  const version = { n: 1, content: { ...coursePackContent({ ...entry, slug }).content, compiled: { slates: [] } } }
+  const item = { _id: 'c1', kind: 'course', origin: 'user', slug, provenance: { draftId: 'd1' } }
+  const none = { findOne: async () => null }
+  const draftOf = (draft) => ({ findOne: async () => ({ entry: draft }) })
+  // the draft as published: it goes out
+  assert.ok(await createCourseSource({ secrets: none, drafts: draftOf(entry), courses: [] })(item, version))
+  // edited since (a step renamed, the script the same): it never goes out as the published version
+  const edited = structuredClone(entry)
+  edited.steps[0].title = 'Something the author has not published'
+  assert.equal(await createCourseSource({ secrets: none, drafts: draftOf(edited), courses: [] })(item, version), null)
+  // a course with no script: the script alone matching (both missing) is not enough
+  const plainEntry = structuredClone(entry)
+  delete plainEntry.script
+  const plainVersion = { n: 1, content: coursePackContent({ ...plainEntry, slug }).content }
+  const plainEdited = structuredClone(plainEntry)
+  plainEdited.steps[0].title = 'An unpublished change'
+  assert.ok(await createCourseSource({ secrets: none, drafts: draftOf(plainEntry), courses: [] })(item, plainVersion))
+  assert.equal(await createCourseSource({ secrets: none, drafts: draftOf(plainEdited), courses: [] })(item, plainVersion), null)
+})
+
+test('an import too large is refused before any of its pictures is stored, and spends nothing', async () => {
+  const here = await server({ users: { ana: { name: 'Ana' } } })
+  const png = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fe0def46b80000000049454e44ae426082', 'hex')
+  const { createHash } = await import('node:crypto')
+  const hash = createHash('sha256').update(png).digest('hex')
+  const nodes = Array.from({ length: 400 }, (_, i) => ({ options: { id: `n${i}`, text: 'x'.repeat(3000), image: `sbx-asset:${hash}` } }))
+  const item = { _id: 'big1', kind: 'slate', slug: 'big-big1', title: 'Big', summary: 'Too big', authorName: 'Ben', license: 'CC-BY-4.0' }
+  const pkg = buildPackage({ item, version: { n: 1, content: { kind: 'slate', slate: { options: { name: 'Big' }, nodes } } }, origin: 'https://app.slatebox.test', assets: { [hash]: { type: 'image/png', b64: png.toString('base64') } } })
+  const stored = []
+  here.hooks.storeAsset = async (_principal, asset) => { stored.push(asset); return 'https://files.example/x.png' }
+  await assert.rejects(here.lib.library.importPackage(here.t.person('ana'), { package: pkg }), { status: 413 })
+  assert.equal(stored.length, 0, 'no picture stored for an import refused')
+  assert.equal(here.lib.counters.docs.filter((row) => row.action === 'importPackage').length, 0)
 })

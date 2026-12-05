@@ -10,7 +10,7 @@ import { test } from 'node:test'
 import { inflateSync } from 'node:zlib'
 import { routesFor, TEST_ISSUER, world } from './learn-test-world.mjs'
 import { certificatePdf } from '../web/app/server/learn/certificate-render.mjs'
-import { CERTIFICATE_POLICY, heldOf, platformIssuerName, policyHeldMessage, registeredLabel, verifiedOrgName } from '../web/app/server/learn/certificates.mjs'
+import { CERTIFICATE_POLICY, ISSUED_ON, credentialInput, heldOf, issuedOnNote, platformIssuerName, policyHeldMessage, registeredLabel, verifiedOrgName } from '../web/app/server/learn/certificates.mjs'
 import { claimAction } from '../web/app/imports/api/common/learn/course-play.mjs'
 import { shareLinks } from '../web/app/server/attestations/verify-page.mjs'
 
@@ -315,4 +315,16 @@ test('with no signing key, a self-hosted install issues an unsigned completion r
   // a server with its key issues certificates as before
   const signed = await finish(async (t) => { await library(t) }, { issuer: SELF_HOST, platformIssuer: selfHostIssuer, completionRecords: () => false })
   assert.equal(signed.t.learn.certificates.view(signed.rows[0]).kind, 'certificate')
+})
+
+test('an author\'s credential signed by a self-hosted install says the install hosts the course and signs it, never Slatebox', () => {
+  assert.equal(issuedOnNote(), ISSUED_ON)
+  assert.equal(issuedOnNote('Slatebox'), ISSUED_ON, 'Slatebox Cloud keeps its words')
+  const row = { _id: 'r1', seq: 1, entryHash: 'e', chain: 'c', issuer: 'Walkers', issuedBy: { kind: 'team' }, orgId: 'o1', course: { projectId: 'p1', title: 'Security awareness', version: 1 }, issuedAt: '2026-12-05T00:00:00.000Z' }
+  const user = { emails: [{ address: 'ana@example.com', verified: true }] }
+  const onInstall = credentialInput(row, user, { verifyUrl: 'https://learn.example/verify/r1', host: platformIssuerName({ origin: 'https://learn.example' }) })
+  assert.match(onInstall.author.description, /^Issued on Slatebox at learn\.example\. Slatebox at learn\.example hosts this course and signs this credential/)
+  assert.doesNotMatch(onInstall.author.description, /Issued on Slatebox\. Slatebox hosts/)
+  const onCloud = credentialInput(row, user, { verifyUrl: 'https://app.slatebox.com/verify/r1', host: platformIssuerName({ cloud: true }) })
+  assert.equal(onCloud.author.description, ISSUED_ON)
 })
