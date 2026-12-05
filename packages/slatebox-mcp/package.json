@@ -1,6 +1,6 @@
 {
   "name": "slatebox-mcp",
-  "version": "0.20.5",
+  "version": "0.20.6",
   "mcpName": "com.slatebox/slatebox",
   "description": "Slatebox is a free, open-source (MIT) team canvas for people and agents: diagrams, flowcharts, mind maps, whiteboards, Gantt plans and presentations you build together live, with any agent connected over MCP.",
   "keywords": [

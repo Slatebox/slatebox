@@ -13,6 +13,12 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.20.6] - 2026-12-05
+
+### Fixed
+
+- **learn:** course research answers a list again (TEST v2.10.6 few_sources regression) ([097fe2ff](https://github.com/Slatebox/slatebox/commit/097fe2ff23e09e0531cbdf83f4998b13f2a73d56))
+
 ## [0.20.5] - 2026-12-05
 
 ### Added
@@ -552,7 +558,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.5...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.6...HEAD
+[0.20.6]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.5...slatebox-mcp%400.20.6
 [0.20.5]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.4...slatebox-mcp%400.20.5
 [0.20.4]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.3...slatebox-mcp%400.20.4
 [0.20.3]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.2...slatebox-mcp%400.20.3
