@@ -92,3 +92,32 @@ test("visitors are rate limited per address on the catalog and package routes", 
   for (let i = 0; i < 5; i += 1) answers.push((await call(i % 2 ? "/api/v1/library/package/retro" : "/api/v1/library/catalog?kind=component")).status);
   assert.deepEqual(answers, [200, 200, 200, 429, 429]);
 });
+
+test("a person's public course reaches other servers only once the public gallery shows it: indexable, with no report open", async (t) => {
+  const { world, call } = await setup(t, { library: { users: { owner: { name: "Ada" } } } });
+  await publishedItem(world, { id: "fresh1", kind: "course", course: { visibility: "public" } });
+  await publishedItem(world, { id: "reported1", kind: "course", course: { visibility: "public", indexable: true, reports: { open: 1 } } });
+  await publishedItem(world, { id: "shown1", kind: "course", course: { visibility: "public", indexable: true } });
+  const ids = (await call("/api/v1/library/catalog?kind=course")).body.items.map((entry) => entry.id);
+  assert.ok(ids.includes("shown1"));
+  assert.ok(!ids.includes("fresh1"), "published, not yet let into the gallery: stays here");
+  assert.ok(!ids.includes("reported1"), "a report open: stays here");
+  for (const id of ["fresh1", "reported1"]) assert.equal((await call(`/api/v1/library/package/${id}`)).status, 404, id);
+  assert.notEqual((await call("/api/v1/library/package/shown1")).status, 404);
+});
+
+test("an item published from a copy of another credits what it was made from, and a copy of that copy still names the first author", async (t) => {
+  const { world, call } = await setup(t, { library: { users: { owner: { name: "Ada" } } } });
+  await publishedItem(world, { id: "first1" });
+  await publishedItem(world, { id: "child1" });
+  await world.library.items.updateOne({ _id: "child1" }, { $set: { provenance: { forkedFrom: { itemId: "first1", version: 1, title: "Item first1" } } } });
+  await publishedItem(world, { id: "grand1" });
+  await world.library.items.updateOne({ _id: "grand1" }, { $set: { provenance: { forkedFrom: { itemId: "child1", version: 1, title: "Item child1" } } } });
+  const child = (await call("/api/v1/library/package/child1")).body;
+  assert.deepEqual(child.attribution.chain.map((link) => link.itemId), ["first1", "child1"]);
+  assert.deepEqual([child.attribution.chain[0].author, child.attribution.chain[0].license], ["Someone", "CC-BY-4.0"]);
+  // child1 carries no chain of its own here, so grand1 credits child1 only by its link; a chain kept on an item travels
+  await world.library.items.updateOne({ _id: "child1" }, { $set: { attribution: { chain: child.attribution.chain.slice(0, 1), credits: [] } } });
+  const grand = (await call("/api/v1/library/package/grand1")).body;
+  assert.deepEqual(grand.attribution.chain.map((link) => link.itemId), ["first1", "child1", "grand1"]);
+});

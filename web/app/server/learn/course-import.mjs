@@ -13,15 +13,20 @@ import { libraryError, slugify } from '../../imports/api/common/library-model.mj
 import { COMPILE_VERSION } from '../../imports/api/common/learn/course-compile.mjs'
 import { LIBRARY_COURSES, WALKED_LIBRARY_VERSIONS } from '../../imports/api/common/learn/library-courses/index.mjs'
 import { checkSize, contentHash } from '../library/snapshot.mjs'
+import { canonicalJson } from '../team-export/format.mjs'
 import { compiledCourse, compiledRecord, coursePackContent } from './course-pack.mjs'
 import { answerableRecord } from './component-answers.mjs'
 
 const fail = libraryError
 const ENTRY_FIELDS = ['title', 'summary', 'description', 'course', 'steps', 'script']
-// a course brought in is at most what a library version holds (1 MB), as a seeded course is
-const sameScript = (entry, slug, version) => {
+// Whether an entry makes exactly a published version: its whole course content (path, steps, slates, script), as the
+// course pack writes it, equal to the version's (its compiled boards aside). Never the script alone: a course with no
+// script, or a builder draft edited since it was published, would otherwise go out as the published version.
+const sameContent = (entry, slug, version) => {
+  if (!version?.content) return false
   try {
-    return JSON.stringify(coursePackContent({ ...entry, slug }).content.script) === JSON.stringify(version?.content?.script)
+    const { compiled: _compiled, ...published } = version.content
+    return canonicalJson(coursePackContent({ ...entry, slug }).content) === canonicalJson(published)
   } catch {
     return false
   }
@@ -38,8 +43,8 @@ export function cleanEntry(entry) {
 /**
  * The source a published course version was made from, or null when this server can't say for sure: a built-in course's
  * library entry (its newest or the walked one), a course brought in or published by a person (kept with the version's
- * answers since packages began), else the author's builder draft. Only an entry whose script compiles to the version's
- * own, byte for byte, is answered: never one that changed since.
+ * answers since packages began), else the author's builder draft. Only an entry that compiles to the version's own
+ * content, byte for byte, is answered: never one that changed since.
  *   secrets  the course packs' store; drafts  the course builder's drafts (optional)
  */
 export function createCourseSource({ secrets, drafts = null, courses = [...LIBRARY_COURSES, ...Object.values(WALKED_LIBRARY_VERSIONS)] }) {
@@ -55,7 +60,7 @@ export function createCourseSource({ secrets, drafts = null, courses = [...LIBRA
     }
     for (const entry of candidates) {
       for (const slug of [entry.slug, item.slug, 'draft'].filter(Boolean)) {
-        if (sameScript(entry, slug, version)) return cleanEntry(entry)
+        if (sameContent(entry, slug, version)) return cleanEntry(entry)
       }
     }
     return null
