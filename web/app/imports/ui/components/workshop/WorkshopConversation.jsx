@@ -18,6 +18,7 @@ import GuestSaveTurn, { useRerunWhenSaved } from '../GuestSaveTurn'
 import { isGuestRefusal } from '../../../api/common/guest-save.mjs'
 import { isAgentLimitRefusal } from '../../../api/billing/next-step.mjs'
 import { nativeRequestKind } from '../../../api/common/native-canvas-conversation.mjs'
+import { asksForSlateDrawing } from '../../../api/common/slate-ask.mjs'
 import AddStrip, { AddShort } from '../library/AddStrip'
 import ChatTurn, { ChatThinking } from '../ChatTurn'
 import { loadLibrary } from '../library/libraryBus'
@@ -227,7 +228,9 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     let before
     try { before = readNodes?.() } catch { /* Checked again on Keep by the server. */ }
     const draft = await viaAgent(Meteor.callAsync(via + '.preview', shareId, message, turns.slice(-6),
-      selected ? { kind: context.kind, label: selected.label.slice(0, 120) } : context?.kind === 'board' ? { kind: 'board', label: model.title.slice(0, 120) } : null))
+      // The board in focus is context for nativeCanvas only: canvasConversation takes a card, lane, line or notes
+      // (chat-selection.mjs validSelection) and refused { kind: 'board' } with "Reload the conversation".
+      selected ? { kind: context.kind, label: selected.label.slice(0, 120) } : context?.kind === 'board' && via === 'nativeCanvas' ? { kind: 'board', label: model.title.slice(0, 120) } : null))
     // A question answered in words: nothing to keep.
     if (draft.reply) return { reply: draft.reply }
     return { drawing: { ...draft, message, via, before } }
@@ -245,6 +248,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       }
       try { return { ...proposeDirectMapEdit(model, message, context ?? undefined), revision } } catch (err) {
         if (err.code !== 'not-understood') throw err
+        if (asksForSlateDrawing(message, model)) return drawOnSlate(message)
         if (access) return viaAgent(Meteor.callAsync('workshops.mapChat', { shareId, revision, message, history: spoken(history), ...(context && { selection: context }), ...boardOf(board) }))
         return drawOnSlate(message)
       }
@@ -271,6 +275,9 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       if (!understood && !map && /\b(?:rule|limit|hold|holds|warn|bin|archive)\b/i.test(message)) {
         throw Error('The board’s rule sentences could not be loaded. Check the connection and try again.')
       }
+      // A new drawing or notes for the slate ("Make a mind map of …", "Add three risks as notes next to the
+      // plan"): drawn beside the board by the slate's own conversation. The board's turn could only refuse it.
+      if (asksForSlateDrawing(message, model)) return drawOnSlate(message)
       // The board in focus can't do it (no rule or edit of its own reads it): another component that
       // does is recommended, from the catalogue only, never forced. Then the AI turn, which may name one too.
       const better = focus && lib?.catalogSuggest(message, model)
