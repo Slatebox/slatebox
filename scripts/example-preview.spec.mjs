@@ -41,6 +41,9 @@ async function openBoard(page, slug) {
   await expect(ready).toBeVisible({ timeout: 90000 })
   await expect(ready.getByRole('heading', { name: 'The agent made an example on your board' })).toBeVisible()
   await expect(ready).toContainText('Keep changes adds it to your board. Discard puts the board back.')
+  // growth tick 55: the note carries its own Keep and Discard, in sight where the guest reads first
+  await expect(ready.getByRole('button', { name: 'Keep it on my board' })).toBeInViewport()
+  await expect(ready.getByRole('button', { name: 'Discard', exact: true })).toBeVisible()
   await expect(panel(page).getByText('The agent made this example for you. Keep it on your board?')).toBeVisible()
   await expect(panel(page).getByRole('button', { name: 'Keep changes' })).toBeInViewport()
   expect((await panel(page).innerText())).not.toMatch(/\bAI\b/)
@@ -68,7 +71,8 @@ test('Goals & owners: the goals the example adds are in sight, and Keep keeps th
   // real goals, not the owners' names with "goal" after them (tick 25: "Growth goal / Platform goal / Sales goal")
   const labels = await page.evaluate(() => [...document.querySelectorAll('[data-workshop-proposed]')].map(g => g.textContent))
   for (const label of labels) expect(label).not.toMatch(/\b(?:Growth|Platform|Sales) goal\b/i)
-  await panel(page).getByRole('button', { name: 'Keep changes' }).click()
+  // the note's own Keep (growth tick 55): the same press as Keep changes beside the message box
+  await note(page).getByRole('button', { name: 'Keep it on my board' }).click()
   await expect(panel(page).getByText('Saved to the board.')).toBeVisible({ timeout: 30000 })
   await expect(note(page)).toHaveCount(0)
   expect(errors).toEqual([])

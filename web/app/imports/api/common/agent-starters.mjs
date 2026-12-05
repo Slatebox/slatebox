@@ -32,6 +32,10 @@ export const STARTER_COPY = Object.freeze({
   autoReadyHeading: 'The agent made an example on your board',
   autoReadyBody: 'It has dashed outlines and is not kept yet. Keep changes adds it to your board. Discard puts the board back.',
   autoKeep: 'The agent made this example for you. Keep it on your board?',
+  // the note's own Keep and Discard (growth tick 55): the decision where the guest reads first, not only at the foot
+  // of the conversation (worded apart from the message box's Keep changes and Discard preview, which stay)
+  autoKeepButton: 'Keep it on my board',
+  autoDiscardButton: 'Discard',
 })
 
 // Growth side steps (imports/api/common/growth.mjs AGENT_STEPS): reported by the page, counted once per account.

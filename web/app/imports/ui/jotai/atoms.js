@@ -243,6 +243,11 @@ export const openChatWithAtom = atom(null)
 // { shareId, text, nonce }, taken (set back to null) by that slate's conversation once it has sent it.
 export const agentStarterRun = atom(null)
 
+// The agent's own example waiting on a slate (WorkshopConversation.jsx, growth tick 55): its Keep and Discard, for the
+// note above the conversation (AgentStarters.jsx), so the decision sits where the guest reads first.
+// { shareId, disabled, keep(), discard() } while the example's preview waits, otherwise null.
+export const exampleDecision = atom(null)
+
 // Send feedback (components/feedback/FeedbackDialog.jsx, mounted once in Main.jsx): null while closed;
 // open with { text?, kind?, via?: 'app' | 'chat' } (Help and support opens it empty, Ask Slatebox's
 // feedback card opens it with the draft to edit).

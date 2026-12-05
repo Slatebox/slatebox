@@ -68,11 +68,14 @@ export const AGENT_STEP_LABELS = Object.freeze({
 // Side steps too: the agent starters a guest sees on a slate that opened filled (imports/api/common/agent-starters.mjs),
 // shown, and one run, reported by the page (growth.starter), each with its kind (the slate's origin, the starter's id).
 // Then what became of the preview of the example the agent ran by itself (growth tick 25): kept, discarded, or still
-// waiting when the page went (closed, reloaded, left).
-export const STARTER_STEPS = Object.freeze(['starter-shown', 'starter-used', 'preview-kept', 'preview-discarded', 'preview-abandoned'])
+// waiting when the page went (closed, reloaded, left). Growth tick 55 (2026-12-05): 7 real guests ran it in 14 days and
+// none recorded kept, discarded or abandoned (a call made as the page goes rarely reaches the server), so the preview
+// showing is counted too (abandoned = shown, not kept, not discarded) and a lost abandoned is sent on the next visit.
+export const STARTER_STEPS = Object.freeze(['starter-shown', 'starter-used', 'preview-shown', 'preview-kept', 'preview-discarded', 'preview-abandoned'])
 export const STARTER_STEP_LABELS = Object.freeze({
   'starter-shown': 'Saw agent starters on a slate',
   'starter-used': 'Ran an agent starter',
+  'preview-shown': "Saw the agent's example",
   'preview-kept': "Kept the agent's example",
   'preview-discarded': "Discarded the agent's example",
   'preview-abandoned': "Left with the agent's example not kept",

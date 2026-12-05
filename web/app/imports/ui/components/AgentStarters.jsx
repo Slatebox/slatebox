@@ -12,7 +12,7 @@ import {
   STARTER_AUTO_KEY, STARTER_COPY, agentStarters, autoKind, autoStarter, slateTexts, starterOrigin, starterPlace, starterSeenKey,
   startersDue,
 } from '../../api/common/agent-starters.mjs'
-import { agentStarterRun, conversationIntroSlot, conversationOpen } from '../jotai/atoms'
+import { agentStarterRun, conversationIntroSlot, conversationOpen, exampleDecision } from '../jotai/atoms'
 
 const read = (key) => { try { return localStorage.getItem(key) } catch { return null } }
 const write = (key, value) => { try { localStorage.setItem(key, value) } catch { /* private mode: shown this visit only */ } }
@@ -37,13 +37,25 @@ function report(step, kind) {
 // The preview of the example the agent ran by itself on this page (growth tick 25, 2026-12-02: 4 of 4 real guests left
 // with it waiting): the conversation that sent it says when it shows and when it is kept or discarded (examplePreview);
 // still waiting when the page goes (closed, reloaded, left) counts as abandoned. Each once.
+// Growth tick 55 (2026-12-05): 7 real guests in 14 days and not one kept, discarded or abandoned recorded: a call made as
+// the page goes rarely reaches the server. So its showing is counted ('previewed'), and the waiting example is noted on
+// this device until it is kept or discarded; one still noted when a later page opens was left, and is sent then.
+export const EXAMPLE_WAITING_KEY = 'slatebox:agent-starters:waiting'
 const example = { shareId: null, kind: null, waiting: false }
+const forget = () => { try { localStorage.removeItem(EXAMPLE_WAITING_KEY) } catch { /* private mode: nothing was noted */ } }
 /** The conversation's word on the example's preview: 'shown', 'kept' or 'discarded' (kind: autoKind of the starter). */
 export function examplePreview(shareId, kind, state) {
   if (!shareId || !kind) return
-  if (state === 'shown') { Object.assign(example, { shareId, kind, waiting: true }); return }
+  if (state === 'shown') {
+    if (example.waiting && example.shareId === shareId) return
+    Object.assign(example, { shareId, kind, waiting: true })
+    write(EXAMPLE_WAITING_KEY, JSON.stringify({ shareId, kind }))
+    report('previewed', kind)
+    return
+  }
   if ((state === 'kept' || state === 'discarded') && example.waiting && example.shareId === shareId) {
     example.waiting = false
+    forget()
     report(state, kind)
   }
 }
@@ -51,6 +63,18 @@ function exampleLeft() {
   if (!example.waiting) return
   example.waiting = false
   report('abandoned', example.kind)
+}
+/** An example left waiting on an earlier page (its abandoned may never have arrived): sent now, once. */
+export function exampleLeftEarlier() {
+  const noted = read(EXAMPLE_WAITING_KEY)
+  if (!noted || example.waiting) return null
+  forget()
+  try {
+    const { kind } = JSON.parse(noted)
+    if (typeof kind !== 'string' || !kind) return null
+    report('abandoned', kind)
+    return kind
+  } catch { return null }
 }
 // Free agent requests left today (server/metering/agent-allowance.mjs), or null where the meter does not run or it can't tell.
 async function agentRequestsLeft() {
@@ -73,6 +97,7 @@ export default function AgentStarters({ shareId = null, slate = null, available 
   const slot = useAtomValue(conversationIntroSlot)
   const setOpen = useSetAtom(conversationOpen)
   const setRun = useSetAtom(agentStarterRun)
+  const decision = useAtomValue(exampleDecision)
   const [shown, setShown] = useState(null)
   const [away, setAway] = useState(null)
   // the slate whose example request the agent ran by itself (autoStarter): its note shows instead of the choices
@@ -133,8 +158,10 @@ export default function AgentStarters({ shareId = null, slate = null, available 
       setRun({ shareId, text: item.text, example: autoKind(item.id), nonce: Date.now() })
     })
   }, [due])
-  // Its preview still waiting when the page goes, or when this slate is left for another: abandoned.
+  // Its preview still waiting when the page goes, or when this slate is left for another: abandoned (and one an earlier
+  // page left waiting is sent as this one opens).
   useEffect(() => {
+    exampleLeftEarlier()
     window.addEventListener('pagehide', exampleLeft)
     return () => { window.removeEventListener('pagehide', exampleLeft); exampleLeft() }
   }, [shareId])
@@ -159,6 +186,11 @@ export default function AgentStarters({ shareId = null, slate = null, available 
         <IconButton size="small" aria-label={STARTER_COPY.close} data-agent-starters-close="" onClick={() => setAway(shareId)} sx={{ mt: -.5, mr: -.5 }}><Close fontSize="small" /></IconButton>
       </Box>
       <Typography variant="body2" color={busy ? '#1f3d33' : 'text.secondary'} sx={{ mt: .25 }}>{busy ? STARTER_COPY.autoReadyBody : STARTER_COPY.autoBody}</Typography>
+      {/* Growth tick 55: Keep and Discard right here, the first thing a guest reads, not only at the foot of the panel. */}
+      {busy && decision?.shareId === shareId && <Box data-agent-starters-decide="" sx={{ display: 'flex', flexWrap: 'wrap', gap: .5, mt: 1 }}>
+        <Button variant="contained" size="small" disabled={decision.disabled} onClick={decision.keep} sx={{ textTransform: 'none' }}>{STARTER_COPY.autoKeepButton}</Button>
+        <Button size="small" disabled={decision.disabled} onClick={decision.discard} sx={{ textTransform: 'none', color: '#1f3d33' }}>{STARTER_COPY.autoDiscardButton}</Button>
+      </Box>}
     </Box>, slot)
   }
   // Out of the way on a phone, while Live listens, while the conversation is minimised or a preview waits.
