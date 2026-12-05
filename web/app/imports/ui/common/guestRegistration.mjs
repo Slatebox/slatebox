@@ -34,11 +34,58 @@ export function emailCheckDue({ user, email, submitted = false }) {
   return !(user.emails || []).some(entry => typeof entry?.address === 'string' && entry.address.trim().toLowerCase() === address)
 }
 
-export function buildRegistrationForm(user, mode) {
+// A guest account is made with a stand-in address on a reserved domain (server/common/accounts.js
+// createGuestAccount). It is never a person's address and is never shown as one.
+export const GUEST_PLACEHOLDER_DOMAIN = 'anonymous.slatebox.invalid'
+
+export function isGuestPlaceholderEmail(address) {
+  if (typeof address !== 'string') return false
+  return address.trim().toLowerCase().endsWith(`@${GUEST_PLACEHOLDER_DOMAIN}`)
+}
+
+/**
+ * The address the "Verify your email" step names and fills in, for an account that is no longer a guest.
+ * The account's own address, unless the page still holds the guest's stand-in: the server saves the guest
+ * flag and the address in one write, but they reach the page through two publications (the guest flag
+ * with the session, server/publications.js sessionAccountFlag; the address with Meteor's own account
+ * fields), so for a moment the page can hold a member with the guest's address (growth tick 53). Then
+ * the address the person just saved with (claimed) is the one, and otherwise nothing.
+ *   user: Meteor.user(); claimed: the address sent with the save, if this page sent one.
+ */
+export function verificationAddress(user, { claimed = '' } = {}) {
+  const own = typeof user?.emails?.[0]?.address === 'string' ? user.emails[0].address.trim() : ''
+  if (own && !isGuestPlaceholderEmail(own)) return own
+  const typed = typeof claimed === 'string' ? claimed.trim() : ''
+  return typed && !isGuestPlaceholderEmail(typed) ? typed : ''
+}
+
+/**
+ * The verification form's email field when the address above changes (the account's address arriving
+ * after the guest flag, or a new address saved): it follows the address unless the person has typed
+ * another one into it. current: the field ({ value, valid }); address: the address now; previous: the
+ * address the field was last filled with.
+ */
+export function syncVerificationEmail(current, { address, previous = '' }) {
+  const value = typeof current?.value === 'string' ? current.value.trim() : ''
+  const untouched = value === '' || isGuestPlaceholderEmail(value) || value === (previous || '').trim()
+  if (!untouched || !address || value === address) return current
+  return field(address, isValidEmail(address))
+}
+
+/**
+ * How the account form is drawn. A guest saving or signing up fills in a form, so it takes the whole
+ * screen. A member verifying their email has just saved what they made: on a phone the step is a
+ * compact sheet at the foot of the screen that leaves the slate in view and closes with its X, and from
+ * a tablet up it stays the full form (growth tick 53).
+ *   guest: the account is a guest's (or not known yet); phone: usePhoneView() (common/phoneView.mjs).
+ */
+export function registrationLayout({ guest, phone }) {
+  return !guest && phone ? 'sheet' : 'full'
+}
+
+export function buildRegistrationForm(user, mode, { claimed = '' } = {}) {
   const canUseAccountDetails = mode === REGISTRATION_MODES.identified
-  const email = canUseAccountDetails
-    ? user?.emails?.[0]?.address?.trim() || ''
-    : ''
+  const email = canUseAccountDetails ? verificationAddress(user, { claimed }) : ''
   return {
     firstName: field(
       canUseAccountDetails ? user?.profile?.firstName || '' : ''

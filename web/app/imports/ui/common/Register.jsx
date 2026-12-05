@@ -19,6 +19,9 @@ import IconButton from '@mui/material/IconButton'
 import CloseIcon from '@mui/icons-material/Close'
 import { useAtom } from 'jotai'
 import CircularProgress from '@mui/material/CircularProgress'
+import Paper from '@mui/material/Paper'
+import Slide from '@mui/material/Slide'
+import MarkEmailUnreadOutlinedIcon from '@mui/icons-material/MarkEmailUnreadOutlined'
 import SlideTransition from '../components/SlideTransition'
 import confirmService from './confirm'
 import CONSTANTS from '../../api/common/constants'
@@ -35,12 +38,16 @@ import {
   isClaimFormComplete,
   isValidEmail,
   markClaimFieldsInvalid,
+  registrationLayout,
+  syncVerificationEmail,
+  verificationAddress,
 } from './guestRegistration.mjs'
 import { registrationCopy } from './accountCopy.mjs'
 import { loginQueryFor, rememberLoginReturn } from '../../api/common/login-return.mjs'
 import { PASSKEY_WORDS, browserErrorText } from '../passkeys/passkey-copy.mjs'
 import { passkeysAvailable, saveAccountWithPasskey } from '../passkeys/passkeys'
 import SocialSignIn from '../social/SocialSignIn'
+import usePhoneView from './usePhoneView'
 
 let emailCheckTimer = null
 // Bumped whenever a pending email check is called off (the form was sent, the dialog closed): a check
@@ -57,6 +64,9 @@ export default function Register({ user = null }) {
   const theme = useTheme()
   const [, setGlobalMessage] = useAtom(globalMessage)
   const [, setMainDrawerOpen] = useAtom(mainDrawerOpen)
+  const phone = usePhoneView()
+  // On the phone's compact sheet the address shows in words; the field opens only to use another one.
+  const [editingEmail, setEditingEmail] = React.useState(false)
   const [getRegistrationDetails, setRegistrationDetails] =
     useAtom(registrationDetails)
 
@@ -66,9 +76,12 @@ export default function Register({ user = null }) {
     REGISTRATION_MODES.anonymous,
     REGISTRATION_MODES.identified,
   ].includes(mode)
+  // The address a guest is saving with, from the moment it is sent: the page may hold the member before
+  // their address arrives, and never shows the guest's stand-in address meanwhile (verificationAddress).
+  const [claimedEmail, setClaimedEmail] = React.useState('')
   const emailAddress =
     mode === REGISTRATION_MODES.identified
-      ? user?.emails?.[0]?.address?.trim() || ''
+      ? verificationAddress(user, { claimed: claimedEmail })
       : ''
   const isVerified =
     mode === REGISTRATION_MODES.identified &&
@@ -102,15 +115,20 @@ export default function Register({ user = null }) {
     cancelEmailCheck()
     setEmailSent(false)
     setIsSubmitting(false)
+    setEditingEmail(false)
     setRegistrationDetails((current) => ({
       ...current,
       registrationOpen: false,
     }))
   }, [setRegistrationDetails])
 
+  // The address the verification field was last filled with (syncVerificationEmail).
+  const filledEmail = React.useRef('')
   React.useEffect(() => {
     if (!getRegistrationDetails.registrationOpen || !accountTypeReady) return
-    setFormVals(buildRegistrationForm(user, mode))
+    const form = buildRegistrationForm(user, mode, { claimed: claimedEmail })
+    filledEmail.current = form.email.value
+    setFormVals(form)
     setIsSubmitting(false)
   }, [
     accountTypeReady,
@@ -118,6 +136,17 @@ export default function Register({ user = null }) {
     mode,
     user?._id,
   ])
+  // The guest flag and the address reach the page separately: when the account's address arrives (or
+  // changes) after the step was drawn, the field follows it, unless the person typed another address.
+  React.useEffect(() => {
+    if (!getRegistrationDetails.registrationOpen || mode !== REGISTRATION_MODES.identified) return
+    const previous = filledEmail.current
+    filledEmail.current = emailAddress
+    setFormVals((current) => {
+      const email = syncVerificationEmail(current.email, { address: emailAddress, previous })
+      return email === current.email ? current : { ...current, email }
+    })
+  }, [emailAddress, getRegistrationDetails.registrationOpen, mode])
 
   React.useEffect(
     () => () => {
@@ -238,8 +267,11 @@ export default function Register({ user = null }) {
     // The address is being saved as this account's own: the existence check still waiting on the typing would find it.
     cancelEmailCheck()
     setIsSubmitting(true)
+    // Known before the save's answer: the account turns member on the page before the call returns.
+    setClaimedEmail(formVals.email.value.trim())
     try {
       const identified = passkey ? await identifyWithPasskey() : await identifyUser()
+      if (!identified) setClaimedEmail('')
       if (identified) {
         // Opened from a refused request (returnAfterSave): back to it, where it runs now. Otherwise the dialog
         // goes on to the verification step, without the line that said why it opened.
@@ -260,6 +292,7 @@ export default function Register({ user = null }) {
         })
       }
     } catch (err) {
+      setClaimedEmail('')
       showError(err)
     } finally {
       setIsSubmitting(false)
@@ -344,6 +377,92 @@ export default function Register({ user = null }) {
   const passkeyChosen = isAnon && passkeyOffered && usePasskey
   const copy = registrationCopy({ guest: isAnon, intent: getRegistrationDetails.intent, emailSent, passkey: passkeyChosen })
   const actionLabel = copy.action
+  const verifyLede = mailAvailable === false
+    ? 'Ask your administrator to configure email delivery to verify this address.'
+    : `Send a verification link to ${emailAddress || 'your email address'} to finish securing your Slatebox.`
+  const layout = registrationLayout({ guest: isAnon || !accountTypeReady, phone })
+  const verifyDisabled = isSubmitting || (!isAnon && mailAvailable !== true)
+
+  // A phone, right after saving: a compact sheet at the foot of the screen, not a modal. The slate stays in
+  // view and usable above it, the X (or Escape) closes it, and the same verification sends from it.
+  React.useEffect(() => {
+    if (layout !== 'sheet' || !getRegistrationDetails.registrationOpen) return undefined
+    const onKey = (event) => { if (event.key === 'Escape') handleClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [layout, getRegistrationDetails.registrationOpen, handleClose])
+
+  if (layout === 'sheet') {
+    return (
+      <Slide direction="up" in={getRegistrationDetails.registrationOpen} mountOnEnter unmountOnExit>
+        <Paper
+          elevation={8}
+          role="dialog"
+          aria-modal="false"
+          aria-labelledby="account-claim-title"
+          data-testid="email-verification"
+          data-verify-layout="sheet"
+          sx={{
+            position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: (t) => t.zIndex.modal,
+            maxHeight: '45vh', overflowY: 'auto',
+            borderTopLeftRadius: 16, borderTopRightRadius: 16,
+            bgcolor: 'shell.background', backgroundImage: 'none',
+            pt: 1.5, px: 2, pb: 'calc(12px + env(safe-area-inset-bottom))',
+            '& .MuiButton-root': { minHeight: 44 },
+          }}
+        >
+          <Stack direction="row" alignItems="center" spacing={1}>
+            <MarkEmailUnreadOutlinedIcon color="primary" fontSize="small" aria-hidden="true" />
+            <Typography component="h2" variant="subtitle1" id="account-claim-title" sx={{ fontWeight: 700, flex: 1 }}>
+              {copy.heading}
+            </Typography>
+            <IconButton onClick={handleClose} aria-label="Close" sx={{ width: 44, height: 44, mr: -1 }}>
+              <CloseIcon fontSize="small" />
+            </IconButton>
+          </Stack>
+          <Typography variant="body2" color="text.secondary" data-verify-address={emailAddress}>
+            {verifyLede}
+          </Typography>
+          <Box component="form" onSubmit={invokeRegistration} noValidate sx={{ mt: 1.5 }}>
+            {editingEmail && (
+              <TextField
+                variant="outlined"
+                size="small"
+                required
+                fullWidth
+                id="email"
+                label="Email address"
+                name="email"
+                type="email"
+                autoComplete="email"
+                value={formVals.email.value}
+                onChange={(event) => set('email', event.target.value)}
+                error={formVals.email.valid === false}
+                helperText={formVals.email.valid === false ? 'Enter a valid email address.' : copy.emailHelper}
+                autoFocus
+                sx={{ mb: 1.5 }}
+              />
+            )}
+            <Stack direction="row" spacing={1} alignItems="center">
+              <Button type="submit" variant="contained" color="primary" disabled={verifyDisabled} sx={{ flex: 1 }}>
+                {isSubmitting ? <CircularProgress size={22} color="inherit" /> : actionLabel}
+              </Button>
+              {!editingEmail && (
+                <Button type="button" color="inherit" onClick={() => setEditingEmail(true)} sx={{ textTransform: 'none' }}>
+                  Use another email
+                </Button>
+              )}
+            </Stack>
+            {!isVerified && emailSent && (
+              <Typography variant="caption" color="text.secondary" role="status" sx={{ display: 'block', mt: 1 }}>
+                Check your inbox. This closes after verification.
+              </Typography>
+            )}
+          </Box>
+        </Paper>
+      </Slide>
+    )
+  }
 
   return (
     <Dialog
@@ -396,6 +515,7 @@ export default function Register({ user = null }) {
         ) : (
           <Box
             data-testid={isAnon ? 'guest-account-claim' : 'email-verification'}
+            data-verify-layout="full"
             sx={{
               pt: { xs: 6, sm: 10 },
               pb: 6,
@@ -421,10 +541,7 @@ export default function Register({ user = null }) {
               {copy.heading}
             </Typography>
             <Typography color="text.secondary" sx={{ maxWidth: 520 }}>
-              {isAnon
-                ? copy.lede
-                : mailAvailable === false ? 'Ask your administrator to configure email delivery to verify this address.'
-                : `Send a verification link to ${emailAddress || 'your email address'} to finish securing your Slatebox.`}
+              {isAnon ? copy.lede : verifyLede}
             </Typography>
             {getRegistrationDetails.registrationMessage && (
               <Typography
@@ -516,7 +633,7 @@ export default function Register({ user = null }) {
                   variant="contained"
                   color="primary"
                   size="large"
-                  disabled={isSubmitting || (!isAnon && mailAvailable !== true)}
+                  disabled={verifyDisabled}
                   sx={{ minWidth: 220 }}
                 >
                   {isSubmitting ? (
