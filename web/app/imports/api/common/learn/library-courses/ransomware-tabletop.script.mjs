@@ -7,6 +7,7 @@
 // and the briefing check. What the team does together: the tabletop (group exercise, live, credit per participant) and
 // its retro. The injects stay on the server until the facilitator reveals each one; nothing here gives them away.
 import { pipeline, rank, reflect, spectrum, assertSourced } from './interactions.mjs'
+import { NIST_IR_CITATION } from './incident-response.script.mjs'
 
 const VERIFIED = '2026-12-05'
 const PAGE = 'https://csrc.nist.gov/pubs/sp/800/61/r3/final'
@@ -39,18 +40,18 @@ function briefing(lesson, era, hero, alt, urls) {
 
 const chapter = (id, era, pathStepId, kicker, headline, hero, body) => ({ id, kind: 'chapter', era, title: headline, pathStepId, kicker, headline, hero, ...(body && { body }) })
 
-export const RW_ATTRIBUTION_SHORT = 'Briefings adapted from NIST SP 800-61 Rev. 3 (Nelson, Rekhi, Souppaya, Scarfone, April 2025), a work of the US government not subject to US copyright, adapted from material republished courtesy of the National Institute of Standards and Technology. The injects are an invented scenario about a fictional team. Our own words and art; no NIST figure or logo. Not affiliated with or endorsed by NIST. This course: CC BY 4.0.'
+export const RW_ATTRIBUTION_SHORT = `Briefings adapted from ${NIST_IR_CITATION} Not subject to copyright in the United States. Changes: rewritten in our own words and art; no NIST figure or logo. The injects are an invented scenario about a fictional team. Not affiliated with or endorsed by NIST. This course: CC BY 4.0.`
 
 /** The script, given the course's path steps and the decks to watch first. */
 export function ransomwareScript(path, preReads = []) {
   const lesson = (stepId) => path.find((step) => step.stepId === stepId) ?? (() => { throw new Error(`ransomware script: no lesson ${stepId}`) })()
-  const before = preReads.map((item) => item.title).join('; ')
+  const before = preReads.map((item) => item.said || item.title).join('; ')
   const steps = [
     chapter('ch-open', 'opening', 'prepare', 'A team exercise', 'Ransomware on a Monday morning', { scene: 'city-skyline', alt: 'Office towers before dawn, one floor still lit.' },
       'Three short briefings, each with a check, then your team runs a live tabletop together: roles, four updates revealed one at a time, private ideas and votes.'),
     spectrum('q-start-team', 'prepare', 'opening', 'Before we start: how well would your team work together in a ransomware incident tonight?', ['We would scramble', 'We know our roles'], { title: 'How ready is the team?' }),
     // ---- briefing 1: before
-    chapter('ch-prepare', 'prepare', 'prepare', 'Briefing 1', 'Before: a plan you have practiced', { scene: 'team-meeting', alt: 'A team around a table, rehearsing.' },
+    chapter('ch-prepare', 'prepare', 'prepare', 'Briefing 1', 'Before: a plan you have practiced', { scene: 'road-ahead', alt: 'A road ahead, mapped before the trip.' },
       before ? `Watch first, in the Slatebox library: ${before}.` : undefined),
     briefing(lesson('prepare'), 'prepare', 'calendar', 'A calendar with the exercise circled: practice before it is real.', [[PAGE, 'Exercises, tested procedures and playbooks prepare staff and partners.'], [PROJECT, 'Preparation supports the response; lessons feed back into every function.']]),
     { id: 'c-check-prepare', pathStepId: 'check-prepare', era: 'prepare', kind: 'eraCheck', title: 'Check: before', slateRef: 'check-prepare' },
@@ -68,13 +69,14 @@ export function ransomwareScript(path, preReads = []) {
     briefing(lesson('during'), 'during', 'lock', 'A padlock on a cut cable: contain, then clean out.', [[PAGE, 'Respond: categorize by type, contain, eradicate, coordinate and notify.']]),
     // the class order starts the team's argument at inject 2
     rank('q-after-note', 'during', 'during', 'A ransom note threatens to publish copied files. Rank what your team should do first.', ['Contain the infected systems', 'Brief leadership', 'Ask legal about notification duties', 'Check the backups', 'Draft a customer message'], { title: 'Rank it, then see the class', direction: 'first move at the top' }),
-    // who hears what, in order: each message rests on the one before it
-    pipeline('q-who-hears', 'during', 'during', 'Assemble who hears what, in order, first on the left.', {
+    // who hears what: NIST orders the first two (coordinate once the incident is analyzed and prioritized); notifying
+    // and updating leadership go on as required and all along, and the labels say so rather than inventing an order
+    pipeline('q-who-hears', 'during', 'during', 'Assemble who hears what: the first two in order, then what runs alongside.', {
       slots: [
         { id: 'analyze', label: 'First', caption: 'Analyze and prioritize the incident.' },
         { id: 'coordinate', label: 'Then', caption: 'Coordinate with the people inside and outside who have a role.' },
-        { id: 'notify', label: 'Next', caption: 'Notify affected parties as laws and contracts require.' },
-        { id: 'update', label: 'Finally', caption: 'Keep senior leadership updated as it goes.' },
+        { id: 'notify', label: 'As required', caption: 'Notify affected parties as laws and contracts require.' },
+        { id: 'update', label: 'All along', caption: 'Update senior leadership regularly on major incidents.' },
       ],
       pieces: [
         { id: 'p-analyze', label: 'Analyze and prioritize', slot: 'analyze', factId: 'rw-f10' },
