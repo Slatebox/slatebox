@@ -39,6 +39,20 @@ export function floatsFor(counts, { max = 24 } = {}) {
 }
 
 /** Someone as the panel lists them: their nickname, or "Person N" in a room that names no one. */
+/**
+ * What the room has drawn on the slate: a revealed question's notes (its bars) and the questions list. → { key,
+ * noteIds } or null. `key` changes with each new drawing, so the presenter can take a new copy of the slate for a
+ * presentation that is running (it plays a copy, made when it started).
+ */
+export function drawnOnSlate(room) {
+  const activity = room?.activity
+  const results = activity?.status === 'revealed' && Array.isArray(activity.noteIds) ? activity.noteIds : []
+  const listed = room?.questionsDrawn && !room.questionsDrawn.claimAt && Array.isArray(room.questionsDrawn.noteIds) ? room.questionsDrawn.noteIds : []
+  if (!results.length && !listed.length) return null
+  const key = `${results.length ? `${activity.id}:${activity.revealedAt ?? ''}` : ''}|${listed.length ? room.questionsDrawn.at ?? '' : ''}`
+  return { key, noteIds: [...results, ...listed].map(String) }
+}
+
 export const personLabel = (person, index) => person?.nickname || `Person ${index + 1}`
 
 /** The live counts the panel shows while answers are open: how many answered, never what. */

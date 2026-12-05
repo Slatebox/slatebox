@@ -16,6 +16,27 @@ export function stageCopy(slate) {
   }
 }
 
+/**
+ * Waits until the engine draws every note of `ids` (a reveal's bars arriving over the relay), checking every `delay`
+ * ms at most `tries` times while `alive()`. → true once it does, false when it gave up.
+ */
+export async function whenDrawn(engine, ids, { tries = 40, delay = 150, alive = () => true } = {}) {
+  const want = [...new Set((ids || []).map(String))]
+  if (!want.length) return false
+  for (let i = 0; i <= tries && alive(); i += 1) {
+    if (want.every((id) => engine?.nodes?.one?.(id))) return true
+    // eslint-disable-next-line no-await-in-loop -- one look at a time, a short wait between
+    if (i < tries) await new Promise((resolve) => { setTimeout(resolve, delay) })
+  }
+  return false
+}
+
+/** Whether two snapshot origins ({ left, top, width, height }) are the same, to the pixel. */
+export function sameOrient(a, b) {
+  if (!a || !b) return false
+  return ['left', 'top', 'width', 'height'].every((k) => Math.abs((Number(a[k]) || 0) - (Number(b[k]) || 0)) < 1)
+}
+
 /** Whether a stage copy (JSON string) lacks any of these notes (a board's lanes drawn since). */
 export function missingNotes(copy, ids) {
   try {

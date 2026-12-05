@@ -7,6 +7,8 @@
 //   as a comparison's row heading beside its cells.
 // Both the live stage (livePresenter.mjs) and the SVG player (BasePresent.jsx) use it.
 
+import { roomDrawingKey } from '../../../api/common/rooms/layout.mjs'
+
 const EDGE = 1
 
 const valid = (box) => box && [box.x, box.y, box.width, box.height].every(Number.isFinite) && box.width > 0 && box.height > 0
@@ -32,6 +34,10 @@ function sameRow(label, cell) {
 export function litWithGround(lit, boxes, { labels = null } = {}) {
   const out = new Set([...(lit || [])].map(String))
   if (!boxes?.size || !out.size) return out
+  // A room drawing lit anywhere is lit whole (rooms/layout.mjs roomDrawingKey): the bars a reveal draws into a poll
+  // that is on screen come in lit, though the deck, made before the reveal, never named them.
+  const drawings = new Set([...out].map(roomDrawingKey).filter(Boolean))
+  if (drawings.size) boxes.forEach((_, id) => { if (drawings.has(roomDrawingKey(id))) out.add(String(id)) })
   if (labels?.size) {
     const cells = [...out].map((id) => boxes.get(id)).filter(valid)
     labels.forEach((raw) => {
