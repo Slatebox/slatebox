@@ -272,16 +272,23 @@ export function stopPathSteps(tour, script) {
 }
 
 /**
- * What the course bar marks unfinished: the stops of the path steps still to do (stepsLeft), and how many steps that
- * is (the finale's count). → { stops: Set<stopId>, steps: [{ stepId, kind }], count } or null before any progress.
+ * What the course bar marks unfinished: ONE stop for each path step still to do (stepsLeft), so the bar's unfinished
+ * marks count what the finale's "Still to do" counts, one for one (a lesson spread over a moment, its video and its
+ * questions is one mark, an era check of four questions is one mark). The stop marked is the step's moment (its
+ * exhibit) when it has one, else its first stop. A step's other stops are drawn as passed. → { stops: Set<stopId>,
+ * steps: [{ stepId, kind }], count } or null before any progress.
  */
 export function stopsLeft({ tour, script, progress, path = [] } = {}) {
   if (!progress) return null
   const steps = stepsLeft(progress, path)
   const left = new Set(steps.map((s) => s.stepId))
-  const stops = new Set()
-  for (const [stopId, pathStepId] of stopPathSteps(tour, script)) if (left.has(pathStepId)) stops.add(stopId)
-  return { stops, steps, count: steps.length }
+  const kindOf = new Map((script?.steps || []).map((s) => [s.id, s.kind]))
+  const mark = new Map()
+  for (const [stopId, pathStepId] of stopPathSteps(tour, script)) {
+    if (!left.has(pathStepId)) continue
+    if (!mark.has(pathStepId) || (kindOf.get(stopId) === 'exhibit' && kindOf.get(mark.get(pathStepId)) !== 'exhibit')) mark.set(pathStepId, stopId)
+  }
+  return { stops: new Set(mark.values()), steps, count: steps.length }
 }
 
 /**
