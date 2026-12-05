@@ -24,6 +24,7 @@ import {
   ASK_TOOL_NAME, BOARD_KINDS, PLAN_TOOL_NAME, SLATE_BOARD_KINDS, slateBoardKinds, START_LIMITS, START_OPENING, START_WORDS, StartError, TILE_ICON_IDS, checkStartHistory, iconLines, mustPlan, readStartTurn, talkWords,
 } from '../../imports/api/common/start-interview.mjs'
 import { infographicsHere } from '../../imports/api/common/infographics/flag.mjs'
+import { fitPlanToKind, namedKindOf, planKindProblem } from '../../imports/api/common/start-kind.mjs'
 import { siteHostsFromTurns } from '../common/site-reader.mjs'
 import { chipFor, guessLines, nameCandidates } from '../common/site-guess.mjs'
 import { TILE_WORDS, validTileId } from '../../imports/api/common/personal-tiles.mjs'
@@ -149,6 +150,8 @@ export function guessTurn(turn, guesses) {
  */
 export function talkRequest({ site = '', siteNote = '', guesses = [], history = [], message, planNow = false, text = promptText } = {}) {
   const planOnly = mustPlan(history, planNow, { slateMode: true })
+  // the kind they named (a mind map, an org chart, a kanban): a plan that builds something else is asked for again
+  const named = namedKindOf([...history, { role: 'user', content: message }])
   const { ask, plan } = talkTools(text)
   const first = history.length === 0
   const tail = planOnly ? text('start.talk.plan', { maxBoards: START_LIMITS.talkBoards, infographics: infographicsHere() }) : first ? text('start.interview.first') : ''
@@ -169,6 +172,8 @@ export function talkRequest({ site = '', siteNote = '', guesses = [], history = 
       try {
         const turn = readStartTurn({ toolCall, text: textOf(answer) }, { planOnly, slateMode: true })
         if (guessing && turn.kind !== 'ask') throw new StartError('invalid-answer', `Call ${ASK_TOOL_NAME} and ask which site they mean.`)
+        const misfit = turn.kind === 'plan' ? planKindProblem(turn.plan, named) : null
+        if (misfit) throw new StartError('invalid-answer', misfit)
         return null
       } catch (error) {
         const problem = typeof error?.message === 'string' ? error.message.slice(0, 400) : ''
@@ -342,8 +347,14 @@ export function createStartInterview(deps) {
       })
       deps.talk.event?.(user, 'start-site', sites)
       if (turn.kind === 'ask') return { reply: turn.question, ...(turn.suggestions && { suggestions: turn.suggestions }), siteStatus }
-      await deps.talk.savePlan(user, input.shareId, { plan: turn.plan, summary: turn.summary, turns: history.filter((t) => t.role === 'user').length + 1 })
-      return { plan: turn.plan, siteStatus }
+      // the kind they named wins: when the agent's plan (after its retry) still builds something else, the plan is
+      // made to fit (their mind map as the slate's drawing, their kanban as a component), never kept as it was
+      const turns = [...history, { role: 'user', content: words }]
+      const named = namedKindOf(turns)
+      const said = [...turns].reverse().find((t) => t.role === 'user' && namedKindOf([t]))?.content ?? words
+      const { plan } = fitPlanToKind(turn.plan, named, said)
+      await deps.talk.savePlan(user, input.shareId, { plan, summary: turn.summary, turns: history.filter((t) => t.role === 'user').length + 1 })
+      return { plan, siteStatus }
     } finally {
       await release()
     }

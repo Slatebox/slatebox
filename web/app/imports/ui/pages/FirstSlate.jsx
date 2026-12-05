@@ -291,7 +291,8 @@ export default function FirstSlate() {
           {skipButton}
         </Box>
         {/* the talk's own visible title is this view's h1 (StartInterview's ConversationPanel) */}
-        <StartInterview onPlanned={loadTiles} onBuild={tile => buildTile(tile)} onClose={closeTalk} building={tileBusy} />
+        <StartInterview onPlanned={loadTiles} onBuild={tile => buildTile(tile)} onClose={closeTalk} building={tileBusy}
+          onDrawing={words => create({ text: words, via: Meteor.settings.public?.start?.textTalk === true ? 'talk' : 'text' })} />
       </Box>
     </Box>
   }

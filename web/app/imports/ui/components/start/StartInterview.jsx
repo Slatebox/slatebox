@@ -9,6 +9,7 @@ import CONSTANTS from '../../../api/common/constants'
 import createAnonymousUser from '../../../api/client/createAnonymousUser'
 import { BOARD_KIND_LABELS, START_LIMITS, START_OPENING, START_WORDS, planTurnText, startHistoryFor } from '../../../api/common/start-interview.mjs'
 import { tileBuildWords } from '../../../api/common/personal-tiles.mjs'
+import { namesDrawing } from '../../../api/common/start-kind.mjs'
 import ConversationPanel, { ConversationComposer } from '../ConversationPanel'
 import ChatTurn, { ChatThinking } from '../ChatTurn'
 import PayNotice, { isCreditRefusal } from '../PayNotice'
@@ -60,11 +61,13 @@ function PlanCard({ plan, tile, onBuild, building }) {
 /**
  * The talk, in place on the start page. `onPlanned(tile)` runs when the plan is kept (the page reads
  * its tiles again); `onBuild(tile)` builds it (the page's own build, shared with the tiles); `onClose`
- * when the person leaves the talk.
+ * when the person leaves the talk. `onDrawing(words)`: their first answer names a drawing (a mind map, a
+ * flowchart, an org chart, a timeline, a presentation: start-kind.mjs), which this talk's boards (lanes and
+ * cards, printable pages) cannot be, so the page opens it as a slate with their words, where Ask Slatebox draws it.
  */
 const openingTurns = () => [{ id: newId(), role: 'assistant', content: START_OPENING, local: true }]
 
-export default function StartInterview({ onPlanned, onBuild, onClose, building = null }) {
+export default function StartInterview({ onPlanned, onBuild, onClose, onDrawing = null, building = null }) {
   // [{ id, role: 'assistant' | 'user', content, local?, plan? }]: the opening question is the page's own, never sent;
   // a plan's turn is sent as its words (planTurnText), so a turn that changes it knows what was proposed
   const [turns, setTurns] = useState(openingTurns)
@@ -85,6 +88,8 @@ export default function StartInterview({ onPlanned, onBuild, onClose, building =
     const words = String(said).trim()
     const typed = said === message
     if (!words || waiting) return
+    // a mind map is drawn on a slate, never planned as lanes and cards: the first answer that names a drawing opens one
+    if (onDrawing && !made && answers === 0 && !planNow && namesDrawing(words)) { onDrawing(words); return }
     const history = startHistoryFor(turns.filter((turn) => !turn.local))
     const mine = { id: newId(), role: 'user', content: words }
     setTurns((all) => [...all, mine])
