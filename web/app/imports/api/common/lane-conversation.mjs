@@ -115,7 +115,12 @@ function change(board, message, selection) {
   // A line between two cards: “connect Alpha to Beta”, “draw a line from Alpha to Beta”, and away again.
   const lineWord = '(?:line|arrow|connector|link)'
   const joinCards = (from, to) => {
-    if (!workshopTakesLines(board)) throw Error('Lines join the cards of a lane workshop to notes and to each other. This board keeps the cards it came with.')
+    // a tree says how a card goes under another instead (growth tick 60: the agent joined people to managers with lines,
+    // was told the board "keeps the cards it came with", and declined its own example on the reorg sandbox)
+    if (!workshopTakesLines(board)) {
+      throw Error(board.nest?.layout === 'tree' ? 'This board has no lines: a card goes under another with “Move CARD under CARD”.'
+        : 'Lines join the cards of a lane workshop to notes and to each other. This board keeps the cards it came with.')
+    }
     const first = card(from), second = card(to)
     if (first.id === second.id) throw Error('A line joins two different cards.')
     const line = workshopNewLine(board, first.id, second.id)
