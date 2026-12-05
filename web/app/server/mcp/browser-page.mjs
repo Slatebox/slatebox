@@ -41,13 +41,14 @@ section{background:var(--card);border:1px solid var(--line);border-radius:12px;p
 section p:last-child,section pre:last-child{margin-bottom:0}
 code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9rem}
 code{background:var(--code);padding:1px 6px;border-radius:5px;overflow-wrap:anywhere}
-pre{background:var(--code);padding:10px 12px;border-radius:8px;overflow-x:auto;margin:6px 0 0}
+pre{background:var(--code);padding:10px 12px;border-radius:8px;overflow-x:auto;margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
 pre code{background:none;padding:0}
 a{color:var(--accent)}
 .try{display:inline-block;margin:16px 0 8px;padding:12px 20px;border-radius:10px;background:var(--brand);color:#16191d;font-weight:700;text-decoration:none}
 .try:hover{filter:brightness(.96)}
 .more{color:var(--soft);margin-top:20px}
 footer{margin-top:28px;color:var(--soft);font-size:.875rem}
+@media (max-width:480px){section{padding:14px}pre{font-size:.82rem;padding:10px}}
 `
 
 function step(title, body) {
