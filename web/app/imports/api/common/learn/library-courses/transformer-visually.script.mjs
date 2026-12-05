@@ -82,7 +82,7 @@ export function transformerScript(path) {
     }),
     softmax: exhibit('softmax', 'softmax', lesson('softmax').title, 'Softmax', 'growth-summit', 'A path to a summit: the highest score gets the biggest share.', [A.model, A.walkSoftmax], {
       ...notes('softmax'),
-      code: { ...VIZ_EXCERPTS.vzSoftmax, caption: 'Pass 1 finds the largest score in the row, up to the diagonal (i <= tIdxY). Pass 2 adds up e to each score minus that max. The two are stored; each share is then exp(p - max) divided by the sum.' },
+      code: { ...VIZ_EXCERPTS.vzSoftmax, caption: 'Pass 1 finds the largest score in the row up to the diagonal (i <= tIdxY), starting from 0. Pass 2 adds up e to each score minus that max. The two are stored; each share is then exp(p - max) divided by the sum.' },
       beforeAfter: { before: 'Scores 2, 1, 0', after: 'Shares 67%, 24%, 9%' },
       buildsOn: [{ id: 'x-attend', label: 'Attention scores' }],
     }),
@@ -178,7 +178,7 @@ export function transformerScript(path) {
     reflect('q-reflect', 'output', 'output', 'Which layer would you now explain to a teammate first, and how would you draw it?'),
     spectrum('q-end-confidence', 'output', 'opening', 'Now: how well could you sketch what happens to a token inside an LLM?', ['Not at all', 'Layer by layer'], { pairsWith: 'q-start-confidence', title: 'How far did you move?' }),
     chapter('ch-sources', 'opening', 'output', 'Where this comes from', 'Built on open code', { scene: 'learning', alt: 'Books under a lamp: open code, read and explained.' },
-      `Code adapted from LLM Visualization, ${LLMVIZ_COPYRIGHT}, MIT License. Videos by 3Blue1Brown, embedded from YouTube; lesson pages cited and linked. ${VIZ_NOT_ENDORSED} Next: tokenizers from scratch.`),
+      `Code adapted from LLM Visualization, ${LLMVIZ_COPYRIGHT}, MIT License. Videos by 3Blue1Brown, embedded from YouTube; lesson pages cited and linked. ${VIZ_NOT_ENDORSED} To write these layers in code, take Build a GPT from scratch.`),
     { id: 'f-badge', era: 'opening', kind: 'finale', title: 'Your badge', headline: 'Inside a transformer', body: 'Followed one token through every layer and passed each knowledge check.' },
   ]
   const facts = path.flatMap((step) => step.facts || [])
