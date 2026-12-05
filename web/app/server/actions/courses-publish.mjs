@@ -64,7 +64,11 @@ export const coursesPublish = defineAction({
     },
     required: ['itemId', 'slug', 'url', 'status', 'version', 'course'],
   },
-  tool: { name: 'publish_public_course', title: 'Publish a public course', description: 'Publish a course built with the course builder: public at once, checked against the quality gate and its sources first. The person agrees first.' },
+  // Hints (OpenAI plugin review rescan, 2026-12-04): openWorldHint true, because the course goes onto the open web at
+  // once (slatebox.com/courses, its own page, playable by anyone), an audience the person does not pick. destructiveHint
+  // true, because publishing again replaces the version learners play and takes back the course's indexing, and what
+  // has been public is hard to take back. The exec gate is unchanged (confirm: true holds the call).
+  tool: { name: 'publish_public_course', title: 'Publish a public course', description: 'Publish a course built with the course builder to slatebox.com/courses: public on the open web at once and playable by anyone, checked against the quality gate and its sources first. Publishing again replaces the version learners play. The person agrees first.', annotations: { destructiveHint: true, openWorldHint: true } },
   handler: (principal, input, { deps }) => coursesOf(deps).publish(principal, input),
 })
 
@@ -80,7 +84,10 @@ export const coursesSetVisibility = defineAction({
   mounts: { ddp: true, http: { method: 'POST', path: '/courses/{itemId}/visibility', operationId: 'setCourseVisibility' } },
   input: object({ itemId: courseRef, visibility: { type: 'string', enum: [...COURSE_VISIBILITY] } }, ['itemId', 'visibility']),
   output: { type: 'object', properties: { itemId: { type: 'string' }, slug: { type: 'string' }, url: { type: 'string' }, status: { type: 'string' }, course: courseShape }, required: ['itemId', 'status', 'course'] },
-  tool: { name: 'set_course_visibility', title: 'Set course visibility', description: 'For a course\'s author: list it in the catalog (public) or keep it to people with the link (unlisted).' },
+  // Hints (OpenAI plugin review rescan, 2026-12-04): openWorldHint true, because public lists the course in the open
+  // web catalog for anyone to find. destructiveHint true, because unlisted takes it out of the catalog for everyone and
+  // takes back an administrator's index or staff pick, which the author cannot restore.
+  tool: { name: 'set_course_visibility', title: 'Set course visibility', description: 'For a course\'s author: list it in the public course catalog on the open web (public), or keep it to people with the link (unlisted: out of the catalog, and an administrator\'s index or staff pick is taken back).', annotations: { destructiveHint: true, openWorldHint: true } },
   handler: (principal, input, { deps }) => coursesOf(deps).setVisibility(principal, input),
 })
 
@@ -133,7 +140,9 @@ export const reviewFeature = defineAction({
   mounts: { ddp: true, http: { method: 'POST', path: '/courses/{itemId}/feature', operationId: 'featureLibraryCourse' } },
   input: object({ itemId: itemRef, action: { type: 'string', enum: [...FEATURE_ACTIONS] }, message: { type: 'string', maxLength: 300, description: 'Why (kept in the course\'s thread).' } }, ['itemId', 'action']),
   output: { type: 'object', properties: { itemId: { type: 'string' }, slug: { type: 'string' }, status: { type: 'string' }, reviewStatus: { type: ['string', 'null'] }, course: courseShape }, required: ['itemId', 'status', 'course'] },
-  tool: { name: 'feature_course', title: 'Index or feature a course', description: 'For administrators: index a public course, make it a staff pick, take that back, hide it while checking it, or restore it.' },
+  // Hints (reviewed with the OpenAI rescan, 2026-12-04): destructiveHint true (hiding or unindexing takes a course away
+  // from learners and searchers), openWorldHint true (indexing lets search engines and agents list it).
+  tool: { name: 'feature_course', title: 'Index or feature a course', description: 'For administrators: index a public course (search engines and agents may list it), make it a staff pick, take that back, hide it from learners while checking it, or restore it.', annotations: { destructiveHint: true, openWorldHint: true } },
   handler: (principal, input, { deps }) => coursesOf(deps).feature(principal, input),
 })
 
@@ -181,7 +190,9 @@ export const coursesUnpublish = defineAction({
   mounts: { ddp: true, http: { method: 'POST', path: '/courses/{itemId}/unpublish', operationId: 'unpublishCourse' } },
   input: object({ itemId: courseRef }, ['itemId']),
   output: { type: 'object', properties: { itemId: { type: 'string' }, status: { type: 'string' } }, required: ['itemId', 'status'] },
-  tool: { name: 'unpublish_course', title: 'Take a course down', description: 'For a course\'s author: take a public course down, off the catalog with its slates closed. The person agrees first.' },
+  // destructiveHint true (OpenAI plugin review rescan, 2026-12-04): the course leaves the catalog, its page and slates
+  // close for every learner, and it cannot be published again from the same build. The exec gate is unchanged.
+  tool: { name: 'unpublish_course', title: 'Take a course down', description: 'For a course\'s author: take a public course down: off the catalog, its page and its slates closed for learners. It cannot be published again from the same build. The person agrees first.', annotations: { destructiveHint: true } },
   // the library's own withdraw (server/library/core.mjs): one take-down path for every course, its slates closed with it
   handler: async (principal, input, { deps }) => {
     const item = await coursesOf(deps).ownCourse(principal, input.itemId)

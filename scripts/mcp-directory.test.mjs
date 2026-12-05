@@ -287,6 +287,23 @@ test("the profile's descriptions name each tool's side effects, and never ask fo
   assert.equal(listed.get("add_comment").annotations.destructiveHint, false);
   for (const name of ["revoke_slate_invite", "delete_slate", "remove_comment"])
     assert.equal(listed.get(name).annotations.destructiveHint, true, name);
+  // Course tools (OpenAI plugin review rescan, 2026-12-04): keeping or throwing away a waiting change, a new preview
+  // (it deletes the last one's slates), publishing, visibility and a take-down are destructive; publishing and
+  // visibility put the course on the open web. Their words say what is replaced or made public.
+  for (const name of ["keep_course_section", "discard_course_section", "make_course_preview", "publish_public_course", "set_course_visibility", "unpublish_course"])
+    assert.equal(listed.get(name).annotations.destructiveHint, true, name);
+  for (const name of ["publish_public_course", "set_course_visibility"]) assert.equal(listed.get(name).annotations.openWorldHint, true, name);
+  for (const name of ["start_course_build", "answer_course_interview"]) assert.equal(listed.get(name).annotations.openWorldHint, true, name);
+  // a waiting change is only added: revising and changing a component build on it and delete nothing
+  for (const name of ["revise_course_section", "change_course_component", "check_course_build"]) assert.equal(listed.get(name).annotations.destructiveHint, false, name);
+  assert.match(words("keep_course_section"), /replaces the section as it was \(the earlier version cannot be brought back\)/);
+  assert.match(words("discard_course_section"), /Throw away a section's waiting change for good/);
+  assert.doesNotMatch(words("discard_course_section"), /Nothing is lost/);
+  assert.match(words("make_course_preview"), /A new preview deletes the last preview's slates/);
+  assert.match(words("publish_public_course"), /public on the open web at once/);
+  assert.match(words("publish_public_course"), /replaces the one learners play/);
+  assert.match(words("set_course_visibility"), /public course catalog on the open web/);
+  assert.match(words("unpublish_course"), /cannot be published again from the same build/);
   // show_slate is for when the person wants to see the slate, not after every change.
   assert.match(words("show_slate"), /when the person wants to see the slate/);
   for (const [name, tool] of listed) assert.doesNotMatch(tool.description, /\b(after (creating|editing|every)|always call|each time)\b/i, name);

@@ -184,7 +184,8 @@ export const learnAssign = defineAction({
     required: ['assignment', 'granted', 'invited'],
   },
   audit: { action: 'learn.assigned', target: courseTarget, details: (input, output) => ({ mode: input.teamId ? 'team' : output?.invited ? 'invite' : 'person', projectId: input.projectId }) },
-  tool: { name: 'assign_course', title: 'Assign a course', description: 'Assign a project\'s course to a person, your team or an email address, with a due date; lets them in as viewers when needed.' },
+  // openWorldHint true (reviewed with the OpenAI rescan, 2026-12-04): assigned by email, the address gets an invite email.
+  tool: { name: 'assign_course', title: 'Assign a course', description: 'Assign a project\'s course to a person, your team or an email address, with a due date; lets them in as viewers when needed. An address is sent an invite email.', annotations: { openWorldHint: true } },
   handler: (principal, input, { deps }) => run(() => learnPart(deps, 'assignments', 'Assigning courses is not available on this server.').assign(principal, input)),
 })
 

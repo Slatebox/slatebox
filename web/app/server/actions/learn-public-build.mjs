@@ -181,14 +181,16 @@ export const coursesBuildKeep = defineAction({
   input: choiceInput,
   output: draftOutput,
   audit: auditOff,
-  tool: { name: 'keep_course_section', title: 'Keep a course section', description: 'Keep a section of a drafted course, or its pending revision.' },
+  // destructiveHint true (OpenAI plugin review rescan, 2026-12-04): keeping a pending revision replaces the section
+  // as it was, and no tool brings the earlier version back. The exec gate is unchanged.
+  tool: { name: 'keep_course_section', title: 'Keep a course section', description: 'Keep a section of a drafted course: its pending revision replaces the section as it was (the earlier version cannot be brought back), or a left-out section comes back.', annotations: { destructiveHint: true } },
   handler: (principal, input, { deps }) => run(() => builderOf(deps).keep(principal, input)),
 })
 
 export const coursesBuildDiscard = defineAction({
   id: 'courses.build.discard',
   title: 'Discard a course section',
-  description: 'Discard a section\'s pending revision (the section goes back to how it was), or, with none pending, leave the section out of the course (keep brings it back). Nothing is lost. No agent call.',
+  description: 'Discard a section\'s pending revision (the section goes back to how it was; the discarded revision is gone and cannot be kept later), or, with none pending, leave the section out of the course (keep brings it back). No agent call.',
   toolset: TOOLSET,
   kind: 'write',
   scope: 'slates:write',
@@ -201,7 +203,9 @@ export const coursesBuildDiscard = defineAction({
   input: choiceInput,
   output: draftOutput,
   audit: auditOff,
-  tool: { name: 'discard_course_section', title: 'Discard a course section', description: 'Undo a section\'s pending revision, or leave the section out of the course. Nothing is lost.' },
+  // destructiveHint true (reviewed with the OpenAI rescan, 2026-12-04): a discarded pending revision is thrown away
+  // for good (it cost agent time and nothing keeps it later); leaving a section out is the part keep can undo.
+  tool: { name: 'discard_course_section', title: 'Discard a course section', description: 'Throw away a section\'s pending revision for good (the section stays as it was), or, with none pending, leave the section out of the course (keep_course_section brings it back).', annotations: { destructiveHint: true } },
   handler: (principal, input, { deps }) => run(() => builderOf(deps).discard(principal, input)),
 })
 
@@ -383,7 +387,9 @@ export const coursesBuildSlates = defineAction({
     },
     required: ['draftId', 'shareId', 'slates'],
   },
-  tool: { name: 'make_course_preview', title: 'Preview a course on its slates', description: 'Make a drafted course into private preview slates and get the link; show it in the conversation with show_slate.' },
+  // destructiveHint true (OpenAI plugin review rescan, 2026-12-04): a new preview deletes the last preview's slates
+  // (one preview per draft), and their links stop opening. The exec gate is unchanged.
+  tool: { name: 'make_course_preview', title: 'Preview a course on its slates', description: 'Make a drafted course into private preview slates and get the link; show it in the conversation with show_slate. A new preview deletes the last preview\'s slates.', annotations: { destructiveHint: true } },
   handler: (principal, input, { deps }) => run(() => builderOf(deps).previewSlates(principal, input)),
 })
 

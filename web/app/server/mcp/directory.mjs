@@ -139,11 +139,11 @@ export const DIRECTORY_TOOLS = Object.freeze([
   },
   {
     name: 'keep_course_section',
-    description: 'Keep a section of a drafted course: its waiting change becomes the section, or a section left out comes back.',
+    description: 'Keep a section of a drafted course: its waiting change replaces the section as it was (the earlier version cannot be brought back), or a section left out comes back.',
   },
   {
     name: 'discard_course_section',
-    description: 'Undo a section\'s waiting change, or, with none waiting, leave the section out of the course. Nothing is lost: keep_course_section brings it back.',
+    description: 'Throw away a section\'s waiting change for good (the section stays as it was), or, with none waiting, leave the section out of the course: keep_course_section brings a section left out back.',
   },
   {
     name: 'change_course_component',
@@ -155,11 +155,11 @@ export const DIRECTORY_TOOLS = Object.freeze([
   },
   {
     name: 'make_course_preview',
-    description: 'Make a drafted course into slates only the person can open, as learners will play it, and get the link. Show it in the conversation with show_slate when the person wants to see it. A new preview replaces the last.',
+    description: 'Make a drafted course into slates only the person can open, as learners will play it, and get the link. Show it in the conversation with show_slate when the person wants to see it. A new preview deletes the last preview\'s slates.',
   },
   {
     name: 'publish_public_course',
-    description: 'Publish a drafted course to slatebox.com/courses under the author name the person gives: public at once and playable by anyone, after its sources are checked again and it passes the quality checks (a refusal lists what to fix). A course changed since its quality review is reviewed again first, using some of the build\'s agent time. Unlisted keeps it to people with the link. Publishing again from the same build adds a version. Held for the person to agree first.',
+    description: 'Publish a drafted course to slatebox.com/courses under the author name the person gives: public on the open web at once and playable by anyone, after its sources are checked again and it passes the quality checks (a refusal lists what to fix). A course changed since its quality review is reviewed again first, using some of the build\'s agent time. Unlisted keeps it to people with the link. Publishing again from the same build adds a version that replaces the one learners play. Held for the person to agree first.',
   },
   {
     name: 'list_my_courses',
@@ -167,11 +167,11 @@ export const DIRECTORY_TOOLS = Object.freeze([
   },
   {
     name: 'set_course_visibility',
-    description: 'For a course\'s author: list it in the course catalog (public) or keep it to people with the link (unlisted).',
+    description: 'For a course\'s author: list it in the public course catalog on the open web, where anyone finds it (public), or keep it to people with the link (unlisted: it leaves the catalog, and an administrator\'s index or staff pick is taken back).',
   },
   {
     name: 'unpublish_course',
-    description: 'For a course\'s author: take a public course down. It leaves the catalog and its slates close; badges already earned stay valid. Held for the person to agree first.',
+    description: 'For a course\'s author: take a public course down. It leaves the catalog, its page and slates close for every learner, and it cannot be published again from the same build; badges already earned stay valid. Held for the person to agree first.',
   },
 ])
 

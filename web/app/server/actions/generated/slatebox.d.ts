@@ -1659,7 +1659,7 @@ declare namespace slatebox.courses.build {
 }
 
 declare namespace slatebox.courses.build {
-  /** Discard a course section. Discard a section's pending revision (the section goes back to how it was), or, with none pending, leave the section out of the course (keep brings it back). Nothing is lost. No agent call. @scope slates:write */
+  /** Discard a course section. Discard a section's pending revision (the section goes back to how it was; the discarded revision is gone and cannot be kept later), or, with none pending, leave the section out of the course (keep brings it back). No agent call. @scope slates:write */
   function discard(input: {
     /** The course build, as courses.build.start gives it. (1–64 characters) */
     draftId: string;

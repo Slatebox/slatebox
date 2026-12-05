@@ -183,7 +183,9 @@ export const learnSetCourse = defineAction({
   },
   output: { type: 'object', properties: { course: { anyOf: [courseOutput, { type: 'null' }] }, problems: problemsOutput, removed: { type: 'boolean' } }, required: ['course', 'problems'] },
   audit: { action: 'learn.course_changed', target: courseTarget, details: (input) => ({ mode: input.course === null ? 'removed' : 'changed' }) },
-  tool: { name: 'set_course', title: 'Make a project a course', description: 'Make a project a course or change its course: title, level, minutes and the path of slates (lessons, overviews, knowledge checks, exercises).' },
+  // destructiveHint true (reviewed with the OpenAI rescan, 2026-12-04): the fields sent overwrite the course's, and
+  // course null stops the project being a course.
+  tool: { name: 'set_course', title: 'Make a project a course', description: 'Make a project a course or change its course: title, level, minutes and the path of slates (lessons, overviews, knowledge checks, exercises). The fields sent replace the course\'s; course null stops the project being a course.', annotations: { destructiveHint: true } },
   handler: (principal, input, { deps }) => run(() => coursesOf(deps).setCourse(principal, input)),
 })
 
@@ -208,7 +210,8 @@ export const learnUpdatePath = defineAction({
   },
   output: { type: 'object', properties: { course: courseOutput, problems: problemsOutput }, required: ['course', 'problems'] },
   audit: { action: 'learn.course_changed', target: courseTarget, details: () => ({ mode: 'path' }) },
-  tool: { name: 'update_course_path', title: 'Change a course\'s steps', description: 'Replace the path of steps of a course: lessons, overviews, knowledge checks and exercises, in order.' },
+  // destructiveHint true (reviewed with the OpenAI rescan, 2026-12-04): the whole path is replaced; steps left out are gone.
+  tool: { name: 'update_course_path', title: 'Change a course\'s steps', description: 'Replace the whole path of steps of a course (lessons, overviews, knowledge checks and exercises, in order): steps left out are removed.', annotations: { destructiveHint: true } },
   handler: (principal, input, { deps }) => run(() => coursesOf(deps).updatePath(principal, input)),
 })
 
@@ -249,7 +252,8 @@ export const learnPublishCourse = defineAction({
     required: ['course', 'version', 'contentHash', 'changed'],
   },
   audit: { action: 'learn.course_published', target: courseTarget, details: (_input, output) => ({ count: output?.version ?? 0, hash: String(output?.contentHash || '').slice(0, 16) }) },
-  tool: { name: 'publish_course', title: 'Publish a course', description: 'Publish a course\'s current path and slates as a new version for learners.' },
+  // destructiveHint true (reviewed with the OpenAI rescan, 2026-12-04): the new version replaces the one learners take.
+  tool: { name: 'publish_course', title: 'Publish a course', description: 'Publish a course\'s current path and slates as a new version for learners: it replaces the version they take.', annotations: { destructiveHint: true } },
   handler: (principal, input, { deps }) => run(() => coursesOf(deps).publish(principal, input)),
 })
 

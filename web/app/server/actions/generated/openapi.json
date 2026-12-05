@@ -11141,7 +11141,7 @@
       "post": {
         "operationId": "discardCourseSection",
         "summary": "Discard a course section",
-        "description": "Discard a section's pending revision (the section goes back to how it was), or, with none pending, leave the section out of the course (keep brings it back). Nothing is lost. No agent call.",
+        "description": "Discard a section's pending revision (the section goes back to how it was; the discarded revision is gone and cannot be kept later), or, with none pending, leave the section out of the course (keep brings it back). No agent call.",
         "x-required-scope": "slates:write",
         "x-slatebox": {
           "action": "courses.build.discard",

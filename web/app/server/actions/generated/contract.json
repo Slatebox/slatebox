@@ -45196,10 +45196,10 @@
       "tool": {
         "name": "set_check_key",
         "title": "Set a knowledge check's answers",
-        "description": "Set the answers of a knowledge check (kept apart from the board; only editors read them).",
+        "description": "Set the answers of a knowledge check (kept apart from the board; only editors read them). Answers sent replace the kept ones; null removes one.",
         "annotations": {
           "readOnlyHint": false,
-          "destructiveHint": false,
+          "destructiveHint": true,
           "idempotentHint": true,
           "openWorldHint": false
         }
@@ -45868,10 +45868,10 @@
       "tool": {
         "name": "set_course",
         "title": "Make a project a course",
-        "description": "Make a project a course or change its course: title, level, minutes and the path of slates (lessons, overviews, knowledge checks, exercises).",
+        "description": "Make a project a course or change its course: title, level, minutes and the path of slates (lessons, overviews, knowledge checks, exercises). The fields sent replace the course's; course null stops the project being a course.",
         "annotations": {
           "readOnlyHint": false,
-          "destructiveHint": false,
+          "destructiveHint": true,
           "idempotentHint": false,
           "openWorldHint": false
         }
@@ -46242,10 +46242,10 @@
       "tool": {
         "name": "update_course_path",
         "title": "Change a course's steps",
-        "description": "Replace the path of steps of a course: lessons, overviews, knowledge checks and exercises, in order.",
+        "description": "Replace the whole path of steps of a course (lessons, overviews, knowledge checks and exercises, in order): steps left out are removed.",
         "annotations": {
           "readOnlyHint": false,
-          "destructiveHint": false,
+          "destructiveHint": true,
           "idempotentHint": false,
           "openWorldHint": false
         }
@@ -46522,10 +46522,10 @@
       "tool": {
         "name": "publish_course",
         "title": "Publish a course",
-        "description": "Publish a course's current path and slates as a new version for learners.",
+        "description": "Publish a course's current path and slates as a new version for learners: it replaces the version they take.",
         "annotations": {
           "readOnlyHint": false,
-          "destructiveHint": false,
+          "destructiveHint": true,
           "idempotentHint": true,
           "openWorldHint": false
         }
@@ -50818,12 +50818,12 @@
       "tool": {
         "name": "assign_course",
         "title": "Assign a course",
-        "description": "Assign a project's course to a person, your team or an email address, with a due date; lets them in as viewers when needed.",
+        "description": "Assign a project's course to a person, your team or an email address, with a due date; lets them in as viewers when needed. An address is sent an invite email.",
         "annotations": {
           "readOnlyHint": false,
           "destructiveHint": false,
           "idempotentHint": true,
-          "openWorldHint": false
+          "openWorldHint": true
         }
       }
     },
@@ -57194,10 +57194,10 @@
       "tool": {
         "name": "keep_course_section",
         "title": "Keep a course section",
-        "description": "Keep a section of a drafted course, or its pending revision.",
+        "description": "Keep a section of a drafted course: its pending revision replaces the section as it was (the earlier version cannot be brought back), or a left-out section comes back.",
         "annotations": {
           "readOnlyHint": false,
-          "destructiveHint": false,
+          "destructiveHint": true,
           "idempotentHint": false,
           "openWorldHint": false
         }
@@ -57206,7 +57206,7 @@
     {
       "id": "courses.build.discard",
       "title": "Discard a course section",
-      "description": "Discard a section's pending revision (the section goes back to how it was), or, with none pending, leave the section out of the course (keep brings it back). Nothing is lost. No agent call.",
+      "description": "Discard a section's pending revision (the section goes back to how it was; the discarded revision is gone and cannot be kept later), or, with none pending, leave the section out of the course (keep brings it back). No agent call.",
       "action": "courses.build.discard",
       "toolset": "learning",
       "readOnly": false,
@@ -57453,10 +57453,10 @@
       "tool": {
         "name": "discard_course_section",
         "title": "Discard a course section",
-        "description": "Undo a section's pending revision, or leave the section out of the course. Nothing is lost.",
+        "description": "Throw away a section's pending revision for good (the section stays as it was), or, with none pending, leave the section out of the course (keep_course_section brings it back).",
         "annotations": {
           "readOnlyHint": false,
-          "destructiveHint": false,
+          "destructiveHint": true,
           "idempotentHint": false,
           "openWorldHint": false
         }
@@ -58440,10 +58440,10 @@
       "tool": {
         "name": "make_course_preview",
         "title": "Preview a course on its slates",
-        "description": "Make a drafted course into private preview slates and get the link; show it in the conversation with show_slate.",
+        "description": "Make a drafted course into private preview slates and get the link; show it in the conversation with show_slate. A new preview deletes the last preview's slates.",
         "annotations": {
           "readOnlyHint": false,
-          "destructiveHint": false,
+          "destructiveHint": true,
           "idempotentHint": false,
           "openWorldHint": false
         }
@@ -58836,12 +58836,12 @@
       "tool": {
         "name": "publish_public_course",
         "title": "Publish a public course",
-        "description": "Publish a course built with the course builder: public at once, checked against the quality gate and its sources first. The person agrees first.",
+        "description": "Publish a course built with the course builder to slatebox.com/courses: public on the open web at once and playable by anyone, checked against the quality gate and its sources first. Publishing again replaces the version learners play. The person agrees first.",
         "annotations": {
           "readOnlyHint": false,
-          "destructiveHint": false,
+          "destructiveHint": true,
           "idempotentHint": false,
-          "openWorldHint": false
+          "openWorldHint": true
         }
       }
     },
@@ -58999,12 +58999,12 @@
       "tool": {
         "name": "set_course_visibility",
         "title": "Set course visibility",
-        "description": "For a course's author: list it in the catalog (public) or keep it to people with the link (unlisted).",
+        "description": "For a course's author: list it in the public course catalog on the open web (public), or keep it to people with the link (unlisted: out of the catalog, and an administrator's index or staff pick is taken back).",
         "annotations": {
           "readOnlyHint": false,
-          "destructiveHint": false,
+          "destructiveHint": true,
           "idempotentHint": true,
-          "openWorldHint": false
+          "openWorldHint": true
         }
       }
     },
@@ -59367,12 +59367,12 @@
       "tool": {
         "name": "feature_course",
         "title": "Index or feature a course",
-        "description": "For administrators: index a public course, make it a staff pick, take that back, hide it while checking it, or restore it.",
+        "description": "For administrators: index a public course (search engines and agents may list it), make it a staff pick, take that back, hide it from learners while checking it, or restore it.",
         "annotations": {
           "readOnlyHint": false,
-          "destructiveHint": false,
+          "destructiveHint": true,
           "idempotentHint": false,
-          "openWorldHint": false
+          "openWorldHint": true
         }
       }
     },
@@ -59625,10 +59625,10 @@
       "tool": {
         "name": "unpublish_course",
         "title": "Take a course down",
-        "description": "For a course's author: take a public course down, off the catalog with its slates closed. The person agrees first.",
+        "description": "For a course's author: take a public course down: off the catalog, its page and its slates closed for learners. It cannot be published again from the same build. The person agrees first.",
         "annotations": {
           "readOnlyHint": false,
-          "destructiveHint": false,
+          "destructiveHint": true,
           "idempotentHint": false,
           "openWorldHint": false
         }

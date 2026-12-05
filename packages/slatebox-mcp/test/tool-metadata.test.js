@@ -55,6 +55,15 @@ test("exec is open world, as the open-world tools it can do the work of", async 
   assert.equal(typed.create_slate_invite.annotations.openWorldHint, true);
   assert.equal(typed.create_slate_invite.annotations.destructiveHint, true);
   assert.equal(typed.add_comment.annotations.openWorldHint, true);
+  // course tools (OpenAI plugin review rescan, 2026-12-04)
+  for (const name of ["keep_course_section", "discard_course_section", "make_course_preview", "publish_public_course", "set_course_visibility", "unpublish_course"])
+    assert.equal(typed[name].annotations.destructiveHint, true, name);
+  assert.equal(typed.publish_public_course.annotations.openWorldHint, true);
+  assert.equal(typed.set_course_visibility.annotations.openWorldHint, true);
+  for (const name of ["feature_course", "set_course", "update_course_path", "publish_course", "set_check_key"])
+    assert.equal(typed[name].annotations.destructiveHint, true, name);
+  assert.equal(typed.feature_course.annotations.openWorldHint, true);
+  assert.equal(typed.assign_course.annotations.openWorldHint, true);
   assert.equal(typed.check_ai_connection.annotations.openWorldHint, true);
   for (const tools of [await listedByLocalServer({ typedTools: false }), listedTools(generated.tools, { typed: "all" })]) {
     const exec = tools.find((tool) => tool.name === "exec");

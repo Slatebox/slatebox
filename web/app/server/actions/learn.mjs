@@ -365,7 +365,9 @@ export const learnSetKey = defineAction({
   successStatus: 200,
   load: loadFor('edit'),
   audit: { action: 'learn.keySet', target: slateTarget },
-  tool: { name: 'set_check_key', title: 'Set a knowledge check\'s answers', description: 'Set the answers of a knowledge check (kept apart from the board; only editors read them).' },
+  // destructiveHint true (reviewed with the OpenAI rescan, 2026-12-04): answers sent replace the kept ones and null
+  // removes one, which changes how learners are graded.
+  tool: { name: 'set_check_key', title: 'Set a knowledge check\'s answers', description: 'Set the answers of a knowledge check (kept apart from the board; only editors read them). Answers sent replace the kept ones; null removes one.', annotations: { destructiveHint: true } },
   async handler(principal, input, { deps, resource: slate }) {
     const { board, rule, boardId } = checkOf(slate, input.boardId, { keys: true })
     const given = input.keys || {}
