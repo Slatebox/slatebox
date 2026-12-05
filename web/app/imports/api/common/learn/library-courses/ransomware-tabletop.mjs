@@ -36,31 +36,6 @@ const steps = [
     { id: 'rw-f19', text: 'Improvements are identified from security tests and exercises, including those done with suppliers and other outside parties.', source: PDF, check: 'Improvements are identified from security tests and exercises' },
     { id: 'rw-f20', text: 'Incident response plans are established, communicated, maintained and improved.', source: PDF, check: 'are established, communicated, maintained, and improved' },
   ]),
-  lesson('during', 'During: contain, clean out, tell', [
-    'Ransomware is an incident type with its own criteria: decide in advance how you contain an infected computer and for how long.',
-    'While you work, keep the right people informed: affected parties as the law and contracts require, and leadership regularly.',
-  ], [
-    { id: 'rw-f6', text: 'Incidents are categorized by type, such as a data breach, ransomware, account takeover or denial of service.', source: PDF, check: 'categorize them by incident type' },
-    { id: 'rw-f7', text: 'Choosing containment is easier and faster with criteria in place, which can depend on the incident type, such as a ransomware infection on one person\'s computer.', source: PDF, check: 'a user endpoint ransomware infection' },
-    { id: 'rw-f8', text: 'Containment can be automatic, such as moving a compromised computer onto an isolated network to be cleaned.', source: PDF, check: 'transferring a compromised endpoint to an isolated remediation network' },
-    { id: 'rw-f9', text: 'After containment, eradication removes the attacker\'s foothold, such as deleting malware and disabling breached user accounts.', source: PDF, check: 'disabling breached user accounts' },
-    { id: 'rw-f10', text: 'Once an incident is analyzed and prioritized, the response team coordinates with the right people inside and outside the organization so everyone plays their role.', source: PDF, check: 'When an incident is analyzed and prioritized, the incident response team should coordinate' },
-    { id: 'rw-f11', text: 'Affected third parties are notified of data breaches and other incidents as regulations, laws and contracts require.', source: PDF, check: 'Notify affected third parties of data breaches' },
-    { id: 'rw-f12', text: 'Senior leadership gets regular updates on the status of major incidents.', source: PDF, check: 'Regularly update senior leadership on the status of major incidents' },
-    { id: 'rw-f13', text: 'Incident communication falls into four kinds: coordination, notification, public communication and voluntary information sharing.', source: PDF, check: 'tend to fall into four categories' },
-  ]),
-  lesson('after', 'After: restore, verify, learn', [
-    'Restore from clean backups, but check them first, and check what you restored before it goes live.',
-    'Recovery takes longer than people expect. Public updates explain what you are doing to recover and to stop it happening again.',
-  ], [
-    { id: 'rw-f14', text: 'Recovery includes restoring systems from clean backups, rebuilding systems, replacing compromised files, patching, changing passwords and tightening controls.', source: PDF, check: 'Recovery operations include restoring systems from clean backups' },
-    { id: 'rw-f15', text: 'Check backups and other restoration assets for signs of compromise, file corruption and other integrity problems before using them.', source: PDF, check: 'Check restoration assets for indicators of compromise' },
-    { id: 'rw-f16', text: 'Today incidents happen often and do more damage, and recovering from them often takes weeks or months.', source: PDF, check: 'Recovering from them often takes weeks or months' },
-    { id: 'rw-f17', text: 'Public updates on recovery explain the steps being taken to recover and to prevent it happening again.', source: PDF, check: 'Explain the steps being taken to recover from the incident' },
-    { id: 'rw-f21', text: 'Restored systems are checked for signs of compromise, and the root causes fixed, before they go back into production.', source: PDF, check: 'Check restored assets for indicators of compromise' },
-    { id: 'rw-f22', text: 'When NIST\'s previous guide was written, incidents were relatively rare and response and recovery usually took a day or two.', source: PDF, check: 'incident response and recovery was usually completed within a day or two' },
-    { id: 'rw-f18', text: 'A lessons-learned meeting as recovery winds down is a chance to review what happened, what was done and how well it worked.', source: PDF, check: 'This provides an opportunity to review what happened' },
-  ]),
   check('check-prepare', 'Check: before', [
     // a flow, not one pick: an exercise is worth running because what it finds goes back into the plan
     slotQuestion('Assemble how a tabletop makes the plan better, first step on the left.', {
@@ -79,6 +54,19 @@ const steps = [
     }),
     { type: 'truefalse', prompt: 'A tabletop discussion is one of the exercises NIST says prepare staff for the next incident.', answer: true, explain: 'Simulations, tabletop discussions and other exercises help prepare staff and partners.', factId: 'rw-f2' },
     { type: 'single', prompt: 'What does a playbook give people?', choices: ['Actionable steps for a particular situation', 'A list of everyone to blame', 'The attackers\' contact details', 'Nothing a team can use'], answer: 'Actionable steps for a particular situation', explain: 'Playbooks provide actionable steps or tasks for people to perform in various scenarios.', factId: 'rw-f4' },
+  ]),
+  lesson('during', 'During: contain, clean out, tell', [
+    'Ransomware is an incident type with its own criteria: decide in advance how you contain an infected computer and for how long.',
+    'While you work, keep the right people informed: affected parties as the law and contracts require, and leadership regularly.',
+  ], [
+    { id: 'rw-f6', text: 'Incidents are categorized by type, such as a data breach, ransomware, account takeover or denial of service.', source: PDF, check: 'categorize them by incident type' },
+    { id: 'rw-f7', text: 'Choosing containment is easier and faster with criteria in place, which can depend on the incident type, such as a ransomware infection on one person\'s computer.', source: PDF, check: 'a user endpoint ransomware infection' },
+    { id: 'rw-f8', text: 'Containment can be automatic, such as moving a compromised computer onto an isolated network to be cleaned.', source: PDF, check: 'transferring a compromised endpoint to an isolated remediation network' },
+    { id: 'rw-f9', text: 'After containment, eradication removes the attacker\'s foothold, such as deleting malware and disabling breached user accounts.', source: PDF, check: 'disabling breached user accounts' },
+    { id: 'rw-f10', text: 'Once an incident is analyzed and prioritized, the response team coordinates with the right people inside and outside the organization so everyone plays their role.', source: PDF, check: 'When an incident is analyzed and prioritized, the incident response team should coordinate' },
+    { id: 'rw-f11', text: 'Affected third parties are notified of data breaches and other incidents as regulations, laws and contracts require.', source: PDF, check: 'Notify affected third parties of data breaches' },
+    { id: 'rw-f12', text: 'Senior leadership gets regular updates on the status of major incidents.', source: PDF, check: 'Regularly update senior leadership on the status of major incidents' },
+    { id: 'rw-f13', text: 'Incident communication falls into four kinds: coordination, notification, public communication and voluntary information sharing.', source: PDF, check: 'tend to fall into four categories' },
   ]),
   check('check-during', 'Check: during', [
     treeQuestion('Sort the ransomware moves: put each one under the function it belongs to.', {
@@ -101,6 +89,18 @@ const steps = [
       explain: 'Four: coordination, notification, public communication and information sharing.', factId: 'rw-f13',
     }),
     { type: 'single', prompt: 'During a major incident, who gets regular status updates?', choices: ['Senior leadership', 'Nobody until it is over', 'Only the attackers', 'Only the newest hire'], answer: 'Senior leadership', explain: 'Regularly update senior leadership on the status of major incidents.', factId: 'rw-f12' },
+  ]),
+  lesson('after', 'After: restore, verify, learn', [
+    'Restore from clean backups, but check them first, and check what you restored before it goes live.',
+    'Recovery takes longer than people expect. Public updates explain what you are doing to recover and to stop it happening again.',
+  ], [
+    { id: 'rw-f14', text: 'Recovery includes restoring systems from clean backups, rebuilding systems, replacing compromised files, patching, changing passwords and tightening controls.', source: PDF, check: 'Recovery operations include restoring systems from clean backups' },
+    { id: 'rw-f15', text: 'Check backups and other restoration assets for signs of compromise, file corruption and other integrity problems before using them.', source: PDF, check: 'Check restoration assets for indicators of compromise' },
+    { id: 'rw-f16', text: 'Today incidents happen often and do more damage, and recovering from them often takes weeks or months.', source: PDF, check: 'Recovering from them often takes weeks or months' },
+    { id: 'rw-f17', text: 'Public updates on recovery explain the steps being taken to recover and to prevent it happening again.', source: PDF, check: 'Explain the steps being taken to recover from the incident' },
+    { id: 'rw-f21', text: 'Restored systems are checked for signs of compromise, and the root causes fixed, before they go back into production.', source: PDF, check: 'Check restored assets for indicators of compromise' },
+    { id: 'rw-f22', text: 'When NIST\'s previous guide was written, incidents were relatively rare and response and recovery usually took a day or two.', source: PDF, check: 'incident response and recovery was usually completed within a day or two' },
+    { id: 'rw-f18', text: 'A lessons-learned meeting as recovery winds down is a chance to review what happened, what was done and how well it worked.', source: PDF, check: 'This provides an opportunity to review what happened' },
   ]),
   check('check-after', 'Check: after', [
     slotQuestion('Assemble the recovery, first step on the left.', {
