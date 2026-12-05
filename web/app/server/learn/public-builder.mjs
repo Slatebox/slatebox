@@ -1019,6 +1019,19 @@ function questionOf(raw, cite, { group = false } = {}) {
  * confirmed ones, every id and interaction made by code. ctx: { sources, eraId, part, read, check }.
  * → { steps, dropped: [{ what, why }] }
  */
+/**
+ * The kind of a step the draft wrote without one (Muse Ember, TEST 2026-12-05: a draft whose step keys came back in
+ * alphabetical order with "kind" left out, every exhibit lost): only a shape no other kind has is read. An exhibit
+ * is the one step with whatChanged or whyItMattered; a chapter the one with a headline and no prompt. Anything else
+ * stays without a kind and is dropped as before. Pure. → kind | undefined
+ */
+export function kindOfUnnamed(raw) {
+  if (!plain(raw) || raw.kind !== undefined) return raw?.kind
+  if (typeof raw.whatChanged === 'string' || typeof raw.whyItMattered === 'string') return 'exhibit'
+  if (typeof raw.headline === 'string' && raw.prompt === undefined && raw.artifactIds === undefined) return 'chapter'
+  return undefined
+}
+
 export function partSteps(rawSteps, ctx) {
   const { sources, eraId, part } = ctx
   const artifacts = new Map(list(sources?.artifacts).map((a) => [a.id, a]))
@@ -1037,7 +1050,8 @@ export function partSteps(rawSteps, ctx) {
   // exhibit after a part's first is a reading stop of its own: two exhibits on one stop drew the same room twice
   let exhibits = 0
   const readOf = () => (exhibits++ === 0 ? ctx.read : `${ctx.read}-${exhibits}`)
-  for (const raw of list(rawSteps)) {
+  for (const given of list(rawSteps)) {
+    const raw = plain(given) && given.kind === undefined ? { ...given, kind: kindOfUnnamed(given) } : given
     if (!plain(raw) || !STEP_KINDS_DRAFTED.includes(raw.kind)) { dropped.push({ what: 'step', why: 'unknown kind' }); continue }
     const title = words(raw.title || raw.headline || raw.prompt || raw.kind, SCRIPT_LIMITS.title)
     // camera journeys: presets only, held to the limits (an unknown name is dropped; the defaults fill the rest)
