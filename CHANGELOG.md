@@ -20,6 +20,16 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.10.0] - 2026-12-05
+
+### Added
+
+- **growth:** count Live ways in, open Live from a link, more chat words (growth tick 46) ([009fa745](https://github.com/Slatebox/slatebox/commit/009fa74593931ebe891a2002f218df88367b3643))
+
+### Fixed
+
+- **canvas:** fit clear of each docked panel, never one merged box ([1bd6a47b](https://github.com/Slatebox/slatebox/commit/1bd6a47b790dcbb87c8519ba01c9916481a3c306))
+
 ## [2.9.1] - 2026-12-04
 
 ### Fixed
@@ -2442,7 +2452,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.9.1...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.10.0...HEAD
+[2.10.0]: https://github.com/Slatebox/slatebox/compare/v2.9.1...v2.10.0
 [2.9.1]: https://github.com/Slatebox/slatebox/compare/v2.9.0...v2.9.1
 [2.9.0]: https://github.com/Slatebox/slatebox/compare/v2.8.0...v2.9.0
 [2.8.0]: https://github.com/Slatebox/slatebox/compare/v2.7.0...v2.8.0
