@@ -20,6 +20,7 @@
 // while a newer version is published beside them.
 import { createHash } from 'node:crypto'
 import { COMPILE_VERSION, slateOperations } from '../../imports/api/common/learn/course-compile.mjs'
+import { cleanBeats } from '../../imports/api/common/learn/course-journey.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
 
 export const COURSE_SLATE_SOURCE = 'learn-publish'
@@ -71,7 +72,7 @@ function boardRecord(board, now) {
  *   owner   { userId, orgId? } | null   the course's owner (null: a built-in course, nobody edits)
  *   applyPlan, validate                 the engine's applyPlanToJSON and validateWorkshop
  */
-export function courseSlateDoc(slate, { ids, up = null, links = {}, itemId, version, courseId = '', owner = null, readable = true, now, applyPlan, validate = (w) => w }) {
+export function courseSlateDoc(slate, { ids, up = null, links = {}, itemId, version, courseId = '', owner = null, readable = true, now, applyPlan, validate = (w) => w, compiledVersion = null }) {
   let json = { options: { name: slate.title, description: '' }, nodes: [] }
   const ops = courseSlatePlan(slate, links)
   for (let i = 0; i < ops.length; i += PLAN) {
@@ -94,7 +95,8 @@ export function courseSlateDoc(slate, { ids, up = null, links = {}, itemId, vers
       isPrivate: !readable,
       isPublic: false,
       isUnlisted: readable,
-      learn: { itemId, version, key: slate.key, compiled: true, courseId, compileVersion: COMPILE_VERSION },
+      // the compile it came from: 2 for a course with camera journeys (course-compile.mjs CAMERA_COMPILE_VERSION)
+      learn: { itemId, version, key: slate.key, compiled: true, courseId, compileVersion: compiledVersion ?? COMPILE_VERSION },
       ...(up ? { up: { shareId: up.shareId } } : {}),
     },
   }
@@ -113,7 +115,7 @@ export function courseSlateDoc(slate, { ids, up = null, links = {}, itemId, vers
 }
 
 /** Learn-mode step fields, version 5 deck fields: what the tour carries beyond a worn style's deck. */
-export const TOUR_STEP_FIELDS = Object.freeze(['id', 'slate', 'era', 'kind', 'title', 'via', 'drill', 'explore', 'gate', 'effect', 'pathStepId', 'map', 'boards'])
+export const TOUR_STEP_FIELDS = Object.freeze(['id', 'slate', 'era', 'kind', 'title', 'via', 'drill', 'explore', 'gate', 'effect', 'pathStepId', 'map', 'boards', 'beats'])
 
 /**
  * The tour as the root slate's presentation deck: a version 5 deck whose steps keep their learn-mode fields, the
@@ -138,7 +140,7 @@ export function courseTourDeck(compiled, { itemId, version, shareIds }) {
       kicker: String(step.kicker || '').slice(0, 120),
       narrative: '',
       nodeIds: [],
-      ...Object.fromEntries(TOUR_STEP_FIELDS.filter((field) => step[field] !== undefined).map((field) => [field, structuredClone(step[field])])),
+      ...Object.fromEntries(TOUR_STEP_FIELDS.filter((field) => step[field] !== undefined).map((field) => [field, field === 'beats' ? cleanBeats(step.beats) : structuredClone(step[field])])),
     })),
     // which course version it plays and which slate each key is (presentationDeck.mjs keeps learn-mode fields only then)
     learn: { itemId, version, courseId: compiled.courseId || '', root: compiled.slates.find((s) => !s.up)?.key || compiled.slates[0]?.key, slates: { ...shareIds } },
@@ -198,7 +200,7 @@ export function createCoursePublisher({ saveCore, slates, access, presentations,
             if (step.drill && !step.drill.exit && step.drill.from === slate.key && made[step.drill.to]) links[step.drill.note] = linkTo(made[step.drill.to].shareId)
           }
           const row = courseSlateDoc(slate, {
-            ids, up: slate.up ? made[slate.up] : null, links, itemId, version, courseId: compiled.courseId || '', owner, readable, now: at, applyPlan, validate,
+            ids, up: slate.up ? made[slate.up] : null, links, itemId, version, courseId: compiled.courseId || '', owner, readable, now: at, applyPlan, validate, compiledVersion: compiled.v ?? null,
           })
           const out = await saveCore.create({ row, actor: owner?.userId ? { kind: 'person', userId: owner.userId } : SYSTEM_ACTOR, source: COURSE_SLATE_SOURCE })
           if (out?.created) fresh.push(ids.slateId)

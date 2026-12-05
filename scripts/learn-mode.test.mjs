@@ -7,8 +7,10 @@
 //   - Gates block Next and say why (a screen reader hears it; the board's instruction line pulses, or a walked
 //     version's callout).
 //   - Keyboard, screen reader and reduced motion.
-// The tour and boards are the real AI 2010 to 2026 course compiled (course-compile.mjs); the engine's real Camera
-// flies over a recorded canvas; the page is jsdom.
+// The tour and boards are the real AI 2010 to 2026 course compiled (course-compile.mjs) as a version published before
+// camera journeys compiles (no `camera: 2`: one implicit rest beat per stop, every stop matted), which is how such a
+// version still plays; learn-camera-journeys.test.mjs holds the beats of a course with camera journeys. The engine's
+// real Camera flies over a recorded canvas; the page is jsdom.
 // Run: node --test scripts/learn-mode.test.mjs
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -24,7 +26,8 @@ import { presentScenario } from './fixtures/present-mode-scenario.mjs'
 
 const read = (path) => readFileSync(new URL('../web/app/' + path, import.meta.url), 'utf8')
 const AI = LIBRARY_COURSES.find((entry) => entry.slug === 'ai-2010-2026')
-const COURSE = forClient(compileCourse(AI.script, { path: AI.steps }))
+const { camera: _journeys, ...CLASSIC } = AI.script
+const COURSE = forClient(compileCourse(CLASSIC, { path: AI.steps }))
 const SLATE = COURSE.slates[0]
 const TOUR = { ...COURSE.tour, steps: COURSE.tour.steps.filter((s) => s.slate === SLATE.key) }
 const firstGate = TOUR.steps.findIndex((s) => s.gate)
