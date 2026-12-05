@@ -5,7 +5,7 @@ import { useTracker } from 'meteor/react-meteor-data'
 import { workshopNodeIds } from 'slateboxjs/workshops/model'
 import { CreativeStates } from '../../../api/client/creativeSlateStates'
 import { delightContext, delightFor, delightKindOf, dropDelight, gradedDelight, gradedInteractionDelight, rankClassOf, rankNeed, revealDelight } from '../../../api/common/delight.mjs'
-import { answeredCount, checkErrorWords, checkQuestions, checkStageView, createAnswerSync, nextQuestionIndex, placementsAfterMove, PRACTICE_WORDS, questionDone, questionsLeft, questionsLeftWords, takesCheck } from '../../../api/common/learn/check-taking.mjs'
+import { answeredCount, checkErrorWords, checkQuestions, checkStageView, createAnswerSync, nextQuestionIndex, placementsAfterMove, PRACTICE_WORDS, questionDone, questionsLeft, questionsLeftWords, submitWord, takesCheck } from '../../../api/common/learn/check-taking.mjs'
 import { answerShape, answersWhenWhole, applyResponse, componentErrorWords, courseAttempt, courseTransport, earlierOnBoard, isRound2, responseAnswered, responseOfBoard, revealChanges, round2Qid, wantsTally, withTally, withTruth, writeRule } from '../../../api/common/learn/component-taking.mjs'
 // The delight kit loads the first time something celebrates, never with the page.
 const kit = () => import('../../delight')
@@ -335,7 +335,7 @@ export default function useComponentTaking({ source = null, shareId = null, enab
       stopAdvance()
       setIndex(left[0] - 1)
       setNote('')
-      setSaid(`${questionsLeftWords(left)} first, then Submit.`)
+      setSaid(`${questionsLeftWords(left)} first, then ${submitWord(practice)}.`)
       setVersion((n) => n + 1)
       return
     }
@@ -353,7 +353,7 @@ export default function useComponentTaking({ source = null, shareId = null, enab
       handlers.current.onSubmitted?.(graded)
       cheer(graded, true)
     } catch (error) { refused(error) } finally { setBusy(false) }
-  }, [sourceKey, sync, transport, count, stopAdvance])
+  }, [sourceKey, sync, transport, count, stopAdvance, practice])
 
   // Turning to another question of a graded attempt shows its results the same way (no celebration again).
   React.useEffect(() => {

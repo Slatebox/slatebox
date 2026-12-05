@@ -17,7 +17,7 @@ import Tooltip from '@mui/material/Tooltip'
 import VolumeUpIcon from '@mui/icons-material/VolumeUp'
 import VolumeOffIcon from '@mui/icons-material/VolumeOff'
 import { onSoundsChange, setSoundsOn, soundsOn } from '../../delight/sounds'
-import { checkStripWords, PRACTICE_WORDS, questionHint, questionSentence } from '../../../api/common/learn/check-taking.mjs'
+import { checkStripWords, firstHint, PRACTICE_WORDS, questionHint, questionSentence } from '../../../api/common/learn/check-taking.mjs'
 import CheckKeys from './CheckKeys'
 import Round2Keys from './Round2Keys'
 import { round2KeyMode } from '../../../api/common/learn/round2-keyboard.mjs'
@@ -68,8 +68,8 @@ export default function CheckBar({ check, top = 12, palette = null, docked = fal
   const ready = !several || (Array.isArray(left) ? left.length === 0 : answered >= count)
   // Graded: the question's sentence. Open: the turn just made, else how to answer the question shown (a round 2 board:
   // how its own drag answers, check.hint).
-  const hint = open && !done ? check.hint || questionHint(board, qid, { count, last }) : ''
-  const sentence = questionSentence(attempt, qid, { count, group, practice }) || note || hint || (open && answered === 0 ? 'Drag each answer chip into the column you choose, then Submit.' : '')
+  const hint = open && !done ? check.hint || questionHint(board, qid, { count, last, practice }) : ''
+  const sentence = questionSentence(attempt, qid, { count, group, practice }) || note || hint || (open && answered === 0 ? firstHint(practice) : '')
   const control = { size: 'small', disabled: busy || !attempt, sx: { minWidth: 0, px: 1, height: 28, textTransform: 'none' } }
   // the question controls: large, labeled in words, reached by Tab like any button
   const turnSx = { minWidth: 0, px: 1.5, height: docked ? 36 : 30, fontSize: docked ? 15 : 13, fontWeight: 600, textTransform: 'none', whiteSpace: 'nowrap' }

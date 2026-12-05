@@ -28,8 +28,9 @@ import { isMember } from '../../../api/common/account-kind.mjs'
 import { earlierOnBoard, isGraded, isRound2, revealChanges, round2Shown, writeRule } from '../../../api/common/learn/component-taking.mjs'
 import { kitsFor } from './courseKits'
 import {
-  answerOfChange, askedStart, claimAction, claimNotes, componentGate, courseBoardSpecs, courseSignupPath, eraPalette, finaleFill, finaleJump, gatesOf, mapNotes, mapWords, nextNotes, practiceBoard, reflectView, slateShareOf, stopComponent,
+  answerOfChange, askedStart, claimAction, claimNotes, componentGate, courseBoardSpecs, courseSignupPath, eraPalette, finaleFill, finaleJump, gatesOf, mapNotes, mapWords, nextNotes, practiceBoard, reflectView, regroupComponents, slateShareOf, stopComponent, stopsLeft,
 } from '../../../api/common/learn/course-play.mjs'
+import { MOMENT_READ_SECONDS } from '../../../api/common/learn/course-model.mjs'
 import { mountPresentation } from '../presentations/liveDeckStack.mjs'
 import { nextCourseWords, recallTour } from '../../../api/common/learn/recall.mjs'
 import { delightFor, finaleDelightEvent, recallDelight } from '../../../api/common/delight.mjs'
@@ -143,9 +144,12 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
     const e = state.enrollment
     return at ? { at, seen: e.seen || [] } : { at: e.at, atStep: e.atStep, seen: e.seen || [], cam: e.cam }
   }, [tour, asked, state.enrollment, recalling])
+  // what the badge still needs, as the server's progress says: the bar draws those stops unfinished, and the finale
+  // counts the same steps (stopsLeft and leftWords both read stepsLeft), so the two always agree
+  const left = useMemo(() => (recalling ? null : stopsLeft({ tour, script, progress, path: state.course?.path })), [recalling, tour, script, progress, state.course])
   const course = useCourseBar({
     tour, eras: script.eras, title: recalling ? `Quick recall · ${state.item.title}` : state.item.title, start, isMet, percent: recalling ? null : progress?.percent ?? null,
-    onSave: save, onClose,
+    left, onSave: save, onClose,
   })
   const courseRef = useRef(course)
   courseRef.current = course
@@ -161,6 +165,21 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
     const timer = setInterval(beat, STAY_EVERY_MS)
     return () => clearInterval(timer)
   }, [save])
+  // A stop that settles is told to the server once more just after MOMENT_READ_SECONDS: a learner who stays to read
+  // has their lesson counted (and the bar says so) then, not at the next heartbeat; one who moves on sooner is timed by
+  // the move itself.
+  const readTimer = useRef(null)
+  const readSoon = useRef(() => {})
+  readSoon.current = () => {
+    if (readTimer.current) clearTimeout(readTimer.current)
+    if (!save) return
+    readTimer.current = setTimeout(() => {
+      readTimer.current = null
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+      Promise.resolve(save(courseRef.current.index, { stay: true })).catch(() => {})
+    }, MOMENT_READ_SECONDS * 1000 + 250)
+  }
+  useEffect(() => () => { if (readTimer.current) clearTimeout(readTimer.current) }, [])
 
   // the stop's smart component, answered as one learner
   const componentId = stopComponent(tour, course.index)
@@ -184,6 +203,9 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       // draws the board as the learner left it
       const answer = sent && typeof sent === 'object' ? (typeof sent.t === 'string' ? { response: sent } : Array.isArray(sent.placements) ? { placements: sent.placements } : {}) : {}
       setComponents((had) => ({ ...had, [id]: { ...(had[id] || {}), ...answer, correct: result.correct ?? null, ...(result.score !== undefined && { score: result.score, max: result.max, perQuestion: result.perQuestion }), ...(result.release && { release: result.release }), ...(result.group && { group: result.group }) } }))
+      // a check group graded whole: every board of it says what the group says now (a board answered again, or one
+      // answered before the group was done, never keeps "Not passed yet" after the group passed)
+      if (result.group?.complete) setComponents((had) => regroupComponents(had, tour, result.group))
       const need = tour.steps.find((s) => s.gate?.component === id)?.gate?.need || 'answered'
       const gate = componentGate({ correct: result.correct ?? null }, need)
       putGate(id, gate)
@@ -315,7 +337,7 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
         host, Slatebox, slateJSON, deck: tour, slateKey: first, loadSlate, start: courseRef.current.index, mode: 'learn', name: state.item.title,
         onStep: (event) => {
           courseRef.current.onStep(event)
-          if (!event.flying) { if (!recalling) onPlace?.(event.step); markClaims(); landed(event.step) }
+          if (!event.flying) { if (!recalling) onPlace?.(event.step); markClaims(); landed(event.step); readSoon.current() }
           setClaimSaid(null)
         },
         learn: {
@@ -378,6 +400,12 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
     const event = finaleDelightEvent(progressRef.current)
     if (event && !celebrated.current) { celebrated.current = true; cheer(event) }
   }, [recalling, state.next, state.course, script, state.item.title])
+  // On the finale, the card follows the progress as it comes back (the move onto the finale times the last stop): it
+  // says what the bar shows, never a count from before the last lesson was read
+  useEffect(() => {
+    if (stop?.kind !== 'finale' || recalling || !mounted) return
+    presenter.current?.fill?.(finaleFill({ stop, progress, path: state.course?.path, script, title: state.item.title, noteId: noteIdOf.current }))
+  }, [progress, stop?.id, mounted])
   // the recall's last answer: how it went, and a pass celebrated
   useEffect(() => { if (recallRound?.done && recallDelight(recallRound)) cheer(recallDelight(recallRound)) }, [recallRound?.done])
 

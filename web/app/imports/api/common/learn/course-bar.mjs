@@ -63,17 +63,21 @@ export function barCrumb({ title = '', eras = [], stop } = {}) {
 
 /**
  * The bar's whole picture for one moment. → { crumb, accent, palette, segments: [{ id, index, era, color, state,
- * reachable, label }], limit, percent }. `visited` is the stop ids already seen (or a Set).
+ * reachable, label }], limit, percent, left, tabStop }. `visited` is the stop ids already seen (or a Set). `left`
+ * (course-play.mjs stopsLeft: { stops, count }) is what the badge still needs: a stop passed or seen whose path step is
+ * still to do is 'todo', not 'done' (a lesson not read yet, a check not passed), so the bar and the finale's "Still
+ * to do" say one thing. Without it, a stop passed or seen is done.
  */
-export function courseBarModel({ title = '', eras = [], tour, index = 0, reached = 0, visited = [], isMet = () => true, percent = null } = {}) {
+export function courseBarModel({ title = '', eras = [], tour, index = 0, reached = 0, visited = [], isMet = () => true, percent = null, left = null } = {}) {
   const steps = tour?.steps || []
   const seen = visited instanceof Set ? visited : new Set(visited || [])
+  const unfinished = left?.stops instanceof Set ? left.stops : new Set(left?.stops || [])
   const stop = steps[index]
   const era = stopEra(eras, stop)
   const limit = barLimit(tour, Math.max(reached, index), isMet)
   const segments = steps.map((s, i) => {
     const e = stopEra(eras, s)
-    const state = i === index ? 'current' : (i < index || seen.has(s.id)) ? 'done' : 'upcoming'
+    const state = i === index ? 'current' : (i < index || seen.has(s.id)) ? (unfinished.has(s.id) ? 'todo' : 'done') : 'upcoming'
     return {
       id: s.id, index: i, era: e.id, color: paletteOf(e).accent, state,
       reachable: i !== index && i <= Math.max(index, limit),
@@ -85,7 +89,33 @@ export function courseBarModel({ title = '', eras = [], tour, index = 0, reached
     crumb: barCrumb({ title, eras, stop }), palette: paletteOf(era), accent: paletteOf(era).accent, era: era.id,
     segments, limit, place: steps.length ? `Step ${index + 1} of ${steps.length}` : '',
     percent: Number.isFinite(p) && percent !== null ? Math.max(0, Math.min(100, Math.round(p))) : null,
+    left: Number.isInteger(left?.count) ? left.count : null,
+    tabStop: barTabStop(segments, index),
   }
+}
+
+/**
+ * The one segment Tab stops on (a roving tab stop: the arrow keys move along the rest), so the keyboard crosses the
+ * bar in one press, never once per stop: the reachable segment nearest the current stop, the one before it first.
+ * → a segment index, or -1 when none can be clicked.
+ */
+export function barTabStop(segments = [], index = 0) {
+  const reachable = segments.filter((s) => s.reachable).map((s) => s.index)
+  if (!reachable.length) return -1
+  return reachable.reduce((best, i) => {
+    const d = Math.abs(i - index)
+    const b = Math.abs(best - index)
+    return d < b || (d === b && i < best) ? i : best
+  })
+}
+
+/** Where an arrow key moves along the bar's reachable segments from segment `from` (-1 or +1, wrapping). */
+export function barArrow(segments = [], from, by) {
+  const reachable = segments.filter((s) => s.reachable).map((s) => s.index)
+  if (!reachable.length) return -1
+  const at = reachable.indexOf(from)
+  if (at < 0) return reachable[0]
+  return reachable[(at + by + reachable.length) % reachable.length]
 }
 
 /** The learner's moves folded in: a settled stop is visited and may push the furthest reached. */

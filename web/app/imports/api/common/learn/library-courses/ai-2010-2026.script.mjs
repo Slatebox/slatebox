@@ -264,7 +264,7 @@ export function aiScript(checks, moments) {
     // a spectrum, not five columns: you mark where you are, and the course's last step draws how far you moved
     spectrum('q-start-spectrum', 'overview', 'opening', 'Before we start: how well do you know the story of modern AI?', ['Not at all', 'Very well'], { title: 'How sure are you?' }),
     // a ranking, not one pick: a trade-off, then the class order beside yours
-    rank('q-start-rank', 'overview', 'opening', 'Rank what you think changed the most since 2010, biggest change first.', ['How computers see', 'How computers use language', 'How science is done', 'How work gets done'], { title: 'Rank it, then see the class' }),
+    rank('q-start-rank', 'overview', 'opening', 'Rank what you think changed the most since 2010, biggest change first.', ['How computers see', 'How computers use language', 'How science is done', 'How work gets done'], { title: 'Rank it, then see the class', direction: 'biggest change first' }),
     // ---- era 1
     chapter('ch-era-1', 'era-1', '2010 to 2016', 'Deep learning takes off', 'era-1', { scene: 'science-lab', alt: 'A lab bench under a night sky: the research years.' }),
     X.deepmind, video('deepmind', 'era-1', V.thinkingGame, 'Inside DeepMind', 'Google DeepMind\'s feature documentary follows Demis Hassabis and the lab\'s long bet on systems that learn.'),
@@ -324,8 +324,10 @@ export function aiScript(checks, moments) {
     }),
     X.gpt3, reader('gpt3', 'era-2', A.gpt3, 'Read Language Models are Few-Shot Learners'),
     X.alphafold, video('alphafold', 'era-2', V.alphafold, 'Solving protein folding', 'Google DeepMind\'s short film on the AlphaFold team and its result at the CASP14 contest.'),
-    // the timeline shows what a list hides: GPT-3 and AlphaFold 2 share 2020
-    timeline('q-timeline-era-2', 'alphafold', 'era-2', 'Drop era 2\'s moments on the years they happened.', {
+    X.anthropic,
+    // the timeline shows what a list hides: GPT-3 and AlphaFold 2 share 2020. It comes after the era's last moment
+    // (Anthropic is founded), so it never asks about a moment before the course has taught it (r3, TEST walk)
+    timeline('q-timeline-era-2', 'anthropic', 'era-2', 'Drop era 2\'s moments on the years they happened.', {
       range: [2016, 2022], chips: [
         { id: 'transformer', label: 'The transformer paper', at: 2017, factId: 'transformer-f1' },
         { id: 'gpt1', label: 'GPT-1', at: 2018, factId: 'gpt1-f1' },
@@ -336,8 +338,7 @@ export function aiScript(checks, moments) {
         { id: 'anthropic', label: 'Anthropic is founded', at: 2021, factId: 'anthropic-f1' },
       ],
     }),
-    X.anthropic,
-    rank('q-rank-era-2', 'anthropic', 'era-2', 'Which mattered most in this era? Rank them, most first.', ['The transformer', 'Pre-training on lots of text', 'Making models bigger', 'AI for science']),
+    rank('q-rank-era-2', 'anthropic', 'era-2', 'Which mattered most in this era? Rank them, most first.', ['The transformer', 'Pre-training on lots of text', 'Making models bigger', 'AI for science'], { direction: 'mattered most first' }),
     reflect('q-reflect-era-2', 'anthropic', 'era-2', 'Where have you already met a transformer at work, maybe without knowing it?'),
     eraCheck('era-2', 'check-era-2', 'Era check: 2017 to 2021'),
     // ---- era 3
@@ -349,7 +350,7 @@ export function aiScript(checks, moments) {
     X['gpt4-claude-llama'], video('gpt4-claude-llama', 'era-3', V.gpt4, 'GPT-4, live', 'OpenAI\'s developer livestream for GPT-4: the model at work on the day it was released.'),
     X['eu-ai-act'], video('eu-ai-act', 'era-3', V.aiAct, 'Rules sorted by risk', 'The European Parliament explains the AI Act, which sorts uses of AI by how much risk they carry.'),
     // the Act sorts uses by risk; here you sort your own team's uses the same way, then see how the class sorted them
-    rank('q-rank-ai-act', 'eu-ai-act', 'era-3', 'Sort these uses of agents by how much risk they carry for your team, riskiest first.', ['Screening job applicants', 'A customer chatbot', 'Drafting emails', 'Meeting summaries'], { title: 'Sort by risk' }),
+    rank('q-rank-ai-act', 'eu-ai-act', 'era-3', 'Sort these uses of agents by how much risk they carry for your team, riskiest first.', ['Screening job applicants', 'A customer chatbot', 'Drafting emails', 'Meeting summaries'], { title: 'Sort by risk', direction: 'highest risk first' }),
     X.nobel, video('nobel', 'era-3', V.nobelPhysics, 'The physics prize', 'The Royal Swedish Academy of Sciences names John Hopfield and Geoffrey Hinton, for work that lets neural networks learn.'), video('nobel', 'era-3', V.nobelChemistry, 'The chemistry prize', 'The academy names David Baker for protein design, and Demis Hassabis and John Jumper for predicting protein structures.'),
     X.mcp, video('mcp', 'era-3', V.mcp, 'One plug for every tool', 'Anthropic explains the Model Context Protocol, an open standard that connects agents to data and tools.'),
     estimate('q-estimate-deepseek', 'deepseek-r1', 'era-3', 'A week after DeepSeek-R1 launched, how far did Nvidia\'s share price move in one day? Drag your guess.', {

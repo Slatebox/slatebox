@@ -209,7 +209,7 @@ export default function LibraryItem() {
           {!item && <Skeleton variant="rounded" height={420} />}
           {item?.kind === 'presentation' && (
             <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-              {content?.deck?.viewpoints?.length ? `${content.deck.viewpoints.length} steps. ` : ''}Open a copy to play it, change it and present it as your own.
+              {content?.deck?.viewpoints?.length ? `${content.deck.viewpoints.length} ${content.deck.viewpoints.length === 1 ? 'step' : 'steps'}. ` : ''}Open a copy to play it, change it and present it as your own.
             </Typography>
           )}
           {deck && (

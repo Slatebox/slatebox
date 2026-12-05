@@ -10,7 +10,7 @@
 //                     each step (the server's clock), the stops seen. Stop and resume on any device, guest or member
 //                     (course-resume.mjs); a guest who signs in brings it all (claimGuest merges by its rules)
 //   learnProgress     the same facts deriveProgress reads for a project course, kept under 'lib:<itemId>' (an exhibit
-//                     open READ_DWELL_SECONDS reads its lesson, the last overview chapter is the deck's last slide)
+//                     open MOMENT_READ_SECONDS reads its lesson, the last overview chapter is the deck's last slide)
 //   learnAttempts     an era check's attempts, graded on the server against the course pack's keys (slate id
 //                     '<itemId>.<stepId>'), so certificates (certificates.mjs) read them as they read any check
 //   learnResponses    one per learner per question: the answer, right or not, the time on the step, how often changed.
@@ -28,7 +28,7 @@
 // Copy course (library.fork, course-pack.mjs createCourseStarter) is the separate way to make a course of your own to
 // edit. Copies made by the old Start course keep working: their progress comes over into the enrollment the first time
 // the learner opens the course in the player (migratedFrom), and the copy stays the learner's own project.
-import { deriveProgress, percentOf, passMarkOf, READ_DWELL_SECONDS } from '../../imports/api/common/learn/course-model.mjs'
+import { deriveProgress, percentOf, passMarkOf, MOMENT_READ_SECONDS } from '../../imports/api/common/learn/course-model.mjs'
 import { ANSWER_KINDS, gradeAnswer, readAnswer, resultsSummary, scriptFromCourse } from '../../imports/api/common/learn/course-script.mjs'
 import { LearnError } from './keys.mjs'
 import { learnerOf } from './attempts.mjs'
@@ -42,7 +42,8 @@ import { cleanCam, continuePlace, mergeEnrollment, nearestStop, pickAnswer, step
 import { choicePlacements, nextCourse, ratingOf, readRecallAnswers, recallDeck, starsOfPlacements } from '../../imports/api/common/learn/recall.mjs'
 import { badgeView, CERTIFICATE_POLICY, heldOf, policyHeldMessage } from './certificates.mjs'
 
-const DWELL_MS = (READ_DWELL_SECONDS - 2) * 1000
+// A moment is read after MOMENT_READ_SECONDS on its stops in all, less a second for the trip to the server.
+export const DWELL_MS = (MOMENT_READ_SECONDS - 1) * 1000
 // Time on one step counts up to this much (a tab left open overnight is not an hour of reading).
 export const STEP_TIME_CAP_MS = 30 * 60_000
 export const RESPOND_RATE = Object.freeze({ count: 90, windowMs: 60_000 })
@@ -681,7 +682,7 @@ export function createEnrollments({
       const lastChapter = (pathStepId) => script.steps.filter((s) => s.kind === 'chapter' && s.pathStepId === pathStepId).at(-1)?.id
       const facts = {}
       if (event === 'open' && step?.pathStepId) facts[step.pathStepId] = { open: true, lastSlide: step.kind === 'chapter' && course.path.find((p) => p.stepId === step.pathStepId)?.kind === 'present' && lastChapter(step.pathStepId) === step.id }
-      // A lesson (a read path step) is read once the server's clock has READ_DWELL_SECONDS on it in all: every stop that
+      // A lesson (a read path step) is read once the server's clock has MOMENT_READ_SECONDS on it in all: every stop that
       // stands for it (its exhibit, video, artifact, questions, or its chapter in a course with no moments of its own),
       // over every visit and explore pause, added up. A learner who scrolls, explores or comes back is never reset.
       if (leftStep?.pathStepId && spent > 0 && course.path.find((p) => p.stepId === leftStep.pathStepId)?.kind === 'read') {

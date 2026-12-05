@@ -1,6 +1,6 @@
 // The course bar: the top line over a course slate (a course IS a slate, played by the presenter in learn mode). App
 // chrome fixed over the canvas, never a canvas note, drawn as the old player drew its top: the mono-caps breadcrumb
-// (the course, then the era and the stop in the era's accent), one segment per stop colored by its era (done, current,
+// (the course, then the era and the stop in the era's accent), one segment per stop colored by its era (done, to do, current,
 // upcoming), "N% of the badge" and Close. A segment the learner has reached moves the presentation there; the rest
 // are not buttons (nothing on the bar looks clickable and does nothing). The picture comes from course-bar.mjs; the
 // moves and saving from useCourseBar.
@@ -9,7 +9,7 @@ import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
 import IconButton from '@mui/material/IconButton'
 import CloseIcon from '@mui/icons-material/Close'
-import { barFaces } from '../../../api/common/learn/course-bar.mjs'
+import { barArrow, barFaces } from '../../../api/common/learn/course-bar.mjs'
 import { paletteVars } from '../../../api/common/learn/course-script.mjs'
 
 const reducedMotion = () => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
@@ -33,6 +33,20 @@ export default function CourseBar({ bar, type, onGo, onClose, onHeight = null, c
 
   const { crumb, segments } = bar
   const reached = segments.filter((s) => s.reachable || s.state === 'current').length
+  // one tab stop for the whole track (bar.tabStop): the arrow keys move along the reachable segments, so Tab crosses
+  // the bar in one press on the way to the stop's own controls
+  const track = useRef(null)
+  const onTrackKey = (event) => {
+    const by = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 0
+    if (!by) return
+    const from = Number(event.target?.getAttribute?.('data-index'))
+    const to = barArrow(segments, Number.isInteger(from) ? from : bar.tabStop, by)
+    const el = to >= 0 ? track.current?.querySelector(`[data-index="${to}"]`) : null
+    if (!el) return
+    event.preventDefault()
+    el.focus()
+  }
+  const todo = segments.some((s) => s.state === 'todo')
   return (
     <Box ref={self} component="header" data-course-bar="" data-era={bar.era} role="banner" aria-label={`${crumb.course}: course`}
       sx={{
@@ -62,18 +76,23 @@ export default function CourseBar({ bar, type, onGo, onClose, onHeight = null, c
           <CloseIcon />
         </IconButton>
       </Box>
-      <Box component="nav" aria-label={`Course steps: ${bar.place}, ${reached} of ${segments.length} reached`} data-bar-track=""
+      <Box component="nav" ref={track} onKeyDown={onTrackKey} aria-label={`Course steps: ${bar.place}, ${reached} of ${segments.length} reached${todo && bar.left ? `, ${bar.left} still to do for the badge` : ''}`} data-bar-track=""
+        data-bar-left={bar.left ?? undefined}
         sx={{ display: 'flex', gap: { xs: '2px', md: '3px' }, alignItems: 'center', minHeight: 8 }}>
         {segments.map((s) => {
           const on = s.state === 'current'
+          // todo: passed or seen, but the badge still needs it (a lesson not read yet, a check not passed): drawn as an
+          // outline in the era's color, never lit as done
           const look = {
-            flex: 1, height: on ? 8 : 5, minWidth: 0, p: 0, border: 0, borderRadius: 99, bgcolor: s.color,
-            opacity: on ? 1 : s.state === 'done' ? 0.75 : 0.22, transition: reduced ? 'none' : 'opacity 200ms, height 200ms',
+            flex: 1, height: on ? 8 : 5, minWidth: 0, p: 0, border: 0, borderRadius: 99, bgcolor: s.state === 'todo' ? 'transparent' : s.color,
+            ...(s.state === 'todo' && { boxShadow: `inset 0 0 0 1.5px ${s.color}` }),
+            opacity: on ? 1 : s.state === 'done' ? 0.75 : s.state === 'todo' ? 0.7 : 0.22, transition: reduced ? 'none' : 'opacity 200ms, height 200ms',
           }
           const data = { 'data-bar-segment': s.id, 'data-state': s.state, 'data-era': s.era }
           if (!s.reachable) return <Box key={s.id} component="span" aria-hidden={on ? undefined : 'true'} aria-current={on ? 'step' : undefined} aria-label={on ? s.label : undefined} role={on ? 'img' : undefined} {...data} sx={look} />
           return (
-            <Box key={s.id} component="button" type="button" onClick={() => onGo(s.index)} aria-label={s.label} data-reachable="" {...data}
+            <Box key={s.id} component="button" type="button" onClick={() => onGo(s.index)} aria-label={`${s.label}${s.state === 'todo' ? ' (still to do)' : ''}`} data-reachable="" data-index={s.index}
+              tabIndex={s.index === bar.tabStop ? 0 : -1} {...data}
               sx={{ ...look, position: 'relative', cursor: 'pointer', '&::before': { content: '""', position: 'absolute', inset: '-9px -1px' }, '&:hover': { opacity: 1 }, '&:focus-visible': { outline: '2px solid var(--sb-ink)', outlineOffset: 2 } }} />
           )
         })}
