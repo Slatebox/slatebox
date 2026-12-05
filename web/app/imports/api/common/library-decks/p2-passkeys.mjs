@@ -28,7 +28,7 @@ export const P2_SOURCES = Object.freeze([
   { title: 'Passkeys: what you need to know', author: 'National Cyber Security Centre (UK)', accessed: '2026-12-05', url: 'https://www.ncsc.gov.uk/passkeys', license: 'Open Government Licence v3.0', licenseUrl: 'https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/' },
 ])
 
-export const P2_ATTRIBUTION = "Adapted from NIST SP 800-63B-4 (NIST, 2025); NIST content is not subject to copyright in the US. Adapted from CISA 'Implementing Phishing-Resistant MFA' (public domain). Contains public sector information licensed under the Open Government Licence v3.0 (link to the OGL). Not endorsed by NIST, CISA or NCSC."
+export const P2_ATTRIBUTION = "Adapted from NIST SP 800-63B-4 (NIST, 2025); NIST content is not subject to copyright in the US. Adapted from CISA 'Implementing Phishing-Resistant MFA' (public domain). Contains public sector information licensed under the Open Government Licence v3.0 (nationalarchives.gov.uk/doc/open-government-licence/version/3). Not endorsed by NIST, CISA or NCSC."
 
 const label = (id, text, box, style = {}) => note(id, text, box, { backgroundColor: NAVY, opacity: 0, foregroundColor: WHITE, fontFamily: BODY, fontSize: 28, textXAlign: 'left', textYAlign: 'top', ...style })
 const cite = (id, text, box) => label(id, text, box, { fontFamily: MONO, fontSize: 18, foregroundColor: MUTED })
@@ -80,8 +80,8 @@ function ops() {
     ...browser('b-real', { x: 2000, y: 120 }, [['bank.example', WHITE]]),
     ...browser('b-fake', { x: 2860, y: 220 }, [['bank.example', WHITE]], { frame: RED }),
     ...boxed('b-quote', '“manual entry does not bind the authenticator output to the specific session”', { x: 2000, y: 720, width: 1100, height: 160 }, { backgroundColor: PANEL, words: { foregroundColor: WHITE, fontFamily: BODY, fontStyle: 'italic', fontSize: 32 } }),
-    cite('b-cite', 'NIST SP 800-63B-4, Sec. 3.2.5', { x: 3140, y: 760, width: 600, height: 32 }),
-    label('b-says', 'So a code you type can be relayed by a fake site.', { x: 3140, y: 800, width: 620, height: 80 }, { fontSize: 26, foregroundColor: MUTED }),
+    cite('b-cite', 'NIST SP 800-63B-4, Sec. 3.2.5', { x: 2000, y: 900, width: 1100, height: 32 }),
+    label('b-says', 'So a code you type can be relayed by a fake site.', { x: 2000, y: 945, width: 1100, height: 50 }, { fontSize: 30, foregroundColor: MUTED }),
   )
 
   // C. Not all MFA is equal: CISA's table, strongest to weakest.
@@ -97,9 +97,9 @@ function ops() {
   )
   RUNGS.forEach((r, k) => {
     const y = 230 + k * 175
-    const indent = k * 70
+    const indent = k * 40
     out.push(
-      ...boxed(r.id, `${r.name}\n${r.says}`, { x: 4100 + indent, y, width: 1500 - indent, height: 150 }, { backgroundColor: r.color, words: { foregroundColor: r.ink, fontFamily: BODY, fontWeight: 600, fontSize: 30 } }),
+      ...boxed(r.id, `${r.name}\n${r.says}`, { x: 4100 + indent, y, width: 1200 - indent, height: 150 }, { backgroundColor: r.color, words: { foregroundColor: r.ink, fontFamily: BODY, fontWeight: 600, fontSize: 36 } }),
     )
   })
   out.push(cite('c-cite', 'CISA, Implementing Phishing-Resistant MFA, Table 1', { x: 4100, y: 940, width: 900, height: 32 }))
@@ -123,8 +123,8 @@ function ops() {
     label('d-private-says', 'Private key: made and kept on your device by its credential manager.', { x: 520, y: 1560, width: 560, height: 140 }, { fontSize: 30 }),
     icon('d-server', 'server', { x: 1260, y: 1560 }, { size: 260, color: MUTED }),
     icon('d-public', 'key', { x: 1290, y: 1850 }, { size: 200, color: MINT }),
-    label('d-public-says', 'Public key: the site keeps one for each passkey. It can check a signature, never make one.', { x: 520, y: 1830, width: 700, height: 180 }, { fontSize: 30 }),
-    cite('d-cite', 'NCSC; NIST SP 800-63B-4, Sec. 3.1.6.2', { x: 520, y: 2030, width: 900, height: 32 }),
+    label('d-public-says', 'Public key: the site keeps one for each passkey. It can check a signature, never make one.', { x: 520, y: 1890, width: 700, height: 140 }, { fontSize: 30 }),
+    cite('d-cite', 'NCSC; NIST SP 800-63B-4, Sec. 3.1.6.2', { x: 520, y: 2045, width: 900, height: 32 }),
   )
 
   // E. The challenge, signed after you unlock.
@@ -155,7 +155,7 @@ function ops() {
     label('g-synced-head', 'Synced passkeys', { x: 4840, y: 1410, width: 620, height: 80 }, { fontFamily: DISPLAY, fontWeight: 800, fontSize: 48, backgroundColor: PANEL }),
     label('g-synced-body', 'Copied to your other devices through a sync fabric, encrypted. Allowed at AAL2, with the extra rules in Appendix B.', { x: 4640, y: 1580, width: 820, height: 200 }, { fontSize: 30, backgroundColor: PANEL }),
     note('g-synced-rule', '“syncable authenticators SHALL NOT be used at AAL3”', { x: 4640, y: 1800, width: 820, height: 110 }, { backgroundColor: RED, foregroundColor: WHITE, fontFamily: MONO, fontSize: 28 }, 'roundedrectangle'),
-    cite('g-synced-cite', 'NIST SP 800-63B-4, Sec. 2.3.2 and App. B.2', { x: 4640, y: 1940, width: 820, height: 32 }),
+    cite('g-synced-cite', 'NIST SP 800-63B-4, Sec. 2.3.2; App. B.2, B.4 and B.5', { x: 4640, y: 1940, width: 820, height: 32 }),
     panel('g-bound', { x: 5560, y: 1370, width: 900, height: 700 }),
     icon('g-bound-icon', 'padlock', { x: 5600, y: 1410 }, { size: 150, color: YELLOW }),
     label('g-bound-head', 'Device-bound passkeys', { x: 5790, y: 1410, width: 640, height: 80 }, { fontFamily: DISPLAY, fontWeight: 800, fontSize: 48, backgroundColor: PANEL }),
@@ -194,13 +194,13 @@ function ops() {
     kicker('h-kicker', 'Lost your phone?', { x: 4100, y: 2700, width: 900, height: 40 }),
     head('h-head', 'Plan the way back in.', { x: 4100, y: 2750, width: 1800, height: 100 }, { fontSize: 60 }),
     panel('h-1', { x: 4100, y: 2880, width: 560, height: 420 }),
-    label('h-1-text', 'Synced passkeys come back from the backup your credential manager keeps.', { x: 4130, y: 2910, width: 500, height: 300 }, { fontSize: 30, backgroundColor: PANEL }),
+    label('h-1-text', 'Synced passkeys come back from the backup your credential manager keeps.', { x: 4130, y: 2910, width: 500, height: 300 }, { fontSize: 34, backgroundColor: PANEL }),
     cite('h-1-cite', 'NCSC', { x: 4130, y: 3240, width: 400, height: 32 }),
     panel('h-2', { x: 4700, y: 2880, width: 560, height: 420 }),
-    label('h-2-text', 'That backup is guarded too: reaching keys in the sync fabric takes MFA equal to AAL2.', { x: 4730, y: 2910, width: 500, height: 300 }, { fontSize: 30, backgroundColor: PANEL }),
+    label('h-2-text', 'That backup is guarded too: reaching keys in the sync fabric takes MFA equal to AAL2.', { x: 4730, y: 2910, width: 500, height: 300 }, { fontSize: 34, backgroundColor: PANEL }),
     cite('h-2-cite', 'NIST SP 800-63B-4, App. B.2', { x: 4730, y: 3240, width: 500, height: 32 }),
     panel('h-3', { x: 5300, y: 2880, width: 560, height: 420 }),
-    label('h-3-text', 'Keep two ways in. NIST requires providers to let you register more than one authenticator.', { x: 5330, y: 2910, width: 500, height: 300 }, { fontSize: 30, backgroundColor: PANEL }),
+    label('h-3-text', 'Keep two ways in. NIST requires providers to let you register more than one authenticator.', { x: 5330, y: 2910, width: 500, height: 300 }, { fontSize: 34, backgroundColor: PANEL }),
     cite('h-3-cite', 'NIST SP 800-63B-4, Sec. 4.1.2.1', { x: 5330, y: 3240, width: 500, height: 32 }),
   )
 
@@ -218,22 +218,22 @@ function ops() {
     const y = 2890 + k * 300
     out.push(
       note(`i-${k + 1}-n`, String(k + 1), { x: 6200, y, width: 130, height: 130 }, { backgroundColor: YELLOW, foregroundColor: NAVY, fontFamily: DISPLAY, fontWeight: 800, fontSize: 64 }, 'ellipse'),
-      label(`i-${k + 1}-text`, r.text, { x: 6370, y, width: 1600, height: 200 }, { fontSize: 32 }),
+      label(`i-${k + 1}-text`, r.text, { x: 6370, y, width: 1100, height: 200 }, { fontSize: 36 }),
       cite(`i-${k + 1}-cite`, r.cite, { x: 6370, y: y + 210, width: 900, height: 32 }),
     )
   })
 
   // L. Citations and the link-out.
   out.push(
-    note('l-card', '', { x: 0, y: 4300, width: 3000, height: 900 }, { backgroundColor: '#132340', borderColor: '#4d6a96', borderWidth: 2 }, 'roundedrectangle'),
+    note('l-card', '', { x: 0, y: 4300, width: 1400, height: 800 }, { backgroundColor: '#132340', borderColor: '#4d6a96', borderWidth: 2 }, 'roundedrectangle'),
     label('l-kicker', 'Sources', { x: 60, y: 4340, width: 600, height: 40 }, { fontFamily: MONO, fontSize: 22, foregroundColor: MUTED, textTransform: 'uppercase', letterSpacing: 0.12, backgroundColor: '#132340' }),
-    label('l-text', P2_ATTRIBUTION, { x: 60, y: 4400, width: 2880, height: 260 }, { fontSize: 32, backgroundColor: '#132340' }),
-    label('l-urls', 'doi.org/10.6028/NIST.SP.800-63B-4 · cisa.gov (Implementing Phishing-Resistant MFA) · ncsc.gov.uk/passkeys · OGL: nationalarchives.gov.uk/doc/open-government-licence/version/3', { x: 60, y: 4680, width: 2880, height: 90 }, { fontFamily: MONO, fontSize: 22, foregroundColor: MINT, backgroundColor: '#132340' }),
-    label('l-standard', 'Not affiliated with or endorsed by NIST, CISA or NCSC. Every diagram is drawn by Slatebox; no source images are reused. Some icons from Noun Project (public domain), credited as each step shows them.', { x: 60, y: 4800, width: 2880, height: 120 }, { fontSize: 24, foregroundColor: MUTED, backgroundColor: '#132340' }),
-    kicker('m-kicker', 'Building passkeys into your product?', { x: 3300, y: 4340, width: 1800, height: 40 }, YELLOW),
-    note('m-link', 'passkeys.dev', { x: 3300, y: 4400, width: 1100, height: 180 }, { backgroundColor: MINT, foregroundColor: NAVY, fontFamily: DISPLAY, fontWeight: 800, fontSize: 80, link: 'https://passkeys.dev' }, 'roundedrectangle'),
-    label('m-says', 'Implementer guides live there; we link to them and do not copy them.', { x: 3300, y: 4610, width: 1700, height: 80 }, { fontSize: 28, foregroundColor: MUTED }),
-    label('m-next', 'Back to the story: How a breach happens: the Lapsus$ story · Next: NIST CSF 2.0 in 10 minutes', { x: 3300, y: 4740, width: 2200, height: 90 }, { fontSize: 30 }),
+    label('l-text', P2_ATTRIBUTION, { x: 60, y: 4400, width: 1280, height: 330 }, { fontSize: 38, backgroundColor: '#132340' }),
+    label('l-urls', 'doi.org/10.6028/NIST.SP.800-63B-4\ncisa.gov (Implementing Phishing-Resistant MFA)\nncsc.gov.uk/passkeys\nOGL: nationalarchives.gov.uk/doc/open-government-licence/version/3', { x: 60, y: 4750, width: 1280, height: 140 }, { fontFamily: MONO, fontSize: 24, foregroundColor: MINT, backgroundColor: '#132340' }),
+    label('l-standard', 'Not affiliated with or endorsed by NIST, CISA or NCSC. Every diagram is drawn by Slatebox; no source images are reused. Some icons from Noun Project (public domain), credited as each step shows them.', { x: 60, y: 4910, width: 1280, height: 150 }, { fontSize: 26, foregroundColor: MUTED, backgroundColor: '#132340' }),
+    kicker('m-kicker', 'Building passkeys into your product?', { x: 1700, y: 4340, width: 1800, height: 40 }, YELLOW),
+    note('m-link', 'passkeys.dev', { x: 1700, y: 4400, width: 1100, height: 180 }, { backgroundColor: MINT, foregroundColor: NAVY, fontFamily: DISPLAY, fontWeight: 800, fontSize: 80, link: 'https://passkeys.dev' }, 'roundedrectangle'),
+    label('m-says', 'Implementer guides live there; we link to them and do not copy them.', { x: 1700, y: 4610, width: 1700, height: 80 }, { fontSize: 28, foregroundColor: MUTED }),
+    label('m-next', 'Back to the story: How a breach happens: the Lapsus$ story · Next: NIST CSF 2.0 in 10 minutes', { x: 1700, y: 4740, width: 2200, height: 90 }, { fontSize: 30 }),
   )
   out.push(
     line('f-you', 'f-packet-real', { lineColor: MINT, lineWidth: 5, lineDash: 'dashed' }),
@@ -270,7 +270,7 @@ export const P2_PASSKEYS = Object.freeze({
     { id: 'look-alike', move: 'overview', reason: 'compare', focus: [...ids('f-real', BROWSER), ...ids('f-fake', BROWSER), 'f-you', 'f-rule'], lit: 'all', hide: ['f-check', 'f-stop'], fill: 0.92, kicker: 'The look-alike', narrative: 'Same page, one extra letter in the address. A person can miss it. The passkey cannot.', phoneFocus: ['f-fake-frame', 'f-typo'] },
     { id: 'stopped', move: 'push', reason: 'detail', focus: ['f-packet-fake', 'f-stop', 'f-fake-says', 'f-fake-frame'], lit: ['f-packet-fake', 'f-stop', 'f-fake-says', ...ids('f-fake', BROWSER), 'f-fake-addr-0', 'f-typo', 'f-typo-mark', 'f-you', 'f-you-key'], own: ['f-stop', 'f-check'], deep: true, fill: 0.84, roll: 3, kicker: 'Stopped dead', narrative: 'The challenge reaches the fake site and stops: there is no passkey for that name, so there is nothing to sign and nothing to steal.', phoneFocus: ['f-packet-fake', 'f-stop', 'f-fake-says'] },
     { id: 'synced', move: 'zoom', reason: 'compare', focus: ['g-synced', 'g-bound'], lit: ['g-kicker', 'g-synced', 'g-synced-icon', 'g-synced-head', 'g-synced-body', 'g-synced-rule', 'g-synced-cite', 'g-bound', 'g-bound-icon', 'g-bound-head', 'g-bound-body', 'g-bound-cite'], own: ['g-synced-rule'], fill: 0.9, kicker: 'Synced or device-bound', narrative: 'Synced passkeys are fine at AAL2. NIST says they shall not be used at AAL3, which needs a key that cannot be exported.', phoneFocus: ['g-synced-head', 'g-synced-body', 'g-synced-rule'] },
-    { id: 'recovery', move: 'pan', reason: 'follow', focus: ['h-head', 'h-1', 'h-2', 'h-3'], lit: ['h-kicker', 'h-head', 'h-1', 'h-1-text', 'h-1-cite', 'h-2', 'h-2-text', 'h-2-cite', 'h-3', 'h-3-text', 'h-3-cite'], fill: 0.9, roll: -2, kicker: 'Recovery', narrative: 'Plan the way back in before anyone loses a phone.', phoneFocus: ['h-1', 'h-3'] },
+    { id: 'recovery', move: 'pan', reason: 'follow', focus: ['h-head', 'h-1', 'h-2', 'h-3'], lit: ['h-kicker', 'h-head', 'h-1', 'h-1-text', 'h-1-cite', 'h-2', 'h-2-text', 'h-2-cite', 'h-3', 'h-3-text', 'h-3-cite'], fill: 0.9, roll: -2, kicker: 'Recovery', narrative: 'Plan the way back in before anyone loses a phone.', phoneFocus: ['h-1', 'h-2'] },
     { id: 'rollout', move: 'pan', reason: 'arrive', focus: ['i-head', 'i-1-n', 'i-1-text', 'i-2-text', 'i-3-text', 'i-3-cite'], lit: ['i-kicker', 'i-head', ...[1, 2, 3].flatMap((k) => ids(`i-${k}`, ['n', 'text', 'cite']))], fill: 0.9, kicker: 'Rollout', narrative: 'Admins and the help desk first, the services that already support it first, and a fallback for the rest.', phoneFocus: ['i-1-n', 'i-1-text', 'i-2-text'] },
     { id: 'definition', move: 'pull', reason: 'context', focus: ['j-kicker', 'j-mark', 'j-quote', 'j-cite', 'j-says'], fill: 0.86, kicker: 'The standard', narrative: 'CISA’s word for it: the gold standard, and the only widely available kind is FIDO and WebAuthn.', phoneFocus: ['j-quote', 'j-cite'] },
     { id: 'myth', move: 'zoom', reason: 'detail', focus: ['k-myth', 'k-fact', 'k-cite', 'k-cross'], own: ['k-fact', 'k-cite'], fill: 0.86, roll: -3, kicker: 'Myth', narrative: 'Your face or fingerprint is checked on your device. The site gets a signed answer.', phoneFocus: ['k-myth', 'k-fact'] },
