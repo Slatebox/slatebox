@@ -12,6 +12,7 @@ import { checkCourse, cleanCourse, COURSE_LIMITS } from '../web/app/imports/api/
 import { cleanSource, STEP_MINUTES } from '../web/app/imports/api/common/learn/course-build.mjs'
 import { LIBRARY_LIMITS } from '../web/app/imports/api/common/library-model.mjs'
 import { capsPlaceholders } from '../web/app/server/ai-control/lint.mjs'
+import { MIT_NOTICE } from '../web/app/imports/api/common/learn/library-courses/ai-code.mjs'
 import { coursePreviewFacts } from '../web/app/imports/ui/components/library/gallery/galleryCopy.mjs'
 import { libraryCollection, makeLibrary } from './library-test-stores.mjs'
 import { learnWorld } from './learn-build-world.mjs'
@@ -20,12 +21,15 @@ const AI = 'ai-2010-2026'
 const SECURITY = 'security-awareness'
 const AI_LITERACY = 'ai-literacy-at-work'
 const GIT = 'git-for-teams'
+const BACKPROP = 'backprop-from-scratch'
+const GPT = 'gpt-from-scratch'
 const entryOf = (slug) => LIBRARY_COURSES.find((entry) => entry.slug === slug)
 const factsOf = (entry) => entry.steps.flatMap((step) => step.facts || [])
 const boardOf = (slate) => slate.creative?.model?.workshop
 // Acronyms the courses name on purpose (agencies, models, a contest, a museum, a talk series, a lab, a license, a company); anything else in capitals is a placeholder.
-// real names, never placeholders: agencies, models and acronyms the courses cite, the EU AI Act's Annex III and Git's HEAD
-const NAMED = new Set(['CISA', 'NIST', 'NCSC', 'MFA', 'IBM', 'GAN', 'GPT', 'GPT-1', 'GPT-2', 'GPT-3', 'GPT-4', 'BERT', 'CASP14', 'CHM', 'TED', 'EMBL-EBI', 'SIL', 'LLC', 'III', 'HEAD'])
+// real names, never placeholders: agencies, models and acronyms the courses cite, the EU AI Act's Annex III, Git's HEAD and
+// the deep AI track's terms (MLP, GPU, CPU, RLHF, SGD, GELU)
+const NAMED = new Set(['CISA', 'NIST', 'NCSC', 'MFA', 'IBM', 'GAN', 'GPT', 'GPT-1', 'GPT-2', 'GPT-3', 'GPT-4', 'BERT', 'CASP14', 'CHM', 'TED', 'EMBL-EBI', 'SIL', 'LLC', 'III', 'HEAD', 'MLP', 'GPU', 'CPU', 'RLHF', 'SGD', 'GELU'])
 const textsOf = (value, out = []) => {
   if (typeof value === 'string') out.push(value)
   else if (Array.isArray(value)) value.forEach((item) => textsOf(item, out))
@@ -50,7 +54,7 @@ function rightPlacements(workshop, keys) {
 // ---- the seed content ------------------------------------------------------------------------------------------
 
 test('every library course passes checkCourse: every step\'s slate stands in, every check has a quiz board with every answer kept', () => {
-  assert.deepEqual(LIBRARY_COURSES.map((entry) => entry.slug), [AI, SECURITY, AI_LITERACY, GIT])
+  assert.deepEqual(LIBRARY_COURSES.map((entry) => entry.slug), [AI, SECURITY, AI_LITERACY, GIT, BACKPROP, GPT])
   for (const entry of LIBRARY_COURSES) {
     const { content, secrets } = coursePackContent(entry)
     const course = cleanCourse({ ...content.course, path: content.course.path.map((step) => ({ ...step, slateId: step.stepId })) })
@@ -169,7 +173,10 @@ test('every check question tests a lesson fact with a source, and every answer i
 test('no all-caps placeholder words in anything a course says (AGENTS.md prompt-content hygiene)', () => {
   for (const entry of LIBRARY_COURSES) {
     const { content, secrets } = coursePackContent(entry)
-    for (const text of textsOf([entry.title, entry.summary, entry.description, content, secrets.exercises])) {
+    for (const raw of textsOf([entry.title, entry.summary, entry.description, content, secrets.exercises])) {
+      // the MIT notice is quoted word for word where code is adapted (its warranty disclaimer is in capitals by law):
+      // only that exact notice is set aside, every other word is still checked
+      const text = raw.split(MIT_NOTICE).join(' ')
       const found = capsPlaceholders(text).filter((token) => !NAMED.has(token))
       assert.deepEqual(found, [], text.slice(0, 80))
       assert.doesNotMatch(text, /\b[A-Z]{3,}(?:[ _][A-Z]{3,})+\b/, text.slice(0, 80))
@@ -184,7 +191,7 @@ test('the startup seed publishes every library course with its answers in its ow
   let n = 0
   const newId = () => 'e' + ++n
   const first = await seedCoursePack({ ...stores, newId })
-  assert.deepEqual(first.created, [COURSE_PACK_PREFIX + AI, COURSE_PACK_PREFIX + SECURITY, COURSE_PACK_PREFIX + AI_LITERACY, COURSE_PACK_PREFIX + GIT])
+  assert.deepEqual(first.created, [COURSE_PACK_PREFIX + AI, COURSE_PACK_PREFIX + SECURITY, COURSE_PACK_PREFIX + AI_LITERACY, COURSE_PACK_PREFIX + GIT, COURSE_PACK_PREFIX + BACKPROP, COURSE_PACK_PREFIX + GPT])
   for (const item of stores.items.docs) {
     assert.deepEqual([item.kind, item.origin, item.status, item.authorName, item.publishedVersion], ['course', 'builtin', 'published', 'Slatebox', 1])
     assert.equal(item.preview.kind, 'course')
@@ -194,7 +201,7 @@ test('the startup seed publishes every library course with its answers in its ow
     assert.doesNotMatch(JSON.stringify(version), /"keys":|"injects":/)
   }
   const again = await seedCoursePack({ ...stores, newId })
-  assert.deepEqual([again.created, again.updated, again.unchanged.length], [[], [], 4])
+  assert.deepEqual([again.created, again.updated, again.unchanged.length], [[], [], 6])
   // an answer changed (the course's words the same): a new version, and its answers kept beside it
   const entry = structuredClone(entryOf(SECURITY))
   entry.steps.find((step) => step.stepId === 'check-phishing').questions[1].answer = true
@@ -348,7 +355,7 @@ test("both starter courses ship with the course player; a course still held woul
   const { SEEDED_LIBRARY_COURSES, HELD_LIBRARY_COURSES } = await import("../web/app/imports/api/common/learn/library-courses/index.mjs")
   assert.ok(!HELD_LIBRARY_COURSES.has(AI) && !HELD_LIBRARY_COURSES.has(SECURITY))
   // the first catalog courses are TEST and preview only until the owner OKs them: production never seeds them
-  assert.deepEqual([...HELD_LIBRARY_COURSES], [AI_LITERACY, GIT])
+  assert.deepEqual([...HELD_LIBRARY_COURSES], [AI_LITERACY, GIT, BACKPROP, GPT])
   assert.deepEqual(SEEDED_LIBRARY_COURSES.map((entry) => entry.slug), [AI, SECURITY])
   const learnMeteor = readFileSync(new URL("../web/app/server/learn/meteor.js", import.meta.url), "utf8")
   assert.match(learnMeteor, /courses: SEEDED_LIBRARY_COURSES/)
@@ -359,8 +366,8 @@ test("both starter courses ship with the course player; a course still held woul
   await seedCoursePack({ ...stores, newId })
   // the unpublish path stays: a seed that leaves a published course out unpublishes it (here, Security awareness)
   const held = await seedCoursePack({ ...stores, newId, courses: SEEDED_LIBRARY_COURSES.filter((entry) => entry.slug !== SECURITY) })
-  assert.deepEqual(held.unpublished, [COURSE_PACK_PREFIX + SECURITY, COURSE_PACK_PREFIX + AI_LITERACY, COURSE_PACK_PREFIX + GIT])
-  for (const slug of [AI_LITERACY, GIT]) assert.equal(stores.items.docs.find((item) => item.slug === slug).status, 'unpublished', slug)
+  assert.deepEqual(held.unpublished, [COURSE_PACK_PREFIX + SECURITY, COURSE_PACK_PREFIX + AI_LITERACY, COURSE_PACK_PREFIX + GIT, COURSE_PACK_PREFIX + BACKPROP, COURSE_PACK_PREFIX + GPT])
+  for (const slug of [AI_LITERACY, GIT, BACKPROP, GPT]) assert.equal(stores.items.docs.find((item) => item.slug === slug).status, 'unpublished', slug)
   assert.equal(stores.items.docs.find((item) => item.slug === SECURITY).status, "unpublished")
   assert.equal(stores.items.docs.find((item) => item.slug === AI).status, "published")
 })
@@ -390,7 +397,7 @@ test("the first catalog courses carry their badge standards and rights records: 
   const { CATALOG_COURSE_BADGES, CATALOG_COURSE_RIGHTS } = await import("../web/app/imports/api/common/learn/library-courses/catalog-badges.mjs")
   const https = (url) => new URL(url).protocol === "https:"
   const BANNED = /\b(official|accredited|certified by|endorsed by|licensed by|approved by|certification)\b/i
-  for (const slug of [AI_LITERACY, GIT]) {
+  for (const slug of [AI_LITERACY, GIT, BACKPROP, GPT]) {
     const entry = LIBRARY_COURSES.find((e) => e.slug === slug)
     const badge = CATALOG_COURSE_BADGES[slug]
     const rights = CATALOG_COURSE_RIGHTS[slug]

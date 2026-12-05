@@ -11,10 +11,20 @@
 // open courseware plan, section 3): the source and license addresses, the day the license was read and by whom, any
 // mismatch noticed, and what was left out. It travels with a copy (library everywhere: cloud and self-host).
 
+import { MICROGRAD_COPYRIGHT, NANOGPT_COPYRIGHT, NOT_ENDORSED } from './ai-code.mjs'
+
 const EUR_LEX_REUSE = 'EUR-Lex reuse policy (Commission Decision 2011/833/EU)'
 const EUR_LEX_NOTICE = 'https://eur-lex.europa.eu/content/legal-notice/legal-notice.html'
 const CC_BY_4 = 'CC BY 4.0'
 const CC_BY_4_URL = 'https://creativecommons.org/licenses/by/4.0/'
+const YOUTUBE_EMBED = 'YouTube Terms of Service (embed only)'
+const YOUTUBE_TERMS = 'https://www.youtube.com/t/terms'
+const MICROGRAD_LICENSE = 'https://github.com/karpathy/micrograd/blob/master/LICENSE'
+const NANOGPT_LICENSE = 'https://github.com/karpathy/nanoGPT/blob/master/LICENSE'
+// the attribution each deep AI course carries: the copyright line as the LICENSE states it, the full MIT notice (MIT_NOTICE,
+// ai-code.mjs, in the course credits), what changed, and that the author does not endorse it
+const MICROGRAD_ATTRIBUTION = `Code adapted from micrograd (https://github.com/karpathy/micrograd), ${MICROGRAD_COPYRIGHT}, MIT License. Changes: excerpted and annotated on the slate; no line altered. ${NOT_ENDORSED}`
+const NANOGPT_ATTRIBUTION = `Code adapted from nanoGPT (https://github.com/karpathy/nanoGPT), ${NANOGPT_COPYRIGHT}, MIT License. Changes: excerpted and annotated on the slate; no line altered. ${NOT_ENDORSED}`
 
 export const CATALOG_COURSE_BADGES = Object.freeze({
   'ai-literacy-at-work': Object.freeze({
@@ -38,6 +48,19 @@ export const CATALOG_COURSE_BADGES = Object.freeze({
     basedOn: Object.freeze([
       Object.freeze({ title: 'Version Control with Git', author: 'The Carpentries', url: 'https://swcarpentry.github.io/git-novice/', license: CC_BY_4, licenseUrl: CC_BY_4_URL }),
       Object.freeze({ title: 'GitHub Docs: branches, pull requests and reviews', author: 'GitHub, Inc.', url: 'https://docs.github.com/en/pull-requests', license: CC_BY_4, licenseUrl: CC_BY_4_URL }),
+    ]),
+  }),
+  // the deep AI track: completion certificates only, no alignment (neither source names a skills framework)
+  'backprop-from-scratch': Object.freeze({
+    language: 'en-US',
+    basedOn: Object.freeze([
+      Object.freeze({ title: 'micrograd', author: 'Andrej Karpathy', url: 'https://github.com/karpathy/micrograd', license: 'MIT', licenseUrl: MICROGRAD_LICENSE }),
+    ]),
+  }),
+  'gpt-from-scratch': Object.freeze({
+    language: 'en-US',
+    basedOn: Object.freeze([
+      Object.freeze({ title: 'nanoGPT', author: 'Andrej Karpathy', url: 'https://github.com/karpathy/nanoGPT', license: 'MIT', licenseUrl: NANOGPT_LICENSE }),
     ]),
   }),
 })
@@ -86,5 +109,60 @@ export const CATALOG_COURSE_RIGHTS = Object.freeze({
     ]),
     mismatches: Object.freeze([]),
     excluded: Object.freeze(['The PhD Comics cartoon in the Carpentries lesson (a third-party work)', 'The Carpentries, Software Carpentry and GitHub names in titles or the badge name, and their logos']),
+  }),
+  'backprop-from-scratch': Object.freeze({
+    courseLicense: CC_BY_4,
+    codeLicense: 'MIT',
+    sources: Object.freeze([
+      Object.freeze({
+        what: 'micrograd: micrograd/engine.py and micrograd/nn.py (code cards, lines copied as published), the README and demo.ipynb (facts)',
+        url: 'https://github.com/karpathy/micrograd',
+        license: 'MIT',
+        licenseUrl: MICROGRAD_LICENSE,
+        attribution: MICROGRAD_ATTRIBUTION,
+        licenseReadAt: '2026-12-05',
+        readBy: 'Slatebox course build (agent), from the repository LICENSE file',
+      }),
+      Object.freeze({
+        what: 'Lectures: "The spelled-out intro to neural networks and backpropagation: building micrograd" and "Building makemore Part 4: Becoming a Backprop Ninja" (YouTube, Andrej Karpathy)',
+        url: 'https://www.youtube.com/watch?v=VMj-3S1tku0',
+        license: YOUTUBE_EMBED,
+        licenseUrl: YOUTUBE_TERMS,
+        attribution: 'Lectures by Andrej Karpathy, embedded with YouTube\'s own player (embedding allowed on each watch page, 2026-12-05); never downloaded, clipped or transcribed. Not affiliated with or endorsed by Andrej Karpathy.',
+        licenseReadAt: '2026-12-05',
+        readBy: 'Slatebox course build (agent), from each watch page (playableInEmbed) and the official descriptions (chapter times)',
+      }),
+    ]),
+    mismatches: Object.freeze([]),
+    excluded: Object.freeze(['The microgpt post and gist (no license): not used', 'Lecture frames, slides, notebooks from nn-zero-to-hero beyond its README facts', 'The author\'s name in the title or the badge name']),
+  }),
+  'gpt-from-scratch': Object.freeze({
+    courseLicense: CC_BY_4,
+    codeLicense: 'MIT',
+    sources: Object.freeze([
+      Object.freeze({
+        what: 'nanoGPT: model.py, train.py and data/shakespeare_char/prepare.py (code cards, lines copied as published) and the README (facts)',
+        url: 'https://github.com/karpathy/nanoGPT',
+        license: 'MIT',
+        licenseUrl: NANOGPT_LICENSE,
+        attribution: NANOGPT_ATTRIBUTION,
+        licenseReadAt: '2026-12-05',
+        readBy: 'Slatebox course build (agent), from the repository LICENSE file',
+      }),
+      Object.freeze({
+        what: 'Lecture: "Let\'s build GPT: from scratch, in code, spelled out." (YouTube, Andrej Karpathy)',
+        url: 'https://www.youtube.com/watch?v=kCc8FmEb1nY',
+        license: YOUTUBE_EMBED,
+        licenseUrl: YOUTUBE_TERMS,
+        attribution: 'Lecture by Andrej Karpathy, embedded with YouTube\'s own player (embedding allowed on its watch page, 2026-12-05); never downloaded, clipped or transcribed. Not affiliated with or endorsed by Andrej Karpathy.',
+        licenseReadAt: '2026-12-05',
+        readBy: 'Slatebox course build (agent), from the watch page (playableInEmbed) and the official description (chapter times)',
+      }),
+    ]),
+    mismatches: Object.freeze([
+      'The lecture\'s own code (ng-video-lecture) was described as MIT in an earlier research note, but the repository has no LICENSE file and the GitHub API reports no license: it is linked at most, never copied. The course reads nanoGPT instead.',
+      'nanoGPT\'s README (November 2025) calls it very old and deprecated and points to nanochat: the course says so in its opening and its scale-up lesson.',
+    ]),
+    excluded: Object.freeze(['ng-video-lecture code (no license file)', 'Paper text and figures beyond facts and quotes of 15 words or fewer', 'The author\'s name in the title or the badge name']),
   }),
 })

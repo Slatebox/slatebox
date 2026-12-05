@@ -13,15 +13,23 @@
 //   node scripts/learn-course-sources.mjs --write-fixture scripts/fixtures/learn-course-sources.json
 //                                                    the same, and what each page and video answered, kept for the
 //                                                    offline tests (scripts/learn-course-v2.test.mjs): no dead link ships
+//   node scripts/learn-course-sources.mjs --only <slug> [--only <slug>] --merge-fixture scripts/fixtures/learn-course-sources.json
+//                                                    just these courses, their answers merged into the fixture (the other
+//                                                    courses keep the answers they were checked with)
+// A code card (an exhibit's code) is checked too: its file is fetched as published and every line on the card must be
+// that file's line, character for character, from the card's first line number on (no line is ever retyped).
 import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
 import { createSourceVerifier } from '../web/app/server/learn/source-verify.mjs'
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 
 /** Every artifact a script cites, each once by its address. */
 const scriptArtifacts = (script) => [...new Map(script.steps.flatMap((step) => (step.kind === 'exhibit' ? step.artifacts : step.kind === 'artifact' ? [step.artifact] : [])).map((a) => [a.url, a])).values()]
 
-const fixtureAt = process.argv.includes('--write-fixture') ? process.argv[process.argv.indexOf('--write-fixture') + 1] : null
-const fixture = { checkedAt: new Date().toISOString().slice(0, 10), facts: {}, artifacts: {}, quotes: {}, videos: {} }
+const argAfter = (flag) => (process.argv.includes(flag) ? process.argv[process.argv.indexOf(flag) + 1] : null)
+const only = process.argv.flatMap((arg, i) => (arg === '--only' ? [process.argv[i + 1]] : []))
+const mergeAt = argAfter('--merge-fixture')
+const fixtureAt = argAfter('--write-fixture') || mergeAt
+const fixture = { checkedAt: new Date().toISOString().slice(0, 10), facts: {}, artifacts: {}, quotes: {}, videos: {}, code: {} }
 const verifier = createSourceVerifier()
 
 let missing = 0
@@ -30,7 +38,7 @@ const report = (ok, line) => {
   console.log(`${ok ? 'ok     ' : 'MISSING'} ${line}`)
 }
 
-for (const course of LIBRARY_COURSES) {
+for (const course of LIBRARY_COURSES.filter((entry) => !only.length || only.includes(entry.slug))) {
   for (const step of course.steps) {
     for (const fact of step.facts || []) {
       const seen = await verifier.checkFact(fact)
@@ -52,6 +60,11 @@ for (const course of LIBRARY_COURSES) {
       fixture.quotes[step.id] = { source: step.quote.source, status: seen.status, confirmed: seen.confirmed }
       report(seen.confirmed, `${course.slug} quote ${step.id} ${seen.status} ${step.quote.source}${seen.reason === 'quote_long' ? ' (over 25 words)' : ''}`)
     }
+    if (step.kind === 'exhibit' && step.code) {
+      const seen = await verifier.checkCode(step.code)
+      fixture.code[step.id] = { url: step.code.url, from: step.code.from, lines: step.code.lines.length, status: seen.status, confirmed: seen.confirmed }
+      report(seen.confirmed, `${course.slug} code ${step.id} ${seen.status} ${step.code.url} lines ${step.code.from}-${step.code.from + step.code.lines.length - 1}${seen.line ? ` (line ${seen.line} differs)` : ''}`)
+    }
     if (step.kind === 'video') {
       const seen = await verifier.checkVideo(step.media, { citedOrgs })
       fixture.videos[step.media.url] = { status: seen.status, title: seen.title, publisher: seen.publisher, confirmed: seen.confirmed }
@@ -60,6 +73,12 @@ for (const course of LIBRARY_COURSES) {
     }
   }
 }
-if (fixtureAt) writeFileSync(fixtureAt, JSON.stringify(fixture, null, 2) + '\n')
-console.log(missing ? `${missing} not confirmed: check each page, then fix or drop it.` : 'Every fact, artifact, quote and video confirmed by its page.')
+if (fixtureAt) {
+  // merging: the courses checked now replace their own answers; every other course keeps what it was checked with
+  const kept = mergeAt ? JSON.parse(readFileSync(mergeAt, 'utf8')) : {}
+  const out = mergeAt ? { ...kept } : fixture
+  if (mergeAt) for (const part of ['facts', 'artifacts', 'quotes', 'videos', 'code']) out[part] = { ...(kept[part] || {}), ...fixture[part] }
+  writeFileSync(fixtureAt, JSON.stringify(out, null, 2) + '\n')
+}
+console.log(missing ? `${missing} not confirmed: check each page, then fix or drop it.` : 'Every fact, artifact, quote, video and code card confirmed by its page.')
 process.exit(missing ? 1 : 0)

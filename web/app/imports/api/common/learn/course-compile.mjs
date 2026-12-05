@@ -252,6 +252,65 @@ function specimenCard(base, a, x, y, w, p, T) {
   return { nodes: [panel(id('sheet'), x, y, w, box.height, { fill: p.ink, edge: p.accent2, edgeWidth: 2, edgeOpacity: 0.8, link: a.url }), ...nodes], box }
 }
 
+/**
+ * A code card (an exhibit's code): the file as published, set in the course's mono face, each line numbered as in the
+ * file, the lines the lesson is about lit (the era's second background and an accent bar), what to notice, and the
+ * copyright line and license. Each line is set in by its leading spaces, so the indentation reads as written. The sheet
+ * opens the file. With camera: 2 it is the moment's specimen: the camera pushes into the lit lines. → { nodes, box }
+ */
+// advance: a monospace face's character width in ems (IBM Plex Mono and the other mono faces: 600 units of 1000)
+// every word on the card reads at 12.5 px or more when the camera pushes into it at 1440 wide (a card of 16 lines is framed
+// at about 0.6): code 22, its numbers and fine print 21, the caption 22
+export const CODE_TYPE = Object.freeze({ size: 22, numbers: 21, small: 21, lineHeight: 1.45, advance: 0.6 })
+function codeCard(base, code, x, y, w, p, T) {
+  const id = (part) => noteId(base, part)
+  const pad = 32, numW = 58, gap = 18
+  const lit = new Set(code.highlight || [])
+  const look = { family: T.mono, size: CODE_TYPE.size, color: p.ink }
+  const row = Math.round(CODE_TYPE.size * CODE_TYPE.lineHeight)
+  const textW = w - pad * 2 - numW - gap
+  const nodes = []
+  let cy = y + 26
+  const meta = { family: T.mono, size: CODE_TYPE.small, color: p.accent2, tracking: 0.12, upper: true }
+  nodes.push(words(id('kicker'), x + pad, cy, w - pad * 2, 30, 'Code · zoom in', meta))
+  cy += 40
+  const file = `${text(code.file)} · lines ${code.from}–${code.from + code.lines.length - 1}`
+  const fileH = textHeight(file, { family: T.mono, size: CODE_TYPE.small }, w - pad * 2)
+  nodes.push(words(id('file'), x + pad, cy, w - pad * 2, fileH, file, { family: T.mono, size: CODE_TYPE.small, color: p.muted }))
+  cy += fileH + 18
+  const under = []
+  code.lines.forEach((line, i) => {
+    const n = code.from + i
+    // the indentation as written: a note trims its leading spaces, so the line is set in by as many characters
+    const lead = /^ */.exec(line)[0].length
+    const indent = Math.round(lead * CODE_TYPE.size * CODE_TYPE.advance)
+    const shown = line.trim()
+    const h = shown ? Math.max(row, textHeight(shown, { ...look, lineHeight: CODE_TYPE.lineHeight }, textW - indent)) : row
+    if (lit.has(n)) {
+      under.push(panel(id(`lit${n}`), x + 10, cy - 3, w - 20, h + 6, { fill: p.bg2, shape: 'rectangle' }))
+      // the engine's narrowest note is 20 wide: the bar sits in the margin, left of the line numbers
+      under.push(panel(id(`bar${n}`), x + 8, cy - 3, 20, h + 6, { fill: p.accent, shape: 'rectangle' }))
+    }
+    nodes.push(words(id(`n${n}`), x + pad, cy + 1, numW, row, String(n), { family: T.mono, size: CODE_TYPE.numbers, color: lit.has(n) ? p.accent : p.muted, align: 'right' }))
+    if (shown) nodes.push(words(id(`l${n}`), x + pad + numW + gap + indent, cy, textW - indent, h, shown, { ...look, lineHeight: CODE_TYPE.lineHeight, ...(lit.has(n) && { weight: 600 }) }))
+    cy += h
+  })
+  cy += 20
+  if (text(code.caption)) {
+    const capLook = { family: T.text, size: 22, color: p.ink }
+    const ch = textHeight(text(code.caption), capLook, w - pad * 2)
+    nodes.push(words(id('caption'), x + pad, cy, w - pad * 2, ch, text(code.caption), capLook))
+    cy += ch + 14
+  }
+  const credit = `${text(code.copyright)} · ${text(code.license)} License`
+  const crLook = { family: T.mono, size: CODE_TYPE.small, color: p.muted }
+  const crH = textHeight(credit, crLook, w - pad * 2)
+  nodes.push(words(id('license'), x + pad, cy, w - pad * 2, crH, credit, crLook))
+  cy += crH + 26
+  const box = { x, y, width: w, height: Math.round(cy - y) }
+  return { nodes: [panel(id('sheet'), x, y, w, box.height, { fill: p.bg, edge: p.accent, edgeWidth: 2, edgeOpacity: 0.7, link: code.url }), ...under, ...nodes], box }
+}
+
 /** What an era check asks of the learner, in words (its board's own title already names the era). */
 function eraCheckPrompt(n, mark) {
   return `${n} ${n === 1 ? 'question' : 'questions'} on what you just walked through.${mark ? ` Get ${mark}% right to pass this era.` : ''}`
@@ -464,7 +523,8 @@ function roomCell(room, era, ctx) {
   const spot = x.hero?.scene && art(x.hero.scene, sceneTokens(p))
   if (spot) { body.push(artNote(id('art'), RX + (RW - 380) / 2, ry, 380, 380, spot)); ry += 420 }
   // camera journeys: the lead paper (else the first artifact) is a specimen the camera pushes into, not a tray card
-  const lead = ctx.camera ? (x.artifacts.find((a) => a.type === 'paper') || x.artifacts[0] || null) : null
+  // (a moment with a code card pushes into the code instead: its papers stay on the tray)
+  const lead = ctx.camera && !x.code ? (x.artifacts.find((a) => a.type === 'paper') || x.artifacts[0] || null) : null
   let specimenBox = null
   if (lead) {
     const sp = specimenCard(`${x.id}__specimen`, lead, RX, ry, RW, p, T)
@@ -499,7 +559,16 @@ function roomCell(room, era, ctx) {
     room.cardBox = new Map(cards.map((a, i) => [a.url, sourceCard(c, `${x.id}__src${i + 1}`, a, RX + 24 + (i % 2) * (cw + 16), ry + 56 + Math.floor(i / 2) * (chh + 16), cw, chh, p, T)]))
     ry += trayH + 40
   }
-  const height = Math.max(leftBottom, ry) + 40
+  // a code card across the room under both columns: the file's own lines, the lesson's lit (with camera journeys the
+  // moment's specimen, the place the camera pushes into)
+  let bottom = Math.max(leftBottom, ry)
+  if (x.code) {
+    const cc = codeCard(`${x.id}__code`, x.code, LX, bottom + 10, ROOM_W - 2 * LX, p, T)
+    body.push(...cc.nodes)
+    if (ctx.camera) specimenBox = cc.box
+    bottom = cc.box.y + cc.box.height + 40
+  }
+  const height = bottom + 40
   // drawn bottom to top: the room, its story and trays, then the source cards on their tray
   c.nodes = [panel(id('room'), 0, 0, ROOM_W, height, { fill: p.bg2, gradient: gradient(p.bg2, p.bg, 135), edge: p.accent, edgeWidth: 2, edgeOpacity: 0.35 }), ...body, ...c.nodes]
   const roomBox = { x: 0, y: 0, width: ROOM_W, height }

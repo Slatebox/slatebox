@@ -212,5 +212,19 @@ export function createSourceVerifier({ fetchUrl = safeFetchUrl(), sleep = (ms) =
     return { artifacts, quotes, videos, dropped }
   }
 
-  return { page, checkFact, checkArtifact, checkQuote, checkVideo, verifySources }
+  /**
+   * A code card (a course script exhibit's code): its file, fetched as published, answers 200 and holds every line on
+   * the card character for character, from the card's first line number on. Read raw (never page words: indentation and
+   * symbols are the point). → { status, confirmed, line? (the first line that differs) }
+   */
+  async function checkCode(code) {
+    const raw = await fetchUrl(code?.url, { accept: 'text/plain,*/*;q=0.5', contentTypes: PAGE_TYPES })
+    const status = raw?.status || 0
+    if (status !== 200 || typeof raw?.text !== 'string' || !Array.isArray(code?.lines)) return { status, confirmed: false, reason: 'page_unavailable' }
+    const lines = raw.text.split('\n').map((line) => line.replace(/\r$/, ''))
+    const off = code.lines.findIndex((line, i) => lines[code.from - 1 + i] !== line)
+    return { status, confirmed: off < 0, ...(off >= 0 && { reason: 'code_differs', line: code.from + off }) }
+  }
+
+  return { page, checkFact, checkArtifact, checkQuote, checkVideo, checkCode, verifySources }
 }
