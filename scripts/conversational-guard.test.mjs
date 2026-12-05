@@ -82,6 +82,8 @@ const OFF_SLATE = Object.freeze({
   'library.review.refine': 'library review queue', 'library.review.reject': 'library review queue',
   'library.review.requestChanges': 'library review queue', 'library.review.unpublish': 'library review queue',
   'library.review.update': 'library review queue',
+  'packages.import': 'My library (Upload a package) and Get more from the Slatebox library (Copy into my install)',
+  'packages.setSync': 'Admin > Library (the Slatebox library switch and Cloud account)',
 })
 // Slate UI actions with an agent tool but no Ask Slatebox words yet. Each is a gap to close, not a reason.
 const KNOWN_GAPS = Object.freeze({

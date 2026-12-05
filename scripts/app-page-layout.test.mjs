@@ -43,6 +43,7 @@ const LAYOUT = {
   Courses: ['pages/Courses.jsx'],
   MyLibrary: ['pages/MyLibrary.jsx'],
   LibraryItem: ['pages/LibraryItem.jsx'],
+  LibraryMore: ['pages/LibraryMore.jsx'],
   CourseResults: ['pages/CourseResults.jsx'],
   InstallRecipe: ['pages/InstallRecipe.jsx'],
   Integrations: ['pages/Integrations.jsx'],

@@ -312,7 +312,9 @@ test('entry points to making a slate are back on a phone (2026-12-03); managing 
   assert.match(ui('components/DisplaySlates.jsx'), /showAdd=\{type !== 'project'\}/)
   assert.match(ui('components/projects/projectsModel.mjs'), /const edit = !phone && atLeast\(role, 'editor'\)/)
   // Building a smart component stays on larger screens.
-  assert.match(ui('pages/Library.jsx'), /actions=\{phoneView \? undefined : <Button[^\n]*Build your own component/)
+  // Restated (library packages, 2026-12-05): the actions may be a Box holding Get more (self-hosted) and Build your own
+  // component; a phone still gets none of them.
+  assert.match(ui('pages/Library.jsx'), /actions=\{phoneView \? undefined : (?:\(\s*<Box[^\n]*\n(?:[^\n]*\n){0,4}?\s*)?<Button[^\n]*Build your own component/)
   const item = ui('pages/LibraryItem.jsx')
   // Restated (growth tick 56, library-phone.test.mjs): a phone opens a copy of every library kind, a smart component's
   // on a new slate of its own (no slate picker, no Branch off), and the slatebox.com deep link (?copy=1) runs there too.

@@ -3,7 +3,7 @@
 // self-hosted installs read), a package brought into this server (Upload, Copy into my install), and the Slatebox
 // library as this server reaches it (its live catalog, else the snapshot its image carries).
 import { defineAction } from './registry.mjs'
-import { itemRef, kindInput, object, requireReviewer, versionInput } from './library-schemas.mjs'
+import { categoryInput, itemRef, kindInput, object, requireReviewer, versionInput } from './library-schemas.mjs'
 import { problem } from './errors.mjs'
 
 const PACKAGE_KIND = { type: 'string', enum: ['component', 'slate', 'presentation', 'course'] }
@@ -11,7 +11,7 @@ const catalogEntry = {
   type: 'object',
   properties: {
     id: { type: 'string' }, slug: { type: 'string' }, kind: kindInput, origin: { type: 'string' }, title: { type: 'string' }, summary: { type: 'string' },
-    category: { type: 'string' }, author: { type: 'string' }, license: { type: 'string' }, version: { type: 'integer' }, contentHash: { type: ['string', 'null'] },
+    category: categoryInput, author: { type: 'string' }, license: { type: 'string' }, version: { type: 'integer' }, contentHash: { type: ['string', 'null'] },
     updatedAt: { type: 'string' }, url: { type: 'string' }, packageUrl: { type: 'string' },
     signIn: { type: 'boolean', description: 'Its package goes only to a signed-in account (a course Slatebox did not make: its package carries the answers to its checks).' },
     here: { type: 'object', description: 'remoteCatalog only: this server already holds a copy ({ itemId, version, newer: whether this entry is a newer version }).' },

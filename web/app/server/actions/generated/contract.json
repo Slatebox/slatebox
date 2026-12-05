@@ -30489,7 +30489,24 @@
                   "type": "string"
                 },
                 "category": {
-                  "type": "string"
+                  "type": "string",
+                  "enum": [
+                    "plan",
+                    "decide",
+                    "meetings",
+                    "track",
+                    "map",
+                    "make",
+                    "learn",
+                    "work",
+                    "workspace",
+                    "dev",
+                    "design",
+                    "business",
+                    "research",
+                    "web"
+                  ],
+                  "description": "One of the categories plan, decide, meetings, track, map, make, learn. An integration takes work, workspace, dev, design, business, research or web."
                 },
                 "author": {
                   "type": "string"
@@ -30873,7 +30890,24 @@
                   "type": "string"
                 },
                 "category": {
-                  "type": "string"
+                  "type": "string",
+                  "enum": [
+                    "plan",
+                    "decide",
+                    "meetings",
+                    "track",
+                    "map",
+                    "make",
+                    "learn",
+                    "work",
+                    "workspace",
+                    "dev",
+                    "design",
+                    "business",
+                    "research",
+                    "web"
+                  ],
+                  "description": "One of the categories plan, decide, meetings, track, map, make, learn. An integration takes work, workspace, dev, design, business, research or web."
                 },
                 "author": {
                   "type": "string"

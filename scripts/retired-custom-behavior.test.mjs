@@ -47,14 +47,16 @@ test('chat and exec can set what is kept: templateCategory and hiddenControls ar
   // Review M1: a bare "category" key invites "group these into categories" to make template buckets.
   // Restated (library): the shared library's items have a category (a fixed set: LIBRARY_CATEGORIES,
   // and INTEGRATION_CATEGORIES for suggested integrations), so the guard holds for every action but
-  // library.*: no canvas, slate or board call takes a bare category.
+  // library.*: no canvas, slate or board call takes a bare category. Restated (library packages, 2026-12-05):
+  // packages.* (the library's catalog and packages) are the library too, held to the same fixed set.
   const { actions } = JSON.parse(contract)
   assert.ok(actions.some((action) => action.id === 'library.list'))
-  for (const action of actions.filter((entry) => !entry.id.startsWith('library.')))
+  const libraryFamily = (id) => id.startsWith('library.') || id.startsWith('packages.')
+  for (const action of actions.filter((entry) => !libraryFamily(entry.id)))
     assert.doesNotMatch(JSON.stringify(action), /"category"\s*:/, action.id)
   const { LIBRARY_CATEGORIES, INTEGRATION_CATEGORIES } = await import('../web/app/imports/api/common/library-model.mjs')
   const fixed = JSON.stringify([...LIBRARY_CATEGORIES, ...INTEGRATION_CATEGORIES])
-  for (const action of actions.filter((entry) => entry.id.startsWith('library.')))
+  for (const action of actions.filter((entry) => libraryFamily(entry.id)))
     for (const [where, schema] of [['input', action.input], ['output', action.output]]) {
       const category = JSON.stringify(schema).match(/"category":\{[^}]*\}/g) || []
       for (const found of category) assert.ok(found.includes(`"enum":${fixed}`), `${action.id} ${where}: ${found}`)
@@ -62,7 +64,7 @@ test('chat and exec can set what is kept: templateCategory and hiddenControls ar
   const client = await readFile(join(appDir, 'server/actions/generated/slatebox.d.ts'), 'utf8')
   assert.match(client, /hiddenControls/)
   assert.match(client, /templateCategory/)
-  const outsideLibrary = client.split(/(?=^declare namespace )/m).filter((block) => !/^declare namespace slatebox\.library\b/.test(block)).join('')
+  const outsideLibrary = client.split(/(?=^declare namespace )/m).filter((block) => !/^declare namespace slatebox\.(library|packages)\b/.test(block)).join('')
   assert.doesNotMatch(outsideLibrary, /\bcategory\??:/)
 })
 

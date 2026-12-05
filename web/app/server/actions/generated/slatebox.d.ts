@@ -7670,7 +7670,8 @@ declare namespace slatebox.packages {
       origin?: string;
       title: string;
       summary?: string;
-      category?: string;
+      /** One of the categories plan, decide, meetings, track, map, make, learn. An integration takes work, workspace, dev, design, business, research or web. */
+      category?: "plan" | "decide" | "meetings" | "track" | "map" | "make" | "learn" | "work" | "workspace" | "dev" | "design" | "business" | "research" | "web";
       author?: string;
       license?: string;
       version: number;
@@ -7756,7 +7757,8 @@ declare namespace slatebox.packages {
       origin?: string;
       title: string;
       summary?: string;
-      category?: string;
+      /** One of the categories plan, decide, meetings, track, map, make, learn. An integration takes work, workspace, dev, design, business, research or web. */
+      category?: "plan" | "decide" | "meetings" | "track" | "map" | "make" | "learn" | "work" | "workspace" | "dev" | "design" | "business" | "research" | "web";
       author?: string;
       license?: string;
       version: number;
