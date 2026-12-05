@@ -28,6 +28,7 @@ import promisify from '../../api/client/promisify'
 import CONSTANTS from '../../api/common/constants'
 import getUserName from '../../api/common/getUserName'
 import { useTranslator, getTranslation } from '../common/i18n'
+import { COURSE_SLATES_HINT, courseSlatesLabel } from '../../api/common/course-slates.mjs'
 import RecentlyJoined from './RecentlyJoined'
 import ForYou from './personal/ForYou'
 import EmptyState from './EmptyState'
@@ -118,6 +119,10 @@ export default function DisplaySlates({
   const [isSelectAllToggled, setSelectAllToggled] = React.useState(false)
   // A new key clears the filter field when the empty state's Clear the filter is used.
   const [titleKey, setTitleKey] = React.useState(0)
+  // My slates: slates from courses (copied or made) are kept out of the grid, and the Course slates chip lists them
+  // alone (course-slates.mjs). courseCount: how many there are, as the last answer said.
+  const [courseSlates, setCourseSlates] = React.useState('hide')
+  const [courseCount, setCourseCount] = React.useState(0)
   const tags = []
 
   // reset to first page on first load
@@ -158,6 +163,7 @@ export default function DisplaySlates({
           type,
           filterString: slateFilter.filterString,
           private: type === 'project' ? false : slateFilter.privateOnly,
+          ...(type === 'mine' && { courseSlates }),
           ...(type === 'project' && {
             projectId,
             ...(linkKey && { linkKey }),
@@ -176,6 +182,7 @@ export default function DisplaySlates({
               type: type,
             })
             setAnswer({ ok: true, total: nextSlates.counts.total })
+            if (type === 'mine' && Number.isInteger(nextSlates.counts.courseSlates)) setCourseCount(nextSlates.counts.courseSlates)
             setLoading(false)
           } else {
             setSlates([])
@@ -409,6 +416,17 @@ export default function DisplaySlates({
         >
           {header}
           {titleBar}
+          {/* Course slates: shown here, alone, rather than mixed into My slates */}
+          {type === 'mine' && (courseCount > 0 || courseSlates === 'only') && (
+            <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mt: 1, flexWrap: 'wrap' }}>
+              <Chip size="small" data-course-slates-chip={courseSlates} color={courseSlates === 'only' ? 'primary' : 'default'}
+                variant={courseSlates === 'only' ? 'filled' : 'outlined'} label={courseSlatesLabel(courseSlates === 'only' ? slateFilter.totalSlates : courseCount)}
+                aria-pressed={courseSlates === 'only'} title={COURSE_SLATES_HINT}
+                onClick={() => { setCourseSlates(courseSlates === 'only' ? 'hide' : 'only'); setSlateFilter({ ...slateFilter, slatePage: 1 }); setRerender(Random.id()) }}
+                {...(courseSlates === 'only' && { onDelete: () => { setCourseSlates('hide'); setSlateFilter({ ...slateFilter, slatePage: 1 }); setRerender(Random.id()) } })} />
+              {courseSlates === 'only' && <Typography variant="caption" color="text.secondary">{COURSE_SLATES_HINT}</Typography>}
+            </Box>
+          )}
         </Box>
       )}
     >

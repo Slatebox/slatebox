@@ -20,7 +20,7 @@ import Typography from '@mui/material/Typography'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import AutoAwesome from '@mui/icons-material/AutoAwesome'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
-import { BUILDER_WORDS, RESOURCE_WORDS, resourcesFromQuery, topicFromQuery } from '../../api/common/learn/course-builder-ui.mjs'
+import { BUILDER_WORDS, RESOURCE_WORDS, draftFromQuery, resourcesFromQuery, topicFromQuery } from '../../api/common/learn/course-builder-ui.mjs'
 import { usePaySheet } from '../components/billing/pay/PaySheetHost'
 import { LIVE_WORDS, arrivingSection, liveFocus, regionChips, sectionRegions } from '../../api/common/learn/course-builder-slate.mjs'
 import ConversationPanel, { ConversationComposer } from '../components/ConversationPanel'
@@ -68,9 +68,11 @@ export default function CourseBuilder() {
   // the one click left is the confirmation)
   const asked = useMemo(() => resourcesFromQuery(location.search), [])
   const initialTopic = useMemo(() => [asked.from, ...(asked.also || [])].filter(Boolean).concat(asked.go && (asked.from || asked.slate) ? ['go now'] : []).join(' ') || topicFromQuery(location.search), [])
+  // Edit or Keep building on My courses reopens that build (?draft=<id>)
+  const initialDraftId = useMemo(() => draftFromQuery(location.search), [])
   const paySheet = usePaySheet()
   const fileRef = useRef(null)
-  const build = useCourseBuild({ call, ensureUser: async () => { if (!Meteor.userId()) await createAnonymousUser() }, initialTopic, initialSlate: asked.slate || '', reducedMotion: reduced() })
+  const build = useCourseBuild({ call, ensureUser: async () => { if (!Meteor.userId()) await createAnonymousUser() }, initialTopic, initialSlate: asked.slate || '', initialDraftId, reducedMotion: reduced() })
   // "Build it now" from Ask Slatebox: what it named is read straight away (nothing is built until the person confirms)
   useEffect(() => { if (asked.go && (asked.from || asked.slate)) build.send() }, [])
   const { draft, preview, mode } = build

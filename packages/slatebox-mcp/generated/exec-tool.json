@@ -2933,6 +2933,38 @@
       "kind": "read"
     },
     {
+      "name": "get_my_courses",
+      "title": "Get my courses",
+      "description": "Read the person's courses: the ones in progress (with a resume link), finished ones with certificates, the ones they made (published and drafts), and public courses to find next, plus the link to create a course.\n\nMy courses. Your courses in one read, as the My courses page shows them: continue (the courses you started and have not finished, newest first, with how far you are, where you left off and the app path that resumes it), completed (finished courses with the certificate, its /verify address, when it lapses, and the path that retakes the course), made (courses you made: published ones with their state and share setting, and course builds still open, each with the path that edits it in the builder), find (public courses you have not started, all free to take; q searches them) and create (the course builder conversation, /courses/new). Works for guests too; a guest is asked to save their account to keep their courses. Paths are app paths: put the app address in front.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "q": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Words to search the public courses with (the find section)."
+          },
+          "findLimit": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 24,
+            "description": "How many public courses find lists (default 6)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Get my courses",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "courses.myCourses",
+      "kind": "read"
+    },
+    {
       "name": "get_public_course",
       "title": "Read a public course",
       "description": "Read one public course: what it teaches, its minutes and questions, its sources, its author and its link.\n\nPublic course. One public course by its slug, as its page shows it to anyone with the link (an unlisted course too): its card, the sections it teaches, the sources it cites, whether search engines may list it (indexable), its canonical address (slatebox.com/courses/<slug>/ on Slatebox Cloud) and, when indexable, its Course JSON-LD. A course hidden while reports are checked answers beingChecked with \"This course is being checked.\" and nothing else about it. Open to anyone.",

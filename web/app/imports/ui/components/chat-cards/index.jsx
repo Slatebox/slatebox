@@ -4,7 +4,7 @@
 // SuggestionChoice) stay where they are, in NativeCanvasConversation.jsx.
 // Every card gets { intent, shareId, onSettled(reply) }: onSettled says what happened in words, as
 // the turn's reply (and what a voice session hears).
-import React from 'react'
+import React, { lazy } from 'react'
 import ConnectCard from './ConnectCard'
 import DisconnectCard from './DisconnectCard'
 import ConnectedListCard from './ConnectedListCard'
@@ -14,6 +14,10 @@ import DownloadCard from './DownloadCard'
 import MermaidCard from './MermaidCard'
 import EmbedCard from './EmbedCard'
 import CourseFromResourcesCard from './CourseFromResourcesCard'
+
+// My courses reads the learner's courses (the Continue cards and their client): its own chunk, loaded when asked for
+// (the conversation renders cards under Suspense).
+const MyCoursesCard = lazy(() => import('./MyCoursesCard'))
 
 export const CHAT_CARDS = Object.freeze({
   connect: ConnectCard,
@@ -27,6 +31,8 @@ export const CHAT_CARDS = Object.freeze({
   embed: ({ shareId }) => <EmbedCard shareId={shareId} />,
   // a course from the person's own posts, notes or this slate (owner 2026-12-05): opens the course builder's conversation
   course: CourseFromResourcesCard,
+  // My courses: "show my courses", "continue my course" (courses.myCourses)
+  'my-courses': MyCoursesCard,
 })
 
 export const isChatCard = (kind) => typeof kind === 'string' && Object.prototype.hasOwnProperty.call(CHAT_CARDS, kind)

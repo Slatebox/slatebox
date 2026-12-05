@@ -30,6 +30,7 @@ import ListItemButton from '@mui/material/ListItemButton'
 import ListItemIcon from '@mui/material/ListItemIcon'
 import ListItemText from '@mui/material/ListItemText'
 import DashboardIcon from '@mui/icons-material/Dashboard'
+import SchoolIcon from '@mui/icons-material/School'
 import LibraryBooksIcon from '@mui/icons-material/LibraryBooks'
 import HubOutlinedIcon from '@mui/icons-material/HubOutlined'
 import FolderSpecialOutlinedIcon from '@mui/icons-material/FolderSpecialOutlined'
@@ -285,6 +286,14 @@ export default function Main() {
       path: '/',
       icon: <DashboardIcon />,
       show: true,
+    },
+    {
+      // My courses (owner, 2026-12-05): in progress, finished, made by me, find and create. A guest's too: their
+      // courses are kept on the server like a member's (pages/MyCourses.jsx). On a phone too, in the same menu.
+      title: 'My courses',
+      path: '/courses/mine',
+      icon: <SchoolIcon />,
+      show: Boolean(loadedUser),
     },
     {
       // Projects: drives of slates, with folders, shared like a drive. The open menu lists them under it.
