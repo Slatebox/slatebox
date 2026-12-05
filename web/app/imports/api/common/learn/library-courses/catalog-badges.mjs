@@ -59,11 +59,11 @@ export const CATALOG_COURSE_BADGES = Object.freeze({
         targetCode: 'Article 4',
         targetName: 'AI literacy',
         targetUrl: 'https://eur-lex.europa.eu/eli/reg/2024/1689/oj',
-        targetDescription: 'Relevant to Article 4: staff AI literacy measures by providers and deployers of AI systems. A training record, not a statement of compliance.',
+        targetDescription: 'Relevant to Article 4 (as amended in 2026): measures by providers and deployers of AI systems to support their staff\'s AI literacy. A training record, not a statement of compliance.',
       }),
     ]),
     basedOn: Object.freeze([
-      Object.freeze({ title: 'Regulation (EU) 2024/1689 (Artificial Intelligence Act), Article 4 and related articles', author: 'European Union', url: 'https://eur-lex.europa.eu/eli/reg/2024/1689/oj', license: EUR_LEX_REUSE, licenseUrl: EUR_LEX_NOTICE }),
+      Object.freeze({ title: 'Regulation (EU) 2024/1689 (Artificial Intelligence Act) as amended by Regulation (EU) 2026/1744, Article 4 and related articles', author: 'European Union', url: 'https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27/eng', license: EUR_LEX_REUSE, licenseUrl: EUR_LEX_NOTICE }),
     ]),
   }),
   'git-for-teams': Object.freeze({
@@ -81,17 +81,18 @@ export const CATALOG_COURSE_RIGHTS = Object.freeze({
     courseLicense: CC_BY_4,
     sources: Object.freeze([
       Object.freeze({
-        what: 'Regulation (EU) 2024/1689, Articles 3, 4, 5, 14, 26, 50, 99 and 113, and Annex III (English text)',
-        url: 'https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng',
+        what: 'Regulation (EU) 2024/1689 as amended by Regulation (EU) 2026/1744, Articles 3, 4, 5, 14, 26, 50, 99 and 113, and Annex III (English consolidated text of 27 July 2026)',
+        url: 'https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27/eng',
         license: EUR_LEX_REUSE,
         licenseUrl: EUR_LEX_NOTICE,
-        attribution: 'Article 4, Regulation (EU) 2024/1689, © European Union, https://eur-lex.europa.eu. Only the Official Journal text is authentic.',
+        attribution: 'Article 4, Regulation (EU) 2024/1689 (as amended by Regulation (EU) 2026/1744), © European Union, https://eur-lex.europa.eu. Only the Official Journal text is authentic.',
         licenseReadAt: '2026-12-05',
         readBy: 'Slatebox course build (agent), from the EUR-Lex legal notice',
       }),
     ]),
     mismatches: Object.freeze([
       'NIST AI 100-1 (AI RMF 1.0), named in the plan, was read first: its PDF front matter states no copyright or public domain line, and its Figure 2 is adapted from the OECD. Nothing in this course is drawn from it.',
+      'The first build (2026-12-05) cited the 2024 Official Journal text. Regulation (EU) 2026/1744 has since replaced Article 4 (measures that support AI literacy, no guaranteed level) and moved the Annex III high-risk date to 2 December 2027, so the course cites the EUR-Lex consolidated text of 27 July 2026.',
     ]),
     excluded: Object.freeze(['The EU emblem and any EUR-Lex or institution logo', 'NIST AI 100-1 text and figures']),
   }),

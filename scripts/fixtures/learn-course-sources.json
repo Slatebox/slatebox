@@ -129,46 +129,6 @@
       "status": 200,
       "confirmed": true
     },
-    "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_4": {
-      "status": 200,
-      "confirmed": true
-    },
-    "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_3": {
-      "status": 200,
-      "confirmed": true
-    },
-    "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_113": {
-      "status": 200,
-      "confirmed": true
-    },
-    "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng": {
-      "status": 200,
-      "confirmed": true
-    },
-    "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_5": {
-      "status": 200,
-      "confirmed": true
-    },
-    "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_99": {
-      "status": 200,
-      "confirmed": true
-    },
-    "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#anx_III": {
-      "status": 200,
-      "confirmed": true
-    },
-    "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_50": {
-      "status": 200,
-      "confirmed": true
-    },
-    "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_14": {
-      "status": 200,
-      "confirmed": true
-    },
-    "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_26": {
-      "status": 200,
-      "confirmed": true
-    },
     "https://swcarpentry.github.io/git-novice/01-basics.html": {
       "status": 200,
       "confirmed": true
@@ -202,6 +162,46 @@
       "confirmed": true
     },
     "https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/about-pull-request-reviews": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27/eng#art_4": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27/eng#art_3": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27/eng#art_113": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27/eng": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27/eng#art_5": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27/eng#art_99": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27/eng#anx_III": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27/eng#art_50": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27/eng#art_14": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27/eng#art_26": {
       "status": 200,
       "confirmed": true
     }
@@ -447,51 +447,6 @@
       "check": "Linux Foundation Announces the Formation of the Agentic AI Foundation",
       "confirmed": true
     },
-    "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_4": {
-      "status": 200,
-      "check": "a sufficient level of AI literacy of their staff",
-      "confirmed": true
-    },
-    "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_3": {
-      "status": 200,
-      "check": "except where the AI system is used in the course of a personal non-professional activity",
-      "confirmed": true
-    },
-    "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_113": {
-      "status": 200,
-      "check": "Chapters I and II shall apply from 2 February 2025",
-      "confirmed": true
-    },
-    "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_5": {
-      "status": 200,
-      "check": "untargeted scraping of facial images from the internet",
-      "confirmed": true
-    },
-    "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_99": {
-      "status": 200,
-      "check": "total worldwide annual turnover for the preceding financial year, whichever is higher",
-      "confirmed": true
-    },
-    "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#anx_III": {
-      "status": 200,
-      "check": "to analyse and filter job applications, and to evaluate candidates",
-      "confirmed": true
-    },
-    "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_50": {
-      "status": 200,
-      "check": "informed that they are interacting with an AI system",
-      "confirmed": true
-    },
-    "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_14": {
-      "status": 200,
-      "check": "disregard, override or reverse the output of the high-risk AI system",
-      "confirmed": true
-    },
-    "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_26": {
-      "status": 200,
-      "check": "assign human oversight to natural persons who have the necessary competence, training and authority",
-      "confirmed": true
-    },
     "https://swcarpentry.github.io/git-novice/01-basics.html": {
       "status": 200,
       "check": "Git was created by Linus Torvalds in 2005",
@@ -535,6 +490,51 @@
     "https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/about-pull-request-reviews": {
       "status": 200,
       "check": "Signals that the changes are ready to merge",
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27/eng#art_4": {
+      "status": 200,
+      "check": "take measures to support the development of AI literacy of their staff",
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27/eng#art_3": {
+      "status": 200,
+      "check": "except where the AI system is used in the course of a personal non-professional activity",
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27/eng#art_113": {
+      "status": 200,
+      "check": "Chapters I and II shall apply from 2 February 2025",
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27/eng#art_5": {
+      "status": 200,
+      "check": "untargeted scraping of facial images from the internet",
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27/eng#art_99": {
+      "status": 200,
+      "check": "total worldwide annual turnover for the preceding financial year, whichever is higher",
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27/eng#anx_III": {
+      "status": 200,
+      "check": "to analyse and filter job applications, and to evaluate candidates",
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27/eng#art_50": {
+      "status": 200,
+      "check": "informed that they are interacting with an AI system",
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27/eng#art_14": {
+      "status": 200,
+      "check": "disregard, override or reverse the output of the high-risk AI system",
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27/eng#art_26": {
+      "status": 200,
+      "check": "assign human oversight to natural persons who have the necessary competence, training and authority",
       "confirmed": true
     }
   },
@@ -635,37 +635,37 @@
       "confirmed": true
     },
     "x-article-4": {
-      "source": "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_4",
+      "source": "https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27/eng#art_4",
       "status": 200,
       "confirmed": true
     },
     "x-when-it-applies": {
-      "source": "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_113",
+      "source": "https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27/eng#art_113",
       "status": 200,
       "confirmed": true
     },
     "x-banned-uses": {
-      "source": "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_5",
+      "source": "https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27/eng#art_5",
       "status": 200,
       "confirmed": true
     },
     "x-risk-tiers": {
-      "source": "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#anx_III",
+      "source": "https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27/eng#anx_III",
       "status": 200,
       "confirmed": true
     },
     "x-human-oversight": {
-      "source": "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_14",
+      "source": "https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27/eng#art_14",
       "status": 200,
       "confirmed": true
     },
     "x-deployer-duties": {
-      "source": "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_26",
+      "source": "https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27/eng#art_26",
       "status": 200,
       "confirmed": true
     },
     "x-people-and-data": {
-      "source": "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_50",
+      "source": "https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27/eng#art_50",
       "status": 200,
       "confirmed": true
     },
