@@ -197,7 +197,8 @@ export default function CourseBuilderTurns({ draft, shown = Infinity, picks = {}
       {draft?.stage === 'declined' && <ChatTurn who="slatebox" data-builder-declined="">{draft.message}</ChatTurn>}
       {draft?.stage === 'interview' && draft.chips && (
         <ChatTurn who="slatebox" data-builder-interview="">
-          <Typography variant="body2" sx={{ lineHeight: 1.5 }}>{fromResources ? (draft.talk?.questions?.length ? draft.talk.questions.join(' ') : RESOURCE_WORDS.goNowHint) : BUILDER_WORDS.interview}</Typography>
+          {/* a course from resources: Slatebox's own questions, when it has any (the go-now hint is said once, below) */}
+          {(!fromResources || draft.talk?.questions?.length > 0) && <Typography variant="body2" sx={{ lineHeight: 1.5 }}>{fromResources ? draft.talk.questions.join(' ') : BUILDER_WORDS.interview}</Typography>}
           <Picks name="audience" label={BUILDER_WORDS.audience} options={draft.chips.audience || []} value={picks.audience ?? null} onPick={(v) => onPick('audience', v)} disabled={busy} />
           {(draft.chips.minutes || []).length > 0 && <Picks name="minutes" label={BUILDER_WORDS.minutes} options={draft.chips.minutes} value={picks.minutes ?? null} onPick={(v) => onPick('minutes', v)} disabled={busy} />}
           <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 1 }}>{fromResources ? RESOURCE_WORDS.goNowHint : `${BUILDER_WORDS.angle} Type it below, then choose Build it.`}</Typography>

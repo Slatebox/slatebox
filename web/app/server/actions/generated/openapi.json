@@ -15034,7 +15034,7 @@
                     },
                     "reason": {
                       "type": "string",
-                      "description": "Why it could not be read: invalid, private_address, robots, paywalled, login, too_short, not_text, unreadable, too_large, file_type, video, empty or declined."
+                      "description": "Why it could not be read: invalid, private_address, off_site, robots, paywalled, login, too_short, not_text, unreadable, too_large, file_type, video, empty or declined."
                     },
                     "message": {
                       "type": "string",

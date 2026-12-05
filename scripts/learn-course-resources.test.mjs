@@ -111,7 +111,7 @@ test('reader: robots.txt for the exact path, other-site redirects and private ad
     assert.equal((await reader.readUrl('https://public.test/drafts/one')).ok, true)
     assert.equal(srv.hits.filter((h) => h === '/private/two').length, 0, 'a page robots.txt keeps out is never fetched')
     // a redirect to another site is not followed (allowHosts: the page's own host, with and without www)
-    assert.equal((await reader.readUrl('https://public.test/hop')).reason, 'private_address')
+    assert.equal((await reader.readUrl('https://public.test/hop')).reason, 'off_site')
   } finally { await srv.close() }
   // no lookup override: the real checks; nothing is fetched
   const real = createResourceReader()

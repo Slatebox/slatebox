@@ -1713,7 +1713,7 @@ export function createPublicCourseBuilder({
       resources: ordered.map((d, i) => ({ resourceId: d._id, kind: d.kind, title: d.title, author: d.author || '', site: d.site || '', url: d.kind === 'url' ? d.canonicalUrl || d.sourceUrl || '' : hosted(d._id), words: d.words || 0, license: d.license || '', role: i === 0 ? 'spine' : 'support' })),
       brief: wish,
       attestation: needsWord ? { at, version: ATTEST_VERSION, words: ATTEST_WORDS.confirm, credit: normalizeText(credit, 120), own, by: principal?.kind === 'agent' ? 'agent' : 'person', resources: docs.map((d) => ({ resourceId: d._id, sha256: d.sha256 })) } : { at, version: ATTEST_VERSION, own: true, by: 'own-slates', resources: docs.map((d) => ({ resourceId: d._id, sha256: d.sha256 })) },
-      stage: 'working', working: 'scope', build, policy: { verdict: 'ok', sensitive: seen.sensitive || [], disclaimers: [] },
+      stage: 'working', working: 'scope', build, policy: { verdict: 'ok', sensitive: [], disclaimers: [] },
       sections: [], rev: 0, createdAt: at, updatedAt: at, expiresAt: new Date(at.getTime() + PUBLIC_BUILD_LIMITS.draftDays * DAY),
     }
     await drafts.insertOne(drafted)
@@ -1727,7 +1727,9 @@ export function createPublicCourseBuilder({
     const courseTopic = normalizeText(topic, TOPIC_MAX_CHARS) || words(plan.topic, TOPIC_MAX_CHARS) || drafted.topic
     // the agent's scope check on what the course would teach, as for any course (fail closed later, in answer)
     const verdict = await classifyTopic(courseTopic, { angle, classifier: async () => readToolInput(await ask(person, drafted, scopeRequest({ topic: courseTopic, angle }), principal), ['verdict']) })
-    const policy = { verdict: verdict.verdict, sensitive: [...new Set([...list(verdict.sensitive), ...list(seen.sensitive)])].filter((k) => SENSITIVE_KINDS.includes(k)), disclaimers: [], classifier: verdict.classifier }
+    // sensitive (medical, legal, financial) comes from what the course teaches (the topic and the angle, as for any
+    // course), not from a word anywhere in a long post: a post that mentions a price is not a financial course
+    const policy = { verdict: verdict.verdict, sensitive: list(verdict.sensitive).filter((k) => SENSITIVE_KINDS.includes(k)), disclaimers: [], classifier: verdict.classifier }
     policy.disclaimers = policy.sensitive.map((kind) => DISCLAIMER_TEXT[kind])
     if (verdict.verdict !== 'ok') {
       const declined = await save(drafted, { stage: 'declined', working: null, topic: courseTopic, policy, message: verdict.message || DECLINE_COPY.off_task })
