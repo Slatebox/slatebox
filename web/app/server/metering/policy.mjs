@@ -543,6 +543,9 @@ export function route(input) {
 // was free and why it is not now, then the way on (save your work, confirm your email, Pro, a balance,
 // an own key). "You've used today's N" only when the day's uses are; any other reason says itself with
 // no count (agent-allowance.mjs agentPausedWords). The meter's own code and pay sheet action stay.
+/** The way on for a guest whose network's share is used up: saving and confirming an email (members count apart). */
+export const GUEST_CONFIRM_WAY = 'Save your work and confirm your email to keep using the agent.'
+
 function agentRefusal(agent, decision, settings) {
   const paused = agentPausedWords(agent.reason, agent.tier)
   if (agent.tier === 'guest') {
@@ -550,7 +553,11 @@ function agentRefusal(agent, decision, settings) {
     if (agent.usedUp) return { ...decision, message: agentUsedUpWords('guest', agent.perDay, settings, agent.level), allowance: 'used-up', limit: 'agent' }
     if (!paused) return decision
     // saving their work brings a member's requests only where the reason is the guests' own part of the day
-    return { ...decision, message: agent.reason === 'guest-cloud' || agent.reason === 'busy' ? paused : `${paused} Save your work to keep your slate.` }
+    if (agent.reason === 'guest-cloud' || agent.reason === 'busy') return { ...decision, message: paused }
+    // a network's guest share used up (or no usable address): an unconfirmed member shares the guests' count, so
+    // saving alone brings nothing here; a confirmed email moves them to the members' own count (launch 2026-12-05)
+    if (agent.reason === 'address' || agent.reason === 'no-address') return { ...decision, message: `${paused} ${GUEST_CONFIRM_WAY}` }
+    return { ...decision, message: `${paused} Save your work to keep your slate.` }
   }
   if (agent.usedUp) {
     const bases = [messageFor('pro', null, settings), copyFor(settings).getProUnverified]

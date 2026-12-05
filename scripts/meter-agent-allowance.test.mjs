@@ -188,7 +188,7 @@ test('a guest or an unconfirmed member whose network address is not known gets n
   const none = "Free agent requests aren't available on this connection just now."
   for (const proxy of [null, '10.0.0.5', '104.16.0.1']) {
     await meterWorld({ person: guestPerson, settings: cloud(), address: proxy })
-    await assert.rejects(ask(), error => error.error === 'guest' && error.reason === `${none} Save your work to keep your slate.` && error.reason !== GUEST_AGENT_REASON, String(proxy))
+    await assert.rejects(ask(), error => error.error === 'guest' && error.reason === `${none} Save your work and confirm your email to keep using the agent.` && error.reason !== GUEST_AGENT_REASON, String(proxy))
     await meterWorld({ person: unconfirmed, settings: cloud(), address: proxy })
     await assert.rejects(ask(), error => error.error === 'pro' && error.reason === `${none} ${OWN_KEY_COPY.getProUnverified}`, String(proxy))
   }
@@ -231,7 +231,12 @@ test('abuse caps: one network address gets 20 a day for all its guests and uncon
   assert.equal(members.filter(h => h.ok).length, 75)
   // the route words for a place whose share is used up
   const place = decide(guestPerson, { allowanceTaken: 'address' })
-  assert.deepEqual([place.code, place.message], ['guest', 'Free agent requests from this network are used up for today. They come back tomorrow. Save your work to keep your slate.'])
+  assert.deepEqual([place.code, place.message], ['guest', 'Free agent requests from this network are used up for today. They come back tomorrow. Save your work and confirm your email to keep using the agent.'])
+  // (launch 2026-12-05) saving alone brings nothing under a network's guest share (an unconfirmed member shares it);
+  // the way on names confirming an email. Other paused reasons keep the plain save line.
+  assert.match(place.message, /confirm your email/)
+  const cloudPaused = decide(guestPerson, { allowanceTaken: 'cloud' })
+  assert.ok(!/confirm your email/.test(cloudPaused.message) && /Save your work to keep your slate\.$/.test(cloudPaused.message), cloudPaused.message)
   // and guest accounts are rate-limited per address when they are made (limits.mjs)
   assert.match(read('web/app/server/metering/limits.mjs'), /method: 'users\.createAnonymous', per: 'address'/)
 })
