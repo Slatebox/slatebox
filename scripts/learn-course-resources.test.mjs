@@ -17,8 +17,8 @@ import { FetchRefused, publicLookup, safeFetch } from '../web/app/server/common/
 import {
   RESOURCE_LIMITS, articleText, captionsText, checkPhraseOf, createResourceReader, creditOf, markdownText, paywalled, sha256, slateText, wordsIn,
 } from '../web/app/server/learn/resource-reader.mjs'
-import { RESOURCE_BUILD, providedSources, readPlan, resourceDefaults, textShares, basedOnOf } from '../web/app/server/learn/resource-course.mjs'
-import { publishEntry } from '../web/app/server/learn/public-builder.mjs'
+import { ATTESTED_LICENSE, RESOURCE_BUILD, SOURCE_PAGE_WORDS, creditFor, hostedSourcePage, providedSources, readPlan, resourceDefaults, resourceMessages, textShares, basedOnOf } from '../web/app/server/learn/resource-course.mjs'
+import { publishEntry, reviewRequest } from '../web/app/server/learn/public-builder.mjs'
 import { createPublicCourseLedger } from '../web/app/server/learn/public-caps.mjs'
 import { capsForTier, resolvePublicCourseCaps, resourceUpgradeWords } from '../web/app/imports/api/common/learn/public-course-caps.mjs'
 import { isGoNow, resourcesFromQuery, sharedIn, upgradeCard, resourceChip } from '../web/app/imports/api/common/learn/course-builder-ui.mjs'
@@ -35,7 +35,7 @@ let tls = null
 try {
   const dir = mkdtempSync(join(tmpdir(), 'resource-reader-'))
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=public.test',
-    '-addext', 'subjectAltName=DNS:public.test,DNS:www.public.test,DNS:evil.test', '-keyout', join(dir, 'k.pem'), '-out', join(dir, 'c.pem')], { stdio: 'ignore' })
+    '-addext', 'subjectAltName=DNS:public.test,DNS:www.public.test,DNS:evil.test,DNS:blog.public.test,DNS:alice.host.test,DNS:bob.host.test', '-keyout', join(dir, 'k.pem'), '-out', join(dir, 'c.pem')], { stdio: 'ignore' })
   tls = { key: readFileSync(join(dir, 'k.pem')), cert: readFileSync(join(dir, 'c.pem')) }
   rmSync(dir, { recursive: true, force: true })
 } catch { tls = null }
@@ -52,7 +52,7 @@ async function server(routes) {
   await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve))
   return { port: srv.address().port, hits, close: () => new Promise((resolve) => { srv.closeAllConnections?.(); srv.close(resolve) }) }
 }
-const loopback = ['public.test', 'www.public.test', 'evil.test']
+const loopback = ['public.test', 'www.public.test', 'evil.test', 'blog.public.test', 'alice.host.test', 'bob.host.test']
 const lookup = (() => {
   const checked = publicLookup((host, opts, cb) => cb(new Error('no such host')))
   return (host, opts, cb) => (loopback.includes(host) ? (opts?.all ? cb(null, [{ address: '127.0.0.1', family: 4 }]) : cb(null, '127.0.0.1', 4)) : checked(host, opts, cb))
@@ -206,7 +206,7 @@ test('go now, links in a message, the upgrade card and the defaults', () => {
     ['a1', 'https://me.dev/p', 'spine', 'Jane Doe', '2026-11-02'],
     ['a2', 'https://app.slatebox.com/courses/sources/r2', 'support', 'Ada', '2026-12-03'],
   ], 'the longest is the spine; pasted text is cited at its Slatebox source page, credited as confirmed')
-  assert.deepEqual(basedOnOf([{ title: 'Long post', url: 'https://me.dev/p', author: 'Jane Doe' }]), [{ title: 'Long post', url: 'https://me.dev/p', author: 'Jane Doe', license: 'used with permission (confirmed by the course author)' }])
+  assert.deepEqual(basedOnOf([{ title: 'Long post', url: 'https://me.dev/p', author: 'Jane Doe' }]), [{ title: 'Long post', url: 'https://me.dev/p', author: 'Jane Doe', license: ATTESTED_LICENSE }])
 })
 
 // ---- the gate: Pro on Cloud, one free try, self-host open ---------------------------------------------------------
@@ -368,7 +368,7 @@ test('conversation: shared with no "go now", Slatebox says what it read and asks
   assert.match(drafted.system, /built from the person's own material/)
   assert.ok(JSON.stringify(drafted.prompts).includes('Sputnik 1 was launched by the Soviet Union'), 'the post\'s own words, as data')
   assert.equal(searches(w).length, 0, 'a 10-minute course from one post needs no web research')
-  assert.deepEqual(done.basedOn, [{ title: 'How we raced to the Moon', url: MY_POST_URL, author: 'Ada Lovelace', license: 'used with permission (confirmed by the course author)' }])
+  assert.deepEqual(done.basedOn, [{ title: 'How we raced to the Moon', url: MY_POST_URL, author: 'Ada Lovelace', license: ATTESTED_LICENSE }])
 })
 
 test('conversation: "go now" with one resource builds straight away with no questions asked', async () => {
@@ -453,7 +453,7 @@ test('publish: a course from a post is free to take, listed in the catalog by de
   const final = {
     title: 'How we raced to the Moon', summary: 'From Sputnik to Apollo 11.', badgeName: 'Race to the Moon', minutes: 10, audience: 'some',
     script: { v: 1, eras: [], steps: [] }, path: [], checks: {},
-    basedOn: [{ title: 'How we raced to the Moon', url: MY_POST_URL, author: 'Ada Lovelace', license: 'the author\'s own work' }],
+    basedOn: [{ title: 'How we raced to the Moon', url: MY_POST_URL, author: 'Ada Lovelace', license: 'The course author\'s own slate.' }],
   }
   const entry = publishEntry(final)
   assert.deepEqual(entry.course.badge.basedOn, final.basedOn, 'the badge says what it is based on')
@@ -501,7 +501,7 @@ test('publish: a course from the author\'s own post passes the same quality gate
   // the badge's basedOn goes into the entry publish reads; the badge standards (q/ob3-standards, course-model.mjs
   // cleanBasedOn) carry it onto the issued badge
   const entry = (await w.drafts.findOne({ _id: started.draftId })).entry
-  assert.deepEqual(entry.course.badge.basedOn, [{ ...credit[0], license: 'used with permission (confirmed by the course author)' }])
+  assert.deepEqual(entry.course.badge.basedOn, [{ ...credit[0], license: ATTESTED_LICENSE }])
   // taking it is free: nothing about the person who takes it is asked for, and no plan or price is attached to it
   assert.doesNotMatch(JSON.stringify(publicCourseShape(item)), /pro|price|tier|plan/i)
   // the post it cites is kept for as long as the course is there
@@ -569,4 +569,97 @@ test('Ask Slatebox on any slate: "turn my post into a course" answers with the M
   assert.equal(courseBuilderLink({ slate: true }, 'abc123'), '/courses/new?slate=abc123')
   // a topic is not a resource: "make a course on photosynthesis" stays with the builder's topic path (or the drawing)
   for (const no of ['make a course on photosynthesis', 'add a course card to the board', 'turn this into a mind map']) assert.equal(matchChatIntent(no)?.intent === 'courses.fromResources', false, no)
+})
+
+// ---- the adversarial review (2026-12-05): redirects, credit, the source page, Pro with an own key, the review -------
+test('reader: a page that moves within its own site is followed (robots.txt asked there too); a sibling on a shared host and a block are not', { skip }, async () => {
+  const srv = await server({
+    '/robots.txt': (req, res) => {
+      const host = String(req.headers.host || '').split(':')[0]
+      res.writeHead(200, { 'content-type': 'text/plain' })
+      res.end(host === 'blog.public.test' ? 'User-agent: *\nDisallow: /closed\n' : '')
+    },
+    '/blog/post': (req, res) => { res.writeHead(301, { location: `https://blog.public.test:${srv.port}/post` }); res.end() },
+    '/blog/closed': (req, res) => { res.writeHead(301, { location: `https://blog.public.test:${srv.port}/closed` }); res.end() },
+    '/post': send(POST), '/closed': send(POST),
+    '/alice': (req, res) => { res.writeHead(302, { location: `https://bob.host.test:${srv.port}/post` }); res.end() },
+    '/blocked': send('Forbidden', 'text/html', 403),
+  })
+  try {
+    const reader = createResourceReader({ fetch: viaPort(srv.port) })
+    const moved = await reader.readUrl('https://public.test/blog/post')
+    assert.equal(moved.ok, true, JSON.stringify(moved))
+    assert.equal(moved.resource.author, 'Jane Doe')
+    assert.equal((await reader.readUrl('https://public.test/blog/closed')).reason, 'robots', 'the robots.txt of the host it moved to is asked too')
+    assert.equal((await reader.readUrl('https://alice.host.test/alice')).reason, 'off_site', 'one blog to another on the same host is another site')
+    const blocked = await reader.readUrl('https://public.test/blocked')
+    assert.equal(blocked.reason, 'blocked', 'a 403 is a site keeping readers out, not a paywall')
+    assert.match(blocked.message, /would not let Slatebox read/)
+  } finally { await srv.close() }
+})
+
+test('credit: a byline, a title without its site, a <time> date; one sentence of one paragraph as the check phrase', () => {
+  const page = `<html><head><meta property="og:title" content="The war against slop — Latent Space"><meta property="og:site_name" content="Latent Space"></head>
+<body><div class="article-byline"><a href="/authors/richard-macmanus/" aria-hidden="true"><img src="/a.png" alt></a><a href="/authors/richard-macmanus/">Richard MacManus</a><time datetime="2026-11-20T21:18:41.000Z">Nov 20</time></div><article><p>x</p></article></body></html>`
+  const credit = creditOf(page, 'https://latent.space/p/formal-verification/')
+  assert.deepEqual([credit.title, credit.author, credit.site, credit.date], ['The war against slop', 'Richard MacManus', 'Latent Space', '2026-11-20'])
+  // a meta author that is only an address is no one's name
+  assert.equal(creditOf('<meta name="author" content="https://x.example/me"><title>T</title>', 'https://x.example/p').author, '')
+  // "Open video on YouTube" (one block) and the article's first sentence (the next) never make one phrase
+  const text = 'Open video on YouTube\nLinear was founded to build a better issue tracker for teams that ship software. Seven years later it is still growing.'
+  assert.equal(checkPhraseOf(text), 'Linear was founded to build a better issue tracker for teams that ship software.')
+})
+
+test('credit: a page from the web with no author is credited to its site, never to the person who shared it', () => {
+  const post = { _id: 'r1', kind: 'url', title: 'Someone else\'s post', site: 'Latent Space', canonicalUrl: 'https://latent.space/p/x', text: 'a'.repeat(50), sha256: 'h', check: 'x' }
+  const note = { _id: 'r2', kind: 'text', title: 'My notes', text: 'b'.repeat(20), sha256: 'h2' }
+  assert.equal(creditFor(post, 'Mallory'), 'Latent Space')
+  assert.equal(creditFor(note, 'Mallory'), 'Mallory', 'what the person pasted is credited as they confirmed it')
+  const { artifacts } = providedSources([post, note], { now: NOW, hostedUrl: (id) => `https://app.example/courses/sources/${id}`, credit: 'Mallory' })
+  assert.deepEqual(artifacts.map((a) => a.authors || a.org), ['Latent Space', 'Mallory'])
+  const based = basedOnOf([{ ...post, url: post.canonicalUrl }, { ...note, url: 'https://app.example/courses/sources/r2' }], { credit: 'Mallory' })
+  assert.deepEqual(based.map((b) => b.author), ['Latent Space', 'Mallory'])
+  assert.ok(based.every((b) => b.license === ATTESTED_LICENSE), 'Slatebox says who confirmed what, never "used with permission"')
+})
+
+test('source page: the opening only (through the check phrase), and gone once no course that cites it is published', () => {
+  const para = (i) => `Paragraph ${i} ${'word '.repeat(48).trim()}.`
+  const lines = Array.from({ length: 30 }, (_, i) => para(i))
+  const doc = { _id: 'r9', kind: 'text', title: 'My long essay', author: 'Ann Baker', text: lines.join('\n'), check: para(2) }
+  const page = hostedSourcePage(doc)
+  const shown = page.lines.join(' ').split(/\s+/).length
+  assert.ok(shown <= SOURCE_PAGE_WORDS + 5 && shown >= SOURCE_PAGE_WORDS - 60, `the opening only (${shown} words)`)
+  assert.equal(page.more, true)
+  assert.ok(page.lines.some((l) => l.includes(doc.check)), 'the check phrase publish confirms is on it')
+  // a check phrase late in the text: shown through its line, however long that makes the page
+  const late = hostedSourcePage({ ...doc, check: para(20) })
+  assert.ok(late.lines.some((l) => l.includes(para(20))) && late.lines.length === 21)
+  assert.equal(hostedSourcePage({ ...doc, text: 'Short and whole.' }).more, false)
+  assert.equal(hostedSourcePage({ ...doc, kind: 'url' }), null, 'a link is cited at its own address')
+  assert.ok(hostedSourcePage(doc, { citedBy: [] }), 'a draft: its author\'s preview')
+  assert.ok(hostedSourcePage(doc, { citedBy: ['unpublished', 'published'] }), 'a published course still cites it')
+  assert.equal(hostedSourcePage(doc, { citedBy: ['unpublished'] }), null, 'taken down: its source page goes too')
+  assert.equal(hostedSourcePage(doc, { citedBy: ['hidden'] }), null, 'hidden while a report is checked')
+})
+
+test('gate: a Pro person who also added their own key keeps courses from resources (no free try used)', async () => {
+  const caps = resolvePublicCourseCaps({ metered: true })
+  const { ledger } = ledgerWorld(caps)
+  const out = await ledger.startBuild({ caps, tier: 'ownKey', resourceTier: 'pro', userId: 'pk1', buildId: 'k1', resources: true })
+  assert.equal(out.ok, true)
+  assert.equal(out.build.resourceTry, undefined, 'Pro, not the free try')
+  assert.equal(out.build.tier, 'ownKey', 'their own key still pays')
+  assert.equal((await ledger.resourceAccess({ caps, tier: 'pro', userId: 'pk1' })).via, 'tier')
+})
+
+test('review: the person\'s material is the main source, never proof (its own review prompt)', () => {
+  const sources = providedSources([{ _id: 'r1', kind: 'text', title: 'Notes', text: 'Some notes here.', sha256: 'h' }], { now: NOW, hostedUrl: (id) => `https://app.example/courses/sources/${id}` })
+  const draft = resourceMessages({ artifacts: sources.artifacts })
+  const review = resourceMessages({ artifacts: sources.artifacts }, { review: true })
+  assert.match(draft.system, /You may teach any fact their text states/)
+  assert.doesNotMatch(review.system, /You may teach any fact/)
+  assert.match(review.system, /a source, never proof/)
+  assert.match(review.system, /plainly false/)
+  const asked = reviewRequest({ script: { steps: [] }, sources: { artifacts: sources.artifacts, quotes: [], videos: [] }, minutes: 10, audience: 'some' })
+  assert.match(asked.system, /a source, never proof/)
 })

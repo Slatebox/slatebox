@@ -4,8 +4,9 @@
 // (public-builder.mjs, mode 'resources'); the web research only supports it.
 //
 // Reading a link goes through safe-fetch.mjs only (https, public addresses only, every redirect checked, bytes and
-// time capped), to that page's own site (allowHosts: the host, with and without www), and only when the site's
-// robots.txt lets Slatebox read that path. A page behind a paywall or a login is never read: the person pastes or
+// time capped), to that page's own site (allowHosts: the host, with and without www, and the same site's own
+// subdomains or parent, as slatebox.com/blog moving to blog.slatebox.com; never a sibling on a shared host such as
+// one blog to another on the same platform), and only when each host's robots.txt lets Slatebox read that path. A page behind a paywall or a login is never read: the person pastes or
 // attaches the text instead (and says it is theirs to use). Nothing here calls a model.
 //
 // Pure apart from the injected fetch; tested against local TLS servers (scripts/learn-course-resources.test.mjs).
@@ -36,6 +37,7 @@ export const RESOURCE_WORDS = Object.freeze({
   off_site: 'That link sends readers on to another site, so Slatebox did not follow it. Share the address of the page itself.',
   robots: 'That site asks automated readers not to read this page, so Slatebox did not. If you wrote it, paste the text or attach it.',
   paywalled: 'That page is behind a paywall, so Slatebox will not read it. If you wrote it, paste the text or attach it.',
+  blocked: 'That site would not let Slatebox read the page. If you wrote it, paste the text or attach it.',
   login: 'That page needs a sign-in, so Slatebox will not read it. If you wrote it, paste the text or attach it.',
   too_short: 'That has too little text to build a course from (it needs about 300 words). Add more, or share a longer post.',
   not_text: 'That is not a page of text Slatebox can read. Share a web page, or paste the text.',
@@ -104,10 +106,33 @@ const metaOf = (html) => {
 }
 const hostOf = (url) => { try { return new URL(url).hostname.toLowerCase().replace(/^www\./, '') } catch { return '' } }
 // the last two labels (three for a two-label public suffix such as co.uk): enough to keep a canonical link on its own site
-const siteOf = (host) => {
+export const siteOf = (host) => {
   const labels = String(host || '').split('.').filter(Boolean)
   const two = labels.slice(-2).join('.')
   return labels.length > 2 && /^(co|com|org|net|ac|gov|edu)\.[a-z]{2}$/.test(two) ? labels.slice(-3).join('.') : two
+}
+
+// "The post — Its Site" as "The post": the site is credited on its own
+const escapeRe = (text) => String(text).replace(/[.*+?^$()|[\]\\{}]/g, '\\$&')
+const withoutSite = (title, site) => {
+  const name = String(site || '').trim()
+  if (!name || name.length >= title.length) return title
+  const cut = title.replace(new RegExp(`\\s+[|\u2014\u2013\u00b7:-]\\s+${escapeRe(name)}\\s*$`, 'i'), '').trim()
+  return cut.length >= 3 ? cut : title
+}
+
+/**
+ * Whether a host is the shared page's own site: the same host with or without www, or its own subdomain or parent on
+ * the same registrable site (slatebox.com and blog.slatebox.com). Two siblings on one shared host (one blog and another
+ * on the same platform) are not the same site.
+ */
+export function sameSite(name, bare) {
+  const a = String(name || '').toLowerCase().replace(/^www\./, '')
+  const b = String(bare || '').toLowerCase().replace(/^www\./, '')
+  if (!a || !b) return false
+  if (a === b) return true
+  if (siteOf(a) !== siteOf(b)) return false
+  return a.endsWith(`.${b}`) || b.endsWith(`.${a}`)
 }
 
 /**
@@ -120,8 +145,15 @@ export function creditOf(html, url) {
   const article = ld.find((v) => /Article|BlogPosting|NewsArticle|TechArticle|Report/i.test(String(v['@type'] || ''))) || ld[0] || {}
   const ldAuthor = Array.isArray(article.author) ? article.author[0] : article.author
   const linkTag = (rel) => [...String(html ?? '').matchAll(/<link\b[^>]*>/gi)].map((m) => m[0]).find((tag) => (attr(tag, 'rel') || '').toLowerCase().split(/\s+/).includes(rel))
-  const title = squash(meta.get('og:title') || article.headline || /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(String(html ?? ''))?.[1] || '').slice(0, RESOURCE_LIMITS.titleChars)
-  const author = squash(meta.get('author') || meta.get('article:author') || (typeof ldAuthor === 'string' ? ldAuthor : ldAuthor?.name) || '').slice(0, 120)
+  const site = squash(meta.get('og:site_name') || (typeof article.publisher === 'object' ? article.publisher?.name : '') || hostOf(url)).slice(0, 120)
+  const title = withoutSite(squash(meta.get('og:title') || article.headline || /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(String(html ?? ''))?.[1] || ''), site).slice(0, RESOURCE_LIMITS.titleChars)
+  // the byline when the page names no author in its metadata: a rel="author" link, else a link to an author page
+  const byline = [...String(html ?? '').matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)]
+    .filter((m) => /\brel\s*=\s*["']?[^"'>]*\bauthor\b/i.test(m[1]) || /\bhref\s*=\s*["'][^"']*\/(?:authors?|people|profile)\/[^"'/]+\/?["']/i.test(m[1]))
+    .map((m) => squash(m[2])).find((name) => wordsIn(name) >= 1 && wordsIn(name) <= 6)
+  const bylineName = byline || ''
+  const named = (value) => (typeof value === 'string' && !/^https?:\/\//i.test(value.trim()) ? value : '')
+  const author = squash(named(meta.get('author')) || named(meta.get('article:author')) || (typeof ldAuthor === 'string' ? named(ldAuthor) : ldAuthor?.name) || bylineName || '').slice(0, 120)
   let canonicalUrl = url
   const canonical = linkTag('canonical') ? attr(linkTag('canonical'), 'href') : null
   if (canonical) {
@@ -130,12 +162,11 @@ export function creditOf(html, url) {
       if (resolved.protocol === 'https:' && siteOf(hostOf(resolved.href)) === siteOf(hostOf(url))) canonicalUrl = resolved.href.replace(/#.*$/, '')
     } catch { /* the address read stands */ }
   }
-  const rawDate = String(meta.get('article:published_time') || article.datePublished || meta.get('date') || '')
+  const rawDate = String(meta.get('article:published_time') || article.datePublished || meta.get('date') || /<time\b[^>]*\sdatetime\s*=\s*["']([^"']+)["']/i.exec(String(html ?? ''))?.[1] || '')
   const date = /^\d{4}-\d{2}-\d{2}/.test(rawDate) ? rawDate.slice(0, 10) : /^\d{4}/.test(rawDate) ? rawDate.slice(0, 4) : ''
   const licenseHref = linkTag('license') ? attr(linkTag('license'), 'href') : null
   let license = ''
   if (licenseHref) { try { license = new URL(licenseHref, url).href } catch { license = '' } }
-  const site = squash(meta.get('og:site_name') || (typeof article.publisher === 'object' ? article.publisher?.name : '') || hostOf(url)).slice(0, 120)
   return { title, author, site, canonicalUrl, date, license }
 }
 
@@ -193,7 +224,10 @@ export function markdownText(raw) {
  * learner sees where a fact came from. → string ('' when none fits)
  */
 export function checkPhraseOf(text) {
-  const sentences = String(text ?? '').replace(/^# .*$/gm, ' ').replace(/\s+/g, ' ').split(/(?<=[.!?])\s+(?=[A-Z0-9“"])/)
+  // sentences inside one line (one paragraph of the page): a phrase never runs across two of its blocks, which the
+  // page's own text would not hold together
+  const sentences = String(text ?? '').split('\n').filter((line) => !line.startsWith('# '))
+    .flatMap((line) => line.replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s+(?=[A-Z0-9“"])/))
   const fits = (s) => { const n = wordsIn(s); return n >= 8 && n <= 30 && !/https?:\/\/|www\./i.test(s) && /[.!?]$/.test(s.trim()) }
   const found = sentences.find(fits) || sentences.find((s) => wordsIn(s) >= 6) || ''
   return found.trim().slice(0, 300)
@@ -235,7 +269,8 @@ export function createResourceReader({ fetch: fetchPage = safeFetch, ca = undefi
   const reasonOf = (error) => {
     const status = Number(error?.status)
     if (status === 401 || status === 407) return 'login'
-    if (status === 402 || status === 403) return 'paywalled'
+    if (status === 402) return 'paywalled'
+    if (status === 403 || status === 429) return 'blocked'
     const message = String(error?.message || '')
     if (/not public|credentials|not a web address|Only https/i.test(message)) return 'private_address'
     if (/too large/i.test(message)) return 'too_large'
@@ -252,17 +287,25 @@ export function createResourceReader({ fetch: fetchPage = safeFetch, ca = undefi
     const host = url.hostname.toLowerCase()
     if (VIDEO_HOSTS.test(host)) return refused('video')
     const bare = host.replace(/^www\./, '')
-    const allowHosts = [...new Set([host, bare, `www.${bare}`])]
+    const allowHosts = (name) => sameSite(name, bare)
     // robots.txt for this exact path: a missing one (or one that will not answer) lets Slatebox read; a Disallow does not
-    let robots = ''
-    try { robots = decodePage((await get(`https://${host}/robots.txt`, { allowHosts, contentTypes: ['text/plain', 'text/html'], maxBytes: 256 * 1024 })).bytes) } catch { robots = '' }
-    if (!robotsAllow(robots, `${url.pathname}${url.search}`)) return refused('robots')
+    const robotsLet = async (onHost, path) => {
+      let robots = ''
+      try { robots = decodePage((await get(`https://${onHost}/robots.txt`, { allowHosts: [onHost], contentTypes: ['text/plain', 'text/html'], maxBytes: 256 * 1024 })).bytes) } catch { robots = '' }
+      return robotsAllow(robots, path)
+    }
+    if (!await robotsLet(host, `${url.pathname}${url.search}`)) return refused('robots')
     let page
     try {
       page = await get(url.href, { allowHosts, contentTypes: ['text/html', 'application/xhtml+xml', 'text/plain', 'text/markdown'] })
     } catch (error) {
       return refused(error instanceof FetchRefused || error?.status ? reasonOf(error) : 'unreadable')
     }
+    // moved to another host of the same site: that host's robots.txt is asked too
+    try {
+      const landed = new URL(page.url || url.href)
+      if (landed.hostname.toLowerCase() !== host && !await robotsLet(landed.hostname.toLowerCase(), `${landed.pathname}${landed.search}`)) return refused('robots')
+    } catch { return refused('unreadable') }
     const body = decodePage(page.bytes)
     if (page.contentType === 'text/plain' || page.contentType === 'text/markdown') {
       return finish('url', { canonicalUrl: page.url || url.href, sourceUrl: page.url || url.href, site: bare, title: '' }, page.contentType === 'text/markdown' ? markdownText(body) : body)

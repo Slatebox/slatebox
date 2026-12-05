@@ -46,12 +46,20 @@ async function caps() {
   return value
 }
 
-async function tierFor(userId) {
+async function tiersFor(userId) {
   const user = userId ? await Meteor.users.findOneAsync(userId, userFields) : null
-  if (!user) return 'guest'
-  if (!meterOn()) return publicCourseTier({ anonymous: Boolean(user.isAnonymous), emailVerified: Boolean(user.emails?.[0]?.verified) })
-  return publicCourseTier(await courseCapsPersonFor(user, LEDGER))
+  if (!user) return { tier: 'guest', resourceTier: 'guest' }
+  if (!meterOn()) {
+    const tier = publicCourseTier({ anonymous: Boolean(user.isAnonymous), emailVerified: Boolean(user.emails?.[0]?.verified) })
+    return { tier, resourceTier: tier }
+  }
+  const person = await courseCapsPersonFor(user, LEDGER)
+  const tier = publicCourseTier(person)
+  // courses from resources are part of Pro: a Pro person who also added their own key is still Pro for them (their
+  // tier for spending is ownKey, which outranks pro, so it alone would have taken the feature away)
+  return { tier, resourceTier: person?.pro === true && tier === 'ownKey' ? 'pro' : tier }
 }
+async function tierFor(userId) { return (await tiersFor(userId)).tier }
 
 const placeOf = (address = callerAddress()) => (address ? addressBucket(address) : null)
 
@@ -77,7 +85,8 @@ export const publicCourseCaps = {
 
   /** Starts a build (one of today's). → the build ({ buildId, tier, buildMicros, ... }), kept with the draft. Throws a problem when refused. */
   async startBuild({ userId, buildId, address, resources = false }) {
-    const out = await ledger.startBuild({ caps: await caps(), tier: await tierFor(userId), userId, addressBucket: placeOf(address), buildId, resources })
+    const { tier, resourceTier } = await tiersFor(userId)
+    const out = await ledger.startBuild({ caps: await caps(), tier, resourceTier, userId, addressBucket: placeOf(address), buildId, resources })
     if (!out.ok) throw refusal(out)
     return out.build
   },
@@ -86,7 +95,7 @@ export const publicCourseCaps = {
 
   /** Whether this person may make a course from resources now: { ok, via, triesLeft } or the upgrade refusal (not thrown). */
   async resourceAccess({ userId }) {
-    return ledger.resourceAccess({ caps: await caps(), tier: await tierFor(userId), userId })
+    return ledger.resourceAccess({ caps: await caps(), tier: (await tiersFor(userId)).resourceTier, userId })
   },
 
   /** One page read for a resource, a day per person and per address. Throws a problem when refused. */
@@ -99,7 +108,7 @@ export const publicCourseCaps = {
   /** The free try given back (the build failed before drafting), and taken again to try once more. */
   async giveBackResourceTry({ userId }) { return ledger.giveBackResourceTry({ userId }) },
   async takeResourceTry({ userId }) {
-    const out = await ledger.takeResourceTry({ caps: await caps(), tier: await tierFor(userId), userId })
+    const out = await ledger.takeResourceTry({ caps: await caps(), tier: (await tiersFor(userId)).resourceTier, userId })
     if (!out.ok) throw resourceRefusal(out)
     return true
   },

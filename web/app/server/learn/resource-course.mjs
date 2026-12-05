@@ -69,12 +69,25 @@ export function textShares(lengths, total = RESOURCE_BUILD.chars) {
 const TYPE_OF = Object.freeze({ url: 'article', text: 'page', upload: 'page', slate: 'page' })
 
 /**
+ * Who a resource is credited to: its own author; for a page read from the web with none named, its site (never the
+ * person who shared it: "Based on <their post> by <me>" would put their name on someone else's work); for what the
+ * person pasted, attached or drew, the name they gave. → string ('' when none)
+ */
+export function creditFor(resource, credit = '', max = 120) {
+  const own = words(resource?.author, max)
+  if (own) return own
+  if (resource?.kind === 'url') return words(resource?.site, max)
+  return words(credit, max)
+}
+
+/**
  * The person's resources as the course's provided sources, in the shape a confirmed source has (public-builder.mjs
  * confirmedSources): ids a1, a2 ... in the order given, the longest first as the spine. A resource with no public
  * address of its own (pasted text, a file, a slate) is cited at its Slatebox-hosted source page (hostedUrl). Checked
  * now (Slatebox read it now); the check phrase is a sentence of its own words, which publish can confirm again.
  * resources: stored resources ({ _id, kind, title, author, site, canonicalUrl, date, text, check, sha256 }).
- * credit: who to credit when a resource names no author (the person, as they confirmed it).
+ * credit: who to credit when a resource the person pasted, attached or drew names no author (the person, as they
+ * confirmed it). A page from the web is never credited to them: its own author, else its site (creditFor).
  * → { artifacts, spine (the spine's id) }
  */
 export function providedSources(resources, { now = new Date(), hostedUrl = () => '', credit = '' } = {}) {
@@ -84,7 +97,7 @@ export function providedSources(resources, { now = new Date(), hostedUrl = () =>
   const today = new Date(now).toISOString().slice(0, 10)
   const artifacts = order.map((r, i) => {
     const url = r.kind === 'url' && /^https:\/\//i.test(String(r.canonicalUrl || '')) ? r.canonicalUrl : hostedUrl(r._id)
-    const by = words(r.author, 200) || words(credit, 200)
+    const by = creditFor(r, credit, 200)
     const share = shares[i] || 0
     const text = r.text.length > share ? `${r.text.slice(0, share).replace(/\s+\S*$/, '')}...` : r.text
     return {
@@ -117,11 +130,13 @@ export function resourceMaterial(sources) {
 }
 
 /** The extra messages a draft, a revision or the review carries when the course is built from the person's material. */
-export function resourceMessages(sources) {
+// review: the quality review reads the material as the course's main source, never as proof: a claim the person's
+// text states is sourced, but one that is plainly false or unsafe is still marked down (learn.public.review.resources)
+export function resourceMessages(sources, { review = false } = {}) {
   const material = resourceMaterial(sources)
   if (!material) return { system: '', prompts: [] }
   return {
-    system: promptText('learn.public.draft.resources'),
+    system: promptText(review ? 'learn.public.review.resources' : 'learn.public.draft.resources'),
     prompts: [{ role: 'user', content: [{ type: 'text', text: promptText('learn.public.resources.user', { material }) }] }],
   }
 }
@@ -177,12 +192,53 @@ export function readPlan(input, { lengths = [] } = {}) {
   }
 }
 
-/** Who the badge and the course page credit: "Based on <title> by <author>", at most five. */
+/**
+ * Who the badge and the course page credit: "Based on <title> by <author>", at most five. license: the page's own
+ * license link when it names one; else what is known, and no more: Slatebox cannot confirm a permission, so it says
+ * who confirmed what ("the course author confirmed they wrote it or may use it"), never "used with permission".
+ */
+export const ATTESTED_LICENSE = 'The course author confirmed they wrote this or have the right to use it.'
 export function basedOnOf(resources, { credit = '', own = false } = {}) {
   return list(resources).slice(0, 5).map((r) => ({
     title: words(r.title, 200) || 'Your resource',
     url: r.url || '',
-    ...(words(r.author || credit, 120) && { author: words(r.author || credit, 120) }),
-    license: words(r.license, 300) || (own ? "the author's own work" : 'used with permission (confirmed by the course author)'),
+    ...(creditFor(r, credit) && { author: creditFor(r, credit) }),
+    license: words(r.license, 300) || (own ? "The course author's own slate." : ATTESTED_LICENSE),
   }))
 }
+
+/**
+ * The Slatebox source page of a resource with no public address of its own (pasted text, a file, a slate): what a
+ * learner sees when they follow the course's citation. Never the whole text: the opening (sourcePageWords, and on
+ * through the line that holds the check phrase publish confirms), so a course never makes Slatebox the host of a whole
+ * article someone pasted. Gone (null) for a link (it is cited at its own address), and once every course that cites it
+ * is no longer published (taken down after a report, or withdrawn): a published course keeps it; a draft (cited by
+ * none yet) shows it to its author's preview.
+ * doc: the stored resource; citedBy: the statuses of the library courses that cite it ([] when none do).
+ * → { title, credit, lines, more } | null
+ */
+export const SOURCE_PAGE_WORDS = 400
+export function hostedSourcePage(doc, { citedBy = [] } = {}) {
+  if (!doc || doc.kind === 'url' || typeof doc.text !== 'string') return null
+  const statuses = list(citedBy)
+  if (statuses.length && !statuses.includes('published')) return null
+  const all = doc.text.split('\n').map((line) => line.trim()).filter(Boolean)
+  const check = words(doc.check, 300)
+  const holds = check ? all.findIndex((line) => line.replace(/\s+/g, ' ').includes(check)) : -1
+  const lines = []
+  let count = 0
+  all.some((line, i) => {
+    const n = (line.match(/\S+/g) || []).length
+    if (count >= SOURCE_PAGE_WORDS && i > holds) return true
+    if (count + n > SOURCE_PAGE_WORDS && i > holds && lines.length) {
+      const room = Math.max(0, SOURCE_PAGE_WORDS - count)
+      if (room >= 12) lines.push(`${line.split(/\s+/).slice(0, room).join(' ')}...`)
+      return true
+    }
+    lines.push(line)
+    count += n
+    return false
+  })
+  return { title: words(doc.title, 200) || 'A course source', credit: words(doc.author, 120), lines, more: lines.length < all.length || /\.\.\.$/.test(lines[lines.length - 1] || '') }
+}
+

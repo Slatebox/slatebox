@@ -488,8 +488,9 @@ export function reviewScript(script, sources) {
 }
 
 export function reviewRequest({ script, sources, minutes, audience }) {
-  // the review reads the person's own material too: their facts are accurate when their text states them
-  const mine = resourceMessages(sources)
+  // the review reads the person's own material too: a fact their text states is sourced, never proven (a plainly
+  // false or unsafe claim in it still fails accuracy, as it would from any source)
+  const mine = resourceMessages(sources, { review: true })
   return {
     system: [promptText('learn.public.review.system', { keys: RUBRIC_KEYS.join(', ') }), ...(mine.system ? [mine.system] : [])].join('\n\n'),
     prompts: [...mine.prompts, ...userText('learn.public.review.user', { minutes, audience: AUDIENCE_WORDS[audience] || AUDIENCE_WORDS.new, script: JSON.stringify(script), sources: JSON.stringify(sourceCatalog(sources)) })],

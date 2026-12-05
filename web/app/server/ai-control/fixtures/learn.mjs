@@ -91,6 +91,7 @@ const PUBLIC_SAMPLES = [
     'learn.public.draft.user': { minutes: 10, audience: 'Some background', sensitive: 'none', topic: 'LLM evals in practice', angle: '', sources: JSON.stringify(sourceCatalog(MY_SOURCES)), plan: lengthPlan(10) || 'none' },
     'tool.draft_course_script': {},
   }),
+  publicSample('publicReviewResources', 'Public course from my post: the quality review', 'publicReview', { 'learn.public.review.system': { keys: RUBRIC_KEYS.join(', ') }, 'learn.public.review.resources': {}, 'learn.public.resources.user': { material: resourceMaterial(MY_SOURCES) }, 'learn.public.review.user': { minutes: 10, audience: 'Some background', script: JSON.stringify({ steps: PUBLIC_SECTION.steps }), sources: JSON.stringify(sourceCatalog(MY_SOURCES)) }, 'tool.review_course': {} }),
   publicSample('publicReview', 'Public course: the quality review', 'publicReview', { 'learn.public.review.system': { keys: RUBRIC_KEYS.join(', ') }, 'learn.public.review.user': { minutes: 10, audience: 'New to it', script: JSON.stringify({ steps: PUBLIC_SECTION.steps }), sources: JSON.stringify(sourceCatalog(PUBLIC_SOURCES)) }, 'tool.review_course': {} }),
 ]
 const PUBLIC_TOOLS = { publicScope: SCOPE_TOOL, publicDraft: DRAFT_TOOL, publicRevise: REVISE_TOOL, publicReview: REVIEW_TOOL, publicTalk: TALK_TOOL }
@@ -106,7 +107,8 @@ async function publicRequest(item, render) {
   // a course from the person's own material: the draft's addendum, and their material before the request (public-builder.mjs resourceMessages)
   const mine = Boolean(item.values['learn.public.resources.user'])
   return {
-    system: mine ? [await render(system), await render('learn.public.draft.resources')].join('\n\n') : await render(system),
+    // the review reads it as its main source, never proof (learn.public.review.resources); a draft or revision teaches it
+    system: mine ? [await render(system), await render(item.values['learn.public.review.resources'] ? 'learn.public.review.resources' : 'learn.public.draft.resources')].join('\n\n') : await render(system),
     prompts: [
       ...(mine ? [{ role: 'user', content: [{ type: 'text', text: await render('learn.public.resources.user') }] }] : []),
       { role: 'user', content: [{ type: 'text', text: await render(user) }] },

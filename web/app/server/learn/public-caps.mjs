@@ -78,8 +78,10 @@ export function createPublicCourseLedger({ counters, quota, limiter = null, now 
      * { caps, tier, userId, addressBucket (null: not known), buildId } →
      * { ok: true, build: { buildId, tier, buildMicros, maxMinutes, revisionsPerBuild, lengths } } | { ok: false, code, words }
      */
-    async startBuild({ caps, tier, userId, addressBucket = null, buildId, resources = false }) {
+    async startBuild({ caps, tier, resourceTier = tier, userId, addressBucket = null, buildId, resources = false }) {
       const tierCaps = capsForTier(caps, tier)
+      // courses from resources go by the person's resource tier (a Pro person with their own key is Pro for them)
+      const resourceCaps = resourceTier === tier ? tierCaps : capsForTier(caps, resourceTier)
       const at = now()
       if (!canBuild(tierCaps)) return refuse('off', tierCaps)
       const build = { buildId, tier: tierCaps.tier, buildMicros: tierCaps.buildMicros, maxMinutes: tierCaps.maxMinutes, revisionsPerBuild: tierCaps.revisionsPerBuild, lengths: tierCaps.lengths }
@@ -88,10 +90,10 @@ export function createPublicCourseLedger({ counters, quota, limiter = null, now 
       // so two starts at the same moment cannot both use the last one; given back if this start is refused below)
       let resourceTry = false
       if (resources) {
-        if (!tierCaps.resources) {
-          if (!(tierCaps.resourceFreeTries > 0) || !userId) return refuseResources(tierCaps)
-          const took = await counters.incIf('counters', resourceTryKey(userId), { tries: 1 }, [{ sum: { tries: 1 }, max: tierCaps.resourceFreeTries - 1 }], at)
-          if (!took) return refuseResources(tierCaps)
+        if (!resourceCaps.resources) {
+          if (!(resourceCaps.resourceFreeTries > 0) || !userId) return refuseResources(resourceCaps)
+          const took = await counters.incIf('counters', resourceTryKey(userId), { tries: 1 }, [{ sum: { tries: 1 }, max: resourceCaps.resourceFreeTries - 1 }], at)
+          if (!took) return refuseResources(resourceCaps)
           resourceTry = true
           build.resourceTry = true
         }
