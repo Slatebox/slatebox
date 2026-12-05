@@ -20,6 +20,22 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.10.4] - 2026-12-05
+
+### Added
+
+- **microsoft:** import diagrams from SharePoint and OneDrive ([5fdf9fff](https://github.com/Slatebox/slatebox/commit/5fdf9fffaa668f49049c6630814ed94e3fe594f0))
+- **recipes:** microsoft.file_changed and "SharePoint diagram, kept in sync" ([db89037e](https://github.com/Slatebox/slatebox/commit/db89037e1b99b7a45d3295fd35574bfa24d69433))
+- **microsoft:** ship SharePoint and OneDrive dark, off until settings.connectors.microsoftImport.enabled ([7614f1ec](https://github.com/Slatebox/slatebox/commit/7614f1ecc50f147e0657daad1b85e9f75a971d8c))
+- **microsoft:** SharePoint and OneDrive by chat in Ask Slatebox ([879599e5](https://github.com/Slatebox/slatebox/commit/879599e52bf77fa3f27b242e4a6a7bcc64e47aed))
+- **growth:** "Run it with your team" opens a copy with Share at a team step ([606915b7](https://github.com/Slatebox/slatebox/commit/606915b71913f9a456061845c83f0366cb4bcf7a))
+
+### Fixed
+
+- **microsoft:** review fixes for SharePoint and OneDrive import and sync ([7b057a6d](https://github.com/Slatebox/slatebox/commit/7b057a6dc684a229e356b1e5dbc05d0ba51a86a5))
+- **mcp:** honest hints for the course tools (OpenAI plugin review rescan) ([ceea57bb](https://github.com/Slatebox/slatebox/commit/ceea57bbfe6a3335ee76aa85b480ae3cb25a7476))
+- **team-start:** after-copy line promises only what happens ([d28d87da](https://github.com/Slatebox/slatebox/commit/d28d87da244f2e6e4e3a38b575eaeecb4ed347ce))
+
 ## [2.10.3] - 2026-12-05
 
 ### Added
@@ -2493,7 +2509,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.10.3...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.10.4...HEAD
+[2.10.4]: https://github.com/Slatebox/slatebox/compare/v2.10.3...v2.10.4
 [2.10.3]: https://github.com/Slatebox/slatebox/compare/v2.10.2...v2.10.3
 [2.10.2]: https://github.com/Slatebox/slatebox/compare/v2.10.1...v2.10.2
 [2.10.1]: https://github.com/Slatebox/slatebox/compare/v2.10.0...v2.10.1
