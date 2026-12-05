@@ -20,6 +20,22 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.10.2] - 2026-12-05
+
+### Added
+
+- **growth:** Bring a teammate asks after a kept agent result, and counts when it shows ([bdc6bbc0](https://github.com/Slatebox/slatebox/commit/bdc6bbc0f34097bd781f157d963dd97685fb812a))
+
+### Changed
+
+- **growth:** sideLabel without a new nested ternary ([ca48852f](https://github.com/Slatebox/slatebox/commit/ca48852f90adb34bb0501bb3160ad3a37e82d96a))
+
+### Fixed
+
+- **rooms:** a presented poll reads as one finished slide ([1be562c0](https://github.com/Slatebox/slatebox/commit/1be562c04f8f97a34e5977e08a30cc9cfa4a839b))
+- **signup:** verify-email step names the new address at once; a compact sheet on phones ([5b129ec3](https://github.com/Slatebox/slatebox/commit/5b129ec384b75b439e1b2f8a743da6f87c4c1799))
+- **growth:** Keep on the agent example note, and count the example preview ([2feaf0ec](https://github.com/Slatebox/slatebox/commit/2feaf0ec53907ad312d09be6414c74f68689b5ff))
+
 ## [2.10.1] - 2026-12-05
 
 ### Added
@@ -2464,7 +2480,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.10.1...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.10.2...HEAD
+[2.10.2]: https://github.com/Slatebox/slatebox/compare/v2.10.1...v2.10.2
 [2.10.1]: https://github.com/Slatebox/slatebox/compare/v2.10.0...v2.10.1
 [2.10.0]: https://github.com/Slatebox/slatebox/compare/v2.9.1...v2.10.0
 [2.9.1]: https://github.com/Slatebox/slatebox/compare/v2.9.0...v2.9.1
