@@ -114,6 +114,8 @@ export function securityScript(path) {
   assertSourced([...steps, ...path.filter((step) => step.kind === 'check').flatMap((step) => step.questions)], facts, 'security script')
   return {
     v: 1, courseId: 'security-awareness', readOnly: true,
+    // a guided journey across the one slate: the road of five lessons, each lesson's source pushed into
+    camera: 2,
     eras: ERAS,
     type: { display: 'Space Grotesk', text: 'Inter', mono: 'IBM Plex Mono' },
     steps,
