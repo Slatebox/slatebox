@@ -22,6 +22,8 @@ import { createSourceVerifier, safeFetchUrl, videoPublishersFrom } from './sourc
 import { RESEARCH_MAX_TOKENS, createPublicCourseBuilder, PUBLIC_FEATURE, researchUsageOf, searchPlanOf } from './public-builder.mjs'
 import { coursePublisher } from './meteor'
 import { createResourceReader } from './resource-reader.mjs'
+import { hostedSourcePage } from './resource-course.mjs'
+import { LibraryItems } from '../../imports/api/common/models'
 
 export const CourseDrafts = new Mongo.Collection('courseDrafts')
 // courses from the person's own resources (owner 2026-12-05): what they shared, read and kept 30 days (resource-reader.mjs)
@@ -110,22 +112,28 @@ export const publicCourseBuilder = createPublicCourseBuilder({
   },
 })
 
-// The source page of a resource with no public address of its own: its text as the person shared it, with its credit,
-// read-only and never indexed. Its address is unguessable and appears only in the course that cites it.
+// The source page of a resource with no public address of its own: its opening as the person shared it, with its
+// credit, read-only and never indexed (resource-course.mjs hostedSourcePage: never the whole text, and gone once no
+// course that cites it is published). Its address is unguessable and appears only in the course that cites it.
 const escapeHtml = (text) => String(text ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const handlers = WebApp.handlers || WebApp.connectHandlers
 handlers.use('/courses/sources', async (request, res, next) => {
   const id = new URL(request.url, 'http://x').pathname.replace(/^\//, '').replace(/\/$/, '')
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(id) || request.method !== 'GET') return next()
-  const doc = await CourseResources.findOneAsync({ _id: id }, { fields: { kind: 1, title: 1, author: 1, site: 1, text: 1, readAt: 1 } }).catch(() => null)
-  if (!doc || doc.kind === 'url') {
+  const doc = await CourseResources.findOneAsync({ _id: id }, { fields: { kind: 1, title: 1, author: 1, text: 1, check: 1 } }).catch(() => null)
+  const citing = doc && doc.kind !== 'url'
+    ? await LibraryItems.rawCollection().find({ kind: 'course', 'course.basedOn.url': hostedSourceUrl(id) }, { projection: { status: 1 } }).toArray().catch(() => null)
+    : []
+  const page = citing ? hostedSourcePage(doc, { citedBy: citing.map((item) => item.status) }) : null
+  if (!page) {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'X-Robots-Tag': 'noindex' })
     return res.end('Not found')
   }
-  const paragraphs = String(doc.text || '').split('\n').map((line) => (line.startsWith('# ') ? `<h2>${escapeHtml(line.slice(2))}</h2>` : `<p>${escapeHtml(line)}</p>`)).join('\n')
-  const credit = doc.author ? ` by ${escapeHtml(doc.author)}` : ''
+  const paragraphs = page.lines.map((line) => (line.startsWith('# ') ? `<h2>${escapeHtml(line.slice(2))}</h2>` : `<p>${escapeHtml(line)}</p>`)).join('\n')
+  const credit = page.credit ? `<p><small>Written by ${escapeHtml(page.credit)}.</small></p>` : ''
+  const more = page.more ? '<p><small>This page shows the opening of the material the course was built from.</small></p>' : ''
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'public, max-age=300', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'" })
-  return res.end(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(doc.title)}</title><style>body{font:17px/1.6 Georgia,serif;max-width:44rem;margin:2rem auto;padding:0 1rem;color:#1d1a16}small{color:#6b625a;font-family:system-ui,sans-serif}</style></head><body><small>A source of a Slatebox course, shared by its author.</small><h1>${escapeHtml(doc.title)}</h1><p><small>${credit ? `Written${credit}.` : ''}</small></p>${paragraphs}</body></html>`)
+  return res.end(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(page.title)}</title><style>body{font:17px/1.6 Georgia,serif;max-width:44rem;margin:2rem auto;padding:0 1rem;color:#1d1a16}small{color:#6b625a;font-family:system-ui,sans-serif}</style></head><body><small>A source of a Slatebox course, shared by its author.</small><h1>${escapeHtml(page.title)}</h1>${credit}${paragraphs}${more}</body></html>`)
 })
 
 /** A guest signs up as another account (methods/guest-handover.js through learn.claimGuest): their builds move with them. */
@@ -144,3 +152,5 @@ indexed(CourseDrafts.rawCollection().createIndex({ expiresAt: 1 }, { expireAfter
 // a person's resources; one goes 30 days after it was read
 indexed(CourseResources.rawCollection().createIndex({ userId: 1, readAt: -1 }))
 indexed(CourseResources.rawCollection().createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }))
+// the courses that cite a source page (its page is gone once none of them is published)
+indexed(LibraryItems.rawCollection().createIndex({ 'course.basedOn.url': 1 }, { sparse: true }))

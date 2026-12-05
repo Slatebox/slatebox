@@ -81,7 +81,9 @@ export class FetchRefused extends Error {
 }
 
 // allowHosts: when set, the only host names this fetch may reach, on the first request and on
-// every redirect (an outside service's fixed endpoints, such as a video host's oEmbed).
+// every redirect (an outside service's fixed endpoints, such as a video host's oEmbed): a list of
+// names, or a function of the lowercased host name that answers whether it may be reached (a page's
+// own site, say). Either way every address is still checked public.
 export function checkUrl(raw, allowHosts) {
   let url
   try {
@@ -96,7 +98,8 @@ export function checkUrl(raw, allowHosts) {
     throw new FetchRefused('That address is not public.')
   }
   if (net.isIP(host) && !isPublicAddress(host)) throw new FetchRefused('That address is not public.')
-  if (allowHosts && !allowHosts.includes(host.toLowerCase())) throw new FetchRefused('That address is not one this fetch may reach.')
+  const allowed = typeof allowHosts === 'function' ? (name) => allowHosts(name) === true : (name) => allowHosts.includes(name)
+  if (allowHosts && !allowed(host.toLowerCase())) throw new FetchRefused('That address is not one this fetch may reach.')
   return url
 }
 

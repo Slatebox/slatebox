@@ -3355,6 +3355,7 @@
                       "tool.plan_resource_course",
                       "learn.public.research.resources",
                       "learn.public.draft.resources",
+                      "learn.public.review.resources",
                       "learn.public.resources.user"
                     ],
                     "description": "The prompt, for example shape.system."
@@ -3740,6 +3741,7 @@
                       "tool.plan_resource_course",
                       "learn.public.research.resources",
                       "learn.public.draft.resources",
+                      "learn.public.review.resources",
                       "learn.public.resources.user"
                     ],
                     "description": "The prompt, for example shape.system."
@@ -4142,6 +4144,7 @@
                 "tool.plan_resource_course",
                 "learn.public.research.resources",
                 "learn.public.draft.resources",
+                "learn.public.review.resources",
                 "learn.public.resources.user"
               ],
               "description": "The prompt, for example shape.system."
@@ -4466,6 +4469,7 @@
                 "tool.plan_resource_course",
                 "learn.public.research.resources",
                 "learn.public.draft.resources",
+                "learn.public.review.resources",
                 "learn.public.resources.user"
               ],
               "description": "The prompt, for example shape.system."
@@ -5312,6 +5316,7 @@
                       "tool.plan_resource_course",
                       "learn.public.research.resources",
                       "learn.public.draft.resources",
+                      "learn.public.review.resources",
                       "learn.public.resources.user"
                     ],
                     "description": "For target prompt: the prompt."
@@ -14766,7 +14771,7 @@
                     },
                     "reason": {
                       "type": "string",
-                      "description": "Why it could not be read: invalid, private_address, off_site, robots, paywalled, login, too_short, not_text, unreadable, too_large, file_type, video, empty or declined."
+                      "description": "Why it could not be read: invalid, private_address, off_site, robots, paywalled, blocked, login, too_short, not_text, unreadable, too_large, file_type, video, empty or declined."
                     },
                     "message": {
                       "type": "string",
