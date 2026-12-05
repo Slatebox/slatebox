@@ -19,6 +19,11 @@
 //   exhibit     { pathStepId (a read step), when, hero: { scene, alt } , artifacts: [Artifact] (1 to 8), quote?: Quote,
 //               whatChanged, whyItMattered, beforeAfter?: { before, after }, slateRef? }
 //               A moment. Open MOMENT_READ_SECONDS on the server's clock counts as reading its path step.
+//               code?: { file, url (https: the file as published), from (its first line number), lines: [line] (1 to
+//               CODE_LIMITS.lines, each as written in the file: no line is retyped), highlight?: [line numbers to light],
+//               caption?, copyright (the copyright line as the license states it), license (e.g. MIT) }: a code card on
+//               the moment, set in the course's mono face with numbered and highlighted lines. With camera: 2 it is the
+//               moment's specimen, the place the camera pushes into. Only code whose license allows adapting it.
 //   artifact    { artifact: Artifact, reader: 'side', summary? }          a paper or page, read in the side reader
 //   video       { media: { url, title, publisher, credit }, caption? }  YouTube or Vimeo from the original publisher,
 //               played in the provider's privacy player only once the learner presses play
@@ -117,6 +122,8 @@ export const QUESTION_TYPES = Object.freeze(['single', 'truefalse', 'multi'])
 export const SCRIPT_VIDEO_PROVIDERS = Object.freeze(['youtube', 'vimeo'])
 /** The faces the app serves itself (web/app/public/fonts/fonts.css): no font CDN. */
 export const SELF_HOSTED_FONTS = Object.freeze(['Fraunces', 'Lora', 'Inter', 'IBM Plex Mono', 'Space Grotesk', 'Anton', 'Abril Fatface', 'Manrope', 'PT Sans'])
+/** A code card: at most 16 lines of up to 110 characters, so it reads at the size the camera pushes in to. */
+export const CODE_LIMITS = Object.freeze({ lines: 16, lineChars: 110, file: 120, caption: 300, copyright: 160, license: 40 })
 export const SCRIPT_LIMITS = Object.freeze({ steps: 200, title: 140, text: 700, prompt: 300, option: 90, options: 6, choices: 4, artifacts: 8, quoteWords: 25, reflectChars: 1200, credits: 12 })
 /** The most artifacts one predict or check may cite. */
 export const CITE_LIMIT = 4
@@ -326,6 +333,23 @@ function artifactProblems(artifact, where, bad, stepId) {
   if (!text(artifact.check)) bad('artifact_check', `${where}: "${text(artifact.title)}" has a check phrase from its page.`, stepId)
 }
 
+/** A code card's problems (an exhibit's code): its file, address, numbered lines, lit lines and license. */
+function codeProblems(code, where, bad, stepId) {
+  if (!plain(code)) { bad('code', `${where}: a code card is an object.`, stepId); return }
+  if (!text(code.file) || text(code.file).length > CODE_LIMITS.file) bad('code', `${where}: a code card names its file (up to ${CODE_LIMITS.file} characters).`, stepId)
+  if (!https(code.url)) bad('code', `${where}: a code card links to the file as published (https).`, stepId)
+  if (!Number.isInteger(code.from) || code.from < 1) bad('code', `${where}: a code card says the line number it starts at.`, stepId)
+  const lines = code.lines
+  if (!Array.isArray(lines) || lines.length < 1 || lines.length > CODE_LIMITS.lines || lines.some((line) => typeof line !== 'string' || line.length > CODE_LIMITS.lineChars || /[\n\r]/.test(line))) {
+    bad('code_lines', `${where}: a code card holds 1 to ${CODE_LIMITS.lines} lines of up to ${CODE_LIMITS.lineChars} characters each.`, stepId)
+    return
+  }
+  const last = code.from + lines.length - 1
+  if (code.highlight !== undefined && (!Array.isArray(code.highlight) || code.highlight.some((n) => !Number.isInteger(n) || n < code.from || n > last))) bad('code_lines', `${where}: a code card lights only its own lines (${code.from} to ${last}).`, stepId)
+  if (code.caption !== undefined && (!text(code.caption) || text(code.caption).length > CODE_LIMITS.caption)) bad('code', `${where}: a code card's caption has 1 to ${CODE_LIMITS.caption} characters.`, stepId)
+  if (!text(code.copyright) || text(code.copyright).length > CODE_LIMITS.copyright || !text(code.license) || text(code.license).length > CODE_LIMITS.license) bad('code_license', `${where}: a code card carries its copyright line and license.`, stepId)
+}
+
 function kindProblems(step, where, bad) {
   const id = step.id
   const need = (value, max, what) => {
@@ -362,6 +386,7 @@ function kindProblems(step, where, bad) {
           if (/^["“'‘]|["”'’]$/.test(text(q.text))) bad('quote_marks', `${where}: write the quote without its quotation marks; the player adds them.`, id)
         }
       }
+      if (step.code !== undefined) codeProblems(step.code, where, bad, id)
       if (step.beforeAfter !== undefined && (!plain(step.beforeAfter) || !text(step.beforeAfter.before) || !text(step.beforeAfter.after))) bad('before_after', `${where}: before → after names both.`, id)
       break
     }

@@ -14,6 +14,8 @@ import { SECURE_YOUR_STARTUP } from '../web/app/imports/api/common/learn/library
 import { THREAT_MODELING_AS_A_TEAM } from '../web/app/imports/api/common/learn/library-courses/threat-modeling-as-a-team.mjs'
 import { PERSONAL_DATA_AT_WORK } from '../web/app/imports/api/common/learn/library-courses/personal-data-at-work.mjs'
 import { ACCESSIBILITY_FOR_PRODUCT_TEAMS } from '../web/app/imports/api/common/learn/library-courses/accessibility-for-product-teams.mjs'
+import { BACKPROP_FROM_SCRATCH } from '../web/app/imports/api/common/learn/library-courses/backprop-from-scratch.mjs'
+import { GPT_FROM_SCRATCH } from '../web/app/imports/api/common/learn/library-courses/gpt-from-scratch.mjs'
 import { AI_2010_2026_CLASSIC, SECURITY_AWARENESS_CLASSIC } from './fixtures/classic-courses/index.mjs'
 import {
   BETTER_THAN_COLUMN, COLUMN_KINDS, COLUMN_SHARE_MAX, FIT, LENGTH_MINIMUMS, QUALITY_LIMITS, RUBRIC_KEYS, RUN_MAX, TEACHES, VARIETY_MIN, cleanUrl,
@@ -504,9 +506,9 @@ test('the security awareness course as it walked (the default script) fails vari
   for (const id of ['interaction-variety', 'column-share']) assert.ok(failed.includes(id), `${id}: ${failed}`)
 })
 
-test('the reworked library courses (A6, A7) and the catalog courses (E1, C-A1, F1, G2) pass every interaction item: 6 kinds or more, no run of 3, columns at most 40%, each fitting its concept, something to keep', () => {
+test('the reworked library courses (A6, A7) and the catalog courses (E1, C-A1, B1, G1, F1, G2, the deep AI track) pass every interaction item: 6 kinds or more, no run of 3, columns at most 40%, each fitting its concept, something to keep', () => {
   const INTERACTION_ITEMS = ['interaction-variety', 'interaction-runs', 'column-share', 'interaction-fit', 'interaction-useful']
-  for (const entry of [AI_2010_2026, SECURITY_AWARENESS, AI_LITERACY_AT_WORK, GIT_FOR_TEAMS, SECURE_YOUR_STARTUP, THREAT_MODELING_AS_A_TEAM, PERSONAL_DATA_AT_WORK, ACCESSIBILITY_FOR_PRODUCT_TEAMS]) {
+  for (const entry of [AI_2010_2026, SECURITY_AWARENESS, AI_LITERACY_AT_WORK, GIT_FOR_TEAMS, SECURE_YOUR_STARTUP, THREAT_MODELING_AS_A_TEAM, PERSONAL_DATA_AT_WORK, ACCESSIBILITY_FOR_PRODUCT_TEAMS, BACKPROP_FROM_SCRATCH, GPT_FROM_SCRATCH]) {
     const result = courseQuality({ script: entry.script, minutes: entry.course.minutes, library: true, eraCheckQuestions: checkCounts(entry), eraCheckKinds: checkKinds(entry), now: NOW })
     for (const id of INTERACTION_ITEMS) assert.equal(itemOf(result, id).pass, true, `${entry.slug} ${id}: ${itemOf(result, id).detail}`)
     assert.ok(Number(/^(\d+) kinds/.exec(itemOf(result, 'interaction-variety').detail)[1]) >= 7, entry.slug)
