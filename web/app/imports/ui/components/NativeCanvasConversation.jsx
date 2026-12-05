@@ -33,7 +33,7 @@ import {readAddToProjectRequest} from '../../api/common/project-items.mjs'
 import {leftOutLine,usedLookWords} from './infographics/picker-model.mjs'
 import {intentReply,matchChatIntent,needsVendors,storedIntent} from '../../api/common/chat-intents/index.mjs'
 import EnterpriseSlot from '../common/EnterpriseSlot'
-import {matchImportIntent} from '../../api/common/chat-intents/import-match.mjs'
+import {routeImport} from '../../api/common/chat-intents/route.mjs'
 import {importReply} from '../../api/common/chat-intents/import.mjs'
 import {chatCard} from './chat-cards/import-cards.jsx'
 // An import action's card, shared with the board's chat (chat-cards/RoutedIntentCard.jsx).
@@ -301,7 +301,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       // An action said in words ("import from Canva", "import this file"): its card, here, with no agent call.
       // Only the person's click on the card runs the action: the same registry actions as MCP, exec and the API.
       // A tool this server has not turned on (SharePoint and OneDrive while their switch is off): it says so plainly.
-      const picked=matchImportIntent(message,{importSources:enterpriseSlots.get('chat.importSources') || [],importUnavailable:enterpriseSlots.get('chat.importUnavailable') || []})
+      // The one import step every chat on a slate reads (chat-intents/route.mjs routeImport; a board's chat reads it too).
+      const picked=routeImport(message,{importSources:enterpriseSlots.get('chat.importSources') || [],importUnavailable:enterpriseSlots.get('chat.importUnavailable') || [],acceptImportCard:name=>Boolean(chatCard(name))})?.match
       if(picked && !picked.card && picked.say) {
         remember({id,message,reply:picked.say})
         return replyAnswer(picked.say)

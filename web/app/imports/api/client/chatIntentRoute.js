@@ -31,6 +31,8 @@ export function createIntentRouter({ shareId }) {
       const found = routeNeedsVendors(message) ? await vendors() : []
       return routeChatIntent(message, {
         importSources: enterpriseSlots.get('chat.importSources') || [],
+        // a tool this server has not turned on (SharePoint and OneDrive while off): its plain words, as on a plain slate
+        importUnavailable: enterpriseSlots.get('chat.importUnavailable') || [],
         acceptImportCard: name => Boolean(chatCard(name)),
         rooms: roomsHere(), live: liveCanOpen(), places: enterpriseState(Meteor.settings).unlocked,
         vendors: found, shareId, integrations: integrationsOpen(), board, boardOwns,
@@ -39,6 +41,7 @@ export function createIntentRouter({ shareId }) {
     async answer(routed, { typed = true, session, context }) {
       if (routed.kind === 'import') {
         const picked = routed.match
+        if (!picked.card) return { reply: picked.say, attach: null }
         return { reply: importReply(picked) || 'Here it is.', attach: { type: 'import', card: { name: picked.card, intent: picked.intent, params: picked.params } } }
       }
       if (routed.kind === 'sharePresent') {
