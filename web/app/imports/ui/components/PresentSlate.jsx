@@ -78,9 +78,9 @@ const PLAN_SECOND_MODEL_AFTER_MS = 31_000
 const PLANNING = 'Planning with Slatebox…'
 const PLANNING_SECOND = 'Still planning, trying a second model…'
 const noPlan = (why) => `Slatebox's plan is unavailable: ${why}${/[.!?]$/.test(why) ? '' : '.'} Showing an automatic grouping of the slate.`
-// A plan the model was too slow for (or could not make) is worth asking for again: the provider is often quicker on a
-// second try. A refusal by the meter has its own way on (PayNotice).
-const planRetryable = (notice) => typeof notice === 'string' && notice.startsWith("Slatebox's plan is unavailable:")
+// A plan the model was too slow for (or could not be reached for) is worth asking for again: the provider is often
+// quicker on a second try. A missing key or a refusal by the meter is not (PayNotice has its own way on).
+const planRetryable = (notice) => typeof notice === 'string' && notice.startsWith("Slatebox's plan is unavailable:") && /took too long|could not be reached/i.test(notice)
 // What the presenter says when the planner answered without a plan: an empty slate is just said.
 const noticeFor = (result) => (result.trivial ? null : result.empty ? result.reason : noPlan(planFailureReason(result)))
 // A saved deck played over the slate as it is now: notes that are gone are left out, notes added
