@@ -74,9 +74,9 @@ function ops() {
   const out = []
   // The wheel and its title.
   out.push(
-    kicker('t-kicker', 'NIST CSF 2.0 in 10 minutes', { x: -900, y: -1520, width: 1800, height: 40 }),
-    label('t-title', 'Six Functions. One wheel.', { x: -900, y: -1470, width: 2000, height: 140 }, { fontWeight: 800, fontSize: 112, letterSpacing: -0.02 }),
-    label('t-sub', 'The shared language of security programs, as the framework itself draws it: GOVERN in the middle, five Functions around it.', { x: -900, y: -1310, width: 1900, height: 100 }, { fontSize: 32, foregroundColor: MUTED }),
+    kicker('t-kicker', 'NIST CSF 2.0 in 10 minutes', { x: -2300, y: -1060, width: 1300, height: 40 }),
+    label('t-title', 'Six Functions.\nOne wheel.', { x: -2300, y: -1000, width: 1300, height: 280 }, { fontWeight: 800, fontSize: 112, letterSpacing: -0.02 }),
+    label('t-sub', 'The shared language of security programs, as the framework itself draws it: GOVERN in the middle, five Functions around it.', { x: -2300, y: -700, width: 1250, height: 150 }, { fontSize: 32, foregroundColor: MUTED }),
     ...WHEEL.ops,
   )
   // Why it exists.
@@ -103,7 +103,7 @@ function ops() {
   // The Tiers as a staircase.
   const TIERS = [
     { n: 1, name: 'Partial', body: 'Risk is managed ad hoc, case by case.' },
-    { n: 2, name: 'Risk Informed', body: 'Practices are approved by management, but are not yet policy across the organization.' },
+    { n: 2, name: 'Risk Informed', body: 'Practices are approved by management, but may not be policy across the organization.' },
     { n: 3, name: 'Repeatable', body: 'Practices are formally approved, expressed as policy, and reviewed.' },
     { n: 4, name: 'Adaptive', body: 'Practices adapt from lessons learned and predictive indicators.' },
   ]
@@ -185,15 +185,15 @@ function ops() {
   out.push(cite('lap-cite', 'Actions from NIST SP 1300; Function definitions from CSWP 29, Sec. 2', { x: -1820, y: 2610, width: 1400, height: 28 }))
   // The citation card, and the wheel to copy.
   out.push(
-    note('cite-card', '', { x: -2300, y: 2800, width: 2700, height: 760 }, { backgroundColor: '#e8edf3', borderColor: GOV, borderWidth: 2 }, 'rectangle'),
+    note('cite-card', '', { x: -2300, y: 2800, width: 1500, height: 640 }, { backgroundColor: '#e8edf3', borderColor: GOV, borderWidth: 2 }, 'rectangle'),
     label('cite-kicker', 'Source', { x: -2240, y: 2840, width: 600, height: 40 }, { fontFamily: MONO, fontSize: 22, foregroundColor: GOV, textTransform: 'uppercase', letterSpacing: 0.14, backgroundColor: '#e8edf3' }),
-    label('cite-text', P3_ATTRIBUTION, { x: -2240, y: 2900, width: 2580, height: 200 }, { fontSize: 32, backgroundColor: '#e8edf3' }),
-    label('cite-also', 'Also: NIST Cybersecurity Framework 2.0: Small Business Quick-Start Guide, NIST SP 1300 (2024), doi:10.6028/NIST.SP.1300.', { x: -2240, y: 3120, width: 2580, height: 90 }, { fontSize: 26, backgroundColor: '#e8edf3' }),
-    label('cite-standard', 'Not affiliated with or endorsed by NIST. The wheel and every figure are drawn by Slatebox; NIST’s own figures, logo and badges are not used. Some icons from Noun Project (public domain), credited as each step shows them.', { x: -2240, y: 3230, width: 2580, height: 130 }, { fontSize: 24, foregroundColor: MUTED, backgroundColor: '#e8edf3' }),
-    note('copy-card', '', { x: 1450, y: 420, width: 1300, height: 700 }, { backgroundColor: INK }, 'rectangle'),
-    label('copy-head', 'Copy this wheel into your slate.', { x: 1500, y: 460, width: 1200, height: 150 }, { fontWeight: 800, fontSize: 60, foregroundColor: '#ffffff', backgroundColor: INK }),
-    label('copy-body', 'Make it yours copies the whole slate. The wheel is a hub and five wedges, plain notes: recolor them for your own current and target profiles, and connect your controls to them.', { x: 1500, y: 620, width: 1200, height: 330 }, { fontSize: 38, foregroundColor: '#ffffff', backgroundColor: INK }),
-    label('copy-next', 'Related: How a breach happens: the Lapsus$ story · Passkeys explained', { x: 1500, y: 980, width: 1200, height: 100 }, { fontSize: 28, foregroundColor: '#bdbdbd', backgroundColor: INK }),
+    label('cite-text', P3_ATTRIBUTION, { x: -2240, y: 2900, width: 1380, height: 220 }, { fontSize: 38, backgroundColor: '#e8edf3' }),
+    label('cite-also', 'Also: NIST Cybersecurity Framework 2.0: Small Business Quick-Start Guide, NIST SP 1300 (2024), doi:10.6028/NIST.SP.1300.', { x: -2240, y: 3140, width: 1380, height: 90 }, { fontSize: 28, backgroundColor: '#e8edf3' }),
+    label('cite-standard', 'Not affiliated with or endorsed by NIST. The wheel and every figure are drawn by Slatebox; NIST’s own figures, logo and badges are not used. Some icons from Noun Project (public domain), credited as each step shows them.', { x: -2240, y: 3250, width: 1380, height: 150 }, { fontSize: 26, foregroundColor: MUTED, backgroundColor: '#e8edf3' }),
+    note('copy-card', '', { x: 700, y: 760, width: 1300, height: 700 }, { backgroundColor: INK }, 'rectangle'),
+    label('copy-head', 'Copy this wheel into your slate.', { x: 750, y: 800, width: 1200, height: 150 }, { fontWeight: 800, fontSize: 60, foregroundColor: '#ffffff', backgroundColor: INK }),
+    label('copy-body', 'Make it yours copies the whole slate. The wheel is a hub and five wedges, plain notes: recolor them for your own current and target profiles, and connect your controls to them.', { x: 750, y: 960, width: 1200, height: 330 }, { fontSize: 38, foregroundColor: '#ffffff', backgroundColor: INK }),
+    label('copy-next', 'Related: How a breach happens: the Lapsus$ story · Passkeys explained', { x: 750, y: 1320, width: 1200, height: 100 }, { fontSize: 28, foregroundColor: '#bdbdbd', backgroundColor: INK }),
   )
   out.push(line('lap-icon', 'lap-gv', { lineColor: INK, lineWidth: 4 }))
   for (let k = 0; k < TRACE.length - 1; k += 1) out.push(line(`lap-${TRACE[k].code.toLowerCase()}`, `lap-${TRACE[k + 1].code.toLowerCase()}`, { lineColor: INK, lineWidth: 4 }))
