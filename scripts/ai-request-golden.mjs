@@ -667,7 +667,8 @@ async function recordPresentations(methods, calls) {
   })
   const plan = async (name, args) => {
     const before = calls.length
-    try { await analyze({ presentationData, ...args }) } catch (e) { if (process.env.GOLDEN_DEBUG) console.error(name, e) }
+    // as Meteor calls a method: with its invocation (presentations.analyze unblocks its connection first)
+    try { await analyze.call({ userId: 'ana', connection: { id: 'conn1' }, unblock() {} }, { presentationData, ...args }) } catch (e) { if (process.env.GOLDEN_DEBUG) console.error(name, e) }
     out[name] = calls.length > before ? clone(timeless(calls.at(-1))) : { sent: null }
   }
   await plan('presentation:art', { slate: { shareId: 'share1', name: 'Spring launch' } })

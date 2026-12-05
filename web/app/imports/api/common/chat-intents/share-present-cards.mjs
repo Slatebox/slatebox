@@ -230,6 +230,8 @@ function liveCard(card, live, words) {
   }
 }
 
+const joinWayOf = (ways) => (typeof ways?.code === 'string' && ways.code && typeof ways.link === 'string' && ways.link ? { code: ways.code, link: ways.link } : {})
+
 function roomCard(card, room, joinWays = null) {
   const words = room.status === 'locked'
     ? `Locked: no new seats. ${plural(room.seatCount || 0, 'person', 'people')} in.`
@@ -239,7 +241,9 @@ function roomCard(card, room, joinWays = null) {
     data: { ...card.data, room: { roomId: room.roomId, status: room.status, seatCount: room.seatCount || 0 }, ...(joinWays && { code: joinWays.code, link: joinWays.link }) },
     words,
     buttons: [
-      { id: 'joinCard', label: 'Show join card', run: { actionId: 'rooms.showJoinCard', input: { roomId: room.roomId } } },
+      // The code and link rooms.open (or rooms.rotateCode) answered: the server keeps only their hashes, so the card
+      // is drawn with them (chatActions.js sends a newer code this screen was shown, as after the badge's New code).
+      { id: 'joinCard', label: 'Show join card', run: { actionId: 'rooms.showJoinCard', input: { roomId: room.roomId, ...joinWayOf(joinWays || card.data) } } },
       room.status === 'locked'
         ? { id: 'unlock', label: 'Unlock', run: { actionId: 'rooms.unlock', input: { roomId: room.roomId } } }
         : { id: 'lock', label: 'Lock', run: { actionId: 'rooms.lock', input: { roomId: room.roomId } } },
