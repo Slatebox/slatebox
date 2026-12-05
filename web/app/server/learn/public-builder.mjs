@@ -27,6 +27,12 @@
 //                 code builds the course-script v1 from them (eras with ERA_PALETTES or a generated palette that
 //                 passes contrast, exhibits, artifact and video steps, polls, predictions, checks, an eraCheck per
 //                 section, a finale, cites), then cleanScript and splitScript, then compileCourse() into slates
+//                 Or, with draftMode 'sections', planned then drafted section by section: one outline_course call
+//                 (each section's ideas with their facts and sources, its interactions, what its check tests, inside the
+//                 length's counts), every section at once in its own draft_course_section call with the full pages of
+//                 its sources, a check of each section (sectionLint, one check_course_section call) and one rewrite of
+//                 each section marked down, assembled into the same draft; the self-review then rewrites only the
+//                 sections the review names
 //   5. sections   each section is a suggestion: keep, discard, or revise it in the author's words (one
 //                 'learn.public.revise' call each). Nothing is ever lost: a discarded revision goes back to the
 //                 version before it, a discarded section comes back when kept, so every choice can be undone
@@ -89,6 +95,8 @@ export const RESEARCH_MAX_TOKENS = 24000
  * about seven cents a draft, inside the build's spending limit.
  */
 export const DRAFT_MAX_TOKENS = 48000
+/** The cap of one outline or one section call (section-parallel drafting): a part of the course, thought through. */
+export const SECTION_MAX_TOKENS = 24000
 
 /**
  * How the research call searches, from agent-reach/sov-core.mjs searchModeOf: 'openai-responses', 'meta-responses',
@@ -124,6 +132,9 @@ export const PUBLIC_BUILD_LIMITS = Object.freeze({
   improveRounds: 2, improveReserve: 0.3, improveMinMicros: 150_000,
   // what the draft, a revision and the review read of each source's page (excerpt), all sources together and one each
   pageChars: 36_000, pageCharsEach: 3_600,
+  // section-parallel drafting: what one section's call reads of the pages of its own sources, and the most an exhibit's
+  // two texts hold before code calls it two ideas (sectionLint)
+  sectionPageChars: 8_000, exhibitChars: 700,
 })
 export const SCENE_IDS = Object.freeze(Object.keys(SCENES))
 export const PALETTE_NAMES = Object.freeze(['deep', 'transformer', 'agents'])
@@ -329,6 +340,59 @@ export const REVISE_TOOL = Object.freeze({
     },
   },
 })
+// Section-parallel drafting (draftMode 'sections'): the plan (outline_course), each section from it (draft_course_section,
+// the draft's own section shape) and each section's check before the review (check_course_section)
+const outlineSectionSchema = {
+  type: 'object',
+  properties: {
+    title: { type: 'string' },
+    span: { type: 'string', description: 'The years or the stage it covers, in a few words.' },
+    palette: { type: 'string', enum: [...PALETTE_NAMES] },
+    ideas: {
+      type: 'array', description: 'One per exhibit the length gives this section, each one idea only.',
+      items: { type: 'object', properties: { idea: { type: 'string' }, facts: { type: 'string', description: 'The concrete facts that teach it, as the pages state them.' }, sourceIds: { type: 'array', items: { type: 'string' } } }, required: ['idea', 'sourceIds'] },
+    },
+    asks: {
+      type: 'array', description: 'One per interaction the length gives this section.',
+      items: { type: 'object', properties: { teaches: { type: 'string', enum: [...TEACHES] }, kind: { type: 'string' }, uses: { type: 'string', description: 'The taught fact it uses.' } }, required: ['teaches', 'kind'] },
+    },
+    checkFacts: { type: 'array', items: { type: 'string' }, description: 'The different taught facts the closing check tests.' },
+  },
+  required: ['title', 'ideas'],
+}
+export const PLAN_TOOL = Object.freeze({
+  name: 'outline_course',
+  description: codePromptText('tool.outline_course'),
+  parameters: {
+    type: 'object',
+    properties: {
+      title: { type: 'string' },
+      summary: { type: 'string' },
+      badgeName: { type: 'string' },
+      overview: { type: 'object', properties: { steps: { type: 'array', items: stepSchema } }, required: ['steps'] },
+      sections: { type: 'array', minItems: PUBLIC_BUILD_LIMITS.sections[0], maxItems: PUBLIC_BUILD_LIMITS.sections[1], items: outlineSectionSchema },
+      finale: { type: 'object', properties: { headline: { type: 'string' }, body: { type: 'string' } }, required: ['headline'] },
+    },
+    required: ['title', 'overview', 'sections', 'finale'],
+  },
+})
+export const SECTION_TOOL = Object.freeze({
+  name: 'draft_course_section',
+  description: codePromptText('tool.draft_course_section'),
+  parameters: sectionSchema,
+})
+export const SECTION_CHECK_TOOL = Object.freeze({
+  name: 'check_course_section',
+  description: codePromptText('tool.check_course_section'),
+  parameters: {
+    type: 'object',
+    properties: {
+      scores: { type: 'object', properties: Object.fromEntries(RUBRIC_KEYS.map((key) => [key, { type: 'integer', minimum: 1, maximum: 5 }])), required: [...RUBRIC_KEYS] },
+      findings: { type: 'array', maxItems: 6, items: { type: 'string' } },
+    },
+    required: ['scores'],
+  },
+})
 export const SCOPE_TOOL = Object.freeze({
   name: 'classify_course_topic',
   description: codePromptText('tool.classify_course_topic'),
@@ -407,14 +471,14 @@ export function sourceCatalog(sources) {
  */
 // what one interaction between the exhibits costs in a plan: the mix of round 2 kinds and predictions averages this
 const ASK_SECONDS = 50
-export function lengthPlan(minutes) {
+/** The plan nearest the length asked for (lengthPlan's): { sections, exhibits, asks, reflects, mins } or null. Pure. */
+export function lengthPlanOf(minutes) {
   const budget = lengthBudget(minutes)
-  if (!budget) return ''
+  if (!budget) return null
   const q = budget.eraCheckQuestions
   const sec = STEP_SECONDS
-  const fixed = sec.chapter + sec.poll + sec.finale // the overview's chapter and poll, and the finale
+  const fixed = sec.chapter + sec.poll + sec.finale
   let best = null
-  // sections, exhibits, answer steps (predictions and checks) and reflections: the plan nearest the length asked for
   for (let sections = budget.sections; sections <= Math.min(PUBLIC_BUILD_LIMITS.sections[1], budget.sections + 1); sections += 1) {
     for (let exhibits = Math.max(budget.exhibits, sections); exhibits <= sections * 3; exhibits += 1) {
       for (let asks = sections; asks <= sections * 3; asks += 1) {
@@ -429,6 +493,140 @@ export function lengthPlan(minutes) {
       }
     }
   }
+  return best && { sections: best.sections, exhibits: best.exhibits, asks: best.asks, reflects: best.reflects, mins: best.mins, questions: q }
+}
+
+/**
+ * Each section's share of the plan (section-parallel drafting): its exhibits and interactions, spread as evenly as they
+ * go (the earlier sections take what does not divide), and the reflection in the last section. Pure.
+ * → [{ exhibits, asks, reflect, questions }] ([] for a length the gate does not know)
+ */
+export function sectionAllotments(minutes) {
+  const plan = lengthPlanOf(minutes)
+  if (!plan) return []
+  const share = (total, i) => Math.floor(total / plan.sections) + (i < total % plan.sections ? 1 : 0)
+  return Array.from({ length: plan.sections }, (_, i) => ({ exhibits: share(plan.exhibits, i), asks: share(plan.asks, i), reflect: Boolean(plan.reflects) && i === plan.sections - 1, questions: plan.questions }))
+}
+const allotmentText = (a) => `a chapter, ${a.exhibits} ${a.exhibits === 1 ? 'exhibit' : 'exhibits'}, ${a.asks} ${a.asks === 1 ? 'interaction' : 'interactions'} between them,${a.reflect ? ' one reflection,' : ''} and a check of ${a.questions} questions`
+
+/** The length as the outline reads it: the overview, each section's share, the finale, and why the counts hold. Pure. */
+export function outlinePlan(minutes) {
+  const plan = lengthPlanOf(minutes)
+  if (!plan) return 'none'
+  const shares = sectionAllotments(minutes).map((a, i) => `section ${i + 1}: ${allotmentText(a)}`).join('; ')
+  return `The course must play in about ${minutes} minutes and is timed step by step, so keep these counts exactly. The overview: a chapter and a poll or a spectrum. ${plan.sections} sections (${shares}). Then the finale. That plays in about ${Math.round(plan.mins)} minutes. Depth goes into the words of each step and into the reveals and explanations, never into more steps.`
+}
+
+/** The confirmed sources for one section: the pages of the sources its plan names in full, the rest by what they say. Pure. */
+export function sectionCatalog(sources, ids = []) {
+  const mine = new Set(list(ids).map(String))
+  const catalog = sourceCatalog(sources)
+  const full = new Map(list(sources?.artifacts).map((a) => [a.id, a]))
+  return {
+    ...catalog,
+    artifacts: catalog.artifacts.map((a) => {
+      if (!mine.has(a.id)) return { ...a, page: undefined }
+      const excerpt = full.get(a.id)?.excerpt
+      return typeof excerpt === 'string' && excerpt ? { ...a, page: excerpt.slice(0, PUBLIC_BUILD_LIMITS.sectionPageChars) } : a
+    }).map((a) => JSON.parse(JSON.stringify(a))),
+  }
+}
+
+/** The ids of the sources one outline section names (its ideas' sourceIds). Pure. */
+export function outlineSourceIds(section) {
+  return [...new Set(list(section?.ideas).flatMap((idea) => list(idea?.sourceIds)).map(String))]
+}
+
+export function outlineRequest({ topic, audience, minutes, angle = '', sources, sensitive = [] }) {
+  return {
+    system: promptText('learn.public.outline.system', { palettes: PALETTE_NAMES.join(', '), fit: fitPromptText() }),
+    prompts: userText('learn.public.outline.user', {
+      minutes, audience: AUDIENCE_WORDS[audience] || AUDIENCE_WORDS.new, topic, angle,
+      sensitive: sensitive.length ? sensitive.join(', ') : 'none',
+      sources: JSON.stringify(sourceCatalog(sources)), plan: outlinePlan(minutes),
+    }),
+    functions: [withText(PLAN_TOOL)],
+    function_call: { name: PLAN_TOOL.name },
+    maxTokens: SECTION_MAX_TOKENS,
+  }
+}
+
+/**
+ * One section of the plan, written on its own (index from 0): the whole plan for context, this section's share of the
+ * length, and the full pages of the sources its ideas name. fix: { section (the section as the agent wrote it), findings }
+ * to write it again with a review's findings in hand.
+ */
+export function sectionRequest({ topic, audience, minutes, sources, sensitive = [], outline, index, fix = null }) {
+  const allotment = sectionAllotments(minutes)[index] || { exhibits: 1, asks: 1, reflect: false, questions: PUBLIC_BUILD_LIMITS.eraQuestions[0] }
+  const section = list(outline?.sections)[index]
+  return {
+    system: promptText('learn.public.section.system', { minQuestions: PUBLIC_BUILD_LIMITS.eraQuestions[0], scenes: SCENE_IDS.join(', '), fit: fitPromptText() }),
+    prompts: [
+      ...userText('learn.public.section.user', {
+        minutes, audience: AUDIENCE_WORDS[audience] || AUDIENCE_WORDS.new, topic,
+        sensitive: sensitive.length ? sensitive.join(', ') : 'none',
+        outline: JSON.stringify(outline), which: index + 1, plan: allotmentText(allotment),
+        sources: JSON.stringify(sectionCatalog(sources, outlineSourceIds(section))),
+      }),
+      ...(fix ? userText('learn.public.section.fix', { section: JSON.stringify(fix.section), findings: JSON.stringify(fix.findings) }) : []),
+    ],
+    functions: [withText(SECTION_TOOL)],
+    function_call: { name: SECTION_TOOL.name },
+    maxTokens: SECTION_MAX_TOKENS,
+  }
+}
+
+/** One section's check before the review (rubric-aware, cheap): the section as the learner meets it. */
+export function sectionCheckRequest({ steps, outline, sources, minutes, audience }) {
+  return {
+    system: promptText('learn.public.section-check.system', { keys: RUBRIC_KEYS.join(', ') }),
+    prompts: userText('learn.public.section-check.user', { minutes, audience: AUDIENCE_WORDS[audience] || AUDIENCE_WORDS.new, outline: JSON.stringify(outline), section: JSON.stringify(steps), sources: JSON.stringify(sourceCatalog(sources)) }),
+    functions: [withText(SECTION_CHECK_TOOL)],
+    function_call: { name: SECTION_CHECK_TOOL.name },
+  }
+}
+
+/**
+ * What code sees wrong with one drafted section before any review (section-parallel drafting), as findings the writer
+ * can act on: an exhibit that packs several ideas (more than three sentences or exhibitChars in its two texts), and a
+ * check question that uses the same moments, items or stages as an interaction before it (half or more of its
+ * labels). raw: the section as the agent wrote it; before: the raw steps of the course before it. Pure. → [string]
+ */
+export function sectionLint(raw, before = []) {
+  const findings = []
+  const sentenceCount = (text) => String(text || '').split(/(?<=[.!?])\s+/).filter((s) => s.trim()).length
+  for (const step of list(raw?.steps)) {
+    if (!plain(step) || step.kind !== 'exhibit') continue
+    const text = `${step.whatChanged || ''} ${step.whyItMattered || ''}`
+    if (sentenceCount(step.whatChanged) > 3 || text.length > PUBLIC_BUILD_LIMITS.exhibitChars) {
+      findings.push(`The exhibit "${words(step.title, 60)}" holds more than one idea: keep its main idea and move the second into a prediction's or an estimate's reveal or a check question's explain.`)
+    }
+  }
+  const labelsOf = (item) => {
+    if (!plain(item)) return []
+    const out = [
+      ...list(item.chips).map((c) => c?.label), ...list(item.items), ...list(item.flow), ...list(item.cards).map((c) => c?.label),
+      ...(item.question ? labelsOf(item.question) : []),
+    ]
+    return out.filter((s) => typeof s === 'string' && s.trim()).map((s) => s.trim().toLowerCase())
+  }
+  const earlier = [...list(before), ...list(raw?.steps)].filter(plain).map((step) => ({ step, labels: new Set(labelsOf(step)) })).filter((e) => e.labels.size >= 2)
+  for (const question of list(raw?.check?.questions)) {
+    const mine = labelsOf(question)
+    if (mine.length < 2) continue
+    const hit = earlier.find((e) => mine.filter((label) => e.labels.has(label)).length / mine.length >= 0.5)
+    if (hit) findings.push(`The check question "${words(question.prompt, 80)}" uses the same items as the earlier ${hit.step.kind || 'check question'} "${words(hit.step.prompt || hit.step.title, 60)}": test a different taught fact.`)
+  }
+  return findings
+}
+
+export function lengthPlan(minutes) {
+  const budget = lengthBudget(minutes)
+  if (!budget) return ''
+  const q = budget.eraCheckQuestions
+  const sec = STEP_SECONDS
+  // sections, exhibits, answer steps (predictions and checks) and reflections: the plan nearest the length asked for
+  const best = lengthPlanOf(minutes)
   const table = `chapter ${sec.chapter} s, exhibit ${sec.exhibit} s (15 s more for each extra source), artifact ${sec.artifact} s, video its length, poll ${sec.poll} s, confidence ${sec.confidence} s, predict ${sec.predict} s, check ${sec.check} s, reflect ${sec.reflect} s, timeline ${sec.timeline} s, estimate ${sec.estimate} s, spectrum ${sec.spectrum} s, rank ${sec.rank} s, tree ${sec.tree} s, pipeline ${sec.pipeline} s, each section-check question 30 s whatever its type, finale ${sec.finale} s`
   const needs = `at least ${budget.steps} steps, ${budget.exhibits} exhibits, ${budget.sections} sections with an exhibit each, ${budget.engagement} polls, confidence checks or predictions, and a check of ${q} questions closing every section`
   const plan = best
@@ -1588,6 +1786,8 @@ export function createPublicCourseBuilder({
   newId, now = () => new Date(),
   // u11: the preview as real private slates (course-publish.mjs createCoursePublisher: publish, removeSlates)
   slatePreview = null, appOrigin = () => '',
+  // 'whole': the course in one draft call; 'sections': planned, then drafted section by section (draftBySections)
+  draftMode = 'whole',
 }) {
   if (!drafts || !caller || !caps || !request || !search || !verifier || !newId) throw new Error('createPublicCourseBuilder: missing dependencies')
   const notFound = () => problem(404, 'not_found', BUILD_WORDS.notFound)
@@ -1774,9 +1974,19 @@ export function createPublicCourseBuilder({
     let working = await save(draft, { stage: 'working', working: 'research', interview, policy, failure: null, message: null })
     try {
       working = await research(principal, person, working)
-      const drafted = await drafting(principal, person, working)
+      // section by section (draftMode 'sections'), or the whole course in one call: also when a part of the
+      // section-parallel draft did not come back (a declined course stays declined)
+      let drafted = null
+      if (draftMode === 'sections') {
+        drafted = await draftBySections(principal, person, working).catch((error) => {
+          if (error?.status === 422) throw error
+          return null
+        })
+        if (!drafted) working = (await drafts.findOne({ _id: working._id })) || working
+      }
+      if (!drafted) drafted = await drafting(principal, person, working)
       working = await reviewing(principal, person, drafted.draft)
-      working = await improving(principal, person, working, drafted.input)
+      working = await improving(principal, person, working, drafted.input, drafted.outline || null)
       working = await save(working, { stage: 'ready', working: null })
       return view(working)
     } catch (error) {
@@ -1850,17 +2060,19 @@ export function createPublicCourseBuilder({
 
   // The draft (one draft_course_script call), or with improve ({ draft, review }) the self-review's rewrite of it.
   // → { draft (saved, unreviewed), input (what the agent wrote, sources by id: what a rewrite starts from) }
-  async function drafting(principal, person, draft, { improve = null } = {}) {
+  // given: a course the agent already wrote in the draft tool's shape (section-parallel drafting assembles one from its
+  // plan and its sections), made into the draft without another draft call
+  async function drafting(principal, person, draft, { improve = null, given = null } = {}) {
     const { audience, minutes, angle } = draft.interview
     const asked = draftRequest({ topic: draft.topic, audience, minutes, angle, sources: draft.sources, sensitive: draft.policy.sensitive, improve })
     const attempt = async () => {
-      const input = toolFields(readToolInput(await ask(person, draft, asked, principal), ['sections', 'overview']), ['overview', 'sections', 'finale'])
+      const input = given || toolFields(readToolInput(await ask(person, draft, asked, principal), ['sections', 'overview']), ['overview', 'sections', 'finale'])
       return { input, made: partsFromDraft(input, { sources: draft.sources, sensitive: draft.policy.sensitive }) }
     }
     // a draft with no usable section (the model ran out of room thinking, or answered without the tool) is asked for
     // once more, on the same spending limit; a second empty one fails as before
     let { input, made } = await attempt()
-    if (made.parts.filter((p) => p.kind === 'section').length < 1) ({ input, made } = await attempt())
+    if (made.parts.filter((p) => p.kind === 'section').length < 1 && !given) ({ input, made } = await attempt())
     if (made.parts.filter((p) => p.kind === 'section').length < 1) throw problem(502, 'agent_unavailable', BUILD_WORDS.noDraft)
     // the agent's words pass the policy too: a part that would teach what the policy blocks never reaches the author
     const checked = made.parts.map((part) => ({ ...part, steps: cleanSteps(part.steps, draft.sources) }))
@@ -1898,6 +2110,101 @@ export function createPublicCourseBuilder({
     return { draft: saved, input }
   }
 
+  // ---- section-parallel drafting (draftMode 'sections') ---------------------------------------------------------------
+  // The plan first (one outline_course call: what each section teaches, with its facts and sources, its interactions and
+  // what its check tests, inside the length's counts), then every section written at once in its own call with its own
+  // thinking and the full pages of its sources, then assembled into the draft tool's shape. Before the quality review,
+  // each section is checked (code's sectionLint and one cheap check_course_section call each) and a section marked down
+  // is written once more with those findings; the rewrite stays only when the gate's own shape items do not get worse.
+  // After the review, the self-review rewrites only the sections its findings name. Any part that does not come back
+  // falls back to the whole-course draft. Every call is on the build's spending limit like the rest.
+  const SECTION_CHECK_BAR = 4
+  async function outlining(principal, person, draft) {
+    const { audience, minutes, angle } = draft.interview
+    const asked = outlineRequest({ topic: draft.topic, audience, minutes, angle, sources: draft.sources, sensitive: draft.policy.sensitive })
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const got = toolFields(readToolInput(await ask(person, draft, asked, principal), ['sections', 'overview']), ['overview', 'sections', 'finale'])
+      const sections = list(got.sections).filter((s) => plain(s) && list(s.ideas).length).slice(0, PUBLIC_BUILD_LIMITS.sections[1])
+      if (sections.length >= PUBLIC_BUILD_LIMITS.sections[0]) return { ...got, sections }
+    }
+    return null
+  }
+  async function writeSection(principal, person, draft, outline, index, fix = null) {
+    const { audience, minutes } = draft.interview
+    const asked = sectionRequest({ topic: draft.topic, audience, minutes, sources: draft.sources, sensitive: draft.policy.sensitive, outline, index, fix })
+    const planned = outline.sections[index]
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const got = toolFields(readToolInput(await ask(person, draft, asked, principal), ['steps', 'check']), ['steps', 'check'])
+      if (list(got.steps).length) return { title: planned.title, span: planned.span, palette: planned.palette, ...got }
+    }
+    return null
+  }
+  // every task at once; one that threw (the build's limit held by its siblings' calls, a dropped connection) runs again
+  // on its own after the others settled
+  async function allAtOnce(tasks) {
+    const settled = await Promise.allSettled(tasks.map((task) => task()))
+    const out = []
+    for (let i = 0; i < tasks.length; i += 1) {
+      out.push(settled[i].status === 'fulfilled' ? settled[i].value : await tasks[i]().catch(() => null))
+    }
+    return out
+  }
+  async function checkSections(principal, person, draft, outline, input) {
+    const { audience, minutes } = draft.interview
+    const shown = reviewScript(draft.script, draft.sources)
+    return allAtOnce(list(input.sections).map((raw, i) => async () => {
+      const before = [...list(input.overview?.steps), ...list(input.sections).slice(0, i).flatMap((s) => [...list(s?.steps), ...list(s?.check?.questions)])]
+      const lint = sectionLint(raw, before)
+      const steps = shown.steps.filter((step) => step.section === `s${i + 1}`)
+      const got = readToolInput(await ask(person, draft, sectionCheckRequest({ steps, outline, sources: draft.sources, minutes, audience }), principal), ['scores'])
+      const scores = plain(got.scores) ? Object.fromEntries(RUBRIC_KEYS.map((key) => [key, Number(got.scores[key]) || null])) : null
+      const low = scores ? RUBRIC_KEYS.some((key) => !(scores[key] >= SECTION_CHECK_BAR)) : false
+      const said = low ? list(got.findings).map((f) => words(typeof f === 'string' ? f : f?.text, 300)).filter(Boolean) : []
+      return { scores, findings: [...lint, ...said] }
+    }))
+  }
+  // the whole course, drafted section by section: { draft, input, outline, checks } or null (the caller drafts it whole)
+  async function draftBySections(principal, person, draft) {
+    const outline = await outlining(principal, person, draft)
+    if (!outline) return null
+    const written = await allAtOnce(outline.sections.map((_, i) => () => writeSection(principal, person, draft, outline, i)))
+    if (written.some((s) => !s)) return null
+    const input = { title: outline.title, summary: outline.summary, badgeName: outline.badgeName, overview: outline.overview, sections: written, finale: outline.finale }
+    let drafted = await drafting(principal, person, draft, { given: input })
+    const checks = await checkSections(principal, person, drafted.draft, outline, input)
+    const marked = checks.map((c, i) => (c && c.findings.length ? i : -1)).filter((i) => i >= 0)
+    if (marked.length) {
+      const fixed = await allAtOnce(marked.map((i) => () => writeSection(principal, person, drafted.draft, outline, i, { section: input.sections[i], findings: checks[i].findings })))
+      const sections = input.sections.map((s, i) => (marked.includes(i) && fixed[marked.indexOf(i)]) || s)
+      if (sections.some((s, i) => s !== input.sections[i])) {
+        const tried = await drafting(principal, person, drafted.draft, { given: { ...input, sections } }).catch(() => null)
+        // the rewrite stays unless it leaves more of the gate's shape items failing (a step more breaks the length)
+        if (tried && gapsOf(tried.draft).length <= gapsOf(drafted.draft).length) drafted = tried
+        else drafted = { draft: await save(tried?.draft || drafted.draft, Object.fromEntries(DRAFTED.map((key) => [key, drafted.draft[key] ?? null]))), input: drafted.input }
+      }
+    }
+    return { ...drafted, outline, checks: checks.map((c) => c && { scores: c.scores, findings: c.findings.length }) }
+  }
+  // the self-review, section by section: the sections the review's findings name are written again with them (the
+  // course-wide findings and the gate's failing shape items go to every one), the finale through the revise call
+  async function rewriteNamed(principal, person, draft, outline, input, review) {
+    const named = (id) => list(review.findings).filter((f) => f.sectionId === id).map((f) => f.text)
+    const general = list(review.findings).filter((f) => !f.sectionId).map((f) => f.text)
+    const which = list(input.sections).map((_, i) => i).filter((i) => named(`s${i + 1}`).length)
+    const targets = which.length ? which : list(input.sections).map((_, i) => i)
+    const fixed = await allAtOnce(targets.map((i) => () => writeSection(principal, person, draft, outline, i, { section: input.sections[i], findings: [...named(`s${i + 1}`), ...general] })))
+    const sections = input.sections.map((s, i) => (targets.includes(i) && fixed[targets.indexOf(i)]) || s)
+    let finale = input.finale
+    const finaleSaid = named('finale')
+    if (finaleSaid.length && plain(input.finale)) {
+      const shownFinale = { sectionId: 'finale', kind: 'finale', title: 'Finale', steps: [{ kind: 'finale', headline: input.finale.headline, body: input.finale.body }] }
+      const message = words(`${finaleSaid.join(' ')} Name only what the sections teach: ${list(sections).map((s) => s?.title).filter(Boolean).join('; ')}.`, PUBLIC_BUILD_LIMITS.revise)
+      const got = await ask(person, draft, reviseRequest({ section: shownFinale, message, sources: draft.sources }), principal).then((r) => readToolInput(r, ['headline', 'body'])).catch(() => ({}))
+      if (words(got.headline, SCRIPT_LIMITS.title)) finale = { headline: got.headline, body: got.body || input.finale.body }
+    }
+    return { ...input, sections, finale }
+  }
+
   // A self-review round may run: the build keeps improveReserve of its spending limit (and improveMinMicros) after it
   async function canImprove(draft) {
     const status = await caps.buildStatus({ build: draft.build }).catch(() => null)
@@ -1925,7 +2232,8 @@ export function createPublicCourseBuilder({
    * that fails or scores lower is dropped and the course before it stands. At most improveRounds rounds, each only
    * while the build keeps its reserve for the author, every call on the build's spending limit like the rest.
    */
-  async function improving(principal, person, draft, input) {
+  // outline: the plan of a section-parallel draft; its rewrites are of the sections the review names (rewriteNamed)
+  async function improving(principal, person, draft, input, outline = null) {
     let best = draft
     let bestInput = input
     let bestGaps = gapsOf(best)
@@ -1937,7 +2245,9 @@ export function createPublicCourseBuilder({
       let tried = null
       let failed = null
       try {
-        const rewritten = await drafting(principal, person, best, { improve: { draft: bestInput, review } })
+        const rewritten = outline
+          ? await drafting(principal, person, best, { given: await rewriteNamed(principal, person, best, outline, bestInput, review) })
+          : await drafting(principal, person, best, { improve: { draft: bestInput, review } })
         const reviewed = await reviewing(principal, person, rewritten.draft)
         tried = { draft: reviewed, input: rewritten.input }
       } catch (error) {

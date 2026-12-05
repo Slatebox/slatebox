@@ -16,4 +16,7 @@ export default [
   { name: 'Public course: the draft from confirmed sources', sample: 'publicDraft', assert: ['renders', 'noPlaceholders', 'answered', 'toolCalled', 'parses', { maxLatencyMs: 120000 }] },
   { name: 'Public course: a section revised in the author\'s words', sample: 'publicRevise', assert: ['renders', 'noPlaceholders', 'answered', 'toolCalled', 'parses', { maxLatencyMs: 60000 }] },
   { name: 'Public course: the quality review', sample: 'publicReview', assert: ['renders', 'noPlaceholders', 'answered', 'toolCalled', 'parses', { maxLatencyMs: 45000 }] },
+  { name: 'Public course: the plan, section by section', sample: 'publicOutline', assert: ['renders', 'noPlaceholders', 'answered', 'toolCalled', 'parses', { maxLatencyMs: 90000 }] },
+  { name: 'Public course: one section written from the plan', sample: 'publicSection', assert: ['renders', 'noPlaceholders', 'answered', 'toolCalled', 'parses', { maxLatencyMs: 90000 }] },
+  { name: 'Public course: one section checked before the review', sample: 'publicSectionCheck', assert: ['renders', 'noPlaceholders', 'answered', 'toolCalled', 'parses', { maxLatencyMs: 45000 }] },
 ]
