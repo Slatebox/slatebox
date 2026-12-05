@@ -1472,7 +1472,7 @@ declare namespace slatebox.components {
 }
 
 declare namespace slatebox.courses.build {
-  /** Answer the course interview. Answer the course interview, or skip it with skip true ("Just build it": an audience and a length given with it are kept; else new to it, 15 minutes when open to you). Then the agent researches the topic on the web, keeps only sources it could confirm (each page fetched and checked), drafts the course from those alone, and reviews it. Too few confirmed sources fails the build with 422 few_sources; on a server whose agent has no web search (it still tries, from what the model knows) it is 422 no_web_search, whose message says so for you to pass on. The answer is the draft: the overview, two to four sections and the finale, each to keep, discard or revise. Three agent calls on the build's spending limit. It can take a minute or two: if the call times out, the build keeps going on the server, so read it with courses.build.status (get_course_build) until its stage is ready or failed. @scope slates:write @openWorld */
+  /** Answer the course interview. Answer the course interview, or skip it with skip true ("Just build it": an audience and a length given with it are kept; else new to it, 15 minutes when open to you). Then the agent researches the topic on the web, keeps only sources it could confirm (each page fetched and checked), drafts the course from those alone, and reviews it. Too few confirmed sources fails the build with 422 few_sources; on a server whose agent has no web search (it still tries, from what the model knows) it is 422 no_web_search, whose message says so for you to pass on. The answer is the draft: the overview, two to four sections and the finale, each to keep, discard or revise. Show the draft with courses.view (show_course on MCP). Three agent calls on the build's spending limit. It can take a minute or two: if the call times out, the build keeps going on the server, so read it with courses.build.status (get_course_build) until its stage is ready or failed. @scope slates:write @openWorld */
   function answer(input: {
     /** The course build, as courses.build.start gives it. (1–64 characters) */
     draftId: string;
@@ -1806,7 +1806,7 @@ declare namespace slatebox.courses.build {
 }
 
 declare namespace slatebox.courses.build {
-  /** Revise a course section. Ask the agent to change one section of a drafted course, in plain words (up to 600 characters). The change waits as a pending revision: keep it (courses.build.keep) or discard it to go back (courses.build.discard). One of the build's revisions and one agent call on its spending limit. @scope slates:write */
+  /** Revise a course section. Ask the agent to change one section of a drafted course, in plain words (up to 600 characters). The change waits as a pending revision: show it in place with courses.view (draftId and sectionId; show_course on MCP), then keep it (courses.build.keep) or discard it to go back (courses.build.discard). One of the build's revisions and one agent call on its spending limit. @scope slates:write */
   function revise(input: {
     /** The course build, as courses.build.start gives it. (1–64 characters) */
     draftId: string;
@@ -2762,6 +2762,70 @@ declare namespace slatebox.courses {
     status: string;
     [key: string]: unknown;
   }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.courses {
+  /** Show a course. A course draft (draftId) or a published course (itemId) as the person sees it: its outline (a draft's sections with their status and any waiting change, a published course's parts), and its first stops (6 by default, at most 12; from picks where to start) with the frame the course's camera flies to at each, and the pictures of the slates they stand on (notes and lines: never an answer). With a draftId and sectionId, that section's waiting change is shown in place and the stops start at it. pictures false leaves the pictures out. On an MCP host that draws views, show_course shows it inline in the conversation: next says how. No agent call. @scope slates:read */
+  function view(input: {
+    /** A course build, as courses.build.start gives it (start_course_build). (1–64 characters) */
+    draftId?: string;
+    /** A published course: its itemId or slug (as courses.mine lists them). (1–120 characters) */
+    itemId?: string;
+    /** A draft's section (overview, s1 to s4, finale): its waiting change is shown in place, and the stops start at it. (1–16 characters) */
+    sectionId?: string;
+    /** The first stop shown (a stop's index, or an outline part's firstStop). Default: the start, or the section asked for. (0 to 1000) */
+    from?: number;
+    /** How many stops to show (default 6). (1 to 12) */
+    stops?: number;
+    /** Include the pictures of the slates (what a view draws). false gives the outline and stops only. (default true) */
+    pictures?: boolean;
+  }): Promise<{
+    kind: "draft" | "published";
+    draftId?: string | null;
+    itemId?: string | null;
+    slug?: string | null;
+    title?: string | null;
+    summary?: string | null;
+    /** Where it opens in Slatebox (a published course's page; a draft has none until make_course_preview gives one). */
+    url?: string | null;
+    /** A draft's stage (interview, working, ready, declined, failed), or published. */
+    stage?: string;
+    sectionId?: string | null;
+    /** True when a section's waiting change is shown in place. */
+    pending?: boolean;
+    /** (at least 0) */
+    totalStops: number;
+    /** (at least 0) */
+    from?: number;
+    /** Each item: id, title, firstStop (null while not on slates), stops; a draft's section also its status and pending. */
+    outline: Array<Record<string, unknown>>;
+    stops: Array<{
+      /** The stop's place in the whole tour, from 0. */
+      index: number;
+      id: string;
+      kind: string;
+      title: string;
+      kicker?: string;
+      era?: string;
+      /** The key of the slate it stands on (pictures[slate]). */
+      slate: string;
+      /** The frame the camera fills: x, y, w, h on that slate. */
+      box: Record<string, unknown>;
+      /** How much of the view the frame fills. */
+      fill?: number;
+      [key: string]: unknown;
+    }>;
+    slates?: Array<{
+      key?: string;
+      title?: string | null;
+      [key: string]: unknown;
+    }>;
+    /** How to show it inline: { tool: "show_course", arguments, hint }. */
+    next: Record<string, unknown>;
+    /** What a view draws, per slate key: name, background, nodes [{id, x, y, w, h, text, shape, fill, ...}], lines, truncated. Cut to the stops shown. */
+    pictures?: Record<string, unknown>;
+    [key: string]: unknown;
+  }>;
 }
 
 declare namespace slatebox.education {

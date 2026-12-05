@@ -150,12 +150,13 @@ test("a refusal and a hold come back as they do for exec; confirm is sent as exe
 
 test("prompts and resources: listed, filled and read (a slate through exec)", async (t) => {
   const { client, requests } = await connected(t, ok);
-  assert.deepEqual((await client.listPrompts()).prompts.map((p) => p.name), ["mind_map", "flowchart", "project_plan", "presentation", "brainstorm", "install_slatebox"]);
+  assert.deepEqual((await client.listPrompts()).prompts.map((p) => p.name), ["mind_map", "flowchart", "project_plan", "presentation", "brainstorm", "build_course", "install_slatebox"]);
   const filled = await client.getPrompt({ name: "project_plan", arguments: { project: "a launch", weeks: "6 weeks" } });
   assert.match(filled.messages[0].content.text, /project plan for a launch, over 6 weeks/);
   await assert.rejects(() => client.getPrompt({ name: "flowchart", arguments: {} }), /needs process/);
   // Restated (MCP Apps, 2026-11-30): the docs, then show_slate's view.
-  assert.deepEqual((await client.listResources()).resources.map((r) => r.uri), ["slatebox://client/slatebox.d.ts", "slatebox://client/guide.md", "ui://slatebox/slate-viewer.html"]);
+  // Restated (show_course, 2026-12-05): the course viewer after the slate viewer.
+  assert.deepEqual((await client.listResources()).resources.map((r) => r.uri), ["slatebox://client/slatebox.d.ts", "slatebox://client/guide.md", "ui://slatebox/slate-viewer.html", "ui://slatebox/course-viewer.html"]);
   assert.equal((await client.listResourceTemplates()).resourceTemplates.length, 2);
   const types = await client.readResource({ uri: "slatebox://client/slatebox.d.ts" });
   assert.equal(types.contents[0].text, await readFile(new URL("slatebox.d.ts", generatedDir), "utf8"));

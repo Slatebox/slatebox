@@ -10,10 +10,10 @@ import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
 import { Random } from 'meteor/random'
 import { Email } from 'meteor/email'
-import { LibraryEvents, LibraryItems, LibraryVersions, Messages } from '../../imports/api/common/models'
+import { LibraryEvents, LibraryItems, LibraryVersions, Messages, SlatePresentations, Slates } from '../../imports/api/common/models'
 import { resolveCourseModeration } from '../../imports/api/common/learn/public-course-model.mjs'
 import { checkText } from '../../imports/api/common/learn/course-policy.mjs'
-import { createPublicCoursePublisher, guestCourseHandover, learnerText } from './public-publish.mjs'
+import { createPublicCoursePublisher, guestCourseHandover, learnerText, publishedCourseView } from './public-publish.mjs'
 import { createCourseModeration } from './course-moderation.mjs'
 import { createSourceVerifier, videoPublishersFrom } from './source-verify.mjs'
 import { enrollmentId } from './enrollments.mjs'
@@ -96,6 +96,8 @@ export const publicCourses = {
   check: (principal, input) => publisher.check(principal, input),
   mine: (principal, input) => publisher.mine(principal, input),
   ownCourse: (principal, itemId) => publisher.ownCourse(principal, itemId),
+  // courses.view (show_course): a published course's tour (its stops) and the slates it was published as, read when drawn
+  view: publishedCourseView({ viewSource: (principal, input) => publisher.viewSource(principal, input), slates: raw(Slates), presentations: raw(SlatePresentations) }),
   report: (principal, input) => moderation.report(principal, input, { address: callerAddress() }),
   rate: (principal, input) => moderation.rate(principal, input),
   feature: (principal, input) => moderation.feature(principal, input),

@@ -25,12 +25,16 @@ import { listingQuery } from '../oauth/core.mjs'
 import { clientAddress } from '../actions/http.mjs'
 import { withAuditContext } from '../audit/recorder.mjs'
 import { cleanClient } from '../agent-reach/usage-core.mjs'
-import { VIEW_PATH, createViewHandler, listedApps, viewerMeta } from './slate-view.mjs'
+import { VIEW_PATH, appMeta, createViewHandler, listedApps } from './slate-view.mjs'
 import { SLATE_VIEWER_HTML } from './slate-viewer-html.mjs'
+import { COURSE_VIEWER_URI } from './course-view.mjs'
+import { COURSE_VIEWER_HTML } from './course-viewer-html.mjs'
 import { BROWSER_PAGE_CSP, mcpBrowserPage, wantsBrowserPage } from './browser-page.mjs'
 import { DIRECTORY_INSTRUCTIONS, DIRECTORY_PATH, DIRECTORY_PROMPTS, DIRECTORY_RESOURCE_TEMPLATES, directoryOutput, directoryPrompts, directoryResult, directoryTools } from './directory.mjs'
 
 export const MCP_PATH = '/mcp'
+/** An MCP Apps view's document: show_course's course viewer, else show_slate's slate viewer. */
+export const appHtml = (uri) => (uri === COURSE_VIEWER_URI ? COURSE_VIEWER_HTML : SLATE_VIEWER_HTML)
 export const MCP_BODY_LIMIT = '128kb'
 export const isMcpPath = (path) => /^\/mcp(?:\/apps)?\/?$/i.test(path)
 export const SERVER_CARD_PATH = '/.well-known/mcp/server-card.json'
@@ -254,9 +258,9 @@ export function createMcpHandler({
       server.setRequestHandler(ListResourceTemplatesRequestSchema, async () => ({ resourceTemplates: templates || listedTemplates(tools) }))
       server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
         const { uri } = request.params
-        // An MCP Apps view: the same HTML for every slate; the host applies its CSP (_meta.ui.csp).
+        // An MCP Apps view: the same HTML for every slate (or course); the host applies its CSP (_meta.ui.csp).
         const app = (tools.apps || []).find((a) => a.uri === uri)
-        if (app) return { contents: [{ uri, mimeType: app.mimeType, text: SLATE_VIEWER_HTML, _meta: viewerMeta(allowedOrigin) }] }
+        if (app) return { contents: [{ uri, mimeType: app.mimeType, text: appHtml(uri), _meta: appMeta(allowedOrigin, uri) }] }
         // The client docs teach exec scripts: the directory profile has none.
         const doc = directory ? null : tools.resources.find((r) => r.uri === uri)
         if (doc) {

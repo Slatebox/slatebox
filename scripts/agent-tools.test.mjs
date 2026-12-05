@@ -282,11 +282,14 @@ test("the one option: SLATEBOX_MCP_TYPED_TOOLS is core (the default), all or off
   // also carries the MCP Tool's _meta (ui.resourceUri), and only such a tool does.
   for (const tool of listedTools(tools, { typed: "all" })) for (const key of Object.keys(tool))
     assert.ok(["name", "title", "description", "inputSchema", "outputSchema", "annotations", "_meta"].includes(key), `${tool.name}.${key}`);
-  assert.deepEqual(listedTools(tools, { typed: "all" }).filter((tool) => tool._meta).map((tool) => [tool.name, tool._meta.ui.resourceUri]), [["show_slate", "ui://slatebox/slate-viewer.html"]]);
+  // Restated (show_course, 2026-12-05): two tools draw a view, show_slate and show_course, each its own.
+  assert.deepEqual(listedTools(tools, { typed: "all" }).filter((tool) => tool._meta).map((tool) => [tool.name, tool._meta.ui.resourceUri]).sort(),
+    [["show_course", "ui://slatebox/course-viewer.html"], ["show_slate", "ui://slatebox/slate-viewer.html"]]);
 });
 
 test("prompts: mind map, flowchart, project plan, presentation and brainstorm, filled from their arguments", () => {
-  assert.deepEqual(PROMPTS.map((p) => p.name), ["mind_map", "flowchart", "project_plan", "presentation", "brainstorm", "install_slatebox"]);
+  // Restated (2026-12-05): build_course, a course by conversation, after the slate prompts.
+  assert.deepEqual(PROMPTS.map((p) => p.name), ["mind_map", "flowchart", "project_plan", "presentation", "brainstorm", "build_course", "install_slatebox"]);
   const mind = promptMessages(PROMPTS[0], { topic: "Q1 launch ideas" });
   assert.equal(mind.messages.length, 1);
   assert.equal(mind.messages[0].role, "user");

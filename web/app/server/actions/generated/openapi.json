@@ -9185,6 +9185,274 @@
         }
       }
     },
+    "/course-view": {
+      "get": {
+        "operationId": "viewCourse",
+        "summary": "Show a course",
+        "description": "A course draft (draftId) or a published course (itemId) as the person sees it: its outline (a draft's sections with their status and any waiting change, a published course's parts), and its first stops (6 by default, at most 12; from picks where to start) with the frame the course's camera flies to at each, and the pictures of the slates they stand on (notes and lines: never an answer). With a draftId and sectionId, that section's waiting change is shown in place and the stops start at it. pictures false leaves the pictures out. On an MCP host that draws views, show_course shows it inline in the conversation: next says how. No agent call.",
+        "x-required-scope": "slates:read",
+        "x-slatebox": {
+          "action": "courses.view",
+          "toolset": "learning",
+          "readOnly": true,
+          "destructive": false,
+          "idempotent": true,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "guest",
+            "agent"
+          ]
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "draftId",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "A course build, as courses.build.start gives it (start_course_build)."
+            }
+          },
+          {
+            "in": "query",
+            "name": "itemId",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "A published course: its itemId or slug (as courses.mine lists them)."
+            }
+          },
+          {
+            "in": "query",
+            "name": "sectionId",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 16,
+              "pattern": "^(overview|finale|s[1-4])$",
+              "description": "A draft's section (overview, s1 to s4, finale): its waiting change is shown in place, and the stops start at it."
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000,
+              "description": "The first stop shown (a stop's index, or an outline part's firstStop). Default: the start, or the section asked for."
+            }
+          },
+          {
+            "in": "query",
+            "name": "stops",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12,
+              "description": "How many stops to show (default 6)."
+            }
+          },
+          {
+            "in": "query",
+            "name": "pictures",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "description": "Include the pictures of the slates (what a view draws). false gives the outline and stops only."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "draft",
+                        "published"
+                      ]
+                    },
+                    "draftId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "itemId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "slug": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "title": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "summary": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "url": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Where it opens in Slatebox (a published course's page; a draft has none until make_course_preview gives one)."
+                    },
+                    "stage": {
+                      "type": "string",
+                      "description": "A draft's stage (interview, working, ready, declined, failed), or published."
+                    },
+                    "sectionId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "pending": {
+                      "type": "boolean",
+                      "description": "True when a section's waiting change is shown in place."
+                    },
+                    "totalStops": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "from": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "outline": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "description": "id, title, firstStop (null while not on slates), stops; a draft's section also its status and pending."
+                      }
+                    },
+                    "stops": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "index": {
+                            "type": "integer",
+                            "description": "The stop's place in the whole tour, from 0."
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "kicker": {
+                            "type": "string"
+                          },
+                          "era": {
+                            "type": "string"
+                          },
+                          "slate": {
+                            "type": "string",
+                            "description": "The key of the slate it stands on (pictures[slate])."
+                          },
+                          "box": {
+                            "type": "object",
+                            "description": "The frame the camera fills: x, y, w, h on that slate."
+                          },
+                          "fill": {
+                            "type": "number",
+                            "description": "How much of the view the frame fills."
+                          }
+                        },
+                        "required": [
+                          "index",
+                          "id",
+                          "kind",
+                          "title",
+                          "slate",
+                          "box"
+                        ]
+                      }
+                    },
+                    "slates": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "next": {
+                      "type": "object",
+                      "description": "How to show it inline: { tool: \"show_course\", arguments, hint }."
+                    },
+                    "pictures": {
+                      "type": "object",
+                      "description": "What a view draws, per slate key: name, background, nodes [{id, x, y, w, h, text, shape, fill, ...}], lines, truncated. Cut to the stops shown."
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "totalStops",
+                    "outline",
+                    "stops",
+                    "next"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/courses": {
       "get": {
         "operationId": "listPublicCourses",
@@ -10289,7 +10557,7 @@
       "post": {
         "operationId": "answerCourseBuild",
         "summary": "Answer the course interview",
-        "description": "Answer the course interview, or skip it with skip true (\"Just build it\": an audience and a length given with it are kept; else new to it, 15 minutes when open to you). Then the agent researches the topic on the web, keeps only sources it could confirm (each page fetched and checked), drafts the course from those alone, and reviews it. Too few confirmed sources fails the build with 422 few_sources; on a server whose agent has no web search (it still tries, from what the model knows) it is 422 no_web_search, whose message says so for you to pass on. The answer is the draft: the overview, two to four sections and the finale, each to keep, discard or revise. Three agent calls on the build's spending limit. It can take a minute or two: if the call times out, the build keeps going on the server, so read it with courses.build.status (get_course_build) until its stage is ready or failed.",
+        "description": "Answer the course interview, or skip it with skip true (\"Just build it\": an audience and a length given with it are kept; else new to it, 15 minutes when open to you). Then the agent researches the topic on the web, keeps only sources it could confirm (each page fetched and checked), drafts the course from those alone, and reviews it. Too few confirmed sources fails the build with 422 few_sources; on a server whose agent has no web search (it still tries, from what the model knows) it is 422 no_web_search, whose message says so for you to pass on. The answer is the draft: the overview, two to four sections and the finale, each to keep, discard or revise. Show the draft with courses.view (show_course on MCP). Three agent calls on the build's spending limit. It can take a minute or two: if the call times out, the build keeps going on the server, so read it with courses.build.status (get_course_build) until its stage is ready or failed.",
         "x-required-scope": "slates:write",
         "x-slatebox": {
           "action": "courses.build.answer",
@@ -11850,7 +12118,7 @@
       "post": {
         "operationId": "reviseCourseSection",
         "summary": "Revise a course section",
-        "description": "Ask the agent to change one section of a drafted course, in plain words (up to 600 characters). The change waits as a pending revision: keep it (courses.build.keep) or discard it to go back (courses.build.discard). One of the build's revisions and one agent call on its spending limit.",
+        "description": "Ask the agent to change one section of a drafted course, in plain words (up to 600 characters). The change waits as a pending revision: show it in place with courses.view (draftId and sectionId; show_course on MCP), then keep it (courses.build.keep) or discard it to go back (courses.build.discard). One of the build's revisions and one agent call on its spending limit.",
         "x-required-scope": "slates:write",
         "x-slatebox": {
           "action": "courses.build.revise",
