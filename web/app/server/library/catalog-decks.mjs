@@ -3,7 +3,9 @@
 // lights, display type, icons and citation card are real notes), and its deck plays that slate (version 5, one camera
 // move per step), so "Make it yours" (library.fork) copies a slate that looks like the deck and Present plays it as is.
 // Each item keeps its attribution record (sources, licenses, when they were read, what was left out), and the slate
-// carries the citation card, so a copy anywhere, Cloud or self-hosted, keeps both.
+// carries the citation card, so a copy anywhere, Cloud or self-hosted, keeps both. A deck adapted from a share-alike
+// source (CC BY-SA 4.0: the 2025 web app security risks, the Scrum Guide) is stored under its own license
+// (entry.license), never the library's default CC BY 4.0.
 //
 // Run at startup beside the showcase; idempotent (a version only when the content changed). Held decks
 // (HELD_CATALOG_DECKS) are seeded on previews only: production and self-hosted servers unpublish one that was published.
@@ -41,6 +43,7 @@ export function attributionOf(entry) {
   const a = entry.attribution
   return {
     text: a.text,
+    ...(a.license && { license: a.license }), ...(a.licenseUrl && { licenseUrl: a.licenseUrl }),
     sources: a.sources.map((s) => ({ title: s.title, author: s.author, url: s.url, license: s.license, licenseUrl: s.licenseUrl })),
     licenseRead: a.licenseRead, readBy: a.readBy, mismatches: [...(a.mismatches || [])], excluded: [...(a.excluded || [])],
     ...(a.linkOnly && { linkOnly: [...a.linkOnly] }),
@@ -66,7 +69,7 @@ export async function seedCatalogDecks({ items, versions, events, newId, apply, 
     const fields = {
       kind: 'presentation', origin: 'builtin', slug: entry.slug, title: entry.title, summary: entry.summary, description: entry.description,
       synonyms: [...(entry.tags || [])], categoryLocked: false, authorId: null, authorName: BUILTIN_AUTHOR, status: 'published', reviewStatus: null,
-      license: LIBRARY_LICENSE, attribution: attributionOf(entry), catalogOrder: 100 + index, preview: previewOf(content),
+      license: entry.license || LIBRARY_LICENSE, attribution: attributionOf(entry), catalogOrder: 100 + index, preview: previewOf(content),
     }
     const holder = await items.findOne({ slug: entry.slug })
     if (holder && holder._id !== _id) {

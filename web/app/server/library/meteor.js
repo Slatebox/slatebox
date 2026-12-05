@@ -160,7 +160,8 @@ export function seedLibraryShowcase() {
 }
 
 /**
- * The catalog decks (library-decks/: the Lapsus$ story, NIST CSF 2.0, passkeys) as library presentations, refreshed at
+ * The catalog decks (library-decks/: the Lapsus$ story, NIST CSF 2.0, passkeys; web app risks 2025, GOV.UK principles,
+ * the Scrum Guide) as library presentations, refreshed at
  * every start. Held decks are seeded on previews (dev, test, stage) only; production and self-hosted servers unpublish them.
  */
 export function seedLibraryCatalogDecks() {
