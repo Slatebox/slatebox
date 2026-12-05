@@ -134,6 +134,7 @@ function moveCell(c, dx, dy) {
   for (const stop of c.stops.values()) {
     stop.box = { ...stop.box, x: Math.round(stop.box.x + dx), y: Math.round(stop.box.y + dy) }
     if (stop.explore) stop.explore = { box: { ...stop.explore.box, x: Math.round(stop.explore.box.x + dx), y: Math.round(stop.explore.box.y + dy) } }
+    if (stop.narrow) stop.narrow = { ...stop.narrow, x: Math.round(stop.narrow.x + dx), y: Math.round(stop.narrow.y + dy) }
   }
   return c
 }
@@ -215,41 +216,80 @@ function sourceCard(c, base, a, x, y, w, h, p, T) {
 }
 
 /**
- * A paper's specimen (camera journeys, L3): the room's lead artifact as a title page, its small type made to be read
- * when the camera pushes into it: the kind, date and venue, the title, who made it, and what the course takes from it
- * (its summary, as its source card would say it; never its check phrase, which may be a question's answer). The sheet
- * opens its page. → { nodes, box }
+ * The artifact a moment's specimen shows (camera journeys): the one its quote was taken from, so the push-in reads the
+ * source's own words; else its first paper; else its first artifact.
  */
-function specimenCard(base, a, x, y, w, p, T) {
+export function specimenLead(x) {
+  const all = x?.artifacts || []
+  return (x?.quote?.source && all.find((a) => a.url === x.quote.source)) || all.find((a) => a.type === 'paper') || all[0] || null
+}
+/** The year a date names ('2013-12' → '2013'), or ''. */
+const yearOf = (date) => String(date || '').match(/^\d{4}/)?.[0] || ''
+
+/**
+ * A paper's specimen (camera journeys, L3): the room's lead artifact as a title page, made to be read when the camera
+ * pushes into it, in the course's display type: its year and where it appeared, the title and who made it, then what it
+ * says in its own words (the moment's quote, attributed, when it was taken from this artifact; else its summary, as its
+ * source card would say it: never its check phrase, which may be a question's answer) and why it mattered. Only the
+ * course's own words: nothing here is written for the card. The sheet opens its page.
+ * → { nodes, box, quoteBox }: quoteBox frames the quote on the sheet (the moment's `quote` region), else null.
+ */
+function specimenCard(base, a, x, y, w, p, T, { quote = null, why = '' } = {}) {
   const id = (part) => noteId(base, part)
   const inner = w - 72
-  const meta = [ARTIFACT_WORDS[a.type] || 'Page', a.date, a.venue].filter(Boolean).join(' · ')
+  const kind = ARTIFACT_WORDS[a.type] || 'Page'
+  const year = yearOf(a.date)
+  const where = text(a.venue) || (a.authors ? '' : text(a.org))
   const head = text(a.title)
   const by = text(a.authors || a.org)
   // what the source supports, as a source card says it (never its check phrase: that may be a question's answer)
-  const said = text(a.summary) && text(a.summary).toLowerCase() !== head.toLowerCase() ? text(a.summary) : ''
+  const said = !quote && text(a.summary) && text(a.summary).toLowerCase() !== head.toLowerCase() ? text(a.summary) : ''
   const looks = {
     meta: { family: T.mono, size: 15, color: p.bg2, tracking: 0.1, upper: true },
+    year: { family: T.display, size: 30, weight: 700, color: p.bg },
     head: { family: T.display, size: 34, weight: 600, color: p.bg },
     by: { family: T.text, size: 18, color: p.bg2, italic: true },
-    said: { family: T.text, size: 22, color: p.bg },
+    kicker: { family: T.mono, size: 14, color: p.bg2, tracking: 0.12, upper: true },
+    quote: { family: T.display, size: 26, weight: 400, color: p.bg, italic: true },
+    quoteBy: { family: T.mono, size: 15, color: p.bg2 },
+    said: { family: T.display, size: 24, color: p.bg },
+    why: { family: T.display, size: 24, color: p.bg },
   }
   const nodes = []
   let cy = y + 36
-  const put = (part, words_, look, gap) => {
-    if (!words_) return
-    const h = textHeight(words_, look, inner)
-    nodes.push(words(id(part), x + 36, cy, inner, h, words_, look))
+  const put = (part, words_, look, gap, dx = 0) => {
+    if (!words_) return 0
+    const h = textHeight(words_, look, inner - dx)
+    nodes.push(words(id(part), x + 36 + dx, cy, inner - dx, h, words_, look))
     cy += h + gap
+    return h
   }
-  put('meta', meta, looks.meta, 18)
+  put('meta', kind, looks.meta, 10)
+  put('year', [year, where].filter(Boolean).join(' · '), looks.year, 16)
   put('title', head, looks.head, 14)
-  put('by', by, looks.by, said ? 26 : 0)
+  put('by', by, looks.by, quote || said || why ? 30 : 0)
+  let quoteBox = null
+  if (quote) {
+    // the source's own words, on a bar in the era's accent, and whose they are
+    const top = cy
+    put('from-k', `From the ${kind.toLowerCase()}`, looks.kicker, 12)
+    const qTop = cy
+    put('quote', '“' + text(quote.text) + '”', looks.quote, 10, 40)
+    put('quote-by', '— ' + text(quote.by), looks.quoteBy, 0, 40)
+    // (a note is at least 20 wide)
+    nodes.push(panel(id('quote-bar'), x + 36, qTop, 20, cy - qTop, { fill: p.accent, shape: 'rectangle' }))
+    quoteBox = { x, y: top - 18, width: w, height: Math.round(cy - top + 36) }
+    cy += why ? 30 : 0
+  }
   // what the course takes from it: the small type a push into the paper reads
-  if (said) put('said', said, looks.said, 0)
+  if (said) put('said', said, looks.said, why ? 30 : 0)
+  if (why) {
+    put('why-k', 'Why it mattered', looks.kicker, 12)
+    put('why', why, looks.why, 0)
+  }
   const box = { x, y, width: w, height: Math.round(cy - y + 36) }
   // a sheet on the room, as a source card is on its tray (not a block of its own)
-  return { nodes: [panel(id('sheet'), x, y, w, box.height, { fill: p.ink, edge: p.accent2, edgeWidth: 2, edgeOpacity: 0.8, link: a.url }), ...nodes], box }
+  return { nodes: [panel(id('sheet'), x, y, w, box.height, { fill: p.ink, edge: p.accent2, edgeWidth: 2, edgeOpacity: 0.8, link: a.url }), ...nodes], box, quoteBox }
 }
 
 /** What an era check asks of the learner, in words (its board's own title already names the era). */
@@ -391,7 +431,10 @@ function groupCell(step, era, ctx) {
     answers.push(st.answers)
     // every question's board takes answers at its own stop (the player activates a stop's boards: stopBoards); only the
     // last carries the group's gate
-    c.stops.set(stopId, { box, title: n > 1 ? `${step.title} · question ${i + 1} of ${n}` : step.title, ...(last ? { gate: { ...own.gate, group: step.id } } : { boards: [own.gate.component] }) })
+    // camera journeys: on a phone the first stop frames its question alone (the plate runs across the whole group, so
+    // framing both drew the question's board at about an eighth of its size); learnMode.mjs stopBox
+    const narrow = ctx.camera && i === 0 && n > 1 ? { ...own.box } : null
+    c.stops.set(stopId, { box, ...(narrow && { narrow }), title: n > 1 ? `${step.title} · question ${i + 1} of ${n}` : step.title, ...(last ? { gate: { ...own.gate, group: step.id } } : { boards: [own.gate.component] }) })
     ids.push(stopId)
   })
   c.stops.get(step.id).more = ids.slice(1)
@@ -423,8 +466,14 @@ function roomCell(room, era, ctx) {
   y += put('year', LW, x.when, L.display(128, p.accent, 700), 10)
   y += put('headline', LW, x.title, L.display(60), 24)
   y += put('short', LW, x.short, L.body(30, p.muted), 44)
-  const colW = (LW - 40) / 2
-  const pair = [['changed', 'What changed', x.whatChanged], ['why', 'Why it mattered', x.whyItMattered]]
+  // camera journeys: the lead artifact is a specimen the camera pushes into (not a tray card). Its sheet carries the
+  // moment's quote (when taken from it) and why it mattered, so the push-in reads something the room's rest did not
+  // already show: those leave the story column rather than being said twice.
+  const lead = ctx.camera ? specimenLead(x) : null
+  const cardQuote = lead && x.quote && x.quote.source === lead.url ? x.quote : null
+  const cardWhy = lead ? text(x.whyItMattered) : ''
+  const pair = [['changed', 'What changed', x.whatChanged], ...(cardWhy ? [] : [['why', 'Why it mattered', x.whyItMattered]])]
+  const colW = pair.length === 1 ? LW : (LW - 40) / 2
   let pairH = 0
   pair.forEach(([part, kicker, story], i) => {
     const kx = LX + i * (colW + 40)
@@ -435,7 +484,7 @@ function roomCell(room, era, ctx) {
   })
   y += pairH + 50
   let quoteBox = null, pairBox = null
-  if (x.quote) {
+  if (x.quote && !cardQuote) {
     const q = '“' + text(x.quote.text) + '”'
     const qh = textHeight(q, { ...L.display(32, p.ink, 400), italic: true }, LW - 40)
     const byH = textHeight('— ' + x.quote.by, L.kicker(18, p.muted), LW - 40)
@@ -463,13 +512,13 @@ function roomCell(room, era, ctx) {
   let ry = 60
   const spot = x.hero?.scene && art(x.hero.scene, sceneTokens(p))
   if (spot) { body.push(artNote(id('art'), RX + (RW - 380) / 2, ry, 380, 380, spot)); ry += 420 }
-  // camera journeys: the lead paper (else the first artifact) is a specimen the camera pushes into, not a tray card
-  const lead = ctx.camera ? (x.artifacts.find((a) => a.type === 'paper') || x.artifacts[0] || null) : null
+  // camera journeys: the lead artifact (specimenLead) is a specimen the camera pushes into, not a tray card
   let specimenBox = null
   if (lead) {
-    const sp = specimenCard(`${x.id}__specimen`, lead, RX, ry, RW, p, T)
+    const sp = specimenCard(`${x.id}__specimen`, lead, RX, ry, RW, p, T, { quote: cardQuote, why: cardWhy })
     body.push(...sp.nodes)
     specimenBox = sp.box
+    if (sp.quoteBox) quoteBox = sp.quoteBox
     ry += sp.box.height + 40
   }
   for (const v of room.videos) {
@@ -843,6 +892,18 @@ function layoutSection(section, ctx, { banner = false } = {}) {
   out.width = width; out.height = height
   out.answers = answers
   out.frame = { era: era.id, box: { x: 0, y: 0, width, height }, note: frameId }
+  // camera journeys: a phone frames the era's overview closer, its title and its first two moments (the whole era drew
+  // its words at a pixel or two there); learnMode.mjs stopBox
+  if (ctx.camera) {
+    const title = head
+      ? { x: FRAME_PAD, y: LABEL_Y, width: Math.min(width, BANNER_TILE) - FRAME_PAD - 80, height: Math.max(1, head.height - LABEL_Y - 160) }
+      : lead ? out.stops.get(lead.id)?.box : { x: FRAME_PAD, y: LABEL_Y, width: labelWidth(0, grid), height: 90 }
+    const byX = (kind) => out.regions.filter((r) => r.kind === kind).sort((a, b) => a.box.y - b.box.y || a.box.x - b.box.x)
+    const pins = byX('pin').sort((a, b) => a.box.x - b.box.x)
+    const firstTwo = (pins.length ? pins : byX('moment')).slice(0, 2).map((r) => r.box)
+    const narrow = firstTwo.length ? unionBox([title, ...firstTwo]) : null
+    if (narrow && (narrow.width < width || narrow.height < height)) out.frame.narrow = narrow
+  }
   mark(out, ctx, `section:${steps[0].id}`, 'section', out.frame.box, { era: era.id })
   return out
 }
@@ -1039,6 +1100,7 @@ function assemble(key, title, up, laid, background, ctx) {
     const c = part.cell
     moveCell(c, x, 0)
     c.frame.box = { ...c.frame.box, x: c.frame.box.x + x }
+    if (c.frame.narrow) c.frame.narrow = { ...c.frame.narrow, x: c.frame.narrow.x + x }
     slate.nodes.push(...c.nodes); slate.lines.push(...c.lines); slate.boards.push(...c.boards); slate.media.push(...c.media); slate.claims.push(...c.claims)
     if (ctx.camera) slate.regions.push(...c.regions)
     slate.frames.push(c.frame)
@@ -1179,10 +1241,14 @@ function courseBand(slate, laid, script, ctx) {
 }
 
 /** One tour step (a version 5 deck step with the learn-mode fields). */
+/** An era's frame as a stop: its box, and its closer framing on a phone when it has one. */
+const frameStop = (frame) => (frame.narrow ? { box: frame.box, narrow: frame.narrow } : {})
+
 function tourStep({ id, slate, era, kind, title, box, via = 'pan', stop = {}, pathStepId }) {
   return {
     id, slate, era: era.id, kind, title: String(title || ''), kicker: era.span && era.span !== era.title ? `${era.span} · ${era.title}` : era.title,
     box: boxOf(stop.box || box), lit: 'all', camera: { fill: stop.deep ? 0.8 : 0.86 }, via,
+    ...(stop.narrow && { narrow: boxOf(stop.narrow) }),
     ...(stop.deep && { deep: true }), ...(stop.explore && { explore: stop.explore }), ...(stop.gate && { gate: stop.gate }), ...(stop.effect && { effect: stop.effect }),
     ...(stop.boards && { boards: [...stop.boards] }),
     ...(pathStepId && { pathStepId }),
@@ -1260,13 +1326,13 @@ function build(script, ctx, split) {
       if (key !== rootKey) {
         const d = stopOf.get(`${run.era.id}~door`)
         steps.push(tourStep({ id: `${head}~door`, slate: rootKey, era: run.era, kind: 'door', title: run.era.title, box: d.box }))
-        const step = tourStep({ id: `${head}~frame`, slate: key, era: run.era, kind: 'frame', title: run.era.title, box: part.cell.frame.box, via: 'drill' })
+        const step = tourStep({ id: `${head}~frame`, slate: key, era: run.era, kind: 'frame', title: run.era.title, box: part.cell.frame.box, stop: frameStop(part.cell.frame), via: 'drill' })
         steps.push({ ...step, drill: { from: rootKey, to: key, note: d.door.note } })
         here = key
         framed = true
       }
     }
-    if (!framed && !first) steps.push(tourStep({ id: `${head}~frame`, slate: key, era: run.era, kind: 'frame', title: run.era.title, box: part.cell.frame.box }))
+    if (!framed && !first) steps.push(tourStep({ id: `${head}~frame`, slate: key, era: run.era, kind: 'frame', title: run.era.title, box: part.cell.frame.box, stop: frameStop(part.cell.frame) }))
     first = false
     for (const s of run.steps) {
       const stop = stopOf.get(s.id)

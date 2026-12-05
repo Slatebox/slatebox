@@ -43,6 +43,23 @@ export function beatWords(beat, step) {
   return `${why}${title ? `: ${title}` : ''}.`
 }
 
+/** The widest screen (CSS px) that frames a stop's `narrow` box. */
+export const NARROW_MAX_WIDTH = 600
+
+/**
+ * The box a stop frames on a screen this wide. A check group's first stop frames its plate across the whole group and
+ * its first question (course-compile.mjs groupCell): on a phone that drew the question's board at about an eighth of
+ * its size (its markers 27 by 10 px, too small to drag), and an era's overview drew the whole era at a pixel or two a
+ * word. On a narrow screen such a stop frames its `narrow` box (the group's first question alone, as its later questions
+ * are framed; the era's title and its first two moments); a stop the phone layout already placed (`phone`) keeps its
+ * own box.
+ */
+export function stopBox(step, width) {
+  const narrow = step?.narrow
+  if (narrow && !step.phone && Number.isFinite(width) && width > 0 && width < NARROW_MAX_WIDTH && narrow.width > 0 && narrow.height > 0) return narrow
+  return step?.box
+}
+
 /** The smart components (board ids) that take answers at this stop: its gate's, and any it names in `boards`. */
 export function stopBoards(step) {
   const out = []
