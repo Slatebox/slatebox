@@ -16,6 +16,7 @@ import { LIBRARY_COURSES, WALKED_LIBRARY_VERSIONS } from '../web/app/imports/api
 import { validateScript, scriptFromCourse } from '../web/app/imports/api/common/learn/course-script.mjs'
 import { JOURNEY_LIMITS, JOURNEY_PRESETS, beatIndex, beatsOf, cleanBeats, journeyPromptText, playedBeats, restIndex } from '../web/app/imports/api/common/learn/course-journey.mjs'
 import { holdsMiddle } from '../web/app/imports/api/common/learn/course-regions.mjs'
+import { phoneTour } from '../web/app/imports/api/common/learn/course-phone-play.mjs'
 import { journeyItems, courseQuality } from '../web/app/imports/api/common/learn/course-quality.mjs'
 import { backMove, keyAction, nextHeld, nextMove, skipBackMove, skipMove, stopBox } from '../web/app/imports/ui/components/presentations/learnMode.mjs'
 import { mountLiveDeck } from '../web/app/imports/ui/components/presentations/livePresenter.mjs'
@@ -468,37 +469,60 @@ test('the opening frame is the stop as framed: the slate stays out of sight unti
   assert.equal(p.q('.sbp-roll').style.visibility, '')
 })
 
+// Restated for course train c11 (phone-layout x camera-polish; coordinator's call 2026-12-05). camera-polish's `narrow`
+// framed a check group's first question alone on a phone because the stop then spanned the whole group. phone-layout
+// now (1) frames that stop over the first question's column only on a desktop, and (2) gives every station its own phone
+// frame (phoneTour), which wins over `narrow`. So: on a desktop the 0.6 rule holds against the group's room; on a phone
+// the phone frame wins and must meet the phone readability floor (the question alone, framed at 0.44 or closer, its
+// words at 11px or more), which is at least as strict as the narrow framing was.
 test('a phone frames a check group\'s first question alone: its markers big enough to drag (the 390 era-check stall)', async () => {
+  const PHONE_VIEW = { width: 390, height: 844 - 175 - 110 }
+  const phoneScale = (box) => Math.min(PHONE_VIEW.width * 0.96 / box.width, PHONE_VIEW.height * 0.96 / box.height)
+  const phoneStops = (c) => Object.assign({}, ...c.slates.flatMap((sl) => sl.boards.map((b) => b.phone?.stops || {})))
   for (const c of [AI_C, SEC_C]) {
     const groups = c.tour.steps.filter((t) => t.kind === 'eraCheck' && !t.id.includes('~') && c.tour.steps.some((u) => u.id === `${t.id}~q2`))
     assert.ok(groups.length > 0)
+    const stops = phoneStops(c)
+    const onPhone = phoneTour(c.tour, stops)
     for (const g of groups) {
-      // the first stop frames the plate across the whole group and its first question (wider than a phone can read)
+      // a desktop: the first stop frames the plate over its question's column, never the group's whole room (0.6 rule)
+      const room = regionsOf(c).get(`check:${g.id}`)
+      assert.ok(room, `${g.id}: its check room`)
+      assert.ok(g.box.width < room.box.width * 0.6, `${g.id}: the question's column, not the group (${g.box.width} of ${room.box.width})`)
+      assert.equal(stopBox(g, 1440), g.box, 'a wide screen frames the plate and the question, as before')
+      // the closer framing is still there for a screen with no phone frame: the question alone, inside the stop
       assert.ok(g.narrow, `${g.id}: a phone framing`)
-      assert.ok(g.narrow.width < g.box.width * 0.6, `${g.id}: the question alone, not the group (${g.narrow.width} of ${g.box.width})`)
       assert.ok(holdsMiddle(g.box, g.narrow), `${g.id}: inside the stop`)
+      // (the stop itself is the question alone when the plate and question together are too tall to read: GROUP_STOP_TALL)
+      assert.ok(g.narrow.width * g.narrow.height <= g.box.width * g.box.height, `${g.id}: the question alone, never wider than the stop`)
       const q1 = regionsOf(c).get(`station:${g.id}`)
       assert.ok(q1 && holdsMiddle(g.narrow, { x: g.narrow.x + 10, y: g.narrow.y + 10, width: 10, height: 10 }))
-      assert.equal(stopBox(g, 390), g.narrow, 'a phone frames the question')
-      assert.equal(stopBox(g, 1440), g.box, 'a wide screen frames the plate and the question, as before')
-      assert.equal(stopBox({ ...g, phone: true }, 390), g.box, 'a stop the phone layout placed keeps its own box')
+      assert.equal(stopBox(g, 390), g.narrow, 'a phone with no phone frame frames the question')
+      // a phone: phoneTour's frame wins, and it meets the phone floor
+      const phone = onPhone.steps.find((t) => t.id === g.id)
+      assert.ok(phone.phone && stops[g.id], `${g.id}: a phone frame`)
+      assert.deepEqual(phone.box, stops[g.id])
+      assert.equal(stopBox(phone, 390), phone.box, 'the phone frame wins over narrow')
+      assert.ok(phoneScale(phone.box) >= 0.44, `${g.id}: framed at ${phoneScale(phone.box).toFixed(2)} on a phone`)
     }
   }
   // it reaches the player: the published deck keeps it
   const deck = sanitizeBakedDeck(courseTourDeck(AI_C, { itemId: 'builtin-course-ai-2010-2026', version: 1, shareIds: { 'ai-2010-2026': 'sh1' } }))
   const kept = deck.steps.find((t) => t.id === 'c-check-era-1')
   assert.deepEqual(kept.narrow, stop(AI_C, 'c-check-era-1').narrow)
-  // the presenter at 390 frames it: the slate's view about a third as wide as the whole group's
+  // the presenter at 390 frames it: with the phone frames (what a phone plays), the slate's view is less than 0.6 of the
+  // view the stop's own box gives
   const i = at('c-check-era-1')
-  const wide = await stage({ size: { w: 390, h: 844 }, tour: { ...TOUR, steps: TOUR.steps.map(({ narrow: _n, ...t }) => t) } })
+  const plain = { ...TOUR, steps: TOUR.steps.map(({ narrow: _n, ...t }) => t) }
+  const wide = await stage({ size: { w: 390, h: 844 }, tour: plain })
   await wide.player.goTo(i, { instant: true })
-  const close = await stage({ size: { w: 390, h: 844 } })
+  const close = await stage({ size: { w: 390, h: 844 }, tour: phoneTour(TOUR, phoneStops(COURSE)) })
   await close.player.goTo(i, { instant: true })
   assert.ok(close.views.at(-1).width < wide.views.at(-1).width * 0.6, `${close.views.at(-1).width} vs ${wide.views.at(-1).width}`)
   // a wide screen is unchanged
   const d1 = await stage()
   await d1.player.goTo(i, { instant: true })
-  const d2 = await stage({ tour: { ...TOUR, steps: TOUR.steps.map(({ narrow: _n, ...t }) => t) } })
+  const d2 = await stage({ tour: plain })
   await d2.player.goTo(i, { instant: true })
   assert.deepEqual(d1.views.at(-1), d2.views.at(-1))
 })

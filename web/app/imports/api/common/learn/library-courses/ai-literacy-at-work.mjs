@@ -84,23 +84,32 @@ const steps = [
     { type: 'truefalse', prompt: 'A system that sets a person\'s credit score is high-risk, but one that only detects financial fraud is not listed there.', answer: true, explain: 'Annex III lists credit scoring as high-risk, with an exception for detecting financial fraud.', factId: 'risk-f6' },
     // a real family tree, not three columns: employment and education are kinds of high-risk use (the learner places
     // them), and a card under high-risk alone earns half (the right family, not the exact area)
-    treeQuestion('Where does each area and each use belong in the Act\'s family tree?', {
+    // two trees, not one: one tree of all five uses drew 2180 wide, its words at 11px at 1440 (course train c11)
+    treeQuestion('Which uses does the Act ban, and which only carry a duty to tell?', {
       root: 'Uses the Act names',
       parents: [
         { id: 'banned', label: 'Banned (Article 5)' },
-        { id: 'high-risk', label: 'High-risk (Annex III)' },
         { id: 'tell', label: 'A duty to tell (Article 50)' },
-        { id: 'employment', label: 'Employment', under: 'high-risk', place: true },
-        { id: 'education', label: 'Education', under: 'high-risk', place: true },
       ],
       cards: [
         { id: 'emotions', label: 'Reading how employees feel at work', under: 'banned', factId: 'risk-f1' },
-        { id: 'screening', label: 'Filtering job applications', under: 'employment', factId: 'risk-f4' },
-        { id: 'grading', label: 'Grading students\' learning outcomes', under: 'education', factId: 'risk-f5' },
+        { id: 'chatbot', label: 'A chatbot customers talk to', under: 'tell', factId: 'risk-f7' },
         { id: 'scraping', label: 'Scraping faces online for a database', under: 'banned', factId: 'risk-f2' },
         { id: 'deep-fake', label: 'A deep fake video in an ad', under: 'tell', factId: 'risk-f8' },
       ],
-      explain: 'Inferring emotions at work and scraping faces are banned; hiring and grading tools are high-risk; a deep fake carries a duty to tell people.', factId: 'risk-f4',
+      explain: 'Inferring emotions at work and scraping faces are banned; chatbots and deep fakes carry a duty to tell people.', factId: 'risk-f1',
+    }),
+    treeQuestion('Which areas are high-risk, and which use falls under each?', {
+      root: 'High-risk (Annex III)',
+      parents: [
+        { id: 'employment', label: 'Employment', place: true },
+        { id: 'education', label: 'Education', place: true },
+      ],
+      cards: [
+        { id: 'screening', label: 'Filtering job applications', under: 'employment', factId: 'risk-f4' },
+        { id: 'grading', label: 'Grading students\' learning outcomes', under: 'education', factId: 'risk-f5' },
+      ],
+      explain: 'Annex III lists employment and education among its high-risk areas: tools that filter job applications or grade students\' learning outcomes are high-risk.', factId: 'risk-f4',
     }),
     estimateQuestion('Up to what share of a company\'s worldwide annual turnover can a fine for a banned practice reach?', {
       range: [0, 20], unit: 'percent', format: 'percent', answer: 7, tolerance: { kind: 'abs', full: 0, half: 2 },
