@@ -28,7 +28,7 @@ export function BadgeSeal({ badge, size = 30 }) {
  * title, the summary, what it holds (minutes, steps, questions), who made it and its badge. The whole card opens the
  * course's page. width: a fixed width on a shelf's row; none in a grid.
  */
-export default function CourseCard({ course, width = null, headingLevel = 'h3' }) {
+export default function CourseCard({ course, width = null, headingLevel = 'h3', free = false }) {
   const p = safePalette(course.palette)
   return (
     <Card variant="outlined" component="article" data-course-card={course.slug} sx={{ width: width || '100%', flexShrink: 0, height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden', borderRadius: 2 }}>
@@ -51,7 +51,7 @@ export default function CourseCard({ course, width = null, headingLevel = 'h3' }
             <Typography variant="body2" color="text.secondary" sx={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{course.summary}</Typography>
           )}
           <Typography variant="caption" color="text.secondary" sx={{ mt: 'auto', pt: 0.5 }} data-course-card-line="">
-            {cardLine(course)}<br />{authorLine(course)}{course.rating ? ` · ${course.rating.average} of 5 (${course.rating.count})` : ''}
+            {cardLine(course)}{free && <Box component="span" data-course-card-free="" sx={{ fontWeight: 700, color: 'success.main' }}> · Free to take</Box>}<br />{authorLine(course)}{course.rating ? ` · ${course.rating.average} of 5 (${course.rating.count})` : ''}
           </Typography>
         </Box>
       </CardActionArea>

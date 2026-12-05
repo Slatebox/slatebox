@@ -41,6 +41,7 @@ const LAYOUT = {
   SignInProviders: ['pages/admin/SignInProviders.jsx'],
   Library: ['pages/Library.jsx'],
   Courses: ['pages/Courses.jsx'],
+  MyCourses: ['pages/MyCourses.jsx'],
   MyLibrary: ['pages/MyLibrary.jsx'],
   LibraryItem: ['pages/LibraryItem.jsx'],
   LibraryMore: ['pages/LibraryMore.jsx'],

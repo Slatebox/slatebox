@@ -146,6 +146,13 @@ export function resourcesFromQuery(search) {
   return { from, ids, go: params.get('go') === '1', ...(also.length && { also }), ...(slate && { slate }) }
 }
 
+/** A build reopened from My courses (/courses/new?draft=<id>, Edit or Keep building): its id, or null. */
+export function draftFromQuery(search) {
+  let raw = ''
+  try { raw = new URLSearchParams(search || '').get('draft') || '' } catch { raw = '' }
+  return /^[A-Za-z0-9_-]{1,64}$/.test(raw) ? raw : null
+}
+
 /** What the agent is doing, in words. */
 export const workingWords = (working) => `${WORKING_WORDS[working] || 'Working on your course'}…`
 

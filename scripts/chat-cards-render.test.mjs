@@ -86,7 +86,8 @@ const intent = (card, cardId, vendor, extra = {}) => ({ intent: `integrations.${
 test('the card registry maps each kind to its component', () => {
   // Restated (conversational parity u3, 2026-12-04): export, download, Mermaid and embed cards (scripts/chat-cards-export-render.test.mjs).
   // Restated (course from your own posts, 2026-12-05): the Make it a course card (chat-intents/course.mjs).
-  assert.deepEqual(Object.keys(CHAT_CARDS).sort(), ['connect', 'connected', 'course', 'disconnect', 'download', 'embed', 'invite', 'mermaid', 'save-to'])
+  // Restated (My courses, 2026-12-05): the My courses card ("show my courses", "continue my course"; scripts/my-courses.test.mjs).
+  assert.deepEqual(Object.keys(CHAT_CARDS).sort(), ['connect', 'connected', 'course', 'disconnect', 'download', 'embed', 'invite', 'mermaid', 'my-courses', 'save-to'])
 })
 
 test('the Make it a course card opens the builder with what was named; nothing runs before the click', async () => {

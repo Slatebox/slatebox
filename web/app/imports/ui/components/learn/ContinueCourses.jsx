@@ -15,16 +15,23 @@ import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded'
 import learnApi from '../../../api/client/learn'
 import { continueEntries, continueLabel } from '../../../api/common/learn/course-continue.mjs'
 import { recallEntry, recallLabel, recallWhen } from '../../../api/common/learn/recall.mjs'
+import { MY_COURSES_PATH, SEE_ALL_LABEL } from '../../../api/common/learn/my-courses.mjs'
 
 const FALLBACK = { bg: '#15110e', bg2: '#2b2119', ink: '#f6efe3', accent: '#e8b765', muted: '#cbbca5' }
 
 /** The cards, drawn from entries (continueEntries): the part a page and a preview share. */
-export function ContinueCards({ entries, surface, heading = 'Continue where you left off', compact = false }) {
+export function ContinueCards({ entries, surface, heading = 'Continue where you left off', compact = false, seeAll = false }) {
   if (!entries.length) return null
   const headingId = `continue-${surface}`
   return (
     <Box component="section" aria-labelledby={headingId} data-continue-courses={surface} sx={{ mb: compact ? 0 : 3 }}>
-      {!compact && <Typography id={headingId} component="h2" variant="h6" sx={{ mb: 1 }}>{heading}</Typography>}
+      {!compact && (
+        <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 2, mb: 1, flexWrap: 'wrap' }}>
+          <Typography id={headingId} component="h2" variant="h6">{heading}</Typography>
+          {/* the home page shows two: the rest are on My courses */}
+          {seeAll && <Typography component={Link} to={MY_COURSES_PATH} data-continue-see-all="" variant="body2" sx={{ color: 'primary.main', fontWeight: 600 }}>{SEE_ALL_LABEL}</Typography>}
+        </Box>
+      )}
       {compact && <Typography id={headingId} component="h2" sx={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{heading}</Typography>}
       <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', sm: 'repeat(auto-fill, minmax(360px, 1fr))' } }}>
         {entries.map((e) => {
@@ -75,7 +82,7 @@ export function ContinueCards({ entries, surface, heading = 'Continue where you 
  * The entries for this page: `surface` names where they are (library, my-slates, course), `itemId` keeps only that
  * course (its page), `limit` caps them.
  */
-export default function ContinueCourses({ surface, itemId = null, limit = 3, compact = false }) {
+export default function ContinueCourses({ surface, itemId = null, limit = 3, compact = false, seeAll = false }) {
   const userId = useTracker(() => Meteor.userId(), [])
   const [courses, setCourses] = useState([])
   const [recalls, setRecalls] = useState([])
@@ -89,9 +96,10 @@ export default function ContinueCourses({ surface, itemId = null, limit = 3, com
     return () => { live = false }
   }, [userId])
   const due = recalls.filter((r) => !itemId || r.itemId === itemId || r.slug === itemId).map(recallEntry).filter(Boolean)
-  const entries = [...due, ...continueEntries(courses, { itemId, limit })].slice(0, Math.max(limit, due.length))
+  // the home page (seeAll) shows `limit` cards at most, recalls included: the rest are on My courses
+  const entries = [...due, ...continueEntries(courses, { itemId, limit })].slice(0, seeAll ? limit : Math.max(limit, due.length))
   if (!entries.length) return null
-  return <ContinueCards entries={entries} surface={surface} compact={compact} heading={due.length ? 'Continue learning' : undefined} />
+  return <ContinueCards entries={entries} surface={surface} compact={compact} seeAll={seeAll} heading={due.length ? 'Continue learning' : undefined} />
 }
 
 /**
