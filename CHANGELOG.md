@@ -20,6 +20,32 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.10.6] - 2026-12-05
+
+### Added
+
+- **learn:** public course drafts built to pass the quality bar (bar unchanged) ([715d02e1](https://github.com/Slatebox/slatebox/commit/715d02e1ea255d77c05c5863cd45b619c81a990b))
+- **board-chat:** board and workshop chat use Ask Slatebox's intent router and cards ([f97f90e2](https://github.com/Slatebox/slatebox/commit/f97f90e20fb5c37f7255445cba515ab48bd35284))
+- **start:** the start conversation changes the slate within the first exchange ([d71a72ad](https://github.com/Slatebox/slatebox/commit/d71a72adf2ed0b9fe6d15421c7f8a7e268dd323b))
+
+### Fixed
+
+- **board:** a card grabbed before joining joins, never pans the canvas ([7edcadc8](https://github.com/Slatebox/slatebox/commit/7edcadc89d6f1b7f89859d5166b154abcb545f6b))
+- **board:** a joined visitor gets a write relay token, so cards move ([abe7be1f](https://github.com/Slatebox/slatebox/commit/abe7be1f1cec545b3af97c841e08bdda73543caf))
+- **board:** hold note presses until the joined visitor's write token lands ([31e8b53b](https://github.com/Slatebox/slatebox/commit/31e8b53bafc651170ff7d7ee4c14b89e4d01ff88))
+- **board:** a teammate who joins on an edit link edits live, phones included ([139d0e14](https://github.com/Slatebox/slatebox/commit/139d0e14230939172b564ffa00b183e51fdc2bb7))
+- **start:** a kind they name wins over the topic's words (mind map, flowchart, org chart, timeline, Gantt, presentation, kanban, retro) ([e5297239](https://github.com/Slatebox/slatebox/commit/e5297239f4d458eb99ea7fa9a7d9a7fe6cc3e844))
+- **start:** named kinds in other languages, kinds turned down in other words, and mixes (review) ([c65c3a2c](https://github.com/Slatebox/slatebox/commit/c65c3a2ccdbf2c6fea4fd591762f9fdb3f13a7f8))
+- **start:** Save your work on /new goes through /signup and comes back ([d53ff56e](https://github.com/Slatebox/slatebox/commit/d53ff56ef65fdf679bfc1bf841ccbe183d0581f5))
+- **chat:** a launch visitor's own ask on a board's slate is drawn, never refused ([e8fe1d5d](https://github.com/Slatebox/slatebox/commit/e8fe1d5d7197b3c5f3bb2a246287f916b43f268d))
+- **places:** Send to's Connect more offers every tool not connected (Canva was cut) ([8c498703](https://github.com/Slatebox/slatebox/commit/8c4987030064a69919571c3ac6ed286396c94cfe))
+- **courses:** builder layout after a resize, and AA contrast on picked interview chips ([2898baf4](https://github.com/Slatebox/slatebox/commit/2898baf440fca3ce3d42e9759e07e742efa75b83))
+- **live:** notes added during a call land on free space, never over a board ([038fe408](https://github.com/Slatebox/slatebox/commit/038fe408e87c9a55379420223ce60b168e605691))
+- **rooms:** a room opened before presenting shows its badge and code in Present mode ([9fbdcf12](https://github.com/Slatebox/slatebox/commit/9fbdcf12d53f6c19fc29475652434951d31ac77d))
+- **board-chat:** a slate control the board reads itself stays the board's ([74e602b2](https://github.com/Slatebox/slatebox/commit/74e602b2fe9fee4c34101ab70a3c7160101b31b2))
+- **board-chat:** import by chat on a board, SharePoint wording, quick reset after closing Microsoft sign-in ([23d4e55f](https://github.com/Slatebox/slatebox/commit/23d4e55fbb58de0555608072d1a5c671a4f4f685))
+- **train:** learn test-run samples cover the self-review prompt; room code rotation listed as a chat gap ([a7f80ccb](https://github.com/Slatebox/slatebox/commit/a7f80ccbf72834a19588922f897bf079afc76a63))
+
 ## [2.10.5] - 2026-12-05
 
 ### Fixed
@@ -2519,7 +2545,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.10.5...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.10.6...HEAD
+[2.10.6]: https://github.com/Slatebox/slatebox/compare/v2.10.5...v2.10.6
 [2.10.5]: https://github.com/Slatebox/slatebox/compare/v2.10.4...v2.10.5
 [2.10.4]: https://github.com/Slatebox/slatebox/compare/v2.10.3...v2.10.4
 [2.10.3]: https://github.com/Slatebox/slatebox/compare/v2.10.2...v2.10.3
