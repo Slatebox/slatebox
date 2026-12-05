@@ -12311,11 +12311,11 @@ interface CanvasPlan {
     style?: {
       /** (-360 to 360) */
       rotationAngle?: number;
-      /** A CSS colour, such as #336699. (at most 64 characters) */
+      /** A CSS color, such as #336699. (at most 64 characters) */
       backgroundColor?: string;
-      /** A CSS colour, such as #336699. (at most 64 characters) */
+      /** A CSS color, such as #336699. (at most 64 characters) */
       foregroundColor?: string;
-      /** A CSS colour, such as #336699. (at most 64 characters) */
+      /** A CSS color, such as #336699. (at most 64 characters) */
       borderColor?: string;
       /** (0 to 100) */
       borderWidth?: number;
@@ -12369,18 +12369,18 @@ interface CanvasPlan {
         stops: Array<{
           /** Where the stop sits, 0 to 1; stops in ascending order. (0 to 1) */
           offset: number;
-          /** A CSS colour, such as #336699. (at most 64 characters) */
+          /** A CSS color, such as #336699. (at most 64 characters) */
           color: string;
           /** (0 to 1) */
           opacity?: number;
         }>;
       } | null;
       elevation?: "e0" | "e1" | "e2" | "e3" | "e4" | null;
-      /** A CSS colour, such as #336699. (at most 64 characters) */
+      /** A CSS color, such as #336699. (at most 64 characters) */
       shadowColor?: string | null;
       /** A soft colored glow around the note's shape, or null to remove it. */
       glow?: {
-        /** A CSS colour, such as #336699. (at most 64 characters) */
+        /** A CSS color, such as #336699. (at most 64 characters) */
         color: string;
         /** (1 to 60) */
         radius: number;
@@ -12415,7 +12415,7 @@ interface CanvasPlan {
       } | null;
       /** (at most 500 characters) */
       label?: string;
-      /** A CSS colour, such as #336699. (at most 64 characters) */
+      /** A CSS color, such as #336699. (at most 64 characters) */
       lineColor?: string;
       /** (0.1 to 100) */
       lineWidth?: number;
@@ -12511,11 +12511,11 @@ interface CanvasPlan {
       height?: number;
       /** Rotation in degrees. (-360 to 360) */
       rotationAngle?: number;
-      /** Fill colour. (at most 64 characters) */
+      /** Fill color. (at most 64 characters) */
       backgroundColor?: string;
-      /** Text colour. (at most 64 characters) */
+      /** Text color. (at most 64 characters) */
       foregroundColor?: string;
-      /** Border colour. (at most 64 characters) */
+      /** Border color. (at most 64 characters) */
       borderColor?: string;
       /** Border width. (0 to 100) */
       borderWidth?: number;
@@ -12533,7 +12533,7 @@ interface CanvasPlan {
       textXAlign?: "left" | "middle" | "right";
       /** Vertical text alignment. */
       textYAlign?: "top" | "middle" | "bottom";
-      /** Moves the words from where their alignment puts them, in canvas units: {x: 0, y: 24} lowers them 24 (room for an icon above centred words). {x: 0, y: 0} for none. */
+      /** Moves the words from where their alignment puts them, in canvas units: {x: 0, y: 24} lowers them 24 (room for an icon above centered words). {x: 0, y: 0} for none. */
       textOffset?: {
         x: number;
         y: number;
@@ -12556,9 +12556,9 @@ interface CanvasPlan {
       effect?: "dropShadow" | "blur" | "outline" | "postItNote" | "pencil" | null;
       /** Notes sharing a groupId select and move as one group; null takes the note out of its group. */
       groupId?: string | null;
-      /** Only when asked to make a note a template's category heading: names the bucket the template's AI conversation files notes under, and presentations skip the note. Not for grouping or labelling notes by theme (use groupId or text). null makes it an ordinary note. (1–200 characters) */
+      /** Only when asked to make a note a template's category heading: names the bucket the template's AI conversation files notes under, and presentations skip the note. Not for grouping or labeling notes by theme (use groupId or text). null makes it an ordinary note. (1–200 characters) */
       templateCategory?: string | null;
-      /** Controls left off this note's style bar: color (fill and border), text (text colour, size, alignment, font), shape, picture, effects, ask. The list replaces the note's whole list, so to hide one more, send the ones already hidden (the summary lists them) plus it. An empty list shows them all. Chat and exec can still change the note. */
+      /** Controls left off this note's style bar: color (fill and border), text (text color, size, alignment, font), shape, picture, effects, ask. The list replaces the note's whole list, so to hide one more, send the ones already hidden (the summary lists them) plus it. An empty list shows them all. Chat and exec can still change the note. */
       hiddenControls?: Array<"color" | "text" | "shape" | "picture" | "effects" | "ask">;
       /** A locked note cannot be moved, changed or deleted until it is unlocked. */
       locked?: boolean;
@@ -12579,7 +12579,7 @@ interface CanvasPlan {
         stops: Array<{
           /** Where the stop sits, 0 to 1; stops in ascending order. (0 to 1) */
           offset: number;
-          /** A CSS colour, such as #336699. (at most 64 characters) */
+          /** A CSS color, such as #336699. (at most 64 characters) */
           color: string;
           /** (0 to 1) */
           opacity?: number;
@@ -12591,7 +12591,7 @@ interface CanvasPlan {
       shadowColor?: string | null;
       /** A soft colored glow around the note's shape {color, radius 1 to 60, opacity 0 to 1}, or null to remove it. */
       glow?: {
-        /** A CSS colour, such as #336699. (at most 64 characters) */
+        /** A CSS color, such as #336699. (at most 64 characters) */
         color: string;
         /** (1 to 60) */
         radius: number;
@@ -12634,7 +12634,7 @@ interface CanvasPlan {
       order?: "front" | "back";
       /** (at most 500 characters) */
       label?: string;
-      /** A CSS colour, such as #336699. (at most 64 characters) */
+      /** A CSS color, such as #336699. (at most 64 characters) */
       lineColor?: string;
       /** (0.1 to 100) */
       lineWidth?: number;
@@ -12669,18 +12669,18 @@ interface CanvasPlan {
       /** (at most 5000 characters) */
       description?: string;
       background?: {
-        /** A CSS colour, such as #336699. (at most 64 characters) */
+        /** A CSS color, such as #336699. (at most 64 characters) */
         color: string;
         /** colors (spaced evenly) or stops (each at its own offset); stops win when both are given. */
         gradient?: {
           type: "linear" | "radial";
-          /** Each item: A CSS colour, such as #336699. (2–8 items) */
+          /** Each item: A CSS color, such as #336699. (2–8 items) */
           colors?: string[];
           /** (2–8 items) */
           stops?: Array<{
             /** Where the stop sits, 0 to 1; stops in ascending order. (0 to 1) */
             offset: number;
-            /** A CSS colour, such as #336699. (at most 64 characters) */
+            /** A CSS color, such as #336699. (at most 64 characters) */
             color: string;
             /** (0 to 1) */
             opacity?: number;
@@ -12712,7 +12712,7 @@ interface CanvasPlan {
           y: number;
           /** (20 to 5000) */
           radius: number;
-          /** A CSS colour, such as #336699. (at most 64 characters) */
+          /** A CSS color, such as #336699. (at most 64 characters) */
           color: string;
           /** (0 to 1) */
           opacity: number;
@@ -12723,7 +12723,7 @@ interface CanvasPlan {
         /** (1 to 1000) */
         v?: number;
         overrides?: {
-          /** A CSS colour, such as #336699. (at most 64 characters) */
+          /** A CSS color, such as #336699. (at most 64 characters) */
           bg?: string;
           /** (1–12 items) */
           palette?: string[];
@@ -12736,13 +12736,13 @@ interface CanvasPlan {
             /** colors (spaced evenly) or stops (each at its own offset); stops win when both are given. */
             gradient?: {
               type: "linear" | "radial";
-              /** Each item: A CSS colour, such as #336699. (2–8 items) */
+              /** Each item: A CSS color, such as #336699. (2–8 items) */
               colors?: string[];
               /** (2–8 items) */
               stops?: Array<{
                 /** Where the stop sits, 0 to 1; stops in ascending order. (0 to 1) */
                 offset: number;
-                /** A CSS colour, such as #336699. (at most 64 characters) */
+                /** A CSS color, such as #336699. (at most 64 characters) */
                 color: string;
                 /** (0 to 1) */
                 opacity?: number;
@@ -12766,7 +12766,7 @@ interface CanvasPlan {
       autoResizeNodesBasedOnText?: boolean;
       showGrid?: boolean;
       snapToObjects?: boolean;
-      /** A CSS colour, such as #336699. (at most 64 characters) */
+      /** A CSS color, such as #336699. (at most 64 characters) */
       defaultLineColor?: string;
       /** The infographic record the app keeps for this slate (its own schema), or null. */
       infographic?: Record<string, unknown> | null;
@@ -12899,11 +12899,11 @@ interface SlateRead {
     height?: unknown;
     /** Rotation in degrees. */
     rotationAngle?: unknown;
-    /** Fill colour. */
+    /** Fill color. */
     backgroundColor?: unknown;
-    /** Text colour. */
+    /** Text color. */
     foregroundColor?: unknown;
-    /** Border colour. */
+    /** Border color. */
     borderColor?: unknown;
     /** Border width. */
     borderWidth?: unknown;
@@ -12921,7 +12921,7 @@ interface SlateRead {
     textXAlign?: unknown;
     /** Vertical text alignment. */
     textYAlign?: unknown;
-    /** Moves the words from where their alignment puts them, in canvas units: {x: 0, y: 24} lowers them 24 (room for an icon above centred words). {x: 0, y: 0} for none. */
+    /** Moves the words from where their alignment puts them, in canvas units: {x: 0, y: 24} lowers them 24 (room for an icon above centered words). {x: 0, y: 0} for none. */
     textOffset?: unknown;
     /** A style per paragraph of the words (the text split at line breaks), in order: null keeps the note's own, or {fontSize, color, weight} (a title above smaller lines in one note). An empty list styles every paragraph alike. */
     textLines?: unknown;
@@ -12935,9 +12935,9 @@ interface SlateRead {
     effect?: unknown;
     /** Notes sharing a groupId select and move as one group; null takes the note out of its group. */
     groupId?: unknown;
-    /** Only when asked to make a note a template's category heading: names the bucket the template's AI conversation files notes under, and presentations skip the note. Not for grouping or labelling notes by theme (use groupId or text). null makes it an ordinary note. */
+    /** Only when asked to make a note a template's category heading: names the bucket the template's AI conversation files notes under, and presentations skip the note. Not for grouping or labeling notes by theme (use groupId or text). null makes it an ordinary note. */
     templateCategory?: unknown;
-    /** Controls left off this note's style bar: color (fill and border), text (text colour, size, alignment, font), shape, picture, effects, ask. The list replaces the note's whole list, so to hide one more, send the ones already hidden (the summary lists them) plus it. An empty list shows them all. Chat and exec can still change the note. */
+    /** Controls left off this note's style bar: color (fill and border), text (text color, size, alignment, font), shape, picture, effects, ask. The list replaces the note's whole list, so to hide one more, send the ones already hidden (the summary lists them) plus it. An empty list shows them all. Chat and exec can still change the note. */
     hiddenControls?: unknown;
     /** A locked note cannot be moved, changed or deleted until it is unlocked. */
     locked?: unknown;
@@ -12982,7 +12982,7 @@ interface SlateRead {
     to: string | null;
     /** Text shown on the connector. */
     label?: unknown;
-    /** Line colour. */
+    /** Line color. */
     lineColor?: unknown;
     /** Line width. */
     lineWidth?: unknown;

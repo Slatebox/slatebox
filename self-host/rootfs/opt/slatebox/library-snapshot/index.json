@@ -1,7 +1,7 @@
 {
   "format": "slatebox-library-snapshot",
   "version": 1,
-  "builtAt": "2026-12-05T14:53:33.020Z",
+  "builtAt": "2026-12-05T22:13:53.030Z",
   "origin": "https://app.slatebox.com",
   "items": [
     {
@@ -31,7 +31,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "ed59dd8e7ec26d06faa8714ebc0735a3276c71e42683f8aca5dca3f313125dbe",
+      "contentHash": "ae912c83a8cff4bd13dcbd097133a820432f70fb56a17995b484ca03c00ccb9d",
       "updatedAt": "2025-12-31T23:59:41.000Z",
       "url": "https://app.slatebox.com/library/budget",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-budget?version=1"

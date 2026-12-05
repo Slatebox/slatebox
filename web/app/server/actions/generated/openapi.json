@@ -70740,17 +70740,17 @@
                     "backgroundColor": {
                       "type": "string",
                       "maxLength": 64,
-                      "description": "A CSS colour, such as #336699."
+                      "description": "A CSS color, such as #336699."
                     },
                     "foregroundColor": {
                       "type": "string",
                       "maxLength": 64,
-                      "description": "A CSS colour, such as #336699."
+                      "description": "A CSS color, such as #336699."
                     },
                     "borderColor": {
                       "type": "string",
                       "maxLength": 64,
-                      "description": "A CSS colour, such as #336699."
+                      "description": "A CSS color, such as #336699."
                     },
                     "borderWidth": {
                       "type": "number",
@@ -71040,7 +71040,7 @@
                               "color": {
                                 "type": "string",
                                 "maxLength": 64,
-                                "description": "A CSS colour, such as #336699."
+                                "description": "A CSS color, such as #336699."
                               },
                               "opacity": {
                                 "type": "number",
@@ -71072,7 +71072,7 @@
                         "null"
                       ],
                       "maxLength": 64,
-                      "description": "A CSS colour, such as #336699."
+                      "description": "A CSS color, such as #336699."
                     },
                     "glow": {
                       "type": [
@@ -71090,7 +71090,7 @@
                         "color": {
                           "type": "string",
                           "maxLength": 64,
-                          "description": "A CSS colour, such as #336699."
+                          "description": "A CSS color, such as #336699."
                         },
                         "radius": {
                           "type": "number",
@@ -71264,7 +71264,7 @@
                     "lineColor": {
                       "type": "string",
                       "maxLength": 64,
-                      "description": "A CSS colour, such as #336699."
+                      "description": "A CSS color, such as #336699."
                     },
                     "lineWidth": {
                       "type": "number",
@@ -71643,17 +71643,17 @@
                     "backgroundColor": {
                       "type": "string",
                       "maxLength": 64,
-                      "description": "Fill colour."
+                      "description": "Fill color."
                     },
                     "foregroundColor": {
                       "type": "string",
                       "maxLength": 64,
-                      "description": "Text colour."
+                      "description": "Text color."
                     },
                     "borderColor": {
                       "type": "string",
                       "maxLength": 64,
-                      "description": "Border colour."
+                      "description": "Border color."
                     },
                     "borderWidth": {
                       "type": "number",
@@ -71766,7 +71766,7 @@
                           "type": "number"
                         }
                       },
-                      "description": "Moves the words from where their alignment puts them, in canvas units: {x: 0, y: 24} lowers them 24 (room for an icon above centred words). {x: 0, y: 0} for none."
+                      "description": "Moves the words from where their alignment puts them, in canvas units: {x: 0, y: 24} lowers them 24 (room for an icon above centered words). {x: 0, y: 0} for none."
                     },
                     "textLines": {
                       "type": "array",
@@ -71869,7 +71869,7 @@
                       ],
                       "maxLength": 200,
                       "minLength": 1,
-                      "description": "Only when asked to make a note a template's category heading: names the bucket the template's AI conversation files notes under, and presentations skip the note. Not for grouping or labelling notes by theme (use groupId or text). null makes it an ordinary note."
+                      "description": "Only when asked to make a note a template's category heading: names the bucket the template's AI conversation files notes under, and presentations skip the note. Not for grouping or labeling notes by theme (use groupId or text). null makes it an ordinary note."
                     },
                     "hiddenControls": {
                       "type": "array",
@@ -71884,7 +71884,7 @@
                           "ask"
                         ]
                       },
-                      "description": "Controls left off this note's style bar: color (fill and border), text (text colour, size, alignment, font), shape, picture, effects, ask. The list replaces the note's whole list, so to hide one more, send the ones already hidden (the summary lists them) plus it. An empty list shows them all. Chat and exec can still change the note."
+                      "description": "Controls left off this note's style bar: color (fill and border), text (text color, size, alignment, font), shape, picture, effects, ask. The list replaces the note's whole list, so to hide one more, send the ones already hidden (the summary lists them) plus it. An empty list shows them all. Chat and exec can still change the note."
                     },
                     "locked": {
                       "type": "boolean",
@@ -71960,7 +71960,7 @@
                               "color": {
                                 "type": "string",
                                 "maxLength": 64,
-                                "description": "A CSS colour, such as #336699."
+                                "description": "A CSS color, such as #336699."
                               },
                               "opacity": {
                                 "type": "number",
@@ -72011,7 +72011,7 @@
                         "color": {
                           "type": "string",
                           "maxLength": 64,
-                          "description": "A CSS colour, such as #336699."
+                          "description": "A CSS color, such as #336699."
                         },
                         "radius": {
                           "type": "number",
@@ -72201,7 +72201,7 @@
                     "lineColor": {
                       "type": "string",
                       "maxLength": 64,
-                      "description": "A CSS colour, such as #336699."
+                      "description": "A CSS color, such as #336699."
                     },
                     "lineWidth": {
                       "type": "number",
@@ -72344,7 +72344,7 @@
                         "color": {
                           "type": "string",
                           "maxLength": 64,
-                          "description": "A CSS colour, such as #336699."
+                          "description": "A CSS color, such as #336699."
                         },
                         "gradient": {
                           "type": "object",
@@ -72368,7 +72368,7 @@
                               "items": {
                                 "type": "string",
                                 "maxLength": 64,
-                                "description": "A CSS colour, such as #336699."
+                                "description": "A CSS color, such as #336699."
                               }
                             },
                             "stops": {
@@ -72392,7 +72392,7 @@
                                   "color": {
                                     "type": "string",
                                     "maxLength": 64,
-                                    "description": "A CSS colour, such as #336699."
+                                    "description": "A CSS color, such as #336699."
                                   },
                                   "opacity": {
                                     "type": "number",
@@ -72503,7 +72503,7 @@
                               "color": {
                                 "type": "string",
                                 "maxLength": 64,
-                                "description": "A CSS colour, such as #336699."
+                                "description": "A CSS color, such as #336699."
                               },
                               "opacity": {
                                 "type": "number",
@@ -72541,7 +72541,7 @@
                             "bg": {
                               "type": "string",
                               "maxLength": 64,
-                              "description": "A CSS colour, such as #336699."
+                              "description": "A CSS color, such as #336699."
                             },
                             "palette": {
                               "type": "array",
@@ -72593,7 +72593,7 @@
                                       "items": {
                                         "type": "string",
                                         "maxLength": 64,
-                                        "description": "A CSS colour, such as #336699."
+                                        "description": "A CSS color, such as #336699."
                                       }
                                     },
                                     "stops": {
@@ -72617,7 +72617,7 @@
                                           "color": {
                                             "type": "string",
                                             "maxLength": 64,
-                                            "description": "A CSS colour, such as #336699."
+                                            "description": "A CSS color, such as #336699."
                                           },
                                           "opacity": {
                                             "type": "number",
@@ -72694,7 +72694,7 @@
                     "defaultLineColor": {
                       "type": "string",
                       "maxLength": 64,
-                      "description": "A CSS colour, such as #336699."
+                      "description": "A CSS color, such as #336699."
                     },
                     "infographic": {
                       "type": [
@@ -78421,13 +78421,13 @@
                   "description": "Rotation in degrees."
                 },
                 "backgroundColor": {
-                  "description": "Fill colour."
+                  "description": "Fill color."
                 },
                 "foregroundColor": {
-                  "description": "Text colour."
+                  "description": "Text color."
                 },
                 "borderColor": {
-                  "description": "Border colour."
+                  "description": "Border color."
                 },
                 "borderWidth": {
                   "description": "Border width."
@@ -78454,7 +78454,7 @@
                   "description": "Vertical text alignment."
                 },
                 "textOffset": {
-                  "description": "Moves the words from where their alignment puts them, in canvas units: {x: 0, y: 24} lowers them 24 (room for an icon above centred words). {x: 0, y: 0} for none."
+                  "description": "Moves the words from where their alignment puts them, in canvas units: {x: 0, y: 24} lowers them 24 (room for an icon above centered words). {x: 0, y: 0} for none."
                 },
                 "textLines": {
                   "description": "A style per paragraph of the words (the text split at line breaks), in order: null keeps the note's own, or {fontSize, color, weight} (a title above smaller lines in one note). An empty list styles every paragraph alike."
@@ -78475,10 +78475,10 @@
                   "description": "Notes sharing a groupId select and move as one group; null takes the note out of its group."
                 },
                 "templateCategory": {
-                  "description": "Only when asked to make a note a template's category heading: names the bucket the template's AI conversation files notes under, and presentations skip the note. Not for grouping or labelling notes by theme (use groupId or text). null makes it an ordinary note."
+                  "description": "Only when asked to make a note a template's category heading: names the bucket the template's AI conversation files notes under, and presentations skip the note. Not for grouping or labeling notes by theme (use groupId or text). null makes it an ordinary note."
                 },
                 "hiddenControls": {
-                  "description": "Controls left off this note's style bar: color (fill and border), text (text colour, size, alignment, font), shape, picture, effects, ask. The list replaces the note's whole list, so to hide one more, send the ones already hidden (the summary lists them) plus it. An empty list shows them all. Chat and exec can still change the note."
+                  "description": "Controls left off this note's style bar: color (fill and border), text (text color, size, alignment, font), shape, picture, effects, ask. The list replaces the note's whole list, so to hide one more, send the ones already hidden (the summary lists them) plus it. An empty list shows them all. Chat and exec can still change the note."
                 },
                 "locked": {
                   "description": "A locked note cannot be moved, changed or deleted until it is unlocked."
@@ -78571,7 +78571,7 @@
                   "description": "Text shown on the connector."
                 },
                 "lineColor": {
-                  "description": "Line colour."
+                  "description": "Line color."
                 },
                 "lineWidth": {
                   "description": "Line width."
