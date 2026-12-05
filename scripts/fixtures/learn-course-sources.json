@@ -128,6 +128,82 @@
     "https://csrc.nist.gov/pubs/sp/800/61/r3/final": {
       "status": 200,
       "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_4": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_3": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_113": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_5": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_99": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#anx_III": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_50": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_14": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_26": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://swcarpentry.github.io/git-novice/01-basics.html": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://swcarpentry.github.io/git-novice/04-changes.html": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://swcarpentry.github.io/git-novice/05-history.html": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/about-branches": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://swcarpentry.github.io/git-novice/09-conflict.html": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://swcarpentry.github.io/git-novice/07-github.html": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://swcarpentry.github.io/git-novice/08-collab.html": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/about-pull-requests": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/about-pull-request-reviews": {
+      "status": 200,
+      "confirmed": true
     }
   },
   "artifacts": {
@@ -370,6 +446,96 @@
       "status": 200,
       "check": "Linux Foundation Announces the Formation of the Agentic AI Foundation",
       "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_4": {
+      "status": 200,
+      "check": "a sufficient level of AI literacy of their staff",
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_3": {
+      "status": 200,
+      "check": "except where the AI system is used in the course of a personal non-professional activity",
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_113": {
+      "status": 200,
+      "check": "Chapters I and II shall apply from 2 February 2025",
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_5": {
+      "status": 200,
+      "check": "untargeted scraping of facial images from the internet",
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_99": {
+      "status": 200,
+      "check": "total worldwide annual turnover for the preceding financial year, whichever is higher",
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#anx_III": {
+      "status": 200,
+      "check": "to analyse and filter job applications, and to evaluate candidates",
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_50": {
+      "status": 200,
+      "check": "informed that they are interacting with an AI system",
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_14": {
+      "status": 200,
+      "check": "disregard, override or reverse the output of the high-risk AI system",
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_26": {
+      "status": 200,
+      "check": "assign human oversight to natural persons who have the necessary competence, training and authority",
+      "confirmed": true
+    },
+    "https://swcarpentry.github.io/git-novice/01-basics.html": {
+      "status": 200,
+      "check": "Git was created by Linus Torvalds in 2005",
+      "confirmed": true
+    },
+    "https://swcarpentry.github.io/git-novice/04-changes.html": {
+      "status": 200,
+      "check": "git add puts files in the staging area",
+      "confirmed": true
+    },
+    "https://swcarpentry.github.io/git-novice/05-history.html": {
+      "status": 200,
+      "check": "will create a new commit that reverses the erroneous commit",
+      "confirmed": true
+    },
+    "https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/about-branches": {
+      "status": 200,
+      "check": "You always create a branch from an existing branch",
+      "confirmed": true
+    },
+    "https://swcarpentry.github.io/git-novice/09-conflict.html": {
+      "status": 200,
+      "check": "Conflicts occur when two or more people change the same lines of the same file",
+      "confirmed": true
+    },
+    "https://swcarpentry.github.io/git-novice/07-github.html": {
+      "status": 200,
+      "check": "copies changes from a local repository to a remote repository",
+      "confirmed": true
+    },
+    "https://swcarpentry.github.io/git-novice/08-collab.html": {
+      "status": 200,
+      "check": "copies a remote repository to create a local repository with a remote called",
+      "confirmed": true
+    },
+    "https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/about-pull-requests": {
+      "status": 200,
+      "check": "Pull requests are proposals to merge code changes into a project",
+      "confirmed": true
+    },
+    "https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/about-pull-request-reviews": {
+      "status": 200,
+      "check": "Signals that the changes are ready to merge",
+      "confirmed": true
     }
   },
   "quotes": {
@@ -465,6 +631,76 @@
     },
     "x-agents": {
       "source": "https://www.anthropic.com/research/building-effective-agents",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-article-4": {
+      "source": "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_4",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-when-it-applies": {
+      "source": "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_113",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-banned-uses": {
+      "source": "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_5",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-risk-tiers": {
+      "source": "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#anx_III",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-human-oversight": {
+      "source": "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_14",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-deployer-duties": {
+      "source": "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_26",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-people-and-data": {
+      "source": "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng#art_50",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-why-version-control": {
+      "source": "https://swcarpentry.github.io/git-novice/01-basics.html",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-tracking-changes": {
+      "source": "https://swcarpentry.github.io/git-novice/04-changes.html",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-history-and-undo": {
+      "source": "https://swcarpentry.github.io/git-novice/05-history.html",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-branches": {
+      "source": "https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/about-branches",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-remotes": {
+      "source": "https://swcarpentry.github.io/git-novice/07-github.html",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-pull-requests-and-review": {
+      "source": "https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/about-pull-requests",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-conflicts": {
+      "source": "https://swcarpentry.github.io/git-novice/09-conflict.html",
       "status": 200,
       "confirmed": true
     }
