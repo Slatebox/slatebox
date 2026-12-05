@@ -1337,3 +1337,15 @@ test('the polish keeps the build\'s reserve: a guest build spent past it is not 
   assert.equal(tight.ai.calls.filter((c) => c.function_call?.name === 'revise_course_section').length, 0)
   assert.equal(out.rubric.mean, 3.4)
 })
+
+test('kindOfUnnamed: a step written without its kind is read only when its shape is an exhibit\'s or a chapter\'s (Muse Ember, TEST 2026-12-05)', async () => {
+  const { kindOfUnnamed, partSteps } = await import('../web/app/server/learn/public-builder.mjs')
+  assert.equal(kindOfUnnamed({ alt: 'x', artifactIds: ['a1'], scene: 'data-cloud', title: 'Sputnik 1', whatChanged: 'A satellite circled the Earth.', whyItMattered: 'The race began.', when: '1957-10' }), 'exhibit')
+  assert.equal(kindOfUnnamed({ headline: 'A beeping ball', body: 'Sputnik started it.' }), 'chapter')
+  assert.equal(kindOfUnnamed({ prompt: 'Who launched it?', choices: ['A', 'B'] }), undefined, 'an interaction is never guessed')
+  assert.equal(kindOfUnnamed({ kind: 'poll', whatChanged: 'x' }), 'poll', 'a named kind stands')
+  const sources = { artifacts: [{ id: 'a4', url: 'https://www.nasa.gov/history/sputnik/', title: 'Sputnik', type: 'record', date: '1957-10', check: 'launched by the Soviet Union in October 1957' }], quotes: [], videos: [] }
+  const out = partSteps([{ headline: 'A beeping ball', body: 'Sputnik started it.', scene: 'science-lab' }, { artifactIds: ['a4'], title: 'Sputnik 1', when: '1957-10', whatChanged: 'A satellite circled the Earth.', whyItMattered: 'The race began.', scene: 'data-cloud', alt: 'A satellite' }, { prompt: 'Guess?', choices: ['A', 'B'] }], { sources, eraId: 's1', part: 's1', read: 's1-read', check: 's1-check' })
+  assert.deepEqual(out.steps.map((s) => s.kind), ['chapter', 'exhibit'])
+  assert.equal(out.dropped.length, 1)
+})
