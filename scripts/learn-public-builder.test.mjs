@@ -1031,3 +1031,155 @@ test('repairToCompile: an interaction the compiler cannot draw goes, not the who
   // a course that compiles comes back as it was
   assert.deepEqual(repairToCompile(fixed.parts, { sources }).removed, [])
 })
+
+// ---- course builder depth (fix/course-builder-depth, 2026-12-05) -----------------------------------------------------
+import { draftRequest, rewriteWins, rubricPasses, spreadQuestionRuns, eraCheckStep as eraCheckOf } from '../web/app/server/learn/public-builder.mjs'
+import { courseQuality as qualityOf, RUN_MAX as RUNS } from '../web/app/imports/api/common/learn/course-quality.mjs'
+
+test('spreadQuestionRuns: a section check never runs one kind past the gate, counting the interactions before it; questions are only reordered', () => {
+  const single = (n) => ({ type: 'single', prompt: `q${n}`, choices: ['a', 'b'], answer: 'a' })
+  const place = { type: 'place', prompt: 'when', unit: 'year', range: [1900, 2000], chips: [{ label: 'x', at: 1950 }, { label: 'y', at: 1960 }] }
+  const written = [single(1), single(2), single(3), place]
+  const spread = spreadQuestionRuns(written)
+  assert.deepEqual(spread.map((q) => q.prompt), ['q1', 'q2', 'when', 'q3'], 'the closest order with no run of three')
+  assert.deepEqual([...spread].sort((a, b) => a.prompt.localeCompare(b.prompt)), [...written].sort((a, b) => a.prompt.localeCompare(b.prompt)), 'the same questions')
+  // two checks just before the section check: its first question must not be a third
+  const after = spreadQuestionRuns([single(1), place, single(2)], ['check', 'check'])
+  assert.equal(after[0].type, 'place')
+  // nothing to fix, or nothing that can be fixed: the written order stands
+  assert.equal(spreadQuestionRuns([single(1), place, single(2)]).map((q) => q.prompt).join(), 'q1,when,q2')
+  assert.equal(spreadQuestionRuns([single(1), single(2), single(3)]).map((q) => q.prompt).join(), 'q1,q2,q3')
+  assert.equal(RUNS, 2, 'the gate\'s run limit this is held to')
+})
+
+test('eraCheckStep spreads the check it builds, and the gate then finds no run in it', () => {
+  const ctx = { sources: { artifacts: [{ id: 'a1', url: 'https://example.org/a' }] }, eraId: 's1', part: 's1', check: 's1-check', before: ['check'] }
+  const q = (prompt) => ({ type: 'single', prompt, choices: ['yes', 'no'], answer: 'yes', citeIds: ['a1'], teaches: 'recall', explain: 'Because.' })
+  const step = eraCheckOf({ questions: [q('one'), q('two'), { type: 'truefalse', prompt: 'three', answer: true, citeIds: ['a1'], teaches: 'recall', explain: 'So.' }, { type: 'estimate', prompt: 'how many', unit: 'number', range: [0, 100], answer: 40, citeIds: ['a1'], teaches: 'how-much', explain: 'Forty.' }] }, ctx)
+  assert.equal(step.questions.length, 4)
+  assert.deepEqual(step.questions.map((x) => x.prompt), ['one', 'how many', 'two', 'three'], 'a check just before: the estimate splits the checks')
+  const kinds = ['check', ...step.questions.map((x) => (x.type === 'estimate' ? 'estimate' : 'check'))]
+  assert.ok(!kinds.some((k, i) => i >= RUNS && kinds.slice(i - RUNS, i + 1).every((x) => x === k)), `no run past ${RUNS}: ${kinds}`)
+  assert.equal(typeof qualityOf, 'function')
+})
+
+test('rewriteWins: the review\'s bar counts as one of the gate\'s items; a shape fix that drops the review under it does not replace a passing review', () => {
+  // scores that add up to the mean: accuracy, clarity and engagement 4, then depth and sources
+  const r = (mean, depth = 3) => {
+    const sources = Math.round(mean * 5) - 12 - depth
+    return { scores: { accuracy: 4, clarity: 4, depth, engagement: 4, sources }, mean }
+  }
+  assert.equal(rubricPasses(r(3.8)), true)
+  assert.equal(rubricPasses(r(3.2)), false)
+  // the v2.10.6 A/B: a 3.8 course with one shape item failing was traded for a 3.4 course with none, and failed the gate
+  assert.equal(rewriteWins({ gaps: [], rubric: r(3.4) }, { gaps: ['column-share'], rubric: r(3.8) }), false, 'a tie on failing items: the better review stays')
+  assert.equal(rewriteWins({ gaps: [], rubric: r(3.6) }, { gaps: ['column-share'], rubric: r(3.8) }), true, 'passing everything beats one failing item')
+  assert.equal(rewriteWins({ gaps: ['era_checks'], rubric: r(3.2) }, { gaps: ['era_checks', 'column-share'], rubric: r(3.8) }), false)
+  assert.equal(rewriteWins({ gaps: [], rubric: r(3.2) }, { gaps: ['era_checks'], rubric: r(3.0) }), true, 'fewer failing, then the review')
+  assert.equal(rewriteWins({ gaps: [], rubric: r(3.4) }, { gaps: [], rubric: r(3.4) }), true, 'a tie keeps the rewrite, as before')
+  assert.equal(rewriteWins({ gaps: [], rubric: r(3.6, 2) }, { gaps: [], rubric: r(3.6) }), false, 'a score under the floor fails the bar however high the mean')
+})
+
+test('the draft prompt asks for depth from the pages and counts columns; the rewrite teaches substance inside the steps already there', () => {
+  const asText = (options) => JSON.stringify([options.system, options.prompts])
+  const system = asText(draftRequest({ topic: 'Coffee', audience: 'new', minutes: 10, sources: { artifacts: [], quotes: [], videos: [] } }))
+  assert.match(system, /Depth, concretely/)
+  assert.match(system, /taught in an earlier step/)
+  assert.match(system, /at most four in ten are columns/)
+  const improve = asText(draftRequest({ topic: 'Coffee', audience: 'new', minutes: 10, sources: { artifacts: [], quotes: [], videos: [] }, improve: { draft: {}, review: {} } }))
+  assert.match(improve, /inside the steps already there/)
+})
+
+test('toolFields: a draft whose sections text also spells the finale (Muse Ember, TEST 2026-12-05) is read whole; broken text stays as it was', async () => {
+  const { toolFields } = await import('../web/app/server/learn/public-builder.mjs')
+  const sections = [{ title: 'One', steps: [{ kind: 'chapter', body: 'Plates move about 3 cm a year.' }] }]
+  const spelled = `${JSON.stringify(sections)}, "finale": {"headline": "You can now explain a moving Earth"}`
+  const read = toolFields({ title: 'T', overview: { steps: [] }, sections: spelled }, ['overview', 'sections', 'finale'])
+  assert.deepEqual(read.sections, sections)
+  assert.deepEqual(read.finale, { headline: 'You can now explain a moving Earth' })
+  // a field the call sent itself is never replaced by one spelled inside another
+  const both = toolFields({ sections: spelled, finale: { headline: 'Its own' } }, ['overview', 'sections', 'finale'])
+  assert.equal(both.finale.headline, 'Its own')
+  assert.deepEqual(toolFields({ sections: JSON.stringify(sections) }, ['sections']).sections, sections, 'plain JSON text as before')
+  const broken = '[{"answer": [1, 2]}, "chips": [3]}]'
+  assert.equal(toolFields({ sections: broken }, ['sections']).sections, broken, 'text that is not JSON is left for the draft\'s checks')
+})
+
+test('trimColumns: a course just over the column share loses a standalone column step and then passes; one far over, or one that would break another item, is left as it was', async () => {
+  const { trimColumns, cleanSteps } = await import('../web/app/server/learn/public-builder.mjs')
+  const w = world({ draft: varied(DRAFT), tiers: { ann: 'member' } })
+  const ann = { kind: 'person', userId: 'ann' }
+  const started = await w.builder.start(ann, { topic: 'The race to the Moon' })
+  const built = await w.builder.answer(ann, { draftId: started.draftId, audience: 'new', minutes: 15 })
+  const { sources } = await w.drafts.findOne({ _id: built.draftId })
+  const partsWith = (extra) => {
+    const raw = varied(DRAFT)
+    for (let i = 0; i < extra; i += 1) raw.sections[1].steps.push({ kind: 'check', question: q(`Extra ${i}?`, ['a1']), teaches: 'recall' })
+    return partsFromDraft(raw, { sources }).parts.map((p) => ({ ...p, steps: cleanSteps(p.steps, sources) }))
+  }
+  const failing = (parts) => {
+    const made = scriptFrom(parts, { sources })
+    return courseQuality({ script: made.script, minutes: 15, sensitive: [], producerKinds: BUILDER_KINDS, now: NOW.getTime() }).items.filter((i) => !i.pass && i.severity === 'error' && i.id !== 'rubric').map((i) => i.id)
+  }
+  const questions = (parts) => parts.flatMap((p) => p.steps.filter((s) => s.kind === 'eraCheck').flatMap((s) => s.questions.map((x) => x.prompt)))
+  // the fewest extra one-answer checks that push the share over the cap
+  let extra = 0
+  while (!failing(partsWith(extra)).includes('column-share') && extra < 6) extra += 1
+  assert.ok(failing(partsWith(extra)).includes('column-share'), 'the fixture goes over the cap')
+  const over = partsWith(extra)
+  const trimmed = trimColumns(over, { sources, minutes: 15, now: NOW.getTime() })
+  assert.ok(trimmed.removed.length >= 1 && trimmed.removed.length <= 2)
+  assert.ok(trimmed.removed.every((r) => ['check', 'confidence', 'poll', 'predict'].includes(r.kind)), 'only standalone column steps go')
+  assert.ok(!failing(trimmed.parts).includes('column-share'), 'the share then passes')
+  assert.ok(failing(trimmed.parts).every((id) => failing(over).includes(id)), 'and nothing that passed now fails')
+  assert.deepEqual(questions(trimmed.parts), questions(over), 'section questions are never taken out')
+  assert.ok(compileDraft(scriptFrom(trimmed.parts, { sources }).script, scriptFrom(trimmed.parts, { sources }).path).ok, 'it still compiles')
+  // far over (more than two steps would have to go): the course comes back as it was
+  const far = partsWith(extra + 4)
+  const kept = trimColumns(far, { sources, minutes: 15, now: NOW.getTime() })
+  assert.deepEqual(kept.removed, [])
+  assert.equal(kept.parts.length, far.length)
+  // under the cap: nothing to do
+  assert.deepEqual(trimColumns(partsWith(0), { sources, minutes: 15, now: NOW.getTime() }).removed, [])
+})
+
+import { promptText as promptBody } from '../web/app/server/ai-control/prompts/index.mjs'
+
+test('too few sources confirmed: research is asked once more, simpler; only new addresses are checked and they join the confirmed ones', async () => {
+  const w = world({ tiers: { ann: 'member' } })
+  const asked = []
+  const fetched = []
+  // first answer: one real page and three that do not hold up; the second: two more real pages (and the first again)
+  const first = [CANDIDATES[0], ...CANDIDATES.slice(4, 6)]
+  const second = [CANDIDATES[0], CANDIDATES[1], CANDIDATES[3]]
+  w.ai.search = async (options) => {
+    asked.push(options)
+    w.ai.calls.push({ search: options })
+    return { text: JSON.stringify({ candidates: asked.length === 1 ? first : second }), webSearch: true }
+  }
+  const builder = createPublicCourseBuilder({ drafts: w.drafts, caller: async (p) => ({ userId: p.userId, guest: false }), caps: w.service, request: w.ai.request, search: w.ai.search, verifier: createSourceVerifier({ fetchUrl: async (url) => { fetched.push(url); return webFetch(url) }, sleep: async () => {} }), newId: () => 'topup1', now: () => NOW })
+  const ann = { kind: 'person', userId: 'ann' }
+  const started = await builder.start(ann, { topic: 'The race to the Moon' })
+  const built = await builder.answer(ann, { draftId: started.draftId, audience: 'new', minutes: 10 })
+  assert.equal(built.stage, 'ready')
+  assert.equal(asked.length, 2, 'one more research call')
+  assert.ok(asked[1].system.endsWith(promptBody('learn.public.research.retry')), 'the simpler ask')
+  assert.match(promptBody('learn.public.research.retry'), /too few of its sources could be confirmed/)
+  const row = await w.drafts.findOne({ _id: built.draftId })
+  assert.deepEqual(row.sources.artifacts.map((a) => a.url).sort(), [CANDIDATES[0], CANDIDATES[1], CANDIDATES[3]].map((c) => c.artifact.url).sort(), 'what held up from both answers, and nothing else')
+  assert.equal(fetched.filter((url) => url === CANDIDATES[0].artifact.url).length, 1, 'a page checked once is not checked again')
+  assert.deepEqual(row.research.map((r) => r.retry), [false, true])
+})
+
+test('no second research when the first held up, or when the model searched nothing', async () => {
+  const w = world()
+  await ready(w)
+  assert.equal(w.ai.calls.filter((c) => c.search).length, 1)
+  const offline = world()
+  let calls = 0
+  offline.ai.search = async () => { calls += 1; return { text: JSON.stringify({ candidates: CANDIDATES.slice(4) }), webSearch: false } }
+  const builder = createPublicCourseBuilder({ drafts: offline.drafts, caller: async (p) => ({ userId: p.userId, guest: true }), caps: offline.service, request: offline.ai.request, search: offline.ai.search, verifier: createSourceVerifier({ fetchUrl: async (url) => webFetch(url), sleep: async () => {} }), newId: () => 'nows1', now: () => NOW })
+  const started = await builder.start(guest, { topic: 'The race to the Moon' })
+  await assert.rejects(builder.answer(guest, { draftId: started.draftId, skip: true }), (e) => e.code === 'no_web_search')
+  assert.equal(calls, 1)
+})

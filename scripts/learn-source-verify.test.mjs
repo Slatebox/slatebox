@@ -10,7 +10,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
-  BUILDER_RULES, COURSE_VIDEO_PUBLISHERS, EXCERPT_LIMITS, SOURCE_LIMITS, createSourceVerifier, excerptAround, orgNames, pageWords, plainPhrase, safeFetchUrl, sameOrganization, videoPublishersFrom,
+  BUILDER_RULES, COURSE_VIDEO_PUBLISHERS, EXCERPT_LIMITS, SOURCE_LIMITS, createSourceVerifier, excerptAround, findPhrase, orgNames, pageDate, pageWords, plainPhrase, safeFetchUrl, sameOrganization, videoPublishersFrom,
 } from '../web/app/server/learn/source-verify.mjs'
 
 const filler = ' '.repeat(10) + 'Lorem ipsum dolor sit amet. '.repeat(40)
@@ -288,4 +288,58 @@ test('the checker module needs no Meteor', () => {
   const source = readFileSync(new URL('../web/app/server/learn/source-verify.mjs', import.meta.url), 'utf8')
   assert.doesNotMatch(source, /from 'meteor\//)
   assert.match(source, /from '\.\.\/common\/safe-fetch\.mjs'/)
+})
+
+// ---- the builder's near match and page dates (fix/course-builder-depth, 2026-12-05) ----------------------------------
+
+test('findPhrase: the exact words, or the same words with only case, punctuation and spacing different; never another word', () => {
+  const page = pageWords(html('Scientists believe that the Earth’s surface is broken into a number of shifting slabs, or plates. Plates move about 3 cm a year.'))
+  assert.ok(findPhrase(page, 'the Earth\'s surface is broken into'), 'exact (curly quote made plain)')
+  const loose = findPhrase(page, 'scientists believe that the earths surface')
+  assert.equal(loose, null, 'a word written differently (earths for Earth\'s) is another word')
+  const cased = findPhrase(page, 'shifting slabs or plates')
+  assert.ok(cased, 'a comma left out')
+  assert.equal(page.slice(cased.at, cased.at + cased.length), 'shifting slabs, or plates')
+  assert.ok(findPhrase(page, 'PLATES MOVE ABOUT 3 CM A YEAR'), 'case')
+  assert.equal(findPhrase(page, 'plates move about 4 cm a year'), null, 'a different number is not the page')
+  assert.equal(findPhrase(page, 'plates move roughly 3 cm a year'), null, 'a paraphrase is not the page')
+  assert.equal(findPhrase(page, 'late move about 3 cm'), null, 'whole words only')
+  assert.equal(findPhrase(page, 'shifting slabs or plates', { loose: false }), null, 'loose false: the exact words only')
+  assert.equal(findPhrase(page, '   '), null)
+})
+
+test('pageDate: the date a page\'s own markup gives it, published before modified; never a guess', () => {
+  assert.equal(pageDate('<meta property="article:published_time" content="2023-04-11T09:00:00Z"><meta property="article:modified_time" content="2024-01-02">'), '2023-04-11')
+  assert.equal(pageDate('<meta content="2021-06-30" name="dcterms.date">'), '2021-06-30')
+  assert.equal(pageDate('<script type="application/ld+json">{"@type":"Article","dateModified":"2022-02-03","datePublished":"2020-05-06"}</script>'), '2020-05-06')
+  assert.equal(pageDate('<meta property="article:modified_time" content="2024-01-02T10:00:00">'), '2024-01-02')
+  assert.equal(pageDate('<p>Posted <time datetime="2019-11">November 2019</time></p>'), '2019-11')
+  assert.equal(pageDate('<meta name="date" content="2023-13-01">'), null, 'no month 13')
+  assert.equal(pageDate('<p>Updated recently. Copyright 2024.</p>'), null, 'text alone is not a date the page gives itself')
+  assert.equal(pageDate(''), null)
+})
+
+test('builder candidates: a check phrase differing only in case or punctuation confirms; a quote must be word for word; an undated artifact takes its page\'s own date', async () => {
+  const page = (body, head = '') => ({ status: 200, text: `<!doctype html><html><head>${head}</head><body><p>${body}</p>${filler}</body></html>` })
+  const { v } = verifier({
+    'https://example.edu/a': page('One-to-one meetings offer a regular time for employees and their managers to connect.', '<meta property="article:published_time" content="2023-02-14T08:00:00Z">'),
+    'https://example.edu/b': page('Meet weekly, bi-weekly, or monthly. Do not go longer than a month between meetings.'),
+    'https://example.edu/c': page('A plain page with no date at all, and plenty of words about meetings.'),
+  })
+  const out = await v.verifySources([
+    { kind: 'artifact', artifact: { url: 'https://example.edu/a', title: 'A', org: 'Ex', check: 'one-to-one meetings offer a regular time for employees' }, quote: { text: 'one-to-one meetings offer a regular time', by: 'Ex' } },
+    { kind: 'artifact', artifact: { url: 'https://example.edu/b', title: 'B', org: 'Ex', date: '2016-05', check: 'Meet weekly bi-weekly or monthly' } },
+    { kind: 'artifact', artifact: { url: 'https://example.edu/c', title: 'C', org: 'Ex', check: 'a plain page with no date at all' } },
+    { kind: 'artifact', artifact: { url: 'https://example.edu/b', title: 'B2', org: 'Ex', check: 'meet daily or weekly at least' } },
+  ])
+  const byTitle = Object.fromEntries(out.artifacts.map((a) => [a.title, a]))
+  assert.deepEqual(Object.keys(byTitle).sort(), ['A', 'B', 'C'], 'case and punctuation only: confirmed; a claim the page does not hold: dropped')
+  assert.equal(byTitle.A.date, '2023-02-14')
+  assert.equal(byTitle.A.dateFrom, 'page', 'a date read from the page says so')
+  assert.equal(byTitle.B.date, '2016-05', 'the research\'s own date stands')
+  assert.equal(byTitle.B.dateFrom, undefined)
+  assert.equal(byTitle.C.date, undefined, 'no date on the page: none is made up')
+  assert.ok(byTitle.A.excerpt.includes('One-to-one meetings offer'), 'the excerpt is cut around the near match')
+  assert.equal(out.quotes.length, 0, 'a quote in other case is not the speaker\'s words')
+  assert.deepEqual(out.dropped.map((d) => d.reason).sort(), ['check_missing', 'quote_missing'])
 })
