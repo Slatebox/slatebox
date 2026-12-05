@@ -20,6 +20,16 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.10.5] - 2026-12-05
+
+### Fixed
+
+- **starters:** the agent's own example always ends in a preview ([d42a27c6](https://github.com/Slatebox/slatebox/commit/d42a27c630ec30b2c8d251686ba41f204dbc40a7))
+- **boards:** a tree's line refusal says how a card goes under another ([f6399369](https://github.com/Slatebox/slatebox/commit/f63993695f14eb7af4671567b8a9adf3413eae5d))
+- **rooms:** a poll revealed again redraws in place; steps find their polls; polls land on free space ([b12ae18b](https://github.com/Slatebox/slatebox/commit/b12ae18bc9175a1dedd017e9c6fd213dc3768b10))
+- **present:** a plan that was too slow offers Try again ([79baf34d](https://github.com/Slatebox/slatebox/commit/79baf34d94f98bc1f5c8f4b310d543a0e119bb94))
+- **rooms:** every poll a step frames is in the room panel; Try again only for a slow plan ([d4a03228](https://github.com/Slatebox/slatebox/commit/d4a03228450799965e8674491af935eca5066d57))
+
 ## [2.10.4] - 2026-12-05
 
 ### Added
@@ -2509,7 +2519,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.10.4...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.10.5...HEAD
+[2.10.5]: https://github.com/Slatebox/slatebox/compare/v2.10.4...v2.10.5
 [2.10.4]: https://github.com/Slatebox/slatebox/compare/v2.10.3...v2.10.4
 [2.10.3]: https://github.com/Slatebox/slatebox/compare/v2.10.2...v2.10.3
 [2.10.2]: https://github.com/Slatebox/slatebox/compare/v2.10.1...v2.10.2
