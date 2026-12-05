@@ -7,7 +7,9 @@
 // Discard over the canvas (data-preview-bar).
 //
 // Against a deployed app (a fresh guest per test, marked as a probe with ?probe=1; the user agent stays the browser's own,
-// see SHIP-RUNBOOK "never spoof the whole user agent"). The agent never runs by itself for an automated browser
+// see SHIP-RUNBOOK "never spoof the whole user agent", with our probe mark added: growth.mjs PROBE_UA_MARK). Headless,
+// the browser's own agent says HeadlessChrome, which the crawler gate (growth tick 42) turns away from ?copy=1 unless it
+// also says it is our probe, as the growth probes do; headed runs carry the same mark. The agent never runs by itself for an automated browser
 // (navigator.webdriver), so these launch Chrome without that flag. Each test spends one free agent request.
 //   cd scripts && SLATEBOX_ORIGIN=https://test.slatebox.com npx playwright test example-preview.spec.mjs
 // It prints each guest's id ("guest: <id>") so the run's disposable guests can be removed afterwards.
@@ -20,6 +22,13 @@ test.use({
   ...(process.env.SLATEBOX_CHROMIUM ? { launchOptions: { executablePath: process.env.SLATEBOX_CHROMIUM, args: ['--disable-blink-features=AutomationControlled'] } }
     : { channel: 'chrome', launchOptions: { args: ['--disable-blink-features=AutomationControlled'] } }),
   viewport: { width: 1440, height: 900 },
+  // the browser's own user agent with our probe mark (PROBE_UA_MARK) appended: never a whole spoofed agent
+  userAgent: async ({ browser }, use) => {
+    const page = await browser.newPage()
+    const own = await page.evaluate(() => navigator.userAgent)
+    await page.close()
+    await use(own + ' slatebox-probe/1')
+  },
 })
 test.setTimeout(240000)
 
