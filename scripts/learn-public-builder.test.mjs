@@ -1313,3 +1313,26 @@ test('research asks each source for its specific facts; the draft and the review
   assert.ok(promptTextOf(reviewed).includes('first fact phrase of words'), 'the review checks claims against the same facts')
 })
 
+
+test('balanceJson: a draft whose sections text left an object open, or closed one in the wrong order (Muse Ember, TEST 2026-12-05), is read whole; only closers are added', async () => {
+  const { balanceJson, toolFields } = await import('../web/app/server/learn/public-builder.mjs')
+  // an object left open where its array closes: "...}]} }]"
+  const open = '[{"title": "A", "steps": [{"kind": "eraCheck", "questions": [{"prompt": "Why [x]?", "answer": "a}b"}]} }], "finale": {"headline": "H", "body": "B"}'
+  const read = toolFields({ sections: open, overview: { steps: [] } }, ['overview', 'sections', 'finale'])
+  assert.deepEqual(read.sections, [{ title: 'A', steps: [{ kind: 'eraCheck', questions: [{ prompt: 'Why [x]?', answer: 'a}b' }] }] }])
+  assert.deepEqual(read.finale, { headline: 'H', body: 'B' }, 'the finale spelled inside the text is read too')
+  // a closer with no opener of its kind is not guessed at: the text comes back as it was
+  assert.equal(balanceJson('{"a": [1, {"b": "]"}]}]'), '{"a": [1, {"b": "]"}]}]')
+  // openers still open at the end are closed; brackets inside strings, and escaped quotes, never count
+  assert.deepEqual(JSON.parse(balanceJson('{"a": ["x\\"]", {"b": 2')), { a: ['x"]', { b: 2 }] })
+  // the call's own closing brace at the end of text that spells the rest of the call, or a closer left over after a pair
+  // was closed: dropped
+  const tail = '[{"title": "A", "steps": []}], "finale": {"headline": "H"}}'
+  assert.deepEqual(toolFields({ sections: tail }, ['sections', 'finale']).finale, { headline: 'H' })
+  assert.deepEqual(JSON.parse(balanceJson('{"s": [{"q": [1}]]}')), { s: [{ q: [1] }] })
+  // good JSON is left as it is
+  const good = '{"a": [1, 2, {"b": "c"}]}'
+  assert.equal(balanceJson(good), good)
+  // a draft that still is not JSON stays text: nothing is made up
+  assert.equal(typeof toolFields({ sections: '[{"title": "A" "steps": []}]' }, ['sections']).sections, 'string')
+})

@@ -862,6 +862,53 @@ export function parseClosedEarly(text, { fixes = 8 } = {}) {
   return undefined
 }
 
+/**
+ * JSON text whose brackets do not pair up, paired (course builder qC, TEST 2026-12-05: Muse Ember sent a course's
+ * "sections" text with an object left open where its array closed, "...}]} }]", and with a closer too many at the end):
+ * outside strings, a closer that meets an opener of the other kind closes the openers above its own first, and
+ * openers still open at the end are closed. A closer with no opener of its kind left is not guessed at (the text comes
+ * back as it was), except closers at the very end of text that needed pairing or that spells more of the call (more:
+ * its own closing brace came with it). Only closers are added or dropped, never a word. Pure. → string
+ */
+export function balanceJson(text, { more = false } = {}) {
+  const raw = String(text ?? '')
+  const pair = { '{': '}', '[': ']' }
+  const stack = []
+  let out = ''
+  let inString = false
+  let escaped = false
+  let paired = false
+  for (let i = 0; i < raw.length; i += 1) {
+    const c = raw[i]
+    if (inString) {
+      out += c
+      if (escaped) escaped = false
+      else if (c === '\\') escaped = true
+      else if (c === '"') inString = false
+      continue
+    }
+    if (c === '"') { inString = true; out += c; continue }
+    if (c === '{' || c === '[') { stack.push(c); out += c; continue }
+    if (c === '}' || c === ']') {
+      const at = stack.lastIndexOf(c === '}' ? '{' : '[')
+      if (at < 0) {
+        // a closer with no opener left: only at the very end (closers and spaces after it), and only in text already
+        // paired above or that spells the rest of the call (its own closing brace), is it the call's stray end
+        if ((paired || more) && /^[\s}\]]*$/.test(raw.slice(i))) continue
+        return raw
+      }
+      if (stack.length - 1 > at) paired = true
+      while (stack.length - 1 > at) out += pair[stack.pop()]
+      stack.pop()
+      out += c
+      continue
+    }
+    out += c
+  }
+  while (stack.length) out += pair[stack.pop()]
+  return out
+}
+
 /** A tool call's fields some models send as JSON text ("sections": "[...]"), read as the values they spell. */
 export function toolFields(input, keys) {
   if (!plain(input)) return {}
@@ -875,7 +922,13 @@ export function toolFields(input, keys) {
       // Muse Ember now and then spells the rest of the call inside one field's text ("sections": "[...], \"finale\":
       // {...}"), and now and then closes an object too early in it: read as the object it spells, that field and the
       // named fields after it the call did not send itself
-      const rest = parseClosedEarly(`{${JSON.stringify(key)}:${text}}`)
+      // and, failing that, with its brackets paired (balanceJson): what it reads is checked like any draft
+      const wrapped = `{${JSON.stringify(key)}:${text}}`
+      let rest = parseClosedEarly(wrapped)
+      if (!(plain(rest) && key in rest)) {
+        const more = keys.some((k) => k !== key && text.includes(`"${k}":`))
+        rest = parseClosedEarly(balanceJson(wrapped, { more }))
+      }
       if (plain(rest) && key in rest) {
         out[key] = rest[key]
         for (const more of keys) if (more !== key && more in rest && !(more in input)) out[more] = rest[more]
