@@ -1568,6 +1568,9 @@ export default function Canvas() {
       .finally(() => { if (live) setAwaitingWrite(false) })
     return () => { live = false; setAwaitingWrite(false) }
   }, [boardEditable])
+  // "+ Add" waits while that new token is on its way: from the render the board turns editable (the effect above has
+  // not run yet) until the engine holds write. A phone's Add sheet made a note in that gap that never went live.
+  const holdAdd = awaitingWrite || Boolean(boardEditable && slate.current?.v2?.collab?.isReadOnlyRole?.())
   const workshopRef = React.useRef(workshop)
   workshopRef.current = workshop
   React.useEffect(() => () => clearTimeout(renameTimer.current), [id])
@@ -2153,7 +2156,7 @@ export default function Canvas() {
           <CanvasBottomBar conversation={canShowConversation} huddle={showHuddle} mode={phoneModeControl}
             comment={viewComment ? addViewComment : null}
             add={addInBar && showTools ? <AddTools slate={slate.current} onAdded={handleNodeCreated} selectedNotes={shapeableNotes} onShapeNotes={shapeNotes} commentOnly={commentOnly}
-              canComment={Boolean(Meteor.user()?.orgId)} simple={onPhone} onDraw={onPhone ? null : () => setDrawAsked(true)} /> : null} />}
+              canComment={Boolean(Meteor.user()?.orgId)} simple={onPhone} onDraw={onPhone ? null : () => setDrawAsked(true)} holding={holdAdd} /> : null} />}
       </Grid>
       {overlayKind && <div style={{ position: 'fixed', inset: asEmbed ? '0' : '64px 0 0', zIndex: 2, display: 'flex', flexDirection: 'column', background: theme.palette.background.default }}>
         <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
