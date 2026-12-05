@@ -620,6 +620,36 @@ export function sectionLint(raw, before = []) {
   return findings
 }
 
+/**
+ * One drafted section held to its share of the length (section-parallel drafting: the course is timed, and a section
+ * that wrote more than its plan runs the whole course past the time check): its first chapter, its first exhibits up
+ * to its share, its interactions up to its share (the extra ones go, polls, confidence checks and single checks first,
+ * then the latest), a reflection only when the plan gives it one, no extra artifact or video step, and its check's
+ * questions down to the plan's count (the extra single, multi or truefalse questions first, then the latest). The
+ * order of what stays is the order the agent wrote. raw: the section as the agent wrote it. Pure. → the section
+ */
+export function fitSection(raw, allotment) {
+  if (!plain(raw) || !plain(allotment)) return raw
+  const steps = list(raw.steps).filter(plain)
+  const keep = new Set()
+  const firstChapter = steps.find((step) => step.kind === 'chapter')
+  if (firstChapter) keep.add(firstChapter)
+  steps.filter((step) => step.kind === 'exhibit').slice(0, allotment.exhibits).forEach((step) => keep.add(step))
+  if (allotment.reflect) { const reflect = steps.find((step) => step.kind === 'reflect'); if (reflect) keep.add(reflect) }
+  const asks = steps.filter((step) => !['chapter', 'exhibit', 'artifact', 'video', 'reflect'].includes(step.kind))
+  const DROP_FIRST = ['poll', 'confidence', 'check']
+  const ranked = [...asks].map((step, i) => ({ step, i })).sort((a, b) => (DROP_FIRST.includes(a.step.kind) - DROP_FIRST.includes(b.step.kind)) || a.i - b.i)
+  ranked.slice(0, allotment.asks).forEach(({ step }) => keep.add(step))
+  const COLUMN_QUESTIONS = ['single', 'multi', 'truefalse']
+  const questions = list(raw.check?.questions).filter(plain)
+  const keptQuestions = new Set([...questions].map((q, i) => ({ q, i })).sort((a, b) => (COLUMN_QUESTIONS.includes(a.q.type) - COLUMN_QUESTIONS.includes(b.q.type)) || a.i - b.i).slice(0, Math.max(allotment.questions, PUBLIC_BUILD_LIMITS.eraQuestions[0])).map(({ q }) => q))
+  return {
+    ...raw,
+    steps: steps.filter((step) => keep.has(step)),
+    ...(plain(raw.check) && { check: { ...raw.check, questions: questions.filter((q) => keptQuestions.has(q)) } }),
+  }
+}
+
 export function lengthPlan(minutes) {
   const budget = lengthBudget(minutes)
   if (!budget) return ''
@@ -1053,8 +1083,8 @@ export function toolFields(input, keys) {
     } catch {
       // Muse Ember now and then spells the rest of the call inside one field's text ("sections": "[...], \"finale\":
       // {...}"), and now and then closes an object too early in it: read as the object it spells, that field and the
-      // named fields after it the call did not send itself
-      const rest = parseClosedEarly(`{${JSON.stringify(key)}:${text}}`)
+      // named fields after it the call did not send itself; the text may carry the call's own closing brace too
+      const rest = parseClosedEarly(`{${JSON.stringify(key)}:${text}}`) ?? (/\}\s*$/.test(text) ? parseClosedEarly(`{${JSON.stringify(key)}:${text}`) : undefined)
       if (plain(rest) && key in rest) {
         out[key] = rest[key]
         for (const more of keys) if (more !== key && more in rest && !(more in input)) out[more] = rest[more]
@@ -2135,7 +2165,8 @@ export function createPublicCourseBuilder({
     const planned = outline.sections[index]
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const got = toolFields(readToolInput(await ask(person, draft, asked, principal), ['steps', 'check']), ['steps', 'check'])
-      if (list(got.steps).length) return { title: planned.title, span: planned.span, palette: planned.palette, ...got }
+      // held to its share of the length (fitSection): a step more than the plan runs the course past its time
+      if (list(got.steps).length) return fitSection({ title: planned.title, span: planned.span, palette: planned.palette, ...got }, sectionAllotments(minutes)[index])
     }
     return null
   }

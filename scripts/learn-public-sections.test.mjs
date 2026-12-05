@@ -6,7 +6,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  PUBLIC_BUILD_LIMITS, lengthPlan, lengthPlanOf, outlinePlan, sectionAllotments, sectionCatalog, sectionLint, outlineSourceIds,
+  PUBLIC_BUILD_LIMITS, fitSection, toolFields, lengthPlan, lengthPlanOf, outlinePlan, sectionAllotments, sectionCatalog, sectionLint, outlineSourceIds,
 } from '../web/app/server/learn/public-builder.mjs'
 import { courseQuality } from '../web/app/imports/api/common/learn/course-quality.mjs'
 import { DRAFT, NOW, varied, world, guest, promptTextOf } from './public-builder-fixture.mjs'
@@ -122,6 +122,32 @@ test('code marks an exhibit that packs several ideas and a check question that r
   later.steps = later.steps.filter((s) => s.kind !== 'timeline')
   assert.equal(sectionLint(later, clean.steps).length, 1)
   assert.equal(sectionLint(later, []).length, 0)
+})
+
+test('a section that wrote more than its share is held to it, the column steps and questions going first', () => {
+  const raw = {
+    title: 'T', steps: [
+      { kind: 'chapter', headline: 'One' }, { kind: 'chapter', headline: 'Two' },
+      { kind: 'exhibit', title: 'E1' }, { kind: 'poll', prompt: 'P' }, { kind: 'exhibit', title: 'E2' }, { kind: 'video', videoId: 'v1' },
+      { kind: 'predict', prompt: 'Guess' }, { kind: 'exhibit', title: 'E3' }, { kind: 'estimate', prompt: 'How many' }, { kind: 'artifact', artifactId: 'a1' }, { kind: 'reflect', prompt: 'R' },
+    ],
+    check: { questions: [{ type: 'single', prompt: 'q1' }, { type: 'place', prompt: 'q2' }, { type: 'truefalse', prompt: 'q3' }, { type: 'estimate', prompt: 'q4' }, { type: 'multi', prompt: 'q5' }] },
+  }
+  const fitted = fitSection(raw, { exhibits: 2, asks: 2, reflect: false, questions: 3 })
+  assert.deepEqual(fitted.steps.map((s) => s.title || s.headline || s.prompt || s.kind), ['One', 'E1', 'E2', 'Guess', 'How many'], 'the poll, the third exhibit, the video, the paper and the reflection go')
+  assert.deepEqual(fitted.check.questions.map((q) => q.prompt), ['q1', 'q2', 'q4'], 'the two later column questions go, the order stays')
+  assert.equal(fitSection(raw, { exhibits: 3, asks: 3, reflect: true, questions: 3 }).steps.filter((s) => s.kind === 'reflect').length, 1)
+  assert.deepEqual(raw.steps.length, 11, 'the agent\'s own section is not changed')
+})
+
+test('a field Muse Ember spells as text with the rest of the call and its closing brace is read', () => {
+  const sections = [{ title: 'A', ideas: [{ idea: 'x', sourceIds: ['a1'] }] }]
+  const text = `${JSON.stringify(sections)}, "summary": "S", "title": "T"}`
+  const got = toolFields({ overview: { steps: [] }, sections: text }, ['overview', 'sections', 'finale'])
+  assert.deepEqual(got.sections, sections)
+  const finale = `${JSON.stringify(sections)}, "finale": {"headline": "H"}}`
+  assert.deepEqual(toolFields({ sections: finale }, ['overview', 'sections', 'finale']).finale, { headline: 'H' })
+  assert.equal(typeof toolFields({ sections: '[{"title": ' }, ['sections']).sections, 'string', 'text that spells nothing stays as it was')
 })
 
 // ---- the build ------------------------------------------------------------------------------------------------------
