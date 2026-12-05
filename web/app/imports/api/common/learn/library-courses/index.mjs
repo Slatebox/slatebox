@@ -21,8 +21,10 @@ import { SECURITY_AWARENESS_WALKED } from './security-awareness.walked.mjs'
 import { AI_2010_2026_WALKED } from './ai-2010-2026.walked.mjs'
 import { AI_LITERACY_AT_WORK } from './ai-literacy-at-work.mjs'
 import { GIT_FOR_TEAMS } from './git-for-teams.mjs'
+import { SECURE_YOUR_STARTUP } from './secure-your-startup.mjs'
+import { THREAT_MODELING_AS_A_TEAM } from './threat-modeling-as-a-team.mjs'
 
-export const LIBRARY_COURSES = Object.freeze([AI_2010_2026, SECURITY_AWARENESS, AI_LITERACY_AT_WORK, GIT_FOR_TEAMS])
+export const LIBRARY_COURSES = Object.freeze([AI_2010_2026, SECURITY_AWARENESS, AI_LITERACY_AT_WORK, GIT_FOR_TEAMS, SECURE_YOUR_STARTUP, THREAT_MODELING_AS_A_TEAM])
 
 // Where each course sits in the public course catalog (public-catalog.mjs): one of the 12 topics (course-topics.mjs) and
 // up to 5 tags. Kept beside the entries, not in them, so a catalog change never makes a new course version.
@@ -31,6 +33,8 @@ export const LIBRARY_COURSE_CATALOG = Object.freeze({
   'security-awareness': Object.freeze({ topic: 'technology', tags: Object.freeze(['security', 'phishing', 'passwords']) }),
   'ai-literacy-at-work': Object.freeze({ topic: 'ai', tags: Object.freeze(['eu-ai-act', 'compliance', 'ai-literacy']) }),
   'git-for-teams': Object.freeze({ topic: 'technology', tags: Object.freeze(['git', 'version-control', 'code-review']) }),
+  'secure-your-startup': Object.freeze({ topic: 'business', tags: Object.freeze(['security', 'startups', 'compliance', 'ransomware']) }),
+  'threat-modeling-as-a-team': Object.freeze({ topic: 'technology', tags: Object.freeze(['security', 'threat-modeling', 'team-exercise']) }),
 })
 
 // Held back from the PUBLIC library on production (and on a self-hosted server) until the owner says so (owner,
@@ -40,8 +44,9 @@ export const LIBRARY_COURSE_CATALOG = Object.freeze({
 // tests; drop its slug from HELD_LIBRARY_COURSES to publish it on production too.
 // The first catalog courses (catalog plan 2026-12-05: E1 AI literacy at work, C-A1 Git for teams) are TEST and preview
 // only: built on the camera 2 journeys, walked to a badge in the player harness, held from production until the owner
-// OKs them.
-export const HELD_LIBRARY_COURSES = Object.freeze(new Set(['ai-literacy-at-work', 'git-for-teams']))
+// OKs them. The second wave (catalog plan 2026-12-05: B1 Secure your startup, G1 Threat modeling as a team) is held
+// the same way: TEST and preview only until the owner walks and OKs each one.
+export const HELD_LIBRARY_COURSES = Object.freeze(new Set(['ai-literacy-at-work', 'git-for-teams', 'secure-your-startup', 'threat-modeling-as-a-team']))
 /**
  * A course whose newest version waits for its own full walk on TEST: production and self-hosted servers keep seeding
  * the version that walked (frozen beside it), previews seed the newest. Both round 2 reworks are held here (the AI

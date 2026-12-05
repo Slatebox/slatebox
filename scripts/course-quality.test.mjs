@@ -10,6 +10,8 @@ import { AI_2010_2026 } from '../web/app/imports/api/common/learn/library-course
 import { SECURITY_AWARENESS } from '../web/app/imports/api/common/learn/library-courses/security-awareness.mjs'
 import { AI_LITERACY_AT_WORK } from '../web/app/imports/api/common/learn/library-courses/ai-literacy-at-work.mjs'
 import { GIT_FOR_TEAMS } from '../web/app/imports/api/common/learn/library-courses/git-for-teams.mjs'
+import { SECURE_YOUR_STARTUP } from '../web/app/imports/api/common/learn/library-courses/secure-your-startup.mjs'
+import { THREAT_MODELING_AS_A_TEAM } from '../web/app/imports/api/common/learn/library-courses/threat-modeling-as-a-team.mjs'
 import { AI_2010_2026_CLASSIC, SECURITY_AWARENESS_CLASSIC } from './fixtures/classic-courses/index.mjs'
 import {
   BETTER_THAN_COLUMN, COLUMN_KINDS, COLUMN_SHARE_MAX, FIT, LENGTH_MINIMUMS, QUALITY_LIMITS, RUBRIC_KEYS, RUN_MAX, TEACHES, VARIETY_MIN, cleanUrl,
@@ -502,7 +504,7 @@ test('the security awareness course as it walked (the default script) fails vari
 
 test('the reworked library courses (A6, A7) and the first catalog courses (E1, C-A1) pass every interaction item: 6 kinds or more, no run of 3, columns at most 40%, each fitting its concept, something to keep', () => {
   const INTERACTION_ITEMS = ['interaction-variety', 'interaction-runs', 'column-share', 'interaction-fit', 'interaction-useful']
-  for (const entry of [AI_2010_2026, SECURITY_AWARENESS, AI_LITERACY_AT_WORK, GIT_FOR_TEAMS]) {
+  for (const entry of [AI_2010_2026, SECURITY_AWARENESS, AI_LITERACY_AT_WORK, GIT_FOR_TEAMS, SECURE_YOUR_STARTUP, THREAT_MODELING_AS_A_TEAM]) {
     const result = courseQuality({ script: entry.script, minutes: entry.course.minutes, library: true, eraCheckQuestions: checkCounts(entry), eraCheckKinds: checkKinds(entry), now: NOW })
     for (const id of INTERACTION_ITEMS) assert.equal(itemOf(result, id).pass, true, `${entry.slug} ${id}: ${itemOf(result, id).detail}`)
     assert.ok(Number(/^(\d+) kinds/.exec(itemOf(result, 'interaction-variety').detail)[1]) >= 7, entry.slug)
