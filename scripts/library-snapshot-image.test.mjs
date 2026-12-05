@@ -1,0 +1,45 @@
+// The snapshot of the Slatebox library a self-hosted image carries (scripts/library-snapshot-build.mjs): every built-in
+// public item is in it with a package that verifies, the catalog index never carries content or answers, Slatebox
+// Cloud's DID document comes along for offline signature checks, and the image build refreshes it.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { readFileSync, readdirSync } from "node:fs";
+import { builtinPackages, SNAPSHOT_DIR } from "./library-snapshot-build.mjs";
+import { verifyPackage } from "../web/app/server/library/package.mjs";
+
+const read = (file) => JSON.parse(readFileSync(new URL(file, `file://${SNAPSHOT_DIR}/`), "utf8"));
+
+test("every built-in public item (smart components, slates, presentations, courses) is in the committed snapshot, each with a package that verifies", async () => {
+  const { entries, packages } = await builtinPackages();
+  const index = read("index.json");
+  const carried = new Set(index.items.map((entry) => entry.id));
+  const counts = {};
+  for (const entry of entries) {
+    counts[entry.kind] = (counts[entry.kind] || 0) + 1;
+    assert.ok(carried.has(entry.id), `${entry.id} is missing from the snapshot: run node scripts/library-snapshot-build.mjs`);
+  }
+  assert.deepEqual(counts, { component: 31, slate: 13, presentation: 6, course: 2 });
+  const files = new Set(readdirSync(`${SNAPSHOT_DIR}/packages`));
+  for (const entry of index.items) {
+    assert.ok(files.has(`${entry.id}.slatebox.json`), entry.id);
+    const { pkg } = await verifyPackage(readFileSync(`${SNAPSHOT_DIR}/packages/${entry.id}.slatebox.json`, "utf8"));
+    assert.equal(pkg.source.itemId, entry.id);
+  }
+  for (const [id, pkg] of Object.entries(packages)) assert.equal((await verifyPackage(pkg)).pkg.item.kind, entries.find((entry) => entry.id === id).kind);
+});
+
+test("the index lists, never carries: no content, no course source, no answers; Cloud's DID document is there", () => {
+  const index = read("index.json");
+  assert.equal(index.format, "slatebox-library-snapshot");
+  for (const entry of index.items) for (const field of ["content", "course", "entry", "assets", "keys"]) assert.equal(entry[field], undefined, `${entry.id}.${field}`);
+  const did = read("cloud-did.json");
+  assert.equal(did.id, "did:web:slatebox.com");
+  assert.ok(did.verificationMethod.every((method) => !/secret|private/i.test(JSON.stringify(method))));
+});
+
+test("the image build refreshes the snapshot, and the server reads it from where the image puts it", () => {
+  const stage = readFileSync(new URL("../self-host/stage-image.sh", import.meta.url), "utf8");
+  assert.match(stage, /node "\$app\/scripts\/library-snapshot-build\.mjs" --out "\$stage\/self-host\/rootfs\/opt\/slatebox\/library-snapshot"/);
+  const meteor = readFileSync(new URL("../web/app/server/library/package-meteor.js", import.meta.url), "utf8");
+  assert.match(meteor, /'\/opt\/slatebox\/library-snapshot'/);
+});
