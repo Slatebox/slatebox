@@ -41,6 +41,15 @@ rm -rf "$stage/app/.vscode" "$stage/app/.circleci"
 printf '%s\n' '**/settings*.json' '**/.env' '**/.env.*' '**/node_modules' '**/.meteor/local' > "$stage/.dockerignore"
 
 for item in Dockerfile build licenses rootfs; do cp -R "$here/$item" "$stage/self-host/$item"; done
+# The Slatebox library snapshot the image carries (/opt/slatebox/library-snapshot: what "Get more from the Slatebox
+# library" lists when getting more is off or Slatebox Cloud can't be reached), refreshed for this image: every built-in
+# item from this checkout, and Slatebox Cloud's published community items when it can be reached. A build with no
+# network, or LIBRARY_SNAPSHOT_OFFLINE=1, keeps the community items of the committed snapshot.
+if ! node "$app/scripts/library-snapshot-build.mjs" --out "$stage/self-host/rootfs/opt/slatebox/library-snapshot" ${LIBRARY_SNAPSHOT_OFFLINE:+--offline}; then
+  echo 'The library snapshot could not be refreshed: the image carries the committed one.' >&2
+  rm -rf "$stage/self-host/rootfs/opt/slatebox/library-snapshot"
+  cp -R "$here/rootfs/opt/slatebox/library-snapshot" "$stage/self-host/rootfs/opt/slatebox/library-snapshot"
+fi
 # A release image never carries test release keys (they exist only in test builds).
 rm -rf "$stage/self-host/rootfs/opt/slatebox/release-keys.d"
 

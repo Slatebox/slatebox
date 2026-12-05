@@ -182,7 +182,32 @@ Your own internal app is not held to Slack's limits for unlisted apps, so also s
 This server also fetches the Community integrations Slatebox reviewed from
 `app.slatebox.com` every six hours, so people here can pick them in the
 gallery. To stop it, set
-`SLATEBOX_SETTINGS='{"enterprise":{"cloudLibrary":false}}'`.
+`SLATEBOX_SETTINGS='{"enterprise":{"cloudLibrary":false}}'`, or turn off
+everything the library fetches with `SLATEBOX_LIBRARY_SYNC=off`.
+
+## The Slatebox library on your server
+
+Every smart component, slate, presentation and course in the public Slatebox
+library can be copied into this server. Open **Library › Get more from the
+Slatebox library**, pick an item and press **Copy into my install**: it becomes
+your own copy here (a course becomes a project of yours, ready to take or
+change), with its author and license (CC BY, CC BY-SA or CC0) kept on it.
+Embedded videos stay links to where they are published.
+
+- Built-in items are already here. The image also carries a snapshot of the
+  library, so the list works with no internet access at all.
+- While getting more is on, the list comes live from `app.slatebox.com`, only
+  when someone opens it or copies an item. No timer runs, and nothing that
+  names your server or its people is sent: only the item asked for.
+- To turn it off, switch it off in **Admin › Library**, or set
+  `SLATEBOX_LIBRARY_SYNC=off` (which an administrator can't switch back on).
+  Off, only the snapshot is listed, and the integration cards below are not
+  fetched either.
+- **Upload a package** (Library › Mine) brings in a `.slatebox.json` file
+  someone downloaded from another server with **Download package**.
+- A course finished here earns a badge this server issues and signs with its
+  own identity (`did:web:<your host>`). Without a signing key it records the
+  completion instead of a badge. See [docs/library-package.md](../docs/library-package.md).
 
 ## Passkeys
 

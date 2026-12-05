@@ -1,0 +1,18 @@
+{
+  "@context": [
+    "https://www.w3.org/ns/did/v1",
+    "https://w3id.org/security/multikey/v1"
+  ],
+  "id": "did:web:slatebox.com",
+  "verificationMethod": [
+    {
+      "id": "did:web:slatebox.com#key-2026",
+      "type": "Multikey",
+      "controller": "did:web:slatebox.com",
+      "publicKeyMultibase": "z6MkkuyAvrAh1GzeTVTT8cLFi9Mh95n2Q3vDxDJ6HjJ2HeHn"
+    }
+  ],
+  "assertionMethod": [
+    "did:web:slatebox.com#key-2026"
+  ]
+}
