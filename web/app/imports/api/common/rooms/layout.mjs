@@ -77,6 +77,49 @@ export function placeBeside(nodes, box = null) {
   return { x: Math.round(around.x + around.width + GAP), y: Math.round(around.y) }
 }
 
+const hits = (a, b, gap) => a.x < b.x + b.width + gap && b.x < a.x + a.width + gap && a.y < b.y + b.height + gap && b.y < a.y + a.height + gap
+
+/**
+ * Where a drawing of `size` goes so it covers nothing in `taken` (boxes: the slate's notes and its boards' rooms):
+ * `at` (its top-left) when that is free, else the nearest free spot in rings around it, else past the right of
+ * everything, level with `at`. → { x, y }.
+ */
+export function clearSpot(at, size, taken = [], { gap = 40, step = 120, rings = 16 } = {}) {
+  const boxes = (taken || []).filter((b) => b && [b.x, b.y, b.width, b.height].every(finite))
+  const box = (x, y) => ({ x: Math.round(x), y: Math.round(y), width: size.width, height: size.height })
+  const free = (b) => !boxes.some((other) => hits(b, other, gap))
+  if (free(box(at.x, at.y))) return { x: Math.round(at.x), y: Math.round(at.y) }
+  // ring by ring, nearest first; on a tie, right, then below (a slate reads left to right, top to bottom)
+  const ring = (r) => Array.from({ length: 2 * r + 1 }, (_, k) => k - r).flatMap((i) => [[r, i], [i, r], [-r, i], [i, -r]])
+    .sort((a, b) => Math.hypot(...a) - Math.hypot(...b) || b[0] - a[0] || b[1] - a[1])
+  const found = Array.from({ length: rings }, (_, r) => ring(r + 1)).flat()
+    .map(([dx, dy]) => box(at.x + dx * step, at.y + dy * step))
+    .find(free)
+  if (found) return { x: found.x, y: found.y }
+  const right = Math.max(...boxes.map((b) => b.x + b.width))
+  return { x: Math.round(right + GAP), y: Math.round(at.y) }
+}
+
+const stepIds = (point) => [point?.nodeIds ?? []].flat().filter((id) => typeof id === 'string' && id)
+
+/**
+ * The step that shows any of `ids` closest: of the steps holding one, the one framing the fewest notes (a segment,
+ * not an overview of the whole slate), `preferred` on a tie. `preferred` when no step does (or there is no deck).
+ * `deck`: { viewpoints: [{ nodeIds }] } (a saved deck, or the steps the presenter plays).
+ */
+export function stepHolding(deck, ids, preferred = 0) {
+  const want = new Set(ids.filter(Boolean).map(String))
+  const points = deck?.viewpoints || []
+  let best = null
+  points.forEach((point, i) => {
+    const held = stepIds(point)
+    if (!held.some((id) => want.has(id))) return
+    const most = best === null ? Infinity : stepIds(points[best]).length
+    if (held.length < most || (held.length === most && i === preferred)) best = i
+  })
+  return best ?? preferred
+}
+
 const note = (id, group, { text, x, y, width, height, shape = 'rectangle', style = {} }) => ({
   kind: 'add_nodes',
   count: 1,

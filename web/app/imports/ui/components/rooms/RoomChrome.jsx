@@ -78,10 +78,11 @@ function FloatingReactions({ roomId }) {
   </Box>, document.body)
 }
 
-function RoomPanel({ open, onClose, room, tally, questions, code, busy, act, asks, view, people, onPeople }) {
+function RoomPanel({ open, onClose, room, tally, questions, code, busy, act, asks, view, steps, people, onPeople }) {
   const count = liveCount(room, tally)
-  // not presenting: the slate's first question, so a slate with no presentation can still open its poll
-  const ask = askInPanel(asks, view)
+  // not presenting: the slate's first question, so a slate with no presentation can still open its poll; presenting,
+  // the one the step shown frames (a poll asked before the deck was made sits on the step the deck put it in)
+  const ask = askInPanel(asks, view, steps)
   const activity = room?.activity
   const queue = questionQueue(questions)
   const named = room?.settings?.identity && room.settings.identity !== 'anonymous'
@@ -150,7 +151,23 @@ export default function RoomChrome({ shareId, onClose }) {
   const [people, setPeople] = useState([])
   const playing = useAtomValue(currentPresentation)
   const view = playing?.currentView ?? -1
+  const steps = playing?.viewpoints
   const { roomId, code, link } = state
+
+  // The slate's questions for the room, listed again when the panel opens (a poll added while the room is open, or a
+  // deck made since, is found there).
+  async function loadAsks() {
+    try { setAsks((await call('rooms.asks', { shareId })).asks || []) } catch { /* the panel keeps the list it has */ }
+  }
+  useEffect(() => { if (panel) loadAsks() }, [panel])
+
+  // An error never stays over the presenter's bar: it goes by itself, with its close button, and on another step.
+  useEffect(() => {
+    if (!error || !roomId) return undefined
+    const timer = setTimeout(() => setError(''), 8000)
+    return () => clearTimeout(timer)
+  }, [error, roomId])
+  useEffect(() => { setError('') }, [view])
 
   useEffect(() => {
     let gone = false
@@ -199,11 +216,11 @@ export default function RoomChrome({ shareId, onClose }) {
   // Arriving at a step that asks the room something opens it (once; Open in the panel opens it again).
   const opened = useRef(new Set())
   useEffect(() => {
-    const ask = askForStep(asks, view)
+    const ask = askForStep(asks, view, steps)
     if (!roomId || !ask || opened.current.has(ask.askId) || !opensOnArrival(room, ask)) return
     opened.current.add(ask.askId)
     call('rooms.openActivity', { roomId, askId: ask.askId }).catch((err) => setError(reason(err)))
-  }, [roomId, view, asks, room?.activity?.id])
+  }, [roomId, view, asks, steps, room?.activity?.id])
 
   async function loadPeople() {
     if (!roomId) return
@@ -230,16 +247,19 @@ export default function RoomChrome({ shareId, onClose }) {
       {error} <Button color="inherit" size="small" onClick={onClose}>Close</Button></Box>, document.body)
   }
   return <>
-    {createPortal(<Box sx={{ position: 'fixed', left: 16, bottom: 16, zIndex: OVER_FRAME, display: 'flex', flexDirection: 'column', gap: .5, alignItems: 'flex-start' }}>
-      {error && <Typography role="alert" variant="body2" sx={{ bgcolor: 'error.main', color: 'error.contrastText', px: 1.5, py: .5, borderRadius: 1 }}>{error}</Typography>}
+    {createPortal(<Box sx={{ position: 'fixed', left: 16, bottom: 16, zIndex: OVER_FRAME, display: 'flex', flexDirection: 'column', gap: .5, alignItems: 'flex-start', pointerEvents: 'none' }}>
+      {error && <Box role="alert" className="sb-room-error" sx={{ display: 'flex', alignItems: 'center', gap: .5, maxWidth: 'min(420px, calc(100vw - 32px))', bgcolor: 'error.main', color: 'error.contrastText', pl: 1.5, pr: .5, py: .25, borderRadius: 1, pointerEvents: 'none' }}>
+        <Typography variant="body2" sx={{ pointerEvents: 'none' }}>{error}</Typography>
+        <IconButton size="small" color="inherit" aria-label="Dismiss" onClick={() => setError('')} sx={{ pointerEvents: 'auto' }}><CloseIcon fontSize="small" /></IconButton>
+      </Box>}
       <ButtonBase className="sb-room-badge" onClick={() => setPanel(true)} aria-label={`Join by phone: code ${code || 'not shown yet'}, ${label.split(' · ')[1]}. Open the room panel.`}
-        sx={{ px: 1.5, py: .75, borderRadius: '999px', bgcolor: 'rgba(0,0,0,.72)', color: '#fff', fontWeight: 700, fontSize: 15, minHeight: 44 }}>
+        sx={{ pointerEvents: 'auto', px: 1.5, py: .75, borderRadius: '999px', bgcolor: 'rgba(0,0,0,.72)', color: '#fff', fontWeight: 700, fontSize: 15, minHeight: 44 }}>
         {label}
       </ButtonBase>
     </Box>, document.body)}
     {roomId && room?.settings?.reactions !== false && <FloatingReactions roomId={roomId} />}
     <RoomPanel open={panel} onClose={() => setPanel(false)} room={room} tally={tally} questions={questions} code={code} busy={busy} act={act}
-      asks={asks} view={view} people={people} onPeople={loadPeople} />
+      asks={asks} view={view} steps={steps} people={people} onPeople={loadPeople} />
   </>
 }
 
