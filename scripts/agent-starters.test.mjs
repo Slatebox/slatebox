@@ -255,6 +255,8 @@ test('growth: "starter shown" and "starter used" are side steps beside the free 
   // clicked and converted, and (after its review) shown and clicked through an agent's door.
   assert.deepEqual(SIDE_STEPS, [...AGENT_STEPS, ...STARTER_STEPS, 'prompt-shown', 'prompt-clicked', 'prompt-converted', 'prompt-agent-shown', 'prompt-agent-clicked',
     'start-talk', 'start-site', 'start-plan', 'start-built', 'start-fallback',
+    // Restated (growth tick 61, start-first-change.test.mjs): the first change on a slate, with how long it took
+    'first-change',
     // a public repo's architecture (2026-12-02, architecture-public.test.mjs): opened, made, joined, join asked
     'arch-view', 'arch-make', 'arch-join', 'arch-join-requested',
     // listening to a call started (growth tick 31, live-try.test.mjs)

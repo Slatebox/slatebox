@@ -1,7 +1,9 @@
 // Building the plan a start conversation ended with, on the slate it was talked through beside (slate mode of
 // server/start/interview-core.mjs). No Meteor: server/start/meteor.js wires the real dependencies, the tests use
 // stand-ins. The plan is the one the server kept on the slate (options.startTalk.plan), never one the page sends.
-//   build(principal, { shareId }) → { boards, drawBrief }
+//   build(principal, { shareId, auto }) → { boards, drawBrief }
+//     auto: the page built it on its own when its countdown ran out (growth tick 61), not on a press; it says which in
+//     the first-change step, with how long after the slate opened (talk.openedAt) the build came.
 //     its smart components and printable pages are drafted (draftBoards, the tile build's own drafting, gated the
 //     same way), kept as the person's private library drafts and added to this slate beside what is there, as one
 //     metered build (start.build for a guest, personal.build signed in), metered only when there is such a board.
@@ -14,6 +16,7 @@ import { infographicsHere } from '../../imports/api/common/infographics/flag.mjs
 import { TILE_WORDS } from '../../imports/api/common/personal-tiles.mjs'
 import { repairComponent } from '../../imports/api/common/builder-freeform.mjs'
 import { buildProblems } from '../personal/core.mjs'
+import { firstChangeKind } from '../../imports/api/common/growth.mjs'
 
 const fail = (status, code, message, details) => new StartError(code, message, status, details)
 
@@ -58,7 +61,7 @@ export function drawBriefOf(plan) {
 /**
  * deps: {
  *   loadUser(userId) → { _id, isAnonymous? } | null
- *   talkOf(user, shareId) → options.startTalk of a slate they may write to, or null
+ *   talkOf(user, shareId) → options.startTalk of a slate they may write to (openedAt: when the slate was made), or null
  *   allowed(user)                    the build meter's refusal (before the lock), or resolves
  *   lock(userId) → release() | null  one build at a time per person
  *   run(user, fn)                    one metered build
@@ -74,7 +77,7 @@ export function drawBriefOf(plan) {
 export function createTalkBuild(deps) {
   const now = deps.now || Date.now
 
-  async function build(principal, { shareId } = {}) {
+  async function build(principal, { shareId, auto = false } = {}) {
     if (typeof shareId !== 'string' || !/^[A-Za-z0-9]{1,40}$/.test(shareId)) throw fail(404, 'not_found', 'This slate is unavailable.')
     const user = principal?.userId ? await deps.loadUser(principal.userId) : null
     if (!user) throw fail(403, 'sign_in', 'Open Slatebox again to build it.')
@@ -112,6 +115,10 @@ export function createTalkBuild(deps) {
     }
     await deps.setTalk(shareId, { state: 'built', builtAt: new Date(now()), ...(drawBrief && { drawBrief }) })
     deps.event?.(user, 'start-built')
+    // the first change on the slate (growth tick 61): once per account (the funnel keeps the first), with how long it took
+    const opened = talk.openedAt instanceof Date ? talk.openedAt.getTime() : Number(talk.openedAt)
+    const kind = opened > 0 ? firstChangeKind('talk', auto === true ? 'auto' : 'press', now() - opened) : null
+    if (kind) deps.event?.(user, 'first-change', kind)
     return { boards: added.length, drawBrief }
   }
 

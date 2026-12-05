@@ -108,7 +108,8 @@ async function talkOf(user, shareId) {
   // the talk is its owner's (who typed the words on /new): an editor they invited gets Ask Slatebox as usual
   if (!access?.canEdit || access.slateBase?.userId !== user._id) return null
   const talk = access.slateBase?.options?.startTalk
-  return talk && typeof talk === 'object' && talk.v === 1 ? talk : null
+  // openedAt: when the slate was made, for the time to its first change (talk-build.mjs)
+  return talk && typeof talk === 'object' && talk.v === 1 ? { ...talk, openedAt: access.slateBase?.created ?? null } : null
 }
 const setTalk = (shareId, patch) => Slates.updateAsync({ shareId, 'options.startTalk.v': 1 },
   { $set: Object.fromEntries(Object.entries(patch).map(([key, value]) => ['options.startTalk.' + key, value])) })
@@ -143,7 +144,7 @@ export const siteReader = createSiteReader({ counter: mongoCounter, settings: ()
 export const textTalkOn = () => textTalkSwitch(process.env, Meteor.settings)
 Meteor.settings.public = Meteor.settings.public || {}
 Meteor.settings.public.start = { ...(Meteor.settings.public.start || {}), textTalk: textTalkOn() }
-const event = (user, step) => growthStep(user._id, step)
+const event = (user, step, kind = null) => growthStep(user._id, step, kind)
 
 /** Building a start conversation's plan on its slate (server/start/talk-build.mjs), over the app's collections. */
 function createAppTalkBuild(shared) {
@@ -233,7 +234,7 @@ Meteor.methods({
     const user = this.userId ? await loadUser(this.userId) : null
     const principal = user ? principalFromUser(user, API_TOKEN_SCOPES) : null
     if (!talkBuild) throw new Meteor.Error('unavailable', 'Building is not ready yet. Try again in a moment.')
-    try { return await talkBuild.build(principal, { shareId: input?.shareId }) } catch (error) { throw said(error) }
+    try { return await talkBuild.build(principal, { shareId: input?.shareId, auto: input?.auto === true }) } catch (error) { throw said(error) }
   },
 })
 

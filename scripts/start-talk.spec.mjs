@@ -5,9 +5,12 @@
 //   A "explanation for k12 architecture": the agent asks about k12.io with chips; tapping it reads the site (the server's
 //     "Read k12.io: N pages" line) and the reply names something from the site's own title; then a plan with a Drawing,
 //     Build it, and the drawing previewed and kept: notes, connectors, shapes or icons, a name from the site.
-//   B "help me": one open question with chips, nothing on the canvas but the note.
+//   B "help me": one open question with chips, nothing on the canvas but the note (until the question's wait runs out,
+//     growth tick 61: its countdown shows under the question).
 //   C "track our hiring pipeline": a question with chips, then a plan with a Smart component, built into lanes.
 //   D a site that does not answer: the failure line, and the talk goes on.
+//   E (growth tick 61) nobody answers: after the question's wait the agent goes ahead with what they said, and the plan
+//     builds by itself, so the slate changes within the first exchange; typing holds the countdown.
 // Needs start.textTalk on (SLATEBOX_START_TEXT_TALK=1 on the deployment) and a model for start.interview. Guests are
 // disposable (removed at the end); ?probe=1 marks the traffic; the user agent stays the browser's own.
 //   cd scripts && SLATEBOX_ORIGIN=https://test.slatebox.com npx playwright test start-talk.spec.mjs
@@ -114,6 +117,8 @@ test('B: help me gets one open question with chips and nothing else on the canva
     await expect(lastAgent(page)).toContainText('?', { timeout: 30000 })
     expect(await panel(page).locator('[data-start-talk-chip]').count()).toBeGreaterThanOrEqual(2)
     await expect(page.locator('g[data-node-id]')).toHaveCount(1)
+    // Restated (growth tick 61): the question waits a few seconds, and says so
+    await expect(panel(page).locator('[data-start-talk-auto="plan"]')).toContainText(/I’ll make a first draft from what you said in \d+s/)
     await noKanban(page)
   } finally {
     await remove(page)
@@ -148,6 +153,37 @@ test('D: a site that does not answer is said, and the talk goes on', async ({ pa
   try {
     await expect(statusLines(page).filter({ hasText: `Couldn’t read ${host}` })).toHaveCount(1, { timeout: 40000 })
     await expect(lastAgent(page)).not.toBeEmpty({ timeout: 30000 })
+  } finally {
+    await remove(page)
+  }
+})
+
+test('E: nobody answers: the agent goes ahead with what they said and the slate changes; typing holds it', async ({ page }) => {
+  test.skip(prod)
+  const shareId = await start(page, 'a plan for our team offsite')
+  try {
+    await expect(lastAgent(page)).not.toBeEmpty({ timeout: 30000 })
+    const auto = panel(page).locator('[data-start-talk-auto]')
+    // typing holds it: the countdown goes and stays gone past its wait
+    await expect(auto).toBeVisible({ timeout: 10000 })
+    await page.getByPlaceholder('Answer in your own words').fill('w')
+    await expect(auto).toHaveCount(0)
+    await page.waitForTimeout(14000)
+    await expect(panel(page).locator('[data-start-talk-went]')).toHaveCount(0)
+    await expect(panel(page).locator('[data-start-talk-plan]')).toHaveCount(0)
+    // cleared: nothing comes back for the held question; reload the talk and leave it alone this time
+    await page.reload()
+    await expect(panel(page)).toBeVisible({ timeout: 20000 })
+    const opened = Date.now()
+    await expect(panel(page).locator('[data-start-talk-auto="plan"]')).toBeVisible({ timeout: 20000 })
+    await expect(panel(page).locator('[data-start-talk-went]')).toHaveCount(1, { timeout: 30000 })
+    // the plan builds at once (one countdown is enough): a drawing comes as a preview to keep, a board lands on the slate
+    await expect.poll(async () => (await slateOf(page, shareId))?.options?.startTalk?.state, { timeout: 120000 }).toBe('built')
+    const keep = page.getByRole('button', { name: 'Keep changes' })
+    if (await keep.isVisible({ timeout: 60000 }).catch(() => false)) await keep.click()
+    // the slate holds more than their words: drawn notes, or a board added beside them
+    await expect.poll(async () => { const slate = await slateOf(page, shareId); return (slate?.nodes?.length ?? 0) > 1 || Boolean(slate?.creative) }, { timeout: 60000 }).toBe(true)
+    console.log(`first change ${Math.round((Date.now() - opened) / 1000)} s after the reload`)
   } finally {
     await remove(page)
   }
