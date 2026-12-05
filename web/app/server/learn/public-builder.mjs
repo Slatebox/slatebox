@@ -65,6 +65,7 @@ import {
 } from '../../imports/api/common/learn/course-script.mjs'
 import { ENGAGEMENT_KINDS, RUBRIC_KEYS, TEACHES, courseQuality, courseText, estimateMinutes, fitPromptText, interactionKindOf, lengthBudget, questionKindOf } from '../../imports/api/common/learn/course-quality.mjs'
 import { compileCourse, forClient } from '../../imports/api/common/learn/course-compile.mjs'
+import { JOURNEY_LIMITS, JOURNEY_PRESETS, journeyPromptText } from '../../imports/api/common/learn/course-journey.mjs'
 import { SCENES } from '../../imports/api/common/infographics/kit/scenes.mjs'
 import { componentsOf, gradeComponent, readComponentAnswer, releaseFor } from './component-answers.mjs'
 
@@ -197,6 +198,14 @@ const stepSchema = {
     question: questionSchema,
     citeIds: { type: 'array', items: { type: 'string' }, description: 'predict or check: the ids of the sources it rests on.' },
     teaches: { type: 'string', enum: [...TEACHES], description: 'poll, confidence, predict, check or reflect: the concept it teaches, picked first; its kind comes from the fit table in your instructions.' },
+    journey: {
+      type: 'object', description: 'Optional camera moves around this step (camera journeys in your instructions); leave it out and the defaults use the canvas.',
+      properties: {
+        before: { type: 'array', maxItems: JOURNEY_LIMITS.before, items: { type: 'string', enum: Object.keys(JOURNEY_PRESETS).filter((name) => name !== 'reveal-in-context') } },
+        after: { type: 'array', maxItems: JOURNEY_LIMITS.after, items: { type: 'string', enum: Object.keys(JOURNEY_PRESETS) } },
+      },
+    },
+    buildsOn: { type: 'array', maxItems: 3, items: { type: 'string' }, description: 'exhibit: the titles of earlier exhibits this moment builds on, drawn as threads between them.' },
   },
   required: ['kind'],
 }
@@ -306,7 +315,7 @@ export function draftRequest({ topic, audience, minutes, angle = '', sources, se
   return {
     system: promptText('learn.public.draft.system', {
       minSections: PUBLIC_BUILD_LIMITS.sections[0], maxSections: PUBLIC_BUILD_LIMITS.sections[1], minQuestions: PUBLIC_BUILD_LIMITS.eraQuestions[0],
-      scenes: SCENE_IDS.join(', '), palettes: PALETTE_NAMES.join(', '), fit: fitPromptText(),
+      scenes: SCENE_IDS.join(', '), palettes: PALETTE_NAMES.join(', '), fit: fitPromptText(), journey: journeyPromptText(),
     }),
     prompts: userText('learn.public.draft.user', {
       minutes, audience: AUDIENCE_WORDS[audience] || AUDIENCE_WORDS.new, topic, angle,
@@ -320,7 +329,7 @@ export function draftRequest({ topic, audience, minutes, angle = '', sources, se
 
 export function reviseRequest({ section, message, sources }) {
   return {
-    system: promptText('learn.public.revise.system', { minQuestions: PUBLIC_BUILD_LIMITS.eraQuestions[0], scenes: SCENE_IDS.join(', '), fit: fitPromptText() }),
+    system: promptText('learn.public.revise.system', { minQuestions: PUBLIC_BUILD_LIMITS.eraQuestions[0], scenes: SCENE_IDS.join(', '), fit: fitPromptText(), journey: journeyPromptText() }),
     prompts: userText('learn.public.revise.user', { section: JSON.stringify(section), sources: JSON.stringify(sourceCatalog(sources)), message }),
     functions: [withText(REVISE_TOOL)],
     function_call: { name: REVISE_TOOL.name },
@@ -509,7 +518,9 @@ export function partSteps(rawSteps, ctx) {
   for (const raw of list(rawSteps)) {
     if (!plain(raw) || !STEP_KINDS_DRAFTED.includes(raw.kind)) { dropped.push({ what: 'step', why: 'unknown kind' }); continue }
     const title = words(raw.title || raw.headline || raw.prompt || raw.kind, SCRIPT_LIMITS.title)
-    const base = { id: nextId(), kind: raw.kind, era: eraId, title }
+    // camera journeys: presets only, held to the limits (an unknown name is dropped; the defaults fill the rest)
+    const journey = journeyOf(raw.journey)
+    const base = { id: nextId(), kind: raw.kind, era: eraId, title, ...(journey && { journey }) }
     // what an interactive step teaches (the concept it was picked for): the quality gate's interaction-fit reads it
     const teaches = TEACHES.includes(raw.teaches) ? { teaches: raw.teaches } : {}
     switch (raw.kind) {
@@ -533,6 +544,8 @@ export function partSteps(rawSteps, ctx) {
           artifacts: shownArtifacts.map(shown), whatChanged, whyItMattered,
           ...(quoteFits && { quote: { text: quote.text, by: quote.by, source: quote.source, check: quote.check, verifiedAt: quote.verifiedAt } }),
           ...(words(raw.before, 200) && words(raw.after, 200) && { beforeAfter: { before: words(raw.before, 200), after: words(raw.after, 200) } }),
+          // the earlier moments it builds on, by their titles: scriptFrom turns them into threads (buildsOn)
+          ...(list(raw.buildsOn).length && { buildsOnTitles: list(raw.buildsOn).map((t) => words(String(t), SCRIPT_LIMITS.title)).filter(Boolean).slice(0, 3) }),
         })
         break
       }
@@ -595,6 +608,14 @@ export function partSteps(rawSteps, ctx) {
   return { steps, dropped }
 }
 
+/** A step's journey as the agent wrote it, kept to preset names within the limits; null when nothing is left. */
+export function journeyOf(raw) {
+  if (!plain(raw)) return null
+  const keep = (part, max) => list(raw[part]).filter((name) => typeof name === 'string' && Object.hasOwn(JOURNEY_PRESETS, name) && !(part === 'before' && name === 'reveal-in-context')).slice(0, max)
+  const before = keep('before', JOURNEY_LIMITS.before), after = keep('after', JOURNEY_LIMITS.after)
+  return before.length || after.length ? { ...(before.length && { before }), ...(after.length && { after }) } : null
+}
+
 /** A section's knowledge check: an eraCheck step whose questions stay with the draft (finalScript turns them into the check). */
 export function eraCheckStep(raw, ctx) {
   const artifacts = new Map(list(ctx.sources?.artifacts).map((a) => [a.id, a]))
@@ -649,6 +670,15 @@ export function scriptFrom(parts, { sources, sensitive = [] }) {
   const opening = parts.find((p) => p.kind === 'overview')?.era || { id: 'opening', title: 'The course', span: '', palette: { ...ERA_PALETTES.opening } }
   const eras = [opening, ...parts.filter((p) => p.kind === 'section').map((p) => p.era)]
   const steps = parts.flatMap((p) => p.steps.map((s) => structuredClone(s)))
+  // an exhibit's buildsOn, written as earlier exhibits' titles: the ids of those exhibits (a title not found is dropped)
+  const exhibitTitles = new Map()
+  for (const step of steps) {
+    if (step.kind !== 'exhibit') continue
+    const ids = list(step.buildsOnTitles).map((t) => exhibitTitles.get(String(t).trim().toLowerCase())).filter(Boolean)
+    delete step.buildsOnTitles
+    if (ids.length) step.buildsOn = [...new Set(ids)].map((id) => ({ id }))
+    exhibitTitles.set(String(step.title || '').trim().toLowerCase(), step.id)
+  }
   // a sensitive course always opens with its disclaimer: discarding the overview leaves it standing
   const disclaimer = disclaimerChapter(sensitive)
   if (disclaimer && !steps.some((s) => s.id === disclaimer.id)) steps.unshift(disclaimer)
@@ -669,7 +699,8 @@ export function scriptFrom(parts, { sources, sensitive = [] }) {
     }
     if (step.kind === 'eraCheck') for (const q of step.questions || []) { if (!Array.isArray(q.cites) && fallback.length) q.cites = fallback; fix(q) }
   }
-  const cleaned = cleanScript({ v: SCRIPT_VERSION, eras, steps }, verifiedOf(sources))
+  // camera: 2: every public course is a guided journey across its slate (course-journey.mjs defaults, the canvas items)
+  const cleaned = cleanScript({ v: SCRIPT_VERSION, camera: 2, eras, steps }, verifiedOf(sources))
   // every path step the script plays: the overview and each section's reading as read steps, each section's check
   const path = []
   const seen = new Set()
@@ -923,7 +954,7 @@ function sectionNamed(detail, sections) {
 export function readinessOf(final, sections, { now = Date.now() } = {}) {
   const result = courseQuality({
     script: final.script, minutes: final.minutes, eraCheckQuestions: final.eraCheckQuestions, sensitive: final.sensitive, rubric: final.rubric, now,
-    producerKinds: BUILDER_KINDS,
+    producerKinds: BUILDER_KINDS, compiled: final.compiled,
   })
   const kept = list(sections).filter((s) => s.status !== 'discarded')
   const bodies = kept.filter((s) => s.kind === 'section')
@@ -954,6 +985,9 @@ export function readinessOf(final, sections, { now = Date.now() } = {}) {
       // the interaction items: the section their detail names (a step id), else the first section. While they are
       // warnings (this builder cannot make the kinds they ask for yet), a revise could not fix them: no Fix this
       case 'interaction-variety': case 'interaction-runs': case 'column-share': case 'interaction-fit': return item.severity === 'error' ? revise(named(item) || bodies[0]?.sectionId, item) : null
+      // a course must use the canvas: "Restore the camera journey" on the section a stop named belongs to
+      case 'canvas.cuts': case 'canvas.orient': case 'canvas.walk': case 'canvas.detail': case 'canvas.question': case 'canvas.purpose': case 'canvas.restraint':
+        return revise(named(item) || bodies[0]?.sectionId, item, `${item.fixHint || item.label} ${item.detail || ''}`.trim())
       case 'time': return timeFix(item)
       case 'rubric': return revise(kept.find((s) => list(s.advice).length)?.sectionId || bodies[0]?.sectionId, item, `${item.fixHint || item.label} Deepen the steps already here rather than adding new ones.${budget ? ` Keep the whole course within ${budget.most} minutes (it is about ${estimate} now).` : ''}`)
       case 'finale': {

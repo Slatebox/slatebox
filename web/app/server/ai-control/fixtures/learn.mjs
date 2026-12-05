@@ -7,6 +7,7 @@ import { BUILD_LIMITS, cleanOutline, cleanStepDraft, outlineSteps } from '../../
 import { verdict } from './answer.mjs'
 import { DRAFT_TOOL, REVIEW_TOOL, REVISE_TOOL, SCOPE_TOOL, PALETTE_NAMES, PUBLIC_BUILD_LIMITS, SCENE_IDS, parseCandidates, partsFromDraft, sourceCatalog } from '../../learn/public-builder.mjs'
 import { COLUMN_SHARE_MAX, RUBRIC_KEYS, RUN_MAX, fitPromptText } from '../../../imports/api/common/learn/course-quality.mjs'
+import { journeyPromptText } from '../../../imports/api/common/learn/course-journey.mjs'
 import { SCRIPT_LIMITS } from '../../../imports/api/common/learn/course-script.mjs'
 
 const FACTS = [
@@ -61,11 +62,11 @@ const PUBLIC_SAMPLES = [
   publicSample('publicResearch', 'Public course: finding sources', 'publicResearch', { 'learn.public.research.system': { count: 10, quoteWords: SCRIPT_LIMITS.quoteWords }, 'learn.public.research.user': { minutes: 15, audience: 'New to it', sensitive: 'none', topic: 'The race to the Moon', angle: 'the engineers who built it' } }),
   publicSample('publicResearchSource', 'Public course: finding sources around a page the person named', 'publicResearch', { 'learn.public.research.system': { count: 10, quoteWords: SCRIPT_LIMITS.quoteWords }, 'learn.public.research.user': { minutes: 10, audience: 'Some background', sensitive: 'none', topic: 'Phishing', angle: '' }, 'learn.public.research.source': { address: 'https://example.com/', source: SOURCE } }),
   publicSample('publicDraft', 'Public course: the draft from confirmed sources', 'publicDraft', {
-    'learn.public.draft.system': { minSections: PUBLIC_BUILD_LIMITS.sections[0], maxSections: PUBLIC_BUILD_LIMITS.sections[1], minQuestions: PUBLIC_BUILD_LIMITS.eraQuestions[0], scenes: SCENE_IDS.join(', '), palettes: PALETTE_NAMES.join(', '), fit: fitPromptText() },
+    'learn.public.draft.system': { minSections: PUBLIC_BUILD_LIMITS.sections[0], maxSections: PUBLIC_BUILD_LIMITS.sections[1], minQuestions: PUBLIC_BUILD_LIMITS.eraQuestions[0], scenes: SCENE_IDS.join(', '), palettes: PALETTE_NAMES.join(', '), fit: fitPromptText(), journey: journeyPromptText() },
     'learn.public.draft.user': { minutes: 10, audience: 'New to it', sensitive: 'none', topic: 'The race to the Moon', angle: '', sources: JSON.stringify(sourceCatalog(PUBLIC_SOURCES)) },
     'tool.draft_course_script': {},
   }),
-  publicSample('publicRevise', 'Public course: a section revised in the author\'s words', 'publicRevise', { 'learn.public.revise.system': { minQuestions: PUBLIC_BUILD_LIMITS.eraQuestions[0], scenes: SCENE_IDS.join(', '), fit: fitPromptText() }, 'learn.public.revise.user': { section: JSON.stringify(PUBLIC_SECTION), sources: JSON.stringify(sourceCatalog(PUBLIC_SOURCES)), message: 'Shorter, and add a prediction before the exhibit' }, 'tool.revise_course_section': {} }),
+  publicSample('publicRevise', 'Public course: a section revised in the author\'s words', 'publicRevise', { 'learn.public.revise.system': { minQuestions: PUBLIC_BUILD_LIMITS.eraQuestions[0], scenes: SCENE_IDS.join(', '), fit: fitPromptText(), journey: journeyPromptText() }, 'learn.public.revise.user': { section: JSON.stringify(PUBLIC_SECTION), sources: JSON.stringify(sourceCatalog(PUBLIC_SOURCES)), message: 'Shorter, and add a prediction before the exhibit' }, 'tool.revise_course_section': {} }),
   publicSample('publicReview', 'Public course: the quality review', 'publicReview', { 'learn.public.review.system': { keys: RUBRIC_KEYS.join(', ') }, 'learn.public.review.user': { minutes: 10, audience: 'New to it', script: JSON.stringify({ steps: PUBLIC_SECTION.steps }), sources: JSON.stringify(sourceCatalog(PUBLIC_SOURCES)) }, 'tool.review_course': {} }),
 ]
 const PUBLIC_TOOLS = { publicScope: SCOPE_TOOL, publicDraft: DRAFT_TOOL, publicRevise: REVISE_TOOL, publicReview: REVIEW_TOOL }
