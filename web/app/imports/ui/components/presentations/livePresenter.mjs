@@ -20,7 +20,7 @@ import { STYLES, cleanStyleRef } from './presentationStyles.mjs'
 import { loadSlateFaces } from './slateFaces.mjs'
 import { stepTarget } from './presentationCamera.mjs'
 import { litWithGround, slateNoteBoxes } from './presentationDim.mjs'
-import { LEARN_WORDS, backMove, beatWords, exploreLimits, matteRect, gateOpen, gateWords, isDrag, keyAction, nextHeld, nextMove, skipBackMove, skipMove, stopBoards, stopWords, tapSide, visibleBox } from './learnMode.mjs'
+import { LEARN_WORDS, backMove, beatWords, exploreLimits, matteRect, gateOpen, stopBox, gateWords, isDrag, keyAction, nextHeld, nextMove, skipBackMove, skipMove, stopBoards, stopWords, tapSide, visibleBox } from './learnMode.mjs'
 import { MOVE_FILL, beatDuration, beatIndex, playedBeats, restIndex } from '../../../api/common/learn/course-journey.mjs'
 
 const LOCKED = { allowDrag: false, allowMenu: false, allowContext: false, allowResize: false, showMenu: false }
@@ -181,6 +181,17 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     roll.inert = true
     roll.setAttribute('inert', '')
   }
+  // Learn mode: the slate is kept out of sight until the camera first frames a stop. The engine draws it at its own
+  // viewbox as it loads (a corner of the slate at full size), and the boards, the saved answers and the bar's height
+  // all come before the player's first cut: a learner saw that close-up for about two seconds. Hidden, not removed:
+  // the notes and boards are measured and laid out as before.
+  let unseen = learning
+  if (unseen) roll.style.visibility = 'hidden'
+  const seen = () => {
+    if (!unseen) return
+    unseen = false
+    roll.style.visibility = ''
+  }
   const canvas = doc.createElement('div')
   canvas.className = 'sbp-canvas'
   canvas.id = `sbp-canvas-${Math.random().toString(36).slice(2, 10)}`
@@ -244,7 +255,13 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
 
   // What the camera frames on a step: the same target the exports' slides are taken from
   // (presentationCamera.mjs), so a downloaded deck shows where the camera comes to rest here.
-  const targetFor = (index) => stepTarget(deck.steps[index], { inset, calm })
+  // Learn mode: a stop with a closer framing for a phone frames that there (learnMode.mjs stopBox).
+  const onScreen = (step) => {
+    if (!learning || !step?.narrow) return step
+    const box = stopBox(step, size().w)
+    return box === step.box ? step : { ...step, box }
+  }
+  const targetFor = (index) => stepTarget(onScreen(deck.steps[index]), { inset, calm })
 
   // Each note's and line's opacity as last written: a step writes only what changes, so a flight
   // repaints a few notes, not every one on the slate.
@@ -335,6 +352,8 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
       paint(index, { override })
       if (!instant && calm && from >= 0) root.animate?.([{ opacity: 0.15 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' })
       await camera.flyTo(target, { arc: 'cut', reduced: calm })
+      // the first frame a learner sees is the stop as framed (the cut lands before the slate is shown)
+      seen()
       if (learner && !landedHere()) return
       rest()
       if (learner) learner.landed(index, b)
@@ -1020,7 +1039,7 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
       // camera journeys: the matte keeps only a stop whose boards take answers to itself, at its rest; every other
       // beat shows its neighbors (dimmed) as the context the move was made for
       const matted = !journeyed(index) || (atRest(index) && stopBoards(steps[index]).length > 0)
-      const rect = paused || !matted ? null : matteRect(steps[index]?.box, shownNow(), size(), 16, steps.map((step) => step?.box))
+      const rect = paused || !matted ? null : matteRect(stopBox(steps[index], size().w), shownNow(), size(), 16, steps.map((step) => step?.box))
       matte.hidden = !rect
       if (!rect) return
       matte.style.left = `${rect.left}px`

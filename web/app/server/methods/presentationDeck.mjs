@@ -308,6 +308,9 @@ function learnStepFields(step) {
   // camera journeys (course-journey.mjs): the stop's beats, made safe; none kept when any is not one
   const beats = cleanBeats(step.beats)
   if (beats) out.beats = beats
+  // a stop's closer framing on a phone (a check group's first question alone, an era's title and first moments:
+  // learnMode.mjs stopBox)
+  if (step.narrow && typeof step.narrow === 'object') out.narrow = learnBox(step.narrow)
   return out
 }
 
