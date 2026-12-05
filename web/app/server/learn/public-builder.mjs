@@ -796,6 +796,31 @@ export function repairToCompile(parts, { sources, sensitive = [] } = {}) {
   return { parts: without(gone), removed }
 }
 
+/**
+ * JSON text with an object closed too early, the way Muse Ember now and then writes a question
+ * ({"answer": [...]}, "chips": [...]}): where the parser met a key while an array wanted its next item, the brace just
+ * before that point is taken out, at most `fixes` times; any other fault gives up. Only braces go, never words; what
+ * it reads is still checked like any draft. → value | undefined
+ */
+export function parseClosedEarly(text, { fixes = 8 } = {}) {
+  let current = String(text ?? '')
+  for (let i = 0; i <= fixes; i += 1) {
+    try {
+      return JSON.parse(current)
+    } catch (error) {
+      // only the sign of an object closed early: the parser met a key where an array wanted its next item
+      const said = String(error?.message)
+      if (!/after array element/.test(said)) return undefined
+      const at = Number(/position (\d+)/.exec(said)?.[1])
+      if (!Number.isInteger(at)) return undefined
+      const brace = current.lastIndexOf('}', at)
+      if (brace < 0) return undefined
+      current = current.slice(0, brace) + current.slice(brace + 1)
+    }
+  }
+  return undefined
+}
+
 /** A tool call's fields some models send as JSON text ("sections": "[...]"), read as the values they spell. */
 export function toolFields(input, keys) {
   if (!plain(input)) return {}
@@ -807,12 +832,13 @@ export function toolFields(input, keys) {
       out[key] = JSON.parse(text)
     } catch {
       // Muse Ember now and then spells the rest of the call inside one field's text ("sections": "[...], \"finale\":
-      // {...}"): read as the object it spells, that field and the named fields after it the call did not send itself
-      try {
-        const rest = JSON.parse(`{${JSON.stringify(key)}:${text}}`)
+      // {...}"), and now and then closes an object too early in it: read as the object it spells, that field and the
+      // named fields after it the call did not send itself
+      const rest = parseClosedEarly(`{${JSON.stringify(key)}:${text}}`)
+      if (plain(rest) && key in rest) {
         out[key] = rest[key]
         for (const more of keys) if (more !== key && more in rest && !(more in input)) out[more] = rest[more]
-      } catch { /* left as it was: the draft's own checks drop it */ }
+      }
     }
   }
   return out
