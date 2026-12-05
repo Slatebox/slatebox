@@ -32,7 +32,7 @@ import {
 } from '../../../api/common/learn/course-play.mjs'
 import { MOMENT_READ_SECONDS } from '../../../api/common/learn/course-model.mjs'
 import { mountPresentation } from '../presentations/liveDeckStack.mjs'
-import { phoneSlate, playsPhone } from '../../../api/common/learn/course-phone-play.mjs'
+import { phoneSlate, phoneStep, playsPhone } from '../../../api/common/learn/course-phone-play.mjs'
 import { nextCourseWords, recallTour } from '../../../api/common/learn/recall.mjs'
 import { delightFor, finaleDelightEvent, recallDelight } from '../../../api/common/delight.mjs'
 import CourseBar from './CourseBar'
@@ -318,7 +318,8 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
         const laid = phoneSlate(json, boards)
         json = laid.json
         boards = laid.specs
-        for (const step of deck.steps) if (laid.stops[step.id]) step.box = { ...laid.stops[step.id] }
+        // (phoneStep: the phone box, marked phone so a desktop `narrow` never wins, its rest beats resting there too)
+        for (const step of deck.steps) if (laid.stops[step.id]) Object.assign(step, phoneStep(step, laid.stops[step.id]))
       }
       const saved = componentsRef.current
       const own = boards.map((b) => {
