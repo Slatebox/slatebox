@@ -101,6 +101,54 @@ export const PHONE_GATE_COPY = {
   action: { label: 'Start a slate instead', to: '/new' },
 }
 
+// A library item on a phone (growth tick 56; owner 2026-12-03: phones make slates with simple edits and share). Open a
+// copy gives the person their own slate there, a smart component's too (on a new slate of its own: picking another
+// slate, Branch off and Add to project stay on larger screens). One calm line says what works best on a larger screen,
+// beside Copy link and Email me the link to carry the item there. A course has its own page (its player plays on a
+// phone) and a recipe its install wizard (it works on a phone), so neither gets the line.
+export const PHONE_LIBRARY_COPY = Object.freeze({
+  open: 'Open a copy',
+  later: Object.freeze({
+    component: 'Rearranging a smart board’s lanes and rules works best on a larger screen.',
+    presentation: 'Changing a presentation’s steps works best on a larger screen.',
+  }),
+  caption: Object.freeze({
+    component: 'Your copy is a new slate, private to you until you share it. Here you can view it, add and edit notes, ask Slatebox and share it.',
+  }),
+  copyLink: 'Copy link',
+  copied: 'Link copied',
+  emailLink: 'Email me the link',
+  mailSubject: (title) => `${title} on Slatebox`,
+  mailBody: (url) => `Open this on a larger screen: ${url}`,
+})
+
+/**
+ * What a library item's page offers on a phone, or null on a larger screen (the page as it was). action: the main
+ * button's words; pick: whether it asks which slate (never on a phone: a component opens on a new slate); later: the
+ * one line about a larger screen, or null; caption: the words under the button, or null for the page's own.
+ */
+export function phoneLibraryPlan({ phone, kind } = {}) {
+  if (!phone) return null
+  return {
+    action: kind === 'recipe' ? null : PHONE_LIBRARY_COPY.open,
+    pick: false,
+    later: PHONE_LIBRARY_COPY.later[kind] ?? null,
+    caption: PHONE_LIBRARY_COPY.caption[kind] ?? null,
+  }
+}
+
+/** The address that opens an item's page on another screen (no ?copy=1: it opens the page, never a copy by itself). */
+export function libraryItemUrl(origin, slug) {
+  const base = typeof origin === 'string' ? origin.replace(/\/+$/, '') : ''
+  return `${base}/library/${encodeURIComponent(String(slug ?? ''))}`
+}
+
+/** Email me the link: a mail draft the person sends to themselves (nothing is sent by Slatebox). */
+export function libraryMailto({ url, title }) {
+  const name = typeof title === 'string' && title.trim() ? title.trim() : 'A library item'
+  return `mailto:?subject=${encodeURIComponent(PHONE_LIBRARY_COPY.mailSubject(name))}&body=${encodeURIComponent(PHONE_LIBRARY_COPY.mailBody(url))}`
+}
+
 // The one hint, only where a tool was left off on a phone (the "+ Add" sheet, the note's Style sheet, the
 // slate menu). Said once in each place, never as a toast.
 export const PHONE_MORE_TOOLS = 'More tools on a larger screen.'

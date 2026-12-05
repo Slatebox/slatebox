@@ -307,13 +307,18 @@ test('entry points to making a slate are back on a phone (2026-12-03); managing 
   // Building a smart component stays on larger screens.
   assert.match(ui('pages/Library.jsx'), /actions=\{phoneView \? undefined : <Button[^\n]*Build your own component/)
   const item = ui('pages/LibraryItem.jsx')
-  assert.match(item, /const phoneWaits = \(kind\) => phoneView && \(kind === 'component' \|\| kind === 'course'\)/)
-  assert.match(item, /if \(!item \|\| !copyAsked\.current \|\| phoneWaits\(item\.kind\)\) return/)
-  // a copy of a slate, template or example opens on a phone; a component waits for a larger screen. A course returns
-  // its own page before this note (course page v2): it is taken on a phone too (Start course opens the guided player,
-  // no slate is made); Copy this course to edit it makes a project of slates, so it waits (courseActions: no copy on a phone).
-  assert.match(item, /\{phoneWaits\(item\.kind\) \? \([\s\S]{0,200}Open this on a larger screen to use it\.[\s\S]{0,400}data-library-use/)
-  assert.ok(item.indexOf("if (item?.kind === 'course') {") < item.indexOf('Open this on a larger screen to use it.'))
+  // Restated (growth tick 56, library-phone.test.mjs): a phone opens a copy of every library kind, a smart component's
+  // on a new slate of its own (no slate picker, no Branch off), and the slatebox.com deep link (?copy=1) runs there too.
+  // Nothing on the item page says "Open this on a larger screen to use it" any more: no dead end.
+  assert.doesNotMatch(item, /phoneWaits/)
+  assert.doesNotMatch(item, /Open this on a larger screen to use it/)
+  assert.match(item, /if \(!item \|\| !copyAsked\.current\) return/)
+  assert.match(item, /item\.kind === 'component' && !phonePlan \? \(/)
+  assert.match(item, /\{item\.kind === 'component' && !phonePlan && \(\s*<Button[^\n]*CallSplitIcon/)
+  // A course returns its own page before any of this (course page v2): it is taken on a phone too (Start course opens
+  // the guided player, no slate is made); Copy this course to edit it makes a project of slates, so it waits
+  // (courseActions: no copy on a phone).
+  assert.ok(item.indexOf("if (item?.kind === 'course') {") < item.indexOf('const phonePlan = item ? phoneLibraryPlan('))
   assert.match(item, /<CoursePage [^\n]*phone=\{phoneView\}/)
   assert.match(ui('components/learn/coursePage/coursePageModel.mjs'), /copy: Boolean\(signedIn && !guest && !phone\)/)
   assert.match(item, /drives\?\.length > 0 && !phoneView && \(/, 'no Add to project on a phone')

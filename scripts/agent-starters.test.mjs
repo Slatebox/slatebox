@@ -263,7 +263,9 @@ test('growth: "starter shown" and "starter used" are side steps beside the free 
     // a person's first trusted input on a page (growth tick 42, growth-funnel.test.mjs)
     'first-input',
     // how someone heard about Slatebox, asked once after sign-up: the choice, and which agent (growth tick 44, found-us.test.mjs)
-    'found-us', 'found-us-agent'])
+    'found-us', 'found-us-agent',
+    // a library item's page opened and a copy made, by screen and kind (growth tick 56, library-phone.test.mjs)
+    'library-open', 'library-copy'])
   for (const step of STARTER_STEPS) {
     assert.ok(!AGENT_STEPS.includes(step) && !STEPS.includes(step), step)
     assert.doesNotMatch(STARTER_STEP_LABELS[step], /\bAI\b/)
