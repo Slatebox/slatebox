@@ -2,7 +2,7 @@
 
 This is the Slatebox system itself.
 
-This file is kept by the Living architecture recipe from Slatebox/slatebox as of 11a8dca. Edits people make on the architecture slates are kept on the next update.
+This file is kept by the Living architecture recipe from Slatebox/slatebox as of ebae3e1. Edits people make on the architecture slates are kept on the next update.
 
 ## System context
 
