@@ -10,8 +10,8 @@
 Mind maps, flowcharts, diagrams, Gantt plans, smart boards and presentations, made live with your team and any agent you invite over MCP.
 
 <p align="center">
-  <a href="https://app.slatebox.com/new?ref=github"><img src=".github/assets/readme/hero.gif" width="880" alt="An empty slate in Slatebox. Someone asks Ask Slatebox to mind map a product launch plan; the agent drafts a color-coded tree of goals, channels, timeline and risks as a preview, it is kept, and the view zooms in, pans and fits the whole map."></a>
-  <br><sub>Ask for a board and the agent draws it as a preview you keep or discard. Recorded in the real app (sped up while the agent works).</sub>
+  <a href="https://app.slatebox.com/new?ref=github"><img src=".github/assets/readme/hero.gif" width="800" alt="Claude Code, connected over MCP, draws a checkout architecture on a team slate with role shapes and icons, labeled as the agent's own work, and a teammate keeps it. Then the agent tries to move a fourth card into a Doing lane that holds 3; the board refuses with its reason, 'Doing holds 3. It has 3.', and a person's legal move snaps in."></a>
+  <br><sub>Claude Code draws on a team slate over MCP, and a teammate keeps it. A board's rules hold for agents and people alike. A real run on app.slatebox.com, sped up.</sub>
 </p>
 
 <p align="center">
@@ -20,7 +20,6 @@ Mind maps, flowcharts, diagrams, Gantt plans, smart boards and presentations, ma
   <a href="https://www.npmjs.com/package/slatebox"><img alt="npm: slatebox" src="https://img.shields.io/npm/v/slatebox?label=npm%20slatebox&color=b5562a"></a>
   <a href="https://www.npmjs.com/package/slatebox-mcp"><img alt="npm: slatebox-mcp" src="https://img.shields.io/npm/v/slatebox-mcp?label=npm%20slatebox-mcp&color=b5562a"></a>
   <a href="https://github.com/Slatebox/slatebox/pkgs/container/slatebox"><img alt="Docker image: ghcr.io/slatebox/slatebox" src="https://img.shields.io/badge/docker-ghcr.io%2Fslatebox%2Fslatebox-2496ed?logo=docker&logoColor=white"></a>
-  <a href="https://github.com/Slatebox/slatebox"><img alt="GitHub stars" src="https://img.shields.io/github/stars/Slatebox/slatebox?style=flat&logo=github&label=stars&color=2f5d50"></a>
 </p>
 
 <p align="center">
@@ -52,17 +51,33 @@ Compare: [open-source Miro alternative](https://slatebox.com/compare/open-source
 | **Slatebox Cloud** | Open [app.slatebox.com/new](https://app.slatebox.com/new?ref=github). No account needed. |
 | **Your own machine or server** | `npx slatebox install` (needs Docker and Node.js 22.13+). It shows its plan and waits for your yes. |
 | **Plain Docker** | `docker run -d --name slatebox -p 7070:7070 -v slatebox-data:/data ghcr.io/slatebox/slatebox`, then `docker exec slatebox slatebox setup-link` for the first admin. |
-| **Your agent** | Add `https://app.slatebox.com/mcp` as a remote MCP server (or `npx -y slatebox-mcp`). |
+| **Your agent** | Add `https://app.slatebox.com/mcp` as a remote MCP server (or `npx -y slatebox-mcp`). One line per client is [below](#connect-your-agent). |
 
 ## Getting started, in detail
 
 ### Slatebox Cloud
 
-Open [app.slatebox.com](https://app.slatebox.com/new?ref=github) and start a slate, just for you or for your whole company. Guests don't need an account. The canvas is free. On Slatebox Cloud, everyone gets a few free agent requests a day; past them, agent features come with Slatebox Pro, or use your own model key and spend no Slatebox credits; on a self-hosted Slatebox, the administrator's keys or your own turn them on. Guests get them too ([how many](docs/free-agent-allowance.md)). On Cloud, agent requests and calls you start can also be paid from a prepaid balance. Slatebox Pro and balances exist only on Slatebox Cloud. The details are on the [plans page](https://slatebox.com/plans/). Integrations (outside agents and Google, connected once and invited onto any slate) are free for every account.
+Open [app.slatebox.com](https://app.slatebox.com/new?ref=github) and start a slate, just for you or for your whole company. Guests don't need an account.
+
+- **Free:** unlimited slates, guests, live editing, phone polls, integrations, and the MCP server, command line and API.
+- **The agent costs money to run.** On Slatebox Cloud, everyone gets a few free agent requests a day; past them, agent features come with Slatebox Pro, or use your own model key and spend no Slatebox credits; on a self-hosted Slatebox, the administrator's keys or your own turn them on. Guests get them too ([how many](docs/free-agent-allowance.md)).
+
+On Cloud, agent requests and calls you start can also be paid from a prepaid balance. Slatebox Pro and balances exist only on Slatebox Cloud. The details are on the [plans page](https://slatebox.com/plans/). Integrations (outside agents and Google, connected once and invited onto any slate) are free for every account.
 
 ### Connect your agent
 
-Add **`https://app.slatebox.com/mcp`** as a remote MCP server (a custom connector) in Claude, ChatGPT, Cursor, VS Code or any MCP client. It signs you in to Slatebox with OAuth and asks which permissions to give it, and the agent joins your slate as a named cursor beside your team. Then ask it for a mind map.
+Add **`https://app.slatebox.com/mcp`** as a remote MCP server (a custom connector) in Claude, ChatGPT, Cursor, VS Code or any MCP client. You don't need a key: it signs you in to Slatebox with OAuth and asks which permissions to give it, and the agent joins your slate as a named cursor beside your team. Then ask it for a mind map.
+
+| Client | How |
+| --- | --- |
+| **Claude Code** | `claude mcp add --transport http slatebox https://app.slatebox.com/mcp` |
+| **Claude** (desktop and web) | Settings › Connectors › Add custom connector, enter `https://app.slatebox.com/mcp`, then Connect. |
+| **Codex** | `codex mcp add slatebox --url https://app.slatebox.com/mcp`, then `codex mcp login slatebox` |
+| **ChatGPT** | In settings, turn on developer mode for apps and connectors, then create an app named Slatebox with `https://app.slatebox.com/mcp` and OAuth authentication. |
+| **Cursor** | In `.cursor/mcp.json` (or `~/.cursor/mcp.json`): `{ "mcpServers": { "slatebox": { "url": "https://app.slatebox.com/mcp" } } }` |
+| **VS Code** | In `.vscode/mcp.json`: `{ "servers": { "slatebox": { "type": "http", "url": "https://app.slatebox.com/mcp" } } }` |
+
+The server is exec-first: `exec` runs a short JavaScript or TypeScript script against a typed client generated from one action contract, `describe` lists its methods, and a few core typed tools sit beside them. That keeps the tool list to about 2k tokens instead of about 103k for every action as its own typed tool. The command line and the HTTP API run the same client. Agent edits land as suggestions a person keeps or discards, and scripts that delete, rewrite more than 10 notes or widen sharing wait for confirmation.
 
 To run the MCP server on your own machine instead, create a token in **Profile → Developer access** and start it with npx:
 
@@ -144,6 +159,16 @@ You can also build smart components by chatting with Slatebox, or branch someone
 **Bring the diagrams you have.** Import draw.io, Visio (.vsdx), Lucidchart (its Visio or CSV export), Excalidraw, tldraw, Mermaid, PlantUML, Graphviz, XMind and FreeMind files as notes and lines you can edit, and export any slate as Mermaid.
 
 **Diagrams that keep up.** [Recipes](https://slatebox.com/recipes/) keep a slate current from GitHub, Slack and Linear, and a diagram can be signed off as a reviewed version.
+
+## How it's built
+
+- **Canvas:** [SlateboxJS](https://github.com/Slatebox/slateboxjs), our own SVG engine on [SVG.js](https://svgjs.dev), MIT licensed.
+- **Live editing:** [Yjs](https://yjs.dev) documents synced through a WebSocket relay ([Slatebox/y-websocket](https://github.com/Slatebox/y-websocket)) that checks a room-bound, expiring token on every connection.
+- **App:** [Meteor](https://www.meteor.com) 3.6 and React 19 on MongoDB, in [`web/app`](web/app).
+- **Agents:** one action contract generates the typed client behind the MCP server, the command line and the HTTP API, so all three can do the same things ([more](packages/slatebox-mcp/README.md)).
+- **Smart components:** a board's rules (a column that holds 3, a plan that refuses a slip past launch) are data, checked the same way for a person's drag and an agent's edit.
+
+**Good to know.** Complex editing (lines, freehand, frames, presentation editing) wants a desktop; phones can create slates and make simple edits. This repository starts from a fresh public snapshot, so its history is short; the engine repository has the long history. The self-host image bundles MongoDB Community Server, which is SSPL-licensed, so the image as a whole isn't MIT ([details](self-host/licenses/NOTICE.md)).
 
 ## The Slatebox family
 
