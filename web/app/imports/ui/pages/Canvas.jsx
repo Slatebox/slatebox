@@ -18,6 +18,7 @@ import Box from '@mui/material/Box'
 import React, { useEffect } from 'react'
 import Grid from '@mui/material/Grid2'
 import cloneDeep from 'lodash.clonedeep'
+import { joinOnNotePress } from '../components/workshop/joinOnPress.mjs'
 
 import omit from 'lodash.omit'
 import { useLocation, useNavigate, useParams, useSearchParams } from '../router'
@@ -1543,6 +1544,15 @@ export default function Canvas() {
   const [revealing, setRevealing] = React.useState(null)
   const arrived = revealing && boards.find(board => board.boardId === revealing && board.ready)
   React.useEffect(() => { if (arrived) { arrived.showBoard?.(); setRevealing(null) } }, [arrived])
+  // A visitor on a board's edit link who has not joined: the slate is view-only for them, where a press on a note
+  // pans the canvas. Grabbing a card is asking to edit, so the press joins them and the view stays put (joinOnPress.mjs).
+  const joinsOnPress = Boolean(workshopSlate && workshop.canJoin && !phoneView && !asEmbed)
+  const workshopJoin = React.useRef(null)
+  workshopJoin.current = workshop.join
+  React.useEffect(() => {
+    if (!joinsOnPress) return undefined
+    return joinOnNotePress(canvasRef.current, () => workshopJoin.current?.())
+  }, [joinsOnPress])
   const workshopRef = React.useRef(workshop)
   workshopRef.current = workshop
   React.useEffect(() => () => clearTimeout(renameTimer.current), [id])
