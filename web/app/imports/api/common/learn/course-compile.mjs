@@ -313,8 +313,8 @@ function specimenCard(base, a, x, y, w, p, T, { quote = null, why = '' } = {}) {
  */
 // advance: a monospace face's character width in ems (IBM Plex Mono and the other mono faces: 600 units of 1000)
 // every word on the card reads at 12.5 px or more when the camera pushes into it at 1440 wide (a card of 16 lines is framed
-// at about 0.6): code 22, its numbers and fine print 21, the caption 22
-export const CODE_TYPE = Object.freeze({ size: 22, numbers: 21, small: 21, lineHeight: 1.45, advance: 0.6 })
+// at about 0.57): code, its numbers, fine print and the caption all 22 (21 measured 12.0 px on a 16-line card)
+export const CODE_TYPE = Object.freeze({ size: 22, numbers: 22, small: 22, lineHeight: 1.45, advance: 0.6 })
 function codeCard(base, code, x, y, w, p, T) {
   const id = (part) => noteId(base, part)
   const pad = 32, numW = 58, gap = 18

@@ -99,7 +99,7 @@ export function backpropScript(path) {
     predict('q-predict-sign', 'derivatives', 'derivatives', 'y = a * b, with a = 2 and b = -3. You nudge a up by a tiny amount. What does y do?',
       ['Goes down, about 3 times the nudge', 'Goes up, about 3 times the nudge', 'Goes down, about 2 times the nudge', 'Stays the same'],
       'Goes down, about 3 times the nudge',
-      'a.grad is b, which is -3: y moves 3 times as far as the nudge, the other way. The product rule on the card says so.',
+      'a.grad is b, which is -3: y moves 3 times as far as the nudge, the other way. A product passes each input the other input\'s value; the card shows the same idea for a power.',
       'bp-f4', [A.engine.url]),
     X.derivatives,
     eraCheck('derivatives', 'check-derivatives', 'Check: what a derivative tells you'),
