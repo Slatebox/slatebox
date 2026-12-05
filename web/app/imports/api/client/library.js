@@ -77,6 +77,18 @@ const libraryApi = {
   discard: (input) => call('library.discard', input),
   /** @param {{itemId: string, message: string}} input @returns {Promise<{itemId: string, eventId: string}>} */
   comment: (input) => call('library.comment', input),
+  // ---- library packages (server/library/package.mjs): Download package, Upload, Copy into my install ----
+  /** One published item as a library package (a portable .slatebox.json). @param {{itemId: string, version?: number}} input */
+  package: (input) => call('packages.get', input),
+  /** Bring a package in: an uploaded one, or an item of the Slatebox library (remote.itemId); copy makes your own copy at once.
+   *  @param {{package?: object, remote?: {itemId: string, version?: number}, copy?: boolean, publish?: boolean}} input
+   *  @returns {Promise<{itemId: string, slug: string, kind: string, status: string, signature: string, copy?: {shareId: string|null, projectId?: string}}>} */
+  importPackage: (input) => call('packages.import', input),
+  /** The Slatebox library as this server reaches it (live, a kept copy, or the snapshot the image carries).
+   *  @param {{kind?: string, q?: string, cursor?: string}} [input] */
+  remoteCatalog: (input = {}) => call('packages.remote', input),
+  /** Admin › Library: getting more from the Slatebox library on or off. @param {{on: boolean}} input */
+  setSync: (input) => call('packages.setSync', input),
   review: {
     /** @param {{status?: 'waiting'|'submitted'|'in_review'|'changes_requested'|'rejected'|'published'|'all', kind?: LibraryKind, source?: 'migration', cursor?: string}} [input] */
     queue: (input) => call('library.review.queue', input),

@@ -130,6 +130,9 @@ export function usesLine(item) {
 /** The license line under an item: free to use, change and share, crediting its author. */
 export function licenseLine(item) {
   const who = item?.origin === 'builtin' ? 'Slatebox' : item?.authorName || 'its author'
+  // an item brought in from a library package keeps the license it came with (library-model.mjs LIBRARY_LICENSES)
+  if (item?.license === 'CC0-1.0') return 'Free to use, change and share with no conditions (CC0, public domain).'
+  if (item?.license === 'CC-BY-SA-4.0') return `Free to use, change and share under CC BY-SA 4.0, crediting ${who}. Copies stay CC BY-SA.`
   return `Free to use, change and share under CC BY 4.0, crediting ${who}.`
 }
 

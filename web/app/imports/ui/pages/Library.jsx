@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Link as RouterLink, useLocation, useNavigate } from '../router'
+import { Meteor } from 'meteor/meteor'
 import AppPage from '../common/AppPage'
+import { selfHostedServer } from '../../api/common/server-admin.mjs'
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
 import Tabs from '@mui/material/Tabs'
@@ -107,7 +109,13 @@ export default function Library() {
         </Box>
         {stats && <Typography variant="body2" color="text.primary" sx={{ mt: 1 }} data-library-count-line>{countLine(stats)}</Typography>}
       </>}
-      actions={phoneView ? undefined : <Button component={RouterLink} to="/new#build=new" variant="outlined" sx={{ flexShrink: 0 }}>Build your own component</Button>}
+      actions={phoneView ? undefined : (
+        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', flexShrink: 0 }}>
+          {/* a self-hosted server: everything in the public Slatebox library, to copy in */}
+          {selfHostedServer(Meteor.settings) && <Button component={RouterLink} to="/library/more" variant="outlined" data-library-get-more="">Get more from the Slatebox library</Button>}
+          <Button component={RouterLink} to="/new#build=new" variant="outlined">Build your own component</Button>
+        </Box>
+      )}
     >
       {/* the courses this person started and has not finished: back to the stop they left (nothing until there is one) */}
       <ContinueCourses surface="library" />
