@@ -13,8 +13,10 @@
 import { estimate, rank, reflect, spectrum, assertSourced } from './interactions.mjs'
 
 const VERIFIED = '2026-12-05'
-/** Regulation (EU) 2024/1689 on EUR-Lex (the English text; each article and annex has its own anchor). */
-export const ACT = 'https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng'
+/** Regulation (EU) 2024/1689 on EUR-Lex, as amended by Regulation (EU) 2026/1744: the English consolidated text of 27 July
+ * 2026 (each article and annex has its own anchor). The 2024 Official Journal text is out of date: the amendment replaced
+ * Article 4 and moved the high-risk dates in Article 113. */
+export const ACT = 'https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27/eng'
 const LEGAL_NOTICE = 'https://eur-lex.europa.eu/content/legal-notice/legal-notice.html'
 const ACT_BY = 'Regulation (EU) 2024/1689'
 
@@ -29,12 +31,12 @@ const ERAS = [
 ]
 
 /** An article (or annex) of the Act as an artifact card: its anchor on EUR-Lex, a phrase the page holds. */
-const law = (id, title, anchor, check) => ({ id, type: 'law', title, org: 'European Union', date: '2024-07-12', venue: 'Official Journal of the European Union, via EUR-Lex', url: `${ACT}#${anchor}`, verifiedAt: VERIFIED, check })
+const law = (id, title, anchor, check) => ({ id, type: 'law', title, org: 'European Union', date: '2024-07-12', venue: 'EUR-Lex, consolidated text of 27 July 2026', url: `${ACT}#${anchor}`, verifiedAt: VERIFIED, check })
 const quote = (text, by, source) => ({ text, by, source, check: text, verifiedAt: VERIFIED })
 const reader = (stepId, era, artifact, title) => ({ id: `r-${artifact.id}`, pathStepId: stepId, era, kind: 'artifact', title, artifact, reader: 'side' })
 
 const A = {
-  art4: law('art-4', 'Article 4: AI literacy', 'art_4', 'a sufficient level of AI literacy of their staff'),
+  art4: law('art-4', 'Article 4: AI literacy', 'art_4', 'take measures to support the development of AI literacy of their staff'),
   art3: law('art-3', 'Article 3: definitions', 'art_3', 'except where the AI system is used in the course of a personal non-professional activity'),
   art113: law('art-113', 'Article 113: entry into force and application', 'art_113', 'Chapters I and II shall apply from 2 February 2025'),
   art5: law('art-5', 'Article 5: prohibited AI practices', 'art_5', 'untargeted scraping of facial images from the internet'),
@@ -59,7 +61,7 @@ export function aiLiteracyScript(path) {
   const notes = (stepId) => ({ whatChanged: lesson(stepId).notes[0], whyItMattered: lesson(stepId).notes[1] })
   const X = {
     'article-4': exhibit('article-4', 'article-4', lesson('article-4').title, 'books', 'A stack of books: the know-how a team builds up.', [A.art4, A.art3], {
-      quote: quote('a sufficient level of AI literacy of their staff', `${ACT_BY}, Article 4`, A.art4.url),
+      quote: quote('take measures to support the development of AI literacy of their staff', `${ACT_BY}, Article 4, as amended in 2026`, A.art4.url),
       ...notes('article-4'),
       beforeAfter: { before: 'Everyone works out AI tools alone', after: 'Each person knows enough for how they use them' },
     }),
@@ -106,9 +108,9 @@ export function aiLiteracyScript(path) {
     chapter('ch-article-4', 'article-4', 'article-4', 'Lesson 1', 'What Article 4 asks of your team', { scene: 'civic-building', alt: 'A public building: a law that applies to every team.' }),
     // a confident claim that is wrong, as an AI tool might put it: commit to an answer, then read the article itself
     predict('q-predict-article-4', 'article-4', 'article-4', 'A chatbot tells you, sounding sure, that Article 4 makes every employee pass a certified AI exam. What does Article 4 actually ask?',
-      ['Measures for a sufficient level of AI literacy', 'A certified exam for every employee', 'A license to use AI tools', 'Nothing until 2030'],
-      'Measures for a sufficient level of AI literacy',
-      'Article 4 asks providers and deployers for measures that give their staff a sufficient level of AI literacy, suited to the people and the context. It names no exam. Check a confident answer against its source.',
+      ['Measures that support AI literacy', 'A certified exam for every employee', 'A license to use AI tools', 'Nothing until 2030'],
+      'Measures that support AI literacy',
+      'Article 4 asks providers and deployers to take measures that support their staff\'s AI literacy, suited to the people and the context. It names no exam, and since its 2026 rewrite it says no set level has to be guaranteed. Check a confident answer against its source.',
       'lit-f1', [A.art4.url]),
     X['article-4'], reader('article-4', 'article-4', A.art4, 'Read Article 4'),
     X['when-it-applies'],
@@ -142,7 +144,7 @@ export function aiLiteracyScript(path) {
     // paired with the first step: the second marker draws an arrow from where you started
     spectrum('q-end-confidence', 'people-and-data', 'opening', 'Now: how sure are you about what the EU AI Act asks of your team?', ['Not at all', 'Very sure'], { pairsWith: 'q-start-confidence', title: 'How far did you move?' }),
     chapter('ch-sources', 'opening', 'people-and-data', 'Where this comes from', 'The text of the Act', { scene: 'learning', alt: 'Books under a lamp: the law itself, read closely.' },
-      'Every fact in this course links to its article of Regulation (EU) 2024/1689, © European Union. Only the Official Journal text is authentic. Not affiliated with or endorsed by the European Union.'),
+      'Every fact in this course links to its article of Regulation (EU) 2024/1689 as amended by Regulation (EU) 2026/1744 (EUR-Lex consolidated text of 27 July 2026), © European Union. Only the Official Journal text is authentic. Not affiliated with or endorsed by the European Union.'),
     { id: 'e-team-rules', pathStepId: 'team-rules', era: 'opening', kind: 'exercise', title: 'Team exercise: our three AI rules', slateRef: 'team-rules' },
     { id: 'f-badge', era: 'opening', kind: 'finale', title: 'Your badge', headline: 'AI literacy at work', body: 'Finished every lesson and passed each knowledge check. Take it again in 12 months.' },
   ]
@@ -156,7 +158,7 @@ export function aiLiteracyScript(path) {
     type: { display: 'Space Grotesk', text: 'Inter', mono: 'IBM Plex Mono' },
     steps,
     credits: [
-      { what: 'Text: Regulation (EU) 2024/1689 (Articles 3, 4, 5, 14, 26, 50, 99 and 113, and Annex III), explained in plain words with new questions and visuals', who: '© European Union, https://eur-lex.europa.eu (only the Official Journal text is authentic)', license: 'EUR-Lex reuse policy (Commission Decision 2011/833/EU)', url: LEGAL_NOTICE },
+      { what: 'Text: Regulation (EU) 2024/1689 as amended by Regulation (EU) 2026/1744 (consolidated text of 27 July 2026; Articles 3, 4, 5, 14, 26, 50, 99 and 113, and Annex III), explained in plain words with new questions and visuals', who: '© European Union, https://eur-lex.europa.eu (only the Official Journal text is authentic)', license: 'EUR-Lex reuse policy (Commission Decision 2011/833/EU)', url: LEGAL_NOTICE },
       { what: 'Typefaces: Space Grotesk, Inter and IBM Plex Mono', who: 'Their designers, self-hosted by Slatebox', license: 'SIL Open Font License 1.1', url: 'https://openfontlicense.org/' },
       { what: 'Hero art: the Slatebox infographic kit', who: 'Slatebox LLC and contributors', license: 'MIT', url: 'https://github.com/Slatebox/slatebox' },
     ],
