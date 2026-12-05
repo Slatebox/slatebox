@@ -8,7 +8,8 @@
 // Pure: no Meteor, no React. Shared by the browser and the node tests.
 import { scriptCounts } from '../../../../api/common/learn/course-script.mjs'
 
-const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+/** "1 moment", "2 moments": a count and its noun, one or many. */
+export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 /** Every artifact a script cites: the exhibits' own, then each artifact step's. */
 export function scriptArtifacts(script) {

@@ -12,6 +12,7 @@ import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded'
 import WorkspacePremiumRoundedIcon from '@mui/icons-material/WorkspacePremiumRounded'
 import { bandPalette, paletteGradient, readableInk } from './courseTheme.mjs'
 import { coursePlayerPath } from './coursePageModel.mjs'
+import { plural } from './courseCounts.mjs'
 
 const CHAPTER_IN = {
   '@keyframes courseChapterIn': { from: { opacity: 0, transform: 'translateY(14px)' }, to: { opacity: 1, transform: 'none' } },
@@ -103,7 +104,7 @@ export default function CourseOverviewStage({ item, chapters, look, badge = null
               <Box component="li" key={era.id} sx={{ background: era.gradient, color: era.palette.ink, borderRadius: 3, p: { xs: 2, md: 3 }, borderLeft: `4px solid ${era.palette.accent}` }}>
                 <Typography sx={{ fontFamily: fonts.mono, color: era.palette.accent, fontSize: 13, letterSpacing: '0.1em' }}>{`Chapter ${String(i + 2).padStart(2, '0')} · ${era.span}`}</Typography>
                 <Typography sx={{ fontFamily: fonts.display, fontWeight: 700, fontSize: { xs: 20, md: 26 }, lineHeight: 1.15, mt: 0.5 }}>{era.title}</Typography>
-                {chapters.find((c) => c.band === era.id)?.moments.length > 0 && <Typography sx={{ fontFamily: fonts.text, color: era.palette.muted, fontSize: 15, mt: 0.75 }}>{`${chapters.find((c) => c.band === era.id).moments.length} moments`}</Typography>}
+                {chapters.find((c) => c.band === era.id)?.moments.length > 0 && <Typography sx={{ fontFamily: fonts.text, color: era.palette.muted, fontSize: 15, mt: 0.75 }}>{plural(chapters.find((c) => c.band === era.id).moments.length, 'moment')}</Typography>}
               </Box>
             ))}
           </Box>

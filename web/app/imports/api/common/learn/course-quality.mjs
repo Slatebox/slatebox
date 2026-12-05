@@ -48,6 +48,7 @@ const TWO_LABEL_SUFFIXES = new Set(['co.uk', 'ac.uk', 'gov.uk', 'org.uk', 'nhs.u
 
 const plain = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 const text = (value) => (typeof value === 'string' ? value.trim() : '')
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const parse = (url) => {
   try { return new URL(String(url)) } catch { return null }
 }
@@ -572,9 +573,9 @@ export function courseQuality(input = {}) {
   item('length', 'The course is 10, 15 or 30 minutes', length !== null, { fixHint: 'Pick 10, 15 or 30 minutes.' })
   const mins = LENGTH_MINIMUMS[length ?? 10]
   const sectionsWithExhibits = eras.filter((era) => steps.some((step) => step.era === era.id && step.kind === 'exhibit'))
-  item('steps', `At least ${mins.steps} steps`, steps.length >= mins.steps, { detail: `${steps.length} steps.`, fixHint: `Add ${Math.max(0, mins.steps - steps.length)} more steps: exhibits, papers, videos or questions.` })
-  item('exhibits', `At least ${mins.exhibits} exhibits`, ofKind('exhibit').length >= mins.exhibits, { detail: `${ofKind('exhibit').length} exhibits.`, fixHint: `Add ${Math.max(0, mins.exhibits - ofKind('exhibit').length)} more exhibits, each with a source.` })
-  item('sections', `At least ${mins.sections} sections`, sectionsWithExhibits.length >= mins.sections, { detail: `${sectionsWithExhibits.length} sections with an exhibit.`, fixHint: 'Split the course into more sections, each with at least one exhibit.' })
+  item('steps', `At least ${mins.steps} steps`, steps.length >= mins.steps, { detail: `${plural(steps.length, 'step')}.`, fixHint: `Add ${Math.max(0, mins.steps - steps.length)} more steps: exhibits, papers, videos or questions.` })
+  item('exhibits', `At least ${mins.exhibits} exhibits`, ofKind('exhibit').length >= mins.exhibits, { detail: `${plural(ofKind('exhibit').length, 'exhibit')}.`, fixHint: `Add ${Math.max(0, mins.exhibits - ofKind('exhibit').length)} more exhibits, each with a source.` })
+  item('sections', `At least ${mins.sections} sections`, sectionsWithExhibits.length >= mins.sections, { detail: `${plural(sectionsWithExhibits.length, 'section')} with an exhibit.`, fixHint: 'Split the course into more sections, each with at least one exhibit.' })
 
   // knowledge checks per section
   const shortChecks = sectionsWithExhibits.filter((era) => {

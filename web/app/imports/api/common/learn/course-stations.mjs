@@ -388,7 +388,9 @@ function rank(step, { graded = false } = {}) {
   const idOf = new Map(items.map((item, i) => [item.toLowerCase(), ids[i]]))
   const keyed = step.answer !== undefined
   const shown = keyed ? unordered(items, (item) => item, 'rank', splitRound2(step).secret.answer.map((i) => items[i])) : items
-  const title = step.top ? `Drag your top ${step.top} into the column, ${keyed ? 'in order' : 'most important first'}` : `Drag the cards into order, ${keyed ? 'first to last' : 'most important first'}`
+  // the order's direction in the question's words (step.direction: "highest risk first"), else most important first
+  const direction = text(step.direction) || 'most important first'
+  const title = step.top ? `Drag your top ${step.top} into the column, ${keyed ? 'in order' : direction}` : `Drag the cards into order, ${keyed ? 'first to last' : direction}`
   const built = rankBoard({ title: step.title, items: shown, ...(step.top && { top: step.top }), graded: keyed, prompt: title })
   const rename = new Map(built.board.cards.map((card) => [card.id, idOf.get(card.label.toLowerCase())]))
   const model = stamped(withoutCallout({

@@ -243,15 +243,72 @@ export function practiceBoard(spec) {
 const LEFT_KINDS = Object.freeze({ read: ['lesson', 'lessons'], present: ['overview', 'overviews'], check: ['knowledge check', 'knowledge checks'], exercise: ['group exercise', 'group exercises'] })
 const listWords = (parts) => (parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`)
 
+/**
+ * The path steps still to do for the badge, in path order ([{ stepId, kind }]), from the learner's progress
+ * (progress.steps) and the course's path. The ONE answer the finale's "Still to do" and the course bar's unfinished
+ * segments (stopsLeft) both read, so they always agree.
+ */
+export function stepsLeft(progress, path = []) {
+  const done = new Map((progress?.steps || []).map((s) => [s.stepId, Boolean(s.done)]))
+  return (Array.isArray(path) ? path : [])
+    .filter((step) => step?.stepId && step.required !== false && !done.get(step.stepId))
+    .map((step) => ({ stepId: step.stepId, kind: LEFT_KINDS[step.kind] ? step.kind : 'read' }))
+}
+
+/**
+ * The path step each stop of the tour stands for (stop id -> pathStepId): a script step's own, and a check group's
+ * later questions ('<step>~q2') their era check's. The compiler's own stops (the overview, the map, an era frame) stand
+ * for none.
+ */
+export function stopPathSteps(tour, script) {
+  const of = new Map((script?.steps || []).map((s) => [s.id, s.pathStepId]))
+  const out = new Map()
+  for (const stop of tour?.steps || []) {
+    const id = String(stop?.id || '')
+    const pathStepId = of.get(id) ?? of.get(id.replace(/~q\d+$/, ''))
+    if (pathStepId) out.set(id, pathStepId)
+  }
+  return out
+}
+
+/**
+ * What the course bar marks unfinished: the stops of the path steps still to do (stepsLeft), and how many steps that
+ * is (the finale's count). → { stops: Set<stopId>, steps: [{ stepId, kind }], count } or null before any progress.
+ */
+export function stopsLeft({ tour, script, progress, path = [] } = {}) {
+  if (!progress) return null
+  const steps = stepsLeft(progress, path)
+  const left = new Set(steps.map((s) => s.stepId))
+  const stops = new Set()
+  for (const [stopId, pathStepId] of stopPathSteps(tour, script)) if (left.has(pathStepId)) stops.add(stopId)
+  return { stops, steps, count: steps.length }
+}
+
+/**
+ * A check group graded whole (learn.respond's `group`, complete): every board of the group now says what the group
+ * says (passed or not), not what it said when it was answered, so a board answered again (or one answered before the
+ * group was done) never keeps "Not passed yet" after the group passed. The group's boards are its stops: the era
+ * check's own and '<step>~q2', '~q3'... (stopComponent names each one's board). → the learner's components, updated.
+ */
+export function regroupComponents(components = {}, tour, group) {
+  if (!group?.complete || !group.checkStepId) return components
+  const id = String(group.checkStepId)
+  let out = components
+  ;(tour?.steps || []).forEach((stop, i) => {
+    const own = String(stop?.id || '')
+    if (own !== id && !own.startsWith(`${id}~q`)) return
+    const cid = stopComponent(tour, i)
+    const mine = cid ? components[cid] : null
+    if (!mine) return
+    out = { ...out, [cid]: { ...mine, correct: group.passed === true, group: { ...(mine.group || {}), ...group } } }
+  })
+  return out
+}
+
 /** What is left for the badge, in words ("Still to do: 12 lessons and 2 knowledge checks."), from the learner's progress (progress.steps) and the course's path. */
 export function leftWords(progress, path = []) {
-  const done = new Map((progress?.steps || []).map((s) => [s.stepId, Boolean(s.done)]))
   const counts = new Map()
-  for (const step of Array.isArray(path) ? path : []) {
-    if (!step?.stepId || step.required === false || done.get(step.stepId)) continue
-    const kind = LEFT_KINDS[step.kind] ? step.kind : 'read'
-    counts.set(kind, (counts.get(kind) || 0) + 1)
-  }
+  for (const { kind } of stepsLeft(progress, path)) counts.set(kind, (counts.get(kind) || 0) + 1)
   const parts = Object.keys(LEFT_KINDS).filter((k) => counts.get(k)).map((k) => `${counts.get(k)} ${LEFT_KINDS[k][counts.get(k) === 1 ? 0 : 1]}`)
   // one line on the finale's card (its body note is sized for one); what is next is said when the claim note is pressed
   return parts.length ? `Still to do: ${listWords(parts)}.` : 'A little is still to do for the badge.'
