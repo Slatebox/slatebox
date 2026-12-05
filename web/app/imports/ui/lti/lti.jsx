@@ -163,7 +163,7 @@ export function LtiClass() {
     <Box {...page} data-lti-class={data.classId}>
       <Typography variant="h5">{data.title}</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-        {data.lms ? `From ${data.lms}. ` : ''}{data.members ? `${data.members} people in the class list here.` : 'No class list here yet.'}
+        {data.lms ? `From ${data.lms}. ` : ''}{data.members ? `${data.members} ${data.members === 1 ? 'person' : 'people'} in the class list here.` : 'No class list here yet.'}
         {data.syncedAt ? ` Brought in ${new Date(data.syncedAt).toLocaleString()}.` : ''}
       </Typography>
       {!data.classroomReady && (
