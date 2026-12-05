@@ -33,15 +33,22 @@ async function search({ system, user, maxUses }, principal) {
   if (chosen?.disabled || chosen?.gap || chosen?.error || !chosen?.connection) throw problem(503, 'agent_unavailable', chosen?.message || 'The agent cannot research a course on this server just now.')
   const connection = chosen.connection
   const plan = searchPlanOf(searchModeOf({ baseUrl: connection.baseUrl, protocol: protocolOf(connection) }))
+  // the learn binding's reasoning effort (AI control; medium on TEST and PROD): at a reasoning model's default effort the
+  // research thought past its token budget and answered no list (v2.10.6)
+  const reasoningEffort = connection.reasoningEffort || null
+  const started = Date.now()
   const answer = await plainChat({
     connection, system, user, fetchImpl: guardedFetch(chosen.rules), maxTokens: RESEARCH_MAX_TOKENS, timeoutMs: 240_000,
-    search: plan.search, maxUses,
+    search: plan.search, maxUses, reasoningEffort,
   }).catch((error) => { throw problem(502, 'agent_unavailable', `The research did not finish: ${String(error?.message || 'the model did not answer').slice(0, 160)}`) })
+  const usage = researchUsageOf(answer) // its tokens and its web searches
+  const reasoningTokens = answer?.usage?.output_tokens_details?.reasoning_tokens ?? answer?.usage?.completion_tokens_details?.reasoning_tokens ?? null
+  // one line per research call: a reply cut off at the token limit (incomplete) or with no text is visible in the logs
+  console.log(`[course-research] model=${connection.model} effort=${reasoningEffort || 'default'} ms=${Date.now() - started} incomplete=${Boolean(answer?.incomplete)} chars=${String(answer?.text ?? '').length} in=${usage?.inputTokens ?? 0} out=${usage?.outputTokens ?? 0} reasoning=${reasoningTokens ?? 'n/a'} searches=${answer?.searches ?? 0}`) // eslint-disable-line no-console
   if (!chosen.own) {
-    const usage = researchUsageOf(answer) // its tokens and its web searches
     await chargeProviderCall({ ref: `course_research_${Random.id()}`, provider: chosen.provider || connection.type, model: connection.model, usage, connection: chosen.ref ?? null })
   }
-  return { text: answer.text, webSearch: plan.webSearch }
+  return { text: answer.text, webSearch: plan.webSearch, incomplete: Boolean(answer?.incomplete), usage: usage ? { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, ...(reasoningTokens != null && { reasoningTokens }), ...(usage.webSearches && { webSearches: usage.webSearches }) } : null }
 }
 
 const verifierFor = () => createSourceVerifier({ fetchUrl: safeFetchUrl(), videoPublishers: videoPublishersFrom(Meteor.settings) })
