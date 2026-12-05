@@ -13,9 +13,9 @@ Runs the server-side recipe engine, vendor connections and webhook handling that
 ```mermaid
 flowchart LR
   subgraph ga_wqt4ehw2noro["Recipes Engine"]
-    ga_dltfoarbv3t5["Shared Recipe Infrastructure<br>Shared events, manifests, cron, text"]
-    ga_qfrouchojjux["Server Recipe Engine<br>Executes recipes via vendor connections"]
-    ga_wz4itcxqftly["Core Recipe Rendering<br>Compiles schemas and renders boards"]
+    ga_dltfoarbv3t5["Shared Recipe Definitions<br>Shared text events cron manifest samples"]
+    ga_qfrouchojjux["Server Recipe Engine<br>Server actions and vendor connections"]
+    ga_wz4itcxqftly["Recipe Compilation Rendering<br>Compiles schemas graphs for rendering"]
   end
   ga_qfrouchojjux -->|"uses"| ga_dltfoarbv3t5
   ga_qfrouchojjux -->|"uses"| ga_wz4itcxqftly

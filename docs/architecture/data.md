@@ -12,7 +12,7 @@ Where the system keeps its data, and who reads and writes it.
 flowchart LR
   subgraph ga_eublbgxc7fo2["Main Database [mongo]"]
     ga_afx566utyt6n["Platform Security and Admin<br>15 collections ›"]
-    ga_flr6gjth64gi["Enterprise Integrations<br>29 collections ›"]
+    ga_flr6gjth64gi["Enterprise Integrations<br>30 collections ›"]
     ga_kappaalpgckj["Live Voice and Metering<br>2 collections ›"]
     ga_pu2qklffeqbd["Core Server and Methods<br>72 collections ›"]
     ga_qu7sxt3qoijo["AI Agents and Integrations<br>3 collections ›"]

@@ -63,11 +63,11 @@ It serves the app, its methods and its API. 11 components.
 - **AI Agents and Control**: Provides AI agents, prompts, execution controls, MCP tool access and enterprise agent policies. Folders: `enterprise/server/agent-policy`, `web/app/server/agent-reach`, `web/app/server/agents` and `web/app/server/ai-control/prompts` and 3 more.
 - **Usage and Voice**: Tracks usage and allowances and supports voice metering, relay and walkthrough transcription. Folders: `web/app/server/metering`, `web/app/server/voice` and `web/app/server/walkthroughs`.
 - **Diagrams and Architecture**: Imports diagrams and creates, renders and exports infographics, Mermaid diagrams and presentation visuals. Folders: `web/app/imports/api/common/architecture`, `web/app/imports/api/common/infographics/kit`, `web/app/imports/api/common/mermaid` and `web/app/server/actions/infographics` and 2 more.
-- **Shared API Code**: Provides shared common code and library slate definitions used across the app. Folders: `web/app/imports/api/common/diagram-export`, `web/app/imports/api/common/learn/library-courses`, `web/app/imports/api/common/library-slates` and `web/app/imports/api/common/rooms`.
+- **Shared API Code**: Provides shared common code and library slate definitions used across the app. Folders: `web/app/imports/api/common/diagram-export`, `web/app/imports/api/common/learn/library-courses`, `web/app/imports/api/common/library-slates` and `web/app/imports/api/common/microsoft-import` and 1 more.
 - **Live Voice and Metering**: Supports enterprise live collaboration sessions, Zoom integration, speech transcription and synced cards. Folders: `enterprise/live`, `enterprise/server/live` and `enterprise/server/synced-cards`.
-- **Enterprise Integrations**: Connects enterprise servers to external clouds, hubs, evidence providers and Slack. Folders: `enterprise/infra-agent`, `enterprise/server/canva`, `enterprise/server/connect-hub` and `enterprise/server/connect` and 9 more.
+- **Enterprise Integrations**: Connects enterprise servers to external clouds, hubs, evidence providers and Slack. Folders: `enterprise/infra-agent`, `enterprise/server/canva`, `enterprise/server/connect-hub` and `enterprise/server/connect` and 10 more.
 - **Recipes Engine**: Runs the server-side recipe engine, vendor connections and webhook handling that generate boards from external sources. Folders: `enterprise/recipes/_shared`, `enterprise/recipes/custom`, `enterprise/recipes/webhook-render` and `enterprise/server/recipes`.
-- **Recipes and Templates**: Contains individual integration recipes that sync and render boards from GitHub, Slack, Google, Linear and architecture sources. Folders: `enterprise/recipes/_github-code`, `enterprise/recipes/_linear`, `enterprise/recipes/_slack-ledger` and `enterprise/recipes/github-architecture` and 13 more.
+- **Recipes and Templates**: Contains individual integration recipes that sync and render boards from GitHub, Slack, Google, Linear and architecture sources. Folders: `enterprise/recipes/_github-code`, `enterprise/recipes/_linear`, `enterprise/recipes/_slack-ledger` and `enterprise/recipes/github-architecture` and 14 more.
 - **Platform Security and Admin**: Covers platform administration, auditing, attestations, link protection, self-hosting, mobile links, updates and team export. Folders: `web/app/server/attestations`, `web/app/server/audit`, `web/app/server/instance` and `web/app/server/link-protection` and 4 more.
 
 ### Command Line Tools
@@ -126,4 +126,4 @@ Main links between components:
 ## Not drawn
 
 - Not drawn: tooling, test support, build files and assets.
-- Seen once and not drawn: Asana, Datadog, Google Cloud, GitLab, Groq, Hugging Face, Microsoft 365, Miro, Mistral, Neon, Noun Project, OpenRouter, PayPal and Vanta.
+- Seen once and not drawn: Asana, Datadog, Google Cloud, GitLab, Groq, Hugging Face, Miro, Mistral, Neon, Noun Project, OpenRouter, PayPal and Vanta.

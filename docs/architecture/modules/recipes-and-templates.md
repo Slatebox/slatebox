@@ -24,7 +24,7 @@ flowchart LR
     ga_mnjf5t6peiio("Google design doc<br>Renders board from Google Doc")
     ga_mnk6tv3qbopd("Slack ledger<br>Folds Slack channel signals over time")
     ga_pwfisukohft4("Google sheet board<br>Renders board from Google Sheet")
-    ga_twn5fxkecnnt["+6 more folders"]
+    ga_twn5fxkecnnt["+7 more folders"]
   end
   ga_5tatc2i4db4z -->|"uses"| ga_5t4456s56bbr
   ga_blns6sowm5be -->|"uses"| ga_twn5fxkecnnt
