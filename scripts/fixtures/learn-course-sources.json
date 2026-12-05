@@ -212,6 +212,178 @@
     "https://www.threatmodelingmanifesto.org/capabilities/": {
       "status": 200,
       "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng#art_4": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/personal-information-what-is-it/what-is-personal-data/what-is-personal-data/": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng#art_9": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/lawful-basis/special-category-data/what-is-special-category-data/": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng#art_5": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/data-protection-principles/a-guide-to-the-data-protection-principles/data-minimisation/": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng#art_6": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/lawful-basis/a-guide-to-lawful-basis/": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng#art_15": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng#art_12": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/subject-access-requests/a-guide-to-subject-access/": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://ico.org.uk/for-organisations/report-a-breach/personal-data-breach/personal-data-breaches-a-guide/": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng#art_33": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng#art_34": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng#art_83": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://www.w3.org/TR/WCAG22/#perceivable": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://www.w3.org/TR/WCAG22/#operable": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://www.w3.org/TR/WCAG22/#understandable": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://www.w3.org/TR/WCAG22/#robust": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://www.w3.org/WAI/curricula/foundation-modules/principles-standards-and-checks/": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://www.w3.org/WAI/curricula/foundation-modules/what-is-web-accessibility/": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://www.w3.org/TR/WCAG22/": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/dir/2019/882/oj/eng#art_31": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/dir/2019/882/oj/eng#art_2": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/dir/2019/882/oj/eng#art_4": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://www.w3.org/WAI/curricula/content-author-modules/images/": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://www.w3.org/WAI/curricula/developer-modules/images/": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://www.w3.org/TR/WCAG22/#non-text-content": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://www.w3.org/TR/WCAG22/#contrast-minimum": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://www.w3.org/TR/WCAG22/#dfn-large-scale": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://www.w3.org/TR/WCAG22/#non-text-contrast": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://www.w3.org/WAI/curricula/designer-modules/visual-design/": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://www.w3.org/TR/WCAG22/#keyboard": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://www.w3.org/TR/WCAG22/#focus-order": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://www.w3.org/TR/WCAG22/#focus-visible": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://www.w3.org/WAI/curricula/designer-modules/interaction-design/": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://www.w3.org/TR/WCAG22/#no-keyboard-trap": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://www.w3.org/TR/WCAG22/#labels-or-instructions": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://www.w3.org/TR/WCAG22/#error-identification": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://www.w3.org/TR/WCAG22/#name-role-value": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://www.w3.org/WAI/curricula/developer-modules/forms/": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://www.w3.org/WAI/curricula/designer-modules/forms-design/": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://www.w3.org/TR/WCAG22/#error-suggestion": {
+      "status": 200,
+      "confirmed": true
     }
   },
   "artifacts": {
@@ -564,6 +736,156 @@
       "status": 200,
       "check": "Threat models are versioned to maintain a historical record",
       "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng#art_4": {
+      "status": 200,
+      "check": "any information relating to an identified or identifiable natural person",
+      "confirmed": true
+    },
+    "https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/personal-information-what-is-it/what-is-personal-data/what-is-personal-data/": {
+      "status": 200,
+      "check": "A name and a corporate email address clearly relates to a particular individual",
+      "confirmed": true
+    },
+    "https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/lawful-basis/special-category-data/what-is-special-category-data/": {
+      "status": 200,
+      "check": "However, both are data concerning health",
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng#art_5": {
+      "status": 200,
+      "check": "adequate, relevant and limited to what is necessary in relation to the purposes",
+      "confirmed": true
+    },
+    "https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/data-protection-principles/a-guide-to-the-data-protection-principles/data-minimisation/": {
+      "status": 200,
+      "check": "You must not collect personal data on the off-chance that it might be useful in the future",
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng#art_6": {
+      "status": 200,
+      "check": "Processing shall be lawful only if and to the extent that at least one of the following applies",
+      "confirmed": true
+    },
+    "https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/lawful-basis/a-guide-to-lawful-basis/": {
+      "status": 200,
+      "check": "There are seven lawful bases available for you to use",
+      "confirmed": true
+    },
+    "https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/subject-access-requests/a-guide-to-subject-access/": {
+      "status": 200,
+      "check": "People can make SARs verbally or in writing, including via social media",
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng#art_12": {
+      "status": 200,
+      "check": "That period may be extended by two further months where necessary",
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng#art_33": {
+      "status": 200,
+      "check": "not later than 72 hours after having become aware of it",
+      "confirmed": true
+    },
+    "https://ico.org.uk/for-organisations/report-a-breach/personal-data-breach/personal-data-breaches-a-guide/": {
+      "status": 200,
+      "check": "Human error is the leading cause of reported data breaches",
+      "confirmed": true
+    },
+    "https://www.w3.org/WAI/curricula/foundation-modules/principles-standards-and-checks/": {
+      "status": 200,
+      "check": "Introduce the accessibility principles: Perceivable, Operable, Understandable, and Robust",
+      "confirmed": true
+    },
+    "https://www.w3.org/TR/WCAG22/#operable": {
+      "status": 200,
+      "check": "User interface components and navigation must be operable",
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/dir/2019/882/oj/eng#art_31": {
+      "status": 200,
+      "check": "They shall apply those measures from 28 June 2025",
+      "confirmed": true
+    },
+    "https://www.w3.org/WAI/curricula/content-author-modules/images/": {
+      "status": 200,
+      "check": "require descriptions that convey their information",
+      "confirmed": true
+    },
+    "https://www.w3.org/WAI/curricula/developer-modules/images/": {
+      "status": 200,
+      "check": "require text alternatives that describe the purpose of the function rather than to describe the image itself",
+      "confirmed": true
+    },
+    "https://www.w3.org/TR/WCAG22/#non-text-content": {
+      "status": 200,
+      "check": "has a text alternative that serves the equivalent purpose",
+      "confirmed": true
+    },
+    "https://www.w3.org/TR/WCAG22/#contrast-minimum": {
+      "status": 200,
+      "check": "of at least 4.5:1, except for the following",
+      "confirmed": true
+    },
+    "https://www.w3.org/WAI/curricula/designer-modules/visual-design/": {
+      "status": 200,
+      "check": "design text and images of text that have a contrast ratio of at least 4.5:1",
+      "confirmed": true
+    },
+    "https://www.w3.org/TR/WCAG22/#focus-order": {
+      "status": 200,
+      "check": "focus in an order that preserves meaning and operability",
+      "confirmed": true
+    },
+    "https://www.w3.org/WAI/curricula/designer-modules/interaction-design/": {
+      "status": 200,
+      "check": "keyboard support benefits other ways of interacting, including speech interaction",
+      "confirmed": true
+    },
+    "https://www.w3.org/TR/WCAG22/#labels-or-instructions": {
+      "status": 200,
+      "check": "Labels or instructions are provided when content requires user input",
+      "confirmed": true
+    },
+    "https://www.w3.org/WAI/curricula/developer-modules/forms/": {
+      "status": 200,
+      "check": "write code that supports clear association between controls and labels in form controls",
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng#art_9": {
+      "status": 200,
+      "check": "religious or philosophical beliefs, or trade union membership",
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng#art_34": {
+      "status": 200,
+      "check": "the controller shall communicate the personal data breach to the data subject without undue delay",
+      "confirmed": true
+    },
+    "https://www.w3.org/WAI/curricula/foundation-modules/what-is-web-accessibility/": {
+      "status": 200,
+      "check": "accessibility features benefit all users as well as those with disabilities",
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/dir/2019/882/oj/eng#art_2": {
+      "status": 200,
+      "check": "this Directive applies to the following services provided to consumers after 28 June 2025",
+      "confirmed": true
+    },
+    "https://eur-lex.europa.eu/eli/dir/2019/882/oj/eng#art_4": {
+      "status": 200,
+      "check": "Microenterprises providing services shall be exempt from complying with the accessibility requirements",
+      "confirmed": true
+    },
+    "https://www.w3.org/TR/WCAG22/#error-identification": {
+      "status": 200,
+      "check": "the item that is in error is identified and the error is described to the user in text",
+      "confirmed": true
+    },
+    "https://www.w3.org/WAI/curricula/designer-modules/forms-design/": {
+      "status": 200,
+      "check": "provide suggestions for correction when possible",
+      "confirmed": true
     }
   },
   "quotes": {
@@ -754,6 +1076,76 @@
     },
     "x-team-habit": {
       "source": "https://www.threatmodelingmanifesto.org/capabilities/",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-what-is-personal-data": {
+      "source": "https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng#art_4",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-collect-less": {
+      "source": "https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng#art_5",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-lawful-basis": {
+      "source": "https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/lawful-basis/a-guide-to-lawful-basis/",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-subject-access": {
+      "source": "https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/subject-access-requests/a-guide-to-subject-access/",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-breaches": {
+      "source": "https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng#art_33",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-four-principles": {
+      "source": "https://www.w3.org/TR/WCAG22/#operable",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-images": {
+      "source": "https://www.w3.org/TR/WCAG22/#non-text-content",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-contrast": {
+      "source": "https://www.w3.org/TR/WCAG22/#contrast-minimum",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-keyboard": {
+      "source": "https://www.w3.org/TR/WCAG22/#focus-order",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-forms": {
+      "source": "https://www.w3.org/TR/WCAG22/#labels-or-instructions",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-special-category": {
+      "source": "https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/lawful-basis/special-category-data/what-is-special-category-data/",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-who-to-tell": {
+      "source": "https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng#art_34",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-accessibility-act": {
+      "source": "https://eur-lex.europa.eu/eli/dir/2019/882/oj/eng#art_31",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-errors": {
+      "source": "https://www.w3.org/TR/WCAG22/#error-identification",
       "status": 200,
       "confirmed": true
     }
