@@ -28,9 +28,10 @@ import Typography from '@mui/material/Typography'
 import CloseIcon from '@mui/icons-material/Close'
 import { currentPresentation } from '../../jotai/atoms'
 import { askForStep, askInPanel, asksInPanel, badgeText, drawnOnSlate, floatsFor, liveCount, opensOnArrival, questionQueue, personLabel } from './room-chrome.mjs'
+import { rememberRoomCode, roomForPresenter } from './room-codes.mjs'
+import { HostRooms } from './host-rooms'
 
 // The presenter's view of their room, as rooms.forHost publishes it (never the code hashes, never who answered).
-const HostRooms = new Mongo.Collection('rooms')
 const HostTallies = new Mongo.Collection('roomTallies')
 const HostQuestions = new Mongo.Collection('roomQuestions')
 const HostReactions = new Mongo.Collection('roomReactions')
@@ -40,16 +41,10 @@ const OVER_FRAME = 1450
 const call = (name, input) => Meteor.callAsync(name, input)
 const reason = (err) => err?.reason || err?.message || 'Something went wrong. Try again.'
 
-/** Opens the slate's room (or takes over the one it has, with a new code), and draws the join card on the first step. */
-async function openRoom(shareId) {
-  try {
-    return await call('rooms.open', { shareId })
-  } catch (err) {
-    const roomId = err?.error === 'room_open' ? err?.details?.details?.roomId : null
-    if (!roomId) throw err
-    // Its code was shown once and is kept only as a hash: a new code shows it again (people already in stay).
-    return call('rooms.rotateCode', { roomId })
-  }
+// A join card drawn again with a new code: a running presentation plays a copy of the slate made when it started, so
+// it is told to take a new one (PresentSlate, slatebox:room-drawn), or the screen would show the old code.
+const cardDrawn = (shareId, card) => {
+  if (card?.noteIds?.length) window.dispatchEvent(new CustomEvent('slatebox:room-drawn', { detail: { shareId, noteIds: card.noteIds.map(String) } }))
 }
 
 function FloatingReactions({ roomId }) {
@@ -144,9 +139,12 @@ function RoomPanel({ open, onClose, room, tally, questions, code, busy, act, ask
 
 /**
  * The room on the presenter's screen. shareId: the slate. onClose: the room ended (or never opened).
- * Opens the room and draws the join card when it mounts.
+ * Opens the room and draws the join card when it mounts (room-codes.mjs roomForPresenter: a room the slate has already
+ * is taken up, with the code this screen was shown, else a new one). adopt: a room already open on the slate, taken up
+ * when presenting started (opened from Ask Slatebox, by an agent, in another tab): its badge shows at once, it is
+ * never opened again, and no join card is added to the slate being presented.
  */
-export default function RoomChrome({ shareId, onClose }) {
+export default function RoomChrome({ shareId, adopt = null, onClose }) {
   const [state, setState] = useState({ roomId: null, code: null, link: null })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -177,19 +175,23 @@ export default function RoomChrome({ shareId, onClose }) {
     let gone = false
     ;(async () => {
       try {
-        const opened = await openRoom(shareId)
+        const opened = await roomForPresenter(call, shareId, adopt)
         if (gone) return
         setState({ roomId: opened.room.roomId, code: opened.code, link: opened.link })
-        // rooms.rotateCode draws the card again when the slate has one; a new room's goes on the first step.
-        if (!opened.card) await call('rooms.showJoinCard', { roomId: opened.room.roomId, code: opened.code, link: opened.link, stepIndex: 0 })
+        // rooms.rotateCode draws the card again when the slate has one; a new room's goes on the first step (a room
+        // taken up while presenting adds nothing to the slate on the screen).
+        cardDrawn(shareId, opened.card)
+        if (!opened.card && !adopt) await call('rooms.showJoinCard', { roomId: opened.room.roomId, code: opened.code, link: opened.link, stepIndex: 0 })
         const listed = await call('rooms.asks', { shareId })
         if (!gone) setAsks(listed.asks || [])
       } catch (err) {
-        if (!gone) setError(reason(err))
+        // a room taken up that ended meanwhile: nothing to show
+        if (!gone && adopt && ['room_ended', 'not_found'].includes(err?.error)) onClose?.()
+        else if (!gone) setError(reason(err))
       }
     })()
     return () => { gone = true }
-  }, [shareId])
+  }, [shareId, adopt])
 
   const { room, tally, questions } = useTracker(() => {
     if (!roomId) return {}
@@ -237,7 +239,11 @@ export default function RoomChrome({ shareId, onClose }) {
     try {
       const input = { roomId, ...extra, ...(name === 'rooms.showJoinCard' && { code, link }) }
       const answer = await call(name, input)
-      if (name === 'rooms.rotateCode') setState((s) => ({ ...s, code: answer.code, link: answer.link }))
+      if (name === 'rooms.rotateCode') {
+        rememberRoomCode(answer)
+        setState((s) => ({ ...s, code: answer.code, link: answer.link }))
+        cardDrawn(shareId, answer.card)
+      }
       if (name === 'rooms.end') onClose?.()
       if (name === 'rooms.removeSeat') await loadPeople()
     } catch (err) {

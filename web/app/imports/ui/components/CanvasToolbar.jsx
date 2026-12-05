@@ -47,7 +47,7 @@ import { SlateAccess, Slates } from '../../api/common/models'
 import { COPY_LINK_WORDS, COPY_SOURCE, copyLinkPlan, ownLinkKey, slateLinkUrl } from '../../api/common/copy-link.mjs'
 import { originCredit } from './library/libraryCopy.mjs'
 import confirmService from '../common/confirm'
-import { builderHeaderSlot, chatAskAtom, collaborationUsers, conversationArrival, conversationAvailable, conversationOpen, importDiagramDialog, isPresentOpen, mermaidDialog, shareDialogAsk, signOffDialog } from '../jotai/atoms'
+import { builderHeaderSlot, chatAskAtom, collaborationUsers, conversationArrival, conversationAvailable, conversationOpen, importDiagramDialog, isPresentOpen, mermaidDialog, presentersOnScreen, shareDialogAsk, signOffDialog } from '../jotai/atoms'
 import { toggledConversation } from '../../api/common/conversation-toggle.mjs'
 import { presentedBoards } from './presentations/workshopScenes.mjs'
 import usePhoneView from '../common/usePhoneView'
@@ -64,6 +64,9 @@ import QrCode2 from '@mui/icons-material/QrCode2'
 import Poll from '@mui/icons-material/Poll'
 import { roomsHere } from '../../api/common/rooms/flag.mjs'
 import { opensRoomOnArrival } from '../../api/common/educator-start.mjs'
+// (the host's own rooms, and when the presenter's screen takes up a room already open: small, so not in the chunk)
+import { HostRooms } from './rooms/host-rooms'
+import { adoptsRoom } from './rooms/room-codes.mjs'
 
 // Join by phone (Present ▾ › Let people join, Ask the room): the presenter's room chrome is its own chunk, loaded
 // only when it is used (server/actions/rooms-drawing.mjs draws what goes on the slate).
@@ -104,6 +107,9 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
   const syncedCardsSlot = useSyncExternalStore(enterpriseSlots.subscribe, () => enterpriseSlots.get('canvas.syncedCards'))
   const [syncedCards, setSyncedCards] = useState(false)
   const [roomOpen, setRoomOpen] = useState(false)
+  // a room already open on the slate, taken up when presenting started (its id), and the rooms taken up so far
+  const [roomAdopted, setRoomAdopted] = useState(null)
+  const adoptedRooms = useRef(new Set())
   const [askRoomOpen, setAskRoomOpen] = useState(false)
   const afterSlateMenu = useRef(null)
   const [askOpen, setAskOpen] = useAtom(conversationOpen)
@@ -318,6 +324,21 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
     setSearch(rest, { replace: true })
     setRoomOpen(true)
   }, [phonesAsked, rooms])
+  // A room opened before presenting started (from Ask Slatebox, by an agent, in another tab, or before a reload) has no
+  // chrome on this screen: once a presentation is on the screen, the presenter's own live room on this slate is taken
+  // up, so its badge and code show over the presentation as they do for a room opened from the Present menu.
+  const presenting = useAtomValue(presentersOnScreen) > 0
+  const liveRoom = useTracker(() => {
+    if (!rooms || !presenting || roomOpen) return null
+    Meteor.subscribe('rooms.liveForHost', route)
+    return HostRooms.findOne({ shareId: route, live: true }, { fields: { _id: 1 } })?._id || null
+  }, [rooms, presenting, roomOpen, route])
+  useEffect(() => {
+    if (!adoptsRoom({ presenting, roomOpen, liveRoom, adopted: adoptedRooms.current })) return
+    adoptedRooms.current.add(liveRoom)
+    setRoomAdopted(liveRoom)
+    setRoomOpen(true)
+  }, [presenting, roomOpen, liveRoom])
   const presentItems = [
     { key: 'here', label: 'Present on this screen', icon: <PlayArrow />, run: startPresentation },
     live.canStart && { key: 'everyone', label: 'Present to everyone here',
@@ -487,7 +508,7 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
     {live.view}
     {walkthroughs.view}
     {rooms && (roomOpen || askRoomOpen) && <Suspense fallback={null}>
-      {roomOpen && <RoomChrome shareId={route} onClose={() => setRoomOpen(false)} />}
+      {roomOpen && <RoomChrome shareId={route} adopt={roomAdopted} onClose={() => { setRoomOpen(false); setRoomAdopted(null) }} />}
       {askRoomOpen && <AskTheRoomDialog shareId={route} open onClose={(added) => { setAskRoomOpen(false); if (added) setTold('Added a question for the room to the step.') }} />}
     </Suspense>}
     <Snackbar open={Boolean(told)} autoHideDuration={4000} onClose={() => setTold('')} message={told}
