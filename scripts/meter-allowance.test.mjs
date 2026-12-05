@@ -400,7 +400,11 @@ test('a For you build is metered under personal.build; every other board draft s
 // ---------- the guest allowance (S6, owner 2026-11-26): the start page's use-case interview and its build ----------
 // /new is the page guests land on, so a guest gets a small daily allowance there, per guest and per network address: about
 // 12 turns of the talk and 1 build of its tile. Nothing else is open to a guest through it; past it, save the account.
-const GUEST_TURN_USED_UP = "You've used today's free talk with Slatebox. Save your account to keep going, or come back tomorrow."
+const SAVE_WAY = 'Save your work with a free account to keep going. Everything you made comes with you.'
+const GUEST_TURN_USED_UP = `You've used today's free talk with Slatebox as a guest. ${SAVE_WAY}`
+const GUEST_BUILD_USED_UP = `You've used today's free build as a guest. ${SAVE_WAY}`
+const NETWORK_BUILDS_USED_UP = `Free builds from this network are used up for today. ${SAVE_WAY}`
+const NETWORK_TURNS_USED_UP = `Free talks with Slatebox from this network are used up for today. ${SAVE_WAY}`
 const startTurn = (feature = 'start.interview', costMicros = 3000) => runAIAction({ feature }, async action => {
   await chargeProviderCall({ ref: 'start-' + refs++, provider: 'p', model: 'm', usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 }, costMicros })
   return action.route
@@ -410,15 +414,18 @@ const guest = { id: 'g1', anonymous: true }
 test('the guest allowance: its defaults and its words live in one place, for the start page\'s talk and its build only', () => {
   assert.deepEqual([...GUEST_FEATURES], ['start.interview', 'start.build'])
   assert.deepEqual({ ...DEFAULT_GUEST_ALLOWANCE }, { 'start.interview': 12, 'start.build': 1 })
-  assert.deepEqual({ ...DEFAULT_GUEST_ALLOWANCE_PER_ADDRESS }, { 'start.interview': 36, 'start.build': 3 })
+  assert.deepEqual({ ...DEFAULT_GUEST_ALLOWANCE_PER_ADDRESS }, { 'start.interview': 150, 'start.build': 150 })
   assert.equal(DEFAULT_METERING.guestAllowance, DEFAULT_GUEST_ALLOWANCE)
   assert.equal(DEFAULT_METERING.guestAllowancePerAddress, DEFAULT_GUEST_ALLOWANCE_PER_ADDRESS)
   assert.deepEqual(resolveMetering().guestAllowance, { 'start.interview': 12, 'start.build': 1 })
   assert.equal(guestUsedUpWords('start.interview'), GUEST_TURN_USED_UP)
-  assert.match(guestUsedUpWords('start.build'), /today's free build\. Save your account/)
+  assert.equal(guestUsedUpWords('start.build'), GUEST_BUILD_USED_UP)
+  // the network's share used up: never "you've used" (this guest may have used none of it)
+  assert.equal(guestUsedUpWords('start.build', 'address'), NETWORK_BUILDS_USED_UP)
+  assert.equal(guestUsedUpWords('start.interview', 'address'), NETWORK_TURNS_USED_UP)
   const example = JSON.parse(read('web/app/settings.example.json'))
   assert.deepEqual(example.metering.guestAllowance, { 'start.interview': 12, 'start.build': 1 })
-  assert.deepEqual(example.metering.guestAllowancePerAddress, { 'start.interview': 36, 'start.build': 3 })
+  assert.deepEqual(example.metering.guestAllowancePerAddress, { 'start.interview': 150, 'start.build': 150 })
   assert.match(example.metering['//guestAllowance'], /per network address|network address/)
   // the guest allowance names its own count per address, never the signed-in one's
   assert.match(read('web/app/server/metering/meter-core.mjs'), /address: `address:\$\{guest \? 'guest:' : ''\}\$\{place\}:\$\{dayKey\(at\)\}`/)
@@ -427,12 +434,12 @@ test('the guest allowance: its defaults and its words live in one place, for the
 test('a guest: 12 turns of the talk and 1 build a day from the guest allowance; then save the account; nothing else is open to them', () => {
   const ask = (over = {}) => route({ kind: 'ai', feature: 'start.interview', person: guest, keys: {}, usage: {}, wallets: {}, global: {}, settings: cloud(), now: NOW, ...over })
   const ok = ask()
-  assert.deepEqual([ok.ok, ok.route, ok.allowance], [true, 'allowance', { feature: 'start.interview', perDay: 12, perAddress: 36, guest: true }])
+  assert.deepEqual([ok.ok, ok.route, ok.allowance], [true, 'allowance', { feature: 'start.interview', perDay: 12, perAddress: 150, guest: true }])
   assert.equal(ask({ usage: { allowanceToday: { 'start.interview': 11 } } }).route, 'allowance')
   const done = ask({ usage: { allowanceToday: { 'start.interview': 12 } } })
   assert.deepEqual([done.ok, done.code, done.message], [false, 'guest', GUEST_TURN_USED_UP])
   const build = ask({ feature: 'start.build' })
-  assert.deepEqual([build.route, build.allowance.perDay, build.allowance.perAddress], ['allowance', 1, 3])
+  assert.deepEqual([build.route, build.allowance.perDay, build.allowance.perAddress], ['allowance', 1, 150])
   assert.equal(ask({ feature: 'start.build', usage: { allowanceToday: { 'start.build': 1 } } }).code, 'guest')
   // nothing else from this allowance: the interview in About you, For you and a For you build stay an account's;
   // a board draft and a conversation turn are the free agent allowance's since 2026-11-30 (agent-allowance.mjs),
@@ -450,7 +457,11 @@ test('a guest: 12 turns of the talk and 1 build a day from the guest allowance; 
   // a stopped guest, a shared budget at its pause, a taken hold, or the allowance turned off: none
   assert.equal(ask({ person: { ...guest, freeStopped: true } }).code, 'guest')
   assert.equal(ask({ global: { monthFreeMicros: 1_100_000_000 } }).code, 'guest')
-  assert.equal(ask({ allowanceTaken: 'address' }).message, GUEST_TURN_USED_UP)
+  assert.deepEqual([ask({ allowanceTaken: 'address' }).code, ask({ allowanceTaken: 'address' }).message], ['guest', NETWORK_TURNS_USED_UP])
+  assert.equal(ask({ feature: 'start.build', allowanceTaken: 'address' }).message, NETWORK_BUILDS_USED_UP)
+  assert.equal(ask({ feature: 'start.build', usage: { allowanceToday: { 'start.build': 1 } } }).message, GUEST_BUILD_USED_UP)
+  // a stopped guest or a paused budget with the address taken too: the plain words, never the network's
+  assert.equal(ask({ person: { ...guest, freeStopped: true }, allowanceTaken: 'address' }).message, GUEST_TURN_USED_UP)
   assert.equal(ask({ settings: cloud({ guestAllowance: { 'start.interview': 0, 'start.build': 1 } }) }).code, 'guest')
   assert.equal(guestAllowanceCheck({ kind: 'ai', feature: 'start.interview', person: { id: 'p1', anonymous: false }, settings: cloud() }), null, 'a signed-in person is the personalization allowance\'s')
   // a signed-in person's start page talk is the personalization allowance (20 a day); their tile build is personal.build
@@ -480,7 +491,7 @@ test('in the running meter: a guest\'s 12 turns cost them nothing and count on t
   assert.equal(p.stores.counters.get(`address:guest:203.0.113.8:${dayKey(NOW)}`), undefined)
 })
 
-test('one network address shares the guest allowance: 36 turns and 3 builds a day however many guest accounts it makes', async () => {
+test('one network address shares the guest allowance: its share a day (here 36 turns and 3 builds) however many guest accounts it makes', async () => {
   const rows = new Map()
   const io = {
     async get(_, key) { await new Promise(r => setImmediate(r)); return rows.get(key) ? { ...rows.get(key) } : null },
@@ -505,10 +516,60 @@ test('one network address shares the guest allowance: 36 turns and 3 builds a da
   assert.deepEqual([solo.filter(h => h.ok).length, solo.at(-1).code], [12, 'used-up'])
 })
 
+test('launch walk 2026-12-05: guests behind one network get the owner\'s per-network 150, not 3 builds and 36 turns; each guest keeps 1 build and 12 turns', async () => {
+  // the walk: about 4 builds from one office address, then "You've used today's free build" and the talk limit
+  const rows = new Map()
+  const io = {
+    async get(_, key) { await new Promise(r => setImmediate(r)); return rows.get(key) ? { ...rows.get(key) } : null },
+    async incIf(_, key, inc, guards) { await new Promise(r => setImmediate(r)); const row = rows.get(key) || {}; if (!guardsPass(row, guards)) return false; for (const [k, v] of Object.entries(inc)) row[k] = (row[k] || 0) + v; rows.set(key, row); return true },
+    async add(_, key, fields) { const row = rows.get(key) || {}; for (const [k, v] of Object.entries(fields)) row[k] = (row[k] || 0) + v; rows.set(key, row) },
+  }
+  const { guestAllowance, guestAllowancePerAddress } = resolveMetering()
+  const hold = (who, feature) => holdAllowance(io, { feature, perDay: guestAllowance[feature], perAddress: guestAllowancePerAddress[feature], keys: { day: `user:${who}:d`, global: 'g', address: 'address:guest:198.51.100.9:d' }, ceilingMicros: 1000, estimateMicros: 100, globalCap: 1e12, now: NOW })
+  // 20 guests in one office: every one builds and talks; a second build by the same guest is still refused as theirs
+  const guests = Array.from({ length: 20 }, (_, i) => 'office' + i)
+  const builds = []
+  for (const who of guests) builds.push(await hold(who, 'start.build'))
+  assert.equal(builds.filter(h => h.ok).length, 20)
+  assert.equal((await hold('office0', 'start.build')).code, 'used-up')
+  const turns = []
+  for (const who of guests.slice(0, 10)) for (let i = 0; i < 13; i++) turns.push(await hold(who, 'start.interview'))
+  assert.equal(turns.filter(h => h.ok).length, 120, '12 turns each, the 13th refused as the guest\'s own')
+  assert.equal(rows.get('address:guest:198.51.100.9:d').allowance_start_build, 20)
+  // the network's 150 still binds: past it, the network's words, with the way on that keeps the work
+  rows.set('address:guest:198.51.100.9:d', { ...rows.get('address:guest:198.51.100.9:d'), allowance_start_build: 150 })
+  assert.equal((await hold('office-late', 'start.build')).code, 'address')
+  const refused = route({ kind: 'ai', feature: 'start.build', person: { id: 'office-late', anonymous: true }, keys: {}, usage: {}, wallets: {}, global: {}, settings: cloud(), allowanceTaken: 'address', now: NOW })
+  assert.deepEqual([refused.ok, refused.code, refused.message], [false, 'guest', NETWORK_BUILDS_USED_UP])
+})
+
+test('in the running meter: a guest builds although other guests on the network built 3 today; at the network\'s 150 the words say the network\'s share is used', async () => {
+  const ADDR = '203.0.113.44'
+  const w = await meterWorld({ person: { anonymous: true }, settings: cloud(), address: ADDR })
+  w.stores.counters.set(`address:guest:${ADDR}:${dayKey(NOW)}`, { [allowanceField('start.build')]: 3, [allowanceField('start.interview')]: 36 })
+  assert.equal(await startTurn(), 'allowance', 'turn 37 on the network')
+  assert.equal(await startTurn('start.build', 9000), 'allowance', 'build 4 on the network')
+  await assert.rejects(startTurn('start.build'), error => error.error === 'guest' && error.reason === GUEST_BUILD_USED_UP)
+  const late = await meterWorld({ person: { anonymous: true }, settings: cloud(), address: ADDR })
+  late.stores.counters.set(`address:guest:${ADDR}:${dayKey(NOW)}`, { [allowanceField('start.build')]: 150 })
+  await assert.rejects(startTurn('start.build'), error => error.error === 'guest' && error.reason === NETWORK_BUILDS_USED_UP)
+  assert.equal(late.stores.counters.get(`address:guest:${ADDR}:${dayKey(NOW)}`)[allowanceField('start.build')], 150, 'nothing taken past the network\'s share')
+})
+
+test('the start page\'s guest refusal opens Save your work in place (the registration dialog keeps the work), never a /signup link away from it', () => {
+  for (const file of ['web/app/imports/ui/pages/FirstSlate.jsx', 'web/app/imports/ui/components/start/StartInterview.jsx']) {
+    const ui = read(file)
+    assert.match(ui, /data-start-save-account=""[\s\S]{0,200}onClick=\{\(\) => saveYourWork\(\{ message: SAVE_TO_ASK_MESSAGE, returnAfterSave: true \}\)\}>Save your work</, file)
+    assert.doesNotMatch(ui, /to="\/signup" data-start-save-account/, file)
+  }
+  // the refused tile build runs again, once, when the guest is saved
+  assert.match(read('web/app/imports/ui/pages/FirstSlate.jsx'), /useRerunWhenSaved\(guestRefusedBuild, \(pending\) => buildTile\(pending\.tile, \{ fresh: pending\.fresh \}\)\)/)
+})
+
 test('guest allowance settings: the operator sets them (checked at start), an administrator\'s stored value wins, 0 turns one off', () => {
   const resolved = resolveMetering({ deploy: { guestAllowance: { 'start.interview': 5 }, guestAllowancePerAddress: { 'start.build': 2 } } })
   assert.deepEqual(resolved.guestAllowance, { 'start.interview': 5, 'start.build': 1 })
-  assert.deepEqual(resolved.guestAllowancePerAddress, { 'start.interview': 36, 'start.build': 2 })
+  assert.deepEqual(resolved.guestAllowancePerAddress, { 'start.interview': 150, 'start.build': 2 })
   assert.equal(resolveMetering({ deploy: { guestAllowance: { 'start.interview': 5 } }, stored: { guestAllowance: { 'start.interview': 8 } } }).guestAllowance['start.interview'], 8)
   assert.deepEqual(resolveGuestAllowance({ deploy: { '//': 'note', 'start.build': 0 } }).guestAllowance, { 'start.interview': 12, 'start.build': 0 })
   for (const bad of [{ 'start.interview': -1 }, { 'start.interview': 1.5 }, { interview: 3 }, { 'personal.build': 1 }, [], 'twelve']) {

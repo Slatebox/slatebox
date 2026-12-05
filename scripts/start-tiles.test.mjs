@@ -325,8 +325,8 @@ test('the start page: the talk\'s card under their own words, then Yours, Made f
   // a guest who cannot talk here (no meter, so no guest allowance) reads so on the card, before typing anything
   assert.match(page, /const talkNeedsAccount = !member && Meteor\.settings\.public\?\.metered !== true/)
   assert.match(page, /if \(talkNeedsAccount\) \{ navigate\('\/signup'\); return \}/)
-  // a guest's refused build offers saving the account
-  assert.match(page, /tileErrorCode === 'guest' && <Box[^>]*><Button size="small" variant="outlined" component=\{RouterLink\} to="\/signup"/)
+  // a guest's refused build offers saving their work in place (the registration dialog keeps it), and builds again once saved
+  assert.match(page, /tileErrorCode === 'guest' && <Box[^>]*><Button size="small" variant="contained" disableElevation data-start-save-account=""\s+sx=\{\{[^}]*\}\}\s+onClick=\{\(\) => saveYourWork\(\{ message: SAVE_TO_ASK_MESSAGE, returnAfterSave: true \}\)\}>Save your work<\/Button>/)
   assert.match(page, /onBuild=\{tile => buildTile\(tile\)\} onRebuild=\{tile => buildTile\(tile, \{ fresh: true \}\)\} onRename=\{renameTile\} onRemove=\{removeTile\}/)
   assert.match(page, /Meteor\.callAsync\(fresh \? T\.rebuild : T\.build, \{ tileId: tile\.id \}\)/)
   // the existing page keeps working: own words, Skip, the empty slate, browse, the deep links, step two
