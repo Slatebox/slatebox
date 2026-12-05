@@ -397,6 +397,12 @@ const GROUP = Object.freeze({ min: 1100, gap: 120, pad: 80 })
 const PHONE_HEAD_GAP = 260
 /** The tallest a check group's first stop is with its era check's plate over it (a 1440 screen reads it at about 13px). */
 const GROUP_STOP_TALL = 1100
+/**
+ * The same for a first question that is an estimate: a 1440 screen (about 640 of slate height at fill 0.95) reads its
+ * lesson words (19) at 12.5px or more up to about 975 (course train c11: at 1100 the passwords estimate drew at 11.4px
+ * once its plate led with the question). Taller, the estimate is framed alone.
+ */
+const GROUP_STOP_TALL_ESTIMATE = 970
 
 /**
  * A check group (an era check of round 2 questions, or layout 'group'): a check room holding the era check's plate (how
@@ -461,7 +467,8 @@ function groupCell(step, era, ctx) {
     // the first stop frames the era check's plate with its first question, unless that question is a tall one (an
     // estimate): framed with the plate it read at 10px at 1440, so it is framed alone, the plate standing just above it
     const withHead = unionBox([{ x: GROUP.pad, y: GROUP.pad, width: plateW, height: headH }, own.box])
-    const box = i === 0 ? (callouts || withHead.height <= GROUP_STOP_TALL ? withHead : own.box) : own.box
+    const tall = members[0].step.kind === 'estimate' ? GROUP_STOP_TALL_ESTIMATE : GROUP_STOP_TALL
+    const box = i === 0 ? (callouts || withHead.height <= tall ? withHead : own.box) : own.box
     st.stops.clear()
     absorb(c, st)
     answers.push(st.answers)

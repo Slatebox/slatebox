@@ -115,7 +115,7 @@ const steps = [
   check('check-branches', 'Check: branches', [
     { type: 'single', prompt: 'What is a branch made to build one feature commonly called?', choices: ['A topic branch', 'A default branch', 'A remote', 'A staging area'], answer: 'A topic branch', explain: 'It is commonly called a feature branch or topic branch.', factId: 'br-f3' },
     // branches really do hang off each other: a branch made from a branch sits under it, not beside it
-    treeQuestion('Ana branches add-search from main. Ben branches search-tests from Ana\'s add-search. Cleo branches fix-typo from main. Where does Ben\'s branch go, and which branch holds each commit?', {
+    treeQuestion('Ben branched from Ana\'s add-search. Where do his branch and each commit go?', {
       root: 'main',
       parents: [
         { id: 'add-search', label: 'add-search (Ana)' },
