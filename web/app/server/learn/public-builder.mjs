@@ -30,7 +30,7 @@
 //   5. sections   each section is a suggestion: keep, discard, or revise it in the author's words (one
 //                 'learn.public.revise' call each). Nothing is ever lost: a discarded revision goes back to the
 //                 version before it, a discarded section comes back when kept, so every choice can be undone
-//   6. rubric     one 'learn.public.review' call scores the draft (course-quality.mjs RUBRIC_KEYS); its findings
+//   6. rubric     'learn.public.review' scores the draft (course-quality.mjs RUBRIC_KEYS), reviewPanel grades read as their median (panelRubric); its findings
 //                 are shown on their sections as things to revise
 //
 // Every agent call is charged to the build's own spending limit (publicCourseCaps.runCall, ledger
@@ -68,6 +68,7 @@ import { compileCourse, forClient } from '../../imports/api/common/learn/course-
 import { JOURNEY_LIMITS, JOURNEY_PRESETS, journeyPromptText } from '../../imports/api/common/learn/course-journey.mjs'
 import { SCENES } from '../../imports/api/common/infographics/kit/scenes.mjs'
 import { componentsOf, gradeComponent, readComponentAnswer, releaseFor } from './component-answers.mjs'
+import { FACT_LIMITS } from './source-verify.mjs'
 
 export const PUBLIC_FEATURE = 'course-public-build'
 export const AUDIENCES = Object.freeze(['new', 'some', 'deep'])
@@ -122,8 +123,13 @@ export const PUBLIC_BUILD_LIMITS = Object.freeze({
   // review call, and only while the build keeps improveReserve of its spending limit for the author (and at least
   // improveMinMicros), so the author can still revise
   improveRounds: 2, improveReserve: 0.3, improveMinMicros: 150_000,
-  // what the draft, a revision and the review read of each source's page (excerpt), all sources together and one each
-  pageChars: 36_000, pageCharsEach: 3_600,
+  // what the draft, a revision and the review read of each source's page (excerpt), all sources together and one each;
+  // an excerpt holds the window around the check phrase and around each confirmed fact phrase (excerptWithFacts)
+  pageChars: 36_000, pageCharsEach: 6_000,
+  // the confirmed sources as one prompt reads them (sourceCatalog's json): under the prompts' 60,000-character data cap
+  catalogChars: 56_000,
+  // the quality review: this many independent grades of the same course, read as their median on each dimension
+  reviewPanel: 3,
 })
 export const SCENE_IDS = Object.freeze(Object.keys(SCENES))
 export const PALETTE_NAMES = Object.freeze(['deep', 'transformer', 'agents'])
@@ -391,13 +397,22 @@ export function researchRequest({ topic, audience, minutes, angle = '', source =
  */
 export function sourceCatalog(sources) {
   const artifacts = list(sources?.artifacts)
-  const each = Math.min(PUBLIC_BUILD_LIMITS.pageCharsEach, Math.floor(PUBLIC_BUILD_LIMITS.pageChars / Math.max(1, artifacts.length)))
-  const pageOf = (a) => (typeof a.excerpt === 'string' && a.excerpt ? { page: a.excerpt.length > each ? `${a.excerpt.slice(0, each).replace(/\s+\S*$/, '')}...` : a.excerpt } : {})
-  return {
-    artifacts: artifacts.map((a) => ({ id: a.id, type: a.type, title: a.title, by: a.authors || a.org || '', date: a.date, says: a.check, ...pageOf(a) })),
-    quotes: list(sources?.quotes).map((q) => ({ id: q.id, text: q.text, by: q.by, from: q.artifactId })),
-    videos: list(sources?.videos).map((v) => ({ id: v.id, title: v.title, publisher: v.publisher })),
+  const made = (each) => {
+    const pageOf = (a) => (typeof a.excerpt === 'string' && a.excerpt ? { page: a.excerpt.length > each ? `${a.excerpt.slice(0, each).replace(/\s+\S*$/, '')}...` : a.excerpt } : {})
+    return {
+      artifacts: artifacts.map((a) => ({ id: a.id, type: a.type, title: a.title, by: a.authors || a.org || '', date: a.date, says: a.check, ...(list(a.facts).length && { facts: list(a.facts) }), ...pageOf(a) })),
+      quotes: list(sources?.quotes).map((q) => ({ id: q.id, text: q.text, by: q.by, from: q.artifactId })),
+      videos: list(sources?.videos).map((v) => ({ id: v.id, title: v.title, publisher: v.publisher })),
+    }
   }
+  // every confirmed fact phrase stays whole; the page words share what is left under the prompts' data cap
+  let each = Math.min(PUBLIC_BUILD_LIMITS.pageCharsEach, Math.floor(PUBLIC_BUILD_LIMITS.pageChars / Math.max(1, artifacts.length)))
+  let catalog = made(each)
+  while (each > 0 && JSON.stringify(catalog).length > PUBLIC_BUILD_LIMITS.catalogChars) {
+    each = Math.max(0, each - 500)
+    catalog = made(each)
+  }
+  return catalog
 }
 
 /**
@@ -622,6 +637,8 @@ export function parseCandidates(text) {
         type: ARTIFACT_TYPES.includes(a.type) ? a.type : 'page', title: words(a.title, SCRIPT_LIMITS.title),
         ...(words(a.authors, 200) && { authors: words(a.authors, 200) }), ...(words(a.org, 120) && { org: words(a.org, 120) }),
         date: words(a.date, 10), url: words(a.url, 500), check: words(a.check, 300),
+        // more phrases from the same page, each a specific fact (source-verify.mjs keeps the ones the page holds)
+        ...(Array.isArray(a.facts) && { facts: a.facts.filter((f) => typeof f === 'string').map((f) => words(f, FACT_LIMITS.chars)).filter(Boolean).slice(0, FACT_LIMITS.facts) }),
       }
       const quote = plain(item.quote) && words(item.quote.text, 400) ? { text: words(item.quote.text, 400).replace(/^["“'‘]+|["”'’]+$/g, ''), by: words(item.quote.by, 120) || artifact.authors || artifact.org || '' } : null
       out.push({ kind: 'artifact', artifact, ...(quote && { quote }) })
@@ -651,7 +668,9 @@ export function confirmedSources(verified) {
     const artifact = {
       id: `a${artifacts.length + 1}`, type: ARTIFACT_TYPES.includes(a.type) ? a.type : 'page', title: a.title,
       ...(a.authors && { authors: a.authors }), ...(a.org && { org: a.org }), date: a.date, url: a.url, check: a.check, verifiedAt: a.verifiedAt,
-      // the page's words around the check phrase (source-verify.mjs excerptAround): drafted from, never shown
+      // the fact phrases its page was confirmed to hold, and the page's words around them and the check phrase
+      // (source-verify.mjs excerptWithFacts): drafted from, never shown
+      ...(list(a.facts).length && { facts: list(a.facts).filter((f) => typeof f === 'string' && f).slice(0, FACT_LIMITS.facts).map((f) => words(f, FACT_LIMITS.chars)) }),
       ...(typeof a.excerpt === 'string' && a.excerpt && { excerpt: words(a.excerpt, PUBLIC_BUILD_LIMITS.pageCharsEach * 2) }),
     }
     artifacts.push(artifact)
@@ -1098,6 +1117,31 @@ export function rubricPasses(rubric) {
   const values = RUBRIC_KEYS.map((key) => rubric?.scores?.[key])
   if (!values.every(Number.isFinite)) return false
   return values.every((v) => v >= QUALITY_LIMITS.rubricMin) && values.reduce((a, b) => a + b, 0) / values.length >= QUALITY_LIMITS.rubricMean
+}
+
+/**
+ * The quality review's grades of one course read as one (course builder qC, 2026-12-05): the same course graded again
+ * by the same reviewer moved by up to 0.8 on its average (TEST, Muse Ember: 3.0, 3.8, 3.8), so one grade decided a
+ * borderline course by luck. Each dimension is the median of the grades (three); with two, the lower of the two, so a
+ * missing grade never lifts a course; with one, that grade. The bar the gate reads (rubricPasses) is unchanged. The
+ * findings are those of the grade nearest the median (the fewest points from it, the first on a tie). grades: the
+ * review_course answers ({ scores, findings }). Pure. → { scores, mean, findings, panel: [{ scores, mean }] } | null
+ */
+export function panelRubric(grades) {
+  const clamp = (value) => Math.max(1, Math.min(5, Math.round(Number(value) || 1)))
+  const graded = list(grades).filter((g) => plain(g?.scores)).map((g) => ({
+    scores: Object.fromEntries(RUBRIC_KEYS.map((key) => [key, clamp(g.scores[key])])),
+    findings: list(g.findings),
+  }))
+  if (!graded.length) return null
+  const meanOf = (scores) => Math.round((RUBRIC_KEYS.reduce((sum, key) => sum + scores[key], 0) / RUBRIC_KEYS.length) * 10) / 10
+  const scores = Object.fromEntries(RUBRIC_KEYS.map((key) => {
+    const values = graded.map((g) => g.scores[key]).sort((a, b) => a - b)
+    return [key, values.length === 2 ? values[0] : values[Math.floor(values.length / 2)]]
+  }))
+  const distance = (g) => RUBRIC_KEYS.reduce((sum, key) => sum + Math.abs(g.scores[key] - scores[key]), 0)
+  const nearest = graded.reduce((best, g) => (distance(g) < distance(best) ? g : best), graded[0])
+  return { scores, mean: meanOf(scores), findings: nearest.findings, panel: graded.map((g) => ({ scores: g.scores, mean: meanOf(g.scores) })) }
 }
 
 /**
@@ -1962,15 +2006,27 @@ export function createPublicCourseBuilder({
 
   async function reviewing(principal, person, draft) {
     // the course as the learner meets it, section questions, answers and reveals included (reviewScript)
-    const response = await ask(person, draft, reviewRequest({ script: reviewScript(draft.script, draft.sources), sources: draft.sources, minutes: draft.interview.minutes, audience: draft.interview.audience }), principal)
-    const answerOf = readToolInput(response, ['scores'])
-    const scores = plain(answerOf.scores) ? Object.fromEntries(RUBRIC_KEYS.map((key) => [key, Math.max(1, Math.min(5, Math.round(Number(answerOf.scores[key]) || 1)))])) : null
-    if (!scores) return draft
-    const mean = Math.round((RUBRIC_KEYS.reduce((sum, key) => sum + scores[key], 0) / RUBRIC_KEYS.length) * 10) / 10
+    const asked = reviewRequest({ script: reviewScript(draft.script, draft.sources), sources: draft.sources, minutes: draft.interview.minutes, audience: draft.interview.audience })
+    // reviewPanel independent grades, one after another (each call holds its share of the build's limit), read as one
+    // (panelRubric): a grade that fails after the first is left out; the first failing fails the review as before
+    const grades = []
+    for (let i = 0; i < PUBLIC_BUILD_LIMITS.reviewPanel; i += 1) {
+      let response
+      try {
+        response = await ask(person, draft, asked, principal)
+      } catch (error) {
+        if (!grades.length && i === 0) throw error
+        break
+      }
+      const answerOf = readToolInput(response, ['scores'])
+      if (plain(answerOf.scores)) grades.push(answerOf)
+    }
+    const panel = panelRubric(grades)
+    if (!panel) return draft
     const ids = new Set(draft.sections.map((s) => s.sectionId))
-    const findings = list(answerOf.findings).filter(plain).map((f) => ({ sectionId: ids.has(f.sectionId) ? f.sectionId : null, text: words(f.text, 300) })).filter((f) => f.text)
+    const findings = list(panel.findings).filter(plain).map((f) => ({ sectionId: ids.has(f.sectionId) ? f.sectionId : null, text: words(f.text, 300) })).filter((f) => f.text)
     const sections = draft.sections.map((s) => ({ ...s, advice: findings.filter((f) => f.sectionId === s.sectionId).map((f) => f.text) }))
-    return save(draft, { sections, rubric: { scores, mean, findings, at: now().toISOString(), stale: false } })
+    return save(draft, { sections, rubric: { scores: panel.scores, mean: panel.mean, findings, panel: panel.panel, at: now().toISOString(), stale: false } })
   }
 
   // ---- 5. the author's choices: keep, discard, revise ---------------------------------------------------------------

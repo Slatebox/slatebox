@@ -12,7 +12,7 @@
 //             same course names, or one on the allowlist (COURSE_VIDEO_PUBLISHERS, settings.learn.courseVideoPublishers)
 //
 // Confirmed items are stamped { status: 'verified', verifiedAt }, and a confirmed artifact keeps its page's words around
-// the check phrase (excerpt, excerptAround) for the builder to draft from; anything not confirmed is dropped with its reason, so
+// the check phrase and around each fact phrase the page holds (facts, excerpt: excerptWithFacts) for the builder to draft from; anything not confirmed is dropped with its reason, so
 // nothing unconfirmed reaches a draft. The builder's candidates come from a model that read pages anyone can write, so
 // verifySources holds them to more than the hand-written library (BUILDER_RULES): a check phrase or quote long enough
 // to say something (a one-word check matches any page), an artifact's org named on its own page before that org may
@@ -140,6 +140,13 @@ export function pageDate(html) {
 /** How much of a confirmed page the builder keeps around its check phrase (before and after it, in characters). */
 export const EXCERPT_LIMITS = Object.freeze({ before: 1200, after: 2800 })
 /**
+ * The builder's fact phrases (course builder qC, 2026-12-05): besides its check phrase a research candidate may name up
+ * to `facts` more phrases copied from the same page, each stating a specific number, date, name or step. Each one the
+ * page holds (findPhrase, as long as a check phrase must be) is kept, and the page's words around it (before/after)
+ * join the excerpt, so a draft teaches from the page's specifics, not from one window around one phrase.
+ */
+export const FACT_LIMITS = Object.freeze({ facts: 4, before: 400, after: 1000, chars: 300 })
+/**
  * The page's own words around a phrase it holds, cut at sentence ends where it can: what the course builder drafts
  * from beside the check phrase, so a course can teach the facts the page states next to it, not the phrase alone.
  * Page text is outside data like the rest of a source. text: pageWords output. → string ('' when the phrase is absent)
@@ -162,6 +169,23 @@ export function excerptAround(text, phrase, { before = EXCERPT_LIMITS.before, af
     if (stops.length) end = at + wanted.length + stops[stops.length - 1].index + 1
   }
   return page.slice(start, end).replace(/\s+/g, ' ').trim()
+}
+
+/**
+ * The excerpt of a confirmed page: the window around its check phrase (excerptAround), then a smaller window around
+ * each confirmed fact phrase that window does not already hold, joined by " ... ". Pure. text: pageWords output.
+ * → string
+ */
+export function excerptWithFacts(text, check, facts = []) {
+  const main = excerptAround(text, check)
+  const windows = []
+  for (const fact of facts) {
+    if (main && findPhrase(main, fact)) continue
+    if (windows.some((w) => findPhrase(w, fact))) continue
+    const window = excerptAround(text, fact, { before: FACT_LIMITS.before, after: FACT_LIMITS.after })
+    if (window) windows.push(window)
+  }
+  return [main, ...windows].filter(Boolean).join(' ... ')
 }
 
 const STOP = new Set(['the', 'inc', 'ltd', 'llc', 'official', 'channel'])
@@ -302,12 +326,16 @@ export function createSourceVerifier({ fetchUrl = safeFetchUrl(), sleep = (ms) =
       if (!saysEnough(artifact.check)) { dropped.push({ candidate, reason: 'check_short' }); continue }
       if (!(await staysOnSite(artifact.url))) { dropped.push({ candidate, reason: 'redirected_off_site' }); continue }
       const got = await page(artifact.url)
-      // the page's words around its check phrase: what the draft may teach from this source (excerptAround)
-      const excerpt = excerptAround(got.text, artifact.check)
+      // the fact phrases this page holds (findPhrase, as long as a check phrase must be); any other is left out
+      const facts = [...new Set((Array.isArray(artifact.facts) ? artifact.facts : []).filter((f) => typeof f === 'string').map(plainPhrase))]
+        .filter((f) => f.length <= FACT_LIMITS.chars && saysEnough(f) && f !== plainPhrase(artifact.check) && holds(got, f)).slice(0, FACT_LIMITS.facts)
+      // the page's words around its check phrase and its facts: what the draft may teach from this source
+      const excerpt = excerptWithFacts(got.text, artifact.check, facts)
       // no date from the research: the page's own (pageDate), marked as read from the page
       const undated = !/^\d{4}(-\d{2}(-\d{2})?)?$/.test(String(artifact.date || ''))
       const dated = undated && got.date ? { date: got.date, dateFrom: 'page' } : {}
-      artifacts.push(stamp({ ...artifact, ...dated, ...(excerpt && { excerpt }) }))
+      const { facts: asked, ...named } = artifact // eslint-disable-line no-unused-vars
+      artifacts.push(stamp({ ...named, ...dated, ...(facts.length && { facts }), ...(excerpt && { excerpt }) }))
       // an org vouches for a video's publisher only when the artifact's own page names it
       citedOrgs.push(...orgNames(artifact.org).filter((name) => holds(got, name)))
       if (candidate.quote) {

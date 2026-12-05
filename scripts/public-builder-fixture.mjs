@@ -75,8 +75,11 @@ export const DRAFT = {
   finale: { headline: 'You now know the race', body: 'From a beeping ball to footprints on the Moon.' },
 }
 
-// review and revise may be answers or functions of the request (a stand-in that reads the course it is shown)
-export function model({ scope = { verdict: 'ok', sensitive: [] }, draft = DRAFT, revise = null, review = null, cost = 50_000 } = {}) {
+// review and revise may be answers or functions of the request (a stand-in that reads the course it is shown).
+// reviewCost: one review_course call, a tenth of the others by default: a review reads the course and answers five
+// scores and a few findings (TEST A/B, Muse Ember, 2026-12-05: about $0.005 a review against $0.02 to $0.06 a draft),
+// and the builder asks PUBLIC_BUILD_LIMITS.reviewPanel of them for one review
+export function model({ scope = { verdict: 'ok', sensitive: [] }, draft = DRAFT, revise = null, review = null, cost = 50_000, reviewCost = Math.round(cost / 10) } = {}) {
   const calls = []
   const state = { action: null }
   const answerFor = (options) => {
@@ -94,7 +97,7 @@ export function model({ scope = { verdict: 'ok', sensitive: [] }, draft = DRAFT,
     calls, state,
     async request(options) {
       calls.push(options)
-      if (state.action) state.action.spentMicros += cost
+      if (state.action) state.action.spentMicros += options.function_call?.name === 'review_course' ? reviewCost : cost
       return { json: { content: [{ type: 'tool_use', name: options.function_call?.name, input: structuredClone(answerFor(options)) }] } }
     },
     async search(options) {
@@ -177,10 +180,10 @@ export function capsService({ caps, tierOf, state, now }) {
   return service
 }
 
-export function world({ caps = resolvePublicCourseCaps(), scope, draft, revise, review, cost, tiers = {}, drafts: draftStore = null, builderDeps = {} } = {}) {
+export function world({ caps = resolvePublicCourseCaps(), scope, draft, revise, review, cost, reviewCost, tiers = {}, drafts: draftStore = null, builderDeps = {} } = {}) {
   const clock = { at: NOW }
   const now = () => clock.at
-  const ai = model({ scope, draft, revise, review, cost })
+  const ai = model({ scope, draft, revise, review, cost, reviewCost })
   const drafts = draftStore || memoryMongo()
   const service = capsService({ caps, tierOf: (userId) => tiers[userId] || 'guest', state: ai.state, now })
   let n = 0

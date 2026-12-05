@@ -193,7 +193,7 @@ test('a changed course is reviewed again when kept; when that review cannot run,
   // the person's own quiz question, kept: the changed course is reviewed again at once
   await built.builder.component(p, { draftId: started.draftId, sectionId: 's1', action: 'add', component: { kind: 'check', citeIds: ['a1'], question: { type: 'single', prompt: 'When was the landing?', choices: ['1957', '1969'], answer: '1969', explain: 'It was 1969.' } } })
   await built.builder.keep(p, { draftId: started.draftId, sectionId: 's1' })
-  assert.equal(reviews(), first + 1)
+  assert.equal(reviews(), first + PUBLIC_BUILD_LIMITS.reviewPanel, 'one review: the panel\'s grades')
   assert.equal((await built.drafts.findOne({ _id: started.draftId })).rubric.stale, false)
   // a review that answers no scores (on keeping the next change) leaves it stale: check (review: false) never calls
   // the agent, and publish reviews it again; refused while the review can't answer, never published on old scores

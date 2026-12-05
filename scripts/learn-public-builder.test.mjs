@@ -11,7 +11,7 @@ import { plainChat } from '../web/app/server/agent-reach/plain-chat.mjs'
 import { DISCLAIMER_TEXT, DECLINE_COPY } from '../web/app/imports/api/common/learn/course-policy.mjs'
 import { courseQuality } from '../web/app/imports/api/common/learn/course-quality.mjs'
 import {
-  AUDIENCES, BUILDER_KINDS, PUBLIC_BUILD_LIMITS, PUBLIC_FEATURE, round2Of, round2Draft, repairToCompile, SEARCH_USES, compileDraft, createPublicCourseBuilder, lengthPlan, parseCandidates, researchRequest, reviewScript, sectionPalette, sourceCatalog, partsFromDraft, scriptFrom,
+  AUDIENCES, BUILDER_KINDS, PUBLIC_BUILD_LIMITS, PUBLIC_FEATURE, panelRubric, round2Of, round2Draft, repairToCompile, SEARCH_USES, compileDraft, createPublicCourseBuilder, lengthPlan, parseCandidates, researchRequest, reviewScript, sectionPalette, sourceCatalog, partsFromDraft, scriptFrom,
 } from '../web/app/server/learn/public-builder.mjs'
 import { prompts } from '../web/app/server/ai-control/prompts/index.mjs'
 import { surface } from '../web/app/server/ai-control/catalogue.mjs'
@@ -198,7 +198,7 @@ test('revise puts a pending version on the section; discard undoes it, keep take
   assert.equal(now1.title, 'The start of the race, retold')
   assert.equal(now1.status, 'kept')
   assert.equal(now1.questions, 3, 'the closing check stays')
-  assert.equal(reviews(), reviewed + 1, 'keeping the revision reviews the changed course')
+  assert.equal(reviews(), reviewed + PUBLIC_BUILD_LIMITS.reviewPanel, 'keeping the revision reviews the changed course (one review: the panel\'s grades)')
   assert.equal(kept.rubric.stale, false)
   // discard the whole section, then bring it back
   const gone = await w.builder.discard(guest, { draftId: draft.draftId, sectionId: 's2' })
@@ -708,7 +708,7 @@ test('a draft failing exhibits and quality reaches a passing checklist through i
   // the self-review rewrote the 2.8 draft its rounds (the stand-in agent hands back the same course each time), each
   // rewrite reviewed: the reviews below count from there
   const drafted = reviews()
-  assert.equal(drafted, 1 + PUBLIC_BUILD_LIMITS.improveRounds)
+  assert.equal(drafted, (1 + PUBLIC_BUILD_LIMITS.improveRounds) * PUBLIC_BUILD_LIMITS.reviewPanel)
   assert.equal(draft.quality.ok, false)
   assert.equal(itemOf(draft, 'exhibits').pass, false)
   assert.equal(itemOf(draft, 'rubric').pass, false)
@@ -726,7 +726,7 @@ test('a draft failing exhibits and quality reaches a passing checklist through i
   assert.equal(waiting.steps.filter((s) => s.kind === 'exhibit').length, 2, 'the added exhibit stays')
   assert.ok(!waiting.steps.some((s) => s.kind === 'reflect' || s.kind === 'video'), 'the cheapest steps went to fit the length')
   const kept1 = await w.builder.keep(ann, { draftId: draft.draftId, sectionId: fixExhibits.sectionId })
-  assert.equal(reviews(), drafted + 1, 'keeping the fix reviewed the changed course')
+  assert.equal(reviews(), drafted + PUBLIC_BUILD_LIMITS.reviewPanel, 'keeping the fix reviewed the changed course')
   assert.equal(kept1.rubric.stale, false)
   assert.equal(itemOf(kept1, 'exhibits').pass, true)
   assert.equal(itemOf(kept1, 'time').pass, true, itemOf(kept1, 'time').detail)
@@ -742,13 +742,13 @@ test('a draft failing exhibits and quality reaches a passing checklist through i
   assert.match(fixQuality.message, /within 13 minutes/)
   await w.builder.revise(ann, { draftId: draft.draftId, sectionId: fixQuality.sectionId, message: fixQuality.message })
   const kept2 = await w.builder.keep(ann, { draftId: draft.draftId, sectionId: fixQuality.sectionId })
-  assert.equal(reviews(), drafted + 2)
+  assert.equal(reviews(), drafted + 2 * PUBLIC_BUILD_LIMITS.reviewPanel)
   assert.match(itemOf(kept2, 'rubric').detail, /Average 4\.0/)
   assert.ok(minutesOf(kept2) <= budget.most, `${minutesOf(kept2)} minutes`)
   assert.equal(kept2.quality.ok, true, JSON.stringify(kept2.quality.items.filter((i) => !i.pass)))
   // and the course publish reads is that one: its gate passes with no review left to run
   const out = await w.builder.forPublish(ann, { draftId: draft.draftId, review: true })
-  assert.equal(reviews(), drafted + 2, 'publish found the review current')
+  assert.equal(reviews(), drafted + 2 * PUBLIC_BUILD_LIMITS.reviewPanel, 'publish found the review current')
   assert.equal(out.final.problems.length, 0)
 })
 
@@ -855,7 +855,7 @@ test('the self-review: a draft the review scores under the bar is written again 
   const drafts = w.ai.calls.filter((c) => c.function_call?.name === 'draft_course_script')
   const reviews = w.ai.calls.filter((c) => c.function_call?.name === 'review_course')
   assert.equal(drafts.length, 2, 'one rewrite: the rewritten course passed, so no second round')
-  assert.equal(reviews.length, 2)
+  assert.equal(reviews.length, 2 * PUBLIC_BUILD_LIMITS.reviewPanel, 'each course reviewed once: the panel\'s grades')
   // the rewrite carried the first draft (sources by id) and the review's scores and findings, as data
   const asked = promptTextOf(drafts[1])
   assert.match(asked, IMPROVE_MARK)
@@ -886,7 +886,7 @@ test('the self-review keeps the first draft when the rewrite scores lower, and s
   assert.deepEqual(draft.rubric.history.map((h) => [h.mean, h.kept]), [[2, false], [2, false]], 'both rounds tried, neither kept')
 
   // a guest whose build has spent past its reserve gets no rewrite: the author keeps the rest for their own changes
-  const tight = world({ draft: rewriter, review: reviewOf, cost: 150_000 })
+  const tight = world({ draft: rewriter, review: reviewOf, cost: 150_000, reviewCost: 50_000 })
   const ready = await (async () => {
     const s = await tight.builder.start(guest, { topic: 'The race to the Moon' })
     return tight.builder.answer(guest, { draftId: s.draftId, audience: 'new', minutes: 10 })
@@ -1207,3 +1207,109 @@ test('sentences: teaching text over its limit ends at the last sentence it finis
   assert.equal(sentences('one long run of words with no stop at all inside the limit here', 30), 'one long run of words with no')
   assert.equal(sentences(' spaced\n\n out. ', 700), 'spaced out.')
 })
+
+// ---- course builder qC (2026-12-05): the review read as a panel of grades, and research that brings facts ------------
+
+test('panelRubric: each dimension is the median of three grades; two give the lower; the gate\'s bar is unchanged', async () => {
+  const { QUALITY_LIMITS } = await import('../web/app/imports/api/common/learn/course-quality.mjs')
+  assert.equal(QUALITY_LIMITS.rubricMin, 3, 'the bar: every score 3 or more')
+  assert.equal(QUALITY_LIMITS.rubricMean, 3.5, 'the bar: an average of 3.5 or more')
+  assert.equal(PUBLIC_BUILD_LIMITS.reviewPanel, 3)
+  const g = (accuracy, clarity, depth, engagement, sources, findings = []) => ({ scores: { accuracy, clarity, depth, engagement, sources }, findings })
+  // the same course graded three times (TEST: 3.0, 3.8, 3.8 for one plate tectonics draft)
+  const three = panelRubric([g(3, 3, 3, 3, 3, [{ sectionId: 's1', text: 'low' }]), g(5, 3, 4, 4, 3, [{ sectionId: 's1', text: 'high' }]), g(4, 3, 3, 4, 4, [{ sectionId: 's2', text: 'middle' }])])
+  assert.deepEqual(three.scores, { accuracy: 4, clarity: 3, depth: 3, engagement: 4, sources: 3 })
+  assert.equal(three.mean, 3.4)
+  assert.equal(rubricPasses(three), false, 'one lucky grade (3.8) no longer passes a course its other grades put under the bar')
+  assert.deepEqual(three.findings, [{ sectionId: 's2', text: 'middle' }], 'the findings of the grade nearest the median')
+  assert.deepEqual(three.panel.map((p) => p.mean), [3, 3.8, 3.6])
+  // one unlucky grade no longer fails a course its other grades put over it
+  assert.equal(rubricPasses(panelRubric([g(4, 4, 4, 4, 3), g(3, 3, 3, 3, 3), g(4, 4, 3, 4, 4)])), true)
+  // two grades: the lower on each dimension, never the higher
+  assert.deepEqual(panelRubric([g(4, 3, 4, 4, 4), g(3, 4, 4, 5, 4)]).scores, { accuracy: 3, clarity: 3, depth: 4, engagement: 4, sources: 4 })
+  // one grade: that grade; scores clamped to 1..5 as before; no grade: none
+  assert.deepEqual(panelRubric([g(9, 0, '4', 4.4, null)]).scores, { accuracy: 5, clarity: 1, depth: 4, engagement: 4, sources: 1 })
+  assert.equal(panelRubric([]), null)
+  assert.equal(panelRubric([{ findings: [] }]), null)
+})
+
+test('a review is the panel: three grades of the same course, read as their median; a grade that fails after the first is left out', async () => {
+  const grades = [[3, 3, 3, 3, 3], [5, 4, 4, 4, 4], [4, 4, 4, 4, 3]]
+  let n = 0
+  const review = () => {
+    const [accuracy, clarity, depth, engagement, sources] = grades[n++ % 3]
+    return { scores: { accuracy, clarity, depth, engagement, sources }, findings: [] }
+  }
+  const w = world({ review, tiers: { ann: 'member' } })
+  const ann = { kind: 'person', userId: 'ann' }
+  const started = await w.builder.start(ann, { topic: 'The race to the Moon' })
+  const draft = await w.builder.answer(ann, { draftId: started.draftId, audience: 'new', minutes: 10 })
+  const names = w.ai.calls.map((c) => c.function_call?.name || 'search')
+  const first = names.indexOf('review_course')
+  assert.deepEqual(names.slice(first, first + 3), ['review_course', 'review_course', 'review_course'], 'one review: three grades in a row')
+  assert.notEqual(names[first + 3], 'review_course')
+  const reviews = w.ai.calls.slice(first, first + 3)
+  assert.equal(new Set(reviews.map((c) => promptTextOf(c))).size, 1, 'the same course and sources each time')
+  // every review here grades 3.0, 4.2 and 3.8 in turn: each one reads as their median
+  assert.deepEqual(draft.rubric.scores, { accuracy: 4, clarity: 4, depth: 4, engagement: 4, sources: 3 })
+  assert.equal(draft.rubric.mean, 3.8)
+  const stored = await w.drafts.findOne({ _id: draft.draftId })
+  assert.deepEqual(stored.rubric.panel.map((p) => p.mean), [3, 4.2, 3.8])
+
+  // the second grade fails: the first stands alone, never a higher one made up
+  let calls = 0
+  const flaky = world({ tiers: { ann: 'member' } })
+  const request = flaky.ai.request
+  flaky.ai.request = async (options, principal) => {
+    if (options.function_call?.name === 'review_course' && ++calls === 2) throw Object.assign(new Error('down'), { status: 503 })
+    return request(options, principal)
+  }
+  const s2 = await flaky.builder.start(ann, { topic: 'The race to the Moon' })
+  const d2 = await flaky.builder.answer(ann, { draftId: s2.draftId, audience: 'new', minutes: 10 })
+  const flakyNames = flaky.ai.calls.map((c) => c.function_call?.name || 'search')
+  const at = flakyNames.indexOf('review_course')
+  assert.notEqual(flakyNames[at + 1], 'review_course', 'no third grade once the second failed: the first stands alone')
+  const firstReview = d2.rubric.history?.[0] || d2.rubric
+  assert.deepEqual(firstReview.scores, { accuracy: 4, clarity: 4, depth: 3, engagement: 4, sources: 4 })
+  // the first grade failing fails the review as before (the draft stays, ready and unreviewed)
+  const down = world({ tiers: { ann: 'member' } })
+  const downRequest = down.ai.request
+  down.ai.request = async (options, principal) => {
+    if (options.function_call?.name === 'review_course') throw Object.assign(new Error('down'), { status: 503 })
+    return downRequest(options, principal)
+  }
+  const s3 = await down.builder.start(ann, { topic: 'The race to the Moon' })
+  const d3 = await down.builder.answer(ann, { draftId: s3.draftId, audience: 'new', minutes: 10 })
+  assert.equal(d3.stage, 'ready')
+  assert.equal(d3.rubric ?? null, null)
+})
+
+test('research asks each source for its specific facts; the draft and the review read the confirmed ones', async () => {
+  const parsed = parseCandidates(JSON.stringify({ candidates: [{ kind: 'artifact', artifact: { type: 'page', title: 'T', org: 'O', date: '2020', url: 'https://example.org/t', check: 'a phrase of five words here', facts: ['first fact phrase of words', 3, '', 'second fact phrase of words', 'third', 'fourth', 'fifth'] } }] }))
+  assert.deepEqual(parsed[0].artifact.facts, ['first fact phrase of words', 'second fact phrase of words', 'third', 'fourth'], 'strings only, at most four (the checker drops the short ones)')
+  const sources = {
+    artifacts: [{ id: 'a1', type: 'page', title: 'T', org: 'O', date: '2020', url: 'https://example.org/t', check: 'a phrase of five words here', facts: ['first fact phrase of words'], excerpt: 'x'.repeat(9000) }],
+    quotes: [], videos: [],
+  }
+  const catalog = sourceCatalog(sources)
+  assert.deepEqual(catalog.artifacts[0].facts, ['first fact phrase of words'])
+  assert.equal(catalog.artifacts[0].page.length <= PUBLIC_BUILD_LIMITS.pageCharsEach + 3, true)
+  // many long pages: the page words shrink so the catalog fits under the prompts' data cap; every fact stays whole
+  const many = { artifacts: Array.from({ length: 9 }, (_, i) => ({ ...sources.artifacts[0], id: `a${i + 1}`, url: `https://example.org/${i}`, facts: Array.from({ length: 4 }, (_, j) => `fact ${j} `.padEnd(290, 'y')) })), quotes: [], videos: [] }
+  const big = sourceCatalog(many)
+  assert.ok(JSON.stringify(big).length <= PUBLIC_BUILD_LIMITS.catalogChars)
+  assert.ok(big.artifacts.every((a) => a.facts.length === 4 && a.facts.every((f) => f.length === 290)))
+  // the prompts: research asks for facts and two pages a site at most; the draft teaches from them; the review reads them
+  const research = researchRequest({ topic: 'Plate tectonics', audience: 'new', minutes: 10 })
+  assert.match(research.system, /"facts": two to four more phrases copied exactly from the same page/)
+  assert.match(research.system, /at most two pages from one site/)
+  const { reviewRequest } = await import('../web/app/server/learn/public-builder.mjs')
+  const drafted = draftRequest({ topic: 'Plate tectonics', audience: 'new', minutes: 10, sources })
+  assert.match(drafted.system, /you may teach any fact stated in says, facts or page, and nothing else/)
+  assert.ok(promptTextOf(drafted).includes('first fact phrase of words'))
+  const reviewed = reviewRequest({ script: { eras: [], steps: [] }, sources, minutes: 10, audience: 'new' })
+  assert.match(reviewed.system, /Score honestly: 3 is fine, 5 is rare\./, 'the review\'s own anchor stays')
+  assert.match(reviewed.system, /Use the same yardstick for every course/)
+  assert.ok(promptTextOf(reviewed).includes('first fact phrase of words'), 'the review checks claims against the same facts')
+})
+

@@ -167,6 +167,12 @@
 // too); learn.public.improve.user teaches substance inside the steps already there. learn.public:draft, :revise (the
 // shared step schema), :improve and :researchRetry (the simpler second ask now also follows an answer whose sources too
 // few held up) were recorded again; every other site kept its bytes.
+// Course builder qC (2026-12-05, grader consistency + richer facts): learn.public.research.system asks each artifact for
+// two to four more fact phrases copied from its page and at most two pages a site; learn.public.draft.system teaches from
+// says, facts and page; learn.public.review.system keeps its own anchor ("3 is fine, 5 is rare") and adds one yardstick
+// for every course. The sources json the draft, the rewrite and the review read carries the confirmed facts.
+// learn.public:research, :researchRetry, :researchSource, :draft, :improve and :review were recorded again; every other
+// site kept its bytes.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'

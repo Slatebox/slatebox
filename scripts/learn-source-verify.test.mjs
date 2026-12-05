@@ -10,7 +10,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
-  BUILDER_RULES, COURSE_VIDEO_PUBLISHERS, EXCERPT_LIMITS, SOURCE_LIMITS, createSourceVerifier, excerptAround, findPhrase, orgNames, pageDate, pageWords, plainPhrase, safeFetchUrl, sameOrganization, videoPublishersFrom,
+  BUILDER_RULES, COURSE_VIDEO_PUBLISHERS, EXCERPT_LIMITS, FACT_LIMITS, SOURCE_LIMITS, createSourceVerifier, excerptAround, excerptWithFacts, findPhrase, orgNames, pageDate, pageWords, plainPhrase, safeFetchUrl, sameOrganization, videoPublishersFrom,
 } from '../web/app/server/learn/source-verify.mjs'
 
 const filler = ' '.repeat(10) + 'Lorem ipsum dolor sit amet. '.repeat(40)
@@ -342,4 +342,36 @@ test('builder candidates: a check phrase differing only in case or punctuation c
   assert.ok(byTitle.A.excerpt.includes('One-to-one meetings offer'), 'the excerpt is cut around the near match')
   assert.equal(out.quotes.length, 0, 'a quote in other case is not the speaker\'s words')
   assert.deepEqual(out.dropped.map((d) => d.reason).sort(), ['check_missing', 'quote_missing'])
+})
+
+test('builder candidates: each fact phrase the page holds is kept with the page words around it; one the page does not hold, or too short to say anything, is left out', async () => {
+  const far = 'Lorem ipsum dolor sit amet. '.repeat(250)
+  const body = `The plates move about 2 to 5 centimeters a year. ${far} Earthquakes happen where plates grind past each other, as on the San Andreas Fault. ${far} The Pacific Plate is the largest plate on Earth.`
+  const { v } = verifier({ 'https://example.gov/plates': { status: 200, text: html(body) } })
+  const out = await v.verifySources([{ kind: 'artifact', artifact: {
+    url: 'https://example.gov/plates', title: 'Plates', org: 'Survey', date: '2020',
+    check: 'The plates move about 2 to 5 centimeters a year',
+    facts: [
+      'as on the San Andreas Fault', // on the page, far from the check phrase
+      'the Pacific Plate is the largest plate on Earth', // on the page, case differs only
+      'The Atlantic Plate is the largest plate on Earth', // not on the page
+      'Pacific', // too short to state a fact
+      'The plates move about 2 to 5 centimeters a year', // the check phrase again
+      7,
+    ],
+  } }])
+  assert.equal(out.artifacts.length, 1, 'a fact the page does not hold never drops its artifact')
+  const [a] = out.artifacts
+  assert.deepEqual(a.facts, ['as on the San Andreas Fault', 'the Pacific Plate is the largest plate on Earth'])
+  assert.ok(a.excerpt.includes('2 to 5 centimeters'), 'the check phrase\'s window comes first')
+  assert.ok(a.excerpt.includes('Earthquakes happen where plates grind past each other'), 'each fact brings its own window')
+  assert.ok(a.excerpt.includes('The Pacific Plate is the largest plate on Earth'))
+  assert.ok(!a.excerpt.includes('Atlantic'))
+  assert.ok(a.excerpt.length < body.length / 2, 'windows, never the whole page')
+  // no facts: the excerpt is the check phrase's window, as before
+  assert.equal(excerptWithFacts(pageWords(html(body)), 'The plates move about 2 to 5 centimeters a year', []), excerptAround(pageWords(html(body)), 'The plates move about 2 to 5 centimeters a year'))
+  assert.equal(FACT_LIMITS.facts, 4)
+  // a fact inside the check phrase's window adds no second window
+  const near = excerptWithFacts('Alpha beta gamma delta epsilon. Zeta eta theta iota kappa.', 'Alpha beta gamma delta', ['Zeta eta theta iota'])
+  assert.equal(near, 'Alpha beta gamma delta epsilon. Zeta eta theta iota kappa.')
 })
