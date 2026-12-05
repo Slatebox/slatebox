@@ -251,13 +251,13 @@ test('the finale\'s Claim your badge note is never a dead control: it names a re
 test('a preview server (dev, test, stage) seeds every course; production and a self-hosted server seed the first two, the catalog courses held for the owner (2026-12-05)', () => {
   for (const env of ['dev', 'test', 'stage']) {
     assert.ok(PREVIEW_ENVS.has(env))
-    assert.deepEqual(seededLibraryCourses(env).map((e) => e.slug), ['ai-2010-2026', 'security-awareness', 'ai-literacy-at-work', 'git-for-teams'], env)
+    assert.deepEqual(seededLibraryCourses(env).map((e) => e.slug), ['ai-2010-2026', 'security-awareness', 'ai-literacy-at-work', 'git-for-teams', 'personal-data-at-work', 'accessibility-for-product-teams'], env)
   }
   for (const env of ['prod', 'selfhost', undefined, 'anything']) {
     const slugs = seededLibraryCourses(env).map((e) => e.slug)
     assert.deepEqual(slugs, ['ai-2010-2026', 'security-awareness'], `${env}: both courses ship`)
     for (const slug of slugs) assert.ok(!HELD_LIBRARY_COURSES.has(slug))
-    for (const slug of ['ai-literacy-at-work', 'git-for-teams']) assert.ok(HELD_LIBRARY_COURSES.has(slug) && !slugs.includes(slug), `${env}: ${slug} held`)
+    for (const slug of ['ai-literacy-at-work', 'git-for-teams', 'personal-data-at-work', 'accessibility-for-product-teams']) assert.ok(HELD_LIBRARY_COURSES.has(slug) && !slugs.includes(slug), `${env}: ${slug} held`)
   }
   assert.deepEqual(SEEDED_LIBRARY_COURSES.map((e) => e.slug), seededLibraryCourses('prod').map((e) => e.slug))
   assert.match(app('server/learn/meteor.js'), /const SEEDED_LIBRARY_COURSES = seededLibraryCourses\(Meteor\.settings\.public\?\.env\)/)

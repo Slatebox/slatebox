@@ -15,6 +15,15 @@ const EUR_LEX_REUSE = 'EUR-Lex reuse policy (Commission Decision 2011/833/EU)'
 const EUR_LEX_NOTICE = 'https://eur-lex.europa.eu/content/legal-notice/legal-notice.html'
 const CC_BY_4 = 'CC BY 4.0'
 const CC_BY_4_URL = 'https://creativecommons.org/licenses/by/4.0/'
+const GDPR = 'https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng'
+const OGL_3 = 'Open Government Licence v3.0'
+const OGL_3_URL = 'https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/'
+const ICO_GUIDE = 'https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/'
+const WCAG_22 = 'https://www.w3.org/TR/WCAG22/'
+const WCAG_FRAMEWORK = 'Web Content Accessibility Guidelines (WCAG) 2.2'
+const WCAG_RELEVANT = 'Relevant to this success criterion: the course teaches what it asks of a product team, with the criterion quoted unmodified. A training record, not a conformance claim.'
+const gdprAlignment = (code, name, anchor, about) => Object.freeze({ targetFramework: 'GDPR (Regulation (EU) 2016/679)', targetCode: code, targetName: name, targetUrl: `${GDPR}#${anchor}`, targetDescription: `Relevant to ${about}. A training record, not a statement of compliance.` })
+const wcagAlignment = (code, name, anchor) => Object.freeze({ targetFramework: WCAG_FRAMEWORK, targetCode: code, targetName: name, targetUrl: `${WCAG_22}#${anchor}`, targetDescription: WCAG_RELEVANT })
 
 export const CATALOG_COURSE_BADGES = Object.freeze({
   'ai-literacy-at-work': Object.freeze({
@@ -38,6 +47,40 @@ export const CATALOG_COURSE_BADGES = Object.freeze({
     basedOn: Object.freeze([
       Object.freeze({ title: 'Version Control with Git', author: 'The Carpentries', url: 'https://swcarpentry.github.io/git-novice/', license: CC_BY_4, licenseUrl: CC_BY_4_URL }),
       Object.freeze({ title: 'GitHub Docs: branches, pull requests and reviews', author: 'GitHub, Inc.', url: 'https://docs.github.com/en/pull-requests', license: CC_BY_4, licenseUrl: CC_BY_4_URL }),
+    ]),
+  }),
+  // catalog wave 2 (plan 6.2 F1): a yearly privacy topic; the alignments name what the course teaches, article by article
+  'personal-data-at-work': Object.freeze({
+    language: 'en-US',
+    alignment: Object.freeze([
+      gdprAlignment('Article 39(1)(b)', 'Awareness-raising and training of staff involved in processing operations', 'art_39', 'staff data protection awareness and training (Article 39(1)(b))'),
+      gdprAlignment('Article 5(1)(c)', 'Data minimisation', 'art_5', 'the data minimization principle'),
+      gdprAlignment('Article 6', 'Lawfulness of processing', 'art_6', 'choosing a lawful basis before processing'),
+      gdprAlignment('Article 15', 'Right of access by the data subject', 'art_15', 'recognizing and answering subject access requests on time (with Article 12(3))'),
+      gdprAlignment('Article 33', 'Notification of a personal data breach to the supervisory authority', 'art_33', 'recognizing a personal data breach and the 72-hour notification (with Article 34)'),
+    ]),
+    basedOn: Object.freeze([
+      Object.freeze({ title: 'UK GDPR guidance and resources (personal data, special category data, data minimisation, lawful basis, subject access, personal data breaches)', author: 'Information Commission\u2019s Office', url: ICO_GUIDE, license: OGL_3, licenseUrl: OGL_3_URL }),
+      Object.freeze({ title: 'Regulation (EU) 2016/679 (General Data Protection Regulation), Articles 4, 5, 6, 9, 12, 15, 33, 34 and 83', author: 'European Union', url: GDPR, license: EUR_LEX_REUSE, licenseUrl: EUR_LEX_NOTICE }),
+    ]),
+  }),
+  // catalog wave 2 (plan 6.3 G2): built on the WAI Curricula (CC BY 4.0); WCAG 2.2 is only quoted, so it is an
+  // alignment (what the course teaches), never a basedOn (nothing of it is adapted)
+  'accessibility-for-product-teams': Object.freeze({
+    language: 'en-US',
+    alignment: Object.freeze([
+      wcagAlignment('1.1.1', 'Non-text Content', 'non-text-content'),
+      wcagAlignment('1.4.3', 'Contrast (Minimum)', 'contrast-minimum'),
+      wcagAlignment('2.1.1', 'Keyboard', 'keyboard'),
+      wcagAlignment('2.1.2', 'No Keyboard Trap', 'no-keyboard-trap'),
+      wcagAlignment('2.4.3', 'Focus Order', 'focus-order'),
+      wcagAlignment('2.4.7', 'Focus Visible', 'focus-visible'),
+      wcagAlignment('3.3.1', 'Error Identification', 'error-identification'),
+      wcagAlignment('3.3.2', 'Labels or Instructions', 'labels-or-instructions'),
+      wcagAlignment('4.1.2', 'Name, Role, Value', 'name-role-value'),
+    ]),
+    basedOn: Object.freeze([
+      Object.freeze({ title: 'Curricula on Web Accessibility: A Framework to Build Your Own Courses (foundation, developer, designer and content author modules)', author: 'W3C Web Accessibility Initiative (WAI); Daniel Montalvo and Shadi Abou-Zahra, eds.', url: 'https://www.w3.org/WAI/curricula/', license: CC_BY_4, licenseUrl: CC_BY_4_URL }),
     ]),
   }),
 })
@@ -86,5 +129,116 @@ export const CATALOG_COURSE_RIGHTS = Object.freeze({
     ]),
     mismatches: Object.freeze([]),
     excluded: Object.freeze(['The PhD Comics cartoon in the Carpentries lesson (a third-party work)', 'The Carpentries, Software Carpentry and GitHub names in titles or the badge name, and their logos']),
+  }),
+  'personal-data-at-work': Object.freeze({
+    courseLicense: CC_BY_4,
+    sources: Object.freeze([
+      Object.freeze({
+        what: 'ICO guidance: What is personal data? (undated; read 5 December 2026)',
+        url: ICO_GUIDE + 'personal-information-what-is-it/what-is-personal-data/what-is-personal-data/',
+        license: OGL_3,
+        licenseUrl: 'https://ico.org.uk/global/copyright-and-re-use-of-materials/',
+        attribution: 'Information Commission\u2019s Office, What is personal data?, undated; read 5 December 2026, licensed under the Open Government Licence (' + OGL_3_URL + '). Changes: restructured and explained in plain words with new questions and visuals. Not endorsed by the ICO.',
+        licenseReadAt: '2026-12-05',
+        readBy: 'Slatebox course build (agent), from the ICO copyright and re-use page and the page itself',
+      }),
+      Object.freeze({
+        what: 'ICO guidance: What is special category data? (undated; read 5 December 2026)',
+        url: ICO_GUIDE + 'lawful-basis/special-category-data/what-is-special-category-data/',
+        license: OGL_3,
+        licenseUrl: 'https://ico.org.uk/global/copyright-and-re-use-of-materials/',
+        attribution: 'Information Commission\u2019s Office, What is special category data?, undated; read 5 December 2026, licensed under the Open Government Licence (' + OGL_3_URL + '). Changes: restructured and explained in plain words with new questions and visuals. Not endorsed by the ICO.',
+        licenseReadAt: '2026-12-05',
+        readBy: 'Slatebox course build (agent), from the ICO copyright and re-use page and the page itself',
+      }),
+      Object.freeze({
+        what: 'ICO guidance: Principle (c): Data minimisation (undated; read 5 December 2026)',
+        url: ICO_GUIDE + 'data-protection-principles/a-guide-to-the-data-protection-principles/data-minimisation/',
+        license: OGL_3,
+        licenseUrl: 'https://ico.org.uk/global/copyright-and-re-use-of-materials/',
+        attribution: 'Information Commission\u2019s Office, Principle (c): Data minimisation, undated; read 5 December 2026, licensed under the Open Government Licence (' + OGL_3_URL + '). Changes: restructured and explained in plain words with new questions and visuals. Not endorsed by the ICO.',
+        licenseReadAt: '2026-12-05',
+        readBy: 'Slatebox course build (agent), from the ICO copyright and re-use page and the page itself',
+      }),
+      Object.freeze({
+        what: 'ICO guidance: A guide to lawful basis (2 April 2026)',
+        url: ICO_GUIDE + 'lawful-basis/a-guide-to-lawful-basis/',
+        license: OGL_3,
+        licenseUrl: 'https://ico.org.uk/global/copyright-and-re-use-of-materials/',
+        attribution: 'Information Commission\u2019s Office, A guide to lawful basis, 2 April 2026, licensed under the Open Government Licence (' + OGL_3_URL + '). Changes: restructured and explained in plain words with new questions and visuals. Not endorsed by the ICO.',
+        licenseReadAt: '2026-12-05',
+        readBy: 'Slatebox course build (agent), from the ICO copyright and re-use page and the page itself',
+      }),
+      Object.freeze({
+        what: 'ICO guidance: A guide to subject access (16 July 2026)',
+        url: ICO_GUIDE + 'subject-access-requests/a-guide-to-subject-access/',
+        license: OGL_3,
+        licenseUrl: 'https://ico.org.uk/global/copyright-and-re-use-of-materials/',
+        attribution: 'Information Commission\u2019s Office, A guide to subject access, 16 July 2026, licensed under the Open Government Licence (' + OGL_3_URL + '). Changes: restructured and explained in plain words with new questions and visuals. Not endorsed by the ICO.',
+        licenseReadAt: '2026-12-05',
+        readBy: 'Slatebox course build (agent), from the ICO copyright and re-use page and the page itself',
+      }),
+      Object.freeze({
+        what: 'ICO guidance: Personal data breaches: a guide (20 August 2025)',
+        url: 'https://ico.org.uk/for-organisations/report-a-breach/personal-data-breach/personal-data-breaches-a-guide/',
+        license: OGL_3,
+        licenseUrl: 'https://ico.org.uk/global/copyright-and-re-use-of-materials/',
+        attribution: 'Information Commission\u2019s Office, Personal data breaches: a guide, 20 August 2025, licensed under the Open Government Licence (' + OGL_3_URL + '). Changes: restructured and explained in plain words with new questions and visuals. Not endorsed by the ICO.',
+        licenseReadAt: '2026-12-05',
+        readBy: 'Slatebox course build (agent), from the ICO copyright and re-use page and the page itself',
+      }),
+      Object.freeze({
+        what: 'Regulation (EU) 2016/679 (GDPR), Articles 4, 5, 6, 9, 12, 15, 33, 34 and 83 (Official Journal text; EUR-Lex lists no amending act on 2026-12-05)',
+        url: GDPR,
+        license: EUR_LEX_REUSE,
+        licenseUrl: EUR_LEX_NOTICE,
+        attribution: 'Regulation (EU) 2016/679 (GDPR), \u00a9 European Union, https://eur-lex.europa.eu. Only the Official Journal text is authentic.',
+        licenseReadAt: '2026-12-05',
+        readBy: 'Slatebox course build (agent), from the EUR-Lex legal notice',
+      }),
+    ]),
+    mismatches: Object.freeze([
+      'The plan quoted the ICO attribution as "... licensed under the Open Government Licence v3.0 (URL). Adapted; not endorsed by the ICO." The ICO page read on 2026-12-05 asks for "Information Commission\u2019s Office, [name and date of publication], licensed under the Open Government Licence." That exact form is used, with the change note and "Not endorsed by the ICO" after it.',
+      'Three ICO pages (What is personal data?, What is special category data?, Principle (c): Data minimisation) show no publication date and say they are under review after the Data (Use and Access) Act 2025: their attribution says "undated; read 5 December 2026".',
+      'The UK GDPR now lists seven lawful bases (recognised legitimate interest, added by the Data (Use and Access) Act 2025); the EU GDPR lists six. The course says which text each fact comes from.',
+    ]),
+    excluded: Object.freeze(['ICO images, videos and logos (outside the OGL)', 'The ICO Data Protection Essentials training and self-assurance service (outside the OGL)', 'All EDPB and EDPS material (reproduction only, no adaptation granted)', 'The EU emblem']),
+  }),
+  'accessibility-for-product-teams': Object.freeze({
+    courseLicense: CC_BY_4,
+    sources: Object.freeze([
+      Object.freeze({
+        what: 'W3C WAI Curricula on Web Accessibility: What is Web Accessibility; Principles, Standards, and Checks; Images and Forms (developer modules); Visual Design, Interaction Design and Forms Design (designer modules); Images (content author module)',
+        url: 'https://www.w3.org/WAI/curricula/',
+        license: CC_BY_4,
+        licenseUrl: 'https://www.w3.org/WAI/about/using-wai-material/#cc',
+        attribution: 'This course is based on the W3C Web Accessibility Initiative (WAI) Curricula on Web Accessibility: A Framework to Build Your Own Courses. Daniel Montalvo and Shadi Abou-Zahra, eds. Copyright \u00a9 2026 World Wide Web Consortium (W3C\u00ae). Date: Updated 31 August 2022. https://www.w3.org/WAI/curricula/. Licensed under CC BY 4.0. Changes: restructured into an interactive Slatebox course. Not endorsed by W3C or WAI.',
+        licenseReadAt: '2026-12-05',
+        readBy: 'Slatebox course build (agent), from each module page footer and the WAI page Permission to Use WAI Material',
+      }),
+      Object.freeze({
+        what: 'WCAG 2.2 (W3C Recommendation, 12 December 2024): short quotations of success criteria 1.1.1, 1.4.3, 2.4.3 and 3.3.2 and principle 2, word for word, never modified; the course explains every criterion in its own words',
+        url: WCAG_22,
+        license: 'W3C Document License',
+        licenseUrl: 'https://www.w3.org/copyright/document-license/',
+        attribution: 'Web Content Accessibility Guidelines (WCAG) 2.2, W3C Recommendation 12 December 2024, https://www.w3.org/TR/WCAG22/. Copyright \u00a9 2020-2024 World Wide Web Consortium. Quoted, not modified.',
+        licenseReadAt: '2026-12-05',
+        readBy: 'Slatebox course build (agent), from the W3C Document License page (2023 version)',
+      }),
+      Object.freeze({
+        what: 'Directive (EU) 2019/882 (European Accessibility Act), Articles 2, 4(5) and 31 (Official Journal text; EUR-Lex lists no amending act on 2026-12-05)',
+        url: 'https://eur-lex.europa.eu/eli/dir/2019/882/oj/eng',
+        license: EUR_LEX_REUSE,
+        licenseUrl: EUR_LEX_NOTICE,
+        attribution: 'Directive (EU) 2019/882, \u00a9 European Union, https://eur-lex.europa.eu. Only the Official Journal text is authentic.',
+        licenseReadAt: '2026-12-05',
+        readBy: 'Slatebox course build (agent), from the EUR-Lex legal notice',
+      }),
+    ]),
+    mismatches: Object.freeze([
+      'The plan said the EAA covers B2C SaaS sold in the EU. The Directive itself names listed services provided to consumers, among them e-commerce services (Article 2(2), Article 3(30)), and exempts microenterprises providing services (Article 4(5)); the course says exactly that and nothing broader.',
+      'The plan listed the ADA Title II web rule and Section 508 as needs the course serves. No US government source was read for this build, so the course makes no claim about them.',
+    ]),
+    excluded: Object.freeze(['Any modified WCAG text (W3C Document License: no derivatives)', 'WAI Tutorials, Understanding WCAG and Fundamentals (license unclear: linked as further reading only)', 'WAI images and videos', 'The W3C and WAI names in the title or badge name, and their logos']),
   }),
 })
