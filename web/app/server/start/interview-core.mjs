@@ -28,6 +28,7 @@ import { siteHostsFromTurns } from '../common/site-reader.mjs'
 import { chipFor, guessLines, nameCandidates } from '../common/site-guess.mjs'
 import { TILE_WORDS, validTileId } from '../../imports/api/common/personal-tiles.mjs'
 import { promptText } from '../ai-control/prompts/index.mjs'
+import { usSpellingTurn } from '../../imports/api/common/us-spelling.mjs'
 import { wrapData } from '../ai-control/render.mjs'
 
 // The ask tool's arguments. Its description is a registry prompt (tool.ask), built per call.
@@ -330,7 +331,9 @@ export function createStartInterview(deps) {
           throw new StartError('reply-unavailable', START_WORDS.failed, 409)
         }
         try {
-          const turn = readStartTurn({ toolCall: answer?.toolCall || null, text: textOf(answer?.message) }, { planOnly: mustPlan(history, planNow, { slateMode: true }), slateMode: true })
+          // US spelling in what the visitor sees and the boards are drafted from; their own and their site's words are kept
+          const keep = [...turns.filter((t) => t.role === 'user').map((t) => t.content), site, ...guesses.map((g) => `${g.host} ${g.title || ''} ${g.description || ''}`)].join('\n')
+          const turn = usSpellingTurn(readStartTurn({ toolCall: answer?.toolCall || null, text: textOf(answer?.message) }, { planOnly: mustPlan(history, planNow, { slateMode: true }), slateMode: true }), { keep })
           if (!guesses.length) return turn
           // the sites it found are offered whatever the model said: as chips, and named in the question
           return guessTurn(turn.kind === 'ask' ? turn : { question: '' }, guesses)
@@ -387,7 +390,8 @@ export function createStartInterview(deps) {
             throw new StartError('reply-unavailable', START_WORDS.failed, 409)
           }
           try {
-            return readStartTurn({ toolCall: answer?.toolCall || null, text: textOf(answer?.message) }, { planOnly: mustPlan(history, planNow) })
+            const keep = [...history.filter((t) => t.role === 'user').map((t) => t.content), words].join('\n')
+            return usSpellingTurn(readStartTurn({ toolCall: answer?.toolCall || null, text: textOf(answer?.message) }, { planOnly: mustPlan(history, planNow) }), { keep })
           } catch {
             throw new StartError('reply-unavailable', START_WORDS.failed, 409)
           }
