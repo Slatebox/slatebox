@@ -7,9 +7,10 @@ import {
   SECTIONS, confirmsName, deleteTeamState, pickSection, settingsIntro, teamNameProblem, teamSettingsSections,
 } from '../web/app/imports/ui/components/teams/team-settings-model.mjs'
 import {
-  BUSINESS_SECTION, BUSINESS_SECTION_PATH, GATED_FEATURES, businessGate,
+  BUSINESS_GATE_SURFACE, BUSINESS_SECTION, BUSINESS_SECTION_PATH, GATED_FEATURES, SELF_HOST_LINK, businessGate, businessPriceLine, gatePrompt,
 } from '../web/app/imports/ui/components/teams/security/business-gate-model.mjs'
 import { BUSINESS } from '../web/app/imports/api/business/catalog.mjs'
+import { PAY_SURFACES, payKind } from '../web/app/imports/api/common/growth.mjs'
 
 const app = (path) => readFileSync(new URL(`../web/app/${path}`, import.meta.url), 'utf8')
 const ids = (list) => list.map((s) => s.id)
@@ -155,7 +156,9 @@ test('without Business on Cloud, each surface says it comes with Slatebox Busine
     assert.equal(businessGate({ feature, available: true, ...cloud, manager: true }), null, `${feature}: on, no notice`)
     const owner = businessGate({ feature, available: false, ...cloud, manager: true })
     assert.match(owner.text, /comes with Slatebox Business/, feature)
-    assert.deepEqual(owner.action, { kind: 'link', to: '/team/settings?section=billing', label: 'Get Slatebox Business' }, feature)
+    // growth tick 58: the pay sheet opens over the page the owner is on (before: a link to Plan & billing)
+    assert.deepEqual(owner.action, { kind: 'sheet', label: 'Get Slatebox Business' }, feature)
+    assert.deepEqual(owner.selfHost, SELF_HOST_LINK, feature)
     const member = businessGate({ feature, available: false, ...cloud, manager: false })
     assert.equal(member.action.kind, 'ask', feature)
     assert.match(member.action.label, /^Ask a team admin/)
@@ -203,12 +206,13 @@ test('self-host never names a plan or a payment; every notice is US spelling, sa
     for (const lapsed of [false, true]) {
       const self = businessGate({ feature, available: false, cloud: false, lapsed, manager: true, billingHere: true })
       assert.equal(self.action, null, feature)
+      assert.equal(self.selfHost, undefined, `${feature}: a self-hosted server is not sent to self-hosting`)
       assert.doesNotMatch(self.text, /Business|plan|pay|\$|price|subscri|upgrade|buy/i, feature)
     }
     for (const manager of [false, true]) {
       for (const lapsed of [false, true]) {
         const notice = businessGate({ feature, available: false, cloud: true, lapsed, manager, kept: true, billingHere: true })
-        for (const words of [notice.text, notice.action.label]) {
+        for (const words of [notice.text, notice.action.label, notice.selfHost.text, notice.selfHost.label]) {
           assert.doesNotMatch(words, /\bAI\b|colour|organisation|behaviour|licence|cancelled/i, words)
           assert.match(words, /^[A-Z]/, words)
           assert.doesNotMatch(words, /\$\d/, `${words}: no amounts in the app`)
@@ -229,4 +233,68 @@ test('the three surfaces show the notice: Sign-in & security, the SCIM card and 
   assert.match(log, /error\?\.error === 'plan_required'/)
   assert.match(log, /gated && !team && cloud \? businessGate\(\{ feature: 'log'/, 'the team page only: a server admin reading a team\'s log keeps the server\'s words')
   assert.match(app('server/audit/service.mjs'), /throw problem\(403, 'plan_required', AUDIT_WORDS\.gated\)/)
+})
+
+// ---- growth tick 58: the offer right where a team admin finds single sign-on off ----------------
+
+test('Get Slatebox Business on the notice opens the pay sheet over the page, counted as business.security', () => {
+  assert.equal(BUSINESS_GATE_SURFACE, 'security')
+  assert.ok(PAY_SURFACES.includes('security'))
+  assert.equal(payKind('pay-sheet-shown', { plan: 'business', surface: 'security' }), 'business.security')
+  assert.equal(payKind('checkout-completed', { plan: 'business', surface: 'security' }), 'business.security')
+  const owner = { available: false, cloud: true, manager: true, billingHere: true }
+  for (const feature of GATED_FEATURES) {
+    assert.deepEqual(gatePrompt(businessGate({ feature, ...owner })), { moment: `business-${feature}`, offer: 'business' })
+    assert.deepEqual(gatePrompt(businessGate({ feature, ...owner, billingHere: false })), { moment: `business-${feature}`, offer: 'business' }, 'Talk to us still counts')
+  }
+  const gate = app('imports/ui/components/teams/security/BusinessGate.jsx')
+  assert.match(gate, /if \(action\?\.kind === 'sheet'\) \{\n\s*const getBusiness = \(\) => \{ chose\(\); open\(\{ action: 'business', from: 'team', surface: BUSINESS_GATE_SURFACE, choice: \{ interval: 'month' \} \}\) \}/)
+  assert.doesNotMatch(gate, /RouterLink|kind === 'link'/, 'no path left that moves the owner away from the page')
+  // the price is Stripe's, read with business.offer, and only for a notice with the sheet
+  assert.match(gate, /const prices = useBusinessPrices\(gate\?\.action\?\.kind === 'sheet'\)/)
+  assert.match(gate, /Meteor\.callAsync\(CONSTANTS\.methods\.business\.offer\)/)
+  assert.match(gate, /setPrices\(offer\?\.onSale \? offer\.prices : null\)/)
+  assert.match(gate, /const price = action\?\.kind === 'sheet' \? businessPriceLine\(prices\) : null/)
+  // and the setting is read again once Business is on, so the notice goes away after paying
+  assert.match(gate, /active: Boolean\(business\) && businessActive\(\{ business \}\)/)
+  assert.match(app('imports/ui/components/teams/security/SignInSecurity.jsx'), /\}, \[attempt, access\.active\]\)/)
+  assert.match(app('imports/ui/components/teams/security/ScimCard.jsx'), /React\.useEffect\(\(\) => \{ load\(\) \}, \[load, access\.active\]\)/)
+  assert.match(app('imports/ui/components/audit/ActivityLog.jsx'), /React\.useEffect\(\(\) => \{ load\(\) \}, \[load, access\.active\]\)/)
+})
+
+test('Business\'s price in plain words comes from the prices Stripe has, or is not said at all', () => {
+  const stripe = [{ interval: 'month', unitAmount: 800, currency: 'usd' }, { interval: 'year', unitAmount: 8000, currency: 'usd' }]
+  assert.equal(businessPriceLine(stripe), 'Slatebox Business is $8 per member a month or $80 per member a year, plus tax where applicable.')
+  // whatever Stripe charges is what is said
+  assert.equal(businessPriceLine([{ interval: 'month', unitAmount: 950, currency: 'usd' }]), 'Slatebox Business is $9.50 per member a month, plus tax where applicable.')
+  assert.equal(businessPriceLine([{ interval: 'year', unitAmount: 8000, currency: 'eur' }]), 'Slatebox Business is €80 per member a year, plus tax where applicable.')
+  for (const none of [null, undefined, [], [{ interval: 'week', unitAmount: 100 }], [{ interval: 'month', unitAmount: 0 }], [{ interval: 'month', unitAmount: '800' }], 'x']) {
+    assert.equal(businessPriceLine(none), null, JSON.stringify(none))
+  }
+  // never an amount written in the gate's code
+  assert.doesNotMatch(app('imports/ui/components/teams/security/business-gate-model.mjs'), /\$8\b|\b800\b|\$80\b|8000/)
+})
+
+test('every Cloud notice says the three are free when you self-host, linking the Cloud and self-hosting comparison', () => {
+  assert.deepEqual(SELF_HOST_LINK, {
+    text: 'Single sign-on, SCIM and the activity log are free when you self-host Slatebox.',
+    label: 'Compare Cloud and self-hosting',
+    href: 'https://slatebox.com/plans/#compare',
+  })
+  for (const feature of GATED_FEATURES) {
+    for (const manager of [false, true]) {
+      for (const billingHere of [false, true]) {
+        assert.deepEqual(businessGate({ feature, available: false, cloud: true, manager, billingHere }).selfHost, SELF_HOST_LINK)
+      }
+    }
+  }
+  const gate = app('imports/ui/components/teams/security/BusinessGate.jsx')
+  assert.match(gate, /\{gate\.selfHost && \([\s\S]*?\{gate\.selfHost\.text\}\{' '\}[\s\S]*?<Link href=\{gate\.selfHost\.href\} target="_blank" rel="noopener noreferrer">\{gate\.selfHost\.label\}<\/Link>/)
+})
+
+test('the Business card says single sign-on, SCIM and the activity log are part of it, with Stripe\'s price, and says agent', () => {
+  const panel = app('imports/ui/components/teams/BusinessPanel.jsx')
+  assert.match(panel, /const BUSINESS_FACTS = 'A shared agent and call pool for the team, plus single sign-on, SCIM and the activity log\.'/)
+  assert.match(panel, /facts = \[BUSINESS_FACTS, businessPriceLine\(offer\.prices\)\]\.filter\(Boolean\)\.join\(' '\)/)
+  assert.doesNotMatch(panel, /shared AI and call pool/)
 })

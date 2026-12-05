@@ -16,16 +16,21 @@ import { usePaySheet, prefetchPaySheet } from '../billing/pay/PaySheetHost'
 import { newAttempt, paymentsHere } from '../billing/pay/pay-env'
 import { billingDate } from '../billing/billing-date.mjs'
 import { proMemberNote, teamCreditLine } from '../billing/pay/pay-copy.mjs'
+import { businessPriceLine } from './security/business-gate-model.mjs'
 
 // Slatebox Business on the team page, as a compact card (status, plan, members, renewal): get it for the team (owner or admin, where the server sells
 // it), see where it stands, stop or keep renewing, and the card and receipts. No amount is written
-// here: the sheet shows Stripe's, and "See pricing" links the pricing page.
+// in code: on sale, the card says the price Stripe has (business.offer prices, businessPriceLine), and
+// "See pricing" links the pricing page.
 // chip colors with AA contrast on the cream card, light and dark
 const TONE = {
   on: (theme) => ({ bgcolor: '#dce9ce', color: '#183d28', ...theme.applyStyles('dark', { bgcolor: '#3c5344', color: '#e5f1dc' }) }),
   warn: (theme) => ({ bgcolor: '#fbecc8', color: '#5c3d00', ...theme.applyStyles('dark', { bgcolor: '#5a4519', color: '#ffe7b3' }) }),
   off: (theme) => ({ bgcolor: '#e9ebe4', color: '#3b4a40', ...theme.applyStyles('dark', { bgcolor: '#3a4a40', color: '#e3e8df' }) }),
 }
+
+// what Business brings, on the card before a team has it (the sheet lists the same: pay-copy.mjs BUSINESS_BRINGS)
+const BUSINESS_FACTS = 'A shared agent and call pool for the team, plus single sign-on, SCIM and the activity log.'
 
 export default function BusinessPanel() {
   const { open } = usePaySheet()
@@ -104,7 +109,7 @@ export default function BusinessPanel() {
     ) : <Typography variant="body2" sx={{ color: 'text.secondary' }}>The team&apos;s owner and admins manage it.</Typography>
   } else if (onSale && manager) {
     status = { label: 'Not active', tone: 'off' }
-    facts = 'A shared AI and call pool for the team.'
+    facts = [BUSINESS_FACTS, businessPriceLine(offer.prices)].filter(Boolean).join(' ')
     fine = <>{BUSINESS.summary} You pay for the {offer.members} {offer.members === 1 ? 'member who has' : 'members who have'} joined; invitations not yet accepted are not counted until they are, nor members with their own Slatebox Pro while it runs. {pricing}</>
     actions = (
       <>

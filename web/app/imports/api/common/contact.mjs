@@ -6,3 +6,6 @@ export const BILLING_CONTACT_URL = 'https://slatebox.com/contact/?topic=billing'
 // amount links here instead: amounts change, and the page and the sheet (read from Stripe) are
 // the only places they are shown.
 export const PRICING_URL = 'https://slatebox.com/plans/'
+// Slatebox Cloud and self-hosting side by side on the pricing page: single sign-on, SCIM and the
+// activity log are free on a server of your own. Cloud's Business notices link here (growth tick 58).
+export const SELF_HOST_COMPARE_URL = 'https://slatebox.com/plans/#compare'
