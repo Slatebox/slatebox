@@ -1606,7 +1606,11 @@ export default function Canvas() {
   const viewOnly = phoneView || Boolean(accessLevel.current.isReadOnly)
   const commentOnly = !phoneView && Boolean(accessLevel.current.isCommentOnly)
   // Edit (view mode) or Done (editing) under a phone's canvas, for anyone the sharing lets comment or edit.
-  const phoneMode = phoneCanvasMode({ phone: onPhone, editing: phoneEditing, readOnly: Boolean(accessLevel.current.isReadOnly) })
+  // A visitor on a board's edit link is read-only until they join, and they join from the board's strip, which a
+  // phone shows only while editing: Edit is offered to them too, or a phone could never join (launch walk,
+  // 2026-12-05: "Tap Edit to make changes" with no Edit and no Join to edit).
+  const mayJoinBoard = Boolean(workshopSlate && workshop.canJoin && !asEmbed)
+  const phoneMode = phoneCanvasMode({ phone: onPhone, editing: phoneEditing, readOnly: Boolean(accessLevel.current.isReadOnly) && !mayJoinBoard })
   const phoneModeControl = boardLoaded && !asEmbed && (phoneMode.offerEdit || phoneMode.offerDone)
     ? <PhoneModeButton editing={phoneMode.offerDone} onChange={setPhoneEditing} /> : null
   // In view mode a commenter (the comment role, or an editor in a team, as "+ Add" offers it) still adds a

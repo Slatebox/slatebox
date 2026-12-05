@@ -424,7 +424,10 @@ test('the canvas wires Edit and Done into the bar under it, through the engine\'
   assert.match(canvas, /React\.useEffect\(\(\) => \{ setPhoneEditingState\(readPhoneEditing\(sessionStore\(\), id\)\) \}, \[id\]\)/)
   assert.match(canvas, /const setPhoneEditing = \(on\) => \{ writePhoneEditing\(sessionStore\(\), id, on\); setPhoneEditingState\(on\) \}/)
   // The button follows what the sharing grants: a reader gets none.
-  assert.match(canvas, /const phoneMode = phoneCanvasMode\(\{ phone: onPhone, editing: phoneEditing, readOnly: Boolean\(accessLevel\.current\.isReadOnly\) \}\)/)
+  // Read-only gets no Edit, except a visitor on a board's edit link who may still join (they join from the board's
+  // strip, which a phone shows only while editing).
+  assert.match(canvas, /const mayJoinBoard = Boolean\(workshopSlate && workshop\.canJoin && !asEmbed\)/)
+  assert.match(canvas, /const phoneMode = phoneCanvasMode\(\{ phone: onPhone, editing: phoneEditing, readOnly: Boolean\(accessLevel\.current\.isReadOnly\) && !mayJoinBoard \}\)/)
   assert.match(canvas, /<PhoneModeButton editing=\{phoneMode\.offerDone\} onChange=\{setPhoneEditing\} \/>/)
   assert.match(canvas, /\(canShowConversation \|\| showHuddle \|\| \(addInBar && showTools\) \|\| phoneModeControl\) &&\n\s*<CanvasBottomBar conversation=\{canShowConversation\} huddle=\{showHuddle\} mode=\{phoneModeControl\}/)
   // Comments: the drawer posts for a commenter in view mode, a tap on a comment note opens its thread, and Comment adds one.
