@@ -345,3 +345,27 @@ test("delete_slate says the slate goes to the trash for 30 days; protect_slate_i
   assert.equal(protect.annotations.destructiveHint, true);
   void DIRECTORY_TOOLS;
 });
+
+test("a browser opening /mcp/apps gets the directory app's setup page; other GETs are still 405", async (t) => {
+  const { base } = await setup(t);
+  const page = await fetch(base + DIRECTORY_PATH, { headers: { accept: "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7" } });
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get("content-type"), /^text\/html/);
+  assert.doesNotMatch(page.headers.get("content-security-policy"), /script-src/);
+  const html = await page.text();
+  assert.doesNotMatch(html, /<script/i);
+  assert.match(html, /<h1>Slatebox app for agent directories<\/h1>/);
+  assert.match(html, /<code class="url">https:\/\/app\.slatebox\.test\/mcp\/apps<\/code>/);
+  assert.match(html, /Claude.s connector directory/);
+  assert.match(html, /ChatGPT.s apps/);
+  assert.match(html, /use the full server, <code>https:\/\/app\.slatebox\.test\/mcp<\/code>/);
+  for (const words of [/npx -y slatebox-mcp/, /signs you in with OAuth/, /use-from-your-agent\//, /compare\/whiteboard-mcp-server\//, /\/new\?ref=mcp/]) assert.match(html, words);
+  assert.doesNotMatch(html.replace(/<style>[\s\S]*?<\/style>/, ""), /\bAI\b/);
+  for (const accept of [undefined, "text/event-stream", "*/*"]) {
+    const get = await fetch(base + DIRECTORY_PATH, accept ? { headers: { accept } } : {});
+    assert.equal(get.status, 405, String(accept));
+    assert.equal(get.headers.get("allow"), "POST");
+  }
+  const off = await setup(t, { typedTools: false });
+  assert.equal((await fetch(off.base + DIRECTORY_PATH, { headers: { accept: "text/html" } })).status, 404);
+});

@@ -16,6 +16,7 @@ import {
 import { buildClientManifest, listedTools, renderDeclarations, renderExecTool } from "../web/app/server/actions/client-render.mjs";
 import { createAppRegistry } from "../web/app/server/actions/index.mjs";
 import { SERVER_CARD_PATH, buildServerCard, mountMcp } from "../web/app/server/mcp/endpoint.mjs";
+import { wantsBrowserPage } from "../web/app/server/mcp/browser-page.mjs";
 import { EXEC_LIMITS } from "../web/app/server/exec/limits.mjs";
 import { makeExecWorld } from "./exec-test-world.mjs";
 
@@ -641,4 +642,79 @@ test("no token answers 401 with WWW-Authenticate; a foreign Origin 403; GET 405"
   const get = await fetch(url, { headers: { authorization: `Bearer ${token}` } });
   assert.equal(get.status, 405);
   assert.equal(get.headers.get("allow"), "POST");
+});
+
+// ---- a person's browser on /mcp ----------------------------------------------------------------
+
+const BROWSER_ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7";
+
+test("a browser opening /mcp gets a static setup page: 200 text/html, no script, the setup words", async (t) => {
+  const { url } = await setup(t);
+  const page = await fetch(url, { headers: { accept: BROWSER_ACCEPT } });
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get("content-type"), /^text\/html; charset=utf-8/);
+  assert.equal(page.headers.get("cache-control"), "no-store");
+  assert.equal(page.headers.get("x-content-type-options"), "nosniff");
+  const csp = page.headers.get("content-security-policy");
+  assert.match(csp, /default-src 'none'/);
+  assert.match(csp, /frame-ancestors 'none'/);
+  assert.doesNotMatch(csp, /script-src/);
+  const html = await page.text();
+  assert.match(html, /^<!DOCTYPE html>/);
+  assert.doesNotMatch(html, /<script|<link |<img |\son[a-z]+=/i);
+  assert.match(html, /<h1>Slatebox&#39;s MCP server<\/h1>/);
+  assert.match(html, /<code class="url">https:\/\/app\.slatebox\.test\/mcp<\/code>/);
+  for (const client of ["Claude", "ChatGPT", "Cursor", "VS Code"]) assert.match(html, new RegExp(`<h2>${client}</h2>`));
+  assert.match(html, /Add custom connector/);
+  assert.match(html, /npx -y slatebox-mcp/);
+  assert.match(html, /signs you in with OAuth/);
+  assert.match(html, /href="https:\/\/docs\.slatebox\.com\/using-slatebox\/use-from-your-agent\/"/);
+  assert.match(html, /href="https:\/\/slatebox\.com\/compare\/whiteboard-mcp-server\/"/);
+  assert.match(html, /<a class="try" href="https:\/\/app\.slatebox\.test\/new\?ref=mcp">Try Slatebox<\/a>/);
+  // Words: agent, not AI.
+  assert.doesNotMatch(html.replace(/<style>[\s\S]*?<\/style>/, ""), /\bAI\b/);
+  const head = await fetch(url, { method: "HEAD", headers: { accept: BROWSER_ACCEPT } });
+  assert.equal(head.status, 200);
+  assert.match(head.headers.get("content-type"), /^text\/html/);
+});
+
+test("every GET that is not a browser page load is still the stateless 405 (the transport spec's answer to the SSE GET)", async (t) => {
+  const { url, token } = await setup(t);
+  for (const accept of [undefined, "text/event-stream", "application/json, text/event-stream", "text/html, text/event-stream", "*/*", "application/json", "text/htmlx"]) {
+    const headers = { authorization: `Bearer ${token}`, ...(accept && { accept }) };
+    const get = await fetch(url, { headers });
+    assert.equal(get.status, 405, String(accept));
+    assert.equal(get.headers.get("allow"), "POST");
+    assert.match(get.headers.get("content-type"), /^application\/json/);
+    assert.deepEqual(await get.json(), { jsonrpc: "2.0", error: { code: -32000, message: "Use POST for this stateless endpoint." }, id: null });
+  }
+  // Other methods are unchanged too, whatever they accept.
+  for (const method of ["PUT", "DELETE"]) assert.equal((await fetch(url, { method, headers: { accept: BROWSER_ACCEPT } })).status, 405, method);
+  // A POST is MCP whatever its Accept: without a token it is the 401 challenge, never the page.
+  const init = { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "x", version: "1" } } };
+  const post = await fetch(url, { method: "POST", headers: { "content-type": "application/json", accept: `${BROWSER_ACCEPT}, text/event-stream` }, body: JSON.stringify(init) });
+  assert.equal(post.status, 401);
+  assert.match(post.headers.get("www-authenticate"), /^Bearer realm="Slatebox"/);
+});
+
+test("an MCP client connects and lists tools after a browser has opened the page", async (t) => {
+  const { url, connect } = await setup(t);
+  assert.equal((await fetch(url, { headers: { accept: BROWSER_ACCEPT } })).status, 200);
+  const client = await connect();
+  const names = (await client.listTools()).tools.map((tool) => tool.name);
+  assert.ok(names.includes("exec") && names.includes("describe"), names.join(" "));
+});
+
+test("wantsBrowserPage: a GET or HEAD that asks for HTML and not an event stream", () => {
+  const req = (method, accept) => ({ method, headers: accept === undefined ? {} : { accept } });
+  assert.equal(wantsBrowserPage(req("GET", BROWSER_ACCEPT)), true);
+  assert.equal(wantsBrowserPage(req("HEAD", "text/html")), true);
+  assert.equal(wantsBrowserPage(req("GET", "Text/HTML;q=0.9")), true);
+  assert.equal(wantsBrowserPage(req("POST", BROWSER_ACCEPT)), false);
+  assert.equal(wantsBrowserPage(req("GET", undefined)), false);
+  assert.equal(wantsBrowserPage(req("GET", "*/*")), false);
+  assert.equal(wantsBrowserPage(req("GET", "text/event-stream")), false);
+  assert.equal(wantsBrowserPage(req("GET", "text/html, text/event-stream")), false);
+  assert.equal(wantsBrowserPage(req("GET", "text/htmlx")), false);
+  assert.equal(wantsBrowserPage(req("GET", "application/xhtml+xml")), false);
 });

@@ -27,6 +27,7 @@ import { withAuditContext } from '../audit/recorder.mjs'
 import { cleanClient } from '../agent-reach/usage-core.mjs'
 import { VIEW_PATH, createViewHandler, listedApps, viewerMeta } from './slate-view.mjs'
 import { SLATE_VIEWER_HTML } from './slate-viewer-html.mjs'
+import { BROWSER_PAGE_CSP, mcpBrowserPage, wantsBrowserPage } from './browser-page.mjs'
 import { DIRECTORY_INSTRUCTIONS, DIRECTORY_PATH, DIRECTORY_PROMPTS, DIRECTORY_RESOURCE_TEMPLATES, directoryOutput, directoryPrompts, directoryResult, directoryTools } from './directory.mjs'
 
 export const MCP_PATH = '/mcp'
@@ -333,8 +334,19 @@ export function createMcpHandler({
     return server
   }
 
+  // A person who opens the address in a browser gets a page that says how to add it to an agent
+  // (browser-page.mjs); built once. Every other GET is still the 405 below.
+  const browserPage = mcpBrowserPage({ origin: allowedOrigin || '', profile })
+
   return async function handleMcp(req, res) {
     res.setHeader('Cache-Control', 'no-store')
+    if (wantsBrowserPage(req)) {
+      res.setHeader('Content-Security-Policy', BROWSER_PAGE_CSP)
+      res.setHeader('X-Content-Type-Options', 'nosniff')
+      res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
+      res.setHeader('Vary', 'Accept')
+      return res.status(200).type('text/html').send(browserPage)
+    }
     if (req.method !== 'POST') return rpcError(res, 405, -32000, 'Use POST for this stateless endpoint.', { Allow: 'POST' })
     const origin = req.headers.origin
     if (origin && allowedOrigin && origin !== allowedOrigin) return rpcError(res, 403, -32000, 'This origin may not call Slatebox.')
@@ -404,7 +416,7 @@ export function createMcpHandler({
   }
 }
 
-// Mounts POST /mcp (and 405 for other methods), GET the server card and, with views (a view
+// Mounts POST /mcp (a browser's GET for a page gets browser-page.mjs; other methods 405), GET the server card and, with views (a view
 // token store and the read check, server/mcp/slate-view.mjs), GET /mcp/view on an express app.
 // With directory ({ authenticate, resourceMetadata }: the tokens it takes and its own protected
 // resource metadata), POST /mcp/apps too, the directory profile (directory.mjs), unless typed
