@@ -20,7 +20,7 @@ import Typography from '@mui/material/Typography'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import AutoAwesome from '@mui/icons-material/AutoAwesome'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
-import { BUILDER_WORDS, topicFromQuery } from '../../api/common/learn/course-builder-ui.mjs'
+import { BUILDER_WORDS, draftFromQuery, topicFromQuery } from '../../api/common/learn/course-builder-ui.mjs'
 import { LIVE_WORDS, arrivingSection, liveFocus, regionChips, sectionRegions } from '../../api/common/learn/course-builder-slate.mjs'
 import ConversationPanel, { ConversationComposer } from '../components/ConversationPanel'
 import CourseBuilderTurns from '../components/learn/builder/CourseBuilderTurns'
@@ -54,7 +54,9 @@ export default function CourseBuilder() {
   useNoindex()
   const location = useLocation()
   const initialTopic = useMemo(() => topicFromQuery(location.search), [])
-  const build = useCourseBuild({ call, ensureUser: async () => { if (!Meteor.userId()) await createAnonymousUser() }, initialTopic, reducedMotion: reduced() })
+  // Edit or Keep building on My courses reopens that build (?draft=<id>)
+  const initialDraftId = useMemo(() => draftFromQuery(location.search), [])
+  const build = useCourseBuild({ call, ensureUser: async () => { if (!Meteor.userId()) await createAnonymousUser() }, initialTopic, initialDraftId, reducedMotion: reduced() })
   const { draft, preview, mode } = build
   const [panelOpen, setPanelOpen] = useState(true)
   const [playing, setPlaying] = useState(false)

@@ -31,6 +31,7 @@ export const COURSE_HELP = `Usage:
   slatebox course preview BUILD [--section SECTION]  the course on private slates: their links
   slatebox course publish BUILD --author NAME [--topic TOPIC] [--tags a,b] [--unlisted]
   slatebox course list                               the courses you published
+  slatebox course mine [--q TEXT]                    My courses: in progress, finished (certificates), made, to find
   slatebox course visibility COURSE public|unlisted
   slatebox course unpublish COURSE                   take a course down
   slatebox course report COURSE wrong_facts|harmful|spam|copyright|other [--note TEXT]
@@ -155,6 +156,9 @@ export function courseCall(words, values) {
       };
     case "list":
       return { method: "courses.mine", input: {} };
+    case "mine":
+      // My courses (the /courses/mine page's read): continue, completed, made, find and create
+      return { method: "courses.myCourses", input: { ...(values.q && { q: values.q }) } };
     case "visibility":
       return { method: "courses.setVisibility", confirmable: true, input: { itemId: need(rest[0], "the course"), visibility: need(rest[1], "public or unlisted") } };
     case "unpublish":
@@ -164,7 +168,7 @@ export function courseCall(words, values) {
     case "catalog":
       return { method: "courses.catalog", input: { ...(values.topic && { topic: values.topic }), ...(values.q && { q: values.q }) } };
     default:
-      throw new UsageError("Choose start, answer, status, revise, keep, discard, component, check, view, preview, publish, list, visibility, unpublish, report or catalog.");
+      throw new UsageError("Choose start, answer, status, revise, keep, discard, component, check, view, preview, publish, list, mine, visibility, unpublish, report or catalog.");
   }
 }
 

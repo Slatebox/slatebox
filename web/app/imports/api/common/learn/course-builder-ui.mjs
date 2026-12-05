@@ -52,6 +52,13 @@ export function topicFromQuery(search) {
   return raw.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, TOPIC_MAX)
 }
 
+/** A build reopened from My courses (/courses/new?draft=<id>, Edit or Keep building): its id, or null. */
+export function draftFromQuery(search) {
+  let raw = ''
+  try { raw = new URLSearchParams(search || '').get('draft') || '' } catch { raw = '' }
+  return /^[A-Za-z0-9_-]{1,64}$/.test(raw) ? raw : null
+}
+
 /** What the agent is doing, in words. */
 export const workingWords = (working) => `${WORKING_WORDS[working] || 'Working on your course'}…`
 

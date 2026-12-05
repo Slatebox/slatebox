@@ -80,6 +80,8 @@ const Courses = lazy(() => import('./pages/Courses'))
 // Building a public course with the agent (/courses/new?topic=): the preview in learn mode beside Ask Slatebox
 const CourseBuilder = lazy(() => import('./pages/CourseBuilder'))
 const CourseResults = lazy(() => import('./pages/CourseResults'))
+// My courses: in progress, finished, made by me, find and create (a guest's too)
+const MyCourses = lazy(() => import('./pages/MyCourses'))
 const MyLibrary = lazy(() => import('./pages/MyLibrary'))
 const LibraryReview = lazy(() => import('./pages/LibraryReview'))
 const LibraryIntegrationReview = lazy(() => import('./pages/LibraryIntegrationReview'))
@@ -303,6 +305,8 @@ export default function SBRoutes() {
       <Route path="/learn" element={<Navigate replace to="/library?kind=course" />} />
       {/* Build a public course by talking with the agent: anyone, a visitor becomes a guest on the first send (noindex) */}
       <Route path="/courses/new" element={<CourseBuilder />} />
+      {/* My courses: continue, completed, made by me, find courses, create a course */}
+      <Route path="/courses/mine" element={<PrivateRoute><MyCourses /></PrivateRoute>} />
       <Route
         path="/library/mine"
         element={

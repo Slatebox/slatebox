@@ -8,7 +8,7 @@ import { answerInput, composerMode, refusalWords, skipInput } from '../../../../
 const POLL_MS = 4000
 const BEAT_MS = 450
 
-export default function useCourseBuild({ call, ensureUser = async () => {}, initialTopic = '', reducedMotion = false, poll = POLL_MS, beat = BEAT_MS }) {
+export default function useCourseBuild({ call, ensureUser = async () => {}, initialTopic = '', initialDraftId = null, reducedMotion = false, poll = POLL_MS, beat = BEAT_MS }) {
   const [draft, setDraft] = useState(null)
   const [value, setValue] = useState(initialTopic)
   const [target, setTarget] = useState(null)
@@ -40,6 +40,17 @@ export default function useCourseBuild({ call, ensureUser = async () => {}, init
     setNotice(null)
     try { return await fn() } catch (error) { refused(error); return null } finally { setBusy(false) }
   }, [refused])
+
+  // A build reopened from My courses (Edit, Keep building): read once, then it carries on as if it never left.
+  useEffect(() => {
+    if (!initialDraftId) return undefined
+    let live = true
+    run(() => callRef.current('courses.build.status', { draftId: initialDraftId })).then((out) => {
+      const found = out?.drafts?.[0]
+      if (live && found) { heard(found); setValue('') }
+    })
+    return () => { live = false }
+  }, [initialDraftId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // While the agent works, the build is read again now and then: a long answer may outlive its call.
   useEffect(() => {

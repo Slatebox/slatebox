@@ -157,4 +157,10 @@ const INTEGRATIONS = [
   { uiAction: 'Import a Google file (Doc, Sheet, Slides)', where: '+ Add > Import > Google', actionId: 'google.importFile', askIntent: 'import.google', card: 'google', mcpTool: 'import_google_file' },
 ]
 
-export const ROWS = Object.freeze([...SLATE_MENU, ...PRESENT_MENU, ...TOOLBAR, ...PLACE_ENTRIES, ...GALLERY_CARDS, ...INTEGRATIONS].map((row) => Object.freeze(row)))
+// My courses (owner, 2026-12-05): the /courses/mine page's Continue and the page itself, by words and by agent.
+const COURSES = [
+  { uiAction: 'Open My courses (in progress, finished, made, to find)', where: 'Sidebar > My courses', actionId: 'courses.myCourses', askIntent: 'courses.mine', card: 'my-courses', mcpTool: 'get_my_courses' },
+  { uiAction: 'Continue a course where I left off', where: 'My slates > Continue where you left off', actionId: 'courses.myCourses', askIntent: 'courses.continue', card: 'my-courses', mcpTool: 'get_my_courses' },
+]
+
+export const ROWS = Object.freeze([...SLATE_MENU, ...PRESENT_MENU, ...TOOLBAR, ...PLACE_ENTRIES, ...GALLERY_CARDS, ...INTEGRATIONS, ...COURSES].map((row) => Object.freeze(row)))

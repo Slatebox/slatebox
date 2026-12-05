@@ -85,7 +85,8 @@ const intent = (card, cardId, vendor, extra = {}) => ({ intent: `integrations.${
 
 test('the card registry maps each kind to its component', () => {
   // Restated (conversational parity u3, 2026-12-04): export, download, Mermaid and embed cards (scripts/chat-cards-export-render.test.mjs).
-  assert.deepEqual(Object.keys(CHAT_CARDS).sort(), ['connect', 'connected', 'disconnect', 'download', 'embed', 'invite', 'mermaid', 'save-to'])
+  // Restated (My courses, 2026-12-05): the My courses card ("show my courses", "continue my course"; scripts/my-courses.test.mjs).
+  assert.deepEqual(Object.keys(CHAT_CARDS).sort(), ['connect', 'connected', 'disconnect', 'download', 'embed', 'invite', 'mermaid', 'my-courses', 'save-to'])
 })
 
 test('connect: logo, what it is for, what lands, how to sign in, the cost; Connect runs the link\'s plan in the sign-in window, then the tools are chosen here', async () => {

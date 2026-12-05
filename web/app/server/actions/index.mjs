@@ -114,6 +114,7 @@ import learnPublicBuildActions from './learn-public-build.mjs'
 import courseViewActions from './course-view.mjs'
 import coursesPublishActions from './courses-publish.mjs'
 import coursesReadActions from './courses-read.mjs'
+import coursesMyActions from './courses-my.mjs'
 import slateTrailActions from './slate-trail.mjs'
 
 export const actions = [
@@ -267,6 +268,8 @@ export const actions = [
   // public courses (server/learn/public-publish.mjs, course-moderation.mjs): publish, visibility, report, rate, feature
   ...coursesPublishActions,
   ...coursesReadActions,
+  // My courses: in progress, finished, made, to find and to create, one read (the /courses/mine page)
+  ...coursesMyActions,
   // nested slates: the trail above a slate and its parent (a course's drill-ins sit under their overview)
   ...slateTrailActions,
   // Join by phone (server/rooms): the host's side of a room people answer in from their phones

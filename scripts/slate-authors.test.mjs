@@ -64,7 +64,8 @@ test('the card shows the server name and never gives someone else’s slate the 
 test('the list method names owners and the card reads that name', () => {
   const method = app('server/methods/slates.js')
   assert.match(method, /withAuthorNames\(slates, \{\s*viewerId: user\._id,/)
-  assert.match(method, /return \{ slates: named, counts: \{ total: cnt \} \}/)
+  // Restated (My courses, 2026-12-05): the counts may also carry courseSlates (My slates' Course slates chip)
+  assert.match(method, /return \{ slates: named, counts: \{ total: cnt[ ,]/)
   const cards = app('imports/ui/components/DisplaySlates.jsx')
   assert.match(cards, /slateAuthorLabel\(slate, Meteor\.userId\(\), getUserName\)/)
   assert.doesNotMatch(cards, /getUserName\(slateUserId\)/, 'getUserName names the viewer, whatever it is passed')

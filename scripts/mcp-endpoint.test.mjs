@@ -315,15 +315,17 @@ test("the server card says which list it is and how to get every tool", async (t
 // typed tool listed came to about 103,000 tokens), and says how to list all 269 typed tools (271 with exec and describe).
 // Restated (show_course, 2026-12-05): courses.view (show_course, a course drawn in the conversation) added: 270 typed tools
 // (272 with exec and describe); a tool with a view is core, so the default list is exec, describe and eleven core tools (13).
+// Restated (My courses, 2026-12-05): get_my_courses (courses.myCourses) added: 271 typed tools (273 with exec and
+// describe); the default list is unchanged (13).
 const CORE_TOOLS = ["create_presentation", "create_slate", "edit_slate", "get_slate", "import_mermaid", "list_components", "list_slates", "search_icons", "show_course", "show_slate", "start_course_build"];
-test("the app's server card comes from the action registry: 13 tools of 272, 7 prompts, as generated", async () => {
+test("the app's server card comes from the action registry: 13 tools of 273, 7 prompts, as generated", async () => {
   const tools = renderExecTool(buildClientManifest(createAppRegistry()));
   const card = buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN });
   const generated = JSON.parse(await readFile(new URL("../web/app/server/actions/generated/exec-tool.json", import.meta.url), "utf8"));
   assert.equal(card.tools.length, 13);
   assert.deepEqual(card.tools.slice(2).map((tool) => tool.name).sort(), CORE_TOOLS);
-  assert.equal(card.toolList.typedInAll, 270);
-  assert.equal(buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN, typedTools: "all" }).tools.length, 272);
+  assert.equal(card.toolList.typedInAll, 271);
+  assert.equal(buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN, typedTools: "all" }).tools.length, 273);
   assert.equal(buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN, typedTools: "off" }).tools.length, 2);
   // show_slate and show_course, the tools with an in-chat view, are core
   assert.ok(card.tools.some((tool) => tool.name === "show_slate" && tool._meta?.ui?.resourceUri));

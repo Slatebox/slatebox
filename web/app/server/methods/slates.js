@@ -224,6 +224,8 @@ export async function getSlatesForUser(opts, user) {
       private: opts.private,
       aiSuitable: opts.aiSuitable,
       useFullText: true,
+      // My slates: course slates hidden (hide) or alone (only), as the page asks; anything else lists every slate
+      courseSlates: opts.type === 'mine' && ['hide', 'only'].includes(opts.courseSlates) ? opts.courseSlates : null,
     })
     const queryable = sFilter
     // const start = new Date().valueOf()
@@ -255,7 +257,13 @@ export async function getSlatesForUser(opts, user) {
       viewerId: user._id,
       findUsers: (ids, fields) => Meteor.users.find({ _id: { $in: ids } }, { fields }).fetchAsync(),
     })
-    return { slates: named, counts: { total: cnt } }
+    // With course slates kept out, how many there are: the Course slates chip shows the count (nothing hidden unsaid)
+    let courseSlates
+    if (opts.type === 'mine' && opts.courseSlates === 'hide') {
+      const only = await slateFilter({ type: 'mine', filterString: opts.filterString, private: opts.private, useFullText: true, courseSlates: 'only' })
+      courseSlates = only.length ? await rawMongoSearch(Slates, { $and: only }, 'count') : 0
+    }
+    return { slates: named, counts: { total: cnt, ...(courseSlates !== undefined && { courseSlates }) } }
   }
   return null
 }

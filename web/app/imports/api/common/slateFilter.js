@@ -3,6 +3,7 @@ import { Meteor } from 'meteor/meteor'
 import AuthManager from './AuthManager'
 import CONSTANTS from './constants'
 import { SlateAccess } from './models'
+import { courseSlatesClause } from './course-slates.mjs'
 
 async function slateFilter(opts) {
   const queryable = []
@@ -35,6 +36,9 @@ async function slateFilter(opts) {
         queryable.push({ orgId, userId: { $ne: userId }, $or: visibility })
       } else {
         queryable.push({ userId })
+        // My slates: course slates kept out (hide) or listed alone (only), when the page asks (course-slates.mjs)
+        const courses = opts.type === 'mine' ? courseSlatesClause(opts.courseSlates) : null
+        if (courses) queryable.push(courses)
       }
       break
     }
