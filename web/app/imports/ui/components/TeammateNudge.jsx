@@ -9,7 +9,7 @@ import { conversationMinimised, conversationOpen, currentSlate, isShareDialogOpe
 import CONSTANTS from '../../api/common/constants'
 import { CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
 import { nudgeSeenKey, slateNoteCount } from '../../api/common/guest-save.mjs'
-import { TEAMMATE_COPY, TEAMMATE_KEPT_EVENT, TEAMMATE_KEPT_PAUSE_MS, TEAMMATE_MIN_MS, TEAMMATE_SEEN_KEY, editLinkUrl, quietOver, teammateKeptAt, teammateKeptKey, teammateReason } from '../../api/common/teammate-nudge.mjs'
+import { TEAMMATE_COPY, TEAMMATE_KEPT_EVENT, TEAMMATE_SEEN_KEY, editLinkUrl, quietOver, teammateKeptAt, teammateKeptKey, teammateReason, teammateWaitMs } from '../../api/common/teammate-nudge.mjs'
 import { growthOn, privacySignal } from '../../api/common/growth.mjs'
 import { SEND_LABEL, canSendLink, sendLink } from '../../api/client/send-link.mjs'
 
@@ -76,10 +76,10 @@ export default function TeammateNudge() {
   const since = base.current.shareId === shareId ? Date.now() - base.current.at : 0
   useEffect(() => {
     if (!loaded || shown) return undefined
-    const wait = Math.max(0, TEAMMATE_MIN_MS - since, keptAt ? TEAMMATE_KEPT_PAUSE_MS - (Date.now() - keptAt) : 0)
+    const wait = teammateWaitMs({ guest: Boolean(user?.guest), sinceMs: since, keptAt, now: Date.now() })
     const timer = setTimeout(() => tick(n => n + 1), wait + 50)
     return () => clearTimeout(timer)
-  }, [loaded, shown, shareId, notes, keptAt])
+  }, [loaded, shown, shareId, notes, keptAt, user?.guest])
   useEffect(() => {
     const again = () => tick(n => n + 1)
     window.addEventListener('resize', again)

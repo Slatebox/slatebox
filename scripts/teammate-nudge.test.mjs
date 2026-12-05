@@ -6,7 +6,7 @@ import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import {
   TEAMMATE_ADDED, TEAMMATE_COPY, TEAMMATE_KEPT_EVENT, TEAMMATE_KEPT_PAUSE_MS, TEAMMATE_KEPT_PREFIX, TEAMMATE_MIN_MS, TEAMMATE_QUIET_DAYS, TEAMMATE_SEEN_KEY,
-  editLinkUrl, markTeammateKept, quietOver, teammateDue, teammateKeptAt, teammateKeptKey, teammateReason,
+  TEAMMATE_SETTLE_MS, editLinkUrl, markTeammateKept, quietOver, teammateDue, teammateKeptAt, teammateKeptKey, teammateReason, teammateWaitMs,
 } from '../web/app/imports/api/common/teammate-nudge.mjs'
 import { SIDE_STEPS, STEPS, TEAMMATE_REASONS, TEAMMATE_STEPS, TEAMMATE_STEP_LABELS, teammateReasonKind } from '../web/app/imports/api/common/growth.mjs'
 import { createGrowthFunnel } from '../web/app/server/growth/funnel-core.mjs'
@@ -128,8 +128,12 @@ test('teammateReason: an agent result kept on the slate asks without two more no
   assert.equal(teammateReason({ ...kept, keptAt: null }), null)
   // not under their hand: only TEAMMATE_KEPT_PAUSE_MS after the Keep
   assert.equal(teammateReason({ ...kept, keptAt: NOW - TEAMMATE_KEPT_PAUSE_MS + 1 }), null)
-  // never before the minute on the slate (or since the guest's save card had its turn)
-  assert.equal(teammateReason({ ...kept, sinceMs: TEAMMATE_MIN_MS - 1 }), null)
+  // Restated (growth tick 53b): this pin encoded the bug TEST found. A member's kept result no longer waits the minute on
+  // the slate (the start plan's reload starts it again); it waits only for the page to settle. A guest's still waits the
+  // minute after the save card had its turn.
+  assert.equal(teammateReason({ ...kept, sinceMs: TEAMMATE_MIN_MS - 1 }), 'kept')
+  assert.equal(teammateReason({ ...kept, sinceMs: TEAMMATE_SETTLE_MS - 1 }), null)
+  assert.equal(teammateReason({ ...kept, guest: true, saveSeen: true, sinceMs: TEAMMATE_MIN_MS - 1 }), null)
   // two notes of their own still ask, as before, and say so
   assert.equal(teammateReason({ ...kept, keptAt: null, notes: 42 }), 'notes')
   assert.equal(teammateReason({ ...ready }), 'notes')
@@ -173,6 +177,8 @@ test('the Keep and the start plan build mark the slate; the card reads the mark 
   // the start conversation's plan built: marked before the page reads the slate again
   assert.match(read('web/app/imports/ui/pages/Canvas.jsx'), /onBuilt=\{\(\) => \{ markTeammateKept\(id\); reloadPage\(\) \}\}/)
   const card = read('web/app/imports/ui/components/TeammateNudge.jsx')
+  assert.match(card, /const wait = teammateWaitMs\(\{ guest: Boolean\(user\?\.guest\), sinceMs: since, keptAt, now: Date\.now\(\) \}\)/)
+  assert.match(card, /\}, \[loaded, shown, shareId, notes, keptAt, user\?\.guest\]\)/)
   assert.match(card, /const keptAt = loaded \? teammateKeptAt\(read\(teammateKeptKey\(shareId\)\)\) : null/)
   assert.match(card, /keptAt,\n\s*now: Date\.now\(\),/)
   assert.match(card, /window\.addEventListener\(TEAMMATE_KEPT_EVENT, again\)/)
@@ -219,4 +225,31 @@ test('growth: teammate-shown is a side step, once per account, kept with its rea
   const meteor = read('web/app/server/growth/meteor.js')
   assert.match(meteor, /async \[CONSTANTS\.methods\.growth\.teammate\]\(input\) \{\n\s*if \(!on\(\) \|\| !this\.userId \|\| !input \|\| typeof input !== 'object' \|\| input\.step !== 'shown'\) return false\n\s*const reason = teammateReasonKind\(input\.reason\)\n\s*if \(!reason\) return false/)
   assert.match(meteor, /DDPRateLimiter\.addRule\(\{ type: 'method', name: CONSTANTS\.methods\.growth\.teammate, connectionId: \(\) => true \}, 10, 60000\)/)
+})
+
+// ---- growth tick 53b: the TEST path (v2.10.2) ---------------------------------------------------------------------------
+test('TEST path: a guest saves, then builds the start plan; after the reload the card asks about 20 s after the build', () => {
+  assert.equal(TEAMMATE_SETTLE_MS, 5_000)
+  // the page reloads right after the build is kept: the mark is made just before, the clock on the slate starts at the reload
+  const builtAt = NOW
+  const member = { own: true, private: true, notes: 48, baseNotes: 48, guest: false, saveSeen: false, keptAt: builtAt }
+  const at = (secondsAfterBuild, reloadTookS = 3) => ({ ...member, now: builtAt + secondsAfterBuild * 1000, sinceMs: Math.max(0, secondsAfterBuild - reloadTookS) * 1000 })
+  // what TEST saw: nothing for 90 s (the old rule waited the minute from the reload); now it asks by ~20 s
+  assert.equal(teammateReason(at(19)), null)
+  assert.equal(teammateReason(at(20)), 'kept')
+  assert.equal(teammateReason(at(45)), 'kept')
+  // the page's timer wakes exactly then, not a minute after the reload
+  assert.equal(teammateWaitMs(at(5)), 15_000)
+  assert.equal(teammateWaitMs(at(20)), 0)
+  // a slow reload: still at least the settle after the page opened
+  assert.equal(teammateReason(at(21, 18)), null)
+  assert.equal(teammateWaitMs(at(21, 18)), 2_000)
+  assert.equal(teammateReason(at(23, 18)), 'kept')
+  // the same person still a guest: the save card first, then the minute after its turn
+  const guest = (s) => ({ ...at(s), guest: true, saveSeen: true })
+  assert.equal(teammateReason(guest(40)), null)
+  assert.equal(teammateReason(guest(63)), 'kept')
+  assert.equal(teammateWaitMs(guest(40)), 23_000)
+  // no mark: the notes rule's minute, as before
+  assert.equal(teammateWaitMs({ sinceMs: 10_000, keptAt: null, now: NOW }), 50_000)
 })
