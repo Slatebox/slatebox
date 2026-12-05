@@ -3,7 +3,8 @@ import { Meteor } from 'meteor/meteor'
 import CONSTANTS from '../../../api/common/constants'
 import { isGuestRefusal } from '../../../api/common/guest-save.mjs'
 import { isCreditRefusal } from '../PayNotice'
-import { AUTO_GO, START_LIMITS, START_TALK_WORDS, START_WORDS, planTurnLines, planTurnText, startHistoryFor, talkAutoStep } from '../../../api/common/start-interview.mjs'
+import { AUTO_GO, START_LIMITS, START_TALK_WORDS, START_WORDS, planTurnLines, planTurnText, startHistoryFor } from '../../../api/common/start-interview.mjs'
+import useTalkAuto from './useTalkAuto'
 
 // The start conversation on a new slate (slate mode of start.interview.turn): the person's words from /new are the
 // first message, sent once when the panel first opens; each answer after is one turn; the plan the agent proposes is
@@ -35,10 +36,8 @@ export default function useStartTalk({ shareId, brief, onBuilt, typing = false }
   const [refusal, setRefusal] = useState(null)
   const now = useRef(turns)
   const sentFirst = useRef(false)
-  // growth tick 61: the turn the person held (Not yet, Change something, typing), and whether this talk is built
-  const [held, setHeld] = useState(null)
+  // growth tick 61: whether this talk is built (the countdowns never run again after it)
   const [built, setBuilt] = useState(false)
-  const [left, setLeft] = useState(null)
 
   const store = useCallback((next) => { now.current = next; setTurns(next); keepTalk(shareId, next) }, [shareId])
   const plan = [...turns].reverse().find((turn) => turn.plan)?.plan ?? null
@@ -104,28 +103,11 @@ export default function useStartTalk({ shareId, brief, onBuilt, typing = false }
   }, [shareId, waiting, store, onBuilt])
 
   // Something on the slate within the first exchange (growth tick 61): what the talk does next on its own, counted down
-  // a second at a time; typing, a tap, Not yet or Change something stops it (talkAutoStep).
-  const step = talkAutoStep({ turns, waiting, error, refusal, built, held, typing })
-  const stepKey = step ? `${step.kind}:${step.turnId}` : null
-  const go = useRef(null)
-  go.current = (next) => {
+  // a second at a time; typing, a tap, Not yet or Change something stops it (useTalkAuto.js, shared with the start page's talk).
+  const { auto, hold } = useTalkAuto({ turns, waiting, error, refusal, built, typing, go: (next) => {
     if (next.kind === 'plan') send(AUTO_GO, { planNow: true, auto: true })
     else build({ auto: true })
-  }
-  useEffect(() => {
-    if (!step) { setLeft(null); return undefined }
-    let n = step.seconds
-    setLeft(n)
-    if (n <= 0) { go.current(step); return undefined }
-    const timer = setInterval(() => {
-      n -= 1
-      setLeft(n)
-      if (n <= 0) { clearInterval(timer); go.current(step) }
-    }, 1000)
-    return () => clearInterval(timer)
-  }, [stepKey])
-  const hold = useCallback(() => { if (step) setHeld(step.turnId) }, [stepKey])
-  const auto = step && left !== null ? { kind: step.kind, left: Math.max(0, left) } : null
+  } })
 
   return { turns, plan, waiting, error, refusal, answers, send, build, auto, hold, full: answers >= START_LIMITS.talkAnswers }
 }

@@ -7,13 +7,16 @@ import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import CONSTANTS from '../../../api/common/constants'
 import createAnonymousUser from '../../../api/client/createAnonymousUser'
-import { BOARD_KIND_LABELS, START_LIMITS, START_OPENING, START_WORDS, planTurnText, startHistoryFor } from '../../../api/common/start-interview.mjs'
+import { AUTO_GO, BOARD_KIND_LABELS, START_LIMITS, START_OPENING, START_TALK_WORDS, START_WORDS, planTurnText, startHistoryFor } from '../../../api/common/start-interview.mjs'
 import { tileBuildWords } from '../../../api/common/personal-tiles.mjs'
 import { namesDrawing } from '../../../api/common/start-kind.mjs'
 import ConversationPanel, { ConversationComposer } from '../ConversationPanel'
 import ChatTurn, { ChatThinking } from '../ChatTurn'
 import PayNotice, { isCreditRefusal } from '../PayNotice'
 import { SPACE } from '../../common/AccountLayout'
+// the talk going on by itself (growth tick 61), as the start conversation on a slate does: the same countdowns and rules
+import useTalkAuto from './useTalkAuto'
+import AutoLine from './TalkAutoLine'
 
 // The start page's "Talk it through with Slatebox" (/new?talk=1): the agent asks what the person
 // wants Slatebox to make and a few specific questions, one a turn, then proposes a plan of one to
@@ -25,6 +28,10 @@ import { SPACE } from '../../common/AccountLayout'
 // message box (ConversationComposer) and drives the same turns. A visitor with no account yet gets
 // a guest on their first answer, as the start page's other ways in do. When the meter refuses a
 // turn, its refusal is the agent's turn, with its way on (PayNotice), in the meter's own words.
+// It never waits for ever (growth tick 61, as the start conversation on a slate): a question nobody answers asks for the
+// plan after a short wait ("No answer needed…", with Not yet), and a plan nobody builds is built after a countdown.
+// Typing, Make my plan now or Not yet holds it; an error or a refusal never starts one (useTalkAuto.js, talkAutoStep).
+const TALK_MS_MAX = 24 * 60 * 60 * 1000
 const M = CONSTANTS.methods.start
 // "Make my plan now" sends the same words a person would type to finish.
 const PLAN_WORDS = 'That is everything. Make the plan.'
@@ -77,6 +84,9 @@ export default function StartInterview({ onPlanned, onBuild, onClose, onDrawing 
   const [refusal, setRefusal] = useState(null)
   const [made, setMade] = useState(null) // { plan, tile }
   const [status, setStatus] = useState('')
+  // growth tick 61: Build it asked for (pressed or on its own: the countdowns stop), and when their first answer went
+  const [buildAsked, setBuildAsked] = useState(false)
+  const firstAnswerAt = useRef(null)
   const inputRef = useRef(null)
   const planRef = useRef(null)
 
@@ -84,14 +94,16 @@ export default function StartInterview({ onPlanned, onBuild, onClose, onDrawing 
   useEffect(() => { requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true })) }, [])
 
   const answers = turns.filter((turn) => turn.role === 'user').length
-  const send = async (said = message, planNow = false) => {
+  const send = async (said = message, planNow = false, { auto = false } = {}) => {
     const words = String(said).trim()
-    const typed = said === message
+    const typed = !auto && said === message
     if (!words || waiting) return
     // a mind map is drawn on a slate, never planned as lanes and cards: the first answer that names a drawing opens one
     if (onDrawing && !made && answers === 0 && !planNow && namesDrawing(words)) { onDrawing(words); return }
     const history = startHistoryFor(turns.filter((turn) => !turn.local))
-    const mine = { id: newId(), role: 'user', content: words }
+    // auto: the answer the page sent for them when a question's wait ran out (said on the page as Slatebox's line)
+    const mine = { id: newId(), role: 'user', content: words, ...(auto && { auto: true }) }
+    if (firstAnswerAt.current === null) firstAnswerAt.current = Date.now()
     setTurns((all) => [...all, mine])
     if (typed) setMessage('')
     setError(null)
@@ -131,27 +143,44 @@ export default function StartInterview({ onPlanned, onBuild, onClose, onDrawing 
   const startOver = () => {
     setTurns(openingTurns())
     setMade(null)
+    setBuildAsked(false)
+    firstAnswerAt.current = null
     setMessage('')
     setError(null)
     setRefusal(null)
     setStatus('A new talk. What do you want Slatebox to make?')
     requestAnimationFrame(() => inputRef.current?.focus())
   }
-  const hold = waiting ? { reason: waiting === 'plan' ? START_WORDS.planning : START_WORDS.thinking } : null
+  // Build it, pressed or on its own: the page builds the tile (FirstSlate buildTile) and opens its slate; how long after
+  // their first answer it came, and whether it went ahead on its own, is the first-change step
+  const build = (tile, { auto = false } = {}) => {
+    if (building) return
+    setBuildAsked(true)
+    const talkMs = firstAnswerAt.current === null ? null : Math.min(TALK_MS_MAX, Math.max(0, Math.round(Date.now() - firstAnswerAt.current)))
+    onBuild(tile, { auto: auto === true, ...(talkMs !== null && { talkMs }) })
+  }
+  const { auto, hold } = useTalkAuto({ turns, waiting, error, refusal, built: buildAsked || Boolean(building), typing: Boolean(message.trim()), go: (next) => {
+    if (next.kind === 'plan') send(AUTO_GO, true, { auto: true })
+    else if (made) build(made.tile, { auto: true })
+  } })
+  // typing holds what the talk would do by itself: their words go first
+  const type = (value) => { if (String(value).trim()) hold(); setMessage(value) }
+  const busyHold = waiting ? { reason: waiting === 'plan' ? START_WORDS.planning : START_WORDS.thinking } : null
   const full = answers >= START_LIMITS.answers
   const lastPlan = turns.findLastIndex((turn) => turn.plan)
+  const lastAsk = turns.findLastIndex((turn) => turn.role === 'assistant')
   const composer = (
     <>
       <ConversationComposer
         inputRef={inputRef}
         value={message}
-        onChange={setMessage}
+        onChange={type}
         onSubmit={() => send()}
-        hold={hold}
+        hold={busyHold}
         canSubmit={Boolean(message.trim()) && !waiting && !full}
         submitLabel="Send"
         placeholder={made ? 'Say what to change' : 'Answer in your own words'}
-        helperText={full ? START_WORDS.done : made ? START_WORDS.revise : 'You can skip any question. Nothing is built until you choose Build it.'}
+        helperText={full ? START_WORDS.done : made ? START_WORDS.revise : 'You can skip any question.'}
         maxLength={START_LIMITS.message}
         starters={!waiting && (made || answers >= 2) ? (
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: SPACE.tight, mb: SPACE.hair }}>
@@ -172,14 +201,21 @@ export default function StartInterview({ onPlanned, onBuild, onClose, onDrawing 
     <Box data-start-interview="">
       <ConversationPanel title="Talk it through with Slatebox" headingLevel="h1" inline returnFocus="[data-start-talk]" onClose={onClose} composer={composer}>
         <Box component="ol" aria-label="The conversation" sx={{ m: 0, p: 0 }}>
-          {turns.map((turn, index) => (turn.plan ? (
-            // a plan's turn: the latest is its card (Build it), an earlier one only says it was changed after
-            <ChatTurn key={turn.id} who="slatebox" after={index === lastPlan && made ? (
-              <Box ref={planRef} tabIndex={-1} role="region" aria-label={`Your plan: ${made.plan.title}`} sx={{ outline: 'none' }}>
-                <PlanCard plan={made.plan} tile={made.tile} onBuild={onBuild} building={building === made.tile.id} />
-              </Box>
-            ) : null}>{index === lastPlan ? 'Here is your plan.' : 'A plan, changed below.'}</ChatTurn>
-          ) : <ChatTurn key={turn.id} who={turn.role === 'user' ? 'you' : 'slatebox'}>{turn.content}</ChatTurn>))}
+          {turns.map((turn, index) => {
+            // the countdown under the latest of Slatebox's turns: a question's wait, or the plan's countdown to Build it
+            const autoLine = auto && index === lastAsk ? <AutoLine auto={auto} onHold={hold} /> : null
+            // an answer the page sent for them when a question's wait ran out: said as Slatebox's line, never as theirs
+            if (turn.role === 'user' && turn.auto) return <Box component="li" key={turn.id} role="status" data-start-talk-went="" sx={{ listStyle: 'none', my: .5, typography: 'caption', color: 'text.secondary', textAlign: 'center' }}>{START_TALK_WORDS.autoWent}</Box>
+            return turn.plan ? (
+              // a plan's turn: the latest is its card (Build it), an earlier one only says it was changed after
+              <ChatTurn key={turn.id} who="slatebox" after={index === lastPlan && made ? (
+                <Box ref={planRef} tabIndex={-1} role="region" aria-label={`Your plan: ${made.plan.title}`} sx={{ outline: 'none' }}>
+                  <PlanCard plan={made.plan} tile={made.tile} onBuild={(tile) => build(tile)} building={building === made.tile.id} />
+                  {autoLine}
+                </Box>
+              ) : null}>{index === lastPlan ? 'Here is your plan.' : 'A plan, changed below.'}</ChatTurn>
+            ) : <ChatTurn key={turn.id} who={turn.role === 'user' ? 'you' : 'slatebox'} after={autoLine}>{turn.content}</ChatTurn>
+          })}
           {refusal && !waiting && (
             <ChatTurn who="slatebox">
               <PayNotice refusal={refusal} from="draft" retry={() => send(refusal.message)} inline ownKey keepReason />

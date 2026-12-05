@@ -189,13 +189,14 @@ export default function FirstSlate() {
   }
 
   // A tile's slate: its first build (each board drafted), Make another (its kept boards, no model) or a fresh version.
-  async function buildTile(tile, { fresh = false } = {}) {
+  // From the talk (growth tick 61): talk { auto, talkMs }, whether it went ahead on its own and how long after the first answer.
+  async function buildTile(tile, { fresh = false, talk: fromTalk = null } = {}) {
     setTileError('')
     setTileErrorCode(null)
     setTileBusy(tile.id)
     setBuilding(tileBuildWords(tile, { fresh, repeat: !fresh && Boolean(tile.built) }).progress)
     try {
-      const made = await Meteor.callAsync(fresh ? T.rebuild : T.build, { tileId: tile.id })
+      const made = await Meteor.callAsync(fresh ? T.rebuild : T.build, { tileId: tile.id, ...(!fresh && fromTalk && { auto: fromTalk.auto === true, talkMs: fromTalk.talkMs }) })
       setPrompt('')
       setAIContext(null)
       openMadeSlateEditing(made.shareId)
@@ -291,7 +292,7 @@ export default function FirstSlate() {
           {skipButton}
         </Box>
         {/* the talk's own visible title is this view's h1 (StartInterview's ConversationPanel) */}
-        <StartInterview onPlanned={loadTiles} onBuild={tile => buildTile(tile)} onClose={closeTalk} building={tileBusy}
+        <StartInterview onPlanned={loadTiles} onBuild={(tile, fromTalk) => buildTile(tile, { talk: fromTalk })} onClose={closeTalk} building={tileBusy}
           onDrawing={words => create({ text: words, via: Meteor.settings.public?.start?.textTalk === true ? 'talk' : 'text' })} />
       </Box>
     </Box>
