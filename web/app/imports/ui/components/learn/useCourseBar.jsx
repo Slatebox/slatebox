@@ -5,7 +5,8 @@
 // it exploring; explore() saves the camera on an explore pause (learn mode); Close saves the camera too when it is away
 // from the stop. The place is the server's (learn.courseStep), so it follows the learner to a second device.
 //
-//   const course = useCourseBar({ tour, eras, title, start: { at, atStep, seen, cam }, isMet, percent, onSave, onClose })
+//   const course = useCourseBar({ tour, eras, title, start: { at, atStep, seen, cam }, isMet, percent, left, onSave, onClose })
+//   (left: course-play.mjs stopsLeft, what the badge still needs: those stops are drawn unfinished)
 //   mountLiveDeck({ ..., deck: tour, onStep: course.onStep }).then(course.attach)   // attach cuts to the saved stop
 //   onSave(index, { leave, cam })   // courseSaver({ call: learnApi.player.step, itemId, tour, stepIds })
 //   <CourseBar bar={course.bar} type={script.type} onGo={course.go} onClose={course.close} />
@@ -16,7 +17,7 @@ const ALWAYS_MET = () => true
 const NO_START = Object.freeze({})
 const seedOf = (tour, start) => `${tour?.steps?.length || 0}|${start?.at || ''}|${start?.atStep || ''}|${(start?.seen || []).length}|${start?.cam ? JSON.stringify(start.cam.viewbox || null) : ''}`
 
-export default function useCourseBar({ tour, eras, title, start = NO_START, isMet = ALWAYS_MET, percent = null, onSave = null, onClose = null }) {
+export default function useCourseBar({ tour, eras, title, start = NO_START, isMet = ALWAYS_MET, percent = null, left = null, onSave = null, onClose = null }) {
   const [state, setState] = useState(() => startState(tour, start))
   const live = useRef(state)
   live.current = state
@@ -89,8 +90,8 @@ export default function useCourseBar({ tour, eras, title, start = NO_START, isMe
     hooks.current.onClose?.()
   }, [])
 
-  const bar = useMemo(() => courseBarModel({ title, eras, tour, index: state.index, reached: state.reached, visited: state.visited, isMet, percent }),
-    [title, eras, tour, state, isMet, percent])
+  const bar = useMemo(() => courseBarModel({ title, eras, tour, index: state.index, reached: state.reached, visited: state.visited, isMet, percent, left }),
+    [title, eras, tour, state, isMet, percent, left])
 
   return { bar, onStep, attach, go, close, explore, index: state.index, reached: state.reached }
 }

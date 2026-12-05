@@ -144,8 +144,20 @@ export function checkStripWords({ index = 0, count = 0, attempt = null, answered
     return score
   }
   if (practice && Array.isArray(left) && !left.length) return `${where} · ${PRACTICE_WORDS.ready}`
-  if (Array.isArray(left)) return `${where} · ${questionsLeftWords(left)}`
+  if (Array.isArray(left)) return `${where} · ${questionsLeftWords(groupNumbers(left, { count, group }))}`
   return `${where} · ${answered} of ${count} answered`
+}
+
+/**
+ * A board of one question in a check group counts its question as 1; the strip names it as the group does (its card's
+ * "Question 2 of 4"), so what is left reads "Answer question 2", never "Answer question 1" on question 2.
+ */
+function groupNumbers(left, { count = 0, group = null } = {}) {
+  if (count > 1) return left
+  const of = Number(group?.of)
+  const at = Number(group?.index)
+  if (!(Number.isInteger(of) && of > 1 && Number.isInteger(at) && at >= 0 && at < of)) return left
+  return left.map((n) => n + at)
 }
 
 /** What a practice board (graded for feedback, counted toward nothing) says, and what its button is called. */
@@ -164,15 +176,24 @@ export function stripPlace({ index = 0, count = 0, group = null, practice = fals
   return practice ? PRACTICE_WORDS.place : 'Question 1 of 1'
 }
 
+/**
+ * The strip's own button, as the words name it: Check on a practice board (checked for feedback, counted toward
+ * nothing), Submit on a graded one. Every instruction line and hint says the button the learner will see.
+ */
+export const submitWord = (practice = false) => (practice ? PRACTICE_WORDS.button : 'Submit')
+
 /** How to answer the question shown, before it is done. */
-export function questionHint(board, qid, { count = 1, last = false } = {}) {
+export function questionHint(board, qid, { count = 1, last = false, practice = false } = {}) {
   const type = questionType(board, qid)
-  const then = count > 1 && !last ? 'then choose Next question' : 'then Submit'
+  const then = count > 1 && !last ? 'then choose Next question' : `then ${submitWord(practice)}`
   if (type === 'multi') return `Drag a chip into every answer that fits, ${then}.`
   if (type === 'order') return `Drag each chip into its place, first to last, ${then}.`
   if (type === 'match' || type === 'sort') return `Drag each chip into the column it belongs in, ${then}.`
-  return count > 1 && !last ? 'Drag the answer chip into the column you choose. The next question follows.' : 'Drag the answer chip into the column you choose, then Submit.'
+  return count > 1 && !last ? 'Drag the answer chip into the column you choose. The next question follows.' : `Drag the answer chip into the column you choose, ${then}.`
 }
+
+/** The strip's line before any chip is placed (no question shown yet). */
+export const firstHint = (practice = false) => `Drag each answer chip into the column you choose, then ${submitWord(practice)}.`
 
 /**
  * The sentence a graded question says (right or not quite, and the author's explanation), or ''. The grader numbers the

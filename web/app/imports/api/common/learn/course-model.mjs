@@ -22,6 +22,10 @@ export const RECERT_MONTHS = Object.freeze([0, 6, 12, 24])
 export const EXERCISE_MODES = Object.freeze(['live', 'async'])
 export const DEFAULT_PASS_MARK = 80
 export const READ_DWELL_SECONDS = 20
+// A course slate's moment (a library course played as a slate, server/learn/enrollments.mjs): its lesson is read once
+// the learner reached its stops and spent this long on them in all, staying or moving on after reading (r3, TEST walk:
+// 20 s per moment read as "nothing counts" to learners who read and moved on). A project course keeps READ_DWELL_SECONDS.
+export const MOMENT_READ_SECONDS = 6
 // The steps a drill-in may sit under: the overview (present) or a lesson (read).
 export const DRILL_PARENT_KINDS = Object.freeze(['read', 'present'])
 

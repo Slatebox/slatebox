@@ -18,7 +18,7 @@
 //               An overview chapter. Reaching the last chapter of a present step counts as its deck's last slide.
 //   exhibit     { pathStepId (a read step), when, hero: { scene, alt } , artifacts: [Artifact] (1 to 8), quote?: Quote,
 //               whatChanged, whyItMattered, beforeAfter?: { before, after }, slateRef? }
-//               A moment. Open READ_DWELL_SECONDS on the server's clock counts as reading its path step.
+//               A moment. Open MOMENT_READ_SECONDS on the server's clock counts as reading its path step.
 //   artifact    { artifact: Artifact, reader: 'side', summary? }          a paper or page, read in the side reader
 //   video       { media: { url, title, publisher, credit }, caption? }  YouTube or Vimeo from the original publisher,
 //               played in the provider's privacy player only once the learner presses play
@@ -44,7 +44,8 @@
 //   estimate    { interactionId, prompt, scale: linear|log, range: [min, max], unit?, format?, mode: point|range,
 //               answer (secret), tolerance? (secret), anchors?: [{ label, at }], reveal? (secret), factId? }
 //   spectrum    { interactionId, prompt, labels: [left, right], pairsWith?: an earlier spectrum's interactionId }
-//   rank        { interactionId, prompt, items: [2 to 8], top?, answer? (secret: every item, first to last) }
+//   rank        { interactionId, prompt, items: [2 to 8], top?, direction? (what comes first, in the question's words),
+//               answer? (secret: every item, first to last) }
 //   tree        { interactionId, prompt, root, parents: [{ id, label, under?, place? }], cards: [{ id, label,
 //               under (secret) }] }  a parent to place keeps its under in the secrets too
 //   pipeline    { interactionId, prompt, slots: [{ id, label?, caption? (secret) }], pieces: [{ id, label,
@@ -511,6 +512,7 @@ export function round2Problems(step, where, bad) {
       }
       const graded = step.answer !== undefined
       if (step.top !== undefined && (!Number.isInteger(step.top) || step.top < (graded ? 2 : 1) || step.top > items.length)) bad('top', `${where}: a top n counts ${graded ? 2 : 1} to ${items.length} places.`)
+      if (step.direction !== undefined && !label(step.direction, ROUND2_LIMITS.rowLabel)) bad('direction', `${where}: a ranking's direction says what comes first in up to ${ROUND2_LIMITS.rowLabel} characters ("highest risk first").`)
       if (graded) {
         const order = Array.isArray(step.answer) ? step.answer.map((a) => indexIn(items, a)) : []
         if (order.length !== items.length || order.some((i) => i < 0) || new Set(order).size !== items.length) bad('answer', `${where}: the answer lists every item once, first to last.`)
