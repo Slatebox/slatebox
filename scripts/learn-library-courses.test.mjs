@@ -24,13 +24,16 @@ const AI_LITERACY = 'ai-literacy-at-work'
 const GIT = 'git-for-teams'
 const STARTUP = 'secure-your-startup'
 const THREAT = 'threat-modeling-as-a-team'
+const PRIVACY = 'personal-data-at-work'
+const A11Y = 'accessibility-for-product-teams'
 const entryOf = (slug) => LIBRARY_COURSES.find((entry) => entry.slug === slug)
 const factsOf = (entry) => entry.steps.flatMap((step) => step.facts || [])
 const boardOf = (slate) => slate.creative?.model?.workshop
 // Acronyms the courses name on purpose (agencies, models, a contest, a museum, a talk series, a lab, a license, a company); anything else in capitals is a placeholder.
 // real names, never placeholders: agencies, models and acronyms the courses cite, the EU AI Act's Annex III and Git's HEAD
 // the second wave adds the agencies and standards B1 names (FTC, FBI, NIST's CSWP white paper series) and the protocols a web host is asked about (TLS, SPF, DKIM, DMARC)
-const NAMED = new Set(['CISA', 'NIST', 'NCSC', 'MFA', 'IBM', 'GAN', 'GPT', 'GPT-1', 'GPT-2', 'GPT-3', 'GPT-4', 'BERT', 'CASP14', 'CHM', 'TED', 'EMBL-EBI', 'SIL', 'LLC', 'CSF', 'SOC', 'ISO', 'HIPAA', 'PCI', 'FISMA', 'III', 'HEAD', 'FTC', 'FBI', 'TLS', 'SPF', 'DKIM', 'DMARC', 'CSWP'])
+// F1 and G2 add the GDPR, the UK regulator (ICO), subject access requests (SAR), the EUR-Lex reuse policy and euro, the Open Government Licence, and the accessibility standard (WCAG), its initiative (WAI) and the AA conformance level
+const NAMED = new Set(['CISA', 'NIST', 'NCSC', 'MFA', 'IBM', 'GAN', 'GPT', 'GPT-1', 'GPT-2', 'GPT-3', 'GPT-4', 'BERT', 'CASP14', 'CHM', 'TED', 'EMBL-EBI', 'SIL', 'LLC', 'CSF', 'SOC', 'ISO', 'HIPAA', 'PCI', 'FISMA', 'III', 'HEAD', 'FTC', 'FBI', 'TLS', 'SPF', 'DKIM', 'DMARC', 'CSWP', 'GDPR', 'ICO', 'SAR', 'SARS', 'EUR', 'OGL', 'WCAG', 'WCAG22', 'WAI', 'AA', 'EDPB', 'EDPS'])
 const textsOf = (value, out = []) => {
   if (typeof value === 'string') out.push(value)
   else if (Array.isArray(value)) value.forEach((item) => textsOf(item, out))
@@ -55,7 +58,7 @@ function rightPlacements(workshop, keys) {
 // ---- the seed content ------------------------------------------------------------------------------------------
 
 test('both courses pass checkCourse: every step\'s slate stands in, every check has a quiz board with every answer kept', () => {
-  assert.deepEqual(LIBRARY_COURSES.map((entry) => entry.slug), [AI, SECURITY, IR, RW, AI_LITERACY, GIT, STARTUP, THREAT])
+  assert.deepEqual(LIBRARY_COURSES.map((entry) => entry.slug), [AI, SECURITY, IR, RW, AI_LITERACY, GIT, STARTUP, THREAT, PRIVACY, A11Y])
   for (const entry of LIBRARY_COURSES) {
     const { content, secrets } = coursePackContent(entry)
     const course = cleanCourse({ ...content.course, path: content.course.path.map((step) => ({ ...step, slateId: step.stepId })) })
@@ -189,7 +192,7 @@ test('the startup seed publishes every library course with its answers in its ow
   let n = 0
   const newId = () => 'e' + ++n
   const first = await seedCoursePack({ ...stores, newId })
-  assert.deepEqual(first.created, [AI, SECURITY, IR, RW, AI_LITERACY, GIT, STARTUP, THREAT].map((slug) => COURSE_PACK_PREFIX + slug))
+  assert.deepEqual(first.created, [AI, SECURITY, IR, RW, AI_LITERACY, GIT, STARTUP, THREAT, PRIVACY, A11Y].map((slug) => COURSE_PACK_PREFIX + slug))
   for (const item of stores.items.docs) {
     assert.deepEqual([item.kind, item.origin, item.status, item.authorName, item.publishedVersion], ['course', 'builtin', 'published', 'Slatebox', 1])
     assert.equal(item.preview.kind, 'course')
@@ -353,7 +356,7 @@ test("every library course ships with the course player; a course held later wou
   const { SEEDED_LIBRARY_COURSES, HELD_LIBRARY_COURSES } = await import("../web/app/imports/api/common/learn/library-courses/index.mjs")
   assert.ok(!HELD_LIBRARY_COURSES.has(AI) && !HELD_LIBRARY_COURSES.has(SECURITY))
   // the catalog courses (2026-12-05) played on TEST first; the owner published everything on TEST (2026-12-06): nothing held
-  assert.deepEqual([...HELD_LIBRARY_COURSES], [STARTUP, THREAT])
+  assert.deepEqual([...HELD_LIBRARY_COURSES], [STARTUP, THREAT, PRIVACY, A11Y])
   assert.deepEqual(SEEDED_LIBRARY_COURSES.map((entry) => entry.slug), [AI, SECURITY, IR, RW, AI_LITERACY, GIT])
   const learnMeteor = readFileSync(new URL("../web/app/server/learn/meteor.js", import.meta.url), "utf8")
   assert.match(learnMeteor, /courses: SEEDED_LIBRARY_COURSES/)
@@ -364,9 +367,9 @@ test("every library course ships with the course player; a course held later wou
   await seedCoursePack({ ...stores, newId })
   // the unpublish path stays: a seed that leaves a published course out unpublishes it (here, Security awareness)
   const held = await seedCoursePack({ ...stores, newId, courses: SEEDED_LIBRARY_COURSES.filter((entry) => entry.slug !== SECURITY) })
-  assert.deepEqual(held.unpublished, [SECURITY, STARTUP, THREAT].map((slug) => COURSE_PACK_PREFIX + slug))
+  assert.deepEqual(held.unpublished, [SECURITY, STARTUP, THREAT, PRIVACY, A11Y].map((slug) => COURSE_PACK_PREFIX + slug))
   // the next catalog courses, held until their TEST walk, are unpublished the same way
-  for (const slug of [STARTUP, THREAT]) assert.equal(stores.items.docs.find((item) => item.slug === slug).status, 'unpublished', slug)
+  for (const slug of [STARTUP, THREAT, PRIVACY, A11Y]) assert.equal(stores.items.docs.find((item) => item.slug === slug).status, 'unpublished', slug)
   for (const slug of [IR, RW, AI_LITERACY, GIT]) assert.equal(stores.items.docs.find((item) => item.slug === slug).status, 'published', slug)
   assert.equal(stores.items.docs.find((item) => item.slug === SECURITY).status, "unpublished")
   assert.equal(stores.items.docs.find((item) => item.slug === AI).status, "published")
@@ -397,7 +400,7 @@ test("the first catalog courses carry their badge standards and rights records: 
   const { CATALOG_COURSE_BADGES, CATALOG_COURSE_RIGHTS } = await import("../web/app/imports/api/common/learn/library-courses/catalog-badges.mjs")
   const https = (url) => new URL(url).protocol === "https:"
   const BANNED = /\b(official|accredited|certified by|endorsed by|licensed by|approved by|certification)\b/i
-  for (const slug of [AI_LITERACY, GIT, STARTUP, THREAT]) {
+  for (const slug of [AI_LITERACY, GIT, STARTUP, THREAT, PRIVACY, A11Y]) {
     const entry = LIBRARY_COURSES.find((e) => e.slug === slug)
     const badge = CATALOG_COURSE_BADGES[slug]
     const rights = CATALOG_COURSE_RIGHTS[slug]
@@ -424,4 +427,39 @@ test("the first catalog courses carry their badge standards and rights records: 
   assert.doesNotMatch(JSON.stringify(e1), /a sufficient level of AI literacy|2 August 2027/)
   // the Carpentries attribution is the exact line their license asks for
   assert.ok(LIBRARY_COURSES.find((e) => e.slug === GIT).script.credits.some((c) => c.what.startsWith("Derived from \x27Version Control with Git\x27, Copyright (c) The Carpentries (https://carpentries.org), CC BY 4.0.")))
+})
+
+test("catalog wave 2 (F1 personal data, G2 accessibility): held from production, yearly privacy badge, the ICO's own attribution, WCAG quoted and never adapted", async () => {
+  const { CATALOG_COURSE_BADGES, CATALOG_COURSE_RIGHTS } = await import("../web/app/imports/api/common/learn/library-courses/catalog-badges.mjs")
+  const { HELD_LIBRARY_COURSES, SEEDED_LIBRARY_COURSES } = await import("../web/app/imports/api/common/learn/library-courses/index.mjs")
+  for (const slug of [PRIVACY, A11Y]) {
+    assert.ok(HELD_LIBRARY_COURSES.has(slug) && !SEEDED_LIBRARY_COURSES.some((e) => e.slug === slug), `${slug} held from production and self-host`)
+    const entry = LIBRARY_COURSES.find((e) => e.slug === slug)
+    // no implied endorsement or formal scheme (catalog plan 6.6)
+    assert.doesNotMatch(JSON.stringify([entry.title, entry.summary, entry.course.badge]), /certified|compliant|official|accredited|W3C|WCAG|WAI|ICO/i, slug)
+    assert.match(entry.description, /certificate of completion/)
+    // quotes 15 words or fewer, each naming where it comes from
+    for (const step of entry.script.steps.filter((s) => s.kind === "exhibit" && s.quote)) assert.ok(step.quote.text.split(/\s+/).length <= 15 && step.quote.by && step.quote.source.startsWith("https://"), `${slug} ${step.id}`)
+    // no logo, emblem or third-party picture: every hero is a kit scene or spot
+    for (const step of entry.script.steps.filter((s) => s.hero)) assert.ok(step.hero.scene && !step.hero.image, `${slug} ${step.id}`)
+  }
+  // F1: privacy is a yearly topic; the ICO attribution is the ICO's own form, page by page, and no EDPB material is used
+  const f1 = LIBRARY_COURSES.find((e) => e.slug === PRIVACY)
+  assert.equal(f1.course.recertMonths, 12)
+  const icoSources = CATALOG_COURSE_RIGHTS[PRIVACY].sources.filter((s) => s.url.startsWith("https://ico.org.uk/"))
+  assert.equal(icoSources.length, 6)
+  for (const s of icoSources) assert.match(s.attribution, /^Information Commission\u2019s Office, .+, licensed under the Open Government Licence/)
+  for (const c of f1.script.credits.filter((c) => c.url.startsWith("https://ico.org.uk/"))) assert.match(c.who, /^Information Commission\u2019s Office, .+, licensed under the Open Government Licence$/)
+  assert.doesNotMatch(JSON.stringify(f1), /edpb\.europa\.eu|edps\.europa\.eu/)
+  assert.ok(f1.steps.flatMap((s) => s.facts || []).every((f) => /^https:\/\/(ico\.org\.uk|eur-lex\.europa\.eu)\//.test(f.source)))
+  assert.deepEqual(CATALOG_COURSE_BADGES[PRIVACY].alignment.map((a) => a.targetCode), ["Article 39(1)(b)", "Article 5(1)(c)", "Article 6", "Article 15", "Article 33"])
+  // G2: built on the WAI Curricula (CC BY 4.0); WCAG 2.2 is an alignment and a quoted source, never a basedOn
+  const g2 = LIBRARY_COURSES.find((e) => e.slug === A11Y)
+  assert.deepEqual(CATALOG_COURSE_BADGES[A11Y].basedOn.map((b) => [b.url, b.license]), [["https://www.w3.org/WAI/curricula/", "CC BY 4.0"]])
+  assert.ok(CATALOG_COURSE_BADGES[A11Y].alignment.every((a) => a.targetUrl.startsWith("https://www.w3.org/TR/WCAG22/#")))
+  const wcagQuotes = g2.script.steps.filter((s) => s.kind === "exhibit" && s.quote?.source.startsWith("https://www.w3.org/TR/WCAG22/"))
+  assert.ok(wcagQuotes.length >= 3)
+  for (const step of wcagQuotes) assert.match(step.quote.by, /W3C Recommendation 12 December 2024, https:\/\/www\.w3\.org\/TR\/WCAG22\/, Copyright \u00a9 2020-2024 World Wide Web Consortium/, step.id)
+  assert.ok(g2.script.credits.some((c) => c.license === "W3C Document License (quoted, not modified)"))
+  assert.match(g2.description, /This course is based on the W3C Web Accessibility Initiative \(WAI\) Curricula on Web Accessibility/)
 })
