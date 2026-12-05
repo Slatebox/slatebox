@@ -176,7 +176,7 @@ export default function LibraryItem() {
   // On a phone: what the page offers there (phoneLibraryPlan), or null on a larger screen.
   const phonePlan = item ? phoneLibraryPlan({ phone: phoneView, kind: item.kind }) : null
   const itemUrl = item ? libraryItemUrl(typeof window === 'undefined' ? '' : window.location.origin, item.slug || item.id) : ''
-  async function copyItemLink() {
+  const copyItemLink = async () => {
     try {
       await navigator.clipboard.writeText(itemUrl)
       setLinkCopied(true)
@@ -247,13 +247,13 @@ export default function LibraryItem() {
                 )}
               </Stack>
               <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>
-                {phonePlan?.caption ? phonePlan.caption : item.kind === 'recipe'
+                {phonePlan?.caption || (item.kind === 'recipe'
                   ? 'You pick where it goes and connect your own; nothing of its author\'s comes along. You see what it makes before anything is saved.'
                   : item.kind === 'component'
                     ? 'Branch off to change how it works by chatting with Slatebox, then share your version with the library.'
                     : item.kind === 'infographic'
                       ? 'Your copy is an infographic you can edit: its look, sections and facts with their sources come along. It is private to you until you share it.'
-                      : 'Your copy is private to you until you share it.'}
+                      : 'Your copy is private to you until you share it.')}
               </Typography>
               {phonePlan?.later && (
                 <Box sx={{ mt: 2 }} data-library-phone="">
