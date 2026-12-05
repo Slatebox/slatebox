@@ -38,7 +38,7 @@ const steps = [
   ]),
   check('check-prepare', 'Check: before', [
     // a flow, not one pick: an exercise is worth running because what it finds goes back into the plan
-    slotQuestion('Assemble how a tabletop makes the plan better, first step on the left.', {
+    slotQuestion('How does a tabletop make the plan better, step by step?', {
       slots: [
         { id: 'exercise', label: 'First', caption: 'Run an exercise, such as a tabletop discussion.' },
         { id: 'find', label: 'Then', caption: 'Identify improvements from what the exercise showed.' },
@@ -69,7 +69,7 @@ const steps = [
     { id: 'rw-f13', text: 'Incident communication falls into four kinds: coordination, notification, public communication and voluntary information sharing.', source: PDF, check: 'tend to fall into four categories' },
   ]),
   check('check-during', 'Check: during', [
-    treeQuestion('Sort the ransomware moves: put each one under the function it belongs to.', {
+    treeQuestion('Which function does each ransomware move belong to?', {
       root: 'Ransomware response (CSF 2.0)',
       parents: [
         { id: 'respond', label: 'Respond' },
@@ -84,7 +84,7 @@ const steps = [
       ],
       explain: 'Containment, eradication and notification are Respond; checking backups and restoring are Recover.', factId: 'rw-f14',
     }),
-    estimateQuestion('How many kinds of incident communication does NIST name? Drag the marker.', {
+    estimateQuestion('How many kinds of incident communication does NIST name?', {
       range: [1, 10], unit: 'number', format: 'plain', answer: 4, tolerance: { kind: 'abs', full: 0, half: 1 },
       explain: 'Four: coordination, notification, public communication and information sharing.', factId: 'rw-f13',
     }),
@@ -105,7 +105,7 @@ const steps = [
   check('check-after', 'Check: after', [
     // every slot's order is NIST's: check before restoring, check before production, lessons as recovery concludes (public
     // updates go on throughout, so they are not a step in this line)
-    slotQuestion('Assemble the recovery, first step on the left.', {
+    slotQuestion('How does the recovery go, step by step?', {
       slots: [
         { id: 'verify-backup', label: 'First', caption: 'Check the backups for compromise and corruption.' },
         { id: 'restore', label: 'Then', caption: 'Restore from the clean backups.' },
@@ -122,7 +122,7 @@ const steps = [
       explain: 'Check what you restore from, restore, check again before going live, then hold the lessons-learned meeting as recovery winds down.', factId: 'rw-f15',
     }),
     { type: 'truefalse', prompt: 'Today, recovering from an incident often takes weeks or months.', answer: true, explain: 'Recovering from today\'s incidents often takes weeks or months.', factId: 'rw-f16' },
-    estimateQuestion('In NIST\'s previous guide, response and recovery usually took how many days? Drag the marker.', {
+    estimateQuestion('In NIST\'s previous guide, response and recovery usually took how many days?', {
       range: [0, 30], unit: 'number', format: 'plain', answer: 2, tolerance: { kind: 'abs', full: 1, half: 3 },
       explain: 'A day or two then; weeks or months now.', factId: 'rw-f22',
     }),

@@ -135,16 +135,17 @@ export function phoneBoard(model, style) {
 
 /**
  * A station as a phone draws it, from its top left: { notes, board: { origin, layout, style?, stations?, footprint },
- * width, height }. ids: { plate, callout, prompt, reveal? }; looks: the station's prompt and callout faces.
+ * width, height }. ids: { plate, callout? (a walked version's only), prompt, reveal? }; looks: the station's prompt and callout faces.
  */
 export function phoneStation({ ids, prompt, promptLook, model, style, callout: words = '' }) {
   const { width, pad, gap, callout, reveal } = PHONE
   const notes = {}
+  // a walked version's callout pill over the prompt; every other station has none: its question leads (no-callouts)
   const cw = calloutWidth(words)
-  notes[ids.callout] = { x: (width - cw) / 2, y: pad, width: cw, height: callout.height, size: callout.size }
+  if (ids.callout) notes[ids.callout] = { x: (width - cw) / 2, y: pad, width: cw, height: callout.height, size: callout.size }
   const look = { ...promptLook, size: PHONE.prompt }
   const ph = textHeight(prompt, look, width - 2 * pad)
-  let y = pad + callout.height + CALLOUT_GAP
+  let y = pad + (ids.callout ? callout.height + CALLOUT_GAP : 0)
   notes[ids.prompt] = { x: pad, y, width: width - 2 * pad, height: ph, size: PHONE.prompt }
   y += ph + gap
   const board = phoneBoard(model, style)
@@ -163,17 +164,19 @@ export function phoneStation({ ids, prompt, promptLook, model, style, callout: w
   return { notes, board, width: Math.max(width, fp.width + 16), height }
 }
 
-/** A check group's own plate on a phone (its callout and how many questions), from its top left. */
+/** A check group's own plate on a phone (how many questions; a walked version's callout over it), from its top left. */
 export function phoneHead({ ids, prompt, promptLook, callout: words = '' }) {
   const { width, pad, callout } = PHONE
   const look = { ...promptLook, size: PHONE.prompt }
   const ph = textHeight(prompt, look, width - 2 * pad)
   const cw = calloutWidth(words)
+  // (a walked version's callout leads; every other plate leads with its words)
+  const lead = ids.callout ? callout.height + CALLOUT_GAP : 0
   const notes = {
-    [ids.callout]: { x: (width - cw) / 2, y: pad, width: cw, height: callout.height, size: callout.size },
-    [ids.prompt]: { x: pad, y: pad + callout.height + CALLOUT_GAP, width: width - 2 * pad, height: ph, size: PHONE.prompt },
+    ...(ids.callout && { [ids.callout]: { x: (width - cw) / 2, y: pad, width: cw, height: callout.height, size: callout.size } }),
+    [ids.prompt]: { x: pad, y: pad + lead, width: width - 2 * pad, height: ph, size: PHONE.prompt },
   }
-  const height = pad + callout.height + CALLOUT_GAP + ph + pad
+  const height = pad + lead + ph + pad
   notes[ids.plate] = { x: 0, y: 0, width, height }
   return { notes, width, height }
 }

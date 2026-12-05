@@ -49,7 +49,7 @@ const steps = [
   ]),
   check('check-article-4', 'Check: what Article 4 asks', [
     { type: 'truefalse', prompt: 'Someone who uses an AI tool only for a personal, non-professional activity counts as a deployer under the Act.', answer: false, explain: 'The Act\'s definition of a deployer leaves out personal, non-professional use.', factId: 'lit-f4' },
-    placeQuestion('Drop each date of the Act on its month.', {
+    placeQuestion('In which month does each date of the Act fall?', {
       unit: 'month', range: [ym(2024, 1), ym(2028, 6)], tolerance: { full: 0, half: 1 },
       chips: [
         { id: 'published', label: 'Published in the Official Journal', at: ym(2024, 7), factId: 'lit-f8' },
@@ -84,7 +84,7 @@ const steps = [
     { type: 'truefalse', prompt: 'A system that sets a person\'s credit score is high-risk, but one that only detects financial fraud is not listed there.', answer: true, explain: 'Annex III lists credit scoring as high-risk, with an exception for detecting financial fraud.', factId: 'risk-f6' },
     // a real family tree, not three columns: employment and education are kinds of high-risk use (the learner places
     // them), and a card under high-risk alone earns half (the right family, not the exact area)
-    treeQuestion('Build the Act\'s family tree: put each area under the group it belongs to, then sort each use under its closest group.', {
+    treeQuestion('Where does each area and each use belong in the Act\'s family tree?', {
       root: 'Uses the Act names',
       parents: [
         { id: 'banned', label: 'Banned (Article 5)' },
@@ -96,14 +96,13 @@ const steps = [
       cards: [
         { id: 'emotions', label: 'Reading how employees feel at work', under: 'banned', factId: 'risk-f1' },
         { id: 'screening', label: 'Filtering job applications', under: 'employment', factId: 'risk-f4' },
-        { id: 'chatbot', label: 'A chatbot customers talk to', under: 'tell', factId: 'risk-f7' },
         { id: 'grading', label: 'Grading students\' learning outcomes', under: 'education', factId: 'risk-f5' },
         { id: 'scraping', label: 'Scraping faces online for a database', under: 'banned', factId: 'risk-f2' },
         { id: 'deep-fake', label: 'A deep fake video in an ad', under: 'tell', factId: 'risk-f8' },
       ],
-      explain: 'Inferring emotions at work and scraping faces are banned; hiring and grading tools are high-risk; chatbots and deep fakes carry a duty to tell people.', factId: 'risk-f4',
+      explain: 'Inferring emotions at work and scraping faces are banned; hiring and grading tools are high-risk; a deep fake carries a duty to tell people.', factId: 'risk-f4',
     }),
-    estimateQuestion('Up to what share of a company\'s worldwide annual turnover can a fine for a banned practice reach? Drag the marker.', {
+    estimateQuestion('Up to what share of a company\'s worldwide annual turnover can a fine for a banned practice reach?', {
       range: [0, 20], unit: 'percent', format: 'percent', answer: 7, tolerance: { kind: 'abs', full: 0, half: 2 },
       explain: 'Up to 7% of worldwide annual turnover, or 35 million euros, whichever is higher.', factId: 'risk-f9',
     }),
@@ -130,7 +129,7 @@ const steps = [
   check('check-human-oversight', 'Check: keep a person in charge', [
     { type: 'multi', prompt: 'Which of these must a person overseeing a high-risk AI system be able to do?', choices: ['Override or reverse its output', 'Stop it safely', 'Understand its limits', 'Let it decide alone when it seems sure'], answer: ['Override or reverse its output', 'Stop it safely', 'Understand its limits'], explain: 'Article 14 names understanding limits, overriding or reversing the output, and stopping the system safely.', factId: 'over-f4' },
     // a flow with a decoy: the deployer's duties for a high-risk hiring tool, from before it goes live to afterwards
-    slotQuestion('Your company will use a high-risk hiring tool. Assemble the deployer\'s duties, from before it goes live on the left.', {
+    slotQuestion('Your company will use a high-risk hiring tool. What are the deployer\'s duties, from before it goes live?', {
       slots: [
         { id: 'inform', label: 'Before', caption: 'Before it goes live at work: tell workers\' representatives and the affected workers.' },
         { id: 'assign', label: 'Then', caption: 'Give oversight to people with the competence, training and authority for it.' },
@@ -160,7 +159,7 @@ const steps = [
   check('check-people-and-data', 'Check: tell people, keep records', [
     { type: 'truefalse', prompt: 'A customer chatbot must let people know they are talking to an AI system, unless that is obvious.', answer: true, explain: 'Article 50 asks for it, unless it is obvious to a reasonably well-informed person.', factId: 'risk-f7' },
     // who owes what: the provider builds, the deployer uses, and an employer deploying at work owes its workers a word
-    treeQuestion('Who owes each duty? Place the employer under the role it is a kind of, then sort each duty under the closest one.', {
+    treeQuestion('Who owes each duty, and which role is the employer a kind of?', {
       root: 'Duties in the Act',
       parents: [
         { id: 'provider', label: 'The provider (builds it)' },
