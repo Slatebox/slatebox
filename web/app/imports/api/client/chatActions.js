@@ -36,7 +36,8 @@ export function chatClientSteps(host) {
         return host.setHuddleOn(true)
       case 'liveOpen':
       case 'liveZoom': {
-        const detail = { source: step === 'liveZoom' ? 'zoom' : null, handled: false }
+        // entry 'chat': where Listen to a call was opened from, for the growth funnel (live-opened, live-start)
+        const detail = { source: step === 'liveZoom' ? 'zoom' : null, entry: 'chat', handled: false }
         window.dispatchEvent(new CustomEvent(LIVE_ASK_EVENT, { detail }))
         if (!detail.handled) throw new Error('Listen to a call is not available on this slate for you.')
         return true

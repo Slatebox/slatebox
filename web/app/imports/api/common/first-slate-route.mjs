@@ -7,11 +7,24 @@
 //              that says what they want (?say=, linkedWords), a launch-day welcome (launchWelcome: ?ref=hn or
 //              ?ref=producthunt, or arriving from either), or a person who keeps tiles of their own there
 //              (profile.startTiles: their talks' tiles, under "Yours")
-//   'blank'    a blank slate (GetStarted): they answered before, a member, ?empty=1, or an old template link
+//   'blank'    a blank slate (GetStarted): they answered before, a member, ?empty=1, or an old template link; or, on a
+//              screen wide enough to listen, ?live=start or ?live=zoom (liveLink): a fresh slate that opens Listen to a
+//              call by itself (growth tick 46: the site's and the agents' "bring the agent to your call" links)
 import { nativeDiagramSources, readCreationBrief } from './native-diagram-brief.mjs'
 import { FIRST_TEXT_LIMIT, hasStarted, textRoute } from './first-slate.mjs'
 
 const knownSources = new Set([...nativeDiagramSources, 'pilot-budget'])
+
+/**
+ * A /new?live= link's ask (growth tick 46): 'start' (Listen to a call) or 'zoom' (Listen to a call on Zoom), else null.
+ * The slate it makes carries it on as the canvas's own ?live= (enterprise live-context.js), which opens the dialog, or
+ * for a guest the notice whose Sign up opens the free try, once the slate knows what it may offer. The person still tells
+ * the room and presses Start: the link never starts listening.
+ */
+export function liveLink(search = '') {
+  const asked = new URLSearchParams(search).get('live')
+  return asked === 'start' || asked === 'zoom' ? asked : null
+}
 
 /**
  * The words a #brief link hands to the start conversation, or '' (growth tick 43, 2026-12-04). A brief in plain words
@@ -81,12 +94,14 @@ export function launchWelcome({ search = '', referrer = '', member = false, welc
   return { key, name, ...WELCOME_JOB, loading: `Welcome, ${name}. Opening a live launch plan, no sign-up…` }
 }
 
-export function creationRoute({ hash = '', search = '', profileStart = null, member = false, stored = null, tiles = 0, referrer = '', welcomed = false }) {
+export function creationRoute({ hash = '', search = '', profileStart = null, member = false, stored = null, tiles = 0, referrer = '', welcomed = false, wide = false }) {
   if (hash && hash !== '#') {
     const source = new URLSearchParams(hash.replace(/^#/, '')).get('source')
     return source !== null && !knownSources.has(source) ? 'retired' : 'brief'
   }
   const params = new URLSearchParams(search)
+  // Listen to a call is a desktop control: on a phone the link is the plain /new
+  if (wide === true && liveLink(search)) return 'blank'
   if (params.has('template') || params.has('templateId') || params.get('empty') === '1') return 'blank'
   if (params.get('again') === '1' || params.has('job') || params.get('talk') === '1' || linkedWords(search)) return 'first'
   if (launchWelcome({ search, referrer, member, welcomed })) return 'first'

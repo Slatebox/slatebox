@@ -15,6 +15,7 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import { createCardSession, openCard, pendingInviteCard, press, ROLE_LABELS, ROOM_ASK_KINDS, runOpening } from '../../../api/common/chat-intents/share-present-cards.mjs'
 import { qrSvg } from '../../../api/common/qr-svg.mjs'
+import { reportLive } from '../../../api/client/live-growth'
 
 const CARD_SX = { p: 1.5, mt: 1, borderRadius: 2, display: 'grid', gap: 1, maxWidth: 420 }
 
@@ -89,6 +90,8 @@ export function SharePresentTurn({ match, host, initial = null }) {
   const [values, setValues] = useState(() => ({ ...(card?.fields || {}) }))
   const [busy, setBusy] = useState(false)
   const ran = useRef(false)
+  // Ask Slatebox's Live card on screen: a way in to Slatebox Live seen (growth funnel live-seen, entry chat)
+  useEffect(() => { if (card?.kind === 'live') reportLive('seen', 'chat') }, [card?.kind])
   useEffect(() => {
     if (!card?.autoRun || ran.current) return
     ran.current = true

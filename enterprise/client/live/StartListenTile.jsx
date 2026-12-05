@@ -14,6 +14,7 @@ import ButtonBase from '@mui/material/ButtonBase'
 import Typography from '@mui/material/Typography'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import HeadsetMicOutlined from '@mui/icons-material/HeadsetMicOutlined'
+import { reportLive } from '/imports/api/client/live-growth.js'
 import { askOnNextSlate, liveContext } from './live-context.js'
 import { startTileState } from './live-ui-model.mjs'
 
@@ -33,8 +34,13 @@ export default function StartListenTile({ onOpen, sx = {} }) {
     return () => { active = false }
   }, [userId, wide])
   const tile = startTileState({ status, cloud, signedIn: Boolean(userId), wide })
-  if (!tile.show || typeof onOpen !== 'function') return null
+  const shown = tile.show && typeof onOpen === 'function'
+  // on screen: a way in to Slatebox Live seen (growth funnel live-seen, entry new-tile; a first visit with no account yet
+  // is not counted: there is no account to count it for), and its press, live-opened
+  useEffect(() => { if (shown && userId) reportLive('seen', START_TILE_ENTRY) }, [shown, userId])
+  if (!shown) return null
   const open = () => {
+    reportLive('opened', START_TILE_ENTRY)
     askOnNextSlate(START_TILE_ENTRY)
     onOpen()
   }

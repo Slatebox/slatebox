@@ -9,7 +9,7 @@ import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import { check, Match } from 'meteor/check'
 import CONSTANTS from '../../imports/api/common/constants'
 import { Organizations, ProviderKeys, SlateAccess, SlatePresentations, Slates, WalletLedger } from '../../imports/api/common/models'
-import { PAY_CLOSE_STAGES, PAY_PLANS, STARTER_STEPS, cleanLabel, growthOn, paySurface, probeFromHeaders } from '../../imports/api/common/growth.mjs'
+import { LIVE_ENTRY_STEPS, PAY_CLOSE_STAGES, PAY_PLANS, STARTER_STEPS, cleanLabel, liveEntryKind, growthOn, paySurface, probeFromHeaders } from '../../imports/api/common/growth.mjs'
 import { cloudOn } from '../cloud-lock-meteor'
 import { isInstanceAdmin } from '../permissions'
 import { createDailyOnce, createGrowthFunnel, ensureGrowthIndexes, growthSummary, SUMMARY_WEEKS } from './funnel-core.mjs'
@@ -147,6 +147,16 @@ Meteor.methods({
     if (!STARTER_STEPS.includes(step)) return false
     return growth.step({ userId: this.userId, step, kind: cleanLabel(input.kind) })
   },
+  // Slatebox Live's ways in (growth tick 46): a way in seen ({ step: 'seen', entry }) or pressed ({ step: 'opened', entry }).
+  // Once per account per entry (funnel-core); a known entry only (LIVE_START_ENTRIES). Counted only for an account the
+  // beacon reported, like every side step.
+  async [CONSTANTS.methods.growth.live](input) {
+    if (!on() || !this.userId || !input || typeof input !== 'object') return false
+    const step = { seen: 'live-seen', opened: 'live-opened' }[input.step]
+    const entry = liveEntryKind(input.entry)
+    if (!LIVE_ENTRY_STEPS.includes(step) || !entry) return false
+    return growth.step({ userId: this.userId, step, kind: entry })
+  },
   // The pay sheet (pay funnel): shown, with where it was opened, or closed without paying, with how far the person got
   // (before-card, after-card, after-error). Pro and Business only; once per account per day per kind (funnel-core).
   async [CONSTANTS.methods.growth.pay](input) {
@@ -197,6 +207,7 @@ DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.forget, 
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.pay, connectionId: () => true }, 10, 60000)
 // a starter shown and one used per slate opened: a few a minute is plenty
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.starter, connectionId: () => true }, 10, 60000)
+DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.live, connectionId: () => true }, 10, 60000)
 
 // a card shown, a tap or two and a skip: a few a minute is plenty
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.foundUs, connectionId: () => true }, 10, 60000)

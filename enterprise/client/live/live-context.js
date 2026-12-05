@@ -33,7 +33,8 @@ export function onListenAsk(asker) {
   listenAsker = asker
   // arrived from Live's link (live.startLink: ?live=start or ?live=zoom): Listen to a call opens once, and the
   // person still tells the room and presses Start
-  setTimeout(landFromLink, 0)
+  // (at once, before live.status can answer, so the canvas's ask waits for that answer: askOnNextSlate)
+  landFromLink()
   return () => { if (listenAsker === asker) listenAsker = null }
 }
 function landFromLink() {
@@ -44,8 +45,12 @@ function landFromLink() {
   params.delete('live')
   const rest = params.toString()
   window.history.replaceState(window.history.state, '', window.location.pathname + (rest ? '?' + rest : '') + window.location.hash)
-  askToListen(asked === 'zoom' ? { source: 'zoom' } : {})
+  // Through the next-slate ask (growth tick 46): the canvas opens it once live.status has answered (and asks again while a
+  // slate just made is not saved yet). Asked straight away, it was refused: the button is not known until status answers.
+  askOnNextSlate(LINK_ENTRY, Date.now(), asked === 'zoom' ? 'zoom' : null)
 }
+/** The growth entry for a slate opened from Live's link (live.startLink, the start page's /new?live=start). */
+export const LINK_ENTRY = 'link'
 export const canAskToListen = () => Boolean(listenAsker?.ready?.())
 /** → whether the canvas opened it */
 export function askToListen(options = {}) {
@@ -61,8 +66,8 @@ export function askToListen(options = {}) {
 export const NEXT_SLATE_ASK_MS = 2 * 60_000
 let nextSlateAsk = null
 /** The start page: the next slate opened in this page asks to listen. */
-export function askOnNextSlate(entry, at = Date.now()) {
-  nextSlateAsk = { entry: typeof entry === 'string' ? entry : null, at }
+export function askOnNextSlate(entry, at = Date.now(), source = null) {
+  nextSlateAsk = { entry: typeof entry === 'string' ? entry : null, source: source === 'zoom' ? 'zoom' : null, at }
 }
 /** Whether an ask is waiting (and not too old). */
 export const nextSlateAskWaiting = (at = Date.now()) => Boolean(nextSlateAsk && at - nextSlateAsk.at <= NEXT_SLATE_ASK_MS)
@@ -70,7 +75,7 @@ export const nextSlateAskWaiting = (at = Date.now()) => Boolean(nextSlateAsk && 
 export function takeNextSlateAsk(at = Date.now()) {
   const ask = nextSlateAsk
   nextSlateAsk = null
-  return ask && at - ask.at <= NEXT_SLATE_ASK_MS ? { entry: ask.entry } : null
+  return ask && at - ask.at <= NEXT_SLATE_ASK_MS ? { entry: ask.entry, source: ask.source ?? null } : null
 }
 
 // Ask Slatebox's Live card (the MIT app, imports/api/client/chatActions.js) asks through a window event, as it
@@ -81,6 +86,6 @@ if (typeof window !== 'undefined' && !window.__slateboxLiveAsk) {
   window.__slateboxLiveAsk = true
   window.addEventListener(LIVE_ASK_EVENT, (event) => {
     const detail = event.detail || {}
-    detail.handled = detail.probe ? canAskToListen() : askToListen(detail.source ? { source: detail.source } : {})
+    detail.handled = detail.probe ? canAskToListen() : askToListen({ ...(detail.source && { source: detail.source }), ...(detail.entry && { entry: detail.entry }) })
   })
 }

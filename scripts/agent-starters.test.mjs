@@ -256,6 +256,8 @@ test('growth: "starter shown" and "starter used" are side steps beside the free 
     'arch-view', 'arch-make', 'arch-join', 'arch-join-requested',
     // listening to a call started (growth tick 31, live-try.test.mjs)
     'live-start',
+    // Slatebox Live's ways in seen and opened (growth tick 46, live-entry-growth.test.mjs)
+    'live-seen', 'live-opened',
     // courses: started, finished, certificate issued (growth course funnel 2026-12-04, growth-funnel.test.mjs)
     'course-start', 'course-finish', 'certificate-issued',
     // a person's first trusted input on a page (growth tick 42, growth-funnel.test.mjs)
