@@ -3,6 +3,7 @@
 // shows at once) and the server (the AI's plan, checked before it is saved).
 import { layoutNotes, rotatedBounds } from './presentationFraming.mjs'
 import { presentationNodeParts } from './presentationRuntime.mjs'
+import { roomDrawingKey } from '../../../api/common/rooms/layout.mjs'
 
 /**
  * Decks planned by this planner. An older deck is planned again: one note per step (1), an AI
@@ -175,6 +176,48 @@ function splitGroup(group, graph, max = MAX_SEGMENT) {
 }
 
 /**
+ * A room drawing (rooms/layout.mjs roomDrawingKey: an Ask the room card with its results area and the bars revealed
+ * into it, a join card, a questions list) as one note of the graph, so grouping never cuts it into rows: its box is
+ * the drawing's, its neighbours all of its notes'. `members`: the stand-in id → the drawing's ids, read as a page.
+ */
+function wholeDrawings(graph) {
+  const byKey = new Map()
+  graph.notes.forEach((_, id) => {
+    const key = roomDrawingKey(id)
+    if (key) byKey.set(key, [...(byKey.get(key) || []), id])
+  })
+  const members = new Map()
+  const standIn = new Map()
+  byKey.forEach((ids) => {
+    if (ids.length < 2) return
+    const ordered = readingOrder(ids, (id) => graph.notes.get(id).box)
+    members.set(ordered[0], ordered)
+    ordered.forEach((id) => standIn.set(id, ordered[0]))
+  })
+  if (!members.size) return { graph, members }
+  const as = (id) => standIn.get(id) ?? id
+  const merged = (map) => {
+    const out = new Map()
+    map.forEach((set, id) => {
+      const into = out.get(as(id)) || new Set()
+      set.forEach((other) => { if (as(other) !== as(id)) into.add(as(other)) })
+      out.set(as(id), into)
+    })
+    return out
+  }
+  const notes = new Map()
+  graph.notes.forEach((note, id) => {
+    if (as(id) !== id) return
+    const group = members.get(id)
+    notes.set(id, group ? { ...note, box: unionBox(group.map((m) => graph.notes.get(m).box)) } : note)
+  })
+  return {
+    graph: { ...graph, notes, edges: merged(graph.edges), near: merged(graph.near), children: new Set([...graph.children].map(as)) },
+    members,
+  }
+}
+
+/**
  * The slate's notes in groups that belong together: notes joined by connections or close to each
  * other, a large group split into its hub (with its neighbours) and its branches. Groups come in
  * reading order. `exclude`: notes presented elsewhere (a workshop's lanes); `only`: group just
@@ -182,13 +225,14 @@ function splitGroup(group, graph, max = MAX_SEGMENT) {
  */
 export function groupNotes(layout, { exclude = new Set(), only = null, max = MAX_SEGMENT } = {}) {
   const include = (id) => !exclude.has(id) && (!only || only.has(id))
-  const graph = noteGraph(layout, include)
+  const { graph, members } = wholeDrawings(noteGraph(layout, include))
   const ids = [...graph.notes.keys()]
   const boxOf = (id) => graph.notes.get(id).box
   const groups = components(ids, (id) => graph.near.get(id))
     .flatMap((group) => splitGroup(group, graph, max))
     .map((group) => readingOrder(group, boxOf))
   return readingOrder(groups, (group) => unionBox(group.map(boxOf)))
+    .map((group) => group.flatMap((id) => members.get(id) || [id]))
 }
 
 /** At most `cap` groups: groups next to each other in reading order are joined until it fits. */

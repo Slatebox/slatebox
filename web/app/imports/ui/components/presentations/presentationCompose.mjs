@@ -11,6 +11,7 @@ import * as shapes from 'slateboxjs/shapes'
 import { artImage } from './presentationArt.mjs'
 import { DEFAULT_STYLE, STYLES, STYLE_IDS, cleanStyleRef, resolveStyle, textOn } from './presentationStyles.mjs'
 import { groupNotes } from './presentationPlan.mjs'
+import { pollPart, roomDrawingKey } from '../../../api/common/rooms/layout.mjs'
 import { rotatedBounds } from './presentationFraming.mjs'
 import { phraseOf, voiceCaption, voiceKicker } from './presentationVoice.mjs'
 
@@ -266,6 +267,9 @@ function captionFor(styleId, layout, ids, graph, groups, texts, { index = 0, num
 function canTake(layout, ids, graph, groups) {
   const set = new Set(ids)
   const parts = groups.filter((group) => group.ids.some((id) => set.has(id)))
+  // A room drawing (a poll with its results, a join card) is shown whole and plain: never a hero zoom on one of
+  // its notes, a big number lifted from its counts, or a sweep that pairs it with the next group.
+  if (ids.some((id) => roomDrawingKey(id))) return layout === 'group'
   if (layout === 'bigNumber') return Boolean(numberIn(ids, graph))
   if (layout === 'sweep' || layout === 'compare') return parts.length >= 2
   if (layout === 'trace') return Boolean(graph.root) && !ids.includes(graph.root)
@@ -273,6 +277,35 @@ function canTake(layout, ids, graph, groups) {
   if (layout === 'quote') return ids.some((id) => words(graph.notes.get(id)?.text).length >= 4)
   if (layout === 'overview') return false
   return true
+}
+
+/**
+ * A poll's look in a style: a chart drawn in the style's words color and accent on its background, the notes kept
+ * where and as large as they are (bars as long as their counts). The question in the display font, a thin solid
+ * edge round the results, bars in the accent. null for any other note (a join card and a questions list keep their
+ * own white cards: a QR code needs its light ground).
+ */
+export function pollLook(id, style) {
+  const part = pollPart(id)
+  if (!part) return null
+  const ink = textOn(style.bg)
+  const accent = style.palette?.[0] || style.chrome?.accent || ink
+  const body = style.fonts?.body
+  const plain = { backgroundColor: 'transparent', borderWidth: 0, fontColor: ink, ...(body ? { fontFamily: body } : {}) }
+  if (part === 'card') return { ...plain, ...(style.fonts?.display ? { fontFamily: style.fonts.display } : {}) }
+  if (part === 'area') return { backgroundColor: 'transparent', borderColor: ink, borderWidth: 1, borderOpacity: 0.35, borderStyle: 'solid' }
+  if (part === 'bar') return { backgroundColor: accent, borderWidth: 0 }
+  return plain
+}
+
+/** Whether a step shows a room drawing (a poll with its results, a join card, a questions list). */
+const showsRoomDrawing = (step) => (step?.nodeIds || []).some((id) => roomDrawingKey(id))
+
+/** Step ids with every note of each room drawing they touch: a step that shows part of a poll shows all of it. */
+function wholeDrawingIds(ids, graph) {
+  const keys = new Set(ids.map(roomDrawingKey).filter(Boolean))
+  if (!keys.size) return ids
+  return [...new Set([...ids, ...graph.list.map((note) => note.id).filter((id) => keys.has(roomDrawingKey(id)))])]
 }
 
 // A picture a step asks for, from its notes' words (never the slate's own name, which finds the
@@ -491,8 +524,11 @@ export function normalizeDirection(raw, layout, { name = '' } = {}) {
   const rawSteps = (Array.isArray(raw?.steps) ? raw.steps : Array.isArray(raw?.segments) ? raw.segments : []).slice(0, MAX_STEPS * 2)
   let steps = rawSteps.map((step, index) => {
     if (!step || typeof step !== 'object') return null
-    const layoutId = STEP_LAYOUTS.includes(step.layout) ? step.layout : 'group'
-    const nodeIds = [...new Set([step.nodeIds ?? []].flat().filter((id) => typeof id === 'string' || typeof id === 'number').map(String))].filter(known).slice(0, 200)
+    const named = [...new Set([step.nodeIds ?? []].flat().filter((id) => typeof id === 'string' || typeof id === 'number').map(String))].filter(known)
+    const nodeIds = wholeDrawingIds(named.slice(0, 200), graph)
+    // A room drawing is shown whole and plain, whatever layout was asked for.
+    const drawing = showsRoomDrawing({ nodeIds })
+    const layoutId = !drawing && STEP_LAYOUTS.includes(step.layout) ? step.layout : 'group'
     let caption = cleanCaption(typeof (step.caption ?? step.narrative) === 'string' ? (step.caption ?? step.narrative) : '')
     if (!caption || repeatsNote(caption, texts)) caption = nodeIds.length ? captionFor(styleId, layoutId, nodeIds, graph, groups, texts, { index }) : ''
     const out = { layout: layoutId, nodeIds, kicker: short(step.kicker, 48), caption }
@@ -503,7 +539,7 @@ export function normalizeDirection(raw, layout, { name = '' } = {}) {
       out.number = short(String(step.number), 8)
       out.numberLabel = short(step.numberLabel, 60)
     }
-    if (step.detail && typeof step.detail === 'object') {
+    if (!drawing && step.detail && typeof step.detail === 'object') {
       out.detail = { label: short(step.detail.label, 8) || '★', fine: short(step.detail.fine, 120), caption: cleanCaption(step.detail.caption) || captionFor(styleId, 'deep', nodeIds, graph, groups, texts) }
     }
     const image = cleanImage(step.image)
@@ -536,17 +572,17 @@ export function normalizeDirection(raw, layout, { name = '' } = {}) {
   steps = steps.slice(0, MAX_STEPS)
   // Never one layout three times running.
   for (let i = 2; i < steps.length; i += 1) {
-    if (steps[i].layout === steps[i - 1].layout && steps[i].layout === steps[i - 2].layout) {
+    if (steps[i].layout === steps[i - 1].layout && steps[i].layout === steps[i - 2].layout && !showsRoomDrawing(steps[i])) {
       steps[i].layout = def.rhythm.find((candidate) => candidate !== steps[i].layout && !['bigNumber', 'quote', 'sweep', 'compare'].includes(candidate)) || 'group'
     }
   }
   // At least one surprising beat: a trace home, else a deep zoom, else a big number.
   const surprising = steps.some((step) => SURPRISES.has(step.layout) || step.detail)
   if (!surprising && steps.length > 1) {
-    const traceable = graph.root ? steps.findLastIndex((step, i) => i > 0 && !step.nodeIds.includes(graph.root)) : -1
+    const traceable = graph.root ? steps.findLastIndex((step, i) => i > 0 && !step.nodeIds.includes(graph.root) && !showsRoomDrawing(step)) : -1
     if (traceable > 0) steps[traceable].layout = 'trace'
     else {
-      const dive = steps.findIndex((step, i) => i > 0)
+      const dive = steps.findIndex((step, i) => i > 0 && !showsRoomDrawing(step))
       if (dive > 0) steps[dive].detail = { label: '★', fine: short(texts.join(' · '), 90), caption: captionFor(styleId, 'deep', steps[dive].nodeIds, graph, groups, texts) }
     }
   }
@@ -686,6 +722,18 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
   const skin = {}
   const boxes = new Map()
   graph.list.forEach((note) => {
+    // A poll stays a chart: its own boxes and sizes, the style's colors and fonts.
+    const chart = pollLook(note.id, style)
+    if (chart) {
+      boxes.set(note.id, { ...note.box })
+      skin[note.id] = { ...chart, x: note.box.x, y: note.box.y, width: note.box.width, height: note.box.height }
+      return
+    }
+    // A join card (its QR needs the light ground) and a questions list keep their own look.
+    if (roomDrawingKey(note.id)) {
+      boxes.set(note.id, { ...note.box })
+      return
+    }
     const role = roleOf(note.id)
     const look = style.skin(role, branch(note.id), style.palette, note.id)
     let { width, height } = note.box
