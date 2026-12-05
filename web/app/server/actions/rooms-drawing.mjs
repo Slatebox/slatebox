@@ -22,9 +22,9 @@ import { problem } from './errors.mjs'
 import { loadSlate } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { applyToCanvas } from './slate-operations.mjs'
-import { askCardPlan, boxOf, joinCardPlan, placeBeside, questionsPlan, removeNotes, resultsPlan } from '../../imports/api/common/rooms/layout.mjs'
+import { askCardPlan, boxOf, joinCardPlan, placeBeside, questionsPlan, removeNotes, resultsPlan, revealedAreaChanges } from '../../imports/api/common/rooms/layout.mjs'
 import { POLL_OPTIONS, OPTION_TEXT_MAX, QUESTION_TEXT_MAX } from '../../imports/api/common/rooms/activity.mjs'
-import { addToStep, deckFor, stepBox } from '../rooms/steps.mjs'
+import { addToStep, deckFor, stepBox, stepHolding } from '../rooms/steps.mjs'
 import { qrPng, shortLinkOf } from '../rooms/join-card.mjs'
 
 const TOOLSET = 'presenting'
@@ -286,13 +286,16 @@ async function revealActivity(principal, ctx) {
     plan = resultsPlan({ activity, results: claim.results, area, nodes: slate.nodes || [] })
     const operations = [
       ...removeNotes(slate.nodes, activity.noteIds || []),
-      // The results area's words make way for the bars drawn in it.
-      ...(area ? [{ kind: 'update_nodes', target: { ids: [ask.noteIds.results] }, changes: { text: '' } }] : []),
+      // The results area's words make way for the bars drawn in it, and its dashed placeholder edge becomes a panel.
+      ...(area ? [{ kind: 'update_nodes', target: { ids: [ask.noteIds.results] }, changes: revealedAreaChanges() }] : []),
       ...plan.operations,
     ]
     await save(principal, slate, ctx, { message: plan.message, operations }, 'Audience results')
-    const stepIndex = ask?.stepIndex ?? activity.stepIndex ?? 0
-    await addToStep(deps, { slate, deck: await deckFor(deps, principal, slate), stepIndex, add: plan.noteIds, remove: activity.noteIds || [] })
+    const deck = await deckFor(deps, principal, slate)
+    // The step that shows the question now: a deck made after the ask places it where its notes fell.
+    const asked = ask?.stepIndex ?? activity.stepIndex ?? 0
+    const stepIndex = ask ? stepHolding(deck, [ask.noteIds.card, ask.noteIds.results], asked) : asked
+    await addToStep(deps, { slate, deck, stepIndex, add: plan.noteIds, remove: activity.noteIds || [] })
     room = await rooms.finishReveal(stored._id, activity.id, { noteIds: plan.noteIds })
   } catch (error) {
     await rooms.releaseReveal(stored._id, activity.id).catch(() => {})

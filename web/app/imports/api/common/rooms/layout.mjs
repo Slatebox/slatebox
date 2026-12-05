@@ -278,6 +278,43 @@ export function askCardPlan({ askId, kind, publicPart, at = null, nodes = [] } =
   return { message: 'Ask the room.', operations, noteIds: [ids.card, ids.results], ids }
 }
 
+/**
+ * The results area once the bars are drawn in it: a plain white panel with a thin solid edge, its words gone. The
+ * dashed edge and grey words only say "results go here"; kept after the reveal they read as an unfinished slide.
+ */
+export function revealedAreaChanges() {
+  return { text: '', backgroundColor: CARD, borderColor: EDGE, borderWidth: 1, borderStyle: 'solid' }
+}
+
+// ── One drawing ────────────────────────────────────────────────────────────────────────────────────────
+
+const DRAWING_ID = /^r([arjq])([0-9a-z]{7})-/
+const DRAWING_KIND = Object.freeze({ a: 'ask', r: 'ask', j: 'join', q: 'questions' })
+
+/**
+ * Which room drawing a note belongs to, from its id: 'ask:<key>' for an Ask the room card, its results area and the
+ * bars revealed into it (one question, one key: the activity of an ask is the ask), 'join:<key>' for a join card,
+ * 'questions:<key>' for a questions list; null for any other note. A presentation keeps a drawing in one step
+ * (presentationPlan.mjs groupNotes), so a poll is never cut into rows.
+ */
+export function roomDrawingKey(id) {
+  const m = DRAWING_ID.exec(String(id ?? ''))
+  return m ? `${DRAWING_KIND[m[1]]}:${m[2]}` : null
+}
+
+const PART_OF = Object.freeze({ q: 'card', r: 'area', h: 'heading', l: 'label', b: 'bar', c: 'count' })
+
+/**
+ * What part of a poll (an Ask the room drawing) a note is: 'card' (the question), 'area' (the results area), 'heading'
+ * (how many answered), 'label', 'bar' or 'count' (a row); null for a join card, a questions list or any other note.
+ */
+export function pollPart(id) {
+  const key = roomDrawingKey(id)
+  if (!key?.startsWith('ask:')) return null
+  const m = /-([a-z])\d*$/.exec(String(id))
+  return (m && PART_OF[m[1]]) || null
+}
+
 /** Taking notes off the slate, the ones of `ids` it still has: a delete_nodes operation, or none. */
 export function removeNotes(nodes = [], ids = []) {
   const have = new Set((nodes || []).map((node) => String(node?.options?.id)))
