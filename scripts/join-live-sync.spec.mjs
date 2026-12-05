@@ -22,6 +22,8 @@ const PHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWe
 const q = PROBE ? '?probe=1' : ''
 // How long a note may take to reach the other screen. Live is well under a second; a reload never comes.
 const LIVE_MS = 15000
+// How long the phone case holds the answer to the join's token ask (TEST took about this long on a phone).
+const TOKEN_LATENCY_MS = 4000
 
 const desktop = { viewport: { width: 1440, height: 900 }, userAgent: DESKTOP_UA }
 const phone = { viewport: { width: 390, height: 844 }, userAgent: PHONE_UA, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }
@@ -138,6 +140,18 @@ test('a note added on a phone the moment Join to edit lands still reaches the ow
   const { owner, link } = await ownersSlate(browser, { board: true })
   const { visitor, errors } = await visitorOn(browser, link, phone)
   await visitor.waitForFunction(() => Boolean(window.slate.v2.nodes.one('card-example-2')), null, { timeout: 60000 })
+  await expect.poll(() => visitor.evaluate(() => window.slate.v2.collab?.getRole?.()), { timeout: 30000 }).toBe('read')
+  // The new token takes as long to come as it did on TEST (a phone on a real network): the screen's answer to the
+  // join's ask is held for a moment, so the note is made while the role is still read. A local server answers in
+  // a few milliseconds, which hid the gap.
+  await visitor.evaluate((ms) => {
+    const collab = window.slate.v2.collab
+    const ask = collab.options.refreshWebsocketParams ?? window.slate.v2.options.events?.onRefreshCollaboration
+    collab.options.refreshWebsocketParams = async (reason) => {
+      if (reason === 'access-changed') await new Promise((resolve) => setTimeout(resolve, ms))
+      return ask(reason)
+    }
+  }, TOKEN_LATENCY_MS)
   await visitor.getByRole('button', { name: 'Edit this slate' }).click({ timeout: 30000 })
   await expect(visitor.getByRole('button', { name: 'Join to edit' })).toBeVisible({ timeout: 30000 })
   await visitor.getByRole('button', { name: 'Join to edit' }).click()
