@@ -25,16 +25,62 @@ export const laneTool = () => ({ ...laneChangeTool, description: promptText('too
 
 // The lane chat's instructions (workshop.lane.system): the command formats are the reader's own.
 // A grid sheet's are its own (grid-chat.mjs gridEditFormats): a page, a grid, tiles in cells, pages, rules and print.
+// A matrix board's two axes (x across, y up), or null.
+const matrixAxes = (board) => {
+  if (board?.nest?.layout !== 'matrix' || !Array.isArray(board.nest.axes)) return null
+  const [x, y] = board.nest.axes.map(id => (board.nest.fields ?? []).find(field => field.id === id))
+  return x?.label && y?.label ? { x, y } : null
+}
+
 // A board's own fields, which its reader takes too (nest-chat.mjs, board-chat.mjs) but the plain formats never named: a
 // goal's team on a board of owners, a deal's amount on a pipeline. Growth tick 26 (2026-12-02, prod): asked for goals with
 // owners on Goals & owners and for deals on the Sales pipeline, the agent added goals no team owned and deals with "no
 // amount yet" (or the amount in the deal's name), since it was never told how to say either.
 export function boardEditFormats(board) {
   const formats = []
+  // a tree (an org chart, goals, a discovery tree): a card goes under another by its reader's own sentence (nest-chat.mjs);
+  // growth tick 60: asked to add two people to the reorg sandbox, the agent knew only "Move CARD to LANE" and declined
+  if (board?.nest?.layout === 'tree') formats.push('Move CARD under CARD')
   const owners = (board?.nest?.owners ?? []).map(owner => owner?.label).filter(label => typeof label === 'string' && label.trim())
   if (owners.length) formats.push('Give CARD to TEAM (TEAM is one of ' + owners.join(', ') + ')')
   if (board?.kind === 'pipeline') formats.push('Add deal NAME for $AMOUNT to LANE', 'Price CARD at $AMOUNT')
+  // An impact × effort matrix (growth tick 60): its scores and squares, which its reader takes (nest-chat.mjs) but the
+  // agent was never told, so it could only park new ideas in Not scored yet.
+  const axes = matrixAxes(board)
+  if (axes) formats.push(`Score CARD ${axes.y.label} N, ${axes.x.label} N (each 1 to 10)`, 'Move CARD to Do now, Plan it, Later or Skip')
   return formats
+}
+
+// a matrix's squares as its reader sorts them (nest-chat.mjs: a score of 5 or more is high): [id, label, x high, y high]
+const SQUARES = [['do-now', 'Do now', false, true], ['plan', 'Plan it', true, true], ['later', 'Later', false, false], ['skip', 'Skip', true, false]]
+
+/**
+ * What on the board is already full (growth tick 60): a column at its limit, a matrix square its rule caps. Sent to the
+ * lane chat beside the board (fullNow), so it never proposes a card where the board's rules will refuse it (the sales
+ * pipeline's Proposal and impact × effort's Do now open full). → sentences, or [] when nothing is full
+ */
+export function boardFull(board) {
+  if (!board || !Array.isArray(board.lanes) || !Array.isArray(board.cards)) return []
+  const rules = (board.behaviour?.rules ?? []).filter(rule => rule && rule.on !== false && rule.severity !== 'warn')
+  const lanes = board.lanes.flatMap(lane => {
+    const caps = [lane.capacity, ...rules.filter(rule => rule.kind === 'capacity' && rule.where === lane.id).map(rule => rule.max)]
+      .filter(max => Number.isInteger(max) && max >= 0)
+    if (!caps.length) return []
+    const max = Math.min(...caps)
+    const held = board.cards.filter(card => card.laneId === lane.id && !card.parentId).length
+    return held >= max ? [`${lane.label} holds ${held} of ${max}: add or move no cards there`] : []
+  })
+  const axes = matrixAxes(board)
+  if (!axes) return lanes
+  const scored = board.cards.filter(card => card.laneId === board.lanes[0]?.id && Number.isFinite(card.fields?.[axes.x.id]) && Number.isFinite(card.fields?.[axes.y.id]))
+  const squares = rules.filter(rule => rule.kind === 'quadrant' && Number.isInteger(rule.max)).flatMap(rule => {
+    const square = SQUARES.find(([id]) => id === rule.quadrant)
+    if (!square) return []
+    const [, label, across, up] = square
+    const held = scored.filter(card => (card.fields[axes.x.id] >= 5) === across && (card.fields[axes.y.id] >= 5) === up).length
+    return held >= rule.max ? [`${label} holds ${held} of ${rule.max}: score no more cards into it`] : []
+  })
+  return [...lanes, ...squares]
 }
 export const laneSystemValues = (board) => ({ editFormats: (board?.kind === 'grid' ? gridEditFormats : [...laneEditFormats, ...boardEditFormats(board)]).join('; ') })
 export const laneInstructions = (board) => promptText('workshop.lane.system', laneSystemValues(board))

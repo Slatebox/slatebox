@@ -36,6 +36,11 @@ export const STARTER_COPY = Object.freeze({
   // of the conversation (worded apart from the message box's Keep changes and Discard preview, which stay)
   autoKeepButton: 'Keep it on my board',
   autoDiscardButton: 'Discard',
+  // growth tick 60: when the agent's two tries both fail, the board's ready-made example waits instead (never a refusal)
+  autoFallbackHeading: 'Here is a ready-made example on your board',
+  autoFallbackBody: 'It has dashed outlines and is not kept yet. Keep it to start from it, or discard it and ask the agent for your own.',
+  fallbackReply: 'Here is a ready-made example, so you can see how this board works. Keep it or discard it, then ask for your own.',
+  fallbackKeep: 'This is a ready-made example. Keep it on your board?',
 })
 
 // Growth side steps (imports/api/common/growth.mjs AGENT_STEPS): reported by the page, counted once per account.
@@ -104,11 +109,18 @@ export const BOARD_CASES = Object.freeze({
   'builtin-sales-pipeline': starter('fill', 'Make this an example for a design agency: add five made-up client deals where they fit, each for an amount like $18k'),
   'builtin-budget': starter('fill', 'Fill this in for a team offsite'),
   // tick 26 (prod): "Fill this in for a team of twelve" came back as questions; made-up people came back as a preview in 24 s
-  'builtin-reorg-sandbox': starter('fill', 'Make this an example for a team of twelve: add two made-up people where they fit'),
+  // Growth tick 60 (test, 1 of 3): "add two made-up people where they fit" was declined ("this board keeps the cards it came
+  // with"): the agent knew no way to put a card under a manager. It is told now (lane-chat.mjs 'Move CARD under CARD'), and
+  // the request names where they go.
+  'builtin-reorg-sandbox': starter('fill', 'Make this an example for a team of twelve: add two made-up people, each under the manager they report to'),
   'builtin-team-board': example('a team of five'),
   'builtin-retro': example('a two-week sprint'),
   'builtin-pros-cons': example('moving our team to a four-day week'),
-  'builtin-impact-effort': starter('fill', 'Fill this in with five ideas for growing a newsletter'),
+  // Growth tick 60 (2026-12-05): "Fill this in with five ideas for growing a newsletter" was declined on test (tick 55's
+  // headless run) and otherwise parked the ideas in Not scored yet: the board already holds nine product ideas, its Do now
+  // square already holds the 3 its rule allows, and the agent was never told how to score a card. A rename to the case
+  // keeps every score where it is (so no square overfills) and fills the matrix, like the incident review.
+  'builtin-impact-effort': starter('fill', 'Make this board about growing a newsletter: rename each idea to fit'),
   'builtin-triage': example('bugs in a new mobile app'),
   // a tree that keeps the cards it came with (growth tick 15): renamed to the case, like a launch plan (growth tick 18)
   'builtin-incident-review': starter('fill', 'Make this review about a 30-minute checkout outage: rename each card to fit'),
@@ -130,6 +142,142 @@ export const BOARD_CASES = Object.freeze({
 export const AUTO_BOARDS = Object.freeze([...EXAMPLE_BOARDS, 'builtin-hiring-plan', 'builtin-launch-plan', 'builtin-customer-go-live', 'builtin-goals-owners',
   'builtin-must-should-could', 'builtin-sales-pipeline', 'builtin-impact-effort', 'builtin-decision-path', 'builtin-incident-review',
   'builtin-reorg-sandbox', 'builtin-discovery-tree'])
+
+// Growth tick 60 (2026-12-05): the example must end in a preview, every time. On test the agent once declined its own
+// example (impact × effort), and the guest saw an empty board with a refusal: the worst first minute. So an example that
+// comes back as words only (a refusal, a question), as no change, or as an error is asked once more in plainer words
+// (exampleRetryRequest), and if that fails too, the board's own ready-made example (EXAMPLE_FALLBACKS) is previewed in its
+// place, made by the board's own sentences with no agent call: the same dashed preview with Keep and Discard, nothing kept
+// without a press. Each such run is counted (growth side step example-failed, exampleFailedKind).
+
+/** How an example's answer ended: 'preview' (something to keep), 'refused' (words only), or 'no-ops' (no change). */
+export function exampleOutcome(proposal, model = null) {
+  if (!proposal || typeof proposal !== 'object') return 'refused'
+  if (proposal.drawing) return 'preview'
+  if (!proposal.workshop) return 'refused'
+  if (model && JSON.stringify(proposal.workshop) === JSON.stringify(model)) return 'no-ops'
+  return 'preview'
+}
+
+// The second try: the same request, with what an example may do said plainly (made-up content is fine, the board's
+// limits hold, no questions back). Lowercase prose, never a placeholder token (it is the agent's turn on the page).
+const RETRY_WORDS = 'This is an example to show how the board works, so make up believable content yourself and do not ask questions. ' +
+  'Keep within the board’s rules: put no more cards in a column or square than it holds, and rename the cards it already has where the request says so. ' +
+  'Propose the change with the board’s own commands.'
+/** The request asked once more after a refusal, no change or an error: the board's own request, then RETRY_WORDS. */
+export const exampleRetryRequest = (text) => `${String(text ?? '').trim().replace(/[.\s]+$/, '')}. ${RETRY_WORDS}`
+
+// The board's ready-made example, previewed when the agent's two tries both fail: the case its request names, written
+// in the board's own sentences (lane-conversation.mjs, nest-chat.mjs, board-chat.mjs; a map's map-direct-edits.mjs), so
+// the board's rules decide it as they decide a drag (scripts/example-reliable.test.mjs applies each one).
+const ready = (...commands) => Object.freeze(commands)
+export const EXAMPLE_FALLBACKS = Object.freeze({
+  'builtin-team-board': ready('Add card Plan the team offsite to To do', 'Add card Write the quarterly update to Doing',
+    'Add card Onboarding checklist for Sam to Review', 'Add card Move standup to 9:30 to Done'),
+  'builtin-retro': ready('Add card Shipped search on time to Went well', 'Add card Pairing on the API work to Went well',
+    'Add card Too many meetings on Thursdays to Change', 'Add card Demo work in progress on Fridays to Try'),
+  'builtin-pros-cons': ready('Add card More time to rest and recharge to Pros', 'Add card Easier hiring to Pros',
+    'Add card Harder to cover customer support to Cons', 'Add card Output stays the same to Criteria', 'Add card Rework the support rota to Costs'),
+  'builtin-triage': ready('Add card Login button hidden on small phones to New', 'Add card App crashes on large photos to Today',
+    'Add card Push alerts arrive twice to Waiting', 'Add card Dark mode text unreadable to Done'),
+  'builtin-now-next-later': ready('Add card Fix onboarding drop-off to Now', 'Add card Team workspaces to Next',
+    'Add card Offline mode to Later', 'Add card Public API to Later'),
+  'builtin-break-down-problem': ready('Rename card Churn rose in Q3 to Trial users leave before day 7',
+    'Rename card Onboarding drop-off to They never invite a teammate', 'Rename card Price rise in July to The pricing page is confusing',
+    'Rename card A competitor’s free tier to A rival offers a longer trial', 'Rename card Setup needs an engineer to Setup needs an admin',
+    'Rename card Ship guided setup to Ship a guided first project', 'Rename card Survey churned accounts to Interview five lapsed trials'),
+  'builtin-hiring-plan': ready('Rename card Senior eng to Senior backend engineer', 'Rename card Senior eng #2 to Mobile engineer',
+    'Rename card Designer to Product designer', 'Rename card AE to Account executive', 'Rename card AE #2 to Sales development rep'),
+  'builtin-launch-plan': ready('Rename card Design to App store screenshots', 'Rename card Build to Build the iOS app',
+    'Rename card QA to Beta test with 50 users', 'Rename card Copy to Store listing copy', 'Rename card Launch post to Launch announcement'),
+  'builtin-customer-go-live': ready('Rename card Kickoff to Kickoff with the 50-seat team', 'Rename card Send data to Send the user list',
+    'Rename card Configure to Set up single sign-on', 'Rename card Security review to Security questionnaire',
+    'Rename card Train admins to Train the five admins', 'Rename card Sign-off to Go-live sign-off'),
+  'builtin-goals-owners': ready('Rename card Activation to 40% to Free-trial conversion up 15%', 'Rename card 99.9% uptime to 99.95% uptime',
+    'Rename card Partner channel live to $500k qualified pipeline a quarter', 'Give Free-trial conversion up 15% to Growth',
+    'Give 99.95% uptime to Platform', 'Give $500k qualified pipeline a quarter to Sales'),
+  'builtin-must-should-could': ready('Add card Weekly meal plan to Must', 'Add card Shopping list from the plan to Must',
+    'Add card Dietary filters to Should', 'Add card Share a plan with family to Could'),
+  'builtin-sales-pipeline': ready('Add deal Riverside Dental website for $18k to Lead', 'Add deal Fern & Co rebrand for $24k to Qualified',
+    'Add deal Atlas Gym app for $32k to Lead'),
+  'builtin-impact-effort': ready('Rename card Faster search to Referral rewards', 'Rename card SSO to Welcome email series',
+    'Rename card Exports to Share buttons in each issue', 'Rename card Mobile app to Launch a podcast', 'Rename card @summaries to Paid ads',
+    'Rename card Dark mode to New header design', 'Rename card Rewrite billing to Rebuild the website', 'Rename card Slack alerts to Guest writers',
+    'Rename card Audit log to Swap mentions with other newsletters'),
+  'builtin-decision-path': ready('Rename board to How should our shop take payments?', 'Option A should be called Card payments through a processor',
+    'Option B should be called Checkout through a marketplace', 'Decide should be called Pick one by Friday'),
+  'builtin-incident-review': ready('Rename card Sign-in outage, 14 Nov to Checkout down for 30 minutes',
+    'Rename card Expired certificate to Payment provider timeouts', 'Rename card Renewal alert went to an old inbox to Timeout set too low in config',
+    'Rename card Send alerts to the on-call rota to Alert on payment errors'),
+  'builtin-reorg-sandbox': ready('Rename card Account exec 1 to Jamie Fox, Account exec', 'Rename card Account exec 2 to Noor Ali, Account exec'),
+  'builtin-discovery-tree': ready('Rename card Activation to 40% to Trial to paid at 20%', 'Rename card Onboarding is slow to Setup takes too long',
+    'Rename card Data trust to Unsure their data is safe', 'Rename card Hard to share results to Hard to show the team',
+    'Rename card Guided setup to Guided first project', 'Rename card CSV import to Import from spreadsheets',
+    'Rename card Reconcile with finance to Security page and badges', 'Rename card Templates gallery to Ready-made templates',
+    'Rename card Slack digest to Weekly results email'),
+})
+
+/**
+ * The board's ready-made example applied to `model` by the board's own readers, or null when it has none or one of its
+ * sentences is refused (the board changed since it opened). read(model, sentence) → { workshop } is the board's reader:
+ * proposeLaneReply for a lane board, proposeDirectMapEdit for a map. → the proposed board
+ */
+export function applyExampleFallback(itemId, model, read) {
+  const commands = EXAMPLE_FALLBACKS[itemId]
+  if (!commands || !model || typeof read !== 'function') return null
+  let next
+  try {
+    next = commands.reduce((board, command) => {
+      if (!board) return null
+      const made = read(board, command)
+      // a move the rules refuse unless the person says so is never part of a ready-made example
+      return made?.workshop && !made.override ? made.workshop : null
+    }, model)
+  } catch { return null }
+  return next && next !== model ? next : null
+}
+
+// The growth side step for an example that did not come back as a preview the first time (growth.mjs STARTER_STEPS):
+// kind '<board>.<how it failed>.<what showed>', such as impact-effort.refused.fallback. Reasons: refused, no-ops, error.
+// What showed: retry (the second try made a preview), fallback (the ready-made example), none (neither: the refusal shows).
+export const EXAMPLE_FAILED = 'example-failed'
+export const EXAMPLE_FAIL_REASONS = Object.freeze(['refused', 'no-ops', 'error'])
+export const EXAMPLE_THEN = Object.freeze(['retry', 'fallback', 'none'])
+export function exampleFailedKind(itemId, reason, then) {
+  const board = String(itemId ?? '').replace(/^builtin-/, '').replace(/[^a-z0-9-]/g, '').slice(0, 22) || 'board'
+  return `${board}.${EXAMPLE_FAIL_REASONS.includes(reason) ? reason : 'error'}.${EXAMPLE_THEN.includes(then) ? then : 'none'}`
+}
+
+/**
+ * The agent's own example, run so it ends in a preview (growth tick 60). The first answer that is words only, no change or
+ * an error is asked once more in plainer words (exampleRetryRequest); if that fails too, the board's ready-made example.
+ *   ask(text) → the conversation's answer to a request (as submit sends it); model: the board as it is; board: the library
+ *   item; message: the example's request; stops(err): an error that keeps its own turn (the allowance's refusals), thrown
+ *   from the first try as before; fallback() → the ready-made example's proposed board, or null; failed(kind): counts it.
+ * → the answer to show ({ reply, workshop, fallback: true, … } for the ready-made one); throws the first error when nothing
+ *   else could be shown.
+ */
+export async function runExample({ ask, model, board, message, stops = () => false, fallback = async () => null, failed = () => {} }) {
+  const attempt = async (text) => {
+    try {
+      const answer = await ask(text)
+      const how = exampleOutcome(answer, model)
+      return how === 'preview' ? { answer } : { answer, how }
+    } catch (err) { return { err, how: 'error' } }
+  }
+  const first = await attempt(message)
+  if (!first.how) return first.answer
+  if (first.err && stops(first.err)) throw first.err
+  const again = await attempt(exampleRetryRequest(message))
+  if (!again.how) { failed(exampleFailedKind(board, first.how, 'retry')); return again.answer }
+  let madeUp = null
+  try { madeUp = await fallback() } catch { madeUp = null }
+  failed(exampleFailedKind(board, first.how, madeUp ? 'fallback' : 'none'))
+  if (madeUp) return { reply: STARTER_COPY.fallbackReply, workshop: madeUp, fallback: true }
+  // no ready-made example for this board: the first answer stands, as before
+  if (first.err) throw first.err
+  return first.answer
+}
 
 // Boards that hold a plan: the agent can point out what could go wrong.
 const PLAN_BOARDS = new Set(['builtin-hiring-plan', 'builtin-goals-owners',

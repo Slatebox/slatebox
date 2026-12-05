@@ -143,7 +143,8 @@ Meteor.methods({
   async [CONSTANTS.methods.growth.starter](input) {
     if (!on() || !this.userId || !input || typeof input !== 'object') return false
     // and what became of the agent's own example's preview (shown, then kept, discarded, left waiting when the page went)
-    const step = { shown: 'starter-shown', used: 'starter-used', previewed: 'preview-shown', kept: 'preview-kept', discarded: 'preview-discarded', abandoned: 'preview-abandoned' }[input.step]
+    // and an example that failed its first try (growth tick 60): kind '<board>.<reason>.<what showed>'
+    const step = { shown: 'starter-shown', used: 'starter-used', previewed: 'preview-shown', kept: 'preview-kept', discarded: 'preview-discarded', abandoned: 'preview-abandoned', failed: 'example-failed' }[input.step]
     if (!STARTER_STEPS.includes(step)) return false
     return growth.step({ userId: this.userId, step, kind: cleanLabel(input.kind) })
   },

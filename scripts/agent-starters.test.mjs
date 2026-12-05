@@ -200,7 +200,12 @@ test('the words say "agent", never "AI", and promise nothing past the free allow
     autoReadyBody: 'It has dashed outlines and is not kept yet. Keep changes adds it to your board. Discard puts the board back.',
     autoKeep: 'The agent made this example for you. Keep it on your board?',
     // the note's own Keep and Discard (growth tick 55)
-    autoKeepButton: 'Keep it on my board', autoDiscardButton: 'Discard' })
+    autoKeepButton: 'Keep it on my board', autoDiscardButton: 'Discard',
+    // the board's ready-made example when the agent's two tries fail (growth tick 60)
+    autoFallbackHeading: 'Here is a ready-made example on your board',
+    autoFallbackBody: 'It has dashed outlines and is not kept yet. Keep it to start from it, or discard it and ask the agent for your own.',
+    fallbackReply: 'Here is a ready-made example, so you can see how this board works. Keep it or discard it, then ask for your own.',
+    fallbackKeep: 'This is a ready-made example. Keep it on your board?' })
   for (const words of Object.values(STARTER_COPY)) assert.doesNotMatch(words, /\bAI\b|\$|\bPro\b|price|month|sign[- ]?up/i, words)
   const page = read('web/app/imports/ui/components/AgentStarters.jsx')
   assert.doesNotMatch(page.replace(/^\s*\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, ''), /['"`>][^'"`<]*\bAI\b/)
@@ -241,7 +246,7 @@ test('both conversations send a picked starter as it stands, on this slate only,
   // a facilitation action it names waits on a Confirm card (U5 review, chat-intents/facilitation-run.mjs).
   assert.match(native, /if\(!starterRun \|\| starterRun\.shareId!==shareId \|\| busy \|\| inFlight\.current \|\| draft\) return\n\s*setStarterRun\(null\)\n\s*setView\(null\)\n\s*ask\(starterRun\.text,\{to:'slatebox',outside:true\}\)/)
   const workshop = read('web/app/imports/ui/components/workshop/WorkshopConversation.jsx')
-  assert.match(workshop, /if \(!starterRun \|\| starterRun\.shareId !== shareId \|\| access === null \|\| busy \|\| running\.current \|\| locked \|\| drawing \|\| boards\.some\(item => item\.preview\)\) return\n\s*setStarterRun\(null\)\n\s*setView\(null\)\n\s*starterAsk\.current = starterRun\.example \? \{ text: starterRun\.text\.trim\(\), kind: starterRun\.example \} : null\n\s*submit\(starterRun\.text\)/)
+  assert.match(workshop, /if \(!starterRun \|\| starterRun\.shareId !== shareId \|\| access === null \|\| busy \|\| running\.current \|\| locked \|\| drawing \|\| boards\.some\(item => item\.preview\)\) return\n\s*setStarterRun\(null\)\n\s*setView\(null\)\n\s*starterAsk\.current = starterRun\.example \? \{ text: starterRun\.text\.trim\(\), kind: starterRun\.example, board: starterRun\.board \?\? null \} : null\n\s*submit\(starterRun\.text\)/)
   assert.match(read('web/app/imports/ui/jotai/atoms.js'), /export const agentStarterRun = atom\(null\)/)
 })
 
@@ -249,7 +254,8 @@ test('growth: "starter shown" and "starter used" are side steps beside the free 
   assert.deepEqual([STARTER_SHOWN, STARTER_USED], ['starter-shown', 'starter-used'])
   // and what became of the agent's own example's preview (growth tick 25)
   // and (growth tick 55) that preview showing, so abandoned can be read as shown, not kept, not discarded
-  assert.deepEqual(STARTER_STEPS, ['starter-shown', 'starter-used', 'preview-shown', 'preview-kept', 'preview-discarded', 'preview-abandoned'])
+  // and (growth tick 60) an example that failed its first try: asked again, then the board's ready-made example
+  assert.deepEqual(STARTER_STEPS, ['starter-shown', 'starter-used', 'preview-shown', 'preview-kept', 'preview-discarded', 'preview-abandoned', 'example-failed'])
   // side steps, apart from the free allowance's own two and never inside the funnel's shares
   // Restated (paid funnel, 2026-11-30): the next-step offers' side steps follow them (growth-prompts.test.mjs): shown,
   // clicked and converted, and (after its review) shown and clicked through an agent's door.
@@ -281,7 +287,7 @@ test('growth: "starter shown" and "starter used" are side steps beside the free 
   assert.match(admin, /STARTER_STEPS\.map\(\(k\) => \(/)
   const server = read('web/app/server/growth/meteor.js')
   assert.match(server, /async \[CONSTANTS\.methods\.growth\.starter\]\(input\) \{\n\s*if \(!on\(\) \|\| !this\.userId \|\| !input \|\| typeof input !== 'object'\) return false/)
-  assert.match(server, /const step = \{ shown: 'starter-shown', used: 'starter-used', previewed: 'preview-shown', kept: 'preview-kept', discarded: 'preview-discarded', abandoned: 'preview-abandoned' \}\[input\.step\]/)
+  assert.match(server, /const step = \{ shown: 'starter-shown', used: 'starter-used', previewed: 'preview-shown', kept: 'preview-kept', discarded: 'preview-discarded', abandoned: 'preview-abandoned', failed: 'example-failed' \}\[input\.step\]/)
   assert.match(server, /return growth\.step\(\{ userId: this\.userId, step, kind: cleanLabel\(input\.kind\) \}\)/)
   assert.match(server, /DDPRateLimiter\.addRule\(\{ type: 'method', name: CONSTANTS\.methods\.growth\.starter, connectionId: \(\) => true \}, 10, 60000\)/)
   assert.match(read('web/app/imports/api/common/constants.js'), /starter: 'growth\.starter',/)
@@ -335,12 +341,12 @@ test('the page: the agent\'s own run asks the allowance first, is marked once pe
   assert.match(page, /const base = \{ origin, itemId: slate\.libraryOrigin\?\.itemId \?\? null, starters, place, done: Boolean\(read\(STARTER_AUTO_KEY\)\), automated: automatedBrowser\(\) \}/)
   // automated: navigator.webdriver, or a crawler or headless user agent (growth tick 42, growth-funnel.test.mjs)
   assert.match(page, /import \{ automatedBrowser, growthOn, privacySignal \} from '\.\.\/\.\.\/api\/common\/growth\.mjs'/)
-  assert.match(page, /const item = autoStarter\(\{ \.\.\.base, done: Boolean\(read\(STARTER_AUTO_KEY\)\), left \}\)\n\s*if \(!item\) return\n\s*write\(STARTER_AUTO_KEY, shareId\)\n\s*report\('used', autoKind\(item\.id\)\)\n\s*setAuto\(shareId\)\n\s*setRun\(\{ shareId, text: item\.text, example: autoKind\(item\.id\), nonce: Date\.now\(\) \}\)/)
+  assert.match(page, /const item = autoStarter\(\{ \.\.\.base, done: Boolean\(read\(STARTER_AUTO_KEY\)\), left \}\)\n\s*if \(!item\) return\n\s*write\(STARTER_AUTO_KEY, shareId\)\n\s*report\('used', autoKind\(item\.id\)\)\n\s*setAuto\(shareId\)\n(?:\s*\/\/.*\n)?\s*setRun\(\{ shareId, text: item\.text, example: autoKind\(item\.id\), board: base\.itemId, nonce: Date\.now\(\) \}\)/)
   // never opens Ask Slatebox by itself: only setRun (the panel is already open: place 'panel')
   const effect = page.slice(page.indexOf('agentRequestsLeft().then'), page.indexOf('}, [due])'))
   assert.doesNotMatch(effect, /setOpen/)
   // the note: inside Ask Slatebox, kept while the preview waits, gone after Keep or Discard, closable
-  assert.match(page, /if \(here && auto === shareId && away !== shareId && available && place === 'panel' && slot\) \{\n\s*const heading = busy \? STARTER_COPY\.autoReadyHeading : STARTER_COPY\.autoHeading\n\s*return createPortal\(<Box role="status" aria-label=\{heading\} data-agent-starters="auto"/)
+  assert.match(page, /if \(here && auto === shareId && away !== shareId && available && place === 'panel' && slot\) \{\n(?:\s*\/\/.*\n)?\s*const fallback = busy && decision\?\.shareId === shareId && decision\.fallback === true\n\s*const \[heading, noteBody\] = noteWords\(busy, fallback\)\n\s*return createPortal\(<Box role="status" aria-label=\{heading\} data-agent-starters="auto"/)
   assert.match(page, /if \(busy\) previewed\.current = true\n\s*else if \(previewed\.current\) setAway\(shareId\)/)
   assert.ok(page.indexOf('data-agent-starters="auto"') < page.indexOf('|| busy || place === null) return null'), 'the note is drawn before the guard that hides starters while a preview waits')
 })
@@ -404,7 +410,9 @@ test('the discovery tree is renamed to its case, never added to', () => {
 test('the example\'s preview: said as the agent\'s, asked beside Keep, and counted kept, discarded or abandoned', () => {
   const page = read('web/app/imports/ui/components/AgentStarters.jsx')
   // the note turns into what the agent made once the preview waits (busy), in the "not kept yet" amber
-  assert.match(page, /\{busy \? STARTER_COPY\.autoReadyBody : STARTER_COPY\.autoBody\}/)
+  // (growth tick 60: or, for the board's ready-made example, that it is one)
+  assert.match(page, /if \(fallback\) return \[STARTER_COPY\.autoFallbackHeading, STARTER_COPY\.autoFallbackBody\]\n\s*if \(busy\) return \[STARTER_COPY\.autoReadyHeading, STARTER_COPY\.autoReadyBody\]\n\s*return \[STARTER_COPY\.autoHeading, STARTER_COPY\.autoBody\]/)
+  assert.match(page, /\{noteBody\}<\/Typography>/)
   // the conversation says when the example's preview shows and how it ended; each counted once, as the page's own side step
   // (growth tick 55: its showing is counted too, once per preview, and noted on this device until kept or discarded)
   assert.match(page, /if \(state === 'shown'\) \{\n\s*if \(example\.waiting && example\.shareId === shareId\) return\n\s*Object\.assign\(example, \{ shareId, kind, waiting: true \}\)\n\s*write\(EXAMPLE_WAITING_KEY, JSON\.stringify\(\{ shareId, kind \}\)\)\n\s*report\('previewed', kind\)\n\s*return\n\s*\}/)
@@ -423,9 +431,10 @@ test('the example\'s preview: said as the agent\'s, asked beside Keep, and count
   assert.match(workshop, /function discardDrawing\(\) \{\n\s*examplePreview\(shareId, drawing\.example, 'discarded'\)/)
   assert.match(workshop, /function discard\(\) \{\n\s*const moving = preview\?\.override\n\s*examplePreview\(shareId, preview\?\.example, 'discarded'\)/)
   // beside Keep changes: the agent's example is asked about, not "write again"
-  assert.match(workshop, /const keepAsk = example => \(example \? STARTER_COPY\.autoKeep : 'Keep or discard the preview to write again\.'\)/)
+  // (growth tick 60: the board's ready-made example is asked about as that)
+  assert.match(workshop, /const exampleKeepAsk = fallback => \(fallback \? STARTER_COPY\.fallbackKeep : STARTER_COPY\.autoKeep\)\nconst keepAsk = \(example, fallback = false\) => \(example \? exampleKeepAsk\(fallback\) : 'Keep or discard the preview to write again\.'\)/)
   assert.match(workshop, /: keepAsk\(drawing\.example\),/)
-  assert.match(workshop, /: keepAsk\(preview\.example\),/)
+  assert.match(workshop, /: keepAsk\(preview\.example, preview\.fallback\),/)
   // never kept by itself: nothing but a press of Keep changes (or "keep it" said aloud, which presses it) keeps it
   assert.doesNotMatch(page, /keepChanges|keepDrawing/)
   for (const step of ['preview-kept', 'preview-discarded', 'preview-abandoned']) {
@@ -498,9 +507,11 @@ test('the lane chat names a board\'s own fields: a team for a goal, an amount fo
   const { boardEditFormats, laneSystemValues } = await import('../web/app/server/methods/lane-chat.mjs')
   const goals = validateWorkshop(catalogPreset('goals-owners', undefined, samples))
   const pipeline = validateWorkshop(catalogPreset('sales-pipeline', undefined, samples))
-  assert.deepEqual(boardEditFormats(goals), ['Give CARD to TEAM (TEAM is one of Growth, Platform, Sales)'])
+  // (growth tick 60: a tree's "under" first, example-reliable.test.mjs)
+  assert.deepEqual(boardEditFormats(goals), ['Move CARD under CARD', 'Give CARD to TEAM (TEAM is one of Growth, Platform, Sales)'])
   assert.deepEqual(boardEditFormats(pipeline), ['Add deal NAME for $AMOUNT to LANE', 'Price CARD at $AMOUNT'])
-  for (const id of ['team-board', 'retro', 'impact-effort']) assert.deepEqual(boardEditFormats(validateWorkshop(catalogPreset(id, undefined, samples))), [], id)
+  // (impact × effort names its scores and squares since growth tick 60: example-reliable.test.mjs)
+  for (const id of ['team-board', 'retro']) assert.deepEqual(boardEditFormats(validateWorkshop(catalogPreset(id, undefined, samples))), [], id)
   assert.deepEqual(boardEditFormats(undefined), [])
   assert.match(laneSystemValues(goals).editFormats, /; Give CARD to TEAM \(TEAM is one of Growth, Platform, Sales\)$/)
   assert.match(laneSystemValues(pipeline).editFormats, /; Add deal NAME for \$AMOUNT to LANE; Price CARD at \$AMOUNT$/)
