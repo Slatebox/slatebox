@@ -42,6 +42,7 @@ test('the words: calm, plain, say the slate becomes unlisted, agent-era US spell
   assert.match(TEAM_START_WORDS.body, /The slate becomes unlisted: anyone with the link can open it\./)
   assert.equal(TEAM_START_WORDS.edit, 'Copy edit link')
   assert.equal(TEAM_START_WORDS.view, 'Copy view link')
+  assert.equal(TEAM_START_WORDS.after, 'Paste it in your team’s chat. Whoever opens it joins this board.')
   const all = Object.values(TEAM_START_WORDS).join(' ')
   assert.doesNotMatch(all, /\bAI\b|!|now or never|hurry|free trial|upgrade/i)
   assert.doesNotMatch(all, /colour|organis|behaviour|favourite/i)
