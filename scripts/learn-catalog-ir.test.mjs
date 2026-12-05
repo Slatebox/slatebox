@@ -90,6 +90,8 @@ test('Incident response for teams: five lessons, a check after each, a certifica
 test('Ransomware tabletop: a required live team exercise (credit per participant), its injects on the server only, a retro, pre-reads linked by slug', () => {
   const e = entryOf(RW)
   const { content, secrets } = coursePackContent(e)
+  // each briefing is followed by its own check (the course tab lists the path in this order), then the team's part
+  assert.deepEqual(e.steps.map((s) => s.stepId), ['prepare', 'check-prepare', 'during', 'check-during', 'after', 'check-after', 'tabletop', 'retro'])
   const tabletop = e.steps.find((s) => s.stepId === 'tabletop')
   assert.equal(tabletop.required, true, 'taking part is what the certificate records')
   assert.deepEqual([tabletop.exercise.template, tabletop.exercise.mode, tabletop.exercise.injects.length], ['incident-tabletop', 'live', 4])
