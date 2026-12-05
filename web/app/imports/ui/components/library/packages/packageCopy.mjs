@@ -53,10 +53,19 @@ export function readPackageFile(text) {
   return { pkg, title: pkg.item.title, kind: KIND_WORDS[pkg.item.kind], author: pkg.attribution?.author || '', license: licenseName(pkg.license?.id), origin, signed: Boolean(pkg.proof) }
 }
 
+// A course people made on Slatebox Cloud: its package carries answers, so Cloud gives it to a signed-in account only.
+export const CLOUD_SIGN_IN = 'Sign in to Slatebox Cloud to copy this course.'
+export const CLOUD_SIGN_IN_HOW = 'An administrator adds this server’s Slatebox Cloud account in Admin › Library. Or download the course’s package on app.slatebox.com while signed in, and upload it in My library.'
+
+/** What a row of the Slatebox library says before Copy, when copying it needs this server's Slatebox Cloud account. */
+export const signInLine = (entry, sync) => (entry?.signIn && !sync?.account?.set ? CLOUD_SIGN_IN : null)
+
 /** The sentence a failed import or copy shows. */
 export function importErrorText(error) {
   const code = error?.error || error?.code
   if (code === 'sign_in_to_use') return 'Sign up or sign in to bring library items into this server.'
+  if (code === 'cloud_sign_in') return error?.reason && error.reason !== CLOUD_SIGN_IN ? error.reason : `${CLOUD_SIGN_IN} ${CLOUD_SIGN_IN_HOW}`
+  if (code === 'sign_in_required') return 'Sign in to copy this course.'
   if (code === 'tampered') return 'This package was changed after it was made, so it was not brought in.'
   if (code === 'update_server' || code === 'unsupported_version') return 'This was made by a newer Slatebox. Ask your administrator to update this server.'
   if (code === 'library_unreachable') return error?.reason || 'The Slatebox library can’t be reached just now. Try again later.'

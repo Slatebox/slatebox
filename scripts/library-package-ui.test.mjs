@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { canDownloadPackage, copyPath, hereLine, importErrorText, packageDownloadName, readPackageFile, sourceLine } from "../web/app/imports/ui/components/library/packages/packageCopy.mjs";
+import { canDownloadPackage, copyPath, hereLine, importErrorText, packageDownloadName, readPackageFile, signInLine, sourceLine } from "../web/app/imports/ui/components/library/packages/packageCopy.mjs";
 import { licenseLine } from "../web/app/imports/ui/components/library/gallery/galleryCopy.mjs";
 
 const read = (path) => readFileSync(new URL(`../web/app/imports/ui/${path}`, import.meta.url), "utf8");
@@ -46,4 +46,19 @@ test("the pages: Download package (a course's below its page), Upload a package,
   assert.match(more, /libraryApi\.importPackage\(\{ remote: \{ itemId: entry\.id \}, copy: true \}\)/);
   assert.match(more, /Copy into my install/);
   assert.match(more, /cursor: answer\.next/, "a list past 50 items shows more");
+});
+
+test("a course people made on Slatebox Cloud: the row says 'Sign in to Slatebox Cloud to copy this course.' until this server has its Cloud account", () => {
+  assert.equal(signInLine({ signIn: true }, { account: { set: false } }), "Sign in to Slatebox Cloud to copy this course.");
+  assert.equal(signInLine({ signIn: true }, { account: { set: true } }), null);
+  assert.equal(signInLine({}, { account: { set: false } }), null);
+  assert.match(importErrorText({ error: "cloud_sign_in", reason: "Sign in to Slatebox Cloud to copy this course." }), /^Sign in to Slatebox Cloud to copy this course\. An administrator adds this server’s Slatebox Cloud account in Admin › Library\./);
+  assert.match(importErrorText({ error: "cloud_sign_in", reason: "Slatebox Cloud did not accept this server’s sign-in. Ask an administrator to sign in to Slatebox Cloud again in Admin › Library." }), /did not accept/);
+  const more = read("pages/LibraryMore.jsx");
+  assert.match(more, /data-more-sign-in=\{entry\.id\}/);
+  assert.match(more, /disabled=\{!signedIn \|\| Boolean\(busy\) \|\| Boolean\(needsCloud\)\}/);
+  const card = read("components/library/packages/LibrarySyncCard.jsx");
+  assert.match(card, /libraryApi\.setSync\(\{ cloudToken \}\)/);
+  assert.match(card, /type="password" autoComplete="off"/, "the token is never shown as typed");
+  assert.match(card, /data-library-cloud-account=/);
 });

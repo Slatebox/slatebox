@@ -8,11 +8,12 @@
 //   compilerVersion                                  the course compiler's version (course-compile.mjs COMPILE_VERSION)
 //   courseEntry(item, version) → entry | null        server/learn: the course source a published version was made from
 //   importCourse(principal, { entry, itemId, title, compilerVersion, readable }) → { version, content }
+//   courseReadable(itemId, readable)                 a course brought in as a draft, published later: its slates opened
 //   isAsset(url) / readAsset(url) → { bytes, type } / storeAsset(principal, { bytes, type, hash }) → url
 //   remote() → cloud-source.mjs                      the Slatebox library (live catalog and the image's snapshot)
 
 const hooks = {}
-const NAMES = ['signer', 'did', 'didDocumentFor', 'courseEntry', 'importCourse', 'isAsset', 'readAsset', 'storeAsset', 'remote']
+const NAMES = ['signer', 'did', 'didDocumentFor', 'courseEntry', 'importCourse', 'courseReadable', 'isAsset', 'readAsset', 'storeAsset', 'remote']
 
 /** Fill some hooks (the others stay as they were). compilerVersion is a number. */
 export function setLibraryPackageHooks(next = {}) {

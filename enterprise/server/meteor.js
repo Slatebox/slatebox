@@ -30,6 +30,7 @@ import { firstNameOf, sanitizeClientName } from '/imports/api/common/agent-label
 import { AIAgents, LibraryItems, SlatePresentations, Slates } from '/imports/api/common/models'
 import { slateShareImage, slateShareText } from '/server/common/share-image.mjs'
 import { setLibraryIntegrations } from '/server/library/integration-hooks.mjs'
+import { librarySync } from '/server/library/package-meteor'
 import { setProfileIntegrations } from '/server/profile/integration-hooks.mjs'
 import { setAccountIntegrations } from '/server/integrations/account-removal.mjs'
 import { loadMasterKey } from '/server/metering/vault.mjs'
@@ -1071,7 +1072,8 @@ function startCloudCatalog(settings) {
     get: () => CloudCatalog.findOneAsync({ _id: 'cloud' }),
     put: (doc) => CloudCatalog.upsertAsync({ _id: 'cloud' }, { $set: doc }),
   }
-  const catalog = createCloudCatalog({ fetch, store, origin, log: (entry) => console.log('[connectors]', JSON.stringify(entry)) })
+  // Admin › Library's switch, read before every pull and read: off stops the pull and drops Cloud's cards at once
+  const catalog = createCloudCatalog({ fetch, store, origin, isOn: () => librarySync.isOn(), log: (entry) => console.log('[connectors]', JSON.stringify(entry)) })
   const run = async () => {
     const until = new Date(Date.now() + 10 * 60 * 1000)
     const leased = await CloudCatalog.rawCollection().updateOne({ _id: 'lease', $or: [{ until: { $lt: new Date() } }, { until: { $exists: false } }] }, { $set: { until } }, { upsert: false })
@@ -1083,6 +1085,11 @@ function startCloudCatalog(settings) {
     galleryCache = { at: 0, cards: null }
   }
   Meteor.setTimeout(() => run().catch((error) => console.warn('[connectors] cloud library failed', error?.message)), 15000)
+  // turned back on: pull now rather than at the next interval; either way the gallery reads again
+  librarySync.onChange((on) => {
+    galleryCache = { at: 0, cards: null }
+    if (on) run().catch((error) => console.warn('[connectors] cloud library failed', error?.message))
+  })
   Meteor.setInterval(() => run().catch((error) => console.warn('[connectors] cloud library failed', error?.message)), CLOUD_LIBRARY_LIMITS.everyMs)
   return { catalog, run }
 }

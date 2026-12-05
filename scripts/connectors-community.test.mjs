@@ -331,3 +331,30 @@ test('the suggest form and My library: what becomes public is said before agreei
   assert.match(mine, /INTEGRATION_CONSENT_LINE/)
   assert.match(mine, /disabled=\{!agreed \|\| busy\} onClick=\{sendAgreed\}/)
 })
+
+test('Admin › Library\'s switch turns the Community pull off too, at once: no fetch, no Cloud cards served, the last copy kept for when it is back on', async () => {
+  let on = true
+  let fetches = 0
+  let saved = { cards: [{ id: 'cok', url: 'https://ok.example.com/mcp' }], fetchedAt: new Date(), lastError: null }
+  const store = { get: async () => saved, put: async (doc) => { saved = structuredClone(doc) } }
+  const fetch = async () => { fetches++; return { status: 200, json: async () => ({ items: [] }) } }
+  const catalog = createCloudCatalog({ fetch, store, isOn: async () => on })
+  assert.deepEqual((await catalog.cards()).map((c) => c.id), ['cok'])
+  on = false
+  assert.deepEqual(await catalog.sync(), { ok: false, off: true })
+  assert.equal(fetches, 0, 'nothing fetched while the switch is off')
+  assert.deepEqual(await catalog.cards(), [], 'Cloud\'s cards are not served while it is off')
+  const status = await catalog.status()
+  assert.equal(status.off, true)
+  assert.equal(status.cards, 0)
+  assert.equal(status.kept, 1)
+  on = true
+  assert.deepEqual((await catalog.cards()).map((c) => c.id), ['cok'], 'back on: the kept copy again, until the next pull')
+  // a switch that can't be read counts as off
+  const unknown = createCloudCatalog({ fetch, store, isOn: async () => { throw new Error('no settings') } })
+  assert.deepEqual(await unknown.cards(), [])
+  // the wiring: enterprise reads Admin › Library's switch (package-meteor.js librarySync), and pulls again when it is turned on
+  const wiring = readFileSync(new URL('../enterprise/server/meteor.js', import.meta.url), 'utf8')
+  assert.match(wiring, /createCloudCatalog\(\{ fetch, store, origin, isOn: \(\) => librarySync\.isOn\(\)/)
+  assert.match(wiring, /librarySync\.onChange\(\(on\) => \{/)
+})

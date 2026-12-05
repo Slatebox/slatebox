@@ -8,15 +8,23 @@
 //   - Fetched only when someone opens the list or copies an item: there is no timer.
 //   - GET only, to one origin, with no cookies, no install id and no identifying header: the fetch sends only its
 //     User-Agent (Slatebox) and the kind, q and cursor of the query.
-//   - The last list for each query is kept (store) and answered when Cloud can't be reached, for at most 7 days; past
-//     that, or with nothing kept, the snapshot answers.
+//   - The last list for each query is kept and answered when Cloud can't be reached, for at most 7 days; past that, or
+//     with nothing kept, the snapshot answers. Kept in memory for the last CLOUD_SOURCE_LIMITS.memoryLists queries (least
+//     recently used first out); only a plain browse (a kind, no search, a page within the first CLOUD_SOURCE_LIMITS.
+//     keptPages) is also kept in the database, so the rows it keeps are bounded whatever people search for.
+//   - A course Slatebox did not make (a person's public course) carries the answers to its checks, so Cloud gives its
+//     package only to a signed-in account: the server's Slatebox Cloud account (credential(), an API token an
+//     administrator added), sent only for such a course, after Cloud asked for it. Without one: "Sign in to Slatebox
+//     Cloud to copy this course."
 //   - Cloud not answering is remembered for a minute: an install with no way out (air-gapped, sync left on) answers from
 //     what it has at once, instead of making every list and copy wait out the fetch's timeout.
 // No Meteor here: tested over fakes in scripts/library-cloud-source.test.mjs.
 import { libraryError } from '../../imports/api/common/library-model.mjs'
 
 export const CLOUD_LIBRARY_ORIGIN = 'https://app.slatebox.com'
-export const CLOUD_SOURCE_LIMITS = Object.freeze({ listBytes: 2 * 1024 * 1024, packageBytes: 8 * 1024 * 1024, timeoutMs: 15000, maxAgeMs: 7 * 24 * 3600 * 1000, retryAfterMs: 60 * 1000 })
+export const CLOUD_SOURCE_LIMITS = Object.freeze({ listBytes: 2 * 1024 * 1024, packageBytes: 8 * 1024 * 1024, timeoutMs: 15000, maxAgeMs: 7 * 24 * 3600 * 1000, retryAfterMs: 60 * 1000, memoryLists: 64, keptPages: 40 })
+export const CLOUD_SIGN_IN_WORDS = 'Sign in to Slatebox Cloud to copy this course.'
+const BROWSE_KINDS = new Set(['component', 'slate', 'presentation', 'course'])
 export const SYNC_SETTING_ID = 'library-sync'
 const ITEM_ID = /^[A-Za-z0-9_-]{1,120}$/
 const LIST_KEYS = ['kind', 'q', 'cursor']
@@ -50,6 +58,9 @@ export function listQuery(input = {}) {
 }
 
 const cacheKey = (query) => `list:${LIST_KEYS.map((key) => query[key] ?? '').join('|')}`
+// A plain browse, kept in the database too: one of the kinds (or all), no search, a page boundary within keptPages.
+const lasting = (query) => !query.q && (!query.kind || BROWSE_KINDS.has(query.kind))
+  && (!query.cursor || (Number(query.cursor) % 50 === 0 && Number(query.cursor) < 50 * CLOUD_SOURCE_LIMITS.keptPages))
 
 /** The snapshot's list for a query, as the catalog answers it (its own paging: 50 at a time). */
 export function snapshotList(index, query = {}) {
@@ -63,11 +74,30 @@ export function snapshotList(index, query = {}) {
 
 /**
  * fetchJson(url, { maxBytes }) → the parsed body (throws on any failure); store: { get(key), put(key, doc) };
- * snapshot: { index() → { builtAt, items } | null, package(itemId) → package | null }; sync() → librarySyncState.
+ * snapshot: { index() → { builtAt, items } | null, package(itemId) → package | null }; sync() → librarySyncState;
+ * credential() → this server's Slatebox Cloud account (an API token) | null, sent only for a package Cloud gives to an
+ * account alone (fetchJson(url, { maxBytes, bearer })).
  */
-export function createCloudSource({ fetchJson, store, snapshot, sync, origin = CLOUD_LIBRARY_ORIGIN, now = Date.now, log = () => {} }) {
+export function createCloudSource({ fetchJson, store, snapshot, sync, credential = async () => null, origin = CLOUD_LIBRARY_ORIGIN, now = Date.now, log = () => {} }) {
   const base = String(origin).replace(/\/+$/, '')
   let downUntil = 0
+  // the last lists, least recently used first out
+  const memory = new Map()
+  const remember = (key, page) => {
+    memory.delete(key)
+    memory.set(key, page)
+    while (memory.size > CLOUD_SOURCE_LIMITS.memoryLists) memory.delete(memory.keys().next().value)
+  }
+  const keep = async (query, page) => {
+    const key = cacheKey(query)
+    remember(key, page)
+    if (lasting(query)) await store?.put?.(key, page)
+  }
+  const lastList = async (query) => {
+    const key = cacheKey(query)
+    if (memory.has(key)) return memory.get(key)
+    return lasting(query) ? store?.get?.(key) : null
+  }
   const unreachable = () => now() < downUntil
   const wentDown = () => { downUntil = now() + CLOUD_SOURCE_LIMITS.retryAfterMs }
 
@@ -90,15 +120,15 @@ export function createCloudSource({ fetchJson, store, snapshot, sync, origin = C
       const page = { items, ...(typeof body?.next === 'string' && /^[0-9]{1,9}$/.test(body.next) && { next: body.next }) }
       const fetchedAt = new Date(now()).toISOString()
       downUntil = 0
-      await store?.put?.(cacheKey(query), { ...page, fetchedAt })
+      await keep(query, { ...page, fetchedAt })
       return { ...page, source: 'cloud', fetchedAt, sync: state }
     } catch (error) {
       if (!unreachable()) {
         wentDown()
         log(`[library] the Slatebox library could not be reached: ${error?.message || error}`)
       }
-      const kept = await store?.get?.(cacheKey(query))
-      if (kept && now() - Date.parse(kept.fetchedAt) <= CLOUD_SOURCE_LIMITS.maxAgeMs) return { items: kept.items || [], ...(kept.next && { next: kept.next }), source: 'cache', fetchedAt: kept.fetchedAt, sync: state }
+      const last = await lastList(query)
+      if (last && now() - Date.parse(last.fetchedAt) <= CLOUD_SOURCE_LIMITS.maxAgeMs) return { items: last.items || [], ...(last.next && { next: last.next }), source: 'cache', fetchedAt: last.fetchedAt, sync: state }
       return { ...(await fromSnapshot(query, 'unreachable')), sync: state }
     }
   }
@@ -114,6 +144,8 @@ export function createCloudSource({ fetchJson, store, snapshot, sync, origin = C
         return { pkg: await fetchJson(url.href, { maxBytes: CLOUD_SOURCE_LIMITS.packageBytes }), source: 'cloud' }
       } catch (error) {
         if (error?.status === 410) throw libraryError(410, 'withdrawn', 'This item was taken out of the Slatebox library at its source.')
+        // a course Slatebox did not make: Cloud gives it to a signed-in account only (this server's, when it has one)
+        if (error?.status === 401 || error?.status === 403) return { pkg: await withAccount(url), source: 'cloud' }
         if (!error?.status) wentDown()
         log(`[library] a package could not be fetched: ${error?.message || error}`)
       }
@@ -123,6 +155,24 @@ export function createCloudSource({ fetchJson, store, snapshot, sync, origin = C
     throw libraryError(503, 'library_unreachable', state.on
       ? 'The Slatebox library can’t be reached just now, and this item is not in the copy this server carries. Try again later.'
       : 'Getting more from the Slatebox library is off on this server, and this item is not in the copy it carries.')
+  }
+
+  // The same package again, as this server's Slatebox Cloud account. Never from the snapshot: it holds Slatebox's own
+  // courses alone, never one that needs an account.
+  async function withAccount(url) {
+    const bearer = await credential()
+    if (!bearer) throw libraryError(403, 'cloud_sign_in', CLOUD_SIGN_IN_WORDS)
+    try {
+      return await fetchJson(url.href, { maxBytes: CLOUD_SOURCE_LIMITS.packageBytes, bearer })
+    } catch (error) {
+      if (error?.status === 401 || error?.status === 403) {
+        throw libraryError(403, 'cloud_sign_in', 'Slatebox Cloud did not accept this server’s sign-in. Ask an administrator to sign in to Slatebox Cloud again in Admin › Library.')
+      }
+      if (error?.status === 429) throw libraryError(429, 'library_limit', 'This server’s Slatebox Cloud account has copied as many courses as it may today. Try again tomorrow.')
+      if (error?.status === 410) throw libraryError(410, 'withdrawn', 'This item was taken out of the Slatebox library at its source.')
+      log(`[library] a package could not be fetched: ${error?.message || error}`)
+      throw libraryError(503, 'library_unreachable', 'The Slatebox library can’t be reached just now. Try again later.')
+    }
   }
 
   return { list, package: packageOf, origin: base }
