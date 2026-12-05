@@ -401,6 +401,8 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
         const { screens, zoom } = reach(legs[k])
         const first = k === 0
         const last = k === legs.length - 1
+        // a leg that goes nowhere (a walk from the era's head to its first moment frames the same stretch) is no pause
+        if (!first && screens < 0.02 && Math.abs(Math.log(zoom || 1)) < 0.02) continue
         const duration = first ? beatDuration({ move: 'pull' }, { screens, zoom }) : beatDuration(B, { screens })
         await camera.flyTo(legs[k], { arc: 'direct', duration, ...(!first && { ease: last ? easeOut : linear }), signal })
       }
