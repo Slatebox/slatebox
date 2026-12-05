@@ -277,3 +277,15 @@ test('every graded stop is framed under the docked strip, a check group\'s earli
   assert.match(player, /stripRef\.current - STRIP_TUCK \+ 8/)
   assert.match(player, /<CheckBar check=\{taking\} top=\{Math\.max\(0, barHeight - STRIP_TUCK\)\}/)
 })
+
+test('a tree on a phone: its station holds the outline answered (every card a row), not only its start', () => {
+  for (const { env, slug, c } of COMPILED) {
+    for (const b of c.slates.flatMap((s) => s.boards).filter((x) => x.model.kind === 'nest')) {
+      const root = b.model.cards.find((card) => card.role === 'root')
+      const answered = validateWorkshop({ ...b.model, cards: b.model.cards.map((card) => (card.laneId === 'tray' ? { ...card, laneId: root.laneId, parentId: root.id } : card)) })
+      const drawn = nestLayout(answered, { ...b.phone.layout, lesson: true })
+      const stop = Object.values(b.phone.stops)[0]
+      assert.ok(b.phone.origin.y + drawn.height <= stop.y + stop.height, `${env}/${slug} ${b.id}: the answered outline (${drawn.height}) stays on its stop`)
+    }
+  }
+})
