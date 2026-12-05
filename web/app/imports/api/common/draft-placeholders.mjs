@@ -40,29 +40,33 @@ export function placeholderText(text, asked = '') {
   return counted && words.every((word) => marker(word) || COUNTED.has(word) || COUNTED.has(word.replace(/s$/, '')) || FILLER.has(word))
 }
 
+// A note with no words that is a picture, a video, ink, or an icon set on another note (architecture-look.mjs: its
+// role icon is a wordless note grouped onto the note it names) says what it is without words.
+const wordless = (options = {}) => Boolean(options.image || options.photo || options.media || options.ink || options.groupId)
+
 /**
  * The drafted notes of a drawing (the nodes it adds, as the save holds them), judged: null when they say something,
- * else { notes, junk, examples } when at least MIN_NOTES were drawn and they hold no words at all, or two thirds or
- * more of the ones with words are generic placeholders or one text repeated (three times or more). Notes with no
- * words beside notes that have some are shapes, pieces or pictures, and are not judged. `message`: the person's request.
+ * else { notes, junk, examples } when at least MIN_NOTES were drawn and two thirds or more of them are empty, generic
+ * placeholders, or one text repeated (three times or more) across most of them (TEST sample 2026-12-05: a title over
+ * five empty boxes, 2 of 10 asks). Pictures, videos, ink and icons are not judged. `message`: the person's request.
  */
 export const MIN_NOTES = 3
 export function placeholderDrawing(nodes, { message = '' } = {}) {
   if (!Array.isArray(nodes)) return null
   const asked = normalized(message)
-  const all = nodes.map((node) => ({ text: node?.options?.text ?? node?.text ?? '' }))
-  const notes = all.filter((note) => normalized(note.text))
-  if (!notes.length) return all.length >= MIN_NOTES ? { notes: all.length, junk: all.length, examples: ['(empty)'] } : null
+  const notes = nodes
+    .map((node) => ({ text: node?.options?.text ?? node?.text ?? '', options: node?.options || {} }))
+    .filter((note) => normalized(note.text) || !wordless(note.options))
   if (notes.length < MIN_NOTES) return null
   const counts = new Map()
   notes.forEach((note) => {
     const said = normalized(note.text)
-    counts.set(said, (counts.get(said) ?? 0) + 1)
+    if (said) counts.set(said, (counts.get(said) ?? 0) + 1)
   })
   const [repeated, times] = [...counts.entries()].sort((a, b) => b[1] - a[1])[0] ?? ['', 0]
   const junk = notes.filter((note) => placeholderText(note.text, asked) || (times >= 3 && normalized(note.text) === repeated))
   if (junk.length * 3 < notes.length * 2) return null
-  const examples = [...new Set(junk.map((note) => plain(note.text).replace(/\s+/g, ' ').trim()))].slice(0, 3)
+  const examples = [...new Set(junk.map((note) => plain(note.text).replace(/\s+/g, ' ').trim() || '(empty)'))].slice(0, 3)
   return { notes: notes.length, junk: junk.length, examples }
 }
 
