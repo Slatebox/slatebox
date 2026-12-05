@@ -13,6 +13,12 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.20.4] - 2026-12-05
+
+### Fixed
+
+- **mcp:** honest hints for the course tools (OpenAI plugin review rescan) ([ceea57bb](https://github.com/Slatebox/slatebox/commit/ceea57bbfe6a3335ee76aa85b480ae3cb25a7476))
+
 ## [0.20.3] - 2026-12-04
 
 ### Fixed
@@ -540,7 +546,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.3...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.4...HEAD
+[0.20.4]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.3...slatebox-mcp%400.20.4
 [0.20.3]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.2...slatebox-mcp%400.20.3
 [0.20.2]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.1...slatebox-mcp%400.20.2
 [0.20.1]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.0...slatebox-mcp%400.20.1
