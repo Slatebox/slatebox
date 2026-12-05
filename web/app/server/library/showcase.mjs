@@ -106,10 +106,11 @@ export async function seedShowcase({ items, versions, events, newId, now = Date.
     await items.updateOne({ _id }, { $set: set })
     report.updated.push(_id)
   }
-  // Presentations the list no longer has: unpublished, with an event (copies stay with their owners).
+  // Presentations the list no longer has: unpublished, with an event (copies stay with their owners). Only this list's
+  // own (builtin-presentation-*): other built-in presentations (the catalog decks, catalog-decks.mjs) are not its.
   const stale = await items.find({ origin: 'builtin', kind: 'presentation', status: 'published' }).toArray()
   for (const item of stale) {
-    if (ids.has(item._id)) continue
+    if (ids.has(item._id) || !String(item._id).startsWith(SHOWCASE_PREFIX)) continue
     await items.updateOne({ _id: item._id }, { $set: { status: 'unpublished', updatedAt: at() } })
     await events.insertOne({ _id: newId(), itemId: item._id, at: at(), actor: SYSTEM, type: 'unpublished', message: 'No longer part of Slatebox.' })
     report.unpublished.push(item._id)

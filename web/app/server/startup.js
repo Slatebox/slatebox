@@ -18,7 +18,7 @@ import { LibraryItems } from '../imports/api/common/models'
 import setup from './email/setup'
 import { storedFileBase } from './common/fileStore'
 import { onCreateUser } from './common/accounts'
-import { ensureLibraryIndexes, migrateCommunitySlates, retireLibraryReplaced, seedLibraryBuiltins, seedLibrarySecurity, seedLibraryShowcase, seedLibrarySlatePack } from './library/meteor'
+import { ensureLibraryIndexes, migrateCommunitySlates, retireLibraryReplaced, seedLibraryBuiltins, seedLibraryCatalogDecks, seedLibrarySecurity, seedLibraryShowcase, seedLibrarySlatePack } from './library/meteor'
 import { SlateEvents, slateSaveCore } from './slate-save'
 import { projectAccess } from './projects/access-meteor'
 import { wearStyledDecks } from './migrations/slate-style-001.mjs'
@@ -474,6 +474,14 @@ Meteor.startup(async () => {
         console.log('[library] showcase', JSON.stringify({ created: shown.created.length, updated: shown.updated.length, unpublished: shown.unpublished.length, skipped: shown.skipped }))
     } catch (error) {
       console.error('[library] showcase', error?.message)
+    }
+    // The catalog decks (the Lapsus$ story, NIST CSF 2.0, passkeys): previews only until the owner says so. Its own guard too.
+    try {
+      const decks = await seedLibraryCatalogDecks()
+      if (decks.created.length || decks.updated.length || decks.unpublished.length || decks.skipped.length)
+        console.log('[library] catalog decks', JSON.stringify({ created: decks.created.length, updated: decks.updated.length, unpublished: decks.unpublished.length, skipped: decks.skipped }))
+    } catch (error) {
+      console.error('[library] catalog decks', error?.message)
     }
     // The product-security templates, typed notes and all. Its own guard too.
     try {
