@@ -18,11 +18,13 @@ import { learnWorld } from './learn-build-world.mjs'
 
 const AI = 'ai-2010-2026'
 const SECURITY = 'security-awareness'
+const IR = 'incident-response'
+const RW = 'ransomware-tabletop'
 const entryOf = (slug) => LIBRARY_COURSES.find((entry) => entry.slug === slug)
 const factsOf = (entry) => entry.steps.flatMap((step) => step.facts || [])
 const boardOf = (slate) => slate.creative?.model?.workshop
 // Acronyms the courses name on purpose (agencies, models, a contest, a museum, a talk series, a lab, a license, a company); anything else in capitals is a placeholder.
-const NAMED = new Set(['CISA', 'NIST', 'NCSC', 'MFA', 'IBM', 'GAN', 'GPT', 'GPT-1', 'GPT-2', 'GPT-3', 'GPT-4', 'BERT', 'CASP14', 'CHM', 'TED', 'EMBL-EBI', 'SIL', 'LLC'])
+const NAMED = new Set(['CISA', 'NIST', 'NCSC', 'MFA', 'IBM', 'GAN', 'GPT', 'GPT-1', 'GPT-2', 'GPT-3', 'GPT-4', 'BERT', 'CASP14', 'CHM', 'TED', 'EMBL-EBI', 'SIL', 'LLC', 'CSF', 'SOC', 'ISO', 'HIPAA', 'PCI', 'FISMA'])
 const textsOf = (value, out = []) => {
   if (typeof value === 'string') out.push(value)
   else if (Array.isArray(value)) value.forEach((item) => textsOf(item, out))
@@ -47,7 +49,7 @@ function rightPlacements(workshop, keys) {
 // ---- the seed content ------------------------------------------------------------------------------------------
 
 test('both courses pass checkCourse: every step\'s slate stands in, every check has a quiz board with every answer kept', () => {
-  assert.deepEqual(LIBRARY_COURSES.map((entry) => entry.slug), [AI, SECURITY])
+  assert.deepEqual(LIBRARY_COURSES.map((entry) => entry.slug), [AI, SECURITY, IR, RW])
   for (const entry of LIBRARY_COURSES) {
     const { content, secrets } = coursePackContent(entry)
     const course = cleanCourse({ ...content.course, path: content.course.path.map((step) => ({ ...step, slateId: step.stepId })) })
@@ -181,7 +183,7 @@ test('the startup seed publishes both courses with their answers in their own st
   let n = 0
   const newId = () => 'e' + ++n
   const first = await seedCoursePack({ ...stores, newId })
-  assert.deepEqual(first.created, [COURSE_PACK_PREFIX + AI, COURSE_PACK_PREFIX + SECURITY])
+  assert.deepEqual(first.created, [AI, SECURITY, IR, RW].map((slug) => COURSE_PACK_PREFIX + slug))
   for (const item of stores.items.docs) {
     assert.deepEqual([item.kind, item.origin, item.status, item.authorName, item.publishedVersion], ['course', 'builtin', 'published', 'Slatebox', 1])
     assert.equal(item.preview.kind, 'course')
@@ -191,7 +193,7 @@ test('the startup seed publishes both courses with their answers in their own st
     assert.doesNotMatch(JSON.stringify(version), /"keys":|"injects":/)
   }
   const again = await seedCoursePack({ ...stores, newId })
-  assert.deepEqual([again.created, again.updated, again.unchanged.length], [[], [], 2])
+  assert.deepEqual([again.created, again.updated, again.unchanged.length], [[], [], 4])
   // an answer changed (the course's words the same): a new version, and its answers kept beside it
   const entry = structuredClone(entryOf(SECURITY))
   entry.steps.find((step) => step.stepId === 'check-phishing').questions[1].answer = true
@@ -344,6 +346,8 @@ test('a learner passes a knowledge check of a started course, and the course cou
 test("both starter courses ship with the course player; a course still held would be unpublished, never deleted (owner, 2026-12-04)", async () => {
   const { SEEDED_LIBRARY_COURSES, HELD_LIBRARY_COURSES } = await import("../web/app/imports/api/common/learn/library-courses/index.mjs")
   assert.ok(!HELD_LIBRARY_COURSES.has(AI) && !HELD_LIBRARY_COURSES.has(SECURITY))
+  // the catalog's first two (2026-12-05) are TEST/preview entries only until the owner says so: production never seeds them
+  assert.deepEqual([...HELD_LIBRARY_COURSES].sort(), [IR, RW])
   assert.deepEqual(SEEDED_LIBRARY_COURSES.map((entry) => entry.slug), [AI, SECURITY])
   const learnMeteor = readFileSync(new URL("../web/app/server/learn/meteor.js", import.meta.url), "utf8")
   assert.match(learnMeteor, /courses: SEEDED_LIBRARY_COURSES/)
@@ -354,7 +358,7 @@ test("both starter courses ship with the course player; a course still held woul
   await seedCoursePack({ ...stores, newId })
   // the unpublish path stays: a seed that leaves a published course out unpublishes it (here, Security awareness)
   const held = await seedCoursePack({ ...stores, newId, courses: SEEDED_LIBRARY_COURSES.filter((entry) => entry.slug !== SECURITY) })
-  assert.deepEqual(held.unpublished, [COURSE_PACK_PREFIX + SECURITY])
+  assert.deepEqual(held.unpublished, [SECURITY, IR, RW].map((slug) => COURSE_PACK_PREFIX + slug))
   assert.equal(stores.items.docs.find((item) => item.slug === SECURITY).status, "unpublished")
   assert.equal(stores.items.docs.find((item) => item.slug === AI).status, "published")
 })
