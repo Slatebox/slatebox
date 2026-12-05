@@ -12,7 +12,7 @@
 // the builder's slate and every other slate never read it.
 import { axisLayout } from 'slateboxjs/boards/axis'
 import { nestLayout } from 'slateboxjs/boards/nest'
-import { boardChromeBox } from 'slateboxjs/workshops/model'
+import { boardChromeBox, validateWorkshop } from 'slateboxjs/workshops/model'
 import { boardFootprint, textHeight } from './course-layout.mjs'
 
 /**
@@ -90,6 +90,14 @@ function phoneStations(model) {
 }
 export const withStations = (model, stations) => (stations ? { ...model, lanes: model.lanes.map((l) => (stations[l.id] ? { ...l, station: { ...l.station, ...stations[l.id] } } : l)) } : model)
 
+/** A tree with every card out of its tray (under its root): as many outline rows as any answer draws. */
+function nestAnswered(model) {
+  const root = model.cards.find((c) => c.role === 'root')
+  if (!root) return model
+  const tray = model.quiz?.tray || 'tray'
+  return validateWorkshop({ ...model, cards: model.cards.map((c) => (c.laneId === tray ? { ...c, laneId: root.laneId, parentId: root.id } : c)) })
+}
+
 /** How a board is drawn on a phone and what it covers there: { layout, style?, stations?, footprint }. */
 export function phoneBoard(model, style) {
   const W = PHONE.board
@@ -100,7 +108,12 @@ export function phoneBoard(model, style) {
   if (model.kind === 'nest') {
     const layout = { narrow: true, width: W }
     const g = nestLayout(model, { ...layout, lesson: true })
-    return { layout, footprint: { width: g.width, height: g.height } }
+    // at its tallest: answered, every card a row of the outline (an outline gives a card a row at any depth) and the tray
+    // folded. Measured at the start only, the outline grew past its plate as cards left a tray two to a row, and the
+    // tray's last cards went off the stop under the controls.
+    let done = g
+    try { done = nestLayout(nestAnswered(model), { ...layout, lesson: true }) } catch { done = g }
+    return { layout, footprint: { width: Math.max(g.width, done.width), height: Math.max(g.height, done.height) } }
   }
   const small = phoneStyle(style)
   if (model.lanes.some((l) => l.station)) {
