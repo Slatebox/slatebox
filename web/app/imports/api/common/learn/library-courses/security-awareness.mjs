@@ -41,7 +41,7 @@ const steps = [
     { type: 'multi', prompt: 'Which of these are common signs of phishing?', choices: ['Urgent or emotional language', 'A request for personal information', 'A slightly wrong email address', 'A message you were expecting'], answer: ['Urgent or emotional language', 'A request for personal information', 'A slightly wrong email address'], explain: 'Urgency, requests for information and slightly wrong addresses are all common signs.', factId: 'phishing-f2' },
     { type: 'truefalse', prompt: 'A message with perfect grammar is safe.', answer: false, explain: 'Some phishing emails now have perfect grammar and spelling.', factId: 'phishing-f3' },
     // a flow, not one pick: what to do, in order, with the message's own ways back in as decoys
-    slotQuestion('A message from your bank might be real. Assemble what you do, first step on the left.', {
+    slotQuestion('A message from your bank might be real. What do you do, step by step?', {
       slots: [
         { id: 'leave', label: 'First', caption: 'Leave the message\'s links and phone numbers alone.' },
         { id: 'find', label: 'Then', caption: 'Look up another way to reach the bank, such as its official website.' },
@@ -67,14 +67,14 @@ const steps = [
   ]),
   check('check-passwords-mfa', 'Check: passwords and multifactor sign-in', [
     // an estimate, not four options: you commit to a length (exactly 16 full marks, one off half)
-    estimateQuestion('At least how many characters does CISA advise a password to have? Drag the marker.', {
+    estimateQuestion('At least how many characters does CISA advise a password to have?', {
       range: [4, 32], unit: 'number', format: 'plain', answer: 16, tolerance: { kind: 'abs', full: 0, half: 1 },
       explain: 'At least 16 characters: longer is stronger. NIST\'s minimum for a password used on its own is 15.', factId: 'passwords-f1',
     }),
     { type: 'truefalse', prompt: 'NIST guidance says services should make people change their passwords every few months.', answer: false, explain: 'NIST says services should not require periodic password changes.', factId: 'passwords-f2' },
     // the flow shows why a stolen password is not enough: each step causes the next, and the decoy is the ending
     // multifactor sign-in prevents
-    slotQuestion('Someone stole your password, but you use multifactor sign-in. Assemble what happens, from the left.', {
+    slotQuestion('Someone stole your password, but you use multifactor sign-in. What happens, step by step?', {
       slots: [
         { id: 'stolen', label: 'First', caption: 'An attacker has your password.' },
         { id: 'try', label: 'Then', caption: 'They try to sign in with it.' },
@@ -105,7 +105,7 @@ const steps = [
     // a real family tree, not three columns: vishing is phishing by voice, so it hangs under phishing (the learner
     // places it), and a phone call under phishing alone earns half (right family, not the exact kind). Columns would
     // flatten that "is a kind of" into three equal buckets.
-    treeQuestion('Build the family tree of social engineering: put vishing under the kind it belongs to, then sort each attempt under its closest kind.', {
+    treeQuestion('Where does each kind of social engineering belong in its family tree?', {
       root: 'Social engineering',
       parents: [
         { id: 'phishing', label: 'Phishing' },
@@ -134,7 +134,7 @@ const steps = [
   ]),
   check('check-data-handling', 'Check: data handling', [
     // a flow, not one pick: get to the real site yourself, then check its address, then share; pressure is the decoy
-    slotQuestion('You are about to type sensitive information into a website. Assemble the checks, first on the left.', {
+    slotQuestion('You are about to type sensitive information into a website. Which checks come first?', {
       slots: [
         { id: 'official', label: 'First', caption: 'Go to the official website yourself, not through a link in a message.' },
         { id: 'secure', label: 'Then', caption: 'Look for a lock or https:// in the address: you are connected safely.' },
@@ -162,7 +162,7 @@ const steps = [
   ]),
   check('check-incident-reporting', 'Check: reporting', [
     // a flow with a decoy: forwarding it to colleagues to ask is the step that spreads it
-    slotQuestion('A phishing email arrives. Assemble what you do, first on the left.', {
+    slotQuestion('A phishing email arrives. What do you do, step by step?', {
       slots: [
         { id: 'recognize', label: 'First', caption: 'Recognize the signs: urgency, a request for information, a slightly wrong address.' },
         { id: 'report', label: 'Then', caption: 'Report it, often with the report option next to the sender\'s address.' },
