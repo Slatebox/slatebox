@@ -143,6 +143,16 @@ function updateSettings() {
   return { mode, feed: feed || '' }
 }
 
+// The Slatebox library (server/library/cloud-source.mjs): SLATEBOX_LIBRARY_SYNC=on|off, SLATEBOX_LIBRARY_ORIGIN=<a Slatebox
+// server's address> (app.slatebox.com when left out). Passed to the app as they are; off is final for this start.
+function librarySettings() {
+  const sync = setting('SLATEBOX_LIBRARY_SYNC')
+  if (sync && !['on', 'off'].includes(sync)) throw new Plain(`SLATEBOX_LIBRARY_SYNC is on or off (received ${shown(sync)})`)
+  const origin = setting('SLATEBOX_LIBRARY_ORIGIN')
+  const url = origin ? parseUrl('SLATEBOX_LIBRARY_ORIGIN', origin, ['https:', 'http:']) : null
+  return { sync: sync || '', origin: url ? url.origin : '' }
+}
+
 function mergeSettings(base, extra) {
   for (const [key, value] of Object.entries(extra)) {
     if (value && typeof value === 'object' && !Array.isArray(value) && base[key] && typeof base[key] === 'object') {
@@ -288,6 +298,7 @@ function main() {
   const ssoAdmin = ssoAdminWithTunnel({ setting, sso, tunnel: Boolean(tunnel) })
   const ownKeysKey = keyEncryptionKey()
   const updates = updateSettings()
+  const library = librarySettings()
   // The activity log's retention (settings.audit.retentionDays).
   const retention = auditRetention(setting('SLATEBOX_AUDIT_RETENTION_DAYS'))
   if (retention.problem) throw new Plain(retention.problem)
@@ -361,6 +372,9 @@ function main() {
     API_KEY_DEEP_INFRA: ai.deepInfraKey,
     // Read from the environment only, never from the settings (server/metering/vault.mjs).
     SLATEBOX_KEY_ENCRYPTION_KEY: kek.value,
+    // the Slatebox library: off fetches nothing (the image's snapshot answers); another origin reads that server's catalog
+    ...(library.sync && { SLATEBOX_LIBRARY_SYNC: library.sync }),
+    ...(library.origin && { SLATEBOX_LIBRARY_ORIGIN: library.origin }),
   }))
   writePrivate(join(RUN, 'relay.env'), envFile({
     NODE_ENV: 'production',
@@ -412,6 +426,7 @@ function main() {
   say(`SSO:       ${sso.enabled ? `on, Keycloak ${identity.keycloak || ''} at ${url.origin}${SSO_PATH}/, issuer ${issuerFor(url)}${sso.only ? ', single sign-on only' : ''}${sso.defaultRole === 'none' ? ', new people join a team only by invitation' : ', new people join the first team as members'}${sso.domains.length ? `, email domains ${sso.domains.join(', ')}` : ''}${ssoAdmin.adminOpen ? '' : ssoAdmin.localOnly ? ', admin console closed on the tunnel address (open from this computer only)' : ', admin console closed on this address'}`.replace('  ', ' ') : 'off (set SLATEBOX_SSO=keycloak to turn on single sign-on)'}`)
   say(`Phones:    ${phones.summary.phones}`)
   say(`Sign-up:   ${phones.summary.signup}`)
+  say(`Library:   ${library.sync === 'off' ? 'the copy in this image only; nothing is fetched (SLATEBOX_LIBRARY_SYNC=off)' : `more from ${library.origin || 'app.slatebox.com'} when someone asks, else the copy in this image`}`)
   say(`Updates:   ${{ auto: 'checked on GitHub every 6 hours; applied as Admin › Updates says', notify: 'checked on GitHub every 6 hours; never applied by themselves (SLATEBOX_UPDATES=notify)', off: 'off: no update check leaves this server (SLATEBOX_UPDATES=off)' }[updates.mode]}`)
   if (ignoredLicenseSettings.length) say(`License:   ${ignoredLicenseSettings.join(' and ')} ignored: no longer needed, integrations are free on every install`)
   for (const line of ai.summary) say(line)

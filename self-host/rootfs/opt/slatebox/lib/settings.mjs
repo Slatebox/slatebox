@@ -24,6 +24,10 @@ export const SETTINGS = Object.freeze([
   // off (no update request ever leaves this server). SLATEBOX_UPDATE_FEED is another signed feed
   // (a test feed, or a mirror); what it serves must still be signed with a release key.
   'SLATEBOX_UPDATES', 'SLATEBOX_UPDATE_FEED',
+  // The Slatebox library (server/library/cloud-source.mjs): off, nothing is fetched from app.slatebox.com and only the
+  // snapshot this image carries is listed (on, the default, an administrator may still turn it off in Admin › Library).
+  // SLATEBOX_LIBRARY_ORIGIN reads another Slatebox server's public catalog instead (a test install, a mirror).
+  'SLATEBOX_LIBRARY_SYNC', 'SLATEBOX_LIBRARY_ORIGIN',
   // How long the activity log keeps entries, in days: 30 or more, or 0 to keep them until removed.
   'SLATEBOX_AUDIT_RETENTION_DAYS',
   // How long signed-off diagram versions are kept, in days: 730 or more, or 0 to keep them until removed.
