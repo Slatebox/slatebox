@@ -20,6 +20,19 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.10.3] - 2026-12-05
+
+### Added
+
+- **library:** phones open a copy of every library kind, and the funnel counts it ([d7cd1f07](https://github.com/Slatebox/slatebox/commit/d7cd1f07d06408e49c2cb9721466ef9af296b7f1))
+
+### Fixed
+
+- **growth:** a member's kept result asks 20 s after the build, not a minute after the reload ([2d7e1b70](https://github.com/Slatebox/slatebox/commit/2d7e1b70f5eaad6d13d34aae83a5ce7370d8acb5))
+- **library:** keep LibraryItem's lint at base (no new nested ternary or bound function) ([c6a784eb](https://github.com/Slatebox/slatebox/commit/c6a784ebf4575d6c0bd701632995f013326fdf34))
+- **mcp:** setup page JSON blocks wrap on phones, so the whole address shows at 390 ([24352281](https://github.com/Slatebox/slatebox/commit/24352281552cdf2b7b9b1ea419918066cd3c8651))
+- **rooms:** a running presentation picks up a reveal live ([be6853e6](https://github.com/Slatebox/slatebox/commit/be6853e6c8cead2f6922767c07ccfe483683760f))
+
 ## [2.10.2] - 2026-12-05
 
 ### Added
@@ -2480,7 +2493,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.10.2...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.10.3...HEAD
+[2.10.3]: https://github.com/Slatebox/slatebox/compare/v2.10.2...v2.10.3
 [2.10.2]: https://github.com/Slatebox/slatebox/compare/v2.10.1...v2.10.2
 [2.10.1]: https://github.com/Slatebox/slatebox/compare/v2.10.0...v2.10.1
 [2.10.0]: https://github.com/Slatebox/slatebox/compare/v2.9.1...v2.10.0
