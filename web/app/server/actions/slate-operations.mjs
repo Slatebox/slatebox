@@ -21,6 +21,7 @@ import { undoRecord } from './slate-undo-record.mjs'
 import { applyPlanToJSON, normalizePlan } from 'slateboxjs/operations'
 import { architecturePlan } from '../../imports/api/common/architecture-look.mjs'
 import { fitModelPlan } from './model-plan-fit.mjs'
+import { besideBoardsPlan } from './beside-boards.mjs'
 import { answerKeysOf } from '../learn/split.mjs'
 import { splitAnswerKeys } from '../../imports/api/common/learn/quiz.mjs'
 import { MAIN_BOARD, slateAsBoard } from '../../imports/api/common/slate-boards.mjs'
@@ -409,7 +410,7 @@ export default defineAction({
     // drew is then dressed: each note naming a cloud service gets its role's shape and the vendor's
     // icon, the other parts their role's shape and icon, never plain rectangles
     // (architecture-look.mjs), with the slate's icon credit legend. Keep replays the same input
-    // on the same slate, so it saves what the preview showed.
+    // on the same slate, so it saves what the preview showed. On a slate with boards, the drawing lands beside them.
     const canvas = async (inputs) => {
       if (!principal.modelPlans) return canvasEdit(principal, inputs, ctx)
       // Its words and notes land as the model meant them: line breaks it escaped twice read as line
@@ -424,7 +425,12 @@ export default defineAction({
         record: credits && Array.isArray(normalized?.operations) ? await credits.get(slate._id) : null,
         credits: Boolean(credits),
       })
-      const result = await canvasEdit(principal, { ...inputs, plan: dressed.plan }, ctx)
+      // On a slate that holds boards, a drawing that would land on one is moved beside them, its layout kept
+      // (beside-boards.mjs: a board's lanes and title row are drawn from its model, not stored as notes).
+      const beside = besideBoardsPlan(dressed.plan, slate, {
+        apply: (plan) => applyPlanToJSON(structuredClone({ ...slate, nodes: slate.nodes || [] }), { message: plan.message || 'Preview', operations: plan.operations }, { requireMatches: false }),
+      })
+      const result = await canvasEdit(principal, { ...inputs, plan: beside.plan }, ctx)
       if (ctx.mode !== 'preview' && dressed.record && credits) await credits.set(slate._id, dressed.record)
       return result
     }
