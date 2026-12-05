@@ -1101,7 +1101,7 @@ test('toolFields: a draft whose sections text also spells the finale (Muse Ember
   const both = toolFields({ sections: spelled, finale: { headline: 'Its own' } }, ['overview', 'sections', 'finale'])
   assert.equal(both.finale.headline, 'Its own')
   assert.deepEqual(toolFields({ sections: JSON.stringify(sections) }, ['sections']).sections, sections, 'plain JSON text as before')
-  const broken = '[{"answer": [1, 2]}, "chips": [3]}]'
+  const broken = '[{"answer": [1, 2]}]]}'
   assert.equal(toolFields({ sections: broken }, ['sections']).sections, broken, 'text that is not JSON is left for the draft\'s checks')
 })
 
@@ -1182,4 +1182,19 @@ test('no second research when the first held up, or when the model searched noth
   const started = await builder.start(guest, { topic: 'The race to the Moon' })
   await assert.rejects(builder.answer(guest, { draftId: started.draftId, skip: true }), (e) => e.code === 'no_web_search')
   assert.equal(calls, 1)
+})
+
+test('parseClosedEarly: a question closed too early (Muse Ember, TEST 2026-12-05) is read whole; any other fault is left alone', async () => {
+  const { parseClosedEarly, toolFields } = await import('../web/app/server/learn/public-builder.mjs')
+  const early = '[{"check": {"questions": [{"type": "place", "answer": [{"at": 2016, "label": "A"}]}, "chips": [{"at": 2016, "label": "A"}, {"at": 2023, "label": "B"}], "prompt": "When?"}]}, "title": "One"}]'
+  const read = parseClosedEarly(early)
+  assert.deepEqual(read[0].check.questions[0].chips.map((c) => c.at), [2016, 2023])
+  assert.equal(read[0].check.questions[0].prompt, 'When?')
+  assert.equal(read[0].title, 'One')
+  assert.equal(parseClosedEarly('[{"a": 1}]]}'), undefined, 'a fault of another kind gives up')
+  assert.equal(parseClosedEarly('not json'), undefined)
+  assert.deepEqual(parseClosedEarly('{"a": [1, 2]}'), { a: [1, 2] })
+  const fields = toolFields({ title: 'T', sections: `${early}, "finale": {"headline": "Done"}` }, ['overview', 'sections', 'finale'])
+  assert.equal(fields.sections[0].check.questions[0].chips.length, 2)
+  assert.equal(fields.finale.headline, 'Done')
 })
