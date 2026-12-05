@@ -234,7 +234,7 @@ export async function mountLiveDeckStack({ host, Slatebox, slateJSON = null, dec
 
   let switching = Promise.resolve()
   let seq = 0
-  async function goTo(index, { instant = false } = {}) {
+  async function goTo(index, { instant = false, beat = 'rest' } = {}) {
     if (dead || !deck.steps[index]) return null
     seq += 1
     const ticket = seq
@@ -245,7 +245,8 @@ export async function mountLiveDeckStack({ host, Slatebox, slateJSON = null, dec
     current = index
     if (move.kind === 'pan') {
       prefetch(index)
-      return top().ctl.goTo(index, { instant })
+      // a beat never leaves its stop's slate (camera journeys): the slate shown plays it
+      return top().ctl.goTo(index, { instant, beat })
     }
     const run = (async () => {
       announce(index, true)
@@ -301,6 +302,7 @@ export async function mountLiveDeckStack({ host, Slatebox, slateJSON = null, dec
   return {
     goTo,
     index: () => current,
+    beat: () => top()?.ctl.beat?.() ?? 0,
     resize,
     setInset,
     view: () => top()?.ctl.view?.() ?? null,

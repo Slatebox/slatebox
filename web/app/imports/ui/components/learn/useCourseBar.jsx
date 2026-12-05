@@ -5,7 +5,9 @@
 // it exploring; explore() saves the camera on an explore pause (learn mode); Close saves the camera too when it is away
 // from the stop. The place is the server's (learn.courseStep), so it follows the learner to a second device.
 //
-//   const course = useCourseBar({ tour, eras, title, start: { at, atStep, seen, cam }, isMet, percent, left, onSave, onClose })
+//   const course = useCourseBar({ tour, eras, title, start: { at, atStep, seen, cam, beat }, isMet, percent, left, onSave, onClose })
+//   (camera journeys: each settled beat is saved with its stop, and attach cuts to the saved beat; the bar fills the
+//   current stop's segment by the beats played)
 //   (left: course-play.mjs stopsLeft, what the badge still needs: those stops are drawn unfinished)
 //   mountLiveDeck({ ..., deck: tour, onStep: course.onStep }).then(course.attach)   // attach cuts to the saved stop
 //   onSave(index, { leave, cam })   // courseSaver({ call: learnApi.player.step, itemId, tour, stepIds })
@@ -15,12 +17,16 @@ import { canGo, courseBarModel, startState, visit } from '../../../api/common/le
 
 const ALWAYS_MET = () => true
 const NO_START = Object.freeze({})
-const seedOf = (tour, start) => `${tour?.steps?.length || 0}|${start?.at || ''}|${start?.atStep || ''}|${(start?.seen || []).length}|${start?.cam ? JSON.stringify(start.cam.viewbox || null) : ''}`
+const seedOf = (tour, start) => `${tour?.steps?.length || 0}|${start?.at || ''}|${start?.atStep || ''}|${(start?.seen || []).length}|${start?.cam ? JSON.stringify(start.cam.viewbox || null) : ''}|${start?.beat || ''}`
 
 export default function useCourseBar({ tour, eras, title, start = NO_START, isMet = ALWAYS_MET, percent = null, left = null, onSave = null, onClose = null }) {
   const [state, setState] = useState(() => startState(tour, start))
   const live = useRef(state)
   live.current = state
+  // where the camera is in the current stop's beats (camera journeys): { beat, beats, id }
+  const [beatOn, setBeatOn] = useState({ beat: 0, beats: 1, id: null })
+  const beatRef = useRef(beatOn)
+  beatRef.current = beatOn
   const presenter = useRef(null)
   // the camera a resume put back: the stop's settle saves it again (not the stop's own framing) until the learner moves
   const resumed = useRef(null)
@@ -38,9 +44,12 @@ export default function useCourseBar({ tour, eras, title, start = NO_START, isMe
   }
 
   /** The presenter's onStep: the bar lights the target at once; a settled stop is visited and saved. */
-  const onStep = useCallback(({ index, flying }) => {
+  const onStep = useCallback(({ index, flying, beat = 0, beats = 1, beatId = null }) => {
     const now = hooks.current.tour
     if (!now?.steps?.[index]) return
+    const on = { beat, beats, id: beatId }
+    beatRef.current = on
+    setBeatOn((had) => (had.beat === beat && had.beats === beats && had.id === beatId ? had : on))
     if (flying) {
       setState((had) => (had.index === index ? had : { ...had, index }))
       return
@@ -48,6 +57,7 @@ export default function useCourseBar({ tour, eras, title, start = NO_START, isMe
     setState((had) => visit(had, index, now))
     const cam = resumed.current?.index === index ? resumed.current.cam : null
     if (!cam) resumed.current = null
+    // the beat the camera rests on is the saver's to read (courseSaver beatOf): saved with the stop
     Promise.resolve(hooks.current.onSave?.(index, cam ? { cam } : undefined)).catch(() => {})
   }, [])
 
@@ -60,7 +70,8 @@ export default function useCourseBar({ tour, eras, title, start = NO_START, isMe
     if (!controller) return controller
     const cam = live.current.cam
     resumed.current = cam?.viewbox ? { index: live.current.index, cam: { viewbox: cam.viewbox } } : null
-    Promise.resolve(controller.goTo(live.current.index, { instant: true }))
+    // on the very beat they left on (camera journeys); a beat this version no longer has lands on the stop's rest
+    Promise.resolve(controller.goTo(live.current.index, { instant: true, beat: live.current.beat || 'rest' }))
       .then(() => { if (cam?.viewbox && presenter.current === controller && controller.index?.() === live.current.index) return controller.look?.(cam.viewbox) })
       .catch(() => {})
     return controller
@@ -90,8 +101,10 @@ export default function useCourseBar({ tour, eras, title, start = NO_START, isMe
     hooks.current.onClose?.()
   }, [])
 
-  const bar = useMemo(() => courseBarModel({ title, eras, tour, index: state.index, reached: state.reached, visited: state.visited, isMet, percent, left }),
-    [title, eras, tour, state, isMet, percent, left])
+  const bar = useMemo(() => courseBarModel({ beat: beatOn.beat, beats: beatOn.beats, title, eras, tour, index: state.index, reached: state.reached, visited: state.visited, isMet, percent, left }),
+    [title, eras, tour, state, isMet, percent, left, beatOn])
 
-  return { bar, onStep, attach, go, close, explore, index: state.index, reached: state.reached }
+  // beatNow: where the camera is in the current stop's beats right now (read by the saver as a move settles)
+  const beatNow = useCallback(() => beatRef.current, [])
+  return { bar, onStep, attach, go, close, explore, index: state.index, reached: state.reached, beat: beatOn, beatNow }
 }

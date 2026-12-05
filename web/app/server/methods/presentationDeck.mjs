@@ -2,6 +2,7 @@
 // workshop's lanes first, its pictures found (searched, else generated, else the style's own
 // art), composed in its style into the steps that are saved and played. Switching the style
 // composes the same direction again: no AI is asked. Pure: what it needs is passed in.
+import { cleanBeats } from '../../imports/api/common/learn/course-journey.mjs'
 import {
   STEP_LAYOUTS, composeDeck, deckFor, deckRecord, pictureSlots, remixDirection, safeImageUrl, withLanes,
 } from '../../imports/ui/components/presentations/presentationCompose.mjs'
@@ -304,6 +305,9 @@ function learnStepFields(step) {
   // the boards that take answers at this stop besides its gate's (learnMode.mjs stopBoards): the finale's rating board
   const boards = Array.isArray(step.boards) ? [...new Set(step.boards.map((b) => token(b)).filter(Boolean))].slice(0, 8) : []
   if (boards.length) out.boards = boards
+  // camera journeys (course-journey.mjs): the stop's beats, made safe; none kept when any is not one
+  const beats = cleanBeats(step.beats)
+  if (beats) out.beats = beats
   return out
 }
 

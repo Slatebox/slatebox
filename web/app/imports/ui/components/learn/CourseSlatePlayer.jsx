@@ -130,6 +130,13 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   const save = useMemo(() => (recalling ? null : courseSaver({
     call: async (input) => { const out = await learnApi.player.step(input); heard(out); return out },
     itemId, tour, stepIds: script.steps.map((s) => s.id),
+    // camera journeys: the beat the camera rests on at that stop (a stop of one beat saves none: its rest is the stop)
+    beatOf: (index) => {
+      const ctl = presenter.current
+      const bar = courseRef.current?.beatNow?.()
+      if (!ctl || ctl.index?.() !== index || !bar || bar.beats < 2) return null
+      return bar.id || null
+    },
   })), [itemId, tour, script, heard, recalling])
 
   const isMet = useCallback((stop) => {
@@ -142,7 +149,7 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
     if (recalling) return { at: tour.steps[0]?.id || null, seen: [] }
     const at = askedStart(tour, asked)
     const e = state.enrollment
-    return at ? { at, seen: e.seen || [] } : { at: e.at, atStep: e.atStep, seen: e.seen || [], cam: e.cam }
+    return at ? { at, seen: e.seen || [] } : { at: e.at, atStep: e.atStep, seen: e.seen || [], cam: e.cam, beat: e.beat || null }
   }, [tour, asked, state.enrollment, recalling])
   // what the badge still needs, as the server's progress says: the bar draws those stops unfinished, and the finale
   // counts the same steps (stopsLeft and leftWords both read stepsLeft), so the two always agree
@@ -158,11 +165,11 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   // counts on the server's clock (a lesson is read after 20 seconds in all on its stops), even before the next move.
   useEffect(() => {
     if (!save) return undefined
-    const beat = () => {
+    const ping = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
       Promise.resolve(save(courseRef.current.index, { stay: true })).catch(() => {})
     }
-    const timer = setInterval(beat, STAY_EVERY_MS)
+    const timer = setInterval(ping, STAY_EVERY_MS)
     return () => clearInterval(timer)
   }, [save])
   // A stop that settles is told to the server once more just after MOMENT_READ_SECONDS: a learner who stays to read
