@@ -33,12 +33,12 @@ export const P1_ATTRIBUTION = "Adapted from 'Review of the Attacks Associated wi
 
 // The six moves of the attack thread: where each card sits, its words and the page they come from.
 const MOVES = [
-  { n: '01', title: 'Buy or phish the login', body: 'Initial access brokers sold valid logins. Spoofed sign-in pages collected the rest.', cite: 'CSRB review, pp. iv, 6, 8–9', glyph: 'key', x: 0, y: 1300 },
-  { n: '02', title: 'Swap the SIM', body: 'Hijacked carrier accounts moved a victim’s number to an attacker’s SIM, so the codes went to them.', cite: 'CSRB review, p. 7', glyph: 'sim', x: 1000, y: 1750 },
+  { n: '01', title: 'Buy or phish the login', body: 'Initial access brokers sold valid logins. Spoofed sign-in pages collected more.', cite: 'CSRB review, pp. iv, 6, 8–9', glyph: 'key', x: 0, y: 1300 },
+  { n: '02', title: 'Swap the SIM', body: 'With hijacked carrier staff accounts, they moved a victim’s number to their own SIM.', cite: 'CSRB review, p. 7', glyph: 'sim', x: 1000, y: 1750 },
   { n: '03', title: 'Wear them down', body: 'Sign-in prompt after sign-in prompt, sometimes late at night.', cite: 'CSRB review, p. 7', glyph: 'smartphone', x: 2000, y: 1300 },
   { n: '04', title: 'Call the help desk', body: 'Callers armed with answers to security questions talked support staff into resetting credentials.', cite: 'CSRB review, p. 6', glyph: 'headset', x: 3000, y: 1750 },
   { n: '05', title: 'Inside: chat, tickets, code', body: 'Inside, they read the wikis, chats and tickets teams keep, and found the keys left there.', cite: 'CSRB review, p. 9', glyph: 'chat', x: 4000, y: 1300 },
-  { n: '06', title: 'Extort, loudly', body: 'Demands, public taunts on their own channel, and threats to leak what they took.', cite: 'CSRB review, pp. 1, 14', glyph: 'broadcast', x: 5000, y: 1750 },
+  { n: '06', title: 'Extort, loudly', body: 'Demands, some posted publicly to embarrass the target, and threats to leak what they took.', cite: 'CSRB review, pp. 1, 14', glyph: 'broadcast', x: 5000, y: 1750 },
 ]
 const CARD_W = 640
 const CARD_H = 420
@@ -83,16 +83,16 @@ function ops() {
   // 2. The title, with the line it stands on.
   out.push(
     label('title-kicker', 'How a breach happens · the Lapsus$ story', { x: 1800, y: 150, width: 1400, height: 46 }, { fontFamily: MONO, fontSize: 26, foregroundColor: RED, textTransform: 'uppercase', letterSpacing: 0.12 }),
-    label('title-main', 'No zero-days\nrequired.', { x: 1800, y: 210, width: 1500, height: 420 }, { fontFamily: DISPLAY, fontSize: 176, textTransform: 'uppercase', lineHeight: 0.95 }),
+    label('title-main', 'No zero-days\nrequired.', { x: 1800, y: 210, width: 1200, height: 420 }, { fontFamily: DISPLAY, fontSize: 176, textTransform: 'uppercase', lineHeight: 0.95 }),
     icon('title-quote-mark', 'quote', { x: 1800, y: 690 }, { size: 80, color: RED }),
-    label('title-quote', '“Security researchers observed no use of novel or ‘zero-day’ vulnerabilities.”', { x: 1910, y: 680, width: 1100, height: 110 }, { fontSize: 32, fontStyle: 'italic' }),
-    label('title-quote-by', 'Cyber Safety Review Board, Lapsus$ review, p. 8', { x: 1910, y: 800, width: 900, height: 34 }, { fontFamily: MONO, fontSize: 18, foregroundColor: MUTED }),
+    label('title-quote', '“Security researchers observed no use of novel or ‘zero-day’ vulnerabilities.”', { x: 1910, y: 680, width: 1100, height: 120 }, { fontSize: 40, fontStyle: 'italic' }),
+    label('title-quote-by', 'Cyber Safety Review Board, Lapsus$ review, p. 8', { x: 1910, y: 812, width: 900, height: 34 }, { fontFamily: MONO, fontSize: 18, foregroundColor: MUTED }),
   )
   // 3. The thread: six moves.
   MOVES.forEach((m, k) => out.push(...moveOps(m, k)))
   out.push(
     label('m2-number', '$20,000 a week', { x: 1000, y: 2230, width: 900, height: 140 }, { fontFamily: DISPLAY, fontSize: 112, foregroundColor: RED, textTransform: 'uppercase' }),
-    label('m2-number-says', 'The most the group offered insiders to run SIM swaps at carriers.', { x: 1000, y: 2380, width: 760, height: 80 }, { fontSize: 25, foregroundColor: INK }),
+    label('m2-number-says', 'The most the group’s ads offered for access at carriers, to run SIM swaps.', { x: 1000, y: 2380, width: 760, height: 80 }, { fontSize: 25, foregroundColor: INK }),
     label('m2-number-cite', 'CSRB review, p. 8', { x: 1000, y: 2465, width: 400, height: 32 }, { fontFamily: MONO, fontSize: 17, foregroundColor: MUTED }),
     icon('m3-quote-mark', 'quote', { x: 2000, y: 1125 }, { size: 70, color: RED }),
     label('m3-quote', '“…until they said yes.”', { x: 2090, y: 1100, width: 620, height: 100 }, { fontFamily: DISPLAY, fontSize: 64, textTransform: 'uppercase' }),
@@ -103,8 +103,8 @@ function ops() {
     note('m5-tag2', 'Cloud access keys in a chat', { x: 4330, y: 1120, width: 300, height: 110 }, { backgroundColor: '#1f1f27', foregroundColor: INK, fontFamily: MONO, fontSize: 19, borderColor: RED, borderWidth: 1, borderStyle: 'dashed' }, 'roundedrectangle'),
     note('m5-tag3', 'Privileged credentials inside a script', { x: 4660, y: 1120, width: 300, height: 110 }, { backgroundColor: '#1f1f27', foregroundColor: INK, fontFamily: MONO, fontSize: 19, borderColor: RED, borderWidth: 1, borderStyle: 'dashed' }, 'roundedrectangle'),
     label('m5-tags-cite', 'Examples the board lists, CSRB review, p. 9', { x: 4000, y: 1240, width: 700, height: 32 }, { fontFamily: MONO, fontSize: 17, foregroundColor: MUTED }),
-    label('m6-fbi', 'Did anyone pay? The FBI told the board it had found no evidence that anyone ever paid ransoms.', { x: 5000, y: 2210, width: 660, height: 110 }, { fontSize: 25, foregroundColor: INK }),
-    label('m6-fbi-cite', 'CSRB review, p. 14', { x: 5000, y: 2325, width: 400, height: 32 }, { fontFamily: MONO, fontSize: 17, foregroundColor: MUTED }),
+    label('m6-fbi', 'Did anyone pay? The FBI found no evidence anyone did, but has not ruled it out. Other experts saw some pay.', { x: 5000, y: 2210, width: 660, height: 120 }, { fontSize: 25, foregroundColor: INK }),
+    label('m6-fbi-cite', 'CSRB review, p. 14', { x: 5000, y: 2340, width: 400, height: 32 }, { fontFamily: MONO, fontSize: 17, foregroundColor: MUTED }),
   )
   // 4. Why it worked.
   out.push(
@@ -119,7 +119,7 @@ function ops() {
   const PILLARS = [
     { id: 'p31', n: '3.1', head: 'Identity and access', body: 'Move toward a passwordless world. Require phishing-resistant MFA for sensitive actions.', cite: 'pp. 32–34' },
     { id: 'p32', n: '3.2', head: 'Telecoms and resellers', body: 'Let customers lock their accounts against SIM swaps. Treat a swap as a highly privileged action.', cite: 'p. 34' },
-    { id: 'p33', n: '3.3', head: 'Resilience and outsourcers', body: 'Plan for disruptive intrusions, and hold outsourcers to the same standards as yourself.', cite: 'pp. v, 37' },
+    { id: 'p33', n: '3.3', head: 'Resilience and outsourcers', body: 'Plan for disruptive intrusions, and hold outsourcers to standards similar to your own.', cite: 'pp. v, 37' },
     { id: 'p34', n: '3.4', head: 'Law enforcement and young offenders', body: 'Fund programs that steer young people away from cybercrime. Report attacks quickly.', cite: 'pp. v, 41' },
   ]
   out.push(label('pillars-head', 'The board’s four recommendation areas', { x: 0, y: 2700, width: 3000, height: 100 }, { fontFamily: DISPLAY, fontSize: 64, textTransform: 'uppercase' }))
@@ -155,16 +155,16 @@ function ops() {
   })
   // 7. The citation card, and the next deck.
   out.push(
-    note('cite-card', '', { x: 0, y: 4100, width: 2400, height: 600 }, { backgroundColor: '#15171f', borderColor: '#5a6b85', borderWidth: 2 }, 'roundedrectangle'),
+    note('cite-card', '', { x: 0, y: 4100, width: 1300, height: 730 }, { backgroundColor: '#15171f', borderColor: '#5a6b85', borderWidth: 2 }, 'roundedrectangle'),
     label('cite-kicker', 'Source', { x: 60, y: 4140, width: 600, height: 40 }, { fontFamily: MONO, fontSize: 22, foregroundColor: '#8fa3c0', textTransform: 'uppercase', letterSpacing: 0.12, backgroundColor: '#15171f' }),
-    label('cite-text', P1_ATTRIBUTION, { x: 60, y: 4200, width: 2280, height: 130 }, { fontSize: 34, backgroundColor: '#15171f' }),
-    label('cite-url', P1_SOURCE.url, { x: 60, y: 4350, width: 2280, height: 44 }, { fontFamily: MONO, fontSize: 22, foregroundColor: CYAN, backgroundColor: '#15171f' }),
-    label('cite-standard', 'Not affiliated with or endorsed by the Cyber Safety Review Board, CISA or DHS. Facts the report footnotes to others are in our own words. Victims are not named.', { x: 60, y: 4420, width: 2280, height: 90 }, { fontSize: 24, foregroundColor: MUTED, backgroundColor: '#15171f' }),
-    label('cite-icons', 'Some icons from Noun Project (public domain, credited as each step shows them). Drawn by Slatebox, shared under CC BY 4.0.', { x: 60, y: 4540, width: 2280, height: 80 }, { fontSize: 22, foregroundColor: MUTED, backgroundColor: '#15171f' }),
-    label('next-kicker', 'Next', { x: 2700, y: 4140, width: 600, height: 44 }, { fontFamily: MONO, fontSize: 26, foregroundColor: RED, textTransform: 'uppercase', letterSpacing: 0.12 }),
-    label('next-deck', 'Passkeys explained: the end of phishable passwords', { x: 2700, y: 4200, width: 1700, height: 260 }, { fontFamily: DISPLAY, fontSize: 92, textTransform: 'uppercase' }),
-    icon('next-key', 'key', { x: 4500, y: 4260 }, { size: 260, color: CYAN }),
-    label('next-then', 'Then: NIST CSF 2.0 in 10 minutes · the Security awareness course in the library', { x: 2700, y: 4490, width: 2000, height: 60 }, { fontSize: 30, foregroundColor: MUTED }),
+    label('cite-text', P1_ATTRIBUTION, { x: 60, y: 4200, width: 1180, height: 320 }, { fontSize: 40, backgroundColor: '#15171f' }),
+    label('cite-url', P1_SOURCE.url, { x: 60, y: 4530, width: 1180, height: 44 }, { fontFamily: MONO, fontSize: 22, foregroundColor: CYAN, backgroundColor: '#15171f' }),
+    label('cite-standard', 'Not affiliated with or endorsed by the Cyber Safety Review Board, CISA or DHS. Facts the report footnotes to others are in our own words. Victims are not named.', { x: 60, y: 4590, width: 1180, height: 110 }, { fontSize: 26, foregroundColor: MUTED, backgroundColor: '#15171f' }),
+    label('cite-icons', 'Some icons from Noun Project (public domain, credited as each step shows them). Drawn by Slatebox, shared under CC BY 4.0.', { x: 60, y: 4710, width: 1180, height: 80 }, { fontSize: 24, foregroundColor: MUTED, backgroundColor: '#15171f' }),
+    label('next-kicker', 'Next', { x: 1700, y: 4140, width: 600, height: 44 }, { fontFamily: MONO, fontSize: 26, foregroundColor: RED, textTransform: 'uppercase', letterSpacing: 0.12 }),
+    label('next-deck', 'Passkeys explained: the end of phishable passwords', { x: 1700, y: 4200, width: 1700, height: 260 }, { fontFamily: DISPLAY, fontSize: 92, textTransform: 'uppercase' }),
+    icon('next-key', 'key', { x: 3500, y: 4260 }, { size: 260, color: CYAN }),
+    label('next-then', 'Then: NIST CSF 2.0 in 10 minutes · the Security awareness course in the library', { x: 1700, y: 4490, width: 2000, height: 60 }, { fontSize: 30, foregroundColor: MUTED }),
   )
   // The red thread between the moves (lines last: plansOf puts them after the notes).
   for (let k = 1; k < MOVES.length; k += 1) out.push(line(`m${k}-card`, `m${k + 1}-card`, { lineColor: RED, lineWidth: 7 }))
@@ -188,15 +188,15 @@ export const P1_LAPSUS = Object.freeze({
   ops,
   steps: Object.freeze([
     { id: 'cold-open', move: 'push', reason: 'detail', focus: ['cold-phone', 'cold-buzz', 'cold-line', 'cold-fact', 'cold-cite'], lit: ['cold-phone', 'cold-prompt', 'cold-deny', 'cold-approve', 'cold-buzz', 'cold-line', 'cold-fact', 'cold-cite'], own: ['cold-line', 'cold-fact', 'cold-cite'], roll: -3, deep: true, fill: 0.84, kicker: 'Cold open', narrative: 'A phone lights up in the dark: approve this sign-in? Then again. And again. That is how many of these breaches started: wearing people down.', phoneFocus: ['cold-phone', 'cold-buzz'] },
-    { id: 'title', move: 'pull', reason: 'context', focus: ['title-kicker', 'title-main', 'title-quote', 'title-quote-by', 'title-quote-mark'], own: ['title-quote', 'title-quote-by', 'title-quote-mark'], fill: 0.86, kicker: 'The story', narrative: 'The review board found no use of novel or zero-day vulnerabilities. The attackers went after people and processes instead.', phoneFocus: ['title-main', 'title-kicker'] },
+    { id: 'title', move: 'pull', reason: 'context', focus: ['title-kicker', 'title-main', 'title-quote', 'title-quote-by', 'title-quote-mark'], own: ['title-quote', 'title-quote-by', 'title-quote-mark'], fill: 0.86, kicker: 'The story', narrative: 'The review board found no use of novel or zero-day vulnerabilities. The attackers went after people and processes instead.', phoneFocus: ['title-main', 'title-quote-mark', 'title-quote', 'title-quote-by'] },
     { id: 'thread', move: 'overview', reason: 'context', focus: THREAD, lit: THREAD, fill: 0.92, kicker: 'The thread', narrative: 'Six moves, one red thread. We walk it from the first login to the extortion.', phoneFocus: moveIds(1) },
     { id: 'move-1', move: 'zoom', reason: 'arrive', focus: moveIds(1), fill: 0.8, kicker: 'Move 01', narrative: 'They bought valid logins from initial access brokers, or phished them with spoofed sign-in pages.', phoneFocus: moveIds(1) },
-    { id: 'move-2', move: 'pan', reason: 'follow', focus: [...moveIds(2), 'm2-number', 'm2-number-says', 'm2-number-cite'], own: ['m2-number', 'm2-number-says', 'm2-number-cite'], fill: 0.84, roll: 2, kicker: 'Move 02', narrative: 'With a victim’s number on their own SIM, the text-message codes came to them. They paid insiders at carriers to do it.', phoneFocus: moveIds(2) },
+    { id: 'move-2', move: 'pan', reason: 'follow', focus: [...moveIds(2), 'm2-number', 'm2-number-says', 'm2-number-cite'], own: ['m2-number', 'm2-number-says', 'm2-number-cite'], fill: 0.84, roll: 2, kicker: 'Move 02', narrative: 'With a victim’s number on their own SIM, the text-message codes came to them. They even advertised for carrier insiders to do it.', phoneFocus: moveIds(2) },
     { id: 'move-3', move: 'pan', reason: 'follow', focus: [...moveIds(3), 'm3-quote', 'm3-quote-mark', 'm3-quote-by'], own: ['m3-quote', 'm3-quote-mark', 'm3-quote-by'], fill: 0.84, roll: -2, kicker: 'Move 03', narrative: 'MFA fatigue: prompt after prompt until someone said yes.', phoneFocus: [...moveIds(3)] },
     { id: 'move-4', move: 'pan', reason: 'follow', focus: [...moveIds(4), 'm4-note', 'm4-note-cite'], own: ['m4-note', 'm4-note-cite'], fill: 0.84, roll: 2, kicker: 'Move 04', narrative: 'Answers to security questions, gathered in advance, were enough to get a reset over the phone.', phoneFocus: moveIds(4) },
     { id: 'move-5', move: 'pan', reason: 'follow', focus: [...moveIds(5), 'm5-tag1', 'm5-tag2', 'm5-tag3', 'm5-tags-cite'], own: ['m5-tag1', 'm5-tag2', 'm5-tag3', 'm5-tags-cite'], fill: 0.84, roll: -2, kicker: 'Move 05', narrative: 'Once inside, the documentation teams keep became the map, and the secrets left in it became the keys.', phoneFocus: moveIds(5) },
-    { id: 'move-6', move: 'push', reason: 'detail', focus: [...moveIds(6), 'm6-fbi', 'm6-fbi-cite'], own: ['m6-fbi', 'm6-fbi-cite'], fill: 0.8, deep: true, kicker: 'Move 06', narrative: 'Then the extortion, often in public. Whether anyone paid is unclear; the FBI said it found no evidence anyone did.', phoneFocus: moveIds(6) },
-    { id: 'why', move: 'pull', reason: 'connect', focus: ['why-kicker', 'why-head', 'why-mfa', 'why-crew', 'why-young', 'why-close'], lit: ['why-kicker', 'why-head', 'why-close', ...['why-mfa', 'why-crew', 'why-young'].flatMap((id) => [id, `${id}-text`, `${id}-cite`])], own: ['why-mfa', 'why-mfa-text', 'why-mfa-cite', 'why-crew', 'why-crew-text', 'why-crew-cite', 'why-young', 'why-young-text', 'why-young-cite', 'why-close'], fill: 0.88, kicker: 'Why it worked', narrative: 'Every move went through identity: a login, a phone number, a prompt, a reset.', phoneFocus: ['why-young'] },
+    { id: 'move-6', move: 'push', reason: 'detail', focus: [...moveIds(6), 'm6-fbi', 'm6-fbi-cite'], own: ['m6-fbi', 'm6-fbi-cite'], fill: 0.8, deep: true, kicker: 'Move 06', narrative: 'Then the extortion, sometimes in public. Whether anyone paid is unclear: the FBI found no evidence anyone did, though other experts saw some pay.', phoneFocus: moveIds(6) },
+    { id: 'why', move: 'pull', reason: 'connect', focus: ['why-kicker', 'why-head', 'why-mfa', 'why-crew', 'why-young', 'why-close'], lit: ['why-kicker', 'why-head', 'why-close', ...['why-mfa', 'why-crew', 'why-young'].flatMap((id) => [id, `${id}-text`, `${id}-cite`])], own: ['why-mfa', 'why-mfa-text', 'why-mfa-cite', 'why-crew', 'why-crew-text', 'why-crew-cite', 'why-young', 'why-young-text', 'why-young-cite', 'why-close'], fill: 0.88, kicker: 'Why it worked', narrative: 'Every move went through identity: a login, a phone number, a prompt, a reset.', phoneFocus: ['why-mfa'] },
     { id: 'pillars', move: 'zoom', reason: 'compare', focus: ['pillars-head', 'p31-col', 'p32-col', 'p33-col', 'p34-col'], lit: ['pillars-head', ...['p31', 'p32', 'p33', 'p34'].flatMap((p) => ['col', 'n', 'head', 'body', 'cite'].map((s) => `${p}-${s}`))], fill: 0.9, kicker: 'The board’s answer', narrative: 'The board grouped its recommendations in four areas: identity, telecoms, resilience with outsourcers, and law enforcement and young offenders.', phoneFocus: ['p31-col'] },
     { id: 'monday', move: 'pan', reason: 'arrive', focus: ['monday-head', 'monday-1', 'monday-2', 'monday-3', 'monday-4', 'monday-5', 'monday-6'], lit: ['monday-head', ...[1, 2, 3, 4, 5, 6].flatMap((k) => [`monday-${k}`, `monday-${k}-text`, `monday-${k}-cite`])], fill: 0.9, roll: 0, kicker: 'Monday', narrative: 'Six things a team can start on Monday. Copy these notes onto your own slate.', phoneFocus: ['monday-1'] },
     { id: 'citation', move: 'push', reason: 'detail', focus: ['cite-card'], lit: ['cite-card', 'cite-kicker', 'cite-text', 'cite-url', 'cite-standard', 'cite-icons'], fill: 0.88, kicker: 'Source', narrative: 'Adapted from the Cyber Safety Review Board’s public-domain report. Not endorsed by CISA, DHS or the board.', phoneFocus: ['cite-text'] },
