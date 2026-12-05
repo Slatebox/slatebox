@@ -7,27 +7,32 @@
 
 /**
  * The kinds a person may name, each with the plan board that makes it: a drawing on the slate (slate) or a smart
- * component (component). `weak` kinds (a bare "diagram") count only when nothing more specific is named.
+ * component (component). `weak` kinds (a bare "diagram") count only when nothing more specific is named. Each also
+ * reads the names people type in other languages (review, 2026-12-05: "Un mapa mental para nuestro offsite: metas,
+ * agenda, presupuesto" still built a kanban): Spanish, Portuguese, French, German, Italian, Dutch and Polish words
+ * (JS \b is ASCII-only, so a name with accents carries its own ending), and Japanese, Chinese and Korean ones, which
+ * have no word boundaries at all.
  */
 export const NAMED_KINDS = Object.freeze([
-  { id: 'mindmap', label: 'mind map', board: 'slate', pattern: /\bmind[\s-]?maps?\b|\bmindmaps?\b|\bmind[\s-]?mapping\b/gi },
-  { id: 'conceptmap', label: 'concept map', board: 'slate', pattern: /\bconcept maps?\b|\bspider (?:diagram|map)s?\b/gi },
-  { id: 'orgchart', label: 'org chart', board: 'slate', pattern: /\borg(?:ani[sz]ation(?:al)?)?\.?[\s-]?charts?\b|\borgcharts?\b/gi },
-  { id: 'flowchart', label: 'flowchart', board: 'slate', pattern: /\bflow[\s-]?charts?\b|\bflow diagrams?\b|\bprocess (?:flow|map|diagram)s?\b|\bdecision trees?\b|\bswim[\s-]?lane diagrams?\b/gi },
+  { id: 'mindmap', label: 'mind map', board: 'slate', pattern: /\bmind[\s-]?maps?\b|\bmindmaps?\b|\bmind[\s-]?mapping\b|\bmapas? mentai?s\b|\bmapas? mentales\b|\bmapa mental\b|\bcartes? mentales?\b|\bcartes? heuristiques?\b|\bmapp[ae] mental[ei]\b|\bmapa my\u015bli\b|\bmapy my\u015bli\b|\u30de\u30a4\u30f3\u30c9\u30de\u30c3\u30d7|\u601d\u7ef4\u5bfc\u56fe|\u5fc3\u667a\u5716|\u5fc3\u667a\u56fe|\u601d\u7dad\u5c0e\u5716|\ub9c8\uc778\ub4dc\s?\ub9f5/gi },
+  { id: 'conceptmap', label: 'concept map', board: 'slate', pattern: /\bconcept maps?\b|\bspider (?:diagram|map)s?\b|\bmapas? conceptua(?:l|les)\b|\bmapas? conceitua(?:l|is)\b|\bcartes? conceptuelles?\b/gi },
+  { id: 'orgchart', label: 'org chart', board: 'slate', pattern: /\borg(?:ani[sz]ation(?:al)?)?\.?[\s-]?charts?\b|\borgcharts?\b|\borganigram(?:a|as|ma|me|mes|m)?\b|\borganogramas?\b|\u7d44\u7e54\u56f3|\u7ec4\u7ec7(?:\u67b6\u6784|\u7ed3\u6784)\u56fe|\u7d44\u7e54(?:\u67b6\u69cb|\u7d50\u69cb)\u5716|\uc870\uc9c1\ub3c4/gi },
+  { id: 'flowchart', label: 'flowchart', board: 'slate', pattern: /\bflow[\s-]?charts?\b|\bflow diagrams?\b|\bprocess (?:flow|map|diagram)s?\b|\bdecision trees?\b|\bswim[\s-]?lane diagrams?\b|\bdiagramas? de flu(?:jo|xo)\b|\bfluxogramas?\b|\blogigrammes?\b|\bdiagrammes? de flux\b|\b(?:fluss|ablauf)diagramm(?:e|en)?\b|\bdiagramm[ai] di flusso\b|\bstroomdiagram(?:men)?\b|\u30d5\u30ed\u30fc\u30c1\u30e3\u30fc\u30c8|\u6d41\u7a0b\u56fe|\u6d41\u7a0b\u5716|\uc21c\uc11c\ub3c4|\ud50c\ub85c\uc6b0\s?\ucc28\ud2b8/gi },
   { id: 'gantt', label: 'Gantt chart', board: 'slate', pattern: /\bgantt(?:\s+charts?)?\b/gi },
-  { id: 'timeline', label: 'timeline', board: 'slate', pattern: /\btime[\s-]?lines?\b/gi },
+  { id: 'timeline', label: 'timeline', board: 'slate', pattern: /\btime[\s-]?lines?\b|\bl\u00ednea(?:s)? de(?:l)? tiempo\b|\blinea de tiempo\b|\blinha do tempo\b|\bfrises? chronologiques?\b|\bzeit(?:leiste|strahl)(?:e|en|s)?\b|\blinea (?:del )?tempo(?:rale)?\b|\btijdlijn(?:en)?\b|\u30bf\u30a4\u30e0\u30e9\u30a4\u30f3|\u5e74\u8868|\u65f6\u95f4(?:\u7ebf|\u8f74)|\u6642\u9593(?:\u7dda|\u8ef8)|\ud0c0\uc784\ub77c\uc778/gi },
   { id: 'journey', label: 'journey map', board: 'slate', pattern: /\b(?:user|customer|buyer|patient|student) journey(?:\s+maps?)?\b|\bjourney maps?\b/gi },
-  { id: 'presentation', label: 'presentation', board: 'slate', pattern: /\bpresentations?\b|\b(?:slide|pitch|investor|sales) ?decks?\b|\bslides\b|\bslideshows?\b/gi },
-  { id: 'kanban', label: 'kanban board', board: 'component', pattern: /\bkanban(?:\s+boards?)?\b|\b(?:task|scrum|sprint) boards?\b/gi },
-  { id: 'retro', label: 'retro', board: 'component', pattern: /\bretros?\b(?![-\s]?(?:themed|style|games?|gaming|look|vibes?|party|music|fashion))|\bretrospectives?\b/gi },
-  { id: 'diagram', label: 'diagram', board: 'slate', weak: true, pattern: /\bdiagrams?\b/gi },
+  { id: 'presentation', label: 'presentation', board: 'slate', pattern: /\bpresentations?\b|\b(?:slide|pitch|investor|sales) ?decks?\b|\bslides\b|\bslideshows?\b|\bpr(?:\u00e9|\u00e4|e)sentation(?:s|en)?\b|\bpresentaci(?:\u00f3|o)n(?:es)?\b|\bapresenta(?:\u00e7|c)(?:\u00e3|a)o\b|\bpresentazion[ei]\b|\u30d7\u30ec\u30bc\u30f3(?:\u30c6\u30fc\u30b7\u30e7\u30f3)?|\u6f14\u793a\u6587\u7a3f|\u7c21\u5831|\ud504\ub808\uc820\ud14c\uc774\uc158/gi },
+  { id: 'kanban', label: 'kanban board', board: 'component', pattern: /\bkanban(?:\s+boards?)?\b|\b(?:task|scrum|sprint) boards?\b|\u30ab\u30f3\u30d0\u30f3|\uce78\ubc18/gi },
+  { id: 'retro', label: 'retro', board: 'component', pattern: /\bretros?\b(?![-\s]?(?:themed|style|games?|gaming|look|vibes?|party|music|fashion))|\bretrospectives?\b|\bretrospectivas?\b|\br(?:\u00e9|e)trospectives?\b|\bretrospektiven?\b|\bretrospettiv[ae]\b|\u632f\u308a\u8fd4\u308a|\u56de\u987e\u4f1a|\u56de\u9867\u6703|\ud68c\uace0/gi },
+  { id: 'diagram', label: 'diagram', board: 'slate', weak: true, pattern: /\bdiagrams?\b|\bdiagramas?\b|\bdiagrammes?\b|\bdiagramm(?:e|en)?\b|\bdiagramm[ai]\b|\u56f3\u89e3|\ub2e4\uc774\uc5b4\uadf8\ub7a8/gi },
 ])
 
 const BY_ID = Object.freeze(Object.fromEntries(NAMED_KINDS.map((kind) => [kind.id, kind])))
 export const namedKindById = (id) => BY_ID[id] ?? null
 
-// "not a kanban", "instead of a timeline", "rather than slides": a kind they turn down is not the one they want
-const TURNED_DOWN = /\b(?:not|no|instead of|rather than|without|than|other than)\s+(?:an?\s+|the\s+|just\s+|another\s+)?(?:\w+\s+)?$/i
+// "not a kanban", "instead of a timeline", "rather than slides", "I don't want a kanban", "not as a kanban": a kind they
+// turn down is not the one they want
+const TURNED_DOWN = /(?:\b(?:not|no|never|instead of|rather than|without|than|other than)|\b(?:don|doesn|didn|won|wouldn)['\u2019]?t\s+(?:want|need|like|make|build)(?:\s+it)?|\b(?:do|does|did) not\s+(?:want|need|like|make|build)(?:\s+it)?)\s+(?:(?:as|in|into|like)\s+)?(?:an?\s+|the\s+|just\s+|another\s+|any\s+)?(?:\w+\s+)?$/i
 // "turn our retro notes into a mind map", "show it as a timeline": the kind they want it to become
 const TARGET = /\b(?:into|as)\s+(?:an?\s+|the\s+|one\s+|our\s+)?(?:\w+\s+)?$/i
 
@@ -65,8 +70,17 @@ export function namedKindOf(turns = []) {
   return null
 }
 
-/** Whether the words name a kind that is drawn on the slate (a mind map, a flowchart, an org chart, a timeline...). */
-export const namesDrawing = (text) => namedKind(text)?.board === 'slate'
+/** Every kind they name and do not turn down, each once, in the order they name them: [{ id, label, board, weak }]. */
+export function namedKinds(text) {
+  const seen = new Set()
+  return mentions(text).filter((item) => !seen.has(item.kind.id) && seen.add(item.kind.id)).map(({ kind }) => ({ id: kind.id, label: kind.label, board: kind.board, weak: Boolean(kind.weak) }))
+}
+
+/**
+ * Whether the words name a kind that is drawn on the slate (a mind map, a flowchart, an org chart, a timeline...), on
+ * its own or beside another ("a kanban and a mind map": the start page's talk cannot draw either half of that mix).
+ */
+export const namesDrawing = (text) => namedKind(text)?.board === 'slate' || namedKinds(text).some((kind) => kind.board === 'slate' && !kind.weak)
 
 // what their words are about, with the kind and the asking taken off: "Make a mind map for our team offsite: goals"
 // → "our team offsite: goals"
@@ -104,6 +118,8 @@ export function planKindProblem(plan, kind) {
   if (!plan || !kind) return null
   const boards = Array.isArray(plan.boards) ? plan.boards : []
   if (kind.board === 'slate') {
+    // a timeline (or a bare diagram) of facts and numbers to share is also what an infographic is for (start.talk.system, when they are on)
+    if (['timeline', 'diagram'].includes(kind.id) && boards.some((board) => board.kind === 'infographic')) return null
     const slate = boards.find((board) => board.kind === 'slate')
     if (!slate) return `They asked for a ${kind.label}: make it one board of kind slate whose brief starts with "Draw a ${kind.label}", not lanes and cards.`
     if (!mentionsKind(slate.brief, kind)) return `They asked for a ${kind.label}: start the slate board's brief with "Draw a ${kind.label}".`
