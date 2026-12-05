@@ -31,6 +31,21 @@ export function stepTarget(step, { inset = 0, calm = false } = {}) {
   }
 }
 
+/** A screen narrower than this, and taller than it is wide, is a phone: it frames a step's phone box. */
+export const PHONE_SCREEN = Object.freeze({ maxWidth: 600, maxAspect: 0.8 })
+
+/**
+ * The step a screen of `w` by `h` pixels frames: on a phone (PHONE_SCREEN) a step that names a phone frame
+ * (step.phone: { box, fill? }, what a narrow screen can read) frames that instead of its wide box; anything else frames
+ * the step as it is. Exports never pass a screen, so a slide stays the wide frame.
+ */
+export function stepForScreen(step, { w, h } = {}) {
+  const phone = step?.phone
+  if (!phone || !validBox(phone.box) || !(w > 0 && h > 0)) return step
+  if (w >= PHONE_SCREEN.maxWidth || w / h > PHONE_SCREEN.maxAspect) return step
+  return { ...step, box: phone.box, camera: { ...(step.camera || {}), fill: phone.fill ?? 0.94, roll: 0 } }
+}
+
 /** The stage for an aspect ratio (width / height), DECK_STAGE_HEIGHT pixels high. */
 export function deckStage(aspect = 16 / 9, height = DECK_STAGE_HEIGHT) {
   const a = Number.isFinite(aspect) && aspect > 0 ? aspect : 16 / 9

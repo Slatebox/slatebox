@@ -120,8 +120,9 @@ test('each slide is the frame the live player shows once its camera lands: the r
 
 test('the player asks the camera for the same target the slides are taken from (one place, no copy)', () => {
   const live = app('imports/ui/components/presentations/livePresenter.mjs')
-  assert.match(live, /import \{ stepTarget \} from '\.\/presentationCamera\.mjs'/)
-  assert.match(live, /const targetFor = \(index\) => stepTarget\(deck\.steps\[index\], \{ inset, calm \}\)/)
+  assert.match(live, /import \{ stepForScreen, stepTarget \} from '\.\/presentationCamera\.mjs'/)
+  // a phone frames the step's phone box (stepForScreen, in presentationCamera.mjs too): still the one target
+  assert.match(live, /const targetFor = \(index\) => stepTarget\(stepForScreen\(deck\.steps\[index\], size\(\)\), \{ inset, calm \}\)/)
   assert.doesNotMatch(live, /maxScale: step\.deep \? 60 : 8/, 'the target is not written out a second time')
   const camera = app('imports/ui/components/presentations/presentationCamera.mjs')
   assert.match(camera, /import \{ cameraFor, viewboxFor \} from 'slateboxjs'/, 'the engine\'s own camera sums')
