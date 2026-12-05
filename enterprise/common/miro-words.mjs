@@ -6,7 +6,7 @@
 // answers the sign-in with an error, or its Install & authorize button is greyed out and the person
 // closes the window. Both the callback (server) and the dialog (client) say it in the same words.
 export const MIRO_NOT_ALLOWED = 'Miro didn\'t let Slatebox connect. Your Miro team admin may need to allow the Slatebox app (in Miro: Team settings › Apps & integrations).'
-export const MIRO_NOT_FINISHED = 'Miro didn\'t finish connecting. If Install & authorize was greyed out on Miro\'s page, your Miro team admin may need to allow the Slatebox app (in Miro: Team settings › Apps & integrations).'
+export const MIRO_NOT_FINISHED = 'Miro didn\'t finish connecting. If Install & authorize was grayed out on Miro\'s page, your Miro team admin may need to allow the Slatebox app (in Miro: Team settings › Apps & integrations).'
 
 // Miro's OAuth error codes are short tokens; anything else is not repeated anywhere.
 const ERROR_CODE = /^[a-z0-9_.-]{1,64}$/i

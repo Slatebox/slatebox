@@ -54,11 +54,15 @@ export async function seedBuiltins({ items, versions, events, samples = catalogS
     const current = existing.publishedVersion ? await versions.findOne({ itemId: _id, n: existing.publishedVersion }) : null
     const metaChanged = ['title', 'summary', 'category'].some((field) => existing[field] !== meta[field]) ||
       JSON.stringify(existing.synonyms || []) !== JSON.stringify(meta.synonyms)
-    if (current?.contentHash === hash && existing.status === 'published' && !metaChanged) {
+    // The published version carries the words too (the gallery and export read version.meta): a
+    // wording fix with the same board refreshes them there, with no new version.
+    const versionMetaStale = current?.contentHash === hash && JSON.stringify(current.meta ?? null) !== JSON.stringify(meta)
+    if (current?.contentHash === hash && existing.status === 'published' && !metaChanged && !versionMetaStale) {
       report.unchanged.push(_id)
       continue
     }
     const set = { ...fields, updatedAt: at() }
+    if (versionMetaStale) await versions.updateOne({ _id: current._id }, { $set: { meta } })
     if (current?.contentHash !== hash) {
       const n = (existing.versionCount || 0) + 1
       await versions.insertOne({ _id: `${_id}:${n}`, itemId: _id, n, source: 'builtin', createdAt: at(), createdBy: null, meta, content, contentHash: hash, sizeBytes: contentSize(content) })

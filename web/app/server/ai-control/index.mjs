@@ -303,7 +303,7 @@ Meteor.startup(() => {
       env: process.env,
       health: (entry) => aiControl.noteHealth(entry),
       drop: (name) => AIControlState.rawDatabase().dropCollection(name),
-    }).catch((error) => console.error('ai-control-002: the AI catalogue was not moved; it is tried again at the next start:', error.message))
+    }).catch((error) => console.error('ai-control-002: the AI catalog was not moved; it is tried again at the next start:', error.message))
     await snapshotHolder.refresh({ force: true })
   })()
 })

@@ -14,7 +14,7 @@ export const laneChangeTool = {
       commands:{type:'array', minItems:1, maxItems:12, items:{type:'string',minLength:1,maxLength:1000}},
       // A request this board can't do that another kind of board does: named, never forced (Boards S2a).
       recommend:{type:'object', additionalProperties:false, required:['component','why'], properties:{
-        component:{type:'string', minLength:1, maxLength:60, description:'A catalogue component id, such as sales-pipeline, budget, team-board or launch-plan.'},
+        component:{type:'string', minLength:1, maxLength:60, description:'A catalog component id, such as sales-pipeline, budget, team-board or launch-plan.'},
         why:{type:'string', minLength:1, maxLength:300},
       }},
     },

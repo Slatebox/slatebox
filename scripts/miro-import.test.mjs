@@ -469,7 +469,7 @@ test('a Miro team that has not allowed the app: the callback\'s error becomes pl
   const { createSignIn } = await import('../enterprise/server/signin.mjs')
   const { miroCallbackRefusal, MIRO_NOT_ALLOWED, MIRO_NOT_FINISHED } = await import('../enterprise/common/miro-words.mjs')
   assert.equal(MIRO_NOT_ALLOWED, 'Miro didn\'t let Slatebox connect. Your Miro team admin may need to allow the Slatebox app (in Miro: Team settings › Apps & integrations).')
-  assert.match(MIRO_NOT_FINISHED, /Install & authorize was greyed out.*Team settings › Apps & integrations/)
+  assert.match(MIRO_NOT_FINISHED, /Install & authorize was grayed out.*Team settings › Apps & integrations/)
   assert.equal(miroCallbackRefusal({ code: 'c' }), null)
   assert.deepEqual(miroCallbackRefusal({ error: 'access_denied', error_description: '<script>x</script>' }), { code: 'miro_not_allowed', message: MIRO_NOT_ALLOWED, miroError: 'access_denied' })
   assert.equal(miroCallbackRefusal({ error: 'not <a code>' }).miroError, 'unknown', 'only Miro\'s short code is kept, for the log')

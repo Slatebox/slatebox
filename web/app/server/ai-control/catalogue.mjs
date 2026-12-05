@@ -36,25 +36,25 @@ function defineSurfaces(rows) {
   const requestOwner = new Map()
   const meterOwner = new Map()
   for (const row of rows) {
-    if (!ID.test(row.id || '')) throw new Error(`ai-control catalogue: bad surface id ${row.id}`)
-    if (byId.has(row.id)) throw new Error(`ai-control catalogue: ${row.id} is listed twice`)
-    if (typeof row.title !== 'string' || !row.title) throw new Error(`ai-control catalogue: ${row.id} has no title`)
-    if (row.follows != null && !byId.has(row.follows)) throw new Error(`ai-control catalogue: ${row.id} follows ${row.follows}, which is not listed above it`)
-    if (row.ownRow && (row.follows == null || row.follows === 'default')) throw new Error(`ai-control catalogue: ${row.id} has its own row only when it follows a surface other than default`)
-    if (row.builtinOnly && row.follows != null) throw new Error(`ai-control catalogue: built-in-only ${row.id} follows nothing`)
-    for (const need of row.needs || []) if (!NEEDS.includes(need)) throw new Error(`ai-control catalogue: ${row.id} needs ${need}`)
-    if ((row.needs || []).includes('voice') && row.needs.length !== 1) throw new Error(`ai-control catalogue: voice part ${row.id} needs voice only (its tool runs through the surface's own text path)`)
-    if ((row.needs || []).includes('listen') && row.needs.length !== 1) throw new Error(`ai-control catalogue: listen part ${row.id} needs listen only (what it hears is read by the surface's own text path)`)
+    if (!ID.test(row.id || '')) throw new Error(`ai-control catalog: bad surface id ${row.id}`)
+    if (byId.has(row.id)) throw new Error(`ai-control catalog: ${row.id} is listed twice`)
+    if (typeof row.title !== 'string' || !row.title) throw new Error(`ai-control catalog: ${row.id} has no title`)
+    if (row.follows != null && !byId.has(row.follows)) throw new Error(`ai-control catalog: ${row.id} follows ${row.follows}, which is not listed above it`)
+    if (row.ownRow && (row.follows == null || row.follows === 'default')) throw new Error(`ai-control catalog: ${row.id} has its own row only when it follows a surface other than default`)
+    if (row.builtinOnly && row.follows != null) throw new Error(`ai-control catalog: built-in-only ${row.id} follows nothing`)
+    for (const need of row.needs || []) if (!NEEDS.includes(need)) throw new Error(`ai-control catalog: ${row.id} needs ${need}`)
+    if ((row.needs || []).includes('voice') && row.needs.length !== 1) throw new Error(`ai-control catalog: voice part ${row.id} needs voice only (its tool runs through the surface's own text path)`)
+    if ((row.needs || []).includes('listen') && row.needs.length !== 1) throw new Error(`ai-control catalog: listen part ${row.id} needs listen only (what it hears is read by the surface's own text path)`)
     const parent = row.follows != null ? byId.get(row.follows) : null
-    if (parent && parent.id !== 'default' && parent.needs.includes('voice') !== (row.needs || []).includes('voice')) throw new Error(`ai-control catalogue: ${row.id} and ${parent.id} must both talk or both not`)
-    if (parent && parent.id !== 'default' && parent.needs.includes('listen') !== (row.needs || []).includes('listen')) throw new Error(`ai-control catalogue: ${row.id} and ${parent.id} must both listen or both not`)
-    if ((row.needs || []).includes('listen') && row.follows === 'default') throw new Error(`ai-control catalogue: listen part ${row.id} never follows default (a text model cannot listen)`)
+    if (parent && parent.id !== 'default' && parent.needs.includes('voice') !== (row.needs || []).includes('voice')) throw new Error(`ai-control catalog: ${row.id} and ${parent.id} must both talk or both not`)
+    if (parent && parent.id !== 'default' && parent.needs.includes('listen') !== (row.needs || []).includes('listen')) throw new Error(`ai-control catalog: ${row.id} and ${parent.id} must both listen or both not`)
+    if ((row.needs || []).includes('listen') && row.follows === 'default') throw new Error(`ai-control catalog: listen part ${row.id} never follows default (a text model cannot listen)`)
     for (const feature of row.requestFeatures || []) {
-      if (requestOwner.has(feature)) throw new Error(`ai-control catalogue: request feature ${feature} belongs to ${requestOwner.get(feature)} and ${row.id}`)
+      if (requestOwner.has(feature)) throw new Error(`ai-control catalog: request feature ${feature} belongs to ${requestOwner.get(feature)} and ${row.id}`)
       requestOwner.set(feature, row.id)
     }
     for (const feature of row.meterFeatures || []) {
-      if (meterOwner.has(feature)) throw new Error(`ai-control catalogue: meter feature ${feature} belongs to ${meterOwner.get(feature)} and ${row.id}`)
+      if (meterOwner.has(feature)) throw new Error(`ai-control catalog: meter feature ${feature} belongs to ${meterOwner.get(feature)} and ${row.id}`)
       meterOwner.set(feature, row.id)
     }
     const surface = Object.freeze({

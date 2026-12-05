@@ -29,7 +29,7 @@ export function definePrompts(rows) {
   const out = []
   for (const row of rows) {
     if (!PROMPT_ID.test(row.id || '')) throw new Error(`ai-control prompts: bad id ${row.id}`)
-    if (!surfaceById(row.surface)) throw new Error(`ai-control prompts: ${row.id} names surface ${row.surface}, which is not in the catalogue`)
+    if (!surfaceById(row.surface)) throw new Error(`ai-control prompts: ${row.id} names surface ${row.surface}, which is not in the catalog`)
     if (!KINDS.includes(row.kind)) throw new Error(`ai-control prompts: ${row.id} has kind ${row.kind}`)
     if (!PROMPT_SLOT.test(row.slot || '')) throw new Error(`ai-control prompts: ${row.id} needs a slot name`)
     if (typeof row.title !== 'string' || !row.title) throw new Error(`ai-control prompts: ${row.id} needs a title`)

@@ -69,6 +69,22 @@ test("a changed preset adds version 2 and publishes it; counts stay", async () =
   assert.equal((await w.versions.findOne({ itemId: "builtin-budget", n: 2 })).content.workshop.title, "Budget, reshaped");
 });
 
+test("a wording fix reaches the published version's words too, with no new version (PROD kept 'Prioritise with limits')", async () => {
+  const w = world();
+  await seedBuiltins(w);
+  // As production stood: the item's summary already fixed, its version 1 still carrying the old words.
+  await w.versions.updateOne({ _id: "builtin-must-should-could:1" }, { $set: { "meta.summary": "Prioritise with limits" } });
+  const report = await seedBuiltins(w);
+  assert.deepEqual(report.updated, ["builtin-must-should-could"]);
+  const entry = catalog.find((e) => e.id === "must-should-could");
+  const version = await w.versions.findOne({ _id: "builtin-must-should-could:1" });
+  assert.equal(version.meta.summary, entry.line);
+  assert.doesNotMatch(version.meta.summary, /prioritis/i);
+  const item = await w.items.findOne({ _id: "builtin-must-should-could" });
+  assert.deepEqual([item.publishedVersion, item.versionCount], [1, 1]);
+  assert.equal((await seedBuiltins(w)).unchanged.length, 31);
+});
+
 test("an entry gone from the catalogue is unpublished with an event, never deleted", async () => {
   const w = world();
   await seedBuiltins(w);

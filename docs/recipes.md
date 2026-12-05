@@ -337,7 +337,7 @@ in the Cycles folder, "ENG cycle 48 (Nov 24 – Dec 7)":
   Fix refunds · Ana · 3 pts · blocked"); past 24 issues the boards are split by assignee, each
   person's issues on one board;
 - each blocked issue as an amber note with a line from each issue blocking it; another team's
-  issues in a frame for that team; a blocker already done is grey;
+  issues in a frame for that team; a blocker already done is gray;
 - a scope note: how many issues were planned at the start, added after it started, and removed.
 
 A status change in Linear moves that one card. When you move a card to another lane, the recipe
@@ -349,7 +349,7 @@ stays as it was.
 **Release map** (`linear-release-map`). Pick the repositories (the Slatebox GitHub App must be
 installed on them) and the Linear teams whose issue ids to look for. Each published GitHub release
 becomes a frame on the Releases slate, oldest to newest, holding the Linear issues its commits name
-(an id such as ENG-123 in a commit message, or in the branch a merged pull request came from), grey
+(an id such as ENG-123 in a commit message, or in the branch a merged pull request came from), gray
 when done and orange when still open in Linear, and a note per project with its progress at that
 release against the release before ("Fraud rules: 40% → 55% done"). The board *Shipped but not
 closed in Linear* lists what is still open; it empties as Linear catches up. A release is read once
