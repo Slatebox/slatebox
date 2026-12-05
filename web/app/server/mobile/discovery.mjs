@@ -111,13 +111,18 @@ export function browserTarget(origin, raw) {
   }
   if (url.origin !== new URL(origin).origin) return '/'
   if (url.pathname === MOBILE_PATH || url.pathname.startsWith(`${MOBILE_PATH}/`)) return '/'
-  return `${url.pathname}${url.search}${url.hash}`
+  const out = `${url.pathname}${url.search}${url.hash}`
+  // Dot segments can fold a path into "//host" ("/..//evil.example" parses to pathname "//evil.example"),
+  // which a browser reads as another site: never hand that back.
+  return out.startsWith('//') ? '/' : out
 }
 
 // After "Open in Slatebox": when the page is still in front after data-wait ms (1.5 s), the app did not
-// open (it is not installed), so the install part is shown and highlighted instead of nothing happening.
+// open (it is not installed), so the install part is shown and highlighted instead of nothing happening:
+// the status line (an empty live region until then, so screen readers announce it) gets its data-text, and
+// the focus moves to the visitor's store badge (the section's data-store), else the browser link.
 // Leaving the page (the app opened) cancels it. Fixed text, allowed by its hash in the page's CSP.
-export const MOBILE_SCRIPT = "(function(){var o=document.getElementById('open'),g=document.getElementById('get'),m=document.getElementById('missed');if(!o||!g)return;var t=null;function left(){if(t){clearTimeout(t);t=null}}document.addEventListener('visibilitychange',function(){if(document.hidden)left()});window.addEventListener('pagehide',left);o.addEventListener('click',function(){left();g.classList.remove('nudge');t=setTimeout(function(){t=null;if(document.hidden)return;if(m)m.hidden=false;g.classList.add('nudge');if(g.scrollIntoView)g.scrollIntoView({behavior:'smooth',block:'start'});var f=g.querySelector('a.badge,.browser a');if(f)f.focus({preventScroll:true})},Number(o.getAttribute('data-wait'))||1500)})})()"
+export const MOBILE_SCRIPT = "(function(){var o=document.getElementById('open'),g=document.getElementById('get'),m=document.getElementById('missed');if(!o||!g)return;var t=null;function left(){if(t){clearTimeout(t);t=null}}document.addEventListener('visibilitychange',function(){if(document.hidden)left()});window.addEventListener('pagehide',left);o.addEventListener('click',function(){left();g.classList.remove('nudge');if(m)m.textContent='';t=setTimeout(function(){t=null;if(document.hidden)return;if(m)m.textContent=m.getAttribute('data-text')||'';g.classList.add('nudge');if(g.scrollIntoView)g.scrollIntoView({behavior:'smooth',block:'start'});var k=g.getAttribute('data-store'),f=(k&&g.querySelector('a.badge[data-store='+k+']'))||g.querySelector('.browser a');if(f)f.focus({preventScroll:true})},Number(o.getAttribute('data-wait'))||1500)})})()"
 export const MOBILE_CSP = `default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-${createHash('sha256').update(MOBILE_SCRIPT, 'utf8').digest('base64')}'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`
 
 const STORE = {
@@ -140,13 +145,16 @@ export function mobilePage({ origin, stores = {}, platform = 'other', to = '/' }
   const android = httpsLink(stores?.android)
   const order = platform === 'android' ? ['android', 'ios'] : ['ios', 'android']
   const links = { ios, android }
-  const mine = platform === 'other' ? ios || android : links[platform]
-  const ask = mine
+  // The store this visitor installs from (any live one on a desktop), and the words for where it is not yet.
+  const candidates = platform === 'other' ? ['ios', 'android'] : [platform]
+  const mineKind = candidates.find((kind) => links[kind]) || null
+  const soonIn = { ios: 'the App Store', android: 'Google Play' }[platform] || 'the App Store and Google Play'
+  const ask = mineKind
     ? 'Install Slatebox, then come back here and tap Open in Slatebox.'
-    : 'The Slatebox app is coming soon to the App Store and Google Play.'
-  const missed = mine
-    ? 'Slatebox did not open, so it is not on this phone yet. Install it below, then tap Open in Slatebox again.'
-    : 'Slatebox did not open. The app is not in the stores yet, so use Slatebox in your browser for now.'
+    : `The Slatebox app is coming soon to ${soonIn}.`
+  const missed = mineKind
+    ? 'If Slatebox did not open, it is not on this device yet. Install it below, then tap Open in Slatebox again.'
+    : `If Slatebox did not open, the app is not in ${soonIn} yet, so use Slatebox in your browser for now.`
   const browser = ios && android ? '' : `<p class="browser"><a href="${escape(to)}">Use it in your browser for now</a></p>`
   return `<!DOCTYPE html>
 <html lang="en">
@@ -168,10 +176,12 @@ h2{font-size:1.1rem;margin:0 0 4px}
 .badge{display:inline-flex;flex-direction:column;justify-content:center;min-width:150px;padding:7px 14px;border-radius:10px;background:#000;color:#fff;text-decoration:none;line-height:1.15}
 .badge small{font-size:.7rem;color:inherit;opacity:.85}
 .badge span{font-size:1.1rem;font-weight:600}
-.badge.soon{background:#eef1f5;color:#5b6472;border:1px dashed #b8c0cc}
+.badge.soon{background:#eef1f5;color:#4a5361;border:1px dashed #b8c0cc}
+.badge.soon small{opacity:1}
 .badge:focus-visible,.browser a:focus-visible,.open:focus-visible{outline:3px solid #93b4ff;outline-offset:2px}
 .get .browser{margin:14px 0 0}
 .browser a{color:#1d4ed8;font-size:.95rem}
+.missed:empty{display:none}
 .missed{background:#fff7e6;border:1px solid #f3d08a;border-radius:10px;padding:10px 12px;margin:0 0 12px}
 code{background:#eef1f5;padding:2px 6px;border-radius:6px;word-break:break-all}
 small{color:#5b6472}
@@ -182,8 +192,8 @@ small{color:#5b6472}
 <h1>Slatebox on your phone</h1>
 <p>Open <strong>${escape(host)}</strong> in the Slatebox app. You sign in with your own account on this server, and your slates stay on this server; the app keeps a small offline copy.</p>
 <a class="open" id="open" data-wait="1500" href="${escape(openLink(origin))}">Open in Slatebox</a>
-<section class="get" id="get" aria-labelledby="get-title">
-<p class="missed" id="missed" role="status" hidden>${missed}</p>
+<section class="get" id="get" data-store="${mineKind || ''}" aria-labelledby="get-title">
+<p class="missed" id="missed" role="status" data-text="${escape(missed)}"></p>
 <h2 id="get-title">Don't have the app yet?</h2>
 <p>${ask}</p>
 <div class="badges">${order.map((kind) => badge(kind, links[kind])).join('')}</div>

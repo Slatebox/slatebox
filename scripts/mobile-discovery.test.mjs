@@ -167,7 +167,9 @@ test('/mobile with no store URLs: both badges say coming soon (no dead link), pl
   const d = doc(html)
   assert.deepEqual(storesOf(html), [{ store: 'ios', href: null, soon: true }, { store: 'android', href: null, soon: true }])
   assert.equal(d.querySelectorAll('.badge[href]').length, 0)
-  assert.match(d.querySelector('#get').textContent, /coming soon to the App Store and Google Play/)
+  assert.match(d.querySelector('#get').textContent, /The Slatebox app is coming soon to the App Store\./, 'an iPhone hears about its own store')
+  assert.match(doc(mobilePage({ origin: ORIGIN, stores: {}, platform: 'android' })).querySelector('#get').textContent, /coming soon to Google Play\./)
+  assert.match(doc(mobilePage({ origin: ORIGIN, stores: {}, platform: 'other' })).querySelector('#get').textContent, /coming soon to the App Store and Google Play\./)
   const links = [...d.querySelectorAll('.browser a')]
   assert.equal(links.length, 1)
   assert.equal(links[0].textContent, 'Use it in your browser for now')
@@ -178,6 +180,10 @@ test('/mobile with no store URLs: both badges say coming soon (no dead link), pl
   const half = mobilePage({ origin: ORIGIN, stores: { ios: APP_STORE }, platform: 'android' })
   assert.deepEqual(storesOf(half), [{ store: 'android', href: null, soon: true }, { store: 'ios', href: APP_STORE, soon: false }])
   assert.equal(doc(half).querySelectorAll('.browser a').length, 1)
+  // An Android phone is not sent to the App Store: its focus target is the browser link, and the copy names its own store.
+  assert.equal(doc(half).querySelector('#get').dataset.store, '', 'no live store for this phone, so the focus goes to the browser link')
+  assert.match(doc(half).querySelector('#get').textContent, /coming soon to Google Play\./)
+  assert.doesNotMatch(doc(half).querySelector('#get').textContent, /App Store and Google Play/)
 })
 
 test('/mobile browser link target: a path on this server only, never another site and never /mobile itself', () => {
@@ -193,6 +199,10 @@ test('/mobile browser link target: a path on this server only, never another sit
   assert.equal(browserTarget(ORIGIN, '//evil.example/x'), '/')
   assert.equal(browserTarget(ORIGIN, 'https://evil.example/'), '/')
   assert.equal(browserTarget(ORIGIN, '/\\evil.example'), '/')
+  // Dot segments that the URL parser folds into a protocol-relative "//host" path.
+  for (const folded of ['/..//evil.example', '/.//evil.example', '/a/../..//evil.example/x', '/%2e%2e//evil.example', '/%2E//evil.example?x#y']) {
+    assert.equal(browserTarget(ORIGIN, folded), '/', folded)
+  }
 })
 
 test('/mobile route: badges for the User-Agent, store URLs from settings.public.mobile, ?to= kept on this server', async (t) => {
@@ -203,6 +213,8 @@ test('/mobile route: badges for the User-Agent, store URLs from settings.public.
   assert.deepEqual(storesOf(html).map((b) => `${b.store}:${b.soon}`), ['android:true', 'ios:true'])
   assert.equal(doc(html).querySelector('.browser a').getAttribute('href'), '/canvas/abc')
   html = await get('?to=%2F%2Fevil.example%2F', IPHONE)
+  assert.equal(doc(html).querySelector('.browser a').getAttribute('href'), '/')
+  html = await get('?to=%2F..%2F%2Fevil.example%2F', IPHONE)
   assert.equal(doc(html).querySelector('.browser a').getAttribute('href'), '/')
   html = await get('?to=https%3A%2F%2Fevil.example%2F', IPHONE)
   assert.equal(doc(html).querySelector('.browser a').getAttribute('href'), '/')
@@ -229,16 +241,17 @@ test('"Open in Slatebox" on a phone without the app: after the wait the page is 
     const { document } = dom.window
     const get = document.getElementById('get')
     const missed = document.getElementById('missed')
-    assert.equal(missed.hidden, true, 'nothing is flagged before the visitor tries')
+    assert.equal(missed.textContent, '', 'nothing is flagged before the visitor tries')
+    assert.equal(missed.getAttribute('role'), 'status', 'a live region that is present (empty) before the text arrives, so it is announced')
     assert.ok(!get.classList.contains('nudge'))
     document.getElementById('open').click()
     await later(10)
-    assert.equal(missed.hidden, true, 'not before the wait is over')
+    assert.equal(missed.textContent, '', 'not before the wait is over')
     await later(80)
-    assert.equal(missed.hidden, false)
+    assert.notEqual(missed.textContent, '')
     assert.ok(get.classList.contains('nudge'))
     if (stores.ios) {
-      assert.match(missed.textContent, /not on this phone yet\. Install it below/)
+      assert.match(missed.textContent, /not on this device yet\. Install it below/)
       assert.equal(document.activeElement.getAttribute('href'), APP_STORE, 'the visitor\'s store badge has the focus')
     } else {
       assert.match(missed.textContent, /use Slatebox in your browser for now/)
@@ -257,7 +270,7 @@ test('"Open in Slatebox" with the app installed: the page goes to the background
   Object.defineProperty(document, 'hidden', { configurable: true, get: () => true })
   document.dispatchEvent(new dom.window.Event('visibilitychange'))
   await later(80)
-  assert.equal(document.getElementById('missed').hidden, true)
+  assert.equal(document.getElementById('missed').textContent, '')
   assert.ok(!document.getElementById('get').classList.contains('nudge'))
   dom.window.close()
 })
