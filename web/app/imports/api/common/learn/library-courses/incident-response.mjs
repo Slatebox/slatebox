@@ -147,7 +147,7 @@ const steps = [
       slots: [
         { id: 'declare', label: 'First', caption: 'Declare it: the events meet your incident criteria.' },
         { id: 'triage', label: 'Then', caption: 'Triage it: confirm it happened, then prioritize by severity, impact and urgency.' },
-        { id: 'contain', label: 'Then', caption: 'Contain it so it stops spreading.' },
+        { id: 'contain', label: 'Next', caption: 'Contain it so it stops spreading.' },
         { id: 'eradicate', label: 'Finally', caption: 'Eradicate: remove malware, disable breached accounts, fix weaknesses.' },
       ],
       pieces: [
