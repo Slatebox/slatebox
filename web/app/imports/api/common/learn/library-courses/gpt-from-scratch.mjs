@@ -61,7 +61,7 @@ const steps = [
     { type: 'truefalse', prompt: 'The baby GPT can look back at up to 256 characters.', answer: true, explain: 'Its context size is up to 256 characters.', factId: 'g-f7' },
   ]),
   lesson('weighted-average', 'Attention is a weighted average', [
-    'To use the past, each position mixes in the positions before it: a weighted average, with weights the model learns.',
+    'To use the past, each position mixes in itself and the positions before it: a weighted average. In self-attention the weights are not fixed: they are worked out from the text itself, through projections the model learns.',
     'A mask keeps the future out. A position may look at itself and everything earlier, never at what comes next.',
   ], [
     { id: 'g-f9', text: 'The causal mask makes attention apply only to the left in the sequence: a position sees itself and earlier positions.', source: NANOGPT_MODEL, check: 'causal mask to ensure that attention is only applied to the left in the input sequence' },
