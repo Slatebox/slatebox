@@ -280,6 +280,37 @@ export function courseAttempt(componentId, board, saved = null) {
   return { attemptId: componentId, rev: saved ? 1 : 0, state: 'open', placements, ...own, perQuestion: null }
 }
 
+/**
+ * A graded course answer that was not all right, on a board of columns: the learner simply moves a chip again (owner,
+ * 2026-12-05: "it should shake ... saying wrong, and then auto let the user try again"). No Try again press: the next
+ * move reopens the answer where the chips are, and it is graded as learn.respond grades every new answer (the server
+ * keeps the latest, with firstCorrect and changes for the reports, as it did after Try again). A round 2 board keeps
+ * Try again: its truth is released with the grade and comes off the board before it is answered again.
+ */
+export function retriesOnMove(attempt, board) {
+  if (attempt?.state !== 'submitted' || !board || isRound2(board) || !checkQuestions(board)) return false
+  const { score, max } = attempt
+  if (Number.isFinite(score) && Number.isFinite(max) && max > 0) return score < max
+  return attempt.correct === false
+}
+
+/** The answer reopened for another try: the chips stay where the learner left them, nothing graded on them yet. */
+export function reopenedAttempt(attempt) {
+  if (!attempt) return attempt
+  const { perQuestion: _p, score: _s, max: _m, scoreText: _t, correct: _c, closerThanMost: _x, group: _g, ...kept } = attempt
+  return { ...kept, state: 'open', placements: Array.isArray(attempt.placements) ? attempt.placements : [], perQuestion: null }
+}
+
+/**
+ * What the strip says the moment an answer comes back not quite right (said aloud, shaken once): short, in the
+ * course's own voice, and what to do next. A chip answered on drop: another column. A board answered at Check or
+ * Submit: move the chips, then the same button again.
+ */
+export function wrongWords(board, { practice = false } = {}) {
+  if (answersOnDrop(board)) return 'Not quite. Try another column.'
+  return `Not quite. Move your chips, then ${practice ? 'Check' : 'Submit'} again.`
+}
+
 /** The attempt once learn.respond answered: graded and ringed, or (ungraded) still open on the learner's chip. */
 export function attemptAfterRespond(componentId, board, placements, result, own = {}) {
   // a round 2 answer keeps what was sent and the board as drawn; an estimate hears whether it beat most of the class

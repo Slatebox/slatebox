@@ -1,0 +1,137 @@
+// A course question answered wrong is simply answered again (owner, 2026-12-05 on TEST, Incident response, "…signs in to
+// the team's app at 2 a.m. Is that an incident?"): after "My guess" was dropped in a wrong column the card showed "✗ My
+// guess", the strip said "You answered this one. Choose Try again to answer again." and every drag snapped back until
+// Try again was pressed. "It should shake the message or something saying wrong, and then auto let the user try again."
+// In the same screenshot the question and its reveal were cut off on both sides: the learner had zoomed in (a pinch),
+// and the answer left the camera there.
+//   1. a wrong drop says "Not quite. Try another column." (shaken once, said to screen readers), no Try again button;
+//      the card is dragged on to the right column and graded right, with no press in between;
+//   2. with reduced motion the line appears without the shake;
+//   3. at 1440 and 390 the question and the reveal sit inside the stop's frame and on screen at rest, and after an
+//      answer given zoomed in, the camera comes back so both are seen whole.
+// Against a local app or TEST, as a fresh guest (the library course is seeded on test, dev and stage, held on prod):
+//   cd scripts && SLATEBOX_ORIGIN=http://127.0.0.1:3911 npx playwright test learn-course-wrong-retry.spec.mjs
+// SLATEBOX_PLAY_PATH overrides the page (default /library/incident-response/play?step=q-predict-login); {uid} in it is
+// a fresh guest id per test (the player harness names its guest in the address; the app makes one per browser context).
+// SLATEBOX_CHROMIUM names a Chromium executable (else the installed Chrome).
+import { expect, test } from '@playwright/test'
+import { boardScope } from '../web/app/imports/api/common/learn/course-layout.mjs'
+
+const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911'
+const host = new URL(ORIGIN).hostname
+test.skip(!['localhost', '127.0.0.1', 'test.slatebox.com'].includes(host), 'Guest probes: a local app or test only.')
+const STEP = 'q-predict-login'
+const PLAY = process.env.SLATEBOX_PLAY_PATH || `/library/incident-response/play?step=${STEP}`
+const SCOPE = boardScope(STEP)
+test.use(process.env.SLATEBOX_CHROMIUM ? { launchOptions: { executablePath: process.env.SLATEBOX_CHROMIUM } } : { channel: 'chrome' })
+test.setTimeout(180000)
+
+const rectOf = (page, id) => page.evaluate((id) => {
+  const g = document.querySelector(`g[data-node-id="${id}"]`)
+  if (!g) return null
+  const r = (g.querySelector('text') && id.endsWith('__prompt') ? g.querySelector('text') : g).getBoundingClientRect()
+  return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, cx: r.left + r.width / 2, cy: r.top + r.height / 2, width: r.width, height: r.height }
+}, id)
+const textRect = (page, id) => page.evaluate((id) => {
+  const t = document.querySelector(`g[data-node-id="${id}"] text`)
+  if (!t || !t.textContent.trim()) return null
+  const r = t.getBoundingClientRect()
+  return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }
+}, id)
+// which column the chip's middle is over
+async function laneOf(page) {
+  const chip = await rectOf(page, `${SCOPE}:card-guess`)
+  for (const lane of ['tray', 'c1', 'c2', 'c3']) {
+    const col = await rectOf(page, `${SCOPE}:column-${lane}`)
+    if (chip && col && chip.cx > col.left && chip.cx < col.right && chip.cy > col.top && chip.cy < col.bottom) return lane
+  }
+  return null
+}
+async function drag(page, lane) {
+  const chip = await rectOf(page, `${SCOPE}:card-guess`)
+  const col = await rectOf(page, `${SCOPE}:column-${lane}`)
+  const to = { x: col.cx, y: col.top + col.height * 0.62 }
+  await page.mouse.move(chip.cx, chip.cy)
+  await page.mouse.down()
+  for (let i = 1; i <= 24; i++) await page.mouse.move(chip.cx + (to.x - chip.cx) * i / 24, chip.cy + (to.y - chip.cy) * i / 24)
+  await page.waitForTimeout(140)
+  await page.mouse.up()
+  await page.waitForTimeout(1200)
+}
+async function open(page) {
+  const path = PLAY.replace('{uid}', 'gst-' + Math.random().toString(36).slice(2, 10))
+  await page.goto(ORIGIN + path + (path.includes('?') ? '&' : '?') + 'probe=1')
+  await page.waitForSelector('[data-learn-controls]', { timeout: 90000 })
+  await page.waitForFunction((id) => Boolean(document.querySelector(`g[data-node-id="${id}"]`)), `${SCOPE}:card-guess`, { timeout: 60000 })
+  // the stop's approach beats, pressed through to its rest (where the board takes answers)
+  for (let k = 0; k < 6; k++) {
+    if (!(await page.evaluate(() => { const b = document.querySelector('[data-learn-skip]'); return Boolean(b && !b.hidden) }))) break
+    await page.click('[data-learn-next]', { force: true })
+    await page.waitForTimeout(1600)
+  }
+  await page.waitForSelector('[data-check-bar]', { timeout: 30000 })
+  await page.waitForTimeout(1200)
+}
+const inside = (inner, outer, slack = 2) => inner.left >= outer.left - slack && inner.right <= outer.right + slack && inner.top >= outer.top - slack && inner.bottom <= outer.bottom + slack
+async function contained(page, label) {
+  const view = await page.evaluate(() => ({ left: 0, top: 0, right: innerWidth, bottom: innerHeight }))
+  const plate = await rectOf(page, `${STEP}__plate`)
+  for (const id of [`${STEP}__prompt`, `${STEP}__reveal`]) {
+    const t = await textRect(page, id)
+    expect(t, `${label}: ${id} drawn`).not.toBeNull()
+    expect(inside(t, plate), `${label}: ${id} inside its frame ${JSON.stringify({ t, plate })}`).toBe(true)
+    expect(inside(t, view), `${label}: ${id} on screen ${JSON.stringify({ t, view })}`).toBe(true)
+  }
+}
+
+test('a wrong drop says not quite, and the card is dragged on to the right column with no Try again', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  const page = await ctx.newPage()
+  await open(page)
+  await drag(page, 'c1')
+  expect(await laneOf(page)).toBe('c1')
+  await expect(page.locator('[data-check-said]')).toHaveText(/^Not quite\. Try another column\./)
+  await expect(page.locator('[data-check-wrong-said]')).toHaveText('Not quite. Try another column.')
+  await expect(page.locator('[data-check-again]')).toHaveCount(0)
+  // the line shakes once (an animation is set on it)
+  expect(await page.locator('[data-check-wrong]').evaluate((el) => getComputedStyle(el).animationName)).not.toBe('none')
+  await drag(page, 'c2')
+  expect(await laneOf(page), 'the card moved on, not snapped back').toBe('c2')
+  await expect(page.locator('[data-check-status]')).toHaveText(/Score 1 of 1/)
+  await expect(page.locator('[data-check-said]')).toHaveText(/^Right\./)
+  await expect(page.locator('[data-check-wrong]')).toHaveCount(0)
+  await ctx.close()
+})
+
+test('with reduced motion the not-quite line appears without the shake', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
+  const page = await ctx.newPage()
+  await open(page)
+  await drag(page, 'c3')
+  await expect(page.locator('[data-check-wrong]')).toHaveText(/^Not quite\./)
+  expect(await page.locator('[data-check-wrong]').evaluate((el) => getComputedStyle(el).animationName)).toBe('none')
+  await ctx.close()
+})
+
+for (const [w, h] of [[1440, 900], [390, 844]]) {
+  test(`the question and its reveal are seen whole at ${w}, also after an answer given zoomed in`, async ({ browser }) => {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, ...(w < 600 && { deviceScaleFactor: 2, hasTouch: false }) })
+    const page = await ctx.newPage()
+    await open(page)
+    await contained(page, `${w} at rest`)
+    await drag(page, 'c1')
+    await contained(page, `${w} after a wrong answer`)
+    // zoomed in over the board (a pinch on a trackpad is a ctrl+wheel), then answered again
+    const chip = await rectOf(page, `${SCOPE}:card-guess`)
+    await page.mouse.move(chip.cx, chip.cy - 40)
+    await page.keyboard.down('Control')
+    await page.mouse.wheel(0, -300)
+    await page.keyboard.up('Control')
+    await page.waitForTimeout(900)
+    await drag(page, 'c2')
+    await page.waitForTimeout(1800)
+    expect(await laneOf(page)).toBe('c2')
+    await contained(page, `${w} after an answer given zoomed in`)
+    await ctx.close()
+  })
+}

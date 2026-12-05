@@ -365,3 +365,15 @@ export function courseSignupPath(slug, stopId) {
   const step = String(stopId || '')
   return `/signup?course=${course}${/^[A-Za-z0-9_.~-]{1,120}$/.test(step) ? `&step=${step}` : ''}`
 }
+
+/**
+ * Whether what an answer shows (the stop's question, its reveal) is cut off on screen: any of `boxes` (screen rects
+ * { left, right, top, bottom }) reaching past `frame`, the stage. A learner who zoomed or panned in while answering
+ * (exploring) is then brought back to the stop's own framing once the answer comes back, so the question, the shake
+ * and the reveal are seen whole (owner, 2026-12-05: the question was cut off on both sides after answering zoomed in).
+ */
+export function answerCutOff(boxes, frame, slack = 2) {
+  if (!frame) return false
+  return (Array.isArray(boxes) ? boxes : []).some((b) => b && b.right - b.left > 0 && b.bottom - b.top > 0
+    && (b.left < frame.left - slack || b.right > frame.right + slack || b.top < frame.top - slack || b.bottom > frame.bottom + slack))
+}

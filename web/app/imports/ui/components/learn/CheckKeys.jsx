@@ -43,7 +43,7 @@ export default function CheckKeys({ check }) {
   // busy: the last answer is saving. The buttons stay focusable (a disabled button drops the keyboard user's focus).
   async function place(lane) {
     if (busy) return
-    if (attempt?.state !== 'open') { setSaid(W.submitted); setPicked(null); return }
+    if (attempt?.state !== 'open' && !check.retry) { setSaid(W.submitted); setPicked(null); return }
     const drawn = drawnAfterKeyboard(board, { placements: attempt.placements ?? [], qid: stage.qid, cardId: chip.id, laneId: lane.id })
     setPicked(null)
     focusNext.current = true
@@ -61,7 +61,7 @@ export default function CheckKeys({ check }) {
     } else if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
       if (busy) return
-      if (attempt?.state !== 'open') { setSaid(W.submitted); return }
+      if (attempt?.state !== 'open' && !check.retry) { setSaid(W.submitted); return }
       const target = chips[index]
       setChipAt(index)
       setPicked(target.id)
