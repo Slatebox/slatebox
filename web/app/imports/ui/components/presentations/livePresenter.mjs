@@ -18,7 +18,7 @@
 // focus (everything else dimmed, never hidden); the matte frames only a stop whose boards take answers, at its rest.
 import { STYLES, cleanStyleRef } from './presentationStyles.mjs'
 import { loadSlateFaces } from './slateFaces.mjs'
-import { stepTarget } from './presentationCamera.mjs'
+import { stepForScreen, stepTarget } from './presentationCamera.mjs'
 import { litWithGround, slateNoteBoxes } from './presentationDim.mjs'
 import { LEARN_WORDS, backMove, beatWords, exploreLimits, matteRect, gateOpen, gateWords, isDrag, keyAction, nextHeld, nextMove, skipBackMove, skipMove, stopBoards, stopWords, tapSide, visibleBox } from './learnMode.mjs'
 import { MOVE_FILL, beatDuration, beatIndex, playedBeats, restIndex } from '../../../api/common/learn/course-journey.mjs'
@@ -244,7 +244,8 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
 
   // What the camera frames on a step: the same target the exports' slides are taken from
   // (presentationCamera.mjs), so a downloaded deck shows where the camera comes to rest here.
-  const targetFor = (index) => stepTarget(deck.steps[index], { inset, calm })
+  // A phone frames a step's phone box when the deck gives one (stepForScreen); every other screen, the step's box.
+  const targetFor = (index) => stepTarget(stepForScreen(deck.steps[index], size()), { inset, calm })
 
   // Each note's and line's opacity as last written: a step writes only what changes, so a flight
   // repaints a few notes, not every one on the slate.
