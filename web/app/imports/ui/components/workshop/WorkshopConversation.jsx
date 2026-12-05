@@ -32,7 +32,7 @@ import useAgentLeft from '../billing/useAgentLeft'
 import { examplePreview } from '../AgentStarters'
 import { STARTER_COPY } from '../../../api/common/agent-starters.mjs'
 import { useAtom, useSetAtom } from 'jotai'
-import { agentStarterRun, feedbackOpenAtom } from '../../jotai/atoms'
+import { agentStarterRun, exampleDecision, feedbackOpenAtom } from '../../jotai/atoms'
 import { FEEDBACK_WORDS, KINDS as FEEDBACK_KINDS, feedbackDraft, isFeedbackRequest } from '../../../api/common/feedback.mjs'
 import FeedbackChatCard from '../feedback/FeedbackChatCard'
 import { markAgentKept } from '../GuestSaveNudge'
@@ -596,6 +596,18 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   const say = text => { setView(null); suggest({ text }) }
   // An agent starter picked on this slate (AgentStarters.jsx): sent as it stands once the conversation can take it.
   const [starterRun, setStarterRun] = useAtom(agentStarterRun)
+  // The agent's own example waiting (growth tick 55): its Keep and Discard also go to the note above the conversation
+  // (AgentStarters), the first thing a guest reads, so the decision is not only at the foot of the panel. The same
+  // presses as the buttons beside the message box; nothing is kept without one.
+  const setExampleDecision = useSetAtom(exampleDecision)
+  const exampleActs = useRef(null)
+  exampleActs.current = { keep: () => (drawing ? keepDrawing() : keepChanges()), discard: () => (drawing ? discardDrawing() : discard()) }
+  const waitingExample = (drawing ?? preview)?.example ?? null
+  const exampleBlocked = busy || (drawing ? drawingStale : stale || locked)
+  useEffect(() => {
+    setExampleDecision(waitingExample ? { shareId, disabled: exampleBlocked, keep: () => exampleActs.current.keep(), discard: () => exampleActs.current.discard() } : null)
+  }, [waitingExample, exampleBlocked, shareId])
+  useEffect(() => () => setExampleDecision(null), [])
   useEffect(() => {
     if (!starterRun || starterRun.shareId !== shareId || access === null || busy || running.current || locked || drawing || boards.some(item => item.preview)) return
     setStarterRun(null)

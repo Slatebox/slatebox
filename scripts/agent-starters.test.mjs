@@ -198,7 +198,9 @@ test('the words say "agent", never "AI", and promise nothing past the free allow
     autoHeading: 'The agent is trying this on your board', autoBody: 'Nothing changes until you press Keep changes. Discard puts the board back.',
     autoReadyHeading: 'The agent made an example on your board',
     autoReadyBody: 'It has dashed outlines and is not kept yet. Keep changes adds it to your board. Discard puts the board back.',
-    autoKeep: 'The agent made this example for you. Keep it on your board?' })
+    autoKeep: 'The agent made this example for you. Keep it on your board?',
+    // the note's own Keep and Discard (growth tick 55)
+    autoKeepButton: 'Keep it on my board', autoDiscardButton: 'Discard' })
   for (const words of Object.values(STARTER_COPY)) assert.doesNotMatch(words, /\bAI\b|\$|\bPro\b|price|month|sign[- ]?up/i, words)
   const page = read('web/app/imports/ui/components/AgentStarters.jsx')
   assert.doesNotMatch(page.replace(/^\s*\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, ''), /['"`>][^'"`<]*\bAI\b/)
@@ -246,7 +248,8 @@ test('both conversations send a picked starter as it stands, on this slate only,
 test('growth: "starter shown" and "starter used" are side steps beside the free agent allowance, reported by the page', () => {
   assert.deepEqual([STARTER_SHOWN, STARTER_USED], ['starter-shown', 'starter-used'])
   // and what became of the agent's own example's preview (growth tick 25)
-  assert.deepEqual(STARTER_STEPS, ['starter-shown', 'starter-used', 'preview-kept', 'preview-discarded', 'preview-abandoned'])
+  // and (growth tick 55) that preview showing, so abandoned can be read as shown, not kept, not discarded
+  assert.deepEqual(STARTER_STEPS, ['starter-shown', 'starter-used', 'preview-shown', 'preview-kept', 'preview-discarded', 'preview-abandoned'])
   // side steps, apart from the free allowance's own two and never inside the funnel's shares
   // Restated (paid funnel, 2026-11-30): the next-step offers' side steps follow them (growth-prompts.test.mjs): shown,
   // clicked and converted, and (after its review) shown and clicked through an agent's door.
@@ -274,7 +277,7 @@ test('growth: "starter shown" and "starter used" are side steps beside the free 
   assert.match(admin, /STARTER_STEPS\.map\(\(k\) => \(/)
   const server = read('web/app/server/growth/meteor.js')
   assert.match(server, /async \[CONSTANTS\.methods\.growth\.starter\]\(input\) \{\n\s*if \(!on\(\) \|\| !this\.userId \|\| !input \|\| typeof input !== 'object'\) return false/)
-  assert.match(server, /const step = \{ shown: 'starter-shown', used: 'starter-used', kept: 'preview-kept', discarded: 'preview-discarded', abandoned: 'preview-abandoned' \}\[input\.step\]/)
+  assert.match(server, /const step = \{ shown: 'starter-shown', used: 'starter-used', previewed: 'preview-shown', kept: 'preview-kept', discarded: 'preview-discarded', abandoned: 'preview-abandoned' \}\[input\.step\]/)
   assert.match(server, /return growth\.step\(\{ userId: this\.userId, step, kind: cleanLabel\(input\.kind\) \}\)/)
   assert.match(server, /DDPRateLimiter\.addRule\(\{ type: 'method', name: CONSTANTS\.methods\.growth\.starter, connectionId: \(\) => true \}, 10, 60000\)/)
   assert.match(read('web/app/imports/api/common/constants.js'), /starter: 'growth\.starter',/)
@@ -399,8 +402,9 @@ test('the example\'s preview: said as the agent\'s, asked beside Keep, and count
   // the note turns into what the agent made once the preview waits (busy), in the "not kept yet" amber
   assert.match(page, /\{busy \? STARTER_COPY\.autoReadyBody : STARTER_COPY\.autoBody\}/)
   // the conversation says when the example's preview shows and how it ended; each counted once, as the page's own side step
-  assert.match(page, /if \(state === 'shown'\) \{ Object\.assign\(example, \{ shareId, kind, waiting: true \}\); return \}/)
-  assert.match(page, /if \(\(state === 'kept' \|\| state === 'discarded'\) && example\.waiting && example\.shareId === shareId\) \{\n\s*example\.waiting = false\n\s*report\(state, kind\)/)
+  // (growth tick 55: its showing is counted too, once per preview, and noted on this device until kept or discarded)
+  assert.match(page, /if \(state === 'shown'\) \{\n\s*if \(example\.waiting && example\.shareId === shareId\) return\n\s*Object\.assign\(example, \{ shareId, kind, waiting: true \}\)\n\s*write\(EXAMPLE_WAITING_KEY, JSON\.stringify\(\{ shareId, kind \}\)\)\n\s*report\('previewed', kind\)\n\s*return\n\s*\}/)
+  assert.match(page, /if \(\(state === 'kept' \|\| state === 'discarded'\) && example\.waiting && example\.shareId === shareId\) \{\n\s*example\.waiting = false\n\s*forget\(\)\n\s*report\(state, kind\)/)
   // still waiting when the page goes, or the slate is left: abandoned, once
   assert.match(page, /function exampleLeft\(\) \{\n\s*if \(!example\.waiting\) return\n\s*example\.waiting = false\n\s*report\('abandoned', example\.kind\)/)
   assert.match(page, /window\.addEventListener\('pagehide', exampleLeft\)\n\s*return \(\) => \{ window\.removeEventListener\('pagehide', exampleLeft\); exampleLeft\(\) \}/)
@@ -538,4 +542,38 @@ test('a card whose name holds "to" is added where the sentence says, on a goals 
   // a lane board: the first "to" that names a lane, as before
   const board = read('team-board', ['Add card Fix login to To do'])
   assert.equal(board.cards.find(card => card.label === 'Fix login').laneId, 'todo')
+})
+
+// Growth tick 55 (2026-12-05): 7 real guests in 14 days had the agent's example previewed on a library board and left;
+// not one kept, discarded or abandoned was recorded (a call made as the page goes rarely reaches the server), and Keep
+// sat only at the foot of Ask Slatebox, far below the note a guest reads first. So the preview showing is counted, an
+// abandoned that never arrived is sent on the next page, and the note carries its own Keep and Discard.
+test('tick 55: the example\'s preview is counted as it shows, a lost abandoned is sent later, and the note has Keep and Discard', () => {
+  const page = read('web/app/imports/ui/components/AgentStarters.jsx')
+  // noted on this device while it waits; a note still there when a later page opens was left, and is sent then, once
+  assert.match(page, /export const EXAMPLE_WAITING_KEY = 'slatebox:agent-starters:waiting'/)
+  const earlier = page.slice(page.indexOf('export function exampleLeftEarlier()'), page.indexOf('// Free agent requests left today'))
+  assert.match(earlier, /const noted = read\(EXAMPLE_WAITING_KEY\)\n\s*if \(!noted \|\| example\.waiting\) return null\n\s*forget\(\)/)
+  assert.match(earlier, /report\('abandoned', kind\)/)
+  assert.match(page, /useEffect\(\(\) => \{\n\s*exampleLeftEarlier\(\)\n\s*window\.addEventListener\('pagehide', exampleLeft\)/)
+  // the note's Keep and Discard: only while the example's preview waits on this slate, the conversation's own presses
+  assert.match(page, /const decision = useAtomValue\(exampleDecision\)/)
+  assert.match(page, /\{busy && decision\?\.shareId === shareId && <Box data-agent-starters-decide=""/)
+  assert.match(page, /disabled=\{decision\.disabled\} onClick=\{decision\.keep\}[^>]*>\{STARTER_COPY\.autoKeepButton\}/)
+  assert.match(page, /disabled=\{decision\.disabled\} onClick=\{decision\.discard\}[^>]*>\{STARTER_COPY\.autoDiscardButton\}/)
+  // inside the amber note (drawn before the guard that hides starters while a preview waits)
+  const note = page.slice(page.indexOf('data-agent-starters="auto"'), page.indexOf('</Box>, slot)'))
+  assert.ok(note.includes('data-agent-starters-decide'), 'the buttons are inside the note')
+  // worded apart from the message box's own Keep changes and Discard preview, which stay where they are
+  assert.ok(!/keep changes/i.test(STARTER_COPY.autoKeepButton) && !/discard preview/i.test(STARTER_COPY.autoDiscardButton))
+  const workshop = read('web/app/imports/ui/components/workshop/WorkshopConversation.jsx')
+  assert.match(workshop, /exampleActs\.current = \{ keep: \(\) => \(drawing \? keepDrawing\(\) : keepChanges\(\)\), discard: \(\) => \(drawing \? discardDrawing\(\) : discard\(\)\) \}/)
+  assert.match(workshop, /const waitingExample = \(drawing \?\? preview\)\?\.example \?\? null/)
+  assert.match(workshop, /setExampleDecision\(waitingExample \? \{ shareId, disabled: exampleBlocked,/)
+  assert.match(workshop, /useEffect\(\(\) => \(\) => setExampleDecision\(null\), \[\]\)/)
+  // never kept by itself: still only a press keeps it
+  assert.doesNotMatch(workshop.slice(workshop.indexOf('const setExampleDecision'), workshop.indexOf('useEffect(() => () => setExampleDecision(null)')), /keepChanges\(\)\s*\n|\bkeep\(\)\s*\n/)
+  assert.match(read('web/app/imports/ui/jotai/atoms.js'), /export const exampleDecision = atom\(null\)/)
+  assert.ok(STARTER_STEPS.includes('preview-shown'))
+  assert.doesNotMatch(STARTER_STEP_LABELS['preview-shown'], /\bAI\b/)
 })
