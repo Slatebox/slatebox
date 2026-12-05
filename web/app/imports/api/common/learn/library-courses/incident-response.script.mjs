@@ -48,7 +48,10 @@ function lessonExhibit(lesson, era, hero, alt, urls, extra = {}) {
 const chapter = (id, era, pathStepId, kicker, headline, hero, body) => ({ id, kind: 'chapter', era, title: headline, pathStepId, kicker, headline, hero, ...(body && { body }) })
 const eraCheck = (era, stepId, title) => ({ id: `c-${stepId}`, pathStepId: stepId, era, kind: 'eraCheck', title, slateRef: stepId })
 
-export const IR_ATTRIBUTION_SHORT = 'Adapted from NIST SP 800-61 Rev. 3 (Nelson, Rekhi, Souppaya, Scarfone, April 2025), a work of the US government not subject to US copyright, adapted from material republished courtesy of the National Institute of Standards and Technology. Our own words and art; no NIST figure or logo. Not affiliated with or endorsed by NIST. This course: CC BY 4.0.'
+// NIST's attribution, word for word: the citation the plan copied from the publication's "How to Cite", followed by
+// the line NIST's licensing statement asks for (nist.gov/open/license, Technical Series Publications, read 2026-12-05).
+export const NIST_IR_CITATION = 'Nelson A, Rekhi S, Souppaya M, Scarfone K (2025) Incident Response Recommendations and Considerations for Cybersecurity Risk Management: A CSF 2.0 Community Profile. (National Institute of Standards and Technology, Gaithersburg, MD), NIST SP 800-61r3. https://doi.org/10.6028/NIST.SP.800-61r3. Republished courtesy of the National Institute of Standards and Technology.'
+export const IR_ATTRIBUTION_SHORT = `Adapted from ${NIST_IR_CITATION} Not subject to copyright in the United States. Changes: rewritten in our own words, with our own art and checks; no NIST figure or logo. Not affiliated with or endorsed by NIST. This course: CC BY 4.0.`
 
 /** The script, given the course's path steps (lessons with their facts, and checks). */
 export function incidentResponseScript(path) {
