@@ -38,6 +38,7 @@ import { delightFor, finaleDelightEvent, recallDelight } from '../../../api/comm
 import CourseBar from './CourseBar'
 import CheckBar from './CheckBar'
 import BoardKeys from './BoardKeys'
+import CourseClaimSaid from './CourseClaimSaid'
 import useCourseBar from './useCourseBar'
 import useComponentTaking from './useComponentTaking'
 
@@ -589,13 +590,7 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
           {taking.said}
         </Box>
       )}
-      {claimSaid && (
-        <Box role="status" data-course-claim-said="" sx={{ position: 'absolute', top: barHeight + (strip ? stripHeight : 0) + 12, left: '50%', transform: 'translateX(-50%)', zIndex: 6, display: 'flex', alignItems: 'center', gap: 1.5, maxWidth: 'calc(100% - 24px)', px: 2, py: 1, borderRadius: 1.5, fontSize: 15, bgcolor: palette.bg2, color: palette.ink, border: `1px solid ${palette.accent}` }}>
-          <span>{claimSaid.say}</span>
-          {claimSaid.to && <Button onClick={() => goMap(claimSaid.to)} size="small" variant="outlined" data-course-claim-go="" aria-label={claimSaid.toLabel} sx={{ textTransform: 'none', color: palette.ink, borderColor: palette.accent, flexShrink: 0 }}>Go there</Button>}
-          {claimSaid.signup && <Button href={courseSignupPath(state.item.slug, stop?.id)} size="small" variant="contained" disableElevation sx={{ textTransform: 'none', bgcolor: palette.accent, color: palette.bg, flexShrink: 0, '&:hover': { bgcolor: palette.accent } }}>Make a free account</Button>}
-        </Box>
-      )}
+      <CourseClaimSaid said={claimSaid} top={barHeight + (strip ? stripHeight : 0) + 12} palette={palette} signupHref={claimSaid?.signup ? courseSignupPath(state.item.slug, stop?.id) : ''} onGo={goMap} />
       {recalling && recallRound?.done && (
         <Box role="status" data-course-recall-done="" sx={{ position: 'absolute', top: barHeight + 12, left: '50%', transform: 'translateX(-50%)', zIndex: 6, display: 'flex', alignItems: 'center', gap: 1.5, maxWidth: 'calc(100% - 24px)', px: 2, py: 1, borderRadius: 1.5, fontSize: 15, bgcolor: palette.bg2, color: palette.ink, border: `1px solid ${palette.accent}` }}>
           <span>{`Quick recall done: ${recallRound.score} of ${recallRound.max} right.${recallRound.passed ? ' Well remembered.' : ' The next one asks again what you missed.'}`}</span>

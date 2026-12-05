@@ -200,7 +200,9 @@ test('the finale says how far the learner really is: no "Course complete" before
   const player = app('imports/ui/components/learn/CourseSlatePlayer.jsx')
   assert.match(player, /presenter\.current\?\.fill\?\.\(finaleFill\(\{ stop: step, progress: progressRef\.current/)
   assert.match(player, /const to = finaleJump\(tour, progressRef\.current\)/)
-  assert.match(player, /claimSaid\.to && <Button onClick=\{\(\) => goMap\(claimSaid\.to\)\}/)
+  // the claim box (CourseClaimSaid.jsx) is handed the player's goMap, and its Go there calls it with the stop it names
+  assert.match(player, /<CourseClaimSaid said=\{claimSaid\}[^\n]*onGo=\{goMap\}/)
+  assert.match(app('imports/ui/components/learn/CourseClaimSaid.jsx'), /said\.to && <Button onClick=\{\(\) => onGo\?\.\(said\.to\)\}/)
 })
 
 test('a guest who makes an account mid-course comes back to the same stop of the same course', () => {
@@ -224,6 +226,10 @@ test('a guest who makes an account mid-course comes back to the same stop of the
   assert.equal(loginDestination(new URLSearchParams('course=..%2Fevil&step=x')), '/')
   assert.equal(loginDestination(new URLSearchParams('course=ai-2010-2026&step=%3Cscript%3E')), '/library/ai-2010-2026/play')
   const player = app('imports/ui/components/learn/CourseSlatePlayer.jsx')
-  assert.match(player, /href=\{courseSignupPath\(state\.item\.slug, stop\?\.id\)\}/)
+  // the claim box's Make a free account goes to courseSignupPath for this course and this stop
+  assert.match(player, /signupHref=\{claimSaid\?\.signup \? courseSignupPath\(state\.item\.slug, stop\?\.id\) : ''\}/)
+  const claim = app('imports/ui/components/learn/CourseClaimSaid.jsx')
+  assert.match(claim, /said\.signup && <Button href=\{signupHref\}/)
   assert.doesNotMatch(player, /href="\/signup"/)
+  assert.doesNotMatch(claim, /href="\/signup"/)
 })

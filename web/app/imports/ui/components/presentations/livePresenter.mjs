@@ -84,7 +84,8 @@ export function stageSurface(deck, slateJSON) {
   return kept || slateJSON?.options?.containerStyle?.backgroundColor || '#ffffff'
 }
 
-const CSS = `
+// exported for the phone layout checks (course-player-phone.test.mjs), which lay the learn controls out with these rules
+export const CSS = `
 .sbp-host{position:absolute;inset:0;overflow:hidden;overflow:clip;touch-action:pan-y pinch-zoom}
 .sbp-roll{position:absolute;left:50%;top:50%;transform-origin:50% 50%;will-change:transform}
 .sbp-canvas{width:100%;height:100%}
