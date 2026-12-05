@@ -89,7 +89,9 @@ test('the slate menu: Copy link plans first; on the owner\'s private slate it op
 test('the Share dialog\'s copy step: one press makes the unlisted link, copies it, says so, counted as menu-copy', () => {
   const sharing = read('web/app/imports/ui/components/slate/SlateSharing.jsx')
   assert.match(sharing, /const copyAsked = shareAsk === COPY_SOURCE/)
-  assert.match(sharing, /configureLink\('unlisted', nextPermission, COPY_SOURCE\)/)
+  // the source is the caller's: Copy link's by default (the team step passes its own, team-start.test.mjs)
+  assert.match(sharing, /async function copyNewLink\(nextPermission, source = COPY_SOURCE\)/)
+  assert.match(sharing, /configureLink\('unlisted', nextPermission, source\)/)
   assert.match(sharing, /onClick=\{\(\) => copyNewLink\('EDIT'\)\}>\{COPY_LINK_WORDS\.edit\}/)
   assert.match(sharing, /onClick=\{\(\) => copyNewLink\('READ'\)\}>\{COPY_LINK_WORDS\.view\}/)
   // copied inside the press where the browser can wait for the link; the link shown to copy by hand otherwise
@@ -98,7 +100,7 @@ test('the Share dialog\'s copy step: one press makes the unlisted link, copies i
   // configureLink hands back the server's answer (the link's key) and still reads as true to its other callers
   assert.match(sharing, /return answer \|\| true/)
   // the step shows instead of the plain Create edit link, which stays for a Share opened any other way
-  assert.match(sharing, /\{!copyAsked && visibility === 'private' && expandedPanel === 'private' && <Box/)
+  assert.match(sharing, /\{!copyAsked && !teamAsked && visibility === 'private' && expandedPanel === 'private' && <Box/)
   assert.match(sharing, /configureLink\('unlisted', 'EDIT', 'dialog-quick'\)/)
   // closing forgets why it was opened
   assert.match(sharing, /setShareAsk\(null\)\n\s*setCopied\(null\)\n\s*setOpenShareDialog\(false\)/)

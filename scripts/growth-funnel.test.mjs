@@ -627,7 +627,7 @@ test('a first share and a first invitation keep the control they came from, a kn
   const s = growthSummary([...stores.days.rows.values()], { now: T0, weeks: 2 })
   assert.equal(s.totals.steps.share, 3)
   assert.equal(s.totals.steps.invite, 2)
-  assert.deepEqual([...SHARE_SOURCES], ['nudge-copy', 'nudge-send', 'dialog-quick', 'dialog-link', 'dialog-member', 'menu-copy'])
+  assert.deepEqual([...SHARE_SOURCES], ['nudge-copy', 'nudge-send', 'dialog-quick', 'dialog-link', 'dialog-member', 'menu-copy', 'team-start'])
   assert.deepEqual([...INVITE_SOURCES], ['team-page', 'team-create'])
   for (const [step, value, want] of [['share', 'nudge-send', 'nudge-send'], ['share', 'team-page', null], ['invite', 'team-create', 'team-create'], ['slate', 'nudge-copy', null], ['share', null, null], ['share', { toString: () => 'nudge-copy' }, null]]) {
     assert.equal(stepSource(step, value), want, `${step} ${value}`)

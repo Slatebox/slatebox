@@ -184,7 +184,7 @@ test('the Keep and the start plan build mark the slate; the card reads the mark 
 
 test('growth: teammate-shown is a side step, once per account, kept with its reason only', async () => {
   assert.deepEqual(TEAMMATE_STEPS, ['teammate-shown'])
-  assert.deepEqual(TEAMMATE_REASONS, ['kept', 'notes'])
+  assert.deepEqual(TEAMMATE_REASONS, ['kept', 'notes', 'team-start'])
   assert.equal(TEAMMATE_STEP_LABELS['teammate-shown'], 'Saw Bring a teammate')
   assert.ok(SIDE_STEPS.includes('teammate-shown') && !STEPS.includes('teammate-shown'))
   assert.equal(teammateReasonKind('kept'), 'kept')
