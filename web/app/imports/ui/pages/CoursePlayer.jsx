@@ -11,6 +11,7 @@ import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
 import Button from '@mui/material/Button'
 import CircularProgress from '@mui/material/CircularProgress'
+import Snackbar from '@mui/material/Snackbar'
 import learnApi from '../../api/client/learn'
 import { coursePlayable } from '../../api/common/learn/course-play.mjs'
 import CourseSlatePlayer from '../components/learn/CourseSlatePlayer'
@@ -25,6 +26,8 @@ export default function CoursePlayer() {
   const [state, setState] = useState(null)
   const [failure, setFailure] = useState(null)
   const [earned, setEarned] = useState(null)
+  // the server moved this enrollment to a newer version of the course (learn.enroll updatedFrom): said once
+  const [updated, setUpdated] = useState(false)
   const [asked] = useState(() => new URLSearchParams(location.search).get('step'))
   const [recallDay] = useState(() => Number(new URLSearchParams(location.search).get('recall')) || null)
 
@@ -37,6 +40,7 @@ export default function CoursePlayer() {
       if (coursePlayable(taken) === 'latest') taken = await learnApi.player.enroll({ itemId: slug, latest: true })
       if (gone) return
       if (coursePlayable(taken) !== 'play') { setFailure(UNAVAILABLE); return }
+      setUpdated(Boolean(taken.updatedFrom))
       setState(taken)
       document.title = `${taken.item.title} · Slatebox Learn`
     })().catch((err) => {
@@ -72,6 +76,8 @@ export default function CoursePlayer() {
     <>
       <CourseSlatePlayer state={state} asked={recall ? null : asked} recall={recall} onClose={onClose} onEarned={setEarned} onPlace={onPlace} />
       {earned && <CertificateToast credential={earned} title={state.item.title} onClose={() => setEarned(null)} />}
+      <Snackbar open={updated} autoHideDuration={8000} onClose={() => setUpdated(false)} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+        message="This course was updated since you started. Your place came along." />
     </>
   )
 }
