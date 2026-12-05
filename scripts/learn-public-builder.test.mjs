@@ -1198,3 +1198,12 @@ test('parseClosedEarly: a question closed too early (Muse Ember, TEST 2026-12-05
   assert.equal(fields.sections[0].check.questions[0].chips.length, 2)
   assert.equal(fields.finale.headline, 'Done')
 })
+
+test('sentences: teaching text over its limit ends at the last sentence it finishes, never mid-word', async () => {
+  const { sentences } = await import('../web/app/server/learn/public-builder.mjs')
+  const text = 'Plates move about 3 cm a year. They are driven by convection in the mantle. Researchers at the University of California, Davis g'
+  assert.equal(sentences(text, 120), 'Plates move about 3 cm a year. They are driven by convection in the mantle.')
+  assert.equal(sentences('Short and whole.', 700), 'Short and whole.')
+  assert.equal(sentences('one long run of words with no stop at all inside the limit here', 30), 'one long run of words with no')
+  assert.equal(sentences(' spaced\n\n out. ', 700), 'spaced out.')
+})

@@ -173,6 +173,19 @@ const HEX = /^#[0-9a-fA-F]{6}$/
 const DATE = /^\d{4}(-\d{2}(-\d{2})?)?$/
 const plain = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 const words = (value, max) => (typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim() : '').slice(0, max)
+/**
+ * Teaching text cut to its field's limit at the last sentence it finishes (a learner never reads a sentence that stops
+ * mid-word, "University of California, Davis g"); a text with no sentence end inside the limit is cut at a word. Pure.
+ */
+export function sentences(value, max) {
+  const all = words(value, Number.MAX_SAFE_INTEGER)
+  if (all.length <= max) return all
+  const head = all.slice(0, max)
+  const ends = [...head.matchAll(/[.!?](?=\s|$)/g)]
+  const last = ends.length ? ends[ends.length - 1].index + 1 : -1
+  if (last >= max * 0.4) return head.slice(0, last)
+  return head.replace(/\s+\S*$/, '')
+}
 const list = (value) => (Array.isArray(value) ? value : [])
 
 export const BUILD_WORDS = Object.freeze({
@@ -751,7 +764,7 @@ export function round2Of(kind, raw, { graded = false } = {}) {
       if (!Number.isFinite(answer) || !Number.isFinite(low) || !Number.isFinite(high) || !(low < answer && answer < high)) return null
       const unit = raw.unit === 'percent' ? 'percent' : 'number'
       const scale = raw.scale === 'log' && low > 0 && high / low >= 100 ? 'log' : 'linear'
-      const reveal = words(raw.reveal, SCRIPT_LIMITS.text)
+      const reveal = sentences(raw.reveal, SCRIPT_LIMITS.text)
       return { scale, range: [low, high], unit, ...(unit === 'percent' && { format: 'percent' }), mode: 'point', answer, tolerance: scale === 'log' ? { kind: 'ratio', full: 0.25, half: 1 } : { kind: 'abs', full: (high - low) * 0.05, half: (high - low) * 0.15 }, ...(reveal && { reveal }) }
     }
     case 'spectrum': {
@@ -980,14 +993,14 @@ export function partSteps(rawSteps, ctx) {
       case 'chapter': {
         const headline = words(raw.headline || raw.title, SCRIPT_LIMITS.title)
         if (!headline) { dropped.push({ what: base.id, why: 'no headline' }); continue }
-        steps.push({ ...base, pathStepId: ctx.read, ...(words(raw.kicker, 80) && { kicker: words(raw.kicker, 80) }), headline, ...(words(raw.body, SCRIPT_LIMITS.text) && { body: words(raw.body, SCRIPT_LIMITS.text) }), hero: { scene: sceneOf(raw.scene), alt: words(raw.alt, 140) || title } })
+        steps.push({ ...base, pathStepId: ctx.read, ...(words(raw.kicker, 80) && { kicker: words(raw.kicker, 80) }), headline, ...(sentences(raw.body, SCRIPT_LIMITS.text) && { body: sentences(raw.body, SCRIPT_LIMITS.text) }), hero: { scene: sceneOf(raw.scene), alt: words(raw.alt, 140) || title } })
         break
       }
       case 'exhibit': {
         const shownArtifacts = [...new Set(list(raw.artifactIds).map(String))].map((id) => artifacts.get(id)).filter(Boolean).slice(0, 3)
         if (!shownArtifacts.length) { dropped.push({ what: base.id, why: 'no confirmed source' }); continue }
-        const whatChanged = words(raw.whatChanged, SCRIPT_LIMITS.text)
-        const whyItMattered = words(raw.whyItMattered, SCRIPT_LIMITS.text)
+        const whatChanged = sentences(raw.whatChanged, SCRIPT_LIMITS.text)
+        const whyItMattered = sentences(raw.whyItMattered, SCRIPT_LIMITS.text)
         if (!whatChanged || !whyItMattered) { dropped.push({ what: base.id, why: 'missing words' }); continue }
         const quote = quotes.get(String(raw.quoteId || ''))
         const quoteFits = quote && shownArtifacts.some((a) => a.id === quote.artifactId)
@@ -1034,7 +1047,7 @@ export function partSteps(rawSteps, ctx) {
       case 'predict': {
         const choices = choiceList(raw.choices, SCRIPT_LIMITS.choices)
         const prompt = words(raw.prompt, SCRIPT_LIMITS.prompt)
-        const reveal = words(raw.reveal, SCRIPT_LIMITS.text)
+        const reveal = sentences(raw.reveal, SCRIPT_LIMITS.text)
         const answer = typeof raw.answer === 'number' ? choices[raw.answer] : choices.find((c) => c.toLowerCase() === words(String(raw.answer ?? ''), SCRIPT_LIMITS.option).toLowerCase())
         if (!prompt || choices.length < 2 || !answer || !reveal) { dropped.push({ what: base.id, why: 'incomplete prediction' }); continue }
         const cites = cite(raw.citeIds)
