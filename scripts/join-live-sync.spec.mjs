@@ -3,7 +3,7 @@
 // until the owner reloaded; owner to teammate was instant). The visitor's screen joined the slate's relay room
 // before they joined, with a read token, and kept it: the relay took none of their edits. Now each new note
 // reaches the other screen live, both ways, with no reload: on a smart board at 1440, on a phone (Edit, then
-// Join to edit), and, as a check that nothing else broke, on a plain slate's edit link, where a guest edits
+// Join to edit, with a note added straight away too), and, as a check that nothing else broke, on a plain slate's edit link, where a guest edits
 // without joining.
 //
 //   cd scripts && SLATEBOX_ORIGIN=http://127.0.0.1:18741 SLATEBOX_CLEANUP_LOG=<file> npx playwright test join-live-sync.spec.mjs
@@ -126,6 +126,25 @@ test('a teammate on a phone (Edit, then Join to edit) edits a smart board live b
   await visitor.getByRole('button', { name: 'Join to edit' }).click()
   await visitor.waitForFunction(() => Boolean(window.Meteor.userId()), null, { timeout: 30000 })
   await expect(visitor.getByRole('button', { name: /^(Join to edit|Joining…)$/ })).toHaveCount(0, { timeout: 30000 })
+  await expect.poll(() => visitor.evaluate(() => window.slate.v2.collab?.getRole?.()), { timeout: 15000 }).toBe('write')
+  await bothWaysLive(owner, visitor)
+  expect(errors).toEqual([])
+})
+
+test('a note added on a phone the moment Join to edit lands still reaches the owner live (390)', async ({ browser }) => {
+  // Launch check 2026-12-05: Edit, Join to edit, then Add > Note straight away, while the screen still held the read
+  // token it opened with. The note was saved but never reached the owner live: the engine wrote nothing to the room
+  // under a read role and sent nothing again once the write token landed. No wait for the new token here.
+  const { owner, link } = await ownersSlate(browser, { board: true })
+  const { visitor, errors } = await visitorOn(browser, link, phone)
+  await visitor.waitForFunction(() => Boolean(window.slate.v2.nodes.one('card-example-2')), null, { timeout: 60000 })
+  await visitor.getByRole('button', { name: 'Edit this slate' }).click({ timeout: 30000 })
+  await expect(visitor.getByRole('button', { name: 'Join to edit' })).toBeVisible({ timeout: 30000 })
+  await visitor.getByRole('button', { name: 'Join to edit' }).click()
+  const fromVisitor = await addNote(visitor)
+  await expect.poll(() => hasNote(owner, fromVisitor), { timeout: LIVE_MS, message: "the phone's first note reaches the owner live" }).toBe(true)
+  // And it is there once, with the screens still live both ways after it.
+  expect(await owner.evaluate(id => (window.slate.v2.nodes.allNodes || []).filter(node => (node.options?.id ?? node.id) === id).length, fromVisitor)).toBe(1)
   await expect.poll(() => visitor.evaluate(() => window.slate.v2.collab?.getRole?.()), { timeout: 15000 }).toBe('write')
   await bothWaysLive(owner, visitor)
   expect(errors).toEqual([])
