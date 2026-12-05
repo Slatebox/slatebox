@@ -23,8 +23,9 @@ import { AI_LITERACY_AT_WORK } from './ai-literacy-at-work.mjs'
 import { GIT_FOR_TEAMS } from './git-for-teams.mjs'
 import { BACKPROP_FROM_SCRATCH } from './backprop-from-scratch.mjs'
 import { GPT_FROM_SCRATCH } from './gpt-from-scratch.mjs'
+import { TRANSFORMER_VISUALLY } from './transformer-visually.mjs'
 
-export const LIBRARY_COURSES = Object.freeze([AI_2010_2026, SECURITY_AWARENESS, AI_LITERACY_AT_WORK, GIT_FOR_TEAMS, BACKPROP_FROM_SCRATCH, GPT_FROM_SCRATCH])
+export const LIBRARY_COURSES = Object.freeze([AI_2010_2026, SECURITY_AWARENESS, AI_LITERACY_AT_WORK, GIT_FOR_TEAMS, BACKPROP_FROM_SCRATCH, GPT_FROM_SCRATCH, TRANSFORMER_VISUALLY])
 
 // Where each course sits in the public course catalog (public-catalog.mjs): one of the 12 topics (course-topics.mjs) and
 // up to 5 tags. Kept beside the entries, not in them, so a catalog change never makes a new course version.
@@ -35,6 +36,7 @@ export const LIBRARY_COURSE_CATALOG = Object.freeze({
   'git-for-teams': Object.freeze({ topic: 'technology', tags: Object.freeze(['git', 'version-control', 'code-review']) }),
   'backprop-from-scratch': Object.freeze({ topic: 'ai', tags: Object.freeze(['neural-networks', 'backpropagation', 'python']) }),
   'gpt-from-scratch': Object.freeze({ topic: 'ai', tags: Object.freeze(['transformers', 'llm', 'python']) }),
+  'transformer-visually': Object.freeze({ topic: 'ai', tags: Object.freeze(['transformers', 'llm', 'attention', 'visualization']) }),
 })
 
 // Held back from the PUBLIC library on production (and on a self-hosted server) until the owner says so (owner,
@@ -47,8 +49,9 @@ export const LIBRARY_COURSE_CATALOG = Object.freeze({
 // OKs them.
 // The deep AI track (catalog plan AI-1, 2026-12-05: Backprop from scratch, Build a GPT from scratch) is TEST and preview only
 // in the same way: MIT code on code cards and embedded lectures, walked to a badge in the player harness, held until the owner
-// OKs it.
-export const HELD_LIBRARY_COURSES = Object.freeze(new Set(['ai-literacy-at-work', 'git-for-teams', 'backprop-from-scratch', 'gpt-from-scratch']))
+// OKs it. Its third course (AI top 10, course 3: Inside a transformer, visually; llm-viz's MIT code on code cards and
+// 3Blue1Brown's chapters embedded) is held the same way.
+export const HELD_LIBRARY_COURSES = Object.freeze(new Set(['ai-literacy-at-work', 'git-for-teams', 'backprop-from-scratch', 'gpt-from-scratch', 'transformer-visually']))
 /**
  * A course whose newest version waits for its own full walk on TEST: production and self-hosted servers keep seeding
  * the version that walked (frozen beside it), previews seed the newest. Both round 2 reworks are held here (the AI
