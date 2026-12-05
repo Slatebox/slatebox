@@ -287,6 +287,28 @@ test("approving publishes the version its author sent, as the reviewer left it: 
   assert.doesNotMatch(panel, /result\.publishedCount/);
 });
 
+test("a copy of a share-alike (CC BY-SA 4.0) item stays CC BY-SA 4.0 when published back; a copy of a CC BY item gets the default", async (t) => {
+  const env = await setup(t);
+  const { run, person, world } = env;
+  const ada = person("owner"), ben = person("other"), root = person("admin");
+  const slateItem = await run(ada, "library.submit", { kind: "slate", shareId: "demo", summary: "A demo slate", category: "plan" });
+  await run(root, "library.review.open", { itemId: slateItem.itemId });
+  await run(root, "library.review.approve", { itemId: slateItem.itemId });
+  const parent = world.library.items.docs.find((doc) => doc._id === slateItem.itemId);
+  assert.equal(parent.license, "CC-BY-4.0");
+  const plain = await run(ben, "library.fork", { itemId: slateItem.itemId, name: "Ben's plain copy" });
+  const plainItem = await run(ben, "library.submit", { kind: "slate", shareId: plain.shareId, summary: "My plain take" });
+  assert.equal(world.library.items.docs.find((doc) => doc._id === plainItem.itemId).license, "CC-BY-4.0");
+  // The same item under CC BY-SA 4.0 (as a catalog deck adapted from the Scrum Guide is): a copy published back keeps it.
+  parent.license = "CC-BY-SA-4.0";
+  const shared = await run(ben, "library.fork", { itemId: slateItem.itemId, name: "Ben's share-alike copy" });
+  const sharedItem = await run(ben, "library.submit", { kind: "slate", shareId: shared.shareId, summary: "My share-alike take" });
+  const sharedDoc = world.library.items.docs.find((doc) => doc._id === sharedItem.itemId);
+  assert.equal(sharedDoc.license, "CC-BY-SA-4.0", "an adaptation of a CC BY-SA item is never relicensed CC BY");
+  const page = await run(ben, "library.get", { itemId: sharedItem.itemId });
+  assert.equal(page.item.license, "CC-BY-SA-4.0");
+});
+
 test("a fork remembers its item through later copies and is credited when published; a branch keeps its parent's category, locked", async (t) => {
   const env = await setup(t);
   const { run, person, world } = env;

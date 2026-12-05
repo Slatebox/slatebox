@@ -130,7 +130,10 @@ export function usesLine(item) {
   return counts.copies ? `Copied ${times(counts.copies)}` : ''
 }
 
-/** The license line under an item: free to use, change and share, crediting its author. */
+/**
+ * The license line under an item: free to use, change and share under its own license (CC BY 4.0 unless it names
+ * another, as the share-alike catalog decks do), crediting its author. A share-alike item also says copies stay CC BY-SA.
+ */
 export function licenseLine(item) {
   const who = item?.origin === 'builtin' ? 'Slatebox' : item?.authorName || 'its author'
   // an item brought in from a library package keeps the license it came with (library-model.mjs LIBRARY_LICENSES)
