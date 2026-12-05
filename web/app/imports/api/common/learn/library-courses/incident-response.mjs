@@ -68,6 +68,7 @@ const steps = [
     { id: 'life-f6', text: 'Lessons learned during a response should often be shared as soon as they are found, not held until recovery ends.', source: PDF, check: 'should often be shared as soon as they are identified' },
     { id: 'life-f7', text: 'Revision 3 replaces Revision 2 of the guide, published in August 2012.', source: PDF, check: 'Supersedes NIST SP 800-61r2 (August 2012)' },
     { id: 'life-f8', text: 'The definition of an incident the guide uses comes from the Federal Information Security Modernization Act of 2014.', source: PDF, check: 'Federal Information Security Modernization Act (FISMA) of 2014' },
+    { id: 'life-f10', text: 'All six functions have vital roles in incident response: Govern, Identify and Protect help prevent and prepare, and Detect, Respond and Recover discover, manage, contain and recover from incidents.', source: PDF, check: 'All six Functions have vital roles in incident response' },
     { id: 'life-f9', text: 'The draft of Revision 3 was released on April 3, 2024, and the final version on April 3, 2025.', source: PAGE, check: '04/03/25: SP 800-61 Rev. 3 (Final)' },
   ]),
   check('check-life-cycle', 'Check: the life cycle', [
@@ -91,7 +92,7 @@ const steps = [
     // a number to commit to, not four options
     estimateQuestion('How many CSF 2.0 functions play a part in incident response? Drag the marker.', {
       range: [1, 12], unit: 'number', format: 'plain', answer: 6, tolerance: { kind: 'abs', full: 0, half: 1 },
-      explain: 'All six: Govern, Identify, Protect, Detect, Respond and Recover.', factId: 'life-f1',
+      explain: 'All six have vital roles: Govern, Identify and Protect prepare; Detect, Respond and Recover handle the incident.', factId: 'life-f10',
     }),
     { type: 'truefalse', prompt: 'Lessons learned should wait until recovery is over.', answer: false, explain: 'They should often be shared as soon as they are found.', factId: 'life-f6' },
   ]),
@@ -124,7 +125,7 @@ const steps = [
       ],
       explain: 'Handlers can be on staff, on contract or available when needed; providers share responsibility under contract.', factId: 'roles-f2',
     }),
-    { type: 'single', prompt: 'Who may have the authority to decide to shut down a critical service?', choices: ['Leadership', 'Whoever saw the alert first', 'The newest engineer', 'A customer'], answer: 'Leadership', explain: 'Leadership may have decision-making authority on high-impact actions like shutting down or rebuilding critical services.', factId: 'roles-f1' },
+    { type: 'single', prompt: 'Who may have the authority to decide to shut down a critical service?', choices: ['Leadership', 'Whoever saw the alert first', 'Any user who notices a problem', 'The newest hire on call'], answer: 'Leadership', explain: 'Leadership may have decision-making authority on high-impact actions like shutting down or rebuilding critical services.', factId: 'roles-f1' },
     { type: 'truefalse', prompt: 'Every incident handler has to be on your own staff.', answer: false, explain: 'Handlers may be on staff, on contract or available when needed.', factId: 'roles-f2' },
   ]),
   lesson('respond', 'Respond: triage, contain, tell', [
@@ -175,7 +176,7 @@ const steps = [
       ],
       explain: 'Coordination among responders, notification of those affected, public communication, and voluntary information sharing.', factId: 'resp-f7',
     }),
-    { type: 'single', prompt: 'When are law enforcement and regulators notified?', choices: ['Based on your plan\'s criteria, with management approval', 'Never', 'Only after recovery is complete', 'Whenever anyone feels like it'], answer: 'Based on your plan\'s criteria, with management approval', explain: 'Notify them based on the criteria in the incident response plan and with management approval.', factId: 'resp-f9' },
+    { type: 'single', prompt: 'When are law enforcement and regulators notified?', choices: ['Based on your plan\'s criteria, with management approval', 'As soon as any adverse event is seen', 'Only after recovery is complete', 'Only once the media has the story'], answer: 'Based on your plan\'s criteria, with management approval', explain: 'Notify them based on the criteria in the incident response plan and with management approval.', factId: 'resp-f9' },
   ]),
   lesson('recover', 'Recover, then improve', [
     'Recovery is more than restoring a backup: check what you restore from, restore in the right order, and check again before going live.',
@@ -207,11 +208,11 @@ const steps = [
       explain: 'Check what you restore from, restore in order, check again before going live, then write it up.', factId: 'rec-f2',
     }),
     { type: 'truefalse', prompt: 'A tabletop discussion is one of the exercises NIST says can prepare staff for the next incident.', answer: true, explain: 'Simulations, tabletop discussions and other exercises help prepare staff and partners.', factId: 'rec-f6' },
-    { type: 'single', prompt: 'What does the after-action report record?', choices: ['The incident, the actions taken and the lessons learned', 'Only who was to blame', 'Only the cost', 'Nothing: it is optional'], answer: 'The incident, the actions taken and the lessons learned', explain: 'It documents the incident, the response and recovery actions, and lessons learned.', factId: 'rec-f5' },
+    { type: 'single', prompt: 'What does the after-action report record?', choices: ['The incident, the actions taken and the lessons learned', 'Only who was to blame', 'Only the cost', 'Only the list of systems restored'], answer: 'The incident, the actions taken and the lessons learned', explain: 'It documents the incident, the response and recovery actions, and lessons learned.', factId: 'rec-f5' },
   ]),
 ]
 
-export const INCIDENT_RESPONSE_ATTRIBUTION = 'Adapted from Nelson A, Rekhi S, Souppaya M, Scarfone K (2025) Incident Response Recommendations and Considerations for Cybersecurity Risk Management: A CSF 2.0 Community Profile. (National Institute of Standards and Technology, Gaithersburg, MD), NIST SP 800-61r3. https://doi.org/10.6028/NIST.SP.800-61r3. Adapted from material republished courtesy of the National Institute of Standards and Technology. Not affiliated with or endorsed by NIST.'
+export { NIST_IR_CITATION } from './incident-response.script.mjs'
 
 export const INCIDENT_RESPONSE = Object.freeze({
   slug: 'incident-response',
