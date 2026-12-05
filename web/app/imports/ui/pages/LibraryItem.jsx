@@ -30,6 +30,8 @@ import usePhoneView from '../common/usePhoneView'
 import { PHONE_LIBRARY_COPY, libraryItemUrl, libraryMailto, openMadeSlateEditing, phoneLibraryPlan } from '../common/phoneView.mjs'
 import reportLibraryStep from '../components/library/libraryGrowth'
 import MadeWithSlatebox from '../components/MadeWithSlatebox'
+import DownloadPackageButton from '../components/library/packages/DownloadPackageButton'
+import { canDownloadPackage, upstreamLine } from '../components/library/packages/packageCopy.mjs'
 import { automatedBrowser } from '../../api/common/growth.mjs'
 import { readTeamRequest, teamCanvasPath } from '../../api/common/team-start.mjs'
 import { recipeInstallPath } from '../../api/common/login-return.mjs'
@@ -168,6 +170,14 @@ export default function LibraryItem() {
     return (
       <AppPage>
         <CoursePage item={item} version={version} content={content} onCopy={() => use(null)} busy={busy} failure={failure} phone={phoneView} />
+        {/* the course as a portable package any Slatebox server can bring in (its badge is then that server's to issue) */}
+        {canDownloadPackage(item) && !phoneView && (
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mt: 3, flexWrap: 'wrap' }}>
+            <DownloadPackageButton item={item} size="small" />
+            <Typography variant="body2" color="text.secondary">Take this course to your own Slatebox server.</Typography>
+          </Box>
+        )}
+        {item.provenance?.upstream && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }} data-library-upstream="">{upstreamLine(item.provenance.upstream)}</Typography>}
         <Box sx={{ display: 'flex', mt: 3 }}><MadeWithSlatebox surface="library" placement="inline" /></Box>
       </AppPage>
     )
@@ -249,6 +259,7 @@ export default function LibraryItem() {
                 {item.kind === 'component' && !phonePlan && (
                   <Button variant="outlined" startIcon={<CallSplitIcon />} component={RouterLink} to={`/new#build=${encodeURIComponent(item.id)}`} data-library-branch>Branch off</Button>
                 )}
+                {canDownloadPackage(item) && !phoneView && <DownloadPackageButton item={item} />}
               </Stack>
               <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>
                 {phonePlan?.caption || (item.kind === 'recipe'
@@ -280,6 +291,7 @@ export default function LibraryItem() {
                 {item.category && <><dt>Category</dt><dd>{categoryLabel(item.category)}</dd></>}
                 <dt>Version</dt><dd>{versionLine(item, version) || '—'}</dd>
                 <dt>License</dt><dd data-library-license>{licenseLine(item)}</dd>
+                {item.provenance?.upstream && <><dt>Based on</dt><dd data-library-upstream="">{upstreamLine(item.provenance.upstream).replace(/^Based on /, '')}</dd></>}
               </Box>
             </>
           ) : (

@@ -74,6 +74,7 @@ const Trash = lazy(() => import('./pages/Trash'))
 // Slatebox Classes: a teacher's classes, a district's school rosters, a student's classes (server/roster)
 const Classes = lazy(() => import('./pages/Classes'))
 const LibraryItem = lazy(() => import('./pages/LibraryItem'))
+const LibraryMore = lazy(() => import('./pages/LibraryMore'))
 const LibraryPlay = lazy(() => import('./pages/LibraryPlay'))
 // The public course catalog (Slatebox Learn, public courses): every shelf, signed out too; not indexed (the site's is).
 const Courses = lazy(() => import('./pages/Courses'))
@@ -311,6 +312,8 @@ export default function SBRoutes() {
           </PrivateRoute>
         }
       />
+      {/* Get more from the Slatebox library: a self-hosted server copies anything in the public library into itself */}
+      {selfHostedServer(Meteor.settings) && <Route path="/library/more" element={<LibraryMore />} />}
       <Route path="/library/:slug" element={<LibraryItem />} />
       {/* Taking a library course: the guided course player (enrolls; no copy) and, for its owner, the results */}
       <Route path="/library/:slug/play" element={<LibraryPlay />} />

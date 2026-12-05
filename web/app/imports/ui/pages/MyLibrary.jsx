@@ -1,5 +1,5 @@
 import React from 'react'
-import { Link as RouterLink } from '../router'
+import { Link as RouterLink, useNavigate } from '../router'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
@@ -16,6 +16,8 @@ import FormControlLabel from '@mui/material/FormControlLabel'
 import { AccountSection, FinePrint, SPACE } from '../common/AccountLayout'
 import AppPage from '../common/AppPage'
 import LibraryPreview from '../components/library/LibraryPreview'
+import ImportPackageDialog from '../components/library/packages/ImportPackageDialog'
+import { copyPath } from '../components/library/packages/packageCopy.mjs'
 import libraryApi from '../../api/client/library'
 import { INTEGRATION_CONSENT_LINE, categoryLabel } from '../../api/common/library-model.mjs'
 import { KindTitle, authorActions, authorStatus, diffLines, eventLine, groupMine } from '../components/library/libraryCopy.mjs'
@@ -35,9 +37,14 @@ export default function MyLibrary() {
     return () => { live = false }
   }, [refresh])
   const groups = groupMine(answer?.items || [])
+  const navigate = useNavigate()
+  const [importing, setImporting] = React.useState(false)
   return (
     <AppPage title="My library"
-      subtitle="Smart components, slates and presentations you saved or sent to the library. An administrator reviews each one before anyone else sees it.">
+      subtitle="Smart components, slates and presentations you saved or sent to the library. An administrator reviews each one before anyone else sees it."
+      actions={<Button variant="outlined" onClick={() => setImporting(true)} data-library-upload-package="">Upload a package</Button>}>
+      {/* a .slatebox.json from any Slatebox server's Download package: brought in as your own copy */}
+      <ImportPackageDialog open={importing} onClose={() => setImporting(false)} onDone={(made) => { setImporting(false); navigate(copyPath(made)) }} />
       {problem && <Alert severity="error" sx={{ mb: SPACE.text }}>{problem}</Alert>}
       {answer === null && <Typography color="text.secondary">Loading…</Typography>}
       {answer && groups.length === 0 && (
