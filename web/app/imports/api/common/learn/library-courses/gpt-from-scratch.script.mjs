@@ -77,7 +77,7 @@ export function gptScript(path) {
     selfAttention: exhibit('self-attention', 'self-attention', lesson('self-attention').title, '1:02:00', 'team-meeting', 'A table of people: each asks, each answers, each shares.', [A.model, A.attention], {
       ...notes('self-attention'),
       code: { ...EXCERPTS.ngQkv, caption: 'One layer makes queries, keys and values for every head at once; view and transpose give each head its own slice of the channels.' },
-      buildsOn: [{ id: 'x-weighted-average', label: 'Learned weights' }],
+      buildsOn: [{ id: 'x-weighted-average', label: 'Weights from the data' }],
     }),
     block: exhibit('transformer-block', 'block', lesson('transformer-block').title, '1:19:11', 'city-skyline', 'A skyline: the same block, stacked high.', [A.model], {
       ...notes('transformer-block'),
