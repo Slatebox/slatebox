@@ -503,6 +503,9 @@ test('a phone frames a check group\'s first question alone: its markers big enou
       assert.ok(phone.phone && stops[g.id], `${g.id}: a phone frame`)
       assert.deepEqual(phone.box, stops[g.id])
       assert.equal(stopBox(phone, 390), phone.box, 'the phone frame wins over narrow')
+      // and the journey rests there too: a rest beat that named the desktop box would frame the room the notes left (the
+      // 390 mouse walk found the first question's stop empty)
+      for (const beat of playedBeats(phone, { phone: true }).filter((b) => b.rest)) assert.deepEqual(beat.box || phone.box, phone.box, `${g.id}: rests on its phone frame`)
       assert.ok(phoneScale(phone.box) >= 0.44, `${g.id}: framed at ${phoneScale(phone.box).toFixed(2)} on a phone`)
     }
   }
