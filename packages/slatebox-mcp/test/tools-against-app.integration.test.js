@@ -1152,6 +1152,8 @@ return slatebox.library.saveDraft({ shareId, title: "Probe triage", summary: "So
     "courses.mine({})",
     "courses.build.check({ draftId: \"b1\" })",
     "courses.unpublish({ itemId: \"probe-course\" })",
+    // agent course preview (show_course): a draft is read through the course builder, which this probe server has none of
+    "courses.view({ draftId: \"b1\" })",
   ]) {
     // visibility can widen who finds a course, so the gate holds it for the person first, as it holds publish
     let out = await exec(`return slatebox.${call}`);
