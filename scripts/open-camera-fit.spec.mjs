@@ -9,7 +9,8 @@
 //   - the diagram fills the canvas's width (at least 80% of it) and is not shrunk past the plain fit;
 //   - no note sits under the trail, the chips or Listen to a call;
 //   - the diagram is centred across the canvas (within 4% of its width).
-// The same slate with no parent (no trail) opens at the same zoom. The guest is deleted at the end.
+// The same slate with no parent (no trail) opens as large against its own canvas (zoom over its plain fit; the
+// free width can differ when Ask Slatebox is docked). Its slates, then the guest, are deleted at the end.
 //
 //   cd scripts && SLATEBOX_ORIGIN=https://test.slatebox.com npx playwright test -c playwright.config.mjs open-camera-fit.spec.mjs
 // SLATEBOX_CHROMIUM names a Chromium executable (else the installed Chrome). SLATEBOX_SHOTS=<dir> saves pictures.
@@ -74,9 +75,11 @@ const measure = (page, content) => page.evaluate((c) => {
 }, content)
 const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 
+// The plain fit (the engine's: padding 50, never past 100%) for this canvas's free size.
+const plainFit = (m) => Math.min(m.w / (CONTENT.width + 100), m.h / (CONTENT.height + 100), 1)
+
 function expectFilled(m, label) {
-  // The plain fit (the engine's: padding 50, never past 100%) for this canvas.
-  const plain = Math.min(m.w / (CONTENT.width + 100), m.h / (CONTENT.height + 100), 1)
+  const plain = plainFit(m)
   expect(m.zoom, `${label}: zoom ${m.zoom.toFixed(3)} vs the plain fit ${plain.toFixed(3)}`).toBeGreaterThan(plain * 0.9)
   expect(m.on.width / m.w, `${label}: the diagram fills the width`).toBeGreaterThan(0.8)
   expect(Math.abs(m.on.x + m.on.width / 2 - m.w / 2) / m.w, `${label}: centred`).toBeLessThan(0.04)
@@ -87,12 +90,16 @@ test('a drill-chain slate with the trail and the recipe chips opens fitted to it
   const context = await browser.newContext({ viewport: VIEWPORT })
   const page = await context.newPage()
   await page.goto(P(ORIGIN + '/login'))
+  const made = []
   try {
     const B = await newSlate(page)
+    made.push(B)
     await page.evaluate(() => window.slate.v2.addNode({ x: 0, y: 0, width: 240, height: 90, text: 'Above', shape: 'rectangle' }))
     const A = await newSlate(page)
+    made.push(A)
     const ids = await page.evaluate((boxes) => boxes.map(([x, y, width, height, text]) => window.slate.v2.addNode({ x, y, width, height, text, shape: 'rectangle' }).options.id), BOXES)
     const C = await newSlate(page)
+    made.push(C)
     await page.evaluate((boxes) => boxes.forEach(([x, y, width, height, text]) => window.slate.v2.addNode({ x, y, width, height, text, shape: 'rectangle' })), BOXES)
     for (const [s, n] of [[B, 1], [A, BOXES.length], [C, BOXES.length]]) {
       for (let i = 0; i < 60 && (await stored(page, s)) < n; i++) await page.waitForTimeout(500)
@@ -129,10 +136,23 @@ test('a drill-chain slate with the trail and the recipe chips opens fitted to it
     const plain = await measure(c.p, CONTENT)
     if (SHOTS) await c.p.screenshot({ path: `${SHOTS}/open-camera-fit-plain.png` })
     expectFilled(plain, 'no trail')
-    expect(Math.abs(opened.zoom - plain.zoom) / plain.zoom, 'the trail slate opens as large as the plain one').toBeLessThan(0.1)
+    // As large as the plain one, each against its own canvas: the two can open with different free widths (Ask
+    // Slatebox docked on one shrinks its canvas), so raw zooms are not comparable; each zoom over its own plain fit is.
+    const rel = (m) => m.zoom / plainFit(m)
+    expect(Math.abs(rel(opened) - rel(plain)) / rel(plain), `the trail slate opens as large as the plain one (opened ${rel(opened).toFixed(3)} x its plain fit, plain ${rel(plain).toFixed(3)} x)`).toBeLessThan(0.1)
     await c.ctx.close()
   } finally {
-    await page.evaluate(async () => { try { await window.Package.meteor.Meteor.callAsync('users.delete') } catch {} }).catch(() => {})
+    // The probe's slates go first (a guest deletes its own, slates.remove), then the probe guest itself.
+    await page.evaluate(async (shareIds) => {
+      const M = window.Package.meteor.Meteor
+      for (const shareId of shareIds) {
+        try {
+          const id = (await M.callAsync('slates.open', { shareId }))?.slateBase?._id
+          if (id) await M.callAsync('slates.remove', { slateIds: [id] })
+        } catch {}
+      }
+      try { await M.callAsync('users.delete') } catch {}
+    }, made).catch(() => {})
     await context.close()
   }
 })
