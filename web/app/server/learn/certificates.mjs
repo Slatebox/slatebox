@@ -41,6 +41,7 @@
 import { randomBytes } from 'node:crypto'
 import { chainOf, recordHash, verifyRecords, GENESIS } from '../attestations/core.mjs'
 import { authorNameOf } from '../common/slate-authors.mjs'
+import { UNNAMED_AUTHOR } from '../../imports/api/common/library-model.mjs'
 import { deriveProgress, passMarkOf, percentOf } from '../../imports/api/common/learn/course-model.mjs'
 import { LearnError } from './keys.mjs'
 import { badgeColor, badgeSvg, linkedInAddUrl } from './certificate-render.mjs'
@@ -347,8 +348,12 @@ export function createCertificates({ store, users, attempts, record = async () =
     const team = drive.orgId ? String((await teamName(drive.orgId)) || '').trim() : ''
     if (team) return { name: authorIssuerName(team), raw: team, issuedBy: { kind: 'team' } }
     const owner = drive.ownerId ? await users.findOne({ _id: drive.ownerId }, { projection: USER_FIELDS }) : null
-    const name = authorIssuerName(owner && !owner.isAnonymous ? shownNameOf(owner) : '')
-    return { name, raw: owner && !owner.isAnonymous ? shownNameOf(owner) || name : name, issuedBy: { kind: 'person' } }
+    // an account with no name yet (an email-only sign-up) is shown as "A Slatebox user": never its issuer name, which
+    // the badge rules refuse (it says Slatebox), so it issues as "Course author" until the person adds a name
+    const ownerName = owner && !owner.isAnonymous ? shownNameOf(owner) : ''
+    const own = ownerName === UNNAMED_AUTHOR ? '' : ownerName
+    const name = authorIssuerName(own)
+    return { name, raw: own || name, issuedBy: { kind: 'person' } }
   }
 
   /**

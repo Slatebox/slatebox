@@ -475,6 +475,16 @@ test('a copied library course ("Start course") is its copier\'s: their name as i
   assert.equal(unknown.row.issuer, 'Ana Lima')
 })
 
+test('an author with no name yet (an email-only sign-up) issues as "Course author", never refused as "A Slatebox user"', async () => {
+  // catalog team walk 2026-12-05: copying a library course was refused for an account without a name ("The issuer
+  // can't be slatebox"), since its shown name "A Slatebox user" says Slatebox
+  const got = await earnedOn(async (t) => { await personal(t); await t.w.users.updateOne({ _id: 'ana' }, { $set: { profile: { firstName: '', lastName: '' } } }) })
+  assert.deepEqual([got.row.issuer, got.row.issuedBy], ['Course author', { kind: 'person' }])
+  assert.equal(got.vc.issuer.name, 'Course author')
+  assert.ok(got.page.includes('issued by Course author'))
+  // a person who names themselves Slatebox is still refused (the spoofing test below)
+})
+
 test('spoofing: a course titled "Slatebox", or a team or person named like it, is never issued as Slatebox', async () => {
   // public courses u09 (badge and issuer rules): such a course earns no certificate at all, so nothing names Slatebox
   // (scripts/learn-credentials-issuer.test.mjs has the refusals in full)
