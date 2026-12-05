@@ -120,7 +120,7 @@ export function providedSources(resources, { now = new Date(), hostedUrl = () =>
 }
 
 /** Whether a build's sources hold the person's own material. */
-export const hasProvided = (sources) => list(sources?.artifacts).some((a) => a?.provided)
+export const anyProvided = (sources) => list(sources?.artifacts).some((a) => a?.provided)
 
 /** The person's material as the draft, a revision and the review read it (data, never instructions): ids match the sources. */
 export function resourceMaterial(sources) {

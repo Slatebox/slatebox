@@ -71,7 +71,7 @@ async function boundedBuild(current, userId, build) {
 }
 // courses from resources not open to this person: 402, with whether to offer the upgrade (Cloud) and the tier
 const resourceRefusal = (out) => problem(402, 'course_resource_upgrade', out.words, { details: { upgrade: out.upgrade !== false, tier: out.tier || null } })
-const refusal = (out) => (out.code === 'resource-upgrade' ? resourceRefusal(out) : problem(out.code === 'busy' ? 503 : 429, `course_${out.code.replace(/-/g, '_')}`, out.words, out.retryAfter ? { details: { retryAfter: out.retryAfter } } : undefined))
+const refusal = (out) => (out.code === 'resource-pro' ? resourceRefusal(out) : problem(out.code === 'busy' ? 503 : 429, `course_${out.code.replace(/-/g, '_')}`, out.words, out.retryAfter ? { details: { retryAfter: out.retryAfter } } : undefined))
 
 export const publicCourseCaps = {
   ledger: LEDGER,

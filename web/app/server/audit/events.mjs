@@ -73,6 +73,9 @@ export const AUDIT_ACTIONS = Object.freeze({
   'library.published': { group: 'publishing', text: 'published {target} in the library' },
   'library.unpublished': { group: 'publishing', text: 'took {target} out of the library' },
   'library.audience_changed': { group: 'publishing', text: 'changed who sees {target} in the library' },
+  // library packages (library-everywhere): an item brought in from a package or the Slatebox library, and the server's switch
+  'library.imported': { group: 'publishing', text: 'brought {target} into the library ({mode})' },
+  'library.sync_changed': { group: 'publishing', text: 'changed getting more from the Slatebox library' },
   // Comments
   'comment.added': { group: 'comments', text: 'commented on {target}' },
   'comment.resolved': { group: 'comments', text: 'resolved comments on {target}' },

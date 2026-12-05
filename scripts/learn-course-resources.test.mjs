@@ -234,7 +234,7 @@ test('gate: Pro has it on Cloud; a saved account has one free try, taken at once
   const won = a.ok ? a : b
   assert.equal(won.build.resourceTry, true, 'the build knows it is the free try')
   const lost = a.ok ? b : a
-  assert.equal(lost.code, 'resource-upgrade')
+  assert.equal(lost.code, 'resource-pro')
   assert.match(lost.words, /part of Slatebox Pro.*used your free try.*Taking courses is always free/)
   // given back (the build failed before drafting): the try is there again, once
   assert.equal(await ledger.giveBackResourceTry({ userId: 'm1' }), true)
@@ -243,11 +243,11 @@ test('gate: Pro has it on Cloud; a saved account has one free try, taken at once
   assert.equal((await ledger.takeResourceTry({ caps, tier: 'member', userId: 'm1' })).ok, false)
   assert.equal(await ledger.giveBackResourceTry({ userId: 'nobody' }), false, 'never below zero')
   const guest = await ledger.startBuild({ caps, tier: 'guest', userId: 'g1', addressBucket: 'x', buildId: 'b4', resources: true })
-  assert.deepEqual([guest.ok, guest.code, guest.upgrade, guest.tier], [false, 'resource-upgrade', true, 'guest'])
+  assert.deepEqual([guest.ok, guest.code, guest.upgrade, guest.tier], [false, 'resource-pro', true, 'guest'])
   assert.match(guest.words, /Get Pro, or save your account for one free try/)
   // an own key is not a way round Pro: the same one free try as any saved account, then the upgrade
   assert.equal((await ledger.startBuild({ caps, tier: 'ownKey', userId: 'k1', buildId: 'b5', resources: true })).build.resourceTry, true)
-  assert.equal((await ledger.startBuild({ caps, tier: 'ownKey', userId: 'k1', buildId: 'b5b', resources: true })).code, 'resource-upgrade')
+  assert.equal((await ledger.startBuild({ caps, tier: 'ownKey', userId: 'k1', buildId: 'b5b', resources: true })).code, 'resource-pro')
   // a topic course is untouched by the gate
   assert.equal((await ledger.startBuild({ caps, tier: 'guest', userId: 'g1', addressBucket: 'x', buildId: 'b6' })).ok, true)
   // a refused start (no builds left today) gives the free try back

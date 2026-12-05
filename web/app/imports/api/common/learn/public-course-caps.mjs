@@ -201,7 +201,7 @@ export function publicCourseRefusalWords(code, { tier = 'guest', limit = null } 
     case 'reports': return "You have sent today's reports. Thank you: we read every one. More tomorrow."
     case 'spacing': return 'That was quick. Wait a minute, then publish.'
     case 'length': return 'That length is not open to you. Pick a shorter course.'
-    case 'resource-upgrade': return resourceUpgradeWords({ tier })
+    case 'resource-pro': return resourceUpgradeWords({ tier })
     case 'resource-reads': return 'You have read all the pages you can today for courses from your own posts. More tomorrow, or paste the text instead.'
     case 'resource-attest': return ATTEST_WORDS.ask
     default: return 'The course builder cannot do that just now.'

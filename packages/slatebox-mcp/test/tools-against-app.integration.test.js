@@ -1161,6 +1161,26 @@ return slatebox.library.saveDraft({ shareId, title: "Probe triage", summary: "So
     assert.deepEqual([out.error?.status, out.error?.code], [501, "not_available"], `${call}: ${JSON.stringify(out).slice(0, 300)}`);
   }
 
+  // Courses from the person's own resources (post-to-course, 2026-12-05): reading a resource and the talk run in the
+  // public course builder, which this probe server has none of, so each answers 501 not_available.
+  for (const call of ["courses.resources.add({ url: \"https://example.com/my-post\" })", "courses.build.talk({ draftId: \"b1\", message: \"go now\" })"]) {
+    const noResources = await exec(`return slatebox.${call}`);
+    assert.deepEqual([noResources.error?.status, noResources.error?.code], [501, "not_available"], `${call}: ${JSON.stringify(noResources).slice(0, 300)}`);
+  }
+  // Library packages (library-everywhere): this server's catalog and one built-in as a package are anyone's; the Slatebox
+  // library as this server reaches it is empty with getting more off (locked by the server); a package that is not a
+  // library kind is refused with the field named; and the switch answers library_off where the server never reaches it.
+  const shared = await ok(`return slatebox.packages.catalog({})`);
+  assert.ok(shared.items.some((item) => item.id === "builtin-break-down-problem" && item.origin === "builtin" && item.license === "CC-BY-4.0"));
+  const retroPackage = await ok(`return slatebox.packages.get({ itemId: "retro" })`);
+  assert.deepEqual([retroPackage.format, retroPackage.version, retroPackage.item.kind, retroPackage.item.title], ["slatebox-library-package", 1, "component", "Retro"]);
+  const reached = await ok(`return slatebox.packages.remote({})`);
+  assert.deepEqual([reached.items, reached.source, reached.sync.on, reached.sync.locked], [[], "none", false, true]);
+  const badPackage = await exec(`return slatebox.packages.import({ package: { format: "slatebox-library-package", version: 1 } })`);
+  assert.deepEqual([badPackage.error?.status, badPackage.error?.code, badPackage.error?.details?.field], [400, "invalid_package", "item.kind"], JSON.stringify(badPackage).slice(0, 300));
+  const noSync = await exec(`return slatebox.packages.setSync({ on: false })`);
+  assert.deepEqual([noSync.error?.status, noSync.error?.code], [404, "library_off"], JSON.stringify(noSync).slice(0, 300));
+
   // The public course catalog (2026-12-03): anyone reads it; the seeded library course is listed, staff-picked and
   // indexable, so it is in the site's export with its canonical slatebox.com address.
   const catalogPage = await ok(`return slatebox.courses.catalog({ topic: "ai" })`);

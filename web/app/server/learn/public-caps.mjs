@@ -47,7 +47,7 @@ export function boundBuild(build, nowCaps) {
 
 const refuse = (code, tierCaps, extra = {}) => ({ ok: false, code, words: publicCourseRefusalWords(code, { tier: tierCaps?.tier, limit: extra.limit ?? null }), ...extra })
 // courses from resources not open: Cloud names Pro (and the one free try), self-host names only the administrator
-const refuseResources = (tierCaps) => ({ ok: false, code: 'resource-upgrade', words: resourceUpgradeWords({ tier: tierCaps?.tier, selfHost: tierCaps?.metered === false }), upgrade: tierCaps?.metered !== false, tier: tierCaps?.tier })
+const refuseResources = (tierCaps) => ({ ok: false, code: 'resource-pro', words: resourceUpgradeWords({ tier: tierCaps?.tier, selfHost: tierCaps?.metered === false }), upgrade: tierCaps?.metered !== false, tier: tierCaps?.tier })
 
 export function createPublicCourseLedger({ counters, quota, limiter = null, now = Date.now }) {
   // Cloud's day for builds: spent and held, all and guests'
@@ -161,7 +161,7 @@ export function createPublicCourseLedger({ counters, quota, limiter = null, now 
 
     /**
      * Whether this person may make a course from their own resources now, without taking anything:
-     * { ok, via: 'tier' | 'try', triesLeft } | { ok: false, code: 'resource-upgrade', words, upgrade, tier }
+     * { ok, via: 'tier' | 'try', triesLeft } | { ok: false, code: 'resource-pro', words, upgrade, tier }
      */
     async resourceAccess({ caps, tier, userId }) {
       const tierCaps = capsForTier(caps, tier)

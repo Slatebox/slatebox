@@ -70,7 +70,7 @@ import { SCENES } from '../../imports/api/common/infographics/kit/scenes.mjs'
 import { componentsOf, gradeComponent, readComponentAnswer, releaseFor } from './component-answers.mjs'
 import { isGoNow } from '../../imports/api/common/learn/course-builder-ui.mjs'
 import { ATTEST_VERSION, ATTEST_WORDS } from '../../imports/api/common/learn/public-course-caps.mjs'
-import { RESOURCE_BUILD, basedOnOf, hasProvided, providedSources, readPlan, resourceDefaults, resourceMessages, talkRequest } from './resource-course.mjs'
+import { RESOURCE_BUILD, basedOnOf, anyProvided, providedSources, readPlan, resourceDefaults, resourceMessages, talkRequest } from './resource-course.mjs'
 
 export const PUBLIC_FEATURE = 'course-public-build'
 export const AUDIENCES = Object.freeze(['new', 'some', 'deep'])

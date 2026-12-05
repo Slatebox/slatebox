@@ -157,7 +157,7 @@ export function capsService({ caps, tierOf, state, now }) {
     builds: 0,
     async startBuild({ userId, buildId, address, resources = false }) {
       const out = await ledger.startBuild({ caps, tier: tierOf(userId), userId, addressBucket: address ?? 'bucket-1', buildId, resources })
-      if (!out.ok) throw out.code === 'resource-upgrade' ? resourceRefusal(out) : refusal(out)
+      if (!out.ok) throw out.code === 'resource-pro' ? resourceRefusal(out) : refusal(out)
       service.builds += 1
       return out.build
     },

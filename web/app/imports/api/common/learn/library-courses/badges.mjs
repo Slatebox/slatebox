@@ -31,6 +31,12 @@ export const LIBRARY_COURSE_BADGES = Object.freeze({
     ]),
   }),
   'ai-2010-2026': Object.freeze({ language: 'en-US' }),
+  // the catalog's first courses (held on production): their language; alignment and attribution wait for a review of
+  // what each covers and cites (an alignment is a claim, so none is guessed)
+  'incident-response': Object.freeze({ language: 'en-US' }),
+  'ransomware-tabletop': Object.freeze({ language: 'en-US' }),
+  'ai-literacy-at-work': Object.freeze({ language: 'en-US' }),
+  'git-for-teams': Object.freeze({ language: 'en-US' }),
 })
 
 /** A library item id (builtin-course-<slug>) -> its badge standards, or null. */

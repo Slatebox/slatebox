@@ -120,6 +120,10 @@ export const ACTION_AUDIT = Object.freeze({
   'library.saveDraft': { off: 'a private draft of a library listing (sharing it with the team or everyone is library.setAudience or library.submit)' },
   'library.setAudience': { action: 'library.audience_changed', target: (input, output) => ({ type: 'library', id: output?.itemId || input.itemId }), details: (input) => ({ outcome: input.audience }) },
   'library.withdraw': { off: 'takes back a submission before review' },
+  // library packages (library-everywhere): what came in and how; the switch keeps on/off and whether the Cloud account
+  // was set or forgotten, never the token
+  'packages.import': { action: 'library.imported', target: (_input, output) => ({ type: 'library', id: output?.itemId || null, name: output?.slug }), details: (input, output) => ({ mode: input.publish ? 'published' : 'draft', kind: output?.kind, source: input.remote ? 'slatebox-library' : 'upload', ...(output?.signature && { outcome: output.signature }) }) },
+  'packages.setSync': { action: 'library.sync_changed', target: () => ({ type: 'library', id: 'library.sync', name: 'Get more from the Slatebox library' }), details: (input) => ({ ...(typeof input.on === 'boolean' && { to: input.on ? 'on' : 'off' }), ...(input.cloudToken !== undefined && { reason: input.cloudToken ? 'cloud account set' : 'cloud account forgotten' }) }) },
   'library.discard': { off: 'discards a private draft' },
   'library.comment': { off: "a review conversation, kept in the library's own events" },
   // The person's own
