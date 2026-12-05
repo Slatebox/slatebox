@@ -13,11 +13,15 @@
 // the smart component boards of the current stop take the learner's answers (every other board is view-only); a gate
 // holds Next until its question is answered and says why; any pan or zoom of the learner's own pauses the path and
 // offers "Back to step n", kept inside the stop's explore box (camera.bounds). Present mode (the default) is unchanged.
+// A course compiled with camera journeys (course-journey.mjs) gives its stops beats: Next plays one beat per press (a
+// pan along an era's rail, a push into a paper, a pull back to the moment a question tests), each move with its own
+// focus (everything else dimmed, never hidden); the matte frames only a stop whose boards take answers, at its rest.
 import { STYLES, cleanStyleRef } from './presentationStyles.mjs'
 import { loadSlateFaces } from './slateFaces.mjs'
 import { stepTarget } from './presentationCamera.mjs'
 import { litWithGround, slateNoteBoxes } from './presentationDim.mjs'
-import { LEARN_WORDS, backMove, exploreLimits, matteRect, gateOpen, gateWords, isDrag, keyAction, nextMove, stopBoards, stopWords, tapSide, visibleBox } from './learnMode.mjs'
+import { LEARN_WORDS, backMove, beatWords, exploreLimits, matteRect, gateOpen, gateWords, isDrag, keyAction, nextHeld, nextMove, skipBackMove, skipMove, stopBoards, stopWords, tapSide, visibleBox } from './learnMode.mjs'
+import { MOVE_FILL, beatDuration, beatIndex, playedBeats, restIndex } from '../../../api/common/learn/course-journey.mjs'
 
 const LOCKED = { allowDrag: false, allowMenu: false, allowContext: false, allowResize: false, showMenu: false }
 const CALM_MOTION = { arc: 'prezi', pace: 1, reveal: 'fade', rollMax: 0 }
@@ -53,11 +57,13 @@ export function presentedSlate(slateJSON) {
  * labels in its row stay lit (presentationDim.mjs: `notes` = { boxes, labels }), so a dimmed
  * backdrop never takes the contrast of the words on it. → Map id → opacity.
  */
-export function emphasis(deck, index, ids, notes = null) {
+export function emphasis(deck, index, ids, notes = null, override = null) {
   const step = deck.steps[index]
   const { dim: styleDim } = motionOf(deck)
-  const dim = step?.dim ?? styleDim
-  const lit = !step || step.lit === 'all' ? null : litWithGround(step.lit, notes?.boxes, { labels: notes?.labels })
+  // a learn mode beat (`override`: { lit: [ids] | null, dim }) lights its own focus instead of the step's
+  const dim = override?.dim ?? step?.dim ?? styleDim
+  const litList = override ? override.lit : (!step || step.lit === 'all' ? null : step.lit)
+  const lit = !litList ? null : litWithGround(litList, notes?.boxes, { labels: notes?.labels })
   const hidden = new Set(step?.hide || [])
   const decor = new Set(deck.decor || [])
   const out = new Map()
@@ -96,6 +102,8 @@ const CSS = `
 .sbp-learn-controls button[data-learn-next]{color:var(--sbp-learn-on-accent,#10231c);background:var(--sbp-learn-accent,#f2c14e)}
 .sbp-learn-controls button[aria-disabled="true"]{color:var(--sbp-learn-ink,#fff);background:var(--sbp-learn-chip,rgba(0,0,0,.55));box-shadow:inset 0 0 0 2px var(--sbp-learn-accent,#f2c14e);cursor:not-allowed}
 .sbp-learn-controls button[data-learn-back][aria-disabled="true"]{box-shadow:none;opacity:.6}
+.sbp-learn-controls button[hidden]{display:none}
+.sbp-learn-controls button[data-learn-skip]{font-weight:500;font-size:14px;padding:0 16px}
 .sbp-learn-controls button:focus-visible,.sbp-learn-resume:focus-visible{outline:3px solid var(--sbp-learn-accent,#f2c14e);outline-offset:3px}
 .sbp-learn-where{font:500 12px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.12em;color:var(--sbp-learn-ink,#fff);background:var(--sbp-learn-chip,rgba(0,0,0,.55));border-radius:999px;padding:9px 12px}
 .sbp-learn-gate{position:absolute;right:clamp(12px,2vw,28px);bottom:calc(clamp(12px,2.4vh,24px) + 58px);z-index:4;max-width:min(360px,80vw);padding:10px 14px;border-radius:12px;font:500 14px/1.35 system-ui,sans-serif;color:var(--sbp-learn-ink,#fff);background:var(--sbp-learn-chip,rgba(0,0,0,.62))}
@@ -123,6 +131,7 @@ const darkBackground = (color) => {
 }
 const easeIn = (t) => t * t
 const easeOut = (t) => 1 - Math.pow(1 - t, 3)
+const linear = (t) => t
 
 /**
  * Mount the deck in `host` and play it. `Slatebox` is the engine's v1 facade (slateboxjs), so the
@@ -247,9 +256,9 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     shown.set(key, text)
     el.style.opacity = text
   }
-  function paint(index, { hideOwn = false } = {}) {
-    const levels = emphasis(deck, index, ids, notes)
-    const own = new Set(deck.steps[index]?.own || [])
+  function paint(index, { hideOwn = false, override = null } = {}) {
+    const levels = emphasis(deck, index, ids, notes, override)
+    const own = new Set(override ? (override.reveal || []) : (deck.steps[index]?.own || []))
     levels.forEach((level, id) => {
       const el = nodeEl(id)
       if (!el) return
@@ -258,19 +267,20 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
       setOpacity(el, id, value)
     })
     const step = deck.steps[index]
-    const set = !step || step.lit === 'all' ? null : new Set(step.lit)
+    const litList = override ? override.lit : (!step || step.lit === 'all' ? null : step.lit)
+    const set = litList ? new Set(litList) : null
     const { dim } = motionOf(deck)
     lines = lines || [...canvas.querySelectorAll('[data-source-node-id]')]
     lines.forEach((line, k) => {
       const on = !set || (set.has(line.getAttribute('data-source-node-id')) && set.has(line.getAttribute('data-target-node-id')))
-      setOpacity(line, `line:${k}`, on ? 1 : step?.dim ?? dim)
+      setOpacity(line, `line:${k}`, on ? 1 : override?.dim ?? step?.dim ?? dim)
     })
     return own
   }
 
   // The step's own notes (a worn style's cards and captions) come in once the camera lands.
-  function reveal(index, own) {
-    const levels = emphasis(deck, index, ids, notes)
+  function reveal(index, own, override = null) {
+    const levels = emphasis(deck, index, ids, notes, override)
     ;[...own].forEach((id, k) => {
       const el = nodeEl(id)
       if (!el) return
@@ -294,34 +304,51 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
 
   // Where the camera rests on the current step once it lands (rest(), view()); null while flying.
   let rested = null
-  async function goTo(index, { instant = false } = {}) {
+  // Learn mode's camera journeys: the beat of the current stop the camera is on (or flying to), and each stop's beats
+  // as this screen plays them (a phone plays its rests and push-ins). Present mode has one implicit beat per step.
+  let beatAt = 0
+  const beatsAt = (index) => (learning ? playedBeats(deck.steps[index], { phone: size().w < 600 }) : [{ id: 'rest', rest: true }])
+  async function goTo(index, { instant = false, beat = 'rest' } = {}) {
     if (!deck.steps[index]) return
+    const list = beatsAt(index)
+    const b = beatIndex(list, beat)
     const from = current
+    const same = from === index
     current = index
+    beatAt = b
     rested = null // in flight: no view to keep until the camera lands (view() answers null)
     const step = deck.steps[index]
-    if (learner) learner.leaving(index)
-    const target = learner ? learner.targetFor(index) : targetFor(index)
+    const B = list[b]
+    if (learner) {
+      if (same) learner.shifting(index, b)
+      else learner.leaving(index, b)
+    }
+    const target = learner ? learner.targetFor(index, b) : targetFor(index)
     const pace = motion.pace || 1
-    onStep?.({ index, step, flying: true })
+    const landedHere = () => current === index && beatAt === b
+    // learn mode tells the host the beat too (present mode's events are as they always were)
+    const said = () => (learner ? { beat: b, beatId: B?.id || 'rest', beats: list.length } : {})
+    onStep?.({ index, step, ...said(), flying: true })
     showCredit(index)
+    const override = learner ? learner.litFor(index, b) : null
     if (instant || calm || from < 0) {
-      paint(index)
+      paint(index, { override })
       if (!instant && calm && from >= 0) root.animate?.([{ opacity: 0.15 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' })
       await camera.flyTo(target, { arc: 'cut', reduced: calm })
-      if (learner && current !== index) return
+      if (learner && !landedHere()) return
       rest()
-      if (learner) learner.landed(index)
+      if (learner) learner.landed(index, b)
       else speak(index)
-      onStep?.({ index, step, flying: false })
+      onStep?.({ index, step, ...said(), flying: false })
       return
     }
-    const own = paint(index, { hideOwn: true })
+    const own = paint(index, { hideOwn: true, override })
     const controller = new AbortController()
     flight?.abort()
     flight = controller
     try {
-      if (step.camera?.via === 'overview' && deck.steps[1]?.layout === 'overview') {
+      if (learner && journeyed(index, B)) await flyBeat(index, B, target, controller.signal)
+      else if (step.camera?.via === 'overview' && deck.steps[1]?.layout === 'overview') {
         // Homecoming: out through the whole map, then down onto the opening bookend.
         const over = targetFor(1)
         await camera.flyTo({ ...over, roll: (over.roll + target.roll) / 2 }, { arc: 'direct', duration: 1100 * pace, ease: easeIn, signal: controller.signal })
@@ -336,18 +363,58 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
       if (error?.name === 'AbortError') return
       throw error
     }
-    if (current !== index) return
+    if (!landedHere()) return
     rest()
-    reveal(index, own)
-    if (learner) learner.landed(index)
+    reveal(index, own, override)
+    if (learner) learner.landed(index, b)
     else speak(index)
-    onStep?.({ index, step, flying: false })
+    onStep?.({ index, step, ...said(), flying: false })
+  }
+
+  /** Whether a beat flies its own way (a stop of a course with camera journeys): else the step's plain flight. */
+  const journeyed = (index, B) => Array.isArray(deck.steps[index]?.beats) && deck.steps[index].beats.length > 0 && Boolean(B)
+
+  /** How far a flight goes: screens travelled and the zoom ratio, from the camera now to `target`. */
+  function reach(target) {
+    const now = camera.current()
+    const to = camera.resolve(target)
+    if (!now || !to) return { screens: 1, zoom: 1 }
+    return { screens: Math.hypot(to.cx - now.cx, to.cy - now.cy) * Math.min(now.scale, to.scale) / Math.max(1, Math.min(size().w, size().h)), zoom: to.scale / now.scale }
+  }
+
+  /**
+   * One beat's flight (learn mode, camera journeys): a hold does not move; a compound beat flies out through its wide
+   * frame and in (the homecoming pair); a pan flies to the start of its path and slides along it at a near-constant
+   * scale, eased only at its ends; any other move is one flight, a Prezi arc only for a zoom or an overview that
+   * crosses more than a screen and a half (within a region the bump would be decoration).
+   */
+  async function flyBeat(index, B, target, signal) {
+    if (B.move === 'hold') return
+    if (B.through) {
+      await camera.flyTo(learner.boxTarget(B.through, 'overview'), { arc: 'direct', duration: 1000, ease: easeIn, signal })
+      await camera.flyTo(target, { arc: 'direct', duration: 1200, ease: easeOut, signal })
+      return
+    }
+    if (Array.isArray(B.path) && B.path.length) {
+      const legs = [...B.path.map((box) => learner.boxTarget(box, 'pan')), target]
+      for (let k = 0; k < legs.length; k++) {
+        const { screens, zoom } = reach(legs[k])
+        const first = k === 0
+        const last = k === legs.length - 1
+        const duration = first ? beatDuration({ move: 'pull' }, { screens, zoom }) : beatDuration(B, { screens })
+        await camera.flyTo(legs[k], { arc: 'direct', duration, ...(!first && { ease: last ? easeOut : linear }), signal })
+      }
+      return
+    }
+    const { screens, zoom } = reach(target)
+    const arc = (B.move === 'zoom' || B.move === 'overview') && screens > 1.5 ? 'prezi' : 'direct'
+    await camera.flyTo(target, { arc, duration: beatDuration(B, { screens, zoom }), ...(B.move === 'push' && { ease: easeOut }), signal })
   }
 
   function resize() {
     layoutHost()
     camera.configure({ hostSide: side })
-    if (current >= 0 && !learner?.paused()) Promise.resolve(camera.flyTo(learner ? learner.targetFor(current) : targetFor(current), { arc: 'cut' })).then(rest, () => {})
+    if (current >= 0 && !learner?.paused()) Promise.resolve(camera.flyTo(learner ? learner.targetFor(current, beatAt) : targetFor(current), { arc: 'cut' })).then(rest, () => {})
   }
 
   // Where the camera rests on the current step (its viewbox once it lands), so view() can tell a learner who looked
@@ -395,22 +462,23 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     if (next === inset) return
     inset = next
     root.style.setProperty('--sbp-inset', `${inset}px`)
-    if (current >= 0 && !learner?.paused()) Promise.resolve(camera.flyTo(learner ? learner.targetFor(current) : targetFor(current), { arc: 'cut' })).then(rest, () => {})
+    if (current >= 0 && !learner?.paused()) Promise.resolve(camera.flyTo(learner ? learner.targetFor(current, beatAt) : targetFor(current), { arc: 'cut' })).then(rest, () => {})
   }
 
   // Learn mode: the learner's controls, the boards that take answers, gates and exploring (none of it in present mode).
   const learner = learning ? await mountLearner({
     doc, root, canvas, slate, camera, deck, calm, size, options: learnerOptions(learnOptions, slateJSON), goTo: (i, o) => goTo(i, o), current: () => current, noteBoxes: notes.boxes,
+    beat: () => beatAt, beatsAt, frameOf: (pseudo) => stepTarget(pseudo, { inset, calm }),
     side: () => side, insets: () => ({ top, inset }), base: (index) => targetFor(index), onTop: (px) => {
       const next = Math.max(0, Math.round(Number(px) || 0))
       if (next === top) return
       top = next
-      if (current >= 0 && !learner.paused()) Promise.resolve(camera.flyTo(learner.targetFor(current), { arc: 'cut' })).then(rest, () => {})
+      if (current >= 0 && !learner.paused()) Promise.resolve(camera.flyTo(learner.targetFor(current, beatAt), { arc: 'cut' })).then(rest, () => {})
     },
   }) : null
 
   const controller = { goTo, index: () => current, resize, setInset, view, look, destroy, slate, reduced: calm }
-  return learner ? { ...controller, ...learner.api, mode: 'learn' } : controller
+  return learner ? { ...controller, beat: () => beatAt, ...learner.api, mode: 'learn' } : controller
 }
 
 /**
@@ -445,7 +513,7 @@ export function learnerOptions(options, slateJSON) {
  * step n" pill), the smart component boards (only the current stop's take answers), gates, exploring and its keys.
  * Everything it adds to the page is player chrome beside the canvas; nothing it does reaches the slate or its room.
  */
-async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size, options, goTo, current, side, insets, base, onTop, noteBoxes = new Map() }) {
+async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size, options, goTo, current, side, insets, base, onTop, noteBoxes = new Map(), beat = () => 0, beatsAt = null, frameOf = null }) {
   const steps = deck.steps
   const count = steps.length
   const win = doc.defaultView || null
@@ -472,7 +540,10 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
   const backButton = make('button', { type: 'button', 'data-learn-back': '' }, LEARN_WORDS.back)
   const where = make('span', { class: 'sbp-learn-where', 'data-learn-where': '', 'aria-hidden': 'true' })
   const nextButton = make('button', { type: 'button', 'data-learn-next': '', 'aria-describedby': gateId }, LEARN_WORDS.next)
-  controls.append(backButton, where, nextButton)
+  // camera journeys: on an approach beat, a way straight to the stop's rest (player chrome, as the Back pill is)
+  const skipButton = make('button', { type: 'button', 'data-learn-skip': '' }, LEARN_WORDS.skipQuestion)
+  skipButton.hidden = true
+  controls.append(backButton, where, skipButton, nextButton)
   const gateNote = make('div', { class: 'sbp-learn-gate', id: gateId, 'data-learn-gate': '' })
   gateNote.hidden = true
   const pill = make('button', { type: 'button', class: 'sbp-learn-resume', 'data-learn-resume': '' })
@@ -577,6 +648,12 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
   }
 
   const open = (index) => gateOpen(steps[index], index, { isMet, state })
+  // Camera journeys: a stop's beats as this screen plays them, its rest, and whether it has beats at all (a deck
+  // compiled before camera journeys plays one implicit rest per stop, matted as it always was).
+  const beatsOf = (index) => (typeof beatsAt === 'function' ? beatsAt(index) : [{ id: 'rest', rest: true }])
+  const restOf = (index) => restIndex(beatsOf(index))
+  const journeyed = (index) => Array.isArray(steps[index]?.beats) && steps[index].beats.length > 0
+  const atRest = (index, b = beat()) => !journeyed(index) || Boolean(beatsOf(index)[b]?.rest)
   const boardOf = (nodeId) => {
     for (const [id, prefix] of scopes) if (nodeId.startsWith(prefix)) return id
     return null
@@ -660,20 +737,26 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
 
   // Next as stop `index` has it: held (Answer to continue) until its gate is met, from the moment the move to it
   // starts, so it never shows open while the camera flies to a stop whose answer is not graded yet.
-  function nextFor(index) {
+  function nextFor(index, b = beat()) {
     const step = steps[index]
     const met = open(index)
-    const last = index >= count - 1
-    nextButton.setAttribute('aria-disabled', String(!met || last))
-    nextButton.textContent = step?.gate && !met ? 'Answer to continue' : LEARN_WORDS.next
-    nextButton.setAttribute('aria-label', step?.gate && !met ? `${LEARN_WORDS.next}: ${gateWords(step, state)}` : LEARN_WORDS.next)
-    return met
+    const list = beatsOf(index)
+    const rest = restIndex(list)
+    // held at the rest of an unmet gate (and at its follow-through), never on the approach to it
+    const held = Boolean(step?.gate) && nextHeld({ beat: b, rest, open: met })
+    const last = index >= count - 1 && b >= list.length - 1
+    nextButton.setAttribute('aria-disabled', String(held || last))
+    nextButton.textContent = held ? 'Answer to continue' : LEARN_WORDS.next
+    nextButton.setAttribute('aria-label', held ? `${LEARN_WORDS.next}: ${gateWords(step, state)}` : LEARN_WORDS.next)
+    skipButton.hidden = !(b < rest)
+    skipButton.textContent = step?.gate || stopBoards(step).length ? LEARN_WORDS.skipQuestion : LEARN_WORDS.skipMoment
+    return !held
   }
   function refresh() {
     const index = current()
     if (index < 0) return
     const met = nextFor(index)
-    backButton.setAttribute('aria-disabled', String(index <= 0 && !paused))
+    backButton.setAttribute('aria-disabled', String(index <= 0 && beat() === 0 && !paused))
     where.textContent = `${index + 1} / ${count}`
     if (met || !gateNote.dataset.shown) gateNote.hidden = true
     pill.hidden = !paused
@@ -698,24 +781,48 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
 
   function next() {
     const index = current()
-    const step = nextMove({ index, count, open: open(index) })
-    if (step.kind === 'go') return move(step.to)
+    const list = beatsOf(index)
+    const step = nextMove({ index, count, open: open(index), beat: beat(), beats: list.length, rest: restIndex(list) })
+    if (step.kind === 'beat') return move(index, { beat: step.beat })
+    // the next stop plays from its first beat: its approach, then its rest
+    if (step.kind === 'go') return move(step.to, { beat: 'first' })
     if (step.why === 'gate') blocked(index)
     else say(LEARN_WORDS.last)
     return undefined
   }
   function back() {
     const index = current()
-    const step = backMove({ index, paused })
+    const step = backMove({ index, paused, beat: beat() })
     if (step.kind === 'resume') return resume()
-    if (step.kind === 'go') return move(step.to)
+    if (step.kind === 'beat') return move(index, { beat: step.beat })
+    // a stop before lands on its rest, never its approach played backward
+    if (step.kind === 'go') return move(step.to, { beat: 'rest' })
+    say(LEARN_WORDS.first)
+    return undefined
+  }
+  /** Skip: on an approach beat, straight to the stop's rest; at or past it, on to the next stop's rest. */
+  function skip() {
+    const index = current()
+    const step = skipMove({ index, count, open: open(index), beat: beat(), rest: restOf(index) })
+    if (step.kind === 'beat') return move(index, { beat: step.beat })
+    if (step.kind === 'go') return move(step.to, { beat: 'rest' })
+    if (step.why === 'gate') blocked(index)
+    else say(LEARN_WORDS.last)
+    return undefined
+  }
+  function skipBack() {
+    const index = current()
+    const step = skipBackMove({ index, paused, beat: beat(), rest: restOf(index) })
+    if (step.kind === 'resume') return resume()
+    if (step.kind === 'beat') return move(index, { beat: step.beat })
+    if (step.kind === 'go') return move(step.to, { beat: 'rest' })
     say(LEARN_WORDS.first)
     return undefined
   }
   function resume() {
     const index = current()
     if (index < 0) return undefined
-    return move(index)
+    return move(index, { beat: beat() })
   }
 
   // Explore: a pan or zoom of the learner's own (the wheel, a drag on the canvas, a pinch) pauses the path.
@@ -795,11 +902,14 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
     event.stopImmediatePropagation?.()
     if (action === 'next') next()
     else if (action === 'back') back()
+    else if (action === 'skip') skip()
+    else if (action === 'skipBack') skipBack()
     else if (action === 'resume') resume()
   }
   const press = (fn) => (event) => { event.preventDefault?.(); fn() }
   backButton.addEventListener('click', press(back))
   nextButton.addEventListener('click', press(next))
+  skipButton.addEventListener('click', press(skip))
   pill.addEventListener('click', press(resume))
   root.addEventListener('wheel', onWheel, { passive: true, capture: true })
   root.addEventListener('pointerdown', onDown, true)
@@ -808,20 +918,68 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
   root.addEventListener('pointercancel', onUp, true)
   win?.addEventListener?.('keydown', onKey, true)
 
-  /** The camera's target at a stop: the presenter's own, level (a learner pans a level slate), below the course bar. */
-  function targetFor(index) {
-    const target = base(index)
+  /**
+   * The camera's target for a box a beat frames (camera journeys): framed as a step would be at the move's fill (a push
+   * comes closest and may zoom deep), with the same insets as a stop.
+   */
+  function boxTarget(box, move = 'zoom', fill = null, step = null) {
+    const pseudo = { box, camera: { fill: fill ?? MOVE_FILL[move] ?? 0.88 }, ...(move === 'push' && { deep: true }) }
+    return adjust(typeof frameOf === 'function' ? frameOf(pseudo) : base(current()), step)
+  }
+  /** The camera's target at a stop (at beat `b`): the presenter's own, level (a learner pans a level slate), below the course bar. */
+  function targetFor(index, b = beat()) {
+    const B = journeyed(index) ? beatsOf(index)[b] : null
+    // a follow-through beat keeps clear of the stop's check strip, as its rest does
+    if (B && !B.rest && B.box) return boxTarget(B.box, B.move, B.fill, B.after ? steps[index] : null)
+    return adjust(base(index), steps[index])
+  }
+  function adjust(target, step) {
     const { top } = insets()
     let extra = 0
-    try { extra = typeof topFor === 'function' ? Math.max(0, Number(topFor(steps[index])) || 0) : 0 } catch { extra = 0 }
+    try { extra = step && typeof topFor === 'function' ? Math.max(0, Number(topFor(step)) || 0) : 0 } catch { extra = 0 }
     // a phone frames a station from far out: the stop fills the screen's width, edge to edge, so its boards read larger
     const phone = size().w < 600
     return { ...target, roll: 0, ...(phone && { fill: 0.96 }), top: Math.max(target.top ?? 0, top ? top + extra + 12 : 0) }
   }
 
+  /**
+   * What a beat lights (camera journeys): the notes whose middle lies in its focus, the rest at its dim (seen, never
+   * hidden: the neighbors are the context). A stop's rest with no boards keeps its own box lit and its neighbors dim; a
+   * rest whose boards take answers is matted instead. Null: every note lit (a deck without beats, an overview).
+   */
+  const litCache = new Map()
+  function litFor(index, b) {
+    if (!journeyed(index)) return null
+    const step = steps[index]
+    const B = beatsOf(index)[b]
+    if (!B) return null
+    let focus = B.focus || null
+    let dim = B.dim ?? 0.3
+    if (B.rest && !focus) {
+      if (stopBoards(step).length || step.kind === 'overview') return null
+      focus = [step.box]
+      dim = 0.38
+    }
+    if (!focus) return null
+    const key = `${index}:${B.id}:${dim}`
+    if (!litCache.has(key)) {
+      const lit = []
+      for (const [id, box] of noteBoxes) {
+        if (!box || !Number.isFinite(box.x)) continue
+        const cx = box.x + (box.width || 0) / 2
+        const cy = box.y + (box.height || 0) / 2
+        if (focus.some((f) => cx >= f.x && cx <= f.x + f.width && cy >= f.y && cy <= f.y + f.height)) lit.push(id)
+      }
+      litCache.set(key, { lit, dim })
+    }
+    return litCache.get(key)
+  }
+
   return {
     paused: () => paused,
     targetFor,
+    boxTarget,
+    litFor,
     /** A move starts: the path is no longer paused and exploring's box is let go (the flight is the presenter's). */
     leaving(index) {
       flying = true
@@ -839,9 +997,28 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
       nextFor(index)
       wear(index)
     },
+    /** A move to another beat of the same stop: its boards rest until the camera lands on the rest again. */
+    shifting(index, b) {
+      flying = true
+      paused = false
+      if (exploreTimer) { clearTimeout(exploreTimer); exploreTimer = null }
+      try { camera.bounds?.(null) } catch { /* an older engine */ }
+      matte.hidden = true
+      gateNote.hidden = true
+      delete gateNote.dataset.shown
+      pill.hidden = true
+      if (!atRest(index, b)) {
+        active = new Set()
+        for (const board of boards.values()) { try { board.setReadOnly(true) } catch { /* gone */ } }
+      }
+      nextFor(index, b)
+    },
     /** The camera rests on stop `index` (landed, or refitted after a resize or the bar's height): the matte frames it. */
     frame(index) {
-      const rect = paused ? null : matteRect(steps[index]?.box, shownNow(), size(), 16, steps.map((step) => step?.box))
+      // camera journeys: the matte keeps only a stop whose boards take answers to itself, at its rest; every other
+      // beat shows its neighbors (dimmed) as the context the move was made for
+      const matted = !journeyed(index) || (atRest(index) && stopBoards(steps[index]).length > 0)
+      const rect = paused || !matted ? null : matteRect(steps[index]?.box, shownNow(), size(), 16, steps.map((step) => step?.box))
       matte.hidden = !rect
       if (!rect) return
       matte.style.left = `${rect.left}px`
@@ -850,13 +1027,20 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
       matte.style.height = `${rect.height}px`
     },
     /** The camera came to rest on a stop: its boards take answers, its explore box holds the view, and it is said. */
-    landed(index) {
+    landed(index, b = beat()) {
       flying = false
-      activate(index)
+      const resting = atRest(index, b)
+      if (resting) activate(index)
+      else {
+        // an approach or follow-through beat: the stop's boards are drawn view-only and out of the tab order
+        active = new Set()
+        for (const board of boards.values()) { try { board.setReadOnly(true) } catch { /* gone */ } }
+        tabOrder()
+      }
       const box = steps[index]?.explore?.box
       try { camera.bounds?.(exploreLimits(box, shownNow())) } catch { /* an older engine */ }
       refresh()
-      say(stopWords(steps[index], index, count, { open: open(index) }))
+      say(resting ? stopWords(steps[index], index, count, { open: open(index) }) : beatWords(beatsOf(index)[b], steps[index]))
     },
     destroy() {
       if (exploreTimer) clearTimeout(exploreTimer)
@@ -875,9 +1059,17 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
     api: {
       next,
       back,
+      skip,
+      skipBack,
       resume,
       paused: () => paused,
-      canNext: () => current() >= 0 && current() < count - 1 && open(current()),
+      canNext: () => {
+        const i = current()
+        if (i < 0) return false
+        const list = beatsOf(i)
+        const held = Boolean(steps[i]?.gate) && nextHeld({ beat: beat(), rest: restIndex(list), open: open(i) })
+        return !held && !(i >= count - 1 && beat() >= list.length - 1)
+      },
       /** A board on the slate (the host draws the learner's own view of it: board(id).update(view)). */
       board: (id) => boards.get(String(id)) || null,
       /** What the host knows of a component (from the server: answered, passed, tries): Next follows it at once. */

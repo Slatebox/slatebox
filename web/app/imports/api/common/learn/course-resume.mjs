@@ -2,7 +2,8 @@
 // (enrollments.mjs), the course bar (course-bar.mjs, useCourseBar.jsx), the Continue entries and node tests share one
 // answer to:
 //   where      the stop a learner is at (a tour stop id: a script step, or a compiler stop such as 'ch-era-1~frame'
-//              or '~overview') and, when they left while exploring, the camera: { slateKey, viewbox }
+//              or '~overview'), the beat of it they were on (camera journeys: a beat id such as 'walk'; none is its
+//              rest) and, when they left while exploring, the camera: { slateKey, viewbox }
 //   missing    a saved stop gone from the version played: the nearest earlier stop that is still there
 //   merge      a guest who signs in to an account that already takes the course: the furthest place by deck index,
 //              each component's latest answer (a graded right answer is never replaced by a wrong one), the
@@ -31,6 +32,10 @@ export function cleanCam(cam) {
   if (slateKey !== null && !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(slateKey)) return null
   return { slateKey, viewbox: box }
 }
+
+/** A beat id a learner left on (course-journey.mjs: 'walk', 'inspect', 'context'...), cleaned; null for none. */
+export const BEAT_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$/
+export const cleanBeat = (beat) => (typeof beat === 'string' && BEAT_ID.test(beat) ? beat : null)
 
 /** The order a version's stops play in: its course slate's tour, else (a course played as a script) its steps. */
 export function stopOrder({ tour = null, script = null } = {}) {
@@ -79,21 +84,23 @@ const latest = (a, b) => (!a ? (b ?? null) : !b ? a : time(a) >= time(b) ? a : b
  * Where a merged enrollment stands. `account` and `guest` are enrollments ({ version, at, atStep, cam, updatedAt });
  * `orderOf(version)` is that version's stop order. The newer version is kept (an enrollment only moves forward by
  * choice: latest: true); on it, the furthest stop by deck index wins (the other's stop is found in it, or its nearest
- * earlier one), and its camera comes with it. A tie keeps the most recent place. → { version, at, atStep, cam }
+ * earlier one), and its camera and beat come with it (kept only on the very stop of the same version). A tie keeps the
+ * most recent place. → { version, at, atStep, cam, beat }
  */
 export function mergePlace(account, guest, orderOf) {
   const version = Math.max(account.version || 0, guest.version || 0)
   const order = orderOf(version) || []
   const placeIn = (e) => {
     const at = e.version === version ? (order.includes(e.at) ? e.at : nearestStop(order, e.at, { atStep: e.atStep })) : nearestStop(order, e.at, { from: orderOf(e.version) || null, atStep: e.atStep })
-    return { at, index: stopIndex(order, at), cam: at === e.at && e.version === version ? (e.cam || null) : null, atStep: e.atStep ?? null, updatedAt: e.updatedAt }
+    const exact = at === e.at && e.version === version
+    return { at, index: stopIndex(order, at), cam: exact ? (e.cam || null) : null, beat: exact ? cleanBeat(e.beat) : null, atStep: e.atStep ?? null, updatedAt: e.updatedAt }
   }
   const a = placeIn(account)
   const g = placeIn(guest)
   let win = a
   if (g.index > a.index) win = g
   else if (g.index === a.index && time(g.updatedAt) > time(a.updatedAt)) win = g
-  return { version, at: win.at ?? null, atStep: win.at === null ? null : (win.atStep ?? null), cam: win.cam }
+  return { version, at: win.at ?? null, atStep: win.at === null ? null : (win.atStep ?? null), cam: win.cam, ...(win.beat && { beat: win.beat }) }
 }
 
 /**

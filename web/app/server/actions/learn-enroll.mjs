@@ -46,6 +46,8 @@ const camInput = {
   required: ['viewbox'], additionalProperties: false,
 }
 const camOutput = { type: ['object', 'null'], properties: { slateKey: { type: ['string', 'null'] }, viewbox: { type: 'object' } } }
+// a beat of a stop (camera journeys on a course slate): 'walk', 'inspect', 'context'...; none is the stop's own framing
+const beatInput = { type: ['string', 'null'], minLength: 1, maxLength: 48, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]*$', description: 'The beat of the stop the camera rested on (a course slate with camera journeys: a pan, a push into a paper, a pull back), so you resume on that very beat; null or absent for the stop\'s own framing.' }
 const placeOutput = {
   type: ['object', 'null'],
   description: 'Where you left off, as Continue names it: the stop, its place in the course, its era and what it is.',
@@ -129,7 +131,7 @@ export const learnCourse = defineAction({
 export const learnCourseStep = defineAction({
   id: 'learn.courseStep',
   title: 'Open or leave a course step',
-  description: 'Tell the course you opened a step of its script or a stop of its course slate (event open: it becomes where you resume, on any device, guest or signed in), is still on it (stay: the player sends it while the stop is on screen, so the time counts) or left it (leave: your place stays). stepId is the script step (or the stop itself when it stands for none, such as ~overview); stopId the stop of the course slate\'s tour you are at; cam the camera when you left while exploring. Time on a step is counted on the server\'s clock; a lesson is read once its stops have had 20 seconds in all, and the overview\'s last chapter finishes its deck. Answers your progress.',
+  description: 'Tell the course you opened a step of its script or a stop of its course slate (event open: it becomes where you resume, on any device, guest or signed in), is still on it (stay: the player sends it while the stop is on screen, so the time counts) or left it (leave: your place stays). stepId is the script step (or the stop itself when it stands for none, such as ~overview); stopId the stop of the course slate\'s tour you are at; cam the camera when you left while exploring; beat the beat of that stop the camera rested on (a course slate with camera journeys). Time on a step is counted on the server\'s clock; a lesson is read once its stops have had 20 seconds in all, and the overview\'s last chapter finishes its deck. Answers your progress.',
   toolset: TOOLSET,
   kind: 'write',
   scope: 'projects:read',
@@ -141,10 +143,10 @@ export const learnCourseStep = defineAction({
   mounts: { ddp: true, http: { method: 'POST', path: '/learning/courses/{itemId}/steps/{stepId}', operationId: 'markCourseStep' } },
   input: {
     type: 'object',
-    properties: { itemId: itemIdInput, stepId: { ...stopIdInput, description: 'The script step you opened or left (or the stop itself when it stands for no step, such as ~overview).' }, stopId: stopIdInput, cam: camInput, event: { type: 'string', enum: ['open', 'stay', 'leave'], default: 'open' } },
+    properties: { itemId: itemIdInput, stepId: { ...stopIdInput, description: 'The script step you opened or left (or the stop itself when it stands for no step, such as ~overview).' }, stopId: stopIdInput, cam: camInput, beat: beatInput, event: { type: 'string', enum: ['open', 'stay', 'leave'], default: 'open' } },
     required: ['itemId', 'stepId'], additionalProperties: false,
   },
-  output: { type: 'object', properties: { stepId: { type: 'string' }, stopId: { type: 'string' }, at: { type: ['string', 'null'] }, cam: camOutput, spentMs: { type: 'integer' }, progress: progressOutput }, required: ['stepId', 'progress'] },
+  output: { type: 'object', properties: { stepId: { type: 'string' }, stopId: { type: 'string' }, at: { type: ['string', 'null'] }, cam: camOutput, beat: { type: ['string', 'null'] }, spentMs: { type: 'integer' }, progress: progressOutput }, required: ['stepId', 'progress'] },
   audit: off,
   tool: { name: 'mark_course_step', title: 'Open a course step', description: 'Record that you opened or left a step of a course you are taking.' },
   handler: (principal, input, { deps }) => run(() => enrollmentsOf(deps).step(principal, input)),

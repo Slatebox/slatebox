@@ -10,6 +10,10 @@
 //   - Explore: any pan or zoom of the learner's own (this visit; never a view put back on load) pauses the path and offers "Back to step n". Next goes on from the
 //     stop (through its gate); Back, Escape and the pill fly back to the stop.
 //   - Only the current stop's boards take answers: every other board on the slate is view-only.
+//   - Camera journeys (course-journey.mjs): a stop may hold beats, one of them its rest. Next plays one beat per press
+//     and Back steps back one; a stop's gate holds Next at its rest (and at its follow-through) until it is answered.
+//     Back from a stop's first beat lands on the previous stop's rest (never its approach played backward). Skip
+//     (Shift+ArrowRight, the "Skip to the question" chip) goes straight to the rest, or on to the next stop's rest.
 
 /** The words the learner sees and hears (US spelling; "agent", never "AI"). */
 export const LEARN_WORDS = Object.freeze({
@@ -24,7 +28,20 @@ export const LEARN_WORDS = Object.freeze({
   resume: (n) => `Back to step ${n}`,
   paused: (n) => `Exploring. Press Escape, or choose Back to step ${n}, to return.`,
   where: (n, of) => `Step ${n} of ${of}`,
+  skipQuestion: 'Skip to the question',
+  skipMoment: 'Skip to the moment',
 })
+
+/** What a screen reader hears as an approach or follow-through beat lands: why the camera moved. */
+export const BEAT_WORDS = Object.freeze({
+  context: 'The wider view', compare: 'Side by side', follow: 'Along the timeline', detail: 'A closer look', connect: 'How it connects', arrive: 'Arriving',
+})
+/** The words a beat says when it lands (a rest says its stop's words instead). */
+export function beatWords(beat, step) {
+  const why = BEAT_WORDS[beat?.reason] || BEAT_WORDS.arrive
+  const title = String(step?.title || '').trim()
+  return `${why}${title ? `: ${title}` : ''}.`
+}
 
 /** The smart components (board ids) that take answers at this stop: its gate's, and any it names in `boards`. */
 export function stopBoards(step) {
@@ -51,18 +68,49 @@ export function gateOpen(step, index, { isMet = null, state = new Map() } = {}) 
  * What Next does from stop `index` of `count`: { kind: 'go', to } | { kind: 'blocked', why: 'gate' | 'last' }.
  * Paused (exploring), Next goes on from the stop the learner paused at, through its gate as ever.
  */
-export function nextMove({ index, count, open }) {
+export function nextMove({ index, count, open, beat = 0, beats = 1, rest = 0 }) {
+  // a beat still to play in this stop: an approach beat always goes on; at or past the rest the gate holds
+  if (beat < beats - 1) {
+    if (beat >= rest && !open) return { kind: 'blocked', why: 'gate' }
+    return { kind: 'beat', beat: beat + 1 }
+  }
+  if (!open) return { kind: 'blocked', why: 'gate' }
+  if (index >= count - 1) return { kind: 'blocked', why: 'last' }
+  // the presenter plays the next stop from its first beat (its approach), and Back lands on a stop's rest
+  return { kind: 'go', to: index + 1 }
+}
+
+/**
+ * What Back does: paused, it flies back to the beat itself; else one beat back within the stop; from a stop's first
+ * beat, the previous stop's rest; never past the first (no wrap).
+ */
+export function backMove({ index, paused, beat = 0 }) {
+  if (paused) return { kind: 'resume' }
+  if (beat > 0) return { kind: 'beat', beat: beat - 1 }
+  if (index <= 0) return { kind: 'blocked', why: 'first' }
+  return { kind: 'go', to: index - 1 }
+}
+
+/**
+ * Skip (Shift+ArrowRight, the skip chip): on an approach beat, straight to the stop's rest; at or past the rest, on to
+ * the next stop's rest (through the gate, as Next).
+ */
+export function skipMove({ index, count, open, beat = 0, rest = 0 }) {
+  if (beat < rest) return { kind: 'beat', beat: rest }
   if (!open) return { kind: 'blocked', why: 'gate' }
   if (index >= count - 1) return { kind: 'blocked', why: 'last' }
   return { kind: 'go', to: index + 1 }
 }
 
-/** What Back does: paused, it flies back to the stop itself; else one stop back, never past the first (no wrap). */
-export function backMove({ index, paused }) {
+/** Shift+ArrowLeft: the previous stop's rest (paused: back to the beat; on the first stop: its own rest). */
+export function skipBackMove({ index, paused, beat = 0, rest = 0 }) {
   if (paused) return { kind: 'resume' }
-  if (index <= 0) return { kind: 'blocked', why: 'first' }
+  if (index <= 0) return beat !== rest ? { kind: 'beat', beat: rest } : { kind: 'blocked', why: 'first' }
   return { kind: 'go', to: index - 1 }
 }
+
+/** Whether Next is held at beat `beat` of a stop whose rest is `rest`: at or past the rest of an unmet gate. */
+export const nextHeld = ({ beat = 0, rest = 0, open = true }) => !open && beat >= rest
 
 /** What the learner hears when Next is held: the gate's sentence, and a hint once a graded question was missed twice. */
 export function gateWords(step, state = new Map()) {
@@ -90,7 +138,8 @@ const MOVABLE = '[data-governed="movable"],[data-board-link]'
 const OWN_KEYS = '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"],[role="combobox"],[role="toolbar"],[role="slider"],[contenteditable="true"]'
 
 /**
- * What a key does in learn mode: 'next', 'back', 'resume' or null (not the presenter's). The presenter listens in the
+ * What a key does in learn mode: 'next', 'back', 'skip' (Shift+ArrowRight), 'skipBack' (Shift+ArrowLeft), 'resume' or
+ * null (not the presenter's). The presenter listens in the
  * capture phase, so the engine's own arrow-key note navigation never sees a key it takes. It never takes a key typed
  * into a field or a reflection, one pressed inside a dialog or menu, one with a modifier, or one pressed on a chip the
  * learner can move (answering a board by keyboard: the board owns its arrows there). Space and Enter on a button press
@@ -105,9 +154,11 @@ export function keyAction(event, { canvas = null, paused = false } = {}) {
   if (canvas && target && target !== canvas && typeof canvas.contains === 'function' && canvas.contains(target) && target.closest?.(MOVABLE)) return null
   const onButton = tag === 'BUTTON' || tag === 'A' || target?.getAttribute?.('role') === 'button'
   switch (event.key) {
-    case 'ArrowRight': case 'PageDown': return 'next'
+    case 'ArrowRight': return event.shiftKey ? 'skip' : 'next'
+    case 'PageDown': return 'next'
     case ' ': case 'Spacebar': return onButton || event.shiftKey ? null : 'next'
-    case 'ArrowLeft': case 'PageUp': return 'back'
+    case 'ArrowLeft': return event.shiftKey ? 'skipBack' : 'back'
+    case 'PageUp': return 'back'
     case 'Escape': case 'Esc': return paused ? 'resume' : null
     default: return null
   }
