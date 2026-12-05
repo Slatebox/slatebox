@@ -37,7 +37,7 @@ const steps = [
   ]),
   check('check-incidents', 'Check: event or incident', [
     // three bins with a meaning, not a pick: each thing that happens is placed where NIST puts it
-    treeQuestion('Sort what happens on your systems: put each one under where NIST puts it.', {
+    treeQuestion('Where does NIST put each thing that happens on your systems?', {
       root: 'What happens on your systems',
       parents: [
         { id: 'event', label: 'An ordinary event' },
@@ -73,7 +73,7 @@ const steps = [
   ]),
   check('check-life-cycle', 'Check: the life cycle', [
     // a real family tree, not two columns: each function hangs under the level it belongs to
-    treeQuestion('Build the life cycle: put each function under its level.', {
+    treeQuestion('Where does each function sit in the life cycle?', {
       root: 'Incident response life cycle (CSF 2.0)',
       parents: [
         { id: 'prepare', label: 'Preparation (supports the response)' },
@@ -90,7 +90,7 @@ const steps = [
       explain: 'Govern, Identify and Protect are preparation; Detect, Respond and Recover are the incident response itself.', factId: 'life-f2',
     }),
     // a number to commit to, not four options
-    estimateQuestion('How many CSF 2.0 functions play a part in incident response? Drag the marker.', {
+    estimateQuestion('How many CSF 2.0 functions play a part in incident response?', {
       range: [1, 12], unit: 'number', format: 'plain', answer: 6, tolerance: { kind: 'abs', full: 0, half: 1 },
       explain: 'All six have vital roles: Govern, Identify and Protect prepare; Detect, Respond and Recover handle the incident.', factId: 'life-f10',
     }),
@@ -109,7 +109,7 @@ const steps = [
     { id: 'roles-f7', text: 'Cloud and internet service providers may take part in some responses. It is a shared responsibility model, so what each side does should be clear in the contract.', source: PDF, check: 'This is a shared responsibility model' },
   ]),
   check('check-roles', 'Check: who does what', [
-    treeQuestion('Sort who takes part: put each one under where they sit.', {
+    treeQuestion('Who takes part, and where does each one sit?', {
       root: 'People in an incident response',
       parents: [
         { id: 'inside', label: 'Inside your organization' },
@@ -144,7 +144,7 @@ const steps = [
   ]),
   check('check-respond', 'Check: respond', [
     // a flow, not one pick: each step feeds the next, and arrival order is the decoy NIST warns against
-    slotQuestion('Assemble the response, first step on the left.', {
+    slotQuestion('How does the response go, step by step?', {
       slots: [
         { id: 'declare', label: 'First', caption: 'Declare it: the events meet your incident criteria.' },
         { id: 'triage', label: 'Then', caption: 'Triage it: confirm it happened, then prioritize by severity, impact and urgency.' },
@@ -160,7 +160,7 @@ const steps = [
       decoys: ['Work on incidents in the order they arrived'],
       explain: 'Declare, triage and prioritize by risk, contain, then eradicate. Never first come, first served.', factId: 'resp-f3',
     }),
-    treeQuestion('Sort the messages: put each one under the kind of incident communication it is.', {
+    treeQuestion('What kind of incident communication is each message?', {
       root: 'Incident communication',
       parents: [
         { id: 'coordination', label: 'Coordination' },
@@ -191,7 +191,7 @@ const steps = [
     { id: 'rec-f7', text: 'A lessons-learned meeting as recovery winds down is a chance to review what happened, what was done and how well it worked, hearing from everyone involved.', source: PDF, check: 'This provides an opportunity to review what happened' },
   ]),
   check('check-recover', 'Check: recover and improve', [
-    slotQuestion('Assemble the recovery, first step on the left.', {
+    slotQuestion('How does the recovery go, step by step?', {
       slots: [
         { id: 'verify-backup', label: 'First', caption: 'Check the backups for compromise and corruption.' },
         { id: 'restore', label: 'Then', caption: 'Restore essential services in the right order.' },

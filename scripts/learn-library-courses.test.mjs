@@ -196,7 +196,7 @@ test('the startup seed publishes every library course with its answers in its ow
     assert.doesNotMatch(JSON.stringify(version), /"keys":|"injects":/)
   }
   const again = await seedCoursePack({ ...stores, newId })
-  assert.deepEqual([again.created, again.updated, again.unchanged.length], [[], [], 4])
+  assert.deepEqual([again.created, again.updated, again.unchanged.length], [[], [], LIBRARY_COURSES.length])
   // an answer changed (the course's words the same): a new version, and its answers kept beside it
   const entry = structuredClone(entryOf(SECURITY))
   entry.steps.find((step) => step.stepId === 'check-phishing').questions[1].answer = true

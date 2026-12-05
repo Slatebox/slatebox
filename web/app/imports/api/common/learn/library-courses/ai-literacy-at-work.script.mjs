@@ -103,7 +103,7 @@ export function aiLiteracyScript(path) {
     // where you start, on a line; the last step draws how far you moved
     spectrum('q-start-confidence', 'article-4', 'opening', 'Before we start: how sure are you about what the EU AI Act asks of your team?', ['Not at all', 'Very sure'], { title: 'How sure are you?' }),
     // a ranking with the class view: where AI already shows up in the team's week (the start of a real inventory)
-    rank('q-where-ai', 'article-4', 'opening', 'Where does AI show up in your week? Rank them, most often first.', ['Writing and editing', 'Meeting notes', 'Search and research', 'Code or data'], { title: 'Rank it, then see the class', direction: 'most often first' }),
+    rank('q-where-ai', 'article-4', 'opening', 'Where does AI show up most often in your week?', ['Writing and editing', 'Meeting notes', 'Search and research', 'Code or data'], { title: 'Rank it, then see the class', direction: 'most often first' }),
     // ---- lesson 1: Article 4
     chapter('ch-article-4', 'article-4', 'article-4', 'Lesson 1', 'What Article 4 asks of your team', { scene: 'civic-building', alt: 'A public building: a law that applies to every team.' }),
     // a confident claim that is wrong, as an AI tool might put it: commit to an answer, then read the article itself
@@ -120,7 +120,7 @@ export function aiLiteracyScript(path) {
     X['banned-uses'],
     X['risk-tiers'],
     // the team's own order before the graded tree: which tool would you look at hardest
-    rank('q-look-closest', 'risk-tiers', 'risk', 'Your team wants to try these tools. Rank which you would look at most closely, closest first.', ['A tool that screens job applicants', 'A customer chatbot', 'A meeting summarizer', 'An image generator for ads'], { title: 'Rank it, then see the class', direction: 'closest look first' }),
+    rank('q-look-closest', 'risk-tiers', 'risk', 'Your team wants to try these tools. Which would you look at most closely?', ['A tool that screens job applicants', 'A customer chatbot', 'A meeting summarizer', 'An image generator for ads'], { title: 'Rank it, then see the class', direction: 'closest look first' }),
     eraCheck('risk', 'check-risk-tiers', 'Check: sorted by risk'),
     // ---- lesson 3: oversight
     chapter('ch-oversight', 'oversight', 'human-oversight', 'Lesson 3', 'Keep a person in charge', { scene: 'team-meeting', alt: 'People around a table: people decide, tools assist.' }),
@@ -133,7 +133,7 @@ export function aiLiteracyScript(path) {
     // ---- lesson 4: people and records
     chapter('ch-people', 'people', 'people-and-data', 'Lesson 4', 'Tell people, keep records', { scene: 'data-cloud', alt: 'Servers linked to a cloud: records kept, people told.' }),
     // a number to commit to: the floor for keeping a high-risk system's logs
-    estimate('q-estimate-logs', 'people-and-data', 'people', 'For at least how many months must a deployer keep a high-risk system\'s logs? Drag your guess.', {
+    estimate('q-estimate-logs', 'people-and-data', 'people', 'For at least how many months must a deployer keep a high-risk system\'s logs?', {
       range: [0, 24], unit: 'number', format: 'plain', answer: 6, tolerance: { kind: 'abs', full: 0, half: 2 },
       reveal: 'At least six months, unless other law says otherwise.', factId: 'dep-f3', title: 'Estimate, then see',
     }),

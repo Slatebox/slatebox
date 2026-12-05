@@ -77,7 +77,7 @@ export function incidentResponseScript(path) {
     // ---- lesson 2: the life cycle
     chapter('ch-life-cycle', 'lifecycle', 'life-cycle', 'Lesson 2', 'Six functions, one life cycle', { scene: 'road-ahead', alt: 'A road that loops back on itself: lessons feed the next turn.' }),
     // asked before the lesson: commit to a number, then the reveal shows how much has changed
-    estimate('q-then-days', 'life-cycle', 'lifecycle', 'When NIST\'s previous guide came out, how many days did response and recovery usually take? Drag the marker.', {
+    estimate('q-then-days', 'life-cycle', 'lifecycle', 'When NIST\'s previous guide came out, how many days did response and recovery usually take?', {
       range: [0, 30], unit: 'number', format: 'plain', answer: 2, tolerance: { kind: 'abs', full: 1, half: 3 },
       reveal: 'A day or two. Today recovery often takes weeks or months.', factId: 'life-f4', title: 'Then: how long?',
     }),
@@ -86,7 +86,7 @@ export function incidentResponseScript(path) {
       [PAGE, 'The publication and its history: draft April 2024, final April 2025.'],
     ], { quote: { text: 'Lessons learned from performing all activities in all Functions are fed into Improvement', by: 'NIST Incident Response project', source: PROJECT, check: 'Lessons learned from performing all activities in all Functions are fed into Improvement', verifiedAt: VERIFIED } }),
     // practice: distance in time, not just order (the guide's own dates); nothing counts
-    timeline('q-guide-history', 'life-cycle', 'lifecycle', 'Place each moment in the guide\'s history on the timeline.', {
+    timeline('q-guide-history', 'life-cycle', 'lifecycle', 'When did each moment in the guide\'s history happen?', {
       unit: 'year', range: [2010, 2026], tolerance: { full: 0, half: 1 },
       chips: [
         { id: 'r2', label: 'Revision 2 is published', at: 2012, factId: 'life-f7' },
@@ -100,7 +100,7 @@ export function incidentResponseScript(path) {
     chapter('ch-roles', 'roles', 'roles', 'Lesson 3', 'Who does what', { scene: 'civic-building', alt: 'A building with many lit windows: many people, one response.' }),
     lessonExhibit(lesson('roles'), 'roles', 'megaphone', 'A megaphone: one lead, many voices kept in step.', [[PAGE, 'Roles inside and outside the organization, from leadership to asset owners.']]),
     // the class order is the start of a real call list
-    rank('q-call-first', 'roles', 'roles', 'A ransomware alert at 2 a.m. Rank who you would call first.', ['The incident lead', 'Leadership', 'Legal', 'Communications', 'Engineering'], { title: 'Rank it, then see the class', direction: 'first call at the top' }),
+    rank('q-call-first', 'roles', 'roles', 'A ransomware alert at 2 a.m. Who would you call first?', ['The incident lead', 'Leadership', 'Legal', 'Communications', 'Engineering'], { title: 'Rank it, then see the class', direction: 'first call at the top' }),
     eraCheck('roles', 'check-roles', 'Check: who does what'),
     // ---- lesson 4: respond
     chapter('ch-respond', 'respond', 'respond', 'Lesson 4', 'Respond: triage, contain, tell', { scene: 'city-skyline', alt: 'A skyline at night with one floor lit: the response is under way.' }),
@@ -111,7 +111,7 @@ export function incidentResponseScript(path) {
     // ---- lesson 5: recover and improve
     chapter('ch-recover', 'recover', 'recover', 'Lesson 5', 'Recover, then improve', { scene: 'clean-energy', alt: 'Wind turbines at dawn: systems coming back up.' }),
     lessonExhibit(lesson('recover'), 'recover', 'sprout', 'A sprout: rebuild, then grow stronger.', [[PAGE, 'Recover: restore in order, verify, then write the after-action report.']]),
-    rank('q-restore-first', 'recover', 'recover', 'Your systems are down. Rank what your team would restore first.', ['What customers use', 'Email and chat', 'Payroll and finance', 'Internal docs'], { title: 'What comes back first?', direction: 'restore first at the top' }),
+    rank('q-restore-first', 'recover', 'recover', 'Your systems are down. What would your team restore first?', ['What customers use', 'Email and chat', 'Payroll and finance', 'Internal docs'], { title: 'What comes back first?', direction: 'restore first at the top' }),
     eraCheck('recover', 'check-recover', 'Check: recover and improve'),
     reflect('q-reflect', 'recover', 'recover', 'What is one thing your team should write down or practice before the next incident?', { toRetro: true }),
     spectrum('q-end-ready', 'recover', 'opening', 'Now: if ransomware hit your team tonight, how ready would you be?', ['Not ready at all', 'We have a tested plan'], { pairsWith: 'q-start-ready', title: 'How far did you move?' }),
