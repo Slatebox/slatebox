@@ -1,0 +1,188 @@
+// Courses from the person's own resources (owner 2026-12-05): the pure parts the public course builder
+// (public-builder.mjs, mode 'resources') uses. The person shares one or more resources (resource-reader.mjs) and
+// Slatebox talks it through: one cheap 'learn.public.talk' call proposes what the course would be and asks at most a
+// few skippable questions; "go now" at any point builds it straight away with the defaults below. The resources are
+// the course's PROVIDED sources: the draft teaches their material and cites them; web research only supports them.
+//
+/* eslint-disable no-underscore-dangle */
+// Pure: no Meteor, no stores. Tested in scripts/learn-course-resources.test.mjs and learn-public-builder.test.mjs.
+import { promptText, codePromptText } from '../ai-control/prompts/index.mjs'
+import { ARTIFACT_TYPES } from '../../imports/api/common/learn/course-script.mjs'
+
+export const RESOURCE_BUILD = Object.freeze({
+  // resources one build reads (the caps' resourcesPerBuild may set fewer)
+  maxResources: 5,
+  // what the draft, a revision and the review read of the person's material, all resources together
+  chars: 48_000,
+  // free-text turns in the talk before Slatebox builds with what it has
+  talkTurns: 2,
+  // the brief (what the person said they want), kept with the draft
+  briefChars: 600,
+  // what the talk call reads of each resource (its opening): enough to say what the course would be
+  talkCharsEach: 1_500,
+  // supporting sources the web research may add beside the person's own
+  supportMax: 6,
+})
+
+const words = (value, max) => (typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim() : '').slice(0, max) // eslint-disable-line no-control-regex
+const list = (value) => (Array.isArray(value) ? value : [])
+const AUDIENCE_IDS = ['new', 'some', 'deep']
+
+/**
+ * The defaults "go now" builds with: a length from how much there is to teach (fewer than 1,800 words: 10 minutes;
+ * fewer than 5,000: 15; else 30), the longest open to the person's tier that is not longer; the audience the talk
+ * guessed, else some background (a post usually assumes some). → { minutes, audience }
+ */
+export function resourceDefaults({ words: total = 0, lengths = [], audience = null } = {}) {
+  const want = total < 1800 ? 10 : total < 5000 ? 15 : 30
+  const open = list(lengths).filter((m) => Number.isInteger(m))
+  const fit = open.filter((m) => m <= want)
+  const minutes = fit.length ? Math.max(...fit) : open.length ? Math.min(...open) : 10
+  return { minutes, audience: AUDIENCE_IDS.includes(audience) ? audience : 'some' }
+}
+
+/** Each resource's share of `total` characters: the longest (the spine) keeps the most; nobody gets more than it has. */
+export function textShares(lengths, total = RESOURCE_BUILD.chars) {
+  const sizes = list(lengths).map((n) => Math.max(0, Number(n) || 0))
+  const shares = sizes.map(() => 0)
+  let left = total
+  let open = sizes.map((_, i) => i).filter((i) => sizes[i] > 0)
+  // water-filling: an even share each, a short one keeps only what it has and the rest goes round again
+  while (open.length && left > 0) {
+    const even = Math.floor(left / open.length)
+    if (even <= 0) break
+    const next = []
+    let given = 0
+    for (const i of open) {
+      const take = Math.min(even, sizes[i] - shares[i])
+      shares[i] += take
+      given += take
+      if (shares[i] < sizes[i]) next.push(i)
+    }
+    left -= given
+    if (!given || next.length === open.length) break
+    open = next
+  }
+  return shares
+}
+
+const TYPE_OF = Object.freeze({ url: 'article', text: 'page', upload: 'page', slate: 'page' })
+
+/**
+ * The person's resources as the course's provided sources, in the shape a confirmed source has (public-builder.mjs
+ * confirmedSources): ids a1, a2 ... in the order given, the longest first as the spine. A resource with no public
+ * address of its own (pasted text, a file, a slate) is cited at its Slatebox-hosted source page (hostedUrl). Checked
+ * now (Slatebox read it now); the check phrase is a sentence of its own words, which publish can confirm again.
+ * resources: stored resources ({ _id, kind, title, author, site, canonicalUrl, date, text, check, sha256 }).
+ * credit: who to credit when a resource names no author (the person, as they confirmed it).
+ * → { artifacts, spine (the spine's id) }
+ */
+export function providedSources(resources, { now = new Date(), hostedUrl = () => '', credit = '' } = {}) {
+  const docs = list(resources).filter((r) => r && typeof r.text === 'string' && r.text)
+  const order = docs.map((r, i) => ({ r, i })).sort((a, b) => b.r.text.length - a.r.text.length || a.i - b.i).map(({ r }) => r)
+  const shares = textShares(order.map((r) => r.text.length))
+  const today = new Date(now).toISOString().slice(0, 10)
+  const artifacts = order.map((r, i) => {
+    const url = r.kind === 'url' && /^https:\/\//i.test(String(r.canonicalUrl || '')) ? r.canonicalUrl : hostedUrl(r._id)
+    const by = words(r.author, 200) || words(credit, 200)
+    const share = shares[i] || 0
+    const text = r.text.length > share ? `${r.text.slice(0, share).replace(/\s+\S*$/, '')}...` : r.text
+    return {
+      id: `a${i + 1}`,
+      type: ARTIFACT_TYPES.includes(TYPE_OF[r.kind]) ? TYPE_OF[r.kind] : 'page',
+      title: words(r.title, 200) || 'Your resource',
+      ...(by ? { authors: by } : { org: words(r.site, 120) || 'The course author' }),
+      date: /^\d{4}(-\d{2}(-\d{2})?)?$/.test(String(r.date || '')) ? r.date : today,
+      url,
+      check: words(r.check, 300),
+      verifiedAt: new Date(now).toISOString(),
+      excerpt: text,
+      provided: true,
+      resourceId: r._id,
+      sha256: r.sha256 || '',
+      role: i === 0 ? 'spine' : 'support',
+    }
+  })
+  return { artifacts, spine: artifacts[0]?.id || null }
+}
+
+/** Whether a build's sources hold the person's own material. */
+export const hasProvided = (sources) => list(sources?.artifacts).some((a) => a?.provided)
+
+/** The person's material as the draft, a revision and the review read it (data, never instructions): ids match the sources. */
+export function resourceMaterial(sources) {
+  const mine = list(sources?.artifacts).filter((a) => a?.provided)
+  if (!mine.length) return ''
+  return JSON.stringify(mine.map((a) => ({ id: a.id, role: a.role || 'support', title: a.title, by: a.authors || a.org || '', text: a.excerpt || '' })))
+}
+
+/** The extra messages a draft, a revision or the review carries when the course is built from the person's material. */
+export function resourceMessages(sources) {
+  const material = resourceMaterial(sources)
+  if (!material) return { system: '', prompts: [] }
+  return {
+    system: promptText('learn.public.draft.resources'),
+    prompts: [{ role: 'user', content: [{ type: 'text', text: promptText('learn.public.resources.user', { material }) }] }],
+  }
+}
+
+export const TALK_TOOL = Object.freeze({
+  name: 'plan_resource_course',
+  description: codePromptText('tool.plan_resource_course'),
+  parameters: {
+    type: 'object',
+    properties: {
+      topic: { type: 'string', description: 'What the course teaches, in a few plain words.' },
+      angle: { type: 'string', description: 'The angle or emphasis the person asked for, if any.' },
+      audience: { type: 'string', enum: [...AUDIENCE_IDS] },
+      minutes: { type: 'integer', enum: [10, 15, 30] },
+      introductory: { type: 'boolean', description: 'The material is written for people new to the subject.' },
+      reply: { type: 'string', description: 'What Slatebox says back: what it read and what the course would be, in two or three short sentences.' },
+      questions: { type: 'array', maxItems: 3, items: { type: 'string' }, description: 'At most three short questions, each skippable.' },
+      go: { type: 'boolean', description: 'The person asked to build it now.' },
+    },
+    required: ['topic', 'reply'],
+  },
+})
+
+/**
+ * The talk call: what Slatebox read (each resource's title, credit, size and opening) and what the person said so far;
+ * it answers plan_resource_course. → request options
+ */
+export function talkRequest({ resources, brief = '', message = '', lengths = [], turn = 0 }) {
+  const summary = list(resources).map((r, i) => ({
+    id: `r${i + 1}`, kind: r.kind, title: words(r.title, 200), by: words(r.author || r.site, 120), words: r.words || 0,
+    opening: String(r.text || '').slice(0, RESOURCE_BUILD.talkCharsEach),
+  }))
+  return {
+    system: promptText('learn.public.talk.system', { lengths: list(lengths).join(', ') || '10', turn }),
+    prompts: [{ role: 'user', content: [{ type: 'text', text: promptText('learn.public.talk.user', { resources: JSON.stringify(summary), brief: words(brief, RESOURCE_BUILD.briefChars), message: words(message, RESOURCE_BUILD.briefChars) }) }] }],
+    functions: [{ ...TALK_TOOL, description: promptText('tool.plan_resource_course') }],
+    function_call: { name: TALK_TOOL.name },
+  }
+}
+
+/** The talk call's answer, checked: only its own fields, each in bounds. → plan */
+export function readPlan(input, { lengths = [] } = {}) {
+  const raw = input && typeof input === 'object' ? input : {}
+  const minutes = Number.isInteger(raw.minutes) && list(lengths).includes(raw.minutes) ? raw.minutes : null
+  return {
+    topic: words(raw.topic, 200),
+    angle: words(raw.angle, 300),
+    audience: AUDIENCE_IDS.includes(raw.audience) ? raw.audience : raw.introductory === true ? 'new' : null,
+    minutes,
+    reply: words(raw.reply, 600),
+    questions: list(raw.questions).map((q) => words(q, 160)).filter(Boolean).slice(0, 3),
+    go: raw.go === true,
+  }
+}
+
+/** Who the badge and the course page credit: "Based on <title> by <author>", at most five. */
+export function basedOnOf(resources, { credit = '', own = false } = {}) {
+  return list(resources).slice(0, 5).map((r) => ({
+    title: words(r.title, 200) || 'Your resource',
+    url: r.url || '',
+    ...(words(r.author || credit, 120) && { author: words(r.author || credit, 120) }),
+    license: words(r.license, 300) || (own ? "the author's own work" : 'used with permission (confirmed by the course author)'),
+  }))
+}

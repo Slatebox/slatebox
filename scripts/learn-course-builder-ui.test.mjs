@@ -382,3 +382,97 @@ test('useCourseBuild: "Just build it" sends the audience and the length already 
   assert.deepEqual(calls.find(([m]) => m === 'courses.build.answer'), ['courses.build.answer', { draftId: 'b1', skip: true, audience: 'new', minutes: 10 }])
   assert.deepEqual(ui.skipInput('b1', {}), { draftId: 'b1', skip: true })
 })
+
+// ---- courses from your own resources (owner 2026-12-05: in conversation; "go now" builds at once) ------------------
+
+test('the message box: links or a long paste are the person\'s own material; a resource course talks it through', () => {
+  assert.equal(ui.composerMode(null).maxLength, ui.PASTE_MAX, 'room to paste a post')
+  assert.equal(ui.composerMode({ stage: 'interview', from: 'resources' }).mode, 'talk')
+  assert.equal(ui.composerMode({ stage: 'interview', from: 'resources' }).maxLength, 600)
+  assert.equal(ui.composerMode({ stage: 'interview' }).mode, 'angle', 'a topic course keeps its angle')
+  assert.equal(ui.wantsResourceCourse('turn this into a course https://blog.slatebox.com/a-post/'), true)
+  assert.equal(ui.wantsResourceCourse('how vaccines were invented'), false)
+  const all = Object.values(ui.RESOURCE_WORDS).map((w) => (typeof w === 'function' ? w(2) : w)).join(' ')
+  assert.doesNotMatch(all, /\bAI\b/)
+  assert.doesNotMatch(all, /colour|organis|behaviour|favourite|centre\b|licence/i)
+})
+
+test('useCourseBuild: two shared posts are read, confirmed in one click, talked through, then built', async () => {
+  const calls = []
+  let users = 0
+  const read = (n) => ({ resourceId: `r${n}`, readable: true, kind: 'url', title: `Post ${n}`, author: 'Tim Heckel', words: 900 })
+  const talking = { draftId: 'b9', stage: 'interview', from: 'resources', topic: 'Slatebox', chips: { audience: [{ id: 'new', label: 'New to it' }], minutes: [{ id: 10, label: '10 minutes' }], skip: 'Just build it' }, talk: { reply: 'I read both posts.', questions: ['Who is it for?'] }, resources: [], sections: [] }
+  const answers = {
+    'courses.resources.add': (input) => (input.url.endsWith('/a/') ? read(1) : read(2)),
+    'courses.build.start': () => talking,
+    'courses.build.talk': () => ({ ...talking, stage: 'working', working: 'research' }),
+  }
+  let api = null
+  function Probe() { api = useCourseBuild({ call: async (m, i) => { calls.push([m, i]); return structuredClone(answers[m](i)) }, ensureUser: async () => { users += 1 }, reducedMotion: true, poll: 60_000 }); return null }
+  await render(h(Probe))
+  await act(async () => { api.setValue('make one course from my posts https://blog.slatebox.com/a/ and https://blog.slatebox.com/b/') })
+  await act(async () => { await api.send() })
+  assert.equal(users, 1, 'a guest or the account, made on the first send')
+  assert.deepEqual(calls.map(([m, i]) => [m, i.url]), [['courses.resources.add', 'https://blog.slatebox.com/a/'], ['courses.resources.add', 'https://blog.slatebox.com/b/']])
+  assert.equal(api.shared.items.length, 2)
+  assert.equal(api.shared.go, false)
+  assert.equal(api.draft, null, 'nothing starts before the person confirms')
+  await act(async () => { await api.startShared({ go: false }) })
+  assert.deepEqual(calls[2], ['courses.build.start', { resources: ['r1', 'r2'], attest: true, brief: 'make one course from my posts and' }])
+  assert.equal(api.mode.mode, 'talk')
+  await act(async () => { api.setValue('for new teammates, 10 minutes') })
+  await act(async () => { await api.send() })
+  assert.deepEqual(calls[3], ['courses.build.talk', { draftId: 'b9', message: 'for new teammates, 10 minutes' }])
+  assert.deepEqual(api.said, ['for new teammates, 10 minutes'])
+  assert.equal(api.draft.stage, 'working')
+})
+
+test('useCourseBuild: one post and "go now": read, one click to confirm, built with no questions', async () => {
+  const calls = []
+  const answers = {
+    'courses.resources.add': () => ({ resourceId: 'r1', readable: true, kind: 'url', title: 'Post', author: 'Tim Heckel', words: 1200 }),
+    'courses.build.start': () => ({ draftId: 'b1', stage: 'working', working: 'research', from: 'resources', sections: [] }),
+  }
+  let api = null
+  function Probe() { api = useCourseBuild({ call: async (m, i) => { calls.push([m, i]); return structuredClone(answers[m](i)) }, reducedMotion: true, poll: 60_000 }); return null }
+  await render(h(Probe))
+  await act(async () => { api.setValue('go now https://blog.slatebox.com/a/') })
+  await act(async () => { await api.send() })
+  assert.equal(api.shared.go, true)
+  await act(async () => { await api.startShared({ go: api.shared.go }) })
+  assert.deepEqual(calls[1], ['courses.build.start', { resources: ['r1'], attest: true, brief: 'go now', go: true }])
+  assert.equal(api.draft.stage, 'working')
+  assert.ok(!calls.some(([m]) => m === 'courses.build.talk' || m === 'courses.build.answer'), 'no questions asked')
+})
+
+test('the conversation: what Slatebox read, the one-click confirmation, the talk, and the upgrade card (Pro on Cloud, none on self-host)', async () => {
+  let started = null
+  const shared = { message: 'go now https://blog.slatebox.com/a/', items: [{ resourceId: 'r1', title: 'Post one', author: 'Tim Heckel', words: 1200 }], unreadable: [{ label: 'https://news.example/x', message: 'That page is behind a paywall, so Slatebox will not read it.' }], brief: 'go now', go: true, reading: 0 }
+  const { host } = await render(h(CourseBuilderTurns, { draft: null, shared, onStart: (o) => { started = o } }))
+  assert.match(host.textContent, /Post one · Tim Heckel · 1,200 words/)
+  assert.match(host.textContent, /behind a paywall/)
+  const go = host.querySelector('[data-builder-attest-go="go"]')
+  assert.equal(go.textContent, 'I wrote this or have the right to use it · Build now', 'one click confirms and builds')
+  assert.equal(host.querySelectorAll('[data-builder-attest-go]').length, 1, '"go now": nothing else to choose')
+  await click(go)
+  assert.deepEqual(started, { go: true, credit: '' })
+  // no "go now": continue (talk) or build now
+  const talkFirst = await render(h(CourseBuilderTurns, { draft: null, shared: { ...shared, go: false, brief: '' }, onStart: () => {} }))
+  assert.deepEqual(texts(talkFirst.host, '[data-builder-attest-go]'), ['I wrote this or have the right to use it · Continue', 'Build now'])
+  // the talk
+  const draft = { draftId: 'b1', stage: 'interview', from: 'resources', topic: 'Slatebox', chips: { audience: [], minutes: [], skip: 'Just build it' }, talk: { reply: 'I read "Post one" by Tim Heckel.', questions: ['Who is it for?'] }, sections: [], freeTry: true }
+  const talk = await render(h(CourseBuilderTurns, { draft, shared, said: ['for new teammates'] }))
+  assert.match(talk.host.textContent, /I read "Post one" by Tim Heckel\./)
+  assert.match(talk.host.textContent, /for new teammates/)
+  assert.match(talk.host.textContent, /free try/)
+  assert.equal(talk.host.querySelector('[data-builder-skip]').textContent, 'Build it now')
+  // the upgrade: Cloud offers Get Pro (a guest too) and the free try for a saved account; self-host names no plan
+  let pro = 0
+  const cloud = await render(h(CourseBuilderTurns, { draft: null, upgrade: ui.upgradeCard({ error: 'course_resource_upgrade', reason: 'Making a course from your own posts and files is part of Slatebox Pro.', details: { upgrade: true, tier: 'guest' } }), onGetPro: () => { pro += 1 } }))
+  await click(cloud.host.querySelector('[data-builder-get-pro]'))
+  assert.equal(pro, 1)
+  assert.equal(cloud.host.querySelector('[data-builder-save-account]').getAttribute('href'), '/signup')
+  const self = await render(h(CourseBuilderTurns, { draft: null, upgrade: ui.upgradeCard({ error: 'course_resource_upgrade', reason: 'Your administrator has not turned on courses from your own posts and files on this server.', details: { upgrade: false } }) }))
+  assert.equal(self.host.querySelector('[data-builder-get-pro]'), null)
+  assert.doesNotMatch(self.host.textContent, /Pro|price/)
+})

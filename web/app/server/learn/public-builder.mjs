@@ -63,11 +63,14 @@ import {
   ARTIFACT_TYPES, ERA_PALETTES, QUESTION_TYPES, SCRIPT_LIMITS, SCRIPT_VERSION, BODY_CONTRAST, DISPLAY_CONTRAST,
   artifactUrls, cleanScript, contrastRatio, holdsTruth, splitScript, urlKey, validateScript, wordCount,
 } from '../../imports/api/common/learn/course-script.mjs'
-import { ENGAGEMENT_KINDS, FIT, QUALITY_LIMITS, RUBRIC_KEYS, STEP_SECONDS, TEACHES, courseQuality, courseText, estimateMinutes, fitPromptText, interactionKindOf, lengthBudget, questionKindOf } from '../../imports/api/common/learn/course-quality.mjs'
+import { ENGAGEMENT_KINDS, FIT, QUALITY_LIMITS, RUBRIC_KEYS, STEP_SECONDS, TEACHES, courseQuality, courseText, estimateMinutes, fitPromptText, interactionKindOf, lengthBudget, questionKindOf, registrableDomain } from '../../imports/api/common/learn/course-quality.mjs'
 import { compileCourse, forClient } from '../../imports/api/common/learn/course-compile.mjs'
 import { JOURNEY_LIMITS, JOURNEY_PRESETS, journeyPromptText } from '../../imports/api/common/learn/course-journey.mjs'
 import { SCENES } from '../../imports/api/common/infographics/kit/scenes.mjs'
 import { componentsOf, gradeComponent, readComponentAnswer, releaseFor } from './component-answers.mjs'
+import { isGoNow } from '../../imports/api/common/learn/course-builder-ui.mjs'
+import { ATTEST_VERSION, ATTEST_WORDS } from '../../imports/api/common/learn/public-course-caps.mjs'
+import { RESOURCE_BUILD, basedOnOf, hasProvided, providedSources, readPlan, resourceDefaults, resourceMessages, talkRequest } from './resource-course.mjs'
 
 export const PUBLIC_FEATURE = 'course-public-build'
 export const AUDIENCES = Object.freeze(['new', 'some', 'deep'])
@@ -359,13 +362,13 @@ export const RESEARCH_RETRY_USES = 4
  * model was still thinking, or no list at all): the same rules, fewer items and searches, and the list first
  * (learn.public.research.retry). → { system, user, maxUses }
  */
-export function researchRequest({ topic, audience, minutes, angle = '', source = null, sensitive = [], retry = false }) {
+export function researchRequest({ topic, audience, minutes, angle = '', source = null, sensitive = [], retry = false, resources = false }) {
   const count = retry ? PUBLIC_BUILD_LIMITS.minArtifacts * 2 : Math.max(PUBLIC_BUILD_LIMITS.minArtifacts * 2, Math.round(minutes / 2) + 4)
   const user = [
     promptText('learn.public.research.user', { minutes, audience: AUDIENCE_WORDS[audience] || AUDIENCE_WORDS.new, sensitive: sensitive.length ? sensitive.join(', ') : 'none', topic, angle }),
     ...(source?.text ? [promptText('learn.public.research.source', { address: source.address || 'none', source: source.text })] : []),
   ].join('\n\n')
-  const system = promptText('learn.public.research.system', { count, quoteWords: SCRIPT_LIMITS.quoteWords })
+  const system = [promptText('learn.public.research.system', { count, quoteWords: SCRIPT_LIMITS.quoteWords }), ...(resources ? [promptText('learn.public.research.resources')] : [])].join('\n\n')
   const uses = SEARCH_USES[minutes] || SEARCH_USES[15]
   if (!retry) return { system, user, maxUses: uses }
   return { system: `${system}\n\n${promptText('learn.public.research.retry')}`, user, maxUses: Math.min(uses, RESEARCH_RETRY_USES) }
@@ -381,7 +384,7 @@ export function sourceCatalog(sources) {
   const each = Math.min(PUBLIC_BUILD_LIMITS.pageCharsEach, Math.floor(PUBLIC_BUILD_LIMITS.pageChars / Math.max(1, artifacts.length)))
   const pageOf = (a) => (typeof a.excerpt === 'string' && a.excerpt ? { page: a.excerpt.length > each ? `${a.excerpt.slice(0, each).replace(/\s+\S*$/, '')}...` : a.excerpt } : {})
   return {
-    artifacts: artifacts.map((a) => ({ id: a.id, type: a.type, title: a.title, by: a.authors || a.org || '', date: a.date, says: a.check, ...pageOf(a) })),
+    artifacts: artifacts.map((a) => ({ id: a.id, type: a.type, title: a.title, by: a.authors || a.org || '', date: a.date, says: a.check, ...pageOf(a), ...(a.provided && { yours: true, role: a.role || 'support' }) })),
     quotes: list(sources?.quotes).map((q) => ({ id: q.id, text: q.text, by: q.by, from: q.artifactId })),
     videos: list(sources?.videos).map((v) => ({ id: v.id, title: v.title, publisher: v.publisher })),
   }
@@ -426,12 +429,15 @@ export function lengthPlan(minutes) {
 
 export function draftRequest({ topic, audience, minutes, angle = '', sources, sensitive = [], improve = null }) {
   const catalog = sourceCatalog(sources)
+  // a course from the person's own material: the draft teaches it, with its full text beside the sources (data)
+  const mine = resourceMessages(sources)
   return {
-    system: promptText('learn.public.draft.system', {
+    system: [promptText('learn.public.draft.system', {
       minSections: PUBLIC_BUILD_LIMITS.sections[0], maxSections: PUBLIC_BUILD_LIMITS.sections[1], minQuestions: PUBLIC_BUILD_LIMITS.eraQuestions[0],
       scenes: SCENE_IDS.join(', '), palettes: PALETTE_NAMES.join(', '), fit: fitPromptText(), journey: journeyPromptText(),
-    }),
+    }), ...(mine.system ? [mine.system] : [])].join('\n\n'),
     prompts: [
+      ...mine.prompts,
       ...userText('learn.public.draft.user', {
         minutes, audience: AUDIENCE_WORDS[audience] || AUDIENCE_WORDS.new, topic, angle,
         sensitive: sensitive.length ? sensitive.join(', ') : 'none',
@@ -447,9 +453,10 @@ export function draftRequest({ topic, audience, minutes, angle = '', sources, se
 }
 
 export function reviseRequest({ section, message, sources }) {
+  const mine = resourceMessages(sources)
   return {
-    system: promptText('learn.public.revise.system', { minQuestions: PUBLIC_BUILD_LIMITS.eraQuestions[0], scenes: SCENE_IDS.join(', '), fit: fitPromptText(), journey: journeyPromptText() }),
-    prompts: userText('learn.public.revise.user', { section: JSON.stringify(section), sources: JSON.stringify(sourceCatalog(sources)), message }),
+    system: [promptText('learn.public.revise.system', { minQuestions: PUBLIC_BUILD_LIMITS.eraQuestions[0], scenes: SCENE_IDS.join(', '), fit: fitPromptText(), journey: journeyPromptText() }), ...(mine.system ? [mine.system] : [])].join('\n\n'),
+    prompts: [...mine.prompts, ...userText('learn.public.revise.user', { section: JSON.stringify(section), sources: JSON.stringify(sourceCatalog(sources)), message })],
     functions: [withText(REVISE_TOOL)],
     function_call: { name: REVISE_TOOL.name },
   }
@@ -481,9 +488,11 @@ export function reviewScript(script, sources) {
 }
 
 export function reviewRequest({ script, sources, minutes, audience }) {
+  // the review reads the person's own material too: their facts are accurate when their text states them
+  const mine = resourceMessages(sources)
   return {
-    system: promptText('learn.public.review.system', { keys: RUBRIC_KEYS.join(', ') }),
-    prompts: userText('learn.public.review.user', { minutes, audience: AUDIENCE_WORDS[audience] || AUDIENCE_WORDS.new, script: JSON.stringify(script), sources: JSON.stringify(sourceCatalog(sources)) }),
+    system: [promptText('learn.public.review.system', { keys: RUBRIC_KEYS.join(', ') }), ...(mine.system ? [mine.system] : [])].join('\n\n'),
+    prompts: [...mine.prompts, ...userText('learn.public.review.user', { minutes, audience: AUDIENCE_WORDS[audience] || AUDIENCE_WORDS.new, script: JSON.stringify(script), sources: JSON.stringify(sourceCatalog(sources)) })],
     functions: [withText(REVIEW_TOOL)],
     function_call: { name: REVIEW_TOOL.name },
   }
@@ -871,7 +880,7 @@ export function partSteps(rawSteps, ctx) {
   const quotes = new Map(list(sources?.quotes).map((q) => [q.id, q]))
   const videos = new Map(list(sources?.videos).map((v) => [v.id, v]))
   const shown = (a) => {
-    const { id: _id, excerpt: _page, ...artifact } = a
+    const { id: _id, excerpt: _page, provided: _p, resourceId: _r, sha256: _h, role: _role, ...artifact } = a
     return artifact
   }
   const cite = (ids) => [...new Set(list(ids).map((id) => artifacts.get(String(id))?.url).filter(Boolean))].slice(0, 4)
@@ -1118,6 +1127,8 @@ export function scrubBareHosts(value, allowed = new Set()) {
   if (plain(value)) return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, HOLDS_SOURCE.has(key) ? item : scrubBareHosts(item, allowed)]))
   return value
 }
+// the site a source is on (its registrable domain), for the per-site limit the quality gate keeps
+const siteKey = (url) => registrableDomain(url) || String(url || '')
 const sourceHosts = (sources) => new Set(verifiedOf(sources).map((v) => { try { return new URL(String(v.url)).hostname.toLowerCase().replace(/^www\./, '') } catch { return '' } }).filter(Boolean))
 
 /**
@@ -1304,8 +1315,10 @@ export function publishEntry(final) {
     description: summary,
     course: {
       title, summary, level: LEVEL_OF[final.audience] || 'intro', minutes: final.minutes ?? null, completion: { passMark: PASS_MARK },
-      badge: { name: words(final.badgeName || title, BADGE_NAME_MAX), color: HEX6.test(accent || '') ? accent : '#5b3fd6', criteria: 'Finished every part of the course and passed each section check.' },
+      badge: { name: words(final.badgeName || title, BADGE_NAME_MAX), color: HEX6.test(accent || '') ? accent : '#5b3fd6', criteria: 'Finished every part of the course and passed each section check.', ...(list(final.basedOn).length && { basedOn: structuredClone(final.basedOn) }) },
       recertMonths: 0,
+      // "Based on <title> by <author>": the person's own posts, notes or slates this course was made from
+      ...(list(final.basedOn).length && { basedOn: structuredClone(final.basedOn) }),
     },
     steps,
     script,
@@ -1422,6 +1435,12 @@ export function createPublicCourseBuilder({
   newId, now = () => new Date(),
   // u11: the preview as real private slates (course-publish.mjs createCoursePublisher: publish, removeSlates)
   slatePreview = null, appOrigin = () => '',
+  // courses from the person's own resources (owner 2026-12-05; resource-reader.mjs, resource-course.mjs):
+  //   store      the courseResources collection (MongoDB driver shape)
+  //   reader     createResourceReader(): readUrl, fromText, fromUpload, fromSlate
+  //   readSlate  (principal, shareId) → { slateId, title, nodes, own } | null: a slate the caller may read
+  //   hostedUrl  (resourceId) → the Slatebox page a resource with no public address of its own is cited at
+  resources = null,
 }) {
   if (!drafts || !caller || !caps || !request || !search || !verifier || !newId) throw new Error('createPublicCourseBuilder: missing dependencies')
   const notFound = () => problem(404, 'not_found', BUILD_WORDS.notFound)
@@ -1492,6 +1511,16 @@ export function createPublicCourseBuilder({
       ...(draft.failure && { failure: { ...draft.failure } }),
       ...(draft.stage === 'interview' && { chips: chipsFor(draft) }),
       interview: draft.interview ? { ...draft.interview } : null,
+      ...(draft.mode === 'resources' && {
+        from: 'resources',
+        resources: list(draft.resources).map((r) => ({ resourceId: r.resourceId, kind: r.kind, title: r.title, author: r.author || '', site: r.site || '', url: r.url || '', words: r.words || 0, role: r.role || 'support' })),
+        talk: draft.talk ? { reply: draft.talk.reply || '', questions: [...list(draft.talk.questions)], turns: draft.talk.turns || 0 } : null,
+        suggested: draft.suggested ? { ...draft.suggested } : null,
+        attested: Boolean(draft.attestation),
+        basedOn: basedOnOf(draft.resources, { credit: draft.attestation?.credit || '', own: draft.attestation?.own === true }),
+        ...(draft.supportNote && { supportNote: draft.supportNote }),
+        ...(draft.build?.resourceTry && { freeTry: true }),
+      }),
       policy: { sensitive: [...(draft.policy?.sensitive || [])], disclaimers: [...(draft.policy?.disclaimers || [])] },
       title: draft.title || null,
       summary: draft.summary || null,
@@ -1519,7 +1548,8 @@ export function createPublicCourseBuilder({
   }
 
   // ---- 1. intake ---------------------------------------------------------------------------------------------------
-  async function start(principal, { topic = '', url = '' } = {}) {
+  async function start(principal, { topic = '', url = '', resources: shared = null, brief = '', go = false, attest = false, credit = '' } = {}) {
+    if (Array.isArray(shared) && shared.length) return startFromResources(principal, { topic, resources: shared, brief, go, attest, credit })
     const person = await who(principal)
     const wish = normalizeText(topic, TOPIC_MAX_CHARS + 1)
     // the deterministic policy first: nothing is spent, no build is taken, on a topic it declines
@@ -1553,6 +1583,266 @@ export function createPublicCourseBuilder({
       ? await save(draft, { stage: 'interview', working: null, policy })
       : await save(draft, { stage: 'declined', working: null, policy, message: verdict.message || DECLINE_COPY.off_task })
     return view(next)
+  }
+
+  // ---- courses from the person's own resources (owner 2026-12-05) ---------------------------------------------------
+  const resourceStore = () => {
+    if (!resources?.store || !resources?.reader) throw problem(501, 'not_available', 'Making a course from your own resources is not available on this server.')
+    return resources
+  }
+  const hosted = (id) => (resources?.hostedUrl ? resources.hostedUrl(id) : `${String(appOrigin() || '').replace(/\/$/, '')}/courses/sources/${id}`)
+  const RESOURCE_ID = /^[A-Za-z0-9_-]{1,64}$/
+  const resourceView = (doc, extra = {}) => ({
+    resourceId: doc._id, kind: doc.kind, readable: true, title: doc.title, author: doc.author || '', site: doc.site || '',
+    url: doc.kind === 'url' ? doc.canonicalUrl || doc.sourceUrl || '' : hosted(doc._id), words: doc.words, truncated: Boolean(doc.truncated),
+    credit: doc.author || doc.site || '', own: Boolean(doc.own), ...extra,
+  })
+  // whether this person may make a course from resources now (Pro on Cloud, or a free try left); throws the upgrade
+  async function resourceGate(person) {
+    if (!caps.resourceAccess) return { ok: true, via: 'tier' }
+    const access = await caps.resourceAccess({ userId: person.userId })
+    if (!access?.ok) throw problem(402, 'course_resource_upgrade', access?.words || 'Making a course from your own posts and files is not open to you here.', { details: { upgrade: access?.upgrade !== false, tier: access?.tier || null } })
+    return access
+  }
+
+  /**
+   * Read one resource the person shares and keep it (30 days, or while a published course cites it): a link (that page,
+   * on its own site, when robots.txt allows; never behind a paywall or a sign-in), pasted text, an attached text or
+   * captions file, or one of their slates. No agent call. A resource that cannot be read is answered, not thrown:
+   * { readable: false, reason, message } says why in one sentence and nothing is kept.
+   */
+  async function addResource(principal, input = {}) {
+    const person = await who(principal)
+    const { store, reader, readSlate } = resourceStore()
+    const access = await resourceGate(person)
+    const given = ['url', 'text', 'upload', 'slateId'].filter((key) => input[key] !== undefined && input[key] !== null && input[key] !== '')
+    if (given.length !== 1) throw problem(400, 'invalid_request', 'Share one thing at a time: a url, pasted text, a file (upload) or one of your slates (slateId).')
+    let read
+    let own = false
+    if (input.url !== undefined) {
+      // a page read from the web counts against today's reads (per person and per network address)
+      if (caps.takeResourceRead) await caps.takeResourceRead({ userId: person.userId, address: principal?.address })
+      read = await reader.readUrl(String(input.url))
+    } else if (input.text !== undefined) read = reader.fromText({ text: input.text, title: input.title || '' })
+    else if (input.upload !== undefined) read = reader.fromUpload(input.upload || {})
+    else {
+      const slate = readSlate ? await readSlate(principal, String(input.slateId)) : null
+      if (!slate) throw problem(404, 'not_found', 'Slate not found or unavailable.')
+      own = slate.own === true
+      read = reader.fromSlate({ slateId: slate.slateId, title: slate.title, nodes: slate.nodes, author: slate.author || '' })
+    }
+    if (!read?.ok) return { resourceId: null, readable: false, reason: read?.reason || 'unreadable', message: read?.message || 'Slatebox could not read that.', ...(input.url && { label: String(input.url).slice(0, 200) }) }
+    // the words pass the policy before anything is kept: a resource Slatebox would not build from is declined now
+    const seen = checkText(read.resource.text, { mode: 'content' })
+    if (seen.verdict === 'blocked') return { resourceId: null, readable: false, reason: 'declined', message: DECLINE_COPY.blocked }
+    const at = now()
+    const doc = { _id: newId(), userId: person.userId, ...read.resource, own, readAt: at, expiresAt: new Date(at.getTime() + PUBLIC_BUILD_LIMITS.draftDays * DAY) }
+    await store.insertOne(doc)
+    return resourceView(doc, { ...(access.via === 'try' && { freeTry: true }) })
+  }
+
+  async function loadResources(person, ids) {
+    const { store } = resourceStore()
+    const rows = await store.find({ _id: { $in: ids }, userId: person.userId }).toArray()
+    const byId = new Map(rows.filter((r) => !r.expiresAt || new Date(r.expiresAt) > now()).map((r) => [r._id, r]))
+    return ids.map((id) => byId.get(id)).filter(Boolean)
+  }
+
+  // a build that runs on after the call that started it returns (go now): its promise, for status to wait on in tests
+  const running = new Map()
+  function buildSoon(principal, draftId, input) {
+    const run = answer(principal, { draftId, ...input }).catch(() => null).finally(() => running.delete(draftId))
+    running.set(draftId, run)
+    return run
+  }
+  /** Waits for a build started by "go now" (tests and scripts; the page polls courses.build.status instead). */
+  const settled = (draftId) => running.get(draftId) || Promise.resolve(null)
+  const workingView = async (draft) => ({ ...(await view(draft)), stage: 'working', working: 'research', progress: progressOf('research') })
+
+  /**
+   * A course from the person's own resources, in conversation (courses.build.start with resources). Each resource is a
+   * stored resourceId (courses.resources.add) or an https address read now. The person confirms they wrote them or
+   * have the right to use them (attest: an agent passes it only after its person says yes); without it the answer is
+   * 409 attest_required and nothing is spent. Then one build is taken (Pro on Cloud, or the one free try), and one
+   * cheap talk call says what the course would be and asks at most three skippable questions. With go (or "go now" in
+   * the brief, or the talk hearing it) the build runs straight away with the defaults and the answer is stage working.
+   */
+  async function startFromResources(principal, { topic = '', resources: shared = [], brief = '', go = false, attest = false, credit = '' }) {
+    const person = await who(principal)
+    resourceStore()
+    const access = await resourceGate(person)
+    const max = Math.min(RESOURCE_BUILD.maxResources, access.resourcesPerBuild || RESOURCE_BUILD.maxResources)
+    if (shared.length > max) throw problem(400, 'invalid_request', `A course takes up to ${max} resources.`, { details: { field: 'resources' } })
+    const wish = normalizeText(brief, RESOURCE_BUILD.briefChars + 1)
+    if (wish.length > RESOURCE_BUILD.briefChars) throw problem(400, 'invalid_request', `Keep what you ask for to ${RESOURCE_BUILD.briefChars} characters or fewer.`, { details: { field: 'brief' } })
+    if (wish) {
+      const seen = checkText(wish, { mode: 'message' })
+      if (seen.verdict !== 'ok') return { draftId: null, stage: 'declined', message: seen.message || DECLINE_COPY.off_task }
+    }
+    // links given straight here are read now, the same way courses.resources.add reads them
+    const ids = []
+    const unreadable = []
+    for (const item of shared) {
+      const value = String(item ?? '').trim()
+      if (/^https:\/\//i.test(value)) {
+        const added = await addResource(principal, { url: value })
+        if (added.readable) ids.push(added.resourceId)
+        else unreadable.push({ url: value.slice(0, 200), reason: added.reason, message: added.message })
+      } else if (RESOURCE_ID.test(value)) ids.push(value)
+      else throw problem(400, 'invalid_request', 'Each resource is a resourceId from courses.resources.add or an https address.', { details: { field: 'resources' } })
+    }
+    const docs = await loadResources(person, [...new Set(ids)])
+    if (!docs.length) throw problem(422, 'resource_unreadable', unreadable[0]?.message || 'Slatebox could not read any of those. Paste the text or attach it instead.', { details: { unreadable } })
+    // the one step "go now" never skips: the person says these are theirs to use (their own slates need no word)
+    const needsWord = docs.some((d) => !(d.kind === 'slate' && d.own))
+    if (needsWord && attest !== true) {
+      throw problem(409, 'attest_required', principal?.kind === 'agent' ? ATTEST_WORDS.agent : ATTEST_WORDS.ask, {
+        details: { confirm: ATTEST_WORDS.confirm, resources: docs.map((d) => resourceView(d)), unreadable },
+      })
+    }
+    // the material passes the policy too, before any build is taken or anything is spent
+    const seen = checkText(docs.map((d) => `${d.title}\n${d.text}`).join('\n\n'), { mode: 'content' })
+    if (seen.verdict === 'blocked') return { draftId: null, stage: 'declined', message: DECLINE_COPY.blocked }
+    const id = newId()
+    const build = await caps.startBuild({ userId: person.userId, buildId: id, address: principal?.address, resources: true })
+    const at = now()
+    const ordered = [...docs].sort((a, b) => (b.text?.length || 0) - (a.text?.length || 0))
+    const own = docs.every((d) => d.kind === 'slate' && d.own)
+    const drafted = {
+      _id: id, userId: person.userId, guest: Boolean(person.guest), mode: 'resources', topic: normalizeText(topic, TOPIC_MAX_CHARS) || words(ordered[0].title, TOPIC_MAX_CHARS),
+      resources: ordered.map((d, i) => ({ resourceId: d._id, kind: d.kind, title: d.title, author: d.author || '', site: d.site || '', url: d.kind === 'url' ? d.canonicalUrl || d.sourceUrl || '' : hosted(d._id), words: d.words || 0, license: d.license || '', role: i === 0 ? 'spine' : 'support' })),
+      brief: wish,
+      attestation: needsWord ? { at, version: ATTEST_VERSION, words: ATTEST_WORDS.confirm, credit: normalizeText(credit, 120), own, by: principal?.kind === 'agent' ? 'agent' : 'person', resources: docs.map((d) => ({ resourceId: d._id, sha256: d.sha256 })) } : { at, version: ATTEST_VERSION, own: true, by: 'own-slates', resources: docs.map((d) => ({ resourceId: d._id, sha256: d.sha256 })) },
+      stage: 'working', working: 'scope', build, policy: { verdict: 'ok', sensitive: seen.sensitive || [], disclaimers: [] },
+      sections: [], rev: 0, createdAt: at, updatedAt: at, expiresAt: new Date(at.getTime() + PUBLIC_BUILD_LIMITS.draftDays * DAY),
+    }
+    await drafts.insertOne(drafted)
+    // the talk: what Slatebox read and the course it would make (a failed call still lets the person build)
+    let plan = { topic: '', angle: '', audience: null, minutes: null, reply: '', questions: [], go: false }
+    try {
+      plan = readPlan(readToolInput(await ask(person, drafted, talkRequest({ resources: ordered, brief: wish, lengths: build.lengths, turn: 0 }), principal), ['topic', 'reply']), { lengths: build.lengths })
+    } catch { /* the plan's defaults stand */ }
+    const reply = plan.reply && checkText(plan.reply, { mode: 'content' }).verdict === 'ok' ? plan.reply : talkFallback(ordered)
+    const angle = plan.angle && checkText(plan.angle, { mode: 'message' }).verdict === 'ok' ? words(plan.angle, ANGLE_MAX_CHARS) : ''
+    const courseTopic = normalizeText(topic, TOPIC_MAX_CHARS) || words(plan.topic, TOPIC_MAX_CHARS) || drafted.topic
+    // the agent's scope check on what the course would teach, as for any course (fail closed later, in answer)
+    const verdict = await classifyTopic(courseTopic, { angle, classifier: async () => readToolInput(await ask(person, drafted, scopeRequest({ topic: courseTopic, angle }), principal), ['verdict']) })
+    const policy = { verdict: verdict.verdict, sensitive: [...new Set([...list(verdict.sensitive), ...list(seen.sensitive)])].filter((k) => SENSITIVE_KINDS.includes(k)), disclaimers: [], classifier: verdict.classifier }
+    policy.disclaimers = policy.sensitive.map((kind) => DISCLAIMER_TEXT[kind])
+    if (verdict.verdict !== 'ok') {
+      const declined = await save(drafted, { stage: 'declined', working: null, topic: courseTopic, policy, message: verdict.message || DECLINE_COPY.off_task })
+      if (build.resourceTry && caps.giveBackResourceTry) { await caps.giveBackResourceTry({ userId: person.userId }).catch(() => null); await drafts.updateOne({ _id: id }, { $set: { tryReturned: true } }) }
+      return view(declined)
+    }
+    const defaults = resourceDefaults({ words: docs.reduce((n, d) => n + (d.words || 0), 0), lengths: build.lengths, audience: plan.audience })
+    const suggested = { audience: defaults.audience, minutes: plan.minutes || defaults.minutes, angle }
+    const next = await save(drafted, { stage: 'interview', working: null, topic: courseTopic, policy, suggested, talk: { reply, questions: plan.questions, turns: 0 } })
+    if (go === true || isGoNow(wish) || plan.go) {
+      buildSoon(principal, id, { skip: true, audience: suggested.audience, minutes: suggested.minutes })
+      return workingView(next)
+    }
+    return view(next)
+  }
+
+  // what Slatebox says when the talk call could not answer: what it read, and that it can build now
+  const talkFallback = (docs) => {
+    const named = docs.slice(0, 3).map((d) => `"${words(d.title, 80)}"${d.author ? ` by ${words(d.author, 60)}` : ''}`).join(' and ')
+    return `I read ${named}. I can turn ${docs.length === 1 ? 'it' : 'them'} into a short course. Who is it for, and how long should it be? Or say go now and I will build it straight away.`
+  }
+
+  /**
+   * The conversation about a course from resources, before it is built (courses.build.talk): the person answers in
+   * their own words. "Go now" (or the talk hearing it) builds straight away; otherwise one cheap talk call updates the
+   * plan and answers, and after RESOURCE_BUILD.talkTurns turns Slatebox builds with what it has. A topic course takes
+   * the words as its angle and builds. → the draft (stage interview, or working once it builds)
+   */
+  async function talk(principal, { draftId, message = '' } = {}) {
+    const { draft, person } = await load(principal, draftId)
+    if (draft.stage !== 'interview') throw problem(409, 'not_waiting', BUILD_WORDS.needsAnswer)
+    const said = normalizeText(message, RESOURCE_BUILD.briefChars + 1)
+    if (!said) throw problem(400, 'invalid_request', 'Say what you want, or say go now.')
+    if (said.length > RESOURCE_BUILD.briefChars) throw problem(400, 'invalid_request', `Say it in ${RESOURCE_BUILD.briefChars} characters or fewer.`)
+    const seen = checkText(said, { mode: 'message' })
+    if (seen.verdict !== 'ok') throw problem(422, 'declined', seen.message || DECLINE_COPY.off_task)
+    const lengths = list(draft.build?.lengths)
+    if (isGoNow(said)) {
+      buildSoon(principal, draft._id, { skip: true, ...(draft.suggested?.audience && { audience: draft.suggested.audience }), ...(lengths.includes(draft.suggested?.minutes) && { minutes: draft.suggested.minutes }) })
+      return workingView(draft)
+    }
+    if (draft.mode !== 'resources') {
+      buildSoon(principal, draft._id, { angle: words(said, ANGLE_MAX_CHARS) })
+      return workingView(draft)
+    }
+    const docs = await loadResources(person, list(draft.resources).map((r) => r.resourceId))
+    const turns = (draft.talk?.turns || 0) + 1
+    const brief = words(`${draft.brief || ''} ${said}`, RESOURCE_BUILD.briefChars)
+    let plan = null
+    try {
+      plan = readPlan(readToolInput(await ask(person, draft, talkRequest({ resources: docs, brief: draft.brief || '', message: said, lengths, turn: turns }), principal), ['topic', 'reply']), { lengths })
+    } catch { plan = null }
+    const angle = plan?.angle && checkText(plan.angle, { mode: 'message' }).verdict === 'ok' ? words(plan.angle, ANGLE_MAX_CHARS) : draft.suggested?.angle || ''
+    const suggested = { audience: plan?.audience || draft.suggested?.audience || 'some', minutes: plan?.minutes || draft.suggested?.minutes || null, angle }
+    const reply = plan?.reply && checkText(plan.reply, { mode: 'content' }).verdict === 'ok' ? plan.reply : 'Got it. I will build it with that in mind.'
+    const goes = Boolean(plan?.go) || turns >= RESOURCE_BUILD.talkTurns
+    const next = await save(draft, { brief, suggested, talk: { reply, questions: goes ? [] : list(plan?.questions), turns, said: [...list(draft.talk?.said), said].slice(-4) } })
+    if (goes) {
+      buildSoon(principal, draft._id, { skip: true, audience: suggested.audience, ...(lengths.includes(suggested.minutes) && { minutes: suggested.minutes }) })
+      return workingView(next)
+    }
+    return view(next)
+  }
+
+  /**
+   * The research for a course from resources: the person's resources are the course's provided sources (read and
+   * kept by Slatebox now, cited at their own address or their Slatebox source page). Web research only supports them:
+   * it runs for a course of 15 minutes or more while the build keeps its reserve, its finds are checked like any
+   * source (none from the material's own sites past the per-site limit), and when it fails or finds nothing the
+   * course is still built from the person's material (a note on the draft, never a failed build).
+   */
+  async function researchResources(principal, person, draft) {
+    const docs = await loadResources(person, list(draft.resources).map((r) => r.resourceId))
+    if (!docs.length) throw problem(410, 'resource_gone', 'The resources this course was built from are gone. Share them again to start a new course.')
+    const changed = list(draft.attestation?.resources).some((r) => docs.find((d) => d._id === r.resourceId)?.sha256 !== r.sha256)
+    if (changed) throw problem(409, 'resource_changed', 'A resource changed since you confirmed it. Start the course again.')
+    const credit = draft.attestation?.credit || ''
+    const { artifacts } = providedSources(docs, { now: now(), hostedUrl: hosted, credit })
+    const attempts = []
+    let support = { artifacts: [], quotes: [], videos: [] }
+    let supportNote = null
+    const { audience, minutes, angle } = draft.interview
+    const wantsContext = minutes >= 15 || /\b(context|background|sources?|research|history|evidence)\b/i.test(draft.brief || '')
+    if (wantsContext && await canImprove(draft)) {
+      try {
+        const spine = artifacts[0]
+        const asked = researchRequest({ topic: draft.topic, audience, minutes, angle, sensitive: draft.policy?.sensitive || [], resources: true, source: { text: String(spine.excerpt || '').slice(0, 6000), address: spine.url } })
+        const answered = await charged(person, draft, () => search(asked, principal))
+        const ownUrls = new Set(artifacts.map((a) => urlKey(a.url)))
+        const perSite = new Map()
+        for (const a of artifacts) { const site = siteKey(a.url); perSite.set(site, (perSite.get(site) || 0) + 1) }
+        const candidates = parseCandidates(answered?.text).filter((c) => {
+          const url = c.kind === 'artifact' ? c.artifact?.url : c.media?.url
+          if (!url || ownUrls.has(urlKey(url))) return false
+          if (c.kind !== 'artifact') return true
+          const site = siteKey(url)
+          if ((perSite.get(site) || 0) >= 2) return false
+          perSite.set(site, (perSite.get(site) || 0) + 1)
+          return true
+        })
+        attempts.push({ support: true, candidates: candidates.length, incomplete: Boolean(answered?.incomplete), chars: String(answered?.text ?? '').length, ...(answered?.usage && { usage: answered.usage }) })
+        support = confirmedSources(await verifier.verifySources(candidates))
+        if (!support.artifacts.length && !support.videos.length) supportNote = 'No other sources were confirmed, so the course rests on your material alone.'
+      } catch (error) {
+        attempts.push({ support: true, failed: typeof error?.code === 'string' ? error.code : 'failed' })
+        supportNote = 'Slatebox could not look for other sources just now, so the course rests on your material alone.'
+      }
+    } else supportNote = minutes < 15 ? null : 'There was not enough agent time left to look for other sources, so the course rests on your material alone.'
+    // the supporting finds after the person's own (a1 ...), renumbered, at most RESOURCE_BUILD.supportMax
+    const offset = artifacts.length
+    const idMap = new Map()
+    const extra = support.artifacts.slice(0, RESOURCE_BUILD.supportMax).map((a, i) => { const id = `a${offset + i + 1}`; idMap.set(a.id, id); return { ...a, id } })
+    const quotes = support.quotes.filter((q) => idMap.has(q.artifactId)).map((q, i) => ({ ...q, id: `q${i + 1}`, artifactId: idMap.get(q.artifactId) }))
+    const sources = { artifacts: [...artifacts, ...extra], quotes, videos: support.videos.slice(0, 2) }
+    return save(draft, { sources, droppedSources: 0, research: attempts, supportNote, working: 'draft' })
   }
 
   // ---- 2 to 6. the interview's answers, then research, draft and review -------------------------------------------
@@ -1600,10 +1890,20 @@ export function createPublicCourseBuilder({
     }
     // "Just build it" skips what is left of the interview: an audience or a length the person already picked stays
     // (only the angle, which they did not give, is left out)
+    // a course from the person's own material: what the talk suggested, else the defaults from how much there is
+    const fallback = draft.mode === 'resources'
+      ? resourceDefaults({ words: list(draft.resources).reduce((n, r) => n + (r.words || 0), 0), lengths, audience: draft.suggested?.audience })
+      : { audience: 'new', minutes: lengths.includes(15) ? 15 : lengths[0] || 10 }
+    const suggestedMinutes = draft.mode === 'resources' && lengths.includes(draft.suggested?.minutes) ? draft.suggested.minutes : null
     const interview = {
-      audience: AUDIENCES.includes(audience) ? audience : 'new',
-      minutes: pickedMinutes || (lengths.includes(15) ? 15 : lengths[0] || 10),
-      angle: angleText, skipped: Boolean(skip),
+      audience: AUDIENCES.includes(audience) ? audience : fallback.audience,
+      minutes: pickedMinutes || suggestedMinutes || fallback.minutes,
+      angle: angleText || (draft.mode === 'resources' ? words(draft.suggested?.angle, ANGLE_MAX_CHARS) : ''), skipped: Boolean(skip),
+    }
+    // a free try given back when an earlier try of this build failed before drafting is taken again to try once more
+    if (draft.mode === 'resources' && draft.tryReturned && caps.takeResourceTry) {
+      await caps.takeResourceTry({ userId: person.userId })
+      await drafts.updateOne({ _id: draft._id }, { $set: { tryReturned: false } })
     }
     let working = await save(draft, { stage: 'working', working: 'research', interview, policy, failure: null, message: null })
     try {
@@ -1618,13 +1918,19 @@ export function createPublicCourseBuilder({
       const fresh = await drafts.findOne({ _id: draft._id })
       // a failed review leaves a usable draft: it is ready, unreviewed
       if (fresh?.script) await drafts.updateOne({ _id: draft._id }, { $set: { stage: 'ready', working: null, failure, rev: (fresh.rev || 0) + 1 } })
-      else await drafts.updateOne({ _id: draft._id }, { $set: { stage: 'failed', working: null, failure, rev: (fresh?.rev || 0) + 1 } })
+      else {
+        // a free try of a course from resources that failed before anything was drafted is given back
+        const giveBack = fresh?.mode === 'resources' && fresh.build?.resourceTry && !fresh.tryReturned && caps.giveBackResourceTry
+        if (giveBack) await caps.giveBackResourceTry({ userId: person.userId }).catch(() => null)
+        await drafts.updateOne({ _id: draft._id }, { $set: { stage: 'failed', working: null, failure, rev: (fresh?.rev || 0) + 1, ...(giveBack && { tryReturned: true }) } })
+      }
       if (fresh?.script) return view(await drafts.findOne({ _id: draft._id }))
       throw error?.status ? error : problem(502, 'agent_unavailable', BUILD_WORDS.noDraft)
     }
   }
 
   async function research(principal, person, draft) {
+    if (draft.mode === 'resources') return researchResources(principal, person, draft)
     let source = null
     if (draft.url) {
       const read = await readSource(draft.url, principal)
@@ -1987,6 +2293,8 @@ export function createPublicCourseBuilder({
       eraCheckQuestions: Object.fromEntries(Object.entries(checks).map(([id, c]) => [id, c.questions.length])),
       title: draft.title, summary: draft.summary, badgeName: draft.badgeName, minutes: draft.interview?.minutes ?? null, audience: draft.interview?.audience ?? null,
       sensitive: [...(draft.policy?.sensitive || [])], rubric: draft.rubric || null, problems, policy: policy.verdict,
+      // a course from the person's own resources credits them on the course page and the badge
+      ...(draft.mode === 'resources' && { basedOn: basedOnOf(draft.resources, { credit: draft.attestation?.credit || '', own: draft.attestation?.own === true }), provided: list(draft.attestation?.resources).map((r) => ({ ...r })) }),
     }
   }
 
@@ -2076,6 +2384,12 @@ export function createPublicCourseBuilder({
     }
     const entry = publishEntry(final)
     await drafts.updateOne({ _id: draftId }, { $set: { entry, minutes: final.minutes, ...(final.rubric && { rubric: final.rubric }), updatedAt: now() } })
+    // publishing a course from resources keeps what it cites (its source pages) for as long as the course is there
+    if (review && list(final.provided).length && resources?.store) {
+      for (const { resourceId } of final.provided) {
+        try { await resources.store.updateOne({ _id: resourceId, userId: current.userId }, { $unset: { expiresAt: '' }, $set: { cited: true } }) } catch { /* kept 30 days at least */ }
+      }
+    }
     return { entry, final }
   }
 
@@ -2158,7 +2472,7 @@ export function createPublicCourseBuilder({
     }
   }
 
-  return Object.freeze({ start, answer, revise, keep, discard, component, status, preview, previewSlates, finalScript, forPublish, view, tryAnswer })
+  return Object.freeze({ start, answer, talk, addResource, settled, revise, keep, discard, component, status, preview, previewSlates, finalScript, forPublish, view, tryAnswer })
 }
 
 /** Where a working build is, for the author: which of the four steps, in plain words. */
@@ -2205,3 +2519,5 @@ function sourceIdsOf(step, sources) {
 }
 
 export { STAGES as PUBLIC_BUILD_STAGES }
+// courses from the person's own resources: the pure parts, for the request goldens and the tests
+export { talkRequest, providedSources, resourceDefaults, readPlan, basedOnOf } from './resource-course.mjs'

@@ -15,6 +15,14 @@ import { defaultGenerated, generatedFor } from "./generated.js";
 export const COURSE_HELP = `Usage:
   slatebox course start "TOPIC" [--url URL] [--skip] start a course; prints the interview
                                                      (--skip: just build it, the interview skipped)
+  slatebox course resource URL | @FILE | --text TEXT [--title T] | --slate SHAREID
+                                                     read one of your own posts, notes, files (.txt .md .html
+                                                     .vtt .srt) or slates to build a course from; prints its id
+  slatebox course from RESOURCE... [--brief TEXT] [--go] --attest [--credit NAME]
+                                                     a course from your own resources (ids, or https links):
+                                                     --attest says you wrote them or may use them (ask first);
+                                                     --go builds straight away, else Slatebox asks a few things
+  slatebox course talk BUILD "WHAT YOU WANT"         answer Slatebox about a course from resources ("go now" builds)
   slatebox course answer BUILD [--audience new|some|deep] [--minutes 10|15|30] [--angle TEXT] | --skip
                                                      research, draft and review it
   slatebox course status [BUILD]                     one build (where it is, its sections), or your builds
@@ -48,6 +56,13 @@ Exit codes: 0 done, 1 other failure, 2 usage, 3 sign-in, 4 access, 5 refused (40
 const OPTIONS = {
   help: { type: "boolean", short: "h" },
   url: { type: "string" },
+  text: { type: "string" },
+  title: { type: "string" },
+  slate: { type: "string" },
+  brief: { type: "string" },
+  credit: { type: "string" },
+  go: { type: "boolean" },
+  attest: { type: "boolean" },
   audience: { type: "string" },
   minutes: { type: "string" },
   angle: { type: "string" },
@@ -97,6 +112,27 @@ export function courseCall(words, values) {
         // --skip: the person said to just build it; the interview is answered with skip at once (courses.build.answer)
         ...(values.skip && { then: (out) => (out?.stage === "interview" && out.draftId ? { method: "courses.build.answer", input: { draftId: out.draftId, skip: true } } : null) }),
       };
+    case "resource": {
+      const given = [rest[0] !== undefined, values.text !== undefined, values.slate !== undefined].filter(Boolean).length;
+      if (given !== 1) throw new UsageError("Give one resource: a link, @FILE, --text TEXT or --slate SHAREID.");
+      if (values.text !== undefined) return { method: "courses.resources.add", input: { text: values.text, ...(values.title && { title: values.title }) } };
+      if (values.slate !== undefined) return { method: "courses.resources.add", input: { slateId: values.slate } };
+      if (rest[0].startsWith("@")) {
+        const path = rest[0].slice(1);
+        let bytes;
+        try { bytes = readFileSync(path); } catch { throw new UsageError("Could not read that file."); }
+        return { method: "courses.resources.add", input: { upload: { name: path.split(/[\\/]/).pop(), base64: bytes.toString("base64") } } };
+      }
+      return { method: "courses.resources.add", input: { url: rest[0] } };
+    }
+    case "from":
+      if (!rest.length) throw new UsageError("Give the resources: ids from slatebox course resource, or https links.");
+      return {
+        method: "courses.build.start",
+        input: { resources: rest, ...(values.brief && { brief: values.brief }), ...(values.go && { go: true }), ...(values.attest && { attest: true }), ...(values.credit && { credit: values.credit }), ...(values.topic && { topic: values.topic }) },
+      };
+    case "talk":
+      return { method: "courses.build.talk", input: { draftId: need(rest[0], "the build (draftId)"), message: need(rest.slice(1).join(" ").trim(), "what you want, or go now") } };
     case "answer":
       return {
         method: "courses.build.answer",
@@ -164,7 +200,7 @@ export function courseCall(words, values) {
     case "catalog":
       return { method: "courses.catalog", input: { ...(values.topic && { topic: values.topic }), ...(values.q && { q: values.q }) } };
     default:
-      throw new UsageError("Choose start, answer, status, revise, keep, discard, component, check, view, preview, publish, list, visibility, unpublish, report or catalog.");
+      throw new UsageError("Choose start, resource, from, talk, answer, status, revise, keep, discard, component, check, view, preview, publish, list, visibility, unpublish, report or catalog.");
   }
 }
 
@@ -173,11 +209,13 @@ export function nextLine(method, out) {
   const draft = out?.drafts?.[0] ?? out;
   if (method === "courses.build.start" || method === "courses.build.answer" || method === "courses.build.status" || method.startsWith("courses.build.") && draft?.stage) {
     if (draft?.stage === "declined") return `Declined: ${draft.message}`;
+    if (draft?.stage === "interview" && draft.from === "resources") return `Build ${draft.draftId}: ${draft.talk?.reply || "Slatebox read your resources."} Answer: slatebox course talk ${draft.draftId} "for product managers", or "go now".`;
     if (draft?.stage === "interview") return `Build ${draft.draftId}: who is it for (${draft.chips.audience.map((c) => c.id).join(", ")}), how long (${draft.chips.minutes.map((c) => c.id).join(", ")} minutes), any angle? Answer: slatebox course answer ${draft.draftId} --audience new --minutes ${draft.chips.minutes[0]?.id ?? 10}, or --skip.`;
     if (draft?.stage === "working") return `Build ${draft.draftId} is working${draft.progress ? ` (${draft.progress.step} of ${draft.progress.of}: ${draft.progress.words})` : ""}. Read it again: slatebox course status ${draft.draftId}`;
     if (draft?.stage === "ready") return `Build ${draft.draftId} is drafted: ${draft.sections.length} sections. See it: slatebox course view ${draft.draftId}. Keep, discard or revise them, then: slatebox course check ${draft.draftId}`;
     if (draft?.stage === "failed") return `Build ${draft.draftId} stopped: ${draft.failure?.message || "answer again to try once more"}`;
   }
+  if (method === "courses.resources.add") return out?.readable ? `Read "${out.title}" (${out.words} words): ${out.resourceId}. Build from it: slatebox course from ${out.resourceId} --attest [--go]` : `Not read: ${out?.message || "it could not be read"}`;
   if (method === "courses.build.check") return out.ready ? "Ready to publish." : `Not ready: ${out.items.filter((i) => !i.pass && i.severity === "error").map((i) => i.fixHint || i.label).slice(0, 3).join(" ")}`;
   if (method === "courses.build.slates") return `Preview: ${out.url ?? out.shareId}`;
   if (method === "courses.view") return `${out.title || "The course"}: ${out.stops?.length ?? 0} of ${out.totalStops ?? 0} stops${out.url ? ` (${out.url})` : ""}. In an MCP host, show_course shows it inline.`;

@@ -154,5 +154,7 @@ export function publicCourseShape(item) {
     visibility: course.visibility || 'public', indexable: isIndexable(item), staffPick: Boolean(course.staffPick),
     rating: { average: averageRating(course.stats), count: course.stats?.ratingCount || 0 },
     checking: item.status === 'hidden',
+    // a course made from its author's own posts, notes or slates: what it is based on, for the page and the badge
+    ...(Array.isArray(course.basedOn) && course.basedOn.length && { basedOn: course.basedOn.slice(0, 5).map((b) => ({ title: String(b?.title || ''), url: String(b?.url || ''), ...(b?.author && { author: String(b.author) }) })) }),
   }
 }

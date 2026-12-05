@@ -85,7 +85,20 @@ const intent = (card, cardId, vendor, extra = {}) => ({ intent: `integrations.${
 
 test('the card registry maps each kind to its component', () => {
   // Restated (conversational parity u3, 2026-12-04): export, download, Mermaid and embed cards (scripts/chat-cards-export-render.test.mjs).
-  assert.deepEqual(Object.keys(CHAT_CARDS).sort(), ['connect', 'connected', 'disconnect', 'download', 'embed', 'invite', 'mermaid', 'save-to'])
+  // Restated (course from your own posts, 2026-12-05): the Make it a course card (chat-intents/course.mjs).
+  assert.deepEqual(Object.keys(CHAT_CARDS).sort(), ['connect', 'connected', 'course', 'disconnect', 'download', 'embed', 'invite', 'mermaid', 'save-to'])
+})
+
+test('the Make it a course card opens the builder with what was named; nothing runs before the click', async () => {
+  calls.length = 0
+  const intent = { intent: 'courses.fromResources', actionId: 'courses.resources.add', card: 'course', args: { urls: 'https://blog.slatebox.com/a/', slate: true, go: true }, confirm: false, personOnly: false, mcpTool: 'add_course_resource' }
+  const { host, done } = await mount(h(CHAT_CARDS.course, { intent, shareId: 'sh1' }))
+  const open = host.querySelector('[data-course-card-open]')
+  assert.equal(open.textContent, 'Build it now')
+  assert.equal(open.getAttribute('href'), '/courses/new?from=https%3A%2F%2Fblog.slatebox.com%2Fa%2F&slate=sh1&go=1')
+  assert.match(host.textContent, /This slate/)
+  assert.equal(calls.length, 0, 'no call until the person presses it')
+  await done()
 })
 
 test('connect: logo, what it is for, what lands, how to sign in, the cost; Connect runs the link\'s plan in the sign-in window, then the tools are chosen here', async () => {

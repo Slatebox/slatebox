@@ -6,6 +6,7 @@
 // The actions every surface calls: server/actions/learn-public-build.mjs (deps.publicCourseBuilder, mount.js).
 import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
+import { WebApp } from 'meteor/webapp'
 import { Random } from 'meteor/random'
 import { gradeQuiz, readPlacements } from 'slateboxjs/workshops/model'
 import req from '../methods/ai/req'
@@ -20,8 +21,14 @@ import { publicCourseCaps } from './public-caps-meteor'
 import { createSourceVerifier, safeFetchUrl, videoPublishersFrom } from './source-verify.mjs'
 import { RESEARCH_MAX_TOKENS, createPublicCourseBuilder, PUBLIC_FEATURE, researchUsageOf, searchPlanOf } from './public-builder.mjs'
 import { coursePublisher } from './meteor'
+import { createResourceReader } from './resource-reader.mjs'
 
 export const CourseDrafts = new Mongo.Collection('courseDrafts')
+// courses from the person's own resources (owner 2026-12-05): what they shared, read and kept 30 days (resource-reader.mjs)
+export const CourseResources = new Mongo.Collection('courseResources')
+const origin = () => String(Meteor.settings.public?.baseUrl || '').replace(/\/$/, '')
+/** The Slatebox page a resource with no public address of its own (pasted text, a file, a slate) is cited at. */
+export const hostedSourceUrl = (resourceId) => `${origin()}/courses/sources/${resourceId}`
 
 // The research: one call to the learn surface's model with its provider's web search where it has one (OpenAI's and
 // Meta's Responses APIs, Anthropic's web search tool, OpenRouter's web plugin); a provider without one answers from what the
@@ -83,12 +90,50 @@ export const publicCourseBuilder = createPublicCourseBuilder({
   // the preview as real private slates (courses.build.slates): the same slate publisher a published course uses
   slatePreview: { publish: (input) => coursePublisher.publish(input), removeSlates: (ids) => coursePublisher.removeSlates(ids) },
   appOrigin: () => Meteor.settings.public?.baseUrl || '',
+  resources: {
+    store: CourseResources.rawCollection(),
+    reader: createResourceReader(),
+    hostedUrl: hostedSourceUrl,
+    // a slate the caller may open (the canvas's own rule), its notes and whether it is theirs
+    async readSlate(principal, shareId) {
+      if (typeof shareId !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(shareId)) return null
+      // loaded on use: the canvas's access rule imports the action registry, which imports this file
+      const { resolvePresentationSlate } = await import('../methods/creative-slates')
+      const access = await resolvePresentationSlate(shareId, principal?.userId || null).catch(() => null)
+      const slate = access?.slateBase
+      if (!slate) return null
+      const owner = slate.userId === principal?.userId
+      const user = owner ? await Meteor.users.findOneAsync(principal.userId, { fields: { profile: 1 } }) : null
+      const author = user ? [user.profile?.firstName, user.profile?.lastName].filter(Boolean).join(' ') : ''
+      return { slateId: slate._id, title: slate.options?.name || slate.options?.title || 'My slate', nodes: slate.nodes || [], own: owner, author }
+    },
+  },
+})
+
+// The source page of a resource with no public address of its own: its text as the person shared it, with its credit,
+// read-only and never indexed. Its address is unguessable and appears only in the course that cites it.
+const escapeHtml = (text) => String(text ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+const handlers = WebApp.handlers || WebApp.connectHandlers
+handlers.use('/courses/sources', async (request, res, next) => {
+  const id = new URL(request.url, 'http://x').pathname.replace(/^\//, '').replace(/\/$/, '')
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id) || request.method !== 'GET') return next()
+  const doc = await CourseResources.findOneAsync({ _id: id }, { fields: { kind: 1, title: 1, author: 1, site: 1, text: 1, readAt: 1 } }).catch(() => null)
+  if (!doc || doc.kind === 'url') {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'X-Robots-Tag': 'noindex' })
+    return res.end('Not found')
+  }
+  const paragraphs = String(doc.text || '').split('\n').map((line) => (line.startsWith('# ') ? `<h2>${escapeHtml(line.slice(2))}</h2>` : `<p>${escapeHtml(line)}</p>`)).join('\n')
+  const credit = doc.author ? ` by ${escapeHtml(doc.author)}` : ''
+  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'public, max-age=300', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'" })
+  return res.end(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(doc.title)}</title><style>body{font:17px/1.6 Georgia,serif;max-width:44rem;margin:2rem auto;padding:0 1rem;color:#1d1a16}small{color:#6b625a;font-family:system-ui,sans-serif}</style></head><body><small>A source of a Slatebox course, shared by its author.</small><h1>${escapeHtml(doc.title)}</h1><p><small>${credit ? `Written${credit}.` : ''}</small></p>${paragraphs}</body></html>`)
 })
 
 /** A guest signs up as another account (methods/guest-handover.js through learn.claimGuest): their builds move with them. */
 export async function claimGuestDrafts(guestId, userId) {
   if (!guestId || !userId || guestId === userId) return 0
   const out = await CourseDrafts.rawCollection().updateMany({ userId: guestId }, { $set: { userId, guest: false } })
+  // and the resources those builds were made from
+  await CourseResources.rawCollection().updateMany({ userId: guestId }, { $set: { userId } }).catch(() => null)
   return out.modifiedCount || 0
 }
 
@@ -96,3 +141,6 @@ const indexed = (promise) => promise.catch((error) => console.error('[learn] cou
 // a person's drafts, newest first; a draft goes 30 days after it started
 indexed(CourseDrafts.rawCollection().createIndex({ userId: 1, createdAt: -1 }))
 indexed(CourseDrafts.rawCollection().createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }))
+// a person's resources; one goes 30 days after it was read
+indexed(CourseResources.rawCollection().createIndex({ userId: 1, readAt: -1 }))
+indexed(CourseResources.rawCollection().createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }))

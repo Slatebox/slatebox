@@ -13,6 +13,7 @@ import SaveToCard from './SaveToCard'
 import DownloadCard from './DownloadCard'
 import MermaidCard from './MermaidCard'
 import EmbedCard from './EmbedCard'
+import CourseFromResourcesCard from './CourseFromResourcesCard'
 
 export const CHAT_CARDS = Object.freeze({
   connect: ConnectCard,
@@ -24,6 +25,8 @@ export const CHAT_CARDS = Object.freeze({
   download: ({ intent, shareId }) => <DownloadCard shareId={shareId} format={intent?.args?.format || null} />,
   mermaid: ({ shareId }) => <MermaidCard shareId={shareId} />,
   embed: ({ shareId }) => <EmbedCard shareId={shareId} />,
+  // a course from the person's own posts, notes or this slate (owner 2026-12-05): opens the course builder's conversation
+  course: CourseFromResourcesCard,
 })
 
 export const isChatCard = (kind) => typeof kind === 'string' && Object.prototype.hasOwnProperty.call(CHAT_CARDS, kind)

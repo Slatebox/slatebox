@@ -123,7 +123,16 @@ export const DIRECTORY_TOOLS = Object.freeze([
   // the person talks, these tools build it, show it (show_slate) and publish it to slatebox.com/courses.
   {
     name: 'start_course_build',
-    description: 'Start building a public course on a topic with the Slatebox agent, as a conversation with the person. Topics that are not courses, or that Slatebox does not build, get one plain sentence back and nothing is spent. The answer asks who it is for, how long, and any angle: ask the person, then answer with answer_course_interview; if they say to just build it, answer with skip true at once. Uses one of the person\'s builds for today; a guest can build too.',
+    description: 'Start building a public course on a topic with the Slatebox agent, or from the person\'s own resources (links to their posts, or add_course_resource ids), as a conversation with the person. Topics that are not courses, or that Slatebox does not build, get one plain sentence back and nothing is spent. The answer asks who it is for, how long, and any angle: ask the person, then answer with answer_course_interview (talk_course_build for resources); if they say to just build it, answer with skip true at once (go true for resources). From resources, ask the person to confirm they wrote them or may use them before you pass attest true; never set it for them. Uses one of the person\'s builds for today; a guest can build too.',
+  },
+  // Courses from the person's own resources (owner 2026-12-05: "turn my post into a course", in conversation)
+  {
+    name: 'add_course_resource',
+    description: 'Read one of the person\'s own posts (a link), pasted text, a text or captions file, or one of their slates, to build a course from with start_course_build. Says in one sentence when it cannot be read (a paywall, a sign-in, too short) and what to do instead. Part of Slatebox Pro on Cloud; a saved account can try it once.',
+  },
+  {
+    name: 'talk_course_build',
+    description: 'Tell Slatebox, in the person\'s words, who a course from their own resources is for, how long and what to stress; or say go now to build it straight away. After two turns it builds with what it has. Once building, read it with get_course_build until it is ready.',
   },
   {
     name: 'answer_course_interview',

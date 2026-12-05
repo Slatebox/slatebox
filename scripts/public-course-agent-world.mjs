@@ -57,7 +57,8 @@ export async function courseAgentWorld(t, { builder: builderOptions = {} } = {})
   const world = makeExecWorld({ limits: { ...EXEC_LIMITS, cpuMs: 3000, wallMs: 15000 }, library: { courses } })
   t.after(() => world.close())
   await world.libraryReady
-  const built = builderWorld({ drafts, builderDeps: { slatePreview: slateWorld.publisher, appOrigin: () => ORIGIN }, ...builderOptions })
+  const { builderDeps: extraDeps = {}, ...restOptions } = builderOptions
+  const built = builderWorld({ drafts, builderDeps: { slatePreview: slateWorld.publisher, appOrigin: () => ORIGIN, ...extraDeps }, ...restOptions })
   const lib = world.library
   let n = 0
   const publisher = createPublicCoursePublisher({

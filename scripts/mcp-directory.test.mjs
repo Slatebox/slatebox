@@ -34,7 +34,7 @@ const ORIGIN = "https://app.slatebox.test";
 
 // The public course tools the profile serves (u11): build, revise, components, check, preview, publish, manage.
 const COURSE_TOOLS = [
-  "start_course_build", "answer_course_interview", "get_course_build", "revise_course_section", "keep_course_section", "discard_course_section",
+  "start_course_build", "add_course_resource", "talk_course_build", "answer_course_interview", "get_course_build", "revise_course_section", "keep_course_section", "discard_course_section",
   "change_course_component", "check_course_build", "make_course_preview", "show_course", "publish_public_course", "list_my_courses",
   "set_course_visibility", "unpublish_course",
 ];

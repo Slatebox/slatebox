@@ -20,7 +20,8 @@ import Typography from '@mui/material/Typography'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import AutoAwesome from '@mui/icons-material/AutoAwesome'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
-import { BUILDER_WORDS, topicFromQuery } from '../../api/common/learn/course-builder-ui.mjs'
+import { BUILDER_WORDS, RESOURCE_WORDS, resourcesFromQuery, topicFromQuery } from '../../api/common/learn/course-builder-ui.mjs'
+import { usePaySheet } from '../components/billing/pay/PaySheetHost'
 import { LIVE_WORDS, arrivingSection, liveFocus, regionChips, sectionRegions } from '../../api/common/learn/course-builder-slate.mjs'
 import ConversationPanel, { ConversationComposer } from '../components/ConversationPanel'
 import CourseBuilderTurns from '../components/learn/builder/CourseBuilderTurns'
@@ -33,7 +34,15 @@ const CoursePreviewPlayer = lazy(() => import('../components/learn/builder/Cours
 const CourseLiveSlate = lazy(() => import('../components/learn/builder/CourseLiveSlate'))
 
 // Writes carry an idempotency key, so a retried send (a reconnect) runs once.
-const WRITES = new Set(['courses.build.start', 'courses.build.answer', 'courses.build.revise', 'courses.build.keep', 'courses.build.discard', 'courses.publish'])
+const WRITES = new Set(['courses.build.start', 'courses.build.answer', 'courses.build.revise', 'courses.build.keep', 'courses.build.discard', 'courses.publish', 'courses.resources.add', 'courses.build.talk'])
+// the files a person may attach to make a course from (PDF, Word and PowerPoint wait for their readers)
+const ATTACH_TYPES = '.txt,.md,.markdown,.html,.htm,.vtt,.srt'
+const readFileBase64 = (file) => new Promise((resolve, reject) => {
+  const reader = new FileReader()
+  reader.onload = () => resolve(String(reader.result || '').replace(/^data:[^,]*,/, ''))
+  reader.onerror = () => reject(reader.error)
+  reader.readAsDataURL(file)
+})
 const call = (method, input) => (WRITES.has(method) ? Meteor.callAsync(method, input, { idempotencyKey: Random.id(24) }) : Meteor.callAsync(method, input))
 
 function useNoindex() {
@@ -53,8 +62,17 @@ const reduced = () => typeof window !== 'undefined' && window.matchMedia?.('(pre
 export default function CourseBuilder() {
   useNoindex()
   const location = useLocation()
-  const initialTopic = useMemo(() => topicFromQuery(location.search), [])
-  const build = useCourseBuild({ call, ensureUser: async () => { if (!Meteor.userId()) await createAnonymousUser() }, initialTopic, reducedMotion: reduced() })
+  // ?topic= starts the words; ?from=<link to the person's post> puts the link in the message box (nothing is read or
+  // built until they send it)
+  // (and Ask Slatebox's Make it a course card: ?also= more links, ?slate= this slate, ?go=1 "go now": read at once, so
+  // the one click left is the confirmation)
+  const asked = useMemo(() => resourcesFromQuery(location.search), [])
+  const initialTopic = useMemo(() => [asked.from, ...(asked.also || [])].filter(Boolean).concat(asked.go && (asked.from || asked.slate) ? ['go now'] : []).join(' ') || topicFromQuery(location.search), [])
+  const paySheet = usePaySheet()
+  const fileRef = useRef(null)
+  const build = useCourseBuild({ call, ensureUser: async () => { if (!Meteor.userId()) await createAnonymousUser() }, initialTopic, initialSlate: asked.slate || '', reducedMotion: reduced() })
+  // "Build it now" from Ask Slatebox: what it named is read straight away (nothing is built until the person confirms)
+  useEffect(() => { if (asked.go && (asked.from || asked.slate)) build.send() }, [])
   const { draft, preview, mode } = build
   const [panelOpen, setPanelOpen] = useState(true)
   const [playing, setPlaying] = useState(false)
@@ -81,7 +99,24 @@ export default function CourseBuilder() {
   const accountName = guest ? '' : [user?.profile?.firstName, user?.profile?.lastName].filter(Boolean).join(' ')
   const busyDay = build.notice?.busy ? build.notice.text : today?.busy ? today.words : null
   const hold = mode.mode === 'held' ? { reason: mode.reason, actions: null } : null
-  const canSubmit = !build.busy && (mode.mode === 'angle' || ((mode.mode === 'topic' || mode.mode === 'revise') && build.value.trim().length > 0))
+  const canSubmit = !build.busy && (mode.mode === 'angle' || (mode.mode === 'topic' && (build.attachments.length > 0 || Boolean(build.slate))) || ((mode.mode === 'topic' || mode.mode === 'revise' || mode.mode === 'talk') && build.value.trim().length > 0))
+  // a file the person attaches is read here and sent with the message (the server reads and checks it)
+  const onFiles = async (event) => {
+    const files = [...(event.target.files || [])].slice(0, 5)
+    event.target.value = ''
+    for (const file of files) {
+      if (file.size > 2 * 1024 * 1024) { build.setNotice({ text: `${file.name} is larger than Slatebox reads (2 MB). Paste the part you want instead.`, tone: 'error' }); continue }
+      try { build.attach({ name: file.name, base64: await readFileBase64(file) }) } catch { build.setNotice({ text: `Could not read ${file.name}.`, tone: 'error' }) }
+    }
+  }
+  const attachControls = mode.mode === 'topic' ? (
+    <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75 }}>
+      <input ref={fileRef} type="file" accept={ATTACH_TYPES} multiple hidden onChange={onFiles} data-builder-file="" />
+      <Button size="small" onClick={() => fileRef.current?.click()} disabled={build.busy} data-builder-attach="" sx={{ textTransform: 'none' }}>{RESOURCE_WORDS.attach}</Button>
+      {build.slate && <Chip size="small" label="This slate" onDelete={() => build.setSlate('')} data-builder-attached="slate" />}
+      {build.attachments.map((f) => <Chip key={f.name} size="small" label={f.name} onDelete={() => build.unattach(f.name)} data-builder-attached={f.name} />)}
+    </Box>
+  ) : null
   const pendingTitle = build.previewing ? draft?.sections?.find((s) => s.sectionId === build.previewing)?.pending?.title : null
   // The live slate follows the conversation: the card pointed at, the part being revised, the change on the slate, the
   // part last changed, the part that just arrived (while they arrive one by one).
@@ -115,7 +150,7 @@ export default function CourseBuilder() {
       <ConversationComposer shareId="course-builder" inputRef={inputRef} value={build.value} onChange={build.setValue} onSubmit={build.send}
         hold={hold} canSubmit={canSubmit} submitLabel={mode.submitLabel || 'Send'} placeholder={mode.placeholder} maxLength={mode.maxLength}
         helperText={mode.mode === 'revise' ? 'Say how it should change, in plain words.' : undefined}
-        extra={mode.mode === 'revise' ? <Button size="small" onClick={() => build.setTarget(null)} sx={{ textTransform: 'none' }}>Cancel</Button> : null}
+        extra={mode.mode === 'revise' ? <Button size="small" onClick={() => build.setTarget(null)} sx={{ textTransform: 'none' }}>Cancel</Button> : attachControls}
         notice={busyDay ? <Alert severity="warning" sx={{ py: 0 }} data-builder-busy="">{busyDay}</Alert> : null} />
     )
 
@@ -194,7 +229,9 @@ export default function CourseBuilder() {
           <ConversationPanel title="Ask Slatebox" onClose={() => setPanelOpen(false)} composer={composer} anchor="bottom">
             {build.notice && !build.notice.busy && <Alert severity={build.notice.tone === 'warn' ? 'warning' : 'error'} sx={{ my: 1 }} onClose={() => build.setNotice(null)} data-builder-notice="">{build.notice.text}</Alert>}
             <CourseBuilderTurns draft={draft} shown={build.shown} picks={build.picks} busy={build.busy} previewing={build.previewing} published={build.published}
-              onPick={build.pick} onSkip={build.skip} onAction={build.act} onFix={build.fix} onPublish={() => setPublishing(true)} onRetry={build.retry} onNew={build.reset} onFocusSection={setHovered} />
+              onPick={build.pick} onSkip={build.skip} onAction={build.act} onFix={build.fix} onPublish={() => setPublishing(true)} onRetry={build.retry} onNew={build.reset} onFocusSection={setHovered}
+              shared={build.shared} said={build.said} upgrade={build.upgrade} onStart={build.startShared}
+              onGetPro={() => paySheet.open({ action: 'pro', reason: 'Make courses from your own posts and files.', from: 'profile', surface: 'course-builder' })} />
           </ConversationPanel>
         )}
       </Box>

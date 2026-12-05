@@ -6,6 +6,8 @@
 import { COURSE_TOPICS, MAX_COURSE_TAGS, TAG_MAX_CHARS } from './course-topics.mjs'
 
 export const TOPIC_MAX = 200
+// what the message box takes when the person pastes their own text to make a course from
+export const PASTE_MAX = 20000
 export const AUTHOR_MAX = 60
 export const REVISE_MAX = 600
 
@@ -29,7 +31,9 @@ export const BUILDER_WORDS = Object.freeze({
   checklistOk: 'Every item passes. You can publish.',
   checklistWait: 'Publish opens once every item passes.',
   publish: 'Publish',
-  topicPlaceholder: 'What should the course teach?',
+  topicPlaceholder: 'What should the course teach? Or paste a link to your post',
+  talkPlaceholder: 'Who is it for? How long? Or say "go now"',
+  topicTooLong: 'Say the topic in 200 characters or fewer, or paste at least a few paragraphs of your own text to make a course from it.',
   revisePlaceholder: (title) => `How should "${title}" change?`,
   held: 'The agent is working on your course.',
   pickRevise: 'Choose Revise this step on a part to change it, or start a new course.',
@@ -44,12 +48,102 @@ export const WORKING_WORDS = Object.freeze({
   review: 'Reviewing the course',
 })
 
+// ---- courses from your own resources (owner 2026-12-05: in conversation; "go now" builds at once) ---------------------
+
+export const RESOURCE_WORDS = Object.freeze({
+  opening: 'What should your course teach? Say it in plain words, like "how vaccines were invented". Or share your own posts, notes or slates (links, pasted text or a file) and I will turn them into a course.',
+  attest: 'I wrote this or have the right to use it',
+  attestHelp: 'Slatebox builds the course from what you shared and credits it on the course and the badge.',
+  buildNow: 'Build now',
+  talkFirst: 'Talk it through first',
+  reading: (n) => `Reading ${n === 1 ? 'it' : `${n} resources`}…`,
+  attach: 'Attach a file',
+  addSlate: 'Add one of my slates',
+  credit: 'Credit',
+  unlisted: 'Unlisted (link only)',
+  goNowHint: 'Say "go now" any time and I will build it straight away.',
+  maxed: (n) => `A course takes up to ${n} resources.`,
+  getPro: 'Get Slatebox Pro',
+  saveAccount: 'Save your account for one free try',
+  freeTry: 'This is your free try of courses from your own posts.',
+})
+
+/**
+ * "Go now": the person wants the course built straight away, skipping the questions. A plain phrase list, with
+ * negations ("don't go yet", "not now") left alone, shared by the page and the server (which also asks the talk call
+ * for paraphrases). Pure.
+ */
+const GO_PHRASES = /\b(go now|go ahead|go for it|just build( it)?|build it( now)?|build now|make it now|do it( now)?|just do it|just make it|skip the questions|no questions|start building|ship it|let'?s go|go go)\b/i
+const NOT_GO = /\b(don'?t|do not|not yet|wait|hold on|hold off|not now|no,? (don'?t|wait)|before you)\b/i
+export function isGoNow(text) {
+  const words = String(text ?? '').replace(/\s+/g, ' ').trim()
+  if (!words || words.length > 600) return false
+  if (NOT_GO.test(words)) return false
+  return GO_PHRASES.test(words) || /^(go|yes,? go|go!+)$/i.test(words)
+}
+
+/** The https links in a message a person typed (at most `max`, trailing punctuation off). Pure. */
+export function urlsIn(text, max = 5) {
+  const out = []
+  for (const m of String(text ?? '').matchAll(/https:\/\/[^\s<>"'()]+/gi)) {
+    const url = m[0].replace(/[.,;:!?)\]]+$/, '')
+    if (!out.includes(url)) out.push(url)
+    if (out.length >= max) break
+  }
+  return out
+}
+
+/** What a message shares: the links in it, a long paste (no link, 600 characters or more) as text, and the words left. */
+export function sharedIn(text) {
+  const raw = String(text ?? '')
+  const urls = urlsIn(raw)
+  const rest = urls.reduce((t, url) => t.split(url).join(' '), raw).replace(/\s+/g, ' ').trim()
+  const paste = !urls.length && raw.trim().length >= 600 ? raw.trim() : ''
+  return { urls, paste, words: paste ? '' : rest }
+}
+
+/** Whether a message asks for a course from resources at all ("turn my post into a course", a link, a paste). */
+export const wantsResourceCourse = (text) => {
+  const { urls, paste } = sharedIn(text)
+  return urls.length > 0 || Boolean(paste)
+}
+
+/** A resource as its chip says it: "LLM evals in practice · Jane Doe · 3,100 words", or why it could not be read. */
+export function resourceChip(resource) {
+  if (!resource) return ''
+  if (resource.readable === false) return resource.reason ? `${resource.label || 'That one'}: ${resource.message || 'could not be read.'}` : resource.message || ''
+  const by = resource.author ? ` · ${resource.author}` : resource.site ? ` · ${resource.site}` : ''
+  const n = Number(resource.words) || 0
+  return `${resource.title || 'Your resource'}${by} · ${n.toLocaleString('en-US')} words`
+}
+
+/** A refusal that offers the upgrade (Cloud only: self-host never names a plan). → { text, getPro, saveAccount } | null */
+export function upgradeCard(error) {
+  const code = String(error?.error || error?.code || '')
+  if (code !== 'course_resource_upgrade') return null
+  const details = error?.details || {}
+  const text = typeof error?.reason === 'string' && error.reason ? error.reason : String(error?.message || '')
+  if (details.upgrade === false) return { text, getPro: false, saveAccount: false }
+  return { text, getPro: true, saveAccount: details.tier === 'guest' }
+}
+
 /** The topic a link brings (/courses/new?topic=...): one line of plain words, at most 200 characters. */
 export function topicFromQuery(search) {
   let raw = ''
   try { raw = new URLSearchParams(search || '').get('topic') || '' } catch { raw = '' }
   // eslint-disable-next-line no-control-regex
   return raw.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, TOPIC_MAX)
+}
+
+/** The resources a link brings: /courses/new?from=<https url> (one) or ?resources=<id,id> (stored ones). */
+export function resourcesFromQuery(search) {
+  let params
+  try { params = new URLSearchParams(search || '') } catch { return { from: '', ids: [] } }
+  const from = urlsIn(params.get('from') || '', 1)[0] || ''
+  const also = urlsIn(params.get('also') || '', 4)
+  const ids = String(params.get('resources') || '').split(',').map((s) => s.trim()).filter((s) => /^[A-Za-z0-9_-]{1,64}$/.test(s)).slice(0, 5)
+  const slate = /^[A-Za-z0-9_-]{1,64}$/.test(params.get('slate') || '') ? params.get('slate') : ''
+  return { from, ids, go: params.get('go') === '1', ...(also.length && { also }), ...(slate && { slate }) }
 }
 
 /** What the agent is doing, in words. */
@@ -125,9 +219,12 @@ export function checklistView(quality, budget) {
  * (the interview), wait (the agent is working), revise the part picked with Revise this step, or nothing yet.
  */
 export function composerMode(draft, target = null) {
-  if (!draft || draft.stage === 'declined' || (draft.stage === 'failed' && !draft.sections?.length)) {
-    return { mode: 'topic', placeholder: BUILDER_WORDS.topicPlaceholder, submitLabel: 'Send', maxLength: TOPIC_MAX }
+  if (!draft || draft.stage === 'declined' || (draft.stage === 'failed' && !draft.sections?.length && draft.from !== 'resources')) {
+    // a topic, or the person's own material: links to their posts, or text pasted in (a course from resources)
+    return { mode: 'topic', placeholder: BUILDER_WORDS.topicPlaceholder, submitLabel: 'Send', maxLength: PASTE_MAX }
   }
+  // a course from resources talks it through: free text goes to the talk, "go now" builds
+  if (draft.stage === 'interview' && draft.from === 'resources') return { mode: 'talk', placeholder: BUILDER_WORDS.talkPlaceholder, submitLabel: 'Send', maxLength: 600 }
   if (draft.stage === 'interview') return { mode: 'angle', placeholder: BUILDER_WORDS.anglePlaceholder, submitLabel: BUILDER_WORDS.build, maxLength: 120 }
   if (draft.stage === 'working') return { mode: 'held', reason: BUILDER_WORDS.held }
   const section = target ? (draft.sections || []).find((s) => s.sectionId === target) : null

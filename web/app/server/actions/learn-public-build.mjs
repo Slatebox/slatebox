@@ -17,10 +17,19 @@
 // Scopes: slates:read and slates:write (a course IS a slate). The directory profile (/mcp/apps) can only be granted the
 // slate scopes (oauth/core.mjs DIRECTORY_SCOPES), so a projects scope here would make every course tool there unusable.
 //   courses.build.try      try a smart component of the preview: graded against the draft's keys, its reveal given, nothing saved
+// Courses from the person's own resources (owner 2026-12-05: "turn my post into a course", in conversation):
+//   courses.resources.add  read one resource the person shares (a link, pasted text, a text or captions file, one of
+//                          their slates) and keep it; no agent call. Pro on Slatebox Cloud (one free try for a saved
+//                          account); open to signed-in people on self-host
+//   courses.build.start    with resources: the course is drafted from them and cites them; the person confirms they
+//                          may use them (attest); go builds straight away with smart defaults
+//   courses.build.talk     the conversation before the build, in the person's words ("go now" builds at once)
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { ANGLE_MAX_CHARS, TOPIC_MAX_CHARS } from '../../imports/api/common/learn/course-policy.mjs'
 import { AUDIENCES, COMPONENT_ACTIONS, COMPONENT_KINDS, PUBLIC_BUILD_LIMITS } from '../learn/public-builder.mjs'
+import { RESOURCE_BUILD } from '../learn/resource-course.mjs'
+import { RESOURCE_LIMITS, UPLOAD_EXTENSIONS } from '../learn/resource-reader.mjs'
 
 const TOOLSET = 'learning'
 const builderOf = (deps) => {
@@ -51,6 +60,14 @@ const draftOutput = {
     draftId: { type: ['string', 'null'], description: 'The build (null when the topic was declined before one started).' },
     stage: { type: 'string', enum: ['interview', 'working', 'ready', 'declined', 'failed'] },
     working: { type: 'string', description: 'While working: scope, research, draft, review or improve (the self-review writing the draft again).' },
+    from: { type: 'string', enum: ['resources'], description: 'resources: a course built from the person\'s own resources (their posts, notes, files or slates), which it cites.' },
+    resources: { type: 'array', items: { type: 'object' }, description: 'A course from resources: each resource (resourceId, kind, title, author, url, words, role spine or support).' },
+    talk: { type: ['object', 'null'], description: 'A course from resources, before it is built: what Slatebox says (reply) and at most three skippable questions. Answer with courses.build.talk, or say go now.' },
+    suggested: { type: ['object', 'null'], description: 'A course from resources: the audience, length and angle Slatebox will build with unless told otherwise.' },
+    attested: { type: 'boolean', description: 'The person confirmed they wrote the resources or have the right to use them.' },
+    basedOn: { type: 'array', items: { type: 'object' }, description: 'Who the course and its badge credit: "Based on <title> by <author>".' },
+    supportNote: { type: 'string', description: 'A course from resources: why no other sources support it, when none do.' },
+    freeTry: { type: 'boolean', description: 'This build is the person\'s free try of courses from their own resources.' },
     topic: { type: 'string' },
     message: { type: 'string', description: 'Declined: one plain sentence why.' },
     failure: { type: 'object', description: 'What stopped the last try, in plain words (code, message). Answer again to try once more.' },
@@ -80,7 +97,7 @@ export const coursesBuildStart = defineAction({
   id: 'courses.build.start',
   title: 'Start a public course',
   description:
-    'Start building a public course on a topic with the agent. The topic is checked first (a topic that is not a course, or one Slatebox will not build, gets one plain sentence back and nothing is spent); then one quick agent check marks medical, legal or financial topics, which open with a disclaimer. The answer offers the interview: audience, length and an optional angle (answer with courses.build.answer, or skip it). Takes one of today\'s builds (learn.publicCourses.today). A guest can build too.',
+    'Start building a public course on a topic with the agent. The topic is checked first (a topic that is not a course, or one Slatebox will not build, gets one plain sentence back and nothing is spent); then one quick agent check marks medical, legal or financial topics, which open with a disclaimer. The answer offers the interview: audience, length and an optional angle (answer with courses.build.answer, or skip it). Takes one of today\'s builds (learn.publicCourses.today). A guest can build too. Or build it from the person\'s own resources (resources: resourceIds from courses.resources.add, or https links to their posts): the course is drafted from them and cites them, and web research only supports them. Ask your person to confirm they wrote them or have the right to use them before you pass attest true; never set it for them (without it the answer is 409 attest_required and nothing is spent). Slatebox then says what the course would be and asks at most three skippable questions (talk; answer with courses.build.talk); with go true it skips the questions and builds straight away (stage working: read it with courses.build.status until ready). From resources is part of Slatebox Pro on Cloud, with one free try for a saved account (402 course_resource_upgrade otherwise); taking any course is free.',
   toolset: TOOLSET,
   kind: 'write',
   scope: 'slates:write',
@@ -93,18 +110,106 @@ export const coursesBuildStart = defineAction({
   input: {
     type: 'object',
     properties: {
-      topic: { type: 'string', minLength: 1, maxLength: TOPIC_MAX_CHARS, description: 'What the course is about, in plain words ("how vaccines were invented").' },
+      topic: { type: 'string', minLength: 1, maxLength: TOPIC_MAX_CHARS, description: 'What the course is about, in plain words ("how vaccines were invented"). Optional with resources.' },
       url: { type: 'string', maxLength: 2000, description: 'A website to build it from (https): Slatebox reads its home page and a few of its pages first. Optional.' },
+      resources: { type: 'array', minItems: 1, maxItems: RESOURCE_BUILD.maxResources, items: { type: 'string', minLength: 1, maxLength: 2000 }, description: 'The person\'s own resources to build the course from: resourceIds from courses.resources.add, or https links to their posts or pages (read now).' },
+      brief: { type: 'string', maxLength: RESOURCE_BUILD.briefChars, description: 'What the person asked for when they shared the resources, in their words ("for product managers, skip the math").' },
+      go: { type: 'boolean', description: 'Build straight away with smart defaults, skipping the questions ("go now").' },
+      attest: { type: 'boolean', description: 'The person confirmed they wrote the resources or have the right to use them. Only after they said so.' },
+      credit: { type: 'string', maxLength: 120, description: 'Who to credit when a resource names no author (the person\'s name).' },
     },
-    required: ['topic'],
     additionalProperties: false,
   },
   output: draftOutput,
   audit: auditOff,
   // The build is a conversation (owner 2026-12-05: from any agent, with previews inline). The tool words say what each
   // turn does and which tool takes the next one; the build_course prompt (agent-surface.mjs) holds the whole script.
-  tool: { name: 'start_course_build', core: true, title: 'Start a public course', description: 'Start building a public course on a topic: the first turn of a conversation. Declines topics that are not courses. The answer holds the interview\'s questions for the person (who it is for, how long, any angle); answer_course_interview takes their answers, or skip true to build it now with the defaults.' },
+  tool: { name: 'start_course_build', core: true, title: 'Start a public course', description: 'Start building a public course on a topic, or from the person\'s own resources (links to their posts, or resourceIds from add_course_resource): the first turn of a conversation. Declines topics that are not courses. The answer holds the interview\'s questions for the person (who it is for, how long, any angle); answer_course_interview takes their answers, or skip true to build it now with the defaults (talk_course_build for a course from resources). From resources: ask your person to confirm they wrote them or have the right to use them before you pass attest true, never set it for them; with go true Slatebox skips the questions.' },
   handler: (principal, input, { deps }) => run(() => builderOf(deps).start(principal, input)),
+})
+
+const resourceOutput = {
+  type: 'object',
+  properties: {
+    resourceId: { type: ['string', 'null'], description: 'The stored resource, for courses.build.start resources (null when it could not be read).' },
+    readable: { type: 'boolean' },
+    reason: { type: 'string', description: 'Why it could not be read: invalid, private_address, robots, paywalled, login, too_short, not_text, unreadable, too_large, file_type, video, empty or declined.' },
+    message: { type: 'string', description: 'Why, in one plain sentence to pass on (and what to do instead).' },
+    kind: { type: 'string', enum: ['url', 'text', 'upload', 'slate'] },
+    title: { type: 'string' },
+    author: { type: 'string', description: 'Who wrote it, from the page (to credit; the person may correct it).' },
+    site: { type: 'string' },
+    url: { type: 'string', description: 'Where the course cites it: the page\'s own address, or its Slatebox source page.' },
+    words: { type: 'integer' },
+    truncated: { type: 'boolean', description: 'Longer than a course reads: the start of it is used.' },
+    credit: { type: 'string' },
+    own: { type: 'boolean', description: 'One of the person\'s own slates (needs no confirmation).' },
+    freeTry: { type: 'boolean', description: 'Building from it will use the person\'s one free try.' },
+  },
+  required: ['resourceId', 'readable'],
+}
+
+export const coursesResourcesAdd = defineAction({
+  id: 'courses.resources.add',
+  title: 'Add a resource for a course',
+  description: `Read one of the person's own resources to build a public course from (courses.build.start resources), and keep it 30 days: a link to their post or page (https; that page only, on its own site, when its robots.txt allows; never behind a paywall or a sign-in), pasted text (text, with an optional title), a file (upload: ${UPLOAD_EXTENSIONS.join(', ')}, base64, ${Math.round(RESOURCE_LIMITS.uploadBytes / 1024 / 1024)} MB at most) or one of their slates (slateId: its shareId). No agent call. One that cannot be read answers readable false with why in one sentence (a paywalled post: paste the text instead). Part of Slatebox Pro on Cloud, with one free try for a saved account (402 course_resource_upgrade otherwise; guests save their account first); open to signed-in people on self-host. Pages read from the web count against a few a day.`,
+  toolset: TOOLSET,
+  kind: 'write',
+  scope: 'slates:write',
+  principals: ['person', 'guest', 'agent'],
+  changesNoSlate: true,
+  openWorld: true,
+  idempotency: 'optional',
+  replay: 'stored',
+  successStatus: 200,
+  mounts: { ddp: true, http: { method: 'POST', path: '/courses/resources', operationId: 'addCourseResource' } },
+  input: {
+    type: 'object',
+    properties: {
+      url: { type: 'string', minLength: 9, maxLength: 2000, description: 'A link to the person\'s post or page (https).' },
+      text: { type: 'string', minLength: 1, maxLength: RESOURCE_LIMITS.pasteChars, description: 'Text the person pasted.' },
+      title: { type: 'string', maxLength: 200, description: 'A title for pasted text (else its first line).' },
+      upload: {
+        type: 'object',
+        properties: { name: { type: 'string', minLength: 1, maxLength: 200 }, contentType: { type: 'string', maxLength: 120 }, base64: { type: 'string', minLength: 1, maxLength: Math.ceil(RESOURCE_LIMITS.uploadBytes / 3) * 4 + 64 } },
+        required: ['name', 'base64'],
+        additionalProperties: false,
+        description: 'A file the person attached: its name (with its extension) and its bytes as base64.',
+      },
+      slateId: { type: 'string', minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$', description: 'One of the person\'s slates (its shareId).' },
+    },
+    additionalProperties: false,
+  },
+  output: resourceOutput,
+  audit: { off: 'reading a resource keeps it only for the person\'s own course builds' },
+  tool: { name: 'add_course_resource', title: 'Add a resource for a course', description: 'Read one of your person\'s own posts (a link), pasted text, a text or captions file, or one of their slates, to build a course from with start_course_build. Says plainly when it cannot be read (a paywall, a sign-in, too short).' },
+  handler: (principal, input, { deps }) => run(() => builderOf(deps).addResource(principal, input)),
+})
+
+export const coursesBuildTalk = defineAction({
+  id: 'courses.build.talk',
+  title: 'Talk through a course from resources',
+  description: `Answer Slatebox about a course from the person's own resources before it is built, in their words (up to ${RESOURCE_BUILD.briefChars} characters): who it is for, how long, what to stress. "Go now" (or any way of saying build it) builds straight away; otherwise one quick agent call answers (talk) and Slatebox builds after ${RESOURCE_BUILD.talkTurns} turns with what it has. A course on a topic takes the words as its angle and builds. Once it builds the answer is stage working: read it with courses.build.status until ready.`,
+  toolset: TOOLSET,
+  kind: 'write',
+  scope: 'slates:write',
+  principals: ['person', 'guest', 'agent'],
+  changesNoSlate: true,
+  openWorld: true,
+  idempotency: 'optional',
+  replay: 'stored',
+  successStatus: 200,
+  mounts: { ddp: true, http: { method: 'POST', path: '/courses/builds/{draftId}/talk', operationId: 'talkCourseBuild' } },
+  input: {
+    type: 'object',
+    properties: { draftId: draftIdInput, message: { type: 'string', minLength: 1, maxLength: RESOURCE_BUILD.briefChars, description: 'What the person says, in their words ("for PMs, skip the math", or "go now").' } },
+    required: ['draftId', 'message'],
+    additionalProperties: false,
+  },
+  output: draftOutput,
+  audit: auditOff,
+  tool: { name: 'talk_course_build', title: 'Talk through a course build', description: 'Tell Slatebox, in your person\'s words, who a course from their resources is for, how long and what to stress, or say go now to build it straight away.' },
+  handler: (principal, input, { deps }) => run(() => builderOf(deps).talk(principal, input)),
 })
 
 export const coursesBuildAnswer = defineAction({
@@ -445,4 +550,4 @@ export const coursesBuildTry = defineAction({
   handler: (principal, input, { deps }) => run(() => builderOf(deps).tryAnswer(principal, input)),
 })
 
-export default [coursesBuildStart, coursesBuildAnswer, coursesBuildRevise, coursesBuildKeep, coursesBuildDiscard, coursesBuildStatus, coursesBuildPreview, coursesBuildComponent, coursesBuildCheck, coursesBuildSlates, coursesBuildTry]
+export default [coursesBuildStart, coursesResourcesAdd, coursesBuildTalk, coursesBuildAnswer, coursesBuildRevise, coursesBuildKeep, coursesBuildDiscard, coursesBuildStatus, coursesBuildPreview, coursesBuildComponent, coursesBuildCheck, coursesBuildSlates, coursesBuildTry]

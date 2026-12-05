@@ -42,6 +42,8 @@ function scriptCredits(script) {
  */
 export default function CourseAbout({ item, version, content, script, look }) {
   const course = content?.course || {}
+  // a course its author made from their own posts, notes or slates says so ("Based on <title> by <author>")
+  const basedOn = (Array.isArray(course.basedOn) ? course.basedOn : Array.isArray(item?.course?.basedOn) ? item.course.basedOn : []).slice(0, 5)
   const { fonts } = look
   const artifacts = [...new Map(scriptArtifacts(script).map((a) => [a.url, a])).values()]
   const credits = scriptCredits(script)
@@ -111,6 +113,9 @@ export default function CourseAbout({ item, version, content, script, look }) {
         {course.level ? <><dt>Level</dt><dd>{LEVEL_WORDS[course.level] || course.level}</dd></> : null}
         <dt>Steps</dt><dd>{(course.path || []).length}</dd>
         <dt>Made by</dt><dd>{authorLine(item)}</dd>
+        {basedOn.length > 0 && (<><dt>Based on</dt><dd data-course-based-on="">{basedOn.map((b, i) => (
+          <span key={`${b.url}|${i}`}>{i > 0 ? '; ' : ''}{/^https:\/\//.test(b.url || '') ? <Link href={b.url} target="_blank" rel="noopener noreferrer">{b.title}</Link> : b.title}{b.author ? ` by ${b.author}` : ''}</span>
+        ))}</dd></>)}
         <dt>Version</dt><dd>{versionLine(item, version) || '—'}</dd>
         <dt>License</dt><dd data-library-license="">{licenseLine(item)}</dd>
       </Box>

@@ -11,8 +11,61 @@ import Chip from '@mui/material/Chip'
 import Typography from '@mui/material/Typography'
 import ChatTurn, { ChatThinking } from '../../ChatTurn'
 import {
-  ACTION_LABELS, BUILDER_WORDS, STATUS_WORDS, budgetLine, checklistView, revealed, sectionActions, sectionSummary, workingWords,
+  ACTION_LABELS, BUILDER_WORDS, RESOURCE_WORDS, STATUS_WORDS, budgetLine, checklistView, resourceChip, revealed, sectionActions, sectionSummary, workingWords,
 } from '../../../../api/common/learn/course-builder-ui.mjs'
+
+// The resources Slatebox read, one line each (title, who wrote it, how long), and any it could not read, with why.
+function ResourceList({ items = [], unreadable = [] }) {
+  if (!items.length && !unreadable.length) return null
+  return (
+    <Box component="ul" data-builder-resources="" sx={{ m: 0, mt: 0.75, pl: 2, display: 'grid', gap: 0.25 }}>
+      {items.map((r) => <Typography component="li" variant="body2" key={r.resourceId} data-builder-resource={r.resourceId}>{resourceChip({ readable: true, ...r })}</Typography>)}
+      {unreadable.map((u) => <Typography component="li" variant="body2" color="text.secondary" key={u.label} data-builder-unreadable="">{`${u.label}: ${u.message}`}</Typography>)}
+    </Box>
+  )
+}
+
+// The one step "go now" never skips: one click says the resources are the person's to use, and builds (or talks first).
+function AttestCard({ shared, busy, onStart }) {
+  const [credit, setCredit] = React.useState('')
+  const needsCredit = shared.items.some((r) => !r.author && !r.own)
+  return (
+    <Box data-builder-attest="" sx={{ border: 1, borderColor: 'primary.main', borderRadius: 2, p: 1.5, bgcolor: 'background.paper', mt: 1 }}>
+      <Typography variant="body2" sx={{ lineHeight: 1.5 }}>{RESOURCE_WORDS.attestHelp}</Typography>
+      {needsCredit && (
+        <Box component="label" sx={{ display: 'grid', gap: 0.25, mt: 1 }}>
+          <Typography variant="caption" sx={{ fontWeight: 700 }}>{RESOURCE_WORDS.credit}</Typography>
+          <Box component="input" value={credit} maxLength={120} onChange={(e) => setCredit(e.target.value)} placeholder="Your name, as the author" data-builder-credit=""
+            sx={{ font: 'inherit', p: 0.75, border: 1, borderColor: 'divider', borderRadius: 1, bgcolor: 'background.default', color: 'text.primary' }} />
+        </Box>
+      )}
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1.25 }}>
+        <Button variant="contained" disableElevation disabled={busy} onClick={() => onStart({ go: shared.go, credit })} data-builder-attest-go={shared.go ? 'go' : 'talk'} sx={{ textTransform: 'none' }}>
+          {`${RESOURCE_WORDS.attest} · ${shared.go ? RESOURCE_WORDS.buildNow : 'Continue'}`}
+        </Button>
+        {!shared.go && (
+          <Button variant="outlined" disabled={busy} onClick={() => onStart({ go: true, credit })} data-builder-attest-go="go" sx={{ textTransform: 'none' }}>{RESOURCE_WORDS.buildNow}</Button>
+        )}
+      </Box>
+    </Box>
+  )
+}
+
+// Courses from your own posts are not open to this person: on Cloud, Get Pro (the pay sheet, a guest too) or save the
+// account for the free try; on self-host only the administrator's words, no plan named.
+function UpgradeCard({ upgrade, onGetPro }) {
+  return (
+    <Box data-builder-upgrade="" sx={{ border: 1, borderColor: 'warning.main', borderRadius: 2, p: 1.5, bgcolor: 'background.paper' }}>
+      <Typography variant="body2" sx={{ lineHeight: 1.5 }}>{upgrade.text}</Typography>
+      {(upgrade.getPro || upgrade.saveAccount) && (
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1 }}>
+          {upgrade.getPro && <Button variant="contained" disableElevation onClick={onGetPro} data-builder-get-pro="" sx={{ textTransform: 'none' }}>{RESOURCE_WORDS.getPro}</Button>}
+          {upgrade.saveAccount && <Button variant="outlined" href="/signup" data-builder-save-account="" sx={{ textTransform: 'none' }}>{RESOURCE_WORDS.saveAccount}</Button>}
+        </Box>
+      )}
+    </Box>
+  )
+}
 
 const list = { m: 0, p: 0 }
 // Read by screen readers only. Sizes in px: in sx a width or height of 1 is 100%, which drew each label as wide as the
@@ -114,23 +167,41 @@ function Checklist({ quality, budget, busy, onFix, onPublish }) {
  * published    the published course ({ url, title, visibility }), or null
  * onFocusSection(sectionId | null)  the author points at or tabs into a part's card (the live slate flies there)
  */
-export default function CourseBuilderTurns({ draft, shown = Infinity, picks = {}, busy = false, previewing = null, published = null, onPick, onSkip, onAction, onFix, onPublish, onRetry, onNew, onFocusSection = null }) {
+export default function CourseBuilderTurns({ draft, shown = Infinity, picks = {}, busy = false, previewing = null, published = null, onPick, onSkip, onAction, onFix, onPublish, onRetry, onNew, onFocusSection = null, shared = null, said = [], upgrade = null, onStart = null, onGetPro = null }) {
+  const fromResources = draft?.from === 'resources'
   const budget = draft?.budget || null
   const money = draft?.stage === 'ready' ? budgetLine(budget) : null
   const parts = draft?.stage === 'ready' ? revealed(draft.sections, shown) : []
   const allIn = draft?.stage === 'ready' && parts.length === (draft.sections || []).length
   return (
     <Box component="ol" data-builder-turns="" sx={{ ...list }}>
-      <ChatTurn who="slatebox">{BUILDER_WORDS.opening}</ChatTurn>
-      {draft?.topic && <ChatTurn who="you">{draft.topic}</ChatTurn>}
+      <ChatTurn who="slatebox">{RESOURCE_WORDS.opening}</ChatTurn>
+      {draft?.topic && !fromResources && <ChatTurn who="you">{draft.topic}</ChatTurn>}
+      {shared?.message && (fromResources || !draft) && <ChatTurn who="you" data-builder-shared="">{shared.message}</ChatTurn>}
+      {shared && !draft && shared.reading > 0 && (<><ChatTurn who="slatebox">{RESOURCE_WORDS.reading(shared.reading)}</ChatTurn><ChatThinking /></>)}
+      {shared && !draft && !shared.reading && (
+        <ChatTurn who="slatebox" data-builder-read="">
+          <Typography variant="body2" sx={{ lineHeight: 1.5 }}>{shared.items.length ? `I read ${shared.items.length === 1 ? 'it' : `these ${shared.items.length}`}:` : 'I could not read what you shared.'}</Typography>
+          <ResourceList items={shared.items} unreadable={shared.unreadable} />
+          {shared.items.length > 0 && onStart && <AttestCard shared={shared} busy={busy} onStart={onStart} />}
+        </ChatTurn>
+      )}
+      {upgrade && <ChatTurn who="slatebox"><UpgradeCard upgrade={upgrade} onGetPro={onGetPro} /></ChatTurn>}
+      {fromResources && draft.talk?.reply && (
+        <ChatTurn who="slatebox" data-builder-talk="">
+          <Typography variant="body2" sx={{ lineHeight: 1.5 }}>{draft.talk.reply}</Typography>
+          {draft.freeTry && <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>{RESOURCE_WORDS.freeTry}</Typography>}
+        </ChatTurn>
+      )}
+      {fromResources && said.map((words, i) => <ChatTurn key={`said-${i}`} who="you">{words}</ChatTurn>)}
       {draft?.stage === 'declined' && <ChatTurn who="slatebox" data-builder-declined="">{draft.message}</ChatTurn>}
       {draft?.stage === 'interview' && draft.chips && (
         <ChatTurn who="slatebox" data-builder-interview="">
-          <Typography variant="body2" sx={{ lineHeight: 1.5 }}>{BUILDER_WORDS.interview}</Typography>
+          <Typography variant="body2" sx={{ lineHeight: 1.5 }}>{fromResources ? (draft.talk?.questions?.length ? draft.talk.questions.join(' ') : RESOURCE_WORDS.goNowHint) : BUILDER_WORDS.interview}</Typography>
           <Picks name="audience" label={BUILDER_WORDS.audience} options={draft.chips.audience || []} value={picks.audience ?? null} onPick={(v) => onPick('audience', v)} disabled={busy} />
           {(draft.chips.minutes || []).length > 0 && <Picks name="minutes" label={BUILDER_WORDS.minutes} options={draft.chips.minutes} value={picks.minutes ?? null} onPick={(v) => onPick('minutes', v)} disabled={busy} />}
-          <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 1 }}>{BUILDER_WORDS.angle} Type it below, then choose Build it.</Typography>
-          <Button size="small" variant="outlined" disabled={busy} onClick={onSkip} data-builder-skip="" sx={{ mt: 1, textTransform: 'none' }}>{draft.chips.skip || BUILDER_WORDS.skip}</Button>
+          <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 1 }}>{fromResources ? RESOURCE_WORDS.goNowHint : `${BUILDER_WORDS.angle} Type it below, then choose Build it.`}</Typography>
+          <Button size="small" variant={fromResources ? 'contained' : 'outlined'} disableElevation disabled={busy} onClick={onSkip} data-builder-skip="" sx={{ mt: 1, textTransform: 'none' }}>{fromResources ? 'Build it now' : draft.chips.skip || BUILDER_WORDS.skip}</Button>
         </ChatTurn>
       )}
       {draft?.policy?.disclaimers?.length > 0 && draft.stage !== 'declined' && (
@@ -154,6 +225,8 @@ export default function CourseBuilderTurns({ draft, shown = Infinity, picks = {}
           {draft.title && <Typography variant="subtitle1" sx={{ fontWeight: 700, mt: 0.75 }}>{draft.title}</Typography>}
           {draft.summary && <Typography variant="body2" color="text.secondary">{draft.summary}</Typography>}
           {draft.sources && <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>{`Built from ${draft.sources.artifacts} confirmed source${draft.sources.artifacts === 1 ? '' : 's'}${draft.sources.dropped ? `; ${draft.sources.dropped} found source${draft.sources.dropped === 1 ? ' was' : 's were'} left out because they could not be confirmed` : ''}.`}</Typography>}
+          {fromResources && draft.basedOn?.length > 0 && <Typography variant="caption" color="text.secondary" component="div" data-builder-based-on="">{`Based on ${draft.basedOn.map((b) => `${b.title}${b.author ? ` by ${b.author}` : ''}`).join('; ')}.`}</Typography>}
+          {fromResources && draft.supportNote && <Typography variant="caption" color="text.secondary" component="div">{draft.supportNote}</Typography>}
         </ChatTurn>
       )}
       {parts.map((section) => (

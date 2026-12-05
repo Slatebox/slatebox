@@ -43,6 +43,14 @@ export const DEFAULT_PUBLIC_COURSE_CAPS = Object.freeze({
   guestCloudMicrosPerDay: 12_000_000,
   // reports of a public course, a day per account and per network address
   reportsPerDay: 20,
+  // courses from the person's own resources (their posts, pasted text, files and slates; owner 2026-12-05): 1 opens it to
+  // a tier. On Slatebox Cloud it is part of Pro (Pro, a Business team, educators); an own key is not a way round it.
+  // On self-host (no meter) every signed-in tier has it whatever is set here, and guests only when guestResourceCourses is 1.
+  guestResourceCourses: 0, unconfirmedResourceCourses: 0, memberResourceCourses: 0, proResourceCourses: 1, ownKeyResourceCourses: 0,
+  // the free tries a saved account outside those tiers gets, ever (guests none: they save their account first)
+  resourceFreeTries: 1,
+  // resources one build reads, and pages read for resources a day per person and per network address
+  resourcesPerBuild: 5, resourceReadsPerDay: 40, resourceReadsPerAddressPerDay: 20,
 })
 
 const PART_LIMITS = Object.freeze({ BuildsPerDay: 1000, PublishesPerDay: 1000, BuildMicros: 100_000_000, MaxMinutes: 60, Revisions: 1000 })
@@ -52,6 +60,8 @@ const LIMITS = Object.freeze({
     return [key, part ? PART_LIMITS[part] : 0]
   })),
   guestBuildsPerAddressPerDay: 100_000, cloudMicrosPerDay: 100_000_000_000, guestCloudMicrosPerDay: 100_000_000_000, reportsPerDay: 10_000,
+  guestResourceCourses: 1, unconfirmedResourceCourses: 1, memberResourceCourses: 1, proResourceCourses: 1, ownKeyResourceCourses: 1,
+  resourceFreeTries: 100, resourcesPerBuild: 5, resourceReadsPerDay: 10_000, resourceReadsPerAddressPerDay: 10_000,
 })
 
 // The course lengths the builder offers (minutes); a tier offers those up to its MaxMinutes.
@@ -109,6 +119,23 @@ export function publicCourseTier(person) {
 }
 
 /**
+ * Courses from the person's own resources, for one tier: { resources: whether the tier has it, resourceFreeTries (the
+ * tries a tier without it gets, ever; guests none), resourcesPerBuild, resourceReadsPerDay }. Self-host (no meter) opens
+ * it to every signed-in tier, and to guests only when the administrator turned guestResourceCourses on.
+ */
+export function resourceCapsFor(caps, tier, metered = caps?.metered !== false) {
+  const c = caps || resolvePublicCourseCaps()
+  const t = PUBLIC_COURSE_TIERS.includes(tier) ? tier : 'guest'
+  const resources = !metered && t !== 'guest' ? true : c[`${t}ResourceCourses`] === 1
+  return {
+    resources,
+    resourceFreeTries: resources || t === 'guest' || !metered ? 0 : c.resourceFreeTries ?? 0,
+    resourcesPerBuild: c.resourcesPerBuild ?? 0,
+    resourceReadsPerDay: c.resourceReadsPerDay ?? 0,
+  }
+}
+
+/**
  * One tier's caps: { tier, metered, buildsPerDay, publishesPerDay, buildMicros, maxMinutes, revisionsPerBuild, lengths }.
  * null means no limit: buildMicros for an own key or with no meter; revisionsPerBuild with no meter.
  * 0 means that part is off.
@@ -127,8 +154,10 @@ export function capsForTier(caps, tier) {
     maxMinutes,
     revisionsPerBuild: metered ? c[`${t}Revisions`] ?? 0 : null,
     lengths: COURSE_LENGTHS.filter((m) => m <= maxMinutes),
+    ...resourceCapsFor(c, t, metered),
   }
 }
+
 
 /** Whether a tier may start a build at all (none of its parts that a build needs are off). */
 export const canBuild = (tierCaps) => Boolean(tierCaps) && tierCaps.buildsPerDay !== 0 && tierCaps.buildMicros !== 0 && tierCaps.lengths.length > 0
@@ -138,6 +167,24 @@ export const canBuild = (tierCaps) => Boolean(tierCaps) && tierCaps.buildsPerDay
 export const COURSE_BUSY_WORDS = 'Course building is busy today, try tomorrow.'
 
 const times = (n, one, many) => `${n} ${n === 1 ? one : many}`
+
+/** The words a person agrees to before Slatebox builds a course from resources (stored with the version). */
+export const ATTEST_VERSION = 1
+export const ATTEST_WORDS = Object.freeze({
+  confirm: 'I wrote this or have the right to use it',
+  ask: 'Before Slatebox builds from these, confirm you wrote them or have the right to use them.',
+  agent: 'Ask your person to confirm they wrote these resources or have the right to use them, then call again with attest true. Never set it for them.',
+})
+
+/**
+ * Why a course from your own resources is not open to this person (Slatebox Cloud only: on self-host the administrator
+ * decides, and no price or plan is ever named). tier: the person's tier; selfHost: a server with no meter.
+ */
+export function resourceUpgradeWords({ tier = 'guest', selfHost = false } = {}) {
+  if (selfHost) return 'Your administrator has not turned on courses from your own posts and files on this server.'
+  if (tier === 'guest') return 'Making a course from your own posts and files is part of Slatebox Pro. Get Pro, or save your account for one free try. Taking courses is always free.'
+  return 'Making a course from your own posts and files is part of Slatebox Pro. You have used your free try. Get Pro to keep going. Taking courses is always free.'
+}
 
 /** Why a build, a revision, a publish or a report was refused, in plain words. code: the ledger's refusal code. */
 export function publicCourseRefusalWords(code, { tier = 'guest', limit = null } = {}) {
@@ -154,6 +201,9 @@ export function publicCourseRefusalWords(code, { tier = 'guest', limit = null } 
     case 'reports': return "You have sent today's reports. Thank you: we read every one. More tomorrow."
     case 'spacing': return 'That was quick. Wait a minute, then publish.'
     case 'length': return 'That length is not open to you. Pick a shorter course.'
+    case 'resource-upgrade': return resourceUpgradeWords({ tier })
+    case 'resource-reads': return 'You have read all the pages you can today for courses from your own posts. More tomorrow, or paste the text instead.'
+    case 'resource-attest': return ATTEST_WORDS.ask
     default: return 'The course builder cannot do that just now.'
   }
 }
