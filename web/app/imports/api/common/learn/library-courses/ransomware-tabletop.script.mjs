@@ -74,7 +74,7 @@ export function ransomwareScript(path, preReads = []) {
         { id: 'analyze', label: 'First', caption: 'Analyze and prioritize the incident.' },
         { id: 'coordinate', label: 'Then', caption: 'Coordinate with the people inside and outside who have a role.' },
         { id: 'notify', label: 'Next', caption: 'Notify affected parties as laws and contracts require.' },
-        { id: 'update', label: 'Then', caption: 'Keep senior leadership updated as it goes.' },
+        { id: 'update', label: 'Finally', caption: 'Keep senior leadership updated as it goes.' },
       ],
       pieces: [
         { id: 'p-analyze', label: 'Analyze and prioritize', slot: 'analyze', factId: 'rw-f10' },
@@ -93,7 +93,7 @@ export function ransomwareScript(path, preReads = []) {
     reflect('q-reflect', 'after', 'after', 'What is the one gap in your plan you would most like the tabletop to test?', { toRetro: true }),
     // ---- together
     chapter('ch-together', 'exercise', 'after', 'With your team', 'Now run it together', { scene: 'team-meeting', alt: 'A team around one slate.' },
-      'The facilitator starts the session from the course in your project; everyone else opens the same course link and joins. Take a role card, then work each update as it arrives.'),
+      'To run it, one of you copies this course into a project (Copy this course, on the course page) and shares the project with the team. Open the tabletop step there: the facilitator presses Start, everyone else presses Join, from a laptop or a phone. Take a role card and work each update as it arrives.'),
     { id: 'e-tabletop', pathStepId: 'tabletop', era: 'exercise', kind: 'exercise', title: 'Tabletop: ransomware on a Monday morning', slateRef: 'tabletop' },
     { id: 'e-retro', pathStepId: 'retro', era: 'exercise', kind: 'exercise', title: 'Retro: what we keep, change and fix', slateRef: 'retro' },
     spectrum('q-end-team', 'after', 'opening', 'Now: how well would your team work together in a ransomware incident tonight?', ['We would scramble', 'We know our roles'], { pairsWith: 'q-start-team', title: 'How far did the team move?' }),
