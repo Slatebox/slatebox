@@ -64,9 +64,9 @@ export function barCrumb({ title = '', eras = [], stop } = {}) {
 /**
  * The bar's whole picture for one moment. → { crumb, accent, palette, segments: [{ id, index, era, color, state,
  * reachable, label }], limit, percent, left, tabStop }. `visited` is the stop ids already seen (or a Set). `left`
- * (course-play.mjs stopsLeft: { stops, count }) is what the badge still needs: a stop passed or seen whose path step is
- * still to do is 'todo', not 'done' (a lesson not read yet, a check not passed), so the bar and the finale's "Still
- * to do" say one thing. Without it, a stop passed or seen is done.
+ * (course-play.mjs stopsLeft: { stops, count }) is what the badge still needs: the one stop marked for each step still
+ * to do is 'todo' once passed or seen, not 'done' (a lesson not read yet, a check not passed), so the bar's 'todo'
+ * marks and the finale's "Still to do" count the same steps. Without it, a stop passed or seen is done.
  */
 export function courseBarModel({ title = '', eras = [], tour, index = 0, reached = 0, visited = [], isMet = () => true, percent = null, left = null } = {}) {
   const steps = tour?.steps || []
