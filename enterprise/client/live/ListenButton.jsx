@@ -19,6 +19,7 @@ import ClickAwayListener from '@mui/material/ClickAwayListener'
 import Paper from '@mui/material/Paper'
 import Popper from '@mui/material/Popper'
 import Typography from '@mui/material/Typography'
+import useMediaQuery from '@mui/material/useMediaQuery'
 import AuthManager from '/imports/api/common/AuthManager'
 import CONSTANTS from '/imports/api/common/constants'
 import { paymentsHere } from '/imports/ui/components/billing/pay/pay-env.js'
@@ -27,6 +28,8 @@ import { LiveListening } from '../collections'
 import { barState, listenButtonState, nextSlateAskAction, tellTheRoomText, viewerBadge } from './live-ui-model.mjs'
 import { minutesLine } from './gate-model.mjs'
 import { followHuddle } from './daily-source.js'
+import { reportLive } from '/imports/api/client/live-growth.js'
+import { LIVE_START_ENTRIES } from '/imports/api/common/growth.mjs'
 import { liveContext, nextSlateAskWaiting, onHuddleAsk, onListenAsk, takeNextSlateAsk } from './live-context.js'
 import useCallListening from './useCallListening'
 import ListenDialog from './ListenDialog'
@@ -125,11 +128,12 @@ function BrowserListen({ slate, canEdit }) {
 
   function start(options) {
     const huddle = dialog?.huddle || null
-    // where Start was pressed, for the growth funnel's live-start (live.open entry)
+    // where Start was pressed, for the growth funnel's live-start (live.open entry): the way the dialog was opened
+    // (new-tile, chat, link, zoom-invite), else the huddle's, a Zoom ask's, or the slate's own button
     let entry = 'dock'
     if (huddle) entry = 'huddle'
+    else if (LIVE_START_ENTRIES.includes(dialog?.entry)) entry = dialog.entry
     else if (dialog?.source === 'zoom') entry = 'zoom-invite'
-    else if (dialog?.entry === 'new-tile') entry = 'new-tile'
     setDialog(null)
     session.start({ ...options, entry })
     if (huddle) huddleFollow.current = followHuddle(huddle, { add: session.addTrack, remove: session.removeTrack })
@@ -150,12 +154,20 @@ function BrowserListen({ slate, canEdit }) {
     }
     const ask = takeNextSlateAsk()
     const action = ask ? nextSlateAskAction(view) : 'none'
-    if (action === 'dialog') setDialog({ huddle: null, source: null, entry: ask.entry })
+    // a slate opened from Live's link (/new?live=start, live.startLink) or the start page's tile: that way in seen and
+    // opened (the tile reports its own too where the account was there before the press; each is sent once a page load)
+    if (action !== 'none' && (ask.entry === 'link' || ask.entry === 'new-tile')) { reportLive('seen', ask.entry); reportLive('opened', ask.entry) }
+    if (action === 'dialog') setDialog({ huddle: null, source: ask.source || null, entry: ask.entry })
     else if (action === 'gate') setGateOpen(true)
     return undefined
   }, [status, view.kind]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const bar = barState(state, { cloud, plan: status?.plan ?? null, now: Date.now() })
+  // The slate's Listen to a call on screen (the button, or the notice's for a guest or a plan without it; it is hidden
+  // below the medium screen size): a way in to Slatebox Live seen (growth funnel live-seen, entry dock)
+  const wide = useMediaQuery((theme) => theme.breakpoints.up('md'), { noSsr: true })
+  const pillShown = Boolean(wide && canEdit && !bar && !viewerBadge(rows) && view.kind !== 'hidden' && !(session.carry && view.kind === 'button'))
+  useEffect(() => { if (pillShown) reportLive('seen', 'dock') }, [pillShown])
   if (bar) {
     return (
       <Box data-live="">
@@ -182,14 +194,19 @@ function BrowserListen({ slate, canEdit }) {
     )
   }
   if (view.kind === 'hidden') return null
-  asker.current = view.kind === 'button' ? (options) => setDialog({ huddle: null, source: options?.source || null }) : () => setGateOpen(true)
+  // asked from elsewhere (the + menu's Zoom entry, Ask Slatebox's Live card): that way in opened (growth live-opened)
+  asker.current = (options) => {
+    reportLive('opened', options?.entry)
+    if (view.kind === 'button') setDialog({ huddle: null, source: options?.source || null, entry: options?.entry || null })
+    else setGateOpen(true)
+  }
   const huddleOpen = Boolean(dialog?.huddle)
   return (
     <CornerDockItem order={DOCK_ORDER.live} fallback={PLACE}>
     <Box ref={reserve} sx={{ display: { xs: 'none', md: 'grid' }, gap: 0.5, justifyItems: 'start' }} data-live="">
       <Button ref={anchor} size="small" variant="outlined" sx={{ bgcolor: 'background.paper' }} data-live-listen=""
         aria-haspopup="dialog" aria-expanded={view.kind === 'gate' ? gateOpen : Boolean(dialog)}
-        onClick={() => (view.kind === 'gate' ? setGateOpen(!gateOpen) : setDialog({ huddle: null }))}>
+        onClick={() => { reportLive('opened', 'dock'); return view.kind === 'gate' ? setGateOpen(!gateOpen) : setDialog({ huddle: null }) }}>
         {words.listen}
       </Button>
       <ActionItems shareId={shareId} list={callActions} reload={reloadActions} />

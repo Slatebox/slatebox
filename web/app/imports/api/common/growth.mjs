@@ -185,9 +185,11 @@ export const ARCH_STEP_LABELS = Object.freeze({
 // Listen to a call, a huddle's, the + menu's Invite Slatebox to a Zoom meeting, the start page's Turn a call into a slate
 // (new-tile, growth tick 37); anything else 'other'), plan the plan it
 // ran on (LIVE_START_PLANS: 'try' is a free account's one try).
+// (growth tick 46: also chat, Ask Slatebox's Live card, and link, a /new?live=start or ?live=zoom address that opened a
+// fresh slate with Listen to a call asked)
 export const LIVE_STEPS = Object.freeze(['live-start'])
 export const LIVE_STEP_LABELS = Object.freeze({ 'live-start': 'Started the agent listening to a call' })
-export const LIVE_START_ENTRIES = Object.freeze(['dock', 'huddle', 'zoom-invite', 'new-tile'])
+export const LIVE_START_ENTRIES = Object.freeze(['dock', 'huddle', 'zoom-invite', 'new-tile', 'chat', 'link'])
 export const LIVE_START_PLANS = Object.freeze(['try', 'pro', 'business', 'education', 'self-host'])
 /** A live-start's kind as stored: '<entry>.<plan>' from known names only ('other' for an unknown entry), or null. */
 export function liveStartKind(entry, plan) {
@@ -201,6 +203,22 @@ export function readLiveStartKind(kind) {
   if (rest.length || !(LIVE_START_ENTRIES.includes(entry) || entry === 'other') || !LIVE_START_PLANS.includes(plan)) return null
   return kind
 }
+
+// Side steps too: Slatebox Live's ways in, seen and opened (growth tick 46: 0 listening sessions ever on prod, and nothing
+// said whether anyone saw a way in). Each once per account per entry (funnel-core.mjs courseMark's shape), kind the entry
+// (LIVE_START_ENTRIES), reported by the page (growth.live):
+// - live-seen: the way in was on the person's screen: the slate's Listen to a call (dock: the button, or the notice's
+//   button for a guest or a plan without it), the start page's Turn a call into a slate (new-tile), the + menu's Invite
+//   Slatebox to a Zoom meeting (zoom-invite, when the menu showed it), a huddle's Listen to this huddle (huddle), Ask
+//   Slatebox's Live card (chat), or a slate opened from a /new?live= link (link).
+// - live-opened: pressed: the dialog or the notice opened from it. live-start (above) is the Start pressed after.
+export const LIVE_ENTRY_STEPS = Object.freeze(['live-seen', 'live-opened'])
+export const LIVE_ENTRY_STEP_LABELS = Object.freeze({
+  'live-seen': 'Saw a way in to Slatebox Live',
+  'live-opened': 'Opened Listen to a call',
+})
+/** A live-seen or live-opened kind as stored: the entry when it is a known one, else null (not counted). */
+export const liveEntryKind = (entry) => (LIVE_START_ENTRIES.includes(entry) ? entry : null)
 
 // Side steps too: courses (growth course funnel, 2026-12-04), so the funnel shows which links bring learners: a course
 // started (the account's first learn.enroll of a library course, built-in or public), finished (the enrollment reached
@@ -283,7 +301,7 @@ export const HUMAN_STEP_LABELS = Object.freeze({ 'first-input': 'Pressed, typed 
 
 /** Every side step beside the funnel. */
 // And "How did you hear about Slatebox?" (growth tick 44, found-us.mjs): the choice, and which agent.
-export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS, ...ARCH_STEPS, ...LIVE_STEPS, ...COURSE_STEPS, ...HUMAN_STEPS, ...FOUND_US_STEPS])
+export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS, ...ARCH_STEPS, ...LIVE_STEPS, ...LIVE_ENTRY_STEPS, ...COURSE_STEPS, ...HUMAN_STEPS, ...FOUND_US_STEPS])
 export const PAID_LABELS = Object.freeze({
   business: 'Slatebox Business',
   pro: 'Slatebox Pro',

@@ -99,6 +99,14 @@ accepts, and the webhook receiver takes their stream (the pending row carries `p
 
 ## Starting
 
+Ways in: the slate's **Listen to a call** (bottom left on a desktop screen), the start page's **Turn a call into a
+slate**, the + menu's **Invite Slatebox to a Zoom meeting**, a huddle's **Listen to this huddle**, Ask Slatebox ("listen
+to my call", "join my meeting", "take notes on my Zoom call", "transcribe my meeting"), and a link:
+`/new?live=start` (or `?live=zoom`) opens a fresh slate with Listen to a call already open, on a screen wide enough
+for it (a phone gets the plain start page), and a slate's own `?live=start` does the same on that slate. A link never
+starts listening: the person still tells the room and presses Start. On Slatebox Cloud the growth funnel counts each
+way in seen and opened (`live-seen`, `live-opened`, once per account per way in) beside `live-start`.
+
 1. On a slate the person can edit, **Listen to a call** opens the dialog. They pick the source and,
    optionally, paste the meeting link (so a team's blocked domains can be checked).
 2. **Tell the room** copies a short notice to paste in the call's chat: the agent is listening, who

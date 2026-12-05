@@ -49,6 +49,10 @@ const MORE_PHRASINGS = {
   'share.protect': ['add an expiry to the link', 'add an end date to the link'],
   'present.slides': ['export to Google Slides', 'save this as Google Slides'],
   'present.gamma': ['export to Gamma'],
+  // growth tick 46: the ways people ask for the call agent
+  'live.start': ['listen to my call', 'join my meeting', 'join our next call', 'take notes on my call', 'take notes during our meeting',
+    'can you take notes on my Teams call?', 'listen to my Google Meet call', 'transcribe my meeting', 'turn this call into a slate', 'sit in on our meeting'],
+  'live.zoom': ['take notes on my Zoom', 'take notes on my zoom call', 'join my zoom meeting', 'listen in on our next Zoom'],
 }
 
 test('more ways of saying it reach the same rows', () => {
@@ -59,6 +63,12 @@ test('more ways of saying it reach the same rows', () => {
 test('an address inside a note to add is a note, not an invite', () => {
   assert.equal(intentOf('add a note saying contact bob@example.com'), null)
   assert.equal(intentOf('share your thoughts on the roadmap'), null)
+})
+
+test('the call agent words leave the huddle and drawings alone', () => {
+  assert.equal(intentOf('join the call'), 'huddle.start')
+  for (const words of ['take notes on the roadmap', 'add notes on our meeting plan', 'draw our meeting flow', 'make notes about the call script'])
+    assert.equal(intentOf(words), null, `"${words}"`)
 })
 
 test('a drawing about sharing or presenting still goes to the drawing', () => {

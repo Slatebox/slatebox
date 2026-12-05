@@ -69,6 +69,9 @@ const arrival = () => {
   return { referrer: document.referrer, welcomed }
 }
 
+// Wide enough for Listen to a call (the theme's md breakpoint, as ListenButton hides it below): /new?live= (liveLink).
+const wideScreen = () => { try { return window.matchMedia('(min-width: 900px)').matches } catch { return false } }
+
 // /new: a brief or a source opens it; a retired source goes back to /new; with no hash, the first run for
 // someone who has not answered it (first-slate-route.mjs), else a blank slate.
 function CreationEntry({ alias = false }) {
@@ -92,7 +95,7 @@ function CreationEntry({ alias = false }) {
   }, [alias, search])
   if (alias) return <Navigate replace to={'/new' + search + hash} />
   if (decided.current?.at !== search + hash) decided.current = null
-  const route = decided.current?.route ?? creationRoute({ ...arrival(), hash, search, profileStart: account.profileStart, member: account.member, stored: storedStart(), tiles: account.tiles })
+  const route = decided.current?.route ?? creationRoute({ ...arrival(), hash, search, profileStart: account.profileStart, member: account.member, stored: storedStart(), tiles: account.tiles, wide: wideScreen() })
   if (!account.loading && (route === 'first' || route === 'blank')) decided.current ??= { at: search + hash, route }
   // (its tags stay: the site's ref-pass adds them to the old Friday link, and a launch-day welcome reads them)
   if (route === 'retired') return <Navigate replace to={`/new${search}`} />

@@ -310,6 +310,8 @@ const CONSTANTS = {
       forget: 'growth.forget',
       // agent starters shown or used on a slate (imports/api/common/agent-starters.mjs)
       starter: 'growth.starter',
+      // Slatebox Live's ways in seen or opened (imports/api/common/growth.mjs LIVE_ENTRY_STEPS)
+      live: 'growth.live',
       // the pay sheet shown or closed without paying (pay funnel; imports/api/common/growth.mjs PAY_STEPS)
       pay: 'growth.pay',
       // "How did you hear about Slatebox?" after an account is made (imports/api/common/found-us.mjs)

@@ -28,7 +28,7 @@
 // - for an account with no people row (one only the browser beacon makes, so an account whose
 //   browser asked not to be tracked is never counted by the server either).
 import {
-  AGENT_STEPS, ARCH_STEPS, COURSE_STEPS, LIVE_STEPS, courseStepKind, readLiveStartKind, CONVERSION_OFFER, MOMENT_OFFERS, PAID_KINDS, PAY_PLANS, PAY_STEPS, PROMPT_CONVERT_DAYS, PROMPT_MOMENTS, PROMPT_STEPS, SIDE_STEPS, STARTER_STEPS, STEPS, DIRECT, EXISTING, OTHER,
+  AGENT_STEPS, ARCH_STEPS, COURSE_STEPS, LIVE_STEPS, LIVE_ENTRY_STEPS, liveEntryKind, courseStepKind, readLiveStartKind, CONVERSION_OFFER, MOMENT_OFFERS, PAID_KINDS, PAY_PLANS, PAY_STEPS, PROMPT_CONVERT_DAYS, PROMPT_MOMENTS, PROMPT_STEPS, SIDE_STEPS, STARTER_STEPS, STEPS, DIRECT, EXISTING, OTHER,
   automatedFromHeaders, cleanLabel, dayOf, payKind, paySurface, privacySignalFromHeaders, probeFromHeaders, promptKind, promptStep, readPromptKind, stepSource, weekOf,
 } from '../../imports/api/common/growth.mjs'
 import { FOUND_US_AGENTS, FOUND_US_CHOICES, FOUND_US_STEPS, foundUsStepKind } from '../../imports/api/common/found-us.mjs'
@@ -228,6 +228,13 @@ export function createGrowthFunnel({ events, days, people, io, on = () => false,
       const course = courseStepKind(kind)
       if (!course || !(await markOnce(person, courseMark(step, course)))) return false
       await bump({ step, kind: course, source: person.source, campaign: person.campaign, probe: person.probe === true })
+      return true
+    }
+    // a way in to Slatebox Live seen or opened: once per account per entry, its kind the entry; an unknown one, not counted
+    if (LIVE_ENTRY_STEPS.includes(step)) {
+      const entry = liveEntryKind(kind)
+      if (!entry || !(await markOnce(person, courseMark(step, entry)))) return false
+      await bump({ step, kind: entry, source: person.source, campaign: person.campaign, probe: person.probe === true })
       return true
     }
     if (await markOnce(person, step)) {

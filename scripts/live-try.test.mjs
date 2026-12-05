@@ -259,7 +259,7 @@ test('the canvas: guests ask for the status on Cloud, Sign up opens the registra
   const button = read('enterprise/client/live/ListenButton.jsx')
   assert.match(button, /useLiveStatus\(shareId, Boolean\(canEdit && user && \(!guest \|\| cloud\)\)\)/)
   assert.match(button, /registrationOpen: true/)
-  assert.match(button, /let entry = 'dock'\n\s+if \(huddle\) entry = 'huddle'\n\s+else if \(dialog\?\.source === 'zoom'\) entry = 'zoom-invite'/)
+  assert.match(button, /let entry = 'dock'\n\s+if \(huddle\) entry = 'huddle'\n\s+else if \(LIVE_START_ENTRIES\.includes\(dialog\?\.entry\)\) entry = dialog\.entry\n\s+else if \(dialog\?\.source === 'zoom'\) entry = 'zoom-invite'/)
   assert.match(button, /session\.start\(\{ \.\.\.options, entry \}\)/)
   assert.match(read('enterprise/client/live/useCallListening.js'), /\.\.\.\(typeof entry === 'string' && entry && \{ entry \}\)/)
   assert.match(read('enterprise/client/live/GateAction.jsx'), /onSignUp && action\.kind === 'link' && action\.to === SIGN_UP_PATH/)

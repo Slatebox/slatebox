@@ -23,6 +23,9 @@
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,24}/
 // "draw a sharing diagram", "map our presentation flow": a drawing about sharing, not a share
 const DRAWING = /\b(?:draw|diagram|flow ?chart|map|sketch|chart|mind ?map|timeline|swim ?lanes?|notes? (?:about|on))\b/i
+// "take notes on my Zoom call", "make notes during our meeting": the call agent (Slatebox Live), not a drawing (growth tick 46)
+const CALL_NOTES = /^(?:take|make)\s+notes\s+(?:on|of|from|during|in)\s+(?:this|my|our|the)\s+(?:next\s+)?(?:zoom|(?:(?:google\s+)?meet|teams|video)\s+(?:call|meeting)|call|meeting)\b/i
+const ZOOM_NOTES = /^(?:take|make)\s+notes\s+(?:on|of|from|during|in)\s+(?:this|my|our|the)\s+(?:next\s+)?zoom\b/i
 const OPENING = /^(?:(?:hey|ok|okay|so|now|and|then)[,\s]+)*(?:(?:please|pls|kindly)\s+)?(?:(?:can|could|would|will)\s+(?:you|we|i)\s+(?:please\s+)?|i(?:'|’)?d\s+like\s+(?:you\s+)?to\s+|i\s+(?:want|need)\s+(?:you\s+)?to\s+|let(?:'|’)?s\s+|go\s+ahead\s+and\s+|help\s+me\s+)?(?:please\s+)?/i
 
 const ROLE_WORDS = Object.freeze({ edit: 'edit', editor: 'edit', edits: 'edit', editing: 'edit', comment: 'comment', commenter: 'comment', comments: 'comment', commenting: 'comment', view: 'view', viewer: 'view', read: 'view', 'read-only': 'view', readonly: 'view', viewing: 'view' })
@@ -237,7 +240,7 @@ export const SHARE_PRESENT_ROWS = Object.freeze([
   // ── Slatebox Live (the call agent) ──────────────────────────────────────────────────────────────────────
   {
     intent: 'live.zoom',
-    patterns: [/\b(?:invite|add|bring)\s+(?:slatebox|the agent|you)\s+(?:in)?to\s+(?:my|our|the|a)\s+zoom\b/i, /^(?:join|listen to)\s+(?:my|our|the)\s+zoom\b/i],
+    patterns: [/\b(?:invite|add|bring)\s+(?:slatebox|the agent|you)\s+(?:in)?to\s+(?:my|our|the|a)\s+zoom\b/i, /^(?:join|listen to|listen in on|sit in on)\s+(?:my|our|the)\s+(?:next\s+)?zoom\b/i, ZOOM_NOTES],
     actionId: 'live.zoom.prepare',
     card: 'live',
     needs: 'live',
@@ -248,7 +251,10 @@ export const SHARE_PRESENT_ROWS = Object.freeze([
   },
   {
     intent: 'live.start',
-    patterns: [/^(?:start|turn on|open)\s+(?:slatebox\s+)?live\b/i, /^(?:start\s+)?listen(?:ing)?\s+(?:to|in on)\s+(?:this|my|our|the)\s+(?:call|meeting)\b/i, /^(?:take notes|build the slate)\s+(?:from|during)\s+(?:this|my|our|the)\s+(?:call|meeting)\b/i],
+    patterns: [/^(?:start|turn on|open)\s+(?:slatebox\s+)?live\b/i, /^(?:start\s+)?listen(?:ing)?\s+(?:to|in on)\s+(?:this|my|our|the)\s+(?:(?:google\s+)?meet\s+|teams\s+|video\s+)?(?:call|meeting)\b/i, /^(?:take notes|build the slate)\s+(?:from|during)\s+(?:this|my|our|the)\s+(?:call|meeting)\b/i,
+      // growth tick 46: more of the ways people ask for it ("join my meeting" names their own call: "join the call" stays the huddle)
+      CALL_NOTES, /^(?:join|sit in on)\s+(?:my|our)\s+(?:next\s+)?(?:(?:google\s+)?meet\s+|teams\s+|video\s+)?(?:call|meeting)\b/i,
+      /^transcribe\s+(?:this|my|our|the)\s+(?:call|meeting)\b/i, /^turn\s+(?:this|my|our|the)\s+(?:call|meeting)\s+into\s+(?:a|the|this)\s+slate\b/i],
     actionId: 'live.open',
     card: 'live',
     needs: 'live',
@@ -278,7 +284,7 @@ export function matchSharePresent(text, here = {}) {
   const words = plainWords(text)
   if (!words || words.length > 400) return null
   // "draw a sharing diagram", "map how we present": a drawing about these things
-  if (DRAWING.test(words)) return null
+  if (DRAWING.test(words) && !CALL_NOTES.test(words)) return null
   for (const row of SHARE_PRESENT_ROWS) {
     if (row.needs === 'rooms' && !here.rooms) continue
     if (row.needs === 'live' && !here.live) continue

@@ -294,7 +294,7 @@ test('routing: /new shows the start page to a person who keeps tiles, and opens 
   // an empty slate asked for is still an empty slate
   assert.equal(creationRoute({ member: true, tiles: 3, search: '?empty=1' }), 'blank')
   assert.match(app('client/main.jsx'), /tiles: user\.profile\?\.startTiles \?\? 0/)
-  assert.match(app('client/main.jsx'), /stored: storedStart\(\), tiles: account\.tiles \}\)/)
+  assert.match(app('client/main.jsx'), /stored: storedStart\(\), tiles: account\.tiles, wide: wideScreen\(\) \}\)/)
 })
 
 test('the start page: the talk\'s card under their own words, then Yours, Made for you and the eight jobs under a heading of their own, the shared composer, and every way in it had', () => {
