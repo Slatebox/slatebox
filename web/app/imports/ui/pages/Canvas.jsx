@@ -81,6 +81,7 @@ import { forExport, slatePng, slateSvg } from '../common/slatePicture.mjs'
 import { registerCapture } from '../components/feedback/capture.mjs'
 import AgentStarters from '../components/AgentStarters'
 import { markGuestEdit } from '../components/GuestSaveNudge'
+import { markTeammateKept } from '../../api/common/teammate-nudge.mjs'
 import ArchitectureViewerBar from '../components/ArchitectureViewerBar'
 // Ask Slatebox loads when the page is idle (or when it opens first): a page that never opens it never waits for it.
 const loadNativeConversation = () => import('../components/NativeCanvasConversation')
@@ -2057,8 +2058,9 @@ export default function Canvas() {
         {canShowConversation && (nativeChatOpen || askKept || conversationMounted) && <div style={{ display: nativeChatOpen && !minimised ? 'contents' : 'none' }}>{startTalking
           ? <React.Suspense fallback={null}><StartTalkPanel key={'talk-' + id} shareId={id} startTalk={nativeBoard.options.startTalk}
               onClose={() => setNativeChatOpen(false)}
-              // the plan's boards are on the slate now (and the drawing, if any, is asked for after the reload): the page reads it again
-              onBuilt={() => reloadPage()} /></React.Suspense>
+              // the plan's boards are on the slate now (and the drawing, if any, is asked for after the reload): the page reads it again.
+              // Built by the agent and kept: "Bring a teammate" may ask after the reload (teammate-nudge.mjs, growth tick 53).
+              onBuilt={() => { markTeammateKept(id); reloadPage() }} /></React.Suspense>
           : workshopSlate
           ? <React.Suspense fallback={null}><WorkshopConversation key={id} shareId={id} board={current} boards={boards} onChangeBoard={changeBoard} library={libraryRequest}
               firstRun={nativeBoard?.options?.firstRun ?? null} creationBrief={nativeBoard?.options?.firstRun ? nativeBoard.options.creationBrief ?? null : null}

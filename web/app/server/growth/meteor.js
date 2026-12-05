@@ -9,7 +9,7 @@ import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import { check, Match } from 'meteor/check'
 import CONSTANTS from '../../imports/api/common/constants'
 import { Organizations, ProviderKeys, SlateAccess, SlatePresentations, Slates, WalletLedger } from '../../imports/api/common/models'
-import { LIVE_ENTRY_STEPS, PAY_CLOSE_STAGES, PAY_PLANS, STARTER_STEPS, cleanLabel, liveEntryKind, growthOn, paySurface, probeFromHeaders } from '../../imports/api/common/growth.mjs'
+import { LIVE_ENTRY_STEPS, PAY_CLOSE_STAGES, PAY_PLANS, STARTER_STEPS, cleanLabel, liveEntryKind, growthOn, paySurface, probeFromHeaders, teammateReasonKind } from '../../imports/api/common/growth.mjs'
 import { cloudOn } from '../cloud-lock-meteor'
 import { isInstanceAdmin } from '../permissions'
 import { createDailyOnce, createGrowthFunnel, ensureGrowthIndexes, growthSummary, SUMMARY_WEEKS } from './funnel-core.mjs'
@@ -157,6 +157,14 @@ Meteor.methods({
     if (!LIVE_ENTRY_STEPS.includes(step) || !entry) return false
     return growth.step({ userId: this.userId, step, kind: entry })
   },
+  // "Bring a teammate" on screen (growth tick 53): { step: 'shown', reason: 'kept' | 'notes' }. Once per account (funnel-core),
+  // a known reason only (TEAMMATE_REASONS). Counted only for an account the beacon reported, like every side step.
+  async [CONSTANTS.methods.growth.teammate](input) {
+    if (!on() || !this.userId || !input || typeof input !== 'object' || input.step !== 'shown') return false
+    const reason = teammateReasonKind(input.reason)
+    if (!reason) return false
+    return growth.step({ userId: this.userId, step: 'teammate-shown', kind: reason })
+  },
   // The pay sheet (pay funnel): shown, with where it was opened, or closed without paying, with how far the person got
   // (before-card, after-card, after-error). Pro and Business only; once per account per day per kind (funnel-core).
   async [CONSTANTS.methods.growth.pay](input) {
@@ -208,6 +216,7 @@ DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.pay, con
 // a starter shown and one used per slate opened: a few a minute is plenty
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.starter, connectionId: () => true }, 10, 60000)
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.live, connectionId: () => true }, 10, 60000)
+DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.teammate, connectionId: () => true }, 10, 60000)
 
 // a card shown, a tap or two and a skip: a few a minute is plenty
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.foundUs, connectionId: () => true }, 10, 60000)

@@ -9,7 +9,8 @@ import { conversationMinimised, conversationOpen, currentSlate, isShareDialogOpe
 import CONSTANTS from '../../api/common/constants'
 import { CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
 import { nudgeSeenKey, slateNoteCount } from '../../api/common/guest-save.mjs'
-import { TEAMMATE_COPY, TEAMMATE_MIN_MS, TEAMMATE_SEEN_KEY, editLinkUrl, quietOver, teammateDue } from '../../api/common/teammate-nudge.mjs'
+import { TEAMMATE_COPY, TEAMMATE_KEPT_EVENT, TEAMMATE_KEPT_PAUSE_MS, TEAMMATE_MIN_MS, TEAMMATE_SEEN_KEY, editLinkUrl, quietOver, teammateKeptAt, teammateKeptKey, teammateReason } from '../../api/common/teammate-nudge.mjs'
+import { growthOn, privacySignal } from '../../api/common/growth.mjs'
 import { SEND_LABEL, canSendLink, sendLink } from '../../api/client/send-link.mjs'
 
 const read = (key) => { try { return localStorage.getItem(key) } catch { return null } }
@@ -19,6 +20,12 @@ const matches = (query) => typeof window.matchMedia === 'function' && window.mat
 // The Listening UI (Slatebox Live's bar and badge) and the guest's save card sit in the same corner.
 const listening = () => Boolean(document.querySelector('[data-live-bar],[data-live-badge]'))
 const saveCardShowing = () => Boolean(document.querySelector('[data-guest-save-nudge]'))
+// The card on screen, and why (growth funnel teammate-shown, once per account): Slatebox Cloud only, never with Do Not
+// Track or Global Privacy Control.
+function reportShown(reason) {
+  if (!Meteor.userId() || !growthOn(Meteor.settings) || privacySignal()) return
+  Meteor.callAsync(CONSTANTS.methods.growth.teammate, { step: 'shown', reason }).catch(() => {})
+}
 
 /**
  * "Bring a teammate" (teammate-nudge.mjs): once the person has made something on their own private slate, a small
@@ -49,6 +56,8 @@ export default function TeammateNudge() {
   const field = useRef(null)
   const loaded = Boolean(shareId && slate && slate.shareId === shareId)
   const notes = loaded ? slateNoteCount(slate) : 0
+  // an agent result kept on this slate (markTeammateKept: a Keep in either conversation, or the start plan built)
+  const keptAt = loaded ? teammateKeptAt(read(teammateKeptKey(shareId))) : null
   const saveShowing = loaded && saveCardShowing()
 
   // A slate opening (or another one), or the guest's save card having its turn (on screen, or first marked seen):
@@ -67,18 +76,20 @@ export default function TeammateNudge() {
   const since = base.current.shareId === shareId ? Date.now() - base.current.at : 0
   useEffect(() => {
     if (!loaded || shown) return undefined
-    const timer = setTimeout(() => tick(n => n + 1), Math.max(0, TEAMMATE_MIN_MS - since) + 50)
+    const wait = Math.max(0, TEAMMATE_MIN_MS - since, keptAt ? TEAMMATE_KEPT_PAUSE_MS - (Date.now() - keptAt) : 0)
+    const timer = setTimeout(() => tick(n => n + 1), wait + 50)
     return () => clearTimeout(timer)
-  }, [loaded, shown, shareId, notes])
+  }, [loaded, shown, shareId, notes, keptAt])
   useEffect(() => {
     const again = () => tick(n => n + 1)
     window.addEventListener('resize', again)
-    return () => window.removeEventListener('resize', again)
+    window.addEventListener(TEAMMATE_KEPT_EVENT, again)
+    return () => { window.removeEventListener('resize', again); window.removeEventListener(TEAMMATE_KEPT_EVENT, again) }
   }, [])
 
   const phone = matches('(max-width: 600px)')
   const covered = (open && !minimised && !matches('(min-width: 1000px)')) || listening()
-  const due = !shown && loaded && teammateDue({
+  const reason = !shown && loaded ? teammateReason({
     own: Boolean(user?.id && slate.userId === user.id),
     private: privacy?.isPrivate === true,
     student: Boolean(user?.student),
@@ -91,13 +102,16 @@ export default function TeammateNudge() {
     notes,
     baseNotes: base.current.shareId === shareId ? base.current.notes : notes,
     sinceMs: since,
-  })
+    keptAt,
+    now: Date.now(),
+  }) : null
   // Marked as it shows, so a reload or another slate does not show it again for a while.
   useEffect(() => {
-    if (!due) return
+    if (!reason) return
     write(TEAMMATE_SEEN_KEY, today())
     setShown(true)
-  }, [due])
+    reportShown(reason)
+  }, [reason])
 
   if (!shown || !loaded || phone || covered || away === shareId) return null
   // shared another way meanwhile (the Share dialog): nothing left to ask

@@ -10,6 +10,7 @@ import CONSTANTS from '../../api/common/constants'
 import { useSaveYourWork } from './AccountMenu'
 import { reportPrompt } from './billing/report-prompt'
 import { CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
+import { markTeammateKept } from '../../api/common/teammate-nudge.mjs'
 import {
   AGENT_KEPT_EVENT, EDIT_PAUSE_MS, EDIT_SETTLE_MS, GUEST_EDIT_EVENT, NUDGE_COPY, NUDGE_FIRST_DAY_KEY, NUDGE_FIRST_RUN_MS, SAVE_AFTER_KEEP_MOMENT, agentKeptKey,
   editCounts, isPersonEdit, keptWords, nudgeMoment, nudgeReason, nudgeSeenKey, nudgeWords, opensFilled, returningGuest, slateNoteCount,
@@ -25,10 +26,12 @@ const listening = () => Boolean(document.querySelector('[data-live-bar],[data-li
 /**
  * A guest pressed Keep changes on an agent change on this slate (NativeCanvasConversation, WorkshopConversation): the
  * nudge asks now (guest-save.mjs nudgeReason 'kept'). Kept in local storage, so a page that reloads after the Keep still
- * asks. Members are never marked.
+ * asks. Members are never marked for the save nudge. Anyone's Keep is marked for "Bring a teammate" (markTeammateKept,
+ * growth tick 53), which asks a little later, after this card for a guest.
  */
 export function markAgentKept(shareId) {
   try {
+    if (shareId) markTeammateKept(shareId)
     if (!shareId || Meteor.user()?.isAnonymous !== true) return
     write(agentKeptKey(shareId), today())
     window.dispatchEvent(new CustomEvent(AGENT_KEPT_EVENT, { detail: { shareId } }))
