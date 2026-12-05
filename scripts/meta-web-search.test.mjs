@@ -56,7 +56,7 @@ test('the request: POST /v1/responses with web_search, the key only in its beare
     instructions: `Find sources.\n\n${searchLimitLine(8)}`,
     input: 'The race to the Moon',
     tools: [{ type: 'web_search' }],
-    max_output_tokens: 12000,
+    max_output_tokens: RESEARCH_MAX_TOKENS,
   })
   assert.equal(searchLimitLine(8), 'Run at most 8 web searches for this answer.')
   assert.equal(searchLimitLine(1), 'Run at most 1 web search for this answer.')
@@ -174,7 +174,7 @@ test('course research on muse-ember-1.0 searches the web and builds from the con
   assert.equal(asked.length, 1)
   assert.equal(asked[0].url, 'https://api.meta.ai/v1/responses')
   assert.deepEqual(asked[0].body.tools, [{ type: 'web_search' }])
-  assert.equal(asked[0].body.max_output_tokens, 12000)
+  assert.equal(asked[0].body.max_output_tokens, RESEARCH_MAX_TOKENS)
   assert.ok(asked[0].body.instructions.endsWith(searchLimitLine(SEARCH_USES[15])), 'the 15-minute course asks for at most 8 searches')
   assert.equal(researchRequest({ topic: 't', audience: 'new', minutes: 15 }).maxUses, SEARCH_USES[15])
 })

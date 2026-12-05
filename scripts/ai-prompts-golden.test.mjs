@@ -134,6 +134,9 @@
 // cap); :research asks for fact-bearing check phrases from four or more organizations; :review reads the course with
 // its section checks; :revise and :review read the page words (the sources catalog). One site was born in the
 // registry: learn.public:improve (the self-review's rewrite, learn.public.improve.user). Every other site kept its bytes.
+// The research regression on TEST v2.10.6 (2026-12-05): one site was born, learn.public:researchRetry (the simpler second
+// research ask after an answer with no candidate in it: learn.public.research.retry after the research system text).
+// Every other site kept its bytes.
 // Every prompt in the registry is asked for by one of those recordings, so every one is proven; and
 // a published version really reaches the request, while no published version (or no snapshot)
 // serves the built-in text. (The recordings no longer carry a provider, model or fallback per call:

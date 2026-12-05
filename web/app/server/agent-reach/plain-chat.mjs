@@ -62,13 +62,16 @@ export function searchLimitLine(maxUses) {
   return `Run at most ${maxUses} web ${maxUses === 1 ? 'search' : 'searches'} for this answer.`
 }
 
-function requestFor({ connection, system, user, maxTokens, search, maxUses }) {
+// reasoningEffort: how hard a reasoning model thinks (AI control's binding for the surface, e.g. medium), sent as the
+// Responses API's reasoning.effort or the chat API's reasoning_effort; none leaves the model's default. A reasoning
+// model's thinking counts against maxTokens, so at its default effort a long answer can be cut off with no text.
+function requestFor({ connection, system, user, maxTokens, search, maxUses, reasoningEffort = null }) {
   const base = String(connection.baseUrl).replace(/\/+$/, '')
   const anthropic = protocolOf(connection) === 'anthropic-messages'
   if (RESPONSES_MODES.has(search)) {
     const limited = Number.isInteger(maxUses) && maxUses > 0
     const instructions = limited ? `${system}\n\n${searchLimitLine(maxUses)}` : system
-    return { url: `${base}/responses`, kind: 'responses', body: { model: connection.model, instructions, input: user, tools: [{ type: 'web_search' }], max_output_tokens: maxTokens } }
+    return { url: `${base}/responses`, kind: 'responses', body: { model: connection.model, instructions, input: user, tools: [{ type: 'web_search' }], max_output_tokens: maxTokens, ...(reasoningEffort && { reasoning: { effort: reasoningEffort } }) } }
   }
   if (anthropic) {
     return {
@@ -77,11 +80,11 @@ function requestFor({ connection, system, user, maxTokens, search, maxUses }) {
     }
   }
   const model = search === 'openrouter-online' && !String(connection.model).endsWith(':online') ? `${connection.model}:online` : connection.model
-  return { url: `${base}/chat/completions`, kind: 'chat', body: { model, max_tokens: maxTokens, temperature: 0, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] } }
+  return { url: `${base}/chat/completions`, kind: 'chat', body: { model, max_tokens: maxTokens, temperature: 0, ...(reasoningEffort && { reasoning_effort: reasoningEffort }), messages: [{ role: 'system', content: system }, { role: 'user', content: user }] } }
 }
 
 /**
- * plainChat({ connection, system, user, fetchImpl, timeoutMs, maxTokens, retries, search, maxUses })
+ * plainChat({ connection, system, user, fetchImpl, timeoutMs, maxTokens, retries, search, maxUses, reasoningEffort })
  * -> { text, usage } (and, for a Responses search, citations, searches, incomplete) ; throws Error('HTTP 4xx: ...') with the key scrubbed. search:
  * one of SEARCH_MODES to answer with a live web search, or null (the model's own knowledge). maxUses: how many
  * searches the web search may run (default 3 on Anthropic's tool, its max_uses; a Responses search is told it in its
@@ -89,10 +92,10 @@ function requestFor({ connection, system, user, maxTokens, search, maxUses }) {
  * (url_citation); searches: the web searches it ran (metered per search, usage.webSearches); incomplete: the reply
  * stopped at the token limit (its text is what it wrote so far).
  */
-export async function plainChat({ connection, system, user, fetchImpl = fetch, timeoutMs = 120000, maxTokens = 4096, retries = 1, search = null, maxUses = null }) {
+export async function plainChat({ connection, system, user, fetchImpl = fetch, timeoutMs = 120000, maxTokens = 4096, retries = 1, search = null, maxUses = null, reasoningEffort = null }) {
   if (search !== null && !SEARCH_MODES.includes(search)) throw new Error(`Unknown web search mode ${search}.`)
   const { headers, query } = authFor(connection)
-  const request = requestFor({ connection, system, user, maxTokens, search, maxUses })
+  const request = requestFor({ connection, system, user, maxTokens, search, maxUses, reasoningEffort })
   const { body, kind } = request
   const url = withQuery(request.url, query)
   let lastError = null

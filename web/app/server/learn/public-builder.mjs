@@ -72,8 +72,14 @@ export const PUBLIC_FEATURE = 'course-public-build'
 export const AUDIENCES = Object.freeze(['new', 'some', 'deep'])
 export const AUDIENCE_WORDS = Object.freeze({ new: 'New to it', some: 'Some background', deep: 'Deep dive' })
 export const SEARCH_USES = Object.freeze({ 10: 6, 15: 8, 30: 10 })
-/** The research answer's token budget: a 30-candidate list with quotes runs past 6000 tokens on a talkative model. */
-export const RESEARCH_MAX_TOKENS = 12000
+/**
+ * The research answer's token budget: a 30-candidate list with quotes runs past 6000 tokens on a talkative model, and a
+ * reasoning model's thinking counts too. With the four-organization, fact-stating research prompt (2026-12-04) Muse
+ * Ember at its default effort thought 9,400 to 9,900 tokens and stopped at 12,000 with the list half written (TEST,
+ * v2.10.6: every build failed few_sources); at medium effort it answers in about 7,000. 24,000 leaves room at any
+ * effort; at Ember's price the extra room is about a cent and a half, and only when it is used.
+ */
+export const RESEARCH_MAX_TOKENS = 24000
 /**
  * The draft's token budget (the draft and the self-review's rewrite): a reasoning model (Muse Ember) thinks through a
  * whole course before it writes it: at its default effort one draft spent 18,000 to over 32,000 tokens (cut off, no
@@ -336,13 +342,24 @@ export function scopeRequest({ topic, angle = '' }) {
   return { system: promptText('learn.public.scope.system'), prompts: userText('learn.public.scope.user', { topic, angle }), functions: [withText(SCOPE_TOOL)], function_call: { name: SCOPE_TOOL.name } }
 }
 
-export function researchRequest({ topic, audience, minutes, angle = '', source = null, sensitive = [] }) {
-  const count = Math.max(PUBLIC_BUILD_LIMITS.minArtifacts * 2, Math.round(minutes / 2) + 4)
+/** The simpler research ask's web searches (researchRequest retry). */
+export const RESEARCH_RETRY_USES = 4
+
+/**
+ * The research request. retry: the second, simpler ask after an answer with no candidate in it (cut off while the
+ * model was still thinking, or no list at all): the same rules, fewer items and searches, and the list first
+ * (learn.public.research.retry). → { system, user, maxUses }
+ */
+export function researchRequest({ topic, audience, minutes, angle = '', source = null, sensitive = [], retry = false }) {
+  const count = retry ? PUBLIC_BUILD_LIMITS.minArtifacts * 2 : Math.max(PUBLIC_BUILD_LIMITS.minArtifacts * 2, Math.round(minutes / 2) + 4)
   const user = [
     promptText('learn.public.research.user', { minutes, audience: AUDIENCE_WORDS[audience] || AUDIENCE_WORDS.new, sensitive: sensitive.length ? sensitive.join(', ') : 'none', topic, angle }),
     ...(source?.text ? [promptText('learn.public.research.source', { address: source.address || 'none', source: source.text })] : []),
   ].join('\n\n')
-  return { system: promptText('learn.public.research.system', { count, quoteWords: SCRIPT_LIMITS.quoteWords }), user, maxUses: SEARCH_USES[minutes] || SEARCH_USES[15] }
+  const system = promptText('learn.public.research.system', { count, quoteWords: SCRIPT_LIMITS.quoteWords })
+  const uses = SEARCH_USES[minutes] || SEARCH_USES[15]
+  if (!retry) return { system, user, maxUses: uses }
+  return { system: `${system}\n\n${promptText('learn.public.research.retry')}`, user, maxUses: Math.min(uses, RESEARCH_RETRY_USES) }
 }
 
 /**
@@ -500,8 +517,58 @@ export function salvageJson(text) {
 const candidateItems = (value) => (Array.isArray(value) ? value : list(value?.candidates))
 
 /**
+ * Each candidate read on its own, for an answer whose list does not parse as a whole: one item with a brace too few
+ * (Muse Ember now and then leaves an artifact unclosed: {"kind": ..., "artifact": {... "check": "..."}, {"kind": ...)
+ * or a list cut off part way. Every '{"kind":' starts an item; it runs to its own closing brace, or, when the next item
+ * starts first, it is closed where that one starts. Items that still do not parse are left out. → [item]
+ */
+export function itemsByKind(text) {
+  const raw = String(text ?? '')
+  const starts = []
+  const at = /\{\s*"kind"\s*:/g
+  for (let m = at.exec(raw); m; m = at.exec(raw)) starts.push(m.index)
+  const items = []
+  for (let n = 0; n < starts.length; n += 1) {
+    const from = starts[n]
+    const limit = n + 1 < starts.length ? starts[n + 1] : raw.length
+    const stack = []
+    let inString = false
+    let escaped = false
+    let end = -1
+    let broken = false
+    for (let i = from; i < limit; i += 1) {
+      const c = raw[i]
+      if (inString) {
+        if (escaped) escaped = false
+        else if (c === '\\') escaped = true
+        else if (c === '"') inString = false
+      } else if (c === '"') inString = true
+      else if (c === '{' || c === '[') stack.push(c)
+      else if (c === '}' || c === ']') {
+        if (stack.pop() !== (c === '}' ? '{' : '[')) { broken = true; break }
+        if (!stack.length) { end = i + 1; break }
+      }
+    }
+    let piece = null
+    if (end > 0) piece = raw.slice(from, end)
+    else if (!broken && !inString && n + 1 < starts.length) {
+      // the next item began before this one closed: close it where it stopped
+      piece = raw.slice(from, limit).replace(/[\s,]+$/, '') + stack.slice().reverse().map((o) => (o === '{' ? '}' : ']')).join('')
+    }
+    if (piece) {
+      try {
+        const value = JSON.parse(piece)
+        if (plain(value)) items.push(value)
+      } catch { /* left out */ }
+    }
+  }
+  return items
+}
+
+/**
  * The candidate sources from the research answer's text (a JSON object or list somewhere in it). A reply cut off part
- * way keeps the candidates it finished (salvageJson). → [candidate]
+ * way keeps the candidates it finished (salvageJson); a list that does not parse as a whole keeps every item that does
+ * (itemsByKind). → [candidate]
  */
 export function parseCandidates(text) {
   const raw = String(text ?? '')
@@ -519,6 +586,8 @@ export function parseCandidates(text) {
       const salvaged = start < 0 ? [] : candidateItems(salvageJson(raw.slice(start)))
       if (salvaged.length > items.length) items = salvaged
     }
+    const byKind = itemsByKind(raw)
+    if (byKind.length > items.length) items = byKind
   }
   const out = []
   for (const item of items.slice(0, PUBLIC_BUILD_LIMITS.candidates)) {
@@ -1532,19 +1601,29 @@ export function createPublicCourseBuilder({
       source = { text: String(read.text).slice(0, 20000), address: read.address || `https://${new URL(draft.url).hostname}/` }
     }
     const { audience, minutes, angle } = draft.interview
-    const asked = researchRequest({ topic: draft.topic, audience, minutes, angle, source, sensitive: draft.policy?.sensitive || [] })
-    const answered = await charged(person, draft, () => search(asked, principal))
-    const candidates = parseCandidates(answered?.text)
+    const base = { topic: draft.topic, audience, minutes, angle, source, sensitive: draft.policy?.sensitive || [] }
+    // what each research call did (kept on the draft, never shown): a list cut off or missing is seen in the data
+    const attempts = []
+    const researchOnce = async (retry) => {
+      const answered = await charged(person, draft, () => search(researchRequest({ ...base, retry }), principal))
+      const candidates = parseCandidates(answered?.text)
+      attempts.push({ retry, candidates: candidates.length, incomplete: Boolean(answered?.incomplete), chars: String(answered?.text ?? '').length, ...(answered?.usage && { usage: answered.usage }) })
+      return { answered, candidates }
+    }
+    let { answered, candidates } = await researchOnce(false)
+    // an answer with no candidate in it (cut off while thinking, or no list): asked once more, simpler, on the same
+    // spending limit, before the build says the topic is thin
+    if (!candidates.length) ({ answered, candidates } = await researchOnce(true))
     const checked = await verifier.verifySources(candidates)
     const sources = confirmedSources(checked)
     const droppedSources = candidates.length - sources.artifacts.length - sources.videos.length
     if (sources.artifacts.length < PUBLIC_BUILD_LIMITS.minArtifacts) {
-      await save(draft, { sources, droppedSources })
+      await save(draft, { sources, droppedSources, research: attempts })
       // a model with no web search tried from what it knows; too few held up, so say why instead of blaming the topic
       if (answered?.webSearch === false) throw problem(422, 'no_web_search', BUILD_WORDS.noWebSearch, { details: { webSearch: false, confirmed: sources.artifacts.length } })
       throw problem(422, 'few_sources', BUILD_WORDS.fewSources)
     }
-    return save(draft, { sources, droppedSources: Math.max(0, droppedSources), working: 'draft' })
+    return save(draft, { sources, droppedSources: Math.max(0, droppedSources), research: attempts, working: 'draft' })
   }
 
   // The draft (one draft_course_script call), or with improve ({ draft, review }) the self-review's rewrite of it.

@@ -7,8 +7,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
-  BUILD_WORDS, RESEARCH_MAX_TOKENS, createPublicCourseBuilder, parseCandidates, salvageJson, searchPlanOf,
+  BUILD_WORDS, RESEARCH_MAX_TOKENS, RESEARCH_RETRY_USES, SEARCH_USES, createPublicCourseBuilder, itemsByKind, parseCandidates, researchRequest, salvageJson, searchPlanOf,
 } from '../web/app/server/learn/public-builder.mjs'
+import { plainChat } from '../web/app/server/agent-reach/plain-chat.mjs'
+import { promptText } from '../web/app/server/ai-control/prompts/index.mjs'
 import { searchModeOf } from '../web/app/server/agent-reach/sov-core.mjs'
 import { refusalWords } from '../web/app/imports/api/common/learn/course-builder-ui.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
@@ -47,10 +49,83 @@ test('salvageJson closes what is still open after the last whole item; a whole v
   assert.deepEqual(parseCandidates('no json here'), [])
 })
 
-test('the research may answer at length: its token budget fits a full candidate list', () => {
-  assert.ok(RESEARCH_MAX_TOKENS >= 12000 && RESEARCH_MAX_TOKENS <= 16000)
+test('the research may answer at length: its token budget fits a full candidate list and a reasoning model\'s thinking', () => {
+  // TEST v2.10.6: Muse Ember at its default effort thought 9,400 to 9,900 tokens on the research prompt and stopped at
+  // 12,000 with the list half written; a full answer at default effort is about 16,000, so the budget is 24,000
+  assert.ok(RESEARCH_MAX_TOKENS >= 24000 && RESEARCH_MAX_TOKENS <= 32000)
   const glue = read('web/app/server/learn/public-builder-meteor.js')
   assert.match(glue, /maxTokens: RESEARCH_MAX_TOKENS/)
+})
+
+// ---- the regression on TEST v2.10.6: every public build failed few_sources with no candidate read ---------------------
+
+test('the research runs at the learn binding\'s reasoning effort, and each call logs whether it was cut off and its usage', async () => {
+  const glue = read('web/app/server/learn/public-builder-meteor.js')
+  assert.match(glue, /const reasoningEffort = connection\.reasoningEffort \|\| null/)
+  assert.match(glue, /search: plan\.search, maxUses, reasoningEffort,/)
+  assert.match(glue, /\[course-research\].*incomplete=\$\{Boolean\(answer\?\.incomplete\)\}.*reasoning=/)
+  assert.match(glue, /return \{ text: answer\.text, webSearch: plan\.webSearch, incomplete: Boolean\(answer\?\.incomplete\), usage:/)
+  // plainChat sends it: reasoning.effort on a Responses search, reasoning_effort on a chat; none when unset
+  const sent = []
+  const fetchImpl = async (url, init) => { sent.push(JSON.parse(init.body)); return { ok: true, status: 200, json: async () => ({ status: 'completed', output: [], output_text: '{}' }) } }
+  const meta = { type: 'meta', baseUrl: 'https://api.meta.ai/v1', apiKey: 'not-a-key', model: 'muse-ember-1.0' }
+  await plainChat({ connection: meta, system: 's', user: 'u', fetchImpl, search: 'meta-responses', reasoningEffort: 'medium' })
+  await plainChat({ connection: meta, system: 's', user: 'u', fetchImpl, search: 'meta-responses' })
+  await plainChat({ connection: meta, system: 's', user: 'u', fetchImpl, reasoningEffort: 'low' })
+  assert.deepEqual(sent[0].reasoning, { effort: 'medium' })
+  assert.equal('reasoning' in sent[1], false, 'no effort bound: the model\'s default, as before')
+  assert.equal(sent[2].reasoning_effort, 'low')
+})
+
+test('a list with one item left unclosed keeps every other item (Ember\'s answer on TEST parsed to zero)', () => {
+  const [a, b, c, d] = CANDIDATES.slice(0, 4).map((x) => JSON.stringify(x))
+  // the second item's artifact never closes: the whole list does not parse, and salvage stops at the mismatch
+  const unclosed = b.slice(0, -1)
+  const text = 'Gathering sources now.Found strong candidates.{"candidates": [' + [a, unclosed, c, d].join(', ') + ']}'
+  assert.throws(() => JSON.parse(text.slice(text.indexOf('{"candidates"'))))
+  const out = parseCandidates(text)
+  assert.deepEqual(out.map((x) => x.artifact?.url ?? x.media?.url), CANDIDATES.slice(0, 4).map((x) => x.artifact?.url ?? x.media?.url))
+  // cut off part way through the last item, the unclosed one is still read and the half item is not
+  const cut = text.slice(0, text.indexOf(JSON.parse(d).artifact?.url ? JSON.parse(d).artifact.url : JSON.parse(d).media.url))
+  assert.equal(parseCandidates(cut).length, 3)
+  assert.equal(itemsByKind('no json').length, 0)
+  assert.equal(itemsByKind('{"kind": "artifact", "artifact": {"title": "x"]}').length, 0, 'brackets that do not match: left out')
+})
+
+test('an answer with no candidate in it is asked once more, simpler, before the build fails; what each call did is kept', async () => {
+  const w = world()
+  const real = w.ai.search
+  const asked = []
+  w.ai.search = async (options) => {
+    asked.push(options)
+    if (asked.length === 1) { w.ai.calls.push({ search: options }); return { text: 'Searching the web for sources.I have opened the pages.', webSearch: true, incomplete: true, usage: { inputTokens: 900, outputTokens: 12000, reasoningTokens: 9500 } } }
+    return real(options)
+  }
+  const started = await w.builder.start(guest, { topic: 'The race to the Moon' })
+  const out = await w.builder.answer(guest, { draftId: started.draftId, skip: true })
+  assert.equal(out.stage, 'ready')
+  assert.equal(asked.length, 2)
+  assert.ok(!asked[0].system.includes(promptText('learn.public.research.retry')))
+  assert.ok(asked[1].system.endsWith(promptText('learn.public.research.retry')))
+  assert.equal(asked[1].maxUses, Math.min(SEARCH_USES[15], RESEARCH_RETRY_USES))
+  // the simpler ask keeps the quality rules: four organizations, check phrases that state a fact
+  assert.match(asked[1].system, /at least four different organizations/)
+  assert.match(asked[1].system, /states a key fact/)
+  const row = await w.drafts.findOne({ _id: started.draftId })
+  assert.deepEqual(row.research.map((r) => [r.retry, r.candidates > 0, r.incomplete]), [[false, false, true], [true, true, false]])
+  assert.equal(row.research[0].usage.reasoningTokens, 9500)
+  assert.equal(researchRequest({ topic: 't', audience: 'new', minutes: 10, retry: true }).maxUses, Math.min(SEARCH_USES[10], RESEARCH_RETRY_USES))
+})
+
+test('two answers with no candidate: the build fails few_sources after exactly two research calls', async () => {
+  const w = world()
+  let calls = 0
+  w.ai.search = async () => { calls += 1; return { text: 'Still thinking.', webSearch: true, incomplete: true } }
+  const started = await w.builder.start(guest, { topic: 'The race to the Moon' })
+  await assert.rejects(w.builder.answer(guest, { draftId: started.draftId, skip: true }), (e) => e.code === 'few_sources')
+  assert.equal(calls, 2)
+  const row = await w.drafts.findOne({ _id: started.draftId })
+  assert.equal(row.research.length, 2)
 })
 
 // ---- which mode searched -------------------------------------------------------------------------------------------
@@ -65,7 +140,8 @@ test('search() tells the research which way it searched: an openai-compatible mo
   assert.deepEqual(searchPlanOf(undefined), { search: null, webSearch: false })
   const glue = read('web/app/server/learn/public-builder-meteor.js')
   assert.match(glue, /searchPlanOf\(searchModeOf\(/)
-  assert.match(glue, /return \{ text: answer\.text, webSearch: plan\.webSearch \}/)
+  // the answer still says which way it searched (with whether it was cut off and its usage beside it)
+  assert.match(glue, /return \{ text: answer\.text, webSearch: plan\.webSearch,/)
 })
 
 // ---- too few confirmed sources -------------------------------------------------------------------------------------

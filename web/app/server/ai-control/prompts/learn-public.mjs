@@ -59,6 +59,14 @@ export default definePrompts([
     variables: { count: server('integer'), quoteWords: server('integer') },
   },
   {
+    id: 'learn.public.research.retry',
+    surface: 'learn',
+    kind: 'system',
+    slot: 'publicResearchRetry',
+    title: 'Public course builder: finding sources again, simpler',
+    body: 'Your last answer held no list of sources. This time keep it short: run a few searches, think briefly, then write the json list straight away and nothing else. The same rules hold: pages from at least four different organizations, and every check phrase copied exactly from its page and stating a key fact.',
+  },
+  {
     id: 'learn.public.research.user',
     surface: 'learn',
     kind: 'user',
