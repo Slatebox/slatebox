@@ -29,7 +29,7 @@
 //   browser asked not to be tracked is never counted by the server either).
 import {
   AGENT_STEPS, ARCH_STEPS, COURSE_STEPS, LIVE_STEPS, LIVE_ENTRY_STEPS, liveEntryKind, courseStepKind, readLiveStartKind, CONVERSION_OFFER, MOMENT_OFFERS, PAID_KINDS, PAY_PLANS, PAY_STEPS, PROMPT_CONVERT_DAYS, PROMPT_MOMENTS, PROMPT_STEPS, SIDE_STEPS, STARTER_STEPS, STEPS, DIRECT, EXISTING, OTHER,
-  automatedFromHeaders, cleanLabel, dayOf, payKind, paySurface, privacySignalFromHeaders, probeFromHeaders, promptKind, promptStep, readPromptKind, stepSource, weekOf,
+  TEAMMATE_STEPS, teammateReasonKind, automatedFromHeaders, cleanLabel, dayOf, payKind, paySurface, privacySignalFromHeaders, probeFromHeaders, promptKind, promptStep, readPromptKind, stepSource, weekOf,
 } from '../../imports/api/common/growth.mjs'
 import { FOUND_US_AGENTS, FOUND_US_CHOICES, FOUND_US_STEPS, foundUsStepKind } from '../../imports/api/common/found-us.mjs'
 
@@ -128,7 +128,7 @@ export function readVisit(input) {
  * on(): whether this server is Slatebox Cloud.
  */
 /** A counted step's kind, as kept: see reach (a known name, a clean label, or none). */
-const sideLabel = (step, kind) => (LIVE_STEPS.includes(step) ? readLiveStartKind(kind) : (STARTER_STEPS.includes(step) || ARCH_STEPS.includes(step)) && kind ? cleanLabel(kind) : stepSource(step, kind))
+const sideLabel = (step, kind) => (LIVE_STEPS.includes(step) ? readLiveStartKind(kind) : TEAMMATE_STEPS.includes(step) ? teammateReasonKind(kind) : (STARTER_STEPS.includes(step) || ARCH_STEPS.includes(step)) && kind ? cleanLabel(kind) : stepSource(step, kind))
 
 export function createGrowthFunnel({ events, days, people, io, on = () => false, now = () => Date.now(), log = console, recheckMs = RECHECK_MS, remembered = 5000, labelsPerDay = LABELS_PER_DAY }) {
   // when each account's state was last read, so a busy account costs a few reads a while, not a read per report

@@ -316,6 +316,8 @@ const CONSTANTS = {
       pay: 'growth.pay',
       // "How did you hear about Slatebox?" after an account is made (imports/api/common/found-us.mjs)
       foundUs: 'growth.foundUs',
+      // "Bring a teammate" on screen, with why (imports/api/common/growth.mjs TEAMMATE_STEPS)
+      teammate: 'growth.teammate',
     },
     // The consent page for an app connecting over OAuth (server/oauth/meteor.js)
     oauth: {

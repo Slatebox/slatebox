@@ -306,9 +306,19 @@ export function readPayKind(kind) {
 export const HUMAN_STEPS = Object.freeze(['first-input'])
 export const HUMAN_STEP_LABELS = Object.freeze({ 'first-input': 'Pressed, typed or touched on a page' })
 
+// A side step too (growth tick 53): "Bring a teammate" (TeammateNudge.jsx, teammate-nudge.mjs) was on screen, once per
+// account, its kind why it showed: 'kept' (an agent result kept, or the start conversation's plan built, on the person's
+// own private slate) or 'notes' (two more notes of their own). Its shares count as before (share, nudge-copy/nudge-send),
+// so shown against shared says whether the card works. Reported by the page (growth.teammate).
+export const TEAMMATE_STEPS = Object.freeze(['teammate-shown'])
+export const TEAMMATE_REASONS = Object.freeze(['kept', 'notes'])
+export const TEAMMATE_STEP_LABELS = Object.freeze({ 'teammate-shown': 'Saw Bring a teammate' })
+/** A teammate-shown kind as kept: one of TEAMMATE_REASONS, or null. */
+export const teammateReasonKind = (reason) => (typeof reason === 'string' && TEAMMATE_REASONS.includes(reason) ? reason : null)
+
 /** Every side step beside the funnel. */
 // And "How did you hear about Slatebox?" (growth tick 44, found-us.mjs): the choice, and which agent.
-export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS, ...ARCH_STEPS, ...LIVE_STEPS, ...LIVE_ENTRY_STEPS, ...COURSE_STEPS, ...HUMAN_STEPS, ...FOUND_US_STEPS])
+export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS, ...ARCH_STEPS, ...LIVE_STEPS, ...LIVE_ENTRY_STEPS, ...COURSE_STEPS, ...HUMAN_STEPS, ...FOUND_US_STEPS, ...TEAMMATE_STEPS])
 export const PAID_LABELS = Object.freeze({
   business: 'Slatebox Business',
   pro: 'Slatebox Pro',

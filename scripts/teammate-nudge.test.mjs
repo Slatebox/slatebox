@@ -5,8 +5,11 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import {
-  TEAMMATE_ADDED, TEAMMATE_COPY, TEAMMATE_MIN_MS, TEAMMATE_QUIET_DAYS, TEAMMATE_SEEN_KEY, editLinkUrl, quietOver, teammateDue,
+  TEAMMATE_ADDED, TEAMMATE_COPY, TEAMMATE_KEPT_EVENT, TEAMMATE_KEPT_PAUSE_MS, TEAMMATE_KEPT_PREFIX, TEAMMATE_MIN_MS, TEAMMATE_QUIET_DAYS, TEAMMATE_SEEN_KEY,
+  editLinkUrl, markTeammateKept, quietOver, teammateDue, teammateKeptAt, teammateKeptKey, teammateReason,
 } from '../web/app/imports/api/common/teammate-nudge.mjs'
+import { SIDE_STEPS, STEPS, TEAMMATE_REASONS, TEAMMATE_STEPS, TEAMMATE_STEP_LABELS, teammateReasonKind } from '../web/app/imports/api/common/growth.mjs'
+import { createGrowthFunnel } from '../web/app/server/growth/funnel-core.mjs'
 import { SEND_LABEL, canSendLink, sendLink } from '../web/app/imports/api/client/send-link.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
@@ -85,8 +88,9 @@ test('canSendLink and sendLink: only where the browser has a share sheet; a clos
 test('TeammateNudge: in the dock, once per browser while quiet, its share counted by source, no motion, no dead control', () => {
   const card = read('web/app/imports/ui/components/TeammateNudge.jsx')
   assert.match(card, /<CornerDockItem order=\{DOCK_ORDER\.teammate\}/)
-  // marked as it shows (once in TEAMMATE_QUIET_DAYS per browser)
-  assert.match(card, /if \(!due\) return\n\s*write\(TEAMMATE_SEEN_KEY, today\(\)\)\n\s*setShown\(true\)/)
+  // marked as it shows (once in TEAMMATE_QUIET_DAYS per browser). Restated (growth tick 53): the rule now says why
+  // (teammateReason), and the showing is reported with it, right after the mark.
+  assert.match(card, /if \(!reason\) return\n\s*write\(TEAMMATE_SEEN_KEY, today\(\)\)\n\s*setShown\(true\)\n\s*reportShown\(reason\)/)
   assert.match(card, /quiet: quietOver\(read\(TEAMMATE_SEEN_KEY\), today\(\)\)/)
   // the same link as the Share dialog's "Create edit link": unlisted, edit, with its source
   assert.match(card, /slateAccess\.configureLink, \{\s*slateId: slate\.options\?\.id, type: 'unlisted', permission: 'EDIT', source: send \? 'nudge-send' : 'nudge-copy',/)
@@ -110,4 +114,109 @@ test('the Share dialog: Send beside Copy link where the browser has a share shee
   const access = read('web/app/server/methods/slateAccess.js')
   // the owner's own link key, for the page to copy or send; nothing for a slate made private
   assert.match(access, /return type !== 'private' && typeof link\?\.accessKey === 'string' \? \{ accessKey: link\.accessKey \} : undefined/)
+})
+
+// ---- growth tick 53: a kept agent result is "made something" ----------------------------------------------------------
+const NOW = Date.parse('2026-12-05T12:00:00Z')
+const kept = { own: true, private: true, notes: 40, baseNotes: 40, sinceMs: TEAMMATE_MIN_MS, keptAt: NOW - TEAMMATE_KEPT_PAUSE_MS, now: NOW }
+
+test('teammateReason: an agent result kept on the slate asks without two more notes, after a pause with it', () => {
+  assert.equal(TEAMMATE_KEPT_PAUSE_MS, 20_000)
+  assert.equal(teammateReason(kept), 'kept')
+  assert.equal(teammateDue(kept), true)
+  // the board the agent built is the slate's notes when it opens again: no notes of their own needed
+  assert.equal(teammateReason({ ...kept, keptAt: null }), null)
+  // not under their hand: only TEAMMATE_KEPT_PAUSE_MS after the Keep
+  assert.equal(teammateReason({ ...kept, keptAt: NOW - TEAMMATE_KEPT_PAUSE_MS + 1 }), null)
+  // never before the minute on the slate (or since the guest's save card had its turn)
+  assert.equal(teammateReason({ ...kept, sinceMs: TEAMMATE_MIN_MS - 1 }), null)
+  // two notes of their own still ask, as before, and say so
+  assert.equal(teammateReason({ ...kept, keptAt: null, notes: 42 }), 'notes')
+  assert.equal(teammateReason({ ...ready }), 'notes')
+  // a kept mark keeps every other rule: their own private slate, no student, no phone, nothing covering, quiet, the save card first
+  for (const [key, value] of [['own', false], ['private', false], ['student', true], ['phone', true], ['covered', true], ['quiet', false], ['saveShowing', true]]) {
+    assert.equal(teammateReason({ ...kept, [key]: value }), null, key)
+  }
+  assert.equal(teammateReason({ ...kept, guest: true }), null)
+  assert.equal(teammateReason({ ...kept, guest: true, saveSeen: true }), 'kept')
+  assert.equal(teammateReason({ ...kept, guest: true, saveSeen: true, saveShowing: true }), null)
+  // nonsense marks are no mark
+  for (const bad of [NaN, -5, 0, Infinity]) assert.equal(teammateReason({ ...kept, keptAt: bad }), null, String(bad))
+  assert.equal(teammateReason(undefined), null)
+})
+
+test('markTeammateKept and teammateKeptAt: the time kept per slate in local storage, told to the page, never throwing', () => {
+  const store = new Map()
+  const storage = { setItem: (k, v) => store.set(k, v), getItem: (k) => store.get(k) ?? null }
+  const said = []
+  const target = { dispatchEvent: (event) => { said.push(event.type, event.detail?.shareId); return true } }
+  markTeammateKept('abc123', storage, NOW, target)
+  assert.equal(TEAMMATE_KEPT_PREFIX, 'slatebox:teammate-kept:')
+  assert.equal(store.get(teammateKeptKey('abc123')), String(NOW))
+  assert.equal(teammateKeptAt(storage.getItem(teammateKeptKey('abc123'))), NOW)
+  assert.deepEqual(said, [TEAMMATE_KEPT_EVENT, 'abc123'])
+  // nothing for no slate; private mode (a throwing store) and no window are fine
+  markTeammateKept('', storage, NOW, target)
+  markTeammateKept(null, storage, NOW, target)
+  assert.equal(store.size, 1)
+  assert.doesNotThrow(() => markTeammateKept('x', { setItem() { throw new Error('quota') } }, NOW, null))
+  for (const bad of [null, undefined, '', 'soon', '12', '1e12', String(NOW) + 'x', 42]) assert.equal(teammateKeptAt(bad), null, String(bad))
+})
+
+test('the Keep and the start plan build mark the slate; the card reads the mark and reports why it showed', () => {
+  const guestSave = read('web/app/imports/ui/components/GuestSaveNudge.jsx')
+  // anyone's Keep (both conversations call markAgentKept), before the guest-only save mark
+  assert.match(guestSave, /export function markAgentKept\(shareId\) \{\n\s*try \{\n\s*if \(shareId\) markTeammateKept\(shareId\)\n\s*if \(!shareId \|\| Meteor\.user\(\)\?\.isAnonymous !== true\) return/)
+  for (const path of ['web/app/imports/ui/components/NativeCanvasConversation.jsx', 'web/app/imports/ui/components/workshop/WorkshopConversation.jsx']) {
+    assert.match(read(path), /markAgentKept\(shareId\)/, path)
+  }
+  // the start conversation's plan built: marked before the page reads the slate again
+  assert.match(read('web/app/imports/ui/pages/Canvas.jsx'), /onBuilt=\{\(\) => \{ markTeammateKept\(id\); reloadPage\(\) \}\}/)
+  const card = read('web/app/imports/ui/components/TeammateNudge.jsx')
+  assert.match(card, /const keptAt = loaded \? teammateKeptAt\(read\(teammateKeptKey\(shareId\)\)\) : null/)
+  assert.match(card, /keptAt,\n\s*now: Date\.now\(\),/)
+  assert.match(card, /window\.addEventListener\(TEAMMATE_KEPT_EVENT, again\)/)
+  // reported on Slatebox Cloud only, never with Do Not Track or Global Privacy Control, never in the way
+  assert.match(card, /if \(!Meteor\.userId\(\) \|\| !growthOn\(Meteor\.settings\) \|\| privacySignal\(\)\) return\n\s*Meteor\.callAsync\(CONSTANTS\.methods\.growth\.teammate, \{ step: 'shown', reason \}\)\.catch\(\(\) => \{\}\)/)
+  // the card's words did not change: no new pressure
+  assert.equal(TEAMMATE_COPY.body, 'Send an edit link and work on this slate together. No account needed to join.')
+})
+
+test('growth: teammate-shown is a side step, once per account, kept with its reason only', async () => {
+  assert.deepEqual(TEAMMATE_STEPS, ['teammate-shown'])
+  assert.deepEqual(TEAMMATE_REASONS, ['kept', 'notes'])
+  assert.equal(TEAMMATE_STEP_LABELS['teammate-shown'], 'Saw Bring a teammate')
+  assert.ok(SIDE_STEPS.includes('teammate-shown') && !STEPS.includes('teammate-shown'))
+  assert.equal(teammateReasonKind('kept'), 'kept')
+  for (const bad of ['', 'KEPT', 'kept.x', null, 3, 'nudge-copy']) assert.equal(teammateReasonKind(bad), null, String(bad))
+  // the funnel: once per account, the reason as its kind, nothing for an account the beacon never reported
+  const rows = []
+  const people = new Map([['u1', { _id: 'u1', source: 'direct', campaign: null, steps: {} }]])
+  const funnel = createGrowthFunnel({
+    on: () => true,
+    events: { insertOne: async (row) => { rows.push(row) }, createIndex: async () => {} },
+    days: { updateOne: async () => {}, createIndex: async () => {} },
+    people: {
+      findOne: async ({ _id }) => people.get(_id) || null,
+      updateOne: async ({ _id, ...rest }, update) => {
+        const p = people.get(_id); if (!p) return { modifiedCount: 0 }
+        const field = Object.keys(update.$set || {})[0]
+        for (const [k, v] of Object.entries(rest)) { if (k.startsWith('steps.') && v?.$exists === false && p.steps[k.slice(6)] !== undefined) return { modifiedCount: 0 } }
+        if (field?.startsWith('steps.')) p.steps[field.slice(6)] = update.$set[field]
+        return { modifiedCount: 1 }
+      },
+    },
+    io: { account: async () => null, state: async () => null },
+    log: { warn() {} },
+  })
+  assert.equal(await funnel.step({ userId: 'u1', step: 'teammate-shown', kind: 'kept' }), true)
+  assert.equal(await funnel.step({ userId: 'u1', step: 'teammate-shown', kind: 'notes' }), false)
+  assert.equal(await funnel.step({ userId: 'nobody', step: 'teammate-shown', kind: 'kept' }), false)
+  const shown = rows.filter((row) => row.step === 'teammate-shown')
+  assert.equal(shown.length, 1)
+  assert.equal(shown[0].kind, 'kept')
+  // the page's report: shown only, a known reason only, rate limited like the other side steps
+  const meteor = read('web/app/server/growth/meteor.js')
+  assert.match(meteor, /async \[CONSTANTS\.methods\.growth\.teammate\]\(input\) \{\n\s*if \(!on\(\) \|\| !this\.userId \|\| !input \|\| typeof input !== 'object' \|\| input\.step !== 'shown'\) return false\n\s*const reason = teammateReasonKind\(input\.reason\)\n\s*if \(!reason\) return false/)
+  assert.match(meteor, /DDPRateLimiter\.addRule\(\{ type: 'method', name: CONSTANTS\.methods\.growth\.teammate, connectionId: \(\) => true \}, 10, 60000\)/)
 })
