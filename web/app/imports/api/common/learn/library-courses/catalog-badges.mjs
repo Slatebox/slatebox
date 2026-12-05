@@ -27,6 +27,7 @@ const SP_800_61R3 = Object.freeze({ title: 'NIST SP 800-61 Rev. 3, Incident Resp
 // mismatch noticed, and what was left out. It travels with a copy (library everywhere: cloud and self-host).
 
 import { MICROGRAD_COPYRIGHT, NANOGPT_COPYRIGHT, NOT_ENDORSED } from './ai-code.mjs'
+import { LLMVIZ_COPYRIGHT, LLMVIZ_LICENSE, LLMVIZ_REPO, VIZ_NOT_ENDORSED } from './viz-code.mjs'
 
 const EUR_LEX_REUSE = 'EUR-Lex reuse policy (Commission Decision 2011/833/EU)'
 const EUR_LEX_NOTICE = 'https://eur-lex.europa.eu/content/legal-notice/legal-notice.html'
@@ -55,6 +56,7 @@ const NANOGPT_LICENSE = 'https://github.com/karpathy/nanoGPT/blob/master/LICENSE
 // ai-code.mjs, in the course credits), what changed, and that the author does not endorse it
 const MICROGRAD_ATTRIBUTION = `Code adapted from micrograd (https://github.com/karpathy/micrograd), ${MICROGRAD_COPYRIGHT}, MIT License. Changes: excerpted and annotated on the slate; no line altered. ${NOT_ENDORSED}`
 const NANOGPT_ATTRIBUTION = `Code adapted from nanoGPT (https://github.com/karpathy/nanoGPT), ${NANOGPT_COPYRIGHT}, MIT License. Changes: excerpted and annotated on the slate; no line altered. ${NOT_ENDORSED}`
+const LLMVIZ_ATTRIBUTION = `Code adapted from LLM Visualization (${LLMVIZ_REPO}), ${LLMVIZ_COPYRIGHT}, MIT License. Changes: excerpted and annotated on the slate; no line altered. ${VIZ_NOT_ENDORSED}`
 
 export const CATALOG_COURSE_BADGES = Object.freeze({
   'incident-response': Object.freeze({
@@ -170,6 +172,12 @@ export const CATALOG_COURSE_BADGES = Object.freeze({
     language: 'en-US',
     basedOn: Object.freeze([
       Object.freeze({ title: 'nanoGPT', author: 'Andrej Karpathy', url: 'https://github.com/karpathy/nanoGPT', license: 'MIT', licenseUrl: NANOGPT_LICENSE }),
+    ]),
+  }),
+  'transformer-visually': Object.freeze({
+    language: 'en-US',
+    basedOn: Object.freeze([
+      Object.freeze({ title: 'LLM Visualization (llm-viz)', author: 'Brendan Bycroft', url: LLMVIZ_REPO, license: 'MIT', licenseUrl: LLMVIZ_LICENSE }),
     ]),
   }),
 })
@@ -442,5 +450,35 @@ export const CATALOG_COURSE_RIGHTS = Object.freeze({
       'nanoGPT\'s README (November 2025) calls it very old and deprecated and points to nanochat: the course says so in its opening and its scale-up lesson.',
     ]),
     excluded: Object.freeze(['ng-video-lecture code (no license file)', 'Paper text and figures beyond facts and quotes of 15 words or fewer', 'The author\'s name in the title or the badge name']),
+  }),
+  'transformer-visually': Object.freeze({
+    courseLicense: CC_BY_4,
+    codeLicense: 'MIT',
+    sources: Object.freeze([
+      Object.freeze({
+        what: 'LLM Visualization (llm-viz): src/llm/GptModel.ts (code cards, lines copied as published), src/llm/Program.ts and the walkthrough files src/llm/walkthrough/Walkthrough00 to 09 (facts, one quote of 13 words)',
+        url: LLMVIZ_REPO,
+        license: 'MIT',
+        licenseUrl: LLMVIZ_LICENSE,
+        attribution: LLMVIZ_ATTRIBUTION,
+        licenseReadAt: '2026-12-05',
+        readBy: 'Slatebox course build (agent), from the repository LICENSE file, its README license note and the GitHub API (MIT)',
+      }),
+      Object.freeze({
+        what: 'Videos: 3Blue1Brown, "Transformers, the tech behind LLMs", "Attention in transformers, step-by-step" and "How might LLMs store facts" (Deep Learning chapters 5 to 7), and their lesson pages on 3blue1brown.com (facts only)',
+        url: 'https://www.youtube.com/watch?v=wjZofJX0v4M',
+        license: YOUTUBE_EMBED,
+        licenseUrl: YOUTUBE_TERMS,
+        attribution: 'Videos by 3Blue1Brown, embedded with YouTube\'s own player (embedding allowed on each watch page, 2026-12-05); never downloaded, clipped, transcribed or screenshotted. Lesson pages cited for facts and linked, never copied. Not affiliated with or endorsed by 3Blue1Brown.',
+        licenseReadAt: '2026-12-05',
+        readBy: 'Slatebox course build (agent), from each watch page (playableInEmbed) and the official descriptions (chapter times)',
+      }),
+    ]),
+    mismatches: Object.freeze([
+      'The plan named the attention video "Visualizing Attention" and the first one "But what is a GPT?": YouTube now titles them "Attention in transformers, step-by-step" and "Transformers, the tech behind LLMs"; the course uses the titles oEmbed gives.',
+      'The plan kept Transformer Explainer link only until its license was read: its LICENSE is MIT (Copyright (c) 2022 Polo Club of Data Science). Nothing of it is adapted; it stays a link.',
+      'The live llm-viz site (bbycroft.net/llm) renders in the browser and gives the source checker no text: the course links the repository, whose files hold the same walkthrough words, instead.',
+    ]),
+    excluded: Object.freeze(['The llm-viz personal homepage (src/homepage/, public/me.jpeg) and its third-party fonts and font atlas, which keep their own rights', 'Walkthrough prose beyond facts and one quote of 13 words', 'Frames, screenshots or transcripts of the videos, and 3blue1brown.com lesson text', 'The authors\' names in the title or the badge name']),
   }),
 })

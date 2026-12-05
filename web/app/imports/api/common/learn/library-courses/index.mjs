@@ -29,8 +29,9 @@ import { PERSONAL_DATA_AT_WORK } from './personal-data-at-work.mjs'
 import { ACCESSIBILITY_FOR_PRODUCT_TEAMS } from './accessibility-for-product-teams.mjs'
 import { BACKPROP_FROM_SCRATCH } from './backprop-from-scratch.mjs'
 import { GPT_FROM_SCRATCH } from './gpt-from-scratch.mjs'
+import { TRANSFORMER_VISUALLY } from './transformer-visually.mjs'
 
-export const LIBRARY_COURSES = Object.freeze([AI_2010_2026, SECURITY_AWARENESS, INCIDENT_RESPONSE, RANSOMWARE_TABLETOP, AI_LITERACY_AT_WORK, GIT_FOR_TEAMS, SECURE_YOUR_STARTUP, THREAT_MODELING_AS_A_TEAM, PERSONAL_DATA_AT_WORK, ACCESSIBILITY_FOR_PRODUCT_TEAMS, BACKPROP_FROM_SCRATCH, GPT_FROM_SCRATCH])
+export const LIBRARY_COURSES = Object.freeze([AI_2010_2026, SECURITY_AWARENESS, INCIDENT_RESPONSE, RANSOMWARE_TABLETOP, AI_LITERACY_AT_WORK, GIT_FOR_TEAMS, SECURE_YOUR_STARTUP, THREAT_MODELING_AS_A_TEAM, PERSONAL_DATA_AT_WORK, ACCESSIBILITY_FOR_PRODUCT_TEAMS, BACKPROP_FROM_SCRATCH, GPT_FROM_SCRATCH, TRANSFORMER_VISUALLY])
 
 // Where each course sits in the public course catalog (public-catalog.mjs): one of the 12 topics (course-topics.mjs) and
 // up to 5 tags. Kept beside the entries, not in them, so a catalog change never makes a new course version.
@@ -47,6 +48,7 @@ export const LIBRARY_COURSE_CATALOG = Object.freeze({
   'accessibility-for-product-teams': Object.freeze({ topic: 'design', tags: Object.freeze(['accessibility', 'product', 'compliance']) }),
   'backprop-from-scratch': Object.freeze({ topic: 'ai', tags: Object.freeze(['neural-networks', 'backpropagation', 'python']) }),
   'gpt-from-scratch': Object.freeze({ topic: 'ai', tags: Object.freeze(['transformers', 'llm', 'python']) }),
+  'transformer-visually': Object.freeze({ topic: 'ai', tags: Object.freeze(['transformers', 'llm', 'attention', 'visualization']) }),
 })
 
 // What to take before a course: pre-reads.mjs (data only, for the course page)
@@ -66,7 +68,9 @@ export { LIBRARY_COURSE_PRE_READS } from './pre-reads.mjs'
 // way until their walk on TEST.
 // The deep AI track (catalog plan AI-1, 2026-12-05: Backprop from scratch, Build a GPT from scratch; MIT code on code
 // cards and embedded lectures) is held the same way until its walk on TEST.
-export const HELD_LIBRARY_COURSES = Object.freeze(new Set(['secure-your-startup', 'threat-modeling-as-a-team', 'personal-data-at-work', 'accessibility-for-product-teams', 'backprop-from-scratch', 'gpt-from-scratch']))
+// Its third course (Inside a transformer, visually; llm-viz's MIT code on code cards and 3Blue1Brown's chapters
+// embedded) is held the same way.
+export const HELD_LIBRARY_COURSES = Object.freeze(new Set(['secure-your-startup', 'threat-modeling-as-a-team', 'personal-data-at-work', 'accessibility-for-product-teams', 'backprop-from-scratch', 'gpt-from-scratch', 'transformer-visually']))
 /**
  * The versions production and self-hosted servers seeded before the owner flipped them to the newest (owner,
  * 2026-12-06: AI from 2010 to 2026 and Security awareness serve the versions TEST serves, no callouts, camera journeys,
