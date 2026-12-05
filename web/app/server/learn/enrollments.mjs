@@ -143,9 +143,23 @@ export function createEnrollments({
     compiledCache.set(key, components)
     return components
   }
+  // A built-in course's version the server can no longer answer: its slates were published from the library entry as
+  // it was then, and kept no compiled record (course-pack.mjs), so its components come only from compiledFallback,
+  // which compiles the entry as it is now and only when the version's script is still that entry's. Once the entry
+  // changes (a preview seeds every newest version at startup) an enrollment pinned to the older version still plays its
+  // slates, but every answer would be refused. enroll moves such an enrollment to the latest version, its place carried
+  // along, as it moves one on a version from before its slates.
+  async function stale(item, version) {
+    if (item.origin !== 'builtin' || !compiledFallback || version.content?.compiled) return false
+    if ((await hiddenOf(item, version.n))?.compiled) return false
+    return !(await compiledFallback(item, version))
+  }
   async function componentFor(item, version, hidden, componentId) {
     if (!isComponentId(componentId)) throw fail(404, 'not_found', 'That component is not in this course.')
-    const component = (await componentsFor(item, version, hidden)).get(componentId)
+    const components = await componentsFor(item, version, hidden)
+    const component = components.get(componentId)
+    // a version none of whose components is known any more (stale above): the course changed under the learner
+    if (!component && !components.size && (await stale(item, version))) throw fail(409, 'course_updated', 'This course was updated. Open it again to carry on in the new version.')
     if (!component) throw fail(404, 'not_found', 'That component is not in this course.')
     return component
   }
@@ -587,13 +601,15 @@ export function createEnrollments({
   return {
     /**
      * learn.enroll: start (or pick up) a library course. Idempotent: an enrollment already made answers as it is.
-     * latest: true moves an enrollment to the course's latest published version.
+     * latest: true moves an enrollment to the course's latest published version; an enrollment on a built-in version
+     * the server can no longer answer (stale) is moved there without asking.
      */
     async enroll(principal, { itemId, latest = false }) {
       const learner = learnerOf(principal)
       const item = await itemFor(principal, itemId)
       const _id = enrollmentId(item._id, learner)
       let doc = await enrollments.findOne({ _id })
+      let movedFrom = null
       if (!doc) {
         const version = await versionOf(item, item.publishedVersion)
         const at = new Date(now())
@@ -611,9 +627,10 @@ export function createEnrollments({
         }
         const from = await migrate(item, version, learner)
         if (from.length) doc = (await write(doc, { migratedFrom: from })) || (await enrollments.findOne({ _id }))
-      } else if (latest && doc.version !== item.publishedVersion) {
+      } else if (doc.version !== item.publishedVersion && (latest || (await versionOf(item, doc.version).then((v) => stale(item, v), () => false)))) {
         // the place comes along: the same stop in the new version, else its nearest earlier stop still there
         const next = await versionOf(item, item.publishedVersion)
+        movedFrom = doc.version
         const from = await orderOf(item, await versionOf(item, doc.version)).catch(() => null)
         const order = await orderOf(item, next)
         const known = new Set(versionScript(next).steps.map((s) => s.id))
@@ -622,7 +639,9 @@ export function createEnrollments({
           return { version: next.n, at, atStep: at ? stepOfStop(order, known, at) : null, cam: null, open: null }
         })
       }
-      return stateOf(item, doc, learner)
+      const state = await stateOf(item, doc, learner)
+      // moved to a newer version just now: the player says so once (the course was updated; their place came along)
+      return movedFrom !== null && movedFrom !== doc.version ? { ...state, updatedFrom: movedFrom } : state
     },
 
     /** learn.course: the course as this learner takes it (script, place, progress, their own answers). */
