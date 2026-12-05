@@ -439,7 +439,8 @@ test('the built-in AI course, completed in the player (no copy), issues a Slateb
   const { certificate } = await t.learn.certificates.get(hal, { certificateId: row._id })
   const vc = certificate.credentialJson
   assert.deepEqual(vc.issuer, { id: TEST_ISSUER.did, type: ['Profile'], name: 'Slatebox', url: 'https://slatebox.test' })
-  assert.equal(vc.credentialSubject.achievement.creator, undefined)
+  // Slatebox wrote its library course: the achievement's creator is the issuer itself, never an author
+  assert.deepEqual(vc.credentialSubject.achievement.creator, vc.issuer)
   assert.equal(new URL(certificate.linkedInUrl).searchParams.get('organizationId'), SLATEBOX_LINKEDIN_ORGANIZATION_ID)
   // signed with the issuer's published did:web key, and the signature checks out
   assert.equal(vc.proof.verificationMethod, `${TEST_ISSUER.did}#key-test`)

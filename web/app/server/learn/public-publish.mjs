@@ -225,7 +225,7 @@ export function createPublicCoursePublisher(deps) {
       } catch { /* a classifier that fails leaves the deterministic verdict standing */ }
     }
     if (verdict.verdict === 'blocked') throw fail(422, 'course_blocked', 'This course can\'t be published here: some of its text is not something Slatebox courses cover.', { category: verdict.category })
-    const badge = checkBadge({ title: entry.course.title || entry.title, badgeName: entry.course.badge?.name, issuer: choices.authorName })
+    const badge = checkBadge({ title: entry.course.title || entry.title, badgeName: entry.course.badge?.name, issuer: choices.authorName, criteria: entry.course.badge?.criteria })
     if (!badge.ok) throw fail(422, 'badge_policy', badge.problems.map((p) => p.message).join(' '), { problems: badge.problems })
 
     // the quality gate, every item at once; the format with cites required
@@ -377,7 +377,7 @@ export function createPublicCoursePublisher(deps) {
     const entry = draft.entry
     const verdict = checkText(learnerText(entry), { mode: 'content' })
     add('content', 'Every word is something Slatebox courses cover', verdict.verdict !== 'blocked', { fixHint: 'Revise or discard the section with the words the content rules refuse.' })
-    const badge = checkBadge({ title: entry.course.title || entry.title, badgeName: entry.course.badge?.name, issuer: choices.ok ? choices.authorName : 'the author' })
+    const badge = checkBadge({ title: entry.course.title || entry.title, badgeName: entry.course.badge?.name, issuer: choices.ok ? choices.authorName : 'the author', criteria: entry.course.badge?.criteria })
     add('badge', 'The title and badge follow the badge rules', badge.ok, { detail: badge.ok ? undefined : badge.problems.map((p) => p.message).join(' '), fixHint: 'Name the course and its badge in your own words, without "official", "certified" or a brand.' })
     const existing = draft.itemId ? await items.findOne({ _id: draft.itemId }) : null
     const sensitive = [...new Set([...(draft.policy?.sensitive || []), ...(verdict.sensitive || [])])]

@@ -132,6 +132,27 @@ the learner gets its credential the next time they read their certificate once s
 A certificate never shows the learner's account id or email address. Certificates stay when a project or an account is
 deleted, because each is chained to the course's others.
 
+### Badge standards
+
+What a course sets so its credential is a complete, standards-true Open Badges 3.0 credential
+(`imports/api/common/learn/badge-standards.mjs`; `learn.setCourse` keeps them, the agent's outline proposes them):
+
+| Field | What it is | In the credential |
+| --- | --- | --- |
+| `badge.criteria` (required) | What someone does to earn it, in plain words: the steps, the pass mark, "taken again every 12 months". Never "official", "accredited", "certified by", "endorsed by" (refused at publish and at issue). | `achievement.criteria.narrative` |
+| `badge.alignment` (when the sources name a framework) | Up to 10 `{ targetName, targetUrl, targetFramework?, targetCode?, targetDescription?, targetType? }`: a NICE work role or task, an ESCO skill, an OWASP Top 10 category, EU AI Act Article 4, a NIST SP 800-53 control. Only what the course really teaches. `targetUrl` is a web address; `targetType` an OB 3.0 type or `ext:<name>`. | `achievement.alignment` (and the 2.0 copy's) |
+| `badge.basedOn` (when adapted from licensed material) | Up to 5 `{ title, url, license, licenseUrl?, author? }`: the openly licensed sources the course was adapted from (not every page it cites). | A line in `achievement.description`: "Adapted from <title> (<author>), <license>, <url>. The authors of that source do not issue or endorse this badge." |
+| `language` | BCP 47 (`en`, `en-US`). | `achievement.inLanguage` |
+| `recertMonths` | 0, 6, 12 or 24: 12 for topics audits expect yearly (security awareness, privacy, AI literacy). | `validUntil`; the learner renews from 30 days before by passing the checks again |
+
+Every credential also carries, with nothing for the author to set: `credentialSchema` (the 1EdTech JSON schema,
+`1EdTechJsonSchemaValidator2019`, with the 1EdTech extensions context that defines it), `awardedDate`, the achievement's
+`creator` (the author, or Slatebox for a library course), a `resultDescription` per knowledge check (`Percent`, its pass
+mark as `requiredValue`) with the learner's `result`, the per-check scores in the evidence narrative, and a wallet
+`description` and `image` (the badge PNG). `/verify` shows the checks, **Aligned to** and **Based on**.
+A Slatebox library course keeps its standards beside its entry (`library-courses/badges.mjs`), so they never make a new
+course version. The achievement type is always `CertificateOfCompletion`, never `Certification`.
+
 ## Assigning a course and the learners report
 
 A manager asks a person (by email address or account), their own team, or an address with no account yet to take the

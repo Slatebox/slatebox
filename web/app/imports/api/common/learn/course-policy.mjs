@@ -300,7 +300,7 @@ export function isBadgeShortForm(badgeName, title) {
  *              a team called "Google". Then that name may be the issuer even if it is on the protected list.
  * → { ok, problems: [{ code, field, message }] }
  */
-export function checkBadge({ title, badgeName, issuer, verifiedOrg = null } = {}, { brands = PROTECTED_ISSUERS } = {}) {
+export function checkBadge({ title, badgeName, issuer, verifiedOrg = null, criteria = null } = {}, { brands = PROTECTED_ISSUERS } = {}) {
   const problems = []
   const bad = (code, field, message) => problems.push({ code, field, message })
   const cleanTitle = normalizeText(title, 400)
@@ -316,6 +316,12 @@ export function checkBadge({ title, badgeName, issuer, verifiedOrg = null } = {}
       bad(kind === 'reserved' ? 'reserved_word' : 'brand', 'badgeName', `The badge name can't say "${word}".`)
     }
     if (cleanTitle && !isBadgeShortForm(cleanBadge, cleanTitle)) bad('badge_not_title', 'badgeName', 'The badge name is the course title or a short form of it.')
+  }
+  // what it takes to earn the badge may describe the course, never a third party's certification of it ("official",
+  // "accredited", "certified by", "endorsed by"...); saying it is earned in Slatebox is fine
+  const cleanCriteria = normalizeText(criteria, 400)
+  if (cleanCriteria) {
+    for (const { word } of claimedAuthority(cleanCriteria, { brands: [] }).filter((entry) => entry.word !== 'slatebox')) bad('reserved_word', 'criteria', `What it takes to earn the badge can't say "${word}". The badge is the course author's, not a certification by anyone else.`)
   }
   if (!cleanIssuer) bad('issuer', 'issuer', 'The certificate names you or your team as the issuer.')
   else {

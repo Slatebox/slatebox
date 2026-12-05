@@ -9100,8 +9100,72 @@
                 },
                 "criteria": {
                   "type": "string"
+                },
+                "alignment": {
+                  "type": "array",
+                  "maxItems": 10,
+                  "description": "Framework entries the course teaches to, as its sources name them (NICE, ESCO, OWASP Top 10, EU AI Act Article 4). Leave out when none.",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "targetName": {
+                        "type": "string"
+                      },
+                      "targetUrl": {
+                        "type": "string"
+                      },
+                      "targetFramework": {
+                        "type": "string"
+                      },
+                      "targetCode": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "targetName",
+                      "targetUrl"
+                    ]
+                  }
+                },
+                "basedOn": {
+                  "type": "array",
+                  "maxItems": 5,
+                  "description": "Openly licensed material the course is adapted from (not every page it cites), with its license.",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "title": {
+                        "type": "string"
+                      },
+                      "url": {
+                        "type": "string"
+                      },
+                      "license": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "title",
+                      "url",
+                      "license"
+                    ]
+                  }
                 }
               }
+            },
+            "language": {
+              "type": "string",
+              "description": "The course language as a BCP 47 tag, such as en."
+            },
+            "recertMonths": {
+              "type": "integer",
+              "enum": [
+                0,
+                6,
+                12,
+                24
+              ],
+              "description": "Months until the badge lapses and is renewed by passing the checks again: 12 for a topic audits expect yearly (security awareness), else 0."
             },
             "modules": {
               "type": "array",
@@ -9254,8 +9318,72 @@
                 },
                 "criteria": {
                   "type": "string"
+                },
+                "alignment": {
+                  "type": "array",
+                  "maxItems": 10,
+                  "description": "Framework entries the course teaches to, as its sources name them (NICE, ESCO, OWASP Top 10, EU AI Act Article 4). Leave out when none.",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "targetName": {
+                        "type": "string"
+                      },
+                      "targetUrl": {
+                        "type": "string"
+                      },
+                      "targetFramework": {
+                        "type": "string"
+                      },
+                      "targetCode": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "targetName",
+                      "targetUrl"
+                    ]
+                  }
+                },
+                "basedOn": {
+                  "type": "array",
+                  "maxItems": 5,
+                  "description": "Openly licensed material the course is adapted from (not every page it cites), with its license.",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "title": {
+                        "type": "string"
+                      },
+                      "url": {
+                        "type": "string"
+                      },
+                      "license": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "title",
+                      "url",
+                      "license"
+                    ]
+                  }
                 }
               }
+            },
+            "language": {
+              "type": "string",
+              "description": "The course language as a BCP 47 tag, such as en."
+            },
+            "recertMonths": {
+              "type": "integer",
+              "enum": [
+                0,
+                6,
+                12,
+                24
+              ],
+              "description": "Months until the badge lapses and is renewed by passing the checks again: 12 for a topic audits expect yearly (security awareness), else 0."
             },
             "modules": {
               "type": "array",

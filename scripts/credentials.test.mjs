@@ -14,7 +14,7 @@ import { createKeyRing, fingerprint, fromBase58btc, generateIssuerKey, keyRingFr
 import { createSealedKeyStore, NO_MASTER_KEY } from '../web/app/server/credentials/key-store.mjs'
 import { didDocument, didDocumentProblems, didWebDocumentUrl, didWebFromOrigin } from '../web/app/server/credentials/did.mjs'
 import { bitAt, decodeList, encodeList, LIST_BITS } from '../web/app/server/credentials/status-list.mjs'
-import { canonicalize, checkProof, NotFetched, offlineLoader, OB_V3, signDocument, VC_V2, VENDORED_CONTEXTS } from '../web/app/server/credentials/proofs.mjs'
+import { canonicalize, checkProof, NotFetched, offlineLoader, OB_V3, OB_V3_EXTENSIONS, signDocument, VC_V2, VENDORED_CONTEXTS } from '../web/app/server/credentials/proofs.mjs'
 import { createCredentials, CredentialError, evidenceFromAttestation, NOT_READY } from '../web/app/server/credentials/core.mjs'
 import { createCredentialStore } from '../web/app/server/credentials/store.mjs'
 import { mountCredentialRoutes } from '../web/app/server/credentials/routes.mjs'
@@ -78,6 +78,7 @@ test('the vendored contexts are the pinned ones, and the loader answers nothing 
     'https://www.w3.org/ns/credentials/v2': 'bf6fd611e6773d58f649459a45dbbb81f94e8cfd058a756644cd5a4a882c4050',
     'https://purl.imsglobal.org/spec/ob/v3p0/context-3.0.3.json': 'e407ae98563c7b4708be4c8198a7f254bc09c131afc68e73d5f90eb0a34c6f7f',
     'https://w3id.org/security/multikey/v1': '91f130b30b6705ee65dfa8f86e74922a74aaa0d5fc8bb35427ec2d607d3ad3eb',
+    'https://purl.imsglobal.org/spec/ob/v3p0/extensions.json': 'f9767b4f07e2c92e6c084c34882f67cb335b13f0aface4b9bfc2ea08432a5892',
   }
   for (const { url, sha256, context } of VENDORED_CONTEXTS) {
     const actual = createHash('sha256').update(JSON.stringify(context)).digest('hex')
@@ -96,7 +97,7 @@ test('sign and check: an issued certificate is an Open Badges 3.0 credential tha
   const { credentials } = setup()
   const { id, url, credential } = await issueOne(credentials, { expires: '2028-12-03T00:00:00Z', ref: 'course:retro/user:u1' })
   assert.equal(url, `${ORIGIN}/credentials/${id}`)
-  assert.deepEqual(credential['@context'], [VC_V2, OB_V3])
+  assert.deepEqual(credential['@context'], [VC_V2, OB_V3, OB_V3_EXTENSIONS])
   assert.deepEqual(credential.type, ['VerifiableCredential', 'OpenBadgeCredential'])
   assert.equal(credential.id, url)
   assert.deepEqual(credential.issuer, { id: DID, type: ['Profile'], name: 'Slatebox', url: 'https://slatebox.test' })

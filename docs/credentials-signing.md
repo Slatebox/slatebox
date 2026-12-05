@@ -14,7 +14,11 @@ Bitstring Status List, and it has an Open Badges 2.0 hosted copy for tools that 
   year, and serves its own `/.well-known/did.json`. Nothing to do. `did:web` needs the server on HTTPS.
 
 Nothing is fetched while signing or checking: the JSON-LD contexts are vendored in
-`web/app/server/credentials/contexts/` (updated only with `scripts/credentials-vendor-contexts.mjs`).
+`web/app/server/credentials/contexts/` (updated only with `scripts/credentials-vendor-contexts.mjs`). A credential's
+contexts are the VC 2.0 context, the OB 3.0.3 context and 1EdTech's OB 3.0 extensions context
+(`https://purl.imsglobal.org/spec/ob/v3p0/extensions.json`, as the spec's examples carry it), which defines the
+`1EdTechJsonSchemaValidator2019` type of `credentialSchema`: signing is in JSON-LD safe mode, so an undefined type
+would be refused rather than silently left unsigned. Credentials issued before it (two contexts) still check.
 
 ## For code that issues certificates (Learn and others)
 
@@ -22,7 +26,7 @@ Nothing is fetched while signing or checking: the JSON-LD contexts are vendored 
 
 | Call | What it does |
 | --- | --- |
-| `issueCredential({ achievement, recipient, evidence, issuedOn, expires, ref, author? })` | Signs and stores a certificate. `achievement`: `{ name, description, criteria, id?, achievementType?, image?, tag? }`. `recipient`: `{ email?, id?, name? }`; the email is stored only salted and hashed; the name is shown as given. `ref` is your own lookup key (for example `course:<id>/user:<id>`). `author` `{ id, name, url?, description? }`: who issued it when that is not this server (a team or person whose course it hosts): still signed by this server's DID, but the `issuer` profile and `achievement.creator` name the author, and its 2.0 copy uses `/credentials/<id>/ob2/issuer`. Returns `{ id, url, credential }`. |
+| `issueCredential({ achievement, recipient, evidence, results?, issuedOn, expires, ref, author?, display? })` | Signs and stores a certificate. `achievement`: `{ name, description, criteria, id?, achievementType?, image?, tag?, alignment?, inLanguage?, resultDescription? }`; `results`: the subject's `Result` entries, each naming a `resultDescription` id; `display` `{ description?, image? }`: how a wallet lists it. Every credential names the 1EdTech JSON schema (`credentialSchema`, `1EdTechJsonSchemaValidator2019`) and carries `awardedDate` and the achievement's `creator` (the author, else this issuer). `recipient`: `{ email?, id?, name? }`; the email is stored only salted and hashed; the name is shown as given. `ref` is your own lookup key (for example `course:<id>/user:<id>`). `author` `{ id, name, url?, description? }`: who issued it when that is not this server (a team or person whose course it hosts): still signed by this server's DID, but the `issuer` profile and `achievement.creator` name the author, and its 2.0 copy uses `/credentials/<id>/ob2/issuer`. Returns `{ id, url, credential }`. |
 | `evidenceFromAttestation({ origin, attestationId, contentHash, name? })` (from `core.mjs`) | An evidence entry that points at a signed-off version's public page (`/verify/<id>`) and its hash. |
 | `verifyCredential(jsonOrObject)` | `{ ok, problems: [{ code, message }], summary, key, revoked }`. Codes: `not_json`, `too_large`, `not_credential`, `not_open_badge`, `unexpected_shape` (an inline or nested JSON-LD context or keyword: refused so a signed value cannot be renamed past the date and revocation checks), `other_issuer`, `no_signature`, `unknown_key`, `key_retired`, `signature`, `not_yet_valid`, `expired`, `revoked`, `status_unknown`, `not_ready`. |
 | `verifyLinked(url)` | The same for a link. This server's own `/credentials/<id>` links are read locally; other addresses go through the capped, public-only fetch. |
@@ -130,5 +134,10 @@ certificate's credential is validated against the 1EdTech OB 3.0 JSON schema
 (`scripts/fixtures/ob3/ob_v3p0_achievementcredential_schema.json`, the JSON-LD adaptation, vendored as published at
 `https://purl.imsglobal.org/spec/ob/v3p0/schema/json/`), and `scripts/fixtures/ob3/test-vector.json` is a credential
 this code issued with a throwaway key (public key only) that any verifier can check (`scripts/learn-ob3.test.mjs`).
+`scripts/ob3-conformance.test.mjs` checks a freshly issued credential the way OB 3.0 section 9 does (schema, recipient
+hash, dates, status list, proof against the DID document's key). The Digital Credentials Consortium verifier
+(`@digitalcredentials/verifier-core`) was run by hand on 2026-12-05 against a prod probe credential (did:web:slatebox.com,
+key-2026: signature, revocation, expiry and schema valid) and against one issued with this code and a throwaway did:key
+(signature valid, schema valid via `credentialSchema`). The official 1EdTech validator needs a 1EdTech member login.
 Never send a real learner's credential to a third-party verifier. A wallet import (for example the 1EdTech/DCC wallet)
 is still a manual check, with a throwaway account's credential.

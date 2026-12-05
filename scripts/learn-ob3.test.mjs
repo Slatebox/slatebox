@@ -14,7 +14,7 @@ import addFormats from 'ajv-formats'
 import { routesFor, TEST_ISSUER, TEST_KEY, world } from './learn-test-world.mjs'
 import { certificatePdf, linkedInAddUrl, SLATEBOX_LINKEDIN_ORGANIZATION_ID } from '../web/app/server/learn/certificate-render.mjs'
 import { authorIssuerName, CREDENTIAL_REF, initialsOf, ISSUED_ON } from '../web/app/server/learn/certificates.mjs'
-import { checkProof, OB_V3, VC_V2 } from '../web/app/server/credentials/proofs.mjs'
+import { checkProof, OB_V3, OB_V3_EXTENSIONS, VC_V2 } from '../web/app/server/credentials/proofs.mjs'
 import { signerOf } from '../web/app/server/credentials/core.mjs'
 import { bakePng, bakeSvg, crc32, unbakePng, unbakeSvg } from '../web/app/server/credentials/bake.mjs'
 import { recordHash, verifyRecords } from '../web/app/server/attestations/core.mjs'
@@ -63,7 +63,7 @@ test('issue -> verify: completing a course issues a signed OB 3.0 credential, li
   // the credential, as get_certificate (MCP) returns it
   const { certificate } = await t.run(t.person('hal'), 'learn.getCertificate', { certificateId: id })
   const vc = certificate.credentialJson
-  assert.deepEqual(vc['@context'], [VC_V2, OB_V3])
+  assert.deepEqual(vc['@context'], [VC_V2, OB_V3, OB_V3_EXTENSIONS])
   assert.deepEqual(vc.type, ['VerifiableCredential', 'OpenBadgeCredential'])
   assert.equal(vc.issuer.id, TEST_ISSUER.did)
   assert.deepEqual([vc.proof.type, vc.proof.cryptosuite, vc.proof.proofPurpose, vc.proof.verificationMethod], ['DataIntegrityProof', 'eddsa-rdfc-2022', 'assertionMethod', `${TEST_ISSUER.did}#key-test`])
@@ -412,7 +412,8 @@ test('a library course is issued by Slatebox (its LinkedIn page); a user\'s cour
   assert.deepEqual([lib.row.issuer, lib.row.issuedBy], ['Slatebox', { kind: 'library' }])
   assert.equal(lib.row.entryHash, recordHash(lib.row), 'who issued it is in the record\'s hash')
   assert.deepEqual(lib.vc.issuer, { id: TEST_ISSUER.did, type: ['Profile'], name: 'Slatebox', url: 'https://slatebox.test' })
-  assert.equal(lib.vc.credentialSubject.achievement.creator, undefined)
+  // the achievement's creator (OB 3.0 Achievement.creator) is the issuer itself for a library course, never an author
+  assert.deepEqual(lib.vc.credentialSubject.achievement.creator, lib.vc.issuer)
   assert.deepEqual(lib.record.issuedBy, { name: 'Slatebox', kind: 'library', library: true, verifiedBy: 'slatebox.test' })
   assert.deepEqual([lib.linked.searchParams.get('organizationId'), lib.linked.searchParams.get('organizationName')], ['10812745', null])
   assert.ok(lib.page.includes('AI 2010-2026 · issued by Slatebox · verified by slatebox.test'))

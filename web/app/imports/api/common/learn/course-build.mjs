@@ -14,7 +14,8 @@
 //                            followed by a check, every fact with a source, the overview linking each moment, the
 //                            timeline in order and the minutes fitting.
 //   draftNoteOperations(...) the notes a kept lesson or overview draft adds to its slate (slate operations, add_nodes).
-import { STEP_KINDS, DRILL_PARENT_KINDS, checkCourse, childrenOf } from './course-model.mjs'
+import { STEP_KINDS, DRILL_PARENT_KINDS, RECERT_MONTHS, checkCourse, childrenOf } from './course-model.mjs'
+import { cleanAlignment, cleanBasedOn, cleanLanguage } from './badge-standards.mjs'
 import { QUIZ_TYPES } from './quiz.mjs'
 import { EXERCISE_TEMPLATE_IDS } from './exercises.mjs'
 
@@ -50,6 +51,25 @@ const plain = (value) => Boolean(value) && typeof value === 'object' && !Array.i
 // eslint-disable-next-line no-control-regex
 const words = (value, max) => (typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '')
 const REF = /^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$/
+const RECERT = RECERT_MONTHS
+// An outline's badge-standard field, kept only when well formed: { [key]: value } or {} (an agent's stray entry never
+// stops a build; the course record checks them again, course-model.mjs cleanCourse).
+const lenient = (clean, key) => {
+  try {
+    const value = clean()
+    return value.length ? { [key]: value } : {}
+  } catch {
+    return {}
+  }
+}
+const lenientLanguage = (value) => {
+  try {
+    const tag = cleanLanguage(value)
+    return tag ? { language: tag } : {}
+  } catch {
+    return {}
+  }
+}
 const slugOf = (text, fallback) => {
   const slug = String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40)
   return slug && /^[a-z0-9]/.test(slug) ? slug : fallback
@@ -104,7 +124,7 @@ function cleanFacts(raw, stepRef) {
 /**
  * An outline the agent proposed (the propose_course_outline tool's input), as it is kept. Unknown kinds, steps past the
  * caps, drill-ins under a missing or non-lesson step and repeated refs are dropped and counted in `dropped`.
- * → { title, summary, level, minutes, audience, badge, modules: [{ title, steps: [step] }], dropped }
+ * → { title, summary, level, minutes, audience, badge (name, criteria, alignment?, basedOn?), language?, recertMonths?, modules: [{ title, steps: [step] }], dropped }
  *   step: { ref, kind, title, goal, when?, parentRef?, facts: [{ id, text, source|null }], exercise? }
  */
 export function cleanOutline(raw, { minutes = 0, audience = '' } = {}) {
@@ -162,7 +182,15 @@ export function cleanOutline(raw, { minutes = 0, audience = '' } = {}) {
     level: ['intro', 'core', 'advanced'].includes(input.level) ? input.level : 'intro',
     minutes: Math.max(0, Math.min(600, Number.isInteger(wanted) ? wanted : 0)),
     audience: words(input.audience || audience, BUILD_LIMITS.audience),
-    badge: { name: words(badgeIn.name, 80) || title.slice(0, 80), criteria: words(badgeIn.criteria, 300) || 'Finish every step and pass each knowledge check.' },
+    badge: {
+      name: words(badgeIn.name, 80) || title.slice(0, 80),
+      criteria: words(badgeIn.criteria, 300) || 'Finish every step and pass each knowledge check.',
+      // the badge standards (badge-standards.mjs): kept only when well formed, so a stray entry never stops a build
+      ...lenient(() => cleanAlignment(badgeIn.alignment), 'alignment'),
+      ...lenient(() => cleanBasedOn(badgeIn.basedOn), 'basedOn'),
+    },
+    ...lenientLanguage(input.language),
+    ...(RECERT.includes(input.recertMonths) && input.recertMonths > 0 && { recertMonths: input.recertMonths }),
     modules,
     dropped,
   }

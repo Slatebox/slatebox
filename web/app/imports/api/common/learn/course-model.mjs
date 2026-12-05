@@ -15,6 +15,8 @@
 //   check     an attempt the learner made themselves (not an agent's practice) scored at or above the pass mark
 //   exercise  the facilitator credited the learner (group exercises, Learn U5b)
 
+import { BadgeStandardError, cleanAlignment, cleanBasedOn, cleanLanguage } from './badge-standards.mjs'
+
 export const COURSE_LIMITS = Object.freeze({ steps: 60, title: 120, summary: 600, stepTitle: 120, criteria: 300, badgeName: 80, minutes: 600, minPeople: 50 })
 export const STEP_KINDS = Object.freeze(['read', 'present', 'check', 'exercise'])
 export const COURSE_LEVELS = Object.freeze(['intro', 'core', 'advanced'])
@@ -49,6 +51,16 @@ const mark = (value, what) => {
   if (value === undefined || value === null) return undefined
   if (!Number.isInteger(value) || value < 0 || value > 100) throw invalid(what + ' is a whole number from 0 to 100.')
   return value
+}
+
+// A badge-standards refusal as the course's own (400 invalid_request).
+const standard = (clean) => {
+  try {
+    return clean()
+  } catch (error) {
+    if (error instanceof BadgeStandardError) throw invalid(error.message)
+    throw error
+  }
 }
 
 /** A path step as it is kept. `index` names it in a refusal. */
@@ -104,14 +116,20 @@ export function cleanCourse(input, prior = null) {
   const badgeIn = input.badge === undefined ? prior?.badge : input.badge
   let badge = null
   if (badgeIn !== null && badgeIn !== undefined) {
-    if (!plain(badgeIn)) throw invalid('badge is { name, color, icon, criteria }.')
+    if (!plain(badgeIn)) throw invalid('badge is { name, color, icon, criteria, alignment?, basedOn? }.')
     badge = {
       name: words(badgeIn.name, COURSE_LIMITS.badgeName) || title.slice(0, COURSE_LIMITS.badgeName),
       color: /^#[0-9a-fA-F]{6}$/.test(String(badgeIn.color || '')) ? badgeIn.color : '#2d6cdf',
       icon: typeof badgeIn.icon === 'string' && /^[0-9]{1,12}$/.test(badgeIn.icon) ? badgeIn.icon : null,
       criteria: words(badgeIn.criteria, COURSE_LIMITS.criteria) || 'Finish every step and pass each knowledge check.',
     }
+    // the badge standards (badge-standards.mjs): what the course aligns to and the openly licensed sources it adapts
+    const alignment = standard(() => cleanAlignment(badgeIn.alignment))
+    if (alignment.length) badge.alignment = alignment
+    const basedOn = standard(() => cleanBasedOn(badgeIn.basedOn))
+    if (basedOn.length) badge.basedOn = basedOn
   }
+  const language = standard(() => cleanLanguage(input.language === undefined ? prior?.language : input.language))
   const recert = input.recertMonths === undefined ? (prior?.recertMonths ?? 0) : (input.recertMonths ?? 0)
   if (!RECERT_MONTHS.includes(recert)) throw invalid('recertMonths is 0, 6, 12 or 24.')
   const course = {
@@ -126,6 +144,7 @@ export function cleanCourse(input, prior = null) {
     completion,
     badge,
     recertMonths: recert,
+    ...(language && { language }),
     contentHash: prior?.contentHash ?? null,
     publishedAt: prior?.publishedAt ?? null,
   }

@@ -9,6 +9,7 @@ import { cryptosuite, DataIntegrityProof, jsigs } from './vc-libs.cjs'
 import * as credentialsV2 from './contexts/credentials-v2.mjs'
 import * as openBadges303 from './contexts/open-badges-v3p0-3.0.3.mjs'
 import * as multikeyV1 from './contexts/multikey-v1.mjs'
+import * as openBadgesExtensions from './contexts/open-badges-v3p0-extensions.mjs'
 import { didDocument, verificationMethod } from './did.mjs'
 
 const { purposes: { AssertionProofPurpose } } = jsigs
@@ -16,7 +17,10 @@ const { purposes: { AssertionProofPurpose } } = jsigs
 export const VC_V2 = credentialsV2.url
 export const OB_V3 = openBadges303.url
 export const MULTIKEY_V1 = multikeyV1.url
-export const VENDORED_CONTEXTS = Object.freeze([credentialsV2, openBadges303, multikeyV1])
+// 1EdTech's OB 3.0 extensions context: it defines 1EdTechJsonSchemaValidator2019, the credentialSchema type the spec
+// names, so that type is signed (safe mode refuses an undefined one) as the spec's own examples carry it.
+export const OB_V3_EXTENSIONS = openBadgesExtensions.url
+export const VENDORED_CONTEXTS = Object.freeze([credentialsV2, openBadges303, multikeyV1, openBadgesExtensions])
 const contexts = new Map(VENDORED_CONTEXTS.map(({ url, context }) => [url, context]))
 
 export class NotFetched extends Error {

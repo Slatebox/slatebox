@@ -4,7 +4,10 @@
 // tools. A library: no Meteor, no UI. server/credentials/meteor.js wires it to MongoDB and settings;
 // a Learn course (or anything else) calls issueCredential and links to /credentials/<id>.
 //
-//   issueCredential({ achievement, recipient, evidence, issuedOn, expires, ref, author }) -> { id, url, credential }
+//   issueCredential({ achievement, recipient, evidence, results, issuedOn, expires, ref, author, display }) -> { id, url, credential }
+//     achievement may carry alignment, resultDescription, inLanguage; results are the AchievementSubject's Result
+//     entries (each naming one of the achievement's resultDescription ids); display { description?, image? } is how a
+//     wallet lists the credential. Every credential names the OB 3.0 JSON schema (credentialSchema) it validates against.
 //     author { id, name, url?, description? }: who issued it when that is not this server's issuer (a team or a
 //     person whose course this server hosts). The credential stays SIGNED by this server's DID (it attests the record
 //     is genuine), but its issuer profile and the achievement's creator name the author, never this server's name.
@@ -18,7 +21,7 @@
 //
 // The private key stays inside the key ring (keys.mjs); nothing this module returns holds it.
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { checkProof, OB_V3, signDocument, VC_V2 } from './proofs.mjs'
+import { checkProof, OB_V3, OB_V3_EXTENSIONS, signDocument, VC_V2 } from './proofs.mjs'
 import { didDocument as buildDidDocument } from './did.mjs'
 import { bitAt, decodeList, encodeList } from './status-list.mjs'
 
@@ -33,10 +36,17 @@ const OB3_CONTEXTS = new Set([
   OB_V3,
 ])
 // The only contexts a certificate checked here may use, by address: the vendored ones it is signed with.
-const SIGNED_CONTEXTS = new Set([VC_V2, OB_V3])
+const SIGNED_CONTEXTS = new Set([VC_V2, OB_V3, OB_V3_EXTENSIONS])
 const ID = /^[A-Za-z0-9_-]{6,64}$/
 // OB 3.0 IdentifierTypeEnum, and its ext: extensions.
 const IDENTIFIER_TYPE = /^(name|sourcedId|systemId|productId|userName|accountId|emailAddress|nationalIdentityNumber|isbn|issn|lisSourcedId|oneRosterSourcedId|sisSourcedId|ltiContextId|ltiDeploymentId|ltiToolId|ltiPlatformId|ltiUserId|identifier|ext:[A-Za-z0-9._-]+)$/
+// The 1EdTech OB 3.0 AchievementCredential JSON schema a credential names (credentialSchema), as the spec's examples do.
+export const OB3_SCHEMA = Object.freeze({ id: 'https://purl.imsglobal.org/spec/ob/v3p0/schema/json/ob_v3p0_achievementcredential_schema.json', type: '1EdTechJsonSchemaValidator2019' })
+// OB 3.0 AlignmentTargetType, ResultType and ResultStatusType: the enumerations, and their ext: extensions.
+const ALIGNMENT_TYPE = /^(ceasn:Competency|ceterms:Credential|CFItem|CFRubric|CFRubricCriterion|CFRubricCriterionLevel|CTDL|ext:[A-Za-z0-9._-]+)$/
+const RESULT_TYPE = /^(GradePointAverage|LetterGrade|Percent|PerformanceLevel|PredictedScore|RawScore|Result|RubricCriterion|RubricCriterionLevel|RubricScore|ScaledScore|Status|ext:[A-Za-z0-9._-]+)$/
+const RESULT_STATUS = new Set(['Completed', 'Enrolled', 'Failed', 'InProgress', 'OnHold', 'Provisional', 'Withdrew'])
+const LANGUAGE = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}$/
 const ACHIEVEMENT_TYPES = new Set(['Achievement', 'ApprenticeshipCertificate', 'Assessment', 'Assignment', 'AssociateDegree', 'Award', 'Badge', 'BachelorDegree', 'Certificate', 'CertificateOfCompletion', 'Certification', 'CommunityService', 'Competency', 'Course', 'CoCurricular', 'Degree', 'Diploma', 'DoctoralDegree', 'Fieldwork', 'GeneralEducationDevelopment', 'JourneymanCertificate', 'LearningProgram', 'License', 'Membership', 'ProfessionalDoctorate', 'QualityAssuranceCredential', 'MasterCertificate', 'MasterDegree', 'MicroCredential', 'ResearchDoctorate', 'SecondarySchoolDiploma'])
 
 export class CredentialError extends Error {
@@ -68,6 +78,7 @@ const isUrl = (value) => {
     return false
   }
 }
+const isWeb = (value) => typeof value === 'string' && /^https?:\/\//.test(value) && isUrl(value)
 const isImage = (value) => isUrl(value) || /^data:image\/(png|svg\+xml|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(value || '')
 const hashIdentity = (value, salt) => 'sha256$' + createHash('sha256').update(value + salt).digest('hex')
 const asList = (value) => (Array.isArray(value) ? value : value == null ? [] : [value])
@@ -103,6 +114,27 @@ function achievementJson(input) {
   if (tags.length) out.tag = tags.slice(0, 20)
   if (input.version != null && text(String(input.version), 60)) out.version = text(String(input.version), 60)
   // Other ids for the achievement (OB 3.0 IdentifierEntry): what a course version is known by, such as its content hash.
+  // What the achievement aligns to (OB 3.0 Alignment): a framework entry's name and web address, and its framework and code.
+  const alignment = alignmentJson(input.alignment, 'An achievement')
+  if (alignment.length) out.alignment = alignment
+  if (input.inLanguage != null) {
+    if (!LANGUAGE.test(String(input.inLanguage))) throw new CredentialError(400, 'invalid', 'An achievement\'s language is a BCP 47 tag, such as en or en-US.')
+    out.inLanguage = String(input.inLanguage)
+  }
+  // The results it may be awarded with (OB 3.0 ResultDescription): a knowledge check's percent and its pass mark.
+  const results = asList(input.resultDescription).slice(0, 30).map((entry) => {
+    const name = text(entry?.name, 200)
+    if (!isUrl(entry?.id) || !name || !RESULT_TYPE.test(String(entry?.resultType || ''))) throw new CredentialError(400, 'invalid', 'Each result description needs an id (an address), a name and an Open Badges resultType.')
+    const desc = { id: entry.id, type: ['ResultDescription'], name, resultType: entry.resultType }
+    for (const field of ['valueMin', 'valueMax', 'requiredValue']) if (entry[field] != null && text(String(entry[field]), 60)) desc[field] = text(String(entry[field]), 60)
+    const aligned = alignmentJson(entry.alignment, 'A result description')
+    if (aligned.length) desc.alignment = aligned
+    return desc
+  })
+  if (results.length) {
+    if (new Set(results.map((entry) => entry.id)).size !== results.length) throw new CredentialError(400, 'invalid', 'Each result description has its own id.')
+    out.resultDescription = results
+  }
   const others = asList(input.otherIdentifier).slice(0, 10).map((entry) => {
     const identifier = text(entry?.identifier, 300)
     const identifierType = text(entry?.identifierType, 60)
@@ -111,6 +143,36 @@ function achievementJson(input) {
   })
   if (others.length) out.otherIdentifier = others
   return out
+}
+
+function alignmentJson(list, what) {
+  return asList(list).slice(0, 20).map((entry) => {
+    const targetName = text(entry?.targetName, 200)
+    if (!targetName || !isWeb(entry?.targetUrl)) throw new CredentialError(400, 'invalid', `${what}'s alignment needs a targetName and a targetUrl (a web address).`)
+    const out = { type: ['Alignment'], targetName, targetUrl: entry.targetUrl }
+    for (const [field, max] of [['targetFramework', 200], ['targetCode', 100], ['targetDescription', 400]]) if (text(entry[field], max)) out[field] = text(entry[field], max)
+    if (entry.targetType != null) {
+      if (!ALIGNMENT_TYPE.test(String(entry.targetType))) throw new CredentialError(400, 'invalid', `${entry.targetType} is not an Open Badges alignment type.`)
+      out.targetType = entry.targetType
+    }
+    return out
+  })
+}
+
+// The subject's results (OB 3.0 Result): each names one of the achievement's result descriptions.
+function resultsJson(list, achievement) {
+  const described = new Map(asList(achievement.resultDescription).map((entry) => [entry.id, entry]))
+  return asList(list).slice(0, 30).map((entry) => {
+    const desc = described.get(entry?.resultDescription)
+    if (!desc) throw new CredentialError(400, 'invalid', 'Each result names one of the achievement\'s result descriptions.')
+    const out = { type: ['Result'], resultDescription: desc.id }
+    if (entry.value != null && text(String(entry.value), 60)) out.value = text(String(entry.value), 60)
+    if (entry.status != null) {
+      if (!RESULT_STATUS.has(entry.status)) throw new CredentialError(400, 'invalid', `${entry.status} is not an Open Badges result status.`)
+      out.status = entry.status
+    } else if (desc.resultType === 'Status') throw new CredentialError(400, 'invalid', 'A Status result needs a status.')
+    return out
+  })
 }
 
 function evidenceJson(list) {
@@ -188,7 +250,8 @@ function summaryOf(credential) {
   return {
     id: credential?.id ?? null,
     name: credential?.name ?? achievement.name ?? null,
-    achievement: { id: achievement.id ?? null, name: achievement.name ?? null, version: achievement.version ?? null, description: achievement.description ?? null, criteria: achievement.criteria ?? null, image: achievement.image?.id ?? null, achievementType: achievement.achievementType ?? null },
+    achievement: { id: achievement.id ?? null, name: achievement.name ?? null, version: achievement.version ?? null, description: achievement.description ?? null, criteria: achievement.criteria ?? null, image: achievement.image?.id ?? null, achievementType: achievement.achievementType ?? null, alignment: asList(achievement.alignment).map((entry) => ({ targetName: entry?.targetName ?? null, targetUrl: entry?.targetUrl ?? null, targetFramework: entry?.targetFramework ?? null, targetCode: entry?.targetCode ?? null })) },
+    results: asList(subject?.result).map((entry) => ({ name: asList(achievement.resultDescription).find((desc) => desc?.id === entry?.resultDescription)?.name ?? null, value: entry?.value ?? null, status: entry?.status ?? null })),
     issuer: { id: issuer.id ?? null, name: issuer.name ?? null, url: issuer.url ?? null },
     recipient: { name: name ?? null, id: subject?.id ?? null, emailHashed: asList(subject?.identifier).some((entry) => entry?.identityType === 'emailAddress') },
     issuedOn: credential?.validFrom ?? credential?.issuanceDate ?? null,
@@ -222,7 +285,7 @@ export function createCredentials({ keyRing, issuer, origin, store, now = () => 
     return { id: did, type: ['Profile'], name, ...(url && { url }), ...(email && { email }), ...(image && { image: { id: image, type: 'Image' } }) }
   }
 
-  async function issueCredential({ achievement, recipient, evidence = [], issuedOn, expires, ref, author = null } = {}) {
+  async function issueCredential({ achievement, recipient, evidence = [], results = [], issuedOn, expires, ref, author = null, display = null } = {}) {
     const keys = ring()
     const { did } = issuer()
     const validFrom = iso(issuedOn ?? now(), 'The issue date')
@@ -232,18 +295,28 @@ export function createCredentials({ keyRing, issuer, origin, store, now = () => 
     // none of this server's own profile (name, page, email, logo)
     const by = author ? authorProfile(author) : null
     const issuerJson = by ? { ...by, id: did } : issuerProfile()
-    const subject = { ...recipientJson(recipient), achievement: { ...achievementJson(achievement), ...(by && { creator: by }) } }
+    // the achievement's creator (OB 3.0 Achievement.creator): the author, else this issuer, who wrote the course
+    const definition = { ...achievementJson(achievement), creator: by || issuerProfile() }
+    const resultList = resultsJson(results, definition)
+    const subject = { ...recipientJson(recipient), achievement: definition, ...(resultList.length && { result: resultList }) }
     const evidenceList = evidenceJson(evidence)
+    // how a wallet lists it (OB 3.0 credential description and image): a short line, and a picture at an address
+    const shownDescription = text(display?.description, 600)
+    const shownImage = isImage(display?.image) ? { id: display.image, type: 'Image' } : null
     const id = newId()
     const status = await store.takeSlot(id)
     const unsigned = {
-      '@context': [VC_V2, OB_V3],
+      '@context': [VC_V2, OB_V3, OB_V3_EXTENSIONS],
       id: credentialUrl(id),
       type: ['VerifiableCredential', 'OpenBadgeCredential'],
       name: subject.achievement.name,
+      ...(shownDescription && { description: shownDescription }),
+      ...(shownImage && { image: shownImage }),
       issuer: issuerJson,
       validFrom,
       ...(validUntil && { validUntil }),
+      // when it was awarded: kept should the credential ever be reissued with a later validFrom (OB 3.0 awardedDate)
+      awardedDate: validFrom,
       credentialSubject: subject,
       ...(evidenceList.length && { evidence: evidenceList }),
       credentialStatus: {
@@ -253,6 +326,7 @@ export function createCredentials({ keyRing, issuer, origin, store, now = () => 
         statusListIndex: String(status.index),
         statusListCredential: statusUrl(status.listId),
       },
+      credentialSchema: [{ ...OB3_SCHEMA }],
     }
     const credential = await signDocument(unsigned, { ring: keys, did, date: now() })
     await store.insertCredential({ _id: id, credential, status, ...(ref != null && { ref: String(ref) }), ...(by && { author: true }), issuedAt: now() })
@@ -471,6 +545,8 @@ export function createCredentials({ keyRing, issuer, origin, store, now = () => 
         // an author's credential: its own issuer profile, never this server's
         issuer: row.author ? `${credentialUrl(id)}/ob2/issuer` : ob2IssuerUrl(),
         ...(achievement.tag && { tags: achievement.tag }),
+        // Open Badges 2.0 AlignmentObject: the same entries, without the 3.0 type
+        ...(achievement.alignment?.length && { alignment: achievement.alignment.map(({ type: _type, targetType: _targetType, ...entry }) => entry) }),
       },
     }
   }

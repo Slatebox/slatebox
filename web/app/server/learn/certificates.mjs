@@ -48,6 +48,8 @@ import { badgeColor, badgeSvg, linkedInAddUrl } from './certificate-render.mjs'
 import { signerOf } from '../credentials/core.mjs'
 import { ageBandOfAccount, isStudentAccount } from '../../imports/api/common/classroom.mjs'
 import { BADGE_NAME_MAX, checkBadge, claimedAuthority } from '../../imports/api/common/learn/course-policy.mjs'
+import { attributionText, cleanAlignment, cleanBasedOn, cleanLanguage } from '../../imports/api/common/learn/badge-standards.mjs'
+import { libraryBadgeStandards } from '../../imports/api/common/learn/library-courses/badges.mjs'
 
 export const CERTIFICATE_VERSION = 1
 export const CERTIFICATE_ID = /^[A-Za-z0-9]{17,40}$/
@@ -255,13 +257,25 @@ export function credentialInput(row, user, { verifyUrl, description = null }) {
     description: ISSUED_ON,
   }
   const email = pickEmail(user)
+  const achievementId = `urn:slatebox:course:${row.course.projectId}`
+  const checks = Array.isArray(row.checks) ? row.checks : []
   const score = row.score?.max ? ` Score ${row.score.score} of ${row.score.max} (${row.score.percent}%).` : ''
+  const perCheck = checks.length ? ` Checks: ${checks.map((c) => `${c.title || c.stepId} ${c.percent}%`).join('; ')}.` : ''
+  // the sources the course was adapted from, and that their authors neither issue nor endorse it (badge-standards.mjs)
+  const attribution = attributionText(row.badge?.basedOn)
+  const summary = String(description || `Finished the course "${row.course.title}" (version ${row.course.version}) and passed its knowledge checks.`).slice(0, 600)
+  // each knowledge check as a result the achievement may be awarded with (OB 3.0 ResultDescription: a percent, its pass
+  // mark) and the learner's best passing score on it (Result)
+  const resultId = (check) => `${achievementId}:check:${encodeURIComponent(check.stepId)}`
+  const resultDescription = checks.filter((c) => c.stepId).map((c) => ({
+    id: resultId(c), name: c.title || 'Knowledge check', resultType: 'Percent', valueMin: '0', valueMax: '100', ...(Number.isFinite(c.passMark) && { requiredValue: String(c.passMark) }),
+  }))
   return {
     achievement: {
-      id: `urn:slatebox:course:${row.course.projectId}`,
+      id: achievementId,
       achievementType: 'CertificateOfCompletion',
       name: row.badge?.name || row.course.title,
-      description: String(description || `Finished the course "${row.course.title}" (version ${row.course.version}) and passed its knowledge checks.`).slice(0, 600),
+      description: attribution ? `${summary} ${attribution}` : summary,
       criteria: { narrative: row.badge?.criteria || 'Finished every required step of the course and passed its knowledge checks.' },
       image: { id: `data:image/svg+xml;base64,${Buffer.from(art, 'utf8').toString('base64')}`, caption: `Badge: ${row.badge?.name || row.course.title}` },
       version: String(row.course.version ?? 0),
@@ -270,14 +284,20 @@ export function credentialInput(row, user, { verifyUrl, description = null }) {
         ...(row.course.contentHash ? [{ identifier: `sha256:${row.course.contentHash}`, identifierType: 'ext:CourseContentHash' }] : []),
       ],
       tag: [row.course.title],
+      ...(Array.isArray(row.badge?.alignment) && row.badge.alignment.length && { alignment: row.badge.alignment }),
+      ...(row.course.language && { inLanguage: row.course.language }),
+      ...(resultDescription.length && { resultDescription }),
     },
     recipient: { ...(email && { email }), ...(row.learner?.name && { name: row.learner.name }) },
+    results: checks.filter((c) => c.stepId).map((c) => ({ resultDescription: resultId(c), value: String(c.percent) })),
     evidence: [{
       id: verifyUrl,
       name: `Certificate record: ${row.course.title}`,
       genre: 'Course certificate record',
-      narrative: `Certificate ${row._id}, place ${row.seq} in the course's chain of certificates. Record SHA-256 ${row.entryHash}; chain ${row.chain}.${score}`,
+      narrative: `Certificate ${row._id}, place ${row.seq} in the course's chain of certificates. Record SHA-256 ${row.entryHash}; chain ${row.chain}.${score}${perCheck}`,
     }],
+    // how a wallet lists it: the course line, and the badge as a picture at an address (the PNG /verify serves)
+    display: { description: summary, image: `${verifyUrl}/badge.png` },
     issuedOn: row.issuedAt,
     ...(row.expiresAt && { expires: row.expiresAt }),
     ref: CREDENTIAL_REF(row._id),
@@ -365,7 +385,7 @@ export function createCertificates({ store, users, attempts, record = async () =
     const issuer = await issuerOf(drive)
     if (issuer.issuedBy.kind === 'library') return { issuer: issuer.name, issuedBy: issuer.issuedBy, library: true, badgeName: issuedBadgeName(course, { library: true }), problems: [], renamed: false }
     const verifiedOrg = issuer.issuedBy.kind === 'team' ? verifiedOrgName(issuer.raw, await teamDomains(drive.orgId)) : null
-    const checked = checkBadge({ title: course?.title, badgeName: course?.badge?.name || course?.title, issuer: issuer.raw, verifiedOrg })
+    const checked = checkBadge({ title: course?.title, badgeName: course?.badge?.name || course?.title, issuer: issuer.raw, verifiedOrg, criteria: course?.badge?.criteria })
     const badgeName = issuedBadgeName(course)
     return {
       issuer: issuer.name,
@@ -478,7 +498,7 @@ export function createCertificates({ store, users, attempts, record = async () =
         return refuse({ refused: since ? 'renew_checks' : 'not_passed', message: since ? 'Pass the knowledge checks again to renew the certificate.' : 'Pass every knowledge check first.', stepId: step.stepId })
       }
       const best = own.reduce((top, doc) => (percentOf(doc.score, doc.max) > percentOf(top.score, top.max) ? doc : top))
-      checks.push({ stepId: step.stepId, title: step.title || '', score: best.score, max: best.max, percent: percentOf(best.score, best.max), attemptId: best._id })
+      checks.push({ stepId: step.stepId, title: step.title || '', score: best.score, max: best.max, percent: percentOf(best.score, best.max), passMark: mark, attemptId: best._id })
     }
     const score = checks.reduce((sum, c) => sum + c.score, 0)
     const max = checks.reduce((sum, c) => sum + c.max, 0)
@@ -489,11 +509,23 @@ export function createCertificates({ store, users, attempts, record = async () =
     }
     const months = (await recertFor(drive._id, user._id)) ?? course.recertMonths ?? 0
     const issuer = policy
+    // the badge standards (badge-standards.mjs): the course's own, else a library course's (kept beside its entry)
+    const standards = policy.library ? libraryBadgeStandards(drive.libraryCourse?.itemId) : null
+    // checked again here (only web addresses reach /verify's links): a malformed entry is left out, never in the way
+    const safely = (clean, value, fallback) => {
+      try { return clean(value) } catch { return fallback }
+    }
+    const own = { alignment: safely(cleanAlignment, course.badge?.alignment, []), basedOn: safely(cleanBasedOn, course.badge?.basedOn, []), language: safely(cleanLanguage, course.language, null) }
+    const alignment = own.alignment.length ? own.alignment : standards?.alignment
+    const basedOn = own.basedOn.length ? own.basedOn : standards?.basedOn
+    const language = own.language || standards?.language || null
     const badge = {
       name: policy.badgeName,
       color: badgeColor(course.badge?.color),
       ...(course.badge?.icon && { icon: course.badge.icon }),
       criteria: String(course.badge?.criteria || 'Finished every required step of the course and passed its knowledge checks.').slice(0, 300),
+      ...(alignment?.length && { alignment: structuredClone(alignment) }),
+      ...(basedOn?.length && { basedOn: structuredClone(basedOn) }),
     }
     const issueKey = `${drive._id}:${user._id}:${latest?._id || 'first'}`
     for (let attempt = 0; attempt < TRIES; attempt += 1) {
@@ -510,7 +542,7 @@ export function createCertificates({ store, users, attempts, record = async () =
         ...(drive.orgId && { orgId: drive.orgId }),
         // never an email address: /verify shows this name (initials only for a student under 13 or of unknown age)
         learner: { userId: user._id, name: shownNameOf(user) },
-        course: { projectId: drive._id, title: course.title, version: course.version || 0, contentHash: course.contentHash || null },
+        course: { projectId: drive._id, title: course.title, version: course.version || 0, contentHash: course.contentHash || null, ...(language && { language }) },
         badge,
         score: { score, max, percent: max ? percentOf(score, max) : 100 },
         checks: checks.map(({ attemptId: _a, ...rest }) => rest),

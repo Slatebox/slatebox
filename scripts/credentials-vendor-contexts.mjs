@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Writes the JSON-LD contexts that certificates are signed and checked with into
 // web/app/server/credentials/contexts/, so the server never fetches a context at run time.
-// Run it only to update a context, from a folder where the three context packages are installed:
+// Run it only to update a context, from a folder where the context packages are installed:
 //
 //   mkdir /tmp/ctx && cd /tmp/ctx && npm init -y >/dev/null && \
 //     npm install --ignore-scripts @digitalbazaar/credentials-context@3.2.0 \
@@ -35,6 +35,12 @@ const sources = [
     url: 'https://purl.imsglobal.org/spec/ob/v3p0/context-3.0.3.json',
     source: `@digitalcredentials/open-badges-context@${pkg('@digitalcredentials/open-badges-context')} js/contexts/context-3.0.3.js`,
     context: require('@digitalcredentials/open-badges-context/js/contexts/context-3.0.3.js'),
+  },
+  {
+    file: 'open-badges-v3p0-extensions.mjs',
+    url: 'https://purl.imsglobal.org/spec/ob/v3p0/extensions.json',
+    source: `@digitalcredentials/open-badges-context@${pkg('@digitalcredentials/open-badges-context')} js/contexts/context-extensions.js`,
+    context: require('@digitalcredentials/open-badges-context/js/contexts/context-extensions.js'),
   },
   {
     file: 'multikey-v1.mjs',

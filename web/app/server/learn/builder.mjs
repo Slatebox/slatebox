@@ -64,7 +64,18 @@ export const OUTLINE_TOOL = Object.freeze({
       summary: { type: 'string' },
       level: { type: 'string', enum: ['intro', 'core', 'advanced'] },
       minutes: { type: 'integer' },
-      badge: { type: 'object', properties: { name: { type: 'string' }, criteria: { type: 'string' } } },
+      badge: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          criteria: { type: 'string' },
+          // the badge standards (badge-standards.mjs, docs/courses.md): only what the sources really name
+          alignment: { type: 'array', maxItems: 10, description: 'Framework entries the course teaches to, as its sources name them (NICE, ESCO, OWASP Top 10, EU AI Act Article 4). Leave out when none.', items: { type: 'object', properties: { targetName: { type: 'string' }, targetUrl: { type: 'string' }, targetFramework: { type: 'string' }, targetCode: { type: 'string' } }, required: ['targetName', 'targetUrl'] } },
+          basedOn: { type: 'array', maxItems: 5, description: 'Openly licensed material the course is adapted from (not every page it cites), with its license.', items: { type: 'object', properties: { title: { type: 'string' }, url: { type: 'string' }, license: { type: 'string' } }, required: ['title', 'url', 'license'] } },
+        },
+      },
+      language: { type: 'string', description: 'The course language as a BCP 47 tag, such as en.' },
+      recertMonths: { type: 'integer', enum: [0, 6, 12, 24], description: 'Months until the badge lapses and is renewed by passing the checks again: 12 for a topic audits expect yearly (security awareness), else 0.' },
       modules: {
         type: 'array',
         maxItems: BUILD_LIMITS.modules,
@@ -434,7 +445,7 @@ export function createCourseBuilder({
       const { path, stepIds } = outlinePath(steps, Object.fromEntries(made.map((item) => [item.ref, item.slateId])), (prior?.path || []).map((step) => step.stepId))
       // a course with steps keeps its own title and badge; a new one (or one made a moment ago with no steps yet) takes
       // the outline's
-      const fresh = { title: row.outline.title, summary: row.outline.summary, level: row.outline.level, minutes: row.outline.minutes, badge: { name: row.outline.badge.name, criteria: row.outline.badge.criteria } }
+      const fresh = { title: row.outline.title, summary: row.outline.summary, level: row.outline.level, minutes: row.outline.minutes, badge: { name: row.outline.badge.name, criteria: row.outline.badge.criteria, ...(row.outline.badge.alignment && { alignment: row.outline.badge.alignment }), ...(row.outline.badge.basedOn && { basedOn: row.outline.badge.basedOn }) }, ...(row.outline.language && { language: row.outline.language }), ...(row.outline.recertMonths && { recertMonths: row.outline.recertMonths }) }
       const course = prior?.path?.length ? { path: [...prior.path, ...path] } : { ...fresh, path: [...(prior?.path || []), ...path] }
       const out = await courses.setCourse(principal, { projectId: driveId, course, ...(prior && { rev: prior.rev ?? 0 }) })
       await writeBuild(driveId, (kept) => {
