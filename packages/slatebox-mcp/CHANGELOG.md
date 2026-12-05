@@ -13,6 +13,13 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.20.7] - 2026-12-05
+
+### Added
+
+- **learn:** the course player plays camera beats: one per press, skip to the question, resume on the beat ([b017c8c7](https://github.com/Slatebox/slatebox/commit/b017c8c77f63ed98015b3536e44f123187cf0703))
+- **mcp:** show_course, a course inline in the conversation; build courses and slates by conversation from any agent ([781394b8](https://github.com/Slatebox/slatebox/commit/781394b8c1ad3414b2403eb6f006b4af0c735787))
+
 ## [0.20.6] - 2026-12-05
 
 ### Fixed
@@ -558,7 +565,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.6...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.7...HEAD
+[0.20.7]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.6...slatebox-mcp%400.20.7
 [0.20.6]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.5...slatebox-mcp%400.20.6
 [0.20.5]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.4...slatebox-mcp%400.20.5
 [0.20.4]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.3...slatebox-mcp%400.20.4
