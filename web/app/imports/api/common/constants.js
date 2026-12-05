@@ -318,6 +318,8 @@ const CONSTANTS = {
       foundUs: 'growth.foundUs',
       // "Bring a teammate" on screen, with why (imports/api/common/growth.mjs TEAMMATE_STEPS)
       teammate: 'growth.teammate',
+      // a library item opened or copied, on a phone or a wide screen (imports/api/common/growth.mjs LIBRARY_STEPS)
+      library: 'growth.library',
     },
     // The consent page for an app connecting over OAuth (server/oauth/meteor.js)
     oauth: {

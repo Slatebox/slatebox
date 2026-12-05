@@ -268,7 +268,9 @@ test('growth: "starter shown" and "starter used" are side steps beside the free 
     // how someone heard about Slatebox, asked once after sign-up: the choice, and which agent (growth tick 44, found-us.test.mjs)
     'found-us', 'found-us-agent',
     // "Bring a teammate" on screen, with why (growth tick 53, teammate-nudge.test.mjs)
-    'teammate-shown'])
+    'teammate-shown',
+    // a library item's page opened and a copy made, by screen and kind (growth tick 56, library-phone.test.mjs)
+    'library-open', 'library-copy'])
   for (const step of STARTER_STEPS) {
     assert.ok(!AGENT_STEPS.includes(step) && !STEPS.includes(step), step)
     assert.doesNotMatch(STARTER_STEP_LABELS[step], /\bAI\b/)

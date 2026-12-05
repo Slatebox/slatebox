@@ -28,7 +28,7 @@
 // - for an account with no people row (one only the browser beacon makes, so an account whose
 //   browser asked not to be tracked is never counted by the server either).
 import {
-  AGENT_STEPS, ARCH_STEPS, COURSE_STEPS, LIVE_STEPS, LIVE_ENTRY_STEPS, liveEntryKind, courseStepKind, readLiveStartKind, CONVERSION_OFFER, MOMENT_OFFERS, PAID_KINDS, PAY_PLANS, PAY_STEPS, PROMPT_CONVERT_DAYS, PROMPT_MOMENTS, PROMPT_STEPS, SIDE_STEPS, STARTER_STEPS, STEPS, DIRECT, EXISTING, OTHER,
+  AGENT_STEPS, ARCH_STEPS, COURSE_STEPS, LIBRARY_STEPS, libraryStepKind, LIVE_STEPS, LIVE_ENTRY_STEPS, liveEntryKind, courseStepKind, readLiveStartKind, CONVERSION_OFFER, MOMENT_OFFERS, PAID_KINDS, PAY_PLANS, PAY_STEPS, PROMPT_CONVERT_DAYS, PROMPT_MOMENTS, PROMPT_STEPS, SIDE_STEPS, STARTER_STEPS, STEPS, DIRECT, EXISTING, OTHER,
   TEAMMATE_STEPS, teammateReasonKind, automatedFromHeaders, cleanLabel, dayOf, payKind, paySurface, privacySignalFromHeaders, probeFromHeaders, promptKind, promptStep, readPromptKind, stepSource, weekOf,
 } from '../../imports/api/common/growth.mjs'
 import { FOUND_US_AGENTS, FOUND_US_CHOICES, FOUND_US_STEPS, foundUsStepKind } from '../../imports/api/common/found-us.mjs'
@@ -232,6 +232,13 @@ export function createGrowthFunnel({ events, days, people, io, on = () => false,
       await bump({ step, kind: course, source: person.source, campaign: person.campaign, probe: person.probe === true })
       return true
     }
+    // a library item opened or copied (growth tick 56): once per account per step and kind ('<screen>-<item kind>')
+    if (LIBRARY_STEPS.includes(step)) {
+      const label = libraryStepKind(kind)
+      if (!label || !(await markOnce(person, courseMark(step, label)))) return false
+      await bump({ step, kind: label, source: person.source, campaign: person.campaign, probe: person.probe === true })
+      return true
+    }
     // a way in to Slatebox Live seen or opened: once per account per entry, its kind the entry; an unknown one, not counted
     if (LIVE_ENTRY_STEPS.includes(step)) {
       const entry = liveEntryKind(kind)
@@ -383,15 +390,21 @@ export function createGrowthFunnel({ events, days, people, io, on = () => false,
   }
 
   /**
-   * An architecture step (ARCH_STEPS) by a visitor with no account: counted by the day under the source and campaign
-   * their browser remembers (sb-growth), never per person (there is none). kind: which repository (a clean label).
+   * An architecture step (ARCH_STEPS), or a library step (LIBRARY_STEPS), by a visitor with no account: counted by the
+   * day under the source and campaign their browser remembers (sb-growth), never per person (there is none). kind: which
+   * repository (a clean label), or for a library step '<screen>-<item kind>' (libraryStepKind).
    * → whether it was counted.
    */
   async function anonymousStep({ step: name, kind = null, source = null, campaign = null, probe = false, headers = {} }) {
-    if (!on() || !ARCH_STEPS.includes(name) || privacySignalFromHeaders(headers)) return false
+    if (!on() || !(ARCH_STEPS.includes(name) || LIBRARY_STEPS.includes(name)) || privacySignalFromHeaders(headers)) return false
+    // a library step's kind is a known '<screen>-<item kind>' only (growth tick 56); none, not counted
+    const label = LIBRARY_STEPS.includes(name) ? libraryStepKind(kind) : cleanLabel(kind ?? '') || null
+    if (LIBRARY_STEPS.includes(name) && !label) return false
     const marked = probe === true || probeFromHeaders(headers)
+    // and a crawler or headless browser that runs the library's pages counts nothing there, unless it is our own probe
+    if (LIBRARY_STEPS.includes(name) && !marked && automatedFromHeaders(headers)) return false
     const admitted = admit(cleanLabel(source) || DIRECT, cleanLabel(campaign ?? '') || null)
-    await bump({ step: name, kind: cleanLabel(kind ?? '') || null, source: admitted.source, campaign: admitted.campaign, probe: marked })
+    await bump({ step: name, kind: label, source: admitted.source, campaign: admitted.campaign, probe: marked })
     return true
   }
 

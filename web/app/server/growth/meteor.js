@@ -9,7 +9,7 @@ import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import { check, Match } from 'meteor/check'
 import CONSTANTS from '../../imports/api/common/constants'
 import { Organizations, ProviderKeys, SlateAccess, SlatePresentations, Slates, WalletLedger } from '../../imports/api/common/models'
-import { LIVE_ENTRY_STEPS, PAY_CLOSE_STAGES, PAY_PLANS, STARTER_STEPS, cleanLabel, liveEntryKind, growthOn, paySurface, probeFromHeaders, teammateReasonKind } from '../../imports/api/common/growth.mjs'
+import { LIBRARY_STEPS, LIVE_ENTRY_STEPS, PAY_CLOSE_STAGES, libraryStepKind, PAY_PLANS, STARTER_STEPS, cleanLabel, liveEntryKind, growthOn, paySurface, probeFromHeaders, teammateReasonKind } from '../../imports/api/common/growth.mjs'
 import { cloudOn } from '../cloud-lock-meteor'
 import { isInstanceAdmin } from '../permissions'
 import { createDailyOnce, createGrowthFunnel, ensureGrowthIndexes, growthSummary, SUMMARY_WEEKS } from './funnel-core.mjs'
@@ -165,6 +165,17 @@ Meteor.methods({
     if (!reason) return false
     return growth.step({ userId: this.userId, step: 'teammate-shown', kind: reason })
   },
+  // A library item's page opened ({ step: 'open', kind }) or a copy made from it ({ step: 'copy', kind }), kind
+  // '<screen>-<item kind>' (growth tick 56: how many phone visitors open a library item and get their own copy). An
+  // account's once per step and kind; a visitor with no account by the day, under the source their browser remembers.
+  async [CONSTANTS.methods.growth.library](input) {
+    if (!on() || !input || typeof input !== 'object') return false
+    const step = { open: 'library-open', copy: 'library-copy' }[input.step]
+    const kind = libraryStepKind(input.kind)
+    if (!LIBRARY_STEPS.includes(step) || !kind) return false
+    if (this.userId) return growth.step({ userId: this.userId, step, kind })
+    return growth.anonymousStep({ step, kind, source: cleanLabel(input.source), campaign: cleanLabel(input.campaign ?? ''), probe: input.probe === true, headers: this.connection?.httpHeaders || {} })
+  },
   // The pay sheet (pay funnel): shown, with where it was opened, or closed without paying, with how far the person got
   // (before-card, after-card, after-error). Pro and Business only; once per account per day per kind (funnel-core).
   async [CONSTANTS.methods.growth.pay](input) {
@@ -217,6 +228,9 @@ DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.pay, con
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.starter, connectionId: () => true }, 10, 60000)
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.live, connectionId: () => true }, 10, 60000)
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.teammate, connectionId: () => true }, 10, 60000)
+// a library item opened and a copy made: a few a minute per connection, and per address so many connections do not multiply it
+DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.library, connectionId: () => true }, 10, 60000)
+DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.library, clientAddress: () => true }, 60, 60000)
 
 // a card shown, a tap or two and a skip: a few a minute is plenty
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.foundUs, connectionId: () => true }, 10, 60000)

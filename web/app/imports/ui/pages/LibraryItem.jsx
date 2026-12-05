@@ -14,6 +14,8 @@ import ContentCopyIcon from '@mui/icons-material/ContentCopy'
 import AddIcon from '@mui/icons-material/Add'
 import CallSplitIcon from '@mui/icons-material/CallSplit'
 import PlayArrowIcon from '@mui/icons-material/PlayArrow'
+import LinkIcon from '@mui/icons-material/Link'
+import MailOutlineIcon from '@mui/icons-material/MailOutline'
 import libraryApi from '../../api/client/library'
 import { categoryLabel } from '../../api/common/library-model.mjs'
 import LibraryStill, { rememberContent } from '../components/library/gallery/LibraryStill'
@@ -25,7 +27,8 @@ import AddToProjectDialog, { useEditableProjects } from '../components/projects/
 import { canAddToProject } from '../../api/common/project-items.mjs'
 import LibraryAddOutlinedIcon from '@mui/icons-material/LibraryAddOutlined'
 import usePhoneView from '../common/usePhoneView'
-import { openMadeSlateEditing } from '../common/phoneView.mjs'
+import { PHONE_LIBRARY_COPY, libraryItemUrl, libraryMailto, openMadeSlateEditing, phoneLibraryPlan } from '../common/phoneView.mjs'
+import reportLibraryStep from '../components/library/libraryGrowth'
 import MadeWithSlatebox from '../components/MadeWithSlatebox'
 import { automatedBrowser } from '../../api/common/growth.mjs'
 import { recipeInstallPath } from '../../api/common/login-return.mjs'
@@ -69,10 +72,11 @@ export default function LibraryItem() {
   // Use this recipe (?use=1 from older links): the recipe install wizard.
   const useAsked = new URLSearchParams(location.search).get('use') === '1'
   const copyAsked = useRef(readCopyRequest(location.search).copy)
-  // A phone opens a copy of a slate, template or example (it opens editing there, phoneView.mjs) and installs a
-  // recipe; adding a component to a slate and starting a course wait for a larger screen, as does Add to project.
+  // A phone opens a copy of anything here (it opens editing there, phoneView.mjs), a smart component's on a new slate
+  // of its own, and installs a recipe (growth tick 56; owner 2026-12-03). Picking another slate for a component, Branch
+  // off and Add to project stay on larger screens; one calm line says so, beside Copy link and Email me the link.
   const phoneView = usePhoneView()
-  const phoneWaits = (kind) => phoneView && (kind === 'component' || kind === 'course')
+  const [linkCopied, setLinkCopied] = useState(false)
 
   // The item's title is the tab's while the page is open; leaving (to a copy, say) gives the tab its title back.
   useEffect(() => {
@@ -89,6 +93,7 @@ export default function LibraryItem() {
       if (gone) return
       setAnswer(body)
       rememberContent(body.item.id, body.version.content)
+      reportLibraryStep('open', body.item, { phone: phoneView })
       document.title = `${body.item.title} · Library · Slatebox`
     }, (err) => {
       if (!gone && err?.error === 'course_checking') setChecking(true)
@@ -114,6 +119,7 @@ export default function LibraryItem() {
     setFailure(null)
     try {
       const made = await libraryApi.fork({ itemId: item.id, ...(target && { targetShareId: target.shareId }) })
+      reportLibraryStep('copy', item, { phone: phoneView })
       setPicking(false)
       if (made.shareId) openMadeSlateEditing(made.shareId)
       // a copied course is a project of the person's own, as its author: its Course tab, where they change it
@@ -125,7 +131,7 @@ export default function LibraryItem() {
   }
 
   // The deep link from slatebox.com: once, then the flag leaves the URL so a reload or Back never copies again.
-  // Not on a phone for what waits for a larger screen there: the flag stays, so the same link opened on a computer still uses it.
+  // On a phone too (growth tick 56): a component's copy opens on a new slate of its own there.
   useEffect(() => {
     // A crawler or headless browser that runs the page (growth tick 42) reads the item: it never makes a guest, a copy
     // or an enrollment nobody sees. Open a copy and Start course stay on the page for anyone who presses them.
@@ -136,7 +142,7 @@ export default function LibraryItem() {
       navigate(coursePlayerPath(item), { replace: true })
       return
     }
-    if (!item || !copyAsked.current || phoneWaits(item.kind)) return
+    if (!item || !copyAsked.current) return
     copyAsked.current = false
     navigate({ search: readCopyRequest(location.search).rest }, { replace: true })
     use(null)
@@ -167,6 +173,18 @@ export default function LibraryItem() {
   const uses = item && usesLine(item)
   // A slate or infographic published with its presentation: say so, and Play it as published (no copy made).
   const deck = item && presentationBadge(item)
+  // On a phone: what the page offers there (phoneLibraryPlan), or null on a larger screen.
+  const phonePlan = item ? phoneLibraryPlan({ phone: phoneView, kind: item.kind }) : null
+  const itemUrl = item ? libraryItemUrl(typeof window === 'undefined' ? '' : window.location.origin, item.slug || item.id) : ''
+  async function copyItemLink() {
+    try {
+      await navigator.clipboard.writeText(itemUrl)
+      setLinkCopied(true)
+    } catch {
+      // no clipboard here (an older browser, a blocked permission): the address is selectable in a prompt instead
+      window.prompt(PHONE_LIBRARY_COPY.copyLink, itemUrl)
+    }
+  }
   return (
     <AppPage
       titleId="item-title"
@@ -213,26 +231,23 @@ export default function LibraryItem() {
               {uses && <Typography variant="body2" color="text.secondary">{uses}</Typography>}
 
               {failure && <Alert severity="warning" sx={{ mt: 2 }}>{failure}</Alert>}
-              {phoneWaits(item.kind) ? (
-                <Typography color="text.secondary" sx={{ mt: 2.5 }} data-library-phone>Open this on a larger screen to use it.</Typography>
-              ) : (<>
               <Stack direction={{ xs: 'column', sm: 'row', md: 'column', lg: 'row' }} spacing={1} sx={{ mt: 2.5 }}>
                 {item.kind === 'recipe' ? (
                   <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate(recipeInstallPath(item.id))} data-library-use>Use this recipe</Button>
-                ) : item.kind === 'component' ? (
+                ) : item.kind === 'component' && !phonePlan ? (
                   <Button variant="contained" startIcon={<AddIcon />} onClick={() => setPicking(true)} disabled={busy} data-library-use>{actionLabel(item.kind)}</Button>
                 ) : (
-                  <Button variant="contained" startIcon={<ContentCopyIcon />} onClick={() => use(null)} disabled={busy} data-library-use>{busy ? 'Opening…' : actionLabel(item.kind)}</Button>
+                  <Button variant="contained" startIcon={<ContentCopyIcon />} onClick={() => use(null)} disabled={busy} data-library-use>{busy ? 'Opening…' : (phonePlan?.action || actionLabel(item.kind))}</Button>
                 )}
                 {canAddToProject(item.kind) && drives?.length > 0 && !phoneView && (
                   <Button variant="outlined" startIcon={<LibraryAddOutlinedIcon />} onClick={() => setAddingToProject(true)} disabled={busy} data-library-add-project>Add to project</Button>
                 )}
-                {item.kind === 'component' && (
+                {item.kind === 'component' && !phonePlan && (
                   <Button variant="outlined" startIcon={<CallSplitIcon />} component={RouterLink} to={`/new#build=${encodeURIComponent(item.id)}`} data-library-branch>Branch off</Button>
                 )}
               </Stack>
               <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>
-                {item.kind === 'recipe'
+                {phonePlan?.caption ? phonePlan.caption : item.kind === 'recipe'
                   ? 'You pick where it goes and connect your own; nothing of its author\'s comes along. You see what it makes before anything is saved.'
                   : item.kind === 'component'
                     ? 'Branch off to change how it works by chatting with Slatebox, then share your version with the library.'
@@ -240,7 +255,19 @@ export default function LibraryItem() {
                       ? 'Your copy is an infographic you can edit: its look, sections and facts with their sources come along. It is private to you until you share it.'
                       : 'Your copy is private to you until you share it.'}
               </Typography>
-              </>)}
+              {phonePlan?.later && (
+                <Box sx={{ mt: 2 }} data-library-phone="">
+                  <Typography variant="body2" color="text.secondary">{phonePlan.later}</Typography>
+                  <Stack direction="row" spacing={1} sx={{ mt: 1, flexWrap: 'wrap', rowGap: 1 }}>
+                    <Button size="small" variant="outlined" startIcon={<LinkIcon aria-hidden />} onClick={copyItemLink} sx={{ minHeight: 44 }} aria-live="polite" data-library-copy-link="">
+                      {linkCopied ? PHONE_LIBRARY_COPY.copied : PHONE_LIBRARY_COPY.copyLink}
+                    </Button>
+                    <Button size="small" variant="outlined" startIcon={<MailOutlineIcon aria-hidden />} component="a" href={libraryMailto({ url: itemUrl, title: item.title })} sx={{ minHeight: 44 }} data-library-email-link="">
+                      {PHONE_LIBRARY_COPY.emailLink}
+                    </Button>
+                  </Stack>
+                </Box>
+              )}
 
               {item.description && <Typography sx={{ mt: 3, whiteSpace: 'pre-line' }}>{item.description}</Typography>}
 

@@ -319,9 +319,27 @@ export const TEAMMATE_STEP_LABELS = Object.freeze({ 'teammate-shown': 'Saw Bring
 /** A teammate-shown kind as kept: one of TEAMMATE_REASONS, or null. */
 export const teammateReasonKind = (reason) => (typeof reason === 'string' && TEAMMATE_REASONS.includes(reason) ? reason : null)
 
+// Side steps too (growth tick 56): a library item's page opened, and a copy made from it, each with its kind
+// '<screen>-<item kind>' (dot-free: it names the account's once-only mark): 'phone' (a touch screen whose shorter side is under 600px, phoneView.mjs) or 'wide', so a read
+// can tell how many phone visitors open a library item and get their own copy, beside wide screens. Reported by the page
+// (growth.library); an account's once per step, a visitor with no account counted by the day (anonymousStep).
+export const LIBRARY_STEPS = Object.freeze(['library-open', 'library-copy'])
+export const LIBRARY_STEP_LABELS = Object.freeze({
+  'library-open': 'Opened a library item',
+  'library-copy': 'Made a copy from the library',
+})
+export const LIBRARY_SCREENS = Object.freeze(['phone', 'wide'])
+export const LIBRARY_ITEM_KINDS = Object.freeze(['slate', 'presentation', 'component', 'infographic', 'recipe', 'course'])
+/** A library step's kind as kept: '<screen>-<item kind>' from known names only, or null. */
+export function libraryStepKind(value) {
+  if (typeof value !== 'string') return null
+  const [screen, kind, more] = value.split('-')
+  return more === undefined && LIBRARY_SCREENS.includes(screen) && LIBRARY_ITEM_KINDS.includes(kind) ? `${screen}-${kind}` : null
+}
+
 /** Every side step beside the funnel. */
 // And "How did you hear about Slatebox?" (growth tick 44, found-us.mjs): the choice, and which agent.
-export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS, ...ARCH_STEPS, ...LIVE_STEPS, ...LIVE_ENTRY_STEPS, ...COURSE_STEPS, ...HUMAN_STEPS, ...FOUND_US_STEPS, ...TEAMMATE_STEPS])
+export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS, ...ARCH_STEPS, ...LIVE_STEPS, ...LIVE_ENTRY_STEPS, ...COURSE_STEPS, ...HUMAN_STEPS, ...FOUND_US_STEPS, ...TEAMMATE_STEPS, ...LIBRARY_STEPS])
 export const PAID_LABELS = Object.freeze({
   business: 'Slatebox Business',
   pro: 'Slatebox Pro',
