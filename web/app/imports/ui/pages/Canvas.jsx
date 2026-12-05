@@ -1546,7 +1546,10 @@ export default function Canvas() {
   React.useEffect(() => { if (arrived) { arrived.showBoard?.(); setRevealing(null) } }, [arrived])
   // A visitor on a board's edit link who has not joined: the slate is view-only for them, where a press on a note
   // pans the canvas. Grabbing a card is asking to edit, so the press joins them and the view stays put (joinOnPress.mjs).
-  const joinsOnPress = Boolean(workshopSlate && workshop.canJoin && !phoneView && !asEmbed)
+  // Joined, but the relay token is still the read one this screen opened with (the new one is on its way): the slate
+  // is still view-only, so a note's press is held there too (the join itself does nothing then) and never pans.
+  const [awaitingWrite, setAwaitingWrite] = React.useState(false)
+  const joinsOnPress = Boolean(workshopSlate && (workshop.canJoin || awaitingWrite) && !phoneView && !asEmbed)
   const workshopJoin = React.useRef(null)
   workshopJoin.current = workshop.join
   React.useEffect(() => {
@@ -1558,9 +1561,15 @@ export default function Canvas() {
   // a screen still holding a read token asks for a new one now (the engine's Collab.accessChanged).
   const boardEditable = Boolean(workshopSlate && workshop.editable)
   React.useEffect(() => {
-    if (!boardEditable) return
+    if (!boardEditable) return undefined
     const collab = slate.current?.v2?.collab
-    if (collab?.isReadOnlyRole?.()) collab.accessChanged?.()?.catch?.(() => { /* The engine renews again before it runs out. */ })
+    if (!collab?.isReadOnlyRole?.() || !collab.accessChanged) return undefined
+    let live = true
+    setAwaitingWrite(true)
+    Promise.resolve(collab.accessChanged())
+      .catch(() => { /* The engine renews again before it runs out. */ })
+      .finally(() => { if (live) setAwaitingWrite(false) })
+    return () => { live = false; setAwaitingWrite(false) }
   }, [boardEditable])
   const workshopRef = React.useRef(workshop)
   workshopRef.current = workshop

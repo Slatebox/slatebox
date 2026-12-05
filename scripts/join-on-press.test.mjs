@@ -51,7 +51,7 @@ test('a press on a note joins and stops before the canvas; other presses pass; c
 test('the canvas holds note presses for a visitor who may join a board, never on a phone or an embed', () => {
   const page = readFileSync(new URL('../web/app/imports/ui/pages/Canvas.jsx', import.meta.url), 'utf8')
   assert.match(page, /import \{ joinOnNotePress \} from '\.\.\/components\/workshop\/joinOnPress\.mjs'/)
-  assert.match(page, /const joinsOnPress = Boolean\(workshopSlate && workshop\.canJoin && !phoneView && !asEmbed\)/)
+  assert.match(page, /const joinsOnPress = Boolean\(workshopSlate && \(workshop\.canJoin \|\| awaitingWrite\) && !phoneView && !asEmbed\)/)
   assert.match(page, /joinOnNotePress\(canvasRef\.current, \(\) => workshopJoin\.current\?\.\(\)\)/)
 })
 
@@ -59,6 +59,9 @@ test('once the board says they may edit, a screen still holding a read relay tok
   // Joining used to leave the relay's read token in place: the canvas stayed view-only and a card still panned it.
   const page = readFileSync(new URL('../web/app/imports/ui/pages/Canvas.jsx', import.meta.url), 'utf8')
   assert.match(page, /const boardEditable = Boolean\(workshopSlate && workshop\.editable\)/)
-  assert.match(page, /if \(collab\?\.isReadOnlyRole\?\.\(\)\) collab\.accessChanged\?\.\(\)/)
+  assert.match(page, /if \(!collab\?\.isReadOnlyRole\?\.\(\) \|\| !collab\.accessChanged\) return undefined/)
+  // Until the write token is in hand the slate is still view-only: note presses stay held, so none pans it.
+  assert.match(page, /setAwaitingWrite\(true\)\s*\n\s*Promise\.resolve\(collab\.accessChanged\(\)\)/)
+  assert.match(page, /\.finally\(\(\) => \{ if \(live\) setAwaitingWrite\(false\) \}\)/)
   assert.match(page, /\}, \[boardEditable\]\)/)
 })
