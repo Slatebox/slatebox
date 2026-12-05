@@ -68,10 +68,10 @@ export function ransomwareScript(path, preReads = []) {
     },
     briefing(lesson('during'), 'during', 'lock', 'A padlock on a cut cable: contain, then clean out.', [[PAGE, 'Respond: categorize by type, contain, eradicate, coordinate and notify.']]),
     // the class order starts the team's argument at inject 2
-    rank('q-after-note', 'during', 'during', 'A ransom note threatens to publish copied files. Rank what your team should do first.', ['Contain the infected systems', 'Brief leadership', 'Ask legal about notification duties', 'Check the backups', 'Draft a customer message'], { title: 'Rank it, then see the class', direction: 'first move at the top' }),
+    rank('q-after-note', 'during', 'during', 'A ransom note threatens to publish copied files. What should your team do first?', ['Contain the infected systems', 'Brief leadership', 'Ask legal about notification duties', 'Check the backups', 'Draft a customer message'], { title: 'Rank it, then see the class', direction: 'first move at the top' }),
     // who hears what: NIST orders the first two (coordinate once the incident is analyzed and prioritized); notifying
     // and updating leadership go on as required and all along, and the labels say so rather than inventing an order
-    pipeline('q-who-hears', 'during', 'during', 'Assemble who hears what: the first two in order, then what runs alongside.', {
+    pipeline('q-who-hears', 'during', 'during', 'Who hears what, in what order, and what runs alongside?', {
       slots: [
         { id: 'analyze', label: 'First', caption: 'Analyze and prioritize the incident.' },
         { id: 'coordinate', label: 'Then', caption: 'Coordinate with the people inside and outside who have a role.' },
@@ -99,7 +99,9 @@ export function ransomwareScript(path, preReads = []) {
     { id: 'e-tabletop', pathStepId: 'tabletop', era: 'exercise', kind: 'exercise', title: 'Tabletop: ransomware on a Monday morning', slateRef: 'tabletop' },
     { id: 'e-retro', pathStepId: 'retro', era: 'exercise', kind: 'exercise', title: 'Retro: what we keep, change and fix', slateRef: 'retro' },
     spectrum('q-end-team', 'after', 'opening', 'Now: how well would your team work together in a ransomware incident tonight?', ['We would scramble', 'We know our roles'], { pairsWith: 'q-start-team', title: 'How far did the team move?' }),
-    chapter('ch-sources', 'opening', 'after', 'Sources and license', 'Where this course comes from', { scene: 'learning', alt: 'Open books: every fact links to its page.' }, RW_ATTRIBUTION_SHORT),
+    // the course map once more before the sources: the whole course in one view, briefings to tabletop (also keeps the
+    // camera from cutting stop to stop at the end: a check group's first question frames only its own column now)
+    { ...chapter('ch-sources', 'opening', 'after', 'Sources and license', 'Where this course comes from', { scene: 'learning', alt: 'Open books: every fact links to its page.' }, RW_ATTRIBUTION_SHORT), journey: { before: ['overview'] } },
     { id: 'f-badge', era: 'opening', kind: 'finale', title: 'Your certificate', headline: 'Ransomware tabletop', body: 'Passed the briefing checks and took part in the team tabletop. Run it again in 12 months, with what you fixed.' },
   ]
   const facts = path.flatMap((step) => step.facts || [])

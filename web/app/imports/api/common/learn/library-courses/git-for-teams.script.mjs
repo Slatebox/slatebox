@@ -103,7 +103,7 @@ export function gitScript(path) {
     // where you start, on a line; the last step draws how far you moved
     spectrum('q-start-confidence', 'why-version-control', 'opening', 'Before we start: how comfortable are you sharing work with others in Git?', ['Not at all', 'Very comfortable'], { title: 'How sure are you?' }),
     // a ranking with the class view: the team's own pain points, the start of what to fix first
-    rank('q-pain', 'why-version-control', 'opening', 'What causes your team the most trouble with shared files? Rank them, most trouble first.', ['Lost work', 'Overwriting each other', 'Not knowing who changed what', 'Too many near-identical copies'], { title: 'Rank it, then see the class', direction: 'most trouble first' }),
+    rank('q-pain', 'why-version-control', 'opening', 'What causes your team the most trouble with shared files?', ['Lost work', 'Overwriting each other', 'Not knowing who changed what', 'Too many near-identical copies'], { title: 'Rank it, then see the class', direction: 'most trouble first' }),
     // ---- lesson 1
     chapter('ch-why', 'why', 'why-version-control', 'Lesson 1', 'Why version control', { scene: 'learning', alt: 'Books under a lamp: a record you can always go back to.' }),
     predict('q-predict-tracked', 'why-version-control', 'why', 'You accept every tracked change in a shared document. What happens to the record of who suggested each one, and why?',
@@ -117,7 +117,7 @@ export function gitScript(path) {
     chapter('ch-tracking', 'tracking', 'tracking-changes', 'Lesson 2', 'How a change becomes a commit', { scene: 'science-lab', alt: 'A workbench: changes prepared with care before they are recorded.' }),
     X.tracking,
     // the arrows carry the idea: a change moves from where you edit, through the staging area, into the history
-    pipeline('q-pipeline-commit', 'tracking-changes', 'tracking', 'Assemble the path of a change, from where you edit it on the left.', {
+    pipeline('q-pipeline-commit', 'tracking-changes', 'tracking', 'What path does a change take, from where you edit it?', {
       slots: [
         { id: 'edit', label: 'Working directory', caption: 'You change a file where you can see it.' },
         { id: 'stage', label: 'Staging area', caption: 'git add puts it in the staging area, where the next commit is built up.' },
@@ -150,7 +150,7 @@ export function gitScript(path) {
     chapter('ch-review', 'review', 'remotes', 'Lesson 5', 'Remotes, pull requests and review', { scene: 'team-meeting', alt: 'A team around a table, reading the same change together.' }),
     X.remotes,
     X.review,
-    pipeline('q-pipeline-pr', 'pull-requests-and-review', 'review', 'Assemble how a change reaches main on a shared team repository, first step on the left.', {
+    pipeline('q-pipeline-pr', 'pull-requests-and-review', 'review', 'How does a change reach main on a shared team repository, step by step?', {
       slots: [
         { id: 'branch', label: 'First', caption: 'Commit on a topic branch, and push the branch to the shared repository.' },
         { id: 'open', label: 'Then', caption: 'Open a pull request: a proposal to merge the change.' },
@@ -166,7 +166,7 @@ export function gitScript(path) {
       decoys: ['Push straight to main'], factId: 'pr-f2', title: 'Assemble the flow',
     }),
     // a ranking with the class view: what reviewers look at first (the pull request's own tabs)
-    rank('q-review-first', 'pull-requests-and-review', 'review', 'Reviewing a teammate\'s pull request: what do you look at first? Rank them, first at the top.', ['What the change is for', 'The files changed', 'The automated checks', 'The commits'], { title: 'Rank it, then see the class', direction: 'first look at the top' }),
+    rank('q-review-first', 'pull-requests-and-review', 'review', 'Reviewing a teammate\'s pull request: what do you look at first?', ['What the change is for', 'The files changed', 'The automated checks', 'The commits'], { title: 'Rank it, then see the class', direction: 'first look at the top' }),
     eraCheck('review', 'check-pull-requests-and-review', 'Check: pull requests and review'),
     // ---- lesson 6
     chapter('ch-conflicts', 'conflicts', 'conflicts', 'Lesson 6', 'Conflicts, and how to resolve them', { scene: 'city-skyline', alt: 'A busy skyline: many people building on the same ground.' }),
@@ -178,7 +178,7 @@ export function gitScript(path) {
     X.conflicts,
     eraCheck('conflicts', 'check-conflicts', 'Check: conflicts'),
     // ---- closing
-    rank('q-habit-first', 'conflicts', 'conflicts', 'Which habit would cut your team\'s conflicts the most? Rank them, biggest effect first.', ['Pull before starting new work', 'Use topic branches', 'Make smaller commits', 'Push work when it is done'], { title: 'Rank it, then see the class', direction: 'biggest effect first' }),
+    rank('q-habit-first', 'conflicts', 'conflicts', 'Which habit would cut your team\'s conflicts the most?', ['Pull before starting new work', 'Use topic branches', 'Make smaller commits', 'Push work when it is done'], { title: 'Rank it, then see the class', direction: 'biggest effect first' }),
     reflect('q-reflect-team', 'conflicts', 'conflicts', 'What is one thing your team will change in how it shares work this month?', { toRetro: true }),
     // paired with the first step: the second marker draws an arrow from where you started
     spectrum('q-end-confidence', 'conflicts', 'opening', 'Now: how comfortable are you sharing work with others in Git?', ['Not at all', 'Very comfortable'], { pairsWith: 'q-start-confidence', title: 'How far did you move?' }),

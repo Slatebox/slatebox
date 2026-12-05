@@ -43,12 +43,12 @@ const steps = [
   ]),
   check('check-why-version-control', 'Check: why version control', [
     { type: 'multi', prompt: 'What does version control keep for each change?', choices: ['The change itself, as a commit', 'Who made the change', 'Only the newest copy of each file', 'A separate copy of the whole folder'], answer: ['The change itself, as a commit', 'Who made the change'], explain: 'Each commit records the change with metadata such as who made it; the commits together make up the repository.', factId: 'why-f2' },
-    placeQuestion('When was Git created? Drop it on its year.', {
+    placeQuestion('When was Git created?', {
       unit: 'year', range: [1995, 2015], tolerance: { full: 0, half: 1 },
       chips: [{ id: 'git', label: 'Git is created', at: 2005, factId: 'why-f4' }],
       explain: 'Linus Torvalds created Git in 2005, to track changes in the Linux kernel.', factId: 'why-f4',
     }),
-    { type: 'match', prompt: 'Match each word to what it means.', targets: ['A record of changes', 'All the commits and their metadata', 'Two people changed the same section'], pairs: [{ item: 'Commit', target: 'A record of changes' }, { item: 'Repository', target: 'All the commits and their metadata' }, { item: 'Conflict', target: 'Two people changed the same section' }], explain: 'A commit is one record of changes, a repository is the whole history, and a conflict is two changes to the same section.', factId: 'why-f3' },
+    { type: 'match', prompt: 'What does each word mean?', targets: ['A record of changes', 'All the commits and their metadata', 'Two people changed the same section'], pairs: [{ item: 'Commit', target: 'A record of changes' }, { item: 'Repository', target: 'All the commits and their metadata' }, { item: 'Conflict', target: 'Two people changed the same section' }], explain: 'A commit is one record of changes, a repository is the whole history, and a conflict is two changes to the same section.', factId: 'why-f3' },
   ]),
   lesson('tracking-changes', 'How a change becomes a commit', [
     'Git sees your files in three places: where you edit them, where you get the next commit ready, and the history where commits are kept.',
@@ -80,7 +80,7 @@ const steps = [
     { type: 'single', prompt: 'What does HEAD~1 mean?', choices: ['The commit before the newest one', 'The first commit ever', 'The newest commit on the remote', 'A file named HEAD'], answer: 'The commit before the newest one', explain: 'HEAD is the newest commit; HEAD~1 is the previous one.', factId: 'hist-f1' },
     // a real family tree: restore and revert are kinds of "change files" and "change history" (the learner places
     // them), and a card under the right family but the wrong command earns half
-    treeQuestion('Build the undo tree: place each command under the kind of undo it is, then sort each situation under the command that fits.', {
+    treeQuestion('Which kind of undo is each command, and which command fits each situation?', {
       root: 'Ways back in Git',
       parents: [
         { id: 'files', label: 'Put files back' },
@@ -96,7 +96,7 @@ const steps = [
       ],
       explain: 'git restore brings files back to an earlier version; git revert makes a new commit that reverses one already committed.', factId: 'hist-f6',
     }),
-    estimateQuestion('How many characters long is a commit\'s unique identifier? Drag the marker.', {
+    estimateQuestion('How many characters long is a commit\'s unique identifier?', {
       range: [0, 80], unit: 'number', format: 'plain', answer: 40, tolerance: { kind: 'abs', full: 0, half: 8 },
       explain: 'Every change has a unique 40-character identifier; its first few characters are usually enough to name it.', factId: 'hist-f2',
     }),
@@ -115,7 +115,7 @@ const steps = [
   check('check-branches', 'Check: branches', [
     { type: 'single', prompt: 'What is a branch made to build one feature commonly called?', choices: ['A topic branch', 'A default branch', 'A remote', 'A staging area'], answer: 'A topic branch', explain: 'It is commonly called a feature branch or topic branch.', factId: 'br-f3' },
     // branches really do hang off each other: a branch made from a branch sits under it, not beside it
-    treeQuestion('Ana branches add-search from main. Ben branches search-tests from Ana\'s add-search. Cleo branches fix-typo from main. Place Ben\'s branch, then put each commit on its branch.', {
+    treeQuestion('Ana branches add-search from main. Ben branches search-tests from Ana\'s add-search. Cleo branches fix-typo from main. Where does Ben\'s branch go, and which branch holds each commit?', {
       root: 'main',
       parents: [
         { id: 'add-search', label: 'add-search (Ana)' },
@@ -165,9 +165,9 @@ const steps = [
     { id: 'con-f6', text: 'To have fewer conflicts: pull more often, especially before starting new work; use topic branches; make smaller commits; and push work when it is done.', source: CONFLICT, check: 'Pull from upstream more frequently, especially before starting new work' },
   ]),
   check('check-conflicts', 'Check: conflicts', [
-    { type: 'match', prompt: 'Match each conflict marker to what it means.', targets: ['Your change starts here', 'Separates the two changes', 'The incoming change ends here'], pairs: [{ item: '<<<<<<< HEAD', target: 'Your change starts here' }, { item: '=======', target: 'Separates the two changes' }, { item: '>>>>>>>', target: 'The incoming change ends here' }], explain: 'Your change follows <<<<<<< HEAD, ======= separates the changes, and >>>>>>> ends the change that came in.', factId: 'con-f3' },
+    { type: 'match', prompt: 'What does each conflict marker mean?', targets: ['Your change starts here', 'Separates the two changes', 'The incoming change ends here'], pairs: [{ item: '<<<<<<< HEAD', target: 'Your change starts here' }, { item: '=======', target: 'Separates the two changes' }, { item: '>>>>>>>', target: 'The incoming change ends here' }], explain: 'Your change follows <<<<<<< HEAD, ======= separates the changes, and >>>>>>> ends the change that came in.', factId: 'con-f3' },
     // the flow of a resolution, with the tempting shortcut as the decoy
-    slotQuestion('You pulled and Git reports a conflict. Assemble how you resolve it, first step on the left.', {
+    slotQuestion('You pulled and Git reports a conflict. How do you resolve it, step by step?', {
       slots: [
         { id: 'edit', label: 'First', caption: 'Edit the file: decide what stays and remove the markers.' },
         { id: 'add', label: 'Then', caption: 'Add the file to the changes being made by the merge.' },
