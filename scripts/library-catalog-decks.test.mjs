@@ -1,0 +1,242 @@
+// The library's catalog decks (imports/api/common/library-decks/, server/library/catalog-decks.mjs): the Lapsus$
+// story, NIST CSF 2.0 in 10 minutes and Passkeys explained. Each is drawn by the engine's own applier and played as a
+// version 5 deck; the checks hold the plan's rules (presentations plan 2026-12-05, sections 1 and 3):
+//   - a camera journey, not a slide deck: varied moves and reasons, a deep push, a roll, a pull back to context;
+//   - no feedback components on a presentation;
+//   - rights: the exact attribution text on the citation card and the item, quotes of 15 words or fewer, each beside
+//     its source, no logos or pictures from the sources, no victim names, never "NIST course" or "NIST compliant";
+//   - the CSF wheel is one reusable set of notes;
+//   - held from production and self-hosted servers until the owner says so; seeded on previews (TEST among them);
+//   - a phone frames a step's phone box.
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { applyPlanToJSON } from 'slateboxjs/operations'
+import { CATALOG_DECKS, HELD_CATALOG_DECKS, seededCatalogDecks } from '../web/app/imports/api/common/library-decks/index.mjs'
+import { DECK_GLYPHS, DECK_MOVES, DECK_REASONS, buildDeck, quotesOf, wordsOf } from '../web/app/imports/api/common/library-decks/kit.mjs'
+import { CSF_FUNCTIONS, csfWheelOps, wedgePath } from '../web/app/imports/api/common/library-decks/csf-wheel.mjs'
+import { CURRENT, TARGET, WHEEL } from '../web/app/imports/api/common/library-decks/p3-csf.mjs'
+import { CATALOG_DECK_PREFIX, catalogDeckContent, seedCatalogDecks } from '../web/app/server/library/catalog-decks.mjs'
+import { SHOWCASE_PREFIX, seedShowcase } from '../web/app/server/library/showcase.mjs'
+import { stepForScreen, stepTarget } from '../web/app/imports/ui/components/presentations/presentationCamera.mjs'
+import { libraryCollection } from './library-test-stores.mjs'
+
+// The attribution lines as the plan words them (presentations plan 2026-12-05, P1, P2 and P3), copied here so an edit
+// to a deck's text cannot change them unnoticed.
+const ATTRIBUTION = {
+  'lapsus-how-a-breach-happens': "Adapted from 'Review of the Attacks Associated with Lapsus$ and Related Threat Groups', Cyber Safety Review Board, US Department of Homeland Security, July 24, 2023 (US Government work, public domain in the US). Not endorsed by CISA, DHS or the CSRB.",
+  'passkeys-explained': "Adapted from NIST SP 800-63B-4 (NIST, 2025); NIST content is not subject to copyright in the US. Adapted from CISA 'Implementing Phishing-Resistant MFA' (public domain). Contains public sector information licensed under the Open Government Licence v3.0 (link to the OGL). Not endorsed by NIST, CISA or NCSC.",
+  'nist-csf-2-in-10-minutes': 'Based on NIST Cybersecurity Framework (CSF) 2.0, NIST CSWP 29 (2024), doi:10.6028/NIST.CSWP.29. Adapted from material republished courtesy of the National Institute of Standards and Technology. Not endorsed by NIST.',
+}
+const SOURCE_MARK = /CSRB|Cyber Safety Review Board|NIST|CISA|NCSC|CSWP/
+const built = new Map(CATALOG_DECKS.map((entry) => [entry.slug, buildDeck(entry, applyPlanToJSON)]))
+const textsOf = (slate) => slate.nodes.map((n) => String(n.options?.text || ''))
+
+test('three decks in the plan’s order: the Lapsus$ story, the CSF wheel, then passkeys', () => {
+  assert.deepEqual(CATALOG_DECKS.map((e) => e.slug), ['lapsus-how-a-breach-happens', 'nist-csf-2-in-10-minutes', 'passkeys-explained'])
+  for (const e of CATALOG_DECKS) {
+    assert.match(e.slug, /^[a-z0-9][a-z0-9-]*$/)
+    assert.ok(e.title.length <= 80 && e.summary.length <= 160 && e.description.length <= 2000, e.slug)
+  }
+})
+
+test('each deck is drawn by the engine’s applier and every step frames notes on it', () => {
+  for (const e of CATALOG_DECKS) {
+    const { slate, deck } = built.get(e.slug)
+    const ids = new Set(slate.nodes.map((n) => String(n.options.id)))
+    assert.equal(deck.version, 5)
+    assert.ok(deck.steps.length >= 13 && deck.steps.length <= 16, `${e.slug}: ${deck.steps.length} steps (about 8 to 10 minutes)`)
+    for (const step of deck.steps) {
+      assert.ok(step.box.width > 0 && step.box.height > 0, `${e.slug} ${step.id}: a box`)
+      for (const list of [step.nodeIds, step.lit === 'all' ? [] : step.lit, step.own, step.hide]) for (const id of list) assert.ok(ids.has(id), `${e.slug} ${step.id}: ${id} is on the slate`)
+    }
+    assert.ok(slate.options.containerStyle?.backgroundColor, `${e.slug}: the slate wears its own background`)
+  }
+})
+
+test('a camera journey, never a slide deck: varied moves and reasons, a deep push, a roll and a pull back', () => {
+  for (const e of CATALOG_DECKS) {
+    const { deck } = built.get(e.slug)
+    for (const s of deck.steps) {
+      assert.ok(DECK_MOVES.includes(s.move), `${e.slug} ${s.id}: move ${s.move}`)
+      assert.ok(DECK_REASONS.includes(s.reason), `${e.slug} ${s.id}: reason ${s.reason}`)
+    }
+    assert.ok(new Set(deck.steps.map((s) => s.move)).size >= 4, `${e.slug}: at least four kinds of move`)
+    assert.ok(new Set(deck.steps.map((s) => s.reason)).size >= 4, `${e.slug}: at least four reasons`)
+    assert.ok(deck.steps.some((s) => s.move === 'push' && s.deep), `${e.slug}: a deep push into a detail`)
+    assert.ok(deck.steps.some((s) => s.camera.roll !== 0), `${e.slug}: the camera rolls somewhere`)
+    assert.ok(deck.steps.some((s) => s.move === 'pull' || s.move === 'overview'), `${e.slug}: a pull back to context`)
+    assert.ok(deck.steps.some((s) => s.own.length), `${e.slug}: something comes in once the camera lands`)
+    const sizes = deck.steps.map((s) => s.box.width)
+    assert.ok(Math.max(...sizes) / Math.min(...sizes) >= 3, `${e.slug}: the camera zooms (frames from wide to close)`)
+    assert.ok(deck.steps.every((s) => s.phone && s.phone.box.width > 0), `${e.slug}: every step names what a phone frames`)
+  }
+})
+
+test('no feedback components on a presentation: no boards, workshops, media embeds or pictures', () => {
+  for (const e of CATALOG_DECKS) {
+    const { slate, deck } = built.get(e.slug)
+    assert.ok(!slate.boards && !slate.workshops, e.slug)
+    for (const n of slate.nodes) {
+      const o = n.options
+      assert.ok(!o.workshop && !o.board && !o.media && !o.photo && !o.image, `${e.slug} ${o.id}: a plain note`)
+    }
+    assert.ok(deck.steps.every((s) => !s.boards), e.slug)
+  }
+})
+
+test('rights: the exact attribution on the citation card and the record; the standard line; sources by license', () => {
+  for (const e of CATALOG_DECKS) {
+    const { slate } = built.get(e.slug)
+    assert.equal(e.attribution.text, ATTRIBUTION[e.slug], `${e.slug}: the plan's attribution, word for word`)
+    assert.ok(textsOf(slate).includes(ATTRIBUTION[e.slug]), `${e.slug}: the citation card carries it`)
+    assert.ok(textsOf(slate).some((t) => /^Not affiliated with or endorsed by /.test(t)), `${e.slug}: the standard line`)
+    for (const s of e.attribution.sources) {
+      assert.match(s.url, /^https:\/\//)
+      assert.match(s.licenseUrl, /^https:\/\//)
+      assert.match(s.license, /public domain|not subject to copyright|Open Government Licence v3\.0/, `${e.slug}: only public-domain or OGL sources`)
+      assert.doesNotMatch(s.license, /NC|ND|SA|ShareAlike|NonCommercial/, `${e.slug}: no share-alike or NC/ND source`)
+    }
+    assert.equal(e.attribution.licenseRead, '2026-12-05')
+    assert.ok(e.attribution.excluded.length >= 2, `${e.slug}: what was left out is recorded`)
+  }
+})
+
+test('rights: every quote is 15 words or fewer and sits beside its source', () => {
+  for (const e of CATALOG_DECKS) {
+    const quotes = quotesOf(e)
+    assert.ok(quotes.length >= 1, e.slug)
+    const words = wordsOf(e)
+    for (const q of quotes) {
+      assert.ok(q.words <= 15, `${e.slug} ${q.id}: "${q.quote}" is ${q.words} words`)
+      if (q.id.startsWith('cite-') || q.id.startsWith('l-')) continue
+      const region = q.id.split('-').slice(0, 2).join('-')
+      const near = words.filter((w) => w.id === q.id || w.id.startsWith(region) || w.id.startsWith(q.id.split('-')[0] + '-'))
+      assert.ok(near.some((w) => SOURCE_MARK.test(w.text)), `${e.slug} ${q.id}: the quote names its source nearby`)
+    }
+  }
+})
+
+test('rights: no logos, seals, source figures or victim names; never “NIST course” or “NIST compliant”', () => {
+  const VICTIMS = /\b(Okta|Microsoft|Nvidia|NVIDIA|Samsung|T-Mobile|Uber|Rockstar|Cisco|Twilio|Globant|Ubisoft|Vodafone|Electronic Arts|Impresa)\b/
+  for (const e of CATALOG_DECKS) {
+    const { slate } = built.get(e.slug)
+    const all = textsOf(slate).join('\n') + '\n' + e.title + '\n' + e.summary + '\n' + e.description
+    assert.doesNotMatch(all, /NIST course|NIST-approved|NIST approved|NIST compliant|makes you .*compliant|certified|\bofficial\b/i, e.slug)
+    if (e.slug === 'lapsus-how-a-breach-happens') assert.doesNotMatch(all, VICTIMS, 'victims stay anonymous, as the report keeps them')
+    for (const n of slate.nodes) assert.doesNotMatch(String(n.options.shapeRef?.name || ''), /logo|seal|badge|crossmark|fido/i, `${e.slug} ${n.options.id}`)
+  }
+})
+
+test('copy: US spelling and plain words in what we wrote', () => {
+  const UK = /\b(colour|organisation|organise|authorise|authorised|behaviour|centre|licence(?! v3)|favourite|recognise|analyse)\b/i
+  for (const e of CATALOG_DECKS) {
+    for (const w of wordsOf(e)) {
+      // the OGL's own name and the NCSC's are proper nouns
+      const text = w.text.replace(/Open Government Licence/g, '').replace(/National Cyber Security Centre/g, '').replace(/open-government-licence/g, '')
+      assert.doesNotMatch(text, UK, `${e.slug} ${w.id}: ${w.text}`)
+      assert.doesNotMatch(text, /\b[A-Z]{3,} [A-Z]{3,} [A-Z]{3,} [A-Z]{3,}\b/, `${e.slug} ${w.id}: no all-caps placeholder words`)
+    }
+  }
+})
+
+test('passkeys: syncable passkeys are allowed at AAL2 and SHALL NOT be used at AAL3 (NIST SP 800-63B-4)', () => {
+  const texts = textsOf(built.get('passkeys-explained').slate).join('\n')
+  assert.match(texts, /“syncable authenticators SHALL NOT be used at AAL3”/)
+  assert.match(texts, /Allowed at AAL2/)
+  assert.match(texts, /passkeys\.dev/)
+  const P2 = CATALOG_DECKS.find((e) => e.slug === 'passkeys-explained')
+  assert.deepEqual([...P2.attribution.linkOnly], ['https://passkeys.dev'])
+})
+
+test('the CSF wheel is one reusable set of notes: a hub and five wedges, each named, coded and drawn with an icon', () => {
+  assert.deepEqual(CSF_FUNCTIONS.map((f) => f.code), ['GV', 'ID', 'PR', 'DE', 'RS', 'RC'])
+  for (const f of CSF_FUNCTIONS) assert.ok((f.outcome.match(/\S+/g) || []).length <= 15, `${f.code}: the quoted outcome is 15 words or fewer`)
+  const wheel = csfWheelOps({ prefix: 'x', cx: 100, cy: 200, radius: 300 })
+  assert.equal(Object.keys(wheel.ids.wedges).length, 5)
+  assert.equal(Object.keys(wheel.ids.labels).length, 6)
+  assert.equal(Object.keys(wheel.ids.icons).length, 6)
+  assert.deepEqual(wheel.box, { x: -200, y: -100, width: 600, height: 600 })
+  const drawn = applyPlanToJSON({ options: { name: 'w' }, nodes: [] }, { message: 'w', operations: wheel.ops }, { userMessage: 'w', requireMatches: true }).slate
+  assert.equal(drawn.nodes.length, wheel.ids.all.length)
+  const { d, box } = wedgePath(0, 72, 100, 200)
+  assert.match(d, /^M[\d. ]+A.*Z$/)
+  assert.ok(box.width > 0 && box.height > 0)
+  // the deck uses it, and its two profile wheels share one spot
+  assert.ok(WHEEL.ids.all.every((id) => built.get('nist-csf-2-in-10-minutes').slate.nodes.some((n) => n.options.id === id)))
+  assert.deepEqual(CURRENT.box, TARGET.box)
+  for (const glyph of ['gavel', 'shield', 'siren', 'rewind']) assert.ok(DECK_GLYPHS[glyph], glyph)
+})
+
+test('held: production and self-hosted servers seed none of them; previews (dev, test, stage) seed all three', () => {
+  assert.deepEqual([...HELD_CATALOG_DECKS].sort(), CATALOG_DECKS.map((e) => e.slug).sort())
+  for (const env of ['prod', 'production', undefined, 'selfhost', '']) assert.deepEqual(seededCatalogDecks(env), [], String(env))
+  for (const env of ['dev', 'test', 'stage']) assert.equal(seededCatalogDecks(env).length, 3, env)
+})
+
+let n = 0
+const world = () => ({ items: libraryCollection(), versions: libraryCollection(), events: libraryCollection(), newId: () => 'e' + ++n, apply: applyPlanToJSON, now: () => Date.parse('2026-12-05T00:00:00Z') })
+
+test('seeded on TEST: three published presentations, each with its slate, deck, license and attribution record', async () => {
+  const w = world()
+  const report = await seedCatalogDecks({ ...w, env: 'test' })
+  assert.equal(report.created.length, 3)
+  for (const e of CATALOG_DECKS) {
+    const item = await w.items.findOne({ _id: CATALOG_DECK_PREFIX + e.slug })
+    assert.equal(item.kind, 'presentation')
+    assert.equal(item.status, 'published')
+    assert.equal(item.origin, 'builtin')
+    assert.equal(item.license, 'CC-BY-4.0')
+    assert.equal(item.attribution.text, ATTRIBUTION[e.slug])
+    const version = await w.versions.findOne({ itemId: item._id, n: 1 })
+    assert.equal(version.content.kind, 'presentation')
+    assert.equal(version.content.deck.deck.version, 5)
+    // a copy, anywhere (Cloud or a self-hosted install), carries the citation card on the slate itself
+    assert.ok(version.content.slate.nodes.some((node) => node.options.text === ATTRIBUTION[e.slug]))
+  }
+  const again = await seedCatalogDecks({ ...w, env: 'test' })
+  assert.equal(again.unchanged.length, 3, 're-seeding changes nothing')
+})
+
+test('held on production: none is seeded, and one published before is unpublished (never deleted)', async () => {
+  const w = world()
+  await seedCatalogDecks({ ...w, env: 'test' })
+  const report = await seedCatalogDecks({ ...w, env: 'prod' })
+  assert.equal(report.created.length, 0)
+  assert.equal(report.unpublished.length, 3)
+  for (const e of CATALOG_DECKS) assert.equal((await w.items.findOne({ _id: CATALOG_DECK_PREFIX + e.slug })).status, 'unpublished')
+  const fresh = world()
+  const none = await seedCatalogDecks({ ...fresh, env: 'prod' })
+  assert.deepEqual([none.created, none.unpublished], [[], []])
+  assert.equal(fresh.items.docs.length, 0, 'nothing on a production library')
+})
+
+test('the showcase seed and the catalog decks leave each other alone', async () => {
+  const w = world()
+  await seedCatalogDecks({ ...w, env: 'test' })
+  const shown = await seedShowcase(w)
+  assert.ok(shown.unpublished.every((id) => id.startsWith(SHOWCASE_PREFIX)), 'the showcase unpublishes only its own')
+  for (const e of CATALOG_DECKS) assert.equal((await w.items.findOne({ _id: CATALOG_DECK_PREFIX + e.slug })).status, 'published')
+  const decks = await seedCatalogDecks({ ...w, env: 'test' })
+  assert.deepEqual(decks.unpublished, [])
+  assert.equal((await w.items.find({ origin: 'builtin', kind: 'presentation', status: 'published' }).toArray()).filter((i) => i._id.startsWith(SHOWCASE_PREFIX)).length, 6)
+})
+
+test('the library content is the published presentation shape: the deck plays the slate it is stored with', () => {
+  const e = CATALOG_DECKS[0]
+  const content = catalogDeckContent(e, applyPlanToJSON)
+  assert.equal(content.deck.name, e.title)
+  assert.equal(content.deck.viewpoints.length, content.deck.deck.steps.length)
+  assert.ok(content.deck.slateJSON)
+})
+
+test('a phone frames a step’s phone box; a wide screen, and an export, frame the step', () => {
+  const step = { box: { x: 0, y: 0, width: 3000, height: 1000 }, camera: { fill: 0.86, roll: 4 }, phone: { box: { x: 0, y: 0, width: 600, height: 900 }, fill: 0.94 } }
+  assert.deepEqual(stepForScreen(step, { w: 390, h: 844 }).box, step.phone.box)
+  assert.equal(stepForScreen(step, { w: 390, h: 844 }).camera.roll, 0)
+  assert.equal(stepForScreen(step, { w: 1440, h: 900 }), step)
+  assert.equal(stepForScreen(step, { w: 500, h: 400 }), step, 'a small landscape window is not a phone')
+  assert.equal(stepForScreen(step), step, 'no screen (an export): the wide frame')
+  const plain = { box: step.box, camera: step.camera }
+  assert.equal(stepForScreen(plain, { w: 390, h: 844 }), plain)
+  assert.deepEqual(stepTarget(stepForScreen(step, { w: 390, h: 844 })).bbox, step.phone.box)
+})

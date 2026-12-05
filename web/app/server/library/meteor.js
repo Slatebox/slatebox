@@ -12,6 +12,7 @@ import { catalogSamples } from 'slateboxjs/workshops/samples'
 import { createLibraryCore } from './core.mjs'
 import { seedBuiltins, seedRecipeBuiltins } from './builtins.mjs'
 import { seedShowcase } from './showcase.mjs'
+import { seedCatalogDecks } from './catalog-decks.mjs'
 import { seedSecurityTemplates } from './security-pack.mjs'
 import { seedLibrarySlates } from './slate-pack.mjs'
 import { applyPlanToJSON } from 'slateboxjs/operations'
@@ -139,6 +140,14 @@ export function seedLibraryRecipes(check) {
 /** The presentations Slatebox built (the site's six) as published library items, refreshed at every start. */
 export function seedLibraryShowcase() {
   return seedShowcase({ items: raw(LibraryItems), versions: raw(LibraryVersions), events: raw(LibraryEvents), newId: () => Random.id() })
+}
+
+/**
+ * The catalog decks (library-decks/: the Lapsus$ story, NIST CSF 2.0, passkeys) as library presentations, refreshed at
+ * every start. Held decks are seeded on previews (dev, test, stage) only; production and self-hosted servers unpublish them.
+ */
+export function seedLibraryCatalogDecks() {
+  return seedCatalogDecks({ items: raw(LibraryItems), versions: raw(LibraryVersions), events: raw(LibraryEvents), newId: () => Random.id(), apply: applyPlanToJSON, env: Meteor.settings.public?.env })
 }
 
 /** The product-security templates (threat model, CRA Annex VII, FDA views) as published library slates, refreshed at every start. */
