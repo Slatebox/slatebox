@@ -142,6 +142,7 @@ export const AREA_PURPOSES = Object.freeze({
   invites: 'Invite by email, protect invitation links',
   learn: 'Take, assign and review courses',
   library: 'The shared library: components, slates, drafts',
+  packages: 'Library packages: copy library items between Slatebox servers',
   ltiClasses: 'LMS classes over LTI',
   ltiPlatforms: 'LMSs that launch Slatebox',
   media: 'Video info',

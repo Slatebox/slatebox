@@ -15,6 +15,7 @@ const LIMIT_WORDS = {
   comment: (n) => `You can write ${n} messages a day in library threads. Try again tomorrow.`,
   recipeSubmit: (n) => `You can send ${n} recipes a day for review. Try again tomorrow.`,
   share: (n) => `You can share ${n} library items a day with your team. Try again tomorrow.`,
+  importPackage: (n) => `You can bring ${n} library packages into this server a day. Try again tomorrow.`,
 }
 
 /**

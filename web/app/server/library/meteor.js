@@ -24,6 +24,8 @@ import { createLibraryNotifier } from './notify.mjs'
 import { libraryIntegrations } from './integration-hooks.mjs'
 import { libraryRecipes } from './recipe-hooks.mjs'
 import { libraryCourses } from './course-hooks.mjs'
+import { libraryPackageHooks } from './package-hooks.mjs'
+import { librarySync } from './package-meteor'
 import req from '../methods/ai/req'
 import { runAIAction } from '../metering/context.mjs'
 import { aiRefusal, canStartAI } from '../metering/meteor'
@@ -38,11 +40,14 @@ export const isLibraryReviewer = async (userId) =>
 
 // The name shown as an item's author: the account's own name, never its email address.
 async function loadUser(userId) {
-  const user = userId && (await Meteor.users.findOneAsync(userId, { fields: { _id: 1, orgId: 1, isAnonymous: 1, classroom: 1, 'profile.firstName': 1, 'profile.lastName': 1 } }))
+  const user = userId && (await Meteor.users.findOneAsync(userId, { fields: { _id: 1, orgId: 1, isAnonymous: 1, classroom: 1, 'profile.firstName': 1, 'profile.lastName': 1, 'firstTouch.probe': 1, 'emails.address': 1 } }))
   if (!user) return null
   const name = user.isAnonymous ? '' : [user.profile?.firstName, user.profile?.lastName].filter((part) => typeof part === 'string' && part.trim()).join(' ')
+  // probe: one of our own test accounts (growth.mjs: marked at first touch, or a made-up .invalid address), whose items
+  // never reach a library catalog or package (package-import.mjs)
+  const probe = user.firstTouch?.probe === true || (user.emails || []).some((entry) => /\.invalid$/i.test(String(entry?.address || '')))
   // classroom: whether it is a student account (the one sharing rule reads it)
-  return { _id: user._id, orgId: user.orgId, isAnonymous: Boolean(user.isAnonymous), name, ...(user.classroom && { classroom: user.classroom }) }
+  return { _id: user._id, orgId: user.orgId, isAnonymous: Boolean(user.isAnonymous), name, ...(probe && { probe: true }), ...(user.classroom && { classroom: user.classroom }) }
 }
 
 // The refine chat of the review panel: the library part's model in Admin → AI control (it follows
@@ -105,9 +110,13 @@ export function createAppLibrary(shared) {
     courses: libraryCourses,
     // Infographics: listed, published and opened only where the operator turned them on (SLATEBOX_INFOGRAPHICS).
     infographics: infographicsHere,
+    // Library packages: signing, course sources, pictures and the Slatebox library (package-meteor.js, learn/meteor.js).
+    packages: libraryPackageHooks,
     agentsPaused: async (slateId) => Boolean(shared.suggestions && (await shared.suggestions.controlsOf(slateId))?.paused),
   })
 }
+
+export { librarySync }
 
 /** The library's indexes (spec §2.1-2.3). */
 export async function ensureLibraryIndexes() {
@@ -119,6 +128,8 @@ export async function ensureLibraryIndexes() {
   await items.createIndex({ builtinId: 1 }, { unique: true, sparse: true })
   await items.createIndex({ migratedFrom: 1 }, { unique: true, sparse: true })
   await items.createIndex({ kind: 1, sourceShareId: 1, authorId: 1 })
+  // an item brought in from a library package, found again by where it came from (package-import.mjs)
+  await items.createIndex({ 'provenance.upstream.itemId': 1, origin: 1 }, { partialFilterExpression: { origin: 'imported' } })
   await raw(LibraryVersions).createIndex({ itemId: 1, n: 1 }, { unique: true })
   await raw(LibraryEvents).createIndex({ itemId: 1, at: 1 })
   await raw(LibraryEvents).createIndex({ type: 1, 'actor.userId': 1, at: -1 })

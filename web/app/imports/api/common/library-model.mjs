@@ -116,9 +116,29 @@ export const PRESENTATION_BADGE = 'Has a presentation'
 export const hasPresentation = (item) => Boolean(item && BADGE_KINDS.has(item.kind) && item.preview?.presentation === true)
 // hidden: a public course reports hid while an administrator checks it (server/learn/course-moderation.mjs)
 export const LIBRARY_STATUSES = Object.freeze(['draft', 'submitted', 'in_review', 'changes_requested', 'published', 'rejected', 'unpublished', 'hidden'])
-export const LIBRARY_ORIGINS = Object.freeze(['builtin', 'user'])
+// imported: copied into this install from a library package (server/library/package-import.mjs), from Slatebox Cloud's
+// catalog, the snapshot the image carries, or a file someone uploaded. Its importer owns it; its upstream is kept.
+export const LIBRARY_ORIGINS = Object.freeze(['builtin', 'user', 'imported'])
 // The license every published item is shared under. One constant: the owner can change it.
 export const LIBRARY_LICENSE = 'CC-BY-4.0'
+// The licenses a library item may carry (a package names one; an import keeps it). Share-alike stays share-alike on
+// every copy (licenseOnCopy).
+export const LIBRARY_LICENSES = Object.freeze({
+  'CC-BY-4.0': Object.freeze({ name: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/' }),
+  'CC-BY-SA-4.0': Object.freeze({ name: 'CC BY-SA 4.0', url: 'https://creativecommons.org/licenses/by-sa/4.0/' }),
+  'CC0-1.0': Object.freeze({ name: 'CC0 1.0 (public domain)', url: 'https://creativecommons.org/publicdomain/zero/1.0/' }),
+})
+export const isLibraryLicense = (id) => typeof id === 'string' && Object.hasOwn(LIBRARY_LICENSES, id)
+/** The license a copy of an item carries: share-alike is locked, anything else may stay as it is. */
+export const licenseOnCopy = (license, wanted = null) => (license === 'CC-BY-SA-4.0' ? 'CC-BY-SA-4.0' : isLibraryLicense(wanted) ? wanted : isLibraryLicense(license) ? license : LIBRARY_LICENSE)
+/** "Based on <title> by <author> (<origin host>), <license>": the credit an imported copy shows. */
+export function upstreamLine(upstream) {
+  if (!upstream || typeof upstream !== 'object') return ''
+  let host = ''
+  try { host = upstream.origin ? new URL(upstream.origin).host : '' } catch { host = '' }
+  const license = LIBRARY_LICENSES[upstream.license]?.name || upstream.license || ''
+  return [`Based on ${upstream.title || 'a library item'}`, upstream.author && ` by ${upstream.author}`, host && ` (${host})`, license && `, ${license}`].filter(Boolean).join('')
+}
 export const LIBRARY_LICENSE_LINE = 'Once approved, anyone can find, use and change it. Shared under CC BY 4.0.'
 export const BUILTIN_AUTHOR = 'Slatebox'
 export const UNNAMED_AUTHOR = 'A Slatebox user'
@@ -133,7 +153,7 @@ export const LIBRARY_LIMITS = Object.freeze({
   versionBytes: 1000000,
   submissionsPerDay: 10,
   // What one person may do in a day (server/library/uses.mjs spendAllowance).
-  perDay: Object.freeze({ submit: 10, saveDraft: 200, branch: 50, fork: 100, comment: 100, recipeSubmit: 3, share: 50 }),
+  perDay: Object.freeze({ submit: 10, saveDraft: 200, branch: 50, fork: 100, comment: 100, recipeSubmit: 3, share: 50, importPackage: 20 }),
   listLimit: 48,
   exportPage: 50,
   history: 6,

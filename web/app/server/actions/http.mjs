@@ -106,7 +106,7 @@ export function servedOpenApi(doc, origin) {
 export function publicHeaders(res, action) {
   res.setHeader('Access-Control-Allow-Origin', '*')
   res.setHeader('Vary', 'Authorization')
-  res.setHeader('Cache-Control', `public, max-age=60, s-maxage=${action.publicCache.maxAge}`)
+  res.setHeader('Cache-Control', `public, max-age=${action.publicCache.browserMaxAge ?? 60}, s-maxage=${action.publicCache.maxAge}`)
 }
 
 // onAgentCall(principal, action, req): told of every call a token makes (agent-reach counts it by

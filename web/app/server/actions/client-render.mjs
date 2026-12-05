@@ -64,7 +64,10 @@ export const listedForEveryone = (method) => method.toolset !== ADMIN_TOOLSET
 // LMS over LTI 1.3 and their class lists, one step a teacher asks for; a line of theirs would fold slates.*.
 // So are a teacher's classes and a district's school rosters (2026-12-03, classes.*, rosters.*): each one step a teacher
 // or a district admin asks for, never part of a slate script.
-export const TOOL_ONLY_TOOLSETS = Object.freeze(['feedback', 'organize', 'drafting', 'signoffs', 'presenting', 'team', 'embeds', 'facilitation', 'exports', 'safety', 'cards', 'infographics', 'learning', 'education', 'classes'])
+// So are library packages (2026-12-05, library.catalog, .package, .importPackage, .remoteCatalog, .setSync): bringing a
+// library item into a server, or the switch for it, is one step a person asks for, never part of a slate script; a line of
+// theirs would fold slates.*.
+export const TOOL_ONLY_TOOLSETS = Object.freeze(['feedback', 'organize', 'drafting', 'signoffs', 'presenting', 'team', 'embeds', 'facilitation', 'exports', 'safety', 'cards', 'infographics', 'learning', 'education', 'classes', 'packages'])
 const inExecDescription = (method) => listedForEveryone(method) && !TOOL_ONLY_TOOLSETS.includes(method.toolset)
 // The most a detailed describe answer (area, q or methods) is, in characters (about 10,000 tokens): past it, the methods
 // that do not fit are named in more, and the types are cut.
