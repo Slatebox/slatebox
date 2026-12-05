@@ -153,6 +153,41 @@ export function nextVersion(current, spec) {
   }
 }
 
+// ---- the installer's image pin ------------------------------------------------
+
+/** PINNED_TAG in packages/slatebox/src/image.mjs: the self-host image version the installer installs. */
+export function readPinnedTag(text) {
+  const m = /export const PINNED_TAG = '([^']+)'/.exec(text)
+  if (!m) throw new Error('packages/slatebox/src/image.mjs has no PINNED_TAG')
+  return m[1]
+}
+
+/**
+ * How many minor versions the installer's pinned image is behind the app version (the root
+ * package.json, which every app release moves): Infinity across majors, or when the pin is
+ * ahead of any app release. 2.2.1 against 2.10.0 is 8.
+ */
+export function imagePinLag(pinTag, appVersion) {
+  const [pin, app] = [parseSemver(pinTag), parseSemver(appVersion)]
+  if (pin.major !== app.major || compareSemver(pinTag, appVersion) > 0) return Infinity
+  return app.minor - pin.minor
+}
+
+/**
+ * An installer release refuses to tag while its image pin lags the app by more than one minor:
+ * slatebox@0.5.5 went out pinning 2.2.1 when 2.9.1 was live, so `npx slatebox install` set up a
+ * months-old server (no invite-only sign-up). Move PINNED_TAG, PINNED_DIGEST and
+ * PINNED_CAPABILITIES to the newest signed image first (docs/releasing.md).
+ */
+export function checkImagePin(pinTag, appVersion) {
+  const lag = imagePinLag(pinTag, appVersion)
+  if (lag > 1) {
+    throw new Error(`The installer pins image ${pinTag}, but the app is at ${appVersion}: more than one minor behind. ` +
+      'Pin the newest signed ghcr.io/slatebox/slatebox release in packages/slatebox/src/image.mjs (PINNED_TAG, PINNED_DIGEST, PINNED_CAPABILITIES) before releasing the installer.')
+  }
+  return lag
+}
+
 export function artifactForTag(tag) {
   // Longest prefix first, so slatebox-mcp@ is not read as slatebox@.
   const entries = Object.entries(ARTIFACTS).sort((a, b) => b[1].tagPrefix.length - a[1].tagPrefix.length)
@@ -379,6 +414,10 @@ function release(name, spec, opts) {
   const version = nextVersion(current, spec)
   const tag = artifact.tagPrefix + version
   if (spawnSync('git', ['rev-parse', '-q', '--verify', `refs/tags/${tag}`]).status === 0) throw new Error(`Tag ${tag} already exists`)
+
+  if (name === 'slatebox') {
+    checkImagePin(readPinnedTag(readFileSync('packages/slatebox/src/image.mjs', 'utf8')), currentVersion(ARTIFACTS.app))
+  }
 
   const prevTag = previousTag(artifact)
   const from = opts.since || prevTag
