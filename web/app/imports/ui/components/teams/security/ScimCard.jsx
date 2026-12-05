@@ -60,7 +60,8 @@ export default function ScimCard({ noun = 'team' }) {
       .then((answer) => { setSettings(answer); setLoadError(null) })
       .catch((failure) => setLoadError(reasonOf(failure)))
   }, [])
-  React.useEffect(() => { load() }, [load])
+  // and again once the team's Business turns on, so a notice paid from here goes away
+  React.useEffect(() => { load() }, [load, access.active])
 
   const run = async (name, input, after) => {
     setBusy(true)

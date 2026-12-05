@@ -274,8 +274,9 @@ export const PAY_PLANS = Object.freeze(['pro', 'business'])
 // Where the sheet was opened: the account menu, the profile's Pro panel, the team page, the site's /pro and
 // /business links (site), any other ?pay= link (link), Your Pro inside the sheet (manage), the reminder after a
 // closed sheet (recovery), the in-place refusals by what the person was doing (draft, call, image, …), and the ended
-// Listening bar once a free listening try ran out during a call (live, growth tick 45).
-export const PAY_SURFACES = Object.freeze(['menu', 'profile', 'team', 'site', 'link', 'manage', 'recovery', 'draft', 'call', 'image', 'pictures', 'plan', 'agents', 'voice', 'live', 'other'])
+// Listening bar once a free listening try ran out during a call (live, growth tick 45), and the Business notice on
+// single sign-on, SCIM or the activity log, right where a team owner or admin found it off (security, growth tick 58).
+export const PAY_SURFACES = Object.freeze(['menu', 'profile', 'team', 'site', 'link', 'manage', 'recovery', 'draft', 'call', 'image', 'pictures', 'plan', 'agents', 'voice', 'live', 'security', 'other'])
 export const PAY_CLOSE_STAGES = Object.freeze(['before-card', 'after-card', 'after-error'])
 export const PAY_STEP_LABELS = Object.freeze({
   'pay-sheet-shown': 'Opened the pay sheet',

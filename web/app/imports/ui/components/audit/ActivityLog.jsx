@@ -112,7 +112,8 @@ export default function ActivityLog({ team }) {
     }
   }, [query, userId])
 
-  React.useEffect(() => { load() }, [load])
+  // and again once the team's Business turns on, so a notice paid from here goes away
+  React.useEffect(() => { load() }, [load, access.active])
   React.useEffect(() => {
     let live = true
     setChain(null)

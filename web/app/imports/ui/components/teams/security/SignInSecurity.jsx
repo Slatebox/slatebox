@@ -19,7 +19,8 @@ export default function SignInSecurity({ noun }) {
     setError('')
     Meteor.callAsync('teamSso.get').then((v) => live && setView(v)).catch((err) => live && setError(err?.reason || 'The sign-in settings could not be read.'))
     return () => { live = false }
-  }, [attempt])
+    // and again once the team's Business turns on, so a notice paid from here goes away
+  }, [attempt, access.active])
   const act = React.useCallback(async (method, input) => {
     const next = await Meteor.callAsync(method, input)
     if (next?.connections) setView(next)
