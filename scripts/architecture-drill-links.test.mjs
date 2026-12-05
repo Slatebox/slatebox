@@ -9,7 +9,21 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { drillLineOf, drillLineSpan, drillTarget, isClick, onDrillLine, slatePathOf, wholeNoteIsLink } from '../web/app/imports/api/common/drill-links.mjs'
-import { clearView, contentOf, coverOf, overlaps, sameView, toScreen } from '../web/app/imports/api/common/fit-clear.mjs'
+import { clearView, contentOf, overlaps, sameView, toScreen } from '../web/app/imports/api/common/fit-clear.mjs'
+
+// The docked boxes on the canvas taken together: clear of this box is clear of every one of them. (The fit itself
+// treats each panel on its own, fit-clear.mjs; this is only the strict check the tests below hold it to.)
+function coverOf(reserved, size) {
+  const live = reserved.map((r) => {
+    const x = Math.max(0, r.x)
+    const y = Math.max(0, r.y)
+    return { x, y, width: Math.min(size.w, r.x + r.width) - x, height: Math.min(size.h, r.y + r.height) - y }
+  }).filter((r) => r.width > 0 && r.height > 0)
+  if (!live.length) return null
+  const x = Math.min(...live.map((r) => r.x))
+  const y = Math.min(...live.map((r) => r.y))
+  return { x, y, width: Math.max(...live.map((r) => r.x + r.width)) - x, height: Math.max(...live.map((r) => r.y + r.height)) - y }
+}
 import { buildModel } from '../web/app/imports/api/common/architecture/model.mjs'
 import { rulesSpec } from '../web/app/imports/api/common/architecture/rules.mjs'
 import { specViews } from '../enterprise/recipes/github-architecture/views.mjs'
