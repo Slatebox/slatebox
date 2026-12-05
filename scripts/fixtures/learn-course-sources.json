@@ -204,6 +204,14 @@
     "https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27/eng#art_26": {
       "status": 200,
       "confirmed": true
+    },
+    "https://www.threatmodelingmanifesto.org/": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://www.threatmodelingmanifesto.org/capabilities/": {
+      "status": 200,
+      "confirmed": true
     }
   },
   "artifacts": {
@@ -536,6 +544,26 @@
       "status": 200,
       "check": "assign human oversight to natural persons who have the necessary competence, training and authority",
       "confirmed": true
+    },
+    "https://www.threatmodelingmanifesto.org/": {
+      "status": 200,
+      "check": "Threat modeling is analyzing representations of a system",
+      "confirmed": true
+    },
+    "https://www.threatmodelingmanifesto.org/#values": {
+      "status": 200,
+      "check": "Continuous refinement over a single delivery",
+      "confirmed": true
+    },
+    "https://www.threatmodelingmanifesto.org/#principles": {
+      "status": 200,
+      "check": "These anti-patterns inhibit threat modeling",
+      "confirmed": true
+    },
+    "https://www.threatmodelingmanifesto.org/capabilities/": {
+      "status": 200,
+      "check": "Threat models are versioned to maintain a historical record",
+      "confirmed": true
     }
   },
   "quotes": {
@@ -701,6 +729,31 @@
     },
     "x-conflicts": {
       "source": "https://swcarpentry.github.io/git-novice/09-conflict.html",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-what-it-is": {
+      "source": "https://www.threatmodelingmanifesto.org/",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-values": {
+      "source": "https://www.threatmodelingmanifesto.org/",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-principles": {
+      "source": "https://www.threatmodelingmanifesto.org/",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-patterns": {
+      "source": "https://www.threatmodelingmanifesto.org/",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-team-habit": {
+      "source": "https://www.threatmodelingmanifesto.org/capabilities/",
       "status": 200,
       "confirmed": true
     }

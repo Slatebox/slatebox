@@ -8,7 +8,7 @@ import { AI_2010_2026 } from '../web/app/imports/api/common/learn/library-course
 import { SECURITY_AWARENESS } from '../web/app/imports/api/common/learn/library-courses/security-awareness.mjs'
 import { SECURITY_AWARENESS_WALKED } from '../web/app/imports/api/common/learn/library-courses/security-awareness.walked.mjs'
 import { AI_2010_2026_WALKED } from '../web/app/imports/api/common/learn/library-courses/ai-2010-2026.walked.mjs'
-import { LIBRARY_COURSES, ROUND2_PLAYER_READY, WALKED_LIBRARY_VERSIONS, seededLibraryCourses } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
+import { HELD_LIBRARY_COURSES, LIBRARY_COURSES, ROUND2_PLAYER_READY, WALKED_LIBRARY_VERSIONS, seededLibraryCourses } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
 import { factIdsOf, ym } from '../web/app/imports/api/common/learn/library-courses/interactions.mjs'
 import { compileCourse } from '../web/app/imports/api/common/learn/course-compile.mjs'
 import { scriptFromCourse } from '../web/app/imports/api/common/learn/course-script.mjs'
@@ -188,8 +188,8 @@ test('production seeds the reworks TEST serves (owner flip 2026-12-06); previews
   // production and a self-hosted server seed the newest unheld courses whatever the switch says (the owner's flip,
   // 2026-12-06; nothing is held since the publish-everything call the same day, so the catalog courses come too)
   for (const env of ['prod', 'selfhost', undefined]) {
-    assert.deepEqual(seededLibraryCourses(env), [...LIBRARY_COURSES], String(env))
-    assert.deepEqual(seededLibraryCourses(env, { round2Player: false }), [...LIBRARY_COURSES], String(env))
+    assert.deepEqual(seededLibraryCourses(env), LIBRARY_COURSES.filter((e) => !HELD_LIBRARY_COURSES.has(e.slug)), String(env))
+    assert.deepEqual(seededLibraryCourses(env, { round2Player: false }), LIBRARY_COURSES.filter((e) => !HELD_LIBRARY_COURSES.has(e.slug)), String(env))
     assert.deepEqual(seededLibraryCourses(env).slice(0, 2), [AI_2010_2026, SECURITY_AWARENESS], String(env))
   }
   // the walked copy is the course as it walked: the same slug and badge, its classic checks

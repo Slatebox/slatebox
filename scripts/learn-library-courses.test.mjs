@@ -22,12 +22,15 @@ const IR = 'incident-response'
 const RW = 'ransomware-tabletop'
 const AI_LITERACY = 'ai-literacy-at-work'
 const GIT = 'git-for-teams'
+const STARTUP = 'secure-your-startup'
+const THREAT = 'threat-modeling-as-a-team'
 const entryOf = (slug) => LIBRARY_COURSES.find((entry) => entry.slug === slug)
 const factsOf = (entry) => entry.steps.flatMap((step) => step.facts || [])
 const boardOf = (slate) => slate.creative?.model?.workshop
 // Acronyms the courses name on purpose (agencies, models, a contest, a museum, a talk series, a lab, a license, a company); anything else in capitals is a placeholder.
 // real names, never placeholders: agencies, models and acronyms the courses cite, the EU AI Act's Annex III and Git's HEAD
-const NAMED = new Set(['CISA', 'NIST', 'NCSC', 'MFA', 'IBM', 'GAN', 'GPT', 'GPT-1', 'GPT-2', 'GPT-3', 'GPT-4', 'BERT', 'CASP14', 'CHM', 'TED', 'EMBL-EBI', 'SIL', 'LLC', 'CSF', 'SOC', 'ISO', 'HIPAA', 'PCI', 'FISMA', 'III', 'HEAD'])
+// the second wave adds the agencies and standards B1 names (FTC, FBI, NIST's CSWP white paper series) and the protocols a web host is asked about (TLS, SPF, DKIM, DMARC)
+const NAMED = new Set(['CISA', 'NIST', 'NCSC', 'MFA', 'IBM', 'GAN', 'GPT', 'GPT-1', 'GPT-2', 'GPT-3', 'GPT-4', 'BERT', 'CASP14', 'CHM', 'TED', 'EMBL-EBI', 'SIL', 'LLC', 'CSF', 'SOC', 'ISO', 'HIPAA', 'PCI', 'FISMA', 'III', 'HEAD', 'FTC', 'FBI', 'TLS', 'SPF', 'DKIM', 'DMARC', 'CSWP'])
 const textsOf = (value, out = []) => {
   if (typeof value === 'string') out.push(value)
   else if (Array.isArray(value)) value.forEach((item) => textsOf(item, out))
@@ -52,7 +55,7 @@ function rightPlacements(workshop, keys) {
 // ---- the seed content ------------------------------------------------------------------------------------------
 
 test('both courses pass checkCourse: every step\'s slate stands in, every check has a quiz board with every answer kept', () => {
-  assert.deepEqual(LIBRARY_COURSES.map((entry) => entry.slug), [AI, SECURITY, IR, RW, AI_LITERACY, GIT])
+  assert.deepEqual(LIBRARY_COURSES.map((entry) => entry.slug), [AI, SECURITY, IR, RW, AI_LITERACY, GIT, STARTUP, THREAT])
   for (const entry of LIBRARY_COURSES) {
     const { content, secrets } = coursePackContent(entry)
     const course = cleanCourse({ ...content.course, path: content.course.path.map((step) => ({ ...step, slateId: step.stepId })) })
@@ -186,7 +189,7 @@ test('the startup seed publishes every library course with its answers in its ow
   let n = 0
   const newId = () => 'e' + ++n
   const first = await seedCoursePack({ ...stores, newId })
-  assert.deepEqual(first.created, [AI, SECURITY, IR, RW, AI_LITERACY, GIT].map((slug) => COURSE_PACK_PREFIX + slug))
+  assert.deepEqual(first.created, [AI, SECURITY, IR, RW, AI_LITERACY, GIT, STARTUP, THREAT].map((slug) => COURSE_PACK_PREFIX + slug))
   for (const item of stores.items.docs) {
     assert.deepEqual([item.kind, item.origin, item.status, item.authorName, item.publishedVersion], ['course', 'builtin', 'published', 'Slatebox', 1])
     assert.equal(item.preview.kind, 'course')
@@ -350,7 +353,7 @@ test("every library course ships with the course player; a course held later wou
   const { SEEDED_LIBRARY_COURSES, HELD_LIBRARY_COURSES } = await import("../web/app/imports/api/common/learn/library-courses/index.mjs")
   assert.ok(!HELD_LIBRARY_COURSES.has(AI) && !HELD_LIBRARY_COURSES.has(SECURITY))
   // the catalog courses (2026-12-05) played on TEST first; the owner published everything on TEST (2026-12-06): nothing held
-  assert.deepEqual([...HELD_LIBRARY_COURSES], [])
+  assert.deepEqual([...HELD_LIBRARY_COURSES], [STARTUP, THREAT])
   assert.deepEqual(SEEDED_LIBRARY_COURSES.map((entry) => entry.slug), [AI, SECURITY, IR, RW, AI_LITERACY, GIT])
   const learnMeteor = readFileSync(new URL("../web/app/server/learn/meteor.js", import.meta.url), "utf8")
   assert.match(learnMeteor, /courses: SEEDED_LIBRARY_COURSES/)
@@ -361,7 +364,9 @@ test("every library course ships with the course player; a course held later wou
   await seedCoursePack({ ...stores, newId })
   // the unpublish path stays: a seed that leaves a published course out unpublishes it (here, Security awareness)
   const held = await seedCoursePack({ ...stores, newId, courses: SEEDED_LIBRARY_COURSES.filter((entry) => entry.slug !== SECURITY) })
-  assert.deepEqual(held.unpublished, [COURSE_PACK_PREFIX + SECURITY])
+  assert.deepEqual(held.unpublished, [SECURITY, STARTUP, THREAT].map((slug) => COURSE_PACK_PREFIX + slug))
+  // the next catalog courses, held until their TEST walk, are unpublished the same way
+  for (const slug of [STARTUP, THREAT]) assert.equal(stores.items.docs.find((item) => item.slug === slug).status, 'unpublished', slug)
   for (const slug of [IR, RW, AI_LITERACY, GIT]) assert.equal(stores.items.docs.find((item) => item.slug === slug).status, 'published', slug)
   assert.equal(stores.items.docs.find((item) => item.slug === SECURITY).status, "unpublished")
   assert.equal(stores.items.docs.find((item) => item.slug === AI).status, "published")
@@ -392,7 +397,7 @@ test("the first catalog courses carry their badge standards and rights records: 
   const { CATALOG_COURSE_BADGES, CATALOG_COURSE_RIGHTS } = await import("../web/app/imports/api/common/learn/library-courses/catalog-badges.mjs")
   const https = (url) => new URL(url).protocol === "https:"
   const BANNED = /\b(official|accredited|certified by|endorsed by|licensed by|approved by|certification)\b/i
-  for (const slug of [AI_LITERACY, GIT]) {
+  for (const slug of [AI_LITERACY, GIT, STARTUP, THREAT]) {
     const entry = LIBRARY_COURSES.find((e) => e.slug === slug)
     const badge = CATALOG_COURSE_BADGES[slug]
     const rights = CATALOG_COURSE_RIGHTS[slug]
