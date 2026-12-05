@@ -1504,7 +1504,7 @@ declare namespace slatebox.courses.build {
     basedOn?: Array<Record<string, unknown>>;
     /** A course from resources: why no other sources support it, when none do. */
     supportNote?: string;
-    /** This build is the person's free try of courses from their own resources. */
+    /** This build is the person's one try of courses from their own resources. */
     freeTry?: boolean;
     topic?: string;
     /** Declined: one plain sentence why. */
@@ -1639,7 +1639,7 @@ declare namespace slatebox.courses.build {
     basedOn?: Array<Record<string, unknown>>;
     /** A course from resources: why no other sources support it, when none do. */
     supportNote?: string;
-    /** This build is the person's free try of courses from their own resources. */
+    /** This build is the person's one try of courses from their own resources. */
     freeTry?: boolean;
     topic?: string;
     /** Declined: one plain sentence why. */
@@ -1717,7 +1717,7 @@ declare namespace slatebox.courses.build {
     basedOn?: Array<Record<string, unknown>>;
     /** A course from resources: why no other sources support it, when none do. */
     supportNote?: string;
-    /** This build is the person's free try of courses from their own resources. */
+    /** This build is the person's one try of courses from their own resources. */
     freeTry?: boolean;
     topic?: string;
     /** Declined: one plain sentence why. */
@@ -1795,7 +1795,7 @@ declare namespace slatebox.courses.build {
     basedOn?: Array<Record<string, unknown>>;
     /** A course from resources: why no other sources support it, when none do. */
     supportNote?: string;
-    /** This build is the person's free try of courses from their own resources. */
+    /** This build is the person's one try of courses from their own resources. */
     freeTry?: boolean;
     topic?: string;
     /** Declined: one plain sentence why. */
@@ -1898,7 +1898,7 @@ declare namespace slatebox.courses.build {
     basedOn?: Array<Record<string, unknown>>;
     /** A course from resources: why no other sources support it, when none do. */
     supportNote?: string;
-    /** This build is the person's free try of courses from their own resources. */
+    /** This build is the person's one try of courses from their own resources. */
     freeTry?: boolean;
     topic?: string;
     /** Declined: one plain sentence why. */
@@ -1980,7 +1980,7 @@ declare namespace slatebox.courses.build {
 }
 
 declare namespace slatebox.courses.build {
-  /** Start a public course. Start building a public course on a topic with the agent. The topic is checked first (a topic that is not a course, or one Slatebox will not build, gets one plain sentence back and nothing is spent); then one quick agent check marks medical, legal or financial topics, which open with a disclaimer. The answer offers the interview: audience, length and an optional angle (answer with courses.build.answer, or skip it). Takes one of today's builds (learn.publicCourses.today). A guest can build too. Or build it from the person's own resources (resources: resourceIds from courses.resources.add, or https links to their posts): the course is drafted from them and cites them, and web research only supports them. Ask your person to confirm they wrote them or have the right to use them before you pass attest true; never set it for them (without it the answer is 409 attest_required and nothing is spent). Slatebox then says what the course would be and asks at most three skippable questions (talk; answer with courses.build.talk); with go true it skips the questions and builds straight away (stage working: read it with courses.build.status until ready). From resources is part of Slatebox Pro on Cloud, with one free try for a saved account (402 course_resource_upgrade otherwise); taking any course is free. @scope slates:write @openWorld */
+  /** Start a public course. Start building a public course on a topic with the agent. The topic is checked first (a topic that is not a course, or one Slatebox will not build, gets one plain sentence back and nothing is spent); then one quick agent check marks medical, legal or financial topics, which open with a disclaimer. The answer offers the interview: audience, length and an optional angle (answer with courses.build.answer, or skip it). Takes one of today's builds (learn.publicCourses.today). A guest can build too. Or build it from the person's own resources (resources: resourceIds from courses.resources.add, or https links to their posts): the course is drafted from them and cites them, and web research only supports them. Ask your person to confirm they wrote them or have the right to use them before you pass attest true; never set it for them (without it the answer is 409 attest_required and nothing is spent). Slatebox then says what the course would be and asks at most three skippable questions (talk; answer with courses.build.talk); with go true it skips the questions and builds straight away (stage working: read it with courses.build.status until ready). From resources is part of Slatebox Pro on Cloud, which a saved account can try once (402 course_resource_upgrade otherwise); taking any course is free. @scope slates:write @openWorld */
   function start(input: {
     /** What the course is about, in plain words ("how vaccines were invented"). Optional with resources. (1–200 characters) */
     topic?: string;
@@ -2016,7 +2016,7 @@ declare namespace slatebox.courses.build {
     basedOn?: Array<Record<string, unknown>>;
     /** A course from resources: why no other sources support it, when none do. */
     supportNote?: string;
-    /** This build is the person's free try of courses from their own resources. */
+    /** This build is the person's one try of courses from their own resources. */
     freeTry?: boolean;
     topic?: string;
     /** Declined: one plain sentence why. */
@@ -2093,7 +2093,7 @@ declare namespace slatebox.courses.build {
       basedOn?: Array<Record<string, unknown>>;
       /** A course from resources: why no other sources support it, when none do. */
       supportNote?: string;
-      /** This build is the person's free try of courses from their own resources. */
+      /** This build is the person's one try of courses from their own resources. */
       freeTry?: boolean;
       topic?: string;
       /** Declined: one plain sentence why. */
@@ -2173,7 +2173,7 @@ declare namespace slatebox.courses.build {
     basedOn?: Array<Record<string, unknown>>;
     /** A course from resources: why no other sources support it, when none do. */
     supportNote?: string;
-    /** This build is the person's free try of courses from their own resources. */
+    /** This build is the person's one try of courses from their own resources. */
     freeTry?: boolean;
     topic?: string;
     /** Declined: one plain sentence why. */
@@ -2743,7 +2743,7 @@ declare namespace slatebox.courses {
 }
 
 declare namespace slatebox.courses.resources {
-  /** Add a resource for a course. Read one of the person's own resources to build a public course from (courses.build.start resources), and keep it 30 days: a link to their post or page (https; that page only, on its own site, when its robots.txt allows; never behind a paywall or a sign-in), pasted text (text, with an optional title), a file (upload: .txt, .md, .markdown, .html, .htm, .vtt, .srt, base64, 2 MB at most) or one of their slates (slateId: its shareId). No agent call. One that cannot be read answers readable false with why in one sentence (a paywalled post: paste the text instead). Part of Slatebox Pro on Cloud, with one free try for a saved account (402 course_resource_upgrade otherwise; guests save their account first); open to signed-in people on self-host. Pages read from the web count against a few a day. @scope slates:write @openWorld */
+  /** Add a resource for a course. Read one of the person's own resources to build a public course from (courses.build.start resources), and keep it 30 days: a link to their post or page (https; that page only, on its own site, when its robots.txt allows; never behind a paywall or a sign-in), pasted text (text, with an optional title), a file (upload: .txt, .md, .markdown, .html, .htm, .vtt, .srt, base64, 2 MB at most) or one of their slates (slateId: its shareId). No agent call. One that cannot be read answers readable false with why in one sentence (a paywalled post: paste the text instead). Part of Slatebox Pro on Cloud, which a saved account can try once (402 course_resource_upgrade otherwise; guests save their account first); open to signed-in people on self-host. Pages read from the web count against a few a day. @scope slates:write @openWorld */
   function add(input: {
     /** A link to the person's post or page (https). (9–2000 characters) */
     url?: string;
