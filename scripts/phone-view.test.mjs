@@ -274,6 +274,12 @@ test('editing on a phone is the simple tools: add, text, color, style, ask, dele
   assert.match(add, /\.\.\.\(simple \? \[\] : \[\{ key: 'custom'/)
   assert.match(add, /\{!commentOnly && !simple && <React\.Suspense fallback=\{null\}><BoardsRow/)
   assert.match(add, /\{simple && !commentOnly && <p className="sb-hint">\{PHONE_MORE_TOOLS\}<\/p>\}/)
+  // A visitor who has just joined a board: "+ Add" waits for the write token (a note made before it never went live).
+  assert.match(canvas, /const holdAdd = awaitingWrite \|\| Boolean\(boardEditable && slate\.current\?\.v2\?\.collab\?\.isReadOnlyRole\?\.\(\)\)/)
+  assert.match(canvas, /onDraw=\{onPhone \? null : \(\) => setDrawAsked\(true\)\} holding=\{holdAdd\} \/>/)
+  assert.match(add, /disabled=\{holding && !open\}/)
+  assert.match(add, /if \(holding\) \{\n\s*setWaiting\(shape\)\n\s*return\n\s*\}/)
+  assert.match(add, /if \(holding \|\| !waiting\) return\n\s*setWaiting\(null\)\n\s*onAdded\?\.\(addNote\(slate, waiting\), waiting\)/)
   const style = ui('components/stylebar/StyleBar.jsx')
   assert.match(style, /const phone = useMediaQuery\('\(max-width:599\.95px\)'\) \|\| simple\n/)
   assert.match(style, /simple=\{simple && mode === 'phone'\}/)
