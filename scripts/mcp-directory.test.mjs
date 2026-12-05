@@ -35,9 +35,10 @@ const ORIGIN = "https://app.slatebox.test";
 // The public course tools the profile serves (u11): build, revise, components, check, preview, publish, manage.
 const COURSE_TOOLS = [
   "start_course_build", "answer_course_interview", "get_course_build", "revise_course_section", "keep_course_section", "discard_course_section",
-  "change_course_component", "check_course_build", "make_course_preview", "publish_public_course", "list_my_courses", "set_course_visibility",
-  "unpublish_course",
+  "change_course_component", "check_course_build", "make_course_preview", "show_course", "publish_public_course", "list_my_courses",
+  "set_course_visibility", "unpublish_course",
 ];
+// Restated (show_course, 2026-12-05): the course drawn in the conversation, after make_course_preview.
 // The curated slate tools, in the order tools/list answers them (G2 of the directory packs).
 const PROFILE = [
   "list_slates", "get_slate", "create_slate", "import_mermaid", "import_diagram", "export_mermaid", "edit_slate", "show_slate",
@@ -230,14 +231,17 @@ test("show_slate on /mcp/apps: the view gets its token and picture, the model th
 test("resources and prompts on /mcp/apps: the view and a slate as JSON or Mermaid; no client docs", async (t) => {
   const { connect } = await setup(t);
   const client = await connect();
-  assert.deepEqual((await client.listResources()).resources.map((r) => r.uri), ["ui://slatebox/slate-viewer.html"]);
+  // Restated (show_course, 2026-12-05): the slate viewer and the course viewer.
+  assert.deepEqual((await client.listResources()).resources.map((r) => r.uri), ["ui://slatebox/slate-viewer.html", "ui://slatebox/course-viewer.html"]);
+  assert.match((await client.readResource({ uri: "ui://slatebox/course-viewer.html" })).contents[0].text, /Slatebox course/);
   assert.deepEqual((await client.listResourceTemplates()).resourceTemplates.map((r) => r.uriTemplate), ["slatebox://slates/{shareId}", "slatebox://slates/{shareId}/mermaid"]);
   assert.match((await client.readResource({ uri: "ui://slatebox/slate-viewer.html" })).contents[0].text, /<html/i);
   assert.equal(JSON.parse((await client.readResource({ uri: "slatebox://slates/demo" })).contents[0].text).shareId, "demo");
   await assert.rejects(() => client.readResource({ uri: "slatebox://client/slatebox.d.ts" }), /no resource/);
   await assert.rejects(() => client.readResource({ uri: "slatebox://client/guide.md" }), /no resource/);
   const { prompts } = await client.listPrompts();
-  assert.deepEqual(prompts.map((p) => p.name), ["mind_map", "flowchart", "project_plan", "presentation", "brainstorm"]);
+  // Restated (2026-12-05): build_course, a course by conversation, added.
+  assert.deepEqual(prompts.map((p) => p.name), ["mind_map", "flowchart", "project_plan", "presentation", "brainstorm", "build_course"]);
   const filled = await client.getPrompt({ name: "presentation", arguments: { topic: "our roadmap", style: "neon" } });
   assert.match(filled.messages[0].content.text, /Draw it with import_mermaid\. .*with style_presentation\.$/);
   await assert.rejects(() => client.getPrompt({ name: "install_slatebox", arguments: {} }), /no prompt/);

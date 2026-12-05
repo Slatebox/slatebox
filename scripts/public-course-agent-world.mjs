@@ -21,7 +21,7 @@ import { DIRECTORY_PATH } from '../web/app/server/mcp/directory.mjs'
 import { DIRECTORY_SCOPES } from '../web/app/server/oauth/core.mjs'
 import { createSlateViews, viewParentActive } from '../web/app/server/mcp/slate-view.mjs'
 import { EXEC_LIMITS } from '../web/app/server/exec/limits.mjs'
-import { createPublicCoursePublisher } from '../web/app/server/learn/public-publish.mjs'
+import { createPublicCoursePublisher, publishedCourseView } from '../web/app/server/learn/public-publish.mjs'
 import { makeExecWorld, memoryCollection } from './exec-test-world.mjs'
 import { libraryCollection } from './library-test-stores.mjs'
 import { memoryMongo } from './memory-mongo.mjs'
@@ -72,6 +72,8 @@ export async function courseAgentWorld(t, { builder: builderOptions = {} } = {})
   world.deps.publicCourses = {
     publish: (p, i) => publisher.publish(p, i), setVisibility: (p, i) => publisher.setVisibility(p, i),
     check: (p, i) => publisher.check(p, i), mine: (p, i) => publisher.mine(p, i), ownCourse: (p, id) => publisher.ownCourse(p, id),
+    // show_course on a published course, wired as server/learn/public-courses-meteor.js wires it
+    view: publishedCourseView({ viewSource: (p, i) => publisher.viewSource(p, i), slates: slateWorld.slates, presentations: slateWorld.presentations }),
   }
   world.deps.slateViews = createSlateViews({ collection: memoryCollection(), parentActive: viewParentActive({ apiTokens: world.tokens, users: world.users }) })
   const app = express()

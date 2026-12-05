@@ -314,8 +314,8 @@ test("show_slate lists its view: the MCP Apps key, visibility to the model and t
   assert.equal(show.annotations.destructiveHint, false);
   assert.equal(show.annotations.openWorldHint, false);
   assert.deepEqual(Object.keys(show.inputSchema.properties), ["shareId"]);
-  // Only show_slate draws a view: the other tools are data tools.
-  assert.deepEqual(tools.filter((tool) => tool._meta).map((tool) => tool.name), ["show_slate"]);
+  // Only show_slate and show_course draw a view: the other tools are data tools. Restated (show_course, 2026-12-05).
+  assert.deepEqual(tools.filter((tool) => tool._meta).map((tool) => tool.name).sort(), ["show_course", "show_slate"]);
 });
 
 test("the view resource: MCP Apps HTML whose CSP reaches this server only and loads nothing", async (t) => {
@@ -410,6 +410,7 @@ test("exec reaches the same method: slates.view answers a script the slate and i
   assert.doesNotMatch(JSON.stringify(ran), /sbv_/);
 });
 
-test("APPS names the one view, and only a read may draw in it", () => {
-  assert.deepEqual(APPS.map((a) => [a.uri, a.mimeType]), [[VIEWER_URI, MCP_APP_MIME]]);
+// Restated (show_course, 2026-12-05): two views, the slate viewer and the course viewer.
+test("APPS names the two views, and only a read may draw in them", () => {
+  assert.deepEqual(APPS.map((a) => [a.uri, a.mimeType]), [[VIEWER_URI, MCP_APP_MIME], ["ui://slatebox/course-viewer.html", MCP_APP_MIME]]);
 });

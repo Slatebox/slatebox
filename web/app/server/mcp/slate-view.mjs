@@ -17,6 +17,7 @@
 // tool call (and the same checks, holds and audit) an agent makes.
 import { createHash, randomBytes } from 'node:crypto'
 import { slateLineLayout } from 'slateboxjs/lines'
+import { COURSE_APP, COURSE_VIEWER_URI, courseUiToolResult, courseViewerMeta } from './course-view.mjs'
 
 export const VIEWER_URI = 'ui://slatebox/slate-viewer.html'
 export const MCP_APP_MIME = 'text/html;profile=mcp-app'
@@ -39,6 +40,8 @@ export const APPS = Object.freeze([
     description: 'Shows a slate inside the conversation: its notes and lines, kept up to date, with a link that opens it in Slatebox.',
     mimeType: MCP_APP_MIME,
   }),
+  // show_course's view (course-view.mjs): a course's outline and its first stops, played stop by stop.
+  COURSE_APP,
 ])
 
 // ---------------------------------------------------------------------------------------
@@ -63,17 +66,20 @@ export function viewerMeta(origin) {
   }
 }
 
+/** An app's resource _meta: the slate viewer refreshes from this server; the course viewer connects nowhere. */
+export const appMeta = (origin, uri) => (uri === COURSE_VIEWER_URI ? courseViewerMeta() : viewerMeta(origin))
+
 /** What resources/list lists for the apps, each with its _meta. */
 export const listedApps = (origin, apps = APPS) =>
-  apps.map(({ uri, name, title, description, mimeType }) => ({ uri, name, title, description, mimeType, _meta: viewerMeta(origin) }))
+  apps.map(({ uri, name, title, description, mimeType }) => ({ uri, name, title, description, mimeType, _meta: appMeta(origin, uri) }))
 
 /** The _meta a tool with a view is listed with: the standard key, ChatGPT's alias and its status words. */
 export function toolUiMeta(resourceUri) {
   return {
     ui: { resourceUri, visibility: ['model', 'app'] },
     'openai/outputTemplate': resourceUri,
-    'openai/toolInvocation/invoking': 'Opening the slate',
-    'openai/toolInvocation/invoked': 'Slate shown',
+    'openai/toolInvocation/invoking': resourceUri === COURSE_VIEWER_URI ? 'Opening the course' : 'Opening the slate',
+    'openai/toolInvocation/invoked': resourceUri === COURSE_VIEWER_URI ? 'Course shown' : 'Slate shown',
     'openai/widgetAccessible': true,
   }
 }
@@ -84,6 +90,8 @@ export function toolUiMeta(resourceUri) {
  * hosts give the view and keep out of the model's context.
  */
 export function uiToolResult(tool, output) {
+  // show_course: its pictures go to its view the same way (course-view.mjs).
+  if (tool.ui === COURSE_VIEWER_URI) return courseUiToolResult(tool, output)
   if (output.status !== 'completed' || !output.result || typeof output.result !== 'object') return null
   const { view, picture, ...result } = output.result
   const text = [

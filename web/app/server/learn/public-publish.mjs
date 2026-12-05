@@ -421,7 +421,47 @@ export function createPublicCoursePublisher(deps) {
     return item
   }
 
-  return { publish, setVisibility, check, mine, ownCourse }
+  /**
+   * What courses.view (show_course) reads of a published course: the course, and which slates and tour it was published
+   * as (the version's compiled record). A course on the catalog or unlisted (anyone with its link opens it), a built-in
+   * library course, or the person's own course while it is being checked; never one taken down. → { itemId, slug,
+   * title, summary, url, version, compiled: { root, presentationId, slates: { [key]: { slateId, shareId, up } } } }
+   */
+  async function viewSource(principal, { itemId } = {}) {
+    const ref = String(itemId || '')
+    const item = ref ? await items.findOne({ kind: 'course', $or: [{ _id: ref }, { slug: ref.toLowerCase() }] }) : null
+    const course = item && (isPublicCourse(item) || item.origin === 'builtin') && item.status !== 'unpublished' ? item : null
+    const mine = Boolean(course && principal?.userId && course.authorId === principal.userId)
+    if (!course || (course.status !== 'published' && !mine)) throw fail(404, 'not_found', 'There is no such published course.')
+    const version = course.publishedVersion ? await versions.findOne({ itemId: course._id, n: course.publishedVersion }) : null
+    if (!version?.compiled?.slates || !version.compiled.presentationId) throw fail(409, 'not_on_slates', 'This course has no slates to show yet. Open its page instead.', { url: url(course) })
+    return {
+      itemId: course._id, slug: course.slug, title: course.title, summary: course.summary || null, url: url(course), version: version.n,
+      compiled: structuredClone(version.compiled),
+    }
+  }
+
+  return { publish, setVisibility, check, mine, ownCourse, viewSource }
+}
+
+/**
+ * deps.publicCourses.view for courses.view (show_course): a published course (viewSource), its tour's stops as its
+ * presentation keeps them, and its slates read when drawn. slates and presentations are the collections (findOne).
+ */
+export function publishedCourseView({ viewSource, slates, presentations }) {
+  return async function view(principal, input) {
+    const course = await viewSource(principal, input)
+    const deck = await presentations.findOne({ _id: course.compiled.presentationId }, { projection: { deck: 1 } })
+    const shareIdOf = (key) => course.compiled.slates?.[key]?.shareId || null
+    return {
+      ...course,
+      steps: deck?.deck?.steps || [],
+      slate: async (key) => {
+        const shareId = shareIdOf(key)
+        return shareId ? slates.findOne({ shareId }) : null
+      },
+    }
+  }
 }
 
 // A fix in plain words for a course-format problem (course-script.mjs validateScript, the builder's finalScript)

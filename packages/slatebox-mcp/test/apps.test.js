@@ -49,6 +49,40 @@ test("the package's view settings and result shape answer exactly as the app's",
   assert.equal(local.viewerHtml(), SLATE_VIEWER_HTML);
 });
 
+// show_course (2026-12-05): a course drawn in the conversation, the same from the package as from the hosted /mcp.
+test("the package's course view answers exactly as the app's: its settings, its result shape and its document", async () => {
+  const course = await import(new URL("../../../web/app/server/mcp/course-view.mjs", import.meta.url));
+  const { COURSE_VIEWER_HTML } = await import(new URL("../../../web/app/server/mcp/course-viewer-html.mjs", import.meta.url));
+  assert.equal(local.COURSE_VIEWER_URI, course.COURSE_VIEWER_URI);
+  assert.equal(local.COURSE_META_KEY, course.COURSE_META_KEY);
+  assert.deepEqual(local.courseViewerMeta(), course.courseViewerMeta());
+  assert.deepEqual(local.appMeta(ORIGIN, course.COURSE_VIEWER_URI), hosted.appMeta(ORIGIN, course.COURSE_VIEWER_URI));
+  assert.deepEqual(local.toolUiMeta(course.COURSE_VIEWER_URI), hosted.toolUiMeta(course.COURSE_VIEWER_URI));
+  const tool = generated.tools.typed.find((t) => t.name === "show_course");
+  assert.equal(tool.ui, course.COURSE_VIEWER_URI);
+  for (const result of [
+    { kind: "draft", draftId: "d1", title: "Moon", stage: "ready", totalStops: 9, outline: [], stops: [{ index: 0 }], next: {}, pictures: { k: { nodes: [] } } },
+    { kind: "draft", draftId: "d1", title: "Moon", stage: "interview", totalStops: 0, outline: [], stops: [], next: {}, pictures: {} },
+    { kind: "published", itemId: "c1", title: "Moon", stage: "published", url: ORIGIN + "/library/moon", totalStops: 9, outline: [], stops: [{ index: 0 }], next: {}, pictures: {} },
+  ]) {
+    const output = { status: "completed", calls: [], logs: [], result };
+    assert.deepEqual(local.uiToolResult(tool, output), hosted.uiToolResult(tool, output));
+    assert.equal("pictures" in local.uiToolResult(tool, output).structuredContent.result, false);
+  }
+  assert.equal(local.viewerHtml(course.COURSE_VIEWER_URI), COURSE_VIEWER_HTML);
+});
+
+test("the local server lists show_course with its view and serves the course viewer, which connects nowhere", async (t) => {
+  const client = await connected(t, shown.result);
+  const listed = (await client.listTools()).tools.find((tool) => tool.name === "show_course");
+  assert.deepEqual(listed._meta.ui, { resourceUri: "ui://slatebox/course-viewer.html", visibility: ["model", "app"] });
+  const resource = (await client.listResources()).resources.find((r) => r.uri === "ui://slatebox/course-viewer.html");
+  assert.deepEqual(resource._meta.ui.csp.connectDomains, []);
+  const read = await client.readResource({ uri: "ui://slatebox/course-viewer.html" });
+  assert.equal(read.contents[0].text, local.viewerHtml("ui://slatebox/course-viewer.html"));
+  assert.deepEqual(read.contents[0]._meta, local.courseViewerMeta());
+});
+
 test("the local server lists show_slate with its view and serves the view with your Slatebox as its one origin", async (t) => {
   const client = await connected(t, shown.result);
   const show = (await client.listTools()).tools.find((tool) => tool.name === "show_slate");

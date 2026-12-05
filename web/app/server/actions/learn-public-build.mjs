@@ -101,7 +101,9 @@ export const coursesBuildStart = defineAction({
   },
   output: draftOutput,
   audit: auditOff,
-  tool: { name: 'start_course_build', core: true, title: 'Start a public course', description: 'Start building a public course on a topic. Declines topics that are not courses; then asks who it is for, how long, and any angle.' },
+  // The build is a conversation (owner 2026-12-05: from any agent, with previews inline). The tool words say what each
+  // turn does and which tool takes the next one; the build_course prompt (agent-surface.mjs) holds the whole script.
+  tool: { name: 'start_course_build', core: true, title: 'Start a public course', description: 'Start building a public course on a topic: the first turn of a conversation. Declines topics that are not courses. The answer holds the interview\'s questions for the person (who it is for, how long, any angle); answer_course_interview takes their answers, or skip true to build it now with the defaults.' },
   handler: (principal, input, { deps }) => run(() => builderOf(deps).start(principal, input)),
 })
 
@@ -109,7 +111,7 @@ export const coursesBuildAnswer = defineAction({
   id: 'courses.build.answer',
   title: 'Answer the course interview',
   description:
-    'Answer the course interview, or skip it with skip true ("Just build it": an audience and a length given with it are kept; else new to it, 15 minutes when open to you). Then the agent researches the topic on the web, keeps only sources it could confirm (each page fetched and checked), drafts the course from those alone, and reviews it. Too few confirmed sources fails the build with 422 few_sources; on a server whose agent has no web search (it still tries, from what the model knows) it is 422 no_web_search, whose message says so for you to pass on. The answer is the draft: the overview, two to four sections and the finale, each to keep, discard or revise. Three agent calls on the build\'s spending limit. It can take a minute or two: if the call times out, the build keeps going on the server, so read it with courses.build.status (get_course_build) until its stage is ready or failed.',
+    'Answer the course interview, or skip it with skip true ("Just build it": an audience and a length given with it are kept; else new to it, 15 minutes when open to you). Then the agent researches the topic on the web, keeps only sources it could confirm (each page fetched and checked), drafts the course from those alone, and reviews it. Too few confirmed sources fails the build with 422 few_sources; on a server whose agent has no web search (it still tries, from what the model knows) it is 422 no_web_search, whose message says so for you to pass on. The answer is the draft: the overview, two to four sections and the finale, each to keep, discard or revise. Show the draft with courses.view (show_course on MCP). Three agent calls on the build\'s spending limit. It can take a minute or two: if the call times out, the build keeps going on the server, so read it with courses.build.status (get_course_build) until its stage is ready or failed.',
   toolset: TOOLSET,
   kind: 'write',
   scope: 'slates:write',
@@ -134,14 +136,14 @@ export const coursesBuildAnswer = defineAction({
   },
   output: draftOutput,
   audit: auditOff,
-  tool: { name: 'answer_course_interview', title: 'Answer the course interview', description: 'Say who the course is for, how long, and any angle (or skip): the agent then researches, drafts and reviews the course. If the call times out, the build keeps going: read it with get_course_build until it is ready.' },
+  tool: { name: 'answer_course_interview', title: 'Answer the course interview', description: 'Give the person\'s answers to the course interview (who it is for, how long, any angle), or skip true to build it with the defaults: the agent then researches, drafts and reviews the course, and show_course draws the draft in the conversation. If the call times out, the build keeps going: read it with get_course_build until it is ready.' },
   handler: (principal, input, { deps }) => run(() => builderOf(deps).answer(principal, input)),
 })
 
 export const coursesBuildRevise = defineAction({
   id: 'courses.build.revise',
   title: 'Revise a course section',
-  description: `Ask the agent to change one section of a drafted course, in plain words (up to ${PUBLIC_BUILD_LIMITS.revise} characters). The change waits as a pending revision: keep it (courses.build.keep) or discard it to go back (courses.build.discard). One of the build's revisions and one agent call on its spending limit.`,
+  description: `Ask the agent to change one section of a drafted course, in plain words (up to ${PUBLIC_BUILD_LIMITS.revise} characters). The change waits as a pending revision: show it in place with courses.view (draftId and sectionId; show_course on MCP), then keep it (courses.build.keep) or discard it to go back (courses.build.discard). One of the build's revisions and one agent call on its spending limit.`,
   toolset: TOOLSET,
   kind: 'write',
   scope: 'slates:write',
@@ -159,7 +161,7 @@ export const coursesBuildRevise = defineAction({
   },
   output: draftOutput,
   audit: auditOff,
-  tool: { name: 'revise_course_section', title: 'Revise a course section', description: 'Change one section of a drafted course in plain words; the change waits to be kept or discarded.' },
+  tool: { name: 'revise_course_section', title: 'Revise a course section', description: 'Change one section of a drafted course in plain words; the change waits to be kept or discarded; show_course with the draftId and sectionId draws it in place.' },
   handler: (principal, input, { deps }) => run(() => builderOf(deps).revise(principal, input)),
 })
 
@@ -248,7 +250,7 @@ export const coursesBuildPreview = defineAction({
     },
     required: ['draftId', 'course', 'slates'],
   },
-  tool: { name: 'preview_course_build', title: 'Preview a course as slates', description: 'Get a drafted course as the slates and tour a learner plays (no answers), optionally with one section\'s pending revision in place.' },
+  tool: { name: 'preview_course_build', title: 'Preview a course as slates', description: 'Get a drafted course as the slates and tour a learner plays (no answers), optionally with one section\'s pending revision in place. show_course draws it in the conversation.' },
   handler: (principal, input, { deps }) => run(() => builderOf(deps).preview(principal, input)),
 })
 
@@ -300,7 +302,7 @@ export const coursesBuildComponent = defineAction({
   },
   output: draftOutput,
   audit: auditOff,
-  tool: { name: 'change_course_component', title: 'Change a course component', description: 'Add, swap or remove a poll, confidence scale, prediction, quiz question or reflection in a section of a drafted course. The change waits to be kept or discarded.' },
+  tool: { name: 'change_course_component', title: 'Change a course component', description: 'Add, swap or remove a poll, confidence scale, prediction, quiz question or reflection in a section of a drafted course. The change waits to be kept or discarded; show_course with the draftId and sectionId draws it in place.' },
   handler: (principal, input, { deps }) => run(() => builderOf(deps).component(principal, input)),
 })
 
@@ -389,7 +391,7 @@ export const coursesBuildSlates = defineAction({
   },
   // destructiveHint true (OpenAI plugin review rescan, 2026-12-04): a new preview deletes the last preview's slates
   // (one preview per draft), and their links stop opening. The exec gate is unchanged.
-  tool: { name: 'make_course_preview', title: 'Preview a course on its slates', description: 'Make a drafted course into private preview slates and get the link; show it in the conversation with show_slate. A new preview deletes the last preview\'s slates.', annotations: { destructiveHint: true } },
+  tool: { name: 'make_course_preview', title: 'Preview a course on its slates', description: 'Make a drafted course into private preview slates and get the link to open them in Slatebox (show_course shows the course in the conversation without them). A new preview deletes the last preview\'s slates.', annotations: { destructiveHint: true } },
   handler: (principal, input, { deps }) => run(() => builderOf(deps).previewSlates(principal, input)),
 })
 
