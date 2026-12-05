@@ -30,13 +30,13 @@ export function readTeamRequest(search = '') {
   const team = params.get('team') === '1'
   params.delete('team')
   const rest = params.toString()
-  return { team, rest: rest ? '?' + rest : '' }
+  return { team, rest: rest ? `?${rest}` : '' }
 }
 
 /** Where a copy opens: its canvas, with the team flag when the person asked for it. */
 export function teamCanvasPath(shareId, team = false) {
   if (typeof shareId !== 'string' || !shareId) return null
-  return '/canvas/' + encodeURIComponent(shareId) + (team ? '?team=1' : '')
+  return `/canvas/${encodeURIComponent(shareId)}${team ? '?team=1' : ''}`
 }
 
 /**
