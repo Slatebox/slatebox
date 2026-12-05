@@ -63,7 +63,7 @@ import {
   ARTIFACT_TYPES, ERA_PALETTES, QUESTION_TYPES, SCRIPT_LIMITS, SCRIPT_VERSION, BODY_CONTRAST, DISPLAY_CONTRAST,
   artifactUrls, cleanScript, contrastRatio, holdsTruth, splitScript, urlKey, validateScript, wordCount,
 } from '../../imports/api/common/learn/course-script.mjs'
-import { ENGAGEMENT_KINDS, FIT, QUALITY_LIMITS, RUBRIC_KEYS, STEP_SECONDS, TEACHES, courseQuality, courseText, estimateMinutes, fitPromptText, interactionKindOf, lengthBudget, questionKindOf, registrableDomain } from '../../imports/api/common/learn/course-quality.mjs'
+import { ENGAGEMENT_KINDS, FIT, QUALITY_LIMITS, RUBRIC_KEYS, RUN_MAX, STEP_SECONDS, TEACHES, courseQuality, courseText, estimateMinutes, fitPromptText, interactionKindOf, lengthBudget, questionKindOf, registrableDomain } from '../../imports/api/common/learn/course-quality.mjs'
 import { compileCourse, forClient } from '../../imports/api/common/learn/course-compile.mjs'
 import { JOURNEY_LIMITS, JOURNEY_PRESETS, journeyPromptText } from '../../imports/api/common/learn/course-journey.mjs'
 import { SCENES } from '../../imports/api/common/infographics/kit/scenes.mjs'
@@ -126,7 +126,7 @@ export const PUBLIC_BUILD_LIMITS = Object.freeze({
   // improveMinMicros), so the author can still revise
   improveRounds: 2, improveReserve: 0.3, improveMinMicros: 150_000,
   // what the draft, a revision and the review read of each source's page (excerpt), all sources together and one each
-  pageChars: 24_000, pageCharsEach: 2_200,
+  pageChars: 36_000, pageCharsEach: 3_600,
 })
 export const SCENE_IDS = Object.freeze(Object.keys(SCENES))
 export const PALETTE_NAMES = Object.freeze(['deep', 'transformer', 'agents'])
@@ -198,7 +198,7 @@ const questionSchema = {
   properties: {
     type: { type: 'string', enum: [...QUESTION_TYPES] },
     prompt: { type: 'string' },
-    choices: { type: 'array', items: { type: 'string' }, description: 'single or multi: 2 to 4 choices.' },
+    choices: { type: 'array', items: { type: 'string' }, description: 'single or multi: 2 to 4 choices, each 60 characters or fewer.' },
     answer: { description: 'single: the right choice; multi: the right choices; truefalse: true or false.' },
     explain: { type: 'string' },
     citeIds: { type: 'array', items: { type: 'string' }, description: 'The ids of the sources (a1, a2...) the question rests on.' },
@@ -216,7 +216,7 @@ const round2Fields = {
   root: { type: 'string', description: 'tree: the whole the parents are kinds of.' },
   parents: { type: 'array', items: { type: 'string' }, description: 'tree: 2 to 5 kinds, each a short label.' },
   cards: { type: 'array', items: { type: 'object', properties: { label: { type: 'string' }, under: { type: 'string' } }, required: ['label', 'under'] }, description: 'tree: 3 to 8 examples, each under the parent label it is a kind of.' },
-  flow: { type: 'array', items: { type: 'string' }, description: 'pipeline or slot: 3 to 6 stages in order, first to last, each a short label.' },
+  flow: { type: 'array', items: { type: 'string' }, description: 'pipeline or slot: 3 or 4 stages in order (the board draws no more), first to last, each a short label.' },
   decoys: { type: 'array', items: { type: 'string' }, description: 'pipeline or slot: 0 to 2 pieces that fit no stage.' },
 }
 const sectionQuestionSchema = {
@@ -253,7 +253,7 @@ const stepSchema = {
     prompt: { type: 'string' },
     options: { type: 'array', items: { type: 'string' }, description: 'poll: 2 to 6 options.' },
     labels: { type: 'array', items: { type: 'string' }, description: 'confidence or spectrum: its two ends.' },
-    choices: { type: 'array', items: { type: 'string' }, description: 'predict: 2 to 4 choices.' },
+    choices: { type: 'array', items: { type: 'string' }, description: 'predict: 2 to 4 choices, each 60 characters or fewer.' },
     answer: { description: 'predict: the choice that happened. estimate: the true number. rank: every item first to last, when a source gives the order (leave it out for an opinion ranking).' },
     reveal: { type: 'string', description: 'predict or estimate: what is true, said after the guess.' },
     ...round2Fields,
@@ -660,6 +660,12 @@ export function parseCandidates(text) {
  * author or org (else they could never pass the course format), quotes of 25 words or fewer with who said them, and
  * videos with their publisher as credit.
  */
+/** A research candidate's address (urlKey: the same page however it was written), for telling new ones from checked ones. */
+export function candidateUrl(candidate) {
+  const url = candidate?.kind === 'video' ? candidate.media?.url : candidate?.artifact?.url
+  return url ? urlKey(url) || url : ''
+}
+
 export function confirmedSources(verified) {
   const artifacts = []
   const byUrl = new Map()
@@ -843,7 +849,18 @@ export function toolFields(input, keys) {
   const out = { ...input }
   for (const key of keys) {
     if (typeof out[key] !== 'string') continue
-    try { out[key] = JSON.parse(out[key]) } catch { /* left as it was: the draft's own checks drop it */ }
+    const text = out[key]
+    try {
+      out[key] = JSON.parse(text)
+    } catch {
+      // Muse Ember now and then spells the rest of the call inside one field's text ("sections": "[...], \"finale\":
+      // {...}"): read as the object it spells, that field and the named fields after it the call did not send itself
+      try {
+        const rest = JSON.parse(`{${JSON.stringify(key)}:${text}}`)
+        out[key] = rest[key]
+        for (const more of keys) if (more !== key && more in rest && !(more in input)) out[more] = rest[more]
+      } catch { /* left as it was: the draft's own checks drop it */ }
+    }
   }
   return out
 }
@@ -1040,11 +1057,68 @@ export function journeyOf(raw) {
 }
 
 /** A section's knowledge check: an eraCheck step whose questions stay with the draft (finalScript turns them into the check). */
+/**
+ * A section check's questions in an order with no more than RUN_MAX of one kind in a row (course-quality.mjs
+ * interaction-runs), counting the interactions just before the check (before: their kinds, last one last). The
+ * questions stay as written; only their order changes, and only when the written order has such a run: the first
+ * order (closest to the written one) without one, or the written order when none exists. Pure. → questions
+ */
+export function spreadQuestionRuns(questions, before = []) {
+  const kindOf = (q) => questionKindOf(q?.type) || String(q?.type || '')
+  const runs = (order) => {
+    let count = 0
+    let run = 0
+    let last = null
+    for (const kind of [...before.slice(-RUN_MAX), ...order.map((i) => kindOf(questions[i]))]) {
+      run = kind === last ? run + 1 : 1
+      last = kind
+      if (run === RUN_MAX + 1) count += 1
+    }
+    return count
+  }
+  const written = questions.map((_, i) => i)
+  if (questions.length < 2 || questions.length > 6 || !runs(written)) return questions
+  const best = { order: written, runs: runs(written) }
+  const walk = (order, left) => {
+    if (!best.runs) return
+    if (!left.length) {
+      const n = runs(order)
+      if (n < best.runs) { best.order = order; best.runs = n }
+      return
+    }
+    for (const i of left) walk([...order, i], left.filter((j) => j !== i))
+  }
+  walk([], written)
+  return best.order.map((i) => questions[i])
+}
+
+/** The rubric passes the gate's bar (course-quality.mjs: every score rubricMin or more, an average of rubricMean or more). */
+export function rubricPasses(rubric) {
+  const values = RUBRIC_KEYS.map((key) => rubric?.scores?.[key])
+  if (!values.every(Number.isFinite)) return false
+  return values.every((v) => v >= QUALITY_LIMITS.rubricMin) && values.reduce((a, b) => a + b, 0) / values.length >= QUALITY_LIMITS.rubricMean
+}
+
+/**
+ * The self-review keeps a rewrite over the course before it: fewer of the gate's items failing, the review's own bar
+ * counted as one of them (a rewrite that mends a shape item but drops the review under the bar is no better, and one
+ * that keeps a passing review is not traded for one that fails it), then a review at least as good (a tie keeps the
+ * rewrite). tried, best: { gaps (the failing shape items), rubric }. Pure. → boolean
+ */
+export function rewriteWins(tried, best) {
+  const failing = ({ gaps, rubric }) => list(gaps).length + (rubricPasses(rubric) ? 0 : 1)
+  const a = failing(tried)
+  const b = failing(best)
+  return a < b || (a === b && (tried.rubric?.mean ?? 0) >= (best.rubric?.mean ?? 0))
+}
+
 export function eraCheckStep(raw, ctx) {
   const artifacts = new Map(list(ctx.sources?.artifacts).map((a) => [a.id, a]))
   const cite = (ids) => [...new Set(list(ids).map((id) => artifacts.get(String(id))?.url).filter(Boolean))].slice(0, 4)
-  const questions = list(raw?.questions).map((q) => questionOf(q, cite, { group: true })).filter(Boolean).slice(0, PUBLIC_BUILD_LIMITS.eraQuestions[1])
+  const written = list(raw?.questions).map((q) => questionOf(q, cite, { group: true })).filter(Boolean).slice(0, PUBLIC_BUILD_LIMITS.eraQuestions[1])
     .map(({ question, cites }) => ({ ...question, ...(cites.length && { cites }) }))
+  // no run of one kind longer than the gate allows, the section's own interactions just before the check counted
+  const questions = spreadQuestionRuns(written, list(ctx.before))
   if (!questions.length) return null
   return { id: `${ctx.part}-check`, kind: 'eraCheck', era: ctx.eraId, title: 'Check what you learned', pathStepId: ctx.check, questions }
 }
@@ -1073,7 +1147,7 @@ export function partsFromDraft(input, { sources, sensitive = [] }) {
     const ctx = { sources, eraId: sectionId, part: sectionId, read: `${sectionId}-read`, check: `${sectionId}-check` }
     const made = partSteps(raw.steps, ctx)
     dropped.push(...made.dropped.map((d) => ({ ...d, section: sectionId })))
-    const check = eraCheckStep(raw.check, ctx)
+    const check = eraCheckStep(raw.check, { ...ctx, before: made.steps.map((step) => interactionKindOf(step)).filter(Boolean) })
     // the section's title and span are drawn on its slates (the door, every kicker): bare web names cut there too
     const hosts = sourceHosts(sources)
     const title = words(scrubBareHosts(words(raw.title, SCRIPT_LIMITS.title), hosts), SCRIPT_LIMITS.title) || `Part ${i + 1}`
@@ -1257,6 +1331,59 @@ const previewId = (draftId) => `draft-${String(draftId).toLowerCase()}`
  * least the course needs, quiz questions, and last an exhibit past the least the course needs.
  */
 const CUT_ORDER = Object.freeze(['questions', 'reflect', 'video', 'artifact', 'chapter', 'confidence', 'poll', 'predict', 'check', 'exhibit'])
+
+/** The column steps trimColumns may take out, first to last: a one-answer check, then a confidence check, a poll, a prediction. */
+const COLUMN_TRIM_ORDER = Object.freeze(['check', 'confidence', 'poll', 'predict'])
+/**
+ * A course whose column boards are just over the gate's share (course-quality.mjs column-share: polls, scales,
+ * predictions, one-answer checks) loses one standalone column step at a time (two at most), a one-answer check first
+ * and the latest in the course first, and only when taking it out leaves no other gate item failing that passed
+ * before (steps, engagement, time, variety, runs...) and the course still compiles. Kept only when the share then
+ * passes; otherwise the course comes back as it was. Section questions are never taken out. The gate then reads the
+ * course as it is: nothing is hidden from it. Pure.
+ *   parts  [{ sectionId, kind, steps, ... }] as scriptFrom reads them
+ * → { parts, removed: [{ sectionId, stepId, kind }] }
+ */
+export function trimColumns(parts, { sources, sensitive = [], minutes, now = Date.now() } = {}) {
+  const failingOf = (candidate) => {
+    try {
+      const made = scriptFrom(candidate, { sources, sensitive })
+      // a course the compiler cannot draw is no candidate
+      if (!compileDraft(made.script, made.path).ok) return null
+      const { items } = courseQuality({ script: made.script, minutes, sensitive, producerKinds: BUILDER_KINDS, now })
+      return new Set(items.filter((item) => !item.pass && item.severity === 'error' && item.id !== 'rubric').map((item) => item.id))
+    } catch {
+      return null
+    }
+  }
+  let current = list(parts)
+  let failing = failingOf(current)
+  const removed = []
+  for (let round = 0; round < 2 && failing?.has('column-share'); round += 1) {
+    const options = []
+    current.forEach((part, pi) => part.steps.forEach((step, si) => {
+      const order = COLUMN_TRIM_ORDER.indexOf(step.kind)
+      if (order >= 0) options.push({ pi, si, order })
+    }))
+    options.sort((a, b) => a.order - b.order || b.pi - a.pi || b.si - a.si)
+    let taken = null
+    const was = failing
+    for (const option of options) {
+      const candidate = current.map((part, pi) => (pi === option.pi ? { ...part, steps: part.steps.filter((_, si) => si !== option.si) } : part))
+      const after = failingOf(candidate)
+      if (!after || [...after].some((id) => !was.has(id))) continue
+      taken = { candidate, after, step: current[option.pi].steps[option.si], sectionId: current[option.pi].sectionId }
+      break
+    }
+    if (!taken) break
+    removed.push({ sectionId: taken.sectionId, stepId: taken.step.id, kind: taken.step.kind })
+    current = taken.candidate
+    failing = taken.after
+  }
+  // only a trim that brings the share under the cap is kept: a course far over it keeps its steps for the self-review
+  if (!removed.length || failing?.has('column-share')) return { parts: list(parts), removed: [] }
+  return { parts: current, removed }
+}
 
 /**
  * The course's parts with the named parts trimmed until the whole course fits its length's most minutes
@@ -2019,9 +2146,31 @@ export function createPublicCourseBuilder({
     let { answered, candidates } = await researchOnce(false)
     // an answer with no candidate in it (cut off while thinking, or no list): asked once more, simpler, on the same
     // spending limit, before the build says the topic is thin
-    if (!candidates.length) ({ answered, candidates } = await researchOnce(true))
-    const checked = await verifier.verifySources(candidates)
-    const sources = confirmedSources(checked)
+    let retried = false
+    if (!candidates.length) {
+      ({ answered, candidates } = await researchOnce(true))
+      retried = true
+    }
+    let checked = await verifier.verifySources(candidates)
+    let sources = confirmedSources(checked)
+    // too few held up (pages that would not open, a paywall, a check phrase the page does not hold, no date): asked
+    // once more, simpler, on the same spending limit; only addresses not checked already are checked, and what the
+    // checker confirms of them joins what it confirmed before. Never when the model searched nothing (no_web_search).
+    if (sources.artifacts.length < PUBLIC_BUILD_LIMITS.minArtifacts && !retried && answered?.webSearch !== false) {
+      const again = await researchOnce(true).catch((error) => {
+        // the build's spending limit has nothing left for it: the build says the topic is thin, as it would have
+        if (error?.status === 402) return null
+        throw error
+      })
+      const seen = new Set(candidates.map(candidateUrl).filter(Boolean))
+      const fresh = list(again?.candidates).filter((c) => !seen.has(candidateUrl(c)))
+      if (fresh.length) {
+        const more = await verifier.verifySources(fresh)
+        checked = { artifacts: [...list(checked.artifacts), ...list(more.artifacts)], quotes: [...list(checked.quotes), ...list(more.quotes)], videos: [...list(checked.videos), ...list(more.videos)], dropped: [...list(checked.dropped), ...list(more.dropped)] }
+        candidates = [...candidates, ...fresh]
+        sources = confirmedSources(checked)
+      }
+    }
     const droppedSources = candidates.length - sources.artifacts.length - sources.videos.length
     if (sources.artifacts.length < PUBLIC_BUILD_LIMITS.minArtifacts) {
       await save(draft, { sources, droppedSources, research: attempts })
@@ -2054,7 +2203,9 @@ export function createPublicCourseBuilder({
     const fitted = fitToLength(checked, { minutes })
     // an interaction the course compiler cannot draw (a choice too long for its board, a piece it cannot place) goes,
     // not the whole draft: the gate then says what is missing and the self-review or the author puts it back
-    const parts = repairToCompile(fitted.removed.length ? fitted.parts : checked, { sources: draft.sources, sensitive: draft.policy.sensitive }).parts
+    const drawable = repairToCompile(fitted.removed.length ? fitted.parts : checked, { sources: draft.sources, sensitive: draft.policy.sensitive }).parts
+    // columns just over the gate's share: a standalone column step goes when nothing else then fails (trimColumns)
+    const parts = trimColumns(drawable, { sources: draft.sources, sensitive: draft.policy.sensitive, minutes, now: now().getTime() }).parts
     // and so do the course's title, summary and badge name, which the catalog and the badge show
     if (checkText([made.title, made.summary, made.badgeName].join(' '), { mode: 'content' }).verdict !== 'ok') throw problem(422, 'declined', DECLINE_COPY.blocked)
     const at = now().toISOString()
@@ -2082,12 +2233,6 @@ export function createPublicCourseBuilder({
     return { draft: saved, input }
   }
 
-  // The rubric passes the gate's bar (course-quality.mjs: every score rubricMin or more, an average of rubricMean or more)
-  const rubricPasses = (rubric) => {
-    const values = RUBRIC_KEYS.map((key) => rubric?.scores?.[key])
-    if (!values.every(Number.isFinite)) return false
-    return values.every((v) => v >= QUALITY_LIMITS.rubricMin) && values.reduce((a, b) => a + b, 0) / values.length >= QUALITY_LIMITS.rubricMean
-  }
   // A self-review round may run: the build keeps improveReserve of its spending limit (and improveMinMicros) after it
   async function canImprove(draft) {
     const status = await caps.buildStatus({ build: draft.build }).catch(() => null)
@@ -2137,8 +2282,7 @@ export function createPublicCourseBuilder({
       }
       const current = tried?.draft || (await drafts.findOne({ _id: best._id })) || best
       const triedGaps = tried?.draft.rubric ? gapsOf(tried.draft) : null
-      // better: fewer of the gate's own items failing, then a review at least as good
-      if (triedGaps && (triedGaps.length < bestGaps.length || (triedGaps.length === bestGaps.length && tried.draft.rubric.mean >= best.rubric.mean))) {
+      if (triedGaps && rewriteWins({ gaps: triedGaps, rubric: tried.draft.rubric }, { gaps: bestGaps, rubric: best.rubric })) {
         best = await save(tried.draft, { rubric: { ...tried.draft.rubric, history } })
         bestInput = tried.input
         bestGaps = triedGaps
