@@ -558,6 +558,8 @@ const CONSTANTS = {
     // Slatebox Business bought in the app for a team (server/methods/business.js)
     business: {
       offer: 'business.offer',
+      // Business's prices for anyone, a guest or someone signed out included (the team page's sign-up wall, growth tick 64)
+      prices: 'business.prices',
       checkout: 'business.checkout',
       confirm: 'business.confirm',
       renewal: 'business.renewal',

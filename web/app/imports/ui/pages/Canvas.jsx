@@ -65,7 +65,7 @@ import {
   importDiagramDialog,
   agentStarterRun,
   maintainedNoteIds,
-  phoneEditingSlate,
+  phoneViewSlate,
 } from '../jotai/atoms'
 
 // global models
@@ -154,7 +154,7 @@ import SlateWelcome from '../components/SlateWelcome'
 import SlateLoading from '../components/SlateLoading'
 import useMinimapWhenNeeded from '../common/useMinimapWhenNeeded'
 import usePhoneView from '../common/usePhoneView'
-import { PHONE_CANVAS_EDIT_WELCOME, PHONE_CANVAS_WELCOME, PHONE_NOTE_LIMITS, phoneCanvasMode, readPhoneEditing, writePhoneEditing } from '../common/phoneView.mjs'
+import { PHONE_CANVAS_EDIT_WELCOME, PHONE_CANVAS_WELCOME, PHONE_NOTE_LIMITS, phoneBannerSlate, phoneCanvasMode, readPhoneEditing, writePhoneEditing } from '../common/phoneView.mjs'
 import PhoneModeButton from '../components/PhoneModeButton'
 import addNote from '../components/node/addNote'
 import { useNoteOnDoubleClick } from '../common/newNote.mjs'
@@ -387,9 +387,6 @@ export default function Canvas() {
   const phoneView = onPhone && !phoneEditing
   const phoneViewRef = React.useRef(phoneView)
   React.useLayoutEffect(() => { phoneViewRef.current = phoneView }, [phoneView])
-  // The phone banner speaks of view mode: it steps aside while the phone edits this slate.
-  const setPhoneEditingSlate = useSetAtom(phoneEditingSlate)
-  React.useEffect(() => { setPhoneEditingSlate(Boolean(onPhone && phoneEditing)); return () => setPhoneEditingSlate(false) }, [onPhone, phoneEditing])
   // A phone edits with the simple tools (2026-12-03): the engine hears it per note (events.nodeCapabilities).
   const onPhoneRef = React.useRef(onPhone)
   onPhoneRef.current = onPhone
@@ -1613,6 +1610,14 @@ export default function Canvas() {
   const phoneMode = phoneCanvasMode({ phone: onPhone, editing: phoneEditing, readOnly: Boolean(accessLevel.current.isReadOnly) && !mayJoinBoard })
   const phoneModeControl = boardLoaded && !asEmbed && (phoneMode.offerEdit || phoneMode.offerDone)
     ? <PhoneModeButton editing={phoneMode.offerDone} onChange={setPhoneEditing} /> : null
+  // The phone banner speaks of view mode, so it shows only on this slate while this phone views it (growth tick 64):
+  // not while editing, not on a course's step, and saying "Tap Edit" only where Edit is offered. Leaving the slate
+  // takes it away (My slates, the pay sheet and a 404 have no slate, so no banner).
+  const setPhoneViewSlate = useSetAtom(phoneViewSlate)
+  const bannerSlate = phoneBannerSlate({ phone: onPhone, loaded: boardLoaded, embedded: Boolean(asEmbed), learning: Boolean(learnMode.projectId), mode: phoneMode })
+  const bannerOfferEdit = bannerSlate ? bannerSlate.offerEdit : null
+  React.useEffect(() => { setPhoneViewSlate(bannerOfferEdit === null ? null : { offerEdit: bannerOfferEdit }) }, [bannerOfferEdit])
+  React.useEffect(() => () => setPhoneViewSlate(null), [])
   // In view mode a commenter (the comment role, or an editor in a team, as "+ Add" offers it) still adds a
   // comment: the comment note, its thread open in the drawer, as "+ Add" makes it.
   // (offerEdit: a phone in view mode, for someone the sharing lets comment or edit.)

@@ -37,7 +37,7 @@ export function usePayAction() {
 }
 
 /**
- * The ways on inside a chat's own message (inline): the short reason, then "Get Slatebox Pro credits — $5/month" and "Add a
+ * The ways on inside a chat's own message (inline): the short reason, then "Get Slatebox Pro credits — $5 a month" and "Add a
  * balance" as buttons in the bubble, each opening the same pay sheet on its pane (the person pays there, with their own
  * click, or not at all); the surface's retry runs once the server has the payment. Pro switched on since: "Run it now".
  */

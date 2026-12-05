@@ -1,6 +1,8 @@
 // On a phone, once per device until dismissed: slates open in view mode here and Edit makes changes;
 // with a store listing set it also points to the app. The store buttons come from settings.public.mobile
-// (phoneView.mjs phoneBanner). Not on the sign-in pages the phone app opens (bannerHiddenOn).
+// (phoneView.mjs phoneBanner). Only on a slate the phone is viewing in view mode (Canvas.jsx sets phoneViewSlate:
+// never on My slates, a page, the pay sheet or a 404, growth tick 64), and "Tap Edit" only where Edit is offered.
+// Not on the sign-in pages the phone app opens (bannerHiddenOn).
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useLocation } from '../router'
@@ -8,7 +10,7 @@ import { useAtomValue } from 'jotai'
 import { Alert, Box, Button, Typography } from '@mui/material'
 import usePhoneView from '../common/usePhoneView'
 import { bannerHiddenOn, dismissPhoneBanner, phoneBanner } from '../common/phoneView.mjs'
-import { isSlateEmbedded, phoneEditingSlate } from '../jotai/atoms'
+import { isSlateEmbedded, phoneViewSlate } from '../jotai/atoms'
 
 const storage = () => { try { return window.localStorage } catch { return null } }
 
@@ -39,11 +41,13 @@ export default function PhoneAppBanner() {
   const phoneView = usePhoneView()
   const location = useLocation()
   const embedded = useAtomValue(isSlateEmbedded)
-  // On a slate the phone is editing (one it made, or after Edit) the banner's "view mode" line is not true: it waits.
-  const editing = useAtomValue(phoneEditingSlate)
+  // Its words are about a slate in view mode: only while the canvas says this phone views one ({ offerEdit }). A slate
+  // the phone is editing (one it made, or after Edit), a course's step and every page without a slate leave it null.
+  const viewing = useAtomValue(phoneViewSlate)
+  const offerEdit = Boolean(viewing?.offerEdit)
   const [closed, setClosed] = React.useState(false)
-  const banner = React.useMemo(() => phoneBanner({ settings: Meteor.settings, storage: storage() }), [])
-  const shown = Boolean(phoneView && !closed && banner && !embedded && !editing && !embeddedView(location) && !bannerHiddenOn(location.pathname))
+  const banner = React.useMemo(() => phoneBanner({ settings: Meteor.settings, storage: storage(), offerEdit }), [offerEdit])
+  const shown = Boolean(phoneView && viewing && !closed && banner && !embedded && !embeddedView(location) && !bannerHiddenOn(location.pathname))
   const ref = React.useRef(null)
   useRoomFor(ref, shown)
   if (!shown) return null
@@ -57,9 +61,11 @@ export default function PhoneAppBanner() {
         '& .MuiAlert-message': { py: 0.75, minWidth: 0 }, '& .MuiAlert-action': { pt: 0, mr: -0.5 },
       }}>
       <Typography component="p" sx={{ fontSize: 13.5, fontWeight: 600, lineHeight: 1.3 }}>{banner.text}</Typography>
-      <Typography component="p" sx={{ fontSize: 12.5, lineHeight: 1.3 }}>
-        {banner.editLine}
-      </Typography>
+      {banner.editLine && (
+        <Typography component="p" sx={{ fontSize: 12.5, lineHeight: 1.3 }}>
+          {banner.editLine}
+        </Typography>
+      )}
       {banner.stores.length > 0 && (
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 0.75 }}>
           {banner.stores.map((store) => (

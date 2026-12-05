@@ -23,6 +23,7 @@ import PasskeySignIn from '../passkeys/PasskeySignIn'
 import SocialSignIn from '../social/SocialSignIn'
 import SchoolSignInButtons from '../classes/SchoolSignInButtons'
 import { focusOnLoad } from '../passkeys/passkey-request.mjs'
+import BusinessWall, { useBusinessWall } from '../components/teams/BusinessWall'
 
 export default function Login() {
   const navigate = useNavigate()
@@ -34,6 +35,8 @@ export default function Login() {
   // asked for (billing/pay/pay-url.mjs), else home.
   const signedInPlace = loginDestination(query)
   const destination = signedInPlace !== '/' ? signedInPlace : loginReturn(query) || '/'
+  // Sent here by "Get Slatebox Business" (?pay=business, growth tick 64): the plan picked and its price, before signing in.
+  const businessWall = useBusinessWall({ pay: query.get('pay'), plan: query.get('plan'), account: 'signed-out' })
   const { email } = useParams()
   const setGlobalMessage = useSetAtom(globalMessage)
   // A first visit is greeted as one; a browser that has been signed in before says Welcome back.
@@ -141,6 +144,7 @@ export default function Login() {
         <Typography sx={{ color: 'text.secondary', textAlign: 'center', fontSize: 17, lineHeight: 1.45, mb: 3 }}>
           {welcome.lede}
         </Typography>
+        {businessWall && <Box sx={{ mb: 3 }}><BusinessWall wall={businessWall} compact /></Box>}
         <SsoSignIn next={destination} />
         {/* Under "SSO only" there are no guests and no passwords: single sign-on is the way in. */}
         {sso.only ? null : <>

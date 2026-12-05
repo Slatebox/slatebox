@@ -202,7 +202,30 @@ const readSession = async (stripe, sessionId) => {
   }
 }
 
+// business.prices' answer, kept a minute: anyone may ask, so a price Stripe refuses is not looked up (and alerted)
+// on every page view. Stripe's own read is cached 10 minutes (businessPrice).
+let publicPrices = { until: 0, answer: null }
+
 Meteor.methods({
+  // Business's prices for anyone, a guest or someone signed out included (growth tick 64): the team page's sign-up wall
+  // and the sign-in page a "Get Slatebox Business" link opens say what Business costs before there is an account or a
+  // team. Only Stripe's amounts, nothing about a person or a team. → { prices: [{ interval, unitAmount, currency }] },
+  // or null where Business is not sold here (or a price can't be used: the sheet then offers "Talk to us").
+  async [CONSTANTS.methods.business.prices]() {
+    requireCloudLicense()
+    if (!cloudReady() || !businessOnSale(Meteor.settings)) return null
+    if (publicPrices.until > Date.now()) return publicPrices.answer
+    let answer = null
+    try {
+      const stripe = stripeClient()
+      answer = { prices: await Promise.all(BUSINESS_INTERVALS.map(async (interval) => offerOfPrice(await businessPrice(stripe, interval), interval))) }
+    } catch {
+      answer = null
+    }
+    publicPrices = { until: Date.now() + 60_000, answer }
+    return answer
+  },
+
   // The team page and the sheet: whether Business is sold here, the amounts Stripe has for it, the
   // team's members and where the team stands. → { onSale, manager, members, prices, summary, contactUrl, pricingUrl }
   //

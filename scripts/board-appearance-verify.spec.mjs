@@ -8,7 +8,7 @@
 // 2. "make it pop" offers looks to choose from; "color Do now green" colors one quadrant.
 // 3. The look survives a reload, shows live for a second person (a fresh guest on the slate made public locally), is
 //    carried into a library fork (Branch off the saved item) and drawn in the item's still picture (its library page).
-// 4. A request only the agent can do is refused inside its own message with "Get Slatebox Pro credits — $5/month", which opens
+// 4. A request only the agent can do is refused inside its own message with "Get Slatebox Pro credits — $5 a month", which opens
 //    the pay sheet on its Pro pane in place. Nothing is paid: the sheet is closed.
 //
 //   SLATEBOX_ORIGIN=http://127.0.0.1:3700 SLATEBOX_PROMOTE=<promote.sh> SLATEBOX_AI_LOG=<stub log> SLATEBOX_MONGO=<url> \
@@ -186,7 +186,7 @@ for (const size of [{ name: 'desktop', width: 1440, height: 900 }, { name: 'phon
     await say(page, 'Write three cards about onboarding risks and score them')
     const refusal = panel(page).locator('[data-chat-turn="slatebox"] [data-inline-pay]').last()
     await expect(refusal).toBeVisible({ timeout: 60000 })
-    const pro = refusal.getByRole('button', { name: 'Get Slatebox Pro credits — $5/month' })
+    const pro = refusal.getByRole('button', { name: 'Get Slatebox Pro credits — $5 a month' })
     await expect(pro).toBeVisible()
     await expect(refusal.getByRole('button', { name: 'Add a balance' })).toBeVisible()
     // In sight without scrolling, on a phone too (the starters wait while it is the newest turn).

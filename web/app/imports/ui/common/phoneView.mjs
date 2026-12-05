@@ -65,15 +65,35 @@ function dismissed(storage) {
 // settings.public.mobile (appStoreUrl, playStoreUrl). With a store set, the banner points to the app;
 // with none (no listing yet, or a self-hosted server that names no store), it only says slates open in
 // view mode and Edit makes changes. It never promises an app that is not listed.
-export function phoneBanner({ settings, storage } = {}) {
+// offerEdit: the slate shows Edit to this person (phoneCanvasMode offerEdit). A reader has no Edit, so the banner never
+// tells them to tap it (growth tick 64): editLine is then only the view-mode words, or null when the text says them.
+export function phoneBanner({ settings, storage, offerEdit = true } = {}) {
   if (dismissed(storage)) return null
   const mobile = settings?.public?.mobile ?? {}
   const stores = STORES.map(({ key, label }) => ({ label, href: storeHref(mobile[key]) })).filter((store) => store.href)
+  const tapEdit = offerEdit ? 'Tap Edit to make changes.' : null
   return {
     text: stores.length ? 'Slatebox works best in the app.' : 'Slates open in view mode here.',
-    editLine: stores.length ? 'Slates open in view mode here. Tap Edit to make changes.' : 'Tap Edit to make changes.',
+    editLine: stores.length ? ['Slates open in view mode here.', tapEdit].filter(Boolean).join(' ') : tapEdit,
     stores,
   }
+}
+
+/**
+ * Whether the phone banner belongs on the page, and what it may say of Edit (growth tick 64). Its words are about a
+ * slate open in view mode, so it shows only there: on a slate this phone is viewing, not editing. Never on My slates,
+ * a page, the pay sheet or a 404 (no slate: the launch rehearsal found it on all of them, with no Edit anywhere), a
+ * course player (its own bar, no Edit), an embedded slate, or a slate still loading.
+ *   phone     usePhoneView()
+ *   loaded    the slate is on the canvas
+ *   embedded  the slate is shown inside something else (an embed, a presentation)
+ *   learning  the slate is a course's step (?learn=)
+ *   mode      phoneCanvasMode's answer ({ locked, offerEdit })
+ *   → { offerEdit } (Canvas.jsx hands it to PhoneAppBanner through the phoneViewSlate atom) | null
+ */
+export function phoneBannerSlate({ phone, loaded, embedded, learning, mode } = {}) {
+  if (!phone || !loaded || embedded || learning || !mode?.locked) return null
+  return { offerEdit: Boolean(mode.offerEdit) }
 }
 
 // Pages the phone app opens in its sign-in browser: the app is already there, so no banner. And the pages that

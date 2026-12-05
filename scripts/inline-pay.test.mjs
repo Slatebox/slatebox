@@ -1,6 +1,6 @@
 // The meter's refusal in a chat carries its ways on inside the message (owner, 2026-11-24: "the AI top up offer should
 // include the link right in the chat to upgrade to pro with the same stripe component so it can be done right then,
-// really easily"): "Get Slatebox Pro credits — $5/month" and "Add a balance" as buttons in the bubble, each opening the same in-app
+// really easily"): "Get Slatebox Pro credits — $5 a month" and "Add a balance" as buttons in the bubble, each opening the same in-app
 // pay sheet on its pane, the request run again once the server has the payment. Nothing is charged here: the sheet takes
 // the person's own click, or nothing happens.
 import test from 'node:test'
@@ -17,9 +17,12 @@ test('a Pro refusal offers both, Pro first: Pro for a month and a balance, each 
   // Restated (paid funnel review, 2026-11-30): Pro is sold as credits (owner pricing rule), so the button says so, as the
   // next-step links agents hand on do (next-step.mjs 'Get Slatebox Pro credits').
   assert.deepEqual(actions, [
-    { action: 'pro', wallet: null, choice: { interval: 'month' }, label: 'Get Slatebox Pro credits — $5/month' },
+    { action: 'pro', wallet: null, choice: { interval: 'month' }, label: 'Get Slatebox Pro credits — $5 a month' },
     { action: 'topup', wallet: 'me', choice: null, label: 'Add a balance' },
   ])
+  // Restated (growth tick 64): Pro's amount in the words every other offer uses, said from pro/prices.mjs, never typed in.
+  assert.doesNotMatch(read('imports/ui/components/billing/pay/pay-notice.mjs'), /\$5/)
+  assert.match(read('imports/ui/components/billing/pay/pay-notice.mjs'), /proPriceWords\('month'\)\.label/)
   // The message stays short: the buttons say the rest.
   assert.equal(inlineRefusalText(pro, actions), 'This needs Slatebox Pro or a balance. Choose one here and it runs as soon as it’s paid.')
   // The month's included amount used up: a balance is what is asked for, and Pro is offered beside it.

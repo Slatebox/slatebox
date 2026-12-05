@@ -165,9 +165,10 @@ test('the canvas: the engine hears read-only in a phone\'s view mode, per gestur
   assert.match(canvas, /const canShowConversation = boardLoaded && \(workshopSlate/)
   // No call controls on a phone, viewing or editing (2026-12-03: the bar under the canvas has no room for them).
   assert.match(canvas, /const showHuddle = Boolean\(boardLoaded && !onPhone && /)
-  // The banner (which speaks of view mode) steps aside while the phone edits the slate.
-  assert.match(canvas, /setPhoneEditingSlate\(Boolean\(onPhone && phoneEditing\)\); return \(\) => setPhoneEditingSlate\(false\)/)
-  assert.match(ui('components/PhoneAppBanner.jsx'), /const shown = Boolean\(phoneView && !closed && banner && !embedded && !editing && /)
+  // The banner (which speaks of view mode) shows only while the phone views this slate: never while it edits it, and
+  // never on a page with no slate (growth tick 64; scripts/phone-banner-slate.test.mjs has the rest).
+  assert.match(canvas, /const bannerSlate = phoneBannerSlate\(\{ phone: onPhone, loaded: boardLoaded, embedded: Boolean\(asEmbed\), learning: Boolean\(learnMode\.projectId\), mode: phoneMode \}\)/)
+  assert.match(ui('components/PhoneAppBanner.jsx'), /const shown = Boolean\(phoneView && viewing && !closed && banner && !embedded && /)
   assert.match(canvas, /const viewOnly = phoneView \|\| Boolean\(accessLevel\.current\.isReadOnly\)/)
   assert.match(canvas, /setCanManageSlate\(Boolean\(Meteor\.userId\(\) && !viewOnly && /)
   assert.match(canvas, /readOnly=\{Boolean\(asEmbed\) \|\| phoneView\}/)

@@ -150,8 +150,10 @@ export const slatePrivacy = atom({})
 
 export const isSlateEmbedded = atom(false)
 
-// A phone is editing the slate open now (Canvas.jsx): the phone banner, which speaks of view mode, steps aside.
-export const phoneEditingSlate = atom(false)
+// The slate open now, while a phone views it in view mode (Canvas.jsx, phoneView.mjs phoneBannerSlate): { offerEdit },
+// or null (no slate, a slate the phone is editing, a course's step). The phone banner, which speaks of view mode and
+// Edit, shows only while it is set (growth tick 64: it had shown on every page but an edited slate).
+export const phoneViewSlate = atom(null)
 
 export const slateLastEmbedTemplate = atom(null)
 

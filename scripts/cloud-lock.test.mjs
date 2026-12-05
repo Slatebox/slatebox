@@ -158,9 +158,9 @@ test('every payment and meter path goes through the lock (the paths the docs pas
   assert.match(wallet, /function requireMeter\(\) \{\n {2}requireCloudLicense\(\)/)
   // Pro's methods
   assert.match(app('server/methods/pro.js'), /function requireCloud\(\) \{\n {2}requireCloudLicense\(\)/)
-  // Business's methods: all five refuse with cloud_only first
+  // Business's methods: all six refuse with cloud_only first (business.prices, growth tick 64, the sixth)
   const business = app('server/methods/business.js')
-  assert.equal(business.match(/requireCloudLicense\(\)\n/g).length, 5)
+  assert.equal(business.match(/requireCloudLicense\(\)\n/g).length, 6)
   assert.match(business, /const cloudReady = \(\) => paymentsOn\(\) && meterOn\(\)/)
   // the webhook answers 404 before it reads anything
   const hooks = app('server/stripeHooks.js')

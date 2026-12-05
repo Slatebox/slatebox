@@ -1,6 +1,7 @@
 // /team: a person in a team manages it here (ManageOrganization: the header, Slatebox Business and
 // the people); a person without one makes one (CreateOrganization), once they have saved their work
-// and verified their email.
+// and verified their email. Opened from "Get Slatebox Business" (?pay=business), the page first says what
+// Business costs and brings, and the next step (BusinessWall, growth tick 64).
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useSetAtom } from 'jotai'
@@ -17,6 +18,8 @@ import CONSTANTS from '../../api/common/constants'
 import { registrationDetails } from '../jotai/atoms'
 import { multiTeamHere } from '../components/teams/TeamSwitcher'
 import { educationActive } from '../../api/education/entitlement.mjs'
+import BusinessWall, { useBusinessWall } from '../components/teams/BusinessWall'
+import { wallAccount } from '../components/teams/business-wall.mjs'
 
 export default function Team() {
   const setRegistrationDetails = useSetAtom(registrationDetails)
@@ -33,6 +36,8 @@ export default function Team() {
   )
 
   const params = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search)
+  // "Get Slatebox Business" from the pricing page, before there is a team to buy it for: its price and the next step
+  const wall = useBusinessWall({ pay: params.get('pay'), plan: params.get('plan'), account: meReady ? wallAccount(user) : null })
   // another team, for a person already in one (server/teams; the account menu's "New team")
   if (org && multiTeamHere() && params.get('new') === '1') {
     return page(<CreateOrganization privateBetaAccess another />, {
@@ -47,27 +52,32 @@ export default function Team() {
   }
 
   const blocked = user && (user.isAnonymous || !user.emails?.[0]?.verified)
-  const registerOrVerify = () => setRegistrationDetails({
-    type: 'registration',
-    registrationOpen: true,
-    registrationMessage: user?.isAnonymous
-      ? `Save your work before creating a ${lower}.`
-      : `Before you can create a ${lower}, you must verify your email`,
-  })
+  let registrationMessage = `Before you can create a ${lower}, you must verify your email`
+  if (user?.isAnonymous) {
+    registrationMessage = wall
+      ? `Create a free account to get Slatebox Business for your ${lower}. Your work comes with you.`
+      : `Save your work before creating a ${lower}.`
+  }
+  const registerOrVerify = () => setRegistrationDetails({ type: 'registration', registrationOpen: true, registrationMessage })
+
+  let start = <CreateOrganization privateBetaAccess />
+  if (blocked && wall) start = <BusinessWall wall={wall} onAction={registerOrVerify} titled={false} />
+  else if (blocked) {
+    start = (
+      <Box sx={(theme) => ({ bgcolor: 'shell.surface', border: '1px solid', borderColor: 'shell.border', borderRadius: '14px', p: 2,
+        ...theme.applyStyles('dark', { bgcolor: 'background.paper' }) })}>
+        <Typography variant="body2" sx={{ mb: 1.5 }}>Save your work and verify your email before making a {lower}.</Typography>
+        <Button variant="contained" onClick={registerOrVerify}>{user?.isAnonymous ? 'Save my Slatebox' : 'Verify email'}</Button>
+      </Box>
+    )
+  }
 
   return page(
     <Box sx={{ display: 'grid', gap: 2 }}>
-      {blocked ? (
-        <Box sx={(theme) => ({ bgcolor: 'shell.surface', border: '1px solid', borderColor: 'shell.border', borderRadius: '14px', p: 2,
-          ...theme.applyStyles('dark', { bgcolor: 'background.paper' }) })}>
-          <Typography variant="body2" sx={{ mb: 1.5 }}>Save your work and verify your email before making a {lower}.</Typography>
-          <Button variant="contained" onClick={registerOrVerify}>{user?.isAnonymous ? 'Save my Slatebox' : 'Verify email'}</Button>
-        </Box>
-      ) : (
-        <CreateOrganization privateBetaAccess />
-      )}
+      {wall && !blocked && <BusinessWall wall={wall} />}
+      {start}
     </Box>,
-    {
+    blocked && wall ? { title: wall.title, subtitle: wall.next } : {
       title: `Create your ${lower}`,
       subtitle: `Work on slates together, share them with everyone on the ${lower}, and manage who can do what.`,
     },
