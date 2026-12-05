@@ -68,9 +68,21 @@
 //   Quote    { text (25 words or fewer, without quotation marks: the player adds them), by, source (https), check }
 //   Credit   { what, who, license, url }
 //
+// Camera journeys (course-journey.mjs; owner 2026-12-05: a course is a guided journey across one slate, never a deck of
+// single-station cuts). A script with `camera: 2` is laid out to travel across (the course map, a rail of moments per
+// era, a paper specimen per moment) and its tour gets beats. Then any step may carry
+//   journey  { before?: [move] (at most 3), after?: [move] (at most 2, played once the question is answered), skip?: true }
+//            a move is a preset name (overview, enter-era, walk, inspect, connect, compare, question-in-context,
+//            reveal-in-context) or { move: overview|zoom|pan|push|pull|hold, target, reason: context|compare|follow|
+//            detail|connect|arrive, focus?, duration? } aimed at a named region: course, spine, era, rail, pin, moment,
+//            specimen, quote, beforeAfter, cluster, station, era:<id>, moment:<id>, pin:<id>, thread:<id>, pins:<id>,<id>
+//   buildsOn (exhibit) [exhibitId | { id, label? (4 words or fewer) }] (at most 3): drawn as threads between the moments
+// Without a journey the defaults (defaultJourney) use the canvas; a target the slate lacks is refused when compiled.
+//
 // Interactive steps (poll, confidence, predict, check, reflect, eraCheck) never block Next: a learner may skip one.
 // Only eraCheck counts toward completion (its path step's pass mark and the certificate rule, as before).
 import { parseMediaUrl } from 'slateboxjs/operations'
+import { journeyProblems } from './course-journey.mjs'
 
 export const SCRIPT_VERSION = 1
 /** Round 2's interactions (each a smart component of the engine catalog under the same name). */
@@ -262,6 +274,8 @@ export function validateScript(script, course = null, { requireCites = false } =
     if (!Array.isArray(step.cites) || !step.cites.length || step.cites.length > CITE_LIMIT || step.cites.some((url) => !https(url))) bad('cites', `${where}: cites lists 1 to ${CITE_LIMIT} https artifact addresses.`, step.id)
     else for (const url of step.cites) if (!cited.has(urlKey(url))) bad('cite_unknown', `${where} cites ${url}, which is not an artifact of this course.`, step.id)
   }
+  // camera journeys: the script's camera, each step's journey, each exhibit's buildsOn (course-journey.mjs)
+  journeyProblems(script, bad)
   for (const own of course?.path || []) {
     if (own.required === false || !['read', 'present', 'check'].includes(own.kind)) continue
     if (!played.has(own.stepId)) bad('path_unplayed', `The course's step ${own.stepId} (${own.kind}) is not played by any step of the script, so the course could never be finished in the player.`, own.stepId)
