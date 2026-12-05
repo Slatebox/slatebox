@@ -58,8 +58,87 @@ export const pageWords = (html) => String(html ?? '')
 export const plainPhrase = (text) => String(text ?? '').replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim()
 const wordsIn = (text) => (String(text ?? '').match(/\S+/g) || []).length
 
+/**
+ * Where a page holds a phrase: its own words exactly, or (loose) the same words in the same order with only case,
+ * punctuation and spacing different ("Earth's surface" and "earth’s surface", "move about 3 cm" and "move about 3
+ * cm,"). Never a different or missing word: a paraphrase the page does not hold word for word is not found. Quotes
+ * are held to the exact words (loose false). text: pageWords output. → { at, length } in text | null
+ */
+export function findPhrase(text, phrase, { loose = true } = {}) {
+  const page = String(text ?? '')
+  const wanted = plainPhrase(phrase)
+  if (!wanted) return null
+  const exact = page.indexOf(wanted)
+  if (exact >= 0) return { at: exact, length: wanted.length }
+  if (!loose) return null
+  // both sides as lower-case words joined by one space; map each kept character back to the page
+  const fold = (value) => {
+    const chars = []
+    const at = []
+    let gap = false
+    for (let i = 0; i < value.length; i += 1) {
+      const c = value[i].toLowerCase()
+      if (/[\p{L}\p{N}]/u.test(c)) {
+        if (gap && chars.length) { chars.push(' '); at.push(i) }
+        chars.push(c)
+        at.push(i)
+        gap = false
+      } else gap = true
+    }
+    return { text: chars.join(''), at }
+  }
+  const want = fold(wanted).text
+  if (!want) return null
+  const folded = fold(page)
+  let from = 0
+  while (from <= folded.text.length) {
+    const hit = folded.text.indexOf(want, from)
+    if (hit < 0) return null
+    const end = hit + want.length
+    // whole words only: "plate" never matches inside "plates"
+    const before = hit === 0 || folded.text[hit - 1] === ' '
+    const after = end === folded.text.length || folded.text[end] === ' '
+    if (before && after) return { at: folded.at[hit], length: folded.at[end - 1] + 1 - folded.at[hit] }
+    from = hit + 1
+  }
+  return null
+}
+
+/**
+ * The date a page gives itself, from its own markup: published or modified dates in meta tags (article:published_time,
+ * datePublished, DC.date...), JSON-LD, or a <time datetime>. A research answer often leaves a page's date out when the
+ * page shows none in its text; this is the page's own word for it, never a guess. html: the page as fetched.
+ * → 'YYYY-MM-DD' | 'YYYY-MM' | null (the first one found, published before modified)
+ */
+export function pageDate(html) {
+  const raw = String(html ?? '').slice(0, 400_000)
+  const iso = (value) => {
+    const m = String(value ?? '').match(/\b((?:19|20)\d{2})-(\d{2})(?:-(\d{2}))?/)
+    if (!m) return null
+    const month = Number(m[2])
+    const day = m[3] ? Number(m[3]) : null
+    if (month < 1 || month > 12 || (day !== null && (day < 1 || day > 31))) return null
+    return day ? `${m[1]}-${m[2]}-${m[3]}` : `${m[1]}-${m[2]}`
+  }
+  const metaContent = (names) => {
+    for (const name of names) {
+      const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      const tag = new RegExp(`<meta[^>]+(?:property|name|itemprop)\\s*=\\s*["']${esc}["'][^>]*>`, 'i').exec(raw)
+      const content = tag && /content\s*=\s*["']([^"']+)["']/i.exec(tag[0])
+      const found = content && iso(content[1])
+      if (found) return found
+    }
+    return null
+  }
+  const published = ['article:published_time', 'datePublished', 'date', 'dc.date', 'dcterms.date', 'dc.date.issued', 'dcterms.created', 'citation_publication_date', 'citation_date', 'pubdate', 'publish-date', 'og:published_time']
+  const modified = ['article:modified_time', 'dateModified', 'dcterms.modified', 'og:updated_time', 'last-modified']
+  const jsonLd = (key) => iso(new RegExp(`"${key}"\\s*:\\s*"([^"]+)"`).exec(raw)?.[1])
+  const timeTag = iso(/<time[^>]+datetime\s*=\s*["']([^"']+)["']/i.exec(raw)?.[1])
+  return metaContent(published) || jsonLd('datePublished') || metaContent(modified) || jsonLd('dateModified') || timeTag || null
+}
+
 /** How much of a confirmed page the builder keeps around its check phrase (before and after it, in characters). */
-export const EXCERPT_LIMITS = Object.freeze({ before: 700, after: 1500 })
+export const EXCERPT_LIMITS = Object.freeze({ before: 1200, after: 2800 })
 /**
  * The page's own words around a phrase it holds, cut at sentence ends where it can: what the course builder drafts
  * from beside the check phrase, so a course can teach the facts the page states next to it, not the phrase alone.
@@ -67,9 +146,10 @@ export const EXCERPT_LIMITS = Object.freeze({ before: 700, after: 1500 })
  */
 export function excerptAround(text, phrase, { before = EXCERPT_LIMITS.before, after = EXCERPT_LIMITS.after } = {}) {
   const page = String(text ?? '')
-  const wanted = plainPhrase(phrase)
-  const at = wanted ? page.indexOf(wanted) : -1
-  if (at < 0) return ''
+  const found = findPhrase(page, phrase)
+  if (!found) return ''
+  const { at } = found
+  const wanted = { length: found.length }
   let start = Math.max(0, at - before)
   let end = Math.min(page.length, at + wanted.length + after)
   // begin after the first sentence end in the lead, stop at the last sentence end in the tail
@@ -128,6 +208,9 @@ export function createSourceVerifier({ fetchUrl = safeFetchUrl(), sleep = (ms) =
     for (let i = 0; i < SOURCE_LIMITS.tries; i += 1) {
       const raw = await fetchUrl(url, { accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5', contentTypes: PAGE_TYPES })
       got = { status: raw?.status || 0, text: pageWords(raw?.text), url: typeof raw?.url === 'string' ? raw.url : url, ...(raw?.error && { error: raw.error }) }
+      // the date the page's own markup gives it (pageDate): used only for an artifact the research gave no date
+      const dated = got.status === 200 ? pageDate(raw?.text) : null
+      if (dated) got.date = dated
       // a page behind a bot check now and then answers with a challenge: it is fetched again
       if (got.status === 200 && got.text.length > SOURCE_LIMITS.minText) return got
       if (FINAL_STATUSES.has(got.status)) return got
@@ -139,7 +222,9 @@ export function createSourceVerifier({ fetchUrl = safeFetchUrl(), sleep = (ms) =
     if (!pages.has(url)) pages.set(url, fetchPage(url))
     return pages.get(url)
   }
-  const holds = (got, phrase) => Boolean(plainPhrase(phrase)) && got.text.includes(plainPhrase(phrase))
+  // a check phrase may differ from the page in case, punctuation and spacing only (findPhrase); a quote is word for word
+  const holds = (got, phrase) => Boolean(findPhrase(got.text, phrase))
+  const holdsExactly = (got, phrase) => Boolean(findPhrase(got.text, phrase, { loose: false }))
 
   /** A fact: its source page holds its check phrase. */
   async function checkFact(fact) {
@@ -159,7 +244,7 @@ export function createSourceVerifier({ fetchUrl = safeFetchUrl(), sleep = (ms) =
   async function checkQuote(quote) {
     if (wordsIn(quote.text) > SOURCE_LIMITS.quoteWords) return { status: 0, confirmed: false, reason: 'quote_long' }
     const got = await page(quote.source)
-    const confirmed = holds(got, quote.text) && (quote.check === undefined || holds(got, quote.check))
+    const confirmed = holdsExactly(got, quote.text) && (quote.check === undefined || holds(got, quote.check))
     return { status: got.status, confirmed, ...(!confirmed && { reason: got.status === 200 ? 'quote_missing' : 'page_unavailable' }) }
   }
 
@@ -219,7 +304,10 @@ export function createSourceVerifier({ fetchUrl = safeFetchUrl(), sleep = (ms) =
       const got = await page(artifact.url)
       // the page's words around its check phrase: what the draft may teach from this source (excerptAround)
       const excerpt = excerptAround(got.text, artifact.check)
-      artifacts.push(stamp({ ...artifact, ...(excerpt && { excerpt }) }))
+      // no date from the research: the page's own (pageDate), marked as read from the page
+      const undated = !/^\d{4}(-\d{2}(-\d{2})?)?$/.test(String(artifact.date || ''))
+      const dated = undated && got.date ? { date: got.date, dateFrom: 'page' } : {}
+      artifacts.push(stamp({ ...artifact, ...dated, ...(excerpt && { excerpt }) }))
       // an org vouches for a video's publisher only when the artifact's own page names it
       citedOrgs.push(...orgNames(artifact.org).filter((name) => holds(got, name)))
       if (candidate.quote) {

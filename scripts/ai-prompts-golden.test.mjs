@@ -161,6 +161,12 @@
 // US spelling (2026-12-05): start.talk.system gained one line asking for American English (color, center, favorite, organize)
 // and agent, not AI, for Slatebox's assistant (the low-effort start talk wrote centre, favourites, colour in its briefs), so
 // start:talkFirst, :talkSite and :talkPlan were recorded again; that line is their only change. Every other site kept its bytes.
+// Course builder depth (2026-12-05, the publish gate marked drafts down for depth): learn.public.draft.system asks for
+// depth from the pages (facts taught before they are asked about, a skill taught stage by stage), counts columns, and
+// names what the boards draw (choices of 60 characters or fewer; a pipeline of three or four stages, its tool schema
+// too); learn.public.improve.user teaches substance inside the steps already there. learn.public:draft, :revise (the
+// shared step schema), :improve and :researchRetry (the simpler second ask now also follows an answer whose sources too
+// few held up) were recorded again; every other site kept its bytes.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
