@@ -3,13 +3,22 @@
 // handed in (`call(method, input)`) and so is `ensureUser()` (the page makes a guest on the first send, as /new does),
 // so tests drive it with stand-ins. .jsx so plain node tests load it.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { answerInput, composerMode, refusalWords, skipInput } from '../../../../api/common/learn/course-builder-ui.mjs'
+import { BUILDER_WORDS, TOPIC_MAX, answerInput, composerMode, isGoNow, refusalWords, sharedIn, skipInput, upgradeCard } from '../../../../api/common/learn/course-builder-ui.mjs'
 
 const POLL_MS = 4000
 const BEAT_MS = 450
 
-export default function useCourseBuild({ call, ensureUser = async () => {}, initialTopic = '', reducedMotion = false, poll = POLL_MS, beat = BEAT_MS }) {
+export default function useCourseBuild({ call, ensureUser = async () => {}, initialTopic = '', initialSlate = '', reducedMotion = false, poll = POLL_MS, beat = BEAT_MS }) {
   const [draft, setDraft] = useState(null)
+  // a course from the person's own resources (owner 2026-12-05), before it starts: what they shared and said
+  // ({ message, items: [resource views], unreadable: [...], brief, go }), files they attached, the upgrade card, and the
+  // talk's turns as they were said (the server keeps the plan; the page keeps the words)
+  const [shared, setShared] = useState(null)
+  const [attachments, setAttachments] = useState([])
+  // a slate Ask Slatebox sent here ("make this slate a course"): read with the rest when the person sends
+  const [slate, setSlate] = useState(initialSlate || '')
+  const [upgrade, setUpgrade] = useState(null)
+  const [said, setSaid] = useState([])
   const [value, setValue] = useState(initialTopic)
   const [target, setTarget] = useState(null)
   const [picks, setPicks] = useState({ audience: null, minutes: null })
@@ -34,7 +43,12 @@ export default function useCourseBuild({ call, ensureUser = async () => {}, init
     setDraft(next)
     if (next.stage !== 'ready') setShown(0)
   }, [])
-  const refused = useCallback((error) => { setNotice({ ...refusalWords(error), tone: error?.error === 'course_busy' ? 'warn' : 'error' }) }, [])
+  const refused = useCallback((error) => {
+    // courses from your own posts not open here: the upgrade card (Cloud), or the administrator's words (self-host)
+    const card = upgradeCard(error)
+    if (card) { setUpgrade(card); return }
+    setNotice({ ...refusalWords(error), tone: error?.error === 'course_busy' ? 'warn' : 'error' })
+  }, [])
   const run = useCallback(async (fn) => {
     setBusy(true)
     setNotice(null)
@@ -87,10 +101,57 @@ export default function useCourseBuild({ call, ensureUser = async () => {}, init
   }, [version])
 
   const mode = composerMode(draft, target)
+
+  /**
+   * The person shared their own material (links, a long paste, attached files): each is read and kept
+   * (courses.resources.add), one chip each; then the one step "go now" never skips, the inline "I wrote this or have
+   * the right to use it", shown on the conversation (startShared sends it).
+   */
+  const share = useCallback(async (words, files, slateId = '') => {
+    const found = sharedIn(words)
+    const inputs = [...(slateId ? [{ slateId }] : []), ...found.urls.map((url) => ({ url })), ...(found.paste ? [{ text: found.paste }] : []), ...files.map((f) => ({ upload: { name: f.name, base64: f.base64 } }))]
+    const go = isGoNow(words)
+    setUpgrade(null)
+    const echo = words.length > 400 ? `${words.slice(0, 380).replace(/\s+\S*$/, '')}…` : words
+    setShared({ message: [echo, ...files.map((f) => f.name)].filter(Boolean).join(' · '), items: [], unreadable: [], brief: found.words, go, reading: inputs.length })
+    setDraft(null); setPreview(null); setPublished(null); setTouched(null); setSaid([])
+    const out = await run(async () => {
+      await ensureUser()
+      const items = []
+      const unreadable = []
+      for (const input of inputs) {
+        // one at a time: each read counts against today's reads, and the chips arrive in the order shared
+        const read = await callRef.current('courses.resources.add', input) // eslint-disable-line no-await-in-loop
+        if (read?.readable) items.push(read)
+        else unreadable.push({ label: input.url || input.upload?.name || (input.slateId ? 'This slate' : 'Your text'), message: read?.message || 'Slatebox could not read that.' })
+      }
+      return { items, unreadable }
+    })
+    if (!out) { setShared(null); return }
+    setShared((had) => ({ ...had, ...out, reading: 0 }))
+    setValue('')
+    setAttachments([])
+    setSlate('')
+  }, [run, ensureUser, setTouched])
+
+  /** The person confirmed the shared resources are theirs to use: start the course (go: build straight away). */
+  const startShared = useCallback(async ({ go = false, credit = '' } = {}) => {
+    const now = shared
+    if (!now?.items?.length) return
+    const out = await run(() => callRef.current('courses.build.start', {
+      resources: now.items.map((r) => r.resourceId), attest: true, ...(now.brief && { brief: now.brief.slice(0, 600) }), ...(go && { go: true }), ...(credit && { credit: credit.slice(0, 120) }),
+    }))
+    if (out) { heard(out); setPicks({ audience: null, minutes: null }) }
+  }, [shared, run, heard])
+
   const send = useCallback(async () => {
     const words = value.trim()
     if (mode.mode === 'topic') {
+      // links, a long paste or attached files: a course from the person's own material
+      const found = sharedIn(words)
+      if (found.urls.length || found.paste || attachments.length || slate) { await share(words, attachments, slate); return }
       if (!words) return
+      if (words.length > TOPIC_MAX) { setNotice({ text: BUILDER_WORDS.topicTooLong, tone: 'error' }); return }
       const out = await run(async () => {
         await ensureUser()
         return callRef.current('courses.build.start', { topic: words })
@@ -108,12 +169,18 @@ export default function useCourseBuild({ call, ensureUser = async () => {}, init
       setDraft({ ...now, stage: 'working', working: 'research' })
       const out = await run(() => callRef.current('courses.build.answer', answerInput(now.draftId, { ...picks, angle: words })))
       if (out) { heard(out); setValue('') } else setDraft(now)
+    } else if (mode.mode === 'talk') {
+      if (!words) return
+      const now = draftRef.current
+      setSaid((had) => [...had, words])
+      const out = await run(() => callRef.current('courses.build.talk', { draftId: now.draftId, message: words }))
+      if (out) { heard(out); setValue('') } else setSaid((had) => had.slice(0, -1))
     } else if (mode.mode === 'revise') {
       if (!words) return
       const out = await run(() => callRef.current('courses.build.revise', { draftId: draftRef.current.draftId, sectionId: mode.sectionId, message: words }))
       if (out) { setTouched(mode.sectionId); heard(out); setValue(''); setTarget(null) }
     }
-  }, [value, mode.mode, mode.sectionId, picks, run, heard, ensureUser, setTouched])
+  }, [value, mode.mode, mode.sectionId, picks, run, heard, ensureUser, setTouched, attachments, share, slate])
 
   const skip = useCallback(async () => {
     const now = draftRef.current
@@ -164,10 +231,16 @@ export default function useCourseBuild({ call, ensureUser = async () => {}, init
 
   const reset = useCallback(() => {
     setDraft(null); setPreview(null); setPreviewing(null); setPublished(null); setTarget(null); setValue(''); setNotice(null); setShown(0); setTouched(null)
+    setShared(null); setAttachments([]); setUpgrade(null); setSaid([]); setSlate('')
   }, [setTouched])
+
+  /** A file the person attached (read in the browser as base64; the server reads and checks it). */
+  const attach = useCallback((file) => setAttachments((had) => [...had.filter((f) => f.name !== file.name), file].slice(0, 5)), [])
+  const unattach = useCallback((name) => setAttachments((had) => had.filter((f) => f.name !== name)), [])
 
   return {
     draft, value, setValue, target, setTarget, picks, pick: (name, v) => setPicks((had) => ({ ...had, [name]: v })), busy, notice, setNotice, shown,
     preview, previewing, published, touched, mode, send, skip, retry, act, fix, tryAnswer, publish, done, reset, loadPreview,
+    shared, setShared, share, startShared, attachments, attach, unattach, upgrade, setUpgrade, said, slate, setSlate,
   }
 }

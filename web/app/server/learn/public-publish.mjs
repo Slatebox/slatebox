@@ -292,6 +292,8 @@ export function createPublicCoursePublisher(deps) {
       visibility: choices.visibility,
       gate: { passedAt: at(), estimateMinutes: quality.estimateMinutes, ...(draft.rubric && { rubric: draft.rubric }) },
       signature: quality.signature, sourcesCheckedAt: at(), sourcesFailed: [],
+      // a course made from the author's own posts, notes or slates credits them ("Based on <title> by <author>")
+      ...(Array.isArray(entry.course.basedOn) && entry.course.basedOn.length && { basedOn: structuredClone(entry.course.basedOn) }),
     }
     if (!existing) {
       const slug = slugify(entry.title, id)

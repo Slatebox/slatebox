@@ -20,7 +20,7 @@
 //             (metering/holds.mjs's io, on MeterTotals: keys 'course-public:...')
 //   quota:    createWindowQuota (rate-limit.mjs): builds, publishes and reports a UTC day
 //   limiter:  createRateLimiter (rate-limit.mjs): the publish's spacing (openWorld)
-import { capsForTier, canBuild, courseBudgetWords, courseDayWords, publicCourseRefusalWords } from '../../imports/api/common/learn/public-course-caps.mjs'
+import { capsForTier, canBuild, courseBudgetWords, courseDayWords, publicCourseRefusalWords, resourceUpgradeWords } from '../../imports/api/common/learn/public-course-caps.mjs'
 
 export const LEDGER = 'course-public-build'
 const DAY_SECONDS = 86_400
@@ -28,6 +28,8 @@ const DAY_SECONDS = 86_400
 const dayOf = (at) => new Date(at).toISOString().slice(0, 10)
 export const buildKey = (buildId) => `${LEDGER}:build:${buildId}`
 export const cloudDayKey = (at) => `${LEDGER}:day:${dayOf(at)}`
+// a person's free tries of a course from their own resources (ever, not a day)
+export const resourceTryKey = (userId) => `${LEDGER}:resource-try:${userId}`
 
 // A build record lives on the draft, but its limits are never taken on trust: each call or revision is bounded by the
 // lower of the record and the person's tier now (a record edited or replayed from elsewhere cannot raise what Slatebox
@@ -44,6 +46,8 @@ export function boundBuild(build, nowCaps) {
 }
 
 const refuse = (code, tierCaps, extra = {}) => ({ ok: false, code, words: publicCourseRefusalWords(code, { tier: tierCaps?.tier, limit: extra.limit ?? null }), ...extra })
+// courses from resources not open: Cloud names Pro (and the one free try), self-host names only the administrator
+const refuseResources = (tierCaps) => ({ ok: false, code: 'resource-upgrade', words: resourceUpgradeWords({ tier: tierCaps?.tier, selfHost: tierCaps?.metered === false }), upgrade: tierCaps?.metered !== false, tier: tierCaps?.tier })
 
 export function createPublicCourseLedger({ counters, quota, limiter = null, now = Date.now }) {
   // Cloud's day for builds: spent and held, all and guests'
@@ -74,25 +78,39 @@ export function createPublicCourseLedger({ counters, quota, limiter = null, now 
      * { caps, tier, userId, addressBucket (null: not known), buildId } →
      * { ok: true, build: { buildId, tier, buildMicros, maxMinutes, revisionsPerBuild, lengths } } | { ok: false, code, words }
      */
-    async startBuild({ caps, tier, userId, addressBucket = null, buildId }) {
+    async startBuild({ caps, tier, userId, addressBucket = null, buildId, resources = false }) {
       const tierCaps = capsForTier(caps, tier)
       const at = now()
       if (!canBuild(tierCaps)) return refuse('off', tierCaps)
       const build = { buildId, tier: tierCaps.tier, buildMicros: tierCaps.buildMicros, maxMinutes: tierCaps.maxMinutes, revisionsPerBuild: tierCaps.revisionsPerBuild, lengths: tierCaps.lengths }
       if (tierCaps.metered && await busy(caps, tierCaps.tier, at)) return refuse('busy', tierCaps)
+      // a course from the person's own resources: open to their tier, or one of their free tries (taken here, at once,
+      // so two starts at the same moment cannot both use the last one; given back if this start is refused below)
+      let resourceTry = false
+      if (resources) {
+        if (!tierCaps.resources) {
+          if (!(tierCaps.resourceFreeTries > 0) || !userId) return refuseResources(tierCaps)
+          const took = await counters.incIf('counters', resourceTryKey(userId), { tries: 1 }, [{ sum: { tries: 1 }, max: tierCaps.resourceFreeTries - 1 }], at)
+          if (!took) return refuseResources(tierCaps)
+          resourceTry = true
+          build.resourceTry = true
+        }
+      }
+      const giveTryBack = async () => { if (resourceTry) await counters.add('counters', resourceTryKey(userId), { tries: -1 }, at) }
       // a guest is counted by network address too; with none known, Cloud refuses (guest accounts cost nothing to make),
       // and self-host (often behind its own proxy) counts the person only
       const byAddress = tierCaps.tier === 'guest' && Boolean(addressBucket)
       if (tierCaps.tier === 'guest') {
-        if (!addressBucket && tierCaps.metered) return refuse('no-address', tierCaps)
-        if (byAddress && !(caps.guestBuildsPerAddressPerDay > 0)) return refuse('address', tierCaps)
+        if (!addressBucket && tierCaps.metered) { await giveTryBack(); return refuse('no-address', tierCaps) }
+        if (byAddress && !(caps.guestBuildsPerAddressPerDay > 0)) { await giveTryBack(); return refuse('address', tierCaps) }
       }
       const own = await quota.take(`${LEDGER}:builds:${userId}`, [{ count: tierCaps.buildsPerDay, seconds: DAY_SECONDS }])
-      if (!own.allowed) return refuse('builds', tierCaps, { limit: tierCaps.buildsPerDay, retryAfter: own.retryAfter })
+      if (!own.allowed) { await giveTryBack(); return refuse('builds', tierCaps, { limit: tierCaps.buildsPerDay, retryAfter: own.retryAfter }) }
       if (byAddress) {
         const place = await quota.take(`${LEDGER}:guest-builds:${addressBucket}`, [{ count: caps.guestBuildsPerAddressPerDay, seconds: DAY_SECONDS }])
         if (!place.allowed) {
           await quota.giveBack(`${LEDGER}:builds:${userId}`, DAY_SECONDS)
+          await giveTryBack()
           return refuse('address', tierCaps, { retryAfter: place.retryAfter })
         }
       }
@@ -137,6 +155,58 @@ export function createPublicCourseLedger({ counters, quota, limiter = null, now 
       const spent = Math.max(0, Math.round(spentMicros || 0))
       await counters.add('counters', buildKey(hold.buildId), { heldMicros: -hold.holdMicros, spentMicros: spent, calls: 1 }, at)
       await counters.add('counters', hold.day, { heldMicros: -hold.holdMicros, spentMicros: spent, ...(hold.guest && { guestHeldMicros: -hold.holdMicros, guestSpentMicros: spent }) }, at)
+    },
+
+    /**
+     * Whether this person may make a course from their own resources now, without taking anything:
+     * { ok, via: 'tier' | 'try', triesLeft } | { ok: false, code: 'resource-upgrade', words, upgrade, tier }
+     */
+    async resourceAccess({ caps, tier, userId }) {
+      const tierCaps = capsForTier(caps, tier)
+      const per = { resourcesPerBuild: tierCaps.resourcesPerBuild }
+      if (tierCaps.resources) return { ok: true, via: 'tier', triesLeft: null, tier: tierCaps.tier, ...per }
+      const used = userId ? ((await counters.get('counters', resourceTryKey(userId))) || {}).tries || 0 : 0
+      const triesLeft = Math.max(0, (tierCaps.resourceFreeTries || 0) - used)
+      return triesLeft > 0 ? { ok: true, via: 'try', triesLeft, tier: tierCaps.tier, ...per } : refuseResources(tierCaps)
+    },
+
+    /** A free try taken again (a build whose try was given back, tried once more). → { ok } | refusal */
+    async takeResourceTry({ caps, tier, userId }) {
+      const tierCaps = capsForTier(caps, tier)
+      if (tierCaps.resources) return { ok: true }
+      if (!(tierCaps.resourceFreeTries > 0) || !userId) return refuseResources(tierCaps)
+      const took = await counters.incIf('counters', resourceTryKey(userId), { tries: 1 }, [{ sum: { tries: 1 }, max: tierCaps.resourceFreeTries - 1 }], now())
+      return took ? { ok: true } : refuseResources(tierCaps)
+    },
+
+    /** A free try given back: the build it started failed before anything was drafted. Never below zero. */
+    async giveBackResourceTry({ userId }) {
+      if (!userId) return false
+      const at = now()
+      const row = (await counters.get('counters', resourceTryKey(userId))) || {}
+      if (!((row.tries || 0) > 0)) return false
+      await counters.add('counters', resourceTryKey(userId), { tries: -1 }, at)
+      return true
+    },
+
+    /**
+     * One page read for a resource (a link the person shared): so many a day per person and per network address.
+     * { caps, userId, addressBucket } → { ok: true } | { ok: false, code: 'resource-reads', words, retryAfter }
+     */
+    async takeResourceRead({ caps, userId = null, addressBucket = null }) {
+      const perPerson = caps.resourceReadsPerDay ?? 0
+      const perAddress = caps.resourceReadsPerAddressPerDay ?? 0
+      if (!(perPerson > 0) || !userId) return refuse('resource-reads', null)
+      const own = await quota.take(`${LEDGER}:resource-reads:${userId}`, [{ count: perPerson, seconds: DAY_SECONDS }])
+      if (!own.allowed) return refuse('resource-reads', null, { retryAfter: own.retryAfter })
+      if (addressBucket && caps.metered !== false) {
+        const place = await quota.take(`${LEDGER}:resource-reads:address:${addressBucket}`, [{ count: perAddress, seconds: DAY_SECONDS }])
+        if (!place.allowed) {
+          await quota.giveBack(`${LEDGER}:resource-reads:${userId}`, DAY_SECONDS)
+          return refuse('resource-reads', null, { retryAfter: place.retryAfter })
+        }
+      }
+      return { ok: true }
     },
 
     /** One revision of a build ("Revise this step"). { build } → { ok: true, left } | { ok: false, code: 'revisions', words } */

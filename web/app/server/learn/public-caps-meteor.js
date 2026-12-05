@@ -61,7 +61,9 @@ async function boundedBuild(current, userId, build) {
   if (!bounded) throw problem(400, 'invalid_request', 'This course build is not known. Start a new build.')
   return bounded
 }
-const refusal = (out) => problem(out.code === 'busy' ? 503 : 429, `course_${out.code.replace(/-/g, '_')}`, out.words, out.retryAfter ? { details: { retryAfter: out.retryAfter } } : undefined)
+// courses from resources not open to this person: 402, with whether to offer the upgrade (Cloud) and the tier
+const resourceRefusal = (out) => problem(402, 'course_resource_upgrade', out.words, { details: { upgrade: out.upgrade !== false, tier: out.tier || null } })
+const refusal = (out) => (out.code === 'resource-upgrade' ? resourceRefusal(out) : problem(out.code === 'busy' ? 503 : 429, `course_${out.code.replace(/-/g, '_')}`, out.words, out.retryAfter ? { details: { retryAfter: out.retryAfter } } : undefined))
 
 export const publicCourseCaps = {
   ledger: LEDGER,
@@ -74,10 +76,32 @@ export const publicCourseCaps = {
   },
 
   /** Starts a build (one of today's). → the build ({ buildId, tier, buildMicros, ... }), kept with the draft. Throws a problem when refused. */
-  async startBuild({ userId, buildId, address }) {
-    const out = await ledger.startBuild({ caps: await caps(), tier: await tierFor(userId), userId, addressBucket: placeOf(address), buildId })
+  async startBuild({ userId, buildId, address, resources = false }) {
+    const out = await ledger.startBuild({ caps: await caps(), tier: await tierFor(userId), userId, addressBucket: placeOf(address), buildId, resources })
     if (!out.ok) throw refusal(out)
     return out.build
+  },
+
+  // ---- courses from the person's own resources (owner 2026-12-05) -----------------------------------------------
+
+  /** Whether this person may make a course from resources now: { ok, via, triesLeft } or the upgrade refusal (not thrown). */
+  async resourceAccess({ userId }) {
+    return ledger.resourceAccess({ caps: await caps(), tier: await tierFor(userId), userId })
+  },
+
+  /** One page read for a resource, a day per person and per address. Throws a problem when refused. */
+  async takeResourceRead({ userId, address }) {
+    const out = await ledger.takeResourceRead({ caps: await caps(), userId, addressBucket: placeOf(address) })
+    if (!out.ok) throw refusal(out)
+    return true
+  },
+
+  /** The free try given back (the build failed before drafting), and taken again to try once more. */
+  async giveBackResourceTry({ userId }) { return ledger.giveBackResourceTry({ userId }) },
+  async takeResourceTry({ userId }) {
+    const out = await ledger.takeResourceTry({ caps: await caps(), tier: await tierFor(userId), userId })
+    if (!out.ok) throw resourceRefusal(out)
+    return true
   },
 
   /** One agent call of a build, inside the ledger and the meter. fn(action) → its answer. */

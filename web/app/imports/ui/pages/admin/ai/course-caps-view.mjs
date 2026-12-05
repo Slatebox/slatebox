@@ -20,6 +20,16 @@ export const COURSE_CAP_GLOBALS = Object.freeze([
   { key: 'cloudMicrosPerDay', label: 'Most all builds may cost a day, all of Cloud ($)', help: "Past it: 'Course building is busy today, try tomorrow.' Reading courses goes on.", dollars: true },
   { key: 'guestCloudMicrosPerDay', label: "Most guests' builds may cost a day, all of Cloud ($)", help: 'Inside the Cloud cap, so members always keep the rest.', dollars: true },
   { key: 'reportsPerDay', label: 'Reports a day, per account and per network address', help: 'Stays on without a meter.' },
+  // courses from the person's own resources (owner 2026-12-05): 1 turns it on for a tier, 0 off
+  { key: 'proResourceCourses', label: 'Courses from your own posts: Pro or Business (1 on, 0 off)', help: 'On Cloud this is part of Pro. Without a meter every signed-in person has it whatever is set here.' },
+  { key: 'memberResourceCourses', label: 'Courses from your own posts: confirmed members (1 on, 0 off)', help: 'Off on Cloud: members get the free tries below instead.' },
+  { key: 'unconfirmedResourceCourses', label: 'Courses from your own posts: saved, email not confirmed (1 on, 0 off)' },
+  { key: 'ownKeyResourceCourses', label: 'Courses from your own posts: own key (1 on, 0 off)', help: 'Off on Cloud: an own key is not a way round Pro.' },
+  { key: 'guestResourceCourses', label: 'Courses from your own posts: guests (1 on, 0 off)', help: 'Guests save their account first. Without a meter this is the only switch that opens it to guests.' },
+  { key: 'resourceFreeTries', label: 'Free tries of courses from your own posts, ever, per saved account', help: 'For a tier that does not have it. Given back when a build fails before anything is drafted.' },
+  { key: 'resourcesPerBuild', label: 'Resources one course build reads' },
+  { key: 'resourceReadsPerDay', label: 'Pages read for resources a day, per person' },
+  { key: 'resourceReadsPerAddressPerDay', label: 'Pages read for resources a day, per network address', help: 'Not counted without a meter.' },
 ])
 
 /** Every field: { key, label, dollars, cost (off without a meter) }, the tier table's cells then the global ones. */

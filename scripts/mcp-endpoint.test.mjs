@@ -314,14 +314,14 @@ test("the server card says which list it is and how to get every tool", async (t
 // Restated (exec-first, owner 2026-12-04): the card lists the default, exec, describe and the ten core tools (12; every
 // typed tool listed came to about 103,000 tokens), and says how to list all 269 typed tools (271 with exec and describe).
 const CORE_TOOLS = ["create_presentation", "create_slate", "edit_slate", "get_slate", "import_mermaid", "list_components", "list_slates", "search_icons", "show_slate", "start_course_build"];
-test("the app's server card comes from the action registry: 12 tools of 271, 6 prompts, as generated", async () => {
+test("the app's server card comes from the action registry: 12 tools of 273, 6 prompts, as generated", async () => {
   const tools = renderExecTool(buildClientManifest(createAppRegistry()));
   const card = buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN });
   const generated = JSON.parse(await readFile(new URL("../web/app/server/actions/generated/exec-tool.json", import.meta.url), "utf8"));
   assert.equal(card.tools.length, 12);
   assert.deepEqual(card.tools.slice(2).map((tool) => tool.name).sort(), CORE_TOOLS);
-  assert.equal(card.toolList.typedInAll, 269);
-  assert.equal(buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN, typedTools: "all" }).tools.length, 271);
+  assert.equal(card.toolList.typedInAll, 271);
+  assert.equal(buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN, typedTools: "all" }).tools.length, 273);
   assert.equal(buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN, typedTools: "off" }).tools.length, 2);
   // show_slate, the one tool with an in-chat view, is core
   assert.ok(card.tools.some((tool) => tool.name === "show_slate" && tool._meta?.ui?.resourceUri));

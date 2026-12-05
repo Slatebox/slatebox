@@ -2520,7 +2520,7 @@
     {
       "name": "start_course_build",
       "title": "Start a public course",
-      "description": "Start building a public course on a topic. Declines topics that are not courses; then asks who it is for, how long, and any angle.\n\nStart a public course. Start building a public course on a topic with the agent. The topic is checked first (a topic that is not a course, or one Slatebox will not build, gets one plain sentence back and nothing is spent); then one quick agent check marks medical, legal or financial topics, which open with a disclaimer. The answer offers the interview: audience, length and an optional angle (answer with courses.build.answer, or skip it). Takes one of today's builds (learn.publicCourses.today). A guest can build too.",
+      "description": "Start building a public course on a topic, or from the person's own resources (links to their posts, or resourceIds from add_course_resource). Declines topics that are not courses; then asks who it is for, how long, and any angle. From resources: ask your person to confirm they wrote them or have the right to use them before you pass attest true, never set it for them; with go true Slatebox skips the questions. The full reference is in describe, methods [\"courses.build.start\"].",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2528,12 +2528,41 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "What the course is about, in plain words (\"how vaccines were invented\")."
+            "description": "What the course is about, in plain words (\"how vaccines were invented\"). Optional with resources."
           },
           "url": {
             "type": "string",
             "maxLength": 2000,
             "description": "A website to build it from (https): Slatebox reads its home page and a few of its pages first. Optional."
+          },
+          "resources": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 5,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            },
+            "description": "The person's own resources to build the course from: resourceIds from courses.resources.add, or https links to their posts or pages (read now)."
+          },
+          "brief": {
+            "type": "string",
+            "maxLength": 600,
+            "description": "What the person asked for when they shared the resources, in their words (\"for product managers, skip the math\")."
+          },
+          "go": {
+            "type": "boolean",
+            "description": "Build straight away with smart defaults, skipping the questions (\"go now\")."
+          },
+          "attest": {
+            "type": "boolean",
+            "description": "The person confirmed they wrote the resources or have the right to use them. Only after they said so."
+          },
+          "credit": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "Who to credit when a resource names no author (the person's name)."
           },
           "confirm": {
             "type": "string",
@@ -2546,9 +2575,6 @@
             "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
           }
         },
-        "required": [
-          "topic"
-        ],
         "additionalProperties": false
       },
       "annotations": {
@@ -2588,6 +2614,53 @@
       },
       "method": "courses.build.status",
       "kind": "read"
+    },
+    {
+      "name": "talk_course_build",
+      "title": "Talk through a course build",
+      "description": "Tell Slatebox, in your person's words, who a course from their resources is for, how long and what to stress, or say go now to build it straight away.\n\nTalk through a course from resources. Answer Slatebox about a course from the person's own resources before it is built, in their words (up to 600 characters): who it is for, how long, what to stress. \"Go now\" (or any way of saying build it) builds straight away; otherwise one quick agent call answers (talk) and Slatebox builds after 2 turns with what it has. A course on a topic takes the words as its angle and builds. Once it builds the answer is stage working: read it with courses.build.status until ready.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The course build, as courses.build.start gives it."
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600,
+            "description": "What the person says, in their words (\"for PMs, skip the math\", or \"go now\")."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "draftId",
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Talk through a course build",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "method": "courses.build.talk",
+      "kind": "write"
     },
     {
       "name": "try_course_component",
@@ -3213,6 +3286,85 @@
         "openWorldHint": false
       },
       "method": "courses.report",
+      "kind": "write"
+    },
+    {
+      "name": "add_course_resource",
+      "title": "Add a resource for a course",
+      "description": "Read one of your person's own posts (a link), pasted text, a text or captions file, or one of their slates, to build a course from with start_course_build. Says plainly when it cannot be read (a paywall, a sign-in, too short).\n\nAdd a resource for a course. Read one of the person's own resources to build a public course from (courses.build.start resources), and keep it 30 days: a link to their post or page (https; that page only, on its own site, when its robots.txt allows; never behind a paywall or a sign-in), pasted text (text, with an optional title), a file (upload: .txt, .md, .markdown, .html, .htm, .vtt, .srt, base64, 2 MB at most) or one of their slates (slateId: its shareId). No agent call. One that cannot be read answers readable false with why in one sentence (a paywalled post: paste the text instead). Part of Slatebox Pro on Cloud, with one free try for a saved account (402 course_resource_upgrade otherwise; guests save their account first); open to signed-in people on self-host. Pages read from the web count against a few a day.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "minLength": 9,
+            "maxLength": 2000,
+            "description": "A link to the person's post or page (https)."
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200000,
+            "description": "Text the person pasted."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "A title for pasted text (else its first line)."
+          },
+          "upload": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "contentType": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "base64": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2796268
+              }
+            },
+            "required": [
+              "name",
+              "base64"
+            ],
+            "additionalProperties": false,
+            "description": "A file the person attached: its name (with its extension) and its bytes as base64."
+          },
+          "slateId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "One of the person's slates (its shareId)."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Add a resource for a course",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "method": "courses.resources.add",
       "kind": "write"
     },
     {

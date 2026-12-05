@@ -76,12 +76,14 @@ export const DRAFT = {
 }
 
 // review and revise may be answers or functions of the request (a stand-in that reads the course it is shown)
-export function model({ scope = { verdict: 'ok', sensitive: [] }, draft = DRAFT, revise = null, review = null, cost = 50_000 } = {}) {
+export const TALK = { topic: 'LLM evals in practice', audience: 'some', minutes: 10, reply: 'I read "LLM evals in practice" by Jane Doe. I would make a 10-minute course for people who ship models. Who is it for? Or say go now.', questions: ['Who is it for?', 'How long?', 'What should it stress?'], go: false }
+export function model({ scope = { verdict: 'ok', sensitive: [] }, draft = DRAFT, revise = null, review = null, cost = 50_000, talk = TALK, searchText = null } = {}) {
   const calls = []
   const state = { action: null }
   const answerFor = (options) => {
     const name = options.function_call?.name
     if (name === 'classify_course_topic') return scope
+    if (name === 'plan_resource_course') return typeof talk === 'function' ? talk(options) : talk
     // a function reads the request (the self-review's rewrite carries the first draft and its review)
     if (name === 'draft_course_script') return typeof draft === 'function' ? draft(options) : draft
     if (name === 'review_course' && review) return typeof review === 'function' ? review(options) : review
@@ -100,6 +102,7 @@ export function model({ scope = { verdict: 'ok', sensitive: [] }, draft = DRAFT,
     async search(options) {
       calls.push({ search: options })
       if (state.action) state.action.spentMicros += cost
+      if (typeof searchText === 'function') return { text: await searchText(options) }
       return { text: 'Here is what I found:\n' + JSON.stringify({ candidates: CANDIDATES }) }
     },
   }
@@ -144,6 +147,7 @@ export function memoryWindows() {
     async findOne({ _id }) { return docs.has(_id) ? { ...docs.get(_id) } : null },
   }
 }
+export const resourceRefusal = (out) => problem(402, 'course_resource_upgrade', out.words, { details: { upgrade: out.upgrade !== false, tier: out.tier || null } })
 export const refusal = (out) => problem(out.code === 'busy' ? 503 : 429, `course_${out.code.replace(/-/g, '_')}`, out.words)
 export function capsService({ caps, tierOf, state, now }) {
   const counters = memoryCounters()
@@ -151,11 +155,24 @@ export function capsService({ caps, tierOf, state, now }) {
   const service = {
     counters,
     builds: 0,
-    async startBuild({ userId, buildId, address }) {
-      const out = await ledger.startBuild({ caps, tier: tierOf(userId), userId, addressBucket: address ?? 'bucket-1', buildId })
-      if (!out.ok) throw refusal(out)
+    async startBuild({ userId, buildId, address, resources = false }) {
+      const out = await ledger.startBuild({ caps, tier: tierOf(userId), userId, addressBucket: address ?? 'bucket-1', buildId, resources })
+      if (!out.ok) throw out.code === 'resource-upgrade' ? resourceRefusal(out) : refusal(out)
       service.builds += 1
       return out.build
+    },
+    // courses from the person's own resources (owner 2026-12-05), as public-caps-meteor.js serves them
+    resourceAccess: ({ userId }) => ledger.resourceAccess({ caps, tier: tierOf(userId), userId }),
+    async takeResourceRead({ userId, address }) {
+      const out = await ledger.takeResourceRead({ caps, userId, addressBucket: address ?? 'bucket-1' })
+      if (!out.ok) throw refusal(out)
+      return true
+    },
+    giveBackResourceTry: ({ userId }) => ledger.giveBackResourceTry({ userId }),
+    async takeResourceTry({ userId }) {
+      const out = await ledger.takeResourceTry({ caps, tier: tierOf(userId), userId })
+      if (!out.ok) throw resourceRefusal(out)
+      return true
     },
     async runCall({ build }, _opts, fn) {
       const held = await ledger.holdCall({ caps, build, estimateMicros: 20_000, ceilingMicros: 120_000 })
@@ -177,10 +194,10 @@ export function capsService({ caps, tierOf, state, now }) {
   return service
 }
 
-export function world({ caps = resolvePublicCourseCaps(), scope, draft, revise, review, cost, tiers = {}, drafts: draftStore = null, builderDeps = {} } = {}) {
+export function world({ caps = resolvePublicCourseCaps(), scope, draft, revise, review, cost, talk, searchText, tiers = {}, drafts: draftStore = null, builderDeps = {} } = {}) {
   const clock = { at: NOW }
   const now = () => clock.at
-  const ai = model({ scope, draft, revise, review, cost })
+  const ai = model({ scope, draft, revise, review, cost, talk, searchText })
   const drafts = draftStore || memoryMongo()
   const service = capsService({ caps, tierOf: (userId) => tiers[userId] || 'guest', state: ai.state, now })
   let n = 0
