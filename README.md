@@ -1,20 +1,17 @@
 **Slatebox is a free, open-source (MIT) team canvas for people and agents.**
 
-<p align="center">
-  <a href="https://slatebox.com"><img src="https://app.slatebox.com/brand/slatebox.svg" alt="Slatebox" width="72" height="66"></a>
-</p>
+<h1><a href="https://slatebox.com"><img src="https://app.slatebox.com/brand/slatebox.svg" alt="" width="36" height="33"></a> Slatebox</h1>
 
-<h1 align="center">Slatebox</h1>
+- **Try it, no account:** [app.slatebox.com/new](https://app.slatebox.com/new?ref=github) opens a slate in your browser. Guests can edit and ask the agent.
+- **Self-host in one command:** `npx slatebox install`, or one `docker run` ([both](#quick-start)). The app, the relay and MongoDB in one container.
+- **Connect your agent:** add `https://app.slatebox.com/mcp` as a remote MCP server in Claude, ChatGPT, Cursor or VS Code ([how](#connect-your-agent)).
+- **Free and MIT licensed:** everything except the `enterprise/` folder, which is free to run on any install ([License](#license)).
+
+Mind maps, flowcharts, diagrams, Gantt plans, smart boards and presentations, made live with your team and any agent you invite over MCP.
 
 <p align="center">
-  Mind maps, flowcharts, diagrams, Gantt plans, smart boards and presentations, made live with your team and any agent you invite over MCP.
-</p>
-
-<p align="center">
-  <a href="https://app.slatebox.com/new"><strong>Try it, no sign-up →</strong></a>
-  &nbsp;·&nbsp; <a href="#quick-start">Self-host in one command</a>
-  &nbsp;·&nbsp; <a href="#connect-your-agent">Connect your agent</a>
-  &nbsp;·&nbsp; <a href="https://docs.slatebox.com">Docs</a>
+  <a href="https://app.slatebox.com/new?ref=github"><img src=".github/assets/readme/hero.gif" width="880" alt="An empty slate in Slatebox. Someone asks Ask Slatebox to mind map a product launch plan; the agent drafts a color-coded tree of goals, channels, timeline and risks as a preview, it is kept, and the view zooms in, pans and fits the whole map."></a>
+  <br><sub>Ask for a board and the agent draws it as a preview you keep or discard. Recorded in the real app (sped up while the agent works).</sub>
 </p>
 
 <p align="center">
@@ -34,11 +31,6 @@
   <a href="https://scorecard.dev/viewer/?uri=github.com/Slatebox/slatebox"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/Slatebox/slatebox/badge"></a>
 </p>
 
-<p align="center">
-  <a href="https://app.slatebox.com/new"><img src=".github/assets/readme/hero.gif" width="880" alt="An empty slate in Slatebox. Someone asks Ask Slatebox to mind map a product launch plan; the agent drafts a color-coded tree of goals, channels, timeline and risks as a preview, it is kept, and the view zooms in, pans and fits the whole map."></a>
-  <br><sub>Ask for a board and the agent draws it as a preview you keep or discard. Recorded in the real app (sped up while the agent works).</sub>
-</p>
-
 A free, open-source alternative to whiteboard tools such as Miro, for teams and classrooms. Free and collaborative since 2009, open source since 2012. Everything is MIT licensed except the `enterprise/` directory (see [License](#license)).
 
 Compare: [open-source Miro alternative](https://slatebox.com/compare/open-source-miro-alternative/) · [free Miro alternatives](https://slatebox.com/compare/free-miro-alternatives/) · [self-hosted whiteboard](https://slatebox.com/compare/self-hosted-whiteboard/) · [whiteboard beside a video call](https://slatebox.com/compare/whiteboard-for-zoom-meetings/) · [Slatebox for education](https://slatebox.com/education/)
@@ -56,7 +48,7 @@ Compare: [open-source Miro alternative](https://slatebox.com/compare/open-source
 
 | Where | How |
 | --- | --- |
-| **Slatebox Cloud** | Open [app.slatebox.com/new](https://app.slatebox.com/new). No account needed. |
+| **Slatebox Cloud** | Open [app.slatebox.com/new](https://app.slatebox.com/new?ref=github). No account needed. |
 | **Your own machine or server** | `npx slatebox install` (needs Docker and Node.js 22.13+). It shows its plan and waits for your yes. |
 | **Plain Docker** | `docker run -d --name slatebox -p 7070:7070 -v slatebox-data:/data ghcr.io/slatebox/slatebox`, then `docker exec slatebox slatebox setup-link` for the first admin. |
 | **Your agent** | Add `https://app.slatebox.com/mcp` as a remote MCP server (or `npx -y slatebox-mcp`). |
@@ -65,7 +57,7 @@ Compare: [open-source Miro alternative](https://slatebox.com/compare/open-source
 
 ### Slatebox Cloud
 
-Open [app.slatebox.com](https://app.slatebox.com) and start a slate, just for you or for your whole company. Guests don't need an account. The canvas is free. On Slatebox Cloud, everyone gets a few free agent requests a day; past them, agent features come with Slatebox Pro, or use your own model key and spend no Slatebox credits; on a self-hosted Slatebox, the administrator's keys or your own turn them on. Guests get them too ([how many](docs/free-agent-allowance.md)). On Cloud, agent requests and calls you start can also be paid from a prepaid balance. Slatebox Pro and balances exist only on Slatebox Cloud. The details are on the [plans page](https://slatebox.com/plans/). Integrations (outside agents and Google, connected once and invited onto any slate) are free for every account.
+Open [app.slatebox.com](https://app.slatebox.com/new?ref=github) and start a slate, just for you or for your whole company. Guests don't need an account. The canvas is free. On Slatebox Cloud, everyone gets a few free agent requests a day; past them, agent features come with Slatebox Pro, or use your own model key and spend no Slatebox credits; on a self-hosted Slatebox, the administrator's keys or your own turn them on. Guests get them too ([how many](docs/free-agent-allowance.md)). On Cloud, agent requests and calls you start can also be paid from a prepaid balance. Slatebox Pro and balances exist only on Slatebox Cloud. The details are on the [plans page](https://slatebox.com/plans/). Integrations (outside agents and Google, connected once and invited onto any slate) are free for every account.
 
 ### Connect your agent
 
