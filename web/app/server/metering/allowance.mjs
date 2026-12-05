@@ -44,10 +44,15 @@ export const DEFAULT_GUEST_ALLOWANCE = Object.freeze({
   // builds of a tile a guest gets a day (one build drafts all its boards)
   'start.build': 1,
 })
+// What all the guests behind one network address get a day together (a household, an office, a campus, a
+// conference Wi-Fi). Owner 2026-12-05: "raise the per network free agent limit to 150 - permanently", so it is the
+// same 150 as the free agent allowance's per-network count (agent-allowance.mjs guestPerAddressPerDay on Slatebox
+// Cloud): 36 turns and 3 builds let only about 3 guests on one network build, then refused the rest (launch walk
+// 2026-12-05). The per-guest numbers above stay the abuse cap; a build costs about 1 cent and a turn a quarter of
+// one (PROD meterEvents, 2026-12-05), so 150 of each is about $2 a network a day, inside the shared budget's ceiling.
 export const DEFAULT_GUEST_ALLOWANCE_PER_ADDRESS = Object.freeze({
-  // what all the guests behind one network address get a day together (a household, an office)
-  'start.interview': 36,
-  'start.build': 3,
+  'start.interview': 150,
+  'start.build': 150,
 })
 
 // What a person reads when today's allowance for a feature is used up and the meter has nothing
@@ -79,13 +84,24 @@ const USED_UP = Object.freeze({
     cloud: "You've used today's free talks on the start page. They come back tomorrow.",
   },
 })
-// What a guest reads when today's guest allowance is used up (theirs, or their network address's).
+// What a guest reads when today's guest allowance is used up: their own, or (reason 'address') their network
+// address's, which they may not have touched, so it never says "you've used". The way on is saving their work as a
+// free account (the registration dialog keeps the guest's slates and tiles: the same account, no longer a guest),
+// which brings the signed-in start page allowance (start.interview, personal.build) at once.
+const SAVE_WAY = 'Save your work with a free account to keep going. Everything you made comes with you.'
 const GUEST_USED_UP = Object.freeze({
-  'start.interview': "You've used today's free talk with Slatebox. Save your account to keep going, or come back tomorrow.",
-  'start.build': "You've used today's free build. Save your account to keep going, or come back tomorrow.",
+  'start.interview': `You've used today's free talk with Slatebox as a guest. ${SAVE_WAY}`,
+  'start.build': `You've used today's free build as a guest. ${SAVE_WAY}`,
 })
-/** The words for a guest whose allowance for a feature is used up today. */
-export const guestUsedUpWords = (feature) => GUEST_USED_UP[feature] || GUEST_USED_UP['start.interview']
+const GUEST_ADDRESS_USED_UP = Object.freeze({
+  'start.interview': `Free talks with Slatebox from this network are used up for today. ${SAVE_WAY}`,
+  'start.build': `Free builds from this network are used up for today. ${SAVE_WAY}`,
+})
+/** The words for a guest whose allowance for a feature is used up today (reason 'address': their network's share). */
+export const guestUsedUpWords = (feature, reason = null) => {
+  const words = reason === 'address' ? GUEST_ADDRESS_USED_UP : GUEST_USED_UP
+  return words[feature] || words['start.interview']
+}
 // A guest whose network address is not known (only a proxy's or the cluster's is seen): the allowance's share per
 // address cannot be kept, and guest accounts cost nothing to make, so it is not given (meter-core.mjs).
 export const GUEST_NO_ADDRESS = 'Save your account to talk it through with Slatebox and build from it here.'
@@ -199,8 +215,9 @@ export function allowanceCheck({ kind, feature, person, usage = {}, settings, le
 /**
  * Whether the guest allowance serves this request: only a guest's, and only its features (GUEST_FEATURES).
  * → null (not about this request), { ok: true, feature, perDay, perAddress, guest: true },
- *   or { ok: false, usedUp: true } (theirs or their address's is gone today, or it is turned off, or the
- *   shared budget paused it: a guest has no other way to pay, so the refusal says to save the account),
+ *   or { ok: false, usedUp: true, reason? } (theirs or their address's is gone today, or it is turned off, or the
+ *   shared budget paused it: a guest has no other way to pay, so the refusal says to save the account;
+ *   reason 'address': the network address's share was used, not the guest's own: guestUsedUpWords),
  *   or { ok: false, noAddress: true } (the caller's network address is not known: GUEST_NO_ADDRESS).
  */
 export function guestAllowanceCheck({ kind, feature, person, usage = {}, settings, level = 0, taken = null }) {
@@ -210,6 +227,7 @@ export function guestAllowanceCheck({ kind, feature, person, usage = {}, setting
   if (!Number.isInteger(perDay) || perDay <= 0 || !Number.isInteger(perAddress) || perAddress <= 0) return { ok: false, usedUp: true }
   // the caller's address is not known: not given, in words of its own (nothing was used up)
   if (taken === 'no-address') return { ok: false, usedUp: false, noAddress: true }
+  if (taken === 'address' && person.freeStopped !== true && level < settings.budget.pauseAiAt) return { ok: false, usedUp: true, reason: 'address' }
   if (person.freeStopped === true || level >= settings.budget.pauseAiAt || taken) return { ok: false, usedUp: true }
   if ((usage.allowanceToday?.[feature] || 0) >= perDay) return { ok: false, usedUp: true }
   return { ok: true, feature, perDay, perAddress, guest: true }

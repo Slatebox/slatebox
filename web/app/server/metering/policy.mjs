@@ -502,7 +502,7 @@ export function route(input) {
   if (guest?.ok) {
     return { ok: true, route: 'allowance', payer: { type: 'user', id: person.id }, kind, allowance: { feature: guest.feature, perDay: guest.perDay, perAddress: guest.perAddress, guest: true } }
   }
-  if (guest) return refuse('guest', guest.noAddress ? GUEST_NO_ADDRESS : guestUsedUpWords(input.feature))
+  if (guest) return refuse('guest', guest.noAddress ? GUEST_NO_ADDRESS : guestUsedUpWords(input.feature, guest.reason))
   // An own key that serves this request pays for it: it never uses the allowance.
   const family = settings?.ownKeys === true ? OWN_KEY_FAMILY[kind] : null
   const ownKey = Boolean(family && (keys.personal?.[family] || (teamId && keys.team?.[family])))

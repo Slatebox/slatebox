@@ -370,13 +370,13 @@ test("a guest: talks and builds from the guest allowance (12 turns, 1 build a da
   for (const itemId of kept) assert.equal((await w.world.library.items.findOne({ _id: itemId })).authorId, "gus");
   // a second build today: save the account; Make another needs no build and opens at once
   const second = await planned(w, "gus");
-  await assert.rejects(gus("start.tiles.build", { tileId: second.id }), (error) => error.error === "guest" && /Save your account/.test(error.reason));
+  await assert.rejects(gus("start.tiles.build", { tileId: second.id }), (error) => error.error === "guest" && /Save your work with a free account/.test(error.reason));
   const again = await gus("start.tiles.build", { tileId: tile.id });
   assert.equal(again.repeat, true);
   // a guest's twelfth turn is the last today
   for (let i = day().allowance_start_interview; i < 12; i += 1) { w.answers.push(ask("And then?")); await w.talk("gus", { message: "More.", history: [] }); }
   w.answers.push(ask("And then?"));
-  await assert.rejects(w.talk("gus", { message: "More.", history: [] }), (error) => error.code === "guest" && /Save your account/.test(error.message));
+  await assert.rejects(w.talk("gus", { message: "More.", history: [] }), (error) => error.code === "guest" && /Save your work with a free account/.test(error.message));
   // the guest saves the account (users.identify: the same account, its id unchanged): the tiles are still theirs
   const guest = w.world.users.docs.find((user) => user._id === "gus");
   guest.isAnonymous = false;

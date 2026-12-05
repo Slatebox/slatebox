@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
-import { Link as RouterLink } from '../../router'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -14,6 +13,8 @@ import ConversationPanel, { ConversationComposer } from '../ConversationPanel'
 import ChatTurn, { ChatThinking } from '../ChatTurn'
 import PayNotice, { isCreditRefusal } from '../PayNotice'
 import { SPACE } from '../../common/AccountLayout'
+import { useSaveYourWork } from '../AccountMenu'
+import { SAVE_TO_ASK_MESSAGE } from '../../../api/common/guest-save.mjs'
 
 // The start page's "Talk it through with Slatebox" (/new?talk=1): the agent asks what the person
 // wants Slatebox to make and a few specific questions, one a turn, then proposes a plan of one to
@@ -68,6 +69,7 @@ function PlanCard({ plan, tile, onBuild, building }) {
 const openingTurns = () => [{ id: newId(), role: 'assistant', content: START_OPENING, local: true }]
 
 export default function StartInterview({ onPlanned, onBuild, onClose, onDrawing = null, building = null }) {
+  const saveYourWork = useSaveYourWork()
   // [{ id, role: 'assistant' | 'user', content, local?, plan? }]: the opening question is the page's own, never sent;
   // a plan's turn is sent as its words (planTurnText), so a turn that changes it knows what was proposed
   const [turns, setTurns] = useState(openingTurns)
@@ -162,7 +164,9 @@ export default function StartInterview({ onPlanned, onBuild, onClose, onDrawing 
         error={error?.message || ''}
       />
       {error?.code === 'guest' && (
-        <Box sx={{ mt: SPACE.hair }}><Button size="small" variant="outlined" component={RouterLink} to="/signup" data-start-save-account="">Save your account</Button></Box>
+        // the registration dialog in place: the guest's talk and anything made stay theirs once saved
+        <Box sx={{ mt: SPACE.hair }}><Button size="small" variant="contained" disableElevation data-start-save-account="" sx={{ textTransform: 'none' }}
+          onClick={() => saveYourWork({ message: SAVE_TO_ASK_MESSAGE, returnAfterSave: true })}>Save your work</Button></Box>
       )}
     </>
   )

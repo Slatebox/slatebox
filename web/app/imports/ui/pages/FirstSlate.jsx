@@ -14,7 +14,7 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { Random } from 'meteor/random'
-import { Link as RouterLink, useNavigate, useSearchParams } from '../router'
+import { useNavigate, useSearchParams } from '../router'
 import { openMadeSlateEditing } from '../common/phoneView.mjs'
 import { useTracker } from 'meteor/react-meteor-data'
 import { useSetAtom } from 'jotai'
@@ -45,6 +45,9 @@ import YourTiles from '../components/start/YourTiles'
 import ForYou from '../components/personal/ForYou'
 import { tileBuildWords } from '../../api/common/personal-tiles.mjs'
 import { sectionHeading, space } from '../common/AccountLayout'
+import { useSaveYourWork } from '../components/AccountMenu'
+import { useRerunWhenSaved } from '../components/GuestSaveTurn'
+import { SAVE_TO_ASK_MESSAGE } from '../../api/common/guest-save.mjs'
 
 // Import a diagram from another tool: its own chunk, loaded when someone opens it.
 const ImportDiagramDialog = React.lazy(() => import('../components/slate/ImportDiagramDialog'))
@@ -145,6 +148,11 @@ export default function FirstSlate() {
   const [tileBusy, setTileBusy] = useState(null)
   const [tileError, setTileError] = useState('')
   const [tileErrorCode, setTileErrorCode] = useState(null)
+  // a guest's tile build the meter refused (code guest): Save your work opens the registration dialog here, and once
+  // the guest is a member (the same account, so the tile and everything made stay theirs) the build runs again, once
+  const [guestRefusedBuild, setGuestRefusedBuild] = useState(null)
+  const saveYourWork = useSaveYourWork()
+  useRerunWhenSaved(guestRefusedBuild, (pending) => buildTile(pending.tile, { fresh: pending.fresh }))
   const loadTiles = useCallback(async () => {
     if (!Meteor.userId()) return
     try { setTiles((await Meteor.callAsync(T.list, {})).tiles) } catch { /* The page works without them. */ }
@@ -205,6 +213,7 @@ export default function FirstSlate() {
       setTileBusy(null)
       setTileError(reasonOf(err, 'That could not be built just now. Try again.'))
       setTileErrorCode(err?.error || null)
+      setGuestRefusedBuild(err?.error === 'guest' ? { tile, fresh } : null)
       // the talk's plan is kept under Yours: the page shows it there, with what went wrong
       if (talk) closeTalk()
       loadTiles()
@@ -369,8 +378,10 @@ export default function FirstSlate() {
       <YourTiles tiles={tiles} icons={icons} busy={Boolean(tileBusy)} error={tileError}
         onBuild={tile => buildTile(tile)} onRebuild={tile => buildTile(tile, { fresh: true })} onRename={renameTile} onRemove={removeTile} />
       {!tiles.length && tileError && <Typography role="alert" sx={{ color: 'error.main', mb: space.group }}>{tileError}</Typography>}
-      {/* a guest's build refused (today's free build used, or no guest allowance here): the way on is saving the account */}
-      {tileError && tileErrorCode === 'guest' && <Box sx={{ mb: space.group }}><Button size="small" variant="outlined" component={RouterLink} to="/signup" data-start-save-account="">Save your account</Button></Box>}
+      {/* a guest's build refused (today's free build used, or no guest allowance here): the way on is saving their work
+          as a free account, in place (the registration dialog), which builds the refused tile again once saved */}
+      {tileError && tileErrorCode === 'guest' && <Box sx={{ mb: space.group }}><Button size="small" variant="contained" disableElevation data-start-save-account=""
+        sx={{ textTransform: 'none' }} onClick={() => saveYourWork({ message: SAVE_TO_ASK_MESSAGE, returnAfterSave: true })}>Save your work</Button></Box>}
       <ForYou variant="start" />
 
       <Box component="section" aria-labelledby={legendId}>
