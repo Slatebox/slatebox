@@ -47,8 +47,16 @@ export function phoneSlate(json, specs) {
   return { json: { ...json, nodes }, specs: out, stops }
 }
 
-/** The tour on a phone: each stop a phone station frames gets its phone box (a copy; the course's tour is unchanged). */
+/**
+ * The tour on a phone: each stop a phone station frames gets its phone box (a copy; the course's tour is unchanged). A
+ * camera journey's rest beat that names its own box (a check group's first question) rests there too: the station's
+ * notes have moved to the phone column, and the desktop box would frame the empty room they left (course train c11).
+ */
 export function phoneTour(tour, stops) {
   if (!stops || !Object.keys(stops).length) return tour
-  return { ...tour, steps: tour.steps.map((step) => (stops[step.id] ? { ...step, box: { ...stops[step.id] }, phone: true } : step)) }
+  const onPhone = (step, box) => ({
+    ...step, box, phone: true,
+    ...(Array.isArray(step.beats) && { beats: step.beats.map((beat) => (beat?.rest && beat.box ? { ...beat, box: { ...box } } : beat)) }),
+  })
+  return { ...tour, steps: tour.steps.map((step) => (stops[step.id] ? onPhone(step, { ...stops[step.id] }) : step)) }
 }
