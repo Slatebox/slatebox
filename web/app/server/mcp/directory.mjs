@@ -123,7 +123,7 @@ export const DIRECTORY_TOOLS = Object.freeze([
   // the person talks, these tools build it, show it (show_slate) and publish it to slatebox.com/courses.
   {
     name: 'start_course_build',
-    description: 'Start building a public course on a topic with the Slatebox agent, or from the person\'s own resources (links to their posts, or add_course_resource ids), as a conversation with the person. Topics that are not courses, or that Slatebox does not build, get one plain sentence back and nothing is spent. The answer asks who it is for, how long, and any angle: ask the person, then answer with answer_course_interview (talk_course_build for resources); if they say to just build it, answer with skip true at once (go true for resources). From resources, ask the person to confirm they wrote them or may use them before you pass attest true; never set it for them. Uses one of the person\'s builds for today; a guest can build too.',
+    description: 'Start building a public course with the Slatebox agent, on a topic or from the person\'s own resources (links to their posts, or add_course_resource ids). Topics that are not courses get one plain sentence back and nothing is spent. It asks who it is for, how long and any angle: ask the person, then answer with answer_course_interview (talk_course_build for resources); if they say to just build it, pass skip true (go true for resources). Before attest true, ask the person to confirm they wrote the resources or may use them. Uses one of today\'s builds; a guest can build too.',
   },
   // Courses from the person's own resources (owner 2026-12-05: "turn my post into a course", in conversation)
   {

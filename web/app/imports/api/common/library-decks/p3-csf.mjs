@@ -130,7 +130,7 @@ function ops() {
     ...CURRENT.ops,
     ...TARGET.ops,
     label('prof-cur', 'Current Profile', { x: 6900, y: -300, width: 900, height: 80 }, { fontWeight: 800, fontSize: 56 }),
-    label('prof-cur-body', 'The outcomes you are achieving today, and how. Grey: not met yet (an example).', { x: 6900, y: -200, width: 800, height: 140 }, { fontSize: 30 }),
+    label('prof-cur-body', 'The outcomes you are achieving today, and how. Gray: not met yet (an example).', { x: 6900, y: -200, width: 800, height: 140 }, { fontSize: 30 }),
     label('prof-tgt', 'Target Profile', { x: 6900, y: -300, width: 900, height: 80 }, { fontWeight: 800, fontSize: 56 }),
     label('prof-tgt-body', 'The outcomes you have chosen and prioritized, with what is coming: new rules, new technology, new threats.', { x: 6900, y: -200, width: 800, height: 170 }, { fontSize: 30 }),
     label('prof-gap', 'The gap between the two becomes a prioritized action plan. Then you update the profile, and repeat.', { x: 6900, y: 40, width: 800, height: 140 }, { fontSize: 30, foregroundColor: MUTED }),

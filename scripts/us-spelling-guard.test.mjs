@@ -27,6 +27,8 @@ const WORD = new RegExp(`(?<![A-Za-z0-9_$/-])(?:${FORBIDDEN.join('|')})(?![A-Za-
 // Words that stay: proper names, quoted legal terms, and words a person may type that Slatebox reads.
 export const ALLOW = [
   { file: /learn\/library-courses\/security-awareness/, word: /^Centre$/, why: "the UK's National Cyber Security Centre (a proper name)" },
+  { file: /library-decks\/p2-passkeys\.mjs$/, word: /^(Centre|Licence)$/, why: "the deck's attribution: National Cyber Security Centre (UK) and the Open Government Licence v3.0 (proper names)" },
+  { file: /learn\/library-courses\/ai-literacy-at-work(\.script)?\.mjs$/, word: /^analyse$/, why: 'a check phrase quoted word for word from the EU AI Act, Annex III ("to analyse and filter job applications"): source re-verification matches the law text' },
   { file: /learn\/library-courses\/badges\.mjs$/, word: /^(Centre|Licence)$/, why: "the badge standards' attribution: NCSC (National Cyber Security Centre) and the Open Government Licence v3.0 (proper names)" },
   { file: /api\/common\/security\/templates\.mjs$/, word: /^harmonised$/, why: 'the EU Cyber Resilience Act term "harmonised standards", quoted' },
   { file: /chat-intents\/facilitation\.mjs$/, word: /^grey$/, why: 'color words a person may type ("light grey") read as gray' },

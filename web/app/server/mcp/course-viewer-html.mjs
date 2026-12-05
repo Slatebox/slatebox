@@ -381,7 +381,7 @@ ${SLATE_DRAWING_JS}
   // ---- the camera journey -------------------------------------------------------------
   function stageSize() { var r = svg.getBoundingClientRect(); return { W: r.width || 600, H: r.height || 380 }; }
   function apply() { world.setAttribute("transform", "translate(" + view.x.toFixed(2) + " " + view.y.toFixed(2) + ") scale(" + view.k.toFixed(5) + ")"); }
-  /** The camera on a stop: its frame filling the stage as the course's tour fills it (fill), centred. */
+  /** The camera on a stop: its frame filling the stage as the course's tour fills it (fill), centered. */
   function cameraFor(stop) {
     var s = stageSize(), b = stop.box;
     var k = Math.max(0.005, Math.min(s.W / b.w, s.H / b.h) * num(stop.fill, 0.86));
