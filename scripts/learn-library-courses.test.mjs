@@ -18,11 +18,14 @@ import { learnWorld } from './learn-build-world.mjs'
 
 const AI = 'ai-2010-2026'
 const SECURITY = 'security-awareness'
+const AI_LITERACY = 'ai-literacy-at-work'
+const GIT = 'git-for-teams'
 const entryOf = (slug) => LIBRARY_COURSES.find((entry) => entry.slug === slug)
 const factsOf = (entry) => entry.steps.flatMap((step) => step.facts || [])
 const boardOf = (slate) => slate.creative?.model?.workshop
 // Acronyms the courses name on purpose (agencies, models, a contest, a museum, a talk series, a lab, a license, a company); anything else in capitals is a placeholder.
-const NAMED = new Set(['CISA', 'NIST', 'NCSC', 'MFA', 'IBM', 'GAN', 'GPT', 'GPT-1', 'GPT-2', 'GPT-3', 'GPT-4', 'BERT', 'CASP14', 'CHM', 'TED', 'EMBL-EBI', 'SIL', 'LLC'])
+// real names, never placeholders: agencies, models and acronyms the courses cite, the EU AI Act's Annex III and Git's HEAD
+const NAMED = new Set(['CISA', 'NIST', 'NCSC', 'MFA', 'IBM', 'GAN', 'GPT', 'GPT-1', 'GPT-2', 'GPT-3', 'GPT-4', 'BERT', 'CASP14', 'CHM', 'TED', 'EMBL-EBI', 'SIL', 'LLC', 'III', 'HEAD'])
 const textsOf = (value, out = []) => {
   if (typeof value === 'string') out.push(value)
   else if (Array.isArray(value)) value.forEach((item) => textsOf(item, out))
@@ -46,8 +49,8 @@ function rightPlacements(workshop, keys) {
 
 // ---- the seed content ------------------------------------------------------------------------------------------
 
-test('both courses pass checkCourse: every step\'s slate stands in, every check has a quiz board with every answer kept', () => {
-  assert.deepEqual(LIBRARY_COURSES.map((entry) => entry.slug), [AI, SECURITY])
+test('every library course passes checkCourse: every step\'s slate stands in, every check has a quiz board with every answer kept', () => {
+  assert.deepEqual(LIBRARY_COURSES.map((entry) => entry.slug), [AI, SECURITY, AI_LITERACY, GIT])
   for (const entry of LIBRARY_COURSES) {
     const { content, secrets } = coursePackContent(entry)
     const course = cleanCourse({ ...content.course, path: content.course.path.map((step) => ({ ...step, slateId: step.stepId })) })
@@ -176,12 +179,12 @@ test('no all-caps placeholder words in anything a course says (AGENTS.md prompt-
 
 // ---- the library's seed --------------------------------------------------------------------------------------
 
-test('the startup seed publishes both courses with their answers in their own store; seeding again changes nothing; a changed answer is a new version', async () => {
+test('the startup seed publishes every library course with its answers in its own store; seeding again changes nothing; a changed answer is a new version', async () => {
   const stores = { items: libraryCollection(), versions: libraryCollection(), events: libraryCollection(), secrets: libraryCollection() }
   let n = 0
   const newId = () => 'e' + ++n
   const first = await seedCoursePack({ ...stores, newId })
-  assert.deepEqual(first.created, [COURSE_PACK_PREFIX + AI, COURSE_PACK_PREFIX + SECURITY])
+  assert.deepEqual(first.created, [COURSE_PACK_PREFIX + AI, COURSE_PACK_PREFIX + SECURITY, COURSE_PACK_PREFIX + AI_LITERACY, COURSE_PACK_PREFIX + GIT])
   for (const item of stores.items.docs) {
     assert.deepEqual([item.kind, item.origin, item.status, item.authorName, item.publishedVersion], ['course', 'builtin', 'published', 'Slatebox', 1])
     assert.equal(item.preview.kind, 'course')
@@ -191,7 +194,7 @@ test('the startup seed publishes both courses with their answers in their own st
     assert.doesNotMatch(JSON.stringify(version), /"keys":|"injects":/)
   }
   const again = await seedCoursePack({ ...stores, newId })
-  assert.deepEqual([again.created, again.updated, again.unchanged.length], [[], [], 2])
+  assert.deepEqual([again.created, again.updated, again.unchanged.length], [[], [], 4])
   // an answer changed (the course's words the same): a new version, and its answers kept beside it
   const entry = structuredClone(entryOf(SECURITY))
   entry.steps.find((step) => step.stepId === 'check-phishing').questions[1].answer = true
@@ -344,6 +347,8 @@ test('a learner passes a knowledge check of a started course, and the course cou
 test("both starter courses ship with the course player; a course still held would be unpublished, never deleted (owner, 2026-12-04)", async () => {
   const { SEEDED_LIBRARY_COURSES, HELD_LIBRARY_COURSES } = await import("../web/app/imports/api/common/learn/library-courses/index.mjs")
   assert.ok(!HELD_LIBRARY_COURSES.has(AI) && !HELD_LIBRARY_COURSES.has(SECURITY))
+  // the first catalog courses are TEST and preview only until the owner OKs them: production never seeds them
+  assert.deepEqual([...HELD_LIBRARY_COURSES], [AI_LITERACY, GIT])
   assert.deepEqual(SEEDED_LIBRARY_COURSES.map((entry) => entry.slug), [AI, SECURITY])
   const learnMeteor = readFileSync(new URL("../web/app/server/learn/meteor.js", import.meta.url), "utf8")
   assert.match(learnMeteor, /courses: SEEDED_LIBRARY_COURSES/)
@@ -354,7 +359,8 @@ test("both starter courses ship with the course player; a course still held woul
   await seedCoursePack({ ...stores, newId })
   // the unpublish path stays: a seed that leaves a published course out unpublishes it (here, Security awareness)
   const held = await seedCoursePack({ ...stores, newId, courses: SEEDED_LIBRARY_COURSES.filter((entry) => entry.slug !== SECURITY) })
-  assert.deepEqual(held.unpublished, [COURSE_PACK_PREFIX + SECURITY])
+  assert.deepEqual(held.unpublished, [COURSE_PACK_PREFIX + SECURITY, COURSE_PACK_PREFIX + AI_LITERACY, COURSE_PACK_PREFIX + GIT])
+  for (const slug of [AI_LITERACY, GIT]) assert.equal(stores.items.docs.find((item) => item.slug === slug).status, 'unpublished', slug)
   assert.equal(stores.items.docs.find((item) => item.slug === SECURITY).status, "unpublished")
   assert.equal(stores.items.docs.find((item) => item.slug === AI).status, "published")
 })
@@ -378,4 +384,32 @@ test('Start course makes a copy that is not a Slatebox library course: only the 
   const actions = ['learn-courses.mjs', 'learn.mjs', 'learn-credentials.mjs', 'learn-build.mjs', 'learn-exercise.mjs'].map((file) => readFileSync(new URL(`../web/app/server/actions/${file}`, import.meta.url), 'utf8')).join('\n')
   assert.doesNotMatch(actions, /libraryCourse/)
   assert.doesNotMatch(readFileSync(new URL('../web/app/server/learn/courses.mjs', import.meta.url), 'utf8'), /libraryCourse/)
+})
+
+test("the first catalog courses carry their badge standards and rights records: completion wording, relevant-to alignments, attribution (badge-standards.md)", async () => {
+  const { CATALOG_COURSE_BADGES, CATALOG_COURSE_RIGHTS } = await import("../web/app/imports/api/common/learn/library-courses/catalog-badges.mjs")
+  const https = (url) => new URL(url).protocol === "https:"
+  const BANNED = /\b(official|accredited|certified by|endorsed by|licensed by|approved by|certification)\b/i
+  for (const slug of [AI_LITERACY, GIT]) {
+    const entry = LIBRARY_COURSES.find((e) => e.slug === slug)
+    const badge = CATALOG_COURSE_BADGES[slug]
+    const rights = CATALOG_COURSE_RIGHTS[slug]
+    assert.equal(badge.language, "en-US", slug)
+    assert.ok(entry.course.badge.criteria.length <= 300 && !BANNED.test(entry.course.badge.criteria) && !BANNED.test(entry.course.badge.name), slug)
+    assert.ok(badge.basedOn.length >= 1 && badge.basedOn.length <= 5, slug)
+    for (const b of badge.basedOn) assert.ok(b.title && b.license && https(b.url) && https(b.licenseUrl), `${slug} ${b.title}`)
+    for (const a of badge.alignment || []) assert.ok(a.targetFramework && a.targetCode && a.targetName && https(a.targetUrl) && /^Relevant to /.test(a.targetDescription), slug)
+    // every source the course adapts is credited in the course itself, with the license read on its own page
+    for (const s of rights.sources) {
+      assert.ok(s.attribution && s.licenseReadAt && https(s.url) && https(s.licenseUrl), `${slug} ${s.what}`)
+      assert.ok(entry.script.credits.some((c) => c.license === s.license || c.what === s.attribution) || entry.description.includes(s.license), `${slug}: ${s.license} credited`)
+    }
+    assert.match(entry.description, /Course text: CC BY 4\.0\./)
+    assert.match(entry.description, /not affiliated with or endorsed by|Not endorsed by/i)
+  }
+  // E1 is a yearly topic (EU AI Act Article 4): the badge lapses after 12 months and aligns to Article 4
+  assert.equal(LIBRARY_COURSES.find((e) => e.slug === AI_LITERACY).course.recertMonths, 12)
+  assert.deepEqual(CATALOG_COURSE_BADGES[AI_LITERACY].alignment.map((a) => a.targetCode), ["Article 4"])
+  // the Carpentries attribution is the exact line their license asks for
+  assert.ok(LIBRARY_COURSES.find((e) => e.slug === GIT).script.credits.some((c) => c.what.startsWith("Derived from \x27Version Control with Git\x27, Copyright (c) The Carpentries (https://carpentries.org), CC BY 4.0.")))
 })

@@ -394,8 +394,8 @@ test('the beats reach the player: the published tour deck keeps them, made safe'
 
 // ---- the quality rule ----------------------------------------------------------------------------------------------------
 
-test('the quality gate: both library courses use the canvas; a deck of single-station cuts fails, each rule named', () => {
-  for (const c of [AI_C, SEC_C]) {
+test('the quality gate: every library course uses the canvas; a deck of single-station cuts fails, each rule named', () => {
+  for (const c of [AI_C, SEC_C, compile(entry('ai-literacy-at-work')), compile(entry('git-for-teams'))]) {
     const items = journeyItems(c)
     assert.deepEqual(items.map((it) => it.id), ['canvas.cuts', 'canvas.orient', 'canvas.walk', 'canvas.detail', 'canvas.question', 'canvas.purpose', 'canvas.restraint'])
     assert.deepEqual(items.filter((it) => !it.pass).map((it) => `${it.id}: ${it.detail}`), [])

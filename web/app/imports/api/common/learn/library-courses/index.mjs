@@ -19,22 +19,29 @@ import { AI_2010_2026 } from './ai-2010-2026.mjs'
 import { SECURITY_AWARENESS } from './security-awareness.mjs'
 import { SECURITY_AWARENESS_WALKED } from './security-awareness.walked.mjs'
 import { AI_2010_2026_WALKED } from './ai-2010-2026.walked.mjs'
+import { AI_LITERACY_AT_WORK } from './ai-literacy-at-work.mjs'
+import { GIT_FOR_TEAMS } from './git-for-teams.mjs'
 
-export const LIBRARY_COURSES = Object.freeze([AI_2010_2026, SECURITY_AWARENESS])
+export const LIBRARY_COURSES = Object.freeze([AI_2010_2026, SECURITY_AWARENESS, AI_LITERACY_AT_WORK, GIT_FOR_TEAMS])
 
 // Where each course sits in the public course catalog (public-catalog.mjs): one of the 12 topics (course-topics.mjs) and
 // up to 5 tags. Kept beside the entries, not in them, so a catalog change never makes a new course version.
 export const LIBRARY_COURSE_CATALOG = Object.freeze({
   'ai-2010-2026': Object.freeze({ topic: 'ai', tags: Object.freeze(['history', 'machine-learning', 'agents']) }),
   'security-awareness': Object.freeze({ topic: 'technology', tags: Object.freeze(['security', 'phishing', 'passwords']) }),
+  'ai-literacy-at-work': Object.freeze({ topic: 'ai', tags: Object.freeze(['eu-ai-act', 'compliance', 'ai-literacy']) }),
+  'git-for-teams': Object.freeze({ topic: 'technology', tags: Object.freeze(['git', 'version-control', 'code-review']) }),
 })
 
 // Held back from the PUBLIC library on production (and on a self-hosted server) until the owner says so (owner,
-// 2026-12-04: both courses ship as course slates; each passed a full walk to a claimed badge on TEST): nothing is held now. the startup seed there leaves these out, so a held course already
+// 2026-12-04: both courses ship as course slates; each passed a full walk to a claimed badge on TEST): the first two are not held. The startup seed there leaves these out, so a held course already
 // published is unpublished (course-pack.mjs, never deleted). A preview server (dev, test, stage) seeds every course,
 // so both play end to end as course slates before they reach anyone else. The course itself stays here and in the
 // tests; drop its slug from HELD_LIBRARY_COURSES to publish it on production too.
-export const HELD_LIBRARY_COURSES = Object.freeze(new Set([]))
+// The first catalog courses (catalog plan 2026-12-05: E1 AI literacy at work, C-A1 Git for teams) are TEST and preview
+// only: built on the camera 2 journeys, walked to a badge in the player harness, held from production until the owner
+// OKs them.
+export const HELD_LIBRARY_COURSES = Object.freeze(new Set(['ai-literacy-at-work', 'git-for-teams']))
 /**
  * A course whose newest version waits for its own full walk on TEST: production and self-hosted servers keep seeding
  * the version that walked (frozen beside it), previews seed the newest. Both round 2 reworks are held here (the AI
@@ -58,7 +65,9 @@ export const ROUND2_PLAYER_READY = true
  * answers round 2 boards); elsewhere the unheld ones, each at its walked version when its newest still waits for a walk.
  */
 export function seededLibraryCourses(env, { round2Player = ROUND2_PLAYER_READY } = {}) {
-  if (PREVIEW_ENVS.has(env)) return Object.freeze(round2Player ? [...LIBRARY_COURSES] : LIBRARY_COURSES.map((entry) => WALKED_LIBRARY_VERSIONS[entry.slug] ?? entry))
+  // with the switch off a preview seeds only what the classic player can answer: the walked versions (a course with no
+  // walked version, built on round 2 boards from the start, waits for the switch)
+  if (PREVIEW_ENVS.has(env)) return Object.freeze(round2Player ? [...LIBRARY_COURSES] : LIBRARY_COURSES.filter((entry) => WALKED_LIBRARY_VERSIONS[entry.slug]).map((entry) => WALKED_LIBRARY_VERSIONS[entry.slug]))
   return Object.freeze(LIBRARY_COURSES.filter((entry) => !HELD_LIBRARY_COURSES.has(entry.slug)).map((entry) => WALKED_LIBRARY_VERSIONS[entry.slug] ?? entry))
 }
 /** What production seeds. */
