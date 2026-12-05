@@ -671,6 +671,10 @@ test("a browser opening /mcp gets a static setup page: 200 text/html, no script,
   assert.match(html, /href="https:\/\/docs\.slatebox\.com\/using-slatebox\/use-from-your-agent\/"/);
   assert.match(html, /href="https:\/\/slatebox\.com\/compare\/whiteboard-mcp-server\/"/);
   assert.match(html, /<a class="try" href="https:\/\/app\.slatebox\.test\/new\?ref=mcp">Try Slatebox<\/a>/);
+  // Phones: the JSON blocks wrap inside the card, so the whole address shows at 390 px with no sideways scroll.
+  const style = html.match(/<style>([\s\S]*?)<\/style>/)[1];
+  assert.match(style, /(^|\n)pre\{[^}]*white-space:pre-wrap[^}]*overflow-wrap:anywhere/);
+  assert.match(style, /@media \(max-width:480px\)\{[^\n]*pre\{font-size:\.82rem/);
   // Words: agent, not AI.
   assert.doesNotMatch(html.replace(/<style>[\s\S]*?<\/style>/, ""), /\bAI\b/);
   const head = await fetch(url, { method: "HEAD", headers: { accept: BROWSER_ACCEPT } });
