@@ -67,7 +67,7 @@ const EVENTS = Object.freeze([
   { key: 'review', name: 'Sprint Review', at: { x: 1500, y: 0 }, color: PINK, time: 'Up to 4 hours',
     body: 'Inspect the outcome with key stakeholders and decide what to do next. A working session, not just a presentation.' },
   { key: 'retro', name: 'Sprint Retrospective', at: { x: 0, y: 1500 }, color: YELLOW, time: 'Up to 3 hours',
-    body: 'Plan ways to raise quality and effectiveness. The most helpful changes come first. It ends the Sprint.' },
+    body: 'Plan ways to raise quality and effectiveness. Address the most impactful improvements as soon as possible. It ends the Sprint.' },
 ])
 export const eventIds = (key) => ['', '-name', '-time', '-body'].map((s) => `ev-${key}${s}`)
 
@@ -147,7 +147,7 @@ function ops() {
     ring('loop', { x: LOOP.cx, y: LOOP.cy }, LOOP.size, 96),
     block('sprint-name', 'The Sprint', { x: -3000, y: -2420, width: 1900, height: 170 }, { fontSize: 160, foregroundColor: YELLOW }),
     label('sprint-body', 'Fixed length, one month or less. The next starts as soon as one ends. Every other event happens inside it. Only the Product Owner can cancel it.', { x: -3000, y: -2230, width: 1900, height: 400 }, { fontSize: 60 }),
-    chalk('sprint-loop', 'the heartbeat of Scrum ↻', { x: -3000, y: -1810, width: 1900, height: 110 }, { fontSize: 84 }),
+    chalk('sprint-loop', '“the heartbeat of Scrum” ↻', { x: -3000, y: -1810, width: 1900, height: 110 }, { fontSize: 84 }),
     label('sprint-cite', 'Scrum Guide 2020: The Sprint', { x: -3000, y: -1680, width: 1900, height: 60 }, { fontFamily: MONO, fontSize: 48, foregroundColor: DUST }),
   )
   EVENTS.forEach((e) => {
@@ -160,7 +160,7 @@ function ops() {
       label(`ev-${e.key}-body`, e.body, { x: x + 50, y: y + 240, width: 900, height: 290 }, { fontSize: 40, backgroundColor: '#24473a' }),
     )
   })
-  out.push(cite('ev-cite', 'Scrum Guide 2020: Scrum Events. Timeboxes for a one-month Sprint; usually shorter for shorter Sprints.', { x: -1500, y: 1900, width: 3000, height: 90 }))
+  out.push(cite('ev-cite', 'Scrum Guide 2020: Scrum Events. Planning, Review and Retrospective timeboxes are for a one-month Sprint, usually shorter for shorter Sprints. The Daily Scrum is always 15 minutes.', { x: -1500, y: 1900, width: 3000, height: 110 }))
   // The artifacts and their commitments.
   ARTIFACTS.forEach((a) => {
     const { x, y, width } = a.box
@@ -240,7 +240,7 @@ const roleStep = (r, { move, reason, roll = 0 }) => ({
 })
 const eventStep = (e, { move = 'pan', reason = 'follow', roll = 0, deep = false } = {}) => ({
   id: `event-${e.key}`, move, reason, focus: [`ev-${e.key}`], lit: [...eventIds(e.key), 'loop', ...(e.key === 'planning' ? ['art-pb', 'art-sb'] : []), ...(e.key === 'review' ? ['art-inc'] : [])], own: [`ev-${e.key}-body`], roll, fill: 0.8, ...(deep && { deep: true }),
-  kicker: e.name, narrative: `${e.name}, ${e.time.toLowerCase()} for a one-month Sprint. ${e.body}`, phoneFocus: [`ev-${e.key}`], phoneFill: 0.98,
+  kicker: e.name, narrative: e.key === 'daily' ? `${e.name}, 15 minutes, every working day of the Sprint. ${e.body}` : `${e.name}, ${e.time.toLowerCase()} for a one-month Sprint. ${e.body}`, phoneFocus: [`ev-${e.key}`], phoneFill: 0.98,
 })
 const artifactStep = (a, { move, reason, deep = false, roll = 0 }) => ({
   id: `artifact-${a.key}`, move, reason, focus: [`art-${a.key}`], lit: artifactIds(a.key), own: [`art-${a.key}-goal-k`, `art-${a.key}-goal`], roll, fill: 0.88, ...(deep && { deep: true }),

@@ -1,7 +1,7 @@
 // The library gallery's words and URL state (library spec §7.1), pure so node tests read them: the kind tabs and
 // category chips, the count line, a card's author, provenance and use lines, the license line, the query string the
 // list keeps its filters in, and the ?copy=1 deep link from slatebox.com, which runs once.
-import { CATEGORY_LABELS, LIBRARY_CATEGORIES, LIBRARY_KINDS, PRESENTATION_BADGE, hasPresentation } from '../../../../api/common/library-model.mjs'
+import { CATEGORY_LABELS, LIBRARY_CATEGORIES, LIBRARY_KINDS, LICENSE_NAMES, PRESENTATION_BADGE, SHARE_ALIKE_LICENSES, hasPresentation } from '../../../../api/common/library-model.mjs'
 import { minutesText } from '../../../../api/common/learn/course-model.mjs'
 
 export const KIND_TABS = Object.freeze([
@@ -127,10 +127,15 @@ export function usesLine(item) {
   return counts.copies ? `Copied ${times(counts.copies)}` : ''
 }
 
-/** The license line under an item: free to use, change and share, crediting its author. */
+/**
+ * The license line under an item: free to use, change and share under its own license (CC BY 4.0 unless it names
+ * another), crediting its author. A share-alike item (CC BY-SA 4.0) also says copies and changes stay under it.
+ */
 export function licenseLine(item) {
   const who = item?.origin === 'builtin' ? 'Slatebox' : item?.authorName || 'its author'
-  return `Free to use, change and share under CC BY 4.0, crediting ${who}.`
+  const name = LICENSE_NAMES[item?.license] || LICENSE_NAMES['CC-BY-4.0']
+  const same = SHARE_ALIKE_LICENSES.has(item?.license) ? ` Copies and changes stay ${name}.` : ''
+  return `Free to use, change and share under ${name}, crediting ${who}.${same}`
 }
 
 /**

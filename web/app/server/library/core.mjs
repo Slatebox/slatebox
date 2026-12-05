@@ -25,7 +25,7 @@
 import {
   BUILTIN_AUTHOR, INTEGRATION_CATEGORIES, KIND_LABELS, LIBRARY_CATEGORIES, LIBRARY_KINDS, LIBRARY_LICENSE, LIBRARY_LIMITS, LISTED_KINDS, QUEUE_STATUSES, QUEUE_WAITING,
   UNNAMED_AUTHOR, canReadItem, categoryLabel, categoryLockSentence, libraryError, readIntegrationFields, readMessage, readMeta, reviewStateOf, slugify, transition,
-  secretInPath, secretInPathSentence, audienceOf, listedKinds, LIBRARY_AUDIENCES, TEAM_STATUSES, COURSE_QUEUE_STATUSES,
+  secretInPath, secretInPathSentence, audienceOf, listedKinds, LIBRARY_AUDIENCES, TEAM_STATUSES, COURSE_QUEUE_STATUSES, inheritedLicense,
 } from '../../imports/api/common/library-model.mjs'
 import { CHECKING_WORDS, isPublicCourse, publicCourseShape } from '../../imports/api/common/learn/public-course-model.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
@@ -983,11 +983,13 @@ export function createLibraryCore(deps) {
         const id = newId()
         const title = input.title ?? slate.options?.name ?? ''
         const origin = slate.libraryOrigin
+        // A copy of a share-alike item (CC BY-SA 4.0) stays share-alike when it is published back: never relicensed.
+        const parent = origin?.itemId ? await items.findOne({ _id: origin.itemId }) : null
         item = {
           _id: id, kind: input.kind, origin: 'user', status: null, reviewStatus: null, slug: slugify(title || 'slate', id), title: '', summary: '',
           categoryLocked: false, synonyms: [], authorId: principal.userId, authorName: actor.name,
           provenance: origin?.itemId ? { forkedFrom: { itemId: origin.itemId, version: origin.version, title: origin.title } } : {},
-          sourceShareId: slate.shareId, versionCount: 0, counts: { copies: 0, adds: 0, branches: 0 }, popularity: 0, license: LIBRARY_LICENSE,
+          sourceShareId: slate.shareId, versionCount: 0, counts: { copies: 0, adds: 0, branches: 0 }, popularity: 0, license: inheritedLicense(parent?.license),
           createdAt: at(), updatedAt: at(),
         }
         if (!input.title && title) input = { ...input, title }

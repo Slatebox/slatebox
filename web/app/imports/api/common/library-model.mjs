@@ -119,6 +119,13 @@ export const LIBRARY_STATUSES = Object.freeze(['draft', 'submitted', 'in_review'
 export const LIBRARY_ORIGINS = Object.freeze(['builtin', 'user'])
 // The license every published item is shared under. One constant: the owner can change it.
 export const LIBRARY_LICENSE = 'CC-BY-4.0'
+// Share-alike licenses: an adaptation stays under the same license (CC BY-SA 4.0 section 3(b)), so a copy of an item
+// under one that is published back to the library keeps it, never the library's default (the catalog decks adapted
+// from the OWASP® Top 10:2025 and the Scrum Guide, 2026-12-05).
+export const SHARE_ALIKE_LICENSES = Object.freeze(new Set(['CC-BY-SA-4.0']))
+export const LICENSE_NAMES = Object.freeze({ 'CC-BY-4.0': 'CC BY 4.0', 'CC-BY-SA-4.0': 'CC BY-SA 4.0' })
+/** The license a library item made from a copy of another item starts with: a share-alike parent's, or the default. */
+export const inheritedLicense = (parentLicense) => (SHARE_ALIKE_LICENSES.has(parentLicense) ? parentLicense : LIBRARY_LICENSE)
 export const LIBRARY_LICENSE_LINE = 'Once approved, anyone can find, use and change it. Shared under CC BY 4.0.'
 export const BUILTIN_AUTHOR = 'Slatebox'
 export const UNNAMED_AUTHOR = 'A Slatebox user'
