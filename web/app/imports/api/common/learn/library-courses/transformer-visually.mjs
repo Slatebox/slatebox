@@ -95,7 +95,7 @@ const steps = [
     }),
   ]),
   lesson('attend', 'Self-attention: columns talk', [
-    'Until now every column was worked on alone. In self-attention each column asks a question (its query), every earlier column offers a label (its key), and the best matches pass along what they hold (their values).',
+    'Until now every column was worked on alone. In self-attention each column asks a question (its query), it and every earlier column offer a label (a key), and the best matches pass along what they hold (their values).',
     'Scores are dot products, scaled down by the square root of the head size, and a column may only look back, never ahead.',
   ], [
     { id: 'tv-f16', text: 'Self-attention is where the columns exchange information; in every other phase each column is processed on its own.', source: W.selfAttention, check: 'Up until now, and in all other phases, the columns can be regarded independently.' },
@@ -133,7 +133,7 @@ const steps = [
   ]),
   lesson('softmax', 'Softmax: scores into shares', [
     'Attention scores and the model\'s final scores are any size, positive or negative. Softmax makes them shares: raise e to each, then divide by the total, so every share is between 0 and 1 and they add up to 1.',
-    'Subtracting the largest score first changes nothing in the answer and keeps the arithmetic from overflowing: that is the max the card finds in its first pass.',
+    'Subtracting the largest score first changes nothing in the answer and keeps the arithmetic from overflowing: the card\'s first pass finds that max (it starts from 0, so a row of all-negative scores is shifted by 0, which changes nothing either).',
   ], [
     { id: 'tv-f24', text: 'Softmax exponentiates each value and divides by the sum, so the results are between 0 and 1 and add up to 1.', source: W.softmax, check: 'simply exponentiate the values and then divide by the sum' },
     { id: 'tv-f25', text: 'Adding the same constant to every input leaves the softmax unchanged, so the largest value is subtracted first to keep it numerically stable.', source: W.softmax, check: 'if we add a constant to all the input values, the result will be the same' },
@@ -244,7 +244,7 @@ const steps = [
         { id: 'p-softmax', label: 'Probabilities', slot: 'softmax', factId: 'tv-f41' },
       ],
       decoys: ['Back to letters first'],
-      explain: 'Embed, the blocks, a final layer norm and the logits, then softmax: the lines lit on the stacking card.', factId: 'tv-f40',
+      explain: 'Embed (lesson 1\'s card), then the blocks, a final layer norm and the logits, then softmax: the lines lit on the stacking card.', factId: 'tv-f40',
     }),
     estimateQuestion('Logits 2, 1 and 0. At temperature 1 the first token\'s share is about 67%. Divide by temperature 2 first: what is its share now?', {
       range: [0, 100], unit: 'percent', format: 'percent', answer: 51, tolerance: { kind: 'abs', full: 3, half: 10 },
