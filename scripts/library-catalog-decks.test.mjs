@@ -21,10 +21,11 @@ import { stepForScreen, stepTarget } from '../web/app/imports/ui/components/pres
 import { libraryCollection } from './library-test-stores.mjs'
 
 // The attribution lines as the plan words them (presentations plan 2026-12-05, P1, P2 and P3), copied here so an edit
-// to a deck's text cannot change them unnoticed.
+// to a deck's text cannot change them unnoticed. The plan's "(link to the OGL)" is an instruction, not words to print:
+// the card carries the OGL's address there.
 const ATTRIBUTION = {
   'lapsus-how-a-breach-happens': "Adapted from 'Review of the Attacks Associated with Lapsus$ and Related Threat Groups', Cyber Safety Review Board, US Department of Homeland Security, July 24, 2023 (US Government work, public domain in the US). Not endorsed by CISA, DHS or the CSRB.",
-  'passkeys-explained': "Adapted from NIST SP 800-63B-4 (NIST, 2025); NIST content is not subject to copyright in the US. Adapted from CISA 'Implementing Phishing-Resistant MFA' (public domain). Contains public sector information licensed under the Open Government Licence v3.0 (link to the OGL). Not endorsed by NIST, CISA or NCSC.",
+  'passkeys-explained': "Adapted from NIST SP 800-63B-4 (NIST, 2025); NIST content is not subject to copyright in the US. Adapted from CISA 'Implementing Phishing-Resistant MFA' (public domain). Contains public sector information licensed under the Open Government Licence v3.0 (nationalarchives.gov.uk/doc/open-government-licence/version/3). Not endorsed by NIST, CISA or NCSC.",
   'nist-csf-2-in-10-minutes': 'Based on NIST Cybersecurity Framework (CSF) 2.0, NIST CSWP 29 (2024), doi:10.6028/NIST.CSWP.29. Adapted from material republished courtesy of the National Institute of Standards and Technology. Not endorsed by NIST.',
 }
 const SOURCE_MARK = /CSRB|Cyber Safety Review Board|NIST|CISA|NCSC|CSWP/
@@ -88,6 +89,7 @@ test('rights: the exact attribution on the citation card and the record; the sta
   for (const e of CATALOG_DECKS) {
     const { slate } = built.get(e.slug)
     assert.equal(e.attribution.text, ATTRIBUTION[e.slug], `${e.slug}: the plan's attribution, word for word`)
+    assert.doesNotMatch(textsOf(slate).join('\n'), /\(link to |\blink here\b|\bTODO\b|\bTBD\b/i, `${e.slug}: no plan instruction printed as words`)
     assert.ok(textsOf(slate).includes(ATTRIBUTION[e.slug]), `${e.slug}: the citation card carries it`)
     assert.ok(textsOf(slate).some((t) => /^Not affiliated with or endorsed by /.test(t)), `${e.slug}: the standard line`)
     for (const s of e.attribution.sources) {
@@ -239,4 +241,31 @@ test('a phone frames a step’s phone box; a wide screen, and an export, frame t
   const plain = { box: step.box, camera: step.camera }
   assert.equal(stepForScreen(plain, { w: 390, h: 844 }), plain)
   assert.deepEqual(stepTarget(stepForScreen(step, { w: 390, h: 844 })).bbox, step.phone.box)
+})
+
+test('facts stay as the sources word them (the review of 2026-12-05 against the source documents)', () => {
+  const p1 = textsOf(built.get('lapsus-how-a-breach-happens').slate).join('\n')
+  // CSRB p. 14: the FBI found no evidence of payment but has not ruled it out; other experts saw some pay
+  assert.match(p1, /has not ruled it out/)
+  assert.match(p1, /Other experts saw some pay/)
+  // CSRB p. 8: the group offered (advertised) up to USD 20,000 a week; it does not say insiders were paid
+  assert.doesNotMatch(p1 + CATALOG_DECKS[0].steps.map((s) => s.narrative).join('\n'), /paid insiders/i)
+  // CSRB p. v: BPOs should adhere to similar standards, not the same ones
+  assert.doesNotMatch(p1, /same standards/)
+  // CSWP 29 Table 2: Tier 2 practices "may not be established as organization-wide policy"
+  const p3 = textsOf(built.get('nist-csf-2-in-10-minutes').slate).join('\n')
+  assert.match(p3, /may not be policy across the organization/)
+  assert.doesNotMatch(p3, /not yet policy/)
+})
+
+test('a phone can read the citation card: every deck frames its attribution words, at most 1400 units wide', () => {
+  for (const e of CATALOG_DECKS) {
+    const { slate, deck } = built.get(e.slug)
+    const card = slate.nodes.find((n) => n.options.text === ATTRIBUTION[e.slug])
+    assert.ok(card, e.slug)
+    const step = deck.steps.find((s) => s.lit !== 'all' && s.lit.includes(String(card.options.id)))
+    assert.ok(step?.phone, `${e.slug}: the citation step names a phone frame`)
+    assert.ok(step.phone.box.width <= 1400 + 48, `${e.slug}: the phone frame is ${step.phone.box.width} wide`)
+    assert.ok(card.options.width <= 1400, `${e.slug}: the attribution is set on a narrow card (${card.options.width})`)
+  }
 })
