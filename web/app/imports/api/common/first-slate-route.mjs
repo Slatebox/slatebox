@@ -7,6 +7,9 @@
 //              that says what they want (?say=, linkedWords), a launch-day welcome (launchWelcome: ?ref=hn or
 //              ?ref=producthunt, or arriving from either), or a person who keeps tiles of their own there
 //              (profile.startTiles: their talks' tiles, under "Yours")
+//   'saved'    a guest the start page refused who just saved their account (Save your work, /signup?to=start: startSave)
+//              and keeps no tile: back to their last slate, or to the start page (StartSaveReturn, startSaveReturn), never
+//              a new blank slate. One who keeps tiles goes to the start page ('first'), where they are.
 //   'blank'    a blank slate (GetStarted): they answered before, a member, ?empty=1, or an old template link; or, on a
 //              screen wide enough to listen, ?live=start or ?live=zoom (liveLink): a fresh slate that opens Listen to a
 //              call by itself (growth tick 46: the site's and the agents' "bring the agent to your call" links)
@@ -94,7 +97,7 @@ export function launchWelcome({ search = '', referrer = '', member = false, welc
   return { key, name, ...WELCOME_JOB, loading: `Welcome, ${name}. Opening a live launch plan, no sign-up…` }
 }
 
-export function creationRoute({ hash = '', search = '', profileStart = null, member = false, stored = null, tiles = 0, referrer = '', welcomed = false, wide = false }) {
+export function creationRoute({ hash = '', search = '', profileStart = null, member = false, stored = null, tiles = 0, referrer = '', welcomed = false, wide = false, startSave = false }) {
   if (hash && hash !== '#') {
     const source = new URLSearchParams(hash.replace(/^#/, '')).get('source')
     return source !== null && !knownSources.has(source) ? 'retired' : 'brief'
@@ -106,5 +109,32 @@ export function creationRoute({ hash = '', search = '', profileStart = null, mem
   if (params.get('again') === '1' || params.has('job') || params.get('talk') === '1' || linkedWords(search)) return 'first'
   if (launchWelcome({ search, referrer, member, welcomed })) return 'first'
   if (Number.isInteger(tiles) && tiles > 0) return 'first'
+  // (member or not yet: the account's save can reach /new before the page hears the guest is a member)
+  if (startSave === true) return 'saved'
   return member || hasStarted(profileStart, stored) ? 'blank' : 'first'
+}
+
+// Save your work from the start page (growth, 2026-12-05): a guest the start page's free build or talk refused makes the
+// account at /signup?to=start and comes back to /new (login-return.mjs). That return is remembered in this tab (sessionStorage,
+// thirty minutes, read once: Google, GitHub and Microsoft sign-in leave the page and come back), so /new knows it and
+// does not open a new blank slate for someone with no tile (creationRoute 'saved').
+export const START_SAVE_KEY = 'slatebox.startSave'
+const START_SAVE_MS = 30 * 60 * 1000
+/** Remembers that this tab is saving a guest's account from the start page. */
+export function markStartSave(storage, now = Date.now()) {
+  try { storage.setItem(START_SAVE_KEY, String(now)) } catch { /* storage blocked: /new opens as usual */ }
+}
+/** Whether this tab is coming back from Save your work on the start page (within thirty minutes); read only. */
+export function hasStartSave(storage, now = Date.now()) {
+  let at = NaN
+  try { at = Number(storage.getItem(START_SAVE_KEY)) } catch { /* storage blocked */ }
+  return Number.isFinite(at) && at > 0 && now - at >= 0 && now - at < START_SAVE_MS
+}
+/** Forgets it, once /new has used it. */
+export function forgetStartSave(storage) {
+  try { storage.removeItem(START_SAVE_KEY) } catch { /* storage blocked */ }
+}
+/** Where that return goes for someone with no tile: their last slate, else the start page (?again=1 keeps it there). */
+export function startSaveReturn({ lastShareId = null } = {}) {
+  return typeof lastShareId === 'string' && /^[A-Za-z0-9]{1,40}$/.test(lastShareId) ? `/canvas/${lastShareId}` : '/new?again=1'
 }

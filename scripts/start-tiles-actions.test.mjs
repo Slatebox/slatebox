@@ -80,6 +80,7 @@ async function makeWorld(t, { metered = false, address = "203.0.113.7" } = {}) {
   const answers = [];
   const locks = new Set();
   const marks = {};
+  const events = [];
   const stand = { refuse: null, weakAt: -1, off: null, missing: false, openFails: 0, allowed: 0, runs: 0 };
   let share = 0;
   let id = 0;
@@ -113,6 +114,7 @@ async function makeWorld(t, { metered = false, address = "203.0.113.7" } = {}) {
       return openBoardsOnNewSlate({ deps: world.deps, principal, itemIds, name, key });
     },
     marker: async (userId, count) => { marks[userId] = count; },
+    event: (user, step, kind = null) => { events.push(kind ? `${step}:${kind}` : step); },
   });
   world.deps.startTiles = tiles;
   const interview = createStartInterview({
@@ -139,7 +141,7 @@ async function makeWorld(t, { metered = false, address = "203.0.113.7" } = {}) {
   const as = (userId) => (method, input = {}) => methods[method].call({ userId }, input);
   const talk = (userId, input) => interview.turn(person(userId), input);
   const meter = metered ? await meterWorld({ person: { anonymous: true }, settings: { ...structuredClone(DEFAULT_METERING), free: { ...DEFAULT_METERING.free, proRequiredFrom: "now" }, ownKeys: true }, address }) : null;
-  return { world, profile, rows, sent, drafted, answers, locks, marks, stand, as, talk, person, meter, tiles };
+  return { world, profile, rows, sent, drafted, answers, locks, marks, stand, as, talk, person, meter, tiles, events };
 }
 const plan = (args = PLAN) => ({ toolCall: { name: "propose_plan", arguments: args } });
 const ask = (question) => ({ toolCall: { name: "ask", arguments: { question } } });
@@ -311,6 +313,22 @@ test("Make another: a new slate from the kept drafts, at once, with no model; Ma
   await w.world.library.items.deleteOne({ _id: now[1] });
   await assert.rejects(owner("start.tiles.build", { tileId: tile.id }), (error) => error.error === "drafts_gone" && error.reason === TILE_WORDS.draftsGone);
   assert.equal(w.locks.size, 0);
+});
+
+test("a build from the start page's talk (LAUNCH-NICE): auto and talkMs reach the first-change step through the method; out of bounds is refused", async (t) => {
+  const w = await makeWorld(t);
+  const owner = w.as("owner");
+  const tile = await planned(w);
+  for (const bad of [{ talkMs: -1 }, { talkMs: 86_400_001 }, { talkMs: 1.5 }, { talkMs: "21000" }, { auto: "yes" }, { openedAt: 1 }]) {
+    await assert.rejects(owner("start.tiles.build", { tileId: tile.id, ...bad }), (error) => error.error === "invalid_request", JSON.stringify(bad));
+  }
+  assert.equal(w.drafted.length, 0, "nothing drafted for a refused call");
+  const built = await owner("start.tiles.build", { tileId: tile.id, auto: true, talkMs: 21_000 });
+  assert.equal(built.repeat, false);
+  assert.deepEqual(w.events, ["first-change:interview.auto.lt30s"]);
+  // Make another from Yours: nothing more said
+  await owner("start.tiles.build", { tileId: tile.id });
+  assert.deepEqual(w.events, ["first-change:interview.auto.lt30s"]);
 });
 
 test("a build refuses: a board the quality gate turns down (the boards before it are kept for the retry), the meter, one build at a time", async (t) => {

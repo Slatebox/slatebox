@@ -17,9 +17,10 @@ import App from '../imports/ui/App'
 import NewCreativeSlate from '../imports/ui/pages/NewCreativeSlate'
 import GetStarted from '../imports/ui/pages/GetStarted'
 import FirstSlate from '../imports/ui/pages/FirstSlate'
+import StartSaveReturn from '../imports/ui/pages/StartSaveReturn'
 import SlateLoading from '../imports/ui/components/SlateLoading'
 import { useTracker } from 'meteor/react-meteor-data'
-import { WELCOMED_KEY, creationRoute } from '../imports/api/common/first-slate-route.mjs'
+import { WELCOMED_KEY, creationRoute, hasStartSave } from '../imports/api/common/first-slate-route.mjs'
 import { STORAGE_KEY } from '../imports/api/common/first-slate.mjs'
 import { rememberProjectForNew } from '../imports/api/client/pendingProject.mjs'
 import CONSTANTS from '../imports/api/common/constants'
@@ -70,6 +71,8 @@ const arrival = () => {
 }
 
 // Wide enough for Listen to a call (the theme's md breakpoint, as ListenButton hides it below): /new?live= (liveLink).
+// back from Save your work on the start page, in this tab (first-slate-route.mjs markStartSave)
+const savingFromStart = () => { try { return hasStartSave(window.sessionStorage) } catch { return false } }
 const wideScreen = () => { try { return window.matchMedia('(min-width: 900px)').matches } catch { return false } }
 
 // /new: a brief or a source opens it; a retired source goes back to /new; with no hash, the first run for
@@ -95,8 +98,8 @@ function CreationEntry({ alias = false }) {
   }, [alias, search])
   if (alias) return <Navigate replace to={'/new' + search + hash} />
   if (decided.current?.at !== search + hash) decided.current = null
-  const route = decided.current?.route ?? creationRoute({ ...arrival(), hash, search, profileStart: account.profileStart, member: account.member, stored: storedStart(), tiles: account.tiles, wide: wideScreen() })
-  if (!account.loading && (route === 'first' || route === 'blank')) decided.current ??= { at: search + hash, route }
+  const route = decided.current?.route ?? creationRoute({ ...arrival(), hash, search, profileStart: account.profileStart, member: account.member, startSave: savingFromStart(), stored: storedStart(), tiles: account.tiles, wide: wideScreen() })
+  if (!account.loading && (route === 'first' || route === 'blank' || route === 'saved')) decided.current ??= { at: search + hash, route }
   // (its tags stay: the site's ref-pass adds them to the old Friday link, and a launch-day welcome reads them)
   if (route === 'retired') return <Navigate replace to={`/new${search}`} />
   // Building a smart component (/new#build): on a phone, a note instead (PhoneViewGate), before any guest is made.
@@ -104,6 +107,8 @@ function CreationEntry({ alias = false }) {
   if (route === 'brief') return <GuestStartGate><NewCreativeSlate fromBrief /></GuestStartGate>
   // A session resuming: its answer is read before choosing.
   if (account.loading && !decided.current) return <Box component="main"><SlateLoading /></Box>
+  // a guest who just saved their account from the start page, with no tile: their last slate, or the start page
+  if (route === 'saved') return <StartSaveReturn />
   return <GuestStartGate>{route === 'first' ? <FirstSlate /> : <GetStarted />}</GuestStartGate>
 }
 

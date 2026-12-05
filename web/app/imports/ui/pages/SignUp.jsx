@@ -12,6 +12,7 @@ import createAnonymousUser from '../../api/client/createAnonymousUser'
 import GuestStartGate from '../components/GuestStartGate'
 import { registrationDetails } from '../jotai/atoms'
 import { signupReturn } from './signup-return.mjs'
+import { markStartSave } from '../../api/common/first-slate-route.mjs'
 
 // Where the account goes once made: signup-return.mjs.
 
@@ -24,6 +25,9 @@ function StartSignUp() {
   const setRegistration = useSetAtom(registrationDetails)
   const [query] = useSearchParams()
   const [back] = useState(() => signupReturn(query))
+  // Save your work from the start page (?to=start): /new then takes them back to their tiles, their last slate or the
+  // start page, never a new blank slate (first-slate-route.mjs markStartSave, creationRoute 'saved')
+  useEffect(() => { if (query.get('to') === 'start') { try { markStartSave(window.sessionStorage) } catch { /* storage blocked */ } } }, [])
   const { user, loggingIn } = useTracker(() => ({ user: Meteor.user(), loggingIn: Meteor.loggingIn() }), [])
   const started = useRef(false)
   const [ready, setReady] = useState(false)

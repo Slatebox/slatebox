@@ -45,6 +45,19 @@ const tileSchema = {
   required: ['id', 'title', 'blurb', 'icon', 'boards', 'built', 'createdAt', 'usedAt'],
 }
 const tileInput = { type: 'object', properties: { tileId: tileIdInput }, required: ['tileId'], additionalProperties: false }
+// A build from the start page's talk (growth tick 61) also says whether it went ahead on its own after its countdown, and
+// how long after the person's first answer it came (the first-change step); both are for the count only.
+const TALK_MS_MAX = 24 * 60 * 60 * 1000
+const buildInput = {
+  type: 'object',
+  properties: {
+    tileId: tileIdInput,
+    auto: { type: 'boolean', description: 'The start page\'s talk built it on its own when its countdown ran out.' },
+    talkMs: { type: 'integer', minimum: 0, maximum: TALK_MS_MAX, description: 'From the start page\'s talk: milliseconds from the first answer to this build.' },
+  },
+  required: ['tileId'],
+  additionalProperties: false,
+}
 const builtOutput = {
   type: 'object',
   properties: {
@@ -117,7 +130,7 @@ const build = defineAction({
   alsoScopes: ['slates:write'],
   principals: app,
   mounts: { ddp: true },
-  input: tileInput,
+  input: buildInput,
   output: builtOutput,
   failure: { code: 'build_failed', message: 'That could not be built just now. Try again.' },
   handler: (principal, input, { deps }) => serviceOf(deps).build(principal, input),

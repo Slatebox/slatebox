@@ -332,6 +332,8 @@ export const AUTO_GO = 'Go ahead with what I said so far.'
  *   (the person already saw one countdown).
  * Never while a turn or a build is under way, after an error or a refusal (no retries that spend turns), once built,
  * while the person is typing, or for a turn they held (Not yet, Change something, typing).
+ * Nor before the person has said anything: the start page's talk (StartInterview.jsx) opens with its own question.
+ * Shared by the start conversation on a slate and the start page's "Talk it through" (ui/components/start/useTalkAuto.js).
  * turns: the talk as the page keeps it ([{ id, role, content, plan?, auto? }], status lines among them).
  */
 export function talkAutoStep({ turns = [], waiting = null, error = null, refusal = null, built = false, held = null, typing = false } = {}) {
@@ -339,6 +341,8 @@ export function talkAutoStep({ turns = [], waiting = null, error = null, refusal
   const spoken = (Array.isArray(turns) ? turns : []).filter((turn) => turn && (turn.role === 'user' || turn.role === 'assistant'))
   const last = spoken.at(-1)
   if (!last || last.role !== 'assistant' || !last.id || last.id === held) return null
+  // nothing of theirs to go ahead with yet: the start page's own opening question waits for their first answer
+  if (!spoken.some((turn) => turn.role === 'user')) return null
   if (last.plan) return { kind: 'build', turnId: last.id, seconds: spoken.at(-2)?.auto === true ? 0 : START_TALK_AUTO.buildSeconds }
   if (spoken.some((turn) => turn.auto === true)) return null
   return { kind: 'plan', turnId: last.id, seconds: START_TALK_AUTO.askSeconds }

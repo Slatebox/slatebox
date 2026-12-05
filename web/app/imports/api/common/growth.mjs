@@ -184,9 +184,10 @@ export const START_STEP_LABELS = Object.freeze({
   'first-change': 'Got the first change on their slate',
 })
 
-// Time to the first change (growth tick 61): where it came from (the start conversation's build), whether the person
+// Time to the first change (growth tick 61): where it came from (talk: the start conversation's build on its slate;
+// interview: the start page's "Talk it through", whose tile build opens the slate), whether the person
 // pressed for it or it went ahead on its own after its countdown, and how long after the slate opened, in buckets.
-export const FIRST_CHANGE_SURFACES = Object.freeze(['talk'])
+export const FIRST_CHANGE_SURFACES = Object.freeze(['talk', 'interview'])
 export const FIRST_CHANGE_HOW = Object.freeze(['auto', 'press'])
 export const FIRST_CHANGE_BUCKETS = Object.freeze([['lt15s', 15], ['lt30s', 30], ['lt60s', 60], ['lt2m', 120], ['lt5m', 300], ['5m-plus', Infinity]])
 /** The kind of a first-change step: '<surface>.<how>.<bucket>', or null for an unknown surface or no time. */

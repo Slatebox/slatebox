@@ -6,8 +6,10 @@
 //                                    talk.tileId, the same talk's changed plan on its own tile, before it is built)
 //   revisable(principal, tileId)     throws unless that tile is theirs and not built (nor part built) yet
 //   rename(principal, { tileId, title }), remove(principal, { tileId })
-//   build(principal, { tileId })     the first build drafts each board; once built, "Make another":
-//                                    a new slate from the kept drafts, at once, with no model
+//   build(principal, { tileId, auto?, talkMs? })   the first build drafts each board; once built, "Make another":
+//                                    a new slate from the kept drafts, at once, with no model. From the start page's talk
+//                                    (growth tick 61): talkMs, how long after their first answer the build came, and auto,
+//                                    whether it went ahead on its own after its countdown: the first-change step
 //   rebuild(principal, { tileId })   "Make a fresh version": every board drafted again from the talk
 // A person reaches only their own tiles: another person's tile id answers as not found.
 //
@@ -25,6 +27,7 @@ import { factsForIdeas } from '../../imports/api/common/personal-ideas.mjs'
 import { StartError } from '../../imports/api/common/start-interview.mjs'
 import { TILE_LIMITS, TILE_WORDS, publicTile, revisedTile, sortTiles, tileFromTalk, tileTitle, validTileId } from '../../imports/api/common/personal-tiles.mjs'
 import { draftBoards } from './talk-build.mjs'
+import { firstChangeKind } from '../../imports/api/common/growth.mjs'
 
 const fail = (status, code, message, details) => new StartError(code, message, status, details)
 const notFound = () => fail(404, 'not_found', TILE_WORDS.notFound)
@@ -42,6 +45,7 @@ const notFound = () => fail(404, 'not_found', TILE_WORDS.notFound)
  *   library                   saveMade(principal, { workshop, title, summary, madeFor: { kind: 'tile', tileId } }) → { itemId }
  *   open({ principal, itemIds, name, key }) → { shareId }   open-slate.mjs openBoardsOnNewSlate
  *   marker(userId, count)     how many tiles the person keeps, on their account (/new reads it to show the start page)
+ *   event?(user, step, kind)  a growth side step (first-change: a talk's first build)
  *   now?()
  * }
  */
@@ -180,11 +184,18 @@ export function createPersonalTiles(deps) {
     }
   }
 
-  async function build(principal, { tileId }) {
+  async function build(principal, { tileId, auto = false, talkMs = null }) {
     const user = await person(principal)
     const tile = await own(principal, tileId)
     const kept = tile.built?.libraryDraftIds
-    if (!kept?.length) return draftAll(principal, user, tile, { fresh: false })
+    if (!kept?.length) {
+      const made = await draftAll(principal, user, tile, { fresh: false })
+      // the first change a talk on the start page made (growth tick 61): once per account (the funnel keeps the first),
+      // pressed or on its own, and how long after their first answer; a build from Yours (no talkMs) says nothing
+      const kind = talkMs === null || talkMs === undefined ? null : firstChangeKind('interview', auto === true ? 'auto' : 'press', talkMs)
+      if (kind) deps.event?.(user, 'first-change', kind)
+      return made
+    }
     // Make another: the kept drafts on a new slate, at once. No model, no meter.
     const opened = await open(principal, tile, kept, deps.newId())
     await used(tile)

@@ -93,6 +93,8 @@ export function createAppStartTiles(shared) {
     open: ({ principal, itemIds, name, key }) => openBoardsOnNewSlate({ deps: shared, principal, itemIds, name, key }),
     // /new shows the start page to a person who keeps tiles (first-slate-route.mjs): how many, on their account
     marker: (userId, count) => Meteor.users.updateAsync({ _id: userId }, count > 0 ? { $set: { 'profile.startTiles': count } } : { $unset: { 'profile.startTiles': true } }),
+    // the first change a talk on the start page made (growth tick 61)
+    event: ({ _id: userId }, step, kind = null) => growthStep(userId, step, kind),
   })
   startTiles = tiles
   talkBuild = createAppTalkBuild(shared)

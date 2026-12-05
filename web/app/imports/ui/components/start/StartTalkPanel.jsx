@@ -10,6 +10,8 @@ import PayNotice from '../PayNotice'
 import GuestSaveTurn from '../GuestSaveTurn'
 import { isGuestRefusal } from '../../../api/common/guest-save.mjs'
 import useStartTalk, { readTalk } from './useStartTalk'
+// the talk going on by itself (growth tick 61): a question's wait, or a plan's countdown, with Not yet
+import AutoLine from './TalkAutoLine'
 
 // Ask Slatebox on a slate opened from the person's own words on /new (options.startTalk.state 'talk'): their words are
 // the first message, the agent asks a question or two (with answers to tap: a tap is their own words), reads a site they
@@ -18,17 +20,6 @@ import useStartTalk, { readTalk } from './useStartTalk'
 // The bundle check greps data-start-talk-panel.
 const PLAN_NOW = 'That is enough. Make the plan.'
 const CHANGE = 'Change something: '
-
-// The talk going on by itself (growth tick 61): a question's wait, or a plan's countdown to Build it, with Not yet.
-function AutoLine({ auto, onHold }) {
-  const words = (auto.kind === 'build' ? START_TALK_WORDS.autoBuild : START_TALK_WORDS.autoAsk).replace('{n}', String(auto.left))
-  return (
-    <Box data-start-talk-auto={auto.kind} sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: .75, mt: .75 }}>
-      <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>{words}</Typography>
-      <Button size="small" onClick={onHold} data-start-talk-hold="" sx={{ textTransform: 'none' }}>{START_TALK_WORDS.autoHold}</Button>
-    </Box>
-  )
-}
 
 function PlanCard({ plan, onBuild, onChange, busy }) {
   return (
