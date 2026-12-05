@@ -1349,3 +1349,30 @@ test('kindOfUnnamed: a step written without its kind is read only when its shape
   assert.deepEqual(out.steps.map((s) => s.kind), ['chapter', 'exhibit'])
   assert.equal(out.dropped.length, 1)
 })
+
+test('frameQuestions: a question asked without its moment in view (canvas.question) is asked in context; nothing else changes', async () => {
+  const { frameQuestions, partsFromDraft, scriptFrom, compileDraft, confirmedSources, BUILDER_KINDS: KINDS } = await import('../web/app/server/learn/public-builder.mjs')
+  const verified = await createSourceVerifier({ fetchUrl: async (url) => webFetch(url), sleep: async () => {} }).verifySources(CANDIDATES)
+  const sources = confirmedSources(verified)
+  const failing = (parts) => {
+    const made = scriptFrom(parts, { sources })
+    const compiled = compileDraft(made.script, made.path)
+    return courseQuality({ script: made.script, minutes: 10, compiled: compiled.compiled, producerKinds: KINDS }).items.filter((i) => !i.pass && i.severity === 'error' && i.id !== 'rubric').map((i) => i.id).sort()
+  }
+  // the SQL joins draft of the approach B A/B (TEST 2026-12-05): a prediction straight after the section's chapter
+  const d = structuredClone(DRAFT)
+  const s1 = d.sections[0].steps
+  d.sections[0].steps = [s1[0], s1.find((s) => s.kind === 'predict'), ...s1.filter((s, i) => i > 0 && s.kind !== 'predict')]
+  const parts = partsFromDraft(d, { sources }).parts
+  assert.ok(failing(parts).includes('canvas.question'))
+  const out = frameQuestions(parts, { sources, minutes: 10 })
+  assert.deepEqual(out.cleared, ['s1-2'])
+  assert.ok(!failing(out.parts).includes('canvas.question'))
+  assert.deepEqual(failing(out.parts), failing(parts).filter((id) => id !== 'canvas.question'), 'nothing else starts failing')
+  const step = (ps, id) => ps.flatMap((p) => p.steps).find((s) => s.id === id)
+  assert.deepEqual(step(out.parts, 's1-2').journey, { before: ['question-in-context'] })
+  assert.deepEqual({ ...step(out.parts, 's1-2'), journey: undefined }, { ...step(parts, 's1-2'), journey: undefined }, 'the words stay')
+  // a course with every question framed comes back as it was
+  const fine = partsFromDraft(structuredClone(DRAFT), { sources }).parts
+  assert.deepEqual(frameQuestions(fine, { sources, minutes: 10 }), { parts: fine, cleared: [] })
+})
