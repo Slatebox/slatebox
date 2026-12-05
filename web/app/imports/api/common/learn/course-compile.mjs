@@ -813,6 +813,8 @@ function eraBanner(id, era, ctx, width) {
   nodes.push(words(noteId(id, 'banner-title'), FRAME_PAD, y, room, th, era.title, L.display(size, p.ink, 600)))
   return { nodes, height: y + th + 160 }
 }
+/** The narrowest backdrop strip stripsAvoiding leaves on its own after a cut (narrower ones join the tile before). */
+const STRIP_MIN = 20
 /**
  * Strips across [0, width] for a row of backdrop tiles (each at most a tile wide), cut only outside `zones` ([x0, x1]
  * each: what sits on the row), and at each of `forced` (where a stretch changes color). → [{ x0, x1, cuts: [] }]
@@ -832,7 +834,11 @@ function stripsAvoiding(width, zones = [], forced = [], max = TILE_MAX) {
       out.push({ x0: Math.round(at), x1: Math.round(cut), cuts: [] })
       at = cut
     }
-    if (end > at) out.push({ x0: Math.round(at), x1: Math.round(end), cuts: [] })
+    // a sliver left after the last cut joins the tile before it (a note under 20 wide is refused by the engine, and a
+    // tile this much over the max still fits its 5000 limit): the cut only ever moves later, past what it avoided
+    const prev = out.at(-1)
+    if (end > at && end - at < STRIP_MIN && prev && prev.x1 === Math.round(at)) prev.x1 = Math.round(end)
+    else if (end > at) out.push({ x0: Math.round(at), x1: Math.round(end), cuts: [] })
   }
   return out
 }

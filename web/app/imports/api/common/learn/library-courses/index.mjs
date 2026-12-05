@@ -23,8 +23,10 @@ import { INCIDENT_RESPONSE } from './incident-response.mjs'
 import { RANSOMWARE_TABLETOP } from './ransomware-tabletop.mjs'
 import { AI_LITERACY_AT_WORK } from './ai-literacy-at-work.mjs'
 import { GIT_FOR_TEAMS } from './git-for-teams.mjs'
+import { SECURE_YOUR_STARTUP } from './secure-your-startup.mjs'
+import { THREAT_MODELING_AS_A_TEAM } from './threat-modeling-as-a-team.mjs'
 
-export const LIBRARY_COURSES = Object.freeze([AI_2010_2026, SECURITY_AWARENESS, INCIDENT_RESPONSE, RANSOMWARE_TABLETOP, AI_LITERACY_AT_WORK, GIT_FOR_TEAMS])
+export const LIBRARY_COURSES = Object.freeze([AI_2010_2026, SECURITY_AWARENESS, INCIDENT_RESPONSE, RANSOMWARE_TABLETOP, AI_LITERACY_AT_WORK, GIT_FOR_TEAMS, SECURE_YOUR_STARTUP, THREAT_MODELING_AS_A_TEAM])
 
 // Where each course sits in the public course catalog (public-catalog.mjs): one of the 12 topics (course-topics.mjs) and
 // up to 5 tags. Kept beside the entries, not in them, so a catalog change never makes a new course version.
@@ -35,6 +37,8 @@ export const LIBRARY_COURSE_CATALOG = Object.freeze({
   'ransomware-tabletop': Object.freeze({ topic: 'technology', tags: Object.freeze(['security', 'ransomware', 'tabletop', 'team-exercise']) }),
   'ai-literacy-at-work': Object.freeze({ topic: 'ai', tags: Object.freeze(['eu-ai-act', 'compliance', 'ai-literacy']) }),
   'git-for-teams': Object.freeze({ topic: 'technology', tags: Object.freeze(['git', 'version-control', 'code-review']) }),
+  'secure-your-startup': Object.freeze({ topic: 'business', tags: Object.freeze(['security', 'startups', 'compliance', 'ransomware']) }),
+  'threat-modeling-as-a-team': Object.freeze({ topic: 'technology', tags: Object.freeze(['security', 'threat-modeling', 'team-exercise']) }),
 })
 
 // What to take before a course: pre-reads.mjs (data only, for the course page)
@@ -48,7 +52,9 @@ export { LIBRARY_COURSE_PRE_READS } from './pre-reads.mjs'
 // Nothing is held (owner, 2026-12-06: publish everything on TEST): AI from 2010 to 2026 and Security awareness
 // (2026-12-04), then the first catalog courses that played on TEST: Incident response for teams and Ransomware tabletop
 // (catalog C1 and C2), AI literacy at work (E1) and Git for teams (C-A1).
-export const HELD_LIBRARY_COURSES = Object.freeze(new Set([]))
+// The second wave (catalog plan 2026-12-05: B1 Secure your startup, G1 Threat modeling as a team) is held until its
+// walk on TEST: TEST and preview only until then.
+export const HELD_LIBRARY_COURSES = Object.freeze(new Set(['secure-your-startup', 'threat-modeling-as-a-team']))
 /**
  * The versions production and self-hosted servers seeded before the owner flipped them to the newest (owner,
  * 2026-12-06: AI from 2010 to 2026 and Security awareness serve the versions TEST serves, no callouts, camera journeys,
