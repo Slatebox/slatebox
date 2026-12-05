@@ -13,10 +13,18 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.5.6] - 2026-12-05
+
+### Highlights
+
 - New installs get Slatebox 2.9.1, the release Slatebox Cloud runs (`ghcr.io/slatebox/slatebox@sha256:f5feab3e…`,
   built and signed by GitHub from the `v2.9.1` tag), in place of 2.2.1: invite-only sign-up by default on an
   internet address, the phone app setting, courses and badges, and the exec-first MCP server. The installer
   now refuses to release while its image is more than one minor behind the app.
+
+### Fixed
+
+- **slatebox:** install the signed 2.9.1 image, not 2.2.1 ([4a0ef646](https://github.com/Slatebox/slatebox/commit/4a0ef646e851b7f0f38ec745f280a78a65d45c7a))
 
 ## [0.5.5] - 2026-12-04
 
@@ -356,7 +364,8 @@ First release of `npx slatebox`. Installs the self-host image 0.1.0, pinned by d
 
 _Not tagged:_ `0.0.0-stage` (2026-11-24) only reserved the package name on npm.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox%400.5.5...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox%400.5.6...HEAD
+[0.5.6]: https://github.com/Slatebox/slatebox/compare/slatebox%400.5.5...slatebox%400.5.6
 [0.5.5]: https://github.com/Slatebox/slatebox/compare/slatebox%400.5.4...slatebox%400.5.5
 [0.5.4]: https://github.com/Slatebox/slatebox/compare/slatebox%400.5.3...slatebox%400.5.4
 [0.5.3]: https://github.com/Slatebox/slatebox/compare/slatebox%400.5.2...slatebox%400.5.3
