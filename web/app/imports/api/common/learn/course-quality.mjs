@@ -7,6 +7,8 @@
 // courseQuality(input) → { ok, items: [{ id, label, pass, severity: 'error'|'warn', detail?, fixHint? }] }
 // ok is true when every 'error' item passes; a 'warn' item (a near-duplicate of someone else's course) never blocks.
 import { splitScript, validateScript } from './course-script.mjs'
+import { JOURNEY_LIMITS, JOURNEY_REASONS, approachMs, beatsOf, restIndex } from './course-journey.mjs'
+import { holdsMiddle, iou, regionMap } from './course-regions.mjs'
 import { DISCLAIMER_TEXT, REPUTABLE_SOURCES, SENSITIVE_KINDS, sourceTier } from './course-policy.mjs'
 
 export const COURSE_LENGTHS = Object.freeze([10, 15, 30])
@@ -523,6 +525,157 @@ export function interactionItems(script, { minutes = null, library = false, eraC
   return items
 }
 
+// ---- a course must use the canvas (camera journeys) ---------------------------------------------------------------
+
+const within = (outer, inner) => Boolean(outer && inner) && inner.x >= outer.x - 1 && inner.y >= outer.y - 1 && inner.x + inner.width <= outer.x + outer.width + 1 && inner.y + inner.height <= outer.y + outer.height + 1
+const touches = (a, b) => Boolean(a && b) && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+const areaOf = (b) => (b ? b.width * b.height : 0)
+const INTERACTIVE_STOP = (stop) => Boolean(stop.gate || (Array.isArray(stop.boards) && stop.boards.length)) && stop.kind !== 'finale'
+
+/**
+ * The canvas items of the checklist (owner, 2026-12-05: a course is a guided journey across one slate, never a deck of
+ * single-station cuts), measured on the COMPILED tour, so the defaults count as much as what the author wrote:
+ *   canvas.cuts       single-station cuts (rest to rest, boxes apart, nothing wider between) are 35% or less of moves
+ *   canvas.orient     every era of moments is entered on a frame that shows its moments (2 or more of its pins)
+ *   canvas.walk       every era of 3 or more moments has a pan along its rail
+ *   canvas.detail     at least half of the moments with a paper or a quote get a push into it
+ *   canvas.question   every question asked after its moment is framed first with that moment (an era check with its
+ *                     rail; an opening question wider than itself); one asked before (predict, estimate) never is
+ *   canvas.purpose    every move has a reason and shows something new (never the same frame and focus again); a scale
+ *                     step is 8x or less (a push 60x)
+ *   canvas.restraint  3 moves or fewer before a rest, presses 1.8x the stops or fewer, 6 s of camera before a rest
+ * `compiled` is compileCourse's output. → items, as courseQuality's.
+ */
+export function journeyItems(compiled, { severity = 'error' } = {}) {
+  const items = []
+  const item = (id, label, pass, { detail, fixHint } = {}) => items.push({ id, label, pass: Boolean(pass), severity, ...(!pass && detail && { detail }), ...(!pass && fixHint && { fixHint }) })
+  const tour = compiled?.tour?.steps || []
+  const slates = new Map((compiled?.slates || []).map((s) => [s.key, regionMap(s.regions || [])]))
+  const restore = 'Restore the camera journey: take the journey off the steps named so the defaults use the canvas, or keep at most 3 moves before a question and 2 after it.'
+  const frames = []
+  tour.forEach((stop, i) => beatsOf(stop).forEach((beat, k) => frames.push({ stop, i, k, beat, box: beat.box || stop.box })))
+  // cuts
+  let changes = 0, cuts = 0
+  const cutAt = []
+  for (let f = 1; f < frames.length; f++) {
+    const a = frames[f - 1], b = frames[f]
+    changes++
+    if (a.i !== b.i && a.beat.rest && b.beat.rest && !b.beat.through && !touches(a.box, b.box)) { cuts++; if (cutAt.length < 4) cutAt.push(b.stop.id) }
+  }
+  const share = changes ? cuts / changes : 0
+  item('canvas.cuts', `Single-station cuts are ${Math.round(JOURNEY_LIMITS.cutShare * 100)}% of moves or fewer`, share <= JOURNEY_LIMITS.cutShare, {
+    detail: `${cuts} of ${changes} moves (${Math.round(share * 100)}%) cut from one stop straight to another, for example at ${cutAt.join(', ')}.`, fixHint: restore,
+  })
+  // the eras: their sections on each slate, with their pins and moments
+  const eras = []
+  for (const [key, R] of slates) {
+    for (const sec of [...R.values()].filter((r) => r.kind === 'section')) {
+      const pins = [...R.values()].filter((r) => r.kind === 'pin' && holdsMiddle(sec.box, r.box))
+      const moments = [...R.values()].filter((r) => r.kind === 'moment' && holdsMiddle(sec.box, r.box))
+      if (moments.length) eras.push({ key, sec, pins, moments })
+    }
+  }
+  const inEra = (e, f) => f.stop.slate === e.key && holdsMiddle(e.sec.box, f.stop.box)
+  const unoriented = eras.filter((e) => {
+    const first = frames.findIndex((f) => inEra(e, f))
+    if (first < 0) return false
+    const marks = e.pins.length ? e.pins : e.moments
+    const need = Math.min(2, marks.length)
+    // the frames that bring the learner into the era: the stop's approach and its rest (a compound beat's way in too)
+    const stop = frames[first].i
+    return !frames.filter((f) => f.i === stop).some((f) => [f.box, f.beat.through].some((box) => box && marks.filter((m) => holdsMiddle(box, m.box)).length >= need))
+  })
+  // a course compiled without camera journeys has no regions at all: nothing on its slate was laid out to travel across
+  const journeyed = [...slates.values()].some((R) => R.size > 0)
+  item('canvas.orient', 'Every era opens on a view of its moments', journeyed && unoriented.length === 0, {
+    detail: journeyed ? `Entered without its moments in view: ${unoriented.map((e) => e.sec.era || e.sec.id).join(', ')}.` : 'The course was compiled without camera journeys (camera: 2), so it plays as a deck of single stops.', fixHint: 'Open the era with enter-era or overview, so its rail of moments is on screen before the first room.',
+  })
+  const unwalked = eras.filter((e) => e.moments.length >= 3 && !frames.some((f) => f.beat.move === 'pan' && f.stop.slate === e.key && holdsMiddle(e.sec.box, f.box)))
+  item('canvas.walk', 'Every era of 3 or more moments pans along its timeline', journeyed && unwalked.length === 0, {
+    detail: `No pan along: ${unwalked.map((e) => e.sec.era || e.sec.id).join(', ')}.`, fixHint: 'Walk to each moment along the era\'s rail (the walk preset), from the moment before it.',
+  })
+  // detail: a push into a moment's paper or quote, or a stop that dives into its paper
+  const detailed = new Set()
+  const withDetail = new Set()
+  for (const R of slates.values()) for (const r of R.values()) if ((r.kind === 'specimen' || r.kind === 'quote') && r.of) withDetail.add(r.of)
+  for (const f of frames) {
+    const R = slates.get(f.stop.slate) || new Map()
+    if (f.beat.move === 'push' && f.beat.region) { const r = R.get(f.beat.region); if (r?.of) detailed.add(r.of) }
+    if (f.stop.deep) { const r = R.get(`artifact:${f.stop.id}`); if (r?.of) detailed.add(r.of) }
+  }
+  const pushed = [...withDetail].filter((x) => detailed.has(x)).length
+  item('canvas.detail', 'At least half of the moments with a paper or quote are pushed into', journeyed && (!withDetail.size || pushed * 2 >= withDetail.size), {
+    detail: `${pushed} of ${withDetail.size} moments with a paper or quote get a closer look.`, fixHint: 'Push into the moment\'s paper or quote after its room (the inspect preset).',
+  })
+  // questions in context
+  const seen = new Set()
+  const unframed = []
+  let lastOk = null
+  let lastMoment = null // { id, slate, box } of the last moment visited
+  tour.forEach((stop, i) => {
+    const R = slates.get(stop.slate) || new Map()
+    if (stop.kind === 'exhibit') { seen.add(stop.id); lastMoment = { id: stop.id, slate: stop.slate, box: stop.box } }
+    if (!INTERACTIVE_STOP(stop) || String(stop.id).includes('~')) return
+    const station = R.get(`station:${stop.id}`) || R.get(`check:${stop.id}`)
+    if (!station) return
+    const beats = beatsOf(stop)
+    const first = beats[0].rest ? frames.filter((f) => f.i < i).at(-1)?.box : beats[0].box
+    const firstBox = beats[0].rest && beats[0].through ? beats[0].through : first
+    let ok = true
+    let tests = null
+    if (stop.kind === 'eraCheck') {
+      const sec = [...R.values()].find((r) => r.kind === 'section' && holdsMiddle(r.box, stop.box))
+      const rail = sec ? R.get(`rail:${sec.id.slice('section:'.length)}`) : null
+      const moments = sec ? [...R.values()].filter((r) => r.kind === 'moment' && holdsMiddle(sec.box, r.box)) : []
+      const context = rail ? [rail.box] : moments.map((m) => m.box)
+      ok = !context.length || (within(firstBox, station.box) || holdsMiddle(firstBox, station.box)) && context.some((c) => holdsMiddle(firstBox, c))
+    } else {
+      // under its moment's room, or standing on its own after a moment of its era (it tests the moment it follows)
+      const sec = [...R.values()].find((r) => r.kind === 'section' && holdsMiddle(r.box, stop.box))
+      const follows = !station.of && lastMoment && lastMoment.slate === stop.slate && sec && holdsMiddle(sec.box, lastMoment.box) ? lastMoment.id : null
+      tests = station.of || follows
+      if (tests) {
+        // asked before its moment is taught (a prediction, an estimate): it must not show the answer first
+        if (!seen.has(tests)) return
+        const moment = R.get(`moment:${tests}`)
+        ok = Boolean(firstBox && moment && holdsMiddle(firstBox, station.box) && holdsMiddle(firstBox, moment.box)) || Boolean(lastOk && lastOk.of === tests && lastOk.i === i - 1)
+      } else ok = Boolean(firstBox) && areaOf(firstBox) >= areaOf(station.box) * 2 && holdsMiddle(firstBox, station.box) || i > 0 && INTERACTIVE_STOP(tour[i - 1])
+    }
+    if (ok) lastOk = { of: tests || station.of, i }
+    else if (unframed.length < 50) unframed.push(stop.id)
+  })
+  item('canvas.question', 'Every question is framed with the moment it tests first', unframed.length === 0, {
+    detail: `Asked without its moment in view: ${unframed.slice(0, 5).join(', ')}${unframed.length > 5 ? ` and ${unframed.length - 5} more` : ''}.`, fixHint: 'Put each question in context first (question-in-context), or leave its journey out so the default does.',
+  })
+  // purpose
+  const pointless = []
+  for (let f = 1; f < frames.length; f++) {
+    const a = frames[f - 1], b = frames[f]
+    if (b.beat.rest && !Array.isArray(b.stop.beats)) continue
+    const why = !b.beat.rest && !JOURNEY_REASONS.includes(b.beat.reason) ? 'no reason' : null
+    const same = !b.beat.rest && b.beat.move !== 'hold' && iou(a.box, b.box) >= JOURNEY_LIMITS.same && JSON.stringify(a.beat.focus || null) === JSON.stringify(b.beat.focus || null) ? 'the same frame again' : null
+    const step = a.i === b.i && areaOf(a.box) && areaOf(b.box) ? Math.sqrt(Math.max(areaOf(a.box), areaOf(b.box)) / Math.min(areaOf(a.box), areaOf(b.box))) : 1
+    // a push into a paper and an overview of the whole course may go far (60x); any other move steps 8x or less
+    const far = ['push', 'overview'].includes(b.beat.move) || ['push', 'overview'].includes(a.beat.move)
+    const jump = step > (far ? JOURNEY_LIMITS.pushStep : JOURNEY_LIMITS.scaleStep) ? `a ${Math.round(step)}x jump` : null
+    const problem = why || same || jump
+    if (problem && pointless.length < 50) pointless.push(`${b.stop.id} (${b.beat.id}: ${problem})`)
+  }
+  item('canvas.purpose', 'Every camera move reveals something new, for a reason', pointless.length === 0, {
+    detail: `${pointless.slice(0, 4).join('; ')}${pointless.length > 4 ? ` and ${pointless.length - 4} more` : ''}.`, fixHint: restore,
+  })
+  // restraint
+  const crowded = tour.filter((stop) => restIndex(beatsOf(stop)) > JOURNEY_LIMITS.before).map((s) => s.id)
+  const slow = tour.filter((stop) => approachMs(stop) > JOURNEY_LIMITS.autoMs).map((s) => s.id)
+  const presses = frames.length
+  const ratio = tour.length ? presses / tour.length : 0
+  item('canvas.restraint', `At most ${JOURNEY_LIMITS.before} moves before a question, ${JOURNEY_LIMITS.pressRatio} presses a stop`, !crowded.length && !slow.length && ratio <= JOURNEY_LIMITS.pressRatio, {
+    detail: [crowded.length && `Too many moves before: ${crowded.slice(0, 4).join(', ')}.`, slow.length && `Over ${JOURNEY_LIMITS.autoMs / 1000} s of camera before: ${slow.slice(0, 4).join(', ')}.`, ratio > JOURNEY_LIMITS.pressRatio && `${presses} presses for ${tour.length} stops.`].filter(Boolean).join(' '),
+    fixHint: restore,
+  })
+  return items
+}
+
 // ---- the checklist ------------------------------------------------------------------------------------------------
 
 /**
@@ -541,6 +694,7 @@ export function interactionItems(script, { minutes = null, library = false, eraC
  *   ownCourses        the author's other courses: [{ id, title?, signature? | text? | script? }] → refuse at 0.85
  *   otherCourses      other public courses, same shape → warn at 0.85
  *   now               Date or ms (the checks' clock; verifiedAt must be within 24 hours of it)
+ *   compiled          the course compiled (compileCourse): its tour is measured by the canvas items (journeyItems)
  *   config            { reputable, shorteners, spamHosts, domainAllowlist, imageHosts } to override the lists here
  *                     (imageHosts: the hosts of the app's own image store; a hero image elsewhere fails 'links')
  */
@@ -594,6 +748,9 @@ export function courseQuality(input = {}) {
 
   // interactions: varied, no runs, columns capped, each fitting its concept, something to keep (round 2 standing rule)
   items.push(...interactionItems(script, { minutes: length, library: input.library === true, eraCheckKinds: input.eraCheckKinds || {}, severity: interactionSeverity(input.producerKinds) }))
+
+  // a course must use the canvas (camera journeys), measured on the compiled tour when it is given
+  if (input.compiled?.tour) items.push(...journeyItems(input.compiled))
 
   // artifacts per exhibit and cites
   const bareExhibits = ofKind('exhibit').filter((step) => !Array.isArray(step.artifacts) || step.artifacts.length < 1)

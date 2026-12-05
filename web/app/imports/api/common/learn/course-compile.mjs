@@ -53,17 +53,22 @@ import {
 } from './course-layout.mjs'
 import { RATING_STATION, STATION_KINDS, checkQuestions, groupMembers, isCheckGroup, stationBoard } from './course-stations.mjs'
 import { PHONE, phoneHead, phoneStation, placePhoneColumn } from './course-phone.mjs'
+import { region, regionKey, shiftRegions, unionOf } from './course-regions.mjs'
+import { buildsOnList, planJourneys } from './course-journey.mjs'
 
 export { RATING_STATION, STATION_BUILDERS, STATION_KINDS, STATION_SIZES, checkGroups, opaqueChips, stationBoard } from './course-stations.mjs'
 
 export const COMPILE_VERSION = 1
+/** The compile of a script with camera journeys (camera: 2): regions, the course map's spine and plaques, each era's
+ * rail of moments, paper specimens, threads, and beats on the tour (course-journey.mjs). */
+export const CAMERA_COMPILE_VERSION = 2
 
 /**
  * What one engine instance plays smoothly (one slate): notes drawn (the compiled notes plus every board's own), boards,
- * stops, artwork markup and the slate's stored size (a quarter of MongoDB's 16 MB document, as the library keeps a
+ * stops, artwork markup, the slate's own notes (the engine's applier takes at most 1000 on a slate) and its stored size (a quarter of MongoDB's 16 MB document, as the library keeps a
  * course version). A slate past any of these splits the course per era.
  */
-export const COURSE_BUDGET = Object.freeze({ drawn: 2400, boards: 60, steps: 140, artBytes: 600_000, bytes: 4_000_000 })
+export const COURSE_BUDGET = Object.freeze({ drawn: 2400, boards: 60, steps: 140, artBytes: 600_000, bytes: 4_000_000, notes: 1000 })
 
 const ROOM_W = 1800
 const CELL_GAP = { x: 320, y: 280 }
@@ -133,10 +138,11 @@ const themed = (model, p) => ({ ...model, appearance: { ...(model.appearance || 
 /** A cell of an era's grid, drawn at its own (0, 0): notes, lines, boards and the stops it holds, moved together. */
 function cell() {
   // phone: the cell's phone units (course-phone.mjs), stacked beside the slate once the tour's order is known
-  return { nodes: [], lines: [], boards: [], stops: new Map(), media: [], claims: [], phone: [], width: 0, height: 0 }
+  return { nodes: [], lines: [], boards: [], stops: new Map(), media: [], claims: [], phone: [], regions: [], width: 0, height: 0 }
 }
 function moveCell(c, dx, dy) {
   shift(c.nodes, dx, dy)
+  shiftRegions(c.regions, dx, dy)
   for (const b of c.boards) { b.origin = { x: Math.round(b.origin.x + dx), y: Math.round(b.origin.y + dy) } }
   for (const stop of c.stops.values()) {
     stop.box = { ...stop.box, x: Math.round(stop.box.x + dx), y: Math.round(stop.box.y + dy) }
@@ -146,8 +152,11 @@ function moveCell(c, dx, dy) {
 }
 function absorb(into, c) {
   into.nodes.push(...c.nodes); into.lines.push(...c.lines); into.boards.push(...c.boards); into.media.push(...c.media); into.claims.push(...c.claims); into.phone.push(...(c.phone || []))
+  into.regions.push(...(c.regions || []))
   for (const [k, v] of c.stops) into.stops.set(k, v)
 }
+/** A region on a cell, only when the script asks for camera journeys (a published version compiles as it was). */
+const mark = (c, ctx, id, kind, box, extra) => { if (ctx.camera && box) c.regions.push(region(id, kind, box, extra)) }
 const art = (id, tokens) => (kitPiece(id) ? kitArtwork(id, tokens) : null)
 
 /** The chapter: kicker, display title, body and the era's kit scene. `scale` < 1 for a chapter inside an era. */
@@ -182,6 +191,7 @@ function chapterCell(step, era, ctx, { width = 1500, scale = 1 } = {}) {
   }
   c.width = width; c.height = y
   c.stops.set(step.id, { box: unionBox(c.nodes) })
+  mark(c, ctx, `chapter:${step.id}`, 'chapter', c.stops.get(step.id).box, { era: era.id })
   return c
 }
 
@@ -215,6 +225,44 @@ function sourceCard(c, base, a, x, y, w, h, p, T) {
     c.nodes.push(words(id('by'), x + 14, y + h - byH - 8, w - 28, byH, by, { ...CARD_BY(T), color: p.bg2 }))
   }
   return { x, y, width: w, height: h }
+}
+
+/**
+ * A paper's specimen (camera journeys, L3): the room's lead artifact as a title page, its small type made to be read
+ * when the camera pushes into it: the kind, date and venue, the title, who made it, and what the course takes from it
+ * (its summary, as its source card would say it; never its check phrase, which may be a question's answer). The sheet
+ * opens its page. → { nodes, box }
+ */
+function specimenCard(base, a, x, y, w, p, T) {
+  const id = (part) => noteId(base, part)
+  const inner = w - 72
+  const meta = [ARTIFACT_WORDS[a.type] || 'Page', a.date, a.venue].filter(Boolean).join(' · ')
+  const head = text(a.title)
+  const by = text(a.authors || a.org)
+  // what the source supports, as a source card says it (never its check phrase: that may be a question's answer)
+  const said = text(a.summary) && text(a.summary).toLowerCase() !== head.toLowerCase() ? text(a.summary) : ''
+  const looks = {
+    meta: { family: T.mono, size: 15, color: p.bg2, tracking: 0.1, upper: true },
+    head: { family: T.display, size: 34, weight: 600, color: p.bg },
+    by: { family: T.text, size: 18, color: p.bg2, italic: true },
+    said: { family: T.text, size: 22, color: p.bg },
+  }
+  const nodes = []
+  let cy = y + 36
+  const put = (part, words_, look, gap) => {
+    if (!words_) return
+    const h = textHeight(words_, look, inner)
+    nodes.push(words(id(part), x + 36, cy, inner, h, words_, look))
+    cy += h + gap
+  }
+  put('meta', meta, looks.meta, 18)
+  put('title', head, looks.head, 14)
+  put('by', by, looks.by, said ? 26 : 0)
+  // what the course takes from it: the small type a push into the paper reads
+  if (said) put('said', said, looks.said, 0)
+  const box = { x, y, width: w, height: Math.round(cy - y + 36) }
+  // a sheet on the room, as a source card is on its tray (not a block of its own)
+  return { nodes: [panel(id('sheet'), x, y, w, box.height, { fill: p.ink, edge: p.accent2, edgeWidth: 2, edgeOpacity: 0.8, link: a.url }), ...nodes], box }
 }
 
 /** What an era check asks of the learner, in words (its board's own title already names the era). */
@@ -293,6 +341,7 @@ function stationCell(step, era, ctx, minWidth, spec = STATION_KINDS[step.kind], 
   const phone = phoneStation({ ids: { plate: id('plate'), ...(callouts && { callout: id('callout') }), prompt: id('prompt'), ...(revealNote && { reveal: revealNote }) }, prompt, promptLook, model: built.model, style, ...(callouts && { callout: spec.callout }) })
   c.phoneStation = { ...phone, boardId }
   c.phone = [{ boards: [{ id: boardId, rel: phone.board }], notes: phone.notes, stops: { [step.id]: { x: 0, y: 0, width: phone.width, height: phone.height } }, width: phone.width, height: phone.height }]
+  mark(c, ctx, `station:${step.id}`, 'station', { x: 0, y: 0, width, height }, { era: era.id })
   return c
 }
 
@@ -399,6 +448,11 @@ function groupCell(step, era, ctx) {
   })
   c.answers = answers
   c.width = width; c.height = height
+  if (ctx.camera) {
+    c.regions = c.regions.filter((r) => r.kind !== 'station')
+    mark(c, ctx, `check:${step.id}`, 'check', { x: 0, y: 0, width, height }, { era: era.id })
+    for (const stopId of ids) mark(c, ctx, `station:${regionKey(stopId)}`, 'station', c.stops.get(stopId).box, { era: era.id })
+  }
   return c
 }
 
@@ -431,16 +485,19 @@ function roomCell(room, era, ctx) {
     pairH = Math.max(pairH, 40 + h)
   })
   y += pairH + 50
+  let quoteBox = null, pairBox = null
   if (x.quote) {
     const q = '“' + text(x.quote.text) + '”'
     const qh = textHeight(q, { ...L.display(32, p.ink, 400), italic: true }, LW - 40)
     const byH = textHeight('— ' + x.quote.by, L.kicker(18, p.muted), LW - 40)
+    quoteBox = { x: LX, y, width: LW, height: qh + byH + 16 }
     body.push(panel(id('quote-bar'), LX, y, 20, qh + byH + 16, { fill: p.accent, shape: 'rectangle' }))
     body.push(words(id('quote'), LX + 44, y, LW - 44, qh, q, { ...L.display(32, p.ink, 400), italic: true }))
     body.push(words(id('quote-by'), LX + 44, y + qh + 12, LW - 44, byH, '— ' + x.quote.by, { family: T.mono, size: 18, color: p.muted }))
     y += qh + byH + 60
   }
   if (x.beforeAfter) {
+    const pairTop = y
     const w = 440
     const h = Math.max(110, 40 + Math.max(...[x.beforeAfter.before, x.beforeAfter.after].map((t) => textHeight(t, L.body(24), w - 40))))
     body.push(words(id('before-k'), LX, y, w, 30, 'Before', L.kicker(18, p.muted)))
@@ -449,6 +506,7 @@ function roomCell(room, era, ctx) {
     body.push(panel(id('before'), LX, y, w, h, { fill: p.bg, edge: p.muted, edgeWidth: 2, text: x.beforeAfter.before, type: { family: T.text, size: 24, color: p.muted } }))
     body.push(panel(id('after'), LX + LW - w, y, w, h, { fill: p.accent, text: x.beforeAfter.after, type: { family: T.text, size: 24, color: p.bg, weight: 600 } }))
     c.lines.push({ from: id('before'), to: id('after'), style: { lineColor: p.accent, lineWidth: 4, lineType: 'straight', showChildArrow: true } })
+    pairBox = { x: LX, y: pairTop, width: LW, height: y + h - pairTop }
     y += h + 40
   }
   const leftBottom = y
@@ -456,6 +514,15 @@ function roomCell(room, era, ctx) {
   let ry = 60
   const spot = x.hero?.scene && art(x.hero.scene, sceneTokens(p))
   if (spot) { body.push(artNote(id('art'), RX + (RW - 380) / 2, ry, 380, 380, spot)); ry += 420 }
+  // camera journeys: the lead paper (else the first artifact) is a specimen the camera pushes into, not a tray card
+  const lead = ctx.camera ? (x.artifacts.find((a) => a.type === 'paper') || x.artifacts[0] || null) : null
+  let specimenBox = null
+  if (lead) {
+    const sp = specimenCard(`${x.id}__specimen`, lead, RX, ry, RW, p, T)
+    body.push(...sp.nodes)
+    specimenBox = sp.box
+    ry += sp.box.height + 40
+  }
   for (const v of room.videos) {
     const vid = (part) => noteId(v.id, part)
     const parsed = parseMediaUrl(v.media.url)
@@ -467,10 +534,12 @@ function roomCell(room, era, ctx) {
     const ch = textHeight(cap, { family: T.mono, size: 16 }, RW)
     body.push(words(vid('caption'), RX, ry + vh + 10, RW, ch, cap, { family: T.mono, size: 16, color: p.muted }))
     c.stops.set(v.id, { box: unionBox([{ x: RX, y: ry, width: RW, height: vh + 10 + ch }]) })
+    mark(c, ctx, `video:${v.id}`, 'video', c.stops.get(v.id).box, { era: era.id, of: x.id })
     ry += vh + 10 + ch + 40
   }
-  const cards = [...x.artifacts]
-  for (const a of room.readers) if (!cards.some((item) => item.url === a.artifact.url)) cards.push(a.artifact)
+  const cards = x.artifacts.filter((a) => a !== lead)
+  for (const a of room.readers) if (a.artifact.url !== lead?.url && !cards.some((item) => item.url === a.artifact.url)) cards.push(a.artifact)
+  room.cardBox = new Map()
   if (cards.length) {
     const cw = (RW - 48 - 16) / 2
     const chh = Math.max(...cards.map((a) => cardHeight(a, cw, T)))
@@ -486,15 +555,22 @@ function roomCell(room, era, ctx) {
   c.nodes = [panel(id('room'), 0, 0, ROOM_W, height, { fill: p.bg2, gradient: gradient(p.bg2, p.bg, 135), edge: p.accent, edgeWidth: 2, edgeOpacity: 0.35 }), ...body, ...c.nodes]
   const roomBox = { x: 0, y: 0, width: ROOM_W, height }
   c.stops.set(x.id, { box: roomBox })
+  if (lead) room.cardBox.set(lead.url, specimenBox)
+  mark(c, ctx, `moment:${x.id}`, 'moment', roomBox, { era: era.id, of: x.id })
+  mark(c, ctx, `specimen:${x.id}`, 'specimen', specimenBox, { era: era.id, of: x.id })
+  mark(c, ctx, `quote:${x.id}`, 'quote', quoteBox, { era: era.id, of: x.id })
+  mark(c, ctx, `beforeAfter:${x.id}`, 'beforeAfter', pairBox, { era: era.id, of: x.id })
   for (const r of room.readers) {
     const b = room.cardBox?.get(r.artifact.url)
     if (b) c.stops.set(r.id, { box: b, deep: true, explore: { box: roomBox } })
+    if (b) mark(c, ctx, `artifact:${r.id}`, 'artifact', b, { era: era.id, of: x.id })
   }
   // the stations that test this moment, under it
   let sy = height + 90
   let width = ROOM_W
   for (const s of room.stations) {
     const st = moveCell(stationCell(s, era, ctx, ROOM_W), 0, sy)
+    for (const r of st.regions) if (r.kind === 'station') r.of = x.id
     absorb(c, st)
     ;(c.answers ||= []).push(st.answers)
     sy += st.height + 90
@@ -599,6 +675,8 @@ function finaleCell(step, era, ctx) {
   pn[id('next')] = { x: pad, y: py, width: iw, height: 70, size: 24 }; py += 70
   c.phone = [{ boards: [{ id: ratingBoard, rel: ratingRel }], notes: pn, stops: { [step.id]: { x: 0, y: 0, width: Math.max(PW, rs.width), height: py } }, width: Math.max(PW, rs.width), height: py }]
   c.stops.set(step.id, { box: { x: 0, y: 0, width: W, height: y }, boards: [ratingBoard], ...(trophy && { effect: { node: id('badge'), kind: 'glow' } }) })
+  if (ctx.camera) c.regions = c.regions.filter((r) => r.kind !== 'station')
+  mark(c, ctx, 'finale', 'finale', { x: 0, y: 0, width: W, height: y }, { era: era.id })
   return c
 }
 
@@ -622,6 +700,7 @@ function looseCell(step, era, ctx) {
     c.width = 560; c.height = h + 70
   }
   c.stops.set(step.id, { box: { x: 0, y: 0, width: c.width, height: c.height }, ...(step.kind === 'artifact' && { deep: true }) })
+  mark(c, ctx, `${step.kind === 'video' ? 'video' : 'artifact'}:${step.id}`, step.kind === 'video' ? 'video' : 'artifact', { x: 0, y: 0, width: c.width, height: c.height }, { era: era.id })
   return c
 }
 
@@ -678,6 +757,63 @@ function eraBanner(id, era, ctx, width) {
   nodes.push(words(noteId(id, 'banner-title'), FRAME_PAD, y, room, th, era.title, L.display(size, p.ink, 600)))
   return { nodes, height: y + th + 160 }
 }
+/**
+ * Strips across [0, width] for a row of backdrop tiles (each at most a tile wide), cut only outside `zones` ([x0, x1]
+ * each: what sits on the row), and at each of `forced` (where a stretch changes color). → [{ x0, x1, cuts: [] }]
+ */
+function stripsAvoiding(width, zones = [], forced = [], max = TILE_MAX) {
+  const z = zones.map(([a, b]) => [Math.max(0, a), Math.min(width, b)]).filter(([a, b]) => b > a)
+  const inside = (x) => z.filter(([a, b]) => x > a && x < b)
+  const out = []
+  const stops = [0, ...forced.filter((f) => f > 0 && f < width && !inside(f).length).sort((a, b) => a - b), width]
+  for (let k = 0; k < stops.length - 1; k++) {
+    let at = stops[k]
+    const end = stops[k + 1]
+    while (end - at > max) {
+      let cut = at + max
+      for (let hits = inside(cut); hits.length; hits = inside(cut)) cut = Math.min(...hits.map(([a]) => a))
+      if (cut <= at + 100) cut = at + max // a zone wider than a tile (never drawn so): cut through it
+      out.push({ x0: Math.round(at), x1: Math.round(cut), cuts: [] })
+      at = cut
+    }
+    if (end > at) out.push({ x0: Math.round(at), x1: Math.round(end), cuts: [] })
+  }
+  return out
+}
+
+/** The height of an era's rail band (camera journeys, L1): a pin per moment, its year and title, in date order. */
+const RAIL_H = 600
+const dateKey = (when) => String(when || '').padEnd(10, '0')
+
+/**
+ * An era's rail (camera journeys, L1): the era read as a timeline before any room is zoomed into. A pin per moment in
+ * date order, evenly spaced across the era from `x0` to `x1`: its year large in the era's accent, a dot on the rail
+ * line, its title under it. The pins are what a walk pans along. → regions are put on `c`.
+ */
+function railCell(c, exhibits, era, ctx, x0, x1, top, head) {
+  const p = era.palette, L = looks(p, ctx.T)
+  const list = [...exhibits].sort((a, b) => dateKey(a.when).localeCompare(dateKey(b.when)))
+  const n = list.length
+  const pitch = (x1 - x0) / n
+  const dots = []
+  list.forEach((x, i) => {
+    const cx = Math.round(x0 + pitch * (i + 0.5))
+    const id = (part) => noteId(x.id, part)
+    const w = Math.round(Math.min(pitch - 80, 1500))
+    // the pin: its year on a pill in the era's accent (the rail runs through it), its title under it
+    const year = text(x.when).slice(0, 4) || `${i + 1}`
+    const pill = panel(id('rail-pin'), cx - 240, top, 480, 190, { fill: p.accent, edge: p.bg, edgeWidth: 10, text: year, type: { family: ctx.T.display, size: 110, color: p.bg, weight: 700 } })
+    c.nodes.push(pill)
+    dots.push(pill.id)
+    const title = text(x.title)
+    const th = Math.min(textHeight(title, L.body(54, p.ink), w), Math.ceil(54 * LINE * 2))
+    c.nodes.push(words(id('rail-title'), cx - w / 2, top + 240, w, th, title, { ...L.body(54, p.ink), align: 'middle' }))
+    mark(c, ctx, `pin:${x.id}`, 'pin', { x: cx - w / 2, y: top, width: w, height: 240 + th }, { era: era.id, of: x.id })
+  })
+  for (let i = 1; i < dots.length; i++) c.lines.push({ from: dots[i - 1], to: dots[i], style: { lineColor: p.accent2, lineWidth: 14, lineType: 'straight', showChildArrow: false } })
+  mark(c, ctx, `rail:${head}`, 'rail', { x: x0 - 60, y: top - 40, width: x1 - x0 + 120, height: RAIL_H }, { era: era.id })
+}
+
 function layoutSection(section, ctx, { banner = false } = {}) {
   const era = section.era, p = era.palette, T = ctx.T
   const steps = section.steps
@@ -728,7 +864,10 @@ function layoutSection(section, ctx, { banner = false } = {}) {
   // an era the tour frames whole (every era after the first) carries its banner across its top, above what it holds
   const across = FRAME_PAD * 2 + (lead ? 1500 + CELL_GAP.x : 0) + (cells.length ? placeGrid(cells, { x: 0, y: 0, cols: gridColumns(cells.length), gapX: CELL_GAP.x, gapY: CELL_GAP.y }).width : 0)
   const head = banner ? eraBanner(steps[0].id, era, ctx, across) : null
-  const top = head ? head.height + FRAME_TOP - LABEL_Y : FRAME_TOP
+  // camera journeys: an era of two or more moments reads as a timeline first (its rail, above what it holds)
+  const railed = ctx.camera ? steps.filter((s) => s.kind === 'exhibit') : []
+  const railTop = head ? head.height + FRAME_TOP - LABEL_Y : FRAME_TOP
+  const top = railTop + (railed.length >= 2 ? RAIL_H : 0)
   let leadH = 0, leadW = 0
   if (lead) {
     const ch = moveCell(chapterCell(lead, era, ctx), x, top)
@@ -743,11 +882,24 @@ function layoutSection(section, ctx, { banner = false } = {}) {
   }
   const width = (grid ? x + grid.width : x - CELL_GAP.x) + FRAME_PAD
   const height = top + Math.max(leadH, grid?.height || 0) + FRAME_PAD
+  if (railed.length >= 2) railCell(out, railed, era, ctx, FRAME_PAD, width - FRAME_PAD, railTop, steps[0].id)
   const frameId = noteId(steps[0].id, 'frame')
   const label = era.span && era.span !== era.title ? `${era.span} · ${era.title}` : era.title
   // a section a chapter opens is labelled by it; any other carries the era's name across its top
   const strips = frameStrips({ lead: lead && { width: leadW, height: leadH }, grid, width, height, top })
-  if (head) {
+  if (railed.length >= 2) {
+    // camera journeys: three rows of tiles, each cut where nothing on it is crossed: the banner (or the label) row,
+    // the rail's row (cut between its pins), then the era's tiles under them along its gutters
+    const y1 = railTop - 40, y2 = top - 40
+    const below = backdrop(frameId, 0, y2, width, height - y2, p.bg, p.bg2, strips.map((st) => ({ ...st, cuts: st.cuts.map((c) => c - y2).filter((c) => c > 0) })))
+    const pins = out.regions.filter((r) => r.kind === 'pin').map((r) => [r.box.x - 20, r.box.x + r.box.width + 20])
+    const railRow = backdrop('rail', 0, y1, width, y2 - y1 + 4, p.bg, p.bg2, stripsAvoiding(width, pins))
+    const lab = !head && !lead ? FRAME_PAD + labelWidth(0, grid) + 40 : 0
+    const cut = head ? Math.min(width, BANNER_TILE) : lab
+    const topRow = backdrop('top', 0, 0, width, y1 + 4, p.bg, p.bg2, cut && cut < width ? [{ x0: 0, x1: cut, cuts: [] }, { x0: cut, x1: width, cuts: [] }] : [{ x0: 0, x1: width, cuts: [] }])
+    const rows = [...railRow, ...topRow].map((t, i) => ({ ...t, id: `${frameId}-${below.length + i + 1}` }))
+    out.nodes.unshift(...below, ...rows, ...(head ? head.nodes : lead ? [] : [words(noteId(steps[0].id, 'frame-label'), FRAME_PAD, LABEL_Y, labelWidth(0, grid), 90, label, { family: T.mono, size: 64, color: p.accent, tracking: 0.16, upper: true })]))
+  } else if (head) {
     // the banner's row of tiles (its own x cuts: the first tile holds the banner), then the era's tiles under it
     const below = backdrop(frameId, 0, head.height, width, height - head.height, p.bg, p.bg2,
       strips.map((st) => ({ ...st, cuts: st.cuts.map((c) => c - head.height).filter((c) => c > 0) })))
@@ -764,6 +916,7 @@ function layoutSection(section, ctx, { banner = false } = {}) {
   out.width = width; out.height = height
   out.answers = answers
   out.frame = { era: era.id, box: { x: 0, y: 0, width, height }, note: frameId }
+  mark(out, ctx, `section:${steps[0].id}`, 'section', out.frame.box, { era: era.id })
   return out
 }
 
@@ -846,6 +999,8 @@ function ownSection(id, era, ctx, draw) {
   out.width = width; out.height = height
   out.frame = { era: id, box: { x: 0, y: 0, width, height }, note: `${id}__frame` }
   out.answers = []
+  shiftRegions(out.regions, padX, FRAME_TOP)
+  mark(out, ctx, id, id, { x: 0, y: 0, width, height })
   return out
 }
 
@@ -950,7 +1105,7 @@ export function sections(script) {
 
 /** Lay sections side by side into one slate. → the slate and its sections' stops, in order. */
 function assemble(key, title, up, laid, background, ctx) {
-  const slate = { key, title, up, background, palette: laid[0]?.era?.palette, type: ctx.T, nodes: [], lines: [], boards: [], frames: [], media: [], claims: [] }
+  const slate = { key, title, up, background, palette: laid[0]?.era?.palette, type: ctx.T, nodes: [], lines: [], boards: [], frames: [], media: [], claims: [], ...(ctx.camera && { regions: [] }) }
   let x = 0
   const ordered = []
   for (const part of laid) {
@@ -958,6 +1113,7 @@ function assemble(key, title, up, laid, background, ctx) {
     moveCell(c, x, 0)
     c.frame.box = { ...c.frame.box, x: c.frame.box.x + x }
     slate.nodes.push(...c.nodes); slate.lines.push(...c.lines); slate.boards.push(...c.boards); slate.media.push(...c.media); slate.claims.push(...c.claims)
+    if (ctx.camera) slate.regions.push(...c.regions)
     slate.frames.push(c.frame)
     ordered.push({ part, stops: c.stops })
     x += c.width + SECTION_GAP
@@ -966,6 +1122,133 @@ function assemble(key, title, up, laid, background, ctx) {
   slate.nodes = paintOrder(slate.nodes)
   slate.lines = slate.lines.map((line, i) => ({ id: `${key}-line-${i + 1}`.slice(0, 64), ...line }))
   return { slate, ordered }
+}
+
+// ---- the course map (camera journeys, L0): plaques, the spine, a mark per moment, threads ---------------------------
+
+/** Where the course map sits, above every frame (slate units; the frames start at y 0). */
+const BAND = Object.freeze({ plaqueTop: -5100, plaqueH: 2500, rowTop: -2440, markTop: -1900, markH: 480, laneTop: -1000, lane: 190, lanes: 5, bottom: -40 })
+const TILE_MAX = 4800
+
+/**
+ * The course read from far out (camera journeys, L0), drawn above the frames of a one-slate course: a plaque per era of
+ * moments (its span and title), a mark per moment (its year on a pill in its era's accent, in date order across its
+ * era), one spine through every mark (slate lines: a time axis from the course's start to its end), and a thread for
+ * every buildsOn: from the earlier moment's mark down to its label on a lane under the spine and on to the later
+ * moment. Each part stands on tiles of the slate's own ground, cut where nothing on them is crossed. A slate holds at
+ * most 1000 notes (the engine's applier): the map is drawn in as few as it reads with. Regions: spine, plaque:<era>,
+ * era:<era>, mark:<exhibit>, thread:<to>><from>.
+ */
+function courseBand(slate, laid, script, ctx) {
+  const T = ctx.T
+  const root = laid[0]?.era?.palette || ERA_PALETTES.opening
+  const frames = laid.map((part) => ({ part, box: part.cell.frame.box }))
+  if (!frames.length) return
+  const X0 = frames[0].box.x, X1 = frames[frames.length - 1].box.x + frames[frames.length - 1].box.width
+  const notes = [], tiles = [], lines = [], regions = []
+  const clusters = [] // per frame of moments: its stretch under the spine, the zones on it
+  const marks = new Map()
+  const plaqued = new Set()
+  const order = [] // every mark, left to right
+  const ground = (id, x, y, w, h, strips) => tiles.push(...backdrop(id, x, y, w, h, root.bg, root.bg, strips).map((t, i) => ({ ...t, id: i ? `${id}-${i + 1}` : id })))
+  for (const { part, box } of frames) {
+    const exhibits = part.run ? part.run.steps.filter((st) => st.kind === 'exhibit') : []
+    if (!exhibits.length) continue
+    const era = part.era, p = era.palette, L = looks(p, T)
+    if (!plaqued.has(era.id)) {
+      plaqued.add(era.id)
+      const pw = Math.min(TILE_MAX - 200, box.width)
+      const inner = pw - 440
+      const id = (part_) => noteId(era.id, part_)
+      notes.push(panel(id('plaque'), box.x, BAND.plaqueTop, pw, BAND.plaqueH, { fill: p.bg, gradient: gradient(p.bg2, p.bg, 160), edge: p.accent, edgeWidth: 24, edgeOpacity: 0.9 }))
+      let y = BAND.plaqueTop + 200
+      if (era.span && era.span !== era.title) {
+        notes.push(words(id('plaque-span'), box.x + 220, y, inner, 380, era.span, { ...L.kicker(280, p.accent), tracking: 0.1 }))
+        y += 440
+      }
+      // the engine's largest type (500): read from the era's way in (out over the spine), a block of color from further out
+      let size = 500
+      while (size > 340 && textHeight(era.title, L.display(size, p.ink, 600), inner) > size * LINE * 2.05) size -= 20
+      const th = textHeight(era.title, L.display(size, p.ink, 600), inner)
+      notes.push(words(id('plaque-title'), box.x + 220, y, inner, th, era.title, L.display(size, p.ink, 600)))
+      ground(`${slugKey(era.id)}-plaque__frame`, box.x - 40, BAND.plaqueTop - 40, pw + 80, BAND.plaqueH + 80, [{ x0: 0, x1: pw + 80, cuts: [] }])
+      regions.push(region(`plaque:${era.id}`, 'plaque', { x: box.x, y: BAND.plaqueTop, width: pw, height: BAND.plaqueH }, { era: era.id }))
+      regions.push(region(`era:${era.id}`, 'era', box, { era: era.id }))
+    }
+    const list = [...exhibits].sort((a, b) => dateKey(a.when).localeCompare(dateKey(b.when)))
+    const x0 = box.x + 900, x1 = box.x + box.width - 900
+    const pitch = (x1 - x0) / list.length
+    const cluster = { era, x0: box.x + 200, x1: box.x + box.width - 200, zones: [] }
+    clusters.push(cluster)
+    list.forEach((x, k) => {
+      const cx = Math.round(x0 + pitch * (k + 0.5))
+      // a dated moment shows its year; a course without dates (a lesson road) shows the era's own label
+      const label = list.length === 1 && text(era.span) && text(era.span) !== text(era.title) ? text(era.span) : text(x.when).slice(0, 4) || `${k + 1}`
+      const size = label.length > 6 ? 240 : 340
+      const mw = Math.round(Math.min(pitch - 80, Math.max(900, label.length * size * 0.62 + 200)))
+      const pill = panel(noteId(x.id, 'mark'), cx - mw / 2, BAND.markTop, mw, BAND.markH, { fill: p.accent, edge: root.bg, edgeWidth: 30, text: label, type: { family: T.display, size, color: p.bg, weight: 700 } })
+      notes.push(pill)
+      cluster.zones.push([cx - mw / 2 - 20, cx + mw / 2 + 20])
+      const markBox = { x: cx - mw / 2, y: BAND.markTop, width: mw, height: BAND.markH }
+      const m = { id: pill.id, cx, box: markBox, palette: p, cluster }
+      marks.set(x.id, m)
+      order.push(m)
+      regions.push(region(`mark:${x.id}`, 'mark', markBox, { era: era.id, of: x.id }))
+    })
+  }
+  if (!order.length) return
+  order.sort((a, b) => a.cx - b.cx)
+  // the spine: slate lines from the course's start through every mark to its end (anchored on two small end notes)
+  const endNote = (id, x) => {
+    notes.push({ id, shape: 'ellipse', x: x - 90, y: BAND.markTop + BAND.markH / 2 - 90, width: 180, height: 180, style: { opacity: 1, backgroundColor: root.muted, borderColor: root.bg, borderWidth: 0, borderOpacity: 0, locked: true } })
+    ground(`${id}__frame`, x - 140, BAND.markTop + BAND.markH / 2 - 140, 280, 280, [{ x0: 0, x1: 280, cuts: [] }])
+    return id
+  }
+  const startId = endNote('course-spine-start', X0 + 400)
+  const endId = endNote('course-spine-end', X1 - 400)
+  const spineLook = (color) => ({ lineColor: color, lineWidth: 100, lineType: 'straight', showChildArrow: false })
+  lines.push({ from: startId, to: order[0].id, style: spineLook(root.muted) })
+  for (let i = 1; i < order.length; i++) lines.push({ from: order[i - 1].id, to: order[i].id, style: spineLook(order[i].palette.accent) })
+  lines.push({ from: order[order.length - 1].id, to: endId, style: spineLook(root.muted) })
+  // threads: an exhibit's buildsOn, each label on the lowest lane its stretch does not share with another
+  const threads = []
+  for (const step of script.steps || []) {
+    if (step.kind !== 'exhibit') continue
+    for (const b of buildsOnList(step)) if (marks.has(step.id) && marks.has(b.id)) threads.push({ to: step.id, from: b.id, label: b.label || 'Builds on' })
+  }
+  threads.sort((a, b) => Math.abs(marks.get(a.to).cx - marks.get(a.from).cx) - Math.abs(marks.get(b.to).cx - marks.get(b.from).cx))
+  const lanes = Array.from({ length: BAND.lanes }, () => [])
+  for (const t of threads) {
+    const from = marks.get(t.from), to = marks.get(t.to)
+    const c = to.cluster
+    // the label sits on its lane just short of the later moment, on that moment's era's ground
+    const lw = 1500
+    const toward = to.cx >= from.cx ? -1 : 1
+    let lx = toward < 0 ? to.cx - 260 - lw : to.cx + 260
+    lx = Math.max(c.x0 + 40, Math.min(c.x1 - 40 - lw, lx))
+    const span = [Math.min(lx, from.cx) - 200, Math.max(lx + lw, to.cx) + 200]
+    const lane = lanes.findIndex((spans) => spans.every(([a, b]) => span[1] <= a || span[0] >= b))
+    if (lane < 0) continue // more threads cross here than there are lanes: the rest stay on the rails
+    lanes[lane].push(span)
+    const y = BAND.laneTop + lane * BAND.lane
+    const labelNote = panel(noteId(t.to, `thread-${t.from}`), lx, y, lw, 150, { fill: root.bg, edge: to.palette.accent2, edgeWidth: 12, text: t.label, type: { family: T.mono, size: 76, color: to.palette.accent2, tracking: 0.06, upper: true } })
+    notes.push(labelNote)
+    c.zones.push([lx - 20, lx + lw + 20])
+    const look = { lineColor: to.palette.accent2, lineWidth: 40, lineType: 'straight' }
+    lines.push({ from: from.id, to: labelNote.id, style: { ...look, showChildArrow: false } }, { from: labelNote.id, to: to.id, style: { ...look, showChildArrow: true } })
+    regions.push(region(`thread:${t.to}>${t.from}`, 'thread', unionOf([from.box, to.box, { x: lx, y, width: lw, height: 150 }]), { of: t.to }))
+  }
+  // each era's stretch of the spine stands on its own row of tiles, cut between its marks and labels
+  for (const c of clusters) {
+    const w = c.x1 - c.x0
+    ground(`${slugKey(c.era.id)}-marks__frame`, c.x0, BAND.rowTop, w, BAND.bottom - BAND.rowTop, stripsAvoiding(w, c.zones.map(([a, b]) => [a - c.x0, b - c.x0])))
+  }
+  const spine = unionOf([...order.map((m) => m.box), { x: X0 + 310, y: BAND.markTop, width: X1 - X0 - 620, height: BAND.markH }])
+  regions.push(region('spine', 'spine', spine))
+  const base = slate.lines.length
+  slate.nodes = paintOrder([...tiles, ...slate.nodes, ...notes])
+  slate.lines.push(...lines.map((line, i) => ({ id: `${slate.key}-line-${base + i + 1}`.slice(0, 64), ...line })))
+  slate.regions.push(...regions)
 }
 
 /** One tour step (a version 5 deck step with the learn-mode fields). */
@@ -1015,6 +1298,9 @@ function build(script, ctx, split) {
     const isRoot = key === rootKey
     const title = isRoot ? (script.title || script.eras?.find((e) => e.id === 'opening')?.title || script.courseId || 'Course') : `${era.span ? era.span + ': ' : ''}${era.title}`
     const { slate, ordered } = assemble(key, String(title), isRoot ? null : rootKey, parts, era.palette.bg, ctx)
+    // camera journeys: a one-slate course carries its map above its frames; every slate names its whole as 'course'
+    if (ctx.camera && isRoot && !split) courseBand(slate, parts, script, ctx)
+    if (ctx.camera) slate.regions.push(region('course', 'course', unionBox(slate.nodes)))
     slates.push(slate)
     stopsBySlate.set(key, ordered)
   }
@@ -1128,6 +1414,7 @@ export function compileCourse(script, { path = [], budget = COURSE_BUDGET, split
   const checked = validateScript(script)
   if (!checked.ok) throw Object.assign(new Error(`compileCourse: the script has problems: ${checked.problems.map((p) => p.message).join(' ')}`), { problems: checked.problems })
   const ctx = {
+    camera: script.camera === 2,
     T: { ...DEFAULT_TYPE, ...(script.type || {}) },
     checks: new Map(path.filter((s) => s.kind === 'check').map((s) => [s.stepId, s])),
     exercises: new Map(path.filter((s) => s.kind === 'exercise').map((s) => [s.stepId, s])),
@@ -1141,8 +1428,13 @@ export function compileCourse(script, { path = [], budget = COURSE_BUDGET, split
     stats = courseStats(out.slates, out.tour, budget)
     splitDone = true
   }
+  if (ctx.camera) {
+    // camera journeys: every stop's beats; a move the script aims at a region this slate lacks is refused, said plainly
+    const problems = planJourneys(script, out.tour, out.slates)
+    if (problems.length) throw Object.assign(new Error(`compileCourse: the script has problems: ${problems.map((p) => p.message).join(' ')}`), { problems })
+  }
   checkIds(out)
-  return { v: COMPILE_VERSION, courseId: script.courseId || '', ...out, stats: { ...stats, split: splitDone ? 'era' : 'none' } }
+  return { v: ctx.camera ? CAMERA_COMPILE_VERSION : COMPILE_VERSION, courseId: script.courseId || '', ...out, stats: { ...stats, split: splitDone ? 'era' : 'none' } }
 }
 
 /** Every note id unique on its slate, every stop id unique in the tour, every board id unique in the course. */

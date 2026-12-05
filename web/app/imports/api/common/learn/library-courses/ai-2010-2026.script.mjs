@@ -230,6 +230,21 @@ const EXHIBITS = {
   }),
 }
 
+// ---- threads between moments (camera journeys) ---------------------------------------------------------------------
+
+// What each moment builds on, drawn as a labelled thread between their marks on the course map; each link is one the
+// course's own words state (a moment's "why it mattered" or a source it shows).
+const BUILDS_ON = {
+  alphago: [{ id: 'x-deepmind', label: 'DeepMind\'s next step' }],
+  'gpt1-bert': [{ id: 'x-transformer', label: 'Built on transformers' }],
+  gpt3: [{ id: 'x-gpt2', label: 'Same recipe, bigger' }],
+  alphafold: [{ id: 'x-deepmind', label: 'DeepMind again' }],
+  chatgpt: [{ id: 'x-gpt3', label: 'A GPT model' }, { id: 'x-openai', label: 'OpenAI\'s launch' }],
+  'gpt4-claude-llama': [{ id: 'x-anthropic', label: 'Claude arrives' }],
+  nobel: [{ id: 'x-alphafold', label: 'The chemistry prize' }],
+  agents: [{ id: 'x-mcp', label: 'One protocol' }],
+}
+
 // ---- the script --------------------------------------------------------------------------------------------------
 
 // a video step's own heading and caption; the player's poster and the credit keep the publisher's exact title
@@ -255,7 +270,7 @@ export function aiScript(checks, moments) {
   const X = Object.fromEntries(Object.entries(EXHIBITS).map(([stepId, x]) => {
     const m = moments.find((item) => item.stepId === stepId)
     if (!m) throw new Error(`ai script: no moment ${stepId}`)
-    return [stepId, { ...x, title: m.title, short: m.short, when: m.when }]
+    return [stepId, { ...x, title: m.title, short: m.short, when: m.when, ...(BUILDS_ON[stepId] && { buildsOn: BUILDS_ON[stepId] }) }]
   }))
   // Every interactive step names what it teaches and uses the component that shows it best (design: course
   // interactions round 2, wave A). Graded truths name their facts; the facts carry the sources.
@@ -385,6 +400,8 @@ export function aiScript(checks, moments) {
   assertSourced([...steps, ...steps.flatMap((s) => s.anchors || [])], moments.flatMap((m) => m.facts), 'ai script')
   return {
     v: 1, courseId: 'ai-2010-2026', readOnly: true,
+    // the course is a guided journey across its one slate: the course map, each era's rail, paper specimens, threads
+    camera: 2,
     eras: ERAS,
     type: { display: 'Fraunces', text: 'Lora', mono: 'IBM Plex Mono' },
     steps,
