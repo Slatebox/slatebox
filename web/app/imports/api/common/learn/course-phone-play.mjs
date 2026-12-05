@@ -54,9 +54,18 @@ export function phoneSlate(json, specs) {
  */
 export function phoneTour(tour, stops) {
   if (!stops || !Object.keys(stops).length) return tour
-  const onPhone = (step, box) => ({
-    ...step, box, phone: true,
-    ...(Array.isArray(step.beats) && { beats: step.beats.map((beat) => (beat?.rest && beat.box ? { ...beat, box: { ...box } } : beat)) }),
-  })
-  return { ...tour, steps: tour.steps.map((step) => (stops[step.id] ? onPhone(step, { ...stops[step.id] }) : step)) }
+  return { ...tour, steps: tour.steps.map((step) => (stops[step.id] ? phoneStep(step, stops[step.id]) : step)) }
+}
+
+/**
+ * One stop on a phone: its phone box, marked `phone` (so a camera-polish `narrow`, a desktop box, never wins over it:
+ * learnMode stopBox), and every rest beat that names a box resting there too. The player (CourseSlatePlayer) and
+ * phoneTour both use it.
+ */
+export function phoneStep(step, box) {
+  const at = { ...box }
+  return {
+    ...step, box: at, phone: true,
+    ...(Array.isArray(step.beats) && { beats: step.beats.map((beat) => (beat?.rest && beat.box ? { ...beat, box: { ...at } } : beat)) }),
+  }
 }
