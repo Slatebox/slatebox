@@ -13,6 +13,11 @@ release's highlights.
 
 ## [Unreleased]
 
+- New installs get Slatebox 2.9.1, the release Slatebox Cloud runs (`ghcr.io/slatebox/slatebox@sha256:f5feab3e…`,
+  built and signed by GitHub from the `v2.9.1` tag), in place of 2.2.1: invite-only sign-up by default on an
+  internet address, the phone app setting, courses and badges, and the exec-first MCP server. The installer
+  now refuses to release while its image is more than one minor behind the app.
+
 ## [0.5.5] - 2026-12-04
 
 ### Changed
