@@ -141,6 +141,16 @@ Meteor.publish('rooms.forHost', async function (roomId) {
   ]
 })
 
+// The presenter's own live room on a slate (by its share id), if they have one: a room opened from Ask Slatebox, by an
+// agent or in another tab is taken up by their presenting screen (CanvasToolbar), so its badge shows when presenting
+// starts. Only the host's own room, with the fields rooms.forHost publishes.
+Meteor.publish('rooms.liveForHost', async function (shareId) {
+  if (!this.userId || typeof shareId !== 'string' || !/^[a-zA-Z0-9]{1,40}$/.test(shareId) || !roomsHere()) return this.ready()
+  const slate = await Slates.findOneAsync({ shareId }, { fields: { _id: 1 } })
+  if (!slate) return this.ready()
+  return Rooms.find({ slateId: slate._id, hostUserId: this.userId, live: true }, { fields: HOST_ROOM_FIELDS, limit: 1 })
+})
+
 // The room's reactions as they come in (this pod's count of them), for the presenter's screen.
 Meteor.publish('rooms.reactionsForHost', async function (roomId) {
   if (!this.userId || typeof roomId !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(roomId) || !roomsHere()) return this.ready()
