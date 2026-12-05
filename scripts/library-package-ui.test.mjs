@@ -45,4 +45,5 @@ test("the pages: Download package (a course's below its page), Upload a package,
   const more = read("pages/LibraryMore.jsx");
   assert.match(more, /libraryApi\.importPackage\(\{ remote: \{ itemId: entry\.id \}, copy: true \}\)/);
   assert.match(more, /Copy into my install/);
+  assert.match(more, /cursor: answer\.next/, "a list past 50 items shows more");
 });

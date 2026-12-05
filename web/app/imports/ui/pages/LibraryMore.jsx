@@ -41,6 +41,16 @@ export default function LibraryMore() {
     return () => { live = false }
   }, [kind, asked])
 
+  // a list holds 50 at a time: the next page is added below the ones shown
+  async function more() {
+    try {
+      const next = await libraryApi.remoteCatalog({ ...(kind && { kind }), ...(asked && { q: asked }), cursor: answer.next })
+      setAnswer((current) => ({ ...next, items: [...current.items, ...next.items] }))
+    } catch (error) {
+      setProblem(error?.reason || 'More could not be read.')
+    }
+  }
+
   async function copy(entry) {
     setBusy(entry.id)
     setProblem('')
@@ -96,6 +106,7 @@ export default function LibraryMore() {
           )
         })}
       </Box>
+      {answer?.next && <Box sx={{ mt: 2 }}><Button variant="outlined" onClick={more} data-more-next="">Show more</Button></Box>}
     </AppPage>
   )
 }
