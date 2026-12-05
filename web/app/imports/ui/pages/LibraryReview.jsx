@@ -14,6 +14,7 @@ import TextField from '@mui/material/TextField'
 import { AccountTabs, FinePrint, SPACE } from '../common/AccountLayout'
 import AppPage from '../common/AppPage'
 import LibraryPreview from '../components/library/LibraryPreview'
+import LibrarySyncCard from '../components/library/packages/LibrarySyncCard'
 import libraryApi from '../../api/client/library'
 import { INTEGRATION_AUTH_LABELS, categoryLabel } from '../../api/common/library-model.mjs'
 import { KindTitle, QUEUE_TABS, kindFiltersFor, waitedFor } from '../components/library/libraryCopy.mjs'
@@ -139,6 +140,8 @@ export default function LibraryReview() {
     <AppPage title="Library review"
       eyebrow={<Button component={RouterLink} to="/admin" size="small" sx={{ px: 0, minWidth: 0 }} data-admin-back="">Server admin</Button>}
       subtitle="What people sent to the library. Nothing is public until you approve it.">
+      {/* a self-hosted server: the one switch for everything the library fetches from app.slatebox.com */}
+      <LibrarySyncCard />
       <AccountTabs value={tab} onChange={(_event, next) => setTab(next)} aria-label="Queue">
         {QUEUE_TABS.map((entry) => <Tab key={entry.id} value={entry.id} label={entry.label} data-testid={`queue-tab-${entry.id}`} />)}
       </AccountTabs>
