@@ -18,14 +18,23 @@ const PROBE = process.env.SLATEBOX_PROBE === '1'
 const UA = PROBE ? { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36 slatebox-probe' } : {}
 const q = PROBE ? '?probe=1' : ''
 const viewBox = page => page.evaluate(() => window.slate.v2.canvas.node.getAttribute('viewBox'))
+// Where the view looks and how near: its middle and its zoom, rounded. Joining opens Ask Slatebox beside the canvas
+// (or takes the docked Join to edit strip away), so the canvas changes size around the same middle: not a move.
+const view = page => page.evaluate(() => {
+  const svg = window.slate.v2.canvas.node
+  const [x, y, w, h] = svg.getAttribute('viewBox').split(' ').map(Number)
+  return [Math.round(x + w / 2), Math.round(y + h / 2), Math.round(100 * w / svg.getBoundingClientRect().width)]
+})
 const centerOf = (page, id) => page.evaluate(id => {
   const r = window.slate.v2.nodes.one(id).svgGroup.node.getBoundingClientRect()
   return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
 }, id)
-const lanesOf = (page, id) => page.evaluate(id => {
+const placeOf = (page, id) => page.evaluate(id => {
   const s = window.slate.v2
   const r = s.nodes.one(id).svgGroup.node.getBoundingClientRect()
-  return Math.round(s.canvas.point(r.x, r.y).x)
+  const at = s.canvas.point(r.x, r.y)
+  // Where the card sits on the slate: columns side by side on a wide window, stacked on a narrow one.
+  return Math.round(at.x) + ',' + Math.round(at.y)
 }, id)
 async function ready(page) {
   await page.waitForFunction(() => Boolean(window.slate?.v2?.canvas), null, { timeout: 90000 })
@@ -82,20 +91,31 @@ for (const way of [{ name: 'mouse 1440', width: 1440, height: 900 }, { name: 'mo
     await expect.poll(() => viewBox(visitor)).not.toBe(before)
 
     // A card grabbed before joining: the view stays put and the visitor joins.
-    const still = await viewBox(visitor)
+    const still = await view(visitor)
     const card = await centerOf(visitor, 'card-example-2')
     await drag(visitor, card, { x: card.x + Math.min(200, way.width / 3), y: card.y + 10 })
     await expect.poll(() => visitor.evaluate(() => Boolean(window.Meteor.userId() && !window.slate.v2.isReadOnly())), { timeout: 30000 }).toBe(true)
-    expect(await viewBox(visitor)).toBe(still)
     await expect(visitor.getByRole('button', { name: 'Join to edit' })).toHaveCount(0)
+    await visitor.waitForTimeout(1500)
+    expect(await view(visitor)).toEqual(still)
+    expect(await visitor.evaluate(() => String(window.getSelection())), 'the press selects no words').toBe('')
 
     // Joined, the card moves (one column to the right) and the view still stays put; the owner sees the move.
-    const from = await lanesOf(visitor, 'card-example-2')
+    // A narrow window stacks the columns: it first zooms out (a pinch: this screen only) until the next one is on it.
+    const offScreen = async () => { const c = await centerOf(visitor, 'column-doing'); return c.x > way.width - 60 || c.y > way.height - 120 }
+    for (let i = 0; i < 8 && await offScreen(); i++) {
+      await visitor.mouse.move(way.width / 2, way.height / 2)
+      await visitor.keyboard.down('Control'); await visitor.mouse.wheel(0, 120); await visitor.keyboard.up('Control')
+      await visitor.waitForTimeout(300)
+    }
+    const settled = await viewBox(visitor)
+    const from = await placeOf(visitor, 'card-example-2')
     const grab = await centerOf(visitor, 'card-example-2')
     const doing = await centerOf(visitor, 'column-doing')
-    await drag(visitor, grab, { x: doing.x, y: grab.y })
-    await expect.poll(() => lanesOf(visitor, 'card-example-2'), { timeout: 15000 }).not.toBe(from)
-    await expect.poll(() => lanesOf(owner, 'card-example-2'), { timeout: 30000 }).not.toBe(from)
+    await drag(visitor, grab, doing)
+    await expect.poll(() => placeOf(visitor, 'card-example-2'), { timeout: 15000 }).not.toBe(from)
+    await expect.poll(() => placeOf(owner, 'card-example-2'), { timeout: 30000 }).not.toBe(from)
+    expect(await viewBox(visitor)).toBe(settled)
     expect(await viewBox(owner)).toBe(ownerView)
     expect(errors).toEqual([])
   })

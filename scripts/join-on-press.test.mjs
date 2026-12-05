@@ -23,15 +23,22 @@ test('a press asks to edit only with the main button or one finger, on a note', 
 test('a press on a note joins and stops before the canvas; other presses pass; cleanup removes both listeners', () => {
   const listeners = new Map()
   const container = {
-    addEventListener: (type, fn, opts) => { assert.equal(opts.capture, true); listeners.set(type, fn) },
+    addEventListener: (type, fn, opts) => { assert.equal(opts.capture, true); assert.equal(opts.passive, type !== 'mousedown'); listeners.set(type, fn) },
     removeEventListener: (type, fn) => { if (listeners.get(type) === fn) listeners.delete(type) },
   }
   let joins = 0
   const stop = joinOnNotePress(container, () => { joins++ })
   assert.deepEqual([...listeners.keys()].sort(), ['mousedown', 'touchstart'])
-  const press = (event) => { let stopped = false; listeners.get(event.type)({ ...event, stopPropagation: () => { stopped = true } }); return stopped }
+  const kept = []
+  const press = (event) => {
+    let stopped = false
+    listeners.get(event.type)({ ...event, stopPropagation: () => { stopped = true }, preventDefault: () => kept.push(event.type) })
+    return stopped
+  }
   assert.equal(press({ type: 'mousedown', button: 0, target: onNote }), true)
   assert.equal(press({ type: 'touchstart', touches: [{}], target: onNote }), true)
+  // The mouse's press selects no words as it moves on; a finger's tap still clicks.
+  assert.deepEqual(kept, ['mousedown'])
   assert.equal(joins, 2)
   assert.equal(press({ type: 'mousedown', button: 0, target: onCanvas }), false)
   assert.equal(press({ type: 'mousedown', button: 1, target: onNote }), false)
@@ -46,4 +53,12 @@ test('the canvas holds note presses for a visitor who may join a board, never on
   assert.match(page, /import \{ joinOnNotePress \} from '\.\.\/components\/workshop\/joinOnPress\.mjs'/)
   assert.match(page, /const joinsOnPress = Boolean\(workshopSlate && workshop\.canJoin && !phoneView && !asEmbed\)/)
   assert.match(page, /joinOnNotePress\(canvasRef\.current, \(\) => workshopJoin\.current\?\.\(\)\)/)
+})
+
+test('once the board says they may edit, a screen still holding a read relay token asks for a write one', () => {
+  // Joining used to leave the relay's read token in place: the canvas stayed view-only and a card still panned it.
+  const page = readFileSync(new URL('../web/app/imports/ui/pages/Canvas.jsx', import.meta.url), 'utf8')
+  assert.match(page, /const boardEditable = Boolean\(workshopSlate && workshop\.editable\)/)
+  assert.match(page, /if \(collab\?\.isReadOnlyRole\?\.\(\)\) collab\.accessChanged\?\.\(\)/)
+  assert.match(page, /\}, \[boardEditable\]\)/)
 })

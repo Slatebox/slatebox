@@ -1553,6 +1553,15 @@ export default function Canvas() {
     if (!joinsOnPress) return undefined
     return joinOnNotePress(canvasRef.current, () => workshopJoin.current?.())
   }, [joinsOnPress])
+  // The relay token this screen opened with was issued before they joined: a read token, which keeps the
+  // canvas view-only (the engine's isReadOnly) whatever the board says. Once the board says they may edit,
+  // a screen still holding a read token asks for a new one now (the engine's Collab.accessChanged).
+  const boardEditable = Boolean(workshopSlate && workshop.editable)
+  React.useEffect(() => {
+    if (!boardEditable) return
+    const collab = slate.current?.v2?.collab
+    if (collab?.isReadOnlyRole?.()) collab.accessChanged?.()?.catch?.(() => { /* The engine renews again before it runs out. */ })
+  }, [boardEditable])
   const workshopRef = React.useRef(workshop)
   workshopRef.current = workshop
   React.useEffect(() => () => clearTimeout(renameTimer.current), [id])

@@ -25,8 +25,11 @@ export function joinOnNotePress(container, join) {
   const press = (event) => {
     if (!pressAsksToEdit(event)) return
     event.stopPropagation()
+    // The canvas would have taken the mouse's press (a note's drag cancels it): without that, moving on
+    // selects the notes' words like a page's text. A finger's press stays the browser's (a tap still clicks).
+    if (event.type === 'mousedown') event.preventDefault?.()
     join()
   }
-  for (const type of PRESSES) container.addEventListener(type, press, { capture: true, passive: true })
+  for (const type of PRESSES) container.addEventListener(type, press, { capture: true, passive: type !== 'mousedown' })
   return () => { for (const type of PRESSES) container.removeEventListener(type, press, { capture: true }) }
 }
