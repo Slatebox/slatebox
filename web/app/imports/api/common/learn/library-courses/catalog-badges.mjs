@@ -30,11 +30,12 @@ const EUR_LEX_REUSE = 'EUR-Lex reuse policy (Commission Decision 2011/833/EU)'
 const EUR_LEX_NOTICE = 'https://eur-lex.europa.eu/content/legal-notice/legal-notice.html'
 const CC_BY_4 = 'CC BY 4.0'
 const CC_BY_4_URL = 'https://creativecommons.org/licenses/by/4.0/'
-const FTC_POLICY = 'https://www.ftc.gov/site-information/website-policy'
+const FTC_POLICY = 'https://www.ftc.gov/policy-notices/website-policy'
 // a Cybersecurity Framework 2.0 category, its code and name copied from NIST CSWP 29's core (Appendix A), with what the
 // course teaches (the constants above are shared with the incident response courses)
 const csfTaught = (targetCode, targetName, teaches) => Object.freeze({ targetFramework: CSF, targetCode, targetName, targetUrl: CSF_URL, targetDescription: `Relevant to ${targetCode} ${targetName}: ${teaches} A training record, not a statement of conformance.` })
 const TMM_AUTHOR = 'Threat Modeling Manifesto working group'
+const TMC_AUTHOR = 'Threat Modeling Capabilities working group'
 
 export const CATALOG_COURSE_BADGES = Object.freeze({
   'incident-response': Object.freeze({
@@ -102,7 +103,7 @@ export const CATALOG_COURSE_BADGES = Object.freeze({
     // no alignment: neither source names a framework the course teaches to, and none is borrowed for standing
     basedOn: Object.freeze([
       Object.freeze({ title: 'Threat Modeling Manifesto', author: TMM_AUTHOR, url: 'https://www.threatmodelingmanifesto.org/', license: CC_BY_4, licenseUrl: CC_BY_4_URL }),
-      Object.freeze({ title: 'Threat Modeling Capabilities', author: TMM_AUTHOR, url: 'https://www.threatmodelingmanifesto.org/capabilities/', license: CC_BY_4, licenseUrl: CC_BY_4_URL }),
+      Object.freeze({ title: 'Threat Modeling Capabilities', author: TMC_AUTHOR, url: 'https://www.threatmodelingmanifesto.org/capabilities/', license: CC_BY_4, licenseUrl: CC_BY_4_URL }),
     ]),
   }),
 })
@@ -169,7 +170,7 @@ export const CATALOG_COURSE_RIGHTS = Object.freeze({
         url: 'https://doi.org/10.6028/NIST.CSWP.29',
         license: 'Not subject to copyright in the US; NIST grants a worldwide right to derivative works',
         licenseUrl: NIST_LICENSE,
-        attribution: 'NIST Cybersecurity Framework content summarized from the National Institute of Standards and Technology; republished courtesy of NIST.',
+        attribution: 'NIST Cybersecurity Framework content summarized from National Institute of Standards and Technology (2024), The NIST Cybersecurity Framework (CSF) 2.0, NIST Cybersecurity White Paper 29. Republished courtesy of the National Institute of Standards and Technology.',
         licenseReadAt: '2026-12-05',
         readBy: 'Slatebox course build (agent), from nist.gov/open/license',
       }),
@@ -198,7 +199,7 @@ export const CATALOG_COURSE_RIGHTS = Object.freeze({
         url: 'https://www.threatmodelingmanifesto.org/capabilities/',
         license: CC_BY_4,
         licenseUrl: CC_BY_4_URL,
-        attribution: 'Adapted from Threat Modeling Capabilities by the Threat Modeling Manifesto working group (full author list in the course credits), https://www.threatmodelingmanifesto.org/capabilities/, CC BY 4.0. Changes: a few capabilities summarized as a lesson with a check.',
+        attribution: 'Adapted from Threat Modeling Capabilities by the Threat Modeling Capabilities working group (full author list in the course credits), https://www.threatmodelingmanifesto.org/capabilities/, CC BY 4.0. Changes: a few capabilities summarized as a lesson with a check.',
         licenseReadAt: '2026-12-05',
         readBy: 'Slatebox course build (agent), from the page\'s own license line',
       }),

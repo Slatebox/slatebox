@@ -16,15 +16,16 @@ import { rank, reflect, spectrum, timeline, assertSourced } from './interactions
 const VERIFIED = '2026-12-05'
 /** The Threat Modeling Manifesto (CC BY 4.0, the Threat Modeling Manifesto working group). */
 export const MANIFESTO = 'https://www.threatmodelingmanifesto.org/'
-/** Threat Modeling Capabilities (CC BY 4.0, the same working group). */
+/** Threat Modeling Capabilities (CC BY 4.0, the Threat Modeling Capabilities working group: the Manifesto team, reconvened in 2023). */
 export const CAPABILITIES = 'https://www.threatmodelingmanifesto.org/capabilities/'
 const GROUP = 'Threat Modeling Manifesto working group'
+const CAP_GROUP = 'Threat Modeling Capabilities working group'
 
 export const MANIFESTO_AUTHORS = Object.freeze(['Zoe Braiterman', 'Adam Shostack', 'Jonathan Marcil', 'Stephen de Vries', 'Irene Michlin', 'Kim Wuyts', 'Robert Hurlbut', 'Brook S.E. Schoenfield', 'Fraser Scott', 'Matthew Coles', 'Chris Romeo', 'Alyssa Miller', 'Izar Tarandach', 'Avi Douglen', 'Marc French'])
 export const CAPABILITIES_AUTHORS = Object.freeze(['Kim Wuyts', 'Matthew Coles', 'Sarah-Jane Madden', 'Avi Douglen', 'Zoe Braiterman', 'Izar Tarandach', 'Adam Shostack', 'Robert Hurlbut', 'Irene Michlin', 'Stephen de Vries', 'Fraser Scott', 'Sebastien Deleersnyder', 'Jonathan Marcil', 'Brook S.E. Schoenfield', 'Chris Romeo'])
 
 export const MANIFESTO_ATTRIBUTION = `Adapted from the Threat Modeling Manifesto by the Threat Modeling Manifesto Working Group (${MANIFESTO_AUTHORS.join(', ')}), ${MANIFESTO}, CC BY 4.0. Changes: summarized and restructured as an interactive Slatebox course with new visuals, checks and a live team session. Not endorsed by the working group.`
-export const CAPABILITIES_ATTRIBUTION = `Adapted from Threat Modeling Capabilities by the Threat Modeling Manifesto working group (${CAPABILITIES_AUTHORS.join(', ')}), ${CAPABILITIES}, CC BY 4.0. Changes: a few capabilities summarized as a lesson with a check. Not endorsed by the working group.`
+export const CAPABILITIES_ATTRIBUTION = `Adapted from Threat Modeling Capabilities by the Threat Modeling Capabilities working group (${CAPABILITIES_AUTHORS.join(', ')}), ${CAPABILITIES}, CC BY 4.0. Changes: a few capabilities summarized as a lesson with a check. Not endorsed by the working group.`
 
 const ERAS = [
   { id: 'opening', title: 'Threat modeling as a team', span: 'A team exercise', palette: { bg: '#10151b', bg2: '#1f2833', ink: '#f6f3ea', accent: '#ffd84d', accent2: '#7fdbff', muted: '#bcc3cc' } },
@@ -35,12 +36,12 @@ const ERAS = [
   { id: 'session', title: 'The live session', span: 'Together', palette: { bg: '#0f1418', bg2: '#1e2a31', ink: '#f3f7f9', accent: '#ffd84d', accent2: '#ff8fa3', muted: '#b4c2c9' } },
 ]
 
-const page = (id, url, title, date, check) => ({ id, type: 'page', title, org: GROUP, date, venue: 'threatmodelingmanifesto.org', url, verifiedAt: VERIFIED, check })
+const page = (id, url, title, date, check, org = GROUP) => ({ id, type: 'page', title, org, date, venue: 'threatmodelingmanifesto.org', url, verifiedAt: VERIFIED, check })
 const A = {
   manifesto: page('tmm', MANIFESTO, 'Threat Modeling Manifesto', '2020', 'Threat modeling is analyzing representations of a system'),
   values: page('tmm-values', `${MANIFESTO}#values`, 'Threat Modeling Manifesto: Values', '2020', 'Continuous refinement over a single delivery'),
   principles: page('tmm-principles', `${MANIFESTO}#principles`, 'Threat Modeling Manifesto: Principles and patterns', '2020', 'These anti-patterns inhibit threat modeling'),
-  capabilities: page('tmm-capabilities', CAPABILITIES, 'Threat Modeling Capabilities', '2024', 'Threat models are versioned to maintain a historical record'),
+  capabilities: page('tmm-capabilities', CAPABILITIES, 'Threat Modeling Capabilities', '2023', 'Threat models are versioned to maintain a historical record', CAP_GROUP),
 }
 const quote = (text, source = MANIFESTO, by = 'Threat Modeling Manifesto') => ({ text, by, source, check: text, verifiedAt: VERIFIED })
 
@@ -51,7 +52,7 @@ const chapter = (id, era, pathStepId, kicker, headline, hero, body) => ({ id, ki
 const eraCheck = (era, stepId, title) => ({ id: `c-${stepId}`, pathStepId: stepId, era, kind: 'eraCheck', title, slateRef: stepId })
 const predict = (id, stepId, era, prompt, choices, answer, reveal, factId, cites) => ({ id, pathStepId: stepId, era, kind: 'predict', title: 'Predict, then see', interactionId: id, teaches: 'decide', prompt, choices, answer, reveal, factId, cites, revealStepId: `x-${stepId}` })
 
-export const THREAT_ATTRIBUTION_SHORT = 'Adapted from the Threat Modeling Manifesto and Threat Modeling Capabilities by the Threat Modeling Manifesto working group (full author lists in the credits), CC BY 4.0. Changes: summarized and restructured with new visuals, checks and a live session. Not affiliated with or endorsed by the working group. This course: CC BY 4.0.'
+export const THREAT_ATTRIBUTION_SHORT = 'Adapted from the Threat Modeling Manifesto and Threat Modeling Capabilities by their working groups (full author lists in the credits), CC BY 4.0. Changes: summarized and restructured with new visuals, checks and a live session. Not affiliated with or endorsed by either working group. This course: CC BY 4.0.'
 
 /** The script, given the course's path steps (briefings with their facts, checks, the live session and its retro). */
 export function threatScript(path) {
@@ -80,6 +81,8 @@ export function threatScript(path) {
     }),
     habit: exhibit('team-habit', 'habit', lesson('team-habit').title, 'calendar', 'A calendar: the threat model comes back every time the design changes.', [A.capabilities], {
       quote: quote('Threat models are versioned to maintain a historical record.', CAPABILITIES, 'Threat Modeling Capabilities'),
+      // the Capabilities were written over most of 2023 (the Manifesto in 2020)
+      when: '2023',
       ...notes('team-habit'),
       buildsOn: [{ id: 'x-patterns', label: 'Patterns, kept up' }],
     }),
@@ -148,7 +151,7 @@ export function threatScript(path) {
     steps,
     credits: [
       { what: MANIFESTO_ATTRIBUTION, who: GROUP, license: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/' },
-      { what: CAPABILITIES_ATTRIBUTION, who: GROUP, license: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/' },
+      { what: CAPABILITIES_ATTRIBUTION, who: CAP_GROUP, license: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/' },
       { what: 'This course and its live session', who: 'Slatebox LLC and contributors', license: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/' },
       { what: 'Typefaces: Fraunces, Inter and IBM Plex Mono', who: 'Their designers, self-hosted by Slatebox', license: 'SIL Open Font License 1.1', url: 'https://openfontlicense.org/' },
       { what: 'Hero art: the Slatebox infographic kit', who: 'Slatebox LLC and contributors', license: 'MIT', url: 'https://github.com/Slatebox/slatebox' },

@@ -8,7 +8,7 @@
 //
 // Rights (catalog plan 2026-12-05, G1; licenses read on the pages 2026-12-05): the Threat Modeling Manifesto
 // (https://www.threatmodelingmanifesto.org/) and Threat Modeling Capabilities
-// (https://www.threatmodelingmanifesto.org/capabilities/), both by the Threat Modeling Manifesto working group, both
+// (https://www.threatmodelingmanifesto.org/capabilities/), by the Threat Modeling Manifesto and Threat Modeling Capabilities working groups, both
 // "licensed under a Creative Commons Attribution 4.0 International License" as each page says. The full author lists
 // are copied from the pages into the credits. No trademark limits are stated; we still never imply endorsement and
 // never say "certified threat modeler". OWASP's threat modeling pages were read too: their footer puts the content under
@@ -122,7 +122,7 @@ const steps = [
     'A habit, not an event: everyone owns it, nobody is blamed, and a change to the system means looking at its threats again.',
     'Version each threat model, agree in advance when the work is done, and aim for reasonable, not perfect.',
   ], [
-    { id: 'cap-f1', text: 'All teams own and are accountable for doing threat modeling, often the team building the system or feature with the help of a facilitator.', source: CAPABILITIES, check: 'All teams own and are accountable for doing threat modeling' },
+    { id: 'cap-f1', text: 'All teams own and are accountable for doing threat modeling; it might include the team that builds the system or feature, with the help of a facilitator.', source: CAPABILITIES, check: 'All teams own and are accountable for doing threat modeling' },
     { id: 'cap-f2', text: 'A blame-free activity: everyone is actively participating and listening in a non-adversarial manner.', source: CAPABILITIES, check: 'Everyone is actively participating and listening in a non-adversarial manner' },
     { id: 'cap-f3', text: 'Threat modeling is iterative: changes to the system or its environment trigger analysis of previous threats and mitigations.', source: CAPABILITIES, check: 'changes to the system or its environment trigger analysis of previous threats and mitigations' },
     { id: 'cap-f4', text: 'Threat models are versioned to keep a historical record.', source: CAPABILITIES, check: 'Threat models are versioned to maintain a historical record' },
