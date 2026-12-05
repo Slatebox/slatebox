@@ -155,6 +155,9 @@
 // kanban): start.talk.system says a named mind map, flowchart, org chart, timeline, Gantt chart, journey map, diagram or
 // presentation is a slate whose brief names it, and a kanban or a retro a component. start:talkFirst, :talkSite and
 // :talkPlan were recorded again; every other site kept its bytes.
+// US spelling (2026-12-05): start.talk.system gained one line asking for American English (color, center, favorite, organize)
+// and agent, not AI, for Slatebox's assistant (the low-effort start talk wrote centre, favourites, colour in its briefs), so
+// start:talkFirst, :talkSite and :talkPlan were recorded again; that line is their only change. Every other site kept its bytes.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
