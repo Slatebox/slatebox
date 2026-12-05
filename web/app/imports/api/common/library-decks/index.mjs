@@ -14,10 +14,18 @@ import { PREVIEW_ENVS } from '../learn/library-courses/index.mjs'
 import { P1_LAPSUS } from './p1-lapsus.mjs'
 import { P2_PASSKEYS } from './p2-passkeys.mjs'
 import { P3_CSF } from './p3-csf.mjs'
+import { P4_TOP10 } from './p4-top10.mjs'
+import { P6_GOVUK } from './p6-govuk.mjs'
+import { P7_SCRUM } from './p7-scrum.mjs'
 
-/** In the order the plan ranks them: the Lapsus$ story, the CSF wheel, then passkeys (the fix half of the story). */
-export const CATALOG_DECKS = Object.freeze([P1_LAPSUS, P3_CSF, P2_PASSKEYS])
-export const HELD_CATALOG_DECKS = Object.freeze(new Set([P1_LAPSUS.slug, P3_CSF.slug, P2_PASSKEYS.slug]))
+/**
+ * In the order the plan ranks them. Wave 1: the Lapsus$ story, the CSF wheel, then passkeys (the fix half of the
+ * story). Wave 2 (2026-12-05): the 2025 web app security risks (CC BY-SA 4.0), GOV.UK's design principles (OGL v3.0)
+ * and the Scrum Guide (CC BY-SA 4.0). A deck adapted from a share-alike source names its license (entry.license) and
+ * is stored and listed under it, never under the library's default CC BY 4.0.
+ */
+export const CATALOG_DECKS = Object.freeze([P1_LAPSUS, P3_CSF, P2_PASSKEYS, P4_TOP10, P6_GOVUK, P7_SCRUM])
+export const HELD_CATALOG_DECKS = Object.freeze(new Set([P1_LAPSUS.slug, P3_CSF.slug, P2_PASSKEYS.slug, P4_TOP10.slug, P6_GOVUK.slug, P7_SCRUM.slug]))
 
 /** The decks a server seeds, by its settings.public.env: every deck on a preview, the unheld ones elsewhere. */
 export function seededCatalogDecks(env) {
