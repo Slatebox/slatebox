@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import 'slateboxjs/workshops/behaviour'
 import { LIBRARY_COURSES, HELD_LIBRARY_COURSES, LIBRARY_COURSE_CATALOG, LIBRARY_COURSE_PRE_READS, seededLibraryCourses } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
+import { NIST_IR_CITATION } from '../web/app/imports/api/common/learn/library-courses/incident-response.mjs'
 import { CATALOG_COURSE_BADGES } from '../web/app/imports/api/common/learn/library-courses/catalog-badges.mjs'
 import { courseQuality, journeyItems } from '../web/app/imports/api/common/learn/course-quality.mjs'
 import { compileCourse } from '../web/app/imports/api/common/learn/course-compile.mjs'
@@ -64,8 +65,11 @@ test('quotes are short and attributed; the sources chapter and credits carry the
       assert.ok(s.quote.by && s.quote.source, s.id)
     }
     const sources = e.script.steps.find((s) => s.id === 'ch-sources')
-    assert.match(sources.body, /[Aa]dapted from NIST SP 800-61 Rev\. 3/)
-    assert.match(sources.body, /republished courtesy of the National Institute of Standards and Technology/)
+    // NIST's attribution word for word (the plan's citation, then the line nist.gov/open/license asks for), on the slate itself
+    assert.ok(sources.body.includes(NIST_IR_CITATION), `${e.slug}: the sources chapter carries NIST's citation word for word`)
+    assert.ok(NIST_IR_CITATION.startsWith('Nelson A, Rekhi S, Souppaya M, Scarfone K (2025) Incident Response Recommendations'))
+    assert.ok(NIST_IR_CITATION.endsWith('https://doi.org/10.6028/NIST.SP.800-61r3. Republished courtesy of the National Institute of Standards and Technology.'))
+    assert.match(sources.body, /Changes: /)
     assert.match(sources.body, /Not affiliated with or endorsed by NIST/)
     assert.match(sources.body, /CC BY 4\.0/)
     assert.ok(e.script.credits.some((c) => /NIST SP 800-61 Rev\. 3/.test(c.what) && /public domain/i.test(c.license)))
@@ -104,7 +108,7 @@ test('Ransomware tabletop: a required live team exercise (credit per participant
   assert.equal(e.course.recertMonths, 12)
   assert.match(e.course.badge.criteria, /took part in a live ransomware tabletop/)
   // the pre-reads: the breach story and CSF decks and the solo course, by library slug (a self-hosted copy links its own)
-  assert.deepEqual(LIBRARY_COURSE_PRE_READS[RW].map((r) => r.slug), ['how-a-breach-happens', 'nist-csf-2-in-10-minutes', IR])
+  assert.deepEqual(LIBRARY_COURSE_PRE_READS[RW].map((r) => r.slug), ['lapsus-how-a-breach-happens', 'nist-csf-2-in-10-minutes', IR])
   assert.ok(e.script.steps.find((s) => s.id === 'ch-prepare').body.includes('How a breach happens'))
 })
 

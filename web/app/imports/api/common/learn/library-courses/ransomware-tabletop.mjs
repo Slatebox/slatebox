@@ -1,6 +1,6 @@
 // "Ransomware tabletop" (catalog C2, 2026-12-05): a Slatebox library course a team runs together on one slate. Three
 // short briefings from NIST SP 800-61 Rev. 3 (before, during and after a ransomware incident), a briefing check each
-// person takes alone, then the live tabletop: everyone joins (phones by link or QR), takes a role card, and works four
+// person takes alone, then the live tabletop: everyone joins (a laptop or a phone, through the shared project; joining by QR code is not built yet), takes a role card, and works four
 // injects the facilitator reveals one at a time, with private rounds and dot votes; closing it credits each person who
 // took part (the group exercise of Learn U5b: server/learn/sessions.mjs). A retro after it records the lessons.
 // Incident response for teams (incident-response.mjs) is the solo prep; two library decks are the pre-reads.
@@ -53,7 +53,7 @@ const steps = [
       explain: 'Exercises identify improvements, and the incident response plan is maintained and improved with them.', factId: 'rw-f19',
     }),
     { type: 'truefalse', prompt: 'A tabletop discussion is one of the exercises NIST says prepare staff for the next incident.', answer: true, explain: 'Simulations, tabletop discussions and other exercises help prepare staff and partners.', factId: 'rw-f2' },
-    { type: 'single', prompt: 'What does a playbook give people?', choices: ['Actionable steps for a particular situation', 'A list of everyone to blame', 'The attackers\' contact details', 'Nothing a team can use'], answer: 'Actionable steps for a particular situation', explain: 'Playbooks provide actionable steps or tasks for people to perform in various scenarios.', factId: 'rw-f4' },
+    { type: 'single', prompt: 'What does a playbook give people?', choices: ['Actionable steps for a particular situation', 'The organization\'s overall risk strategy', 'A record of past incidents', 'The legal duty to notify'], answer: 'Actionable steps for a particular situation', explain: 'Playbooks provide actionable steps or tasks for people to perform in various scenarios.', factId: 'rw-f4' },
   ]),
   lesson('during', 'During: contain, clean out, tell', [
     'Ransomware is an incident type with its own criteria: decide in advance how you contain an infected computer and for how long.',
@@ -88,7 +88,7 @@ const steps = [
       range: [1, 10], unit: 'number', format: 'plain', answer: 4, tolerance: { kind: 'abs', full: 0, half: 1 },
       explain: 'Four: coordination, notification, public communication and information sharing.', factId: 'rw-f13',
     }),
-    { type: 'single', prompt: 'During a major incident, who gets regular status updates?', choices: ['Senior leadership', 'Nobody until it is over', 'Only the attackers', 'Only the newest hire'], answer: 'Senior leadership', explain: 'Regularly update senior leadership on the status of major incidents.', factId: 'rw-f12' },
+    { type: 'single', prompt: 'During a major incident, who gets regular status updates?', choices: ['Senior leadership', 'Nobody until it is over', 'Only the engineers fixing it', 'Only the customers affected'], answer: 'Senior leadership', explain: 'Regularly update senior leadership on the status of major incidents.', factId: 'rw-f12' },
   ]),
   lesson('after', 'After: restore, verify, learn', [
     'Restore from clean backups, but check them first, and check what you restored before it goes live.',
@@ -100,24 +100,26 @@ const steps = [
     { id: 'rw-f17', text: 'Public updates on recovery explain the steps being taken to recover and to prevent it happening again.', source: PDF, check: 'Explain the steps being taken to recover from the incident' },
     { id: 'rw-f21', text: 'Restored systems are checked for signs of compromise, and the root causes fixed, before they go back into production.', source: PDF, check: 'Check restored assets for indicators of compromise' },
     { id: 'rw-f22', text: 'When NIST\'s previous guide was written, incidents were relatively rare and response and recovery usually took a day or two.', source: PDF, check: 'incident response and recovery was usually completed within a day or two' },
-    { id: 'rw-f18', text: 'A lessons-learned meeting as recovery winds down is a chance to review what happened, what was done and how well it worked.', source: PDF, check: 'This provides an opportunity to review what happened' },
+    { id: 'rw-f18', text: 'A lessons-learned meeting as recovery winds down is a chance to review what happened, what was done and how well it worked.', source: PDF, check: 'recovery efforts are concluding, especially if the incident was major' },
   ]),
   check('check-after', 'Check: after', [
+    // every slot's order is NIST's: check before restoring, check before production, lessons as recovery concludes (public
+    // updates go on throughout, so they are not a step in this line)
     slotQuestion('Assemble the recovery, first step on the left.', {
       slots: [
         { id: 'verify-backup', label: 'First', caption: 'Check the backups for compromise and corruption.' },
         { id: 'restore', label: 'Then', caption: 'Restore from the clean backups.' },
         { id: 'verify-restored', label: 'Next', caption: 'Check restored systems before they go back into production.' },
-        { id: 'tell', label: 'Finally', caption: 'Explain publicly how you are recovering and preventing a repeat.' },
+        { id: 'learn', label: 'Finally', caption: 'Hold a lessons-learned meeting as recovery winds down.' },
       ],
       pieces: [
         { id: 'p-verify-backup', label: 'Check the backups', slot: 'verify-backup', factId: 'rw-f15' },
         { id: 'p-restore', label: 'Restore from clean backups', slot: 'restore', factId: 'rw-f14' },
         { id: 'p-verify-restored', label: 'Check what you restored', slot: 'verify-restored', factId: 'rw-f21' },
-        { id: 'p-tell', label: 'Share the recovery update', slot: 'tell', factId: 'rw-f17' },
+        { id: 'p-learn', label: 'Hold the lessons-learned meeting', slot: 'learn', factId: 'rw-f18' },
       ],
       decoys: ['Pay and hope the files come back'],
-      explain: 'Check what you restore from, restore, check again before going live, then explain the steps you are taking.', factId: 'rw-f15',
+      explain: 'Check what you restore from, restore, check again before going live, then hold the lessons-learned meeting as recovery winds down.', factId: 'rw-f15',
     }),
     { type: 'truefalse', prompt: 'Today, recovering from an incident often takes weeks or months.', answer: true, explain: 'Recovering from today\'s incidents often takes weeks or months.', factId: 'rw-f16' },
     estimateQuestion('In NIST\'s previous guide, response and recovery usually took how many days? Drag the marker.', {
@@ -148,7 +150,7 @@ export const RANSOMWARE_TABLETOP = Object.freeze({
   slug: 'ransomware-tabletop',
   title: 'Ransomware tabletop',
   summary: 'A team course: three short briefings, then a live ransomware tabletop on one slate with four injects, roles and votes. Each person who takes part is credited.',
-  description: 'A live exercise for a team, on one shared slate. Three short briefings adapted from NIST SP 800-61 Revision 3 (before, during and after a ransomware incident), each with a short check, then the tabletop: everyone joins from a laptop or a phone, takes a role card, and works through four updates the facilitator reveals one at a time, adding private ideas and voting on what to do first. Closing the session credits each person who joined and took part, and a retro records the lessons learned. Pass the checks and take part in the tabletop to earn a certificate of completion; take it again every 12 months.\n\nBefore the session: the Incident response for teams course, and the decks "How a breach happens" and "The NIST Cybersecurity Framework 2.0 in 10 minutes" in the Slatebox library.\n\nRelevant to the incident response rehearsal records that SOC 2, ISO 27001, HIPAA and PCI Data Security Standard audits ask about. A training record, not a compliance guarantee. Slatebox is not affiliated with or endorsed by NIST.',
+  description: 'A live exercise for a team, on one shared slate. Three short briefings adapted from NIST SP 800-61 Revision 3 (before, during and after a ransomware incident), each with a short check, then the tabletop: everyone joins from a laptop or a phone, takes a role card, and works through four updates the facilitator reveals one at a time, adding private ideas and voting on what to do first. Closing the session credits each person who joined and took part, and a retro records the lessons learned. Pass the checks and take part in the tabletop to earn a certificate of completion; take it again every 12 months.\n\nBefore the session: the Incident response for teams course, and the decks "How a breach happens: the Lapsus$ story" and the Cybersecurity Framework 2.0 deck in the library.\n\nRelevant to the incident response rehearsal records that SOC 2, ISO 27001, HIPAA and PCI Data Security Standard audits ask about. A training record, not a compliance guarantee. Slatebox is not affiliated with or endorsed by NIST.',
   course: {
     title: 'Ransomware tabletop',
     summary: 'Three briefings with checks, then a live tabletop your team runs together: roles, four injects, private ideas and dot votes. Each person who takes part is credited.',
