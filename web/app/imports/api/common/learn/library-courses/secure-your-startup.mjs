@@ -13,7 +13,7 @@
 // 404 to automated fetches (the app's verifier too), so the page was read through a reader proxy that returned the
 // page's own text; every check phrase below was matched against that text. The Cybersecurity Framework facts the FTC
 // does not word come from NIST CSWP 29 (CSF 2.0), not subject to copyright in the US, NIST's worldwide grant covering
-// derivative works; republished courtesy of NIST. No NIST figure: the wheel is described in words. No logos or seals.
+// derivative works; "Republished courtesy of the National Institute of Standards and Technology" after the citation, as NIST asks. No NIST figure: the wheel is described in words. No logos or seals.
 //
 // Every fact names the page it comes from and `check`, a phrase copied from that page. Plain words, US spelling.
 import { estimateQuestion, slotQuestion, treeQuestion } from './interactions.mjs'
@@ -27,7 +27,7 @@ const check = (stepId, title, questions) => ({ stepId, kind: 'check', title, pas
 
 const steps = [
   lesson('six-areas', 'One wheel, six areas', [
-    'Customers, insurers and auditors ask whether you follow the Cybersecurity Framework. It is free, voluntary, and it fits a company of five people as well as five thousand.',
+    'The Cybersecurity Framework is built for businesses of all sizes, whatever their sector or maturity. It is free and voluntary, and it helps you decide where to spend your time and money.',
     'It sorts everything into six areas, and none of them waits for another: you work on all six at once, a little at a time.',
   ], [
     { id: 'csf-f1', text: 'The latest version of the NIST Cybersecurity Framework, 2.0, is free, voluntary and flexible, and it helps businesses of all sizes manage and reduce their cybersecurity risk.', source: FTC, check: 'The latest CSF 2.0 is free, voluntary, and flexible' },
@@ -239,7 +239,7 @@ export const SECURE_YOUR_STARTUP = Object.freeze({
   slug: 'secure-your-startup',
   title: 'Secure your startup: the founder\'s decisions',
   summary: 'For founders: the framework\'s six areas, multi-factor, backups, tested plans, ransomware, your web host and email, and cyber insurance.',
-  description: 'Seven short lessons on the security decisions a 5 to 50 person company actually makes, each part followed by a short check, then your top three gaps and an optional team vote on the one to close first. Every fact links to the page it comes from. Pass each check to earn a certificate of completion; take it again every 12 months.\n\nRelevant to the questions SOC 2 and ISO 27001 auditors and customer security questionnaires ask a founder. A training record, not a compliance guarantee.\n\nSource: United States Federal Trade Commission, www.ftc.gov. Portions adapted from U.S. Federal Trade Commission materials, which are not subject to copyright in the United States. Not endorsed by the FTC. NIST Cybersecurity Framework content summarized from the National Institute of Standards and Technology; republished courtesy of NIST. Changes: rewritten in our own words with new visuals and checks; no agency logo, seal or figure. Slatebox is not affiliated with or endorsed by the agencies or organizations whose public materials this course adapts. Course text: CC BY 4.0.',
+  description: 'Seven short lessons on the security decisions a 5 to 50 person company actually makes, each part followed by a short check, then your top three gaps and an optional team vote on the one to close first. Every fact links to the page it comes from. Pass each check to earn a certificate of completion; take it again every 12 months.\n\nRelevant to the questions SOC 2 and ISO 27001 auditors and customer security questionnaires ask a founder. A training record, not a compliance guarantee.\n\nSource: United States Federal Trade Commission, www.ftc.gov. Portions adapted from U.S. Federal Trade Commission materials, which are not subject to copyright in the United States. Not endorsed by the FTC. NIST Cybersecurity Framework content summarized from National Institute of Standards and Technology (2024), The NIST Cybersecurity Framework (CSF) 2.0, NIST Cybersecurity White Paper 29. Republished courtesy of the National Institute of Standards and Technology. Changes: rewritten in our own words with new visuals and checks; no agency logo, seal or figure. Slatebox is not affiliated with or endorsed by the agencies or organizations whose public materials this course adapts. Course text: CC BY 4.0.',
   course: {
     title: 'Secure your startup: the founder\'s decisions',
     summary: 'The security decisions a small company makes, sorted by the Cybersecurity Framework\'s six areas: what to fund first, what to ask a web host, how to meet ransomware, and what cyber insurance covers. Pass each check to earn the badge.',
