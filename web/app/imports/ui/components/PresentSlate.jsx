@@ -78,6 +78,9 @@ const PLAN_SECOND_MODEL_AFTER_MS = 31_000
 const PLANNING = 'Planning with Slatebox…'
 const PLANNING_SECOND = 'Still planning, trying a second model…'
 const noPlan = (why) => `Slatebox's plan is unavailable: ${why}${/[.!?]$/.test(why) ? '' : '.'} Showing an automatic grouping of the slate.`
+// A plan the model was too slow for (or could not make) is worth asking for again: the provider is often quicker on a
+// second try. A refusal by the meter has its own way on (PayNotice).
+const planRetryable = (notice) => typeof notice === 'string' && notice.startsWith("Slatebox's plan is unavailable:")
 // What the presenter says when the planner answered without a plan: an empty slate is just said.
 const noticeFor = (result) => (result.trivial ? null : result.empty ? result.reason : noPlan(planFailureReason(result)))
 // A saved deck played over the slate as it is now: notes that are gone are left out, notes added
@@ -1559,6 +1562,13 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
   }
 
   // Where the AI's plan is: being made, or why there is none. Shown to whoever plans the slate.
+  // Asks for the plan again (the presenter plans the slate anew; the notice goes while it does).
+  const planRetry = (
+    <Button size="small" variant="text" className="sb-presentation-plan-retry" onClick={() => setPlanAgain((n) => n + 1)}
+      sx={{ color: 'inherit', textDecoration: 'underline', minWidth: 0, p: 0, verticalAlign: 'baseline', textTransform: 'none', fontSize: 'inherit' }}>
+      Try again
+    </Button>
+  )
   const planStatus = (
     <>
       {planning && (
@@ -1600,6 +1610,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
             color: curPresentation?.presentationControlsColorKey || 'common.white' }}>
           {planNotice}
           {planRefusal && <>{' '}<PayNotice plain refusal={planRefusal} from="plan" retry={() => setPlanAgain(n => n + 1)} /></>}
+          {!planRefusal && planRetryable(planNotice) && <>{' '}{planRetry}</>}
         </Typography>
       )}
     </>
@@ -2054,6 +2065,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           <Typography variant="caption" component="p" className="sb-presentation-plan-notice" sx={{ opacity: 0.85, mb: 1, mx: 0.5, lineHeight: 1.35 }}>
             {planNotice}
             {planRefusal && <>{' '}<PayNotice plain refusal={planRefusal} from="plan" retry={() => setPlanAgain(n => n + 1)} /></>}
+            {!planRefusal && planRetryable(planNotice) && <>{' '}{planRetry}</>}
           </Typography>
         )}
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
