@@ -215,3 +215,70 @@ test('the reading: the kind they ask it to become, else the first they name; tur
   assert.equal(planKindProblem(fitted, kind), null)
   assert.equal(planKindProblem({ boards: LANES }, null), null)
 })
+
+// review, 2026-12-05: the same first minute in other languages, kinds they turn down in other words, two kinds at
+// once, and "map" that means a roadmap or a site map (never a mind map)
+const ELSEWHERE = [
+  ['Un mapa mental para nuestro offsite: metas, agenda, presupuesto, viajes y actividades', 'mindmap'],
+  ['Mapa mental da nossa equipe: metas, agenda, orçamento', 'mindmap'],
+  ['Une carte mentale pour notre séminaire : objectifs, agenda, budget, voyage', 'mindmap'],
+  ['Mappa mentale per il nostro offsite: obiettivi, agenda, budget', 'mindmap'],
+  ['チームのオフサイトのマインドマップ：目標、議題、予算、旅行', 'mindmap'],
+  ['团队外出的思维导图：目标、议程、预算、旅行', 'mindmap'],
+  ['팀 오프사이트 마인드맵: 목표, 일정, 예산', 'mindmap'],
+  ['Ein Organigramm für das Vertriebsteam', 'orgchart'],
+  ['Organigrama del equipo de ventas: director, gerentes, representantes', 'orgchart'],
+  ['Organigramme de l’équipe commerciale', 'orgchart'],
+  ['Diagrama de flujo del proceso de onboarding: registro, verificación, activación', 'flowchart'],
+  ['Fluxograma do atendimento: triagem, resposta, encerramento', 'flowchart'],
+  ['Ablaufdiagramm für Urlaubsanträge', 'flowchart'],
+  ['Línea de tiempo del lanzamiento: diseño, construcción, pruebas', 'timeline'],
+  ['Frise chronologique de la Révolution française', 'timeline'],
+  ['Présentation de nos résultats du troisième trimestre', 'presentation'],
+  ["I don't want a kanban, I want a mind map of our offsite: goals, agenda, budget", 'mindmap'],
+  ['Not as a kanban, as a mind map: goals, agenda, budget', 'mindmap'],
+  ['We do not want a timeline, make an org chart of the team', 'orgchart'],
+]
+const NOT_A_MIND_MAP = [
+  ['Product roadmap: Q1 auth, Q2 billing, Q3 mobile', 'kanban'],
+  ['Roadmap for our mobile app: login, payments, offline mode', 'kanban'],
+  ['Site map for our marketing site: home, pricing, docs, blog', 'kanban'],
+  ['Story map for checkout: browse, cart, pay, ship', 'kanban'],
+]
+
+test('/new: a kind named in another language, or turned down in other words, still wins', async () => {
+  const { namedKind } = await import('../web/app/imports/api/common/start-kind.mjs')
+  for (const [text, want] of ELSEWHERE) {
+    assert.equal(namedKind(text)?.id ?? null, want, text)
+    assert.equal(newOutcome(text), 'drawing', text)
+    assert.equal(textRoute(text), 'talk', text)
+  }
+  for (const [text, want] of NOT_A_MIND_MAP) {
+    assert.equal(namedKind(text), null, text)
+    assert.equal(newOutcome(text), want, text)
+  }
+  // a Chinese data dashboard (数据看板) is not a kanban
+  assert.equal(namedKind('销售数据看板'), null)
+})
+
+test('/new: two kinds at once is a mix the agent plans, never a board of their list', () => {
+  for (const text of ['Kanban and a mind map for the launch: design, build, test', 'A retro and a timeline of the outage: alert, triage, fix']) {
+    assert.equal(textRoute(text), 'talk', text)
+    assert.equal(newOutcome(text), 'drawing', text)
+  }
+  // the start page's talk hands the mix to the slate too
+  return import('../web/app/imports/api/common/start-kind.mjs').then(({ namesDrawing }) => {
+    assert.equal(namesDrawing('Kanban and a mind map for the launch'), true)
+    assert.equal(namesDrawing('Kanban for the launch'), false)
+    assert.equal(textRoute('Kanban for the launch: design, build, test, ship'), 'structured')
+  })
+})
+
+test('the new slate’s talk: a timeline of facts and numbers may be the infographic the prompt offers for it', async () => {
+  const { namedKind, planKindProblem, fitPlanToKind } = await import('../web/app/imports/api/common/start-kind.mjs')
+  const info = { title: 'Our growth', boards: [{ kind: 'infographic', name: 'Growth', brief: 'Our growth since 2019, for investors.', why: 'Numbers to share.' }] }
+  assert.equal(planKindProblem(info, namedKind('Timeline of our growth: 2019 founded, 2021 Series A')), null)
+  assert.deepEqual(fitPlanToKind(info, namedKind('Timeline of our growth'), 'Timeline of our growth').plan, info)
+  // a mind map is still never an infographic
+  assert.match(planKindProblem(info, namedKind('Mind map of our growth')), /They asked for a mind map/)
+})

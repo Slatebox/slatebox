@@ -1,4 +1,4 @@
-import { namedKind } from './start-kind.mjs'
+import { namedKind, namedKinds } from './start-kind.mjs'
 
 // The signed-out "Create slate" first run (/new with no hash): one question, eight jobs, a second
 // one-click question for five of them, an own-words row, and Skip. Each answer names one plan: the
@@ -237,6 +237,8 @@ const itemsOf = text => {
 // "Kanban for the launch: design, build, ship": the words before the first colon head the list after it
 const HEADING = /^([^:\n]{1,80}):\s*(\S[\s\S]*)$/
 const headingOf = text => { const found = HEADING.exec(tidy(text)); return found ? titled(found[1]) : '' }
+// more than one specific kind named, one of them a drawing: "Kanban and a mind map for the launch: design, build, test"
+const mixedKinds = text => { const strong = namedKinds(text).filter(kind => !kind.weak); return strong.length > 1 && strong.some(kind => kind.board === 'slate') }
 const afterHeading = text => { const found = HEADING.exec(tidy(text)); return found ? found[2] : tidy(text) }
 
 /**
@@ -259,7 +261,8 @@ export function resolveFirstText(input) {
   // budget" is a mind map of those, never a board of them. A drawing they name (a mind map, flowchart, org chart,
   // timeline, Gantt chart, presentation) opens the slate with their words and Ask Slatebox, which draws it; a retro
   // is the retro board; a kanban is the team board, with their list as its cards.
-  const kind = namedKind(text)
+  // Two kinds named at once ("a kanban and a mind map for the launch") is a mix the agent plans, never only the first.
+  const kind = mixedKinds(text) ? { id: 'mixed', board: 'slate' } : namedKind(text)
   const items = itemsOf(kind ? afterHeading(text) : text)
   if (kind?.id === 'kanban' && items.length > 1) return { route: 'list', key: 'text.list', title: headingOf(text) || 'Our board', kind: kind.id, board: { kind: 'preset', preset: 'team-board', lanes: FOUR_LANES, cards: cards('todo', ...items.slice(0, 12)) } }
   if (kind?.board === 'slate') return { route: 'named', key: `text.named.${kind.id}`, kind: kind.id, title: titled(text), board: null }
@@ -290,6 +293,7 @@ export function textRoute(input) {
   if (columns && /,|\band\b/i.test(columns[1])) return 'structured'
   if (/→|->/.test(text)) return 'structured'
   // a kind they name wins over a list's shape: only a kanban of their list is built at once
+  if (mixedKinds(text)) return 'talk'
   const kind = namedKind(text)
   if (kind) return kind.id === 'kanban' && itemsOf(afterHeading(text)).length > 1 ? 'structured' : 'talk'
   return itemsOf(text).length > 1 ? 'structured' : 'talk'
