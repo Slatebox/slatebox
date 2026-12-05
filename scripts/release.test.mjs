@@ -4,6 +4,9 @@ import { existsSync, readFileSync } from 'node:fs'
 import {
   addGeneratedLine, highlightsReminder, runsLines, artifactForTag, compareSemver, curatedUnreleased, extractSection, generatedBody, nextVersion,
   sectionBody, tagPattern, ARTIFACTS, writeSection, moveVersionText,
+  checkImagePin,
+  imagePinLag,
+  readPinnedTag,
 } from './release.mjs'
 
 test('bumps follow SemVer, including prereleases', () => {
@@ -176,4 +179,26 @@ test('a slatebox release re-renders the one-click scripts that carry its version
   // the other artifacts generate nothing
   assert.equal(ARTIFACTS.app.regenerate, undefined)
   assert.equal(ARTIFACTS['slatebox-mcp'].regenerate, undefined)
+})
+
+// slatebox@0.5.5 pinned image 2.2.1 while 2.9.1 was live: an installer release now refuses a pin
+// more than one minor behind the app, and the repository's own pin is held to the same rule.
+test('imagePinLag counts minors behind the app version; across majors or ahead is Infinity', () => {
+  assert.equal(imagePinLag('2.9.1', '2.10.0'), 1)
+  assert.equal(imagePinLag('2.10.0', '2.10.0'), 0)
+  assert.equal(imagePinLag('2.2.1', '2.10.0'), 8)
+  assert.equal(imagePinLag('2.9.1', '3.0.0'), Infinity)
+  assert.equal(imagePinLag('2.11.0', '2.10.0'), Infinity)
+})
+
+test('checkImagePin refuses an installer release whose image lags by more than one minor', () => {
+  assert.equal(checkImagePin('2.9.1', '2.10.0'), 1)
+  assert.throws(() => checkImagePin('2.2.1', '2.10.0'), /pins image 2\.2\.1, but the app is at 2\.10\.0/)
+  assert.throws(() => checkImagePin('2.9.1', '3.0.0'), /more than one minor behind/)
+})
+
+test('the repository\'s installer pin is within one minor of the app version', () => {
+  const pin = readPinnedTag(readFileSync(new URL('../packages/slatebox/src/image.mjs', import.meta.url), 'utf8'))
+  const app = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
+  assert.ok(imagePinLag(pin, app) <= 1, `the installer pins ${pin}, the app is ${app}`)
 })
