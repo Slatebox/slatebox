@@ -16,7 +16,8 @@ import { LIBRARY_COURSES, WALKED_LIBRARY_VERSIONS } from '../web/app/imports/api
 import { validateScript, scriptFromCourse } from '../web/app/imports/api/common/learn/course-script.mjs'
 import { JOURNEY_LIMITS, JOURNEY_PRESETS, beatIndex, beatsOf, cleanBeats, journeyPromptText, playedBeats, restIndex } from '../web/app/imports/api/common/learn/course-journey.mjs'
 import { holdsMiddle } from '../web/app/imports/api/common/learn/course-regions.mjs'
-import { phoneTour } from '../web/app/imports/api/common/learn/course-phone-play.mjs'
+import { phoneStep, phoneTour } from '../web/app/imports/api/common/learn/course-phone-play.mjs'
+import { readFileSync } from 'node:fs'
 import { journeyItems, courseQuality } from '../web/app/imports/api/common/learn/course-quality.mjs'
 import { backMove, keyAction, nextHeld, nextMove, skipBackMove, skipMove, stopBox } from '../web/app/imports/ui/components/presentations/learnMode.mjs'
 import { mountLiveDeck } from '../web/app/imports/ui/components/presentations/livePresenter.mjs'
@@ -503,12 +504,18 @@ test('a phone frames a check group\'s first question alone: its markers big enou
       assert.ok(phone.phone && stops[g.id], `${g.id}: a phone frame`)
       assert.deepEqual(phone.box, stops[g.id])
       assert.equal(stopBox(phone, 390), phone.box, 'the phone frame wins over narrow')
+      assert.deepEqual(phoneStep(g, stops[g.id]), phone, 'the player and phoneTour put a stop on a phone the same way')
       // and the journey rests there too: a rest beat that named the desktop box would frame the room the notes left (the
       // 390 mouse walk found the first question's stop empty)
       for (const beat of playedBeats(phone, { phone: true }).filter((b) => b.rest)) assert.deepEqual(beat.box || phone.box, phone.box, `${g.id}: rests on its phone frame`)
       assert.ok(phoneScale(phone.box) >= 0.44, `${g.id}: framed at ${phoneScale(phone.box).toFixed(2)} on a phone`)
     }
   }
+  // the player puts each phone-framed stop on the phone through phoneStep (the 390 mouse walk on the merged train found it
+  // writing step.box alone: no `phone` mark, so the desktop `narrow` won and the first question framed an empty room)
+  const player = readFileSync(new URL('../web/app/imports/ui/components/learn/CourseSlatePlayer.jsx', import.meta.url), 'utf8')
+  assert.match(player, /if \(laid\.stops\[step\.id\]\) Object\.assign\(step, phoneStep\(step, laid\.stops\[step\.id\]\)\)/)
+  assert.doesNotMatch(player, /step\.box = \{ \.\.\.laid\.stops\[step\.id\] \}/)
   // it reaches the player: the published deck keeps it
   const deck = sanitizeBakedDeck(courseTourDeck(AI_C, { itemId: 'builtin-course-ai-2010-2026', version: 1, shareIds: { 'ai-2010-2026': 'sh1' } }))
   const kept = deck.steps.find((t) => t.id === 'c-check-era-1')
