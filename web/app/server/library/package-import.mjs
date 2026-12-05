@@ -11,7 +11,8 @@
 // administrator of this server asks for it, published to everyone here. Its upstream (where it came from, which
 // version, its author and license) is kept on it and on every copy made from it. Copy makes the person's own copy at
 // once, through library.fork (a course: Start course, a project of their own).
-import { LIBRARY_LIMITS, LISTED_KINDS, libraryError, licenseOnCopy, readMeta, slugify } from '../../imports/api/common/library-model.mjs'
+import { BUILTIN_AUTHOR, LIBRARY_LIMITS, LISTED_KINDS, libraryError, licenseOnCopy, readMeta, slugify } from '../../imports/api/common/library-model.mjs'
+import { isIndexable, isPublicCourse } from '../../imports/api/common/learn/public-course-model.mjs'
 import { PACKAGE_KINDS, buildPackage, inlineAssets, rehostAssets, signPackage, verifyPackage, licenseOf } from './package.mjs'
 import { checkSize, snapshotDeck, snapshotSlate, snapshotWorkshop } from './snapshot.mjs'
 import { checkAllowance, spendAllowance } from './uses.mjs'
@@ -39,19 +40,25 @@ export function createLibraryPackages(deps) {
   const origin = () => String(appOrigin() || '').replace(/\/+$/, '')
 
   // A guest's or one of our own probe accounts' item is never in a catalog or a package (a guest may publish a course).
+  const fromAuthor = (user) => !user || !(user.isAnonymous || user.probe)
   async function catalogAuthor(item) {
     if (!item.authorId || item.origin === 'builtin') return true
-    const user = await loadUser(item.authorId)
-    if (!user) return true
-    return !(user.isAnonymous || user.probe)
+    return fromAuthor(await loadUser(item.authorId))
   }
+  // A person's public course reaches other servers only as the public gallery shows it (library.export): once it is
+  // indexable (an administrator or the rule let it in) and with no report open. Published but not yet looked at, or
+  // reported, it stays on this server: a catalog and its packages are copied out of reach of this server's moderation.
+  const sharedCourse = (item) => !isPublicCourse(item) || isIndexable(item)
 
   // ---------- library.catalog ----------
   /** What this server shares with everyone, lightly: no content, never an answer. 50 a page, oldest first. */
   async function catalog(_principal, input = {}) {
     const kinds = input.kind ? (PACKAGE_KINDS.includes(input.kind) ? [input.kind] : []) : PACKAGE_KINDS.filter((kind) => LISTED_KINDS.includes(kind))
     if (!kinds.length) return { items: [] }
-    const selector = { status: 'published', kind: { $in: kinds }, $and: [{ 'course.visibility': { $ne: 'unlisted' } }] }
+    const selector = {
+      status: 'published', kind: { $in: kinds },
+      $and: [{ 'course.visibility': { $ne: 'unlisted' } }, { $or: [{ kind: { $ne: 'course' } }, { origin: { $ne: 'user' } }, { 'course.indexable': true }] }],
+    }
     const q = typeof input.q === 'string' ? input.q.trim().slice(0, 100) : ''
     if (q) {
       const pattern = { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' }
@@ -60,10 +67,16 @@ export function createLibraryPackages(deps) {
     const skip = input.cursor ? Number.parseInt(String(input.cursor), 10) : 0
     if (!Number.isSafeInteger(skip) || skip < 0) throw fail(400, 'invalid_request', 'cursor is the next value a listing gave.', { field: 'cursor' })
     const rows = await items.find(selector, { sort: { _id: 1 }, skip, limit: CATALOG_PAGE + 1 }).toArray()
+    const shown = rows.slice(0, CATALOG_PAGE).filter((item) => item.publishedVersion && sharedCourse(item))
+    // one read for the page's versions and one per author, never two reads an item (Cloud's catalog is read by every install)
+    const found = shown.length ? await versions.find({ $or: shown.map((item) => ({ itemId: item._id, n: item.publishedVersion })) }, { projection: { itemId: 1, n: 1, contentHash: 1 } }).toArray() : []
+    const versionOf = new Map(found.map((row) => [`${row.itemId}:${row.n}`, row]))
+    const authorIds = [...new Set(shown.filter((item) => item.authorId && item.origin !== 'builtin').map((item) => item.authorId))]
+    const authors = new Map(await Promise.all(authorIds.map(async (id) => [id, fromAuthor(await loadUser(id))])))
     const out = []
-    for (const item of rows.slice(0, CATALOG_PAGE)) {
-      if (!(await catalogAuthor(item))) continue
-      const version = item.publishedVersion ? await versions.findOne({ itemId: item._id, n: item.publishedVersion }) : null
+    for (const item of shown) {
+      if (item.authorId && item.origin !== 'builtin' && !authors.get(item.authorId)) continue
+      const version = versionOf.get(`${item._id}:${item.publishedVersion}`)
       if (!version) continue
       out.push({
         id: item._id, slug: item.slug, kind: item.kind, origin: item.origin, title: item.title, summary: item.summary,
@@ -76,6 +89,22 @@ export function createLibraryPackages(deps) {
     return { items: out, ...(rows.length > CATALOG_PAGE && { next: String(skip + CATALOG_PAGE) }) }
   }
 
+  // An item published from a copy of another (provenance.forkedFrom) credits what it was made from: the chain that item
+  // carries, then that item itself. CC BY asks for it, and it is what lets a copy of a copy name its first author.
+  async function withLineage(item) {
+    if (Array.isArray(item.attribution?.chain) || item.provenance?.upstream) return item
+    const from = item.provenance?.forkedFrom
+    if (!from?.itemId || from.itemId === item._id) return item
+    const parent = await items.findOne({ _id: from.itemId })
+    if (!parent) return item
+    const before = Array.isArray(parent.attribution?.chain) ? parent.attribution.chain : []
+    const link = {
+      origin: origin(), itemId: parent._id, version: Number.isInteger(from.version) ? from.version : parent.publishedVersion ?? null,
+      author: plain(parent.authorName, 80) || BUILTIN_AUTHOR, license: licenseOf(parent.license).id, title: plain(parent.title || from.title, 80),
+    }
+    return { ...item, attribution: { chain: [...before, link], credits: Array.isArray(item.attribution?.credits) ? item.attribution.credits : [] } }
+  }
+
   // ---------- library.package ----------
   /** An item as a package (the published version), signed with this server's key when it has one. */
   async function packageOf(_principal, input = {}) {
@@ -84,7 +113,7 @@ export function createLibraryPackages(deps) {
     if (!item || !PACKAGE_KINDS.includes(item.kind)) throw fail(404, 'not_found', 'There is no such item in the library.')
     if (WITHDRAWN.has(item.status)) throw fail(410, 'withdrawn', 'This item was taken out of the library. Copies people made stay theirs.')
     // a draft, an item in review, a hidden course or one its author made link only: not public, so not here
-    if (item.status !== 'published' || item.course?.visibility === 'unlisted' || !(await catalogAuthor(item))) throw fail(404, 'not_found', 'There is no such item in the library.')
+    if (item.status !== 'published' || item.course?.visibility === 'unlisted' || !sharedCourse(item) || !(await catalogAuthor(item))) throw fail(404, 'not_found', 'There is no such item in the library.')
     const n = input.version ?? item.publishedVersion
     if (n !== item.publishedVersion) throw fail(404, 'not_found', 'That version is not the one published. Ask for the item without a version.')
     const version = await versions.findOne({ itemId: item._id, n })
@@ -100,7 +129,7 @@ export function createLibraryPackages(deps) {
     const { compiled: _compiled, ...content } = version.content
     const inlined = await inlineAssets(content, { isAsset: h.isAsset, readAsset: h.readAsset })
     const did = h.did ? await h.did() : null
-    const pkg = buildPackage({ item, version, origin: origin(), did, course, assets: inlined.assets, content: inlined.content })
+    const pkg = buildPackage({ item: await withLineage(item), version, origin: origin(), did, course, assets: inlined.assets, content: inlined.content })
     const signer = h.signer ? await h.signer() : null
     return signer ? signPackage(pkg, signer) : pkg
   }
@@ -175,6 +204,8 @@ export function createLibraryPackages(deps) {
       Object.assign(item, { versionCount: made.version, preview: previewOf(made.content), ...(publish ? { publishedVersion: made.version, publishedAt: at(), publishedCount: 1 } : { pendingVersion: made.version }) })
     } else {
       content = cleanContent(kind, pkg.content)
+      // too large is refused before a picture is stored: a refused import leaves nothing behind (and spends no allowance)
+      checkSize(content)
       if (h.storeAsset && Object.keys(pkg.assets || {}).length) content = await rehostAssets(content, pkg.assets, { store: (asset) => h.storeAsset(principal, asset) })
       else if (Object.keys(pkg.assets || {}).length) content = await rehostAssets(content, pkg.assets, { store: async () => '' })
       checkSize(content)

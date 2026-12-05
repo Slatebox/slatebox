@@ -10,11 +10,13 @@
 //     User-Agent (Slatebox) and the kind, q and cursor of the query.
 //   - The last list for each query is kept (store) and answered when Cloud can't be reached, for at most 7 days; past
 //     that, or with nothing kept, the snapshot answers.
+//   - Cloud not answering is remembered for a minute: an install with no way out (air-gapped, sync left on) answers from
+//     what it has at once, instead of making every list and copy wait out the fetch's timeout.
 // No Meteor here: tested over fakes in scripts/library-cloud-source.test.mjs.
 import { libraryError } from '../../imports/api/common/library-model.mjs'
 
 export const CLOUD_LIBRARY_ORIGIN = 'https://app.slatebox.com'
-export const CLOUD_SOURCE_LIMITS = Object.freeze({ listBytes: 2 * 1024 * 1024, packageBytes: 8 * 1024 * 1024, timeoutMs: 15000, maxAgeMs: 7 * 24 * 3600 * 1000 })
+export const CLOUD_SOURCE_LIMITS = Object.freeze({ listBytes: 2 * 1024 * 1024, packageBytes: 8 * 1024 * 1024, timeoutMs: 15000, maxAgeMs: 7 * 24 * 3600 * 1000, retryAfterMs: 60 * 1000 })
 export const SYNC_SETTING_ID = 'library-sync'
 const ITEM_ID = /^[A-Za-z0-9_-]{1,120}$/
 const LIST_KEYS = ['kind', 'q', 'cursor']
@@ -65,6 +67,9 @@ export function snapshotList(index, query = {}) {
  */
 export function createCloudSource({ fetchJson, store, snapshot, sync, origin = CLOUD_LIBRARY_ORIGIN, now = Date.now, log = () => {} }) {
   const base = String(origin).replace(/\/+$/, '')
+  let downUntil = 0
+  const unreachable = () => now() < downUntil
+  const wentDown = () => { downUntil = now() + CLOUD_SOURCE_LIMITS.retryAfterMs }
 
   async function fromSnapshot(query, reason) {
     const index = await snapshot?.index?.()
@@ -79,14 +84,19 @@ export function createCloudSource({ fetchJson, store, snapshot, sync, origin = C
     const url = new URL('/api/v1/library/catalog', base)
     for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value)
     try {
+      if (unreachable()) throw new Error('not answering a moment ago')
       const body = await fetchJson(url.href, { maxBytes: CLOUD_SOURCE_LIMITS.listBytes })
       const items = Array.isArray(body?.items) ? body.items.filter((entry) => entry && ITEM_ID.test(String(entry.id || ''))) : []
       const page = { items, ...(typeof body?.next === 'string' && /^[0-9]{1,9}$/.test(body.next) && { next: body.next }) }
       const fetchedAt = new Date(now()).toISOString()
+      downUntil = 0
       await store?.put?.(cacheKey(query), { ...page, fetchedAt })
       return { ...page, source: 'cloud', fetchedAt, sync: state }
     } catch (error) {
-      log(`[library] the Slatebox library could not be reached: ${error?.message || error}`)
+      if (!unreachable()) {
+        wentDown()
+        log(`[library] the Slatebox library could not be reached: ${error?.message || error}`)
+      }
       const kept = await store?.get?.(cacheKey(query))
       if (kept && now() - Date.parse(kept.fetchedAt) <= CLOUD_SOURCE_LIMITS.maxAgeMs) return { items: kept.items || [], ...(kept.next && { next: kept.next }), source: 'cache', fetchedAt: kept.fetchedAt, sync: state }
       return { ...(await fromSnapshot(query, 'unreachable')), sync: state }
@@ -97,13 +107,14 @@ export function createCloudSource({ fetchJson, store, snapshot, sync, origin = C
   async function packageOf(itemId, { version } = {}) {
     if (!ITEM_ID.test(String(itemId || ''))) throw libraryError(400, 'invalid_request', 'Name the library item (itemId).', { field: 'itemId' })
     const state = await sync()
-    if (state.on) {
+    if (state.on && !unreachable()) {
       const url = new URL(`/api/v1/library/package/${encodeURIComponent(itemId)}`, base)
       if (Number.isInteger(version)) url.searchParams.set('version', String(version))
       try {
         return { pkg: await fetchJson(url.href, { maxBytes: CLOUD_SOURCE_LIMITS.packageBytes }), source: 'cloud' }
       } catch (error) {
         if (error?.status === 410) throw libraryError(410, 'withdrawn', 'This item was taken out of the Slatebox library at its source.')
+        if (!error?.status) wentDown()
         log(`[library] a package could not be fetched: ${error?.message || error}`)
       }
     }

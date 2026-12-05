@@ -177,6 +177,15 @@ export function platformIssuerName({ cloud = false, settings = {}, origin = '' }
 export const completionRecordNote = (issuer) => `Completion record from ${issuer || 'this server'}. Not a verifiable badge.`
 /** The note an author's credential carries: who signs it, and why. */
 export const ISSUED_ON = 'Issued on Slatebox. Slatebox hosts this course and signs this credential to attest that its record is genuine; the course author named here issued it.'
+/**
+ * The same note for the server that signs (platformIssuerName): Slatebox Cloud's words on Cloud, else the install's own
+ * name, so a credential signed by a self-hosted install never says Slatebox hosts the course or signs it.
+ */
+export function issuedOnNote(host = PLATFORM_ISSUER) {
+  const name = String(host || '').replace(/\s+/g, ' ').trim().slice(0, 100)
+  if (!name || name === PLATFORM_ISSUER) return ISSUED_ON
+  return `Issued on ${name}. ${name} hosts this course and signs this credential to attest that its record is genuine; the course author named here issued it.`
+}
 /** Badge problems that only change the badge's name (it is issued under the course title); every other one refuses. */
 const BADGE_SHAPE = new Set(['badge_name', 'badge_long', 'badge_not_title'])
 export const CERTIFICATE_POLICY = 'certificate_policy'
@@ -262,13 +271,13 @@ const pickEmail = (user) => {
  * Never a DID from the account's profile: a browser writes its own profile (server/permissions.js), so a DID there
  * is one nobody proved they control, and the issuer would sign that its holder earned the course.
  */
-export function credentialInput(row, user, { verifyUrl, description = null }) {
+export function credentialInput(row, user, { verifyUrl, description = null, host = PLATFORM_ISSUER }) {
   const art = badgeSvg({ name: row.badge?.name || row.course.title, color: row.badge?.color, issuer: row.issuer })
   // a course that is not Slatebox's own: the author is the issuer the credential names (signed by this server still)
   const author = row.issuedBy?.kind === 'library' ? null : {
     id: row.issuedBy?.kind === 'team' && row.orgId ? `urn:slatebox:team:${row.orgId}` : `urn:slatebox:course:${row.course.projectId}:author`,
     name: row.issuer,
-    description: ISSUED_ON,
+    description: issuedOnNote(host),
   }
   const email = pickEmail(user)
   const score = row.score?.max ? ` Score ${row.score.score} of ${row.score.max} (${row.score.percent}%).` : ''
@@ -420,7 +429,7 @@ export function createCertificates({ store, users, attempts, record = async () =
       const ref = CREDENTIAL_REF(row._id)
       let found = (await credentials.findByRef(ref)).find((entry) => !entry.revokedAt)
       if (!found) {
-        const issued = await credentials.issueCredential(credentialInput(row, user, { verifyUrl: verifyUrl(row._id), description: row.course.summary }))
+        const issued = await credentials.issueCredential(credentialInput(row, user, { verifyUrl: verifyUrl(row._id), description: row.course.summary, host: platformIssuer() }))
         found = { id: issued.id, url: issued.url }
       }
       const link = { id: found.id, url: found.url }
