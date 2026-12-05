@@ -34,7 +34,7 @@ import { fingerprint } from './course-layout.mjs'
 
 export const SET = Object.freeze({ by: 'Slatebox course compiler', at: '2026-12-03T00:00:00.000Z', via: 'preset' })
 
-/** The smart component a script kind becomes (the engine catalog's kinds), and the words on its callout. */
+/** The smart component a script kind becomes (the engine catalog's kinds), and the words on its callout (a walked version's only). */
 export const STATION_KINDS = Object.freeze({
   poll: { kind: 'quick-poll', callout: 'Your turn', need: 'answered' },
   confidence: { kind: 'confidence-scale', callout: 'How sure?', need: 'answered' },
@@ -101,7 +101,7 @@ const unordered = (list, words, salt, answer = null) => {
 const choiceLanes = (tray, labels) => [{ id: 'tray', label: tray }, ...labels.map((label, i) => ({ id: 'c' + (i + 1), label }))]
 export function oneQuestion({ title, tray, labels, chips, mode, rules }) {
   const lanes = choiceLanes(tray, labels)
-  // The station's heading (a note on the slate, joined to its callout) asks the question in large type; the board shows
+  // The station's heading (the note leading its plate) asks the question in large type; the board shows
   // one question at a time with that question as its title (quizStageBoard), so a one-question board's question is what
   // to do ("Drag your vote into a column"): the question is said once, never twice in a row.
   return {
@@ -348,7 +348,7 @@ function spectrum(step) {
   const model = {
     version: 1, kind: 'axis', title: 'Drag your marker to where you stand',
     axis: { scale: 'linear', min: 0, max: 100, unit: 'number', tick: 10, mode: 'spectrum', labels: step.labels.map(text) },
-    lanes: axisLanes('Where you stand', 'Your marker'), cards: [{ id: 'me', label: 'Me', laneId: 'tray' }],
+    lanes: axisLanes('Your answer', 'Your marker'), cards: [{ id: 'me', label: 'Me', laneId: 'tray' }],
     behaviour: { version: 1, rev: 0, rules: [rule('rule-1', 'axisSnap', { step: 5, severity: 'refuse' }), rule('rule-2', 'tally', { show: 'after-answer', as: 'distribution' })] },
   }
   return { model, keys: null, release: null, size: axisSize(model) }
