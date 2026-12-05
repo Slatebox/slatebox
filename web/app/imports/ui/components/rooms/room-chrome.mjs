@@ -31,6 +31,15 @@ export function askInPanel(asks, view, steps = null) {
 }
 
 /**
+ * Every ask the room panel lists: while presenting, all the step shown frames (two polls framed together are both
+ * there), in the order they were asked; otherwise all of the slate's, by step. [] when none.
+ */
+export function asksInPanel(asks, view, steps = null) {
+  if (Number.isInteger(view) && view >= 0) return (asks || []).filter((ask) => stepOfAsk(ask, steps) === view)
+  return [...(asks || [])].sort((a, b) => (a.stepIndex ?? 0) - (b.stepIndex ?? 0))
+}
+
+/**
  * Whether arriving at a step opens its ask: the room is live, the step asks the room something, and that is not
  * already what the room has open (or has revealed: arriving again does not ask again).
  */

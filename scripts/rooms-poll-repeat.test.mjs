@@ -13,7 +13,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { SHARE, roomWithSeats, roomsWorld } from './rooms-test-world.mjs'
 import { askNoteIds, clearSpot, resultsPrefix } from '../web/app/imports/api/common/rooms/layout.mjs'
-import { askForStep, askInPanel } from '../web/app/imports/ui/components/rooms/room-chrome.mjs'
+import { askForStep, askInPanel, asksInPanel } from '../web/app/imports/ui/components/rooms/room-chrome.mjs'
 import { boardBoxes } from '../web/app/imports/api/common/slate-boards.mjs'
 import { boardRoom } from '../web/app/server/board-room.mjs'
 
@@ -95,6 +95,18 @@ test('a step finds the poll it shows by the notes it frames: a poll asked before
   assert.equal(askInPanel([one, two], 3, viewpoints)?.askId, two.askId)
   // Without a deck's steps, the step it was asked on.
   assert.equal(askForStep([one], 0)?.askId, one.askId)
+})
+
+test('two polls a deck frames on one step are both listed in the room panel, each with its own Open', () => {
+  const one = { askId: 'askOneAAAAAA', stepIndex: 0, noteIds: askNoteIds('askOneAAAAAA') }
+  const two = { askId: 'askTwoAAAAAA', stepIndex: 0, noteIds: askNoteIds('askTwoAAAAAA') }
+  const viewpoints = [{ nodeIds: ['title'] }, { nodeIds: [one.noteIds.card, one.noteIds.results, two.noteIds.card, two.noteIds.results] }]
+  assert.deepEqual(asksInPanel([one, two], 1, viewpoints).map((a) => a.askId), [one.askId, two.askId])
+  assert.deepEqual(asksInPanel([one, two], 0, viewpoints), [])
+  assert.deepEqual(asksInPanel([two, one], -1).length, 2, 'not presenting: every question')
+  const src = read('imports/ui/components/rooms/RoomChrome.jsx')
+  assert.match(src, /listed\.map\(\(each\) =>/)
+  assert.match(src, /act\('rooms\.openActivity', \{ askId: each\.askId \}\)/)
 })
 
 test('rooms.asks answers the step a deck made later shows each poll on', async () => {
@@ -183,4 +195,6 @@ test('a plan that took too long offers Try again in the presenter', () => {
   const src = read('imports/ui/components/PresentSlate.jsx')
   assert.match(src, /className="sb-presentation-plan-retry"/)
   assert.match(src, /planRetryable\(planNotice\)/)
+  // only for a plan that was too slow or could not reach the model: a missing key is not fixed by trying again
+  assert.match(src, /const planRetryable = .*took too long\|could not be reached/)
 })

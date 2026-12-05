@@ -27,7 +27,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import CloseIcon from '@mui/icons-material/Close'
 import { currentPresentation } from '../../jotai/atoms'
-import { askForStep, askInPanel, badgeText, drawnOnSlate, floatsFor, liveCount, opensOnArrival, questionQueue, personLabel } from './room-chrome.mjs'
+import { askForStep, askInPanel, asksInPanel, badgeText, drawnOnSlate, floatsFor, liveCount, opensOnArrival, questionQueue, personLabel } from './room-chrome.mjs'
 
 // The presenter's view of their room, as rooms.forHost publishes it (never the code hashes, never who answered).
 const HostRooms = new Mongo.Collection('rooms')
@@ -83,6 +83,8 @@ function RoomPanel({ open, onClose, room, tally, questions, code, busy, act, ask
   // not presenting: the slate's first question, so a slate with no presentation can still open its poll; presenting,
   // the one the step shown frames (a poll asked before the deck was made sits on the step the deck put it in)
   const ask = askInPanel(asks, view, steps)
+  // every question the step shows (two polls framed together each get their own Open)
+  const listed = asksInPanel(asks, view, steps)
   const activity = room?.activity
   const queue = questionQueue(questions)
   const named = room?.settings?.identity && room.settings.identity !== 'anonymous'
@@ -103,11 +105,13 @@ function RoomPanel({ open, onClose, room, tally, questions, code, busy, act, ask
     </Box>
     <Divider />
     <Typography component="h3" sx={{ fontWeight: 700, mt: 2 }}>{view >= 0 ? 'This step' : 'Question'}</Typography>
-    {ask ? <Typography variant="body2">{ask.publicPart?.question || 'A question for the room'}</Typography>
-      : <Typography variant="body2" sx={{ color: 'text.secondary' }}>This step asks the room nothing. Present ▾ › Ask the room adds a question.</Typography>}
+    {!ask && <Typography variant="body2" sx={{ color: 'text.secondary' }}>This step asks the room nothing. Present ▾ › Ask the room adds a question.</Typography>}
+    {listed.map((each) => <Box key={each.askId} data-ask={each.askId} sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: .5 }}>
+      <Typography variant="body2" sx={{ flex: 1, fontWeight: activity?.id === each.askId ? 700 : 400 }}>{each.publicPart?.question || 'A question for the room'}</Typography>
+      {(activity?.id !== each.askId || activity.status !== 'open') && <Button size="small" variant="contained" disabled={busy} aria-label={`Open ${each.publicPart?.question || 'the question'}`} onClick={() => act('rooms.openActivity', { askId: each.askId })}>Open</Button>}
+    </Box>)}
     {count && <Typography variant="body2" role="status" sx={{ mt: .5 }}>{count.text}</Typography>}
     <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, my: 1 }}>
-      {ask && (activity?.id !== ask.askId || activity.status !== 'open') && <Button size="small" variant="contained" disabled={busy} onClick={() => act('rooms.openActivity', { askId: ask.askId })}>Open</Button>}
       {activity?.status === 'open' && <Button size="small" variant="outlined" disabled={busy} onClick={() => act('rooms.closeActivity')}>Close</Button>}
       {activity && activity.status !== 'revealed' && <Button size="small" variant="contained" disabled={busy} onClick={() => act('rooms.reveal')}>Reveal results</Button>}
     </Box>
