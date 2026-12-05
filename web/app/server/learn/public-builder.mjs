@@ -1468,6 +1468,65 @@ export function trimColumns(parts, { sources, sensitive = [], minutes, now = Dat
 }
 
 /**
+ * Questions framed with their moment (course-quality.mjs canvas.question, which the gate reads off the compiled
+ * slates): a question the agent gave a camera journey that asks it without its moment in view loses that journey, so
+ * the default journey frames it, or is asked in context (question-in-context: the item's own two fix hints), then the
+ * step before it loses its journey when that is not enough. Kept only when the item then passes and nothing else starts failing; the
+ * words and the steps never change. Pure. → { parts, cleared: [stepId] }
+ */
+const UNFRAMED = /^Asked without its moment in view: (.*?)(?: and \d+ more)?\.$/
+export function frameQuestions(parts, { sources, sensitive = [], minutes, now = Date.now() } = {}) {
+  const verdict = (candidate) => {
+    try {
+      const made = scriptFrom(candidate, { sources, sensitive })
+      const compiled = compileDraft(made.script, made.path)
+      if (!compiled.ok) return null
+      const { items } = courseQuality({ script: made.script, minutes, sensitive, producerKinds: BUILDER_KINDS, now, compiled: compiled.compiled })
+      const failing = new Set(items.filter((item) => !item.pass && item.severity === 'error' && item.id !== 'rubric').map((item) => item.id))
+      const question = items.find((item) => item.id === 'canvas.question')
+      const ids = question && !question.pass ? (UNFRAMED.exec(String(question.detail || ''))?.[1] || '').split(', ').filter(Boolean) : []
+      return { failing, ids }
+    } catch {
+      return null
+    }
+  }
+  const before = verdict(list(parts))
+  if (!before || !before.failing.has('canvas.question')) return { parts: list(parts), cleared: [] }
+  let current = list(parts)
+  let state = before
+  const cleared = []
+  const without = (candidate, ids) => candidate.map((part) => ({ ...part, steps: part.steps.map((step) => {
+    if (!ids.has(step.id) || !step.journey) return step
+    const { journey: _journey, ...rest } = step
+    return rest
+  }) }))
+  // the item's other fix: the question pulled back with its moment first (the question-in-context preset)
+  const inContext = (candidate, ids) => candidate.map((part) => ({ ...part, steps: part.steps.map((step) => (ids.has(step.id) ? { ...step, journey: { ...(step.journey || {}), before: ['question-in-context'] } } : step)) }))
+  for (let round = 0; round < 4 && state.failing.has('canvas.question') && state.ids.length; round += 1) {
+    // the unframed steps' own journeys first; then each asked in context; then the journey of the step just before each
+    const flat = current.flatMap((part) => part.steps.map((step) => step.id))
+    const own = new Set(state.ids.filter((id) => current.some((p) => p.steps.some((st) => st.id === id && st.journey))))
+    const prev = new Set(state.ids.map((id) => flat[flat.indexOf(id) - 1]).filter(Boolean))
+    const asked = new Set(state.ids.filter((id) => flat.includes(id)))
+    let next = null
+    for (const [ids, change] of [[own, without], [asked, inContext], [prev, without]]) {
+      if (!ids.size) continue
+      const candidate = change(current, ids)
+      const after = verdict(candidate)
+      if (!after || [...after.failing].some((id) => !state.failing.has(id)) || after.ids.length >= state.ids.length) continue
+      next = { candidate, after, ids }
+      break
+    }
+    if (!next) break
+    current = next.candidate
+    state = next.after
+    cleared.push(...next.ids)
+  }
+  if (state.failing.has('canvas.question')) return { parts: list(parts), cleared: [] }
+  return { parts: current, cleared }
+}
+
+/**
  * The course's parts with the named parts trimmed until the whole course fits its length's most minutes
  * (course-quality.mjs lengthBudget: the 'time' item's upper bound), never below what the length needs: its least
  * steps, exhibits (and an exhibit in every section that has one), polls/predictions and section-check questions.
@@ -1974,7 +2033,9 @@ export function createPublicCourseBuilder({
     // not the whole draft: the gate then says what is missing and the self-review or the author puts it back
     const drawable = repairToCompile(fitted.removed.length ? fitted.parts : checked, { sources: draft.sources, sensitive: draft.policy.sensitive }).parts
     // columns just over the gate's share: a standalone column step goes when nothing else then fails (trimColumns)
-    const parts = trimColumns(drawable, { sources: draft.sources, sensitive: draft.policy.sensitive, minutes, now: now().getTime() }).parts
+    const trimmed = trimColumns(drawable, { sources: draft.sources, sensitive: draft.policy.sensitive, minutes, now: now().getTime() }).parts
+    // a question asked without its moment in view loses the journey that hid it (frameQuestions)
+    const parts = frameQuestions(trimmed, { sources: draft.sources, sensitive: draft.policy.sensitive, minutes, now: now().getTime() }).parts
     // and so do the course's title, summary and badge name, which the catalog and the badge show
     if (checkText([made.title, made.summary, made.badgeName].join(' '), { mode: 'content' }).verdict !== 'ok') throw problem(422, 'declined', DECLINE_COPY.blocked)
     const at = now().toISOString()
@@ -2109,7 +2170,8 @@ export function createPublicCourseBuilder({
       const parts = live.map(partOf)
       const fitted = fitToLength(parts, { minutes, trim: [...ids] })
       const drawable = repairToCompile(fitted.removed.length ? fitted.parts : parts, { sources: best.sources, sensitive }).parts
-      const stepsOf = new Map(trimColumns(drawable, { sources: best.sources, sensitive, minutes, now: now().getTime() }).parts.map((p) => [p.sectionId, p.steps]))
+      const trimmed = trimColumns(drawable, { sources: best.sources, sensitive, minutes, now: now().getTime() }).parts
+      const stepsOf = new Map(frameQuestions(trimmed, { sources: best.sources, sensitive, minutes, now: now().getTime() }).parts.map((p) => [p.sectionId, p.steps]))
       // what the shaping changed is written back: on the polished version, or as a version of its own elsewhere
       const out = sections.map((s) => {
         const steps = stepsOf.get(s.sectionId)
