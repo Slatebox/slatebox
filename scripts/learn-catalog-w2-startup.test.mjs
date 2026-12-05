@@ -18,7 +18,7 @@ const FTC = 'https://www.ftc.gov/business-guidance/small-businesses/cybersecurit
 const CSWP = 'https://doi.org/10.6028/NIST.CSWP.29'
 const TMM = 'https://www.threatmodelingmanifesto.org/'
 const FTC_LINE = 'Source: United States Federal Trade Commission, www.ftc.gov. Portions adapted from U.S. Federal Trade Commission materials, which are not subject to copyright in the United States. Not endorsed by the FTC.'
-const NIST_LINE = 'NIST Cybersecurity Framework content summarized from the National Institute of Standards and Technology; republished courtesy of NIST.'
+const NIST_LINE = 'NIST Cybersecurity Framework content summarized from National Institute of Standards and Technology (2024), The NIST Cybersecurity Framework (CSF) 2.0, NIST Cybersecurity White Paper 29. Republished courtesy of the National Institute of Standards and Technology.'
 const FOOTER = 'Slatebox is not affiliated with or endorsed by the agencies or organizations whose public materials this course adapts.'
 const BANNED = /\b(official|accredited|certified|endorsed by|licensed by|approved by|certification|compliant|satisfies)\b/i
 
@@ -58,11 +58,11 @@ test('B1 credits the FTC and NIST in the words their policies ask for, and every
   assert.ok(entry.description.includes(FTC_LINE), 'the FTC line (17 U.S.C. 403 notice) in the description')
   assert.ok(entry.description.includes(NIST_LINE), 'the NIST courtesy line in the description')
   assert.ok(entry.script.credits.some((c) => c.what.startsWith('Source: United States Federal Trade Commission, www.ftc.gov.')), 'the FTC line in the credits')
-  assert.ok(entry.script.credits.some((c) => c.what.includes('republished courtesy of NIST')), 'the NIST line in the credits')
+  assert.ok(entry.script.credits.some((c) => c.what.includes(NIST_LINE)), 'the NIST line in the credits')
   for (const fact of factsOf(entry)) assert.ok([FTC, CSWP].includes(fact.source), fact.id)
   // the sources chapter on the slate says the same without a typed address (the quality gate's link rule)
   const sources = entry.script.steps.find((s) => s.id === 'ch-sources')
-  assert.match(sources.body, /^Source: United States Federal Trade Commission\. .*republished courtesy of NIST\./)
+  assert.match(sources.body, /^Source: United States Federal Trade Commission\. .*Republished courtesy of the National Institute of Standards and Technology\./)
   assert.doesNotMatch(sources.body, /www\.|https?:/)
   // the solo badge: B1's team vote is optional, so a learner alone can finish
   assert.deepEqual(entry.steps.filter((s) => s.kind === 'exercise').map((s) => [s.stepId, s.required, s.exercise.template]), [['gap-vote', false, 'dot-vote']])
@@ -74,7 +74,7 @@ test('G1 credits the Manifesto and the Capabilities with their full author lists
   assert.equal(MANIFESTO_AUTHORS.length, 15)
   assert.equal(CAPABILITIES_AUTHORS.length, 15)
   assert.ok(credits.includes(`Adapted from the Threat Modeling Manifesto by the Threat Modeling Manifesto Working Group (${MANIFESTO_AUTHORS.join(', ')}), ${TMM}, CC BY 4.0. Changes:`))
-  assert.ok(credits.includes(`Adapted from Threat Modeling Capabilities by the Threat Modeling Manifesto working group (${CAPABILITIES_AUTHORS.join(', ')}), ${TMM}capabilities/, CC BY 4.0. Changes:`))
+  assert.ok(credits.includes(`Adapted from Threat Modeling Capabilities by the Threat Modeling Capabilities working group (${CAPABILITIES_AUTHORS.join(', ')}), ${TMM}capabilities/, CC BY 4.0. Changes:`))
   for (const fact of factsOf(entry)) assert.ok(fact.source.startsWith(TMM), fact.id)
   assert.doesNotMatch(JSON.stringify(entry), /owasp\.org/i, 'OWASP pages are CC BY-SA 4.0: never in a CC BY course')
   assert.doesNotMatch(`${entry.title} ${entry.course.badge.name}`, /owasp|manifesto/i, 'no project name in the title or the badge')
