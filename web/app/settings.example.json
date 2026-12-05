@@ -192,7 +192,7 @@
       "websiteToken": ""
     },
     "mobile": {
-      "//": "Store pages for the Slatebox app for iPhone and Android (com.slatebox.viewer). Set each once its listing is live: the phone banner then shows its button and points to the app. Unset, the banner only says slates open in view mode and Edit makes changes.",
+      "//": "Store pages for the Slatebox app for iPhone and Android (com.slatebox.viewer). Set each once its listing is live: the phone banner then shows its button and points to the app. Unset, the banner only says slates open in view mode and Edit makes changes. The /mobile page (the phone QR code) reads them too: each set store shows its badge there; unset, that store shows as coming soon, with a link to use Slatebox in the browser meanwhile.",
       "appStoreUrl": "",
       "playStoreUrl": ""
     }
