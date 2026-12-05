@@ -8,6 +8,8 @@ import { AI_2010_2026 } from '../web/app/imports/api/common/learn/library-course
 import { SECURITY_AWARENESS } from '../web/app/imports/api/common/learn/library-courses/security-awareness.mjs'
 import { SECURITY_AWARENESS_WALKED } from '../web/app/imports/api/common/learn/library-courses/security-awareness.walked.mjs'
 import { AI_2010_2026_WALKED } from '../web/app/imports/api/common/learn/library-courses/ai-2010-2026.walked.mjs'
+import { INCIDENT_RESPONSE } from '../web/app/imports/api/common/learn/library-courses/incident-response.mjs'
+import { RANSOMWARE_TABLETOP } from '../web/app/imports/api/common/learn/library-courses/ransomware-tabletop.mjs'
 import { LIBRARY_COURSES, ROUND2_PLAYER_READY, WALKED_LIBRARY_VERSIONS, seededLibraryCourses } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
 import { factIdsOf, ym } from '../web/app/imports/api/common/learn/library-courses/interactions.mjs'
 import { compileCourse } from '../web/app/imports/api/common/learn/course-compile.mjs'
@@ -179,7 +181,8 @@ test('production keeps seeding the courses that walked; previews (TEST) seed the
   for (const env of ['dev', 'test', 'stage']) assert.deepEqual(seededLibraryCourses(env), [...LIBRARY_COURSES], env)
   assert.equal(seededLibraryCourses('test')[1], SECURITY_AWARENESS)
   assert.equal(seededLibraryCourses('test')[0], AI_2010_2026)
-  for (const env of ['dev', 'test', 'stage']) assert.deepEqual(seededLibraryCourses(env, { round2Player: false }), [AI_2010_2026_WALKED, SECURITY_AWARENESS_WALKED], env)
+  // the catalog courses (2026-12-05) have no older version: a preview seeds them as they are
+  for (const env of ['dev', 'test', 'stage']) assert.deepEqual(seededLibraryCourses(env, { round2Player: false }), [AI_2010_2026_WALKED, SECURITY_AWARENESS_WALKED, INCIDENT_RESPONSE, RANSOMWARE_TABLETOP], env)
   // the owner's hold stays: production and a self-hosted server keep the walked versions whatever the switch says
   for (const env of ['prod', 'selfhost', undefined]) {
     assert.deepEqual(seededLibraryCourses(env), [AI_2010_2026_WALKED, SECURITY_AWARENESS_WALKED], String(env))

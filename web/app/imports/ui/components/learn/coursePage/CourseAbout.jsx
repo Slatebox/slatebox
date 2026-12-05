@@ -6,8 +6,10 @@ import { minutesText } from '../../../../api/common/learn/course-model.mjs'
 import { authorLine, licenseLine, versionLine } from '../../library/gallery/galleryCopy.mjs'
 import { factSources, scriptArtifacts } from './courseCounts.mjs'
 import { ARTIFACT_WORDS } from '../../../../api/common/learn/course-script.mjs'
+import { LIBRARY_COURSE_PRE_READS } from '../../../../api/common/learn/library-courses/pre-reads.mjs'
 
 const LEVEL_WORDS = { intro: 'Introductory', core: 'Core', advanced: 'Advanced' }
+const PRE_READ_WORDS = { presentation: 'Presentation', course: 'Course' }
 
 const sectionTitle = (id, text, fonts) => (
   <Typography component="h2" id={id} sx={{ fontFamily: fonts.display, fontWeight: 700, fontSize: { xs: 22, md: 26 }, mb: 1.5, mt: 4, '&:first-of-type': { mt: 0 } }}>{text}</Typography>
@@ -44,11 +46,25 @@ export default function CourseAbout({ item, version, content, script, look }) {
   const artifacts = [...new Map(scriptArtifacts(script).map((a) => [a.url, a])).values()]
   const credits = scriptCredits(script)
   const sources = factSources(content)
+  // a library course's pre-reads, by library slug: a self-hosted copy links its own copies
+  const preReads = (item?.origin === 'builtin' && LIBRARY_COURSE_PRE_READS[item.slug]) || []
   return (
     <Box data-course-about="" sx={{ display: 'grid', gap: { xs: 3, md: 6 }, gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 2fr) minmax(260px, 1fr)' }, alignItems: 'start' }}>
       <Box sx={{ minWidth: 0 }}>
         {sectionTitle('about-what', 'About this course', fonts)}
         <Typography sx={{ fontFamily: fonts.text, fontSize: { xs: 17, md: 19 }, lineHeight: 1.7, whiteSpace: 'pre-line', maxWidth: '40em' }}>{item.description || course.summary}</Typography>
+
+        {preReads.length > 0 && (<>
+          {sectionTitle('about-before', 'Before you start', fonts)}
+          <Box component="ul" aria-labelledby="about-before" data-course-pre-reads="" sx={{ pl: 3, m: 0, display: 'grid', gap: 0.5 }}>
+            {preReads.map((r) => (
+              <Typography component="li" key={r.slug} sx={{ fontFamily: fonts.text, fontSize: 17 }}>
+                <Link href={`/library/${encodeURIComponent(r.slug)}`}>{r.title}</Link>
+                <Typography component="span" variant="body2" color="text.secondary">{` (${PRE_READ_WORDS[r.kind] || 'Library'})`}</Typography>
+              </Typography>
+            ))}
+          </Box>
+        </>)}
 
         {course.badge?.name && (<>
           {sectionTitle('about-earn', 'What you earn', fonts)}
