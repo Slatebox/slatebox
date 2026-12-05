@@ -556,14 +556,18 @@ test('in the running meter: a guest builds although other guests on the network 
   assert.equal(late.stores.counters.get(`address:guest:${ADDR}:${dayKey(NOW)}`)[allowanceField('start.build')], 150, 'nothing taken past the network\'s share')
 })
 
-test('the start page\'s guest refusal opens Save your work in place (the registration dialog keeps the work), never a /signup link away from it', () => {
+test('the start page\'s guest refusal: Save your work turns the same guest into the account and comes back to /new (to=start)', async () => {
   for (const file of ['web/app/imports/ui/pages/FirstSlate.jsx', 'web/app/imports/ui/components/start/StartInterview.jsx']) {
     const ui = read(file)
-    assert.match(ui, /data-start-save-account=""[\s\S]{0,200}onClick=\{\(\) => saveYourWork\(\{ message: SAVE_TO_ASK_MESSAGE, returnAfterSave: true \}\)\}>Save your work</, file)
+    assert.match(ui, /component=\{RouterLink\} to="\/signup\?to=start" data-start-save-account="" sx=\{\{ textTransform: 'none' \}\}>Save your work<\/Button>/, file)
     assert.doesNotMatch(ui, /to="\/signup" data-start-save-account/, file)
   }
-  // the refused tile build runs again, once, when the guest is saved
-  assert.match(read('web/app/imports/ui/pages/FirstSlate.jsx'), /useRerunWhenSaved\(guestRefusedBuild, \(pending\) => buildTile\(pending\.tile, \{ fresh: pending\.fresh \}\)\)/)
+  const { loginDestination } = await import('../web/app/imports/api/common/login-return.mjs')
+  assert.equal(loginDestination(new URLSearchParams('to=start')), '/new')
+  // SignUp keeps the guest it has (no second guest) and goes on to the place it was given once saved
+  const signUp = read('web/app/imports/ui/pages/SignUp.jsx')
+  assert.match(signUp, /if \(!Meteor\.userId\(\)\) await createAnonymousUser\(\)/)
+  assert.match(signUp, /returnAfterSave: true, loginReturn: back/)
 })
 
 test('guest allowance settings: the operator sets them (checked at start), an administrator\'s stored value wins, 0 turns one off', () => {
