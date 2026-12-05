@@ -20,6 +20,42 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.10.9] - 2026-12-05
+
+### Added
+
+- **learn:** every course stop readable on a phone; estimate and tree stations framed closer at 1440 ([8f2dcd2c](https://github.com/Slatebox/slatebox/commit/8f2dcd2c4fdedfe4d04595f197c4023f1f0187e5))
+- **learn:** course camera journeys: the course map, era rails, paper specimens, threads and beats on the tour ([47c737b2](https://github.com/Slatebox/slatebox/commit/47c737b24493da233799dd8e385eaa7b5b9bbc9d))
+- **learn:** the course player plays camera beats: one per press, skip to the question, resume on the beat ([b017c8c7](https://github.com/Slatebox/slatebox/commit/b017c8c77f63ed98015b3536e44f123187cf0703))
+- **learn:** the course builder agent chooses camera journeys; tests for beats, resume, keys and the gate ([70069f20](https://github.com/Slatebox/slatebox/commit/70069f20a37e80bc775b2a90db3bab8850607b92))
+- **library:** catalog decks P1 Lapsus$, P3 NIST CSF 2.0, P2 Passkeys (TEST preview only) ([f0788e2d](https://github.com/Slatebox/slatebox/commit/f0788e2d5bb248d94396673751bc410447f2348f))
+- **learn:** catalog C1 + C2: Incident response for teams and Ransomware tabletop (TEST/preview only) ([dd375576](https://github.com/Slatebox/slatebox/commit/dd3755766665220cb39361410521c6b382c3df32))
+- **learn:** first catalog courses, E1 AI literacy at work and C-A1 Git for teams (TEST/preview only, held from production) ([a75b2afc](https://github.com/Slatebox/slatebox/commit/a75b2afc419db475ee1c4064df5f0d308534a03e))
+- **mcp:** show_course, a course inline in the conversation; build courses and slates by conversation from any agent ([781394b8](https://github.com/Slatebox/slatebox/commit/781394b8c1ad3414b2403eb6f006b4af0c735787))
+
+### Fixed
+
+- **boards:** a board added after a timeline lands beside it, not on it (r2 TEST walk 2) ([179c91de](https://github.com/Slatebox/slatebox/commit/179c91dea685e6dbf67553d3220ca5da59df8d57))
+- **learn:** r3 TEST walk: strip names its question, moments count after a short read, no Next flicker, Tab reaches the stop ([3e2b2f60](https://github.com/Slatebox/slatebox/commit/3e2b2f606ce1e684285373be780d5033e8a7139d))
+- **learn:** r3 verify: the bar marks one step per mark, so it counts what the finale counts; "1 person" on the LTI page ([30c44341](https://github.com/Slatebox/slatebox/commit/30c44341a6002b65663978382b783ee4cfa5f24c))
+- **learn:** no callout pill or arrow at a course stop; the question leads ([555ee68a](https://github.com/Slatebox/slatebox/commit/555ee68a75938c9a23698a37b44a42fe5ea3a78d))
+- **learn:** one instruction per stop; headings ask, the board says what to do ([d7887917](https://github.com/Slatebox/slatebox/commit/d7887917298800c8d5d8de5267dfcaa329673fce))
+- **learn:** phone stops reviewed in the real player: nothing under the strip, callouts on one line, rankings side by side ([50b600e0](https://github.com/Slatebox/slatebox/commit/50b600e01218ae73a536095a4732bcb3b54933ba))
+- **learn:** a true or false check draws its three columns in one row on a phone ([d928c3d1](https://github.com/Slatebox/slatebox/commit/d928c3d1aae0956dd03963c288029c7a9577d156))
+- **learn:** a tree's phone station holds its outline answered, so the tray never slides off the stop ([42b513f6](https://github.com/Slatebox/slatebox/commit/42b513f6eee47a0ae86896d904371be0dcca27e7))
+- **learn:** camera journeys review: the walk lights the timeline up to this moment; one-part journeys keep the other part's default ([8a54caf0](https://github.com/Slatebox/slatebox/commit/8a54caf0018d8b3c7e406491a574e7398a59cb1c))
+- **learn:** camera polish: the course opens on its framed first stop; a phone frames a check's first question and an era's title; the paper push-in reads the source's own words ([6129748f](https://github.com/Slatebox/slatebox/commit/6129748f51251aebbde58b42a00ee779975b0559))
+- **library:** catalog decks review: facts as the sources word them, OGL address on the card, citations a phone can read ([967bb3c6](https://github.com/Slatebox/slatebox/commit/967bb3c65cb30648b6a2a96ff1abb9ed049ef6a5))
+- **learn:** catalog IR courses: one label per flow step; the tabletop card says how a team runs it (copy, share, Start, Join) ([3851ef85](https://github.com/Slatebox/slatebox/commit/3851ef85bc2aed4da26b488f7d0ffc31c9ed1edb))
+- **learn:** Ransomware tabletop path: each briefing followed by its own check (the course tab order), then the tabletop ([982748dc](https://github.com/Slatebox/slatebox/commit/982748dc2aacc2da60771fa653931414ef763989))
+- **credentials:** an author with no name yet issues as "Course author", not refused as "A Slatebox user" ([79bd8d41](https://github.com/Slatebox/slatebox/commit/79bd8d41136024707345defaed848c06fb54e785))
+- **learn:** catalog IR review: NIST attribution word for word, real deck pre-reads, sourced step orders ([50b1e8f9](https://github.com/Slatebox/slatebox/commit/50b1e8f98e324bd9d8d1d8735dbcb5172eef5c01))
+- **learn:** E1 cites the AI Act as amended in 2026; C-A1 undo tree no longer says revert changes history (review) ([984908bf](https://github.com/Slatebox/slatebox/commit/984908bff0681ef9a494e6110eed1d44be6f2007))
+- **learn:** course train c11 integration: phone stations lead with the question; catalog courses meet no-callouts and the camera bar ([ba7f8ee0](https://github.com/Slatebox/slatebox/commit/ba7f8ee049e0f78bceb4fa41681e2b1d442afe39))
+- **learn:** every estimate and tree reads at 12.5px at 1440 (course train c11, coordinator's design calls) ([8b783dc4](https://github.com/Slatebox/slatebox/commit/8b783dc432f1d0e89e9d8b23f0ec00e92d51c589))
+- **learn:** on a phone a check group's first question rests on its phone frame, not the room its notes left ([f45bdf58](https://github.com/Slatebox/slatebox/commit/f45bdf582b53be94cf0968f39965f73a407b9d91))
+- **learn:** the player puts a phone stop on the phone through phoneStep, so a desktop narrow never wins ([8e848488](https://github.com/Slatebox/slatebox/commit/8e84848899f52be4e8a1e92c0c8cd68d7ad81b1f))
+
 ## [2.10.8] - 2026-12-05
 
 ### Fixed
@@ -2563,7 +2599,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.10.8...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.10.9...HEAD
+[2.10.9]: https://github.com/Slatebox/slatebox/compare/v2.10.8...v2.10.9
 [2.10.8]: https://github.com/Slatebox/slatebox/compare/v2.10.7...v2.10.8
 [2.10.7]: https://github.com/Slatebox/slatebox/compare/v2.10.6...v2.10.7
 [2.10.6]: https://github.com/Slatebox/slatebox/compare/v2.10.5...v2.10.6
