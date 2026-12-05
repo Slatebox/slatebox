@@ -197,7 +197,7 @@ test('fixture: once chat-intents has the intent, a pending row is reported as bu
 // slate's Ask Slatebox, before any board edit or drawing (chat-intents/route.mjs; phrase by phrase in
 // scripts/board-chat-intents.test.mjs). A new chat surface that takes a message on a slate is added to CHAT_SURFACES.
 const CHAT_SURFACES = Object.freeze({
-  'web/app/imports/ui/components/NativeCanvasConversation.jsx': ['matchImportIntent(message', 'matchSharePresent(message', 'matchFacilitationIntent(message', 'matchChatIntent(message'],
+  'web/app/imports/ui/components/NativeCanvasConversation.jsx': ['routeImport(message', 'matchSharePresent(message', 'matchFacilitationIntent(message', 'matchChatIntent(message'],
   'web/app/imports/ui/components/workshop/WorkshopConversation.jsx': ['intentRouter.current.route(said'],
 })
 

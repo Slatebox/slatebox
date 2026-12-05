@@ -31,6 +31,8 @@ export function microsoftChatSource({ connect = null } = {}) {
     entryId: 'microsoft.sharepoint-import',
     cardId: 'microsoft',
     name: 'SharePoint and OneDrive',
+    // one file comes from one of them: "Pick a SharePoint or OneDrive diagram to bring in."
+    pickName: 'SharePoint or OneDrive',
     connectName: 'Microsoft',
     say: MICROSOFT_SAY,
     label: 'From SharePoint or OneDrive',

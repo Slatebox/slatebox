@@ -21,6 +21,7 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import { enterpriseSlots } from '/imports/api/client/enterprise-slots.mjs'
 import { claimFlow, followSignIn, openSignInWindow } from './signin'
+import { CLOSED_FOCUSED_GRACE_MS } from './signin-watch.mjs'
 import { MICROSOFT_CHAT_NOT_FINISHED, MICROSOFT_NOT_FINISHED } from '../common/microsoft-words.mjs'
 
 /** Must be called inside the click: the sign-in window opens at once. → { ok, code?, message? } */
@@ -28,7 +29,9 @@ export async function connectMicrosoft({ onPending = () => {} } = {}) {
   const win = openSignInWindow()
   try {
     const started = await Meteor.callAsync('microsoft.connect', {})
-    const follow = followSignIn(win, started)
+    // Closing the window (focus back here as it reads closed) resets Connect in seconds, not 12 s. A page that cut the
+    // window off would read closed while the person is still in it (no focus here), and keeps the long rules.
+    const follow = followSignIn(win, started, { closedFocusedGraceMs: CLOSED_FOCUSED_GRACE_MS })
     onPending(follow.cancel)
     const outcome = await follow.promise
     try { if (win && !win.closed) win.close() } catch {}

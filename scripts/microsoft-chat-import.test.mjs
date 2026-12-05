@@ -76,7 +76,7 @@ test('switch on: the same words open the SharePoint and OneDrive picker card, pe
     assert.deepEqual([hit.card, hit.actionId, hit.personOnly], ['picker', 'microsoft.browse', true], words)
     assert.match(hit.personOnlyReason, /read only by you/)
   }
-  assert.equal(importReply(matchImportIntent('import my Visio from SharePoint', ctx)), 'Pick a SharePoint and OneDrive diagram to bring in.')
+  assert.equal(importReply(matchImportIntent('import my Visio from SharePoint', ctx)), 'Pick a SharePoint or OneDrive diagram to bring in.')
   // the way back from Microsoft's page asks in these words
   assert.equal(matchImportIntent('import from microsoft', ctx)?.params?.source, source)
   // the other sources are not person-only, and their rows are unchanged

@@ -126,7 +126,9 @@ export function importReply(intent) {
   if (intent?.intent === 'import.pick') {
     const source = intent.params?.source
     const noun = source?.shape?.noun || 'item'
-    return source?.shape?.slate ? `Pick a ${source.name} ${noun}: the Slatebox agent builds this slate from it.` : `Pick a ${source?.name || ''} ${noun} to bring in.`.replace(/\s+/g, ' ')
+    // one item comes from one place: a source named for two ("SharePoint and OneDrive") gives its pickName ("SharePoint or OneDrive")
+    const name = text(source?.pickName) || source?.name || ''
+    return source?.shape?.slate ? `Pick a ${name} ${noun}: the Slatebox agent builds this slate from it.` : `Pick a ${name} ${noun} to bring in.`.replace(/\s+/g, ' ')
   }
   if (intent?.intent === 'import.unavailable') return intent.say || ''
   if (intent?.intent === 'import.google') return 'Choose a file in Google Picker to bring in. It comes in as notes to keep or discard.'

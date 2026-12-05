@@ -26,8 +26,23 @@ export const routeNeedsVendors = (message) => needsVendors(message)
 const GRID_PRINT = /\b(?:print|pdf)\b/i
 
 /**
+ * The import step, the one both chats read (NativeCanvasConversation ask() and, through routeChatIntent, a board's chat):
+ * { kind: 'import', match } or null. match.card names the card (picker, file, google); a tool this server has not
+ * turned on (SharePoint and OneDrive while their switch is off) matches with no card and match.say, its plain words
+ * (MICROSOFT_CHAT_OFF): said as the reply, with no card and no agent call.
+ * ctx: { importSources, importUnavailable, acceptImportCard(name) → boolean }
+ */
+export function routeImport(message, ctx = {}) {
+  const here = ctx || {}
+  const match = matchImportIntent(String(message ?? ''), { importSources: here.importSources || [], importUnavailable: here.importUnavailable || [] })
+  if (!match) return null
+  if (!match.card) return typeof match.say === 'string' && match.say ? { kind: 'import', match } : null
+  return typeof here.acceptImportCard !== 'function' || here.acceptImportCard(match.card) ? { kind: 'import', match } : null
+}
+
+/**
  * What a chat message asks the router for, or null (the message goes on: a board edit, the library, a drawing).
- * ctx: { importSources, acceptImportCard(name) → boolean, rooms, live, places, vendors, shareId, integrations,
+ * ctx: { importSources, importUnavailable, acceptImportCard(name) → boolean, rooms, live, places, vendors, shareId, integrations,
  *        board (a workshop model, when the chat is a board's), boardOwns(text) → boolean (the board's own sentences read it) }
  * On a board, a slate control (facilitation: "turn on the grid", "set the background to blue") that is also one of the
  * board's own sentences stays the board's (its grid lines, its lanes' colors); connect, import, export, share and present
@@ -37,8 +52,8 @@ export function routeChatIntent(message, ctx = {}) {
   const text = String(message ?? '')
   if (!text.trim()) return null
   const here = ctx || {}
-  const imported = matchImportIntent(text, { importSources: here.importSources || [] })
-  if (imported && (typeof here.acceptImportCard !== 'function' || here.acceptImportCard(imported.card))) return { kind: 'import', match: imported }
+  const imported = routeImport(text, here)
+  if (imported) return imported
   const shared = matchSharePresent(text, { rooms: Boolean(here.rooms), live: Boolean(here.live), places: here.places })
   if (shared) return { kind: 'sharePresent', match: shared }
   const facilitation = matchFacilitationIntent(text)

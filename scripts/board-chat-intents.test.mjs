@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs'
 import { createLaneWorkshop } from 'slateboxjs/workshops/model'
 import { INVITE_CARDS, NATIVE_CARDS } from '../enterprise/common/gallery.mjs'
 import { CONNECT_ONLY_CARDS } from '../enterprise/common/connect-targets.mjs'
-import { ROUTE_ORDER, routeChatIntent, storedRouted } from '../web/app/imports/api/common/chat-intents/route.mjs'
+import { ROUTE_ORDER, routeChatIntent, routeImport, storedRouted } from '../web/app/imports/api/common/chat-intents/route.mjs'
 import { storedIntent } from '../web/app/imports/api/common/chat-intents/index.mjs'
 import { proposeLaneReply } from '../web/app/imports/api/common/lane-conversation.mjs'
 // the board's rule, appearance and grid sentences, as WorkshopConversation loads them (loadGrammar) before routing
@@ -18,7 +18,9 @@ import '../web/app/imports/api/common/board-chat.mjs'
 
 // the import sources read the app's absolute imports: the same resolver test:enterprise uses, before loading them
 await import('./enterprise-resolve.mjs')
-const { chatImportSources } = await import('../enterprise/client/places/chat-import-sources.mjs')
+const { chatImportSources, chatImportUnavailable } = await import('../enterprise/client/places/chat-import-sources.mjs')
+const { MICROSOFT_CHAT_OFF } = await import('../enterprise/common/microsoft-words.mjs')
+const { importReply } = await import('../web/app/imports/api/common/chat-intents/import.mjs')
 const seen = new Set()
 const vendors = [...INVITE_CARDS, ...NATIVE_CARDS, ...CONNECT_ONLY_CARDS].filter((card) => !seen.has(card.id) && seen.add(card.id))
 const board = createLaneWorkshop()
@@ -115,7 +117,7 @@ test('the board chat reads the router after feedback and before the library, the
 test('the slate\'s Ask Slatebox reads the same four matchers in the router\'s order', () => {
   const src = read('imports/ui/components/NativeCanvasConversation.jsx')
   const body = src.slice(src.indexOf('async function ask('))
-  const calls = { import: 'matchImportIntent(message', sharePresent: 'matchSharePresent(message', facilitation: 'matchFacilitationIntent(message', intent: 'matchChatIntent(message' }
+  const calls = { import: 'routeImport(message', sharePresent: 'matchSharePresent(message', facilitation: 'matchFacilitationIntent(message', intent: 'matchChatIntent(message' }
   const order = ROUTE_ORDER.map((kind) => body.indexOf(calls[kind]))
   assert.ok(order.every((i) => i >= 0), JSON.stringify(order))
   assert.deepEqual([...order].sort((a, b) => a - b), order)
@@ -133,4 +135,54 @@ test('a routed turn\'s card is kept on the device only in its checked shape', ()
   assert.equal(storedRouted({ type: 'card', card: { kind: 'x', blob: 'a'.repeat(30000) } }, storedIntent), null)
   assert.equal(storedRouted({ type: 'script' }, storedIntent), null)
   assert.equal(storedRouted(null, storedIntent), null)
+})
+
+// Found on TEST (2026-12-05): on the guest starter "This week" board, "import my Visio from SharePoint" went to
+// workshops.laneChat ("Preparing the preview…", then "Another map reply is being prepared", or with the switch off the
+// agent's own words, a model call). A new member's first slate is this kind of board. Board chat now reads the same import
+// step as the plain slate (route.mjs routeImport): the Connect/picker card with the switch on, MICROSOFT_CHAT_OFF with it off.
+const SHAREPOINT_ASKS = ['import my Visio from SharePoint', 'bring in the diagram from OneDrive', 'import from SharePoint', 'SharePoint import']
+const withSwitch = (on) => ({ ...here, importSources: chatImportSources(undefined, { microsoft: on ? { connect: async () => ({ ok: true }) } : null }),
+  importUnavailable: chatImportUnavailable({ microsoftOn: on }) })
+
+test('SharePoint and OneDrive on a board, switch on: the picker card (its own Connect), as on a plain slate, never the board', () => {
+  const ctx = withSwitch(true)
+  for (const words of SHAREPOINT_ASKS) {
+    const routed = routeChatIntent(words, ctx)
+    assert.equal(routed?.kind, 'import', words)
+    assert.equal(routed.match.intent, 'import.pick', words)
+    assert.equal(routed.match.card, 'picker', words)
+    assert.equal(routed.match.params.source.pick, 'microsoft.browse', words)
+    const slate = routeImport(words, { ...ctx, board: undefined })
+    assert.deepEqual(slate.match.params.source.entryId, routed.match.params.source.entryId, words)
+    assert.equal(importReply(routed.match), 'Pick a SharePoint or OneDrive diagram to bring in.')
+  }
+  // "my Visio" alone is a file: the file card (attach or choose it), on a board as on a plain slate
+  assert.equal(routeChatIntent('import my Visio', ctx).match.card, 'file')
+})
+
+test('SharePoint and OneDrive on a board, switch off: the exact MICROSOFT_CHAT_OFF words, no card, no agent call', () => {
+  const ctx = withSwitch(false)
+  for (const words of SHAREPOINT_ASKS) {
+    const routed = routeChatIntent(words, ctx)
+    assert.equal(routed?.kind, 'import', `${words}: routed, so it never reaches the board's agent`)
+    assert.equal(routed.match.intent, 'import.unavailable', words)
+    assert.equal(routed.match.card, null, words)
+    assert.equal(routed.match.say, MICROSOFT_CHAT_OFF, words)
+    assert.deepEqual(routeImport(words, ctx), routed, `${words}: the same step the plain slate reads`)
+  }
+  // a card name the chat has no component for never routes; plain words need none
+  assert.equal(routeImport('import from Canva', { ...ctx, acceptImportCard: () => false }), null)
+  assert.equal(routeImport('import from SharePoint', { ...ctx, acceptImportCard: () => false }).match.say, MICROSOFT_CHAT_OFF)
+})
+
+test('both chats read the import step from route.mjs and the switch\'s words from the same slot; the board says them as its reply', () => {
+  const native = read('imports/ui/components/NativeCanvasConversation.jsx')
+  assert.match(native, /import \{routeImport\} from '\.\.\/\.\.\/api\/common\/chat-intents\/route\.mjs'/)
+  assert.doesNotMatch(native, /matchImportIntent\(/, 'no import matching of its own')
+  const client = read('imports/api/client/chatIntentRoute.js')
+  assert.match(client, /importUnavailable: enterpriseSlots\.get\('chat\.importUnavailable'\) \|\| \[\]/)
+  assert.match(client, /if \(!picked\.card\) return \{ reply: picked\.say, attach: null \}/)
+  const route = read('imports/api/common/chat-intents/route.mjs')
+  assert.match(route, /const imported = routeImport\(text, here\)/)
 })

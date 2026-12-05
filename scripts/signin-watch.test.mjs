@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { CLOSED_GRACE_MS, FAILURES, FOCUSED_GRACE_MS, watchSignIn } from '../enterprise/client/signin-watch.mjs'
+import { CLOSED_FOCUSED_GRACE_MS, CLOSED_GRACE_MS, FAILURES, FOCUSED_GRACE_MS, watchSignIn } from '../enterprise/client/signin-watch.mjs'
 import { resultPage } from '../enterprise/server/routes.mjs'
 
 const FLOW = 'f' + 'A'.repeat(32)
@@ -257,4 +257,42 @@ test('signin.js decides by the watcher, not by win.closed', () => {
   assert.match(source, /isFocused: onWindowClosed \? null : \(\) => document\.visibilityState !== 'hidden' && document\.hasFocus\(\)/, 'a real close ends soon where the page shows no hint of its own')
   assert.doesNotMatch(source, /if \(!win\.closed\) return/, 'no closed poll of its own that cancels')
   assert.doesNotMatch(source, /window\.opener|postMessage/)
+})
+
+// TEST (2026-12-05): closing Microsoft's sign-in window left Import a diagram on "Connecting…" for 12 s (the focus grace).
+test('closedFocusedGraceMs: a window first read closed with focus already here ends in seconds, server still pending', async () => {
+  const c = clock()
+  const s = server()
+  const watch = watchSignIn({ flowId: FLOW, check: s.check, isClosed: () => true, isFocused: () => true, closedFocusedGraceMs: CLOSED_FOCUSED_GRACE_MS, ...c })
+  await c.advance(CLOSED_FOCUSED_GRACE_MS + 1000)
+  assert.deepEqual(await settled(watch.promise), { ok: false, code: 'closed', message: FAILURES.closed })
+  assert.ok(CLOSED_FOCUSED_GRACE_MS + 1000 < FOCUSED_GRACE_MS)
+})
+
+test('closedFocusedGraceMs: a window that read closed while the person was in it (cut off) keeps the long rules', async () => {
+  const c = clock()
+  const s = server()
+  let focused = false
+  const watch = watchSignIn({ flowId: FLOW, check: s.check, isClosed: () => true, isFocused: () => focused, closedFocusedGraceMs: CLOSED_FOCUSED_GRACE_MS, ...c })
+  await c.advance(30_000)
+  focused = true
+  await c.advance(FOCUSED_GRACE_MS - 3000)
+  assert.equal(await settled(watch.promise), 'unsettled', 'focus back later: the 12 s focus grace, not the short one')
+  await c.advance(4000)
+  assert.deepEqual(await settled(watch.promise), { ok: false, code: 'closed', message: FAILURES.closed })
+})
+
+test('closedFocusedGraceMs: closed with focus here but the server says done: Connected, never canceled', async () => {
+  const c = clock()
+  const s = server('done')
+  const watch = watchSignIn({ flowId: FLOW, check: s.check, isClosed: () => true, isFocused: () => true, closedFocusedGraceMs: CLOSED_FOCUSED_GRACE_MS, ...c })
+  await c.advance(CLOSED_FOCUSED_GRACE_MS + 1000)
+  assert.deepEqual(await settled(watch.promise), { ok: true })
+})
+
+test('Import a diagram\'s Microsoft connect passes the short grace; signin.js hands it to the watcher', () => {
+  const dialog = readFileSync(new URL('../enterprise/client/MicrosoftImport.jsx', import.meta.url), 'utf8')
+  assert.match(dialog, /followSignIn\(win, started, \{ closedFocusedGraceMs: CLOSED_FOCUSED_GRACE_MS \}\)/)
+  const signin = readFileSync(new URL('../enterprise/client/signin.js', import.meta.url), 'utf8')
+  assert.match(signin, /\.\.\.\(closedFocusedGraceMs && \{ closedFocusedGraceMs \}\)/)
 })
