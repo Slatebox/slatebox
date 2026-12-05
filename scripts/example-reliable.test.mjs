@@ -123,6 +123,8 @@ test('the lane chat names a tree\'s "under" and a matrix\'s scores and squares, 
   let org = boardOf('builtin-reorg-sandbox')
   for (const command of ['Add card Jamie Fox to Org chart', 'Move Jamie Fox under Jo Park, Growth']) org = proposeLaneReply(org, command, null, { by: 'Ada' }).workshop
   assert.equal(org.cards.find(item => item.label === 'Jamie Fox').parentId, 'jo')
+  // a line asked for on a tree says how a card goes under another (the reorg sandbox's refusal on test, growth tick 60)
+  assert.throws(() => proposeLaneReply(org, 'Connect Jamie Fox to Jo Park, Growth', null, { by: 'Ada' }), /This board has no lines: a card goes under another with “Move CARD under CARD”\./)
 })
 
 test('an example answer is a preview only when there is something to keep', () => {
