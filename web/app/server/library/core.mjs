@@ -20,12 +20,14 @@
 //                                code is not running: then no integration is taken, listed or opened
 //   recipes()                  → the banked-recipe hooks (recipe-hooks.mjs), or null where recipes do not run:
 //                                then no recipe is taken, listed or opened (404 recipes_off)
+//   packages()                 → the library package hooks (package-hooks.mjs): signing, course sources, pictures and
+//                                the Slatebox library this server reaches; {} leaves each part out
 //   infographics()             → whether infographics are turned on here (infographics/flag.mjs); off (the default),
 //                                no infographic is taken, listed, counted or opened (404 infographics_off)
 import {
   BUILTIN_AUTHOR, INTEGRATION_CATEGORIES, KIND_LABELS, LIBRARY_CATEGORIES, LIBRARY_KINDS, LIBRARY_LICENSE, LIBRARY_LIMITS, LISTED_KINDS, QUEUE_STATUSES, QUEUE_WAITING,
   UNNAMED_AUTHOR, canReadItem, categoryLabel, categoryLockSentence, libraryError, readIntegrationFields, readMessage, readMeta, reviewStateOf, slugify, transition,
-  secretInPath, secretInPathSentence, audienceOf, listedKinds, LIBRARY_AUDIENCES, TEAM_STATUSES, COURSE_QUEUE_STATUSES,
+  secretInPath, secretInPathSentence, audienceOf, listedKinds, LIBRARY_AUDIENCES, TEAM_STATUSES, COURSE_QUEUE_STATUSES, licenseOnCopy,
 } from '../../imports/api/common/library-model.mjs'
 import { CHECKING_WORDS, isPublicCourse, publicCourseShape } from '../../imports/api/common/learn/public-course-model.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
@@ -36,6 +38,7 @@ import { checkSize, contentHash, snapshotDeck, snapshotRecipe, snapshotSlate, sn
 import { checkProposal, localRefinement } from './refine.mjs'
 import { personalDataChecks } from './refine-ai.mjs'
 import { checkAllowance, countUse, spendAllowance } from './uses.mjs'
+import { createLibraryPackages } from './package-import.mjs'
 import { copyDocument } from '../actions/slate-copy.mjs'
 import { privateSlateDocument } from '../private-slate-document.mjs'
 import { componentPlacing, componentSet } from '../../imports/api/common/component-add.mjs'
@@ -156,6 +159,8 @@ export function createLibraryCore(deps) {
     // Courses (kind course): course-hooks.mjs, filled by the learn code at start; until then a course is not started.
     courses = () => null,
     infographics = () => false,
+    // Library packages (package-hooks.mjs): filled at start by credentials, learn and the library's Meteor side.
+    packages = () => ({}),
     // Whether people on a slate paused its agents (agents.control): an agent's call that changes that slate is refused,
     // as its slates.applyOperations is (423 agents_paused).
     agentsPaused = async () => false,
@@ -324,6 +329,7 @@ export function createLibraryCore(deps) {
       ...summary(item),
       ...(item.description && { description: item.description }),
       synonyms: item.synonyms || [], license: item.license || LIBRARY_LICENSE, categoryLocked: Boolean(item.categoryLocked),
+      ...(item.attribution && { attribution: item.attribution }),
       versionCount: item.versionCount || 0, ...(item.publishedVersion && { publishedVersion: item.publishedVersion }),
       // Said only once it is more than one: absent means published once (the export stays within one exec result).
       ...(publishedCountOf(item) > 1 && { publishedCount: publishedCountOf(item) }),
@@ -956,6 +962,11 @@ export function createLibraryCore(deps) {
       else if (item.draft) content = item.draft
       else if (item.pendingVersion || item.publishedVersion) content = (await versionOf(item, item.pendingVersion ?? item.publishedVersion))?.content
       if (!content) throw fail(409, 'no_board', 'There is no board to submit yet. Save it first.')
+    } else if (!input.shareId && input.itemId) {
+      // a slate or presentation brought in from a library package (origin imported): its saved draft is what is sent
+      item = await authoredItem(principal, input.itemId)
+      if (item.origin !== 'imported' || item.kind !== input.kind || !item.draft) throw fail(400, 'invalid_request', 'Name the slate to submit (shareId).', { field: 'shareId' })
+      content = item.draft
     } else {
       if (!input.shareId) throw fail(400, 'invalid_request', 'Name the slate to submit (shareId).', { field: 'shareId' })
       const found = await resolveSlateForUser(input.shareId, principal.userId)
@@ -983,11 +994,14 @@ export function createLibraryCore(deps) {
         const id = newId()
         const title = input.title ?? slate.options?.name ?? ''
         const origin = slate.libraryOrigin
+        // share-alike stays share-alike: a copy of a CC BY-SA item is published under CC BY-SA again
+        const parent = origin?.itemId ? await items.findOne({ _id: origin.itemId }) : null
         item = {
           _id: id, kind: input.kind, origin: 'user', status: null, reviewStatus: null, slug: slugify(title || 'slate', id), title: '', summary: '',
           categoryLocked: false, synonyms: [], authorId: principal.userId, authorName: actor.name,
           provenance: origin?.itemId ? { forkedFrom: { itemId: origin.itemId, version: origin.version, title: origin.title } } : {},
-          sourceShareId: slate.shareId, versionCount: 0, counts: { copies: 0, adds: 0, branches: 0 }, popularity: 0, license: LIBRARY_LICENSE,
+          sourceShareId: slate.shareId, versionCount: 0, counts: { copies: 0, adds: 0, branches: 0 }, popularity: 0, license: licenseOnCopy(parent?.license),
+          ...(parent?.provenance?.upstream && { attribution: { author: parent.provenance.upstream.author, chain: [...(parent.attribution?.chain || [])], credits: [] } }),
           createdAt: at(), updatedAt: at(),
         }
         if (!input.title && title) input = { ...input, title }
@@ -1480,7 +1494,11 @@ export function createLibraryCore(deps) {
     return { item, version: found.n, workshop, count: () => bump(item, 'adds', principal) }
   }
 
+  // Library packages: the public catalog, Download package, Upload and Copy into my install (package-import.mjs).
+  const packaged = createLibraryPackages({ items, versions, events, counters, newId, now, appOrigin, loadUser, isReviewer, fork, previewOf, hooks: packages })
+
   return {
+    catalog: packaged.catalog, package: packaged.package, importPackage: packaged.importPackage, remoteCatalog: packaged.remoteCatalog, upstreamUpdate: packaged.upstreamUpdate,
     isReviewer, list, get, stats, export: exportPage, mine, fork, addToProject, branch, canBuildDrafted, buildDrafted, saveDraft, saveMade, submit, withdraw, discard, comment, setAudience,
     review: {
       queue, open, refine, update, approve,

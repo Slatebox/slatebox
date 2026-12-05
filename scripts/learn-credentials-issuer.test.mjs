@@ -10,7 +10,7 @@ import { test } from 'node:test'
 import { inflateSync } from 'node:zlib'
 import { routesFor, TEST_ISSUER, world } from './learn-test-world.mjs'
 import { certificatePdf } from '../web/app/server/learn/certificate-render.mjs'
-import { CERTIFICATE_POLICY, heldOf, policyHeldMessage, registeredLabel, verifiedOrgName } from '../web/app/server/learn/certificates.mjs'
+import { CERTIFICATE_POLICY, heldOf, platformIssuerName, policyHeldMessage, registeredLabel, verifiedOrgName } from '../web/app/server/learn/certificates.mjs'
 import { claimAction } from '../web/app/imports/api/common/learn/course-play.mjs'
 import { shareLinks } from '../web/app/server/attestations/verify-page.mjs'
 
@@ -260,3 +260,59 @@ function pdfStreams(pdf) {
   }
   return out.join('\n')
 }
+
+// ---- the library everywhere (owner, 2026-12-05): a library course on a self-hosted install is the install's to issue ----
+
+const SELF_HOST = { did: 'did:web:localhost%3A7171', name: 'Slatebox at localhost:7171', url: 'http://localhost:7171' }
+const selfHostIssuer = () => platformIssuerName({ cloud: false, settings: {}, origin: 'http://localhost:7171' })
+
+test('platformIssuerName: "Slatebox" on Cloud only; a self-hosted install names itself, or the name its administrator set', () => {
+  assert.equal(platformIssuerName({ cloud: true, settings: { credentials: { issuer: { name: 'Acme' } } } }), 'Slatebox')
+  assert.equal(platformIssuerName({ cloud: false, settings: {}, origin: 'https://learn.acme.example' }), 'Slatebox at learn.acme.example')
+  assert.equal(platformIssuerName({ cloud: false, settings: { credentials: { issuer: { name: 'Acme Learning' } } }, origin: 'https://x.example' }), 'Acme Learning')
+  assert.equal(platformIssuerName({ cloud: false }), 'This Slatebox server')
+})
+
+test('a Slatebox library course finished on a self-hosted install is issued by the install, signed with its own DID: the badge never names slatebox.com', async () => {
+  const lib = await finish(async (t) => { await library(t) }, { issuer: SELF_HOST, platformIssuer: selfHostIssuer })
+  assert.equal(lib.after.credential.issuedNow, true)
+  assert.deepEqual([lib.rows[0].issuer, lib.rows[0].issuedBy], ['Slatebox at localhost:7171', { kind: 'library' }])
+  const signed = await lib.t.vcCollections.credentials.find({}).toArray()
+  assert.equal(signed.length, 1)
+  const json = JSON.stringify(signed[0].credential)
+  assert.equal(signed[0].credential.issuer.id, 'did:web:localhost%3A7171')
+  assert.doesNotMatch(json, /slatebox\.com/, 'nothing in the signed badge says slatebox.com')
+  assert.doesNotMatch(JSON.stringify(lib.rows[0]), /slatebox\.com/)
+  // the LinkedIn link names the install, never Slatebox's company page, unless its administrator set one
+  const view = lib.t.learn.certificates.view(lib.rows[0])
+  assert.equal(view.issuedBy.name, 'Slatebox at localhost:7171')
+})
+
+test('a course brought in from a package is never a Slatebox library course, on Cloud or anywhere: its importer (or team) issues it', async () => {
+  const imported = await finish(async (t) => {
+    await t.libraryItems.insertOne({ _id: 'imp1', kind: 'course', origin: 'imported', status: 'published' })
+    await t.w.projects.updateOne({ _id: t.projectId }, { $set: { libraryCourse: { itemId: 'imp1' } } })
+  })
+  assert.notEqual(imported.rows[0].issuer, 'Slatebox')
+  assert.equal(imported.rows[0].issuedBy.kind, 'team')
+  // even an id dressed as a built-in one, if the item there is not the built-in
+  const dressed = await finish(async (t) => {
+    await t.libraryItems.insertOne({ _id: LIBRARY_ITEM, kind: 'course', origin: 'imported', status: 'published' })
+    await t.w.projects.updateOne({ _id: t.projectId }, { $set: { libraryCourse: { itemId: LIBRARY_ITEM } } })
+  })
+  assert.notEqual(dressed.rows[0].issuer, 'Slatebox')
+})
+
+test('with no signing key, a self-hosted install issues an unsigned completion record that never reads as a verifiable badge', async () => {
+  const lib = await finish(async (t) => { await library(t) }, { signing: false, issuer: SELF_HOST, platformIssuer: selfHostIssuer, completionRecords: () => true })
+  assert.equal(lib.rows.length, 1, 'the record is kept')
+  assert.equal(await lib.t.vcCollections.credentials.find({}).toArray().then((docs) => docs.length), 0, 'nothing signed')
+  const view = lib.t.learn.certificates.view(lib.rows[0])
+  assert.equal(view.kind, 'completion-record')
+  assert.equal(view.credential, null)
+  assert.equal(view.note, 'Completion record from Slatebox at localhost:7171. Not a verifiable badge.')
+  assert.doesNotMatch(JSON.stringify(view), /slatebox\.com/)
+  // a server with its key issues certificates as before
+  const signed = await finish(async (t) => { await library(t) }, { issuer: SELF_HOST, platformIssuer: selfHostIssuer, completionRecords: () => false })
+  assert.equal(signed.t.learn.certificates.view(signed.rows[0]).kind, 'certificate')
+})

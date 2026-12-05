@@ -30,7 +30,7 @@ const QUESTIONS = [
 ]
 export const DAY = 86_400_000
 
-export async function world({ signing = true, key = TEST_KEY, teams = { t1: 'Team One' }, teamDomains = {}, onIssued = null } = {}) {
+export async function world({ signing = true, key = TEST_KEY, teams = { t1: 'Team One' }, teamDomains = {}, onIssued = null, issuer = TEST_ISSUER, platformIssuer = null, completionRecords = null } = {}) {
   const w = projectWorld({ users: [{ _id: 'gina', isAnonymous: true }, { _id: 'hal', profile: { firstName: 'Hal' }, emails: [{ address: 'hal@example.com', verified: true }] }] })
   let t = Date.parse('2026-12-03T10:00:00Z')
   const clock = { now: () => t, add: (ms) => { t += ms } }
@@ -49,7 +49,7 @@ export async function world({ signing = true, key = TEST_KEY, teams = { t1: 'Tea
   const vcCollections = { credentials: memoryMongo(), slots: memoryMongo(), lists: memoryMongo() }
   const credentials = createCredentials({
     keyRing: () => ring.current,
-    issuer: () => TEST_ISSUER,
+    issuer: () => issuer,
     origin: () => 'https://app.example',
     store: createCredentialStore(vcCollections, { newListId: () => 'list' + String(++vcIds).padStart(4, '0'), now: () => new Date(clock.now()) }),
     now: () => new Date(clock.now()),
@@ -68,6 +68,9 @@ export async function world({ signing = true, key = TEST_KEY, teams = { t1: 'Tea
     teamName: async (orgId) => teams[orgId] || '',
     teamDomains: async (orgId) => teamDomains[orgId] || [],
     libraryCourse: (drive) => isLibraryCourseDrive(drive, { items: libraryItems }),
+    // a self-hosted server's own name for its library courses (certificates.mjs platformIssuerName), when a test sets one
+    ...(platformIssuer && { platformIssuer }),
+    ...(completionRecords && { completionRecords }),
     newId: () => 'cert' + String(++n).padStart(20, '0'),
     now: clock.now,
     origin: () => 'https://app.example',

@@ -71,6 +71,7 @@ import agentSuggestionActions from './agent-suggestions.mjs'
 import mediaActions from './media.mjs'
 import photoActions from './photos.mjs'
 import libraryRead from './library-read.mjs'
+import libraryPackage from './library-package.mjs'
 import libraryAuthor from './library-author.mjs'
 import libraryReview from './library-review.mjs'
 import smartComponentDraftActions from './smart-components-draft.mjs'
@@ -197,6 +198,8 @@ export const actions = [
   // The review routes and the more specific reads first: Express matches /library/{itemId} last.
   ...libraryReview,
   ...libraryAuthor,
+  // library packages: /library/catalog, /library/package/{itemId}, /library/import, /library/remote (before /library/{itemId})
+  ...libraryPackage,
   ...libraryRead,
   // build a smart component from plain words, on a builder slate (server/library/component-draft.mjs)
   ...smartComponentDraftActions,

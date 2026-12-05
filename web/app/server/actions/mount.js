@@ -72,7 +72,7 @@ import { pictureReader } from '../diagram-import/reader-meteor'
 import { deleteStoredFile, newUploadKey, storeFile, storedFileBase, storedFileKey } from '../common/fileStore'
 import { uploadKeyFor } from '../common/upload-keys.mjs'
 import { PHOTO_LIMITS } from './photos.mjs'
-import { createAppLibrary } from '../library/meteor'
+import { createAppLibrary, librarySync } from '../library/meteor'
 import { countApiCall, noticingFirstAction } from '../agent-reach/usage-meteor'
 import { profileStore } from '../profile/meteor'
 import { createAppPersonal } from '../personal/meteor'
@@ -378,6 +378,8 @@ deps.auditDownloads = {
 
 // library.* (server/library): the shared library, over the same save core, slate access and decks.
 deps.library = createAppLibrary(deps)
+// library.setSync: Admin › Library's "Get more from the Slatebox library" (server/library/package-meteor.js)
+deps.librarySync = librarySync
 // personal.ideas.* (server/personal): For you, which saves to the library and opens slates through the same doors.
 deps.personal = createAppPersonal(deps)
 // smartComponents.draft (server/library/component-draft.mjs): a smart component from an agent's words, on a builder slate.
