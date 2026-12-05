@@ -13,6 +13,21 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.20.8] - 2026-12-05
+
+### Added
+
+- **library:** library packages, the public catalog, imports and self-host badge issuer ([5e30e69f](https://github.com/Slatebox/slatebox/commit/5e30e69fd1a2ab75624df9b0ba3eddbbb5d214c2))
+- **courses:** make a course from your own posts, in conversation with Slatebox ([b83ad94a](https://github.com/Slatebox/slatebox/commit/b83ad94a7ccd6ede734a390269d4a04409aefea9))
+
+### Fixed
+
+- **library:** answer keys to signed-in accounts, publish an imported draft, one switch, bounded cache ([6782e33c](https://github.com/Slatebox/slatebox/commit/6782e33ce77c64ebecf861c7927871da838bc371))
+- **library:** packages.* on train/launch3: catalog category from the fixed set; guards list the new pages and writes ([aa69d29b](https://github.com/Slatebox/slatebox/commit/aa69d29bb9b71fabb0062045f09955069e249c21))
+- **courses:** a link that moves to another site says so; a post's words never make a course sensitive ([a90b5ead](https://github.com/Slatebox/slatebox/commit/a90b5ead232402ea572a3bfd9e5d3ba2f182362c))
+- **courses:** adversarial review of courses from your own posts ([0cdb11dd](https://github.com/Slatebox/slatebox/commit/0cdb11dd795aeb00a4b6e9da40f18f05781509c0))
+- **train:** next train c11: the picked branches meet the train's guards ([0be6e46f](https://github.com/Slatebox/slatebox/commit/0be6e46f274b7ffacae9cc98ec0d07100809e4cf))
+
 ## [0.20.7] - 2026-12-05
 
 ### Added
@@ -565,7 +580,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.7...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.8...HEAD
+[0.20.8]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.7...slatebox-mcp%400.20.8
 [0.20.7]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.6...slatebox-mcp%400.20.7
 [0.20.6]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.5...slatebox-mcp%400.20.6
 [0.20.5]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.4...slatebox-mcp%400.20.5
