@@ -9,7 +9,7 @@
 //   save       what close (and every settled move) tells learn.courseStep: the stop, the script step it stands for,
 //              and the camera when the learner left while exploring (course-resume.mjs)
 import { DEFAULT_TYPE, ERA_PALETTES } from './course-script.mjs'
-import { cleanCam, nearestStop } from './course-resume.mjs'
+import { cleanBeat, cleanCam, nearestStop } from './course-resume.mjs'
 
 /** What a stop is called on the bar (its aria label and the place line). */
 export const STOP_WORDS = Object.freeze({
@@ -63,12 +63,13 @@ export function barCrumb({ title = '', eras = [], stop } = {}) {
 
 /**
  * The bar's whole picture for one moment. → { crumb, accent, palette, segments: [{ id, index, era, color, state,
- * reachable, label }], limit, percent, left, tabStop }. `visited` is the stop ids already seen (or a Set). `left`
+ * reachable, label, fill? }], limit, percent, left, tabStop }. `beat` / `beats`: where the camera is in the current
+ * stop's beats (camera journeys): its segment carries `fill`, the share played (no new marks). `visited` is the stop ids already seen (or a Set). `left`
  * (course-play.mjs stopsLeft: { stops, count }) is what the badge still needs: the one stop marked for each step still
  * to do is 'todo' once passed or seen, not 'done' (a lesson not read yet, a check not passed), so the bar's 'todo'
  * marks and the finale's "Still to do" count the same steps. Without it, a stop passed or seen is done.
  */
-export function courseBarModel({ title = '', eras = [], tour, index = 0, reached = 0, visited = [], isMet = () => true, percent = null, left = null } = {}) {
+export function courseBarModel({ title = '', eras = [], tour, index = 0, reached = 0, visited = [], isMet = () => true, percent = null, left = null, beat = 0, beats = 1 } = {}) {
   const steps = tour?.steps || []
   const seen = visited instanceof Set ? visited : new Set(visited || [])
   const unfinished = left?.stops instanceof Set ? left.stops : new Set(left?.stops || [])
@@ -82,6 +83,7 @@ export function courseBarModel({ title = '', eras = [], tour, index = 0, reached
       id: s.id, index: i, era: e.id, color: paletteOf(e).accent, state,
       reachable: i !== index && i <= Math.max(index, limit),
       label: `Step ${i + 1} of ${steps.length}: ${STOP_WORDS[s.kind] || 'Stop'}${s.title ? ', ' + s.title : ''}`,
+      ...(i === index && beats > 1 && { fill: Math.max(0, Math.min(1, (beat + 1) / beats)) }),
     }
   })
   const p = Number(percent)
@@ -132,7 +134,7 @@ export function visit(state, index, tour) {
  * camera they left at (only on the very stop it was saved on, and on that stop's slate: a fallback stop is shown as the
  * stop frames it).
  */
-export function startState(tour, { at = null, atStep = null, seen = [], cam = null } = {}) {
+export function startState(tour, { at = null, atStep = null, seen = [], cam = null, beat = null } = {}) {
   const steps = tour?.steps || []
   const ids = steps.map((s) => s.id)
   let index = at ? ids.indexOf(at) : -1
@@ -144,7 +146,10 @@ export function startState(tour, { at = null, atStep = null, seen = [], cam = nu
   steps.forEach((s, i) => { if (seenSet.has(s.id)) reached = Math.max(reached, i) })
   const kept = exact ? cleanCam(cam) : null
   const onSlate = Boolean(kept) && (!kept.slateKey || !steps[index]?.slate || kept.slateKey === steps[index].slate)
-  return { index, reached, visited: ids.filter((id) => seenSet.has(id)), cam: onSlate ? kept : null }
+  // the beat they were on (camera journeys), only on the very stop it was saved on; a beat gone from this version lands
+  // on the stop's rest (the presenter's beatIndex)
+  const keptBeat = exact ? cleanBeat(beat) : null
+  return { index, reached, visited: ids.filter((id) => seenSet.has(id)), cam: onSlate ? kept : null, ...(keptBeat && { beat: keptBeat }) }
 }
 
 /**
@@ -186,24 +191,28 @@ export function barFaces(type = DEFAULT_TYPE) {
  * learner resumes, on any device) and the script step it stands for (stepId: the server times it; the overview, before
  * any step, sends its own stop); an explore pause sends the camera too (cam: { slateKey, viewbox }); close leaves (the
  * clock stops; the place and the camera stay); stay (the heartbeat while a stop is on screen) keeps the clock running. `call` is learnApi.player.step. The same stop with the same camera is
- * not sent twice in a row.
+ * not sent twice in a row. The beat of the stop the camera rests on (camera journeys: `beat`, else `beatOf(index)`, the
+ * presenter's) is saved with it, so a learner resumes on that very beat.
  */
-export function courseSaver({ call, itemId, tour, stepIds }) {
+export function courseSaver({ call, itemId, tour, stepIds, beatOf = null }) {
   const known = new Set(stepIds || [])
   let sent = null
-  return async function save(index, { leave = false, cam = null, stay = false } = {}) {
+  return async function save(index, { leave = false, cam = null, stay = false, beat = null } = {}) {
     const { stopId, stepId } = savePoint(tour, index, known)
     if (!stopId) return null
     // still on screen (the heartbeat): the server's clock keeps running on the open step; never deduplicated
     if (stay) return call({ itemId, stepId: stepId || stopId, stopId, event: 'stay' })
     const kept = cleanCam(cam)
     const withCam = kept ? { cam: { ...kept, slateKey: kept.slateKey ?? tour?.steps?.[index]?.slate ?? null } } : {}
-    const input = { itemId, stepId: stepId || stopId, stopId, ...withCam }
+    let asked = beat
+    if (asked == null && typeof beatOf === 'function') { try { asked = beatOf(index) } catch { asked = null } }
+    const kept_beat = cleanBeat(asked)
+    const input = { itemId, stepId: stepId || stopId, stopId, ...withCam, ...(kept_beat && { beat: kept_beat }) }
     if (leave) {
       sent = null
       return call({ ...input, event: 'leave' })
     }
-    const key = stopId + (kept ? JSON.stringify(kept.viewbox) : '')
+    const key = stopId + (kept_beat ? `:${kept_beat}` : '') + (kept ? JSON.stringify(kept.viewbox) : '')
     if (sent === key) return null
     sent = key
     try {

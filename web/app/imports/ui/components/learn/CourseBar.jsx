@@ -89,6 +89,15 @@ export default function CourseBar({ bar, type, onGo, onClose, onHeight = null, c
             opacity: on ? 1 : s.state === 'done' ? 0.75 : s.state === 'todo' ? 0.7 : 0.22, transition: reduced ? 'none' : 'opacity 200ms, height 200ms',
           }
           const data = { 'data-bar-segment': s.id, 'data-state': s.state, 'data-era': s.era }
+          // camera journeys: the current segment fills as its beats play (a thin inner fill, no new marks)
+          if (on && typeof s.fill === 'number') {
+            return (
+              <Box key={s.id} component="span" aria-current="step" aria-label={s.label} role="img" {...data} data-bar-fill={Math.round(s.fill * 100)}
+                sx={{ ...look, position: 'relative', overflow: 'hidden', bgcolor: `color-mix(in srgb, ${s.color} 38%, transparent)` }}>
+                <Box component="span" aria-hidden="true" sx={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${Math.round(s.fill * 100)}%`, bgcolor: s.color, borderRadius: 99, transition: reduced ? 'none' : 'width 300ms ease' }} />
+              </Box>
+            )
+          }
           if (!s.reachable) return <Box key={s.id} component="span" aria-hidden={on ? undefined : 'true'} aria-current={on ? 'step' : undefined} aria-label={on ? s.label : undefined} role={on ? 'img' : undefined} {...data} sx={look} />
           return (
             <Box key={s.id} component="button" type="button" onClick={() => onGo(s.index)} aria-label={`${s.label}${s.state === 'todo' ? ' (still to do)' : ''}`} data-reachable="" data-index={s.index}

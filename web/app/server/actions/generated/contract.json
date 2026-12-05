@@ -48101,7 +48101,7 @@
     {
       "id": "learn.courseStep",
       "title": "Open or leave a course step",
-      "description": "Tell the course you opened a step of its script or a stop of its course slate (event open: it becomes where you resume, on any device, guest or signed in), is still on it (stay: the player sends it while the stop is on screen, so the time counts) or left it (leave: your place stays). stepId is the script step (or the stop itself when it stands for none, such as ~overview); stopId the stop of the course slate's tour you are at; cam the camera when you left while exploring. Time on a step is counted on the server's clock; a lesson is read once its stops have had 20 seconds in all, and the overview's last chapter finishes its deck. Answers your progress.",
+      "description": "Tell the course you opened a step of its script or a stop of its course slate (event open: it becomes where you resume, on any device, guest or signed in), is still on it (stay: the player sends it while the stop is on screen, so the time counts) or left it (leave: your place stays). stepId is the script step (or the stop itself when it stands for none, such as ~overview); stopId the stop of the course slate's tour you are at; cam the camera when you left while exploring; beat the beat of that stop the camera rested on (a course slate with camera journeys). Time on a step is counted on the server's clock; a lesson is read once its stops have had 20 seconds in all, and the overview's last chapter finishes its deck. Answers your progress.",
       "action": "learn.courseStep",
       "toolset": "learning",
       "readOnly": false,
@@ -48130,6 +48130,7 @@
         "bodyParams": [
           "stopId",
           "cam",
+          "beat",
           "event"
         ],
         "idempotencyKey": "optional"
@@ -48205,6 +48206,16 @@
             ],
             "additionalProperties": false
           },
+          "beat": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 48,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+            "description": "The beat of the stop the camera rested on (a course slate with camera journeys: a pan, a push into a paper, a pull back), so you resume on that very beat; null or absent for the stop's own framing."
+          },
           "event": {
             "type": "string",
             "enum": [
@@ -48252,6 +48263,12 @@
                 "type": "object"
               }
             }
+          },
+          "beat": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "spentMs": {
             "type": "integer"

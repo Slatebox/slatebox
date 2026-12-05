@@ -38,7 +38,7 @@ import {
   closerThanMost, componentAggregate, componentsOf, gradeComponent, gradeGroup, isComponentId, legacyAnswer, maySeeTally, pairedAnswer, readComponentAnswer,
   releaseFor, responseOfRow, ROUND2_KINDS, tallyOf,
 } from './component-answers.mjs'
-import { cleanCam, continuePlace, mergeEnrollment, nearestStop, pickAnswer, stepOfStop, stopOrder } from '../../imports/api/common/learn/course-resume.mjs'
+import { cleanBeat, cleanCam, continuePlace, mergeEnrollment, nearestStop, pickAnswer, stepOfStop, stopOrder } from '../../imports/api/common/learn/course-resume.mjs'
 import { choicePlacements, nextCourse, ratingOf, readRecallAnswers, recallDeck, starsOfPlacements } from '../../imports/api/common/learn/recall.mjs'
 import { badgeView, CERTIFICATE_POLICY, heldOf, policyHeldMessage } from './certificates.mjs'
 
@@ -475,7 +475,7 @@ export function createEnrollments({
       item: { id: item._id, slug: item.slug || item._id, title: item.title, license: item.license || '' },
       enrollment: {
         id: enrollment._id, version: enrollment.version, latestVersion: item.publishedVersion, at: enrollment.at || null,
-        atStep: enrollment.atStep ?? (script.steps.some((s) => s.id === enrollment.at) ? enrollment.at : null), cam: cleanCam(enrollment.cam),
+        atStep: enrollment.atStep ?? (script.steps.some((s) => s.id === enrollment.at) ? enrollment.at : null), cam: cleanCam(enrollment.cam), beat: cleanBeat(enrollment.beat),
         place: continuePlace({ tour, script, eras: script.eras, at: enrollment.at }),
         startedAt: iso(enrollment.startedAt), completedAt: iso(doc?.completedAt), migratedFrom: enrollment.migratedFrom || [],
         seen: enrollment.seen || [], playUrl: playUrl(item, enrollment.atStep ?? enrollment.at),
@@ -640,7 +640,7 @@ export function createEnrollments({
      * or absent for the stop's own framing. The server's clock times the script step the stop stands for; an exhibit
      * open long enough reads its lesson; the last chapter of an overview reaches its last slide.
      */
-    async step(principal, { itemId, stepId, stopId, cam, event = 'open' }) {
+    async step(principal, { itemId, stepId, stopId, cam, beat, event = 'open' }) {
       const { learner, item, doc } = await enrollmentFor(principal, itemId)
       if (!doc) throw fail(404, 'not_enrolled', 'Start the course first.')
       take(doc._id)
@@ -656,7 +656,9 @@ export function createEnrollments({
       // the script step the move stands for: timed, counted toward progress (none before the first step: the overview)
       const timed = stepOfStop(order, scriptIds, stepId)
       const step = timed ? script.steps.find((s) => s.id === timed) : null
-      const place = { at: stop, atStep: stepOfStop(order, scriptIds, stop), cam: camera }
+      if (beat != null && !cleanBeat(beat)) throw fail(400, 'invalid_request', 'A beat is the id of a beat of the stop (letters, digits, - and _).')
+      // the beat of the stop the camera rests on (camera journeys): where the learner resumes, on that very beat
+      const place = { at: stop, atStep: stepOfStop(order, scriptIds, stop), cam: camera, beat: cleanBeat(beat) }
       const at = now()
       let spent = 0
       let left = null
@@ -712,7 +714,7 @@ export function createEnrollments({
         }, { limit: false })
       }
       const { doc: done, credential, held } = await stampAndAward(item, course, learner, kept, principal.kind === 'agent' ? 'agent' : 'app')
-      return { stepId, stopId: stop, at: saved.at || null, cam: saved.cam || null, spentMs: spent, progress: { ...progressView(course, done), credential, ...(held && { certificateHeld: held }) } }
+      return { stepId, stopId: stop, at: saved.at || null, cam: saved.cam || null, beat: saved.beat || null, spentMs: spent, progress: { ...progressView(course, done), credential, ...(held && { certificateHeld: held }) } }
     },
 
     /**
