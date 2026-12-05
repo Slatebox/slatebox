@@ -10,7 +10,8 @@
 //     and a line), the kit spot art, the official videos as video notes, and the sources tray: a small card per
 //     artifact with its link (a deep stop dives into one; it replaces the side reader);
 //   - a station per interactive step, under the room whose content it tests: a plate in the era's second background
-//     holding a callout ("Your turn", "Predict", "Place it") joined by a slate line to the prompt, and the board, which
+//     led by its question in the course's display type with the board right under it (no callout, no arrow: the course
+//     bar already names the stop and the question's number; the board's own line is the one instruction), which
 //     takes the era's palette (appearance.palette: its columns, headers, counters, cards and chrome, every word at 4.5:1).
 //     The board each kind becomes, its keys and its natural size come from course-stations.mjs (STATION_BUILDERS);
 //   - an era check of round 2 questions (a check group): a check room holding the era check's plate and a two-column
@@ -31,7 +32,7 @@
 //   slates   [{ key, title, up, background, palette, type, nodes, lines, boards, frames, media, claims }]
 //            nodes: the engine's add_nodes in one object each (slateOperations); boards: [{ id (the componentId),
 //            stepId, kind (catalog kind), role, scope, origin, model (an engine Workshop: never an answer), style,
-//            footprint, callout, prompt, plate, reveal?, need, interactionId?, pathStepId?, teaches?, pairsWith?,
+//            footprint, callout? (a walked version's only), prompt, plate, reveal?, need, interactionId?, pathStepId?, teaches?, pairsWith?,
 //            toRetro?, checkStepId? and group?: { index, of, points, passMark } (a check group's question) }]
 //   tour     a version 5 deck: { version: 5, decor: [], steps: [{ id (stable resume key: the script step id, or
 //            '<stepId>~frame', '<eraId>~door', '~overview', '~map'), slate, era, kind, title, kicker, box, lit, camera,
@@ -71,8 +72,15 @@ const FRAME_PAD = 640
 const FRAME_TOP = 620
 const LABEL_Y = FRAME_TOP - 320
 const SECTION_GAP = 900
-/** The narrowest a station standing on its own (an era check) is: wide enough for its callout and its question. */
-const STATION_MIN = 1200
+/** The narrowest a station standing on its own (an era check) is: wide enough for its question. */
+const STATION_MIN = 1000
+/**
+ * A station's lead: its question in the course's display type across the plate, the board right under it. A walked
+ * version (compileCourse's `callouts`: library-courses WALKED_LIBRARY_VERSIONS only) keeps its callout pill, its arrow
+ * and the sizes it walked with, so production's slates stay byte for byte the ones that walked.
+ */
+const LEAD = Object.freeze({ pad: 60, top: 44, size: 46, gap: 28 })
+const CALLOUT_MIN = Object.freeze({ station: 1200, group: 1300 })
 const text = (value) => (typeof value === 'string' ? value.trim() : '')
 const slugKey = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'slate'
 const factRoom = (factId) => /^([A-Za-z0-9_-]+?)-f\d+$/.exec(String(factId || ''))?.[1] || null
@@ -211,8 +219,8 @@ function eraCheckPrompt(n, mark) {
 const checkMark = (step, ctx) => step.passMark ?? ctx.checks.get(step.pathStepId)?.passMark
 
 /**
- * A station: its plate, the callout joined to the prompt by a line, the board and (a predict, an estimate with a reveal)
- * its reveal slot. opts: { built (the board, when the caller built it: a check group's question), prompt, extra (more
+ * A station: its plate, its question (the lead), the board right under it and (a predict, an estimate with a reveal)
+ * its reveal slot (a walked version: its callout joined to the question by a line). opts: { built (the board, when the caller built it: a check group's question), prompt, extra (more
  * fields on the board record) }. A round 2 board is drawn at its builder's natural size; a classic one is measured.
  */
 function stationCell(step, era, ctx, minWidth, spec = STATION_KINDS[step.kind], opts = {}) {
@@ -230,14 +238,15 @@ function stationCell(step, era, ctx, minWidth, spec = STATION_KINDS[step.kind], 
     : measured ? { width: Math.max(built.size.width, measured.width), height: Math.max(built.size.height, measured.height), notes: Math.max(built.size.notes, measured.notes) } : built.size
   const width = Math.max(minWidth, footprint.width + 120)
   const prompt = opts.prompt ?? (step.kind === 'eraCheck' ? eraCheckPrompt(checkQuestions(step, ctx.checks).length, checkMark(step, ctx)) : text(step.prompt || step.question?.prompt) || step.title)
-  const promptW = width - 400 - 56
-  const promptLook = L.display(40, p.ink)
+  const callouts = ctx.callouts === true
+  const promptW = callouts ? width - 400 - 56 : width - 2 * LEAD.pad
+  const promptLook = L.display(callouts ? 40 : LEAD.size, p.ink)
   const ph = textHeight(prompt, promptLook, promptW)
-  const top = Math.max(56 + 84, 48 + ph) + 40
+  const top = callouts ? Math.max(56 + 84, 48 + ph) + 40 : LEAD.top + ph + LEAD.gap
   // a board narrower than its plate (a room's station is as wide as the room) stands in the plate's middle, never in
   // its left half with an empty right one (a reflection, a check of four short answers). A round 2 board's title row
   // and rule chips may wrap to more rows (a ranking or a tree is narrow): it gets the room its chrome takes, grown as
-  // far as the player lets it grow (CHROME_GROWTH), so nothing it draws above itself runs under the callout
+  // far as the player lets it grow (CHROME_GROWTH), so nothing it draws above itself runs under the question
   const titleRoom = built.size ? Math.max(BOARD_TITLE_ROOM, Math.ceil(-boardChromeBox(built.model, footprint, { room: footprint.width, lesson: true }).y * CHROME_GROWTH)) : BOARD_TITLE_ROOM
   // a board of lanes is measured by the engine exactly (a ranking, a pipeline): it is centered by what it draws
   const drawnWidth = built.size && measured && !built.model.kind ? measured.width : footprint.width
@@ -248,9 +257,9 @@ function stationCell(step, era, ctx, minWidth, spec = STATION_KINDS[step.kind], 
   if (revealBox) bottom += revealBox.height
   const height = bottom + 60
   c.nodes.push(panel(id('plate'), 0, 0, width, height, { fill: p.bg2, edge: p.accent, edgeWidth: 3, edgeOpacity: 0.7 }))
-  c.nodes.push(panel(id('callout'), 56, 56, 300, 84, { fill: p.accent, text: spec.callout, type: { family: T.mono, size: 24, color: p.bg, weight: 700, tracking: 0.14, upper: true } }))
-  c.nodes.push(words(id('prompt'), 400, 48, promptW, ph, prompt, promptLook))
-  c.lines.push({ from: id('callout'), to: id('prompt'), style: { lineColor: p.accent, lineWidth: 4, lineType: 'straight', showChildArrow: true } })
+  if (callouts) c.nodes.push(panel(id('callout'), 56, 56, 300, 84, { fill: p.accent, text: spec.callout, type: { family: T.mono, size: 24, color: p.bg, weight: 700, tracking: 0.14, upper: true } }))
+  c.nodes.push(words(id('prompt'), callouts ? 400 : LEAD.pad, callouts ? 48 : LEAD.top, promptW, ph, prompt, promptLook))
+  if (callouts) c.lines.push({ from: id('callout'), to: id('prompt'), style: { lineColor: p.accent, lineWidth: 4, lineType: 'straight', showChildArrow: true } })
   if (revealBox) {
     // an empty, clear slot: the server releases the reveal once this learner has answered, and it is drawn here for them
     // it waits as a dashed outline saying so; the words in it are only ever the hint, never the answer
@@ -264,7 +273,7 @@ function stationCell(step, era, ctx, minWidth, spec = STATION_KINDS[step.kind], 
   const need = built.need || spec.need
   c.boards.push({
     id: boardId, stepId: step.id, kind, ...(role && { role }), scope: boardScope(step.id), origin, model: built.model, style, ...(layout && { layout }),
-    footprint: { width: footprint.width, height: footprint.height }, notes: footprint.notes, callout: id('callout'), prompt: id('prompt'), plate: id('plate'),
+    footprint: { width: footprint.width, height: footprint.height }, notes: footprint.notes, ...(callouts && { callout: id('callout') }), prompt: id('prompt'), plate: id('plate'),
     ...(revealNote && { reveal: { note: revealNote, look: { fill: p.bg, color: p.ink, edge: p.accent2, family: T.text, size: 26 } } }), need,
     ...(step.interactionId && { interactionId: step.interactionId }), ...(step.kind === 'eraCheck' && step.pathStepId && { pathStepId: step.pathStepId }),
     ...(step.teaches && { teaches: step.teaches }), ...(step.pairsWith && { pairsWith: step.pairsWith }), ...(step.toRetro === true && { toRetro: true }),
@@ -272,7 +281,8 @@ function stationCell(step, era, ctx, minWidth, spec = STATION_KINDS[step.kind], 
   })
   c.answers = { boardId, keys: built.keys, release: built.release }
   c.width = width; c.height = height
-  c.stops.set(step.id, { box: { x: 0, y: 0, width, height }, gate: { component: boardId, need, callout: id('callout') } })
+  // Next held here points at the question: the board's own instruction line pulses (a walked version's callout does)
+  c.stops.set(step.id, { box: { x: 0, y: 0, width, height }, gate: { component: boardId, need, ...(callouts && { callout: id('callout') }) } })
   return c
 }
 
@@ -280,11 +290,11 @@ function stationCell(step, era, ctx, minWidth, spec = STATION_KINDS[step.kind], 
 export const CHROME_GROWTH = 1.6
 
 /** The narrowest a check group's question station is, and the gaps of its room. */
-const GROUP = Object.freeze({ min: 1300, gap: 120, pad: 80 })
+const GROUP = Object.freeze({ min: 1100, gap: 120, pad: 80 })
 
 /**
- * A check group (an era check of round 2 questions, or layout 'group'): a check room holding the era check's plate (its
- * callout joined to how many questions and the pass mark) and a two-column grid of question stations, one board each,
+ * A check group (an era check of round 2 questions, or layout 'group'): a check room holding the era check's plate (how
+ * many questions and the pass mark; a walked version's callout joined to it) and a two-column grid of question stations, one board each,
  * every board standing for the era check (checkStepId) with its place in the group. The tour stops at each question in
  * turn: the first stop (the script step's own id) frames the plate and the first question, the next ones are
  * '<stepId>~q2'..., and the gate (the group's pass mark, worked out on the server over the summed points) sits on the
@@ -301,7 +311,7 @@ function groupCell(step, era, ctx) {
     const built = build({ checks: ctx.checks })
     // each question is its own kind's component (a classic one a one-question check), graded as part of the era check
     const spec = { kind: STATION_KINDS[m.kind].kind, role: 'era-check', need: 'passed', callout: `Question ${i + 1} of ${n}` }
-    return stationCell(m, era, ctx, GROUP.min, spec, {
+    return stationCell(m, era, ctx, ctx.callouts === true ? CALLOUT_MIN.group : GROUP.min, spec, {
       built, prompt: text(m.prompt) || step.title,
       extra: { stepId: step.id, checkStepId: step.id, ...(step.pathStepId && { pathStepId: step.pathStepId }), group: { index: i, of: n, points: 1, passMark } },
     })
@@ -311,14 +321,15 @@ function groupCell(step, era, ctx) {
   const inner = colW.reduce((sum, w) => sum + w, 0) + (cols - 1) * GROUP.gap
   // the era check's own plate, as wide as the grid under it
   const prompt = eraCheckPrompt(n, passMark)
-  const promptW = inner - 400 - 56
+  const callouts = ctx.callouts === true
+  const promptW = callouts ? inner - 400 - 56 : inner - 2 * LEAD.pad
   const ph = textHeight(prompt, L.display(40, p.ink), promptW)
-  const headH = Math.max(56 + 84, 48 + ph) + 56
+  const headH = callouts ? Math.max(56 + 84, 48 + ph) + 56 : 2 * LEAD.top + ph
   const head = []
   head.push(panel(id('plate'), GROUP.pad, GROUP.pad, inner, headH, { fill: p.bg2, edge: p.accent, edgeWidth: 3, edgeOpacity: 0.7 }))
-  head.push(panel(id('callout'), GROUP.pad + 56, GROUP.pad + 56, 300, 84, { fill: p.accent, text: STATION_KINDS.eraCheck.callout, type: { family: T.mono, size: 24, color: p.bg, weight: 700, tracking: 0.14, upper: true } }))
-  head.push(words(id('prompt'), GROUP.pad + 400, GROUP.pad + 48, promptW, ph, prompt, L.display(40, p.ink)))
-  c.lines.push({ from: id('callout'), to: id('prompt'), style: { lineColor: p.accent, lineWidth: 4, lineType: 'straight', showChildArrow: true } })
+  if (callouts) head.push(panel(id('callout'), GROUP.pad + 56, GROUP.pad + 56, 300, 84, { fill: p.accent, text: STATION_KINDS.eraCheck.callout, type: { family: T.mono, size: 24, color: p.bg, weight: 700, tracking: 0.14, upper: true } }))
+  head.push(words(id('prompt'), GROUP.pad + (callouts ? 400 : LEAD.pad), GROUP.pad + (callouts ? 48 : LEAD.top), promptW, ph, prompt, L.display(40, p.ink)))
+  if (callouts) c.lines.push({ from: id('callout'), to: id('prompt'), style: { lineColor: p.accent, lineWidth: 4, lineType: 'straight', showChildArrow: true } })
   // the questions, two to a row, each row as tall as its tallest station
   let y = GROUP.pad + headH + GROUP.gap
   for (let r = 0; r * cols < n; r++) {
@@ -644,7 +655,7 @@ function layoutSection(section, ctx, { banner = false } = {}) {
   }
   const answers = []
   const cells = order.map((o) => {
-    const c = o.room ? roomCell(o.room, era, ctx) : o.station ? (isCheckGroup(o.station, ctx.checks) ? groupCell(o.station, era, ctx) : stationCell(o.station, era, ctx, STATION_MIN))
+    const c = o.room ? roomCell(o.room, era, ctx) : o.station ? (isCheckGroup(o.station, ctx.checks) ? groupCell(o.station, era, ctx) : stationCell(o.station, era, ctx, ctx.callouts === true ? CALLOUT_MIN.station : STATION_MIN))
       : o.loose ? looseCell(o.loose, era, ctx) : o.chapter ? chapterCell(o.chapter, era, ctx, { width: ROOM_W, scale: 0.6 })
         : o.exercise ? exerciseCell(o.exercise, era, ctx) : finaleCell(o.finale, era, ctx)
     if (c.answers) answers.push(...[].concat(c.answers))
@@ -1036,15 +1047,17 @@ export function courseStats(slates, tour, budget = COURSE_BUDGET) {
  * The course script as slates, a tour and its answers. `path` is the course's path steps (a library entry's steps):
  * the era checks' questions and the exercises come from it. `split`: 'auto' (one slate unless the budget is passed),
  * 'era' (always one slate per era) or 'never'. The script must be the whole one (with its answers): the keys come out
- * of it. Throws when the script breaks its own schema.
+ * of it. `callouts`: a walked library version only (library-courses WALKED_LIBRARY_VERSIONS), drawn as it walked (a
+ * callout pill and arrow on each station, at its old sizes). Throws when the script breaks its own schema.
  */
-export function compileCourse(script, { path = [], budget = COURSE_BUDGET, split = 'auto' } = {}) {
+export function compileCourse(script, { path = [], budget = COURSE_BUDGET, split = 'auto', callouts = false } = {}) {
   const checked = validateScript(script)
   if (!checked.ok) throw Object.assign(new Error(`compileCourse: the script has problems: ${checked.problems.map((p) => p.message).join(' ')}`), { problems: checked.problems })
   const ctx = {
     T: { ...DEFAULT_TYPE, ...(script.type || {}) },
     checks: new Map(path.filter((s) => s.kind === 'check').map((s) => [s.stepId, s])),
     exercises: new Map(path.filter((s) => s.kind === 'exercise').map((s) => [s.stepId, s])),
+    callouts: callouts === true,
   }
   let out = build(script, ctx, split === 'era')
   let stats = courseStats(out.slates, out.tour, budget)

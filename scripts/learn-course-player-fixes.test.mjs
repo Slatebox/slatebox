@@ -46,13 +46,14 @@ async function gateStage({ deck, boards, isMet = null, onAnswer = null }) {
 
 const BOARDS = LIBRARY_COURSES.flatMap((entry) => compiledCourse(entry).slates.flatMap((slate) => (slate.boards || []).map((b) => ({ ...b, course: entry.slug, slate }))))
 
-test('a check group\'s question: the strip names it as its card does ("Question 2 of 4"), never "Question 1 of 1"', () => {
+test('a check group\'s question: the strip names it ("Question 2 of 4"), never "Question 1 of 1"; no callout card repeats it on the slate', () => {
   const members = BOARDS.filter((b) => b.group && b.group.of > 1 && b.model?.quiz?.questions?.length === 1)
   assert.ok(members.length >= 4, 'era checks of one-question boards are on the live courses')
   for (const b of members) {
-    const card = b.slate.nodes.find((n) => (n.options?.id ?? n.id) === b.callout)
     const said = `Question ${b.group.index + 1} of ${b.group.of}`
-    assert.equal(card?.text, said, `${b.id}: the card says it`)
+    // the owner (2026-12-05): the course bar names the question; the slate draws no callout card or arrow for it
+    assert.equal(b.callout, undefined, `${b.id}: no callout`)
+    assert.equal(b.slate.nodes.some((n) => n.text === said || /__callout$/.test(n.id)), false, `${b.id}: no card says it again`)
     assert.equal(stripPlace({ index: 0, count: 1, group: b.group }), said, b.id)
     assert.equal(checkStripWords({ index: 0, count: 1, attempt: { state: 'open' }, left: [], group: b.group }), `${said} · Submit to grade`, b.id)
   }

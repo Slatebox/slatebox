@@ -4,7 +4,8 @@
 //   - Only the current stop's boards respond to input (every other board stays view-only, out of the tab order).
 //   - The explore pill: any pan or zoom pauses the path and shows "Back to step n", which flies back to the stop.
 //   - No wrap-around and no autoplay.
-//   - Gates block Next and say why (a screen reader hears it; the callout pulses).
+//   - Gates block Next and say why (a screen reader hears it; the board's instruction line pulses, or a walked
+//     version's callout).
 //   - Keyboard, screen reader and reduced motion.
 // The tour and boards are the real AI 2010 to 2026 course compiled (course-compile.mjs); the engine's real Camera
 // flies over a recorded canvas; the page is jsdom.
@@ -172,7 +173,10 @@ test('a gate blocks Next and says why; answering opens it; Back is never gated',
   assert.equal(note.hidden, false)
   assert.equal(note.textContent, 'Answer the question on the slate to continue.')
   assert.equal(next.getAttribute('aria-describedby'), note.id, 'the button is described by the words beside it')
-  assert.deepEqual(s.log.filter((e) => e[0] === 'effect').at(-1), ['effect', step.gate.callout, 'pulse'], 'the callout pulses')
+  // no callout on the slate (the owner, 2026-12-05): the board itself pulses, its instruction line drawing the eye
+  assert.equal(step.gate.callout, undefined)
+  assert.equal(s.log.some((e) => e[0] === 'effect' && e[2] === 'pulse'), false, 'no slate note pulses')
+  assert.equal([...s.boards.values()].reduce((n, b) => n + b.pulses, 0), 1, 'the board pulses')
   // the same press again is announced again (the region is cleared first)
   s.key('ArrowRight')
   await wait()
