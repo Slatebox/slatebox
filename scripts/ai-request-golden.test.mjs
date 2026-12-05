@@ -37,7 +37,7 @@ test('the meter features stay as they were: canvas and agent meter as workshop, 
   assert.match(read('server/agents/meteor.js'), /runAIAction\(\{ feature: 'workshop', userId \}, \(\) => fn\(\{ useAI: true, model: modelFor\(null, 'agent'\) \}\)\)/)
   const canvas = read('server/methods/canvas-conversation.js')
   assert.match(canvas, /runAIAction\(\{ feature: 'workshop' \}, turn\)/)
-  assert.match(canvas, /export function modelFor\(shareId, feature = 'canvas'\)/)
+  assert.match(canvas, /export function modelFor\(shareId, feature = 'canvas'(, userId = null)?\)/)
   const workshops = read('server/methods/workshops.js')
   assert.match(workshops, /runAIAction\(\{ feature: map \? 'map-chat' : 'lane-chat' \}/)
   assert.match(workshops, /runAIAction\(\{ feature: 'workshop' \}, \(\) => draftWorkshop/)
