@@ -31,6 +31,7 @@ import { PHONE_LIBRARY_COPY, libraryItemUrl, libraryMailto, openMadeSlateEditing
 import reportLibraryStep from '../components/library/libraryGrowth'
 import MadeWithSlatebox from '../components/MadeWithSlatebox'
 import { automatedBrowser } from '../../api/common/growth.mjs'
+import { readTeamRequest, teamCanvasPath } from '../../api/common/team-start.mjs'
 import { recipeInstallPath } from '../../api/common/login-return.mjs'
 import { RecipeFace } from '../components/library/gallery/LibraryCard'
 import {
@@ -113,6 +114,9 @@ export default function LibraryItem() {
     return () => { gone = true }
   }, [item?.id, content])
 
+  // "Run it with your team" from slatebox.com (?team=1, team-start.mjs): the copy opens with Share at its team step.
+  const teamAsked = useRef(readTeamRequest(location.search).team)
+
   /** Use the item: a copy of a slate or presentation, or a component on a new slate (no target) or beside a slate's boards. */
   async function use(target) {
     setBusy(true)
@@ -123,7 +127,7 @@ export default function LibraryItem() {
       setPicking(false)
       if (made.shareId) openMadeSlateEditing(made.shareId)
       // a copied course is a project of the person's own, as its author: its Course tab, where they change it
-      navigate(made.projectId ? `/projects/${made.projectId}` : `/canvas/${made.shareId}`)
+      navigate(made.projectId ? `/projects/${made.projectId}` : teamCanvasPath(made.shareId, teamAsked.current))
     } catch (err) {
       setFailure(forkErrorText(err))
       setBusy(false)

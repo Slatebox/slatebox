@@ -50,7 +50,8 @@ export const STEP_LABELS = Object.freeze({
 // - menu-copy: Copy link on the owner's private slate (slate menu, a phone's slate sheet), which opens Share at its
 //   Copy edit link / Copy view link step (copy-link.mjs).
 // - team-page: the Team page's Invite people; team-create: the invitations sent with a new team.
-export const SHARE_SOURCES = Object.freeze(['nudge-copy', 'nudge-send', 'dialog-quick', 'dialog-link', 'dialog-member', 'menu-copy'])
+// 'team-start': Share's team step on a copy opened from slatebox.com's "Run it with your team" (team-start.mjs).
+export const SHARE_SOURCES = Object.freeze(['nudge-copy', 'nudge-send', 'dialog-quick', 'dialog-link', 'dialog-member', 'menu-copy', 'team-start'])
 export const INVITE_SOURCES = Object.freeze(['team-page', 'team-create'])
 /** A share's or an invitation's source as kept (SHARE_SOURCES, INVITE_SOURCES), or null. */
 export function stepSource(step, value) {
@@ -315,7 +316,8 @@ export const HUMAN_STEP_LABELS = Object.freeze({ 'first-input': 'Pressed, typed 
 // own private slate) or 'notes' (two more notes of their own). Its shares count as before (share, nudge-copy/nudge-send),
 // so shown against shared says whether the card works. Reported by the page (growth.teammate).
 export const TEAMMATE_STEPS = Object.freeze(['teammate-shown'])
-export const TEAMMATE_REASONS = Object.freeze(['kept', 'notes'])
+// And 'team-start' (growth tick 59): Share opened at its team step on a copy from "Run it with your team".
+export const TEAMMATE_REASONS = Object.freeze(['kept', 'notes', 'team-start'])
 export const TEAMMATE_STEP_LABELS = Object.freeze({ 'teammate-shown': 'Saw Bring a teammate' })
 /** A teammate-shown kind as kept: one of TEAMMATE_REASONS, or null. */
 export const teammateReasonKind = (reason) => (typeof reason === 'string' && TEAMMATE_REASONS.includes(reason) ? reason : null)

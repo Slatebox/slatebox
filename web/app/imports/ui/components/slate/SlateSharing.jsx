@@ -25,7 +25,7 @@ import TableContainer from '@mui/material/TableContainer'
 import Table from '@mui/material/Table'
 import TableRow from '@mui/material/TableRow'
 import TableCell from '@mui/material/TableCell'
-import { Link as RouterLink } from '../../router'
+import { Link as RouterLink, useLocation, useNavigate } from '../../router'
 import TableBody from '@mui/material/TableBody'
 import Paper from '@mui/material/Paper'
 import RadioGroup from '@mui/material/RadioGroup'
@@ -50,6 +50,8 @@ import usePhoneView from '../../common/usePhoneView'
 import { SEND_LABEL, canSendLink, sendLink } from '../../../api/client/send-link.mjs'
 import { COPY_LINK_WORDS, COPY_SOURCE, copiedWords } from '../../../api/common/copy-link.mjs'
 import { editLinkUrl } from '../../../api/common/teammate-nudge.mjs'
+import { TEAM_SOURCE, TEAM_START_WORDS, readTeamRequest, teamStartDue } from '../../../api/common/team-start.mjs'
+import { growthOn, privacySignal } from '../../../api/common/growth.mjs'
 
 import {
   isShareDialogOpen,
@@ -228,9 +230,33 @@ export default function SlateSharing({ slate }) {
   const [copied, setCopied] = useState(null)
   // however Share was closed, the next opening starts plain
   useEffect(() => { if (!openShareDialog) { setShareAsk(null); setCopied(null) } }, [openShareDialog])
-  async function copyNewLink(nextPermission) {
+
+  // "Run it with your team" (team-start.mjs): a copy opened from slatebox.com's team link (?team=1) opens with Share at
+  // its team step, once: the flag leaves the address first, so a reload or Back never asks again. The person's own slate
+  // only (ownSlate is published to its owner), never for a student. Counted as teammate-shown, kind team-start (Slatebox
+  // Cloud only, never with Do Not Track or Global Privacy Control); a link made there as a share from team-start.
+  const location = useLocation()
+  const navigate = useNavigate()
+  const person = useTracker(() => {
+    const u = Meteor.user()
+    return u ? { id: u._id, student: Boolean(u.classroom?.student) } : null
+  }, [])
+  const teamRequested = readTeamRequest(location.search).team
+  const teamAsked = shareAsk === TEAM_SOURCE
+  useEffect(() => {
+    if (!teamRequested || !ownSlate || !person) return
+    navigate({ search: readTeamRequest(location.search).rest }, { replace: true })
+    if (!teamStartDue({ asked: true, signedIn: true, own: ownSlate.userId === person.id, student: person.student })) return
+    setShareAsk(TEAM_SOURCE)
+    setOpenShareDialog(true)
+    if (growthOn(Meteor.settings) && !privacySignal()) {
+      Meteor.callAsync(CONSTANTS.methods.growth.teammate, { step: 'shown', reason: TEAM_SOURCE }).catch(() => {})
+    }
+  }, [teamRequested, ownSlate?._id, person?.id])
+  // source: COPY_SOURCE from Copy link, TEAM_SOURCE from the team step (below), counted with a first share
+  async function copyNewLink(nextPermission, source = COPY_SOURCE) {
     if (savingLink) return
-    const made = configureLink('unlisted', nextPermission, COPY_SOURCE).then(answer => {
+    const made = configureLink('unlisted', nextPermission, source).then(answer => {
       const url = editLinkUrl(answer?.accessKey, window.location.origin)
       if (!url) throw new Error('no link')
       return url
@@ -316,6 +342,22 @@ export default function SlateSharing({ slate }) {
         Share this slate
       </DialogTitle>
       <DialogContent>
+        {teamAsked && <Box sx={{ mb: 2 }} data-share-team-step={copied ? 'copied' : ''}>
+          {!copied ? <>
+            <Typography component="h3" sx={{ fontWeight: 700, mb: .5 }}>{TEAM_START_WORDS.heading}</Typography>
+            <Typography sx={{ mb: 1 }}>{TEAM_START_WORDS.body}</Typography>
+            <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+              <Button variant="contained" disabled={savingLink || !accessReady} data-share-team-edit="" onClick={() => copyNewLink('EDIT', TEAM_SOURCE)}>{TEAM_START_WORDS.edit}</Button>
+              <Button variant="outlined" disabled={savingLink || !accessReady} data-share-team-view="" onClick={() => copyNewLink('READ', TEAM_SOURCE)}>{TEAM_START_WORDS.view}</Button>
+            </Box>
+          </> : <>
+            <Typography role="status">{copied.words}</Typography>
+            {!copied.manual && <Typography sx={{ mt: .5 }}>{TEAM_START_WORDS.after}</Typography>}
+            {copied.manual && <Box component="input" aria-label="Slate link" readOnly value={copied.url} onFocus={e => e.target.select()}
+              sx={{ mt: 1, width: '100%', boxSizing: 'border-box', color: 'text.primary', bgcolor: 'background.paper',
+                border: 1, borderColor: 'divider', borderRadius: 1, font: 'inherit', p: 1 }} />}
+          </>}
+        </Box>}
         {copyAsked && (copied || visibility === 'private') && <Box sx={{ mb: 2 }} data-share-copy-step={copied ? 'copied' : ''}>
           {!copied ? <>
             <Typography component="h3" sx={{ fontWeight: 700, mb: .5 }}>{COPY_LINK_WORDS.heading}</Typography>
@@ -331,7 +373,7 @@ export default function SlateSharing({ slate }) {
                 border: 1, borderColor: 'divider', borderRadius: 1, font: 'inherit', p: 1 }} />}
           </>}
         </Box>}
-        {!copyAsked && visibility === 'private' && expandedPanel === 'private' && <Box sx={{ mb: 2 }}>
+        {!copyAsked && !teamAsked && visibility === 'private' && expandedPanel === 'private' && <Box sx={{ mb: 2 }}>
           <Typography sx={{ mb: 1 }}>Invite a teammate. Anyone with the edit link can change this slate.</Typography>
           <Button variant="contained" disabled={savingLink || !accessReady} onClick={() => configureLink('unlisted', 'EDIT', 'dialog-quick')}>Create edit link</Button>
         </Box>}
