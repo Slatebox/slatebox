@@ -174,6 +174,10 @@
 // too); learn.public.improve.user teaches substance inside the steps already there. learn.public:draft, :revise (the
 // shared step schema), :improve and :researchRetry (the simpler second ask now also follows an answer whose sources too
 // few held up) were recorded again; every other site kept its bytes.
+// Rubric in the loop (2026-12-05, approach B): learn.public.draft.system carries the review's own rubric paragraph
+// (a server value, rubricText) and what separates a 4 from a 3, shown on an imaginary example; the self-review's polish
+// is a new site, learn.public:polish (learn.public.revise.system with the new learn.public.polish.user), born in the
+// registry and recorded new. learn.public:draft and :improve were recorded again; every other site kept its bytes.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
