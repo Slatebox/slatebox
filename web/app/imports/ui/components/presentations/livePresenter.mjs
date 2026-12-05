@@ -400,7 +400,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
 
   // Learn mode: the learner's controls, the boards that take answers, gates and exploring (none of it in present mode).
   const learner = learning ? await mountLearner({
-    doc, root, canvas, slate, camera, deck, calm, size, options: learnerOptions(learnOptions, slateJSON), goTo: (i, o) => goTo(i, o), current: () => current,
+    doc, root, canvas, slate, camera, deck, calm, size, options: learnerOptions(learnOptions, slateJSON), goTo: (i, o) => goTo(i, o), current: () => current, noteBoxes: notes.boxes,
     side: () => side, insets: () => ({ top, inset }), base: (index) => targetFor(index), onTop: (px) => {
       const next = Math.max(0, Math.round(Number(px) || 0))
       if (next === top) return
@@ -445,7 +445,7 @@ export function learnerOptions(options, slateJSON) {
  * step n" pill), the smart component boards (only the current stop's take answers), gates, exploring and its keys.
  * Everything it adds to the page is player chrome beside the canvas; nothing it does reaches the slate or its room.
  */
-async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size, options, goTo, current, side, insets, base, onTop }) {
+async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size, options, goTo, current, side, insets, base, onTop, noteBoxes = new Map() }) {
   const steps = deck.steps
   const count = steps.length
   const win = doc.defaultView || null
@@ -580,14 +580,75 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
     for (const [id, prefix] of scopes) if (nodeId.startsWith(prefix)) return id
     return null
   }
-  // Only the current stop's boards are in the keyboard's reach: every other note and board leaves the tab order.
-  function tabOrder() {
-    for (const el of canvas.querySelectorAll('g[data-node-id]')) {
-      const owner = boardOf(String(el.getAttribute('data-node-id') || ''))
-      if (owner && active.has(owner)) continue
-      if (el.getAttribute('tabindex') !== '-1') el.setAttribute('tabindex', '-1')
+  // Only the current stop is in the keyboard's reach: its board's chips, columns and links, and the controls its own
+  // notes hold (a map card on the map, Claim your badge on the finale, a source card's link on its moment). Everything
+  // else on the slate leaves the tab order (tabindex -1, the value it had kept in data-learn-tabindex): a source link,
+  // a video's play button, another board's chips, the slate's own canvas. The player's chrome (the course bar, the check
+  // strip, Back and Next) is not the slate and is never touched. The engine sets tabindex again as it redraws a note
+  // (a link, a governed note, a video): a watch on the canvas puts the order back each time. Learn mode only: a slate
+  // being edited keeps every note in reach.
+  const REACH = 'g[data-node-id], [tabindex], a[href]'
+  let reachIndex = -1
+  const inStop = (nodeId) => {
+    const step = steps[reachIndex]
+    const box = step?.box
+    const note = noteBoxes.get(nodeId)
+    // the overview shows the whole slate: nothing on it is that stop's own control
+    if (!box || !note || step.kind === 'overview' || !Number.isFinite(note.x)) return false
+    const cx = note.x + (note.width || 0) / 2
+    const cy = note.y + (note.height || 0) / 2
+    return cx >= box.x && cx <= box.x + box.width && cy >= box.y && cy <= box.y + box.height
+  }
+  const ownBoardLink = (link) => {
+    // a board's link between two of its slots ('slot-a>slot-b') is the board's whose slot it joins
+    const from = String(link).split('>')[0]
+    for (const id of active) {
+      const prefix = scopes.get(id)
+      if (prefix && canvas.querySelector(`g[data-node-id="${prefix}lane-${from.replace(/["\\]/g, '')}"]`)) return true
+    }
+    return false
+  }
+  // a control a note holds (a link, a play button) or a note that is itself a control (a map card, Claim your badge:
+  // role link), never a note of the stop's art (a locked note, focusable as a button only for editing)
+  const isControl = (el, g) => el !== g || el.getAttribute('role') === 'link'
+  function inReach(el) {
+    const g = el.closest?.('g[data-node-id]')
+    if (g) {
+      const nodeId = String(g.getAttribute('data-node-id') || '')
+      const owner = boardOf(nodeId)
+      return owner ? active.has(owner) : inStop(nodeId) && isControl(el, g)
+    }
+    const link = el.getAttribute?.('data-board-link')
+    return link ? ownBoardLink(link) : false
+  }
+  function tabOrder(index = current()) {
+    reachIndex = index
+    for (const el of canvas.querySelectorAll(REACH)) {
+      const had = el.getAttribute('data-learn-tabindex')
+      if (inReach(el)) {
+        // back in reach: the tabindex it had before it left
+        if (had === null) continue
+        el.removeAttribute('data-learn-tabindex')
+        if (had) el.setAttribute('tabindex', had)
+        else el.removeAttribute('tabindex')
+        continue
+      }
+      const now = el.getAttribute('tabindex')
+      if (now === '-1') continue
+      // a note with no tabindex of its own was never in reach; it is still set aside so a press cannot ring it
+      if (now === null && el.tagName.toLowerCase() !== 'a' && !el.matches('g[data-node-id]')) continue
+      if (had === null) el.setAttribute('data-learn-tabindex', now ?? '')
+      el.setAttribute('tabindex', '-1')
     }
   }
+  // the engine's own redraws (a note drawn again, its link or play button put back): the order is put back after them
+  let reachQueued = false
+  const reachWatch = typeof win?.MutationObserver === 'function' ? new win.MutationObserver(() => {
+    if (reachQueued) return
+    reachQueued = true
+    Promise.resolve().then(() => { reachQueued = false; tabOrder(reachIndex >= 0 ? reachIndex : current()) })
+  }) : null
+  reachWatch?.observe(canvas, { subtree: true, childList: true, attributes: true, attributeFilter: ['tabindex'] })
   function activate(index) {
     active = new Set(stopBoards(steps[index]))
     for (const [id, board] of boards) {
@@ -596,15 +657,21 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
     tabOrder()
   }
 
-  function refresh() {
-    const index = current()
-    if (index < 0) return
+  // Next as stop `index` has it: held (Answer to continue) until its gate is met, from the moment the move to it
+  // starts, so it never shows open while the camera flies to a stop whose answer is not graded yet.
+  function nextFor(index) {
     const step = steps[index]
     const met = open(index)
     const last = index >= count - 1
     nextButton.setAttribute('aria-disabled', String(!met || last))
     nextButton.textContent = step?.gate && !met ? 'Answer to continue' : LEARN_WORDS.next
     nextButton.setAttribute('aria-label', step?.gate && !met ? `${LEARN_WORDS.next}: ${gateWords(step, state)}` : LEARN_WORDS.next)
+    return met
+  }
+  function refresh() {
+    const index = current()
+    if (index < 0) return
+    const met = nextFor(index)
     backButton.setAttribute('aria-disabled', String(index <= 0 && !paused))
     where.textContent = `${index + 1} / ${count}`
     if (met || !gateNote.dataset.shown) gateNote.hidden = true
@@ -767,6 +834,8 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
       active = new Set()
       for (const board of boards.values()) { try { board.setReadOnly(true) } catch { /* gone */ } }
       where.textContent = `${index + 1} / ${count}`
+      // Next says what the stop it flies to says, before it lands (a gated stop starts held)
+      nextFor(index)
       wear(index)
     },
     /** The camera rests on stop `index` (landed, or refitted after a resize or the bar's height): the matte frames it. */
@@ -791,6 +860,7 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
     destroy() {
       if (exploreTimer) clearTimeout(exploreTimer)
       if (sayTimer) clearTimeout(sayTimer)
+      reachWatch?.disconnect()
       win?.removeEventListener?.('keydown', onKey, true)
       root.removeEventListener('wheel', onWheel, { capture: true })
       root.removeEventListener('pointerdown', onDown, true)

@@ -25,9 +25,13 @@ export const spectrum = (id, pathStepId, era, prompt, labels, { pairsWith, title
   ...base(id, pathStepId, era, 'spectrum', title, 'stance', prompt), labels: [...labels], ...(pairsWith && { pairsWith }),
 })
 
-/** Rank, then see the class: a forced order (ungraded unless `answer` is given, the secret order). */
-export const rank = (id, pathStepId, era, prompt, items, { top, title = 'Rank it', teaches = 'priority' } = {}) => ({
-  ...base(id, pathStepId, era, 'rank', title, teaches, prompt), items: [...items], ...(top && { top }),
+/**
+ * Rank, then see the class: a forced order (ungraded unless `answer` is given, the secret order). `direction` is what
+ * the top of the order means, in the question's own words ("highest risk first"): the board's instruction line says
+ * it (course-stations.mjs rank), so it never asks "most important first" of a question about risk.
+ */
+export const rank = (id, pathStepId, era, prompt, items, { top, title = 'Rank it', teaches = 'priority', direction } = {}) => ({
+  ...base(id, pathStepId, era, 'rank', title, teaches, prompt), items: [...items], ...(top && { top }), ...(direction && { direction }),
 })
 
 /**
