@@ -251,7 +251,8 @@ test('the finale\'s Claim your badge note is never a dead control: it names a re
 test('a preview server (dev, test, stage) seeds both courses; production and a self-hosted server seed both too, nothing held (owner, 2026-12-04)', () => {
   for (const env of ['dev', 'test', 'stage']) {
     assert.ok(PREVIEW_ENVS.has(env))
-    assert.deepEqual(seededLibraryCourses(env).map((e) => e.slug), ['ai-2010-2026', 'security-awareness'], env)
+    // and the catalog courses held from production (2026-12-05), which previews play first
+    assert.deepEqual(seededLibraryCourses(env).map((e) => e.slug), ['ai-2010-2026', 'security-awareness', 'incident-response', 'ransomware-tabletop'], env)
   }
   for (const env of ['prod', 'selfhost', undefined, 'anything']) {
     const slugs = seededLibraryCourses(env).map((e) => e.slug)
