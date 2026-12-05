@@ -30515,6 +30515,10 @@
                 "packageUrl": {
                   "type": "string"
                 },
+                "signIn": {
+                  "type": "boolean",
+                  "description": "Its package goes only to a signed-in account (a course Slatebox did not make: its package carries the answers to its checks)."
+                },
                 "here": {
                   "type": "object",
                   "description": "remoteCatalog only: this server already holds a copy ({ itemId, version, newer: whether this entry is a newer version })."
@@ -30551,7 +30555,7 @@
     {
       "id": "packages.get",
       "title": "Library package",
-      "description": "One published library item as a library package (slatebox-library-package, version 1): its content at the published version, its license and attribution, its pictures inlined, a course's source to compile again, and this server's signature when it has a signing key. A draft, hidden or in-review item answers 404; one taken out of the library answers 410 withdrawn. Open to anyone.",
+      "description": "One published library item as a library package (slatebox-library-package, version 1): its content at the published version, its license and attribution, its pictures inlined, a course's source to compile again, and this server's signature when it has a signing key. A draft, hidden or in-review item answers 404; one taken out of the library answers 410 withdrawn. Open to anyone, except a course Slatebox did not make: its package carries the answers to its checks, so it goes to a signed-in account only (403 sign_in_required otherwise), 30 a day per account, each fetch counted.",
       "action": "packages.get",
       "toolset": "packages",
       "readOnly": true,
@@ -30895,6 +30899,10 @@
                 "packageUrl": {
                   "type": "string"
                 },
+                "signIn": {
+                  "type": "boolean",
+                  "description": "Its package goes only to a signed-in account (a course Slatebox did not make: its package carries the answers to its checks)."
+                },
                 "here": {
                   "type": "object",
                   "description": "remoteCatalog only: this server already holds a copy ({ itemId, version, newer: whether this entry is a newer version })."
@@ -30940,6 +30948,24 @@
               },
               "by": {
                 "type": "string"
+              },
+              "account": {
+                "type": "object",
+                "description": "This server's Slatebox Cloud account, for copying courses people made there (their packages carry answers, so Cloud gives them to a signed-in account only). Never the token.",
+                "properties": {
+                  "set": {
+                    "type": "boolean"
+                  },
+                  "locked": {
+                    "type": "boolean"
+                  },
+                  "by": {
+                    "type": "string"
+                  },
+                  "canSave": {
+                    "type": "boolean"
+                  }
+                }
               }
             }
           }
@@ -30964,7 +30990,7 @@
     {
       "id": "packages.setSync",
       "title": "Get more from the Slatebox library",
-      "description": "An administrator of this server turns getting more from the Slatebox library on or off (Admin › Library). Off, this server never reaches it and lists only the copy it carries. An operator's SLATEBOX_LIBRARY_SYNC setting wins.",
+      "description": "An administrator of this server turns getting more from the Slatebox library on or off (Admin › Library): off, this server never reaches it (nor Slatebox Cloud's Community integrations) and lists only the copy it carries. An operator's SLATEBOX_LIBRARY_SYNC setting wins. cloudToken keeps this server's Slatebox Cloud account (a Slatebox Cloud API token, sealed; null forgets it), used only to copy courses people made on Slatebox Cloud.",
       "action": "packages.setSync",
       "toolset": "packages",
       "readOnly": false,
@@ -30987,7 +31013,8 @@
         "pathParams": [],
         "queryParams": [],
         "bodyParams": [
-          "on"
+          "on",
+          "cloudToken"
         ],
         "idempotencyKey": "optional"
       },
@@ -30996,11 +31023,17 @@
         "properties": {
           "on": {
             "type": "boolean"
+          },
+          "cloudToken": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 300,
+            "description": "A Slatebox Cloud API token for this server's Slatebox Cloud account (read only is enough), or null to forget it."
           }
         },
-        "required": [
-          "on"
-        ],
+        "required": [],
         "additionalProperties": false
       },
       "output": {
@@ -31014,6 +31047,24 @@
           },
           "by": {
             "type": "string"
+          },
+          "account": {
+            "type": "object",
+            "description": "This server's Slatebox Cloud account, for copying courses people made there (their packages carry answers, so Cloud gives them to a signed-in account only). Never the token.",
+            "properties": {
+              "set": {
+                "type": "boolean"
+              },
+              "locked": {
+                "type": "boolean"
+              },
+              "by": {
+                "type": "string"
+              },
+              "canSave": {
+                "type": "boolean"
+              }
+            }
           }
         }
       },

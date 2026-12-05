@@ -7678,6 +7678,8 @@ declare namespace slatebox.packages {
       updatedAt?: string;
       url?: string;
       packageUrl?: string;
+      /** Its package goes only to a signed-in account (a course Slatebox did not make: its package carries the answers to its checks). */
+      signIn?: boolean;
       /** remoteCatalog only: this server already holds a copy ({ itemId, version, newer: whether this entry is a newer version }). */
       here?: Record<string, unknown>;
       [key: string]: unknown;
@@ -7688,7 +7690,7 @@ declare namespace slatebox.packages {
 }
 
 declare namespace slatebox.packages {
-  /** Library package. One published library item as a library package (slatebox-library-package, version 1): its content at the published version, its license and attribution, its pictures inlined, a course's source to compile again, and this server's signature when it has a signing key. A draft, hidden or in-review item answers 404; one taken out of the library answers 410 withdrawn. Open to anyone. @scope slates:read */
+  /** Library package. One published library item as a library package (slatebox-library-package, version 1): its content at the published version, its license and attribution, its pictures inlined, a course's source to compile again, and this server's signature when it has a signing key. A draft, hidden or in-review item answers 404; one taken out of the library answers 410 withdrawn. Open to anyone, except a course Slatebox did not make: its package carries the answers to its checks, so it goes to a signed-in account only (403 sign_in_required otherwise), 30 a day per account, each fetch counted. @scope slates:read */
   function get(input: {
     /** The item: its id or its slug (library.list items[].id or .slug). (1–120 characters) */
     itemId: string;
@@ -7762,6 +7764,8 @@ declare namespace slatebox.packages {
       updatedAt?: string;
       url?: string;
       packageUrl?: string;
+      /** Its package goes only to a signed-in account (a course Slatebox did not make: its package carries the answers to its checks). */
+      signIn?: boolean;
       /** remoteCatalog only: this server already holds a copy ({ itemId, version, newer: whether this entry is a newer version }). */
       here?: Record<string, unknown>;
       [key: string]: unknown;
@@ -7775,6 +7779,14 @@ declare namespace slatebox.packages {
       on?: boolean;
       locked?: boolean;
       by?: string;
+      /** This server's Slatebox Cloud account, for copying courses people made there (their packages carry answers, so Cloud gives them to a signed-in account only). Never the token. */
+      account?: {
+        set?: boolean;
+        locked?: boolean;
+        by?: string;
+        canSave?: boolean;
+        [key: string]: unknown;
+      };
       [key: string]: unknown;
     };
     [key: string]: unknown;
@@ -7782,13 +7794,23 @@ declare namespace slatebox.packages {
 }
 
 declare namespace slatebox.packages {
-  /** Get more from the Slatebox library. An administrator of this server turns getting more from the Slatebox library on or off (Admin › Library). Off, this server never reaches it and lists only the copy it carries. An operator's SLATEBOX_LIBRARY_SYNC setting wins. @scope library:review */
+  /** Get more from the Slatebox library. An administrator of this server turns getting more from the Slatebox library on or off (Admin › Library): off, this server never reaches it (nor Slatebox Cloud's Community integrations) and lists only the copy it carries. An operator's SLATEBOX_LIBRARY_SYNC setting wins. cloudToken keeps this server's Slatebox Cloud account (a Slatebox Cloud API token, sealed; null forgets it), used only to copy courses people made on Slatebox Cloud. @scope library:review */
   function setSync(input: {
-    on: boolean;
+    on?: boolean;
+    /** A Slatebox Cloud API token for this server's Slatebox Cloud account (read only is enough), or null to forget it. (at most 300 characters) */
+    cloudToken?: string | null;
   }): Promise<({
     on?: boolean;
     locked?: boolean;
     by?: string;
+    /** This server's Slatebox Cloud account, for copying courses people made there (their packages carry answers, so Cloud gives them to a signed-in account only). Never the token. */
+    account?: {
+      set?: boolean;
+      locked?: boolean;
+      by?: string;
+      canSave?: boolean;
+      [key: string]: unknown;
+    };
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }

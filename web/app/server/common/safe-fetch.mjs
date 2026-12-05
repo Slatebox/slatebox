@@ -115,7 +115,7 @@ export function publicLookup(resolve = dns.lookup) {
   }
 }
 
-function requestOnce(url, { maxBytes, deadline, lookup, accept, userAgent, ca }) {
+function requestOnce(url, { maxBytes, deadline, lookup, accept, userAgent, ca, bearer }) {
   return new Promise((settleOk, settleError) => {
     const remaining = deadline - Date.now()
     if (remaining <= 0) return settleError(new FetchRefused('The address took too long to answer.'))
@@ -128,7 +128,7 @@ function requestOnce(url, { maxBytes, deadline, lookup, accept, userAgent, ca })
       // ALPN http/1.1, as browsers, curl and undici send it: some publishers' bot checks (the European Parliament's)
       // answer a TLS hello without ALPN with a 202 challenge page. This fetch only ever speaks HTTP/1.1.
       method: 'GET', lookup, timeout: remaining, ALPNProtocols: ['http/1.1'], ...(ca && { ca }),
-      headers: { 'user-agent': userAgent || 'Slatebox image fetch', accept: accept || '*/*' },
+      headers: { 'user-agent': userAgent || 'Slatebox image fetch', accept: accept || '*/*', ...(bearer && { authorization: `Bearer ${bearer}` }) },
     }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         res.resume()
@@ -169,13 +169,14 @@ function requestOnce(url, { maxBytes, deadline, lookup, accept, userAgent, ca })
 }
 
 // ca: extra certificate authorities to trust (tests only; certificates are always checked).
+// bearer: a token sent to the address asked for only, never after a redirect (a redirect could hand it on).
 // Answers { status, bytes, contentType, url } (status: the 2xx the address answered; url: the address that answered it,
 // after any redirects).
-export async function safeFetch(raw, { maxBytes = DEFAULT_MAX_BYTES, timeoutMs = DEFAULT_TIMEOUT_MS, contentTypes, lookup = publicLookup(), accept, allowHosts, userAgent, ca } = {}) {
+export async function safeFetch(raw, { maxBytes = DEFAULT_MAX_BYTES, timeoutMs = DEFAULT_TIMEOUT_MS, contentTypes, lookup = publicLookup(), accept, allowHosts, userAgent, ca, bearer } = {}) {
   const deadline = Date.now() + timeoutMs
   let url = checkUrl(raw, allowHosts)
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    const result = await requestOnce(url, { maxBytes, deadline, lookup, accept, userAgent, ca })
+    const result = await requestOnce(url, { maxBytes, deadline, lookup, accept, userAgent, ca, ...(hop === 0 && bearer && { bearer }) })
     if (result.redirect) {
       url = checkUrl(result.redirect, allowHosts)
       continue

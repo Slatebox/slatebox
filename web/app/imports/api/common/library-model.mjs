@@ -153,7 +153,7 @@ export const LIBRARY_LIMITS = Object.freeze({
   versionBytes: 1000000,
   submissionsPerDay: 10,
   // What one person may do in a day (server/library/uses.mjs spendAllowance).
-  perDay: Object.freeze({ submit: 10, saveDraft: 200, branch: 50, fork: 100, comment: 100, recipeSubmit: 3, share: 50, importPackage: 20 }),
+  perDay: Object.freeze({ submit: 10, saveDraft: 200, branch: 50, fork: 100, comment: 100, recipeSubmit: 3, share: 50, importPackage: 20, coursePackage: 30 }),
   listLimit: 48,
   exportPage: 50,
   history: 6,

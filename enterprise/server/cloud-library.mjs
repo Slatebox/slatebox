@@ -15,7 +15,10 @@
 //     at most CLOUD_LIBRARY_LIMITS.maxAgeMs (7 days) after it was fetched: then the install drops to its
 //     built-in cards alone, so a card Cloud took out never lives on where the pull keeps failing.
 //     Admin › AI › Gallery shows when it was fetched and when it is out of date.
-//   - settings.enterprise.cloudLibrary: false turns it off (the operator's switch).
+//   - settings.enterprise.cloudLibrary: false turns it off (the operator's switch), and so does the library's one
+//     switch: SLATEBOX_LIBRARY_SYNC / settings.library.sync at start (cloudLibraryOn), and Admin › Library's "Get more
+//     from the Slatebox library" while it runs (isOn: checked before every pull and every read, so turning it off stops
+//     the pull and drops Cloud's cards at once, without a restart).
 // No credentials are sent: the export is public.
 import { secretInPath } from '/imports/api/common/library-model.mjs'
 import { librarySyncState } from '/server/library/cloud-source.mjs'
@@ -32,9 +35,11 @@ export const cloudLibraryOn = ({ via, settings, env = process.env }) => via === 
 
 /**
  * fetch: the guarded fetch (createMcpFetch with methods ['GET'], no redirects, small answers);
- * store: { get() → { cards, fetchedAt, lastError, lastTriedAt } | null, put(doc) } (the last good copy).
+ * store: { get() → { cards, fetchedAt, lastError, lastTriedAt } | null, put(doc) } (the last good copy);
+ * isOn() → whether the library's switch is on now (Admin › Library: server/library/package-meteor.js librarySync.isOn).
  */
-export function createCloudCatalog({ fetch, store, origin = CLOUD_ORIGIN, now = Date.now, log = () => {} }) {
+export function createCloudCatalog({ fetch, store, origin = CLOUD_ORIGIN, now = Date.now, log = () => {}, isOn = async () => true }) {
+  const switchedOn = async () => (await Promise.resolve(isOn()).catch(() => false)) === true
   async function pull() {
     const cards = []
     let cursor = null
@@ -64,6 +69,8 @@ export function createCloudCatalog({ fetch, store, origin = CLOUD_ORIGIN, now = 
 
   /** Fetch now: the new copy replaces the last only when the whole pull worked. */
   async function sync() {
+    // Admin › Library's switch off: nothing is fetched, and the last copy is left as it was
+    if (!(await switchedOn())) return { ok: false, off: true }
     const at = new Date(now())
     try {
       const cards = await pull()
@@ -90,6 +97,7 @@ export function createCloudCatalog({ fetch, store, origin = CLOUD_ORIGIN, now = 
 
   /** The cards to serve: the last good copy while it is fresh enough, else none. */
   async function cards() {
+    if (!(await switchedOn())) return []
     const doc = await store.get().catch(() => null)
     if (!Array.isArray(doc?.cards) || !doc.cards.length || isStale(doc)) return []
     // A copy kept by an older pull is held to today's checks too: public https only, no secret in its path.
@@ -104,12 +112,13 @@ export function createCloudCatalog({ fetch, store, origin = CLOUD_ORIGIN, now = 
   }
 
   async function status() {
+    const off = !(await switchedOn())
     const doc = await store.get().catch(() => null)
     const kept = Array.isArray(doc?.cards) ? doc.cards.length : 0
     const stale = Boolean(doc) && isStale(doc)
     const until = staleAt(doc)
     return {
-      cards: stale ? 0 : kept, kept, stale, ...(until !== null && { servedUntil: new Date(until) }),
+      cards: stale || off ? 0 : kept, kept, stale, ...(off && { off: true }), ...(until !== null && { servedUntil: new Date(until) }),
       fetchedAt: doc?.fetchedAt || null, lastTriedAt: doc?.lastTriedAt || null, lastError: doc?.lastError || null,
     }
   }

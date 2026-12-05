@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { CLOUD_SOURCE_LIMITS, createCloudSource, librarySyncState, listQuery, snapshotList } from "../web/app/server/library/cloud-source.mjs";
+import { CLOUD_SIGN_IN_WORDS, CLOUD_SOURCE_LIMITS, createCloudSource, librarySyncState, listQuery, snapshotList } from "../web/app/server/library/cloud-source.mjs";
 
 const INDEX = { builtAt: "2026-12-05T00:00:00.000Z", items: [
   { id: "builtin-course-security-awareness", kind: "course", title: "Security awareness basics", summary: "Phishing and more", version: 3 },
@@ -110,4 +110,74 @@ test("Cloud not answering is remembered for a minute: an install with no way out
   const back = await w.source.list({ kind: "slate" });
   assert.equal(back.source, "cloud");
   assert.equal(w.calls.length, 2);
+});
+
+// ---- r2: a course people made on Cloud needs this server's Slatebox Cloud account; the list cache is bounded ----
+
+const refused = (status) => Object.assign(new Error(`The address answered ${status}.`), { status });
+
+function accountWorld({ answers = [], credential = async () => null } = {}) {
+  const calls = [];
+  const puts = [];
+  const source = createCloudSource({
+    fetchJson: async (url, options) => {
+      calls.push({ url, options });
+      const next = answers.shift();
+      if (next instanceof Error) throw next;
+      if (next === undefined) throw new Error("offline");
+      return next;
+    },
+    store: { get: async () => null, put: async (key) => { puts.push(key); } },
+    snapshot: { index: async () => INDEX, package: async () => null },
+    sync: async () => ({ on: true, locked: false, by: "default" }),
+    credential,
+  });
+  return { source, calls, puts };
+}
+
+test("a course people made on Cloud: without this server's Slatebox Cloud account, 'Sign in to Slatebox Cloud to copy this course.'; never the snapshot", async () => {
+  const w = accountWorld({ answers: [refused(403)] });
+  await assert.rejects(w.source.package("usercourse1"), (error) => error.status === 403 && error.code === "cloud_sign_in" && error.message === CLOUD_SIGN_IN_WORDS);
+  assert.equal(CLOUD_SIGN_IN_WORDS, "Sign in to Slatebox Cloud to copy this course.");
+  assert.equal(w.calls.length, 1, "asked once, with no account");
+  assert.equal(w.calls[0].options.bearer, undefined);
+});
+
+test("with this server's Slatebox Cloud account: asked again as that account, only after Cloud asked for it; a built-in never carries it", async () => {
+  const PKG_USER = { format: "slatebox-library-package", version: 1, item: { kind: "course" } };
+  const w = accountWorld({ answers: [refused(403), PKG_USER, PKG], credential: async () => "sbx_abcd1234_secret" });
+  const got = await w.source.package("usercourse1");
+  assert.deepEqual(got, { pkg: PKG_USER, source: "cloud" });
+  assert.deepEqual(w.calls.map((call) => call.options.bearer), [undefined, "sbx_abcd1234_secret"]);
+  assert.equal(new URL(w.calls[1].url).pathname, "/api/v1/library/package/usercourse1");
+  await w.source.package("retro");
+  assert.equal(w.calls[2].options.bearer, undefined, "a package anyone may fetch goes without the account");
+});
+
+test("the account refused, or past its day's allowance at Cloud: said plainly, and Cloud is not marked unreachable", async () => {
+  const bad = accountWorld({ answers: [refused(401), refused(401)], credential: async () => "sbx_abcd1234_old" });
+  await assert.rejects(bad.source.package("usercourse1"), (error) => error.code === "cloud_sign_in" && /did not accept this server’s sign-in/.test(error.message));
+  const spent = accountWorld({ answers: [refused(403), refused(429), { items: [] }], credential: async () => "sbx_abcd1234_ok" });
+  await assert.rejects(spent.source.package("usercourse1"), { status: 429, code: "library_limit" });
+  assert.equal((await spent.source.list({ kind: "course" })).source, "cloud", "still reached at once afterwards");
+});
+
+test("the list cache is bounded: a search is kept in memory only (least recently used first out); the database keeps plain browse pages alone", async () => {
+  const answers = [];
+  for (let i = 0; i < CLOUD_SOURCE_LIMITS.memoryLists + 30; i++) answers.push({ items: [{ id: `s${i}`, kind: "slate", title: `S${i}`, version: 1 }] });
+  answers.push({ items: [] }, { items: [] }, { items: [] }, { items: [] });
+  const w = accountWorld({ answers });
+  for (let i = 0; i < CLOUD_SOURCE_LIMITS.memoryLists + 30; i++) await w.source.list({ q: `search ${i}` });
+  assert.equal(w.puts.length, 0, "no database row for any search");
+  await w.source.list({ kind: "slate" });
+  await w.source.list({ kind: "slate", cursor: "50" });
+  await w.source.list({ kind: "slate", cursor: "51" });
+  await w.source.list({ kind: "zz" });
+  assert.deepEqual(w.puts, ["list:slate||", "list:slate||50"], "only a known kind, at a page boundary, is kept in the database");
+  // Cloud goes away: the newest search is answered from memory, the oldest was dropped
+  const newest = await w.source.list({ q: `search ${CLOUD_SOURCE_LIMITS.memoryLists + 29}` });
+  assert.equal(newest.source, "cache");
+  assert.deepEqual(newest.items.map((entry) => entry.id), [`s${CLOUD_SOURCE_LIMITS.memoryLists + 29}`]);
+  const oldest = await w.source.list({ q: "search 0" });
+  assert.equal(oldest.source, "snapshot", "the least recently used search left the memory");
 });

@@ -11,13 +11,40 @@ tool may read or write it.
 | Route | What it does |
 | --- | --- |
 | `GET /api/v1/library/catalog?kind&q&cursor` | Lists what a server shares, 50 items per page. Lists no content and no answers. Anyone may read it. Shared caches keep it for an hour, browsers for five minutes. |
-| `GET /api/v1/library/package/{itemId}?version=n` | Returns one published item as a package. Drafts, hidden items, items in review, link-only courses, and a person's public course that the public gallery does not show yet (not yet indexable, or with a report open) answer 404. Items taken down answer 410 `withdrawn`. |
-| `POST /api/v1/library/import` | Brings a package in: `{ package }`, or `{ remote: { itemId } }` for an item of the Slatebox library. Add `copy: true` to make your own copy at once. `publish: true` publishes it to everyone on the server and is for administrators only. |
+| `GET /api/v1/library/package/{itemId}?version=n` | Returns one published item as a package. Drafts, hidden items, items in review, link-only courses, and a person's public course that the public gallery does not show yet (not yet indexable, or with a report open) answer 404. Items taken down answer 410 `withdrawn`. A course Slatebox did not make answers 403 `sign_in_required` unless a signed-in account asks (see [Answer keys](#answer-keys)). |
+| `POST /api/v1/library/import` | Brings a package in: `{ package }`, or `{ remote: { itemId } }` for an item of the Slatebox library. Add `copy: true` to make your own copy at once. `publish: true` publishes it to everyone on the server and is for administrators only. An administrator who brought the same package in as a draft before and asks again with `publish: true` gets that draft published. |
 | `GET /api/v1/library/remote` | Lists the Slatebox library as the server reaches it: live from Cloud, from a kept copy, or from the snapshot in the image. |
 
 The same actions run through exec, MCP and the CLI: `packages.catalog`,
 `packages.get`, `packages.import`, `packages.remote` and `packages.setSync`
-(the administrator's switch, `POST /api/v1/library/sync`).
+(the administrator's settings, `POST /api/v1/library/sync`: `on` for the
+switch, `cloudToken` for the server's Slatebox Cloud account, or both).
+
+## Answer keys
+
+A course's package carries the answers to its checks. So:
+
+- **Slatebox's own courses** (origin `builtin`, and copies of them, whose
+  upstream id starts with `builtin-`) stay open to anyone. Their answers
+  already ship in the MIT image.
+- **Every other course** (a person's or a team's public course, or a copy of
+  one) goes only to a signed-in account: an API token, or a signed-in page
+  (Download package). Visitors, guests and probe accounts get 403
+  `sign_in_required`. Each account may fetch 30 such packages a day (429
+  `library_limit` after that), and each fetch is counted per account and
+  course (`libraryCounters`, `fetch:coursePackage:<itemId>:<userId>`). These
+  answers are never kept by a shared cache.
+- The catalog marks such a course with `signIn: true`.
+
+A self-hosted server copies such a course from Slatebox Cloud with its own
+**Slatebox Cloud account**: a Slatebox Cloud API token (read only is enough).
+An administrator adds it in Admin › Library, where it is sealed with the
+server's key (`SLATEBOX_KEY_ENCRYPTION_KEY`), or the operator sets
+`SLATEBOX_LIBRARY_TOKEN`. The server sends the token only after Cloud asks
+for an account for that package, and never for anything else. Without one,
+people see "Sign in to Slatebox Cloud to copy this course.", and they can
+still download the package on app.slatebox.com while signed in and upload it
+in My library.
 
 ## The format (version 1)
 
@@ -78,6 +105,13 @@ The same actions run through exec, MCP and the CLI: `packages.catalog`,
    when it was imported.
 5. With `copy: true`, makes the person's own copy: a slate, a board, or for a
    course a project of their own.
+
+Admin › Library's switch, "Get more from the Slatebox library", turns off
+everything the server fetches from Slatebox Cloud: the library and, on a
+server with enterprise code, Slatebox Cloud's Community integrations. It
+takes effect at once, without a restart. The list of the Slatebox library is
+kept for when Cloud can't be reached: plain browse pages in the database, and
+searches only in memory (the last 64), so searching never adds rows.
 
 A copy never changes by itself. **Get more from the Slatebox library** says
 when the source has a newer version, and the person can copy that version as

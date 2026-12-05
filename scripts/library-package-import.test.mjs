@@ -10,6 +10,7 @@ import { COURSE_PACK_PREFIX, createCourseStarter, seedCoursePack } from '../web/
 import { cleanEntry, createCourseImporter, createCourseSource } from '../web/app/server/learn/course-import.mjs'
 import { coursePackContent } from '../web/app/server/learn/course-pack.mjs'
 import { buildPackage, canonicalDigest } from '../web/app/server/library/package.mjs'
+import { packageOpenToAnyone } from '../web/app/server/library/package-import.mjs'
 import { LIBRARY_LIMITS } from '../web/app/imports/api/common/library-model.mjs'
 import { libraryCollection, makeLibrary } from './library-test-stores.mjs'
 import { learnWorld } from './learn-build-world.mjs'
@@ -213,3 +214,79 @@ test('an import too large is refused before any of its pictures is stored, and s
   assert.equal(stored.length, 0, 'no picture stored for an import refused')
   assert.equal(here.lib.counters.docs.filter((row) => row.action === 'importPackage').length, 0)
 })
+
+// ---- r2: answer keys go to signed-in accounts only; an imported draft an administrator publishes is published ----
+
+async function userCourseOn(cloud, id = "uc1", extra = {}) {
+  const source = cleanEntry(LIBRARY_COURSES.find((entry) => entry.slug === SECURITY));
+  const content = coursePackContent({ ...source, slug: `${id}-slug` }).content;
+  await cloud.lib.items.insertOne({
+    _id: id, kind: "course", origin: "user", status: "published", slug: `${id}-slug`, title: "Ben's course", summary: "Made by Ben", authorId: "ben", authorName: "Ben",
+    license: "CC-BY-4.0", versionCount: 1, publishedVersion: 1, publishedAt: new Date("2026-11-20T00:00:00Z"), counts: { copies: 0, adds: 0, branches: 0 }, popularity: 0,
+    course: { visibility: "public", indexable: true }, provenance: {}, ...extra,
+  });
+  await cloud.lib.versions.insertOne({ _id: `${id}:1`, itemId: id, n: 1, content, contentHash: "h" + id });
+  await cloud.secrets.insertOne({ _id: `${id}:1`, entry: { ...source, slug: `${id}-slug` } });
+}
+
+test("a course Slatebox did not make: its package goes to a signed-in account only, 30 a day per account, each fetch counted; Slatebox's own stay open", async () => {
+  const cloud = await cloudWithCourses();
+  await userCourseOn(cloud);
+  assert.equal(packageOpenToAnyone({ kind: "course", origin: "builtin" }), true);
+  assert.equal(packageOpenToAnyone({ kind: "slate", origin: "user" }), true, "only a course carries answers");
+  assert.equal(packageOpenToAnyone({ kind: "course", origin: "user" }), false);
+  assert.equal(packageOpenToAnyone({ kind: "course", origin: "imported", provenance: { upstream: { itemId: "builtin-course-security-awareness" } } }), true, "a copy of Slatebox's own");
+  assert.equal(packageOpenToAnyone({ kind: "course", origin: "imported", provenance: { upstream: { itemId: "uc1" } } }), false, "a copy of a person's course");
+  for (const who of [{ kind: "visitor" }, { kind: "guest", userId: "gina" }, { kind: "person", userId: "gina" }, {}]) {
+    await assert.rejects(cloud.lib.library.package(who, { itemId: "uc1" }), { status: 403, code: "sign_in_required" });
+  }
+  assert.ok((await cloud.lib.library.package({ kind: "visitor" }, { itemId: COURSE_PACK_PREFIX + SECURITY })).course.entry, "a built-in course: anyone");
+  const ana = { kind: "agent", userId: "ana", tokenId: "t1", scopes: ["slates:read"] };
+  const pkg = await cloud.lib.library.package(ana, { itemId: "uc1" });
+  assert.ok(pkg.course.entry.steps.length > 3);
+  for (let i = 1; i < LIBRARY_LIMITS.perDay.coursePackage; i++) await cloud.lib.library.package(ana, { itemId: "uc1" });
+  await assert.rejects(cloud.lib.library.package(ana, { itemId: "uc1" }), { status: 429, code: "library_limit" });
+  await assert.rejects(cloud.lib.library.package({ ...ana, kind: "person", tokenId: null }, { itemId: "uc1" }), { status: 429 }, "per account, whichever way it asks");
+  const counted = await cloud.lib.counters.findOne({ _id: "fetch:coursePackage:uc1:ana" });
+  assert.equal(counted.n, LIBRARY_LIMITS.perDay.coursePackage, "every fetch that went out counted, none refused");
+  assert.ok((await cloud.lib.library.package({ kind: "person", userId: "bo" }, { itemId: "uc1" })).course, "another account has its own day");
+  // a copy of that course brought into a server and published there: still a signed-in account only
+  const here = await server({ users: { admin: { name: "Root" } } });
+  const admin = { kind: "person", userId: "admin", scopes: ["slates:read", "slates:write"] };
+  const made = await here.lib.library.importPackage(admin, { package: pkg, publish: true });
+  await assert.rejects(here.lib.library.package({ kind: "visitor" }, { itemId: made.itemId }), { status: 403, code: "sign_in_required" });
+});
+
+test("an administrator who brought something in as a draft and asks again to publish it: it is published, not handed back as the draft", async () => {
+  const cloud = await cloudWithCourses();
+  const slatePkg = buildPackage({ item: { _id: "map1", kind: "slate", slug: "map-map1", title: "Team map", summary: "Who does what", authorName: "Ben", license: "CC-BY-4.0" }, version: { n: 1, content: { kind: "slate", slate: { options: { name: "Team map" }, nodes: [] } } }, origin: "https://app.slatebox.test" });
+  const coursePkg = await cloud.lib.library.package({ kind: "visitor" }, { itemId: COURSE_PACK_PREFIX + SECURITY });
+  const here = await server({ users: { admin: { name: "Root" }, ana: { name: "Ana" } } });
+  const readable = [];
+  here.hooks.courseReadable = async (itemId, value) => { readable.push([itemId, value]); };
+  const admin = { kind: "person", userId: "admin", scopes: ["slates:read", "slates:write"] };
+  for (const pkg of [slatePkg, coursePkg]) {
+    const draft = await here.lib.library.importPackage(admin, { package: pkg });
+    assert.equal(draft.status, "draft");
+    const again = await here.lib.library.importPackage(admin, { package: pkg, publish: true });
+    assert.equal(again.itemId, draft.itemId, "the same item");
+    assert.equal(again.status, "published");
+    assert.equal(again.repeated, true);
+    const item = await here.lib.items.findOne({ _id: draft.itemId });
+    assert.equal(item.status, "published");
+    assert.equal(item.publishedVersion, 1);
+    assert.equal(item.draft, undefined);
+    assert.equal(item.pendingVersion, undefined);
+    assert.ok(await here.lib.versions.findOne({ itemId: draft.itemId, n: 1 }));
+    const listed = await here.lib.library.list({ kind: "visitor" }, { kind: pkg.item.kind });
+    assert.ok(listed.items.some((entry) => entry.id === draft.itemId), "everyone here sees it");
+    assert.ok(await here.lib.events.findOne({ itemId: draft.itemId, type: "published" }), "said in its history");
+    // asked a third time: already published, nothing more to do
+    assert.equal((await here.lib.library.importPackage(admin, { package: pkg, publish: true })).status, "published");
+  }
+  const course = await here.lib.items.findOne({ kind: "course", origin: "imported" });
+  assert.deepEqual(readable, [[course._id, true]], "the course's slates opened to everyone here");
+  // someone else asking to publish their draft is still refused, and their draft stays theirs
+  await here.lib.library.importPackage(here.t.person("ana"), { package: slatePkg });
+  await assert.rejects(here.lib.library.importPackage(here.t.person("ana"), { package: slatePkg, publish: true }), { status: 403, code: "reviewer_required" });
+});

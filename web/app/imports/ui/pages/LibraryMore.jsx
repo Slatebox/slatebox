@@ -13,7 +13,7 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import AppPage from '../common/AppPage'
 import libraryApi from '../../api/client/library'
 import LibrarySyncCard from '../components/library/packages/LibrarySyncCard'
-import { KIND_WORDS, PACKAGE_UI_KINDS, copyPath, hereLine, importErrorText, licenseName, sourceLine } from '../components/library/packages/packageCopy.mjs'
+import { CLOUD_SIGN_IN_HOW, KIND_WORDS, PACKAGE_UI_KINDS, copyPath, hereLine, importErrorText, licenseName, signInLine, sourceLine } from '../components/library/packages/packageCopy.mjs'
 
 /**
  * Get more from the Slatebox library (/library/more, a self-hosted server): every published smart component, slate,
@@ -86,6 +86,7 @@ export default function LibraryMore() {
       <Box component="ul" sx={{ listStyle: 'none', p: 0, m: 0, display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' } }}>
         {(answer?.items || []).map((entry) => {
           const here = hereLine(entry)
+          const needsCloud = signInLine(entry, answer?.sync)
           return (
             <Box component="li" key={entry.id} sx={{ border: 1, borderColor: 'divider', borderRadius: 2, p: 2, display: 'grid', gap: 0.75 }} data-more-item={entry.id}>
               <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', rowGap: 0.5 }}>
@@ -96,8 +97,9 @@ export default function LibraryMore() {
               {entry.summary && <Typography variant="body2">{entry.summary}</Typography>}
               <Typography variant="caption" color="text.secondary">{entry.author ? `By ${entry.author}. ` : ''}Version {entry.version}.</Typography>
               {here && <Typography variant="body2" color={entry.here.newer ? 'warning.main' : 'text.secondary'} data-more-here="">{here}</Typography>}
+              {needsCloud && <Typography variant="body2" color="text.secondary" data-more-sign-in={entry.id}>{needsCloud} {CLOUD_SIGN_IN_HOW}</Typography>}
               <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-                <Button variant="contained" size="small" disabled={!signedIn || Boolean(busy)} onClick={() => copy(entry)} data-more-copy={entry.id}>
+                <Button variant="contained" size="small" disabled={!signedIn || Boolean(busy) || Boolean(needsCloud)} onClick={() => copy(entry)} data-more-copy={entry.id}>
                   {busy === entry.id ? 'Copying…' : entry.here?.newer ? 'Copy the new version' : 'Copy into my install'}
                 </Button>
                 {entry.here && <Button size="small" component={RouterLink} to={`/library/${entry.here.itemId}`}>See the copy here</Button>}

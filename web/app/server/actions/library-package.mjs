@@ -13,11 +13,22 @@ const catalogEntry = {
     id: { type: 'string' }, slug: { type: 'string' }, kind: kindInput, origin: { type: 'string' }, title: { type: 'string' }, summary: { type: 'string' },
     category: { type: 'string' }, author: { type: 'string' }, license: { type: 'string' }, version: { type: 'integer' }, contentHash: { type: ['string', 'null'] },
     updatedAt: { type: 'string' }, url: { type: 'string' }, packageUrl: { type: 'string' },
+    signIn: { type: 'boolean', description: 'Its package goes only to a signed-in account (a course Slatebox did not make: its package carries the answers to its checks).' },
     here: { type: 'object', description: 'remoteCatalog only: this server already holds a copy ({ itemId, version, newer: whether this entry is a newer version }).' },
   },
   required: ['id', 'kind', 'title', 'version'],
 }
-const syncState = { type: 'object', properties: { on: { type: 'boolean' }, locked: { type: 'boolean' }, by: { type: 'string' } } }
+const syncState = {
+  type: 'object',
+  properties: {
+    on: { type: 'boolean' }, locked: { type: 'boolean' }, by: { type: 'string' },
+    account: {
+      type: 'object',
+      description: 'This server\'s Slatebox Cloud account, for copying courses people made there (their packages carry answers, so Cloud gives them to a signed-in account only). Never the token.',
+      properties: { set: { type: 'boolean' }, locked: { type: 'boolean' }, by: { type: 'string' }, canSave: { type: 'boolean' } },
+    },
+  },
+}
 
 export const libraryCatalog = defineAction({
   id: 'packages.catalog',
@@ -40,7 +51,7 @@ export const libraryPackage = defineAction({
   id: 'packages.get',
   title: 'Library package',
   description:
-    'One published library item as a library package (slatebox-library-package, version 1): its content at the published version, its license and attribution, its pictures inlined, a course\'s source to compile again, and this server\'s signature when it has a signing key. A draft, hidden or in-review item answers 404; one taken out of the library answers 410 withdrawn. Open to anyone.',
+    'One published library item as a library package (slatebox-library-package, version 1): its content at the published version, its license and attribution, its pictures inlined, a course\'s source to compile again, and this server\'s signature when it has a signing key. A draft, hidden or in-review item answers 404; one taken out of the library answers 410 withdrawn. Open to anyone, except a course Slatebox did not make: its package carries the answers to its checks, so it goes to a signed-in account only (403 sign_in_required otherwise), 30 a day per account, each fetch counted.',
   toolset: 'packages',
   kind: 'read',
   scope: 'slates:read',
@@ -115,7 +126,7 @@ export const libraryRemoteCatalog = defineAction({
 export const librarySetSync = defineAction({
   id: 'packages.setSync',
   title: 'Get more from the Slatebox library',
-  description: 'An administrator of this server turns getting more from the Slatebox library on or off (Admin › Library). Off, this server never reaches it and lists only the copy it carries. An operator\'s SLATEBOX_LIBRARY_SYNC setting wins.',
+  description: 'An administrator of this server turns getting more from the Slatebox library on or off (Admin › Library): off, this server never reaches it (nor Slatebox Cloud\'s Community integrations) and lists only the copy it carries. An operator\'s SLATEBOX_LIBRARY_SYNC setting wins. cloudToken keeps this server\'s Slatebox Cloud account (a Slatebox Cloud API token, sealed; null forgets it), used only to copy courses people made on Slatebox Cloud.',
   toolset: 'packages',
   kind: 'write',
   idempotency: 'optional',
@@ -125,13 +136,19 @@ export const librarySetSync = defineAction({
   principals: ['person', 'agent'],
   precheck: requireReviewer,
   mounts: { ddp: true, http: { method: 'POST', path: '/library/sync', operationId: 'setLibrarySync' } },
-  input: object({ on: { type: 'boolean' } }, ['on']),
+  input: object({
+    on: { type: 'boolean' },
+    cloudToken: { type: ['string', 'null'], maxLength: 300, description: 'A Slatebox Cloud API token for this server\'s Slatebox Cloud account (read only is enough), or null to forget it.' },
+  }),
   output: syncState,
   tool: { name: 'set_library_sync', title: 'Turn getting more from the Slatebox library on or off', description: 'An administrator of a self-hosted Slatebox server turns on or off fetching the public Slatebox library (its live catalog) for this server.' },
   handler: async (principal, input, { deps }) => {
     const set = deps.librarySync?.set
+    // the precheck only guards the exec gate: the handler refuses anyone but an administrator itself
+    await requireReviewer(principal, input, { deps })
     if (!set) throw problem(404, 'library_off', 'This server does not reach the Slatebox library.')
-    return set(input.on, principal.userId)
+    if (typeof input.on !== 'boolean' && input.cloudToken === undefined) throw problem(400, 'invalid_request', 'Send on (the switch), cloudToken, or both.')
+    return set({ ...(typeof input.on === 'boolean' && { on: input.on }), ...(input.cloudToken !== undefined && { cloudToken: input.cloudToken }) }, principal.userId)
   },
 })
 

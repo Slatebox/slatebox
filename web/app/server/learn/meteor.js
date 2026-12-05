@@ -355,6 +355,7 @@ setLibraryPackageHooks({
   compilerVersion: COMPILE_VERSION,
   courseEntry: createCourseSource({ secrets: LearnCoursePacks.rawCollection(), drafts: { findOne: (...args) => MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection('courseDrafts').findOne(...args) } }),
   importCourse: createCourseImporter({ versions: LibraryVersions.rawCollection(), secrets: LearnCoursePacks.rawCollection(), publisher: { publish: (input) => coursePublisher.publish(input) } }),
+  courseReadable: (itemId, readable) => coursePublisher.setReadable(itemId, readable),
 })
 
 /** The courses Slatebox puts in the library, published or refreshed at every start (server/startup.js). */

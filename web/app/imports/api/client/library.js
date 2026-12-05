@@ -87,7 +87,8 @@ const libraryApi = {
   /** The Slatebox library as this server reaches it (live, a kept copy, or the snapshot the image carries).
    *  @param {{kind?: string, q?: string, cursor?: string}} [input] */
   remoteCatalog: (input = {}) => call('packages.remote', input),
-  /** Admin › Library: getting more from the Slatebox library on or off. @param {{on: boolean}} input */
+  /** Admin › Library: getting more from the Slatebox library on or off, and this server's Slatebox Cloud account (a
+   *  Slatebox Cloud API token, or null to forget it). @param {{on?: boolean, cloudToken?: string|null}} input */
   setSync: (input) => call('packages.setSync', input),
   review: {
     /** @param {{status?: 'waiting'|'submitted'|'in_review'|'changes_requested'|'rejected'|'published'|'all', kind?: LibraryKind, source?: 'migration', cursor?: string}} [input] */

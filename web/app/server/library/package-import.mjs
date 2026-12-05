@@ -14,13 +14,24 @@
 import { BUILTIN_AUTHOR, LIBRARY_LIMITS, LISTED_KINDS, libraryError, licenseOnCopy, readMeta, slugify } from '../../imports/api/common/library-model.mjs'
 import { isIndexable, isPublicCourse } from '../../imports/api/common/learn/public-course-model.mjs'
 import { PACKAGE_KINDS, buildPackage, inlineAssets, rehostAssets, signPackage, verifyPackage, licenseOf } from './package.mjs'
-import { checkSize, snapshotDeck, snapshotSlate, snapshotWorkshop } from './snapshot.mjs'
+import { checkSize, contentHash, snapshotDeck, snapshotSlate, snapshotWorkshop } from './snapshot.mjs'
 import { checkAllowance, spendAllowance } from './uses.mjs'
 import { validateWorkshop } from 'slateboxjs/workshops/model'
 
 const fail = libraryError
 const CATALOG_PAGE = 50
 const WITHDRAWN = new Set(['unpublished', 'rejected'])
+const BUILTIN_PREFIX = 'builtin-'
+/**
+ * Whether anyone may fetch an item's package. A course's package carries the answers to its checks (course.entry), so a
+ * course Slatebox did not make (a person's public course, or a copy of one) goes only to a signed-in account, counted
+ * and limited per account (LIBRARY_LIMITS.perDay.coursePackage). Slatebox's own courses stay open to anyone: their
+ * answers already ship in the MIT image. A copy of one of them brought into a server keeps its id (builtin-…) upstream.
+ */
+export function packageOpenToAnyone(item) {
+  if (item?.kind !== 'course' || item.origin === 'builtin') return true
+  return item.origin === 'imported' && String(item.provenance?.upstream?.itemId || '').startsWith(BUILTIN_PREFIX)
+}
 const plain = (value, max) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '')
 const cleanLink = (link) => ({
   origin: plain(link?.origin, 200), itemId: plain(link?.itemId, 120), version: Number.isInteger(link?.version) ? link.version : null,
@@ -84,6 +95,8 @@ export function createLibraryPackages(deps) {
         version: version.n, contentHash: version.contentHash || null,
         updatedAt: new Date(item.publishedAt || item.updatedAt || item.createdAt || now()).toISOString(),
         url: `${origin()}/library/${item.slug}`, packageUrl: `${origin()}/api/v1/library/package/${item._id}?version=${version.n}`,
+        // its package goes only to a signed-in account (packageOpenToAnyone): the list says so up front
+        ...(!packageOpenToAnyone(item) && { signIn: true }),
       })
     }
     return { items: out, ...(rows.length > CATALOG_PAGE && { next: String(skip + CATALOG_PAGE) }) }
@@ -107,7 +120,7 @@ export function createLibraryPackages(deps) {
 
   // ---------- library.package ----------
   /** An item as a package (the published version), signed with this server's key when it has one. */
-  async function packageOf(_principal, input = {}) {
+  async function packageOf(principal, input = {}) {
     const ref = String(input.itemId || '')
     const item = (await items.findOne({ _id: ref })) || (await items.findOne({ slug: ref.toLowerCase() }))
     if (!item || !PACKAGE_KINDS.includes(item.kind)) throw fail(404, 'not_found', 'There is no such item in the library.')
@@ -116,6 +129,9 @@ export function createLibraryPackages(deps) {
     if (item.status !== 'published' || item.course?.visibility === 'unlisted' || !sharedCourse(item) || !(await catalogAuthor(item))) throw fail(404, 'not_found', 'There is no such item in the library.')
     const n = input.version ?? item.publishedVersion
     if (n !== item.publishedVersion) throw fail(404, 'not_found', 'That version is not the one published. Ask for the item without a version.')
+    // a course Slatebox did not make: a signed-in account only (a token or a signed-in page), within its day's allowance
+    const counted = packageOpenToAnyone(item) ? null : await packageReader(principal)
+    if (counted) await checkAllowance({ counters, userId: counted, action: 'coursePackage', now })
     const version = await versions.findOne({ itemId: item._id, n })
     if (!version?.content) throw fail(404, 'not_found', 'This item has no published version yet.')
     const h = hooks() || {}
@@ -131,7 +147,29 @@ export function createLibraryPackages(deps) {
     const did = h.did ? await h.did() : null
     const pkg = buildPackage({ item: await withLineage(item), version, origin: origin(), did, course, assets: inlined.assets, content: inlined.content })
     const signer = h.signer ? await h.signer() : null
-    return signer ? signPackage(pkg, signer) : pkg
+    const out = signer ? signPackage(pkg, signer) : pkg
+    if (counted) await countFetch(counted, item)
+    return out
+  }
+
+  // Who reads a package that carries answers: a signed-in account (never a visitor, a guest or one of our probe accounts).
+  async function packageReader(principal) {
+    const refuse = () => fail(403, 'sign_in_required', 'Sign in to copy this course: its package carries the answers to its checks.')
+    if (!principal?.userId || !['person', 'agent'].includes(principal.kind)) throw refuse()
+    const user = await loadUser(principal.userId)
+    if (!user || user.isAnonymous || user.probe) throw refuse()
+    return principal.userId
+  }
+
+  // Each fetch spends one of the account's day (atomic: never past it) and is counted per account and course.
+  async function countFetch(userId, item) {
+    if (!counters) return
+    await spendAllowance({ counters, userId, action: 'coursePackage', now })
+    await counters.updateOne(
+      { _id: `fetch:coursePackage:${item._id}:${userId}` },
+      { $inc: { n: 1 }, $set: { lastAt: at() }, $setOnInsert: { kind: 'fetch', action: 'coursePackage', itemId: item._id, userId, firstAt: at() } },
+      { upsert: true },
+    )
   }
 
   // ---------- library.importPackage ----------
@@ -177,6 +215,8 @@ export function createLibraryPackages(deps) {
     }
     // the same package brought in again by the same person: the item they already have (and a copy, when asked)
     const already = await items.findOne({ origin: 'imported', authorId: principal.userId, 'provenance.upstream.origin': upstream.origin, 'provenance.upstream.itemId': upstream.itemId, 'provenance.upstream.version': upstream.version })
+    // an administrator asking to publish what they brought in as a draft before: that draft is published now
+    if (already && publish && already.status === 'draft') return answer(principal, await publishDraft(principal, user, already), input, { signature, repeated: true })
     if (already) return answer(principal, already, input, { signature, repeated: true })
     const meta = readMeta({
       title: pkg.item.title, summary: pkg.item.summary || pkg.item.title, ...(pkg.item.description && { description: pkg.item.description }),
@@ -211,7 +251,6 @@ export function createLibraryPackages(deps) {
       checkSize(content)
       item.preview = previewOf(content)
       if (publish) {
-        const { contentHash } = await import('./snapshot.mjs')
         await versions.insertOne({ _id: `${id}:1`, itemId: id, n: 1, source: 'import', createdAt: at(), createdBy: principal.userId, meta: { title: meta.title, summary: meta.summary, synonyms: meta.synonyms || [] }, content, contentHash: contentHash(content), sizeBytes: checkSize(content) })
         Object.assign(item, { versionCount: 1, publishedVersion: 1, publishedAt: at(), publishedCount: 1 })
       } else {
@@ -223,6 +262,33 @@ export function createLibraryPackages(deps) {
     await items.insertOne(item)
     await events.insertOne({ _id: newId(), itemId: id, at: at(), actor: { kind: 'author', userId: principal.userId, name: user.name || '' }, type: 'imported', message: `Brought in from ${upstream.origin} (version ${upstream.version}).`, ...(publish && { version: item.publishedVersion }) })
     return answer(principal, item, input, { signature })
+  }
+
+  // An imported draft published to everyone here (an administrator's own, asked for again with publish true): a course's
+  // version is already written (pendingVersion) and its slates are made readable; anything else gets its next version
+  // from the draft. Said in the item's history, as an import that published at once is.
+  async function publishDraft(principal, user, item) {
+    const h = hooks() || {}
+    const set = { status: 'published', publishedAt: at(), publishedCount: (item.publishedCount || 0) + 1, updatedAt: at() }
+    const unset = {}
+    if (item.kind === 'course') {
+      if (!item.pendingVersion) throw fail(409, 'not_published', 'This course was brought in without a version to publish. Bring it in again with publish.')
+      if (!h.courseReadable) throw fail(409, 'course_unavailable', 'Courses can’t be published here just now. Try again in a moment.')
+      await h.courseReadable(item._id, true)
+      Object.assign(set, { publishedVersion: item.pendingVersion })
+      unset.pendingVersion = ''
+    } else {
+      if (!item.draft) throw fail(409, 'not_published', 'This item has no draft to publish. Bring it in again with publish.')
+      const n = (item.versionCount || 0) + 1
+      const size = checkSize(item.draft)
+      await versions.insertOne({ _id: `${item._id}:${n}`, itemId: item._id, n, source: 'import', createdAt: at(), createdBy: principal.userId, meta: { title: item.title, summary: item.summary, synonyms: item.synonyms || [] }, content: item.draft, contentHash: contentHash(item.draft), sizeBytes: size })
+      Object.assign(set, { versionCount: n, publishedVersion: n })
+      unset.draft = ''
+    }
+    await items.updateOne({ _id: item._id, status: 'draft' }, { $set: set, $unset: unset })
+    await events.insertOne({ _id: newId(), itemId: item._id, at: at(), actor: { kind: 'author', userId: principal.userId, name: user.name || '' }, type: 'published', message: 'Published to everyone on this server, as it was brought in.', version: set.publishedVersion })
+    const { draft: _draft, pendingVersion: _pending, ...rest } = item
+    return { ...rest, ...set }
   }
 
   async function answer(principal, item, input, { signature, repeated = false }) {
