@@ -109,7 +109,7 @@ function moveProblem(move, part, where, step, bad) {
 /** The journey rules as plain lines for the course builder's prompt (the same tables the compiler and the gate use). */
 export function journeyPromptText() {
   const presets = Object.entries(JOURNEY_PRESETS).map(([name, said]) => `${name}: ${said}`).join('; ')
-  return `Courses are journeys across one slate: the learner pans and zooms through it, so the camera reveals context before a question, never cuts from box to box. On any step you may set journey.before and journey.after (at most ${JOURNEY_LIMITS.before} before, ${JOURNEY_LIMITS.after} after, after plays once the question is answered) using these presets: ${presets}. Every move must reveal context, compare, or follow a thread; never re-frame the same thing. Put a question in context before asking it, and keep a question that asks before it teaches (a prediction or an estimate) away from the moment that gives the answer. On an exhibit, buildsOn names up to ${BUILDS_ON_MAX} earlier moments it builds on (the titles of earlier exhibits; a label of 4 words or fewer): they are drawn as threads between the moments. If unsure, leave journey out: the defaults use the canvas.`
+  return `Courses are journeys across one slate: the learner pans and zooms through it, so the camera reveals context before a question, never cuts from box to box. On any step you may set journey.before and journey.after (at most ${JOURNEY_LIMITS.before} before, ${JOURNEY_LIMITS.after} after, after plays once the question is answered; a part you leave out keeps its default) using these presets: ${presets}. Every move must reveal context, compare, or follow a thread; never re-frame the same thing. Put a question in context before asking it, and keep a question that asks before it teaches (a prediction or an estimate) away from the moment that gives the answer. On an exhibit, buildsOn names up to ${BUILDS_ON_MAX} earlier moments it builds on (the titles of earlier exhibits; a label of 4 words or fewer): they are drawn as threads between the moments. If unsure, leave journey out: the defaults use the canvas.`
 }
 
 // ---- planning a tour's beats -------------------------------------------------------------------------------------
@@ -174,7 +174,10 @@ export function planJourneys(script, tour, slates) {
     if (!place.exhibit && INTERACTIVE.has(stop.kind) && stop.kind !== 'eraCheck' && lastExhibit && lastExhibit.head === place.head) place.exhibit = lastExhibit.id
     const ctx = { stop, i, R, place, prev: tour.steps[i - 1] || null, next: tour.steps[i + 1] || null, frame, focus, seen, lastExhibit, scriptStep, firstMomentEra, slates, problems }
     const own = place.s && place.s.id === stop.id ? place.s.journey : undefined
-    const plan = own?.skip ? { before: [], after: [] } : own ? { before: own.before || [], after: own.after || [] } : defaultJourney(ctx)
+    // a journey written for one part keeps the defaults for the other (an agent that adds a connect after a moment
+    // still walks to it: the canvas items would otherwise fail on a walk the author never meant to remove)
+    const fallback = own?.skip || (own?.before && own?.after) ? null : defaultJourney(ctx)
+    const plan = own?.skip ? { before: [], after: [] } : own ? { before: own.before || fallback.before, after: own.after || fallback.after } : fallback
     const beats = resolveBeats(plan, ctx)
     if (beats.length > 1 || beats[0].through) stop.beats = beats
     frame = beats[beats.length - 1].box
@@ -273,7 +276,10 @@ function expand(name, ctx, part) {
       const head = { box: { x: rail.box.x, y: pin.box.y, width: pin.box.width, height: pin.box.height } }
       const from = pinView(prior || head, rail, place.section?.box)
       const to = pinView(pin, rail, place.section?.box)
-      return [{ id: 'walk', move: 'pan', reason: 'follow', box: to, path: [from], focus: [rail.box], region: rail.id }]
+      // lit: the timeline walked so far, up to and including this moment; the moments still ahead stay dim, so the pan
+      // reads as following the thread to where the course now stands (the whole rail lit was the same frame every time)
+      const walked = { x: rail.box.x, y: rail.box.y, width: Math.max(1, pin.box.x + pin.box.width - rail.box.x), height: rail.box.height }
+      return [{ id: 'walk', move: 'pan', reason: 'follow', box: to, path: [from], focus: [walked], region: rail.id }]
     }
     case 'inspect': {
       const spec = e && (R.get(`specimen:${e}`) || R.get(`quote:${e}`))
