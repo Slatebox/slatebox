@@ -3,7 +3,7 @@ import { Meteor } from 'meteor/meteor'
 import CONSTANTS from '../../../api/common/constants'
 import { isGuestRefusal } from '../../../api/common/guest-save.mjs'
 import { isCreditRefusal } from '../PayNotice'
-import { START_LIMITS, START_TALK_WORDS, START_WORDS, planTurnLines, planTurnText, startHistoryFor } from '../../../api/common/start-interview.mjs'
+import { AUTO_GO, START_LIMITS, START_TALK_WORDS, START_WORDS, planTurnLines, planTurnText, startHistoryFor, talkAutoStep } from '../../../api/common/start-interview.mjs'
 
 // The start conversation on a new slate (slate mode of start.interview.turn): the person's words from /new are the
 // first message, sent once when the panel first opens; each answer after is one turn; the plan the agent proposes is
@@ -14,7 +14,8 @@ const storeKey = (shareId) => `slatebox.startTalk.${shareId}`
 let counter = 0
 const newId = () => { counter += 1; return `talk-${Date.now().toString(36)}-${counter}` }
 
-/** The kept talk: [{ id, role: 'user' | 'assistant' | 'status', content, suggestions?, plan? }]. */
+/** The kept talk: [{ id, role: 'user' | 'assistant' | 'status', content, suggestions?, plan?, auto? }] (auto: an answer
+ * the page sent for the person when a question's wait ran out, growth tick 61). */
 export function readTalk(shareId) {
   try {
     const rows = JSON.parse(localStorage.getItem(storeKey(shareId)) || '[]')
@@ -27,24 +28,28 @@ export const DRAW_KEY = (shareId) => `slatebox.startTalk.draw.${shareId}`
 
 const reasonOf = (error, fallback) => error?.reason || error?.message || fallback
 
-export default function useStartTalk({ shareId, brief, onBuilt }) {
+export default function useStartTalk({ shareId, brief, onBuilt, typing = false }) {
   const [turns, setTurns] = useState(() => readTalk(shareId))
   const [waiting, setWaiting] = useState(null) // null | 'ask' | 'plan' | 'build'
   const [error, setError] = useState(null) // { code, message }
   const [refusal, setRefusal] = useState(null)
   const now = useRef(turns)
   const sentFirst = useRef(false)
+  // growth tick 61: the turn the person held (Not yet, Change something, typing), and whether this talk is built
+  const [held, setHeld] = useState(null)
+  const [built, setBuilt] = useState(false)
+  const [left, setLeft] = useState(null)
 
   const store = useCallback((next) => { now.current = next; setTurns(next); keepTalk(shareId, next) }, [shareId])
   const plan = [...turns].reverse().find((turn) => turn.plan)?.plan ?? null
   const answers = turns.filter((turn) => turn.role === 'user').length
 
-  const send = useCallback(async (said, { planNow = false } = {}) => {
+  const send = useCallback(async (said, { planNow = false, auto = false } = {}) => {
     const words = String(said ?? '').trim()
     if (!words || waiting) return false
     // the history the server reads: the person's and the agent's turns only (status lines are the server's own, for the eye)
     const history = startHistoryFor(now.current.filter((turn) => turn.role !== 'status').map((turn) => ({ role: turn.role, content: turn.plan ? planTurnText(turn.plan) : turn.content })))
-    const mine = { id: newId(), role: 'user', content: words }
+    const mine = { id: newId(), role: 'user', content: words, ...(auto && { auto: true }) }
     store([...now.current, mine])
     setError(null)
     setRefusal(null)
@@ -77,13 +82,14 @@ export default function useStartTalk({ shareId, brief, onBuilt }) {
     send(brief)
   }, [brief])
 
-  const build = useCallback(async () => {
+  const build = useCallback(async ({ auto = false } = {}) => {
     if (waiting) return
     setWaiting('build')
     setError(null)
     setRefusal(null)
     try {
-      const out = await Meteor.callAsync(M.talk.build, { shareId })
+      const out = await Meteor.callAsync(M.talk.build, { shareId, ...(auto === true && { auto: true }) })
+      setBuilt(true)
       store([...now.current, { id: newId(), role: 'status', content: out.drawBrief ? START_TALK_WORDS.drawing : START_TALK_WORDS.building }])
       if (out.drawBrief) { try { localStorage.setItem(DRAW_KEY(shareId), out.drawBrief) } catch { /* drawn from the button below instead */ } }
       onBuilt?.(out)
@@ -97,5 +103,29 @@ export default function useStartTalk({ shareId, brief, onBuilt }) {
     }
   }, [shareId, waiting, store, onBuilt])
 
-  return { turns, plan, waiting, error, refusal, answers, send, build, full: answers >= START_LIMITS.talkAnswers }
+  // Something on the slate within the first exchange (growth tick 61): what the talk does next on its own, counted down
+  // a second at a time; typing, a tap, Not yet or Change something stops it (talkAutoStep).
+  const step = talkAutoStep({ turns, waiting, error, refusal, built, held, typing })
+  const stepKey = step ? `${step.kind}:${step.turnId}` : null
+  const go = useRef(null)
+  go.current = (next) => {
+    if (next.kind === 'plan') send(AUTO_GO, { planNow: true, auto: true })
+    else build({ auto: true })
+  }
+  useEffect(() => {
+    if (!step) { setLeft(null); return undefined }
+    let n = step.seconds
+    setLeft(n)
+    if (n <= 0) { go.current(step); return undefined }
+    const timer = setInterval(() => {
+      n -= 1
+      setLeft(n)
+      if (n <= 0) { clearInterval(timer); go.current(step) }
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [stepKey])
+  const hold = useCallback(() => { if (step) setHeld(step.turnId) }, [stepKey])
+  const auto = step && left !== null ? { kind: step.kind, left: Math.max(0, left) } : null
+
+  return { turns, plan, waiting, error, refusal, answers, send, build, auto, hold, full: answers >= START_LIMITS.talkAnswers }
 }

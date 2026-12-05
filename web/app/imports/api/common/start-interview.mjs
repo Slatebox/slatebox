@@ -309,7 +309,40 @@ export const START_TALK_WORDS = Object.freeze({
   // answer before anything is built, and people left with the plan unbuilt)
   planLead: 'Here’s what I’d build. Build it now, or tell me more first.',
   planRefine: 'Optional, to fit it closer: {q}',
+  // something on the slate within the first exchange (growth tick 61): on PROD every real start conversation stopped at
+  // the agent's first question or at a plan nobody built, so the canvas held only their own words. A question waits a
+  // few seconds for an answer, then the agent goes ahead with what they said; a plan builds itself after a short
+  // countdown. Typing, a tap or Not yet stops either one; the talk goes on after the build.
+  autoAsk: 'No answer needed. I’ll make a first draft from what you said in {n}s.',
+  autoBuild: 'Building it in {n}s. Type to change it first.',
+  autoWent: 'You didn’t answer, so I went ahead with what you said. Tell me more any time.',
+  autoHold: 'Not yet',
 })
+
+/** How long the start conversation waits before it goes on by itself (growth tick 61), in seconds. */
+export const START_TALK_AUTO = Object.freeze({ askSeconds: 12, buildSeconds: 8 })
+/** The answer sent for the person when a question's wait runs out: the history carries it as their turn. */
+export const AUTO_GO = 'Go ahead with what I said so far.'
+
+/**
+ * What the start conversation does next on its own (growth tick 61), or null: { kind: 'plan' | 'build', turnId, seconds }.
+ * - A question (the latest turn is the agent's, with no plan) that nobody answers: the plan is asked for after
+ *   askSeconds, once per talk (never after an earlier wait ran out).
+ * - A plan nobody has built yet: Build it after buildSeconds, at once when the plan came from a wait that ran out
+ *   (the person already saw one countdown).
+ * Never while a turn or a build is under way, after an error or a refusal (no retries that spend turns), once built,
+ * while the person is typing, or for a turn they held (Not yet, Change something, typing).
+ * turns: the talk as the page keeps it ([{ id, role, content, plan?, auto? }], status lines among them).
+ */
+export function talkAutoStep({ turns = [], waiting = null, error = null, refusal = null, built = false, held = null, typing = false } = {}) {
+  if (waiting || error || refusal || built || typing) return null
+  const spoken = (Array.isArray(turns) ? turns : []).filter((turn) => turn && (turn.role === 'user' || turn.role === 'assistant'))
+  const last = spoken.at(-1)
+  if (!last || last.role !== 'assistant' || !last.id || last.id === held) return null
+  if (last.plan) return { kind: 'build', turnId: last.id, seconds: spoken.at(-2)?.auto === true ? 0 : START_TALK_AUTO.buildSeconds }
+  if (spoken.some((turn) => turn.auto === true)) return null
+  return { kind: 'plan', turnId: last.id, seconds: START_TALK_AUTO.askSeconds }
+}
 
 /**
  * What a plan turn says (growth tick 48): { lead, refine }. lead is Slatebox's own line, never the model's; refine is the

@@ -19,6 +19,17 @@ import useStartTalk, { readTalk } from './useStartTalk'
 const PLAN_NOW = 'That is enough. Make the plan.'
 const CHANGE = 'Change something: '
 
+// The talk going on by itself (growth tick 61): a question's wait, or a plan's countdown to Build it, with Not yet.
+function AutoLine({ auto, onHold }) {
+  const words = (auto.kind === 'build' ? START_TALK_WORDS.autoBuild : START_TALK_WORDS.autoAsk).replace('{n}', String(auto.left))
+  return (
+    <Box data-start-talk-auto={auto.kind} sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: .75, mt: .75 }}>
+      <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>{words}</Typography>
+      <Button size="small" onClick={onHold} data-start-talk-hold="" sx={{ textTransform: 'none' }}>{START_TALK_WORDS.autoHold}</Button>
+    </Box>
+  )
+}
+
 function PlanCard({ plan, onBuild, onChange, busy }) {
   return (
     <Box data-start-talk-plan="" sx={{ border: 1, borderColor: 'divider', borderRadius: 2, bgcolor: 'background.paper', p: 1.5, display: 'flex', flexDirection: 'column', gap: 1, mt: 1 }}>
@@ -46,8 +57,10 @@ function PlanCard({ plan, onBuild, onChange, busy }) {
 
 export default function StartTalkPanel({ shareId, startTalk, onClose, onBuilt }) {
   const brief = startTalk?.brief || ''
-  const { turns, plan, waiting, error, refusal, send, build, full } = useStartTalk({ shareId, brief, onBuilt })
   const [text, setText] = useState('')
+  const { turns, plan, waiting, error, refusal, send, build, auto, hold, full } = useStartTalk({ shareId, brief, onBuilt, typing: Boolean(text.trim()) })
+  // typing holds what the talk would do by itself: their words go first
+  const type = (value) => { if (String(value).trim()) hold(); setText(value) }
   const input = useRef(null)
   const lastPlan = turns.findLastIndex((turn) => turn.plan)
   const lastAsk = turns.findLastIndex((turn) => turn.role === 'assistant')
@@ -58,9 +71,9 @@ export default function StartTalkPanel({ shareId, startTalk, onClose, onBuilt })
     if (!ok && typed) setText(words)
   }
   const outOfTurns = Boolean(refusal) && !plan
-  const hold = waiting ? { reason: waiting === 'build' ? START_TALK_WORDS.building : waiting === 'plan' ? START_WORDS.planning : START_TALK_WORDS.thinking } : null
+  const busyHold = waiting ? { reason: waiting === 'build' ? START_TALK_WORDS.building : waiting === 'plan' ? START_WORDS.planning : START_TALK_WORDS.thinking } : null
   const composer = (
-    <ConversationComposer shareId={shareId} inputRef={input} value={text} onChange={setText} onSubmit={() => submit()} hold={hold}
+    <ConversationComposer shareId={shareId} inputRef={input} value={text} onChange={type} onSubmit={() => submit()} hold={busyHold}
       canSubmit={Boolean(text.trim()) && !waiting && !full} submitLabel="Send" maxLength={START_LIMITS.message}
       placeholder={plan ? 'Say what to change, or build it' : 'Answer in your own words'}
       error={error && error.code !== 'guest' ? error.message : ''}
@@ -77,6 +90,8 @@ export default function StartTalkPanel({ shareId, startTalk, onClose, onBuilt })
         {!turns.some((turn) => turn.role === 'user') && brief && <ChatTurn who="you">{brief}</ChatTurn>}
         {turns.map((turn, index) => {
           if (turn.role === 'status') return <Box component="li" key={turn.id} role="status" data-start-talk-status="" sx={{ listStyle: 'none', my: .5, typography: 'caption', color: 'text.secondary', textAlign: 'center' }}>{turn.content}</Box>
+          // an answer the page sent for them when a question's wait ran out: said as Slatebox's line, never as theirs
+          if (turn.role === 'user' && turn.auto) return <Box component="li" key={turn.id} role="status" data-start-talk-status="" data-start-talk-went="" sx={{ listStyle: 'none', my: .5, typography: 'caption', color: 'text.secondary', textAlign: 'center' }}>{START_TALK_WORDS.autoWent}</Box>
           if (turn.role === 'user') return <ChatTurn key={turn.id} who="you">{turn.content}</ChatTurn>
           const chips = index === lastAsk && !waiting && !turn.plan ? turn.suggestions || [] : []
           // a plan turn: Slatebox's own line, the card, then the agent's refining question as optional (planTurnLines)
@@ -89,8 +104,9 @@ export default function StartTalkPanel({ shareId, startTalk, onClose, onBuilt })
                     {chips.map((chip) => <Button key={chip} size="small" variant="outlined" data-start-talk-chip={chip} onClick={() => submit(chip)} sx={{ textTransform: 'none' }}>{chip}</Button>)}
                   </Box>
                 )}
-                {turn.plan && index === lastPlan && <PlanCard plan={turn.plan} busy={waiting === 'build'} onBuild={build}
-                  onChange={() => { setText(CHANGE); requestAnimationFrame(() => input.current?.focus()) }} />}
+                {turn.plan && index === lastPlan && <PlanCard plan={turn.plan} busy={waiting === 'build'} onBuild={() => build()}
+                  onChange={() => { hold(); setText(CHANGE); requestAnimationFrame(() => input.current?.focus()) }} />}
+                {auto && index === lastAsk && <AutoLine auto={auto} onHold={hold} />}
                 {lines?.refine && index === lastPlan && <Typography variant="body2" color="text.secondary" data-start-talk-refine="" sx={{ mt: .75, overflowWrap: 'anywhere' }}>{lines.refine}</Typography>}
               </>
             )}>{lines ? lines.lead : turn.content}</ChatTurn>

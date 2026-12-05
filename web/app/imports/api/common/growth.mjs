@@ -172,14 +172,36 @@ export function readPromptKind(kind) {
 
 // Side steps too: the start conversation (typed words on /new open a slate and a talk with the agent, which reads a
 // site the person named, proposes a plan and builds it), once per account each, and a talk that could not go on.
-export const START_STEPS = Object.freeze(['start-talk', 'start-site', 'start-plan', 'start-built', 'start-fallback'])
+// And (growth tick 61) the first change the agent made on a person's slate, once per account, with how long it took
+// (first-change, kind firstChangeKind: '<surface>.<auto|press>.<bucket>').
+export const START_STEPS = Object.freeze(['start-talk', 'start-site', 'start-plan', 'start-built', 'start-fallback', 'first-change'])
 export const START_STEP_LABELS = Object.freeze({
   'start-talk': 'Started a conversation from their own words',
   'start-site': 'Had a site read for their slate',
   'start-plan': 'Got a plan from the start conversation',
   'start-built': 'Built the start conversation’s plan',
   'start-fallback': 'Start conversation could not go on',
+  'first-change': 'Got the first change on their slate',
 })
+
+// Time to the first change (growth tick 61): where it came from (the start conversation's build), whether the person
+// pressed for it or it went ahead on its own after its countdown, and how long after the slate opened, in buckets.
+export const FIRST_CHANGE_SURFACES = Object.freeze(['talk'])
+export const FIRST_CHANGE_HOW = Object.freeze(['auto', 'press'])
+export const FIRST_CHANGE_BUCKETS = Object.freeze([['lt15s', 15], ['lt30s', 30], ['lt60s', 60], ['lt2m', 120], ['lt5m', 300], ['5m-plus', Infinity]])
+/** The kind of a first-change step: '<surface>.<how>.<bucket>', or null for an unknown surface or no time. */
+export function firstChangeKind(surface, how, ms) {
+  if (!FIRST_CHANGE_SURFACES.includes(surface) || !FIRST_CHANGE_HOW.includes(how)) return null
+  const seconds = Number(ms) / 1000
+  if (!Number.isFinite(seconds) || seconds < 0) return null
+  return `${surface}.${how}.${FIRST_CHANGE_BUCKETS.find(([, under]) => seconds < under)[0]}`
+}
+/** A first-change kind as kept: a known one, else none. */
+export function readFirstChangeKind(kind) {
+  if (typeof kind !== 'string') return null
+  const [surface, how, bucket, ...rest] = kind.split('.')
+  return !rest.length && FIRST_CHANGE_SURFACES.includes(surface) && FIRST_CHANGE_HOW.includes(how) && FIRST_CHANGE_BUCKETS.some(([name]) => name === bucket) ? kind : null
+}
 
 // Side steps too: Living architecture's slates opened from their GitHub pages (ref=github-arch,
 // imports/api/common/architecture-public.mjs): viewed, "Make one for your repo" and "Request to join" clicked,
