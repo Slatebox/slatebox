@@ -10,6 +10,8 @@ import { educationOf } from './education-status.mjs'
 export const VERIFY_PROBLEMS = Object.freeze({
   'sign-in': 401, attest: 400, invalid: 400, 'public-mail': 422, denied: 422, student: 422, taken: 409, unrecognized: 422,
   busy: 429, already: 409, revoked: 403, off: 503, 'not-on-this-server': 404,
+  // educator mode (education.staffMode): only Slatebox staff
+  forbidden: 403,
 })
 export function educationProblem(error) {
   const status = VERIFY_PROBLEMS[error?.error]

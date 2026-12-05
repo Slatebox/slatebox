@@ -13615,8 +13615,10 @@
               "google",
               "microsoft",
               "admin",
+              "staff",
               null
-            ]
+            ],
+            "description": "How they verified; staff is Slatebox staff's educator mode, a preview."
           },
           "verifiedOn": {
             "type": [
@@ -13862,6 +13864,168 @@
         "name": "request_education_review",
         "title": "Ask Slatebox to check a school",
         "description": "Ask a person at Slatebox to check a school it does not recognize yet, so the person can be verified as a teacher or staff member.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "education.staffMode",
+      "title": "Educator mode (staff preview)",
+      "description": "For Slatebox staff only (a verified @slatebox.com primary email address; anyone else is refused 403 forbidden): on (true) shows Slatebox as a verified teacher sees it, with the school type to preview as (k12, the default, or higher-ed); off (false) puts back the education record the account had before. A preview, never a real verification: it is not on badges or certificates and Admin › Education leaves it out. Slatebox Cloud only.",
+      "action": "education.staffMode",
+      "toolset": "education",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "profile:write",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/education/staff-mode",
+        "pathParams": [],
+        "queryParams": [],
+        "bodyParams": [
+          "on",
+          "track"
+        ],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "on": {
+            "type": "boolean",
+            "description": "true turns educator mode on, false turns it off."
+          },
+          "track": {
+            "type": "string",
+            "enum": [
+              "k12",
+              "higher-ed"
+            ],
+            "description": "The school type to preview as (on only). k12 when left out."
+          }
+        },
+        "required": [
+          "on"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "none",
+              "pending",
+              "review",
+              "verified",
+              "denied",
+              "revoked",
+              "lapsed"
+            ]
+          },
+          "active": {
+            "type": "boolean",
+            "description": "Everything in Slatebox Pro is theirs now, at no cost."
+          },
+          "track": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "k12",
+              "higher-ed",
+              null
+            ]
+          },
+          "domain": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The school's domain."
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "email-link",
+              "google",
+              "microsoft",
+              "admin",
+              "staff",
+              null
+            ],
+            "description": "How they verified; staff is Slatebox staff's educator mode, a preview."
+          },
+          "verifiedOn": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "renewsBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Renew by this date (once a year); it stays on for a short grace after."
+          },
+          "inGrace": {
+            "type": "boolean"
+          },
+          "inReview": {
+            "type": "boolean",
+            "description": "A person at Slatebox is checking their school."
+          },
+          "on": {
+            "type": "boolean",
+            "description": "Whether Slatebox is verifying teachers and staff now."
+          },
+          "allowance": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "pro",
+              null
+            ],
+            "description": "pro: the month's agent use and listening time are Pro's. Past them, their own key only."
+          },
+          "staffMode": {
+            "type": "boolean",
+            "description": "Whether educator mode is on now."
+          }
+        },
+        "required": [
+          "status",
+          "active",
+          "staffMode"
+        ]
+      },
+      "tool": {
+        "name": "set_educator_mode",
+        "title": "Turn educator mode (staff preview) on or off",
+        "description": "For Slatebox staff only: preview Slatebox as a verified teacher sees it, or turn the preview off.",
         "annotations": {
           "readOnlyHint": false,
           "destructiveHint": false,
@@ -36015,6 +36179,7 @@
               "education.review.denied",
               "education.domain.added",
               "education.domain.blocked",
+              "education.staffToggle",
               "feedback.sent",
               "feedback.statusChanged",
               "feedback.replied",
@@ -36546,6 +36711,7 @@
               "education.review.denied",
               "education.domain.added",
               "education.domain.blocked",
+              "education.staffToggle",
               "feedback.sent",
               "feedback.statusChanged",
               "feedback.replied",

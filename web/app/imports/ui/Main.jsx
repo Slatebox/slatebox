@@ -34,6 +34,7 @@ import SchoolIcon from '@mui/icons-material/School'
 import LibraryBooksIcon from '@mui/icons-material/LibraryBooks'
 import HubOutlinedIcon from '@mui/icons-material/HubOutlined'
 import FolderSpecialOutlinedIcon from '@mui/icons-material/FolderSpecialOutlined'
+import CastForEducationOutlinedIcon from '@mui/icons-material/CastForEducationOutlined'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 import PaletteIcon from '@mui/icons-material/Palette'
 
@@ -88,6 +89,9 @@ import MovedBanner from './components/selfhost/MovedBanner'
 import ProjectsNav from './components/projects/ProjectsNav'
 import { HeaderTeamSwitcher } from './components/teams/TeamSwitcher'
 import { educationActive } from '../api/education/entitlement.mjs'
+import { classesNavShown } from '../api/education/classroom-scope.mjs'
+import { EDUCATION_METHODS } from '../api/education/methods.mjs'
+import { isStudentAccount } from '../api/common/classroom.mjs'
 // logo color: #0F4C75
 const shrunkDrawerWidth = '50px !important'
 
@@ -272,6 +276,18 @@ export default function Main() {
   const teaching = educationActive(loadedUser?.education)
   const team = teaching ? 'classroom' : 'team'
   const Team = teaching ? 'Classroom' : 'Team'
+  // Classes in the menu (owner, 2026-12-05): a verified educator at once; a school address, a class team or a
+  // co-teacher by the server's answer (education.classroomHint, the one Share to Classroom reads). Never a
+  // student (their class view comes from their class link) or a guest.
+  const student = isStudentAccount(loadedUser)
+  const [classesHint, setClassesHint] = useState(null)
+  useEffect(() => {
+    if (!signedIn || teaching || student) return setClassesHint(null)
+    let live = true
+    Meteor.callAsync(EDUCATION_METHODS.classroomHint, { slateId: null }).then((hint) => { if (live) setClassesHint(hint) }, () => {})
+    return () => { live = false }
+  }, [loadedUser?._id, signedIn, teaching, student])
+  const showClasses = classesNavShown({ guest: !signedIn, student, reason: teaching ? 'educator' : classesHint?.reason, coTeacher: classesHint?.classes === true })
   const drawerItems = [
     {
       // On a phone too (phoneView.mjs, 2026-12-03).
@@ -294,6 +310,14 @@ export default function Main() {
       path: '/courses/mine',
       icon: <SchoolIcon />,
       show: Boolean(loadedUser),
+    },
+    {
+      // Classes: rosters, class codes, sign-in cards, OneRoster and ClassLink (pages/Classes.jsx). Teachers only
+      // (showClasses above). On a phone too, in the same menu.
+      title: 'Classes',
+      path: '/classes',
+      icon: <CastForEducationOutlinedIcon />,
+      show: showClasses,
     },
     {
       // Projects: drives of slates, with folders, shared like a drive. The open menu lists them under it.

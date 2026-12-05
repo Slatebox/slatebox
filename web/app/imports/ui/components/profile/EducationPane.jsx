@@ -15,6 +15,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { AccountActions, AccountPanel, AccountSection, FinePrint, SPACE } from '../../common/AccountLayout'
 import { EDUCATION_METHODS, EDUCATION_WORDS as W } from '../../../api/education/methods.mjs'
+import { STAFF_WORDS } from '../../../api/education/staff-mode.mjs'
 
 const day = (iso) => (iso ? new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }) : '')
 const field = { maxWidth: 480 }
@@ -61,6 +62,27 @@ export default function EducationPane() {
 
   if (status && status.here === false) {
     return <AccountPanel><AccountSection title={W.title}><Typography>{W.notHere}</Typography></AccountSection></AccountPanel>
+  }
+  // Slatebox staff's educator mode: a preview, said plainly, with the school type to preview as and the way off
+  if (status?.source === 'staff') {
+    // only a refusal is worth saying here: the page itself shows the change
+    const staff = async (input) => { await run(EDUCATION_METHODS.staffMode, input); setAnswer((a) => (a?.severity === 'error' ? a : null)) }
+    return (
+      <AccountPanel data-education-pane="" data-educator-mode="on">
+        <AccountSection title={STAFF_WORDS.toggle}>
+          <Alert severity="warning" data-educator-mode-note="">{STAFF_WORDS.preview}</Alert>
+          <TextField select label={STAFF_WORDS.trackLabel} value={status.track || 'k12'} disabled={busy} sx={{ ...field, mt: SPACE.tight }}
+            onChange={(e) => staff({ on: true, track: e.target.value })} inputProps={{ 'data-educator-mode-track': '' }}>
+            {Object.entries(W.tracks).map(([value, label]) => <MenuItem key={value} value={value}>{label}</MenuItem>)}
+          </TextField>
+          <AccountActions>
+            <Button variant="contained" color="secondary" component={RouterLink} to="/teach">Start teaching</Button>
+            <Button variant="outlined" disabled={busy} onClick={() => staff({ on: false })} data-educator-mode-off="">Turn off educator mode</Button>
+          </AccountActions>
+          {answer?.severity === 'error' && <Alert severity="error" sx={{ mt: SPACE.tight }} role="status">{answer.text}</Alert>}
+        </AccountSection>
+      </AccountPanel>
+    )
   }
   const line = statusLine(status)
   // renewal opens 30 days before the date; until then a verified person has nothing to do here

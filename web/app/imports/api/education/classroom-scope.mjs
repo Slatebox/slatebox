@@ -35,3 +35,15 @@ export const MORE_WAYS_WORDS = Object.freeze({
   show: 'More ways to share',
   hide: 'Fewer ways to share',
 })
+
+// Classes in the menu (owner, 2026-12-05: "yes add classes in the sidebar"): for the people Share to
+// Classroom opens for as teachers (a verified educator, a recognized school address, a class team) and a
+// rostered co-teacher. Never a student (they have their own class view, from their class link) or a guest.
+// classroom-mode alone (the host of a classroom room) is not enough: hosting a room is not teaching a class.
+export const CLASSES_NAV_REASONS = Object.freeze(['educator', 'school-email', 'class-team'])
+
+/** Whether the menu shows Classes. A guest or student flag that is truthy hides it; coTeacher counts only when true. */
+export function classesNavShown({ guest = false, student = false, reason = null, coTeacher = false } = {}) {
+  if (guest || student) return false
+  return coTeacher === true || CLASSES_NAV_REASONS.includes(reason)
+}

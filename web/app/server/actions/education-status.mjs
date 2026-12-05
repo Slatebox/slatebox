@@ -20,7 +20,7 @@ export const EDUCATOR_SCHEMA = {
     active: { type: 'boolean', description: 'Everything in Slatebox Pro is theirs now, at no cost.' },
     track: { type: ['string', 'null'], enum: ['k12', 'higher-ed', null] },
     domain: { type: ['string', 'null'], description: 'The school\'s domain.' },
-    source: { type: ['string', 'null'], enum: ['email-link', 'google', 'microsoft', 'admin', null] },
+    source: { type: ['string', 'null'], enum: ['email-link', 'google', 'microsoft', 'admin', 'staff', null], description: 'How they verified; staff is Slatebox staff\'s educator mode, a preview.' },
     verifiedOn: { type: ['string', 'null'] },
     renewsBy: { type: ['string', 'null'], description: 'Renew by this date (once a year); it stays on for a short grace after.' },
     inGrace: { type: 'boolean' },

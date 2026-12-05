@@ -6859,7 +6859,7 @@
       "index": "education.get({}): Education",
       "toolset": "education",
       "types": [],
-      "dts": "declare namespace slatebox.education {\n  /** Education. Slatebox Pro at no cost for verified teachers and school staff: the person's status (none, pending, review, verified, denied, revoked, lapsed), whether it is active, the school type (k12 or higher-ed) and the school's domain, how they verified, when it renews (once a year), and whether a person at Slatebox is checking their school. Past the month's agent use and listening time, only their own key works: nothing is ever paid. Never the school address. Slatebox Cloud only: a self-hosted server answers 404 not_on_this_server. */\n  function get(input: Record<string, unknown>): Promise<{\n    status: \"none\" | \"pending\" | \"review\" | \"verified\" | \"denied\" | \"revoked\" | \"lapsed\";\n    /** Everything in Slatebox Pro is theirs now, at no cost. */\n    active: boolean;\n    track?: \"k12\" | \"higher-ed\" | null;\n    /** The school's domain. */\n    domain?: string | null;\n    source?: \"email-link\" | \"google\" | \"microsoft\" | \"admin\" | null;\n    verifiedOn?: string | null;\n    /** Renew by this date (once a year); it stays on for a short grace after. */\n    renewsBy?: string | null;\n    inGrace?: boolean;\n    /** A person at Slatebox is checking their school. */\n    inReview?: boolean;\n    /** Whether Slatebox is verifying teachers and staff now. */\n    on?: boolean;\n    /** pro: the month's agent use and listening time are Pro's. Past them, their own key only. */\n    allowance?: \"pro\" | null;\n    [key: string]: unknown;\n  }>;\n}",
+      "dts": "declare namespace slatebox.education {\n  /** Education. Slatebox Pro at no cost for verified teachers and school staff: the person's status (none, pending, review, verified, denied, revoked, lapsed), whether it is active, the school type (k12 or higher-ed) and the school's domain, how they verified, when it renews (once a year), and whether a person at Slatebox is checking their school. Past the month's agent use and listening time, only their own key works: nothing is ever paid. Never the school address. Slatebox Cloud only: a self-hosted server answers 404 not_on_this_server. */\n  function get(input: Record<string, unknown>): Promise<{\n    status: \"none\" | \"pending\" | \"review\" | \"verified\" | \"denied\" | \"revoked\" | \"lapsed\";\n    /** Everything in Slatebox Pro is theirs now, at no cost. */\n    active: boolean;\n    track?: \"k12\" | \"higher-ed\" | null;\n    /** The school's domain. */\n    domain?: string | null;\n    /** How they verified; staff is Slatebox staff's educator mode, a preview. */\n    source?: \"email-link\" | \"google\" | \"microsoft\" | \"admin\" | \"staff\" | null;\n    verifiedOn?: string | null;\n    /** Renew by this date (once a year); it stays on for a short grace after. */\n    renewsBy?: string | null;\n    inGrace?: boolean;\n    /** A person at Slatebox is checking their school. */\n    inReview?: boolean;\n    /** Whether Slatebox is verifying teachers and staff now. */\n    on?: boolean;\n    /** pro: the month's agent use and listening time are Pro's. Past them, their own key only. */\n    allowance?: \"pro\" | null;\n    [key: string]: unknown;\n  }>;\n}",
       "tool": {
         "name": "get_education",
         "title": "Read the person's teacher or staff status",
@@ -6982,6 +6982,79 @@
         },
         "annotations": {
           "title": "Ask Slatebox to check a school",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "education.staffMode",
+      "id": "education.staffMode",
+      "title": "Educator mode (staff preview)",
+      "summary": "For Slatebox staff only (a verified @slatebox.com primary email address; anyone else is refused 403 forbidden): on (true) shows Slatebox as a verified teacher sees it, with the school type to preview as (k12, the default, or higher-ed); off (false) puts back the education record the account had before. A preview, never a real verification: it is not on badges or certificates and Admin › Education leaves it out. Slatebox Cloud only.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "profile:write",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/education/staff-mode",
+        "pathParams": [],
+        "queryParams": [],
+        "bodyParams": [
+          "on",
+          "track"
+        ]
+      },
+      "index": "education.staffMode({on,track?}): Educator mode (staff preview)",
+      "toolset": "education",
+      "types": [],
+      "dts": "declare namespace slatebox.education {\n  /** Educator mode (staff preview). For Slatebox staff only (a verified @slatebox.com primary email address; anyone else is refused 403 forbidden): on (true) shows Slatebox as a verified teacher sees it, with the school type to preview as (k12, the default, or higher-ed); off (false) puts back the education record the account had before. A preview, never a real verification: it is not on badges or certificates and Admin › Education leaves it out. Slatebox Cloud only. @scope profile:write */\n  function staffMode(input: {\n    /** true turns educator mode on, false turns it off. */\n    on: boolean;\n    /** The school type to preview as (on only). k12 when left out. */\n    track?: \"k12\" | \"higher-ed\";\n  }): Promise<({\n    status: \"none\" | \"pending\" | \"review\" | \"verified\" | \"denied\" | \"revoked\" | \"lapsed\";\n    /** Everything in Slatebox Pro is theirs now, at no cost. */\n    active: boolean;\n    track?: \"k12\" | \"higher-ed\" | null;\n    /** The school's domain. */\n    domain?: string | null;\n    /** How they verified; staff is Slatebox staff's educator mode, a preview. */\n    source?: \"email-link\" | \"google\" | \"microsoft\" | \"admin\" | \"staff\" | null;\n    verifiedOn?: string | null;\n    /** Renew by this date (once a year); it stays on for a short grace after. */\n    renewsBy?: string | null;\n    inGrace?: boolean;\n    /** A person at Slatebox is checking their school. */\n    inReview?: boolean;\n    /** Whether Slatebox is verifying teachers and staff now. */\n    on?: boolean;\n    /** pro: the month's agent use and listening time are Pro's. Past them, their own key only. */\n    allowance?: \"pro\" | null;\n    /** Whether educator mode is on now. */\n    staffMode: boolean;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "set_educator_mode",
+        "title": "Turn educator mode (staff preview) on or off",
+        "description": "For Slatebox staff only: preview Slatebox as a verified teacher sees it, or turn the preview off.\n\nEducator mode (staff preview). For Slatebox staff only (a verified @slatebox.com primary email address; anyone else is refused 403 forbidden): on (true) shows Slatebox as a verified teacher sees it, with the school type to preview as (k12, the default, or higher-ed); off (false) puts back the education record the account had before. A preview, never a real verification: it is not on badges or certificates and Admin › Education leaves it out. Slatebox Cloud only.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "on": {
+              "type": "boolean",
+              "description": "true turns educator mode on, false turns it off."
+            },
+            "track": {
+              "type": "string",
+              "enum": [
+                "k12",
+                "higher-ed"
+              ],
+              "description": "The school type to preview as (on only). k12 when left out."
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "on"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Turn educator mode (staff preview) on or off",
           "readOnlyHint": false,
           "destructiveHint": false,
           "idempotentHint": false,

@@ -31,12 +31,13 @@ import { SHARE_PRESENT_ROWS } from './share-present.mjs'
 import { FACILITATION_ROWS } from './facilitation.mjs'
 import { COURSE_ROWS } from './course.mjs'
 import { COURSES_ROWS } from './courses.mjs'
+import { EDUCATION_ROWS } from './education.mjs'
 
 export { cleanRequest, foldName, resolveVendor, vendorNames } from './words.mjs'
 
 // Every area's rows: the one list of what Ask Slatebox can do by words (scripts/conversational-parity.test.mjs and
 // scripts/conversational-guard.test.mjs read it).
-export const INTENT_ROWS = Object.freeze([...CONNECT_ROWS, ...IMPORT_ROWS, ...EXPORT_ROWS, ...SHARE_PRESENT_ROWS, ...FACILITATION_ROWS, ...COURSE_ROWS, ...COURSES_ROWS])
+export const INTENT_ROWS = Object.freeze([...CONNECT_ROWS, ...IMPORT_ROWS, ...EXPORT_ROWS, ...SHARE_PRESENT_ROWS, ...FACILITATION_ROWS, ...COURSE_ROWS, ...COURSES_ROWS, ...EDUCATION_ROWS])
 
 // The rows this file's matcher answers (connect, export). Import, share/present and facilitation rows keep their own
 // matchers, each run earlier in NativeCanvasConversation send(): import-match.mjs matchImportIntent,
@@ -44,7 +45,8 @@ export const INTENT_ROWS = Object.freeze([...CONNECT_ROWS, ...IMPORT_ROWS, ...EX
 // (import sources, rooms, Live) and words cleaned their own way, so they are never matched here.
 // course: "turn my post into a course: https://..." (owner 2026-12-05), the Make it a course card
 // My courses (courses.mjs: "show my courses", "continue my course") is answered here too.
-export const ROUTED_ROWS = Object.freeze([...CONNECT_ROWS, ...EXPORT_ROWS, ...COURSE_ROWS, ...COURSES_ROWS])
+// education: "I'm a teacher" (owner 2026-12-05), the Free for teachers card
+export const ROUTED_ROWS = Object.freeze([...CONNECT_ROWS, ...EXPORT_ROWS, ...COURSE_ROWS, ...COURSES_ROWS, ...EDUCATION_ROWS])
 
 function rowMatch(row, text, ctx) {
   if (typeof row.match === 'function') return row.match(text, ctx) || null
