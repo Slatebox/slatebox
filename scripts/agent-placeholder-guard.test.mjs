@@ -38,13 +38,17 @@ test("a drawing is judged on most of its new notes, and a real one passes", () =
   assert.equal(placeholderDrawing(nodes("Web app", "API", "Postgres", "Job queue", "Workers"), { message: ASK }), null);
   assert.equal(placeholderDrawing(nodes("Load balancer", "Worker", "Worker", "Worker", "API", "Postgres"), { message: ASK }), null);
   assert.equal(placeholderDrawing(nodes("Web app", "API", "TBD", "Postgres")), null);
-  // a drawing with no words at all
+  // a drawing with no words at all, and a title over five empty boxes (TEST sample 2026-12-05, 2 of 10 asks)
   assert.deepEqual(placeholderDrawing(nodes("", "", "<p></p>")), { notes: 3, junk: 3, examples: ["(empty)"] });
-  // fewer than three notes are not judged; notes with no words beside worded ones are shapes, pieces or pictures
+  assert.deepEqual(placeholderDrawing(nodes("SaaS Architecture", "", "", "", "", ""), { message: ASK }), { notes: 6, junk: 5, examples: ["(empty)"] });
+  // fewer than three notes are not judged; pictures, videos, ink and icons grouped on a note have no words to judge
   assert.equal(placeholderDrawing(nodes("TBD", "placeholder")), null);
-  assert.equal(placeholderDrawing(nodes("", "", "", "", "API", "Web app", "Postgres")), null);
-  // printable pieces numbered 1 to 9 under a title (the freeform-pieces fixture's drawing)
-  assert.equal(placeholderDrawing(nodes("Printable kit", "Print at 100%", ...Array.from({ length: 9 }, (_, i) => String(i + 1)), "", "", "")), null);
+  const icon = (groupId) => ({ options: { text: "", groupId } });
+  assert.equal(placeholderDrawing([...nodes("Web app", "API", "Postgres"), icon("a"), icon("b"), icon("c"), { options: { text: "", image: "x.png", photo: {} } }]), null);
+  // the architecture runs that passed on TEST: real names, their icons and a few empty notes beside them
+  assert.equal(placeholderDrawing(nodes("SaaS Architecture", "Web App Client", "API", "Database", "Queue", "Workers", "", "", "", ""), { message: ASK }), null);
+  // printable pieces numbered 1 to 9 under a title, a few left blank (the freeform-pieces fixture's drawing)
+  assert.equal(placeholderDrawing(nodes("Printable kit", "Print at 100%", "The kit", ...Array.from({ length: 9 }, (_, i) => String(i + 1)), "", "", "")), null);
   assert.equal(placeholderDrawing(null), null);
 });
 
