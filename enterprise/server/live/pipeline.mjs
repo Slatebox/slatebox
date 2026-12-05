@@ -296,8 +296,10 @@ export function createLivePipeline({ slates, presence = null, ai, store, config,
       }
       // the moments the agent could not hear and could not carry on from (a dropped Zoom stream)
       for (const gap of (store.sessions.gaps ? await store.sessions.gaps(session.id) : [])) desired.notes.push({ key: `gap:${gap.at}`, text: gap.text })
+      // Every board's room (its lanes and their headers, drawn by the page, not stored as notes) is in the way
+      // too: a new note lands on free space, never over a board (PROD 2026-12-05: notes over Action items' To do).
       const result = reconcileSlate({
-        desired, current: read.slate, owned, touched, waiting: new Set(), prefix: LIVE_PREFIX, instanceId: session.id, slateId: session.slateId,
+        desired, current: read.slate, owned, touched, waiting: new Set(), ghosts: read.rooms || [], prefix: LIVE_PREFIX, instanceId: session.id, slateId: session.slateId,
         source: 'the call', now: new Date(now()),
       })
       // a note a person deleted: its row is tombstoned, never added again
