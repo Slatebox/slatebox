@@ -17,7 +17,7 @@ import { validateScript, scriptFromCourse } from '../web/app/imports/api/common/
 import { JOURNEY_LIMITS, JOURNEY_PRESETS, beatIndex, beatsOf, cleanBeats, journeyPromptText, playedBeats, restIndex } from '../web/app/imports/api/common/learn/course-journey.mjs'
 import { holdsMiddle } from '../web/app/imports/api/common/learn/course-regions.mjs'
 import { journeyItems, courseQuality } from '../web/app/imports/api/common/learn/course-quality.mjs'
-import { backMove, keyAction, nextHeld, nextMove, skipBackMove, skipMove } from '../web/app/imports/ui/components/presentations/learnMode.mjs'
+import { backMove, keyAction, nextHeld, nextMove, skipBackMove, skipMove, stopBox } from '../web/app/imports/ui/components/presentations/learnMode.mjs'
 import { mountLiveDeck } from '../web/app/imports/ui/components/presentations/livePresenter.mjs'
 import { courseBarModel, courseSaver, startState } from '../web/app/imports/api/common/learn/course-bar.mjs'
 import { cleanBeat, mergePlace } from '../web/app/imports/api/common/learn/course-resume.mjs'
@@ -236,7 +236,7 @@ const SLATE = COURSE.slates[0]
 const TOUR = { ...COURSE.tour, steps: COURSE.tour.steps.filter((s) => s.slate === SLATE.key) }
 const at = (id) => TOUR.steps.findIndex((s) => s.id === id)
 
-async function stage({ reduced = false, size = { w: 1440, h: 900 } } = {}) {
+async function stage({ reduced = false, size = { w: 1440, h: 900 }, mode = 'learn', tour = TOUR } = {}) {
   const dom = new JSDOM('<!doctype html><html><head></head><body><div id="host"></div></body></html>')
   const win = dom.window
   const doc = win.document
@@ -245,8 +245,10 @@ async function stage({ reduced = false, size = { w: 1440, h: 900 } } = {}) {
   Object.defineProperty(host, 'clientHeight', { value: size.h, configurable: true })
   let vb = { x: 0, y: 0, width: 1000, height: 1000 }
   const views = []
+  // whether the slate was on screen as each viewbox was written (the canvas's rolled host)
+  const seen = []
   const slate = {
-    canvas: { viewbox(...args) { if (!args.length || args[0] == null) return { ...vb }; const [x, y, width, height] = args; vb = { x, y, width, height }; views.push(vb); return this } },
+    canvas: { viewbox(...args) { if (!args.length || args[0] == null) return { ...vb }; const [x, y, width, height] = args; vb = { x, y, width, height }; views.push(vb); seen.push(host.querySelector('.sbp-roll')?.style.visibility !== 'hidden'); return this } },
     nodes: { allNodes: [], one: () => null }, loadJSON: async () => {}, disablePanZoom() {}, enablePanZoom() {}, effect: () => true, destroy() {},
   }
   slate.camera = new Camera(slate)
@@ -258,13 +260,13 @@ async function stage({ reduced = false, size = { w: 1440, h: 900 } } = {}) {
   const attach = (_slate, model, opts) => { const b = { model, opts, readOnly: opts.readOnly, setReadOnly(v) { this.readOnly = v }, whenDrawn: async () => {}, pulse() {}, destroy() {} }; boards.set(model, b); return b }
   const steps = []
   const player = await mountLiveDeck({
-    host, Slatebox, slateJSON: { options: { containerStyle: { backgroundColor: '#15110e' } }, nodes: [] }, deck: TOUR, reduced, name: 'AI',
-    onStep: (e) => steps.push(e), mode: 'learn', learn: { boards: SLATE.boards, attach, onAnswer: async () => true },
+    host, Slatebox, slateJSON: { options: { containerStyle: { backgroundColor: '#15110e' } }, nodes: [] }, deck: tour, reduced, name: 'AI',
+    onStep: (e) => steps.push(e), mode, ...(mode === 'learn' && { learn: { boards: SLATE.boards, attach, onAnswer: async () => true } }),
   })
   const q = (sel) => host.querySelector(sel)
   const key = (k, init = {}) => doc.body.dispatchEvent(new win.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...init }))
   const boardFor = (id) => boards.get(SLATE.boards.find((b) => b.id === id)?.model)
-  return { player, q, key, steps, flights, views, boardFor, win }
+  return { player, q, key, steps, flights, views, seen, boardFor, win }
 }
 
 test('the presenter plays a beat per press: the camera moves within the stop, the skip chip shows on the approach, the bar is told the beat', async () => {
@@ -443,4 +445,113 @@ test('the course builder\'s agent chooses beats: presets in its tool, the rules 
   assert.equal(script.camera, 2)
   assert.deepEqual(script.steps.find((s) => s.title === 'The second one').buildsOn, [{ id: made.steps[0].id }])
   assert.ok(script.steps.every((s) => s.buildsOnTitles === undefined))
+})
+
+// ---- camera polish (skeptical review of the journeys, 2026-12-05) -----------------------------------------------------
+
+test('the opening frame is the stop as framed: the slate stays out of sight until the first cut lands (learn mode only)', async () => {
+  const s = await stage()
+  const roll = s.q('.sbp-roll')
+  // the engine drew the slate at its own viewbox as it loaded (a corner at full size): a learner saw it for about 2 s
+  assert.equal(roll.style.visibility, 'hidden', 'mounted: the slate is not shown before the camera frames a stop')
+  await s.player.goTo(0, { instant: true })
+  assert.equal(roll.style.visibility, '', 'shown once the first stop is framed')
+  assert.ok(s.views.length > 0)
+  assert.ok(s.seen.every((on) => on === false), 'every viewbox of the first cut is written before the slate is shown')
+  // later moves never hide it again: the camera flies in view
+  const before = s.views.length
+  await s.player.next()
+  assert.equal(roll.style.visibility, '')
+  assert.ok(s.views.length > before && s.seen.slice(before).every(Boolean))
+  // present mode is as it was: its slate is shown at once
+  const p = await stage({ mode: 'present' })
+  assert.equal(p.q('.sbp-roll').style.visibility, '')
+})
+
+test('a phone frames a check group\'s first question alone: its markers big enough to drag (the 390 era-check stall)', async () => {
+  for (const c of [AI_C, SEC_C]) {
+    const groups = c.tour.steps.filter((t) => t.kind === 'eraCheck' && !t.id.includes('~') && c.tour.steps.some((u) => u.id === `${t.id}~q2`))
+    assert.ok(groups.length > 0)
+    for (const g of groups) {
+      // the first stop frames the plate across the whole group and its first question (wider than a phone can read)
+      assert.ok(g.narrow, `${g.id}: a phone framing`)
+      assert.ok(g.narrow.width < g.box.width * 0.6, `${g.id}: the question alone, not the group (${g.narrow.width} of ${g.box.width})`)
+      assert.ok(holdsMiddle(g.box, g.narrow), `${g.id}: inside the stop`)
+      const q1 = regionsOf(c).get(`station:${g.id}`)
+      assert.ok(q1 && holdsMiddle(g.narrow, { x: g.narrow.x + 10, y: g.narrow.y + 10, width: 10, height: 10 }))
+      assert.equal(stopBox(g, 390), g.narrow, 'a phone frames the question')
+      assert.equal(stopBox(g, 1440), g.box, 'a wide screen frames the plate and the question, as before')
+      assert.equal(stopBox({ ...g, phone: true }, 390), g.box, 'a stop the phone layout placed keeps its own box')
+    }
+  }
+  // it reaches the player: the published deck keeps it
+  const deck = sanitizeBakedDeck(courseTourDeck(AI_C, { itemId: 'builtin-course-ai-2010-2026', version: 1, shareIds: { 'ai-2010-2026': 'sh1' } }))
+  const kept = deck.steps.find((t) => t.id === 'c-check-era-1')
+  assert.deepEqual(kept.narrow, stop(AI_C, 'c-check-era-1').narrow)
+  // the presenter at 390 frames it: the slate's view about a third as wide as the whole group's
+  const i = at('c-check-era-1')
+  const wide = await stage({ size: { w: 390, h: 844 }, tour: { ...TOUR, steps: TOUR.steps.map(({ narrow: _n, ...t }) => t) } })
+  await wide.player.goTo(i, { instant: true })
+  const close = await stage({ size: { w: 390, h: 844 } })
+  await close.player.goTo(i, { instant: true })
+  assert.ok(close.views.at(-1).width < wide.views.at(-1).width * 0.6, `${close.views.at(-1).width} vs ${wide.views.at(-1).width}`)
+  // a wide screen is unchanged
+  const d1 = await stage()
+  await d1.player.goTo(i, { instant: true })
+  const d2 = await stage({ tour: { ...TOUR, steps: TOUR.steps.map(({ narrow: _n, ...t }) => t) } })
+  await d2.player.goTo(i, { instant: true })
+  assert.deepEqual(d1.views.at(-1), d2.views.at(-1))
+})
+
+test('a phone frames an era\'s overview by its title and first two moments, not the whole era', () => {
+  for (const c of [AI_C, SEC_C]) {
+    const R = regionsOf(c)
+    // every era that holds moments (a closing era of checks alone has none to frame)
+    const framed = c.tour.steps.filter((t) => t.kind === 'frame' && [...R.values()].some((r) => r.era === t.era && r.kind === 'moment'))
+    assert.ok(framed.length > 0)
+    for (const f of framed) {
+      assert.ok(f.narrow, `${f.id}: a phone framing`)
+      assert.ok(f.narrow.width <= f.box.width * 0.55 && f.narrow.width * f.narrow.height < f.box.width * f.box.height * 0.4, `${f.id}: tighter than the whole era`)
+      assert.ok(holdsMiddle(f.box, f.narrow))
+      const firsts = [...R.values()].filter((r) => r.era === f.era && r.kind === 'pin').sort((a, b) => a.box.x - b.box.x).slice(0, 2)
+      for (const p of firsts) assert.ok(holdsMiddle(f.narrow, p.box), `${f.id}: holds ${p.id}`)
+    }
+  }
+})
+
+test('the paper push-in reads something new: the source\'s own words (attributed), its year and venue, and why it mattered, in the display face; never said twice', () => {
+  const words = (c) => new Map(c.slates.flatMap((sl) => sl.nodes).map((n) => [String(n.id), n]))
+  const texts = (c, prefix) => [...words(c).values()].filter((n) => String(n.id).startsWith(prefix)).map((n) => String(n.text || ''))
+  const display = AI.script.type?.display || 'Fraunces'
+  let quoted = 0
+  for (const [c, e] of [[AI_C, AI], [SEC_C, SEC]]) {
+    const W = words(c)
+    for (const x of e.script.steps.filter((t) => t.kind === 'exhibit')) {
+      const card = `${x.id}__specimen__`
+      const on = texts(c, card)
+      const lead = x.artifacts.find((a) => a.url === x.quote?.source) || x.artifacts.find((a) => a.type === 'paper') || x.artifacts[0]
+      const year = String(lead.date).slice(0, 4)
+      assert.ok(on.some((t) => t.startsWith(year)), `${x.id}: the year on the card`)
+      if (lead.venue) assert.ok(on.some((t) => t.includes(lead.venue)), `${x.id}: the venue on the card`)
+      // why it mattered, in the course's display face, and no longer repeated in the story column
+      assert.equal(W.get(`${card}why`)?.text, x.whyItMattered, `${x.id}: why it mattered on the card`)
+      assert.equal(W.get(`${card}why`)?.style.fontFamily, e.script.type?.display || display)
+      assert.equal(W.get(`${x.id}__why`), undefined, `${x.id}: said once`)
+      if (x.quote && x.quote.source === lead.url) {
+        quoted += 1
+        // the course's own quote, word for word, attributed: nothing written for the card
+        assert.equal(W.get(`${card}quote`)?.text, '“' + x.quote.text + '”')
+        assert.equal(W.get(`${card}quote-by`)?.text, '— ' + x.quote.by)
+        assert.equal(W.get(`${card}quote`)?.style.fontFamily, e.script.type?.display || display)
+        assert.equal(W.get(`${x.id}__quote`), undefined, `${x.id}: the quote is said once, on the card`)
+        // the moment's quote region is on the card, so a push into the quote is a push into the paper
+        assert.ok(holdsMiddle(regionsOf(c).get(`specimen:${x.id}`).box, regionsOf(c).get(`quote:${x.id}`).box))
+      } else if (lead.summary) {
+        assert.equal(W.get(`${card}said`)?.text, lead.summary)
+      }
+      // more on the card than its title and who made it (the review: "only the title and the authors")
+      assert.ok(on.filter(Boolean).length >= 5, `${x.id}: ${on.length} lines`)
+    }
+  }
+  assert.equal(quoted, AI.script.steps.filter((t) => t.kind === 'exhibit').length, 'every AI moment\'s card carries its quote')
 })
