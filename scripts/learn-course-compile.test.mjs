@@ -1,6 +1,7 @@
 // A course IS a slate (course-compile.mjs + course-layout.mjs): the compiler turns a course script into real slates.
 //   - pure and deterministic: the same script compiles to the same output, byte for byte, with no clock or chance;
-//   - every interactive step becomes a smart component board, a callout joined to its prompt by a line, and a tour gate;
+//   - every interactive step becomes a smart component board led by its question (no callout, no arrow: the owner,
+//     2026-12-05) and a tour gate; a walked version (production's) keeps its callout joined to its prompt by a line;
 //   - the client output holds no answers: the keys (keys.mjs shape) and the releases (reveal, explanations) stay apart;
 //   - the art is baked in as kitArtwork notes painted in each era's palette;
 //   - AI 2010 to 2026 fits the size budget on one slate; past the budget a course splits per era, with drill stops;
@@ -72,10 +73,19 @@ test('the compiler is pure: no Meteor, no clock, no chance, so it runs the same 
   }
 })
 
-// ---- every interactive step: a board, a callout and a gate ----------------------------------------------------------
+// ---- every interactive step: a board, its question and a gate ------------------------------------------------------
 
-test('every interactive step produces a smart component board, a callout joined to its prompt, and a tour gate', () => {
-  for (const c of BUILT) {
+/** No callout pill and no arrow at a station: its question leads, the board right under it (the owner, 2026-12-05). */
+function noCallout(board, stop, id) {
+  assert.equal(board.callout, undefined, `${id}: no callout`)
+  const plate = nodeOf(board.slate, board.plate)
+  assert.equal(board.slate.nodes.some((n) => /__callout$/.test(n.id) && within(n, plate)), false, `${id}: no callout note on its plate`)
+  assert.equal(board.slate.lines.some((l) => l.from === board.prompt || l.to === board.prompt), false, `${id}: no arrow to its question`)
+  assert.equal(Object.hasOwn(stop.gate || {}, 'callout'), false, `${id}: its gate points at no callout`)
+}
+
+test('every interactive step produces a smart component board, a callout joined to its prompt, and a tour gate (a walked version, as production plays it)', () => {
+  for (const c of COURSES.map((x) => ({ ...x, out: compile(x, { callouts: true }) }))) {
     const interactive = c.script.steps.filter((s) => STATION_KINDS[s.kind])
     assert.ok(interactive.length >= 5, c.name)
     const all = c.out.slates.flatMap((s) => s.boards.map((b) => ({ ...b, slate: s })))
@@ -107,6 +117,28 @@ test('every interactive step produces a smart component board, a callout joined 
       assert.ok(within({ ...board.origin, width: board.footprint.width, height: board.footprint.height }, plate), `${step.id}: the board sits on its plate`)
       assert.ok(within(plate, stop.box), `${step.id}: the stop frames the station`)
     }
+  }
+})
+
+test('every interactive step produces a smart component board led by its question, with no callout or arrow, and a tour gate', () => {
+  for (const c of BUILT) {
+    const all = c.out.slates.flatMap((s) => s.boards.map((b) => ({ ...b, slate: s })))
+    const interactive = c.script.steps.filter((s) => STATION_KINDS[s.kind])
+    for (const step of interactive) {
+      const board = all.find((b) => b.stepId === step.id && b.role !== 'rating')
+      assert.ok(board, `${c.name}: ${step.id} has a board`)
+      const stop = c.out.tour.steps.find((t) => t.id === step.id)
+      noCallout(board, stop, step.id)
+      assert.deepEqual(stop.gate, { component: board.id, need: STATION_KINDS[step.kind].need }, step.id)
+      // the question leads: the first words on the plate, across it, and the board right under it
+      const plate = nodeOf(board.slate, board.plate)
+      const prompt = nodeOf(board.slate, board.prompt)
+      assert.ok(within(prompt, plate) && prompt.y - plate.y <= 60, `${step.id}: its question leads the plate`)
+      assert.ok(prompt.y + prompt.height <= board.origin.y, `${step.id}: the board is under its question`)
+      assert.ok(within(plate, stop.box), `${step.id}: the stop frames the station`)
+    }
+    // the finale's rating station too
+    for (const r of all.filter((b) => b.role === 'rating')) noCallout(r, c.out.tour.steps.find((t) => t.id === r.stepId), r.id)
   }
 })
 
@@ -492,15 +524,13 @@ test('round 2: compiling the same script twice gives identical output, and the s
   assert.doesNotMatch(source, /Date\.now|new Date\(|Math\.random|crypto\./)
 })
 
-test('round 2: each kind is its catalog\'s smart component at its natural size, on its plate, with its callout and stop', () => {
-  const words = { timeline: 'Place it', estimate: 'Estimate', spectrum: 'Your view', rank: 'Rank it', tree: 'Sort it', pipeline: 'Build it' }
+test('round 2: each kind is its catalog\'s smart component at its natural size, on its plate, led by its question, and its stop', () => {
   for (const [kind, step] of Object.entries(R2_STEPS)) {
     const board = r2Board(step.id)
     assert.ok(board, step.id)
     assert.equal(board.kind, kind, `${step.id}: the catalog's own kind`)
     assert.equal(STATION_KINDS[kind].kind, kind)
-    assert.equal(nodeOf(board.slate, board.callout).text, words[kind])
-    assert.ok(board.slate.lines.some((l) => l.from === board.callout && l.to === board.prompt), `${step.id}: callout joined to its prompt`)
+    noCallout(board, R2_OUT.tour.steps.find((t) => t.id === step.id), step.id)
     assert.equal(nodeOf(board.slate, board.prompt).text, step.prompt)
     assert.equal(board.interactionId, step.interactionId)
     assert.equal(board.teaches, step.teaches)
@@ -536,7 +566,7 @@ test('round 2: each kind is its catalog\'s smart component at its natural size, 
     const plate = nodeOf(board.slate, board.plate)
     assert.ok(within({ ...board.origin, width: board.footprint.width, height: board.footprint.height }, plate), `${step.id}: the board sits on its plate`)
     const stop = R2_OUT.tour.steps.find((t) => t.id === step.id)
-    assert.deepEqual(stop.gate, { component: board.id, need: 'answered', callout: board.callout }, `${step.id}: a step on its own is practice, never held against the learner`)
+    assert.deepEqual(stop.gate, { component: board.id, need: 'answered' }, `${step.id}: a step on its own is practice, never held against the learner`)
     assert.ok(within(plate, stop.box), `${step.id}: the stop frames the station`)
   }
   // an estimate with a reveal gets its reveal slot, named by its reveal rule with the truth
@@ -632,7 +662,9 @@ test('round 2: an era check of round 2 questions is a check group: a board per q
     assert.equal(b.stepId, step.id, `${b.id} stands for the era check`)
     assert.equal(b.pathStepId, 'check-era-1')
     assert.deepEqual(b.group, { index: i, of: 4, points: 1, passMark: 75 })
-    assert.equal(nodeOf(slate, b.callout).text, `Question ${i + 1} of 4`)
+    // its number is the course bar's to say ("Question 2 of 4"): no callout card on the slate
+    assert.equal(b.callout, undefined, b.id)
+    assert.equal(nodeOf(slate, noteId(`${step.id}-q${i + 1}`, 'callout')), undefined, b.id)
     assert.equal(nodeOf(slate, b.prompt).text, ERA1_GROUP[i].prompt)
     assert.ok(R2_OUT.keys[slate.key][b.id], `${b.id} has its keys`)
     if (b.model.quiz) assert.equal(b.model.quiz.mode, 'graded', b.id)
@@ -646,10 +678,9 @@ test('round 2: an era check of round 2 questions is a check group: a board per q
   assert.ok(plates[0].x === plates[2].x && plates[1].x === plates[3].x && plates[0].x < plates[1].x)
   assert.ok(plates[0].y === plates[1].y && plates[2].y > plates[0].y + plates[0].height - 1)
   for (let i = 0; i < plates.length; i++) for (let j = i + 1; j < plates.length; j++) assert.ok(!overlap(plates[i], plates[j]), `${members[i].id} / ${members[j].id}`)
-  // the era check's own plate: its callout joined to how many questions and the pass mark
-  const head = noteId(step.id, 'callout')
-  assert.equal(nodeOf(slate, head).text, 'Era check')
-  assert.ok(slate.lines.some((l) => l.from === head && l.to === noteId(step.id, 'prompt')))
+  // the era check's own plate: how many questions and the pass mark, with no callout and no arrow
+  assert.equal(nodeOf(slate, noteId(step.id, 'callout')), undefined)
+  assert.equal(slate.lines.some((l) => l.to === noteId(step.id, 'prompt') || members.some((b) => l.to === b.prompt)), false)
   assert.match(nodeOf(slate, noteId(step.id, 'prompt')).text, /^4 questions on what you just walked through\. Get 75% right to pass this era\.$/)
   // the tour: a stop per board in order (the first is the script step's own id), the gate only on the last
   const ids = R2_OUT.tour.steps.map((t) => t.id)
@@ -664,7 +695,7 @@ test('round 2: an era check of round 2 questions is a check group: a board per q
   })
   assert.ok(within(nodeOf(slate, noteId(step.id, 'plate')), stops[0].box), 'the first stop shows the era check\'s plate too')
   assert.deepEqual(stops.map((s) => Boolean(s.gate)), [false, false, false, true])
-  assert.deepEqual(stops[3].gate, { component: members[3].id, need: 'passed', callout: members[3].callout, group: step.id })
+  assert.deepEqual(stops[3].gate, { component: members[3].id, need: 'passed', group: step.id })
   // what each question releases: its explanation, and the truth for a round 2 one
   assert.deepEqual(R2_OUT.releases[members[0].id], { truth: 'place', explain: { q1: ERA1_GROUP[0].explain } })
   assert.deepEqual(R2_OUT.releases[members[1].id], { explain: { q1: ERA1_GROUP[1].explain } })
@@ -730,9 +761,9 @@ test('live courses: every interactive step is its smart component with a stop an
       assert.equal(mine.length, 1, `${c.name}: ${step.id} is one board`)
       const [board] = mine
       assert.equal(board.kind, STATION_KINDS[step.kind].kind, step.id)
-      assert.ok(board.slate.lines.some((l) => l.from === board.callout && l.to === board.prompt), `${step.id}: callout joined to its prompt`)
       const stop = c.out.tour.steps.find((t) => t.id === step.id)
-      assert.deepEqual(stop.gate, { component: board.id, need: STATION_KINDS[step.kind].need, callout: board.callout }, step.id)
+      noCallout(board, stop, step.id)
+      assert.deepEqual(stop.gate, { component: board.id, need: STATION_KINDS[step.kind].need }, step.id)
       if (step.teaches) assert.equal(board.teaches ?? step.teaches, step.teaches, step.id)
     }
     for (const step of c.script.steps.filter((s) => s.kind === 'eraCheck')) {
@@ -745,7 +776,8 @@ test('live courses: every interactive step is its smart component with a stop an
       const at = ids.indexOf(step.id)
       const stops = c.out.tour.steps.slice(at, at + members.length)
       assert.deepEqual(stops.map((t) => Boolean(t.gate)), members.map((_, i) => i === members.length - 1), `${step.id}: the gate on the last board only`)
-      assert.deepEqual(stops.at(-1).gate, { component: members.at(-1).id, need: 'passed', callout: members.at(-1).callout, group: step.id })
+      assert.deepEqual(stops.at(-1).gate, { component: members.at(-1).id, need: 'passed', group: step.id })
+      members.forEach((b, i) => noCallout(b, stops[i], b.id))
     }
     assert.deepEqual(Object.keys(checkGroups(c.out.slates)).sort(), c.script.steps.filter((s) => s.kind === 'eraCheck').map((s) => s.id).sort(), c.name)
   }

@@ -21,7 +21,7 @@
 // course's editors read them.
 import { createHash } from 'node:crypto'
 import { BUILTIN_AUTHOR, LIBRARY_LICENSE } from '../../imports/api/common/library-model.mjs'
-import { LIBRARY_COURSES, LIBRARY_COURSE_CATALOG } from '../../imports/api/common/learn/library-courses/index.mjs'
+import { LIBRARY_COURSES, LIBRARY_COURSE_CATALOG, WALKED_LIBRARY_VERSIONS } from '../../imports/api/common/learn/library-courses/index.mjs'
 import { buildQuizBoard } from '../../imports/api/common/learn/quiz.mjs'
 import { buildExerciseBoard } from '../../imports/api/common/learn/exercises.mjs'
 import { cleanCourse } from '../../imports/api/common/learn/course-model.mjs'
@@ -248,7 +248,9 @@ function versionHash(content, secrets, compiled = null) {
  * The course compiled to slates (a course IS a slate): its own guided script, else the script made from its course
  * (scriptFromCourse), the same script the version plays. Every course plays as slates; there is no other player.
  */
-export const compiledCourse = (entry) => compileCourse(entry.script || scriptFromCourse(entry), { path: entry.steps })
+export const compiledCourse = (entry) => compileCourse(entry.script || scriptFromCourse(entry), { path: entry.steps, ...(WALKED.has(entry) && { callouts: true }) })
+/** The walked library versions (what production seeds): compiled as they walked, callouts and all, byte for byte. */
+const WALKED = new Set(Object.values(WALKED_LIBRARY_VERSIONS))
 
 /** What a version records of its published slates (no answer): which slate each key is, its root, its tour. */
 export const compiledRecord = (compiled, published) => ({
