@@ -5,8 +5,8 @@
 import { OUTLINE_TOOL, STEP_TOOL, readToolInput } from '../../learn/builder.mjs'
 import { BUILD_LIMITS, cleanOutline, cleanStepDraft, outlineSteps } from '../../../imports/api/common/learn/course-build.mjs'
 import { verdict } from './answer.mjs'
-import { DRAFT_TOOL, REVIEW_TOOL, REVISE_TOOL, SCOPE_TOOL, PALETTE_NAMES, PUBLIC_BUILD_LIMITS, SCENE_IDS, parseCandidates, partsFromDraft, sourceCatalog } from '../../learn/public-builder.mjs'
-import { COLUMN_SHARE_MAX, RUBRIC_KEYS, RUN_MAX, fitPromptText } from '../../../imports/api/common/learn/course-quality.mjs'
+import { DRAFT_TOOL, REVIEW_TOOL, REVISE_TOOL, SCOPE_TOOL, PALETTE_NAMES, PUBLIC_BUILD_LIMITS, SCENE_IDS, lengthPlan, parseCandidates, partsFromDraft, sourceCatalog } from '../../learn/public-builder.mjs'
+import { COLUMN_SHARE_MAX, QUALITY_LIMITS, RUBRIC_KEYS, RUN_MAX, fitPromptText } from '../../../imports/api/common/learn/course-quality.mjs'
 import { SCRIPT_LIMITS } from '../../../imports/api/common/learn/course-script.mjs'
 
 const FACTS = [
@@ -62,7 +62,14 @@ const PUBLIC_SAMPLES = [
   publicSample('publicResearchSource', 'Public course: finding sources around a page the person named', 'publicResearch', { 'learn.public.research.system': { count: 10, quoteWords: SCRIPT_LIMITS.quoteWords }, 'learn.public.research.user': { minutes: 10, audience: 'Some background', sensitive: 'none', topic: 'Phishing', angle: '' }, 'learn.public.research.source': { address: 'https://example.com/', source: SOURCE } }),
   publicSample('publicDraft', 'Public course: the draft from confirmed sources', 'publicDraft', {
     'learn.public.draft.system': { minSections: PUBLIC_BUILD_LIMITS.sections[0], maxSections: PUBLIC_BUILD_LIMITS.sections[1], minQuestions: PUBLIC_BUILD_LIMITS.eraQuestions[0], scenes: SCENE_IDS.join(', '), palettes: PALETTE_NAMES.join(', '), fit: fitPromptText() },
-    'learn.public.draft.user': { minutes: 10, audience: 'New to it', sensitive: 'none', topic: 'The race to the Moon', angle: '', sources: JSON.stringify(sourceCatalog(PUBLIC_SOURCES)) },
+    'learn.public.draft.user': { minutes: 10, audience: 'New to it', sensitive: 'none', topic: 'The race to the Moon', angle: '', sources: JSON.stringify(sourceCatalog(PUBLIC_SOURCES)), plan: lengthPlan(10) || 'none' },
+    'tool.draft_course_script': {},
+  }),
+  // the self-review: the same draft call again, with the first draft and its quality review in hand (public-builder.mjs improve)
+  publicSample('publicImprove', 'Public course: the self-review writes the draft again', 'publicDraft', {
+    'learn.public.draft.system': { minSections: PUBLIC_BUILD_LIMITS.sections[0], maxSections: PUBLIC_BUILD_LIMITS.sections[1], minQuestions: PUBLIC_BUILD_LIMITS.eraQuestions[0], scenes: SCENE_IDS.join(', '), palettes: PALETTE_NAMES.join(', '), fit: fitPromptText() },
+    'learn.public.draft.user': { minutes: 10, audience: 'New to it', sensitive: 'none', topic: 'The race to the Moon', angle: '', sources: JSON.stringify(sourceCatalog(PUBLIC_SOURCES)), plan: lengthPlan(10) || 'none' },
+    'learn.public.improve.user': { draft: JSON.stringify({ steps: PUBLIC_SECTION.steps }), review: JSON.stringify({ scores: { accuracy: 4, clarity: 4, depth: 2, engagement: 3, sources: 2 }, findings: ['The exhibits repeat the chapter instead of adding facts.'] }), floor: QUALITY_LIMITS.rubricMin, mean: QUALITY_LIMITS.rubricMean },
     'tool.draft_course_script': {},
   }),
   publicSample('publicRevise', 'Public course: a section revised in the author\'s words', 'publicRevise', { 'learn.public.revise.system': { minQuestions: PUBLIC_BUILD_LIMITS.eraQuestions[0], scenes: SCENE_IDS.join(', '), fit: fitPromptText() }, 'learn.public.revise.user': { section: JSON.stringify(PUBLIC_SECTION), sources: JSON.stringify(sourceCatalog(PUBLIC_SOURCES)), message: 'Shorter, and add a prediction before the exhibit' }, 'tool.revise_course_section': {} }),
@@ -79,7 +86,10 @@ async function publicRequest(item, render) {
   const [system, user] = PUBLIC_IDS[item.kind]
   return {
     system: await render(system),
-    prompts: [{ role: 'user', content: [{ type: 'text', text: await render(user) }] }],
+    prompts: [
+      { role: 'user', content: [{ type: 'text', text: await render(user) }] },
+      ...(item.values['learn.public.improve.user'] ? [{ role: 'user', content: [{ type: 'text', text: await render('learn.public.improve.user') }] }] : []),
+    ],
     functions: [{ ...tool, description: await render('tool.' + tool.name) }],
     function_call: { name: tool.name },
     allowPlainText: true,
