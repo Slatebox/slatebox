@@ -4,7 +4,9 @@
 // lapses after 12 months so people take it again each year (badge-standards.md: AI literacy is a yearly topic). It
 // pairs with the "AI from 2010 to 2026" course.
 //
-// Rights (catalog plan 2026-12-05, E1): every fact comes from Regulation (EU) 2024/1689 as EUR-Lex publishes it. The
+// Rights (catalog plan 2026-12-05, E1): every fact comes from Regulation (EU) 2024/1689 as EUR-Lex publishes it, in the
+// consolidated text of 27 July 2026 (as amended by Regulation (EU) 2026/1744, which replaced Article 4 and moved the
+// high-risk dates; the 2024 Official Journal text alone is out of date). The
 // EUR-Lex legal notice: "you can re-use the legal documents published in EUR-Lex for commercial or non-commercial
 // purposes" (Commission Decision 2011/833/EU). The NIST AI RMF PDF (NIST AI 100-1) was read first, as the plan asks:
 // its front matter carries no copyright or "not subject to copyright" line (and its Figure 2 is adapted from the
@@ -26,33 +28,36 @@ const check = (stepId, title, questions) => ({ stepId, kind: 'check', title, pas
 const steps = [
   lesson('article-4', 'What Article 4 asks of your team', [
     'If your company uses AI tools at work, it is a deployer, and Article 4 applies to it.',
-    'Article 4 asks for a sufficient level of AI literacy, suited to each person and to how the tools are used.',
+    'Article 4 asks for measures that support each person\'s AI literacy, suited to them and to how the tools are used. It sets no exam and no fixed level.',
   ], [
-    { id: 'lit-f1', text: 'Article 4: providers and deployers of AI systems shall take measures to ensure, to their best extent, a sufficient level of AI literacy of their staff and of others who operate or use AI systems on their behalf.', source: art(4), check: 'a sufficient level of AI literacy of their staff' },
+    { id: 'lit-f1', text: 'Article 4: providers and deployers of AI systems shall take measures to support the development of AI literacy of their staff and of others who operate or use AI systems on their behalf.', source: art(4), check: 'take measures to support the development of AI literacy of their staff' },
+    { id: 'lit-f9', text: 'Article 4 also says the obligation does not require providers or deployers to guarantee any specific level of AI literacy of any individual.', source: art(4), check: 'does not require providers or deployers to guarantee any specific level of AI literacy' },
     { id: 'lit-f2', text: 'Those measures take into account people\'s technical knowledge, experience, education and training, the context the AI systems are used in, and the people they are used on.', source: art(4), check: 'taking into account their technical knowledge, experience, education and training' },
     { id: 'lit-f3', text: 'The Act defines AI literacy as the skills, knowledge and understanding to deploy AI systems in an informed way and to be aware of the opportunities and risks of AI and the harm it can cause.', source: art(3), check: 'gain awareness about the opportunities and risks of AI and possible harm it can cause' },
     { id: 'lit-f4', text: 'A deployer is any person or organization using an AI system under its authority, except when the use is a personal, non-professional activity.', source: art(3), check: 'except where the AI system is used in the course of a personal non-professional activity' },
   ]),
   lesson('when-it-applies', 'When each part applies', [
-    'The Act does not switch on all at once. Its parts apply in stages, and Article 4 is one of the first.',
+    'The Act does not switch on all at once, and a 2026 amendment moved some of its dates. Article 4 is one of the first parts to apply.',
     'Knowing the dates tells your team what already applies today and what is still to come.',
   ], [
     { id: 'lit-f5', text: 'Chapters I and II, which hold Article 4 and the banned practices, apply from 2 February 2025.', source: art(113), check: 'Chapters I and II shall apply from 2 February 2025' },
     { id: 'lit-f6', text: 'The Regulation applies in general from 2 August 2026.', source: art(113), check: 'It shall apply from 2 August 2026' },
-    { id: 'lit-f7', text: 'Article 6(1) and the obligations that go with it apply from 2 August 2027.', source: art(113), check: 'Article 6(1) and the corresponding obligations in this Regulation shall apply from 2 August 2027' },
+    { id: 'lit-f7', text: 'The rules for high-risk AI systems listed in Annex III apply from 2 December 2027.', source: art(113), check: '2 December 2027 as regards AI systems classified as high-risk pursuant to Article 6(2) and Annex III' },
+    { id: 'lit-f10', text: 'The rules for high-risk AI systems under Article 6(1) and Annex I (safety parts of regulated products) apply from 2 August 2028.', source: art(113), check: '2 August 2028 as regards AI systems classified as high-risk pursuant to Article 6(1) and Annex I' },
+    { id: 'lit-f11', text: 'The Act was amended by Regulation (EU) 2026/1744 of 8 July 2026.', source: ACT, check: 'REGULATION (EU) 2026/1744' },
     { id: 'lit-f8', text: 'The Regulation was published in the Official Journal of the European Union on 12 July 2024 and entered into force on the twentieth day after.', source: ACT, check: 'enter into force on the twentieth day following that of its publication' },
   ]),
   check('check-article-4', 'Check: what Article 4 asks', [
     { type: 'truefalse', prompt: 'Someone who uses an AI tool only for a personal, non-professional activity counts as a deployer under the Act.', answer: false, explain: 'The Act\'s definition of a deployer leaves out personal, non-professional use.', factId: 'lit-f4' },
     placeQuestion('Drop each date of the Act on its month.', {
-      unit: 'month', range: [ym(2024, 1), ym(2027, 12)], tolerance: { full: 0, half: 1 },
+      unit: 'month', range: [ym(2024, 1), ym(2028, 6)], tolerance: { full: 0, half: 1 },
       chips: [
         { id: 'published', label: 'Published in the Official Journal', at: ym(2024, 7), factId: 'lit-f8' },
         { id: 'article-4', label: 'Article 4 and the bans apply', at: ym(2025, 2), factId: 'lit-f5' },
         { id: 'general', label: 'Most of the Act applies', at: ym(2026, 8), factId: 'lit-f6' },
-        { id: 'article-6-1', label: 'Article 6(1) applies', at: ym(2027, 8), factId: 'lit-f7' },
+        { id: 'annex-iii', label: 'High-risk rules for Annex III uses apply', at: ym(2027, 12), factId: 'lit-f7' },
       ],
-      explain: 'Published on 12 July 2024; Article 4 and the bans from 2 February 2025; most of the Act from 2 August 2026; Article 6(1) from 2 August 2027.', factId: 'lit-f5',
+      explain: 'Published on 12 July 2024; Article 4 and the bans from 2 February 2025; most of the Act from 2 August 2026; the high-risk rules for Annex III uses from 2 December 2027, after the 2026 amendment.', factId: 'lit-f5',
     }),
     { type: 'single', prompt: 'Who must take AI literacy measures under Article 4?', choices: ['Providers and deployers of AI systems', 'Only companies that build AI', 'Only public authorities', 'Only staff in technical jobs'], answer: 'Providers and deployers of AI systems', explain: 'Article 4 names both providers and deployers, for their staff and others who use AI systems on their behalf.', factId: 'lit-f1' },
   ]),
@@ -115,7 +120,7 @@ const steps = [
   ]),
   lesson('deployer-duties', 'What a deployer owes', [
     'A team that uses a high-risk system has duties of its own: who watches it, who is told, and what is kept.',
-    'These duties come before, during and after the system is in use.',
+    'For high-risk uses listed in Annex III they apply from 2 December 2027, and they come before, during and after the system is in use.',
   ], [
     { id: 'over-f6', text: 'Deployers must give human oversight to people who have the necessary competence, training and authority, and the support they need.', source: art(26), check: 'assign human oversight to natural persons who have the necessary competence, training and authority' },
     { id: 'dep-f1', text: 'Before using a high-risk AI system at work, an employer must inform workers\' representatives and the affected workers that they will be subject to it.', source: art(26), check: 'and the affected workers that they will be subject to the use of the high-risk AI system' },
@@ -164,7 +169,7 @@ const steps = [
       ],
       cards: [
         { id: 'mark', label: 'Mark generated content as machine-readable', under: 'provider', factId: 'ppl-f6' },
-        { id: 'logs', label: 'Keep the system\'s logs six months', under: 'deployer', factId: 'dep-f3' },
+        { id: 'logs', label: 'Keep the logs of a system it uses, six months', under: 'deployer', factId: 'dep-f3' },
         { id: 'workers', label: 'Tell workers before it goes live', under: 'employer', factId: 'dep-f1' },
         { id: 'design', label: 'Design it so people can oversee it', under: 'provider', factId: 'ppl-f7' },
         { id: 'data', label: 'Check the input data it controls is representative', under: 'deployer', factId: 'ppl-f5' },
@@ -188,7 +193,7 @@ export const AI_LITERACY_AT_WORK = Object.freeze({
   slug: 'ai-literacy-at-work',
   title: 'AI literacy at work',
   summary: 'A course for EU AI Act Article 4: what the Act asks, how it sorts AI uses by risk, human oversight and people\'s right to know. Yearly badge.',
-  description: 'Four short lessons built from the text of the EU AI Act (Regulation (EU) 2024/1689), each followed by a knowledge check, and a team exercise to agree your own rules for AI at work. Every fact links to the article it comes from. Pass each check to earn a certificate of completion relevant to Article 4; it lapses after 12 months, so the course is taken again each year. Source: Article 4 and related articles, Regulation (EU) 2024/1689, © European Union, https://eur-lex.europa.eu, reused under the EUR-Lex reuse policy (Commission Decision 2011/833/EU); only the Official Journal text is authentic. Changes: selected articles explained in plain words, with our own questions and visuals. This course is not legal advice. Slatebox is not affiliated with or endorsed by the European Union or its institutions. Course text: CC BY 4.0.',
+  description: 'Four short lessons built from the text of the EU AI Act (Regulation (EU) 2024/1689), each followed by a knowledge check, and a team exercise to agree your own rules for AI at work. Every fact links to the article it comes from. Pass each check to earn a certificate of completion relevant to Article 4; it lapses after 12 months, so the course is taken again each year. Source: Article 4 and related articles, Regulation (EU) 2024/1689 as amended by Regulation (EU) 2026/1744 (consolidated text of 27 July 2026), © European Union, https://eur-lex.europa.eu, reused under the EUR-Lex reuse policy (Commission Decision 2011/833/EU); only the Official Journal text is authentic. Changes: selected articles explained in plain words, with our own questions and visuals. This course is not legal advice. Slatebox is not affiliated with or endorsed by the European Union or its institutions. Course text: CC BY 4.0.',
   course: {
     title: 'AI literacy at work',
     summary: 'What the EU AI Act asks of a team that uses AI: AI literacy under Article 4, the uses it bans or calls high-risk, keeping a person in charge, and telling people. Pass each check to earn the badge, and take it again each year.',

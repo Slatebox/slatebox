@@ -83,8 +83,8 @@ const steps = [
     treeQuestion('Build the undo tree: place each command under the kind of undo it is, then sort each situation under the command that fits.', {
       root: 'Ways back in Git',
       parents: [
-        { id: 'files', label: 'Change files back' },
-        { id: 'history', label: 'Change the history' },
+        { id: 'files', label: 'Put files back' },
+        { id: 'history', label: 'Add a commit that undoes one' },
         { id: 'restore', label: 'git restore', under: 'files', place: true },
         { id: 'revert', label: 'git revert', under: 'history', place: true },
       ],
@@ -105,7 +105,7 @@ const steps = [
     'A branch is a safe place to try something without touching what everyone else depends on.',
     'Every branch starts from another branch, usually the default one, and comes back to it when the work is done.',
   ], [
-    { id: 'br-f1', text: 'Branches let you develop features, fix bugs, or safely experiment with new ideas in a contained area of your repository.', source: BRANCHES, check: 'Branches let you develop features, fix bugs, or safely experiment with new ideas in a contained area of your repository' },
+    { id: 'br-f1', text: 'A branch gives you a contained area of the repository to build a feature, fix a bug or try an idea safely.', source: BRANCHES, check: 'Branches let you develop features, fix bugs, or safely experiment with new ideas in a contained area of your repository' },
     { id: 'br-f2', text: 'You always create a branch from an existing branch, usually the default branch, and then work on it apart from other people\'s changes.', source: BRANCHES, check: 'You always create a branch from an existing branch' },
     { id: 'br-f3', text: 'A branch made to build a feature is commonly called a feature branch or a topic branch.', source: BRANCHES, check: 'commonly called a feature branch or topic branch' },
     { id: 'br-f4', text: 'By default, GitHub names the default branch main in any new repository.', source: BRANCHES, check: 'GitHub names the default branch main' },

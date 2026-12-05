@@ -412,6 +412,11 @@ test("the first catalog courses carry their badge standards and rights records: 
   // E1 is a yearly topic (EU AI Act Article 4): the badge lapses after 12 months and aligns to Article 4
   assert.equal(LIBRARY_COURSES.find((e) => e.slug === AI_LITERACY).course.recertMonths, 12)
   assert.deepEqual(CATALOG_COURSE_BADGES[AI_LITERACY].alignment.map((a) => a.targetCode), ["Article 4"])
+  // E1 cites the Act as it stands: the consolidated text after Regulation (EU) 2026/1744 replaced Article 4 and moved the
+  // high-risk dates, never the 2024 Official Journal text alone (its Article 4 and Article 113 dates are out of date)
+  const e1 = LIBRARY_COURSES.find((e) => e.slug === AI_LITERACY)
+  for (const fact of e1.steps.flatMap((step) => step.facts || [])) assert.match(fact.source, /^https:\/\/eur-lex\.europa\.eu\/eli\/reg\/2024\/1689\/2026-07-27\/eng/, fact.id)
+  assert.doesNotMatch(JSON.stringify(e1), /a sufficient level of AI literacy|2 August 2027/)
   // the Carpentries attribution is the exact line their license asks for
   assert.ok(LIBRARY_COURSES.find((e) => e.slug === GIT).script.credits.some((c) => c.what.startsWith("Derived from \x27Version Control with Git\x27, Copyright (c) The Carpentries (https://carpentries.org), CC BY 4.0.")))
 })
