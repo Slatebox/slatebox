@@ -116,6 +116,8 @@ export function loginDestination(query) {
   if (query.get('to') === 'profile') return '/profile'
   // a teacher's first run (/teach: a live poll, a lesson slate, a course), asked for signed out
   if (query.get('to') === 'teach') return '/teach'
+  // a guest the start page's free build or talk refused (Save your work): back to /new, where their tiles wait
+  if (query.get('to') === 'start') return '/new'
   const device = query.get('device')
   if (device !== null) {
     const code = deviceCodeFromQuery(new URLSearchParams({ code: device }))
