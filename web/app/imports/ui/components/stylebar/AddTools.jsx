@@ -22,17 +22,30 @@ const BoardsRow = React.lazy(() => loadBoardsRows().then((m) => ({ default: m.Bo
  * can be added; the new note is selected, so its own bar is there to style it.
  * `simple`: a touch phone (phoneView.mjs, 2026-12-03) adds notes, text, comments and the plain shapes; lines, the
  * pen, custom shapes and boards wait for a larger screen, and the sheet says so once.
+ * `holding`: a visitor has just joined a board and this screen's write access to the room is on its way: "+ Add"
+ * waits (busy), and a tap already in the open sheet adds its note the moment the access lands, so nothing is made
+ * while the room would not take it (launch check 2026-12-05: a phone's first note after Join to edit never went live).
  */
-export default function AddTools({ slate, onAdded, commentOnly = false, canComment = false, selectedNotes, onShapeNotes, onDraw, simple = false }) {
+export default function AddTools({ slate, onAdded, commentOnly = false, canComment = false, selectedNotes, onShapeNotes, onDraw, simple = false, holding = false }) {
   const [open, setOpen] = React.useState(false)
   const [maker, setMaker] = React.useState(false)
   const [targets, setTargets] = React.useState([])
+  const [waiting, setWaiting] = React.useState(null)
   const button = React.useRef(null)
   const add = (shape) => {
-    const node = addNote(slate, shape)
     setOpen(false)
+    if (holding) {
+      setWaiting(shape)
+      return
+    }
+    const node = addNote(slate, shape)
     onAdded?.(node, shape)
   }
+  React.useEffect(() => {
+    if (holding || !waiting) return
+    setWaiting(null)
+    onAdded?.(addNote(slate, waiting), waiting)
+  }, [holding, waiting])
   const shape = (key) => ({ ...defaultShapes.find((s) => s.key === key), key })
   const tools = commentOnly
     ? [{ key: 'comment', name: 'Comment', icon: <ChatBubbleOutlineIcon />, shape: { key: 'comment' } }]
@@ -50,7 +63,8 @@ export default function AddTools({ slate, onAdded, commentOnly = false, canComme
     <>
       <ShapeMaker open={maker} onClose={() => setMaker(false)} target={targets.length || 'new'} fill={base.backgroundColor} stroke={base.borderColor || '#333'}
         onApply={(s) => (targets.length && onShapeNotes ? onShapeNotes(targets, s) : add({ key: 'customShape', path: s.d, ...s }))} />
-      <button ref={button} type="button" className="sb-add" aria-expanded={open} aria-controls="sb-add-sheet" onClick={() => setOpen((o) => !o)}>
+      <button ref={button} type="button" className="sb-add" aria-expanded={open} aria-controls="sb-add-sheet" disabled={holding && !open}
+        aria-busy={holding || Boolean(waiting)} title={holding ? 'Joining… one moment' : undefined} onClick={() => setOpen((o) => !o)}>
         <AddIcon aria-hidden />Add
       </button>
       {open && (
