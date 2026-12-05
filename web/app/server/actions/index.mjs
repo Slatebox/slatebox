@@ -111,6 +111,7 @@ import learnBuildActions from './learn-build.mjs'
 import learnExerciseActions from './learn-exercise.mjs'
 import learnPublicCapsActions from './learn-public-caps.mjs'
 import learnPublicBuildActions from './learn-public-build.mjs'
+import courseViewActions from './course-view.mjs'
 import coursesPublishActions from './courses-publish.mjs'
 import coursesReadActions from './courses-read.mjs'
 import slateTrailActions from './slate-trail.mjs'
@@ -261,6 +262,8 @@ export const actions = [
   ...learnPublicCapsActions,
   // public courses (server/learn/public-builder.mjs): build a course by talking with the agent, a guest too
   ...learnPublicBuildActions,
+  // show_course: a course draft or a published course inline in the conversation (server/mcp/course-view.mjs)
+  ...courseViewActions,
   // public courses (server/learn/public-publish.mjs, course-moderation.mjs): publish, visibility, report, rate, feature
   ...coursesPublishActions,
   ...coursesReadActions,

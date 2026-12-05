@@ -14,7 +14,251 @@
 // header (never a URL, a cookie, storage or the page). Data is drawn with DOM calls and
 // textContent only. It shows no plans, prices or upsell prompts.
 //
-// Rules for this file: the document has no backtick and no dollar-brace (it is one String.raw).
+// Rules for this file: the document has no backtick and no dollar-brace (it is one String.raw, with the drawing,
+// SLATE_DRAWING_JS, put in once where it always stood: the document is byte for byte what it was).
+//
+// SLATE_DRAWING_JS is the drawing itself (a note's shape, outline and words, a line on the canvas's
+// path), shared with the course viewer (course-viewer-html.mjs) so a course stop is drawn exactly as a
+// slate is. It needs SVG_NS and SANS in scope, and declares view, byId and the drawing functions.
+export const SLATE_DRAWING_JS = String.raw`  var POLYGONS = {
+    star: [[.5,0],[.618,.382],[1,.382],[.691,.618],[.809,1],[.5,.764],[.191,1],[.309,.618],[0,.382],[.382,.382]],
+    triangle: [[.5,0],[1,1],[0,1]],
+    pentagon: [[.5,0],[.976,.381],[.794,1],[.206,1],[.024,.381]],
+    hexagon: [[.25,0],[.75,0],[1,.5],[.75,1],[.25,1],[0,.5]],
+    octagon: [[.293,0],[.707,0],[1,.293],[1,.707],[.707,1],[.293,1],[0,.707],[0,.293]],
+    trapezium: [[.2,0],[.8,0],[1,1],[0,1]],
+    parallelogram: [[.2,0],[1,0],[.8,1],[0,1]],
+    rarrow: [[0,.25],[.7,.25],[.7,0],[1,.5],[.7,1],[.7,.75],[0,.75]],
+    larrow: [[1,.25],[.3,.25],[.3,0],[0,.5],[.3,1],[.3,.75],[1,.75]],
+    diamond: [[.5,0],[1,.5],[.5,1],[0,.5]]
+  };
+  var view = { x: 0, y: 0, k: 1, touched: false, whole: true };
+  var byId = {};
+
+  function el(name, attrs, parent) {
+    var node = document.createElementNS(SVG_NS, name);
+    for (var key in attrs) if (attrs[key] !== null && attrs[key] !== undefined) node.setAttribute(key, String(attrs[key]));
+    if (parent) parent.appendChild(node);
+    return node;
+  }
+  function n(v, d) { return typeof v === "number" && isFinite(v) ? v : d; }
+
+  function shapeFor(node, g) {
+    var x = node.x, y = node.y, w = node.w, h = node.h;
+    var paint = { "class": "shape", fill: node.fill || "#ffffff", stroke: node.stroke || "#9aa3ae", "stroke-width": node.strokeWidth === null ? 1 : node.strokeWidth };
+    if (node.dash === "dashed") paint["stroke-dasharray"] = "8 5";
+    if (node.dash === "dotted") paint["stroke-dasharray"] = "2 4";
+    if (node.shape === "ellipse" || node.shape === "circle") {
+      paint.cx = x + w / 2; paint.cy = y + h / 2; paint.rx = w / 2; paint.ry = h / 2;
+      return el("ellipse", paint, g);
+    }
+    if (node.shape === "custom" && typeof node.path === "string") {
+      // The note's own outline, fitted to its box as the canvas fits it (its bounds to the note's).
+      var probe = el("path", { d: node.path }, g);
+      var bb = null;
+      try { bb = probe.getBBox(); } catch (e) {}
+      g.removeChild(probe);
+      if (bb && (bb.width > 0 || bb.height > 0)) {
+        var sx = bb.width > 0 ? w / bb.width : 1, sy = bb.height > 0 ? h / bb.height : 1;
+        var fitted = fitPath(node.path, sx, sy, x - bb.x * sx, y - bb.y * sy);
+        if (fitted) { paint.d = fitted; paint["stroke-linejoin"] = "round"; return el("path", paint, g); }
+      }
+    }
+    var points = POLYGONS[node.shape];
+    if (points) {
+      paint.points = points.map(function (p) { return (x + p[0] * w).toFixed(1) + "," + (y + p[1] * h).toFixed(1); }).join(" ");
+      return el("polygon", paint, g);
+    }
+    paint.x = x; paint.y = y; paint.width = w; paint.height = h;
+    paint.rx = node.shape === "roundedrectangle" ? Math.min(12, w / 4, h / 4) : node.shape === "stickynote" ? 3 : 2;
+    return el("rect", paint, g);
+  }
+
+  /** Path data scaled by sx, sy and moved by tx, ty (absolute points move, relative ones only scale); null when it does not parse. */
+  var PATH_ARGS = { M: 2, L: 2, T: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, A: 7, Z: 0 };
+  function fitPath(d, sx, sy, tx, ty) {
+    var tokens = String(d).match(/[A-Za-z]|[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?/g) || [];
+    var out = [], cmd = null, i = 0, first = true;
+    var r = function (v) { return String(Math.round(v * 100) / 100); };
+    while (i < tokens.length) {
+      var t = tokens[i];
+      if (/^[A-Za-z]$/.test(t)) { cmd = t; out.push(t); i++; continue; }
+      if (!cmd) return null;
+      var U = cmd.toUpperCase(), count = PATH_ARGS[U];
+      if (!count) return null;
+      var args = tokens.slice(i, i + count).map(Number);
+      if (args.length < count) return null;
+      i += count;
+      // A path's first moveto is absolute even when written "m".
+      var rel = cmd !== U && !(first && U === "M");
+      first = false;
+      var ox = rel ? 0 : tx, oy = rel ? 0 : ty;
+      if (U === "H") args[0] = args[0] * sx + ox;
+      else if (U === "V") args[0] = args[0] * sy + oy;
+      else if (U === "A") { args[0] *= Math.abs(sx); args[1] *= Math.abs(sy); args[5] = args[5] * sx + ox; args[6] = args[6] * sy + oy; }
+      else for (var j = 0; j < count; j += 2) { args[j] = args[j] * sx + ox; args[j + 1] = args[j + 1] * sy + oy; }
+      out.push(args.map(r).join(" "));
+    }
+    return out.length ? out.join(" ") : null;
+  }
+
+  function wrap(text, maxChars, maxLines) {
+    var out = [];
+    var paragraphs = String(text || "").split(/\r?\n/);
+    for (var p = 0; p < paragraphs.length && out.length < maxLines; p++) {
+      var words = paragraphs[p].split(/\s+/).filter(Boolean);
+      var line = "";
+      if (!words.length) { out.push(""); continue; }
+      for (var i = 0; i < words.length; i++) {
+        var word = words[i];
+        while (word.length > maxChars) {
+          if (line) { out.push(line); line = ""; }
+          out.push(word.slice(0, maxChars)); word = word.slice(maxChars);
+          if (out.length >= maxLines) break;
+        }
+        if (out.length >= maxLines) break;
+        var next = line ? line + " " + word : word;
+        if (next.length > maxChars) { out.push(line); line = word; } else line = next;
+        if (out.length >= maxLines) break;
+      }
+      if (line && out.length < maxLines) out.push(line);
+    }
+    var all = String(text || "").replace(/\s+/g, " ").trim();
+    var shown = out.join(" ").replace(/\s+/g, " ").trim();
+    if (out.length && shown.length < all.length) out[out.length - 1] = out[out.length - 1].replace(/.?$/, "…");
+    while (out.length && out[out.length - 1] === "") out.pop();
+    return out;
+  }
+
+  function textFor(node, g) {
+    if (!node.text) return;
+    var size = n(node.fontSize, 16);
+    var lineHeight = size * 1.25;
+    var pad = 8;
+    var maxChars = Math.max(1, Math.floor((node.w - pad * 2) / (size * 0.56)));
+    var maxLines = Math.max(1, Math.floor((node.h - pad) / lineHeight));
+    var lines = wrap(node.text, maxChars, maxLines);
+    if (!lines.length) return;
+    var anchor = node.alignX === "left" ? "start" : node.alignX === "right" ? "end" : "middle";
+    var tx = node.alignX === "left" ? node.x + pad : node.alignX === "right" ? node.x + node.w - pad : node.x + node.w / 2;
+    var block = lines.length * lineHeight;
+    var top = node.alignY === "top" ? node.y + pad : node.alignY === "bottom" ? node.y + node.h - pad - block : node.y + (node.h - block) / 2;
+    var t = el("text", { x: tx, y: top, "text-anchor": anchor, "font-size": size, fill: node.color || "#1f2328",
+      "font-family": (node.fontFamily ? node.fontFamily + ", " : "") + SANS, "font-weight": node.bold ? "700" : null, "font-style": node.italic ? "italic" : null }, g);
+    for (var i = 0; i < lines.length; i++) {
+      var span = el("tspan", { x: tx, dy: i === 0 ? size : lineHeight }, t);
+      span.textContent = lines[i];
+    }
+  }
+
+  function edgePoint(box, toward) {
+    var cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+    var dx = toward.x - cx, dy = toward.y - cy;
+    if (!dx && !dy) return { x: cx, y: cy };
+    var sx = dx ? (box.w / 2) / Math.abs(dx) : Infinity;
+    var sy = dy ? (box.h / 2) / Math.abs(dy) : Infinity;
+    var s = Math.min(sx, sy);
+    return { x: cx + dx * s, y: cy + dy * s };
+  }
+  function arrow(at, from, color, width, parent) {
+    var angle = Math.atan2(at.y - from.y, at.x - from.x);
+    var len = 8 + width * 2, spread = 0.45;
+    var p1 = { x: at.x - len * Math.cos(angle - spread), y: at.y - len * Math.sin(angle - spread) };
+    var p2 = { x: at.x - len * Math.cos(angle + spread), y: at.y - len * Math.sin(angle + spread) };
+    el("polygon", { points: [at, p1, p2].map(function (p) { return p.x.toFixed(1) + "," + p.y.toFixed(1); }).join(" "), fill: color }, parent);
+  }
+
+  /** An end pinned to a spot on a note's edge: the point, and the outward normal of the side it is on. */
+  function pinned(box, anchor) {
+    if (!anchor || typeof anchor.x !== "number" || typeof anchor.y !== "number") return null;
+    var ax = Math.min(1, Math.max(0, anchor.x)), ay = Math.min(1, Math.max(0, anchor.y));
+    var d = [ax, 1 - ax, ay, 1 - ay], m = Math.min(d[0], d[1], d[2], d[3]);
+    var normal = m === d[0] ? [-1, 0] : m === d[1] ? [1, 0] : m === d[2] ? [0, -1] : [0, 1];
+    return { at: { x: box.x + ax * box.w, y: box.y + ay * box.h }, nx: normal[0], ny: normal[1] };
+  }
+
+  // The canvas's arrowhead: size long, 0.8 of that wide, its tip on the note's edge.
+  function canvasArrow(tip, color, parent) {
+    var cos = Math.cos(tip.angle), sin = Math.sin(tip.angle), half = tip.size * 0.4;
+    var bx = tip.x - tip.size * cos, by = tip.y - tip.size * sin;
+    var pts = [[tip.x, tip.y], [bx - half * sin, by + half * cos], [bx + half * sin, by - half * cos]];
+    el("polygon", { points: pts.map(function (p) { return p[0].toFixed(1) + "," + p[1].toFixed(1); }).join(" "), fill: color }, parent);
+  }
+
+  // A line on the path the canvas draws it on (line.path: routed around the boxes in its way).
+  function drawCanvasLine(line, parent) {
+    var color = line.color || "#333333";
+    var width = line.width === null ? 3 : line.width;
+    var g = el("g", { opacity: line.opacity === null ? null : line.opacity }, parent);
+    var path = el("path", { d: line.path.d, fill: "none", stroke: color, "stroke-width": width }, g);
+    if (line.dash === "dashed") path.setAttribute("stroke-dasharray", "8 6");
+    if (line.dash === "dotted") path.setAttribute("stroke-dasharray", "2 5");
+    if (line.path.end) canvasArrow(line.path.end, color, g);
+    if (line.path.start) canvasArrow(line.path.start, color, g);
+    if (line.label && line.path.labelAt) {
+      // The canvas's label chip: the label sits on the line, so a chip behind it keeps it readable.
+      var lx = line.path.labelAt.x, ly = line.path.labelAt.y;
+      var chip = el("rect", { x: lx, y: ly - 10, width: 0, height: 20, rx: 3, fill: "#ffffff", "fill-opacity": 0.85 }, g);
+      var label = el("text", { x: lx, y: ly + 4.5, "text-anchor": "middle", "class": "label" }, g);
+      label.textContent = line.label;
+      var tw = line.label.length * 6.5;
+      try { var bb = label.getBBox(); if (bb && bb.width > 0) tw = bb.width; } catch (e) { /* not laid out: estimate */ }
+      chip.setAttribute("x", String(lx - tw / 2 - 5));
+      chip.setAttribute("width", String(tw + 10));
+    }
+  }
+
+  function drawLine(line, parent) {
+    var a = byId[line.from], b = byId[line.to];
+    if (!a || !b) return;
+    if (line.path && line.path.d) return drawCanvasLine(line, parent);
+    var ca = { x: a.x + a.w / 2, y: a.y + a.h / 2 }, cb = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+    var start = edgePoint(a, cb), end = edgePoint(b, ca);
+    var color = line.color || "#6b7280";
+    var width = line.width === null ? 2 : line.width;
+    var d, c1, c2;
+    var pa = pinned(a, line.fromAnchor), pb = pinned(b, line.toAnchor);
+    if (pa) start = pa.at;
+    if (pb) end = pb.at;
+    if (line.straight) { d = "M" + start.x + "," + start.y + " L" + end.x + "," + end.y; c1 = start; c2 = end; }
+    else if (pa && pb) {
+      // Both ends pinned: the canvas's own curve, leaving and entering along each side's outward normal.
+      var handle = Math.max(20, Math.hypot(end.x - start.x, end.y - start.y) * (0.12 + 0.55 * n(line.curviness, 0.3)));
+      c1 = { x: start.x + pa.nx * handle, y: start.y + pa.ny * handle };
+      c2 = { x: end.x + pb.nx * handle, y: end.y + pb.ny * handle };
+      d = "M" + start.x + "," + start.y + " C" + c1.x + "," + c1.y + " " + c2.x + "," + c2.y + " " + end.x + "," + end.y;
+    }
+    else {
+      // A curve leaves and enters through the middle of the facing sides: left and right when the
+      // two notes stand side by side (a mind map's branches), top and bottom when one is above the other.
+      var apartX = a.x + a.w <= b.x || b.x + b.w <= a.x;
+      var apartY = a.y + a.h <= b.y || b.y + b.h <= a.y;
+      var horizontal = apartX && apartY ? Math.abs(cb.x - ca.x) * 1.5 >= Math.abs(cb.y - ca.y) : apartX || (!apartY && Math.abs(cb.x - ca.x) >= Math.abs(cb.y - ca.y));
+      if (horizontal && apartX) {
+        var right = cb.x > ca.x;
+        start = { x: right ? a.x + a.w : a.x, y: ca.y };
+        end = { x: right ? b.x : b.x + b.w, y: cb.y };
+      } else if (!horizontal && apartY) {
+        var down = cb.y > ca.y;
+        start = { x: ca.x, y: down ? a.y + a.h : a.y };
+        end = { x: cb.x, y: down ? b.y : b.y + b.h };
+      }
+      c1 = horizontal ? { x: (start.x + end.x) / 2, y: start.y } : { x: start.x, y: (start.y + end.y) / 2 };
+      c2 = horizontal ? { x: (start.x + end.x) / 2, y: end.y } : { x: end.x, y: (start.y + end.y) / 2 };
+      d = "M" + start.x + "," + start.y + " C" + c1.x + "," + c1.y + " " + c2.x + "," + c2.y + " " + end.x + "," + end.y;
+    }
+    var g = el("g", { opacity: line.opacity === null ? null : line.opacity }, parent);
+    var path = el("path", { d: d, fill: "none", stroke: color, "stroke-width": width, "stroke-linecap": "round" }, g);
+    if (line.dash === "dashed") path.setAttribute("stroke-dasharray", "8 6");
+    if (line.dash === "dotted") path.setAttribute("stroke-dasharray", "2 5");
+    if (line.arrowEnd) arrow(end, c2, color, width, g);
+    if (line.arrowStart) arrow(start, c1, color, width, g);
+    if (line.label) {
+      var label = el("text", { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 - 4, "text-anchor": "middle", "class": "label" }, g);
+      label.textContent = line.label;
+    }
+  }`
+
 export const SLATE_VIEWER_HTML = String.raw`<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -328,244 +572,7 @@ footer { border-top: 1px solid var(--sb-border); padding: 6px 12px; display: fle
   });
 
   // ---- the drawing --------------------------------------------------------------------
-  var POLYGONS = {
-    star: [[.5,0],[.618,.382],[1,.382],[.691,.618],[.809,1],[.5,.764],[.191,1],[.309,.618],[0,.382],[.382,.382]],
-    triangle: [[.5,0],[1,1],[0,1]],
-    pentagon: [[.5,0],[.976,.381],[.794,1],[.206,1],[.024,.381]],
-    hexagon: [[.25,0],[.75,0],[1,.5],[.75,1],[.25,1],[0,.5]],
-    octagon: [[.293,0],[.707,0],[1,.293],[1,.707],[.707,1],[.293,1],[0,.707],[0,.293]],
-    trapezium: [[.2,0],[.8,0],[1,1],[0,1]],
-    parallelogram: [[.2,0],[1,0],[.8,1],[0,1]],
-    rarrow: [[0,.25],[.7,.25],[.7,0],[1,.5],[.7,1],[.7,.75],[0,.75]],
-    larrow: [[1,.25],[.3,.25],[.3,0],[0,.5],[.3,1],[.3,.75],[1,.75]],
-    diamond: [[.5,0],[1,.5],[.5,1],[0,.5]]
-  };
-  var view = { x: 0, y: 0, k: 1, touched: false, whole: true };
-  var byId = {};
-
-  function el(name, attrs, parent) {
-    var node = document.createElementNS(SVG_NS, name);
-    for (var key in attrs) if (attrs[key] !== null && attrs[key] !== undefined) node.setAttribute(key, String(attrs[key]));
-    if (parent) parent.appendChild(node);
-    return node;
-  }
-  function n(v, d) { return typeof v === "number" && isFinite(v) ? v : d; }
-
-  function shapeFor(node, g) {
-    var x = node.x, y = node.y, w = node.w, h = node.h;
-    var paint = { "class": "shape", fill: node.fill || "#ffffff", stroke: node.stroke || "#9aa3ae", "stroke-width": node.strokeWidth === null ? 1 : node.strokeWidth };
-    if (node.dash === "dashed") paint["stroke-dasharray"] = "8 5";
-    if (node.dash === "dotted") paint["stroke-dasharray"] = "2 4";
-    if (node.shape === "ellipse" || node.shape === "circle") {
-      paint.cx = x + w / 2; paint.cy = y + h / 2; paint.rx = w / 2; paint.ry = h / 2;
-      return el("ellipse", paint, g);
-    }
-    if (node.shape === "custom" && typeof node.path === "string") {
-      // The note's own outline, fitted to its box as the canvas fits it (its bounds to the note's).
-      var probe = el("path", { d: node.path }, g);
-      var bb = null;
-      try { bb = probe.getBBox(); } catch (e) {}
-      g.removeChild(probe);
-      if (bb && (bb.width > 0 || bb.height > 0)) {
-        var sx = bb.width > 0 ? w / bb.width : 1, sy = bb.height > 0 ? h / bb.height : 1;
-        var fitted = fitPath(node.path, sx, sy, x - bb.x * sx, y - bb.y * sy);
-        if (fitted) { paint.d = fitted; paint["stroke-linejoin"] = "round"; return el("path", paint, g); }
-      }
-    }
-    var points = POLYGONS[node.shape];
-    if (points) {
-      paint.points = points.map(function (p) { return (x + p[0] * w).toFixed(1) + "," + (y + p[1] * h).toFixed(1); }).join(" ");
-      return el("polygon", paint, g);
-    }
-    paint.x = x; paint.y = y; paint.width = w; paint.height = h;
-    paint.rx = node.shape === "roundedrectangle" ? Math.min(12, w / 4, h / 4) : node.shape === "stickynote" ? 3 : 2;
-    return el("rect", paint, g);
-  }
-
-  /** Path data scaled by sx, sy and moved by tx, ty (absolute points move, relative ones only scale); null when it does not parse. */
-  var PATH_ARGS = { M: 2, L: 2, T: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, A: 7, Z: 0 };
-  function fitPath(d, sx, sy, tx, ty) {
-    var tokens = String(d).match(/[A-Za-z]|[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?/g) || [];
-    var out = [], cmd = null, i = 0, first = true;
-    var r = function (v) { return String(Math.round(v * 100) / 100); };
-    while (i < tokens.length) {
-      var t = tokens[i];
-      if (/^[A-Za-z]$/.test(t)) { cmd = t; out.push(t); i++; continue; }
-      if (!cmd) return null;
-      var U = cmd.toUpperCase(), count = PATH_ARGS[U];
-      if (!count) return null;
-      var args = tokens.slice(i, i + count).map(Number);
-      if (args.length < count) return null;
-      i += count;
-      // A path's first moveto is absolute even when written "m".
-      var rel = cmd !== U && !(first && U === "M");
-      first = false;
-      var ox = rel ? 0 : tx, oy = rel ? 0 : ty;
-      if (U === "H") args[0] = args[0] * sx + ox;
-      else if (U === "V") args[0] = args[0] * sy + oy;
-      else if (U === "A") { args[0] *= Math.abs(sx); args[1] *= Math.abs(sy); args[5] = args[5] * sx + ox; args[6] = args[6] * sy + oy; }
-      else for (var j = 0; j < count; j += 2) { args[j] = args[j] * sx + ox; args[j + 1] = args[j + 1] * sy + oy; }
-      out.push(args.map(r).join(" "));
-    }
-    return out.length ? out.join(" ") : null;
-  }
-
-  function wrap(text, maxChars, maxLines) {
-    var out = [];
-    var paragraphs = String(text || "").split(/\r?\n/);
-    for (var p = 0; p < paragraphs.length && out.length < maxLines; p++) {
-      var words = paragraphs[p].split(/\s+/).filter(Boolean);
-      var line = "";
-      if (!words.length) { out.push(""); continue; }
-      for (var i = 0; i < words.length; i++) {
-        var word = words[i];
-        while (word.length > maxChars) {
-          if (line) { out.push(line); line = ""; }
-          out.push(word.slice(0, maxChars)); word = word.slice(maxChars);
-          if (out.length >= maxLines) break;
-        }
-        if (out.length >= maxLines) break;
-        var next = line ? line + " " + word : word;
-        if (next.length > maxChars) { out.push(line); line = word; } else line = next;
-        if (out.length >= maxLines) break;
-      }
-      if (line && out.length < maxLines) out.push(line);
-    }
-    var all = String(text || "").replace(/\s+/g, " ").trim();
-    var shown = out.join(" ").replace(/\s+/g, " ").trim();
-    if (out.length && shown.length < all.length) out[out.length - 1] = out[out.length - 1].replace(/.?$/, "…");
-    while (out.length && out[out.length - 1] === "") out.pop();
-    return out;
-  }
-
-  function textFor(node, g) {
-    if (!node.text) return;
-    var size = n(node.fontSize, 16);
-    var lineHeight = size * 1.25;
-    var pad = 8;
-    var maxChars = Math.max(1, Math.floor((node.w - pad * 2) / (size * 0.56)));
-    var maxLines = Math.max(1, Math.floor((node.h - pad) / lineHeight));
-    var lines = wrap(node.text, maxChars, maxLines);
-    if (!lines.length) return;
-    var anchor = node.alignX === "left" ? "start" : node.alignX === "right" ? "end" : "middle";
-    var tx = node.alignX === "left" ? node.x + pad : node.alignX === "right" ? node.x + node.w - pad : node.x + node.w / 2;
-    var block = lines.length * lineHeight;
-    var top = node.alignY === "top" ? node.y + pad : node.alignY === "bottom" ? node.y + node.h - pad - block : node.y + (node.h - block) / 2;
-    var t = el("text", { x: tx, y: top, "text-anchor": anchor, "font-size": size, fill: node.color || "#1f2328",
-      "font-family": (node.fontFamily ? node.fontFamily + ", " : "") + SANS, "font-weight": node.bold ? "700" : null, "font-style": node.italic ? "italic" : null }, g);
-    for (var i = 0; i < lines.length; i++) {
-      var span = el("tspan", { x: tx, dy: i === 0 ? size : lineHeight }, t);
-      span.textContent = lines[i];
-    }
-  }
-
-  function edgePoint(box, toward) {
-    var cx = box.x + box.w / 2, cy = box.y + box.h / 2;
-    var dx = toward.x - cx, dy = toward.y - cy;
-    if (!dx && !dy) return { x: cx, y: cy };
-    var sx = dx ? (box.w / 2) / Math.abs(dx) : Infinity;
-    var sy = dy ? (box.h / 2) / Math.abs(dy) : Infinity;
-    var s = Math.min(sx, sy);
-    return { x: cx + dx * s, y: cy + dy * s };
-  }
-  function arrow(at, from, color, width, parent) {
-    var angle = Math.atan2(at.y - from.y, at.x - from.x);
-    var len = 8 + width * 2, spread = 0.45;
-    var p1 = { x: at.x - len * Math.cos(angle - spread), y: at.y - len * Math.sin(angle - spread) };
-    var p2 = { x: at.x - len * Math.cos(angle + spread), y: at.y - len * Math.sin(angle + spread) };
-    el("polygon", { points: [at, p1, p2].map(function (p) { return p.x.toFixed(1) + "," + p.y.toFixed(1); }).join(" "), fill: color }, parent);
-  }
-
-  /** An end pinned to a spot on a note's edge: the point, and the outward normal of the side it is on. */
-  function pinned(box, anchor) {
-    if (!anchor || typeof anchor.x !== "number" || typeof anchor.y !== "number") return null;
-    var ax = Math.min(1, Math.max(0, anchor.x)), ay = Math.min(1, Math.max(0, anchor.y));
-    var d = [ax, 1 - ax, ay, 1 - ay], m = Math.min(d[0], d[1], d[2], d[3]);
-    var normal = m === d[0] ? [-1, 0] : m === d[1] ? [1, 0] : m === d[2] ? [0, -1] : [0, 1];
-    return { at: { x: box.x + ax * box.w, y: box.y + ay * box.h }, nx: normal[0], ny: normal[1] };
-  }
-
-  // The canvas's arrowhead: size long, 0.8 of that wide, its tip on the note's edge.
-  function canvasArrow(tip, color, parent) {
-    var cos = Math.cos(tip.angle), sin = Math.sin(tip.angle), half = tip.size * 0.4;
-    var bx = tip.x - tip.size * cos, by = tip.y - tip.size * sin;
-    var pts = [[tip.x, tip.y], [bx - half * sin, by + half * cos], [bx + half * sin, by - half * cos]];
-    el("polygon", { points: pts.map(function (p) { return p[0].toFixed(1) + "," + p[1].toFixed(1); }).join(" "), fill: color }, parent);
-  }
-
-  // A line on the path the canvas draws it on (line.path: routed around the boxes in its way).
-  function drawCanvasLine(line, parent) {
-    var color = line.color || "#333333";
-    var width = line.width === null ? 3 : line.width;
-    var g = el("g", { opacity: line.opacity === null ? null : line.opacity }, parent);
-    var path = el("path", { d: line.path.d, fill: "none", stroke: color, "stroke-width": width }, g);
-    if (line.dash === "dashed") path.setAttribute("stroke-dasharray", "8 6");
-    if (line.dash === "dotted") path.setAttribute("stroke-dasharray", "2 5");
-    if (line.path.end) canvasArrow(line.path.end, color, g);
-    if (line.path.start) canvasArrow(line.path.start, color, g);
-    if (line.label && line.path.labelAt) {
-      // The canvas's label chip: the label sits on the line, so a chip behind it keeps it readable.
-      var lx = line.path.labelAt.x, ly = line.path.labelAt.y;
-      var chip = el("rect", { x: lx, y: ly - 10, width: 0, height: 20, rx: 3, fill: "#ffffff", "fill-opacity": 0.85 }, g);
-      var label = el("text", { x: lx, y: ly + 4.5, "text-anchor": "middle", "class": "label" }, g);
-      label.textContent = line.label;
-      var tw = line.label.length * 6.5;
-      try { var bb = label.getBBox(); if (bb && bb.width > 0) tw = bb.width; } catch (e) { /* not laid out: estimate */ }
-      chip.setAttribute("x", String(lx - tw / 2 - 5));
-      chip.setAttribute("width", String(tw + 10));
-    }
-  }
-
-  function drawLine(line, parent) {
-    var a = byId[line.from], b = byId[line.to];
-    if (!a || !b) return;
-    if (line.path && line.path.d) return drawCanvasLine(line, parent);
-    var ca = { x: a.x + a.w / 2, y: a.y + a.h / 2 }, cb = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
-    var start = edgePoint(a, cb), end = edgePoint(b, ca);
-    var color = line.color || "#6b7280";
-    var width = line.width === null ? 2 : line.width;
-    var d, c1, c2;
-    var pa = pinned(a, line.fromAnchor), pb = pinned(b, line.toAnchor);
-    if (pa) start = pa.at;
-    if (pb) end = pb.at;
-    if (line.straight) { d = "M" + start.x + "," + start.y + " L" + end.x + "," + end.y; c1 = start; c2 = end; }
-    else if (pa && pb) {
-      // Both ends pinned: the canvas's own curve, leaving and entering along each side's outward normal.
-      var handle = Math.max(20, Math.hypot(end.x - start.x, end.y - start.y) * (0.12 + 0.55 * n(line.curviness, 0.3)));
-      c1 = { x: start.x + pa.nx * handle, y: start.y + pa.ny * handle };
-      c2 = { x: end.x + pb.nx * handle, y: end.y + pb.ny * handle };
-      d = "M" + start.x + "," + start.y + " C" + c1.x + "," + c1.y + " " + c2.x + "," + c2.y + " " + end.x + "," + end.y;
-    }
-    else {
-      // A curve leaves and enters through the middle of the facing sides: left and right when the
-      // two notes stand side by side (a mind map's branches), top and bottom when one is above the other.
-      var apartX = a.x + a.w <= b.x || b.x + b.w <= a.x;
-      var apartY = a.y + a.h <= b.y || b.y + b.h <= a.y;
-      var horizontal = apartX && apartY ? Math.abs(cb.x - ca.x) * 1.5 >= Math.abs(cb.y - ca.y) : apartX || (!apartY && Math.abs(cb.x - ca.x) >= Math.abs(cb.y - ca.y));
-      if (horizontal && apartX) {
-        var right = cb.x > ca.x;
-        start = { x: right ? a.x + a.w : a.x, y: ca.y };
-        end = { x: right ? b.x : b.x + b.w, y: cb.y };
-      } else if (!horizontal && apartY) {
-        var down = cb.y > ca.y;
-        start = { x: ca.x, y: down ? a.y + a.h : a.y };
-        end = { x: cb.x, y: down ? b.y : b.y + b.h };
-      }
-      c1 = horizontal ? { x: (start.x + end.x) / 2, y: start.y } : { x: start.x, y: (start.y + end.y) / 2 };
-      c2 = horizontal ? { x: (start.x + end.x) / 2, y: end.y } : { x: end.x, y: (start.y + end.y) / 2 };
-      d = "M" + start.x + "," + start.y + " C" + c1.x + "," + c1.y + " " + c2.x + "," + c2.y + " " + end.x + "," + end.y;
-    }
-    var g = el("g", { opacity: line.opacity === null ? null : line.opacity }, parent);
-    var path = el("path", { d: d, fill: "none", stroke: color, "stroke-width": width, "stroke-linecap": "round" }, g);
-    if (line.dash === "dashed") path.setAttribute("stroke-dasharray", "8 6");
-    if (line.dash === "dotted") path.setAttribute("stroke-dasharray", "2 5");
-    if (line.arrowEnd) arrow(end, c2, color, width, g);
-    if (line.arrowStart) arrow(start, c1, color, width, g);
-    if (line.label) {
-      var label = el("text", { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 - 4, "text-anchor": "middle", "class": "label" }, g);
-      label.textContent = line.label;
-    }
-  }
+${SLATE_DRAWING_JS}
 
   function draw(picture, keepView) {
     if (!picture || !Array.isArray(picture.nodes)) return;

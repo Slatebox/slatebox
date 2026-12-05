@@ -117,3 +117,30 @@ read.
   a short flow keeps a short frame; a note's own outline is drawn as a path fitted to its box.
 - `packages/slatebox-mcp/test/apps.test.js`: the package serves the same view the same way, and
   takes view tokens out of its exec results.
+
+## A course in the conversation (show_course)
+
+`show_course` shows a course the same way: a draft while it is built by conversation, or a
+published course. It is the `courses.view` action with a view, so an exec script
+(`slatebox.courses.view`), the HTTP API (`GET /api/v1/course-view`) and the CLI
+(`slatebox course view BUILD`, `slatebox course view --course COURSE`) get the same course.
+
+- **What it shows.** The outline (a draft's sections with their status and any waiting change, or a
+  published course's parts) and the first stops of the course's tour, each the frame the course's
+  camera flies to, drawn on the slate it stands on with the slate viewer's own drawing. Back, Next
+  and Play fly the camera stop by stop. With a draft's `sectionId`, the section's waiting change is
+  shown in place and the view opens on it, so the person sees a revision before keeping it.
+  Picking a later part of the outline, or Next past the stops shown, asks the host for
+  `show_course` again from that stop.
+- **The conversation.** `start_course_build`, the person's answers (or `skip: true` when they say to
+  just build it) with `answer_course_interview`, `show_course`, then `revise_course_section` and
+  `show_course` with the `sectionId`, and `keep_course_section` or `discard_course_section`. The
+  `build_course` prompt holds the whole script.
+- **Security.** The pictures ride in the result's `_meta` (`com.slatebox/course`), for the view
+  only. A course view carries no token and never refreshes itself: its resource CSP has no connect
+  domain at all. A picture holds only what a slate picture holds; the course compiler's boards carry
+  no answers or reveals. The stops shown are as many as fit in one answer (a typed tool's result is
+  cut past 40,000 characters).
+- **Tests.** `scripts/mcp-course-view.test.mjs`: the payload, every surface returning the same
+  course, the conversation end to end over MCP (start, skip, show, revise, show in place, keep,
+  publish, show the published course), and the viewer in Chromium under the host's CSP.

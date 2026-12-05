@@ -313,25 +313,30 @@ test("the server card says which list it is and how to get every tool", async (t
 // Restated (conversational parity U4, 2026-12-04): invite_by_email and get_huddle_link added: 265 typed tools (267 with exec and describe); the default list stays exec, describe and the ten core tools.
 // Restated (exec-first, owner 2026-12-04): the card lists the default, exec, describe and the ten core tools (12; every
 // typed tool listed came to about 103,000 tokens), and says how to list all 269 typed tools (271 with exec and describe).
-const CORE_TOOLS = ["create_presentation", "create_slate", "edit_slate", "get_slate", "import_mermaid", "list_components", "list_slates", "search_icons", "show_slate", "start_course_build"];
-test("the app's server card comes from the action registry: 12 tools of 271, 6 prompts, as generated", async () => {
+// Restated (show_course, 2026-12-05): courses.view (show_course, a course drawn in the conversation) added: 270 typed tools
+// (272 with exec and describe); a tool with a view is core, so the default list is exec, describe and eleven core tools (13).
+const CORE_TOOLS = ["create_presentation", "create_slate", "edit_slate", "get_slate", "import_mermaid", "list_components", "list_slates", "search_icons", "show_course", "show_slate", "start_course_build"];
+test("the app's server card comes from the action registry: 13 tools of 272, 7 prompts, as generated", async () => {
   const tools = renderExecTool(buildClientManifest(createAppRegistry()));
   const card = buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN });
   const generated = JSON.parse(await readFile(new URL("../web/app/server/actions/generated/exec-tool.json", import.meta.url), "utf8"));
-  assert.equal(card.tools.length, 12);
+  assert.equal(card.tools.length, 13);
   assert.deepEqual(card.tools.slice(2).map((tool) => tool.name).sort(), CORE_TOOLS);
-  assert.equal(card.toolList.typedInAll, 269);
-  assert.equal(buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN, typedTools: "all" }).tools.length, 271);
+  assert.equal(card.toolList.typedInAll, 270);
+  assert.equal(buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN, typedTools: "all" }).tools.length, 272);
   assert.equal(buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN, typedTools: "off" }).tools.length, 2);
-  // show_slate, the one tool with an in-chat view, is core
+  // show_slate and show_course, the tools with an in-chat view, are core
   assert.ok(card.tools.some((tool) => tool.name === "show_slate" && tool._meta?.ui?.resourceUri));
+  assert.ok(card.tools.some((tool) => tool.name === "show_course" && tool._meta?.ui?.resourceUri === "ui://slatebox/course-viewer.html"));
   // what tools/list costs a host, in characters (about 4 to a token): the default is a small fraction of the full list
   const size = (list) => JSON.stringify({ tools: list }).length;
   assert.ok(size(card.tools) < 40000, String(size(card.tools)));
   assert.ok(size(listedTools(tools, { typed: "off" })) < 10000);
   assert.ok(size(listedTools(tools, { typed: "all" })) > 10 * size(card.tools));
-  assert.equal(card.prompts.length, 6);
-  assert.equal(card.resources.length, 3);
+  // build_course (2026-12-05), a course by conversation, beside the five slate prompts and the installer
+  assert.equal(card.prompts.length, 7);
+  // the two client docs, the slate viewer and (2026-12-05) the course viewer
+  assert.equal(card.resources.length, 4);
   assert.equal(card.resourceTemplates.length, 2);
   assert.equal(JSON.stringify(card.tools), JSON.stringify(listedTools(generated)));
   assert.equal(card.description, generated.server.description);
@@ -532,14 +537,14 @@ test("prompts list and fill; resources give the client docs and a slate as JSON 
   const { world, connect } = await setup(t);
   const client = await connect();
   const { prompts } = await client.listPrompts();
-  assert.deepEqual(prompts.map((p) => p.name), ["mind_map", "flowchart", "project_plan", "presentation", "brainstorm", "install_slatebox"]);
+  assert.deepEqual(prompts.map((p) => p.name), ["mind_map", "flowchart", "project_plan", "presentation", "brainstorm", "build_course", "install_slatebox"]);
   const filled = await client.getPrompt({ name: "mind_map", arguments: { topic: "launch ideas" } });
   assert.match(filled.messages[0].content.text, /mind map of launch ideas/);
   await assert.rejects(() => client.getPrompt({ name: "mind_map", arguments: {} }), /needs topic/);
   await assert.rejects(() => client.getPrompt({ name: "nope", arguments: {} }), /no prompt/);
   const { resources } = await client.listResources();
-  // Restated (MCP Apps, 2026-11-30): the docs, then show_slate's view.
-  assert.deepEqual(resources.map((r) => r.uri), ["slatebox://client/slatebox.d.ts", "slatebox://client/guide.md", "ui://slatebox/slate-viewer.html"]);
+  // Restated (MCP Apps, 2026-11-30): the docs, then show_slate's view. Restated (2026-12-05): then show_course's view.
+  assert.deepEqual(resources.map((r) => r.uri), ["slatebox://client/slatebox.d.ts", "slatebox://client/guide.md", "ui://slatebox/slate-viewer.html", "ui://slatebox/course-viewer.html"]);
   const { resourceTemplates } = await client.listResourceTemplates();
   assert.deepEqual(resourceTemplates.map((r) => r.uriTemplate), ["slatebox://slates/{shareId}", "slatebox://slates/{shareId}/mermaid"]);
   const types = await client.readResource({ uri: "slatebox://client/slatebox.d.ts" });

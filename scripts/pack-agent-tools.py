@@ -39,6 +39,7 @@ PUBLIC_FILES = {
     "generated/guest-client.js": 0o644,
     "generated/slatebox.d.ts": 0o644,
     "generated/slate-viewer.html": 0o644,
+    "generated/course-viewer.html": 0o644,
 }
 
 

@@ -13,7 +13,8 @@ import { apiOrigin, DEFAULT_ORIGIN, sendCall, SlateboxError, UsageError } from "
 import { defaultGenerated, generatedFor } from "./generated.js";
 
 export const COURSE_HELP = `Usage:
-  slatebox course start "TOPIC" [--url URL]          start a course; prints the interview
+  slatebox course start "TOPIC" [--url URL] [--skip] start a course; prints the interview
+                                                     (--skip: just build it, the interview skipped)
   slatebox course answer BUILD [--audience new|some|deep] [--minutes 10|15|30] [--angle TEXT] | --skip
                                                      research, draft and review it
   slatebox course status [BUILD]                     one build (where it is, its sections), or your builds
@@ -24,6 +25,9 @@ export const COURSE_HELP = `Usage:
                                                      a poll, confidence scale, prediction, question or reflection
   slatebox course check BUILD [--author NAME] [--topic TOPIC]
                                                      the quality gate as a checklist, without publishing
+  slatebox course view BUILD [--section SECTION] [--from N] [--stops N] [--pictures]
+  slatebox course view --course COURSE [--from N] [--stops N] [--pictures]
+                                                     the outline and the first stops (show_course's data)
   slatebox course preview BUILD [--section SECTION]  the course on private slates: their links
   slatebox course publish BUILD --author NAME [--topic TOPIC] [--tags a,b] [--unlisted]
   slatebox course list                               the courses you published
@@ -58,6 +62,10 @@ const OPTIONS = {
   section: { type: "string" },
   note: { type: "string" },
   q: { type: "string" },
+  from: { type: "string" },
+  stops: { type: "string" },
+  pictures: { type: "boolean" },
+  course: { type: "string" },
   confirm: { type: "string" },
   "idempotency-key": { type: "string" },
   "base-url": { type: "string" },
@@ -84,7 +92,11 @@ export function courseCall(words, values) {
   if (values.minutes !== undefined && !Number.isInteger(minutes)) throw new UsageError("--minutes is 10, 15 or 30.");
   switch (verb) {
     case "start":
-      return { method: "courses.build.start", input: { topic: need(rest.join(" ").trim(), "the topic"), ...(values.url && { url: values.url }) } };
+      return {
+        method: "courses.build.start", input: { topic: need(rest.join(" ").trim(), "the topic"), ...(values.url && { url: values.url }) },
+        // --skip: the person said to just build it; the interview is answered with skip at once (courses.build.answer)
+        ...(values.skip && { then: (out) => (out?.stage === "interview" && out.draftId ? { method: "courses.build.answer", input: { draftId: out.draftId, skip: true } } : null) }),
+      };
     case "answer":
       return {
         method: "courses.build.answer",
@@ -110,6 +122,27 @@ export function courseCall(words, values) {
     }
     case "check":
       return { method: "courses.build.check", input: { draftId: need(rest[0], "the build"), ...(values.author && { authorName: values.author }), ...(values.topic && { topic: values.topic }) } };
+    case "view": {
+      const count = (flag, value) => {
+        if (value === undefined) return undefined;
+        const n = Number(value);
+        if (!Number.isInteger(n) || n < 0) throw new UsageError(`--${flag} is a whole number.`);
+        return n;
+      };
+      // A build (the draftId start printed), or with --course a published course (its itemId or slug).
+      if (values.course !== undefined && rest[0]) throw new UsageError("Give a build or --course COURSE, not both.");
+      if (values.course !== undefined && values.section) throw new UsageError("--section goes with a build: a published course has no waiting changes.");
+      return {
+        method: "courses.view",
+        input: {
+          ...(values.course !== undefined ? { itemId: need(values.course, "the course") } : { draftId: need(rest[0], "the build (draftId), or --course COURSE") }),
+          ...(values.section && { sectionId: values.section }),
+          ...(values.from !== undefined && { from: count("from", values.from) }), ...(values.stops !== undefined && { stops: count("stops", values.stops) }),
+          // the pictures are what a view draws: left out at a terminal unless asked for
+          pictures: Boolean(values.pictures),
+        },
+      };
+    }
     case "preview":
       return { method: "courses.build.slates", input: { draftId: need(rest[0], "the build"), ...(values.section && { sectionId: values.section }) } };
     case "publish":
@@ -131,7 +164,7 @@ export function courseCall(words, values) {
     case "catalog":
       return { method: "courses.catalog", input: { ...(values.topic && { topic: values.topic }), ...(values.q && { q: values.q }) } };
     default:
-      throw new UsageError("Choose start, answer, status, revise, keep, discard, component, check, preview, publish, list, visibility, unpublish, report or catalog.");
+      throw new UsageError("Choose start, answer, status, revise, keep, discard, component, check, view, preview, publish, list, visibility, unpublish, report or catalog.");
   }
 }
 
@@ -142,11 +175,12 @@ export function nextLine(method, out) {
     if (draft?.stage === "declined") return `Declined: ${draft.message}`;
     if (draft?.stage === "interview") return `Build ${draft.draftId}: who is it for (${draft.chips.audience.map((c) => c.id).join(", ")}), how long (${draft.chips.minutes.map((c) => c.id).join(", ")} minutes), any angle? Answer: slatebox course answer ${draft.draftId} --audience new --minutes ${draft.chips.minutes[0]?.id ?? 10}, or --skip.`;
     if (draft?.stage === "working") return `Build ${draft.draftId} is working${draft.progress ? ` (${draft.progress.step} of ${draft.progress.of}: ${draft.progress.words})` : ""}. Read it again: slatebox course status ${draft.draftId}`;
-    if (draft?.stage === "ready") return `Build ${draft.draftId} is drafted: ${draft.sections.length} sections. Keep, discard or revise them, then: slatebox course check ${draft.draftId}`;
+    if (draft?.stage === "ready") return `Build ${draft.draftId} is drafted: ${draft.sections.length} sections. See it: slatebox course view ${draft.draftId}. Keep, discard or revise them, then: slatebox course check ${draft.draftId}`;
     if (draft?.stage === "failed") return `Build ${draft.draftId} stopped: ${draft.failure?.message || "answer again to try once more"}`;
   }
   if (method === "courses.build.check") return out.ready ? "Ready to publish." : `Not ready: ${out.items.filter((i) => !i.pass && i.severity === "error").map((i) => i.fixHint || i.label).slice(0, 3).join(" ")}`;
   if (method === "courses.build.slates") return `Preview: ${out.url ?? out.shareId}`;
+  if (method === "courses.view") return `${out.title || "The course"}: ${out.stops?.length ?? 0} of ${out.totalStops ?? 0} stops${out.url ? ` (${out.url})` : ""}. In an MCP host, show_course shows it inline.`;
   if (method === "courses.publish") return `Published: ${out.url}`;
   if (method === "courses.unpublish") return `Taken down: ${out.itemId}`;
   return null;
@@ -196,6 +230,15 @@ export async function runCourse(argv, io) {
     }
   }
   if (!outcome.ok) throw new SlateboxError(outcome.error);
+  // A second call the first one leads to (start --skip: answer the interview with skip)
+  const follow = call.then?.(outcome.body);
+  const followMethod = follow && (generated.methods.get(follow.method) ?? defaultGenerated().methods.get(follow.method));
+  if (followMethod) {
+    io.stderr.write(`Build ${outcome.body.draftId}: building it now (the interview skipped).\n`);
+    outcome = await sendCall({ baseUrl, token, fetchImpl, method: followMethod, input: follow.input, headers: {} });
+    if (!outcome.ok) throw new SlateboxError(outcome.error);
+    call.method = follow.method;
+  }
   const line = nextLine(call.method, outcome.body);
   if (line) io.stderr.write(line + "\n");
   io.stdout.write(JSON.stringify(outcome.body, null, 2) + "\n");
