@@ -379,7 +379,9 @@ export function specViews(spec, { ref = null, flowState = {}, stateOut = {}, fol
       ...r.nodes.map((k) => {
         const c = el.get(k)
         const link = drillable(k) ? { slate: { role: VIEW_ROLES.components, key: k } } : c.kind === 'store' && hasData ? { slate: { role: VIEW_ROLES.data, key: repo } } : treeUrl(repo, ref, folderOf(c)) ? { url: treeUrl(repo, ref, folderOf(c)) } : null
-        return node(c, { tier: l2TierOf(c), ...(link && { link }), text: boxText(c, drillable(k) ? `${plural(components[k].length, 'component')} ›` : c.kind === 'store' && hasData ? 'Collections ›' : null) })
+        // a library's parts are one band (two staggered rows of three for six parts): bands by role made it
+        // three rows of two, a tall slate that opened off-center and clipped at fit-to-screen (DOGFOOD 2026-12-06)
+        return node(c, { tier: wholeLibrary && c.kind === 'container' ? L2_TIER.service : l2TierOf(c), ...(link && { link }), text: boxText(c, drillable(k) ? `${plural(components[k].length, 'component')} ›` : c.kind === 'store' && hasData ? 'Collections ›' : null) })
       }),
       ...(fold.box ? [node(fold.box, { tier: l2TierOf(fold.box), text: fold.text, link: { slate: { role: VIEW_ROLES.context, key: repo } } })] : []),
     ], VIEW_LIMITS.perRow, frames, r.flows)

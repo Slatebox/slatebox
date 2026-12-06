@@ -509,6 +509,71 @@ export function componentGroups(files, weightOf) {
   }
   return groups.map((g) => ({ dirs: g.dirs, files: sortStr(g.files), loose: g.loose, root }))
 }
+/** A file group's purpose (fileClusters): its folder and its first files by name. */
+const clusterPurpose = (g) => {
+  const names = g.files.map((f) => f.split('/').pop())
+  return `Code in ${g.root || 'the root'}: ${listWords(names.slice(0, 3))}${names.length > 3 ? ` and ${names.length - 3} more` : ''}.`
+}
+/** Files a flat folder may hold and still be split by the imports between them (pairwise joins). */
+export const FLAT_SPLIT_MAX_FILES = 300
+
+/**
+ * A library part's files in one flat folder (the engine's src/core: 76 files, no folders under it), in 5 to
+ * 12 groups joined by the imports between the files, else by the names they share (learnBoards, learnHooks).
+ * Each group is named by its hub: the file most tied to the others, or the name prefix most of them share.
+ * DOGFOOD 2026-12-06: componentGroups splits by folder only, so a library's flat parts never drilled down.
+ * → [{ dirs, files, loose, root, name }] or [] (too few or too many files).
+ */
+export function fileClusters(files, weightOf) {
+  const list = sortStr(new Set(files))
+  if (list.length < SPEC_LIMITS.componentsMin * 2 || list.length > FLAT_SPLIT_MAX_FILES) return []
+  const root = commonDir(list)
+  const minSize = Math.max(3, Math.round(list.length * 0.02))
+  const stem = (f) => f.split('/').pop().replace(/\.[^.]+$/, '').toLowerCase()
+  const namePrefix = (a, b) => {
+    const x = stem(a)
+    const y = stem(b)
+    let i = 0
+    while (i < x.length && i < y.length && x[i] === y[i]) i++
+    return i >= 4 ? Math.min(i, 20) : 0
+  }
+  const groups = list.map((f) => ({ files: [f] }))
+  const tooSmall = () => groups.length > SPEC_LIMITS.componentsMin && groups.some((g) => g.files.length < minSize)
+  while (groups.length > SPEC_LIMITS.componentsMax || tooSmall()) {
+    let small = 0
+    for (let i = 1; i < groups.length; i++) if (groups[i].files.length < groups[small].files.length) small = i
+    let best = -1
+    let bestScore = -1
+    for (let j = 0; j < groups.length; j++) {
+      if (j === small) continue
+      const w = weightOf(groups[small].files, groups[j].files) / Math.sqrt(groups[j].files.length)
+      const near = Math.max(...groups[small].files.slice(0, 3).map((a) => namePrefix(a, groups[j].files[0])))
+      // tied by imports first, then by a shared name, then the smaller group (so one hub does not take all)
+      const score = Math.round(w * 1000) * 10000 + near * 100 + Math.max(0, 99 - groups[j].files.length)
+      if (score > bestScore) [best, bestScore] = [j, score]
+    }
+    groups[best].files = [...groups[best].files, ...groups[small].files]
+    groups.splice(small, 1)
+  }
+  const taken = new Set()
+  return groups.map((g) => {
+    const files2 = sortStr(g.files)
+    // the name most of the files start with (learnBoards, learnHooks, learnKinds: "Learn"), else the hub file
+    const prefixes = new Map()
+    for (const f of files2) {
+      const words = humanize(f.split('/').pop().replace(/\.[^.]+$/, '')).split(' ')
+      if (words.length > 1) prefixes.set(words[0], (prefixes.get(words[0]) || 0) + 1)
+    }
+    const [word, count] = [...prefixes].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0] || []
+    // hubs: the files most tied to the others (an index file says nothing of what the group does)
+    const hubs = [...files2].sort((a, b) => /^index$/.test(stem(a)) - /^index$/.test(stem(b)) || weightOf([b], files2) - weightOf([a], files2) || stem(a).length - stem(b).length || (a < b ? -1 : 1))
+    const candidates = [...(word && count >= Math.max(2, files2.length / 2) ? [humanize(word)] : []), ...hubs.map((f) => humanize(f.split('/').pop().replace(/\.[^.]+$/, '')))]
+    let name = candidates.find((n) => !taken.has(n.toLowerCase())) || `${candidates[0]} ${taken.size + 1}`
+    taken.add(name.toLowerCase())
+    return { dirs: [root], files: files2, loose: true, root, name }
+  })
+}
+
 const sharedPrefix = (a, b) => {
   const x = String(a).split('/')
   const y = String(b).split('/')
@@ -668,8 +733,12 @@ export function rulesSpec(model, { config = {}, context = {} } = {}) {
       components[parent] = list
       continue
     }
-    if (c.kind !== 'code' || c.files.length < MIN_COMPONENT_FILES) continue
-    const groups = componentGroups(c.files, weightOf)
+    const libraryPart = c.tags?.includes('library-part')
+    if (c.kind !== 'code' || c.files.length < (libraryPart ? SPEC_LIMITS.componentsMin * 2 : MIN_COMPONENT_FILES)) continue
+    let groups = componentGroups(c.files, weightOf)
+    // a library's part in one flat folder splits by the imports between its files (fileClusters), so its
+    // Containers box drills down like any other (DOGFOOD 2026-12-06: the engine said 6 parts, none drilled)
+    if (groups.length < SPEC_LIMITS.componentsMin && libraryPart) groups = fileClusters(c.files, weightOf)
     if (groups.length < SPEC_LIMITS.componentsMin) continue
     const sizes = new Map()
     for (const g of groups) for (const f of g.files) inc(sizes, dirname(f))
@@ -680,14 +749,14 @@ export function rulesSpec(model, { config = {}, context = {} } = {}) {
     const shared = new Set(c.shared || [])
     const list = []
     for (const g of [...groups].sort((a, b) => b.files.length - a.files.length || (a.dirs[0] < b.dirs[0] ? -1 : 1))) {
-      const name = nameGroup(g, dirSize, taken, c.name)
+      const name = g.name && !taken.has(g.name.toLowerCase()) ? (taken.add(g.name.toLowerCase()), g.name) : nameGroup(g, dirSize, taken, c.name)
       const key = keys.component(repo, slug(c.name), name)
       for (const f of g.files) fileOwner.set(f, key)
       const readme = sortStr(g.dirs).map((d) => (ev.readmes || {})[d]).find(Boolean)
       const methods = Object.entries(ev.meteor?.methods || {}).filter(([, v]) => v.files.some((f) => g.files.includes(f))).map(([k]) => k)
       elements.push({
         key, kind: 'component', name, parent, role: componentRole(g, ev),
-        purpose: firstSentence(readme?.excerpt) || (methods.length ? `Methods for ${listWords(methods.slice(0, 4))}${methods.length > 4 ? ' and more' : ''}.` : `Code in ${listWords(sortStr(g.dirs).slice(0, 2))}${g.dirs.length > 2 ? ' and more' : ''}.`),
+        purpose: firstSentence(readme?.excerpt) || (methods.length ? `Methods for ${listWords(methods.slice(0, 4))}${methods.length > 4 ? ' and more' : ''}.` : g.name ? clusterPurpose(g) : `Code in ${listWords(sortStr(g.dirs).slice(0, 2))}${g.dirs.length > 2 ? ' and more' : ''}.`),
         tech: c.tech || '', owns: globsFor(g.files, all), files: g.files.length,
         tags: g.files.some((f) => shared.has(f)) ? ['shared'] : [],
       })

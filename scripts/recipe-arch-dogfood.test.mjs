@@ -143,3 +143,100 @@ test('1e. a private repository: "On for public repositories" opens nothing', () 
   assert.deepEqual(linkSharingPlan({ ...instance, config: { ...instance.config, publicView: 'all' } }, 2000), [{ slateId: 's1', open: true }])
   assert.deepEqual(linkSharingPlan({ ...instance, linkOpened: { s1: true } }, 2000), [{ slateId: 's1', open: false }])
 })
+
+// ---- 2: a library repository (the engine): parts that drill down, a landscape Containers view ----------
+// A library shaped like the engine: its core and workshops are FLAT folders of many files that import
+// each other (no folders under them), so splitting by folder alone never gave a part components.
+const LIB = 'acme/sketchjs'
+function flatLibraryFiles() {
+  const files = {
+    'package.json': JSON.stringify({ name: 'sketchjs', version: '4.1.0', description: 'SketchJS: the canvas engine behind Acme.', main: 'dist/sketchjs.js', module: 'dist/sketchjs.mjs', types: 'dist/index.d.ts' }),
+    'src/index.ts': "import { Slate } from './core/Slate'\nimport { board } from './workshops/board'\nexport { Slate, board }\n",
+  }
+  const core = ['Slate', 'SlateDelta', 'SlateOperations', 'SlatePackage', 'Node', 'NodesManager', 'NoteDefaults', 'Connector', 'Relationship', 'Relationships', 'LineTool', 'LineEnds',
+    'Camera', 'PanZoom', 'ZoomSlider', 'BirdsEye', 'Export', 'exportFonts', 'exportModes', 'Paint', 'paintLazy', 'Images', 'MediaNote', 'MediaInput', 'Keyboard', 'Menu', 'ContextMenu', 'Editor']
+  // imports inside families (Slate*, Node*, line*, camera, export, paint, media, input), a few across
+  const family = (f) => (/^Slate/.test(f) ? 'Slate' : /^Node|^Note/.test(f) ? 'Node' : /Line|Connector|Relation/.test(f) ? 'Connector' : /Camera|Pan|Zoom|Birds/.test(f) ? 'Camera' : /xport/.test(f) ? 'Export' : /aint|Images/.test(f) ? 'Paint' : /Media/.test(f) ? 'MediaNote' : 'Keyboard')
+  for (const f of core) {
+    const hub = family(f)
+    const imports = [hub !== f ? `import { x as a } from './${hub}'` : '', f === 'Slate' ? "import { y } from './Node'\nimport { z } from './Camera'" : ''].filter(Boolean).join('\n')
+    files[`src/core/${f}.ts`] = `${imports}\nexport const x = 1\n`
+  }
+  for (const f of ['board', 'learnBoards', 'learnHooks', 'learnKinds', 'learnModel', 'learnRules', 'quiz', 'quizResponse', 'grid', 'gridGeometry', 'gridQr', 'nest', 'nestPlus', 'rules', 'ruleControls', 'timeRules', 'model', 'kinds', 'samples', 'schedule', 'calendar', 'tally']) {
+    const hub = /^learn/.test(f) && f !== 'learnModel' ? "import { x } from './learnModel'\n" : /^quiz/.test(f) && f !== 'quiz' ? "import { x } from './quiz'\n" : /^grid/.test(f) && f !== 'grid' ? "import { x } from './grid'\n" : /^nest/.test(f) && f !== 'nest' ? "import { x } from './nest'\n" : /ules/.test(f) && f !== 'rules' ? "import { x } from './rules'\n" : f !== 'model' ? "import { x } from './model'\n" : "import { Slate } from '../core/Slate'\n"
+    files[`src/workshops/${f}.ts`] = `${hub}export const x = 1\n`
+  }
+  for (const f of ['apply', 'plan', 'values', 'keys', 'undo']) files[`src/operations/${f}.ts`] = "import { Slate } from '../core/Slate'\nexport const x = 1\n"
+  return files
+}
+
+async function libraryRun() {
+  const { createTestContext, memoryLedger } = await import('./fakes/github-recipe-context.mjs')
+  const github = createFakeGithub()
+  github.addRepo(LIB, { files: flatLibraryFiles() })
+  const { ctx } = createTestContext({ github, config: { repos: [LIB], labels: false }, ledger: memoryLedger(), now: () => Date.parse('2026-12-06T12:00:00Z') })
+  return G1.run(ctx)
+}
+
+test('2a. fileClusters: a flat folder splits into 5 to 12 named groups by its imports, every file once, the same each time', async () => {
+  const { fileClusters, FLAT_SPLIT_MAX_FILES } = await import('../web/app/imports/api/common/architecture/rules.mjs')
+  const files = Object.keys(flatLibraryFiles()).filter((f) => f.startsWith('src/core/'))
+  const edges = new Map()
+  for (const f of files) {
+    const text = flatLibraryFiles()[f]
+    for (const m of text.matchAll(/from '\.\/(\w+)'/g)) (edges.get(f) || edges.set(f, new Set()).get(f)).add(`src/core/${m[1]}.ts`)
+  }
+  const weightOf = (a, b) => {
+    const bs = new Set(b)
+    let w = 0
+    for (const f of a) for (const t of edges.get(f) || []) if (bs.has(t)) w += 1
+    for (const f of b) for (const t of edges.get(f) || []) if (a.includes(t)) w += 1
+    return w
+  }
+  const groups = fileClusters(files, weightOf)
+  assert.ok(groups.length >= 5 && groups.length <= 12, `${groups.length} groups`)
+  assert.deepEqual(groups.flatMap((g) => g.files).sort(), [...files].sort(), 'every file in exactly one group')
+  assert.equal(new Set(groups.map((g) => g.name.toLowerCase())).size, groups.length, `names apart: ${groups.map((g) => g.name).join(', ')}`)
+  assert.ok(groups.every((g) => g.name && !/^index$/i.test(g.name)), groups.map((g) => g.name).join(', '))
+  // a family joined by its imports stays together
+  const slate = groups.find((g) => g.files.includes('src/core/SlateDelta.ts'))
+  assert.ok(slate.files.includes('src/core/Slate.ts') && slate.files.includes('src/core/SlatePackage.ts'), slate.files.join(', '))
+  assert.deepEqual(fileClusters(files, weightOf), groups, 'deterministic')
+  assert.deepEqual(fileClusters(files.slice(0, 6), weightOf), [], 'too few files: not split')
+  assert.ok(FLAT_SPLIT_MAX_FILES >= 200)
+})
+
+test('2b. a library\'s flat parts drill down: Containers boxes link to their Components slates, and those are drawn', async () => {
+  const out = await libraryRun()
+  const l2 = out.desired.slates.find((s) => s.role === 'arch-containers' && s.key === LIB)
+  const parts = l2.graph.nodes.filter((n) => n.key.startsWith('ctr:'))
+  const drilling = parts.filter((n) => n.link?.slate?.role === 'arch-components')
+  assert.ok(drilling.length >= 2, `parts that drill: ${parts.map((n) => `${n.text.split('\n')[0]}${n.link?.slate ? ' ›' : ''}`).join(', ')}`)
+  for (const n of drilling) {
+    assert.match(n.text, /\d+ components ›/)
+    const view = out.desired.slates.find((s) => s.role === 'arch-components' && s.key === n.link.slate.key)
+    assert.ok(view && view.graph.nodes.filter((x) => x.key.startsWith('cmp:')).length >= 5, `${n.key} has its Components slate`)
+  }
+})
+
+test('2c. a library\'s Containers view is one band of parts (at most two staggered rows), never a row per role', async () => {
+  const { c4Layout } = await import('../web/app/imports/api/common/architecture/layout-c4.mjs')
+  const out = await libraryRun()
+  const l2 = out.desired.slates.find((s) => s.role === 'arch-containers' && s.key === LIB)
+  const parts = l2.graph.nodes.filter((n) => n.key.startsWith('ctr:'))
+  assert.ok(parts.length >= 4, parts.map((n) => n.key).join(', '))
+  assert.equal(new Set(parts.map((n) => Math.floor(n.tier))).size, 1, `one band: ${parts.map((n) => `${n.text.split('\n')[0]}@${n.tier}`).join(', ')}`)
+  const size = new Map(l2.graph.nodes.map((n) => [n.key, { width: 200, height: 160 }]))
+  const places = c4Layout(l2.graph, size)
+  const rows = new Set(parts.map((n) => places.get(n.key).y))
+  assert.ok(rows.size <= 2, `${rows.size} rows of parts`)
+  // six parts (the engine's): two rows of three, wider than tall
+  const six = { ...l2.graph, nodes: [...l2.graph.nodes, ...[1, 2].map((i) => ({ ...parts[0], key: `ctr:acme/sketchjs:extra-${i}` }))], frames: l2.graph.frames.map((f) => ({ ...f, members: [...f.members, 'ctr:acme/sketchjs:extra-1', 'ctr:acme/sketchjs:extra-2'] })) }
+  six.nodes = six.nodes.map((n) => ({ ...n, tier: n.key.startsWith('ctr:') ? Math.floor(n.tier) : n.tier }))
+  const sixSize = new Map(six.nodes.map((n) => [n.key, { width: 200, height: 160 }]))
+  const at = c4Layout(six, sixSize)
+  const xs = [...at.values()]
+  const width = Math.max(...xs.map((p) => p.x + p.width)) - Math.min(...xs.map((p) => p.x))
+  const height = Math.max(...xs.map((p) => p.y + p.height)) - Math.min(...xs.map((p) => p.y))
+  assert.ok(width >= height, `${width} x ${height}`)
+})
