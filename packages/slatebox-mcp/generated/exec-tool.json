@@ -2169,7 +2169,7 @@
     {
       "name": "change_course_component",
       "title": "Change a course component",
-      "description": "Add, swap or remove a poll, confidence scale, prediction, quiz question or reflection in a section of a drafted course. The change waits to be kept or discarded; show_course with the draftId and sectionId draws it in place.\n\nChange a course component. Add, swap or remove one native smart component in a section of a drafted course: a poll, confidence scale, prediction, quiz question or reflection, each drawn on the course slate as a board learners answer. add puts it after the step named by after (or at the end of the section, before its closing check); swap replaces the component stepId names; remove takes it out. Your words go through the same checks as the agent's draft (sources only by the ids in sourceList, the content rules, the course compiler), and the change waits as a pending version: keep it (courses.build.keep) or discard it (courses.build.discard). No agent call and no revision used. The finale's rating board and a section's closing check stay: revise the section in plain words to change those.",
+      "description": "Add, swap or remove a poll, confidence scale, prediction, quiz question or reflection in a section of a drafted course. The change waits to be kept or discarded; show_course with the draftId and sectionId draws it in place.\n\nChange a course component. Add, swap or remove one native smart component in a section of a drafted course: a poll, confidence scale, prediction, quiz question or reflection, each drawn on the course slate as a board learners answer. add puts it after the step named by after (or at the end of the section, before its closing check); swap replaces the component stepId names; remove takes it out. Your words go through the same checks as the agent's draft (sources only by the ids in sourceList, the content rules, the course compiler), and the change waits as a pending version: keep it (courses.build.keep) or discard it (courses.build.discard). No agent call and no revision used. The finale's rating board stays. The person's own fix for what keeps a course from being shared (coaching's manual) is kept at once and the checklist read again: question adds component.question to the section's knowledge check (stepId: the check; made when there is none), resting on a source the course shows (citeIds); cite names the sources (citeIds, sources the course shows) the step stepId rests on.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2192,8 +2192,20 @@
             "enum": [
               "add",
               "swap",
-              "remove"
-            ]
+              "remove",
+              "question",
+              "cite"
+            ],
+            "description": "add, swap or remove a component; question or cite: the person's own fix coaching offered (manual)."
+          },
+          "citeIds": {
+            "type": "array",
+            "maxItems": 4,
+            "items": {
+              "type": "string",
+              "maxLength": 16
+            },
+            "description": "cite: the sources the step rests on, by their ids in sourceList (only ones the course shows)."
           },
           "stepId": {
             "type": "string",

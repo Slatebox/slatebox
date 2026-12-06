@@ -8,10 +8,12 @@ import React from 'react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
+import MenuItem from '@mui/material/MenuItem'
+import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import ChatTurn, { ChatThinking } from '../../ChatTurn'
 import {
-  ACTION_LABELS, BUILDER_WORDS, RESOURCE_WORDS, STATUS_WORDS, budgetLine, checklistView, coachingView, publishedWords, resourceChip, revealed, sectionActions, sectionSummary, workingWords,
+  ACTION_LABELS, BUILDER_WORDS, MANUAL_FORM_WORDS, RESOURCE_WORDS, STATUS_WORDS, budgetLine, checklistView, coachingView, manualFixInput, publishedWords, resourceChip, revealed, sectionActions, sectionSummary, workingWords,
 } from '../../../../api/common/learn/course-builder-ui.mjs'
 
 // The resources Slatebox read, one line each (title, who wrote it, how long), and any it could not read, with why.
@@ -131,7 +133,7 @@ function SectionCard({ section, budget, busy, previewing, onAction, onFocus }) {
 
 // What Slatebox says once the course is built (owner 2026-12-05: the quality bar never refuses): how it did in plain
 // words, the improvements worth most, and a yes that makes them (courses.build.improve)
-function Coaching({ coaching, budget, busy, onImprove }) {
+function Coaching({ coaching, budget, busy, onImprove, onFixMyself, onFocus }) {
   const view = coachingView(coaching, budget)
   if (!view) return null
   return (
@@ -141,13 +143,67 @@ function Coaching({ coaching, budget, busy, onImprove }) {
         <>
           <Typography variant="body2" sx={{ mt: 1, fontWeight: 600 }}>Here is what would lift it most:</Typography>
           <Box component="ul" sx={{ m: 0, mt: 0.5, pl: 2.5 }}>
-            {view.suggestions.map((s) => <Typography component="li" variant="body2" key={s.id} data-coaching-suggestion={s.id}>{s.text}</Typography>)}
+            {view.suggestions.map((s) => (
+              <Typography component="li" variant="body2" key={s.id} data-coaching-suggestion={s.id} data-blocking={s.blocking ? 'yes' : undefined}>
+                {s.text}
+                {s.manual && onFixMyself && <ManualFix manual={s.manual} busy={busy} onFixMyself={onFixMyself} onFocus={onFocus} />}
+              </Typography>
+            ))}
           </Box>
           {view.ask && <Typography variant="body2" sx={{ mt: 1 }}>{view.ask}</Typography>}
           {view.canImprove && onImprove && (
             <Button size="small" variant="contained" disableElevation disabled={busy} onClick={onImprove} data-builder-improve="" sx={{ mt: 1, textTransform: 'none' }}>{view.label}</Button>
           )}
         </>
+      )}
+    </Box>
+  )
+}
+
+// The author's own way through a blocker the agent could not fix (fix/builder-coach-blocker; owner: the quality bar
+// never refuses, never a dead end): what to do in plain words, and Fix this myself, which opens the exact step (the live
+// slate flies to its section): a question for its knowledge check, or the source behind it; or leave the section out.
+// Saving keeps the change at once and the checklist comes back read again, so a fixed course can be shared.
+function ManualFix({ manual, busy, onFixMyself, onFocus }) {
+  const [open, setOpen] = React.useState(false)
+  const [form, setForm] = React.useState({ prompt: '', right: '', others: ['', ''], sourceId: manual.sources[0]?.id || '' })
+  const [error, setError] = React.useState('')
+  const set = (key, value) => setForm((had) => ({ ...had, [key]: value }))
+  const start = () => {
+    if (manual.action === 'discard') { onFixMyself(manual, null); return }
+    setOpen(true)
+    if (onFocus) onFocus(manual.sectionId)
+  }
+  const save = async () => {
+    const out = manualFixInput(manual, form)
+    if (!out || out.error) { setError(out?.error || ''); return }
+    setError('')
+    if (await onFixMyself(manual, out.input)) setOpen(false)
+  }
+  return (
+    <Box sx={{ display: 'block', mt: 0.25 }} data-manual-fix={manual.action}>
+      <Typography component="span" variant="body2" color="text.secondary" sx={{ display: 'block' }}>{manual.text}</Typography>
+      {!open && <Button size="small" variant="outlined" disabled={busy} onClick={start} data-builder-fix-myself={manual.action} sx={{ textTransform: 'none', mt: 0.5 }}>{manual.label}</Button>}
+      {open && (
+        <Box sx={{ display: 'grid', gap: 1, mt: 1, p: 1.25, border: 1, borderColor: 'divider', borderRadius: 2, bgcolor: 'background.paper' }} data-manual-form={manual.action}>
+          {manual.action === 'question' && (
+            <>
+              <TextField size="small" label={MANUAL_FORM_WORDS.question} value={form.prompt} onChange={(e) => set('prompt', e.target.value)} inputProps={{ maxLength: 200, 'data-field': 'prompt' }} autoFocus />
+              <TextField size="small" label={MANUAL_FORM_WORDS.right} value={form.right} onChange={(e) => set('right', e.target.value)} inputProps={{ maxLength: 60, 'data-field': 'right' }} />
+              {form.others.map((o, i) => (
+                <TextField key={i} size="small" label={i === 0 ? MANUAL_FORM_WORDS.other : MANUAL_FORM_WORDS.otherOptional} value={o} onChange={(e) => set('others', form.others.map((x, j) => (j === i ? e.target.value : x)))} inputProps={{ maxLength: 60, 'data-field': `other-${i}` }} />
+              ))}
+            </>
+          )}
+          <TextField select size="small" label={MANUAL_FORM_WORDS.source} value={form.sourceId} onChange={(e) => set('sourceId', e.target.value)} inputProps={{ 'data-field': 'source' }}>
+            {manual.sources.map((src) => <MenuItem key={src.id} value={src.id}>{src.title}</MenuItem>)}
+          </TextField>
+          {error && <Typography component="span" variant="caption" color="error" role="alert">{error}</Typography>}
+          <Box sx={{ display: 'flex', gap: 1 }}>
+            <Button size="small" variant="contained" disableElevation disabled={busy} onClick={save} data-manual-save="" sx={{ textTransform: 'none' }}>{MANUAL_FORM_WORDS.save}</Button>
+            <Button size="small" disabled={busy} onClick={() => { setOpen(false); setError('') }} sx={{ textTransform: 'none' }}>{MANUAL_FORM_WORDS.cancel}</Button>
+          </Box>
+        </Box>
       )}
     </Box>
   )
@@ -191,7 +247,7 @@ function Checklist({ quality, budget, busy, onFix, onPublish }) {
  * published    the published course ({ url, title, visibility }), or null
  * onFocusSection(sectionId | null)  the author points at or tabs into a part's card (the live slate flies there)
  */
-export default function CourseBuilderTurns({ draft, shown = Infinity, picks = {}, busy = false, previewing = null, published = null, onPick, onSkip, onAction, onFix, onPublish, onRetry, onNew, onFocusSection = null, shared = null, said = [], upgrade = null, onStart = null, onGetPro = null, onImprove = null }) {
+export default function CourseBuilderTurns({ draft, shown = Infinity, picks = {}, busy = false, previewing = null, published = null, onPick, onSkip, onAction, onFix, onPublish, onRetry, onNew, onFocusSection = null, shared = null, said = [], upgrade = null, onStart = null, onGetPro = null, onImprove = null, onFixMyself = null }) {
   const fromResources = draft?.from === 'resources'
   const budget = draft?.budget || null
   const money = draft?.stage === 'ready' ? budgetLine(budget) : null
@@ -262,7 +318,7 @@ export default function CourseBuilderTurns({ draft, shown = Infinity, picks = {}
       {allIn && money && <ChatTurn who="slatebox" data-builder-budget={money.tone}>{money.text}</ChatTurn>}
       {allIn && !published && draft.coaching && (
         <ChatTurn who="slatebox">
-          <Coaching coaching={draft.coaching} budget={budget} busy={busy} onImprove={onImprove} />
+          <Coaching coaching={draft.coaching} budget={budget} busy={busy} onImprove={onImprove} onFixMyself={onFixMyself} onFocus={onFocusSection} />
         </ChatTurn>
       )}
       {allIn && draft.improved && (

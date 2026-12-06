@@ -235,6 +235,20 @@ export default function useCourseBuild({ call, ensureUser = async () => {}, init
   }, [choose, run, heard, setTouched])
 
   /**
+   * The author's own fix for what keeps the course from being shared (coaching's manual, fix/builder-coach-blocker):
+   * a question for a section's knowledge check, or the source a step rests on (courses.build.component, no agent
+   * call, kept at once: the checklist comes back read again), or leaving the section out.
+   */
+  const fixMyself = useCallback(async (manual, input) => {
+    const now = draftRef.current
+    if (!now?.draftId || !manual) return null
+    if (manual.action === 'discard') return choose('courses.build.discard', manual.sectionId)
+    const out = await run(() => callRef.current('courses.build.component', { draftId: now.draftId, ...input }))
+    if (out) { setTouched(manual.sectionId); heard(out) }
+    return out
+  }, [choose, run, heard, setTouched])
+
+  /**
    * The person's yes to the coaching (owner 2026-12-05: the quality bar never refuses; Slatebox makes the course better
    * in the conversation): the improvements offered are made, kept, and the course reviewed again.
    */
@@ -263,7 +277,7 @@ export default function useCourseBuild({ call, ensureUser = async () => {}, init
 
   return {
     draft, value, setValue, target, setTarget, picks, pick: (name, v) => setPicks((had) => ({ ...had, [name]: v })), busy, notice, setNotice, shown,
-    preview, previewing, published, touched, mode, send, skip, retry, act, fix, improve, tryAnswer, publish, done, reset, loadPreview,
+    preview, previewing, published, touched, mode, send, skip, retry, act, fix, improve, fixMyself, tryAnswer, publish, done, reset, loadPreview,
     shared, setShared, share, startShared, attachments, attach, unattach, upgrade, setUpgrade, said, slate, setSlate,
   }
 }

@@ -92,10 +92,10 @@ const draftOutput = {
     quality: { type: ['object', 'null'], description: 'Once drafted: the checklist publish runs (ok: it meets the public catalog\'s bar; usable: nothing else fails, so courses.publish publishes it now, link only at least; items: id, label, pass, severity, detail, fixHint), each failing item the build can fix with its fix: { action: revise, sectionId, message } (call courses.build.revise with them, then courses.build.keep) or { action: keep, sectionId }. publish checks the sources again itself.' },
     coaching: {
       type: ['object', 'null'],
-      description: 'Once drafted: what to tell the person about the course, in plain words (say: relay it as it is; it holds no raw scores, give the rubric numbers only if they ask). meetsBar: it can be listed in the public catalog. usable: it can be published and shared with their team by link now. suggestions: the 2 or 3 improvements worth most, each specific (id, sectionId, section, text). Offer them (ask); when the person says yes, call courses.build.improve (all of them, or the ids they picked). Never tell them the course was refused: under the bar it is still theirs to share, and asking for the catalog sends it to review.',
+      description: 'Once drafted: what to tell the person about the course, in plain words (say: relay it as it is; it holds no raw scores, give the rubric numbers only if they ask). meetsBar: it can be listed in the public catalog. usable: it can be published and shared with their team by link now. suggestions: the 2 or 3 improvements worth most, each specific (id, sectionId, section, text); blocking: it is what keeps the course from being shared, offered until it is fixed. Offer them (ask); when the person says yes, call courses.build.improve (all of them, or the ids they picked). A blocking suggestion the agent tried and could not make, or can\'t make (the build\'s agent time is spent), carries manual: the person\'s own way through, in plain words (text), at the exact step (sectionId, stepId): question (they write a question for that section\'s knowledge check: courses.build.component action question), cite (they pick one of manual.sources for that step: action cite with citeIds) or discard (leave the section out: courses.build.discard). Never tell them the course was refused: under the bar it is still theirs to share, and asking for the catalog sends it to review.',
       properties: {
         meetsBar: { type: 'boolean' }, usable: { type: 'boolean' }, summary: { type: 'string' },
-        suggestions: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, sectionId: { type: 'string' }, section: { type: 'string' }, text: { type: 'string' } } } },
+        suggestions: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, sectionId: { type: 'string' }, section: { type: 'string' }, text: { type: 'string' }, blocking: { type: 'boolean' }, manual: { type: 'object', properties: { action: { type: 'string', enum: ['question', 'cite', 'discard'] }, sectionId: { type: 'string' }, stepId: { type: 'string' }, text: { type: 'string' }, label: { type: 'string' }, sources: { type: 'array', items: { type: 'object' } } } } } } },
         ask: { type: 'string' }, say: { type: 'string' },
       },
     },
@@ -426,7 +426,7 @@ export const coursesBuildComponent = defineAction({
   id: 'courses.build.component',
   title: 'Change a course component',
   description:
-    `Add, swap or remove one native smart component in a section of a drafted course: a poll, confidence scale, prediction, quiz question or reflection, each drawn on the course slate as a board learners answer. add puts it after the step named by after (or at the end of the section, before its closing check); swap replaces the component stepId names; remove takes it out. Your words go through the same checks as the agent's draft (sources only by the ids in sourceList, the content rules, the course compiler), and the change waits as a pending version: keep it (courses.build.keep) or discard it (courses.build.discard). No agent call and no revision used. The finale's rating board and a section's closing check stay: revise the section in plain words to change those.`,
+    `Add, swap or remove one native smart component in a section of a drafted course: a poll, confidence scale, prediction, quiz question or reflection, each drawn on the course slate as a board learners answer. add puts it after the step named by after (or at the end of the section, before its closing check); swap replaces the component stepId names; remove takes it out. Your words go through the same checks as the agent's draft (sources only by the ids in sourceList, the content rules, the course compiler), and the change waits as a pending version: keep it (courses.build.keep) or discard it (courses.build.discard). No agent call and no revision used. The finale's rating board stays. The person's own fix for what keeps a course from being shared (coaching's manual) is kept at once and the checklist read again: question adds component.question to the section's knowledge check (stepId: the check; made when there is none), resting on a source the course shows (citeIds); cite names the sources (citeIds, sources the course shows) the step stepId rests on.`,
   toolset: TOOLSET,
   kind: 'write',
   scope: 'slates:write',
@@ -441,7 +441,8 @@ export const coursesBuildComponent = defineAction({
     properties: {
       draftId: draftIdInput,
       sectionId: { ...sectionIdInput, pattern: '^(overview|s[1-4])$', description: 'The section: overview, or s1 to s4.' },
-      action: { type: 'string', enum: [...COMPONENT_ACTIONS] },
+      action: { type: 'string', enum: [...COMPONENT_ACTIONS], description: 'add, swap or remove a component; question or cite: the person\'s own fix coaching offered (manual).' },
+      citeIds: { type: 'array', maxItems: 4, items: { type: 'string', maxLength: 16 }, description: 'cite: the sources the step rests on, by their ids in sourceList (only ones the course shows).' },
       stepId: { type: 'string', maxLength: 32, description: 'swap or remove: the component\'s step id (as get_course_build lists the section\'s steps).' },
       after: { type: 'string', maxLength: 32, description: 'add: the step to put it after. Optional.' },
       component: componentInput,

@@ -1547,7 +1547,7 @@ declare namespace slatebox.courses.build {
     sourceList?: Array<Record<string, unknown>>;
     /** Once drafted: the checklist publish runs (ok: it meets the public catalog's bar; usable: nothing else fails, so courses.publish publishes it now, link only at least; items: id, label, pass, severity, detail, fixHint), each failing item the build can fix with its fix: { action: revise, sectionId, message } (call courses.build.revise with them, then courses.build.keep) or { action: keep, sectionId }. publish checks the sources again itself. */
     quality?: Record<string, unknown> | null;
-    /** Once drafted: what to tell the person about the course, in plain words (say: relay it as it is; it holds no raw scores, give the rubric numbers only if they ask). meetsBar: it can be listed in the public catalog. usable: it can be published and shared with their team by link now. suggestions: the 2 or 3 improvements worth most, each specific (id, sectionId, section, text). Offer them (ask); when the person says yes, call courses.build.improve (all of them, or the ids they picked). Never tell them the course was refused: under the bar it is still theirs to share, and asking for the catalog sends it to review. */
+    /** Once drafted: what to tell the person about the course, in plain words (say: relay it as it is; it holds no raw scores, give the rubric numbers only if they ask). meetsBar: it can be listed in the public catalog. usable: it can be published and shared with their team by link now. suggestions: the 2 or 3 improvements worth most, each specific (id, sectionId, section, text); blocking: it is what keeps the course from being shared, offered until it is fixed. Offer them (ask); when the person says yes, call courses.build.improve (all of them, or the ids they picked). A blocking suggestion the agent tried and could not make, or can't make (the build's agent time is spent), carries manual: the person's own way through, in plain words (text), at the exact step (sectionId, stepId): question (they write a question for that section's knowledge check: courses.build.component action question), cite (they pick one of manual.sources for that step: action cite with citeIds) or discard (leave the section out: courses.build.discard). Never tell them the course was refused: under the bar it is still theirs to share, and asking for the catalog sends it to review. */
     coaching?: {
       meetsBar?: boolean;
       usable?: boolean;
@@ -1557,6 +1557,16 @@ declare namespace slatebox.courses.build {
         sectionId?: string;
         section?: string;
         text?: string;
+        blocking?: boolean;
+        manual?: {
+          action?: "question" | "cite" | "discard";
+          sectionId?: string;
+          stepId?: string;
+          text?: string;
+          label?: string;
+          sources?: Array<Record<string, unknown>>;
+          [key: string]: unknown;
+        };
         [key: string]: unknown;
       }>;
       ask?: string;
@@ -1607,13 +1617,16 @@ declare namespace slatebox.courses.build {
 }
 
 declare namespace slatebox.courses.build {
-  /** Change a course component. Add, swap or remove one native smart component in a section of a drafted course: a poll, confidence scale, prediction, quiz question or reflection, each drawn on the course slate as a board learners answer. add puts it after the step named by after (or at the end of the section, before its closing check); swap replaces the component stepId names; remove takes it out. Your words go through the same checks as the agent's draft (sources only by the ids in sourceList, the content rules, the course compiler), and the change waits as a pending version: keep it (courses.build.keep) or discard it (courses.build.discard). No agent call and no revision used. The finale's rating board and a section's closing check stay: revise the section in plain words to change those. @scope slates:write */
+  /** Change a course component. Add, swap or remove one native smart component in a section of a drafted course: a poll, confidence scale, prediction, quiz question or reflection, each drawn on the course slate as a board learners answer. add puts it after the step named by after (or at the end of the section, before its closing check); swap replaces the component stepId names; remove takes it out. Your words go through the same checks as the agent's draft (sources only by the ids in sourceList, the content rules, the course compiler), and the change waits as a pending version: keep it (courses.build.keep) or discard it (courses.build.discard). No agent call and no revision used. The finale's rating board stays. The person's own fix for what keeps a course from being shared (coaching's manual) is kept at once and the checklist read again: question adds component.question to the section's knowledge check (stepId: the check; made when there is none), resting on a source the course shows (citeIds); cite names the sources (citeIds, sources the course shows) the step stepId rests on. @scope slates:write */
   function component(input: {
     /** The course build, as courses.build.start gives it. (1–64 characters) */
     draftId: string;
     /** The section: overview, or s1 to s4. (1–16 characters) */
     sectionId: string;
-    action: "add" | "swap" | "remove";
+    /** add, swap or remove a component; question or cite: the person's own fix coaching offered (manual). */
+    action: "add" | "swap" | "remove" | "question" | "cite";
+    /** cite: the sources the step rests on, by their ids in sourceList (only ones the course shows). (at most 4 items) */
+    citeIds?: string[];
     /** swap or remove: the component's step id (as get_course_build lists the section's steps). (at most 32 characters) */
     stepId?: string;
     /** add: the step to put it after. Optional. (at most 32 characters) */
@@ -1704,7 +1717,7 @@ declare namespace slatebox.courses.build {
     sourceList?: Array<Record<string, unknown>>;
     /** Once drafted: the checklist publish runs (ok: it meets the public catalog's bar; usable: nothing else fails, so courses.publish publishes it now, link only at least; items: id, label, pass, severity, detail, fixHint), each failing item the build can fix with its fix: { action: revise, sectionId, message } (call courses.build.revise with them, then courses.build.keep) or { action: keep, sectionId }. publish checks the sources again itself. */
     quality?: Record<string, unknown> | null;
-    /** Once drafted: what to tell the person about the course, in plain words (say: relay it as it is; it holds no raw scores, give the rubric numbers only if they ask). meetsBar: it can be listed in the public catalog. usable: it can be published and shared with their team by link now. suggestions: the 2 or 3 improvements worth most, each specific (id, sectionId, section, text). Offer them (ask); when the person says yes, call courses.build.improve (all of them, or the ids they picked). Never tell them the course was refused: under the bar it is still theirs to share, and asking for the catalog sends it to review. */
+    /** Once drafted: what to tell the person about the course, in plain words (say: relay it as it is; it holds no raw scores, give the rubric numbers only if they ask). meetsBar: it can be listed in the public catalog. usable: it can be published and shared with their team by link now. suggestions: the 2 or 3 improvements worth most, each specific (id, sectionId, section, text); blocking: it is what keeps the course from being shared, offered until it is fixed. Offer them (ask); when the person says yes, call courses.build.improve (all of them, or the ids they picked). A blocking suggestion the agent tried and could not make, or can't make (the build's agent time is spent), carries manual: the person's own way through, in plain words (text), at the exact step (sectionId, stepId): question (they write a question for that section's knowledge check: courses.build.component action question), cite (they pick one of manual.sources for that step: action cite with citeIds) or discard (leave the section out: courses.build.discard). Never tell them the course was refused: under the bar it is still theirs to share, and asking for the catalog sends it to review. */
     coaching?: {
       meetsBar?: boolean;
       usable?: boolean;
@@ -1714,6 +1727,16 @@ declare namespace slatebox.courses.build {
         sectionId?: string;
         section?: string;
         text?: string;
+        blocking?: boolean;
+        manual?: {
+          action?: "question" | "cite" | "discard";
+          sectionId?: string;
+          stepId?: string;
+          text?: string;
+          label?: string;
+          sources?: Array<Record<string, unknown>>;
+          [key: string]: unknown;
+        };
         [key: string]: unknown;
       }>;
       ask?: string;
@@ -1800,7 +1823,7 @@ declare namespace slatebox.courses.build {
     sourceList?: Array<Record<string, unknown>>;
     /** Once drafted: the checklist publish runs (ok: it meets the public catalog's bar; usable: nothing else fails, so courses.publish publishes it now, link only at least; items: id, label, pass, severity, detail, fixHint), each failing item the build can fix with its fix: { action: revise, sectionId, message } (call courses.build.revise with them, then courses.build.keep) or { action: keep, sectionId }. publish checks the sources again itself. */
     quality?: Record<string, unknown> | null;
-    /** Once drafted: what to tell the person about the course, in plain words (say: relay it as it is; it holds no raw scores, give the rubric numbers only if they ask). meetsBar: it can be listed in the public catalog. usable: it can be published and shared with their team by link now. suggestions: the 2 or 3 improvements worth most, each specific (id, sectionId, section, text). Offer them (ask); when the person says yes, call courses.build.improve (all of them, or the ids they picked). Never tell them the course was refused: under the bar it is still theirs to share, and asking for the catalog sends it to review. */
+    /** Once drafted: what to tell the person about the course, in plain words (say: relay it as it is; it holds no raw scores, give the rubric numbers only if they ask). meetsBar: it can be listed in the public catalog. usable: it can be published and shared with their team by link now. suggestions: the 2 or 3 improvements worth most, each specific (id, sectionId, section, text); blocking: it is what keeps the course from being shared, offered until it is fixed. Offer them (ask); when the person says yes, call courses.build.improve (all of them, or the ids they picked). A blocking suggestion the agent tried and could not make, or can't make (the build's agent time is spent), carries manual: the person's own way through, in plain words (text), at the exact step (sectionId, stepId): question (they write a question for that section's knowledge check: courses.build.component action question), cite (they pick one of manual.sources for that step: action cite with citeIds) or discard (leave the section out: courses.build.discard). Never tell them the course was refused: under the bar it is still theirs to share, and asking for the catalog sends it to review. */
     coaching?: {
       meetsBar?: boolean;
       usable?: boolean;
@@ -1810,6 +1833,16 @@ declare namespace slatebox.courses.build {
         sectionId?: string;
         section?: string;
         text?: string;
+        blocking?: boolean;
+        manual?: {
+          action?: "question" | "cite" | "discard";
+          sectionId?: string;
+          stepId?: string;
+          text?: string;
+          label?: string;
+          sources?: Array<Record<string, unknown>>;
+          [key: string]: unknown;
+        };
         [key: string]: unknown;
       }>;
       ask?: string;
@@ -1896,7 +1929,7 @@ declare namespace slatebox.courses.build {
     sourceList?: Array<Record<string, unknown>>;
     /** Once drafted: the checklist publish runs (ok: it meets the public catalog's bar; usable: nothing else fails, so courses.publish publishes it now, link only at least; items: id, label, pass, severity, detail, fixHint), each failing item the build can fix with its fix: { action: revise, sectionId, message } (call courses.build.revise with them, then courses.build.keep) or { action: keep, sectionId }. publish checks the sources again itself. */
     quality?: Record<string, unknown> | null;
-    /** Once drafted: what to tell the person about the course, in plain words (say: relay it as it is; it holds no raw scores, give the rubric numbers only if they ask). meetsBar: it can be listed in the public catalog. usable: it can be published and shared with their team by link now. suggestions: the 2 or 3 improvements worth most, each specific (id, sectionId, section, text). Offer them (ask); when the person says yes, call courses.build.improve (all of them, or the ids they picked). Never tell them the course was refused: under the bar it is still theirs to share, and asking for the catalog sends it to review. */
+    /** Once drafted: what to tell the person about the course, in plain words (say: relay it as it is; it holds no raw scores, give the rubric numbers only if they ask). meetsBar: it can be listed in the public catalog. usable: it can be published and shared with their team by link now. suggestions: the 2 or 3 improvements worth most, each specific (id, sectionId, section, text); blocking: it is what keeps the course from being shared, offered until it is fixed. Offer them (ask); when the person says yes, call courses.build.improve (all of them, or the ids they picked). A blocking suggestion the agent tried and could not make, or can't make (the build's agent time is spent), carries manual: the person's own way through, in plain words (text), at the exact step (sectionId, stepId): question (they write a question for that section's knowledge check: courses.build.component action question), cite (they pick one of manual.sources for that step: action cite with citeIds) or discard (leave the section out: courses.build.discard). Never tell them the course was refused: under the bar it is still theirs to share, and asking for the catalog sends it to review. */
     coaching?: {
       meetsBar?: boolean;
       usable?: boolean;
@@ -1906,6 +1939,16 @@ declare namespace slatebox.courses.build {
         sectionId?: string;
         section?: string;
         text?: string;
+        blocking?: boolean;
+        manual?: {
+          action?: "question" | "cite" | "discard";
+          sectionId?: string;
+          stepId?: string;
+          text?: string;
+          label?: string;
+          sources?: Array<Record<string, unknown>>;
+          [key: string]: unknown;
+        };
         [key: string]: unknown;
       }>;
       ask?: string;
@@ -1992,7 +2035,7 @@ declare namespace slatebox.courses.build {
     sourceList?: Array<Record<string, unknown>>;
     /** Once drafted: the checklist publish runs (ok: it meets the public catalog's bar; usable: nothing else fails, so courses.publish publishes it now, link only at least; items: id, label, pass, severity, detail, fixHint), each failing item the build can fix with its fix: { action: revise, sectionId, message } (call courses.build.revise with them, then courses.build.keep) or { action: keep, sectionId }. publish checks the sources again itself. */
     quality?: Record<string, unknown> | null;
-    /** Once drafted: what to tell the person about the course, in plain words (say: relay it as it is; it holds no raw scores, give the rubric numbers only if they ask). meetsBar: it can be listed in the public catalog. usable: it can be published and shared with their team by link now. suggestions: the 2 or 3 improvements worth most, each specific (id, sectionId, section, text). Offer them (ask); when the person says yes, call courses.build.improve (all of them, or the ids they picked). Never tell them the course was refused: under the bar it is still theirs to share, and asking for the catalog sends it to review. */
+    /** Once drafted: what to tell the person about the course, in plain words (say: relay it as it is; it holds no raw scores, give the rubric numbers only if they ask). meetsBar: it can be listed in the public catalog. usable: it can be published and shared with their team by link now. suggestions: the 2 or 3 improvements worth most, each specific (id, sectionId, section, text); blocking: it is what keeps the course from being shared, offered until it is fixed. Offer them (ask); when the person says yes, call courses.build.improve (all of them, or the ids they picked). A blocking suggestion the agent tried and could not make, or can't make (the build's agent time is spent), carries manual: the person's own way through, in plain words (text), at the exact step (sectionId, stepId): question (they write a question for that section's knowledge check: courses.build.component action question), cite (they pick one of manual.sources for that step: action cite with citeIds) or discard (leave the section out: courses.build.discard). Never tell them the course was refused: under the bar it is still theirs to share, and asking for the catalog sends it to review. */
     coaching?: {
       meetsBar?: boolean;
       usable?: boolean;
@@ -2002,6 +2045,16 @@ declare namespace slatebox.courses.build {
         sectionId?: string;
         section?: string;
         text?: string;
+        blocking?: boolean;
+        manual?: {
+          action?: "question" | "cite" | "discard";
+          sectionId?: string;
+          stepId?: string;
+          text?: string;
+          label?: string;
+          sources?: Array<Record<string, unknown>>;
+          [key: string]: unknown;
+        };
         [key: string]: unknown;
       }>;
       ask?: string;
@@ -2113,7 +2166,7 @@ declare namespace slatebox.courses.build {
     sourceList?: Array<Record<string, unknown>>;
     /** Once drafted: the checklist publish runs (ok: it meets the public catalog's bar; usable: nothing else fails, so courses.publish publishes it now, link only at least; items: id, label, pass, severity, detail, fixHint), each failing item the build can fix with its fix: { action: revise, sectionId, message } (call courses.build.revise with them, then courses.build.keep) or { action: keep, sectionId }. publish checks the sources again itself. */
     quality?: Record<string, unknown> | null;
-    /** Once drafted: what to tell the person about the course, in plain words (say: relay it as it is; it holds no raw scores, give the rubric numbers only if they ask). meetsBar: it can be listed in the public catalog. usable: it can be published and shared with their team by link now. suggestions: the 2 or 3 improvements worth most, each specific (id, sectionId, section, text). Offer them (ask); when the person says yes, call courses.build.improve (all of them, or the ids they picked). Never tell them the course was refused: under the bar it is still theirs to share, and asking for the catalog sends it to review. */
+    /** Once drafted: what to tell the person about the course, in plain words (say: relay it as it is; it holds no raw scores, give the rubric numbers only if they ask). meetsBar: it can be listed in the public catalog. usable: it can be published and shared with their team by link now. suggestions: the 2 or 3 improvements worth most, each specific (id, sectionId, section, text); blocking: it is what keeps the course from being shared, offered until it is fixed. Offer them (ask); when the person says yes, call courses.build.improve (all of them, or the ids they picked). A blocking suggestion the agent tried and could not make, or can't make (the build's agent time is spent), carries manual: the person's own way through, in plain words (text), at the exact step (sectionId, stepId): question (they write a question for that section's knowledge check: courses.build.component action question), cite (they pick one of manual.sources for that step: action cite with citeIds) or discard (leave the section out: courses.build.discard). Never tell them the course was refused: under the bar it is still theirs to share, and asking for the catalog sends it to review. */
     coaching?: {
       meetsBar?: boolean;
       usable?: boolean;
@@ -2123,6 +2176,16 @@ declare namespace slatebox.courses.build {
         sectionId?: string;
         section?: string;
         text?: string;
+        blocking?: boolean;
+        manual?: {
+          action?: "question" | "cite" | "discard";
+          sectionId?: string;
+          stepId?: string;
+          text?: string;
+          label?: string;
+          sources?: Array<Record<string, unknown>>;
+          [key: string]: unknown;
+        };
         [key: string]: unknown;
       }>;
       ask?: string;
@@ -2249,7 +2312,7 @@ declare namespace slatebox.courses.build {
     sourceList?: Array<Record<string, unknown>>;
     /** Once drafted: the checklist publish runs (ok: it meets the public catalog's bar; usable: nothing else fails, so courses.publish publishes it now, link only at least; items: id, label, pass, severity, detail, fixHint), each failing item the build can fix with its fix: { action: revise, sectionId, message } (call courses.build.revise with them, then courses.build.keep) or { action: keep, sectionId }. publish checks the sources again itself. */
     quality?: Record<string, unknown> | null;
-    /** Once drafted: what to tell the person about the course, in plain words (say: relay it as it is; it holds no raw scores, give the rubric numbers only if they ask). meetsBar: it can be listed in the public catalog. usable: it can be published and shared with their team by link now. suggestions: the 2 or 3 improvements worth most, each specific (id, sectionId, section, text). Offer them (ask); when the person says yes, call courses.build.improve (all of them, or the ids they picked). Never tell them the course was refused: under the bar it is still theirs to share, and asking for the catalog sends it to review. */
+    /** Once drafted: what to tell the person about the course, in plain words (say: relay it as it is; it holds no raw scores, give the rubric numbers only if they ask). meetsBar: it can be listed in the public catalog. usable: it can be published and shared with their team by link now. suggestions: the 2 or 3 improvements worth most, each specific (id, sectionId, section, text); blocking: it is what keeps the course from being shared, offered until it is fixed. Offer them (ask); when the person says yes, call courses.build.improve (all of them, or the ids they picked). A blocking suggestion the agent tried and could not make, or can't make (the build's agent time is spent), carries manual: the person's own way through, in plain words (text), at the exact step (sectionId, stepId): question (they write a question for that section's knowledge check: courses.build.component action question), cite (they pick one of manual.sources for that step: action cite with citeIds) or discard (leave the section out: courses.build.discard). Never tell them the course was refused: under the bar it is still theirs to share, and asking for the catalog sends it to review. */
     coaching?: {
       meetsBar?: boolean;
       usable?: boolean;
@@ -2259,6 +2322,16 @@ declare namespace slatebox.courses.build {
         sectionId?: string;
         section?: string;
         text?: string;
+        blocking?: boolean;
+        manual?: {
+          action?: "question" | "cite" | "discard";
+          sectionId?: string;
+          stepId?: string;
+          text?: string;
+          label?: string;
+          sources?: Array<Record<string, unknown>>;
+          [key: string]: unknown;
+        };
         [key: string]: unknown;
       }>;
       ask?: string;
@@ -2344,7 +2417,7 @@ declare namespace slatebox.courses.build {
       sourceList?: Array<Record<string, unknown>>;
       /** Once drafted: the checklist publish runs (ok: it meets the public catalog's bar; usable: nothing else fails, so courses.publish publishes it now, link only at least; items: id, label, pass, severity, detail, fixHint), each failing item the build can fix with its fix: { action: revise, sectionId, message } (call courses.build.revise with them, then courses.build.keep) or { action: keep, sectionId }. publish checks the sources again itself. */
       quality?: Record<string, unknown> | null;
-      /** Once drafted: what to tell the person about the course, in plain words (say: relay it as it is; it holds no raw scores, give the rubric numbers only if they ask). meetsBar: it can be listed in the public catalog. usable: it can be published and shared with their team by link now. suggestions: the 2 or 3 improvements worth most, each specific (id, sectionId, section, text). Offer them (ask); when the person says yes, call courses.build.improve (all of them, or the ids they picked). Never tell them the course was refused: under the bar it is still theirs to share, and asking for the catalog sends it to review. */
+      /** Once drafted: what to tell the person about the course, in plain words (say: relay it as it is; it holds no raw scores, give the rubric numbers only if they ask). meetsBar: it can be listed in the public catalog. usable: it can be published and shared with their team by link now. suggestions: the 2 or 3 improvements worth most, each specific (id, sectionId, section, text); blocking: it is what keeps the course from being shared, offered until it is fixed. Offer them (ask); when the person says yes, call courses.build.improve (all of them, or the ids they picked). A blocking suggestion the agent tried and could not make, or can't make (the build's agent time is spent), carries manual: the person's own way through, in plain words (text), at the exact step (sectionId, stepId): question (they write a question for that section's knowledge check: courses.build.component action question), cite (they pick one of manual.sources for that step: action cite with citeIds) or discard (leave the section out: courses.build.discard). Never tell them the course was refused: under the bar it is still theirs to share, and asking for the catalog sends it to review. */
       coaching?: {
         meetsBar?: boolean;
         usable?: boolean;
@@ -2354,6 +2427,16 @@ declare namespace slatebox.courses.build {
           sectionId?: string;
           section?: string;
           text?: string;
+          blocking?: boolean;
+          manual?: {
+            action?: "question" | "cite" | "discard";
+            sectionId?: string;
+            stepId?: string;
+            text?: string;
+            label?: string;
+            sources?: Array<Record<string, unknown>>;
+            [key: string]: unknown;
+          };
           [key: string]: unknown;
         }>;
         ask?: string;
@@ -2442,7 +2525,7 @@ declare namespace slatebox.courses.build {
     sourceList?: Array<Record<string, unknown>>;
     /** Once drafted: the checklist publish runs (ok: it meets the public catalog's bar; usable: nothing else fails, so courses.publish publishes it now, link only at least; items: id, label, pass, severity, detail, fixHint), each failing item the build can fix with its fix: { action: revise, sectionId, message } (call courses.build.revise with them, then courses.build.keep) or { action: keep, sectionId }. publish checks the sources again itself. */
     quality?: Record<string, unknown> | null;
-    /** Once drafted: what to tell the person about the course, in plain words (say: relay it as it is; it holds no raw scores, give the rubric numbers only if they ask). meetsBar: it can be listed in the public catalog. usable: it can be published and shared with their team by link now. suggestions: the 2 or 3 improvements worth most, each specific (id, sectionId, section, text). Offer them (ask); when the person says yes, call courses.build.improve (all of them, or the ids they picked). Never tell them the course was refused: under the bar it is still theirs to share, and asking for the catalog sends it to review. */
+    /** Once drafted: what to tell the person about the course, in plain words (say: relay it as it is; it holds no raw scores, give the rubric numbers only if they ask). meetsBar: it can be listed in the public catalog. usable: it can be published and shared with their team by link now. suggestions: the 2 or 3 improvements worth most, each specific (id, sectionId, section, text); blocking: it is what keeps the course from being shared, offered until it is fixed. Offer them (ask); when the person says yes, call courses.build.improve (all of them, or the ids they picked). A blocking suggestion the agent tried and could not make, or can't make (the build's agent time is spent), carries manual: the person's own way through, in plain words (text), at the exact step (sectionId, stepId): question (they write a question for that section's knowledge check: courses.build.component action question), cite (they pick one of manual.sources for that step: action cite with citeIds) or discard (leave the section out: courses.build.discard). Never tell them the course was refused: under the bar it is still theirs to share, and asking for the catalog sends it to review. */
     coaching?: {
       meetsBar?: boolean;
       usable?: boolean;
@@ -2452,6 +2535,16 @@ declare namespace slatebox.courses.build {
         sectionId?: string;
         section?: string;
         text?: string;
+        blocking?: boolean;
+        manual?: {
+          action?: "question" | "cite" | "discard";
+          sectionId?: string;
+          stepId?: string;
+          text?: string;
+          label?: string;
+          sources?: Array<Record<string, unknown>>;
+          [key: string]: unknown;
+        };
         [key: string]: unknown;
       }>;
       ask?: string;

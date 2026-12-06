@@ -237,9 +237,51 @@ export function checklistView(quality, budget) {
  */
 export function coachingView(coaching, budget) {
   if (!coaching?.summary) return null
-  const suggestions = Array.isArray(coaching.suggestions) ? coaching.suggestions.map((s) => ({ id: s.id, text: s.text })) : []
+  const suggestions = Array.isArray(coaching.suggestions) ? coaching.suggestions.map((s) => ({ id: s.id, text: s.text, ...(s.blocking && { blocking: true }), ...(manualFixView(s.manual) && { manual: manualFixView(s.manual) }) })) : []
   const canImprove = suggestions.length > 0 && canGenerate(budget)
   return { summary: coaching.summary, suggestions, ask: suggestions.length ? coaching.ask || '' : '', canImprove, label: BUILDER_WORDS.improve(suggestions.length), meetsBar: Boolean(coaching.meetsBar) }
+}
+
+/**
+ * The author's own way through what keeps a course from being shared, once the agent tried and failed or can't try
+ * (coaching's manual; fix/builder-coach-blocker): its plain words and the control that opens the exact step. Never
+ * an id on screen: stepId and the sources' ids are only what the call sends. → { action, sectionId, stepId, text,
+ * label, sources: [{ id, title }] } | null
+ */
+export const MANUAL_ACTIONS = Object.freeze(['question', 'cite', 'discard'])
+export const MANUAL_FORM_WORDS = Object.freeze({
+  question: 'Your question', right: 'The right answer', other: 'Another answer', otherOptional: 'Another answer (optional)',
+  source: 'The source it comes from', save: 'Save and check again', cancel: 'Cancel',
+  needQuestion: 'Write the question.', needAnswers: 'Give the right answer and at least one other, all different.', needSource: 'Pick the source it comes from.',
+})
+export function manualFixView(manual) {
+  if (!manual || !MANUAL_ACTIONS.includes(manual.action) || !manual.sectionId || !manual.text) return null
+  const sources = Array.isArray(manual.sources) ? manual.sources.filter((s) => s && s.id).map((s) => ({ id: String(s.id), title: String(s.title || 'A source') })) : []
+  // a question or a cite rests on a source the course shows: with none to pick, the form could never save
+  if (manual.action !== 'discard' && !sources.length) return null
+  return { action: manual.action, sectionId: manual.sectionId, ...(manual.stepId && { stepId: manual.stepId }), text: manual.text, label: manual.label || 'Fix this myself', sources }
+}
+
+/**
+ * The call the author's own fix sends (courses.build.component), from what they typed: a question for the section's
+ * knowledge check (the right answer placed among the others, not always first), or the source a step rests on.
+ * → { input } | { error } (plain words) | null for leave it out (that is courses.build.discard)
+ */
+export function manualFixInput(manual, form = {}) {
+  if (!manual || manual.action === 'discard') return null
+  const sourceId = String(form.sourceId || '')
+  if (!manual.sources?.some((s) => s.id === sourceId)) return { error: MANUAL_FORM_WORDS.needSource }
+  const base = { sectionId: manual.sectionId, action: manual.action, ...(manual.stepId && { stepId: manual.stepId }) }
+  if (manual.action === 'cite') return { input: { ...base, citeIds: [sourceId] } }
+  const prompt = String(form.prompt || '').trim()
+  if (!prompt) return { error: MANUAL_FORM_WORDS.needQuestion }
+  const right = String(form.right || '').trim()
+  const others = (Array.isArray(form.others) ? form.others : []).map((o) => String(o || '').trim()).filter(Boolean)
+  const all = [right, ...others]
+  if (!right || !others.length || new Set(all.map((a) => a.toLowerCase())).size !== all.length) return { error: MANUAL_FORM_WORDS.needAnswers }
+  const at = prompt.length % all.length
+  const choices = [...others.slice(0, at), right, ...others.slice(at)]
+  return { input: { ...base, component: { kind: 'check', question: { type: 'single', prompt, choices, answer: right, citeIds: [sourceId] } } } }
 }
 
 /** What the published turn says: the server's words about the catalog (listing), else the visibility as before. */
