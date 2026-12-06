@@ -20,6 +20,48 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.12.0] - 2026-12-06
+
+### Added
+
+- **living-architecture:** library, docs and plugin repos drawn as what they are; organization overview; infrastructure reads as infrastructure ([e674da06](https://github.com/Slatebox/slatebox/commit/e674da067c5f02f7be716eef09d34495ebad84a5))
+- **library:** /infographics, public and copyable on Cloud and self-host ([af1898dd](https://github.com/Slatebox/slatebox/commit/af1898dddac8c703b77dcb1d0860a0bc045b4d1e))
+- **ask:** make an infographic, a presentation or a course from the start pane ([f531119a](https://github.com/Slatebox/slatebox/commit/f531119a73de84c5f0bc0ea85f4939b71ecd6328))
+- **courses:** the quality bar never refuses; Slatebox coaches and improves the course in conversation ([3d7d3c26](https://github.com/Slatebox/slatebox/commit/3d7d3c269a7f679613d75356169bf53084546b28))
+- **mcp:** Connect your agent (MCP) in the slate menu and the canvas menu ([4c5e951e](https://github.com/Slatebox/slatebox/commit/4c5e951ef44f9d7a790ae079324a5122e50668f2))
+
+### Changed
+
+- **first-load:** paint a splash before any script, fetch the slate's chunks together, defer enterprise and the presenter ([7d9a1380](https://github.com/Slatebox/slatebox/commit/7d9a1380bdac634a5610cdad05ef503f6c742a62))
+- **view:** cull far-off notes on courses, decks and view-only slates (slate.viewCull) ([229c7001](https://github.com/Slatebox/slatebox/commit/229c700185278057c59a2003483e33ae74e49083))
+
+### Fixed
+
+- **first-load:** enterprise card on the start picker, recompile echoes reach the infographic listener ([980e8d9c](https://github.com/Slatebox/slatebox/commit/980e8d9c8d074215a6060d43d087bc7cb1395aa7))
+- **learn:** the answer guard lays a set-aside question or reveal out for its measure ([9130486b](https://github.com/Slatebox/slatebox/commit/9130486ba91549f7e2b614fa4b76b057a507189c))
+- **living-architecture:** review of the quality pass: a library stays in one frame, dist shims are build files, no Keycloak icon (not CC0) ([cf5c9e01](https://github.com/Slatebox/slatebox/commit/cf5c9e015df244e65eac3e35aaf3d8dbc33fc307))
+- **library:** an infographic's share picture is its cover, not a flat server drawing ([fe91a2c8](https://github.com/Slatebox/slatebox/commit/fe91a2c87273a6638ab8f5b5d9794c1d356cc487))
+- **library:** an empty Infographics tab on a server that only holds them says where to get them ([b84251ab](https://github.com/Slatebox/slatebox/commit/b84251abe7a053a4dc4bfedecd7b4e0be6070a70))
+- **library:** review of /infographics: built-ins fit their frames and topics; the empty tab's button matches its words ([92c04f75](https://github.com/Slatebox/slatebox/commit/92c04f753ce62c6ac251662d3e1b6df4bdddb7ab))
+- **ask:** keep start-goal answers whole and routed ([2244a945](https://github.com/Slatebox/slatebox/commit/2244a945cbc8aedeeff92ce533e6152a5656a482))
+- **learn:** course builder depth: drafts from fuller pages, checks the compiler can draw, no lost passing drafts ([12d5419b](https://github.com/Slatebox/slatebox/commit/12d5419beebe91f8c56cd05821e31152a64b9fe3))
+- **learn:** read a draft whose question Muse Ember closed too early ([47525bb7](https://github.com/Slatebox/slatebox/commit/47525bb76324ff474b866805106cbce1e9a311d1))
+- **learn:** one idea per exhibit, no repeated interactions, text cut at a sentence end ([4d9b0fac](https://github.com/Slatebox/slatebox/commit/4d9b0fac8b798c082399df92bd6dc26507a239cd))
+- **learn:** rubric in the loop: the draft reads the review's rubric; a weak review polishes the sections it names ([2a329228](https://github.com/Slatebox/slatebox/commit/2a3292281cc08967c8a1cf2beddbb727e084c18c))
+- **learn:** read a drafted step Muse Ember wrote without its kind (an exhibit or a chapter, by its shape) ([e6e23ccf](https://github.com/Slatebox/slatebox/commit/e6e23ccf13b8ee8e4a33aac562dc272372d1cc31))
+- **learn:** a question asked without its moment in view is asked in context (canvas.question, by code) ([35094009](https://github.com/Slatebox/slatebox/commit/350940099ca70118379df496679417f5bce72cae))
+- **learn:** a short section check is mended, not the whole course rewritten; a tree sent as its answer is read ([bfe9fb39](https://github.com/Slatebox/slatebox/commit/bfe9fb39c71cef3ac0405f7df3f758f36cf5d04a))
+- **courses:** coaching keeps the better course, targets what the bar still misses, never dead-ends on inferred sensitivity ([59de91eb](https://github.com/Slatebox/slatebox/commit/59de91eb5e5ab12bfbe63c5ab5eeb7e8d36a617b))
+- **courses:** a quality review that cannot run never blocks a publish; a reviewer listing survives an unchanged republish ([b2d64f4f](https://github.com/Slatebox/slatebox/commit/b2d64f4fab0917c5d3568f8e1b76c5d7669dba70))
+- **courses:** coaching in the person's words, readiness agrees with publish, improve keeps to the build's cap ([afeec91a](https://github.com/Slatebox/slatebox/commit/afeec91ad5f6109daa527a085ce9d1752d8da13a))
+- **signup:** stay on the slate after Save my Slatebox; Resend on the toast ([55c0cb5c](https://github.com/Slatebox/slatebox/commit/55c0cb5c01662346c96cb8817603bb3a6e8e9c6d))
+- **phone:** launch welcome in sight, 44px taps, your own slate opens editing ([3fb3e460](https://github.com/Slatebox/slatebox/commit/3fb3e46081761617bbaa695e88510ff07b14a1d6))
+- **arrival:** found-us knows HN and PH, school line for school emails, share roles, small locked icon credit ([365457f3](https://github.com/Slatebox/slatebox/commit/365457f3959f617372aad0b256fa361aa4bbda00))
+- **teams:** an unconfirmed Cloud account's team step never sends leftover invitations ([8b6f5050](https://github.com/Slatebox/slatebox/commit/8b6f505069b3e4654247b3cc7dddf3bd61712049))
+- **welcome:** chips draw in a row, flowchart says its steps, chips act as buttons ([23ae8659](https://github.com/Slatebox/slatebox/commit/23ae86594a35271e0a1b981eb70e6838756bf467))
+- **welcome:** draft auto-retry stops after 3 waits; a superseded wait says so ([22a38aee](https://github.com/Slatebox/slatebox/commit/22a38aeed4ed801abfefad3446014ab99763f4fc))
+- **ask:** the infographic start chips wait for the Keep fix: off unless set, on preview servers ([48604614](https://github.com/Slatebox/slatebox/commit/486046142c384dab32f45bee12cd1c974c6a6602))
+
 ## [2.11.0] - 2026-12-06
 
 ### Added
@@ -2669,7 +2711,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.11.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.12.0...HEAD
+[2.12.0]: https://github.com/Slatebox/slatebox/compare/v2.11.0...v2.12.0
 [2.11.0]: https://github.com/Slatebox/slatebox/compare/v2.10.12...v2.11.0
 [2.10.12]: https://github.com/Slatebox/slatebox/compare/v2.10.11...v2.10.12
 [2.10.11]: https://github.com/Slatebox/slatebox/compare/v2.10.10...v2.10.11
