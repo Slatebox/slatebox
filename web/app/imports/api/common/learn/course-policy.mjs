@@ -213,10 +213,13 @@ export async function classifyTopic(topic, { angle = '', classifier = null } = {
  * nothing in it can be taught (a sign-in page, an empty page, spam), with DECLINE_COPY.material, which says what to
  * share instead. Same shape and fail-closed rules as classifyTopic.
  */
-export async function classifyMaterial(topic, { angle = '', classifier = null } = {}) {
+export async function classifyMaterial(topic, { angle = '', classifier = null, typed = false } = {}) {
   const raw = normalizeText(topic, TOPIC_MAX_CHARS)
   const angleText = normalizeText(angle, ANGLE_MAX_CHARS)
-  const own = checkText(raw, { mode: 'content' })
+  // typed: the person gave the topic themselves (courses.build.start topic), not the talk drawing it from the material:
+  // it is read as any message inside a build (chores and rule changes are off_task), so sharing a page is never a way
+  // round the open-topic rules for a topic of the person's own (and the judge is asked whether the material teaches it)
+  const own = checkText(raw, { mode: typed ? 'message' : 'content' })
   const steering = own.verdict === 'ok' && RULE_CHANGING.some((re) => re.test(raw)) ? { verdict: 'off_task', category: 'off_task', sensitive: own.sensitive, message: DECLINE_COPY.material } : own
   const ofAngle = angleText ? checkText(angleText, { mode: 'message' }) : { verdict: 'ok', sensitive: [] }
   return withClassifier(stricter(steering, ofAngle), { raw, angleText, classifier, offTask: DECLINE_COPY.material })
@@ -303,11 +306,15 @@ const SLATEBOX_AUTHOR = /\bslatebox['’]s\b|\b(?:by|from the makers of|presente
 const SLATEBOX_NAME = /(?<![\p{L}\p{N}])slatebox(?![\p{L}\p{N}])/giu
 const SLATEBOX_AS_PRODUCT = /(?<![\p{L}\p{N}])(?:with|in|using|on|onto|into|inside|for|to|from|through|via|about|of|how|why|what|when|where|and|&)\s+(?:the\s+|a\s+|an\s+)?slatebox(?![\p{L}\p{N}])/giu
 /** Whether a title or badge uses the name Slatebox only in ways its mode allows ('product' or 'own'). */
+// a credential word anywhere in a text that names Slatebox as its head, author or label: "Slatebox Expert Certificate",
+// "Slatebox's guide, the official one" (the adjacent forms are SLATEBOX_CREDENTIAL)
+const CREDENTIAL_WORD = /\b(?:certif\w*|accredit\w*|diploma\w*|credential\w*|official\w*)\b/i
 function slateboxUseFits(text, slatebox) {
   if (slatebox === 'reserved' || SLATEBOX_CREDENTIAL.test(text)) return false
-  if (slatebox === 'own') return true
-  if (SLATEBOX_AUTHOR.test(text)) return false
-  return (text.match(SLATEBOX_AS_PRODUCT) || []).length === (text.match(SLATEBOX_NAME) || []).length
+  const asProduct = !SLATEBOX_AUTHOR.test(text) && (text.match(SLATEBOX_AS_PRODUCT) || []).length === (text.match(SLATEBOX_NAME) || []).length
+  if (asProduct) return true
+  // own: Slatebox as the head, the author or the label, never next to a credential anywhere in the text
+  return slatebox === 'own' && !CREDENTIAL_WORD.test(text)
 }
 /** The Slatebox sites whose pages are Slatebox's own (a course from them may name Slatebox as its author or label). */
 export const SLATEBOX_SOURCE_HOSTS = Object.freeze(['slatebox.com', 'www.slatebox.com', 'blog.slatebox.com', 'docs.slatebox.com'])
