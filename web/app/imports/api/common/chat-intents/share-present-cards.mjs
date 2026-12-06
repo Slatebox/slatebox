@@ -35,7 +35,7 @@ export function createCardSession() {
 // The button a card shows in place of its autoRun when the words did not come from the person typing them.
 const AUTO_RUN_LABELS = Object.freeze({
   'presentations.create': 'Make the presentation', 'presentations.live.start': 'Present to everyone', 'presentations.live.move': 'Move everyone',
-  'presentations.live.end': 'End the presentation', 'rooms.open': 'Open a room', 'rooms.results': 'Show the results', 'huddle.link': 'Find the call',
+  'presentations.live.end': 'End the presentation', 'rooms.open': 'Open a room', 'rooms.rotateCode': 'Make a new code', 'rooms.results': 'Show the results', 'huddle.link': 'Find the call',
 })
 
 /**
@@ -160,6 +160,15 @@ function cardFor(match, here) {
       }
     case 'rooms.open':
       return { ...base, kind: 'room', title: 'Join by phone', words: 'Opening a room.', autoRun: { actionId: 'rooms.open', input: { shareId } } }
+    case 'rooms.rotateCode': {
+      // The room this chat opened, else the slate's own room (taken up as the Present mode badge does).
+      const room = session.room
+      return {
+        ...base, kind: 'room', title: 'New room code', data: { shareId, room },
+        words: 'Making a new code. The old code and QR stop working; people already in keep their seats.',
+        autoRun: { actionId: 'rooms.rotateCode', input: room ? { roomId: room.roomId } : { shareId } },
+      }
+    }
     case 'rooms.end': {
       const room = session.room
       if (!room) return { ...base, kind: 'room', title: 'No room open here', words: 'This chat has not opened a room on this slate. End it from the room panel.', done: true }
@@ -319,8 +328,12 @@ export function settle(card, actionId, result, session = createCardSession()) {
         return { ...roomCard(card, { ...card.data.room, ...room }), words: actionId === 'rooms.showJoinCard' ? 'The join card is on the slate.' : roomCard(card, { ...card.data.room, ...room }).words }
       }
       return card
-    case 'rooms.rotateCode':
-      return roomCard({ ...card, data: { ...card.data, code: result.code, link: result.link } }, result.room || card.data.room)
+    case 'rooms.rotateCode': {
+      const room = result?.room || card.data.room
+      if (room?.roomId) session.room = { ...session.room, roomId: room.roomId, status: room.status, seatCount: room.seatCount || 0 }
+      const next = roomCard({ ...card, data: { ...card.data, code: result.code, link: result.link } }, room)
+      return { ...next, words: `New code ${result.code}. The old one stopped working. ${next.words}` }
+    }
     case 'rooms.end':
       session.room = null
       return { ...card, done: true, buttons: [], autoRun: null, words: 'The room ended. Phones show that it is over.' }
@@ -383,6 +396,7 @@ async function act(card, button, { run, client, values, session }) {
     }
     const input = withValues(base, button.run, values)
     if (button.run.actionId === 'rooms.ask') return askTheRoom(base, input, { run, session })
+    if (button.run.actionId === 'rooms.rotateCode' && !input.roomId) return await newCodeForSlate(base, input, { run, session })
     const result = await run(button.run.actionId, input)
     return settle(base, button.run.actionId, result, session)
   } catch (error) {
@@ -413,6 +427,25 @@ async function askTheRoom(card, _input, { run, session }) {
   const room = session.room || card.data.room
   if (room) await run('rooms.openActivity', { roomId: room.roomId, askId: asked.askId })
   return settle({ ...card, data: { ...card.data, room } }, 'rooms.ask', asked, session)
+}
+
+// A new code when this chat did not open the room: the slate's room is taken up from rooms.open's 409 room_open
+// (as the Present mode badge does), then rooms.rotateCode. A slate with no room gets one opened, with its code.
+export const roomIdOfOpenError = (error) =>
+  (error?.error === 'room_open' || error?.code === 'room_open') ? (error?.details?.details?.roomId || error?.details?.roomId || null) : null
+
+async function newCodeForSlate(card, input, { run, session }) {
+  let roomId
+  try {
+    const opened = await run('rooms.open', { shareId: input.shareId })
+    const next = settle(card, 'rooms.open', opened, session)
+    return { ...next, words: `No room was open on this slate, so this opened one with code ${opened.code}. ${next.words}` }
+  } catch (error) {
+    roomId = roomIdOfOpenError(error)
+    if (!roomId) throw error
+  }
+  const taken = { ...card, data: { ...card.data, room: card.data.room || { roomId, status: 'open', seatCount: 0 } } }
+  return settle(taken, 'rooms.rotateCode', await run('rooms.rotateCode', { roomId }), session)
 }
 
 /** Every action a card here may run (for the parity test and the runner's allow list). */

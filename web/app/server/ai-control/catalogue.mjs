@@ -240,6 +240,11 @@ export const REQUEST_FEATURES = Object.freeze(Object.fromEntries(
   SURFACES.filter((s) => !s.builtinOnly).flatMap((s) => s.requestFeatures.map((f) => [f, s.id])),
 ))
 
+// meter feature -> surface id, for a meter feature that is not also a request feature (surfaceForRequest)
+export const METER_FEATURE_SURFACES = Object.freeze(Object.fromEntries(
+  SURFACES.filter((s) => !s.builtinOnly).flatMap((s) => s.meterFeatures.filter((f) => !Object.hasOwn(REQUEST_FEATURES, f)).map((f) => [f, s.id])),
+))
+
 // The surfaces a person's or team's own `use` object may name (the original keys default, chat,
 // generation, presentation, vision, images and shape are rows here).
 export const USE_SURFACES = Object.freeze(SURFACES.filter((s) => s.useKey))
@@ -281,6 +286,11 @@ function warnOnce(name, text) {
 export function surfaceForRequest(feature) {
   if (BUILTIN_ONLY_FEATURES.includes(feature)) return null
   if (Object.hasOwn(REQUEST_FEATURES, feature)) return REQUEST_FEATURES[feature]
+  // The meter asks with the feature an action is metered under (metering/meteor.js: whose key pays, can this person
+  // start one), which is not always a request feature: infographic-hero (images.accent), personal.build and
+  // start.build (workshop.draft). It belongs to the row that lists it, not to the conversation (2026-12-06: these
+  // logged "unknown surface" and were looked up against the conversation choice).
+  if (Object.hasOwn(METER_FEATURE_SURFACES, feature)) return METER_FEATURE_SURFACES[feature]
   if (typeof feature === 'string' && feature.endsWith('-route')) return surfaceForRequest(feature.slice(0, -'-route'.length))
   if (typeof feature === 'string' && feature !== 'default' && BY_ID.has(feature) && !BY_ID.get(feature).builtinOnly) return feature
   warnOnce(feature, `ai-control: unknown surface ${String(feature).slice(0, 60)}; it follows chat`)

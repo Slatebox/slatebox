@@ -12,9 +12,12 @@ const path = 'livePresentation'
 const digest = (principal, key) => createHash('sha256').update(JSON.stringify([principal, key])).digest('hex')
 // A deck is kept on the slate for the session and sent once to each follower: it stays small.
 // A presentation that frames each note of a large slate fits; a deck of arbitrary size does not.
+// One viewpoint may frame as many notes as the whole deck allows (2026-12-06: it was 100, so the overview of a
+// 205-note slate could not be presented live; followers draw big slates with the view cull since v2.13). The deck's
+// own total keeps what is stored and sent bounded.
 const maxViewpoints = 200
-const maxNotes = 100
 const maxDeckNotes = 2000
+const maxNotes = maxDeckNotes
 const maxId = 128
 const maxNarrative = 300
 const validStep = (step, deck) => Number.isSafeInteger(step) && step >= -1 && step < deck.viewpoints.length

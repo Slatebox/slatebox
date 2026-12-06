@@ -30,6 +30,10 @@ import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 const ATTEST = 'My school has authorized using Slatebox for my class.'
 const reasonOf = (error, fallback) => error?.reason || error?.message || fallback
+// A roster picture the agent did not read that trying again can help with: the server says so with retryAfter, or the
+// call never reached it (a dropped connection, a timeout).
+export const photoRetryable = (error) => Number.isFinite(error?.details?.retryAfter) || Number.isFinite(error?.retryAfter) ||
+  error?.error === 'timeout' || /network|timed? ?out|disconnected/i.test(String(error?.message || ''))
 const card = { border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 2, mb: 2 }
 
 const toBase64 = (file) => new Promise((resolve, reject) => {
@@ -68,11 +72,14 @@ function AddClassDialog({ open, onClose, onMade }) {
   const [people, setPeople] = useState([])
   const [busy, setBusy] = useState('')
   const [problem, setProblem] = useState('')
+  // the picture the last read failed on, kept for Try again (its words say whether trying again can help)
+  const [retryPhoto, setRetryPhoto] = useState(null)
 
   const readPicture = async (file) => {
     if (!file) return
     setBusy('photo')
     setProblem('')
+    setRetryPhoto(null)
     try {
       const draft = await Meteor.callAsync('classes.readPhoto', { data: await toBase64(file) })
       setPeople(draft.people || [])
@@ -80,6 +87,7 @@ function AddClassDialog({ open, onClose, onMade }) {
       if (draft.period && !period) setPeriod(draft.period)
     } catch (error) {
       setProblem(reasonOf(error, 'The picture could not be read. Try a clearer one, or type the names.'))
+      if (photoRetryable(error)) setRetryPhoto(file)
     } finally {
       setBusy('')
     }
@@ -130,7 +138,12 @@ function AddClassDialog({ open, onClose, onMade }) {
           <FormControlLabel control={<Checkbox checked={attest} onChange={(e) => setAttest(e.target.checked)} />} label={ATTEST} data-classes-attest="" />
         )}
         {ages === 'under13' && <Typography variant="caption" color="text.secondary" display="block">Students under 13 sign in with a printed card. Until your district connects, the strictest classroom settings apply.</Typography>}
-        {problem && <Alert severity="error" sx={{ mt: 2 }}>{problem}</Alert>}
+        {problem && (
+          <Alert severity="error" sx={{ mt: 2 }} data-classes-photo-problem=""
+            action={retryPhoto ? <Button color="inherit" size="small" disabled={busy === 'photo'} onClick={() => readPicture(retryPhoto)} data-classes-photo-retry="">Try again</Button> : null}>
+            {problem}
+          </Alert>
+        )}
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>Cancel</Button>

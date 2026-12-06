@@ -133,8 +133,26 @@ test('a deck is what a follower plays and nothing more; anything else is refused
   // refused over 2,000 characters). The deck is sent once to every follower: it stays small.
   assert.equal(readDeck({ name: 'n', viewpoints: [{ nodeIds: ['a'], narrative: 'x'.repeat(2001) }] }).viewpoints[0].narrative, 'x'.repeat(300))
   assert.equal(readDeck({ name: 'n', viewpoints: Array.from({ length: 21 }, () => ({ nodeIds: Array(100).fill('a') })) }), null)
+  // A viewpoint framing a large slate is presented (2026-12-06: 205 notes was refused over 100 a viewpoint). The deck's
+  // total stays the bound: one viewpoint of 2,000 fits, 2,001 does not.
+  const big = Array.from({ length: 205 }, (_, i) => `n${i}`)
+  const wide = readDeck({ name: 'Big slate', viewpoints: [{ nodeIds: big, narrative: 'Everything' }, ...big.slice(0, 20).map((id) => ({ nodeIds: [id] }))] })
+  assert.equal(wide.viewpoints[0].nodeIds.length, 205)
+  assert.equal(wide.viewpoints.length, 21)
+  assert.equal(readDeck({ name: 'n', viewpoints: [{ nodeIds: Array(2000).fill('a') }] }).viewpoints[0].nodeIds.length, 2000)
+  assert.equal(readDeck({ name: 'n', viewpoints: [{ nodeIds: Array(2001).fill('a') }] }), null)
+  assert.equal(readDeck({ name: 'n', viewpoints: [{ nodeIds: Array(1500).fill('a') }, { nodeIds: Array(501).fill('a') }] }), null)
   const largest = readDeck({ name: 'n'.repeat(500), viewpoints: Array.from({ length: 20 }, () => ({ nodeIds: Array(100).fill('x'.repeat(128)), narrative: 'z'.repeat(5000) })) })
   assert.ok(JSON.stringify(largest).length < 300_000)
   assert.deepEqual(readDeck({ viewpoints: [{ nodeIds: ['a'], duration: -4 }] }), { name: '', viewpoints: [{ nodeIds: ['a'], narrative: '', duration: 2200 }] })
   assert.equal(readDeck(null), null)
+})
+
+test("a 205-note slate is presented live: a viewpoint framing every note starts, and followers get it whole", async () => {
+  const r = room(true)
+  const ids = Array.from({ length: 205 }, (_, i) => `n${i}`)
+  await r.call("owner", "start", { deck: { name: "Big slate", viewpoints: [{ nodeIds: ids, narrative: "All of it" }, { nodeIds: ["n0"] }] } })
+  const live = visibleLiveSession(r.board, 100)
+  assert.equal(live.deck.viewpoints[0].nodeIds.length, 205)
+  assert.deepEqual(live.deck.viewpoints[0].nodeIds, ids)
 })

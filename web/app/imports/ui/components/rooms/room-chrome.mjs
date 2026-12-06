@@ -3,6 +3,21 @@
 import { REACTIONS } from '../../../api/common/rooms/reactions.mjs'
 import { stepHolding } from '../../../api/common/rooms/layout.mjs'
 
+/**
+ * Where the badge's corner stack rests (its CSS bottom). The canvas's bottom-left corner already has an owner: Undo/Redo
+ * and who's here, and above them the corner dock (Listen to a call, the Listening bar, Action items, the recipe row:
+ * CanvasCornerDock), which says how much of the canvas's foot it covers in --sb-corner-reserve. Off a presentation the
+ * badge rests above all of it (2026-12-06: at 16px it sat over Undo/Redo and who's here, and the Listening bar and
+ * Live's notes ran into it). Presenting, the full-screen frame covers the corner, and the badge rests at its foot.
+ */
+export function badgeBottom(presenting) {
+  return presenting ? '16px' : 'calc(var(--sb-canvas-bottom, 0px) + var(--sb-corner-reserve, 67px) + 8px)'
+}
+
+/** What the badge's stack takes from the window's foot while it rests there (presenting): its top, plus a gap. */
+export const ROOM_BADGE_RISE_VAR = '--sb-room-badge-rise'
+export const badgeRise = (presenting, height) => (presenting && Number.isFinite(height) && height > 0 ? Math.ceil(16 + height + 8) : 0)
+
 /** The badge's words: the code people type and how many are in. */
 export function badgeText(code, seats) {
   const n = Number.isInteger(seats) && seats > 0 ? seats : 0

@@ -163,7 +163,7 @@ export default function VoiceControl({ surface, shareId = null, run, status = nu
       : <Typography variant="body2" color="error" role="alert" data-voice-error={error.code}>{error.message}</Typography>)}
     {/* The conversation is out of sight while voice is on: what it is doing, and Stop, stay in view. */}
     {active && hidden && typeof document !== 'undefined' && createPortal(
-      <Paper elevation={6} role="group" aria-label="Voice" data-voice-chip="" sx={{ position: 'fixed', left: 16, bottom: 16, zIndex: 1400, display: 'flex', alignItems: 'center', gap: 1, px: 1.5, py: .75, maxWidth: 'calc(100vw - 32px)' }}>
+      <Paper elevation={6} role="group" aria-label="Voice" data-voice-chip="" sx={{ position: 'fixed', left: 16, bottom: 'max(16px, var(--sb-room-badge-rise, 0px))', zIndex: 1400, display: 'flex', alignItems: 'center', gap: 1, px: 1.5, py: .75, maxWidth: 'calc(100vw - 32px)' }}>
         <MicIcon fontSize="small" color={live && (state.mode === 'open' || state.pressed) ? 'primary' : 'disabled'} aria-hidden="true" />
         <Typography variant="body2" sx={{ fontWeight: 600, minWidth: 0, overflowWrap: 'anywhere' }}>{line}</Typography>
         <Button size="small" variant="outlined" color="inherit" startIcon={<StopIcon />} onClick={voice.stop} data-voice-chip-stop="">{VOICE_WORDS.stop}</Button>

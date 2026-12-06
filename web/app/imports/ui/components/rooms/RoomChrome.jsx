@@ -26,8 +26,8 @@ import Switch from '@mui/material/Switch'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import CloseIcon from '@mui/icons-material/Close'
-import { currentPresentation } from '../../jotai/atoms'
-import { askForStep, askInPanel, asksInPanel, badgeText, drawnOnSlate, floatsFor, liveCount, opensOnArrival, questionQueue, personLabel } from './room-chrome.mjs'
+import { currentPresentation, presentersOnScreen } from '../../jotai/atoms'
+import { ROOM_BADGE_RISE_VAR, askForStep, askInPanel, asksInPanel, badgeBottom, badgeRise, badgeText, drawnOnSlate, floatsFor, liveCount, opensOnArrival, questionQueue, personLabel } from './room-chrome.mjs'
 import { rememberRoomCode, roomForPresenter } from './room-codes.mjs'
 import { HostRooms } from './host-rooms'
 
@@ -155,6 +155,23 @@ export default function RoomChrome({ shareId, adopt = null, onClose }) {
   const view = playing?.currentView ?? -1
   const steps = playing?.viewpoints
   const { roomId, code, link } = state
+  // the corner it rests in (badgeBottom), and what it takes from the window's foot while presenting, so the voice chip
+  // rests above it rather than under it
+  const presenting = useAtomValue(presentersOnScreen) > 0
+  const stack = useRef(null)
+  useEffect(() => {
+    const node = stack.current
+    if (!node || typeof document === 'undefined') return undefined
+    const root = document.documentElement
+    const place = () => root.style.setProperty(ROOM_BADGE_RISE_VAR, `${badgeRise(presenting, node.getBoundingClientRect().height)}px`)
+    place()
+    const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null
+    watch?.observe(node)
+    return () => {
+      watch?.disconnect()
+      root.style.removeProperty(ROOM_BADGE_RISE_VAR)
+    }
+  }, [presenting, roomId])
 
   // The slate's questions for the room, listed again when the panel opens (a poll added while the room is open, or a
   // deck made since, is found there).
@@ -253,11 +270,11 @@ export default function RoomChrome({ shareId, adopt = null, onClose }) {
 
   const label = useMemo(() => badgeText(code, room?.seatCount), [code, room?.seatCount])
   if (error && !roomId) {
-    return createPortal(<Box role="alert" sx={{ position: 'fixed', left: 16, bottom: 16, zIndex: OVER_FRAME, bgcolor: 'error.main', color: 'error.contrastText', px: 2, py: 1, borderRadius: 1 }}>
+    return createPortal(<Box role="alert" sx={{ position: 'fixed', left: 16, bottom: badgeBottom(presenting), zIndex: OVER_FRAME, bgcolor: 'error.main', color: 'error.contrastText', px: 2, py: 1, borderRadius: 1 }}>
       {error} <Button color="inherit" size="small" onClick={onClose}>Close</Button></Box>, document.body)
   }
   return <>
-    {createPortal(<Box sx={{ position: 'fixed', left: 16, bottom: 16, zIndex: OVER_FRAME, display: 'flex', flexDirection: 'column', gap: .5, alignItems: 'flex-start', pointerEvents: 'none' }}>
+    {createPortal(<Box ref={stack} data-room-badge-stack="" sx={{ position: 'fixed', left: 16, bottom: badgeBottom(presenting), zIndex: OVER_FRAME, display: 'flex', flexDirection: 'column', gap: .5, alignItems: 'flex-start', pointerEvents: 'none' }}>
       {error && <Box role="alert" className="sb-room-error" sx={{ display: 'flex', alignItems: 'center', gap: .5, maxWidth: 'min(420px, calc(100vw - 32px))', bgcolor: 'error.main', color: 'error.contrastText', pl: 1.5, pr: .5, py: .25, borderRadius: 1, pointerEvents: 'none' }}>
         <Typography variant="body2" sx={{ pointerEvents: 'none' }}>{error}</Typography>
         <IconButton size="small" color="inherit" aria-label="Dismiss" onClick={() => setError('')} sx={{ pointerEvents: 'auto' }}><CloseIcon fontSize="small" /></IconButton>

@@ -230,6 +230,18 @@ export const SHARE_PRESENT_ROWS = Object.freeze([
     mcpTool: 'end_room',
   },
   {
+    // A new code for the room (the Present mode room badge's New code): the old code and QR stop working at once.
+    intent: 'rooms.rotateCode',
+    patterns: [/^(?:make|get|give me|create|generate)\s+(?:me\s+|us\s+)?(?:a\s+)?(?:new|fresh)\s+(?:room|join|phone)\s+code\b/i,
+      /^(?:a\s+)?(?:new|fresh)\s+(?:room|join|phone)\s+code\b/i,
+      /^(?:change|rotate|reset|refresh|replace|regenerate)\s+(?:the\s+)?(?:room(?:'s)?|join|phone)\s+code\b/i,
+      /^(?:(?:make|get|give me)\s+)?(?:a\s+)?new\s+code\s+for\s+(?:the\s+)?(?:room|join by phone|phones)\b/i],
+    actionId: 'rooms.rotateCode',
+    card: 'room',
+    needs: 'rooms',
+    mcpTool: 'rotate_room_code',
+  },
+  {
     intent: 'rooms.open',
     patterns: [/\b(?:join|answer|vote)\s+(?:by|from|on|with)\s+(?:their\s+|your\s+|a\s+)?phones?\b/i, /^(?:open|start)\s+(?:a\s+)?(?:room|join by phone)\b/i, /^(?:show|put up)\s+(?:a|the)\s+(?:qr|join)\s*(?:code|card)?\b/i],
     actionId: 'rooms.open',
