@@ -414,8 +414,12 @@ export const WCAG_CONTRAST = {
 /** Every built-in infographic, newest first. */
 export const LIBRARY_INFOGRAPHICS = Object.freeze([HOW_MCP_WORKS, SOC2_PATH, INCIDENT_RESPONSE, LLM_EVALS, OKRS_VS_KPIS, SPRINT_ONE_PAGE, DORA_FOUR_KEYS, WCAG_CONTRAST])
 
-/** Held until the owner OKs each on production (the walk first happens on a preview server). */
-export const HELD_LIBRARY_INFOGRAPHICS = Object.freeze(new Set(LIBRARY_INFOGRAPHICS.map((entry) => entry.slug)))
+/**
+ * Held until the owner OKs each on production (the walk first happens on a preview server).
+ * Released 2026-12-06 (owner/coordinator decision, conductor 11, train c11 t3): the 8 built-ins ship with the infographic
+ * Keep fix (fix/infographic-keep), so none is held now. Kept as a set so a new entry can be held again by slug.
+ */
+export const HELD_LIBRARY_INFOGRAPHICS = Object.freeze(new Set())
 
 /** The infographics a server seeds, by its settings.public.env: every one on a preview, the unheld ones elsewhere. */
 export function seededLibraryInfographics(env, list = LIBRARY_INFOGRAPHICS) {

@@ -30,9 +30,11 @@ test('both infographic chips in the conversation read the gate', () => {
   assert.match(page, /\{infographicsHere\(\) && infographicStartChipHere\(\) && <Button size="small" data-from-document-goal="infographic"/, 'Turn a document into an infographic')
 })
 
-test('every built-in infographic stays held on production and self-host; a preview seeds them', () => {
+// Restated (released 2026-12-06, owner/coordinator decision, train c11 t3, with fix/infographic-keep): the 8 built-in
+// infographics are no longer held; production, self-host and previews all seed every one. The start chips stay gated
+// by Meteor.settings.public.startGoals.infographic (a settings flip after PROD), above.
+test('the 8 built-in infographics are released: every server seeds every one', () => {
   assert.equal(LIBRARY_INFOGRAPHICS.length, 8)
-  for (const entry of LIBRARY_INFOGRAPHICS) assert.ok(HELD_LIBRARY_INFOGRAPHICS.has(entry.slug), entry.slug)
-  for (const env of ['prod', 'production', 'selfhost', undefined]) assert.deepEqual(seededLibraryInfographics(env), [], String(env))
-  assert.equal(seededLibraryInfographics('test').length, 8)
+  assert.equal(HELD_LIBRARY_INFOGRAPHICS.size, 0)
+  for (const env of ['prod', 'production', 'selfhost', undefined, 'test']) assert.equal(seededLibraryInfographics(env).length, 8, String(env))
 })

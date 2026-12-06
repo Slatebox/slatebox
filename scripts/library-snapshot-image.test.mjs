@@ -18,7 +18,9 @@ test("every built-in public item (smart components, slates, presentations, cours
     counts[entry.kind] = (counts[entry.kind] || 0) + 1;
     assert.ok(carried.has(entry.id), `${entry.id} is missing from the snapshot: run node scripts/library-snapshot-build.mjs`);
   }
-  assert.deepEqual(counts, { component: 31, slate: 13, presentation: 6, course: 2 });
+  // Restated (released 2026-12-06, owner/coordinator decision, train c11 t3): the 8 built-in infographics are no longer
+  // held, so a self-hosted image carries them too.
+  assert.deepEqual(counts, { component: 31, slate: 13, presentation: 6, course: 2, infographic: 8 });
   const files = new Set(readdirSync(`${SNAPSHOT_DIR}/packages`));
   for (const entry of index.items) {
     assert.ok(files.has(`${entry.id}.slatebox.json`), entry.id);
