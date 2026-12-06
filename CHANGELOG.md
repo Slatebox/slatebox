@@ -20,6 +20,37 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.13.5] - 2026-12-06
+
+### Added
+
+- **learn:** the four catalog courses ship on production; nothing is held ([7354ea79](https://github.com/Slatebox/slatebox/commit/7354ea79a266b811b587d287a697f71c6bbb51f1))
+- **learn:** catalog wave 2, B1 Secure your startup and G1 Threat modeling as a team (TEST/preview only, held from production) ([dce16026](https://github.com/Slatebox/slatebox/commit/dce160262787092ba49ea1d979102cb9cd13d46a))
+- **learn:** catalog wave 2, F1 personal data at work and G2 accessibility for product teams (TEST/preview only, held from production) ([69cbb70c](https://github.com/Slatebox/slatebox/commit/69cbb70cb00f58cc2a819f17a8a37a7ab99e85f8))
+- **learn:** deep AI track, Backprop from scratch and Build a GPT from scratch, with code cards (TEST/preview only, held from production) ([6de8cda2](https://github.com/Slatebox/slatebox/commit/6de8cda2ef799a0ba50d30a6e5f08749dc6f7b2d))
+- **learn:** deep AI track course 3, Inside a transformer, visually, on llm-viz code cards (TEST/preview only, held from production) ([ef6896a8](https://github.com/Slatebox/slatebox/commit/ef6896a8b42356e118956fcb9464fb72ef3e070d))
+- **learn:** badge standards for the seven new library courses; their quoted UK terms pass the spelling guard ([fd2b5a77](https://github.com/Slatebox/slatebox/commit/fd2b5a773a12b9efbd06a339697395fdecd121ba))
+- **learn:** catalog wave 2 and the deep AI track ship on production; nothing is held ([55b5dec8](https://github.com/Slatebox/slatebox/commit/55b5dec84a8f3982b9a3484b0cdc7c676a662d23))
+- **library:** catalog decks wave 2: web app risks 2025 (CC BY-SA), GOV.UK design principles, Scrum Guide in 10 minutes (CC BY-SA) (TEST preview only) ([e20f3c7b](https://github.com/Slatebox/slatebox/commit/e20f3c7b7b0326ed26c4274c6677829275226e7f))
+- **launch:** per-network knobs for the start allowance and the course builder ([3cbcc0c5](https://github.com/Slatebox/slatebox/commit/3cbcc0c5c82e551fc6a3794b3574d08e63a25126))
+
+### Fixed
+
+- **learn:** catalog wave 2 review: B1 drops an unsourced claim and credits NIST in its own words; G1 credits the Capabilities working group (TEST/preview only) ([45ac54d2](https://github.com/Slatebox/slatebox/commit/45ac54d20cdf27066fe54d7d6ac91368aaa3922b))
+- **learn:** G2 dates WCAG 2.2 to its first publication and explains criteria in our own words; F1 accuracy (review) ([6cbe1b5b](https://github.com/Slatebox/slatebox/commit/6cbe1b5b7cf6af7148d59ed2f1f2c00b4f4dbe6a))
+- **learn:** deep AI review: backprop reveal names the right rule, GPT attention weights are data-dependent, code-card fine print at 22 ([e36e3565](https://github.com/Slatebox/slatebox/commit/e36e3565ee70ebafb36e430c77b1fab058b6bf56))
+- **learn:** Inside a transformer frames its second opening question in context (canvas.cuts gate on main) ([e83f7581](https://github.com/Slatebox/slatebox/commit/e83f75814acaf1e3e53c5b05f6973bd37b9152df))
+- **learn:** transformer review: a token's own key, the softmax pass starts at 0, no pointer to an unbuilt course ([380c5982](https://github.com/Slatebox/slatebox/commit/380c5982e16dc121f2e8e23da9da01014aebfde0))
+- **learn:** the seven new courses meet main's stop rules: headings ask, the board says what to do; trees a phone can read ([300d94eb](https://github.com/Slatebox/slatebox/commit/300d94eb1607758f0932d2eec5e8062f81725f5e))
+- **library:** share-alike decks are listed and copied as CC BY-SA 4.0; Scrum and Top 10 wording as the sources say (review) ([80b0943b](https://github.com/Slatebox/slatebox/commit/80b0943bcc1446774e7768e56e5565a9df22f696))
+- **living-arch:** link sharing follows the recipe setting on every run; the select shows its default ([401291f1](https://github.com/Slatebox/slatebox/commit/401291f1acd92267b89d054d4ddc79bdbaf6489c))
+- **living-arch:** a library's parts drill down and its Containers view is one landscape band ([7cdd4981](https://github.com/Slatebox/slatebox/commit/7cdd49812b7fb03ebe16bef31d2b715dcccb4b51))
+- **recipes:** a recipe card follows its run to the end without a refresh ([72bc13b9](https://github.com/Slatebox/slatebox/commit/72bc13b9c0586b7631a699805d0ef59e70df4966))
+- **recipes:** the install wizard uses an earlier empty draft project again instead of making another ([9dae0376](https://github.com/Slatebox/slatebox/commit/9dae0376554a5326fbde32423b26884a70846e14))
+- **ui:** the confirm dialog's title reads in dark mode (guest "Welcome to Slatebox!") ([ac147765](https://github.com/Slatebox/slatebox/commit/ac1477659245601d84265424b7ffde0b9d0b8793))
+- **canvas:** the presence chip starts right of the Made with Slatebox mark ([4100c4f3](https://github.com/Slatebox/slatebox/commit/4100c4f3e1c9e50924418e9b555beee469b4e9fb))
+- **canvas:** keep the Made with Slatebox mark's drawn-only-when-on guard as it was ([0ad4813f](https://github.com/Slatebox/slatebox/commit/0ad4813f95a70b59e3f70b40230d85f21e37f947))
+
 ## [2.13.4] - 2026-12-06
 
 ### Added
@@ -2804,7 +2835,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.13.4...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.13.5...HEAD
+[2.13.5]: https://github.com/Slatebox/slatebox/compare/v2.13.4...v2.13.5
 [2.13.4]: https://github.com/Slatebox/slatebox/compare/v2.13.3...v2.13.4
 [2.13.3]: https://github.com/Slatebox/slatebox/compare/v2.13.2...v2.13.3
 [2.13.2]: https://github.com/Slatebox/slatebox/compare/v2.13.1...v2.13.2
