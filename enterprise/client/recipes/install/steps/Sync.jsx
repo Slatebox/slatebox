@@ -39,8 +39,9 @@ export default function Sync({ view, busy, set }) {
   const [value, setValue] = useState(() => ({ ...defaultRepoSync(recipe, { name }), ...(repoSyncInput(view.repoSync) || {}) }))
   const [confirmed, setConfirmed] = useState(Boolean(view.confirmPublic))
   const [confirmedDefault, setConfirmedDefault] = useState(Boolean(view.confirmDefaultBranch))
-  const check = useRepoCheck(value, { projectId: view.where?.projectId || null })
-  const go = () => set({ repoSync: value, syncSeen: true, ...(value.on && confirmed && { confirmPublic: true }), ...(value.on && value.mode === 'default_branch' && confirmedDefault && { confirmDefaultBranch: true }) })
+  const check = useRepoCheck(value, { projectId: view.where?.projectId || null, instanceId: view.instanceId || null, installId: view.installId || null })
+  // the ticks always go with the choice (unticked is false): a yes never outlives the choice it was given for
+  const go = () => set({ repoSync: value, syncSeen: true, confirmPublic: Boolean(value.on && confirmed), confirmDefaultBranch: Boolean(value.on && value.mode === 'default_branch' && confirmedDefault) })
   return <SyncStep view={view} busy={busy} value={value} onChange={setValue} check={check} confirmed={confirmed} onConfirm={setConfirmed}
     confirmedDefault={confirmedDefault} onConfirmDefault={setConfirmedDefault} onContinue={go} />
 }

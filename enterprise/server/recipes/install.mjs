@@ -340,8 +340,15 @@ export function createInstallService(deps) {
         set.syncSeen = true
       }
       if (patch.syncSeen !== undefined) set.syncSeen = Boolean(patch.syncSeen) || Boolean(set.syncSeen)
-      if (patch.confirmPublic !== undefined) set.confirmPublic = patch.confirmPublic === true
-      if (patch.confirmDefaultBranch !== undefined) set.confirmDefaultBranch = patch.confirmDefaultBranch === true
+      // a yes is for the choice it was given with: a new choice (another repository, branch or way) without
+      // the tick, or the tick taken away, clears it (a yes for one repository never carries to another)
+      if (patch.repoSync !== undefined) {
+        set.confirmPublic = patch.confirmPublic === true
+        set.confirmDefaultBranch = patch.confirmDefaultBranch === true
+      } else {
+        if (patch.confirmPublic !== undefined) set.confirmPublic = patch.confirmPublic === true
+        if (patch.confirmDefaultBranch !== undefined) set.confirmDefaultBranch = patch.confirmDefaultBranch === true
+      }
       if (set.picks || set.options || set.updates !== undefined || set.where) set.previewedAt = null
       if (Object.keys(set).length) await save(doc, set)
       return view(principal, doc)
@@ -402,6 +409,10 @@ export function createInstallService(deps) {
       const manifest = manifestOf(doc)
       if (!manifest || !doc.instanceId || !doc.previewedAt) refuse(409, 'preview_first', 'See the preview first: it shows what it makes before anything is saved.')
       await saveSettings(principal, doc, manifest, doc.instanceId, { grant: false })
+      // Sync to GitHub off in the sync step: said before it turns on, so nothing it had by default
+      // (Living architecture: code's keepInRepo) opens a pull request
+      const chosen = syncOf(doc, manifest)
+      if (chosen && !chosen.on && service.setRepoSync) await service.setRepoSync(principal, doc.instanceId, { repoSync: { on: false } }).catch(() => null)
       const on = await service.turnOnInstalled(principal, doc.instanceId, { applyAuto: doc.applyAuto !== false })
       // Sync to GitHub, as the sync step said, once it is on (its permission given by this Turn on). A refusal
       // (a public repository not confirmed, the App not on that repository) leaves the recipe on and says why.

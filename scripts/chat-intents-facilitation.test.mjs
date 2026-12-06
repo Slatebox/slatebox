@@ -232,8 +232,13 @@ test("Sync to GitHub in Ask Slatebox: no recipe named, pick one; a public reposi
   const confirmed = await pressCard(refused.card, { button: "turnOn", values: { repo: "acme/web", confirmPublic: true } }, ctx);
   assert.equal(confirmed.card.mode, "status");
   assert.equal(writes().at(-1)[1].confirmPublic, true, "the tick goes with the call");
-  const branch = await pressCard({ ...picked.card }, { button: "turnOn", values: { repo: "acme/web", mode: "default_branch", confirmPublic: true } }, ctx);
+  // the public tick counts only on the card that asked it (the same repository); then the default branch waits on its own tick
+  const branch = await pressCard({ ...refused.card }, { button: "turnOn", values: { repo: "acme/web", mode: "default_branch", confirmPublic: true } }, ctx);
   assert.equal(branch.card.confirm.kind, "default_branch");
+  const unasked = await pressCard({ ...picked.card }, { button: "turnOn", values: { repo: "acme/web", confirmPublic: true } }, ctx);
+  assert.equal(unasked.card.confirm.kind, "public", "a tick the card never showed is not a yes");
+  const moved = await pressCard({ ...refused.card }, { button: "turnOn", values: { repo: "acme/other", confirmPublic: true } }, ctx);
+  assert.equal(moved.card.confirm.kind, "public", "a yes for acme/web never goes to another repository");
 });
 
 test("Sync to GitHub in Ask Slatebox: turning it off asks first and keeps the files; save it to the repo now", async () => {

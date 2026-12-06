@@ -292,6 +292,8 @@ export const REPO_SYNC_ERRORS = Object.freeze({
   repo_access_lost: { words: 'Slatebox cannot see this repository any more. Give the Slatebox GitHub App access to it.', fix: 'link' },
   app_cannot_write: { words: 'The Slatebox GitHub App cannot write here yet. Accept its updated permissions on GitHub.', fix: 'link' },
   github_not_installed: { words: 'Connect GitHub first: install the Slatebox GitHub App on the repository.', fix: 'link' },
+  github_app_missing: { words: 'GitHub is not set up on this server yet. An admin sets up the Slatebox GitHub App in Admin › AI control › Integration apps.', fix: 'link' },
+  mode_conflict: { words: 'Another recipe already syncs to that branch another way. Pick the same way, or another branch.', fix: 'pickBranch' },
   protected_branch: { words: 'That branch is protected. Use a pull request instead, or pick another branch name.', fix: 'switchToPr' },
   branch_moved: { words: 'Someone rewrote the branch. Slatebox never forces it back. Pick a new branch or reset it on GitHub.', fix: 'pickBranch' },
   not_ours: { words: 'A file there is one a person keeps. Pick another folder.', fix: 'pickFolder' },
@@ -301,6 +303,6 @@ export const REPO_SYNC_ERRORS = Object.freeze({
   confirm_default_branch: { words: 'Changes go straight to the default branch with no review. Anyone watching it sees each update.', fix: 'confirm' },
   secret_held: { words: 'Held: looks like it contains a secret. Fix the slate, or choose Sync it anyway.', fix: 'confirm' },
   waiting_permission: { words: 'Waiting for permission to change these files.', fix: 'confirm' },
-  repo_sync_failing: { words: 'Repo sync paused after 5 failures in a row. Fix it, then Resume.', fix: 'link' },
+  repo_sync_failing: { words: 'Repo sync paused after 5 failures in a row. Fix it, then press Save to repo now to start it again.', fix: 'link' },
   bad_repo_sync: { words: 'Some of these settings need a change.', fix: 'pickFolder' },
 })

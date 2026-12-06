@@ -126,7 +126,10 @@ test('a public repository with slates only the team can see: held until the pers
   assert.deepEqual(held.out.writes, [], 'nothing is written')
   assert.ok(held.log.some((l) => l.code === 'confirm_public' && /acme\/web is public/.test(l.msg)))
   assert.match(held.out.summary, /confirm to keep syncing/)
-  const confirmed = await runOnce(w, { kind: 'manual' }, config({ confirmedPublic: true }))
+  // a yes on the keeper (another recipe's, or a keeper-wide flag from before) never covers this recipe's slates
+  w.cursor = {}
+  assert.deepEqual((await runOnce(w, { kind: 'manual' }, config({ confirmedPublic: true }))).out.writes, [], 'a keeper-wide yes is not this recipe\'s yes')
+  const confirmed = await runOnce(w, { kind: 'manual' }, config({ sources: [{ ...SOURCE, confirmedPublic: true }] }))
   assert.equal(confirmed.out.writes.length, 1)
   // private when synced, made public since (no yes was ever given for a public repository): held
   const v = world()

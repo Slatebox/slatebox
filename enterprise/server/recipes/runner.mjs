@@ -23,6 +23,7 @@
 //                after this one's events (recipe_event) on a slate it saved are queued
 // Preview (mode preview) does 1–6 and reconciles in memory: nothing is saved anywhere.
 import { MAX_RECIPE_HOPS, optionalInUse } from '../../common/recipes/manifest.mjs'
+import { REPO_SYNC_ERRORS } from '../../common/recipes/repo-sync.mjs'
 import { budgetLimits, createBudget, BudgetExceeded } from './budgets.mjs'
 import { createRecipeContext } from './context.mjs'
 import { createRecipeAI, meterRefusal, recipeFeature } from './metering.mjs'
@@ -208,9 +209,8 @@ export function createRunner(deps) {
   // The project's slates, read once per run (a mapped slate must be one of them).
   const listed = new WeakMap()
   async function projectSlates(instance) {
-    // a Sync to GitHub keeper also reads the slates of the recipes that sync through it, in their own projects
-    const extra = Array.isArray(instance.sourceProjects) ? instance.sourceProjects.filter((p) => typeof p === 'string' && p !== instance.projectId).slice(0, 12) : []
-    if (!listed.has(instance)) listed.set(instance, Promise.all([instance.projectId, ...extra].map((p) => projects.listSlates(p, { folders: true }).catch(() => []))).then((lists) => lists.flat()))
+    // (a Sync to GitHub keeper is one project's, as its recipes are: it never reads another project's slates)
+    if (!listed.has(instance)) listed.set(instance, projects.listSlates(instance.projectId, { folders: true }).catch(() => []))
     return listed.get(instance)
   }
 
@@ -231,7 +231,8 @@ export function createRunner(deps) {
       : await store.notes.find({ instanceId: instance._id, slateId: hit._id }).toArray()
     const name = read.name ?? hit.name ?? 'Untitled slate'
     const captionNoteIds = rows.filter((r) => r.instanceId !== instance._id && r.key === 'card:box').map((r) => r.noteId)
-    return { slate: { ...read.slate, shareId, options: { ...(read.slate.options || {}), name } }, revision: read.revision, slateId: hit._id, shareId, name, metaNoteIds: rows.map((r) => r.noteId), captionNoteIds }
+    // public: whether anyone may read it now (Sync to GitHub holds a team-only slate back from a public repository)
+    return { slate: { ...read.slate, shareId, options: { ...(read.slate.options || {}), name } }, revision: read.revision, slateId: hit._id, shareId, name, metaNoteIds: rows.map((r) => r.noteId), captionNoteIds, public: (hit.slateVisibility ?? hit.visibility) === 'public' }
   }
 
   /** The slate a mapped entry names, when it is in the project and in the instance's sync map; else null. */
@@ -930,6 +931,26 @@ export function createRunner(deps) {
       const done = await permissions.perform(instance, write, run, { signal, intercept })
       if (done) writes.push(done)
     }
+    // Sync to GitHub (a keeper with sources): a write GitHub or a hard limit refused is a failed sync
+    // (it counts toward the keeper's pause and its status says why), and nothing this run offered is
+    // remembered as written; files still waiting for permission are offered again next time.
+    if (instance.recipeId === 'github-mermaid-sync' && (instance.config?.sources || []).length) {
+      const refused = writes.find((w) => w.state === 'refused')
+      if (refused) {
+        const code = String(refused.reason || 'sync_refused').slice(0, 60)
+        throw Object.assign(new Error(REPO_SYNC_ERRORS[code]?.words || 'GitHub refused the sync.'), { status: 409, code, forPeople: true })
+      }
+      const waiting = writes.flatMap((w) => w.waiting || [])
+      if (waiting.length && cursorChanged()) {
+        const c = cursor()
+        for (const path of waiting) {
+          if (c.docs) delete c.docs[path]
+          if (c.written) delete c.written[path]
+          // a diagram's last proposal never went: offered again
+          if (c.files?.[path]?.proposed?.length) c.files[path] = { ...c.files[path], proposed: c.files[path].proposed.slice(0, -1) }
+        }
+      }
+    }
     finalize({})
     const state = partial ? 'partial' : skippedSlate && !changes.length ? 'skipped' : 'done'
     return {
@@ -1032,6 +1053,11 @@ export function createRunner(deps) {
         continue
       }
       const shareIds = saved.filter((id) => (other.watchSlates || []).includes(id))
+      // a trigger that waits for more (a Sync to GitHub keeper's recipe.updated: two recipes after one push make one sync)
+      if (Number.isInteger(spec.debounceMs) && spec.debounceMs > 0 && queue.trigger) {
+        await queue.trigger(other._id, { kind: 'recipe_event', event: spec.event, from: instance._id, fromRun: run._id, shareIds, hop }, { debounceMs: spec.debounceMs })
+        continue
+      }
       await queue.enqueue(other, { kind: 'recipe_event', event: spec.event, from: instance._id, fromRun: run._id, shareIds, hop }, { id: `${other._id}:re:${run._id}` })
     }
   }

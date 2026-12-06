@@ -398,7 +398,8 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     },
     connected: (userId, integration) => connectedFor(userId, integration),
     // where Connect goes: GitHub's install screen for the Slatebox GitHub App (null until an admin makes the App)
-    connectUrl: async (userId, integration) => (integration === 'github' && vendors.get('github') ? vendors.get('github').installUrl(userId).catch(() => null) : null),
+    // (a server with no GitHub App set up says so: Sync to GitHub sends the person's admin to set it up; other callers catch it)
+    connectUrl: async (userId, integration, target = null) => (integration === 'github' && vendors.get('github') ? vendors.get('github').installUrl(userId, target).catch((error) => { if (error?.code === 'github_app_missing') throw error; return null }) : null),
     firstName,
     // a config picker's choices: the repositories the Slatebox GitHub App shows the person
     pickerOptions: (userId, _manifest, picker) => pickerOptionsFor(userId, picker),
@@ -539,7 +540,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     if (!(await projects.roleFor(this.userId, projectId))) return this.ready()
     // Each card says who its recipe runs for ("GitHub architect · runs for Ana"): the owner's first
     // name rides along as ownerName, read once per owner (a take-over changes ownerId and is read then).
-    const cursor = collections.recipeInstances.find({ projectId }, { fields: { recipeId: 1, projectId: 1, name: 1, state: 1, pausedReason: 1, applyMode: 1, firstRunKept: 1, nextDueAt: 1, lastRun: 1, colorIndex: 1, ownerId: 1, slateMap: 1, created: 1, triggers: 1, spec: 1, specHash: 1, libraryItemId: 1, libraryVersion: 1, companionOf: 1, lock: 1 } })
+    const cursor = collections.recipeInstances.find({ projectId }, { fields: { recipeId: 1, projectId: 1, name: 1, state: 1, pausedReason: 1, applyMode: 1, firstRunKept: 1, nextDueAt: 1, lastRun: 1, colorIndex: 1, ownerId: 1, slateMap: 1, created: 1, triggers: 1, spec: 1, specHash: 1, libraryItemId: 1, libraryVersion: 1, companionOf: 1, lock: 1, 'repoSync.on': 1, 'repoSync.repo': 1, 'repoSync.folder': 1, 'repoSync.branch': 1, 'repoSync.mode': 1 } })
     const names = new Map()
     for (const { ownerId } of await collections.recipeInstances.find({ projectId }, { fields: { ownerId: 1 } }).fetchAsync()) {
       if (ownerId && !names.has(ownerId)) names.set(ownerId, await firstName(ownerId).catch(() => null))

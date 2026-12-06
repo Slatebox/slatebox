@@ -31,6 +31,17 @@ const LIMITS = Object.freeze({ peopleCommits: 10, files: 40, fileBytes: 512 * 10
 const refused = (reason) => ({ decision: 'refused', reason })
 const branchOf = (ref) => `${ref ?? ''}`.replace(/^refs\/heads\//, '')
 export const OURS_MARK = 'Kept by Slatebox'
+/**
+ * A file Slatebox wrote: "Kept by Slatebox" in its first lines, a canonical Mermaid header
+ * (%% slatebox:<id> rev:N hash:...), or a draw.io or Excalidraw file Slatebox made.
+ */
+export function isOurs(text) {
+  const value = `${text}`
+  if (value.split('\n').slice(0, 3).some((line) => line.includes(OURS_MARK))) return true
+  if (/^%% slatebox:\S+ rev:\d+/m.test(value.slice(0, 4000))) return true
+  if (/^\s*<mxfile host="Slatebox"/.test(value)) return true
+  return /"source"\s*:\s*"https:\/\/slatebox\.com"/.test(value.slice(0, 400))
+}
 /** Whether a grant's branch covers a branch: a prefix ending in /, else that one branch exactly. */
 export const branchCovered = (granted, branch) => (`${granted}`.endsWith('/') ? branch.startsWith(granted) : branch === granted)
 const badPath = (path) => typeof path !== 'string' || !path || path.startsWith('/') || path.split('/').some((p) => p === '..' || p === '.' || p === '') || path.length > 400
@@ -118,11 +129,11 @@ async function pullRequest(client, write, { onlyOurs = false } = {}) {
   if (branch === info.default_branch) return { refused: 'default_branch' }
   // A file a person keeps (a README, an agent's instructions) is never replaced by one Slatebox makes:
   // on the default branch it must be missing or carry Slatebox's own first lines.
-  if (onlyOurs) {
-    for (const f of write.body.files) {
-      const there = await client.contents(repo, f.path, info.default_branch)
-      if (there !== null && there !== undefined && !`${there}`.split('\n').slice(0, 3).some((line) => line.includes(OURS_MARK))) return { refused: 'not_ours' }
-    }
+  // Sync to GitHub names its recipes' own files (onlyOursPaths): those are checked the same way
+  const guarded = onlyOurs ? write.body.files : Array.isArray(write.body?.onlyOursPaths) ? write.body.files.filter((f) => write.body.onlyOursPaths.includes(f.path)) : []
+  for (const f of guarded) {
+    const there = await client.contents(repo, f.path, info.default_branch)
+    if (there !== null && there !== undefined && !isOurs(there)) return { refused: 'not_ours' }
   }
   const existing = await client.branch(repo, branch)
   if (existing?.protected) return { refused: 'protected_branch' }
@@ -222,7 +233,7 @@ async function commitTo(client, write, { grant = null } = {}) {
     for (const f of write.body.files) {
       const now = await client.contents(repo, f.path, parent)
       // onlyOurs, always: a file a person keeps on this branch is never replaced or taken out
-      if (now !== null && now !== undefined && !`${now}`.split('\n').slice(0, 3).some((line) => line.includes(OURS_MARK))) return { refused: 'not_ours' }
+      if (now !== null && now !== undefined && !isOurs(now)) return { refused: 'not_ours' }
       if (f.remove ? now !== null && now !== undefined : now !== f.content) differ.push(f)
     }
     if (!differ.length) return { ref: null, commit: null, files: [], unchanged: true }

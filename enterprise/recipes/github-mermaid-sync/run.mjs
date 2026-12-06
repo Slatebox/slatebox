@@ -36,7 +36,7 @@ import { sha1Hex } from '/imports/api/common/mermaid/canonical.mjs'
 import { DIAGRAM_LABEL, slateToDiagram } from '/imports/api/common/diagram-export/index.mjs'
 import { graphChanges, mergeGraphs } from './merge.mjs'
 import { renderPage } from './pages.mjs'
-import { nestedSiblings, publicHoldFor, runSources, siblingSection, sourceDiagramMaps, sourcesOf } from './sources.mjs'
+import { nestedSiblings, publicHeldSources, runSources, secretLike, siblingSection, sourceDiagramMaps, sourcePaths, sourcesOf } from './sources.mjs'
 
 const KEEP_PROPOSED = 5
 // A page's first line says Slatebox keeps it (pages.mjs HEAD; the vendor's OURS_MARK)
@@ -155,17 +155,41 @@ export default async function run(ctx) {
   // person's yes, at every run (a repository made public after they said yes while it was private too)
   const sources = sourcesOf(config)
   let publicHold = false
+  let heldSources = new Set()
+  // each source's slates as they are now (public or team-only), not as they were when it was last listed
+  let live = config
   if (sources.length) {
     const info = await github.head(config.repo)
     if (!ref) ref = info.sha
-    // (confirmedPublic is kept only when the person said yes to a public repository: one that was private then is held now)
-    publicHold = publicHoldFor(config, info.private)
-    if (publicHold) ctx.log('warn', 'confirm_public', `${config.repo} is public. Confirm to keep syncing: anyone on the internet would be able to read these slates, including ones only your team can see now. Nothing was written.`)
+    const publicNow = new Map()
+    for (const s of sources) {
+      for (const f of s.files || []) {
+        if (publicNow.has(f.shareId)) continue
+        const got = await ctx.slates.read({ shareId: f.shareId }).catch(() => null)
+        publicNow.set(f.shareId, typeof got?.public === 'boolean' ? got.public : f.public === true)
+      }
+    }
+    // (a source's confirmedPublic is kept only when its person said yes to a public repository: one that was private then is held now)
+    heldSources = publicHeldSources(config, info.private, publicNow)
+    publicHold = heldSources.size > 0
+    if (publicHold) ctx.log('warn', 'confirm_public', `${config.repo} is public. Confirm to keep syncing ${sources.filter((s) => heldSources.has(s.instanceId)).map((s) => s.name || s.recipeId).join(', ')}: anyone on the internet would be able to read their slates, including ones only your team can see now. Their files were not written.`)
+    live = { ...config, sources: sources.filter((s) => !heldSources.has(s.instanceId)).map((s) => ({ ...s, files: (s.files || []).map((f) => ({ ...f, public: publicNow.get(f.shareId) === true })) })) }
+  }
+  // Sync it anyway: the files the person let through although they look like they hold a secret
+  const allowHeld = new Set(Array.isArray(config.allowHeld) ? config.allowHeld : [])
+  const diagramHeld = []
+  const heldSecret = (map, path, content) => {
+    if (!map.source || allowHeld.has(path)) return false
+    const why = secretLike(content)
+    if (!why) return false
+    diagramHeld.push({ path, why: 'secret' })
+    ctx.log('warn', 'secret_held', `${path} is held: it looks like it contains ${why}. Fix the slate, or choose Sync it anyway.`)
+    return true
   }
 
   // The slates mapped by hand, then those it follows by role (Living architecture's, when its "Keep the
   // diagrams in the repo too" is on: each with its file already named, docs/architecture/modules.mmd).
-  for (const map of [...(config.maps || []), ...(config.followed || []), ...(publicHold ? [] : sourceDiagramMaps(config))]) {
+  for (const map of [...(config.maps || []), ...(config.followed || []), ...sourceDiagramMaps(live)]) {
     // One slate, one file: a slate named twice, or two slates on one file, would write over each other.
     if (seen.has(map.shareId)) continue
     seen.add(map.shareId)
@@ -228,7 +252,7 @@ export default async function run(ctx) {
       ]
       slates.push({ role: 'mapped', key: map.shareId, slateId, expectedRevision: revision, plans: [], notes })
       if (exporting && entry.held) ctx.log('warn', 'held_by_person', `${path} was changed by a person on ${config.branch}; it is not written over`)
-      if (exporting && !entry.held) {
+      if (exporting && !entry.held && !heldSecret(map, path, out.content)) {
         files.push({ path, content: out.content })
         lines.push(`- \`${path}\`: the slate as a ${DIAGRAM_LABEL[kind]} file (${out.notes} note${out.notes === 1 ? '' : 's'}, ${out.lines} line${out.lines === 1 ? '' : 's'})`)
         entry.proposed = [...entry.proposed.filter((h) => h !== hash), hash].slice(-KEEP_PROPOSED)
@@ -344,14 +368,15 @@ export default async function run(ctx) {
     if (listed) listed.notes.push(...notes)
     else slates.push({ role: 'mapped', key: map.shareId, slateId, expectedRevision: revision, plans: [], notes })
     if (exporting && entry.held) ctx.log('warn', 'held_by_person', `${path} was changed by a person on ${config.branch}; it is not written over`)
-    if (exporting && !entry.held) {
+    let current = theirsText
+    if (exporting && !entry.held && current === null && /\.md$/i.test(path)) {
+      if (!ref) ref = (await github.head(config.repo)).sha
+      current = await github.contents(config.repo, path, ref)
+    }
+    const content = exporting && !entry.held ? fileText(out, path, name, current) : null
+    if (exporting && !entry.held && !heldSecret(map, path, content)) {
       // A Markdown file keeps its prose, as it is on the default branch.
-      let current = theirsText
-      if (current === null && /\.md$/i.test(path)) {
-        if (!ref) ref = (await github.head(config.repo)).sha
-        current = await github.contents(config.repo, path, ref)
-      }
-      files.push({ path, content: fileText(out, path, name, current) })
+      files.push({ path, content })
       const graph = canonicalGraph(after, { exclude })
       lines.push(`- \`${path}\`: ${graphChanges(fileGraph, graph)}`)
       entry.proposed = [...entry.proposed.filter((h) => h !== out.hash), out.hash].slice(-KEEP_PROPOSED)
@@ -379,7 +404,7 @@ export default async function run(ctx) {
   for (const page of config.pages || []) {
     if (!pageDiagram.has(page.diagram) || usedPaths.has(page.file)) continue
     // a recipe that syncs inside this folder (Living architecture: infrastructure's infra/) is linked from its README
-    const siblings = page.file === `${folder}README.md` && !publicHold ? nestedSiblings(config, folder) : []
+    const siblings = page.file === `${folder}README.md` ? nestedSiblings(live, folder) : []
     const text = siblingSection(renderPage(page, pageDiagram.get(page.diagram)), siblings, page.file)
     const hash = textHash(text)
     if (cursor.docs[page.file] === hash) continue
@@ -419,8 +444,9 @@ export default async function run(ctx) {
     delete cursor.docs[file]
   }
   // Sync to GitHub's one-way files, pages, READMEs and manifest.json (sources.mjs)
-  const synced = publicHold ? { held: [], warnings: [], publicHold: true } : await runSources({ ctx, config, cursor, github, files, lines, usedPaths, pageDiagram, only, origin: config.origin || '' })
-  cursor.lastSync = { held: synced.held.slice(0, 40), warnings: synced.warnings.slice(0, 40), publicHold, files: files.length }
+  const synced = await runSources({ ctx, config: live, cursor, github, files, lines, usedPaths, pageDiagram, only, origin: config.origin || '' })
+  synced.held = [...diagramHeld, ...synced.held]
+  cursor.lastSync = { held: synced.held.slice(0, 40), warnings: synced.warnings.slice(0, 40), publicHold, heldPublic: [...heldSources], files: files.length }
   ctx.setCursor(cursor)
 
   const writes = []
@@ -436,15 +462,19 @@ export default async function run(ctx) {
       ...(allConflicts.length ? ['', 'Changed in both places (the canvas version is kept):', ...allConflicts.map((c) => `- \`${c.file}\`: ${c.kind} ${c.id}`)] : []),
       ...(sources.length && !(config.followed || []).length ? [`Slatebox keeps ${sources.map((src) => src.name || src.recipeId).join(', ')} here. Edit the slates in Slatebox, not these files: the next sync replaces them.`] : []),
       ...(synced.warnings.length ? ['', 'Not carried over:', ...synced.warnings.slice(0, 40).map((w) => `- ${w}`)] : []),
+      ...(publicHold ? ['', `Waiting for a yes: ${config.repo} is public, and ${sources.filter((s) => heldSources.has(s.instanceId)).map((s) => s.name || s.recipeId).join(', ')} keeps slates only the team can see. Confirm in that recipe's Sync to GitHub settings.`] : []),
       ...(synced.held.length ? ['', 'Held: looks like it contains a secret (fix the slate, or choose Sync it anyway in the recipe\'s Settings):', ...synced.held.map((h) => `- \`${h.path}\``)] : []),
     ].join('\n')
     // only Living architecture's or hand-mapped slates: the title it always had (the dogfood pull requests do not churn)
     const title = sources.length && !(config.followed || []).length && !(config.maps || []).length ? 'Update files kept by Slatebox' : 'Update architecture diagrams'
     // at most 40 files a commit: more go as further commits in the same run, each with the run's trailer
+    // a recipe's own files never replace a person's file there (only files Slatebox keeps: onlyOursPaths)
+    const owned = new Set(sources.flatMap((src) => [...sourcePaths(src), ...(src.retired || [])]))
     for (let at = 0, part = 0; at < files.length; at += 40, part += 1) {
       const chunk = files.slice(at, at + 40)
+      const guarded = chunk.map((f) => f.path).filter((p) => owned.has(p))
       const write = mode === 'pull_request'
-        ? { kind: 'github.pull_request', target: { repo: config.repo, branch: `refs/heads/${config.branch}` }, body: { files: chunk, title, message: title, body, trailer: `Slatebox-Recipe-Run: ${ctx.run.id}`, reviewers: config.reviewers, ...(sources.length && { sync: true }) } }
+        ? { kind: 'github.pull_request', target: { repo: config.repo, branch: `refs/heads/${config.branch}` }, body: { files: chunk, title, message: title, body, trailer: `Slatebox-Recipe-Run: ${ctx.run.id}`, reviewers: config.reviewers, ...(sources.length && { sync: true }), ...(guarded.length && { onlyOursPaths: guarded }) } }
         : { kind: 'github.commit', target: { repo: config.repo, branch: `refs/heads/${mode === 'default_branch' ? config.defaultBranch || config.branch : config.branch}`, ...(mode === 'default_branch' && { targetsDefaultBranch: true }) }, body: { files: chunk, message: title, trailer: `Slatebox-Recipe-Run: ${ctx.run.id}`, sync: true } }
       writes.push({ ...write, key: part ? `mermaid-sync:${config.repo}:${part}` : `mermaid-sync:${config.repo}`, events: { opened: 'mermaid.sync.pr_opened', updated: 'mermaid.sync.pr_updated' } })
     }
@@ -452,7 +482,7 @@ export default async function run(ctx) {
   return {
     desired: { slates },
     writes,
-    summary: publicHold ? `${config.repo} is public: confirm to keep syncing. Nothing was written.` : files.length ? `${files.length} diagram file${files.length === 1 ? '' : 's'} to update in ${config.repo}.` : 'The diagrams and their files agree.',
+    summary: publicHold && !files.length ? `${config.repo} is public: confirm to keep syncing. Nothing was written.` : files.length ? `${files.length} diagram file${files.length === 1 ? '' : 's'} to update in ${config.repo}.` : 'The diagrams and their files agree.',
   }
 }
 

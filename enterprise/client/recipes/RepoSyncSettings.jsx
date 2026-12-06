@@ -26,6 +26,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { EACH_READ_REPO, normalizeRepoSync, repoSyncBlock, repoSyncPlan } from '../../common/recipes/repo-sync.mjs'
 import recipesApi from './recipesApi'
+import { adminSetupLink } from './install/wizardModel.mjs'
 import {
   PUBLIC_CONFIRM_LABEL, REPO_SYNC_HELP, REPO_SYNC_OFF_NOTE, REPO_SYNC_SWITCH, defaultBranchWarning, needsPublicConfirm, publicConfirmWords, recipeErrorWords,
   repoCheckRows, repoChoices, repoSyncBlocked, repoSyncFix, repoSyncLastLine, repoSyncModeChoices, repoSyncPermission, repoSyncStateWords, sharesWithLine,
@@ -45,31 +46,36 @@ function useRepoOptions(on) {
 }
 
 // The repository's own facts for what is filled in (recipes.checkRepoSync), asked again as they change.
-export function useRepoCheck(value, { instanceId = null, projectId = null } = {}) {
+// "Each repository it reads" is checked too, once the recipe exists (each of its repositories: installed, public).
+// installId: the wizard's setup, so Connect GitHub comes back to the wizard.
+export function useRepoCheck(value, { instanceId = null, projectId = null, installId = null } = {}) {
   const [check, setCheck] = useState(null)
   const timer = useRef(null)
-  const repo = value?.on && value.repo && value.repo !== EACH_READ_REPO ? value.repo : null
+  const repo = value?.on && value.repo && (value.repo !== EACH_READ_REPO || instanceId) ? value.repo : null
   useEffect(() => {
     clearTimeout(timer.current)
     if (!repo) { setCheck(null); return undefined }
     let live = true
     timer.current = setTimeout(() => {
-      recipesApi.checkRepoSync({ repo, writeMode: value.mode || 'pull_request', ...(value.branch && { branch: value.branch }), ...(value.folder && { folder: value.folder }), ...(instanceId && { instanceId }), ...(projectId && { projectId }) })
+      recipesApi.checkRepoSync({ repo, writeMode: value.mode || 'pull_request', ...(value.branch && { branch: value.branch }), ...(value.folder && { folder: value.folder }), ...(instanceId && { instanceId }), ...(projectId && { projectId }), ...(installId && { installId }) })
         .then((c) => { if (live) setCheck(c || null) }, (e) => { if (live) setCheck({ repo, fix: repoSyncFix(e) || { code: 'check_failed', words: recipeErrorWords(e) } }) })
     }, 400)
     return () => { live = false; clearTimeout(timer.current) }
-  }, [repo, value?.mode, value?.branch, value?.folder, instanceId, projectId])
+  }, [repo, value?.mode, value?.branch, value?.folder, instanceId, projectId, installId])
   return check
 }
 
 /** A fix row: its words and the one thing to do (a link to GitHub, Connect, or back to a pull request). */
 function FixRow({ row, connectUrl, onSwitchToPr }) {
-  const url = row.url || (row.code === 'github_not_installed' ? connectUrl : null)
+  // the wizard's own Connect link first (it comes back to the wizard), else the check's
+  const url = (row.code === 'github_not_installed' && connectUrl) || row.url || null
+  const here = typeof window !== 'undefined' ? `${window.location.pathname}${window.location.search}` : '/'
   return (
     <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }} data-repo-sync-fix={row.code}>
       <Typography variant="body2" color="warning.main" sx={{ flex: '1 1 240px', minWidth: 0 }}>{row.words}</Typography>
       {row.code === 'github_not_installed' && url && <Button size="small" variant="contained" disableElevation href={url} data-repo-sync-connect="">Connect GitHub</Button>}
-      {row.code !== 'github_not_installed' && row.fix === 'link' && url && <Button size="small" variant="outlined" href={url} target="_blank" rel="noopener">Fix it on GitHub</Button>}
+      {row.code === 'github_app_missing' && <Button size="small" variant="outlined" href={adminSetupLink(here)} data-repo-sync-admin-setup="">Set up GitHub (admin)</Button>}
+      {row.code !== 'github_not_installed' && row.code !== 'github_app_missing' && row.fix === 'link' && url && <Button size="small" variant="outlined" href={url} target="_blank" rel="noopener">Fix it on GitHub</Button>}
       {row.fix === 'switchToPr' && onSwitchToPr && <Button size="small" variant="outlined" onClick={onSwitchToPr} data-repo-sync-use-pr="">Use a pull request instead</Button>}
     </Box>
   )
@@ -92,7 +98,14 @@ export function RepoSyncFields({ manifest, name, value, onChange, check = null, 
   const plan = useMemo(() => (on ? repoSyncPlan({ manifest, outputs: null, repoSync: normal.value }) : []), [on, manifest, normal.value])
   const fixes = repoCheckRows(check)
   const needsConfirm = needsPublicConfirm(value, check)
-  const set = (patch) => onChange({ ...value, ...patch })
+  // Living architecture: code writes where its pull request always went: nothing here to pick
+  const fixed = block.layout === 'c4'
+  // a yes is for the repository and way it was given for: another choice asks again
+  const set = (patch) => {
+    if ('repo' in patch && patch.repo !== value?.repo) onConfirm(false)
+    if (('mode' in patch && patch.mode !== value?.mode) || ('repo' in patch && patch.repo !== value?.repo)) onConfirmDefault(false)
+    onChange({ ...value, ...patch })
+  }
   const picked = choices.find((o) => o.value === value?.repo) || (value?.repo ? { value: value.repo, label: value.repo } : null)
   return (
     <Box sx={{ display: 'grid', gap: 1.5, minWidth: 0 }} data-repo-sync-fields={on ? 'on' : 'off'}>
@@ -100,16 +113,19 @@ export function RepoSyncFields({ manifest, name, value, onChange, check = null, 
         <FormControlLabel control={<Switch checked={on} disabled={disabled} onChange={(e) => set({ on: e.target.checked })} inputProps={{ 'data-repo-sync-switch': '' }} />} label={REPO_SYNC_SWITCH} />
         <Typography variant="caption" color="text.secondary" component="div">{REPO_SYNC_HELP}</Typography>
       </Box>
+      {on && fixed && (
+        <Typography variant="body2" data-repo-sync-fixed="">Each repository it reads keeps its diagrams in {block.folder}, through one pull request from {block.branch} that you merge.</Typography>
+      )}
       {on && (
         <>
-          <Autocomplete freeSolo size="small" options={choices} loading={options === null} disabled={disabled}
+          {!fixed && <Autocomplete freeSolo size="small" options={choices} loading={options === null} disabled={disabled}
             value={picked} getOptionLabel={(o) => (typeof o === 'string' ? o : o.label)} isOptionEqualToValue={(a, b) => a.value === b.value}
             onChange={(e, next) => set({ repo: typeof next === 'string' ? next.trim() : next?.value ?? null })}
             onInputChange={(e, text, reason) => { if (reason === 'input' && /^[\w.-]+\/[\w.-]+$/.test(text.trim())) set({ repo: text.trim() }) }}
-            renderInput={(params) => <TextField {...params} label="Repository" placeholder="acme/web" inputProps={{ ...params.inputProps, 'data-repo-sync-repo': '' }} />} />
-          <TextField size="small" label="Folder" value={value?.folder || ''} disabled={disabled} onChange={(e) => set({ folder: e.target.value })}
-            helperText="Slatebox writes only in this folder." inputProps={{ maxLength: 200, 'data-repo-sync-folder': '' }} />
-          <Box component="fieldset" sx={{ border: 0, p: 0, m: 0, minWidth: 0 }}>
+            renderInput={(params) => <TextField {...params} label="Repository" placeholder="acme/web" inputProps={{ ...params.inputProps, 'data-repo-sync-repo': '' }} />} />}
+          {!fixed && <TextField size="small" label="Folder" value={value?.folder || ''} disabled={disabled} onChange={(e) => set({ folder: e.target.value })}
+            helperText="Slatebox writes only in this folder." inputProps={{ maxLength: 200, 'data-repo-sync-folder': '' }} />}
+          {!fixed && <Box component="fieldset" sx={{ border: 0, p: 0, m: 0, minWidth: 0 }}>
             <Typography component="legend" variant="body2" fontWeight={650}>How it writes</Typography>
             <RadioGroup value={value?.mode || 'pull_request'} onChange={(e) => set({ mode: e.target.value, branch: e.target.value === 'pull_request' ? null : (e.target.value === 'branch' ? '' : null) })}>
               {modes.map((m) => (
@@ -119,8 +135,8 @@ export function RepoSyncFields({ manifest, name, value, onChange, check = null, 
                 </Box>
               ))}
             </RadioGroup>
-          </Box>
-          {(value?.mode || 'pull_request') !== 'default_branch' && (
+          </Box>}
+          {!fixed && (value?.mode || 'pull_request') !== 'default_branch' && (
             <TextField size="small" label="Branch" value={value?.mode === 'branch' ? (value?.branch || '') : (value?.branch || normal.value.branch || '')} disabled={disabled}
               onChange={(e) => set({ branch: e.target.value })} helperText={value?.mode === 'branch' ? 'Any branch but the default one. Slatebox makes it if it is missing.' : 'A pull request comes from a branch named slatebox/<name>.'}
               inputProps={{ maxLength: 120, 'data-repo-sync-branch': '' }} />
@@ -145,7 +161,7 @@ export function RepoSyncFields({ manifest, name, value, onChange, check = null, 
           )}
           {needsConfirm && (
             <Box data-repo-sync-public="">
-              <Typography variant="body2" color="warning.main">{publicConfirmWords(value.repo, check.publicWarning.privateSlates)}</Typography>
+              <Typography variant="body2" color="warning.main">{publicConfirmWords(check.publicWarning.repos?.length ? check.publicWarning.repos.join(', ') : value.repo, check.publicWarning.privateSlates)}</Typography>
               <FormControlLabel control={<Checkbox checked={confirmed} disabled={disabled} onChange={(e) => onConfirm(e.target.checked)} inputProps={{ 'data-repo-sync-confirm-public': '' }} />} label={PUBLIC_CONFIRM_LABEL} />
             </Box>
           )}
@@ -164,7 +180,7 @@ export function repoSyncInput(view) {
 }
 
 /** What a sync is doing now: its state, the last sync (its pull request or commit), what is held or waits, and who it shares with. */
-export function RepoSyncStatus({ view, onSwitchToPr = null }) {
+export function RepoSyncStatus({ view, onSwitchToPr = null, onSyncAnyway = null, busy = false }) {
   if (!view?.on) return null
   const last = view.last || null
   const error = last?.error ? repoSyncFix(last.error) : null
@@ -174,7 +190,12 @@ export function RepoSyncStatus({ view, onSwitchToPr = null }) {
       <Typography variant="body2" data-repo-sync-last="">{repoSyncLastLine(last)}</Typography>
       {last?.pr?.url && <Box><Button size="small" href={last.pr.url} target="_blank" rel="noopener" data-repo-sync-pr={last.pr.number}>Open pull request #{last.pr.number}</Button></Box>}
       {!last?.pr && last?.commit?.url && <Box><Button size="small" href={last.commit.url} target="_blank" rel="noopener" data-repo-sync-commit="">Open commit {String(last.commit.sha || '').slice(0, 7)}</Button></Box>}
-      {(last?.held || []).map((h) => <Typography key={h.path} variant="caption" color="warning.main" component="div" data-repo-sync-held="">Held: {h.path}{h.why ? ` (${h.why})` : ''}</Typography>)}
+      {(last?.held || []).map((h) => (
+        <Box key={h.path} sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }} data-repo-sync-held="">
+          <Typography variant="caption" color="warning.main" component="div" sx={{ flex: '1 1 200px', minWidth: 0 }}>Held: {h.path}{h.why === 'secret' ? ' (it looks like it contains a secret)' : h.why ? ` (${h.why})` : ''}</Typography>
+          {h.why === 'secret' && onSyncAnyway && <Button size="small" variant="outlined" disabled={busy} onClick={() => onSyncAnyway(h.path)} data-repo-sync-anyway={h.path}>Sync it anyway</Button>}
+        </Box>
+      ))}
       {(last?.waiting || []).length > 0 && <Typography variant="caption" color="text.secondary" component="div" data-repo-sync-waiting="">Waiting for permission: {last.waiting.join(', ')}</Typography>}
       {(last?.warnings || []).length > 0 && <Typography variant="caption" color="text.secondary" component="div">Not carried over: {last.warnings.join('; ')}</Typography>}
       {error && <FixRow row={error} onSwitchToPr={onSwitchToPr} />}
@@ -184,7 +205,9 @@ export function RepoSyncStatus({ view, onSwitchToPr = null }) {
 }
 
 /** A recipe's Settings section: what it syncs now, the fields, Save, Save to repo now and Turn off (the files stay). */
-export default function RepoSyncSettings({ instance, manifest, canEdit = true, editor = canEdit }) {
+export default function RepoSyncSettings({ instance, manifest, canEdit = true, editor = canEdit, userId = null }) {
+  // its settings are its owner's (the server refuses anyone else while sync is on); a manager may only turn it off
+  const owner = canEdit && (!userId || !instance.ownerId || instance.ownerId === userId)
   const [view, setView] = useState(null)
   const [value, setValue] = useState(null)
   const [confirmed, setConfirmed] = useState(false)
@@ -212,20 +235,28 @@ export default function RepoSyncSettings({ instance, manifest, canEdit = true, e
     setBusy('now'); setNote('')
     try { await recipesApi.saveNow({ instanceId: instance._id }); setNote('Saving to the repository now. It shows in Runs.') } catch (e) { setNote(recipeErrorWords(e)) } finally { setBusy('') }
   }
-  const toPr = canEdit ? () => save({ ...value, mode: 'pull_request', branch: null }) : null
+  const toPr = owner ? () => save({ ...value, mode: 'pull_request', branch: null }) : null
+  async function syncAnyway(path) {
+    setBusy('anyway'); setNote('')
+    try {
+      const out = await recipesApi.setRepoSync({ instanceId: instance._id, repoSync: repoSyncInput(view), allowHeld: [path] })
+      if (out?.repoSync) setView(out.repoSync)
+      setNote(`${path} goes with the next sync.`)
+    } catch (e) { setNote(recipeErrorWords(e)) } finally { setBusy('') }
+  }
   const blocked = repoSyncBlocked({ value, manifest, name: instance.name, check, confirmed, confirmedDefault })
   return (
     <Box component="section" aria-labelledby={`repo-sync-${instance._id}`} sx={{ display: 'grid', gap: 1.5, border: 1, borderColor: 'divider', borderRadius: 1, p: 2, minWidth: 0 }} data-repo-sync-settings={view?.state || 'loading'}>
       <Typography id={`repo-sync-${instance._id}`} component="h3" variant="subtitle1" fontWeight={700}>Sync to GitHub</Typography>
       {!view && <CircularProgress size={20} aria-label="Reading its sync" />}
-      <RepoSyncStatus view={view} onSwitchToPr={toPr} />
-      {value && canEdit && (
+      <RepoSyncStatus view={view} onSwitchToPr={toPr} onSyncAnyway={owner ? syncAnyway : null} busy={Boolean(busy)} />
+      {value && owner && (
         <RepoSyncFields manifest={manifest} name={instance.name} value={value} onChange={setValue} check={check}
           confirmed={confirmed} onConfirm={setConfirmed} confirmedDefault={confirmedDefault} onConfirmDefault={setConfirmedDefault} disabled={Boolean(busy)} />
       )}
       {fix && <FixRow row={fix} onSwitchToPr={toPr} />}
       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-        {canEdit && value && (value.on || view?.on) && <Button variant="contained" disableElevation disabled={Boolean(busy) || (value.on && blocked)} onClick={() => save()} data-repo-sync-save="">Save sync settings</Button>}
+        {owner && value && (value.on || view?.on) && <Button variant="contained" disableElevation disabled={Boolean(busy) || (value.on && blocked)} onClick={() => save()} data-repo-sync-save="">Save sync settings</Button>}
         {editor && view?.on && <Button variant="outlined" disabled={Boolean(busy)} onClick={saveNow} data-repo-sync-save-now="">Save to repo now</Button>}
         {canEdit && view?.on && <Button disabled={Boolean(busy)} onClick={() => save({ on: false })} data-repo-sync-turn-off="">Turn off</Button>}
       </Box>

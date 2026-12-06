@@ -74,6 +74,10 @@ export function mergeTrigger(previous, next) {
     if (previous[key] || next[key]) out[key] = union(previous[key], next[key])
   }
   if (previous.before) out.before = previous.before
+  // a recipe's changed slates (recipe_event shareIds): unioned, and a full one (no list) stays full
+  if (previous.full || next.full || (previous.kind === 'recipe_event' && !Array.isArray(previous.shareIds)) || (next.kind === 'recipe_event' && !Array.isArray(next.shareIds))) {
+    if (previous.kind === 'recipe_event' || next.kind === 'recipe_event') delete out.shareIds
+  } else if (previous.shareIds || next.shareIds) out.shareIds = union(previous.shareIds, next.shareIds)
   return out
 }
 

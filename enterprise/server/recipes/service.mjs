@@ -289,7 +289,7 @@ export function createRecipeService(deps) {
     onKeeperGrantRevoked: (keeper, grant) => repoSync.onKeeperGrantRevoked(keeper, grant),
 
     /** recipes.setRepoSync: Sync to GitHub on, changed or off. Turning it on reaches outside Slatebox (recipes:grant for an agent). */
-    async setRepoSync(principal, instanceId, { repoSync: given, confirmPublic = false, confirmDefaultBranch = false, allowHeld = null } = {}) {
+    async setRepoSync(principal, instanceId, { repoSync: given, confirmPublic = false, confirmDefaultBranch = false, allowHeld = null, confirmationId = null } = {}) {
       const { instance } = await instanceFor(principal, instanceId, 'editor', 'change where its slates sync')
       const turningOn = given?.on === true || (given?.on === undefined && instance.repoSync?.on === true)
       if (turningOn) {
@@ -297,15 +297,16 @@ export function createRecipeService(deps) {
         ownerOnly(principal, instance, 'sync it to GitHub')
         await requireOn(instance.orgId)
       }
-      const after = await repoSync.setRepoSync(principal, instance, { repoSync: given || {}, confirmPublic: confirmPublic === true, confirmDefaultBranch: confirmDefaultBranch === true, allowHeld })
+      const after = await repoSync.setRepoSync(principal, instance, { repoSync: given || {}, confirmPublic: confirmPublic === true, confirmDefaultBranch: confirmDefaultBranch === true, allowHeld, confirmationId: typeof confirmationId === 'string' ? confirmationId : null })
       return { recipe: await publicInstance(after, principal.userId), repoSync: await repoSync.repoSyncStatus(after) }
     },
 
     /** recipes.checkRepoSync: whether a repository is ready for Sync to GitHub, and what to fix first. */
-    async checkRepoSync(principal, { repo, writeMode = 'pull_request', branch = null, folder = null, instanceId = null, projectId = null } = {}) {
+    async checkRepoSync(principal, { repo, writeMode = 'pull_request', branch = null, folder = null, instanceId = null, projectId = null, installId = null } = {}) {
       if (projectId) await needRole(principal, projectId, 'viewer', 'see its recipes')
       const instance = instanceId ? (await instanceFor(principal, instanceId)).instance : null
-      return repoSync.checkRepoSync(principal, { repo, writeMode, branch, folder: folder ? normalFolder(folder) : null, instance })
+      // installId: the wizard's own setup, so Connect GitHub comes back to it
+      return repoSync.checkRepoSync(principal, { repo, writeMode, branch, folder: folder ? normalFolder(folder) : null, instance, installId: typeof installId === 'string' && /^[A-Za-z0-9_-]{6,64}$/.test(installId) ? installId : null })
     },
 
     /** recipes.repoSyncStatus: where a recipe syncs to, how, and its last sync. */
@@ -750,9 +751,7 @@ export function createRecipeService(deps) {
       for (const keeper of await repoSync.keepersOf(instance._id)) if (!keeper.companionOf) await repoSync.detach(keeper, instance._id)
       // its Diagrams as code go with it (their pull request stays on GitHub, for a person to merge or close)
       for (const companion of await instances.find({ companionOf: instance._id }).toArray()) {
-        await purge(companion._id)
-        syncMapChanged(companion.watchSlates || [])
-        await record('recipe.deleted', companion, { outcome: 'companion' })
+        await releaseCompanion(companion)
       }
       return { deleted: true }
     },
@@ -1216,14 +1215,38 @@ export function createRecipeService(deps) {
    * repository dropped or the switch turned off removes its companion); it turns on once people
    * kept the first diagrams. Never throws: a companion is a courtesy beside its run.
    */
+  /**
+   * Living architecture: code lets its companion go (sync off, a repository it no longer reads, the
+   * recipe deleted): purged, unless other recipes sync through it (Living architecture: infrastructure).
+   * Then it stays their keeper: code's own files, permission and link leave it; the files stay in the repository.
+   */
+  async function releaseCompanion(companion) {
+    if (!(companion.sourceIds || []).length) {
+      await purge(companion._id)
+      syncMapChanged(companion.watchSlates || [])
+      await record('recipe.deleted', companion, { outcome: 'companion' })
+      return null
+    }
+    const config = { ...companion.config, followed: [], documents: [] }
+    delete config.pages
+    delete config.retired
+    const watchSlates = watchSlatesFor(recipeFor({ recipeId: DIAGRAMS_AS_CODE })?.manifest, config)
+    for (const g of await permissions.liveGrants(companion._id).catch(() => [])) if (!g.grantedFor) await grants.updateOne({ _id: g._id }, { $set: { revokedAt: new Date(clock()), revokedBy: 'repo-sync', replaced: true } })
+    const resume = companion.state === 'paused' && companion.pausedReason === 'architecture' ? { state: 'active', pausedReason: null, pausedBy: null, failures: 0 } : {}
+    await instances.updateOne({ _id: companion._id }, { $set: { 'config.followed': [], 'config.documents': [], watchSlates, ...resume, updated: new Date(clock()) }, $unset: { companionOf: '', 'config.pages': '', 'config.retired': '' }, $inc: { rev: 1 } })
+    syncMapChanged([...(companion.watchSlates || []), ...watchSlates])
+    await record('recipe.updated', companion, { outcome: 'companion_released' })
+    return { ...companion, config, watchSlates, companionOf: undefined, ...resume }
+  }
+
   async function refreshCompanions(archId, { principal = null, grant = false } = {}) {
     try {
       const arch = await instances.findOne({ _id: archId })
       if (!arch || arch.recipeId !== ARCHITECTURE) return []
       const entry = recipeFor({ recipeId: DIAGRAMS_AS_CODE })
       if (!entry) return []
-      const skipped = new Set(arch.config?.keepInRepo ? arch.companionSkip || [] : [])
-      if (!arch.config?.keepInRepo && (arch.companionSkip || []).length) await instances.updateOne({ _id: arch._id }, { $set: { companionSkip: [] } })
+      const skipped = new Set(keepsInRepo(arch) ? arch.companionSkip || [] : [])
+      if (!keepsInRepo(arch) && (arch.companionSkip || []).length) await instances.updateOne({ _id: arch._id }, { $set: { companionSkip: [] } })
       const repos = companionRepos(arch).filter((repo) => !skipped.has(repo))
       const existing = await instances.find({ companionOf: arch._id }).toArray()
       // gone: a repository it no longer reads, the switch off, another owner's (taken over), or a second
@@ -1233,17 +1256,26 @@ export function createRecipeService(deps) {
         const fits = repos.includes(c.config?.repo) && c.ownerId === arch.ownerId
         if (fits && (!keep.has(c.config.repo) || c._id === companionId(arch, c.config.repo))) keep.set(c.config.repo, c)
       }
-      for (const companion of existing.filter((c) => keep.get(c.config?.repo) !== c)) {
-        await purge(companion._id)
-        syncMapChanged(companion.watchSlates || [])
-        await record('recipe.deleted', companion, { outcome: 'companion' })
-      }
+      for (const companion of existing.filter((c) => keep.get(c.config?.repo) !== c)) await releaseCompanion(companion)
       if (!repos.length) return []
       const listed = await projects.listSlates(arch.projectId, { folders: true }).catch(() => [])
       const shareIdOf = new Map(listed.map((sl) => [sl._id, sl.shareId]))
       const out = []
       for (const repo of repos) {
         let companion = keep.get(repo) || null
+        if (!companion) {
+          // a keeper the person already has on slatebox/architecture there (Living architecture: infrastructure
+          // turned on first): code joins it, so both stay one branch and one pull request
+          const adopt = (await instances.find({ recipeId: DIAGRAMS_AS_CODE, ownerId: arch.ownerId, projectId: arch.projectId, 'config.repo': repo, 'config.branch': COMPANION_BRANCH }).toArray()).find((k) => !k.companionOf && k.state !== 'deleted' && (k.config?.mode || 'pull_request') === 'pull_request')
+          if (adopt) {
+            const taken = await instances.updateOne({ _id: adopt._id, rev: adopt.rev ?? 0 }, { $set: { companionOf: arch._id, 'config.folder': COMPANION_FOLDER, 'config.followed': [], updated: new Date(clock()) }, $inc: { rev: 1 } })
+            if (taken?.matchedCount !== 0) {
+              companion = { ...adopt, companionOf: arch._id, config: { ...adopt.config, folder: COMPANION_FOLDER, followed: [] }, rev: (adopt.rev ?? 0) + 1 }
+              await record('recipe.updated', companion, { outcome: 'companion' })
+              if (grant && mayReachOutside(principal) && principal.userId === arch.ownerId) await permissions.grant(principal.userId, companion, 'github.pull_request', companionScope(repo, companion.config)).catch(() => null)
+            }
+          }
+        }
         if (!companion) {
           // counted with the person's own recipes
           if ((await instances.countDocuments({ ownerId: arch.ownerId })) >= RECIPE_LIMITS.instancesPerOwner) continue
@@ -1330,7 +1362,17 @@ export function createRecipeService(deps) {
           Object.assign(set, { state: 'active', pausedBy: null, pausedReason: null, failures: 0, nextDueAt: nextDueFor(companion.triggers, clock()) })
         }
         if (Object.keys(set).length) {
-          await instances.updateOne({ _id: companion._id }, { $set: { ...set, updated: new Date(clock()) }, $inc: { rev: 1 } })
+          // Living architecture's own fields only: the sources other recipes keep on this keeper (refreshKeepers) are never written over
+          const write = { ...set }
+          const unset = {}
+          if (set.config) {
+            delete write.config
+            for (const key of ['followed', 'documents', 'pages', 'retired']) {
+              if (set.config[key] !== undefined) write[`config.${key}`] = set.config[key]
+              else unset[`config.${key}`] = ''
+            }
+          }
+          await instances.updateOne({ _id: companion._id }, { $set: { ...write, updated: new Date(clock()) }, ...(Object.keys(unset).length && { $unset: unset }), $inc: { rev: 1 } })
           if (set.watchSlates) syncMapChanged([...(companion.watchSlates || []), ...set.watchSlates])
           if (set.state === 'paused') {
             await runs.updateMany({ instanceId: companion._id, state: 'queued' }, { $set: { state: 'cancelled', finishedAt: new Date(clock()) } })

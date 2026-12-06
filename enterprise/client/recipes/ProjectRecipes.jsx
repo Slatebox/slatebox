@@ -217,7 +217,7 @@ function RecipeDetails({ instance, manifest, canEdit, initial, onClose }) {
               <Button variant="contained" disableElevation sx={{ justifySelf: 'start' }} onClick={saveSettings}>Save settings</Button>
               {note && <Typography role="status" variant="body2">{note}</Typography>}
               {/* Sync to GitHub: every recipe but the keeper itself (a companion's sync is set on the recipe it keeps) */}
-              {!instance.companionOf && repoSyncBlock(manifest || { id: instance.recipeId }).offered && <RepoSyncSettings instance={instance} manifest={manifest} canEdit={canEdit} />}
+              {!instance.companionOf && repoSyncBlock(manifest || { id: instance.recipeId }).offered && <RepoSyncSettings instance={instance} manifest={manifest} canEdit={canEdit} userId={Meteor.userId()} />}
             </Box>
           )}
           {tab === 'hooks' && <RecipeHooks instance={instance} manifest={manifest} />}
