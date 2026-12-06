@@ -91,6 +91,11 @@ export const publicCourseCaps = {
     return out.build
   },
 
+  /** A build given back: the course was declined before any research or draft (public-caps.mjs giveBackBuild). */
+  async giveBackBuild({ userId, address, build }) {
+    return ledger.giveBackBuild({ caps: await caps(), build, userId, addressBucket: placeOf(address) })
+  },
+
   // ---- courses from the person's own resources (owner 2026-12-05) -----------------------------------------------
 
   /** Whether this person may make a course from resources now: { ok, via, triesLeft } or the upgrade refusal (not thrown). */

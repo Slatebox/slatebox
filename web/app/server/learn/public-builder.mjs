@@ -69,7 +69,7 @@ import { compileCourse, forClient } from '../../imports/api/common/learn/course-
 import { JOURNEY_LIMITS, JOURNEY_PRESETS, journeyPromptText } from '../../imports/api/common/learn/course-journey.mjs'
 import { SCENES } from '../../imports/api/common/infographics/kit/scenes.mjs'
 import { componentsOf, gradeComponent, readComponentAnswer, releaseFor } from './component-answers.mjs'
-import { isGoNow } from '../../imports/api/common/learn/course-builder-ui.mjs'
+import { GO_PHRASES, isGoNow, sharedIn } from '../../imports/api/common/learn/course-builder-ui.mjs'
 import { ATTEST_VERSION, ATTEST_WORDS } from '../../imports/api/common/learn/public-course-caps.mjs'
 import { RESOURCE_BUILD, basedOnOf, anyProvided, normalizeByline, providedSources, readPlan, resourceDefaults, resourceMessages, talkRequest } from './resource-course.mjs'
 
@@ -398,12 +398,21 @@ export const MATERIAL_OPENING_CHARS = 1_200
  * The scope check for a course from the person's own material (classifyMaterial): whether the material can teach
  * something, read from each resource's title, credit and opening, with the topic the talk drew from it and the angle.
  */
-export function materialRequest({ topic, angle = '', resources = [] }) {
+export function materialRequest({ topic, angle = '', asked = '', resources = [] }) {
   const material = JSON.stringify(list(resources).slice(0, RESOURCE_BUILD.maxResources).map((r, i) => ({
     id: `r${i + 1}`, kind: r.kind, title: words(r.title, 200), by: words(r.author || r.site, 120), site: words(r.site, 120), words: r.words || 0,
     opening: String(r.text || '').slice(0, MATERIAL_OPENING_CHARS),
   })))
-  return { system: promptText('learn.public.material.system'), prompts: userText('learn.public.material.user', { topic, angle, material }), functions: [withText(MATERIAL_TOOL)], function_call: { name: MATERIAL_TOOL.name } }
+  return { system: promptText('learn.public.material.system'), prompts: userText('learn.public.material.user', { topic, angle, asked: words(asked, ASKED_MAX_CHARS), material }), functions: [withText(MATERIAL_TOOL)], function_call: { name: MATERIAL_TOOL.name } }
+}
+
+/** What the person typed alongside their resources, as theirs to answer for: the words with no link in them. */
+export const ASKED_MAX_CHARS = 300
+// "go now" and its kin only say when to build, not what: they are no topic of the person's own
+const GO_WORDS = new RegExp(GO_PHRASES.source, 'gi')
+export function typedWords(text) {
+  const rest = sharedIn(text).words.replace(GO_WORDS, ' ').replace(/\s+/g, ' ').replace(/^[\s,.;:!?-]+|[\s,;:-]+$/g, '').trim()
+  return /\p{L}{2,}/u.test(rest) && !/^(go|yes|ok|okay|please)[.!]*$/i.test(rest) ? words(rest, ASKED_MAX_CHARS) : ''
 }
 
 /** The simpler research ask's web searches (researchRequest retry). */
@@ -527,6 +536,25 @@ export function draftRequest({ topic, audience, minutes, angle = '', sources, se
     functions: [withText(DRAFT_TOOL)],
     function_call: { name: DRAFT_TOOL.name },
     maxTokens: DRAFT_MAX_TOKENS,
+  }
+}
+
+/**
+ * A draft asked for again after an answer with no course in it (DRAFT_LEAN; ptc2 2026-12-06): the same request with
+ * the person's material cut to its opening (a long post's full text beside a 30-minute plan) and a last system line
+ * asking for the fewest sections the length allows, the tool only, its sections as a list. Pure. → request options
+ */
+export const DRAFT_LEAN = Object.freeze({ materialChars: 12_000 })
+export function leanDraftRequest(args) {
+  const asked = draftRequest(args)
+  const full = resourceMessages(args.sources)
+  const cut = resourceMessages(args.sources, { maxChars: DRAFT_LEAN.materialChars })
+  const sections = lengthBudget(args.minutes)?.sections || PUBLIC_BUILD_LIMITS.sections[0]
+  return {
+    ...asked,
+    system: `${asked.system}\n\n${promptText('learn.public.draft.lean', { sections })}`,
+    // the material's message (the first, when there is material) read again cut to its opening
+    prompts: full.prompts.length ? [...cut.prompts, ...asked.prompts.slice(full.prompts.length)] : asked.prompts,
   }
 }
 
@@ -899,14 +927,28 @@ export function sectionPalette(name, colors, index = 0) {
 }
 
 const sceneOf = (value) => (SCENE_IDS.includes(value) ? value : 'road-ahead')
-const choiceList = (value, max) => list(value).map((item) => words(String(item ?? ''), SCRIPT_LIMITS.option)).filter(Boolean).slice(0, max)
+/**
+ * A label or a choice held to its room, cut at a word (ptc2 2026-12-06: a spectrum's end read "people approv"): the
+ * last whole word that fits, a dangling joining word or mark taken off; a single word longer than the room is cut
+ * where it must be. Pure.
+ */
+export function labelText(value, max) {
+  const text = words(value, Number.MAX_SAFE_INTEGER)
+  if (text.length <= max) return text
+  const head = text.slice(0, max + 1)
+  const at = head.lastIndexOf(' ')
+  let out = at > 0 ? head.slice(0, at) : text.slice(0, max)
+  for (let i = 0; i < 3; i += 1) out = out.replace(/[\s,;:/(&-]+$/, '').replace(/\s+(and|or|but|nor|the|a|an|of|to|in|on|for|with|by|at|from|as|when|if|than|that|vs\.?)$/i, '')
+  return out || text.slice(0, max)
+}
+const choiceList = (value, max) => list(value).map((item) => labelText(String(item ?? ''), SCRIPT_LIMITS.option)).filter(Boolean).slice(0, max)
 
 // at most 8 cards to place (the engine's quiz holds a question to 8 answer chips: a tree's cards, a flow's pieces)
 const R2 = Object.freeze({ label: 80, rowLabel: 40, chips: [2, 8], rank: [3, 8], parents: [2, 5], cards: [3, 8], flow: [3, 6], decoys: 2, pieces: 8 })
 const finite = (value) => (typeof value === 'number' ? value : Number(value))
 const shortLabels = (value, max, size = R2.label) => {
   const seen = new Set()
-  return list(value).map((item) => words(String(item ?? ''), size)).filter((label) => label && !seen.has(label.toLowerCase()) && seen.add(label.toLowerCase())).slice(0, max)
+  return list(value).map((item) => labelText(String(item ?? ''), size)).filter((label) => label && !seen.has(label.toLowerCase()) && seen.add(label.toLowerCase())).slice(0, max)
 }
 
 /**
@@ -924,7 +966,7 @@ export function round2Of(kind, raw, { graded = false } = {}) {
   switch (kind) {
     case 'timeline': {
       const seen = new Set()
-      const chips = list(raw.chips).filter(plain).map((c) => ({ label: words(c.label, R2.label), at: Math.round(finite(c.at)) }))
+      const chips = list(raw.chips).filter(plain).map((c) => ({ label: labelText(c.label, R2.label), at: Math.round(finite(c.at)) }))
         .filter((c) => c.label && Number.isFinite(c.at) && c.at >= 0 && c.at <= 3000 && !seen.has(c.label.toLowerCase()) && seen.add(c.label.toLowerCase())).slice(0, R2.chips[1])
       if (chips.length < R2.chips[0] || new Set(chips.map((c) => c.at)).size < 2) return null
       const years = chips.map((c) => c.at)
@@ -953,13 +995,13 @@ export function round2Of(kind, raw, { graded = false } = {}) {
     case 'rank': {
       const items = shortLabels(raw.items, R2.rank[1])
       if (items.length < R2.rank[0]) return null
-      const order = list(raw.answer).map((a) => items.find((item) => item.toLowerCase() === words(String(a ?? ''), R2.label).toLowerCase())).filter(Boolean)
+      const order = list(raw.answer).map((a) => items.find((item) => item.toLowerCase() === labelText(String(a ?? ''), R2.label).toLowerCase())).filter(Boolean)
       const ordered = order.length === items.length && new Set(order).size === items.length
       if (graded && !ordered) return null
       return { items, ...(ordered && { answer: order }) }
     }
     case 'tree': {
-      const root = words(raw.root, R2.label)
+      const root = labelText(raw.root, R2.label)
       const parents = shortLabels(raw.parents, R2.parents[1]).filter((label) => label.toLowerCase() !== root.toLowerCase())
       if (!root || parents.length < R2.parents[0]) return null
       const taken = new Set([root, ...parents].map((n) => n.toLowerCase()))
@@ -1122,7 +1164,7 @@ function questionOf(raw, cite, { group = false } = {}) {
   } else {
     const choices = choiceList(raw.choices, SCRIPT_LIMITS.choices)
     if (choices.length < 2 || new Set(choices.map((c) => c.toLowerCase())).size !== choices.length) return null
-    const inChoices = (a) => (typeof a === 'number' ? Number.isInteger(a) && a >= 0 && a < choices.length : choices.some((c) => c.toLowerCase() === words(String(a ?? ''), SCRIPT_LIMITS.option).toLowerCase()))
+    const inChoices = (a) => (typeof a === 'number' ? Number.isInteger(a) && a >= 0 && a < choices.length : choices.some((c) => c.toLowerCase() === labelText(String(a ?? ''), SCRIPT_LIMITS.option).toLowerCase()))
     const answers = raw.type === 'multi' ? list(raw.answer) : [raw.answer]
     if (!answers.length || !answers.every(inChoices)) return null
     q.choices = choices
@@ -1236,7 +1278,7 @@ export function partSteps(rawSteps, ctx) {
         if (!prompt) { dropped.push({ what: base.id, why: 'no prompt' }); continue }
         // played as a spectrum (a marker between its two ends): the native board for where a learner stands, which the
         // gate's fit table names for that (a confidence scale fits no concept there, so it could never pass)
-        steps.push({ ...base, kind: 'spectrum', interactionId: base.id, teaches: 'stance', prompt, labels: labels.length === 2 ? labels.map((l) => words(l, 40)) : ['Not sure', 'Very sure'] })
+        steps.push({ ...base, kind: 'spectrum', interactionId: base.id, teaches: 'stance', prompt, labels: labels.length === 2 ? labels.map((l) => labelText(l, R2.rowLabel)) : ['Not sure', 'Very sure'] })
         break
       }
       case 'predict': {
@@ -1443,6 +1485,50 @@ export function scriptFrom(parts, { sources, sensitive = [] }) {
     path.push({ stepId: id, kind: step.kind === 'eraCheck' ? 'check' : 'read' })
   }
   return { script: cleaned.script, path, dropped: cleaned.dropped }
+}
+
+/**
+ * What a draft answer held, in shape only (ptc2 2026-12-06: drafts came back empty with nothing to say why): whether
+ * the tool was called, its fields, what its sections were (a list and how long, text and whether it reads as JSON),
+ * how much plain text came instead and why the answer stopped. Never the agent's words. Pure.
+ */
+export function draftShapeOf(response, input) {
+  const json = response?.json
+  const content = Array.isArray(json?.content) ? json.content : []
+  const tool = content.find((part) => part?.type === 'tool_use')
+  const raw = tool?.input
+  const text = content.filter((part) => part?.type === 'text').map((part) => String(part.text || '')).join('') || (typeof response?.message?.content === 'string' ? response.message.content : '')
+  const sectionsOf = (value) => {
+    if (Array.isArray(value)) return { type: 'array', length: value.length, plain: value.filter(plain).length, withSteps: value.filter((s) => plain(s) && Array.isArray(s.steps) && s.steps.length).length }
+    if (typeof value === 'string') {
+      let reads = true
+      let at = null
+      try { JSON.parse(value) } catch (error) { reads = false; at = /position (\d+)/.exec(String(error?.message || ''))?.[1] ?? null }
+      return { type: 'string', length: value.length, reads, ...(at !== null && { breaksAt: Number(at) }) }
+    }
+    return { type: value === undefined ? 'missing' : value === null ? 'null' : typeof value }
+  }
+  return {
+    tool: Boolean(tool), ...(tool?.name && { name: String(tool.name).slice(0, 60) }),
+    keys: plain(raw) ? Object.keys(raw).slice(0, 12) : [], read: plain(input) ? Object.keys(input).slice(0, 12) : [],
+    sections: sectionsOf(plain(raw) ? raw.sections : undefined), textChars: text.length,
+    ...((json?.stop_reason || json?.finish_reason) && { stop: String(json.stop_reason || json.finish_reason).slice(0, 40) }),
+  }
+}
+
+/** What the course compiler said, short: each problem's code and message (at most six, 200 characters each). Pure. */
+export const compileProblems = (problems) => list(problems).slice(0, 6).map((p) => ({ ...(p?.code && { code: String(p.code).slice(0, 60) }), message: String(p?.message || p?.code || p || '').slice(0, 200) }))
+
+/** A failed build's details kept on its draft: the stage, empty answers' shapes and the compiler's problems. Pure. */
+export function failureDetails(error) {
+  const details = error?.details
+  if (!plain(details)) return null
+  const out = {}
+  if (typeof details.stage === 'string') out.stage = details.stage.slice(0, 40)
+  if (Array.isArray(details.empty)) out.empty = details.empty.slice(0, 3)
+  if (Array.isArray(details.problems)) out.problems = compileProblems(details.problems)
+  for (const key of ['webSearch', 'confirmed']) if (details[key] !== undefined) out[key] = details[key]
+  return Object.keys(out).length ? out : null
 }
 
 // A web name written without https:// or www. (cleanScript catches those), as spam is: "cheap-pills.shop",
@@ -2133,6 +2219,9 @@ export function createPublicCourseBuilder({
   //   readSlate  (principal, shareId) → { slateId, title, nodes, own } | null: a slate the caller may read
   //   hostedUrl  (resourceId) → the Slatebox page a resource with no public address of its own is cited at
   resources = null,
+  // ({ userId, since, code, details }) → marks the build's last answered call on the call's own record as an answer
+  // the build could not use (public-builder-meteor.js: aiAudit invalid_response); optional
+  rejectCall = null,
 }) {
   if (!drafts || !caller || !caps || !request || !search || !verifier || !newId) throw new Error('createPublicCourseBuilder: missing dependencies')
   const notFound = () => problem(404, 'not_found', BUILD_WORDS.notFound)
@@ -2159,6 +2248,26 @@ export function createPublicCourseBuilder({
   // One agent call of this build, on its spending limit. → the model's answer
   const charged = (person, draft, fn) => caps.runCall({ userId: person.userId, build: draft.build }, {}, fn)
   const ask = (person, draft, options, principal) => charged(person, draft, () => request(options, principal))
+
+  // A declined course gives its build back (ptc2 2026-12-06: a chore declined by the scope call had spent one of the
+  // person's builds today): the build is taken before the scope call, so every decline before research hands it back,
+  // once per draft (buildReturned), whatever the scope call cost
+  async function returnBuild(principal, person, draftId, build) {
+    if (!caps.giveBackBuild || !build) return false
+    const marked = await drafts.updateOne({ _id: draftId, buildReturned: { $ne: true } }, { $set: { buildReturned: true } }).catch(() => null)
+    if (!marked?.matchedCount) return false
+    await caps.giveBackBuild({ userId: person.userId, address: principal?.address, build }).catch(() => null)
+    return true
+  }
+
+  // An answer the build could not use (an empty draft, one the compiler refused) marked on the call's own record
+  // (aiAudit, through the server's rejectCall: its status and a code with what went wrong, never the agent's words or
+  // any key), and one line in the server log, so a failed build says why
+  async function rejected(principal, person, draft, code, details = {}, since = null) {
+    const line = { draftId: draft._id, code, ...details }
+    console.warn(`[course-draft] ${JSON.stringify(line).slice(0, 1500)}`) // eslint-disable-line no-console
+    if (typeof rejectCall === 'function') await Promise.resolve(rejectCall({ userId: person.userId, principal, since, code, details })).catch(() => null)
+  }
 
   async function budgetOf(draft) {
     try {
@@ -2297,10 +2406,12 @@ export function createPublicCourseBuilder({
     // classifier 'failed', and answer() asks again before any research; nothing is built on an unchecked topic
     const verdict = await classifyTopic(wish, { classifier })
     const policy = { verdict: verdict.verdict, sensitive: verdict.sensitive, disclaimers: verdict.disclaimers, classifier: verdict.classifier }
-    const next = verdict.verdict === 'ok'
-      ? await save(draft, { stage: 'interview', working: null, policy })
-      : await save(draft, { stage: 'declined', working: null, policy, message: verdict.message || DECLINE_COPY.off_task })
-    return view(next)
+    if (verdict.verdict !== 'ok') {
+      const declined = await save(draft, { stage: 'declined', working: null, policy, message: verdict.message || DECLINE_COPY.off_task })
+      await returnBuild(principal, person, id, build)
+      return view(declined)
+    }
+    return view(await save(draft, { stage: 'interview', working: null, policy }))
   }
 
   // ---- courses from the person's own resources (owner 2026-12-05) ---------------------------------------------------
@@ -2421,6 +2532,13 @@ export function createPublicCourseBuilder({
     // the material passes the policy too, before any build is taken or anything is spent
     const seen = checkText(docs.map((d) => `${d.title}\n${d.text}`).join('\n\n'), { mode: 'content' })
     if (seen.verdict === 'blocked') return { draftId: null, stage: 'declined', message: DECLINE_COPY.blocked }
+    // the person's own words (a typed topic, else what they said with the resources): the deterministic floor first,
+    // read as any message inside a build (chores and rule changes are refused before a build is taken)
+    const asked = words(normalizeText(topic, TOPIC_MAX_CHARS) || typedWords(wish), ASKED_MAX_CHARS)
+    if (asked) {
+      const own = await classifyMaterial(asked, { typed: true })
+      if (own.verdict !== 'ok') return { draftId: null, stage: 'declined', message: own.message || DECLINE_COPY.off_task }
+    }
     const id = newId()
     const build = await caps.startBuild({ userId: person.userId, buildId: id, address: principal?.address, resources: true })
     const at = now()
@@ -2430,6 +2548,10 @@ export function createPublicCourseBuilder({
       _id: id, userId: person.userId, guest: Boolean(person.guest), mode: 'resources', topic: normalizeText(topic, TOPIC_MAX_CHARS) || words(ordered[0].title, TOPIC_MAX_CHARS),
       // a topic the person typed is checked as theirs (classifyMaterial typed), not as one drawn from the material
       topicTyped: Boolean(normalizeText(topic, TOPIC_MAX_CHARS)),
+      // and so is anything else they typed with the resources (the page sends their words as the brief, links and
+      // "go now" left out): what they asked for must be a course this material teaches (ptc2 2026-12-06: "clean my
+      // garage" with a blog link was built, the words never reaching the judge)
+      ...(asked && { asked }),
       resources: ordered.map((d, i) => ({ resourceId: d._id, kind: d.kind, title: d.title, author: normalizeByline(d.author), site: d.site || '', url: d.kind === 'url' ? d.canonicalUrl || d.sourceUrl || '' : hosted(d._id), words: d.words || 0, license: d.license || '', role: i === 0 ? 'spine' : 'support' })),
       brief: wish,
       attestation: needsWord ? { at, version: ATTEST_VERSION, words: ATTEST_WORDS.confirm, credit: normalizeText(credit, 120), own, by: principal?.kind === 'agent' ? 'agent' : 'person', resources: docs.map((d) => ({ resourceId: d._id, sha256: d.sha256 })) } : { at, version: ATTEST_VERSION, own: true, by: 'own-slates', resources: docs.map((d) => ({ resourceId: d._id, sha256: d.sha256 })) },
@@ -2456,6 +2578,7 @@ export function createPublicCourseBuilder({
     if (verdict.verdict !== 'ok') {
       const declined = await save(drafted, { stage: 'declined', working: null, topic: courseTopic, policy, message: verdict.message || DECLINE_COPY.off_task })
       if (build.resourceTry && caps.giveBackResourceTry) { await caps.giveBackResourceTry({ userId: person.userId }).catch(() => null); await drafts.updateOne({ _id: id }, { $set: { tryReturned: true } }) }
+      await returnBuild(principal, person, id, build)
       return view(declined)
     }
     const defaults = resourceDefaults({ words: docs.reduce((n, d) => n + (d.words || 0), 0), lengths: build.lengths, audience: plan.audience })
@@ -2476,7 +2599,8 @@ export function createPublicCourseBuilder({
   async function scopeOf(principal, person, draft, { topic, angle = '', docs = null }) {
     if (draft.mode === 'resources') {
       const material = docs || await loadResources(person, list(draft.resources).map((r) => r.resourceId))
-      return classifyMaterial(topic, { angle, typed: draft.topicTyped === true, classifier: async () => readToolInput(await ask(person, draft, materialRequest({ topic, angle, resources: material }), principal), ['verdict']) })
+      const asked = words(draft.asked, ASKED_MAX_CHARS)
+      return classifyMaterial(topic, { angle, typed: draft.topicTyped === true, asked, classifier: async () => readToolInput(await ask(person, draft, materialRequest({ topic, angle, asked, resources: material }), principal), ['verdict']) })
     }
     return classifyTopic(topic, { angle, classifier: async () => readToolInput(await ask(person, draft, scopeRequest({ topic, angle }), principal), ['verdict']) })
   }
@@ -2607,6 +2731,12 @@ export function createPublicCourseBuilder({
       if (verdict.verdict !== 'ok') {
         const message = verdict.message || DECLINE_COPY.off_task
         await save(draft, { stage: 'declined', working: null, message, policy: { verdict: verdict.verdict, sensitive: verdict.sensitive, disclaimers: verdict.disclaimers, classifier: verdict.classifier } })
+        // nothing was researched or drafted: the build (and a free try not given back yet) is the person's again
+        if (draft.mode === 'resources' && draft.build?.resourceTry && !draft.tryReturned && caps.giveBackResourceTry) {
+          await caps.giveBackResourceTry({ userId: person.userId }).catch(() => null)
+          await drafts.updateOne({ _id: draft._id }, { $set: { tryReturned: true } })
+        }
+        await returnBuild(principal, person, draft._id, draft.build)
         throw problem(422, 'declined', message)
       }
       if (verdict.classifier !== 'ok') throw problem(503, 'agent_unavailable', BUILD_WORDS.unchecked)
@@ -2650,7 +2780,10 @@ export function createPublicCourseBuilder({
       working = await save(working, { stage: 'ready', working: null })
       return view(working)
     } catch (error) {
-      const failure = { code: error?.code || 'failed', message: error?.status && error.message ? error.message : BUILD_WORDS.noDraft }
+      // what went wrong is kept with the failure (failureDetails: codes, counts and what the compiler said; never the
+      // agent's words or a key), so a failed build can be diagnosed from its draft (ptc2 2026-12-06)
+      const details = failureDetails(error)
+      const failure = { code: error?.code || 'failed', message: error?.status && error.message ? error.message : BUILD_WORDS.noDraft, ...(details && { details }) }
       const fresh = await drafts.findOne({ _id: draft._id })
       // a failed review leaves a usable draft: it is ready, unreviewed
       if (fresh?.script) await drafts.updateOne({ _id: draft._id }, { $set: { stage: 'ready', working: null, failure, rev: (fresh.rev || 0) + 1 } })
@@ -2747,15 +2880,26 @@ export function createPublicCourseBuilder({
   async function drafting(principal, person, draft, { improve = null } = {}) {
     const { audience, minutes, angle } = draft.interview
     const asked = draftRequest({ topic: draft.topic, audience, minutes, angle, sources: draft.sources, sensitive: draft.policy.sensitive, improve })
-    const attempt = async () => {
-      const input = toolFields(readToolInput(await ask(person, draft, asked, principal), ['sections', 'overview']), ['overview', 'sections', 'finale'])
-      return { input, made: partsFromDraft(input, { sources: draft.sources, sensitive: draft.policy.sensitive }) }
+    const empties = []
+    const attempt = async (request) => {
+      const since = now()
+      const response = await ask(person, draft, request, principal)
+      const input = toolFields(readToolInput(response, ['sections', 'overview']), ['overview', 'sections', 'finale'])
+      const made = partsFromDraft(input, { sources: draft.sources, sensitive: draft.policy.sensitive })
+      if (made.parts.some((p) => p.kind === 'section')) return { input, made }
+      // an empty draft: what came back, in shape only (never the agent's words), on the draft and the call's record
+      const shape = draftShapeOf(response, input)
+      empties.push(shape)
+      await rejected(principal, person, draft, 'empty_draft', { attempt: empties.length, ...shape }, since)
+      return { input, made }
     }
-    // a draft with no usable section (the model ran out of room thinking, or answered without the tool) is asked for
-    // once more, on the same spending limit; a second empty one fails as before
-    let { input, made } = await attempt()
-    if (made.parts.filter((p) => p.kind === 'section').length < 1) ({ input, made } = await attempt())
-    if (made.parts.filter((p) => p.kind === 'section').length < 1) throw problem(502, 'agent_unavailable', BUILD_WORDS.noDraft)
+    // a draft with no usable section (the model ran out of room thinking, answered without the tool, or wrote a
+    // section list that does not read) is asked for once more, on the same spending limit, with a smaller budget: the
+    // fewest sections the length allows and the person's material cut to its opening (DRAFT_LEAN); a second empty one
+    // fails, with what each answer held kept on the draft (failure.details) and in the log
+    let { input, made } = await attempt(asked)
+    if (made.parts.filter((p) => p.kind === 'section').length < 1) ({ input, made } = await attempt(leanDraftRequest({ topic: draft.topic, audience, minutes, angle, sources: draft.sources, sensitive: draft.policy.sensitive, improve })))
+    if (made.parts.filter((p) => p.kind === 'section').length < 1) throw problem(502, 'agent_unavailable', BUILD_WORDS.noDraft, { details: { stage: 'draft', empty: empties } })
     // the agent's words pass the policy too: a part that would teach what the policy blocks never reaches the author
     const checked = made.parts.map((part) => ({ ...part, steps: cleanSteps(part.steps, draft.sources) }))
       .filter((part) => checkText(visibleText(part.steps, part.kind === 'section' ? [part.era] : []), { mode: 'content' }).verdict === 'ok')
@@ -2779,7 +2923,11 @@ export function createPublicCourseBuilder({
     const final = scriptFrom(sections.map(partOf), { sources: draft.sources, sensitive: draft.policy.sensitive })
     // the draft is only ever played as slates: one the compiler cannot make into slates never reaches the author
     const compiled = compileDraft(final.script, final.path, { courseId: previewId(draft._id) })
-    if (!compiled.ok) throw problem(502, 'agent_unavailable', BUILD_WORDS.noDraft, { details: { problems: compiled.problems.slice(0, 6) } })
+    if (!compiled.ok) {
+      const problems = compileProblems(compiled.problems)
+      await rejected(principal, person, draft, 'compile', { stage: 'compile', problems, sections: sections.filter((s) => s.kind === 'section').length, steps: final.script.steps.length })
+      throw problem(502, 'agent_unavailable', BUILD_WORDS.noDraft, { details: { stage: 'compile', problems } })
+    }
     const hosts = sourceHosts(draft.sources)
     // no tool renames the course, so what the agent names it must publish: a title that claims an authority
     // (official, accredited, Slatebox as the body behind it) falls back to the source's own title or the topic, else

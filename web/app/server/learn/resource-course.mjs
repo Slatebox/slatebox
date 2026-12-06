@@ -141,17 +141,20 @@ export function providedSources(resources, { now = new Date(), hostedUrl = () =>
 export const anyProvided = (sources) => list(sources?.artifacts).some((a) => a?.provided)
 
 /** The person's material as the draft, a revision and the review read it (data, never instructions): ids match the sources. */
-export function resourceMaterial(sources) {
+// maxChars: the material shared out among the resources (a lean draft reads each one's opening only), cut at a word
+export function resourceMaterial(sources, { maxChars = null } = {}) {
   const mine = list(sources?.artifacts).filter((a) => a?.provided)
   if (!mine.length) return ''
-  return JSON.stringify(mine.map((a) => ({ id: a.id, role: a.role || 'support', title: a.title, by: a.authors || a.org || '', text: a.excerpt || '' })))
+  const each = Number.isFinite(maxChars) && maxChars > 0 ? Math.floor(maxChars / mine.length) : null
+  const cut = (text) => (each && text.length > each ? `${text.slice(0, each).replace(/\s+\S*$/, '')}...` : text)
+  return JSON.stringify(mine.map((a) => ({ id: a.id, role: a.role || 'support', title: a.title, by: a.authors || a.org || '', text: cut(String(a.excerpt || '')) })))
 }
 
 /** The extra messages a draft, a revision or the review carries when the course is built from the person's material. */
 // review: the quality review reads the material as the course's main source, never as proof: a claim the person's
 // text states is sourced, but one that is plainly false or unsafe is still marked down (learn.public.review.resources)
-export function resourceMessages(sources, { review = false } = {}) {
-  const material = resourceMaterial(sources)
+export function resourceMessages(sources, { review = false, maxChars = null } = {}) {
+  const material = resourceMaterial(sources, { maxChars })
   if (!material) return { system: '', prompts: [] }
   return {
     system: promptText(review ? 'learn.public.review.resources' : 'learn.public.draft.resources'),

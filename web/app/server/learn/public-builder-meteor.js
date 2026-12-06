@@ -23,7 +23,7 @@ import { RESEARCH_MAX_TOKENS, createPublicCourseBuilder, PUBLIC_FEATURE, researc
 import { coursePublisher } from './meteor'
 import { createResourceReader } from './resource-reader.mjs'
 import { hostedSourcePage } from './resource-course.mjs'
-import { LibraryItems } from '../../imports/api/common/models'
+import { AIAudit, LibraryItems } from '../../imports/api/common/models'
 
 export const CourseDrafts = new Mongo.Collection('courseDrafts')
 // courses from the person's own resources (owner 2026-12-05): what they shared, read and kept 30 days (resource-reader.mjs)
@@ -84,6 +84,17 @@ export const publicCourseBuilder = createPublicCourseBuilder({
     const { siteReader } = await import('../start/meteor')
     const read = await siteReader.read(new URL(url).hostname, { userId: principal.userId, guest: principal.kind === 'guest', address: principal.address || callerAddress() })
     return { ok: Boolean(read?.ok), text: read?.text || '', address: read?.host ? `https://${read.host}/` : '', reason: read?.reason || null }
+  },
+  // an answer the build could not use (an empty draft, one the compiler refused) counted on its call's own aiAudit row,
+  // as an answer that failed its check is (req.js: status invalid_response, the code as error) with what it held in
+  // shape (draftShapeOf, the compiler's problems): never the agent's words or a key. The build's calls run one at a
+  // time, so the person's latest answered course call since the ask is that call.
+  async rejectCall({ userId, since, code, details }) {
+    if (!userId) return
+    const audit = AIAudit.rawCollection()
+    const after = since ? new Date(since).getTime() : Date.now() - 10 * 60_000
+    const row = await audit.findOne({ userId, feature: PUBLIC_FEATURE, status: 'success', created: { $gte: after } }, { sort: { created: -1 }, projection: { _id: 1 } })
+    if (row) await audit.updateOne({ _id: row._id }, { $set: { status: 'invalid_response', error: String(code).slice(0, 60), rejected: details && typeof details === 'object' ? details : {} } }).catch(() => null)
   },
   // the preview's answers (tryAnswer), graded as learn.respond grades them
   grade: { read: readPlacements, quiz: gradeQuiz },
