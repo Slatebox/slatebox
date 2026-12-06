@@ -38,7 +38,7 @@ export const shortDate = (date) => {
   const [y, m] = String(date).split('-')
   return m ? `${MONTHS[Number(m) - 1]} ${y}` : y
 }
-export const ARTIFACT_LABELS = Object.freeze({ paper: 'Paper', announcement: 'Announcement', code: 'Code', model: 'Model', dataset: 'Dataset', record: 'Record', law: 'Law', talk: 'Talk' })
+export const ARTIFACT_LABELS = Object.freeze({ paper: 'Paper', announcement: 'Announcement', code: 'Code', model: 'Model', dataset: 'Dataset', record: 'Record', law: 'Law', talk: 'Talk', article: 'Article', page: 'Page' })
 
 /** The kit's art tokens in an era's palette: the player paints each exhibit's hero art in its era's colors. */
 export const eraArtTokens = (p) => ({
