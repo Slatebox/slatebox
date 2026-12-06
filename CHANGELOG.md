@@ -20,6 +20,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.10.12] - 2026-12-06
+
+### Fixed
+
+- **launch-slate:** board reshapes, "plan" as a verb and comparison grids after the routing fix ([17a484e9](https://github.com/Slatebox/slatebox/commit/17a484e9026d5d157513e0f5110ac9593d74a5bb))
+
 ## [2.10.11] - 2026-12-06
 
 ### Fixed
@@ -2633,7 +2639,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.10.11...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.10.12...HEAD
+[2.10.12]: https://github.com/Slatebox/slatebox/compare/v2.10.11...v2.10.12
 [2.10.11]: https://github.com/Slatebox/slatebox/compare/v2.10.10...v2.10.11
 [2.10.10]: https://github.com/Slatebox/slatebox/compare/v2.10.9...v2.10.10
 [2.10.9]: https://github.com/Slatebox/slatebox/compare/v2.10.8...v2.10.9
