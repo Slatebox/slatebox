@@ -93,6 +93,28 @@ export function until(at, now = Date.now()) {
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 /**
+ * The card's instance with its latest run folded in (recipes.runsFor, a live list of its own): a run that
+ * finished after the instance's lastRun ends "running" on the card at once, as the instance list would.
+ * DOGFOOD 2026-12-06: a card kept saying "Its first run is under way…" after the run finished, until a
+ * refresh; the card now follows the run itself too, not only the instance's lock.
+ *   run   the newest run of this instance ({ state, finishedAt, stats, note }) or null
+ */
+const LIVE_RUN_STATES = new Set(['queued', 'running'])
+export function withLatestRun(instance, run) {
+  if (!instance || !run || LIVE_RUN_STATES.has(run.state) || !run.finishedAt) return instance
+  const at = new Date(run.finishedAt).getTime()
+  const known = instance.lastRun?.at ? new Date(instance.lastRun.at).getTime() : -Infinity
+  // (a run the instance already counts says nothing new: a later run may hold the lock now)
+  if (!Number.isFinite(at) || at <= known) return instance
+  const s = run.stats || {}
+  const changed = (s.added || 0) + (s.updated || 0) + (s.removed || 0)
+  return { ...instance, running: false, lastRun: { ...(instance.lastRun || {}), at: run.finishedAt, runId: run._id, outcome: run.state, changed, note: run.note || null } }
+}
+
+/** Whether a card waits on a run (and so watches its newest run): one under way, or an active recipe with none yet. */
+export const waitsOnRun = (instance) => Boolean(instance?.running || (instance?.state === 'active' && !instance?.lastRun?.at))
+
+/**
  * An instance card's run line: a run under way first (running is on the live list while a run holds
  * its lock), and an active recipe with no run yet is starting its first (Turn on queues it at once).
  */

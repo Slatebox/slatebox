@@ -38,7 +38,7 @@ import usePhoneView from '/imports/ui/common/usePhoneView'
 import { ProjectTab } from '/imports/ui/components/projects/ProjectHeader'
 import { ROLE_RANK } from '/imports/ui/components/projects/projectsModel.mjs'
 import { VendorName } from '/imports/ui/components/VendorLogo.jsx'
-import { RecipeInstances } from '../collections'
+import { RecipeInstances, RecipeRuns } from '../collections'
 import { useCatalog } from './availability'
 import recipesApi from './recipesApi'
 import { wizardPath } from '../../common/recipes/install-plan.mjs'
@@ -51,7 +51,7 @@ import { libraryUpdate } from '/imports/api/common/library-model.mjs'
 import { describeSpec as describeLines, specChanges } from '/imports/api/common/recipe-spec.mjs'
 import { RecipesOffSwitch } from './RecipesAdmin'
 import {
-  INTEGRATION_WORDS, CREDITS_ACTION, CREDITS_PAUSED_LINE, canPause, canResume, creditsPaused, customManifestOf, downloadName, grantsOf, instanceChip, formatTokens, groupCatalog, nextRunLine, githubReady, offersSchedule, outputsLine, recipeErrorWords, runStatusLine, runsFor, scheduleOf, scheduleZoneWords, updateLine, validateConfig, validateCron, withSchedule, withoutEmptyMaps,
+  INTEGRATION_WORDS, CREDITS_ACTION, CREDITS_PAUSED_LINE, canPause, canResume, creditsPaused, customManifestOf, downloadName, grantsOf, instanceChip, formatTokens, groupCatalog, nextRunLine, githubReady, offersSchedule, outputsLine, recipeErrorWords, runStatusLine, runsFor, waitsOnRun, withLatestRun, scheduleOf, scheduleZoneWords, updateLine, validateConfig, validateCron, withSchedule, withoutEmptyMaps,
   writePermissionText,
 } from './recipesModel.mjs'
 
@@ -321,8 +321,16 @@ function useLibraryUpdate(instance) {
   return newer
 }
 
-function InstanceCard({ instance, manifest, role, onSetUp, onOpen }) {
+function InstanceCard({ instance: listed, manifest, role, onSetUp, onOpen }) {
   const theme = useTheme()
+  // while a run is under way (or the first one is due), the card watches that run too: its end shows at once
+  const waiting = waitsOnRun(listed)
+  const latest = useTracker(() => {
+    if (!waiting) return null
+    Meteor.subscribe('recipes.runsFor', listed._id, 1)
+    return RecipeRuns.findOne({ instanceId: listed._id, mode: { $ne: 'preview' } }, { sort: { created: -1 } }) || null
+  }, [listed._id, waiting])
+  const instance = withLatestRun(listed, latest)
   const userId = Meteor.userId()
   const mine = instance.ownerId === userId
   const manager = atLeast(role, 'manager')
