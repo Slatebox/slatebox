@@ -1181,6 +1181,20 @@ return slatebox.library.saveDraft({ shareId, title: "Probe triage", summary: "So
   const noSync = await exec(`return slatebox.packages.setSync({ on: false })`);
   assert.deepEqual([noSync.error?.status, noSync.error?.code], [404, "library_off"], JSON.stringify(noSync).slice(0, 300));
 
+  // My courses (2026-12-05): the probe's owner has started, finished and made nothing, so only find has courses, and
+  // its search reads the catalog.
+  const mine = await ok(`return slatebox.courses.myCourses({})`);
+  assert.deepEqual([mine.continue, mine.completed, mine.made], [[], [], []]);
+  assert.ok(mine.find.courses.some((course) => course.slug === "security-awareness"));
+  const searched = await ok(`return slatebox.courses.myCourses({ q: "security" })`);
+  assert.equal(searched.find.q, "security");
+  assert.ok(searched.find.courses.every((course) => /security/i.test(`${course.title} ${course.summary} ${(course.tags || []).join(" ")}`)), JSON.stringify(searched.find.courses.map((course) => course.slug)));
+  // Staff educator mode (2026-12-05) needs profile:write, which this token was not given: refused with that scope named.
+  for (const call of ["education.staffMode({ on: true })", "education.staffMode({ on: false })"]) {
+    const refused = await exec(`return slatebox.${call}`);
+    assert.deepEqual([refused.error?.status, refused.error?.code, refused.error?.details?.requiredScope], [403, "insufficient_scope", "profile:write"], call);
+  }
+
   // The public course catalog (2026-12-03): anyone reads it; the seeded library course is listed, staff-picked and
   // indexable, so it is in the site's export with its canonical slatebox.com address.
   const catalogPage = await ok(`return slatebox.courses.catalog({ topic: "ai" })`);
