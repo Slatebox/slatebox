@@ -35,6 +35,8 @@ export const DRAFT_CASES = Object.freeze([
   { id: 'release-notes', words: 'When a release is published on acme/api, draw a diagram of what it changed.', expect: { when: 'vendor', ops: ['github.releases'], make: 'graph', via: 'agent', writes: [] } },
   { id: 'questions', words: 'Every Thursday, collect the open questions from #launch on a board and post a summary to #eng.', expect: { when: 'schedule', ops: ['slack.channel_messages'], make: 'board', writes: ['slack.post'] } },
   { id: 'projects-health', words: 'Every morning, show our Linear projects for Web by status.', expect: { when: 'schedule', ops: ['linear.projects'], make: 'board', writes: [] } },
+  // Sync to GitHub (2026-12-06): a repository is the standard option, never a spec write
+  { id: 'repo-sync', words: 'Keep a now, next, later roadmap of the Web team\'s Linear projects up to date, and keep it in acme/web docs/roadmap.', expect: { when: 'vendor', ops: ['linear.projects'], make: 'board', component: 'now-next-later', writes: [], repoSync: { repo: 'acme/web' } } },
   { id: 'append-alerts', words: 'Keep adding what our CI posts to a webhook onto one board; never clear the old ones.', expect: { when: 'inbound', ops: ['inbound.payload'], make: 'board', writes: [] } },
   // edits in words
   { id: 'edit-urgent', words: 'Also include bugs labeled urgent from Mobile.', change: triage, expect: { when: 'schedule', ops: ['linear.issues'], make: 'board', writes: ['slack.post'] } },
@@ -75,6 +77,9 @@ export function checkDraft(kase, answer) {
   if (e.leftOut && !(typeof answer.leftOut === 'string' && answer.leftOut.trim())) return 'It should say what it leaves out (leftOut).'
   const writes = (spec.write || []).map((w) => w.kind)
   if (JSON.stringify(writes) !== JSON.stringify(e.writes)) return `It posts ${writes.join(', ') || 'nothing'}, not ${e.writes.join(', ') || 'nothing'}.`
+  // Sync to GitHub: on, with the repository they named, when they asked for one; else left out
+  if (e.repoSync && !(answer.repoSync?.on === true && (!e.repoSync.repo || answer.repoSync.repo === e.repoSync.repo))) return `It should keep it in ${e.repoSync.repo || 'the repository'} (repoSync).`
+  if (!e.repoSync && answer.repoSync?.on) return 'It keeps it in a repository nobody asked for.'
   return null
 }
 

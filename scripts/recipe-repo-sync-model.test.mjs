@@ -142,3 +142,24 @@ test('file layouts: generic (role, key, dedupe) and infra (overview, clusters, d
   assert.deepEqual(doc.files.map((f) => f.path), ['docs/acme/a.mmd', 'docs/acme/b.md'])
   assert.match(one.split('\n').slice(0, 3).join('\n'), /Kept by Slatebox/, 'its first lines say Slatebox keeps it')
 })
+
+// ---------- Build your own (recipes.draft): a repository is the standard option, never a spec write ----------
+import { DRAFT_SCHEMA, draftRepoSync } from '../enterprise/server/recipes/draft.mjs'
+import { stripRecipe, validateSpec } from '../web/app/imports/api/common/recipe-spec.mjs'
+
+test('recipes.draft: repoSync when the words ask for a repository (the one they named), never part of the spec; new drafts write no pull request', () => {
+  const spec = { name: 'Web roadmap' }
+  const repos = [{ value: 'acme/web', label: 'acme/web (acme)' }, { value: 'acme/api', label: 'acme/api (acme)' }]
+  assert.deepEqual(draftRepoSync({ on: true, repo: 'acme/web', folder: 'docs/roadmap' }, spec, repos), { on: true, repo: 'acme/web', folder: 'docs/roadmap/', mode: 'pull_request', branch: 'slatebox/web-roadmap', include: { status: true, roles: null }, diagramFormat: 'mmd', pages: true, reviewers: [] })
+  assert.equal(draftRepoSync({ on: true }, spec, repos).repo, null, 'none named among several: the person picks')
+  assert.equal(draftRepoSync({ on: true, folder: '../../etc' }, spec, repos).folder, 'docs/web-roadmap/', 'a folder that does not check falls back to the recipe\'s own')
+  assert.deepEqual([draftRepoSync({ on: true, mode: 'branch', branch: 'docs-site' }, spec, repos).mode, draftRepoSync({ on: true, mode: 'branch', branch: 'docs-site' }, spec, repos).branch], ['branch', 'docs-site'])
+  assert.equal(draftRepoSync(undefined, spec, repos), null)
+  assert.equal(draftRepoSync({ on: false }, spec, repos), null)
+  assert.ok(!DRAFT_SCHEMA.properties.spec.properties.write.items.properties.kind.enum.includes('github.pull_request'), 'new drafts stop emitting a pull request write')
+  assert.ok(DRAFT_SCHEMA.properties.repoSync)
+  // an existing spec's pull request write still checks; repoSync never rides along in a spec (library items, copies)
+  const old = { schema: 'slatebox.recipe/1', engine: 'custom', name: 'Arch diagram', summary: 'Keeps an architecture diagram of the code up to date.', when: { kind: 'manual' }, read: [{ op: 'github.contents', slot: 'repo', as: 'code', path: 'src/index.ts' }], make: { kind: 'mermaid', via: 'agent', instruction: 'Draw it.' }, into: { slate: 'new', name: 'Arch', per: 'run', merge: 'replace' }, write: [{ kind: 'github.pull_request', to: '{repo}', path: 'docs/arch/overview.mmd', mode: 'approve' }], slots: { repo: { picker: 'repos', max: 1 } } }
+  assert.equal(validateSpec(old).ok, true, validateSpec(old).problems?.join('; '))
+  assert.equal(stripRecipe({ ...old, repoSync: { on: true, repo: 'acme/web' } }).repoSync, undefined)
+})
