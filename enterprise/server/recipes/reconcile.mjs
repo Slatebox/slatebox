@@ -178,6 +178,17 @@ export function photoOf(icon) {
   return { url: p.url, width: size(p.width), height: size(p.height), ...(typeof p.alt === 'string' && p.alt ? { alt: p.alt.slice(0, 300) } : {}) }
 }
 /** A shape as a note reads back: its name, or custom:<name> for an outline. */
+/**
+ * The color an outline icon is drawn in: its note's border color, or its words' color where the border
+ * is the fill (a System box, filled and bordered dark blue: its globe drawn in the border color vanished
+ * into the box; review of the public Overview, 2026-12-06).
+ */
+export function iconColor(colors = {}) {
+  const same = (a, b) => typeof a === 'string' && typeof b === 'string' && a.trim().toLowerCase() === b.trim().toLowerCase()
+  if (colors?.borderColor && !same(colors.borderColor, colors.backgroundColor)) return colors.borderColor
+  return colors?.foregroundColor || colors?.borderColor || NOTE_STYLE.foregroundColor
+}
+
 export const shapeName = (shape) => (typeof shape === 'string' ? shape : `custom:${shape.name}`)
 
 const BASE32 = 'abcdefghijklmnopqrstuvwxyz234567'
@@ -614,7 +625,7 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
   // Icons after every note, so each is drawn in front of its own.
   for (const n of graph.nodes) {
     if (!withIcon.has(n.key)) continue
-    const color = n.colors?.borderColor || n.colors?.foregroundColor || NOTE_STYLE.foregroundColor
+    const color = iconColor(n.colors)
     const photo = photoOf(n.icon)
     // A vendor icon is the vendor's picture on a note of its own, with no fill or border of ours.
     if (photo) {

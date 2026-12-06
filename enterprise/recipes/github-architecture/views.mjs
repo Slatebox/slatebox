@@ -260,6 +260,23 @@ export function viewEdges(flows) {
  *              only) and vendors (model.evidence.vendors) say what each concept holds; conceptNames
  *              { [part key]: { [concept id]: { name, summary } } } the agent's names (architect.mjs)
  */
+/**
+ * How many slates a repository's Containers view opens one level down: each part with components (its
+ * Components view) and, when a store has collections drawn, the one Data view. The Overview's
+ * "<repo>: N parts ›" counts these (review 2026-12-06: it said 6 parts where 5 open a slate of their own;
+ * a part that only links to its folder on GitHub is not one).
+ *   collections  the model's Meteor collections (model.evidence.meteor.collections)
+ */
+export function childSlateCount(spec, collections = {}) {
+  const el = new Map((spec?.elements || []).map((e) => [e.key, e]))
+  const components = spec?.views?.components || {}
+  const drawn = spec?.views?.containers || []
+  const drills = drawn.filter((k) => (components[k] || []).length > 0).length
+  const stores = drawn.filter((k) => el.get(k)?.kind === 'store')
+  const hasData = stores.length > 0 && dataGroupsOf(spec, stores, collections).some((g) => g.groups.length)
+  return drills + (hasData ? 1 : 0)
+}
+
 export function specViews(spec, { ref = null, flowState = {}, stateOut = {}, folders = null, collections = {}, deploys = {}, drills = [], files = [], fileEdges = [], facts = {}, vendors = [], conceptNames = {}, overview = null } = {}) {
   const repo = spec.repo
   const product = productOf(spec)

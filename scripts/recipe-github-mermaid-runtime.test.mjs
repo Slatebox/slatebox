@@ -718,9 +718,14 @@ test('Living architecture, kept in the repo too: a Diagrams as code per reposito
   assert.ok((await w.store.runs.findOne({ _id: synced.run._id })).log.some((l) => l.code === 'one_way'), 'said why the edit is not brought over')
   assert.ok(!w.slates.notesOf(modulesId).some((n) => n.text === 'Drawn by hand'), 'the slate still follows the code')
 
-  // A repository dropped, or the switch off: its Diagrams as code goes (the pull request stays for a person).
+  // A repository dropped, or the switch off: its Diagrams as code goes (the pull request stays for a person),
+  // and so do its "Synced with" lines: the slate is no longer kept in step with a file (review 2026-12-06)
+  const syncLines = () => w.slates.notesOf(modulesId).filter((n) => /^Synced with /.test(n.text || ''))
+  assert.equal(syncLines().length, 1, 'a kept slate says which file it is synced with')
   await w.service.update(ana, g1.instanceId, { config: { ...config, keepInRepo: false } })
   assert.deepEqual(await companions(), [])
+  assert.deepEqual(syncLines(), [], 'no "Synced with" line once the sync is off')
+  assert.ok(w.slates.notesOf(modulesId).some((n) => n.text && !/^Synced with /.test(n.text)), 'the drawing itself stays')
   assert.deepEqual(await w.store.grants.find({ instanceId: companion._id }).toArray(), [])
   assert.equal(repo().pulls.size, 1)
   // An agent turning the switch on adds the companion but gives it no permission: its pull requests wait for approval.

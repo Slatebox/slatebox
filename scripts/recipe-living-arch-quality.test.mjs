@@ -180,6 +180,15 @@ test('7: with several repositories, an overview: one box per repository drilling
   const lines = ov.graph.edges.map((e) => `${e.from} -> ${e.to}: ${e.label}`).sort()
   assert.deepEqual(lines, [`repo:${APP} -> repo:${LIB}: builds on (npm)`, `repo:${PLUGIN} -> repo:${APP}: calls tools (MCP)`])
   assert.match(ov.notes.find((n) => n.key === 'lines').text, /web\/package\.json depends on sketchjs/)
+  // each box's "N parts ›" is the slates its Containers view opens one level down (Components, Data): never a
+  // part that only links to its folder on GitHub (review 2026-12-06: "slateboxjs: 6 parts" over 5 child slates)
+  for (const repo of repos) {
+    const l2 = slateOf(out, 'arch-containers', repo)
+    const opens = new Set(l2.graph.nodes.filter((n) => ['arch-components', 'arch-data'].includes(n.link?.slate?.role)).map((n) => `${n.link.slate.role}/${n.link.slate.key}`))
+    const said = ov.graph.nodes.find((x) => x.key === `repo:${repo}`).text.split('\n')[2]
+    assert.equal(said, opens.size ? `${repo.split('/')[1]}: ${opens.size} part${opens.size === 1 ? '' : 's'} ›` : `${repo.split('/')[1]} ›`, `${repo}: ${l2.graph.nodes.filter((n) => n.key.startsWith('ctr:') || n.key.startsWith('store:')).length} parts drawn, ${opens.size} open a slate`)
+  }
+  assert.ok(repos.some((repo) => parts(slateOf(out, 'arch-containers', repo)).some((n) => !n.link?.slate)), 'the fixture has a part that opens no slate')
   // every repository's trail starts at the overview, and the overview comes after the slates it links to
   const ctx = slateOf(out, 'arch-context', LIB)
   assert.deepEqual(ctx.up, { role: 'arch-overview', key: 'overview' })

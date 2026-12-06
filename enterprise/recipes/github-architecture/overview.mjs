@@ -15,6 +15,7 @@
 // repositories' specs and models in, one DesiredSet slate out.
 import { elementLook, iconCredits } from '../_github-code/look.mjs'
 import { elementOf, keys } from '/imports/api/common/architecture/spec.mjs'
+import { childSlateCount } from './views.mjs'
 
 export const OVERVIEW_ROLE = 'arch-overview'
 export const OVERVIEW_KEY = 'overview'
@@ -101,13 +102,15 @@ export function overviewSlate(entries) {
   const nodes = list.map((e) => {
     const sys = elementOf(e.spec, keys.system(e.repo))
     const what = repoKind(e.spec)
-    const count = (e.spec.views?.containers || []).length
+    // the parts that open a slate of their own (Components, Data): what a click on the System context reaches
+    const count = childSlateCount(e.spec, e.model?.evidence?.meteor?.collections || {})
     const name = sys?.name || String(e.repo).split('/').pop()
     // drawn as what it is (an app the system's look, a library a folded page, a plugin its piece)
     const look = elementLook(what.role === 'system' ? { kind: 'system', name, role: 'system' } : { kind: 'container', name, role: what.role, drawAs: what.role })
     return {
       key: `repo:${e.repo}`,
-      text: [name, `[${what.words}]`, `${String(e.repo).split('/').pop()}: ${count} part${count === 1 ? '' : 's'} ›`].join('\n'),
+      // (a repository none of whose parts opens a slate says only its name: never "0 parts")
+      text: [name, `[${what.words}]`, `${String(e.repo).split('/').pop()}${count ? `: ${count} part${count === 1 ? '' : 's'}` : ''} ›`].join('\n'),
       tier: what.tier,
       ...look,
       link: { slate: { role: 'arch-context', key: e.repo } },

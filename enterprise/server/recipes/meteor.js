@@ -382,6 +382,8 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
       if (!opened?.slateBase) return null
       return { slateId: opened.slateBase._id, canRead: Boolean(opened.accessLevel), canEdit: Boolean(principal.userId && opened.canEdit) }
     },
+    // a Diagrams as code going away takes its own "Synced with" notes off its slates (service.mjs clearSyncNotes)
+    slates: slatesAdapter(),
     undo: async (principal, slateId) => {
       const shareId = (await Slates.findOneAsync({ _id: slateId }, { fields: { shareId: 1 } }))?.shareId
       const { body } = await registry.run(principal, 'slates.undo', { shareId })
