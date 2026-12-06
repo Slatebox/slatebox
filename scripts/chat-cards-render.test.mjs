@@ -88,7 +88,38 @@ test('the card registry maps each kind to its component', () => {
   // Restated (course from your own posts, 2026-12-05): the Make it a course card (chat-intents/course.mjs).
   // Restated (My courses, 2026-12-05): the My courses card ("show my courses", "continue my course"; scripts/my-courses.test.mjs).
   // Restated (free Pro for teachers, 2026-12-05): the Free for teachers card (chat-intents/education.mjs).
-  assert.deepEqual(Object.keys(CHAT_CARDS).sort(), ['connect', 'connected', 'course', 'disconnect', 'download', 'embed', 'invite', 'mermaid', 'my-courses', 'save-to', 'teach'])
+  // Restated (show my classes, 2026-12-06): the Classes card (chat-intents/classes.mjs; scripts/classes-intent.test.mjs).
+  assert.deepEqual(Object.keys(CHAT_CARDS).sort(), ['classes', 'connect', 'connected', 'course', 'disconnect', 'download', 'embed', 'invite', 'mermaid', 'my-courses', 'save-to', 'teach'])
+})
+
+test('the Classes card ("show my classes") lists the classes from classes.list and opens the Classes page; it changes nothing', async () => {
+  const { default: ClassesCard } = await import('../web/app/imports/ui/components/chat-cards/ClassesCard.jsx')
+  const { MemoryRouter } = await import('../web/app/imports/ui/router.js')
+  const card = (intent) => h(MemoryRouter, null, h(ClassesCard, { intent }))
+  calls.length = 0
+  answers = { 'classes.list': { classes: [
+    { classId: 'c1', name: 'Biology', period: 'Period 2', studentCount: 24, teacher: true },
+    { classId: 'c2', name: 'Chemistry', studentCount: 1, teacher: true, lastTerm: true },
+    { classId: 'c3', name: 'Old club', archived: true },
+  ] } }
+  const intent = { intent: 'classes.mine', actionId: 'classes.list', card: 'classes', args: {}, confirm: false, personOnly: false, mcpTool: 'list_classes' }
+  const { host, done } = await mount(card(intent))
+  assert.deepEqual(calls.map((c) => c.name), ['classes.list'])
+  assert.match(host.textContent, /Here are your 2 classes\./)
+  assert.deepEqual([...host.querySelectorAll('[data-classes-card-class]')].map((li) => li.textContent), ['Biology · Period 2 · 24 students', 'Chemistry · 1 student · Last term'])
+  assert.equal(host.querySelector('[data-classes-card-open]').getAttribute('href'), '/classes')
+  await done()
+  answers = { 'classes.list': { classes: [] } }
+  const empty = await mount(card(intent))
+  assert.match(empty.host.textContent, /You have no classes yet\. Add one on the Classes page\./)
+  assert.equal(empty.host.querySelector('[data-classes-card-open]').getAttribute('href'), '/classes')
+  await empty.done()
+  answers = {}
+  const failed = await mount(card(intent))
+  assert.ok(failed.host.querySelector('[data-chat-card-error]'), 'a failed read says so')
+  assert.equal(failed.host.querySelector('[data-classes-card-open]').getAttribute('href'), '/classes', 'and still opens Classes')
+  await failed.done()
+  answers = {}
 })
 
 test('the Make it a course card opens the builder with what was named; nothing runs before the click', async () => {
