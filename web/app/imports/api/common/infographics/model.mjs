@@ -266,7 +266,7 @@ export function writeBack(record, note, newText, { keepSource = false } = {}) {
   const kind = KINDS[kindId]
   if (!kind) return null
   const data = section?.data ?? (kindId === 'title' ? { title: content.title, subtitle: content.subtitle, kicker: content.kicker } : {})
-  const bound = kind.bindings(data)[`${binding.slot}-${binding.index}`]
+  const bound = kind.bindings(data, content.facts || [])[`${binding.slot}-${binding.index}`]
   if (!bound) return null
   if (bound.content) {
     content[bound.content] = text
@@ -294,7 +294,7 @@ export function writeBack(record, note, newText, { keepSource = false } = {}) {
     return { content, sectionId: binding.sectionId, factId: fact.id, ...(confirm ? { confirm } : {}) }
   }
   if (!section) return null
-  const next = kind.writeBack(section.data, { slot: binding.slot, index: binding.index }, text)
+  const next = kind.writeBack(section.data, { slot: binding.slot, index: binding.index }, text, content.facts || [])
   if (!next) return null
   section.data = next
   return { content, sectionId: binding.sectionId }

@@ -3,7 +3,7 @@
 // on a tinted card.
 import { MIN_NOTE } from './geometry.mjs'
 import { defineKind } from './kind.mjs'
-import { contrast, displayOf, factOf, flagChip, iconBadge, mix, needsOk, roundedShape, shapePart, textPart, typeOf, LAYER } from './parts.mjs'
+import { contrast, factOf, flagChip, iconBadge, mix, needsOk, roundedShape, shapePart, textPart, typeOf, LAYER } from './parts.mjs'
 
 // What a mark means, drawn as a kit glyph in a tinted disc: a check, a cross, a half disc.
 const MARK_WORDS = Object.freeze({ yes: 'Yes', partial: 'Partly', no: 'No' })
@@ -23,6 +23,41 @@ function partialMark(ctx, { index, x, y, size, color }) {
   }
   const inner = Math.max(MIN_NOTE, Math.round(size * 0.56))
   return [ring, shapePart({ slot: 'mark', index, role: 'chart-mark', x: x + (size - inner) / 2, y: y + (size - inner) / 2, w: inner, h: inner, shape: 'circle', style: { backgroundColor: color }, geom: { mark: 'partial', inner } })]
+}
+
+// What a cell prints (2026-12-06, PROD prod-ig: "How a city recycling program works" printed the phase names
+// Collection / Sorting / Processing in every Key Goal and Responsibility cell). Every cell cites the fact that says it,
+// and a cell with a fact prints that fact's display, so a number is printed exactly as its source says it. On thin
+// input the agent cites the fact that names the row ("Collection") and writes the cell's own words in its text; the
+// display then only repeats the row's (or the column's) label. Such a display is not what the cell says: the cell
+// prints its own text instead, or a dash when it has none (typing into it writes its text).
+const DASH = '\u2014'
+const plain = (s) => String(s ?? '').normalize('NFKD').toLowerCase()
+  .replace(/^\s*(?:\d{1,2}|[a-z])[.)]\s+/, '')
+  .replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+/** Whether words only repeat a label (the same words, numbering, case and punctuation aside). */
+export const repeatsLabel = (words, ...labels) => {
+  const w = plain(words)
+  return Boolean(w) && labels.some((l) => plain(l) === w)
+}
+/**
+ * What cell c of a row prints → { text, from: 'fact' | 'text' | 'dash' } (null for a mark drawn as a glyph).
+ * factById: id → fact. A cell bound to its fact ('fact') writes an edit to the fact; otherwise to its own text.
+ */
+export function cellShows(cell, { row, column, factById }) {
+  if (!cell || (cell.mark !== 'text' && !cell.value)) return null
+  if (!cell.value) return { text: cell.text ?? '', from: 'text' }
+  const fact = cell.value && typeof cell.value.fact === 'string' ? factById(cell.value.fact) : null
+  const display = fact?.display ?? ''
+  if (!repeatsLabel(display, row?.label, column?.label)) return { text: display, from: 'fact' }
+  const own = String(cell.text ?? '').trim()
+  if (own && !repeatsLabel(own, row?.label, column?.label)) return { text: own, from: 'text' }
+  return { text: DASH, from: 'dash' }
+}
+const factLookup = (facts) => {
+  if (facts instanceof Map) return (id) => facts.get(id) || null
+  const byId = new Map((Array.isArray(facts) ? facts : []).map((f) => [f?.id, f]))
+  return (id) => byId.get(id) || null
 }
 
 const measure2 = (ctx, text, style) => Math.ceil(textPart(ctx, { slot: 'probe', role: 'legend', text, style, color: '#000000', x: 0, y: 0, w: 2000 }).measured.width) + 6
@@ -69,9 +104,10 @@ export default defineKind('comparison', {
       ;(row.cells || []).slice(0, n).forEach((cell, c) => {
         const index = r * n + c
         const cx = box.x + labelW + c * cw + cw / 2
-        if (cell.mark === 'text' || cell.value) {
-          const text = cell.value ? displayOf(ctx, cell.value) : cell.text
-          const t = textPart(ctx, { slot: 'cell', index, role: cell.value ? 'stat' : 'body', text, style: cell.value ? { ...cellText, weight: 800 } : cellText, color: ctx.ink, x: cx - cw / 2 + 6, y, w: cw - 12, align: 'center' })
+        const shows = cellShows(cell, { row, column: columns[c], factById: (id) => factOf(ctx, { fact: id }) })
+        if (shows) {
+          const { text, from } = shows
+          const t = textPart(ctx, { slot: 'cell', index, role: from === 'fact' ? 'stat' : 'body', text, style: from === 'fact' ? { ...cellText, weight: 800 } : cellText, color: ctx.ink, x: cx - cw / 2 + 6, y, w: cw - 12, align: 'center' })
           cells.push(t)
           if (cell.value && needsOk(factOf(ctx, cell.value))) cells.push(...flagChip(ctx, { index, x: cx - 50 * ctx.scale, y: y + t.h - 6, sectionFill: ctx.cardFill }))
           h = Math.max(h, t.h)
@@ -133,15 +169,18 @@ export default defineKind('comparison', {
     parts.push(...headers)
     return { parts, height: bottom - box.y }
   },
-  bindings(data) {
+  // facts: the content's facts (a cell that prints its own words, not its fact's, is bound to its text)
+  bindings(data, facts) {
     const out = {}
     const n = (data.columns || []).length
+    const factById = factLookup(facts)
     ;(data.columns || []).forEach((_c, c) => { out[`column-${c}`] = { path: ['columns', c, 'label'] } })
     ;(data.rows || []).forEach((row, r) => {
       out[`rowlabel-${r}`] = { path: ['rows', r, 'label'] }
       ;(row.cells || []).forEach((cell, c) => {
-        if (cell.value) out[`cell-${r * n + c}`] = { fact: cell.value.fact }
-        else if (cell.mark === 'text') out[`cell-${r * n + c}`] = { path: ['rows', r, 'cells', c, 'text'] }
+        const shows = cell.value ? cellShows(cell, { row, column: data.columns?.[c], factById }) : null
+        if (cell.value && (!facts || shows?.from === 'fact')) out[`cell-${r * n + c}`] = { fact: cell.value.fact }
+        else if (cell.value || cell.mark === 'text') out[`cell-${r * n + c}`] = { path: ['rows', r, 'cells', c, 'text'] }
       })
     })
     return out
