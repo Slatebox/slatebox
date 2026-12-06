@@ -233,6 +233,44 @@ test('infrastructure files as names only: Terraform attributes that say where an
   assert.deepEqual([envOfPath('infra/envs/prod/main.tf'), envOfPath('k8s/overlays/staging/x.yaml'), envOfPath('deploy/k8s/x.yaml'), envOfPath('infra/main.tf')], ['prod', 'staging', null, null])
 })
 
+// Dogfood 2026-12-06: Slatebox's own selfhost-image.yml pushes by digest (outputs: name=${{ env.REPOSITORY }})
+// and then makes the index with docker buildx imagetools create -t "$REPOSITORY:$VERSION"; the image and
+// its registry were missing from How it ships.
+test('an image named through the workflow env: build-push-action outputs and buildx imagetools create', () => {
+  const yaml = `name: Self-host image
+on:
+  push:
+    tags: ['v*']
+env:
+  REPOSITORY: ghcr.io/acme/app
+  TAG: \${{ github.ref_name }}
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker/build-push-action@v7
+        with:
+          outputs: type=image,name=\${{ env.REPOSITORY }},push-by-digest=true,name-canonical=true,push=true
+      - uses: docker/build-push-action@v7
+        with:
+          outputs: type=image,name=registry.example.com/never/pushed,push=false
+  manifest:
+    needs: publish
+    runs-on: ubuntu-latest
+    env:
+      VERSION: \${{ needs.publish.outputs.version }}
+    steps:
+      - run: |
+          docker buildx imagetools create -t "$REPOSITORY:$VERSION" "$REPOSITORY@$amd64" "$REPOSITORY@$arm64"
+      - run: docker push "\${UNKNOWN}:$TAG"
+`
+  const wf = workflowFacts('.github/workflows/selfhost-image.yml', yaml).workflow
+  assert.deepEqual(wf.jobs.map((j) => [j.id, j.builds, j.images]), [
+    ['publish', true, ['ghcr.io/acme/app']],
+    ['manifest', false, ['ghcr.io/acme/app']],
+  ], 'the env names the image; an output that does not push and an unknown variable name nothing')
+})
+
 test('the model: resources by band and environment, networks as frames, the cluster with its namespaces, the deploy workflow', () => {
   const facts = Object.fromEntries(Object.entries(INFRA_FILES).map(([p, t]) => [p, infraFacts(p, t)]).filter(([, f]) => Object.keys(f).length))
   const m = buildInfraModel({ repo: REPO, sha: 'abc', facts })
