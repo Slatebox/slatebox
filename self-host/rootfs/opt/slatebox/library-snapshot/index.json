@@ -1,7 +1,7 @@
 {
   "format": "slatebox-library-snapshot",
   "version": 1,
-  "builtAt": "2026-12-06T14:27:28.056Z",
+  "builtAt": "2026-12-06T21:01:35.043Z",
   "origin": "https://app.slatebox.com",
   "items": [
     {
@@ -408,6 +408,22 @@
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-a-sprint-one-page?version=1"
     },
     {
+      "id": "builtin-infographic-c4-model-for-architecture",
+      "slug": "c4-model-for-architecture",
+      "kind": "infographic",
+      "origin": "builtin",
+      "title": "The C4 model for architecture",
+      "summary": "Four zoom levels for drawing software: context, containers, components and code, and who each one is for. Sources cited.",
+      "category": "make",
+      "author": "Slatebox",
+      "license": "CC-BY-4.0",
+      "version": 1,
+      "contentHash": "b08a7cca36b64d2e77d09574eab76d9311a19b068e33cb0e13aaf25d79b1296e",
+      "updatedAt": "2025-12-31T23:59:48.000Z",
+      "url": "https://app.slatebox.com/library/c4-model-for-architecture",
+      "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-c4-model-for-architecture?version=1"
+    },
+    {
       "id": "builtin-infographic-dora-four-keys",
       "slug": "dora-four-keys",
       "kind": "infographic",
@@ -422,6 +438,22 @@
       "updatedAt": "2025-12-31T23:59:54.000Z",
       "url": "https://app.slatebox.com/library/dora-four-keys",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-dora-four-keys?version=1"
+    },
+    {
+      "id": "builtin-infographic-how-a-transformer-reads-a-sentence",
+      "slug": "how-a-transformer-reads-a-sentence",
+      "kind": "infographic",
+      "origin": "builtin",
+      "title": "How a transformer reads a sentence",
+      "summary": "From words to tokens to attention to a prediction: the steps inside a transformer, with the sizes of the original model. Sources cited.",
+      "category": "learn",
+      "author": "Slatebox",
+      "license": "CC-BY-4.0",
+      "version": 1,
+      "contentHash": "629bc002118758456697f84052c1a60dab8f8e2c3a88389c0ddbaa0d9e71fe25",
+      "updatedAt": "2025-12-31T23:59:51.000Z",
+      "url": "https://app.slatebox.com/library/how-a-transformer-reads-a-sentence",
+      "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-how-a-transformer-reads-a-sentence?version=1"
     },
     {
       "id": "builtin-infographic-how-mcp-works",
@@ -470,6 +502,70 @@
       "updatedAt": "2025-12-31T23:59:56.000Z",
       "url": "https://app.slatebox.com/library/okrs-vs-kpis",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-okrs-vs-kpis?version=1"
+    },
+    {
+      "id": "builtin-infographic-phishing-kill-chain",
+      "slug": "phishing-kill-chain",
+      "kind": "infographic",
+      "origin": "builtin",
+      "title": "The phishing kill chain",
+      "summary": "How a phishing attack moves from research to stolen access, and where a team can break the chain at each step. Sources cited.",
+      "category": "plan",
+      "author": "Slatebox",
+      "license": "CC-BY-4.0",
+      "version": 1,
+      "contentHash": "911a7122ba29fe4bdb2b3a7f58a72e253b6bb3887c4aa2dbdfc7f32cc5253618",
+      "updatedAt": "2025-12-31T23:59:50.000Z",
+      "url": "https://app.slatebox.com/library/phishing-kill-chain",
+      "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-phishing-kill-chain?version=1"
+    },
+    {
+      "id": "builtin-infographic-prompt-injection-how-it-works",
+      "slug": "prompt-injection-how-it-works",
+      "kind": "infographic",
+      "origin": "builtin",
+      "title": "Prompt injection: how it works and how to defend",
+      "summary": "How text hidden in a message, page or file can take over a model, the two kinds of attack, and the defenses that limit the damage. Sources cited.",
+      "category": "learn",
+      "author": "Slatebox",
+      "license": "CC-BY-4.0",
+      "version": 1,
+      "contentHash": "2767aa3e356684d63649aeeadcee0d148e2cd5bd65903f55d58b1f03bea9ef79",
+      "updatedAt": "2025-12-31T23:59:47.000Z",
+      "url": "https://app.slatebox.com/library/prompt-injection-how-it-works",
+      "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-prompt-injection-how-it-works?version=1"
+    },
+    {
+      "id": "builtin-infographic-rag-vs-fine-tuning",
+      "slug": "rag-vs-fine-tuning",
+      "kind": "infographic",
+      "origin": "builtin",
+      "title": "RAG vs fine-tuning",
+      "summary": "Two ways to make a language model fit your work: look things up at answer time, or train the model further. When each wins. Sources cited.",
+      "category": "learn",
+      "author": "Slatebox",
+      "license": "CC-BY-4.0",
+      "version": 1,
+      "contentHash": "f2b677e96b1eeb4b56bf479bb46d5fe718322990d0900ff11a52b6a7fc63580b",
+      "updatedAt": "2025-12-31T23:59:52.000Z",
+      "url": "https://app.slatebox.com/library/rag-vs-fine-tuning",
+      "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-rag-vs-fine-tuning?version=1"
+    },
+    {
+      "id": "builtin-infographic-retro-formats-at-a-glance",
+      "slug": "retro-formats-at-a-glance",
+      "kind": "infographic",
+      "origin": "builtin",
+      "title": "Retro formats at a glance",
+      "summary": "Five popular retrospective formats side by side, the five stages every good retro moves through, and the time box. Sources cited.",
+      "category": "meetings",
+      "author": "Slatebox",
+      "license": "CC-BY-4.0",
+      "version": 1,
+      "contentHash": "5b8cd26d92344b62703ddce920806017b4ac2f56592b8415081b081c17b9232b",
+      "updatedAt": "2025-12-31T23:59:49.000Z",
+      "url": "https://app.slatebox.com/library/retro-formats-at-a-glance",
+      "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-retro-formats-at-a-glance?version=1"
     },
     {
       "id": "builtin-infographic-soc-2-path-in-8-steps",

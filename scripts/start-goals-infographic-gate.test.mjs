@@ -32,9 +32,10 @@ test('both infographic chips in the conversation read the gate', () => {
 
 // Restated (released 2026-12-06, owner/coordinator decision, train c11 t3, with fix/infographic-keep): the 8 built-in
 // infographics are no longer held; production, self-host and previews all seed every one. The start chips stay gated
-// by Meteor.settings.public.startGoals.infographic (a settings flip after PROD), above.
-test('the 8 built-in infographics are released: every server seeds every one', () => {
-  assert.equal(LIBRARY_INFOGRAPHICS.length, 8)
+// by Meteor.settings.public.startGoals.infographic (a settings flip after PROD), above. Restated (catalog wave 3,
+// 2026-12-06, owner-greenlit with no per-item review): six more built-ins, released the same way (14).
+test('the 14 built-in infographics are released: every server seeds every one', () => {
+  assert.equal(LIBRARY_INFOGRAPHICS.length, 14)
   assert.equal(HELD_LIBRARY_INFOGRAPHICS.size, 0)
-  for (const env of ['prod', 'production', 'selfhost', undefined, 'test']) assert.equal(seededLibraryInfographics(env).length, 8, String(env))
+  for (const env of ['prod', 'production', 'selfhost', undefined, 'test']) assert.equal(seededLibraryInfographics(env).length, 14, String(env))
 })

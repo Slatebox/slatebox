@@ -12,6 +12,11 @@
 //     the listing, with no extra restriction, and never the OWASP name in a title;
 //   - all six published everywhere since the owner's 2026-12-06 greenlight (nothing held); a held deck seeds on previews only;
 //   - a phone frames a step's phone box.
+// Wave 3 (2026-12-06, owner-greenlit, no per-item review): MCP in 10 minutes (adapted from the MCP documentation,
+// CC BY 4.0, facts checked against the 2026-07-28 specification), the 2025 LLM app security risks (adapted from the OWASP®
+// Top 10 for LLM Applications 2025, CC BY-SA 4.0), running a blameless postmortem (NIST SP 800-61 Rev. 3) and zero trust
+// (NIST SP 800-207, CISA Zero Trust Maturity Model 2.0). A CC BY 4.0 source is adapted with attribution; the deck stays
+// CC BY 4.0. Never an NC or ND source.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { applyPlanToJSON } from 'slateboxjs/operations'
@@ -35,15 +40,22 @@ const ATTRIBUTION = {
   'web-app-security-risks-2025': 'Adapted from the OWASP® Top 10:2025 by the OWASP Top 10 Team, © 2003-2025 The OWASP® Foundation, Inc. (https://top10.owasp.org/2025, source https://github.com/OWASP/Top10), licensed CC BY-SA 4.0. Changes: condensed, reorganized and re-illustrated by Slatebox. This adaptation is licensed CC BY-SA 4.0. The OWASP® Word Mark is a registered service mark of OWASP Foundation, Inc.; this presentation is not affiliated with or endorsed by OWASP.',
   'eleven-design-principles-govuk': "Contains public sector information licensed under the Open Government Licence v3.0 (nationalarchives.gov.uk/doc/open-government-licence/version/3). Adapted from 'Government Design Principles', Government Digital Service, gov.uk. Not endorsed by GDS or the UK Government.",
   'scrum-guide-in-10-minutes': 'Adapted from The Scrum Guide (2020) by Ken Schwaber and Jeff Sutherland, https://scrumguides.org, licensed CC BY-SA 4.0. Changes: condensed and illustrated. This adaptation is licensed CC BY-SA 4.0. Not endorsed by the authors.',
+  // wave 3 (2026-12-06)
+  'mcp-in-10-minutes': 'Adapted from the Model Context Protocol documentation (modelcontextprotocol.io) by the Model Context Protocol contributors, licensed CC BY 4.0 (creativecommons.org/licenses/by/4.0). Facts checked against the MCP specification, version 2026-07-28. Changes: condensed, reorganized and re-illustrated by Slatebox.',
+  'llm-app-security-risks-2025': 'Adapted from the OWASP® Top 10 for LLM Applications 2025 by the OWASP GenAI Security Project, © The OWASP® Foundation, Inc. (https://genai.owasp.org/llm-top-10/), licensed CC BY-SA 4.0. Changes: condensed, reorganized and re-illustrated by Slatebox. This adaptation is licensed CC BY-SA 4.0. The OWASP® Word Mark is a registered service mark of OWASP Foundation, Inc.; this presentation is not affiliated with or endorsed by OWASP.',
+  'running-a-blameless-postmortem': 'Draws on NIST SP 800-61 Rev. 3 (NIST, 2025); NIST content is not subject to copyright in the US. The meeting steps, questions, template and example incident are Slatebox practice, not NIST guidance. Not endorsed by NIST.',
+  'zero-trust-explained': 'Adapted from NIST SP 800-207, Zero Trust Architecture (NIST, 2020); NIST content is not subject to copyright in the US. Adapted from CISA Zero Trust Maturity Model, Version 2.0 (CISA, 2023), a US Government work in the public domain. Not endorsed by NIST or CISA.',
 }
+/** Wave 3 decks: read 2026-12-06. */
+const WAVE3 = new Set(['mcp-in-10-minutes', 'llm-app-security-risks-2025', 'running-a-blameless-postmortem', 'zero-trust-explained'])
 /** The decks adapted from a share-alike source: each is published CC BY-SA 4.0 (the plan, section 3). */
-const SHARE_ALIKE = new Set(['web-app-security-risks-2025', 'scrum-guide-in-10-minutes'])
-const SOURCE_MARK = /CSRB|Cyber Safety Review Board|NIST|CISA|NCSC|CSWP|Top 10:2025|GOV\.UK|Scrum Guide/
+const SHARE_ALIKE = new Set(['web-app-security-risks-2025', 'scrum-guide-in-10-minutes', 'llm-app-security-risks-2025'])
+const SOURCE_MARK = /CSRB|Cyber Safety Review Board|NIST|CISA|NCSC|CSWP|Top 10:2025|GOV\.UK|Scrum Guide|MCP docs|Top 10 for LLM Applications 2025/
 const built = new Map(CATALOG_DECKS.map((entry) => [entry.slug, buildDeck(entry, applyPlanToJSON)]))
 const textsOf = (slate) => slate.nodes.map((n) => String(n.options?.text || ''))
 
-test('six decks in the plan’s order: wave 1 (Lapsus$, the CSF wheel, passkeys), then wave 2 (web app risks, GOV.UK, Scrum)', () => {
-  assert.deepEqual(CATALOG_DECKS.map((e) => e.slug), ['lapsus-how-a-breach-happens', 'nist-csf-2-in-10-minutes', 'passkeys-explained', 'web-app-security-risks-2025', 'eleven-design-principles-govuk', 'scrum-guide-in-10-minutes'])
+test('ten decks in order: wave 1 (Lapsus$, the CSF wheel, passkeys), wave 2 (web app risks, GOV.UK, Scrum), then wave 3 (MCP, LLM app risks, postmortems, zero trust)', () => {
+  assert.deepEqual(CATALOG_DECKS.map((e) => e.slug), ['lapsus-how-a-breach-happens', 'nist-csf-2-in-10-minutes', 'passkeys-explained', 'web-app-security-risks-2025', 'eleven-design-principles-govuk', 'scrum-guide-in-10-minutes', 'mcp-in-10-minutes', 'llm-app-security-risks-2025', 'running-a-blameless-postmortem', 'zero-trust-explained'])
   for (const e of CATALOG_DECKS) {
     assert.match(e.slug, /^[a-z0-9][a-z0-9-]*$/)
     assert.ok(e.title.length <= 80 && e.summary.length <= 160 && e.description.length <= 2000, e.slug)
@@ -112,10 +124,12 @@ test('rights: the exact attribution on the citation card and the record; the sta
         assert.doesNotMatch(s.license, /NC|ND|NonCommercial|NoDerivatives/, `${e.slug}: never an NC or ND source`)
         continue
       }
-      assert.match(s.license, /public domain|not subject to copyright|Open Government Licence v3\.0/, `${e.slug}: only public-domain or OGL sources`)
+      // public domain, the OGL, or CC BY 4.0 (adapted with attribution; the deck stays CC BY 4.0); a specification read
+      // for facts only says so, and none of its text is adapted
+      assert.match(s.license, /public domain|not subject to copyright|Open Government Licence v3\.0|^CC BY 4\.0\b|facts only, no text adapted/, `${e.slug}: only public-domain, OGL or CC BY sources`)
       assert.doesNotMatch(s.license, /NC|ND|SA|ShareAlike|NonCommercial/, `${e.slug}: no share-alike or NC/ND source`)
     }
-    assert.equal(e.attribution.licenseRead, '2026-12-05')
+    assert.equal(e.attribution.licenseRead, WAVE3.has(e.slug) ? '2026-12-06' : '2026-12-05')
     assert.ok(e.attribution.excluded.length >= 2, `${e.slug}: what was left out is recorded`)
   }
 })
@@ -186,36 +200,36 @@ test('the CSF wheel is one reusable set of notes: a hub and five wedges, each na
   for (const glyph of ['gavel', 'shield', 'siren', 'rewind']) assert.ok(DECK_GLYPHS[glyph], glyph)
 })
 
-test('published (owner greenlight 2026-12-06): nothing held, so every server seeds all six, previews and production alike', () => {
+test('published (owner greenlight 2026-12-06): nothing held, so every server seeds all ten, previews and production alike', () => {
   assert.deepEqual([...HELD_CATALOG_DECKS], [])
   for (const env of ['prod', 'production', undefined, 'selfhost', '', 'dev', 'test', 'stage']) {
     assert.deepEqual(seededCatalogDecks(env).map((e) => e.slug), CATALOG_DECKS.map((e) => e.slug), String(env))
   }
-  for (const slug of ['web-app-security-risks-2025', 'eleven-design-principles-govuk', 'scrum-guide-in-10-minutes']) {
+  for (const slug of ['web-app-security-risks-2025', 'eleven-design-principles-govuk', 'scrum-guide-in-10-minutes', ...WAVE3]) {
     assert.ok(seededCatalogDecks('prod').some((e) => e.slug === slug), `${slug}: published on production`)
   }
 })
 
-test('seeded on production: all six published, share-alike ones under CC BY-SA 4.0, and re-seeding changes nothing', async () => {
+test('seeded on production: all ten published, share-alike ones under CC BY-SA 4.0, and re-seeding changes nothing', async () => {
   const w = world()
   const report = await seedCatalogDecks({ ...w, env: 'prod' })
-  assert.equal(report.created.length, 6)
+  assert.equal(report.created.length, CATALOG_DECKS.length)
   assert.deepEqual(report.unpublished, [])
   for (const e of CATALOG_DECKS) {
     const item = await w.items.findOne({ _id: CATALOG_DECK_PREFIX + e.slug })
     assert.equal(item.status, 'published', e.slug)
     assert.equal(item.license, e.license || 'CC-BY-4.0', e.slug)
   }
-  assert.equal((await seedCatalogDecks({ ...w, env: 'prod' })).unchanged.length, 6)
+  assert.equal((await seedCatalogDecks({ ...w, env: 'prod' })).unchanged.length, CATALOG_DECKS.length)
 })
 
 let n = 0
 const world = () => ({ items: libraryCollection(), versions: libraryCollection(), events: libraryCollection(), newId: () => 'e' + ++n, apply: applyPlanToJSON, now: () => Date.parse('2026-12-05T00:00:00Z') })
 
-test('seeded on TEST: six published presentations, each with its slate, deck, license and attribution record', async () => {
+test('seeded on TEST: ten published presentations, each with its slate, deck, license and attribution record', async () => {
   const w = world()
   const report = await seedCatalogDecks({ ...w, env: 'test' })
-  assert.equal(report.created.length, 6)
+  assert.equal(report.created.length, CATALOG_DECKS.length)
   for (const e of CATALOG_DECKS) {
     const item = await w.items.findOne({ _id: CATALOG_DECK_PREFIX + e.slug })
     assert.equal(item.kind, 'presentation')
@@ -230,7 +244,7 @@ test('seeded on TEST: six published presentations, each with its slate, deck, li
     assert.ok(version.content.slate.nodes.some((node) => node.options.text === ATTRIBUTION[e.slug]))
   }
   const again = await seedCatalogDecks({ ...w, env: 'test' })
-  assert.equal(again.unchanged.length, 6, 're-seeding changes nothing')
+  assert.equal(again.unchanged.length, CATALOG_DECKS.length, 're-seeding changes nothing')
 })
 
 test('a deck a server does not seed (held there): none is seeded, and one published before is unpublished (never deleted)', async () => {
@@ -238,7 +252,7 @@ test('a deck a server does not seed (held there): none is seeded, and one publis
   await seedCatalogDecks({ ...w, env: 'test' })
   const report = await seedCatalogDecks({ ...w, env: 'prod', decks: [] })
   assert.equal(report.created.length, 0)
-  assert.equal(report.unpublished.length, 6)
+  assert.equal(report.unpublished.length, CATALOG_DECKS.length)
   for (const e of CATALOG_DECKS) assert.equal((await w.items.findOne({ _id: CATALOG_DECK_PREFIX + e.slug })).status, 'unpublished')
   const fresh = world()
   const none = await seedCatalogDecks({ ...fresh, env: 'prod', decks: [] })
@@ -359,11 +373,11 @@ test('wave 2 facts stay as the sources word them (read 2026-12-05)', async () =>
   assert.match(p7, /“The Product Owner is one person, not a committee\.”/)
 })
 
-test('wave 2 reads at 1440: every step but the opening overview sets its lit words at 12.5px or more on a 1440x900 screen', () => {
+test('waves 2 and 3 read at 1440: every step but the opening overview sets its lit words at 12.5px or more on a 1440x900 screen', () => {
   // the camera fills `fill` of the screen left once the caption (70) and the bar (64) are kept clear (stepTarget)
   const scaleAt = (box, fill, w, h) => Math.min((w * fill) / box.width, ((h - 134) * fill) / box.height)
   const inside = (o, f) => o.xPos >= f.x - 1 && o.yPos >= f.y - 1 && o.xPos + o.width <= f.x + f.width + 1 && o.yPos + o.height <= f.y + f.height + 1
-  for (const slug of ['web-app-security-risks-2025', 'eleven-design-principles-govuk', 'scrum-guide-in-10-minutes']) {
+  for (const slug of ['web-app-security-risks-2025', 'eleven-design-principles-govuk', 'scrum-guide-in-10-minutes', ...WAVE3]) {
     const { slate, deck } = built.get(slug)
     const nodes = new Map(slate.nodes.map((n) => [String(n.options.id), n.options]))
     for (const s of deck.steps.filter((step) => step.move !== 'overview')) {
@@ -374,4 +388,43 @@ test('wave 2 reads at 1440: every step but the opening overview sets its lit wor
       assert.ok(px >= 12.5, `${slug} ${s.id}: the smallest words read at ${px.toFixed(1)}px`)
     }
   }
+})
+
+test('wave 3: the LLM app risks keep the OWASP® name out of the title and wear the ® on the slate; no certification words', () => {
+  const p9 = CATALOG_DECKS.find((e) => e.slug === 'llm-app-security-risks-2025')
+  assert.doesNotMatch(p9.title + ' ' + p9.slug, /owasp/i, 'the OWASP name stays out of the title (trademark rules)')
+  for (const t of textsOf(built.get(p9.slug).slate).filter((text) => text !== ATTRIBUTION[p9.slug])) {
+    for (const m of t.matchAll(/OWASP(?!®| GenAI Security Project| Foundation)/g)) assert.fail(`P9: "OWASP" without ® in: ${t.slice(Math.max(0, m.index - 20), m.index + 30)}`)
+  }
+  for (const e of CATALOG_DECKS.filter((entry) => WAVE3.has(entry.slug))) {
+    const all = textsOf(built.get(e.slug).slate).join('\n') + e.title + e.summary + e.description
+    assert.doesNotMatch(all, /certif|\bofficial\b/i, e.slug)
+  }
+})
+
+test('wave 3 facts stay as the sources word them (read 2026-12-06)', async () => {
+  const { LLM_RISKS } = await import('../web/app/imports/api/common/library-decks/p9-llm-top10.mjs')
+  assert.deepEqual(LLM_RISKS.map((r) => `${r.code} ${r.name}`), ['LLM01 Prompt Injection', 'LLM02 Sensitive Information Disclosure', 'LLM03 Supply Chain', 'LLM04 Data and Model Poisoning', 'LLM05 Improper Output Handling', 'LLM06 Excessive Agency', 'LLM07 System Prompt Leakage', 'LLM08 Vector and Embedding Weaknesses', 'LLM09 Misinformation', 'LLM10 Unbounded Consumption'])
+  assert.match(textsOf(built.get('llm-app-security-risks-2025').slate).join('\n'), /“excessive functionality”, “excessive permissions”, “excessive autonomy”/)
+  // MCP 2026-07-28: three server features; discovery, listing and calling; the host asks before a tool runs; stateless
+  const { PRIMITIVES, FLOW } = await import('../web/app/imports/api/common/library-decks/p8-mcp.mjs')
+  assert.deepEqual(PRIMITIVES.map((p) => p.name), ['Tools', 'Resources', 'Prompts'])
+  assert.deepEqual(FLOW.map((f) => f.code).filter((c) => /^[a-z]+\/[a-z]+$/.test(c)), ['server/discover', 'tools/list', 'tools/call'])
+  const p8 = textsOf(built.get('mcp-in-10-minutes').slate).join('\n')
+  assert.match(p8, /“Think of MCP like a USB-C port for AI applications\.”/)
+  assert.match(p8, /stateless/)
+  assert.match(p8, /asks before any tool runs/)
+  // SP 800-207: seven tenets; CISA ZTMM 2.0: five pillars, three cross-cutting capabilities, four stages
+  const { TENETS, PILLARS, CROSS_CUTTING, STAGES } = await import('../web/app/imports/api/common/library-decks/p11-zero-trust.mjs')
+  assert.equal(TENETS.length, 7)
+  assert.deepEqual([...PILLARS], ['Identity', 'Devices', 'Networks', 'Applications and Workloads', 'Data'])
+  assert.deepEqual([...CROSS_CUTTING], ['Visibility and Analytics', 'Automation and Orchestration', 'Governance'])
+  assert.deepEqual(STAGES.map((s) => s.name), ['Traditional', 'Initial', 'Advanced', 'Optimal'])
+  // SP 800-61 Rev. 3: the abstract's words; the example incident is labeled made up and the practice as ours
+  const p10 = textsOf(built.get('running-a-blameless-postmortem').slate).join('\n')
+  assert.match(p10, /“reduce the number and impact of incidents that occur”/)
+  assert.match(p10, /made up for this deck/)
+  assert.match(p10, /Slatebox practice/)
+  const P10 = CATALOG_DECKS.find((e) => e.slug === 'running-a-blameless-postmortem')
+  assert.deepEqual([...P10.attribution.linkOnly], ['https://sre.google/sre-book/postmortem-culture/'], 'the CC BY-NC-ND SRE book is linked, never adapted')
 })

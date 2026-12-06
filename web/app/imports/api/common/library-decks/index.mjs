@@ -18,14 +18,20 @@ import { P3_CSF } from './p3-csf.mjs'
 import { P4_TOP10 } from './p4-top10.mjs'
 import { P6_GOVUK } from './p6-govuk.mjs'
 import { P7_SCRUM } from './p7-scrum.mjs'
+import { P8_MCP } from './p8-mcp.mjs'
+import { P9_LLM_TOP10 } from './p9-llm-top10.mjs'
+import { P10_POSTMORTEM } from './p10-postmortem.mjs'
+import { P11_ZERO_TRUST } from './p11-zero-trust.mjs'
 
 /**
  * In the order the plan ranks them. Wave 1: the Lapsus$ story, the CSF wheel, then passkeys (the fix half of the
  * story). Wave 2 (2026-12-05): the 2025 web app security risks (CC BY-SA 4.0), GOV.UK's design principles (OGL v3.0)
- * and the Scrum Guide (CC BY-SA 4.0). A deck adapted from a share-alike source names its license (entry.license) and
+ * and the Scrum Guide (CC BY-SA 4.0). Wave 3 (2026-12-06, owner-greenlit with no per-item review): MCP in 10 minutes (the
+ * MCP docs, CC BY 4.0), the 2025 LLM app security risks (CC BY-SA 4.0), running a blameless postmortem (NIST SP 800-61
+ * Rev. 3) and zero trust (NIST SP 800-207, CISA ZTMM 2.0). A deck adapted from a share-alike source names its license (entry.license) and
  * is stored and listed under it, never under the library's default CC BY 4.0.
  */
-export const CATALOG_DECKS = Object.freeze([P1_LAPSUS, P3_CSF, P2_PASSKEYS, P4_TOP10, P6_GOVUK, P7_SCRUM])
+export const CATALOG_DECKS = Object.freeze([P1_LAPSUS, P3_CSF, P2_PASSKEYS, P4_TOP10, P6_GOVUK, P7_SCRUM, P8_MCP, P9_LLM_TOP10, P10_POSTMORTEM, P11_ZERO_TRUST])
 export const HELD_CATALOG_DECKS = Object.freeze(new Set([]))
 
 /** The decks a server seeds, by its settings.public.env: every deck on a preview, the unheld ones elsewhere. */
