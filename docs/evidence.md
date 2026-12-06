@@ -166,6 +166,84 @@ account and turned them on (see [For admins](#for-admins)).
 Thoropass connects in one click through a Thoropass partner app. It shows once Slatebox (or your
 server's admin) has that app and has entered Thoropass's Partner API addresses.
 
+## Training and exercise evidence
+
+Auditors ask for proof that your team took its security training and that you test your incident
+response. Slatebox makes two signed reports for that, and sends them through the same **Send to
+compliance tool** path as a signed-off diagram, to any tool above. It is free on Slatebox Cloud and
+on every self-hosted install, like the rest of this page. Slatebox gives evidence: it is not a SOC 2
+report, an ISO 27001 certificate or an auditor's opinion.
+
+**Training evidence** covers one of your team's courses over a period (by default the last 12
+months): Security awareness, Incident response, Ransomware tabletop, Threat modeling as a team,
+Personal data at work, Secure your startup, or any course your team assigns. It lists:
+
+- who completed it in the period, when, their score, the certificate id and the address that checks
+  the certificate (each certificate is also a signed Open Badges 3.0 credential);
+- who has not completed it yet: not started, in progress, overdue, or completed outside the period.
+
+**An after-action report** covers one run of a group exercise (a ransomware or incident tabletop,
+run live or in people's own time) that has ended:
+
+- the scenario, the date and how long it ran;
+- the facilitator, and each participant with their role and whether they earned credit;
+- each inject, and what the team chose most in its vote;
+- the findings and gaps, and the action items with owners and due dates, which the person signing
+  adds.
+
+The facilitator or a team admin signs it off. A training report is made and signed by a team admin.
+
+### Make, download and send a report
+
+1. Open **Team settings › Data › Team learning report** and scroll to **Compliance evidence**.
+2. For training, pick the course and the period, then click **Make training evidence**. For an
+   exercise, pick it, type the findings and action items, then click **Sign off**.
+3. Under the report, click **PDF** or **ZIP** to download it, or **Send to compliance tool** to send
+   it: pick the tool and the control, as for a signed-off diagram.
+
+You can also ask in Ask Slatebox: "send our security training evidence to Sprinto" or "send the
+tabletop after-action report to Drata". Slatebox makes the report (or finds the latest signed
+after-action report) and shows the Send card, with the suggested control filled in where your tool
+lists one. Nothing is sent until you click **Send**. Agents and scripts use the same actions:
+`learn.evidence.training`, `learn.evidence.exercise`, `learn.evidence.list`, `learn.evidence.file`,
+`learn.evidence.controls`, `learn.evidence.send` and `learn.evidence.schedule` (exec, `/api/v1`,
+and the MCP tools `make_training_evidence`, `list_training_evidence` and
+`get_training_evidence_file`). Sending stays a person's own click.
+
+### What the files hold
+
+- **The PDF report** (`training-evidence-….pdf` or `after-action-….pdf`): everything above, the
+  suggested controls, who signed it and when, and the SHA-256 hash of `record.json`.
+- **The evidence ZIP**: the PDF, `record.json` (the report's data as canonical JSON), CSV files
+  (`completions.csv` and `not-completed.csv`, or `participants.csv` and `action-items.csv`) and, for
+  training, each signed credential under `credentials/`. Run `shasum -a 256 record.json` and compare
+  it with the hash in the PDF. Each credential's own hash is in `record.json` too.
+
+A report is frozen when it is signed. To cover a later period or another run, make a new one.
+
+### Suggested controls
+
+Slatebox suggests controls; you pick where each file goes. Where your tool lists its controls,
+Slatebox fills in the first one whose name carries a suggested code.
+
+| Report | SOC 2 | ISO 27001 |
+|---|---|---|
+| Training evidence | CC1.4 (commitment to competence), CC2.2 (internal communication) | A.6.3 (awareness, education and training) |
+| After-action report | CC7.4 (responding to incidents), CC7.5 (recovering from incidents) | A.5.24 to A.5.27 (incident planning, assessment, response and learning) |
+
+### Send on a schedule
+
+A team admin can set a recurring send (`learn.evidence.schedule`):
+
+- **Each year**: a fresh training report for a course, for the 12 months before, to the tool and
+  control you name. The first goes within the hour unless you set `firstAt`.
+- **After each exercise**: each after-action report of an exercise is sent as soon as it is signed
+  off.
+
+Sends go out as the admin who set them up, through their own connection to the tool, and stop if
+they are no longer an admin. `learn.evidence.schedules` lists them, with the last error if a send
+failed. They run on the team learning hourly sweep.
+
 ## Tools with no way to receive a file yet: attach the download
 
 These tools have no API that takes a file from another app, so attach the file by hand. Download
@@ -197,6 +275,11 @@ How it works:
   seconds and an upload 90.
 - Each person's connections and sends are kept in `evidenceAccounts` and `evidenceDeliveries`, and
   removed with the account.
+- Training and exercise evidence is `enterprise/server/learn/evidence.mjs`: reports in
+  `learnEvidenceReports` (the frozen `record.json`, its hash and the signed credentials), recurring
+  sends in `learnEvidenceSchedules`. Each report is another bundle source (`addEvidenceSource`), so
+  every tool takes it with no change to its connector. Exercise runs keep what each inject's vote
+  chose (`learnSessions.decisions`: dots per note, never who).
 - Vanta: sign-in is Vanta's authorization code grant on your region's Vanta page; the token is
   sealed with `SLATEBOX_KEY_ENCRYPTION_KEY` and renewed under a lease, so two server processes never
   spend one refresh token. Uploads go to `POST https://api.vanta.com/v1/documents/{id}/uploads`.

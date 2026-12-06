@@ -28,6 +28,7 @@ const PHRASES = {
   "cards.sync": ["sync with Linear", "sync the cards with linear", "sync linear", "update the board from Linear"],
   "cards.bind": ["bind Linear cards", "link the cards to Linear", "bind the card Fix login to ENG-212", "connect this board to linear"],
   signoff: ["mark as reviewed", "mark this as reviewed", "sign off", "sign off on this", "approve this version"],
+  "evidence.training": ["send our security training evidence to Sprinto", "send the training report to Drata", "upload our annual security training completions to Vanta", "send the tabletop after-action report to Drata", "send our ransomware tabletop to compliance"],
   "evidence.send": ["send to Vanta", "send this to Drata", "send the evidence to Sprinto", "upload it to secureframe", "send to compliance", "send it to the compliance tool"],
   settings: ["turn on grid", "turn off the grid", "hide the grid", "snap to objects", "stop snapping to objects", "mind map mode", "turn on mind map mode", "turn on follow me", "everyone follow me", "stop follow me", "make the background dark", "change the background to #112233", "set the line color to blue", "turn on auto-size", "turn on snapping", "make the background navy blue"],
   undo: ["undo that", "undo", "Undo the last change", "take that back"],
