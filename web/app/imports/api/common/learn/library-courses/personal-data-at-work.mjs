@@ -51,7 +51,7 @@ const steps = [
     { type: 'truefalse', prompt: 'Once names are swapped for reference numbers that your company can link back, the data is no longer personal data.', answer: false, explain: 'Pseudonymized data is still personal data. Pseudonymization is a security measure.', factId: 'pd-f4' },
     // a real family tree: special category data is a kind of personal data (the learner places it), and a card under
     // personal data when it belongs in the special branch earns half (the right family, not the exact kind)
-    treeQuestion('Build the tree: place special category data where it belongs, then sort each item under its closest group.', {
+    treeQuestion('Where does special category data belong, and which group does each item fall under?', {
       root: 'Information your team holds',
       parents: [
         { id: 'personal', label: 'Personal data' },
@@ -59,17 +59,15 @@ const steps = [
         { id: 'special', label: 'Special category data', under: 'personal', place: true },
       ],
       cards: [
-        { id: 'work-email', label: 'A customer\'s work email address', under: 'personal', factId: 'pd-f2' },
         { id: 'company-number', label: 'A supplier company\'s registration number', under: 'not-personal', factId: 'pd-f3' },
         { id: 'broken-leg', label: 'A note that an employee broke a leg', under: 'special', factId: 'pd-f9' },
         { id: 'union', label: 'A list of staff in a trade union', under: 'special', factId: 'pd-f6' },
         { id: 'salary', label: 'An employee\'s salary', under: 'personal', factId: 'pd-f7' },
-        { id: 'fingerprint', label: 'A fingerprint used to unlock the office door', under: 'special', factId: 'pd-f6' },
         { id: 'deceased', label: 'Records about a customer who has died (UK GDPR)', under: 'not-personal', factId: 'pd-f5' },
       ],
       explain: 'Special category data is a kind of personal data: health (even a broken leg), trade union membership and biometrics used to identify someone. A salary is personal but not special. A company\'s number, and under the UK GDPR someone who has died, are not personal data.', factId: 'pd-f6',
     }),
-    { type: 'match', prompt: 'Match each kind of data to how the UK GDPR treats it.', targets: ['Special category: extra protection', 'Personal, but not special category', 'Covered by separate rules'], pairs: [{ item: 'Health details', target: 'Special category: extra protection' }, { item: 'Bank details', target: 'Personal, but not special category' }, { item: 'Criminal convictions', target: 'Covered by separate rules' }], explain: 'Health data is special category data; financial information is personal but not special; criminal offence data has separate rules of its own.', factId: 'pd-f8' },
+    { type: 'match', prompt: 'How does the UK GDPR treat each kind of data?', targets: ['Special category: extra protection', 'Personal, but not special category', 'Covered by separate rules'], pairs: [{ item: 'Health details', target: 'Special category: extra protection' }, { item: 'Bank details', target: 'Personal, but not special category' }, { item: 'Criminal convictions', target: 'Covered by separate rules' }], explain: 'Health data is special category data; financial information is personal but not special; criminal offence data has separate rules of its own.', factId: 'pd-f8' },
   ]),
   lesson('collect-less', 'Collect only what you need', [
     'Every field on a form is data you must protect, explain and one day delete. The law asks for what is enough for the purpose, and no more.',
@@ -96,8 +94,8 @@ const steps = [
   ]),
   check('check-collect-and-basis', 'Check: collect less, with a reason', [
     { type: 'multi', prompt: 'A signup form for a monthly newsletter asks for these. Which go beyond what the newsletter needs?', choices: ['Email address', 'Date of birth', 'Home address', 'Gender'], answer: ['Date of birth', 'Home address', 'Gender'], explain: 'A newsletter needs an address to send to. The rest is collected on the off-chance it might be useful, which the minimization principle rules out.', factId: 'min-f2' },
-    { type: 'match', prompt: 'Match each everyday use to the lawful basis that fits it.', targets: ['Contract', 'Legal obligation', 'Consent'], pairs: [{ item: 'Shipping a customer the order they paid for', target: 'Contract' }, { item: 'Reporting staff pay to the tax authority', target: 'Legal obligation' }, { item: 'Emailing people who ticked a box to get the newsletter', target: 'Consent' }], explain: 'Delivering an order is necessary for the contract; tax reporting is a legal obligation; a newsletter people opted into rests on their consent.', factId: 'lb-f2' },
-    estimateQuestion('How many lawful bases does the UK GDPR list today? Drag the marker.', {
+    { type: 'match', prompt: 'Which lawful basis fits each everyday use?', targets: ['Contract', 'Legal obligation', 'Consent'], pairs: [{ item: 'Shipping a customer the order they paid for', target: 'Contract' }, { item: 'Reporting staff pay to the tax authority', target: 'Legal obligation' }, { item: 'Emailing people who ticked a box to get the newsletter', target: 'Consent' }], explain: 'Delivering an order is necessary for the contract; tax reporting is a legal obligation; a newsletter people opted into rests on their consent.', factId: 'lb-f2' },
+    estimateQuestion('How many lawful bases does the UK GDPR list today?', {
       range: [0, 12], unit: 'number', format: 'plain', answer: 7, tolerance: { kind: 'abs', full: 0, half: 1 },
       explain: 'Seven: the EU GDPR\'s six plus recognised legitimate interest, added in the UK by the Data (Use and Access) Act.', factId: 'lb-f7',
     }),
@@ -118,7 +116,7 @@ const steps = [
   ]),
   check('check-subject-access', 'Check: when someone asks for their data', [
     { type: 'truefalse', prompt: 'A request sent to a support agent on social media, without the words "subject access", can still be a valid request.', answer: true, explain: 'Requests can be verbal or written, including on social media, and need no particular words or contact.', factId: 'sar-f4' },
-    placeQuestion('A customer asks for their data in March 2026. Drop each deadline on its month.', {
+    placeQuestion('A customer asks for their data in March 2026. When does each deadline fall?', {
       unit: 'month', range: [ym(2026, 1), ym(2026, 8)], tolerance: { full: 0, half: 1 },
       chips: [
         { id: 'arrives', label: 'The request arrives', at: ym(2026, 3), factId: 'sar-f2' },
@@ -127,7 +125,7 @@ const steps = [
       ],
       explain: 'One month from receipt: April. A complex request can take two further months: June, if you tell the person within the first month.', factId: 'sar-f2',
     }),
-    { type: 'order', prompt: 'You are not sure who sent a request, so you ask for proof of identity. Put these in order, first to last.', items: ['The request arrives', 'You ask for proof of identity', 'The proof arrives: the month starts', 'Your reply is due'], explain: 'Ask for identity as soon as possible: the one-month time limit starts only when you receive it.', factId: 'sar-f6' },
+    { type: 'order', prompt: 'You are not sure who sent a request, so you ask for proof of identity. What happens, first to last?', items: ['The request arrives', 'You ask for proof of identity', 'The proof arrives: the month starts', 'Your reply is due'], explain: 'Ask for identity as soon as possible: the one-month time limit starts only when you receive it.', factId: 'sar-f6' },
   ]),
   lesson('breaches', 'A breach at 4pm on a Friday', [
     'A breach is more than a hack: a spreadsheet sent to the wrong client is one too. What matters is the risk to the people in it.',
@@ -151,11 +149,11 @@ const steps = [
   ]),
   check('check-breaches', 'Check: the first 72 hours', [
     { type: 'single', prompt: 'Which of these would normally need to be reported to the ICO?', choices: ['A stolen customer database usable for identity fraud', 'A lost staff telephone list', 'A file deleted and restored from backup the same hour', 'An email sent to the right person a day late'], answer: 'A stolen customer database usable for identity fraud', explain: 'The ICO gives these two examples: a stolen customer database usable for identity fraud needs reporting; a lost staff phone list normally does not.', factId: 'br-f5' },
-    estimateQuestion('Within how many hours of becoming aware of a reportable breach must it reach the regulator, where feasible? Drag the marker.', {
+    estimateQuestion('Within how many hours of becoming aware of a reportable breach must it reach the regulator, where feasible?', {
       range: [0, 168], unit: 'number', format: 'plain', answer: 72, tolerance: { kind: 'abs', full: 0, half: 24 },
       explain: 'Not later than 72 hours after becoming aware of it, where feasible; if it takes longer, give the reasons for the delay.', factId: 'br-f3',
     }),
-    { type: 'match', prompt: 'Match each situation to who you tell.', targets: ['The regulator, within 72 hours', 'The people affected, without undue delay', 'Your own breach record only'], pairs: [{ item: 'A risk to people is likely', target: 'The regulator, within 72 hours' }, { item: 'A high risk to people is likely', target: 'The people affected, without undue delay' }, { item: 'A risk to people is unlikely', target: 'Your own breach record only' }], explain: 'A likely risk is reported to the regulator; a likely high risk also means telling the people affected; an unlikely risk is still recorded, with the reasons, like every breach.', factId: 'br-f7' },
+    { type: 'match', prompt: 'Who do you tell in each situation?', targets: ['The regulator, within 72 hours', 'The people affected, without undue delay', 'Your own breach record only'], pairs: [{ item: 'A risk to people is likely', target: 'The regulator, within 72 hours' }, { item: 'A high risk to people is likely', target: 'The people affected, without undue delay' }, { item: 'A risk to people is unlikely', target: 'Your own breach record only' }], explain: 'A likely risk is reported to the regulator; a likely high risk also means telling the people affected; an unlikely risk is still recorded, with the reasons, like every breach.', factId: 'br-f7' },
   ]),
   {
     stepId: 'data-map', kind: 'exercise', title: 'Team exercise: where our customer data lives', required: false,

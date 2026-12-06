@@ -104,7 +104,7 @@ export function gptScript(path) {
     // ---- lesson 1
     chapter('ch-data', 'data', 'next-character', 'Lesson 1', 'Predict the next character', { scene: 'learning', alt: 'Books under a lamp.' }),
     segment('next-character', 'data', L(472, 1331), 'Watch: the data, tokenization and batches', 'Reading the data, character tokenization, the train and validation split, and batches.'),
-    estimate('q-text-size', 'next-character', 'data', 'How many characters long is the tiny Shakespeare text? Drag the marker.', {
+    estimate('q-text-size', 'next-character', 'data', 'How many characters long is the tiny Shakespeare text?', {
       scale: 'log', range: [1e4, 1e8], unit: 'number', format: 'count', answer: 1115394, tolerance: { kind: 'ratio', full: 0.25, half: 1 },
       reveal: '1,115,394 characters, about 1 MB: small enough to train on in minutes.', factId: 'g-f2', title: 'Estimate it',
     }),
@@ -129,7 +129,7 @@ export function gptScript(path) {
     // ---- lesson 4
     chapter('ch-self-attention', 'self-attention', 'self-attention', 'Lesson 4', 'Self-attention', { scene: 'team-meeting', alt: 'A table of people.' }),
     segment('self-attention', 'self-attention', L(3618, 4751), 'Watch: positional encoding and self-attention', 'Positional encoding, self-attention itself, and six notes on it, ending with why scores are divided by the square root of the head size.'),
-    predict('q-predict-scale', 'self-attention', 'self-attention', 'Drop the 1 over square root of head size scaling, with large heads. What happens to the softmax?',
+    predict('q-predict-scale', 'self-attention', 'self-attention', 'Without the 1 over square root of head size scaling, with large heads, what happens to the softmax?',
       ['It gets very peaked, with tiny gradients', 'It spreads out evenly', 'Nothing changes', 'It gives negative weights'],
       'It gets very peaked, with tiny gradients',
       'Large dot products push the softmax toward one position, into regions with extremely small gradients. Scaling keeps it soft enough to learn.',

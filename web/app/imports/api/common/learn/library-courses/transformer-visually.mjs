@@ -40,7 +40,7 @@ const steps = [
   ]),
   check('check-embedding', 'Check: tokens become vectors', [
     { type: 'single', prompt: 'One column of the input embedding is made by adding which two columns?', choices: ['The token\'s embedding and its position\'s embedding', 'The token\'s index and its position', 'Two copies of the token\'s embedding', 'The query and the key'], answer: 'The token\'s embedding and its position\'s embedding', explain: 'The token index picks a column of the token embedding matrix, the position picks one of the position embedding matrix, and the two are added.', factId: 'tv-f4' },
-    treeQuestion('Sort each block of the walkthrough\'s 3D view: is it learned during training (a weight), or worked out for each input?', {
+    treeQuestion('Is each block learned in training, or worked out for each input?', {
       root: 'The blocks of the model',
       parents: [
         { id: 'weights', label: 'Learned in training (drawn blue)' },
@@ -54,7 +54,7 @@ const steps = [
       ],
       explain: 'Both embedding matrices are learned in training (drawn blue). The token indices and the input embedding built from them are worked out for each input.', factId: 'tv-f5',
     }),
-    estimateQuestion('GPT-3: a vocabulary of 50,257 tokens and 12,288 numbers per embedding. How many weights in its token embedding matrix? Drag the marker.', {
+    estimateQuestion('GPT-3: a vocabulary of 50,257 tokens and 12,288 numbers per embedding. How many weights in its token embedding matrix?', {
       scale: 'log', range: [1e4, 1e11], unit: 'number', format: 'count', answer: 617558016, tolerance: { kind: 'ratio', full: 0.25, half: 1 },
       explain: 'One column per token: 50,257 x 12,288 = 617,558,016 weights, before the model has done anything.', factId: 'tv-f8',
     }),
@@ -73,7 +73,7 @@ const steps = [
   ]),
   check('check-layer-norm', 'Check: layer norm', [
     { type: 'truefalse', prompt: 'Layer norm rescales each column (each token\'s vector) on its own, not the whole matrix at once.', answer: true, explain: 'It normalizes the values in each column of the matrix separately.', factId: 'tv-f10' },
-    slotQuestion('Assemble layer norm for one column, first step on the left.', {
+    slotQuestion('What does layer norm do for one column, step by step?', {
       slots: [
         { id: 'stats', label: 'First', caption: 'Find the column\'s mean and standard deviation (the card: Welford\'s algorithm, one pass).' },
         { id: 'scale', label: 'Then', caption: 'Subtract the mean and divide by the standard deviation (epsilon keeps it from dividing by zero).' },
@@ -108,9 +108,9 @@ const steps = [
     { id: 'tv-f23', text: 'GPT-3 runs 96 attention heads inside each block.', source: LESSONS.attention, check: 'GPT-3, for example, uses 96 attention heads inside each block' },
   ]),
   check('check-attend', 'Check: self-attention', [
-    { type: 'match', prompt: 'Match each vector to its job in one attention head.', targets: ['What this column is looking for', 'What it is matched on', 'What it passes along'], pairs: [{ item: 'Query', target: 'What this column is looking for' }, { item: 'Key', target: 'What it is matched on' }, { item: 'Value', target: 'What it passes along' }], explain: 'A column compares its query with the keys of the columns before it; the output is their values, weighted by those scores.', factId: 'tv-f21' },
+    { type: 'match', prompt: 'What job does each vector do in one attention head?', targets: ['What this column is looking for', 'What it is matched on', 'What it passes along'], pairs: [{ item: 'Query', target: 'What this column is looking for' }, { item: 'Key', target: 'What it is matched on' }, { item: 'Value', target: 'What it passes along' }], explain: 'A column compares its query with the keys of the columns before it; the output is their values, weighted by those scores.', factId: 'tv-f21' },
     // llm-viz counts positions from t = 0, as the walkthrough does
-    treeQuestion('Six tokens, t = 0 to t = 5. Sort each position under what the causal mask lets the token at t = 3 do with it.', {
+    treeQuestion('Six tokens, t = 0 to t = 5. What does the causal mask let the token at t = 3 do with each position?', {
       root: 'The token at t = 3',
       parents: [
         { id: 'sees', label: 'Its query meets this key' },
@@ -143,7 +143,7 @@ const steps = [
   ]),
   check('check-softmax', 'Check: softmax', [
     { type: 'single', prompt: 'Add 100 to every score in a row, then apply softmax. What happens to the shares?', choices: ['Nothing: they come out the same', 'They all get larger', 'The largest becomes 1, the rest 0', 'They no longer add up to 1'], answer: 'Nothing: they come out the same', explain: 'Adding a constant to every input leaves the softmax unchanged: that is why subtracting the max is safe.', factId: 'tv-f25' },
-    { type: 'order', prompt: 'Put the card\'s softmax in order, first at the top.', items: ['Find the row\'s largest score', 'Add up e to the power of each score minus that max', 'Each share: e to its score minus the max, over that sum'], explain: 'Pass 1 finds the max, pass 2 the shifted sum; the apply step divides each shifted exponential by it.', factId: 'tv-f28' },
+    { type: 'order', prompt: 'What does the card\'s softmax do, in order?', items: ['Find the row\'s largest score', 'Add up e to the power of each score minus that max', 'Each share: e to its score minus the max, over that sum'], explain: 'Pass 1 finds the max, pass 2 the shifted sum; the apply step divides each shifted exponential by it.', factId: 'tv-f28' },
     estimateQuestion('The token at t = 3 attends over its row of the attention matrix, up to the diagonal. How many scores does that row\'s softmax share out?', {
       range: [0, 11], unit: 'number', format: 'plain', answer: 4, tolerance: { kind: 'abs', full: 0, half: 1 },
       explain: 'Up to the diagonal: t = 0, 1, 2 and 3, so 4 scores share the 1.', factId: 'tv-f27',
@@ -162,7 +162,7 @@ const steps = [
   ]),
   check('check-mlp', 'Check: projection, residual and the MLP', [
     { type: 'single', prompt: 'After attention and its projection, what is the output added to?', choices: ['The column that came into the layer', 'The next token\'s column', 'The token embedding matrix', 'Nothing: it replaces the column'], answer: 'The column that came into the layer', explain: 'It is added element-wise to the layer\'s input: the residual connection. The MLP\'s output is added back the same way.', factId: 'tv-f30' },
-    slotQuestion('Assemble the MLP for one column, first step on the left.', {
+    slotQuestion('What does the MLP do for one column, step by step?', {
       slots: [
         { id: 'widen', label: 'First', caption: 'A linear layer with bias, from C to 4 x C (c_fc).' },
         { id: 'gelu', label: 'Then', caption: 'GELU on every element: a smooth ReLU.' },
@@ -178,7 +178,7 @@ const steps = [
       decoys: ['Softmax over the vocabulary'],
       explain: 'c_fc to 4 x C, GELU, c_proj back to C, then the residual add: the four lit lines on the card.', factId: 'tv-f31',
     }),
-    estimateQuestion('GPT-3: 12,288 channels, an MLP four times as wide. Its two MLP matrices in one block hold about how many parameters? Drag the marker.', {
+    estimateQuestion('GPT-3: 12,288 channels, an MLP four times as wide. Its two MLP matrices in one block hold about how many parameters?', {
       scale: 'log', range: [1e6, 1e12], unit: 'number', format: 'count', answer: 1207959552, tolerance: { kind: 'ratio', full: 0.25, half: 1 },
       explain: '12,288 x 49,152 for the way up and the same for the way down: about 1.2 billion, in every block.', factId: 'tv-f33',
     }),
@@ -194,12 +194,12 @@ const steps = [
     { id: 'tv-f39', text: 'GPT-3 had 175 billion parameters.', source: LESSONS.gpt, check: 'GPT-3, for example, had an astounding 175 billion parameters' },
   ]),
   check('check-stacking', 'Check: stack the blocks', [
-    { type: 'order', prompt: 'llm-viz defines these four model shapes. Order them by how many blocks they stack, fewest at the top.', items: ['nano-gpt', 'GPT-2 (small)', 'GPT-2 (XL)', 'GPT-3'], explain: '3, 12, 48 and 96 blocks.', factId: 'tv-f38' },
-    estimateQuestion('GPT-3 stacks 96 blocks. How many parameters does the whole model have? Drag the marker.', {
+    { type: 'order', prompt: 'llm-viz defines these four model shapes. Which stacks the fewest blocks, and which the most?', items: ['nano-gpt', 'GPT-2 (small)', 'GPT-2 (XL)', 'GPT-3'], explain: '3, 12, 48 and 96 blocks.', factId: 'tv-f38' },
+    estimateQuestion('GPT-3 stacks 96 blocks. How many parameters does the whole model have?', {
       scale: 'log', range: [1e6, 1e13], unit: 'number', format: 'count', answer: 175e9, tolerance: { kind: 'ratio', full: 0.25, half: 1 },
       explain: 'About 175 billion. The MLPs alone, at about 1.2 billion a block, are about two thirds of it.', factId: 'tv-f39',
     }),
-    treeQuestion('As the walkthrough suggests (a tendency, not a proven map), sort each skill under the layers that might learn it.', {
+    treeQuestion('Which layers might learn each skill? (A tendency, not a rule.)', {
       root: 'A deep stack of blocks',
       parents: [
         { id: 'early', label: 'Earlier layers might learn' },
@@ -230,7 +230,7 @@ const steps = [
   ]),
   check('check-output', 'Check: the output', [
     { type: 'single', prompt: 'Six tokens went in. Which column\'s probabilities choose the next token?', choices: ['The last column\'s', 'The first column\'s', 'The average of all six', 'The column with the highest score'], answer: 'The last column\'s', explain: 'Stepping through time, the model uses the last column\'s probabilities to choose the next token.', factId: 'tv-f42' },
-    slotQuestion('Assemble one token\'s trip through the model, first step on the left.', {
+    slotQuestion('What is one token\'s trip through the model, step by step?', {
       slots: [
         { id: 'embed', label: 'First', caption: 'Token embedding plus position embedding.' },
         { id: 'blocks', label: 'Then', caption: 'Every transformer block, one after another.' },

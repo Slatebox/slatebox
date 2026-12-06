@@ -104,7 +104,7 @@ export function threatScript(path) {
     chapter('ch-values', 'values', 'values', 'Briefings 2 and 3', 'Values and principles', { scene: 'growth-summit', alt: 'Paths climbing a hill together.' }),
     X.values,
     // a ranking with the class view: which trade would change this team most
-    rank('q-rank-values', 'values', 'values', 'Which value would change your team the most? Rank them, biggest change first.', ['Fixing design issues over checkboxes', 'People over tools', 'Understanding over a snapshot', 'Doing over talking', 'Refining over one delivery'], { title: 'Rank it, then see the class', direction: 'biggest change first' }),
+    rank('q-rank-values', 'values', 'values', 'Which value would change your team the most?', ['Fixing design issues over checkboxes', 'People over tools', 'Understanding over a snapshot', 'Doing over talking', 'Refining over one delivery'], { title: 'Rank it, then see the class', direction: 'biggest change first' }),
     predict('q-predict-when', 'principles', 'values', 'When does threat modeling do the most for a system\'s security and privacy?', ['Early, and often as the design changes', 'Once, just before launch', 'After the first incident', 'Whenever an auditor asks'],
       'Early, and often as the design changes',
       'The best use of threat modeling is early and frequent analysis, following design changes one manageable piece at a time.',
@@ -115,12 +115,12 @@ export function threatScript(path) {
     chapter('ch-patterns', 'patterns', 'patterns', 'Briefing 4', 'Patterns and anti-patterns', { scene: 'science-lab', alt: 'A workbench: craft and science together.' }),
     X.patterns,
     // honest answers: the class order shows which trap the team falls into most
-    rank('q-rank-traps', 'patterns', 'patterns', 'Which anti-pattern is most like your team today? Rank them, most like us first.', ['One hero does it all', 'Admiring the problem', 'Staring at one part', 'Waiting for the perfect diagram'], { title: 'Rank it, then see the class', direction: 'most like us first' }),
+    rank('q-rank-traps', 'patterns', 'patterns', 'Which anti-pattern is most like your team today?', ['One hero does it all', 'Admiring the problem', 'Staring at one part', 'Waiting for the perfect diagram'], { title: 'Rank it, then see the class', direction: 'most like us first' }),
     eraCheck('patterns', 'check-patterns', 'Check: patterns and anti-patterns'),
     // ---- briefing 5
     chapter('ch-habit', 'habit', 'team-habit', 'Briefing 5', 'Make it a team habit', { scene: 'road-ahead', alt: 'A road that keeps going: the model follows the system.' }),
     // practice, not graded: the group wrote its values first and the team practice three years later
-    timeline('q-when-written', 'team-habit', 'habit', 'Place each on the timeline: when did the working group write it?', {
+    timeline('q-when-written', 'team-habit', 'habit', 'When did the working group write each one?', {
       range: [2016, 2026],
       chips: [
         { id: 'manifesto', label: 'The Manifesto', at: 2020, factId: 'cap-f9' },

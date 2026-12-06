@@ -33,7 +33,7 @@ const steps = [
   ]),
   check('check-derivatives', 'Check: what a derivative tells you', [
     { type: 'single', prompt: 'y = a * b with a = 2 and b = -3. After y.backward(), what is a.grad?', choices: ['-3', '2', '-6', '1'], answer: '-3', explain: 'For a product, a\'s gradient is the other input\'s value (b = -3) times the output\'s gradient (1).', factId: 'bp-f4' },
-    estimateQuestion('a = Value(3.0), y = a**2, then y.backward(). What is a.grad? Drag the marker.', {
+    estimateQuestion('a = Value(3.0), y = a**2, then y.backward(). What is a.grad?', {
       range: [0, 12], unit: 'number', format: 'plain', answer: 6, tolerance: { kind: 'abs', full: 0, half: 1 },
       explain: 'The power rule on the card: 2 times 3 to the power 1, times the output\'s gradient of 1, is 6.', factId: 'bp-f3',
     }),
@@ -54,7 +54,7 @@ const steps = [
   check('check-value-graph', 'Check: a value that remembers', [
     { type: 'single', prompt: 'What does a Value\'s _prev hold?', choices: ['The Values it was made from', 'Its value one step earlier', 'Its gradient', 'Every Value in the program'], answer: 'The Values it was made from', explain: '_prev is the set of children, the inputs the Value was made from.', factId: 'bp-f5' },
     // the expression as micrograd records it: each result hangs under the operation that used it
-    treeQuestion('Build the graph of L = (a * b + c) * f. Place e = a * b under the operation that uses it, then put each input under the operation it feeds.', {
+    treeQuestion('What does the graph of L = (a * b + c) * f look like: which operation uses e = a * b, and which operation does each input feed?', {
       root: 'L = d * f',
       parents: [
         { id: 'plus-c', label: 'd = e + c' },
@@ -81,7 +81,7 @@ const steps = [
     { id: 'bp-f10', text: 'For a product, the second input\'s gradient gets the first input\'s value times the output\'s gradient.', source: MICROGRAD_ENGINE, check: 'other.grad += self.data * out.grad' },
   ]),
   check('check-backprop-by-hand', 'Check: backprop by hand', [
-    { type: 'match', prompt: 'Match each operation to what its backward step does to the gradient.', targets: ['Passes it through unchanged', 'Scales it by the other input\'s value', 'Scales it by n times x to the n minus 1'], pairs: [{ item: 'a + b', target: 'Passes it through unchanged' }, { item: 'a * b', target: 'Scales it by the other input\'s value' }, { item: 'x**n', target: 'Scales it by n times x to the n minus 1' }], explain: 'Read the three _backward functions on the cards: +, * and ** each apply their own local derivative.', factId: 'bp-f9' },
+    { type: 'match', prompt: 'What does each operation\'s backward step do to the gradient?', targets: ['Passes it through unchanged', 'Scales it by the other input\'s value', 'Scales it by n times x to the n minus 1'], pairs: [{ item: 'a + b', target: 'Passes it through unchanged' }, { item: 'a * b', target: 'Scales it by the other input\'s value' }, { item: 'x**n', target: 'Scales it by n times x to the n minus 1' }], explain: 'Read the three _backward functions on the cards: +, * and ** each apply their own local derivative.', factId: 'bp-f9' },
     estimateQuestion('a = 2, b = -3, c = 10, f = -2, and L = (a * b + c) * f. After L.backward(), what is a.grad?', {
       range: [-10, 10], unit: 'number', format: 'plain', answer: 6, tolerance: { kind: 'abs', full: 0, half: 1 },
       explain: 'L = d * f gives d.grad = f = -2. The sum passes -2 to e. e = a * b gives a.grad = b * e.grad = -3 * -2 = 6.', factId: 'bp-f10',
@@ -100,7 +100,7 @@ const steps = [
     { id: 'bp-f13', text: 'Each _backward adds to grad (+=) rather than setting it, so a Value used twice gets the sum of both contributions.', source: MICROGRAD_ENGINE, check: 'self.grad += out.grad' },
   ]),
   check('check-backward-automatic', 'Check: make it automatic', [
-    { type: 'order', prompt: 'Put what backward() does in order, first at the top.', items: ['Order the graph topologically', 'Set the output\'s grad to 1', 'Call each node\'s _backward, output first'], explain: 'build_topo, then self.grad = 1, then reversed(topo).', factId: 'bp-f11' },
+    { type: 'order', prompt: 'What does backward() do, in order?', items: ['Order the graph topologically', 'Set the output\'s grad to 1', 'Call each node\'s _backward, output first'], explain: 'build_topo, then self.grad = 1, then reversed(topo).', factId: 'bp-f11' },
     estimateQuestion('b = a + a, then b.backward(). With micrograd\'s +=, what is a.grad?', {
       range: [0, 5], unit: 'number', format: 'plain', answer: 2, tolerance: { kind: 'abs', full: 0, half: 0.5 },
       explain: 'Both inputs of the sum are a, and each adds 1: a.grad = 2, which is right, since b = 2a.', factId: 'bp-f13',
@@ -135,11 +135,11 @@ const steps = [
   ]),
   check('check-neural-net', 'Check: a neural network from neurons', [
     { type: 'single', prompt: 'In MLP(3, [4, 4, 1]), which layer has no ReLU?', choices: ['The last layer', 'The first layer', 'Every layer', 'None of them'], answer: 'The last layer', explain: 'Every layer but the last is nonlinear.', factId: 'bp-f20' },
-    estimateQuestion('MLP(3, [4, 4, 1]): 3 inputs, two layers of 4 neurons, one output. How many parameters? Drag the marker.', {
+    estimateQuestion('MLP(3, [4, 4, 1]): 3 inputs, two layers of 4 neurons, one output. How many parameters?', {
       range: [0, 100], unit: 'number', format: 'plain', answer: 41, tolerance: { kind: 'abs', full: 0, half: 4 },
       explain: 'Each neuron has one weight per input plus a bias: 4 x (3 + 1) = 16, 4 x (4 + 1) = 20, 1 x (4 + 1) = 5. Total 41.', factId: 'bp-f17',
     }),
-    slotQuestion('Assemble the network from the inside out, smallest piece on the left.', {
+    slotQuestion('What is the network made of, from the smallest piece out?', {
       slots: [
         { id: 'neuron', label: 'First', caption: 'A Neuron: weights times inputs, plus a bias, then ReLU.' },
         { id: 'layer', label: 'Then', caption: 'A Layer: a list of Neurons that all see the same inputs.' },
@@ -166,7 +166,7 @@ const steps = [
   ]),
   check('check-train-it', 'Check: train it', [
     { type: 'single', prompt: 'Which line updates a parameter in micrograd\'s demo?', choices: ['p.data -= learning_rate * p.grad', 'p.grad -= learning_rate * p.data', 'p.data = p.grad', 'p.grad = 0'], answer: 'p.data -= learning_rate * p.grad', explain: 'Each parameter moves against its gradient, scaled by the learning rate.', factId: 'bp-f24' },
-    slotQuestion('Assemble one training step, as the demo runs it, first on the left.', {
+    slotQuestion('What happens in one training step, as the demo runs it?', {
       slots: [
         { id: 'forward', label: 'First', caption: 'Forward: run the model and compute the loss.' },
         { id: 'zero', label: 'Then', caption: 'model.zero_grad(): clear last step\'s gradients.' },
