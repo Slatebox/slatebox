@@ -1,7 +1,8 @@
 // The bar on a Living architecture slate that anyone with its link opens (a public repository's, from
 // "Open in Slatebox ›" on its GitHub page): whose architecture it is, "Make one for your repo (free)"
-// (the recipe's install wizard, which signs a visitor up on its first step) and, for someone outside the team, "Request to join <team>". Small, at the
-// bottom, and it closes. Nothing on any other slate (architecturePublic.view answers null).
+// (the recipe's install wizard, which signs a visitor up on its first step) and, for someone signed in outside the team, "Request to join <team>".
+// Someone signed out sees neither the team's name nor a join offer, only "Make one" and "Try Slatebox free"
+// (review 2026-12-06). Small, at the bottom, and it closes. Nothing on any other slate (architecturePublic.view answers null).
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
@@ -14,7 +15,7 @@ import { Link as RouterLink } from '../router'
 import CONSTANTS from '../../api/common/constants'
 import { viewerBarWords } from '../../api/common/architecture-public.mjs'
 import { readRemembered } from '../../api/common/growth.mjs'
-import { archJoinLoginPath, recipeInstallPath, rememberLoginReturn } from '../../api/common/login-return.mjs'
+import { recipeInstallPath } from '../../api/common/login-return.mjs'
 
 const JOIN_WORDS = {
   pending: 'Request sent. The team’s admins will answer it.',
@@ -32,6 +33,7 @@ function tell(step, shareId) {
 
 export default function ArchitectureViewerBar({ shareId }) {
   const userId = useTracker(() => Meteor.userId())
+  const guest = useTracker(() => Boolean(Meteor.user()?.isAnonymous))
   const [view, setView] = useState(null)
   const [closed, setClosed] = useState(false)
   const [note, setNote] = useState('')
@@ -74,14 +76,10 @@ export default function ArchitectureViewerBar({ shareId }) {
   })
 
   if (!view || closed || view.member) return null
-  const words = viewerBarWords({ repo: view.repo, teamName: view.team?.name })
-  const signedOut = !userId || view.join === 'sign-in'
+  // signed out (or a guest): the server names no team; the bar offers only to make one's own
+  const signedOut = !userId || guest || view.join === 'sign-in'
+  const words = viewerBarWords({ repo: view.repo, teamName: view.team?.name, signedOut })
   const make = recipeInstallPath('github-architecture')
-  // the sign-in (or a new account's email link) comes back here to ask
-  const rememberAsk = () => {
-    tell('join', shareId)
-    try { rememberLoginReturn(localStorage, `/canvas/${shareId}?join=1`, Date.now()) } catch { /* storage blocked */ }
-  }
   return (
     <Box role="region" aria-label="About this architecture" data-arch-viewer-bar=""
       sx={{
@@ -97,14 +95,14 @@ export default function ArchitectureViewerBar({ shareId }) {
       {words.join && view.join === 'open' && (
         <Button size="small" variant="outlined" disabled={busy} onClick={() => requestJoin()} data-arch-join="">{words.join}</Button>
       )}
-      {words.join && signedOut && (
-        <Button size="small" variant="outlined" component={RouterLink} to={archJoinLoginPath(shareId)}
-          onClick={rememberAsk} data-arch-join="">{words.join}</Button>
+      {words.try && (
+        <Button size="small" variant="outlined" component={RouterLink} to="/signup"
+          onClick={() => tell('make', shareId)} data-arch-try="">{words.try}</Button>
       )}
-      {!note && backToAsk && view.join === 'open' && view.team && (
+      {!note && !signedOut && backToAsk && view.join === 'open' && view.team && (
         <Typography variant="body2" color="text.secondary" role="status" data-arch-join-confirm="">You are signed in. Send your request to {view.team.name}?</Typography>
       )}
-      {(note || JOIN_WORDS[view.join]) && (
+      {!signedOut && (note || JOIN_WORDS[view.join]) && (
         <Typography variant="body2" color="text.secondary" role="status" data-arch-join-state={view.join}>{note || JOIN_WORDS[view.join]}</Typography>
       )}
       <IconButton size="small" aria-label="Close" onClick={() => setClosed(true)}><CloseIcon fontSize="small" /></IconButton>

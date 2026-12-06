@@ -106,6 +106,7 @@ import { releaseAskChip } from '../common/askChipPress.mjs'
 import { drillDirection, noteIdsOf, screenBoxIn, screenBoxOf, solidColor } from '../../api/common/drill-zoom.mjs'
 import { backgroundOf, cameraOf, drillMemory, lowerVeil, raiseVeil, rememberDrill, saveCamera, noteBackFrom } from '../common/drillVeil'
 import DrillHint from '../components/DrillHint'
+import { arrivedByDrill, browserStorage, markWelcomeSeen, welcomeDue } from '../../api/common/canvas-welcome.mjs'
 import useConversationPreview from '../components/useConversationPreview'
 import { cardsPredateLook } from '../../api/common/workshop-look.mjs'
 // A board's conversation (its lane, rule and map sentences) loads only on a slate that holds a board.
@@ -298,6 +299,9 @@ export default function Canvas() {
   // "Browse all boards" on the first run opens the new slate with the library showing.
   // The state is cleared once acted on, so a reload of the slate does not open the library again.
   const routeLocation = useLocation()
+  // Whether this slate was reached by a drill (openSlate's { fromShareId }): loadSlate shows no welcome then.
+  const arrivedByDrillRef = React.useRef(false)
+  arrivedByDrillRef.current = arrivedByDrill(routeLocation.state)
   useEffect(() => {
     if (!routeLocation.state?.openLibrary) return
     setNativeChatOpen(true)
@@ -873,7 +877,10 @@ export default function Canvas() {
         // Interactive slates show the available action or viewing permission on the board.
         if (!resuming && !slateBase.creative && !asEmbed && !slateBase.options.isEmbedded &&
           !slateBase.options.basedOnTemplate && Meteor.userId() !== slateBase.userId &&
-          (!isGuest || slateBase.options.isUnlisted || slateBase.options.isPublic)) {
+          (!isGuest || slateBase.options.isUnlisted || slateBase.options.isPublic) &&
+          // never on a drill, and a visitor without an account sees it once (canvas-welcome.mjs)
+          welcomeDue({ signedIn: Boolean(Meteor.userId()) && !Meteor.user()?.isAnonymous, drilled: arrivedByDrillRef.current, local: browserStorage('localStorage'), session: browserStorage('sessionStorage') })) {
+          markWelcomeSeen({ local: browserStorage('localStorage'), session: browserStorage('sessionStorage') })
           await confirmService.show({
             theme,
             title: 'Welcome to Slatebox!',
