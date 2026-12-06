@@ -12,7 +12,7 @@ import {agentLabel,firstNameOf} from '../../api/common/agent-label.mjs'
 import AddStrip,{AddShort} from './library/AddStrip'
 import ChatTurn,{ChatThinking} from './ChatTurn'
 import {firstRunGreeting} from '../../api/common/first-slate-starters.mjs'
-import {draftWaitWords,keptReply} from '../../api/common/chat-words.mjs'
+import {DRAFT_WAIT_GAVE_WAY,DRAFT_WAIT_TRIES,draftWaitWords,keptReply} from '../../api/common/chat-words.mjs'
 import {loadLibrary} from './library/libraryBus'
 import BoardRules from './workshop/BoardRules'
 import {previewAsksForCards,previewHeading,previewKeepSentence,previewSaidLine} from '../../api/common/conversation-preview.mjs'
@@ -244,7 +244,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   const forget=id=>store(historyNow.current.filter(turn=>turn.id!==id))
   // A drawing asked for past the draft burst (canvasConversation.preview says busy, with retryAfterMs): the wait is
   // counted down in its turn ("One moment: I can start the next drawing in 20 seconds."), and the request is sent
-  // again when the time is up, while the person stays. A newer request, or closing the conversation, drops it.
+  // again when the time is up, while the person stays: up to DRAFT_WAIT_TRIES times in a row, then Try again. A newer
+  // request gives it way (its turn says so, with Try again); closing the conversation drops it.
   const [draftWait,setDraftWait]=useState(null)
   useEffect(() => {
     if(!draftWait) return undefined
@@ -253,7 +254,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       const left=draftWait.until-Date.now()
       if(left>0) {remember({id:draftWait.id,message:draftWait.message,reply:draftWaitWords(left),waiting:true});return}
       setDraftWait(null)
-      ask(draftWait.message,{replace:draftWait.id,outside:draftWait.outside})
+      ask(draftWait.message,{replace:draftWait.id,outside:draftWait.outside,waits:draftWait.waits})
     }
     const timer=setInterval(tick,1000)
     return () => clearInterval(timer)
@@ -283,13 +284,15 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   // notFeedback: asked again from a feedback card's "No, do it on the slate": the words go to the slate as they are.
   // outside: the words were not typed by the person (an agent's starter, a library entry's add message, the voice agent,
   // the brief): a share/present card they open runs nothing, and an action they name waits for the person's click on its card.
-  async function ask(message,{to=null,replace=null,notFeedback=false,outside=false}={}) {
+  async function ask(message,{to=null,replace=null,notFeedback=false,outside=false,waits=0}={}) {
     if(inFlight.current || !message.trim()) return
     inFlight.current=true;setBusy('asking');setError('');setRefusal(null)
     const turn=++asked.current
     before.current=readNodes()
     // The person's message is in the conversation at once, whatever happens next.
     const id=replace || 'turn-'+Date.now()
+    // A drawing still waiting out the draft burst gives way to this newer request: never a countdown left frozen.
+    historyNow.current.filter(row=>row.waiting && row.id!==id).forEach(waiting=>remember({id:waiting.id,message:waiting.message,reply:DRAFT_WAIT_GAVE_WAY,failed:true,next:{kind:'retry'}}))
     setText('')
     try {
       // Who it goes to: a named agent, the agent the conversation is with, or Slatebox (routeMessage).
@@ -423,9 +426,9 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     } catch(e) {
       if(turn===asked.current) {
         const wait=e?.error==='busy' ? Math.min(60000,Math.floor(Number(e.details?.retryAfterMs)||0)) : 0
-        if(wait>0) {
+        if(wait>0 && waits<DRAFT_WAIT_TRIES) {
           remember({id,message,reply:draftWaitWords(wait),waiting:true})
-          setDraftWait({id,message,turn,outside,until:Date.now()+wait})
+          setDraftWait({id,message,turn,outside,waits:waits+1,until:Date.now()+wait})
           return {text:draftWaitWords(wait),ok:false}
         }
         // A refusal the pay sheet answers is said in the conversation, its ways on inside the message. Anything else is
