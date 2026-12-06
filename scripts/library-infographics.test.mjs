@@ -272,11 +272,13 @@ test('the publish dialog: an unpublished presentation is offered unticked, a pub
   assert.match(dialog, /offersPresentation\(kind\) && deckChoice && \(/, 'no checkbox when there is no presentation')
 })
 
-test('an infographic item page names its kind and is its own canonical page; with infographics off it says nothing', () => {
+test('an infographic item page names its kind and is its own canonical page; where the library holds none it says nothing', () => {
   const item = { slug: 'remote-work-ab12', status: 'published', kind: 'infographic', origin: 'user', title: 'Remote work', summary: 'Hybrid now', authorName: 'Ada' }
   const where = { appOrigin: 'https://app.slatebox.test', siteOrigin: 'https://slatebox.test' }
   const head = libraryItemHead(item, { ...where, infographicsOn: true })
-  assert.match(head, /Remote work · Infographic · Slatebox library/)
+  // its share title, picture and structured data (library-infographics-catalog.test.mjs reads them in full)
+  assert.match(head, /<meta property="og:title" content="Remote work · Infographic · Slatebox">/)
+  assert.match(head, /<meta property="og:image" content="https:\/\/app\.slatebox\.test\/library\/remote-work-ab12\/og\.png">/)
   assert.match(head, /<link rel="canonical" href="https:\/\/app\.slatebox\.test\/library\/remote-work-ab12">/)
   assert.equal(libraryItemHead(item, where), '<meta name="robots" content="noindex">')
   assert.match(libraryItemHead({ ...item, kind: 'slate' }, where), /href="https:\/\/slatebox\.test\/gallery\/remote-work-ab12\/"/, 'a slate keeps the marketing copy as canonical')
@@ -291,9 +293,10 @@ test('the pages: the card shows the badge and Play outside its link; Play opens 
   assert.match(app('client/main.jsx'), /path="\/library\/:slug\/play" element=\{<LibraryPlay \/>\}/)
   assert.match(app('imports/ui/pages/LibraryPlay.jsx'), /kind === 'course' \? <CoursePlayer \/> : <Present \/>/)
   assert.match(app('imports/ui/pages/Present.jsx'), /load=\{libraryDeck\}/)
-  assert.match(app('imports/ui/components/slate/SlateSharing.jsx'), /publishKindFor\(ownSlate, infographicsHere\(\)\)/)
+  // Share publishes one as an infographic wherever the library holds them (the library's switch, on by default; 2026-12-06)
+  assert.match(app('imports/ui/components/slate/SlateSharing.jsx'), /publishKindFor\(ownSlate, libraryInfographicsHere\(\)\)/)
   assert.match(app('imports/ui/pages/Library.jsx'), /kindTabsFor\(tabsShown\(stats\)\)/)
-  assert.match(app('server/library/meteor.js'), /infographics: infographicsHere,/)
+  assert.match(app('server/library/meteor.js'), /infographics: libraryInfographicsHere,/)
 })
 
 test("a published infographic never names its author's slates: a fact drawn from a slate keeps its title, not its shareId", () => {

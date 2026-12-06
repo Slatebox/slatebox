@@ -1495,7 +1495,7 @@ export function createLibraryCore(deps) {
   }
 
   // Library packages: the public catalog, Download package, Upload and Copy into my install (package-import.mjs).
-  const packaged = createLibraryPackages({ items, versions, events, counters, newId, now, appOrigin, loadUser, isReviewer, fork, previewOf, hooks: packages })
+  const packaged = createLibraryPackages({ items, versions, events, counters, newId, now, appOrigin, loadUser, isReviewer, fork, previewOf, hooks: packages, infographicsOn })
 
   return {
     catalog: packaged.catalog, package: packaged.package, importPackage: packaged.importPackage, remoteCatalog: packaged.remoteCatalog, upstreamUpdate: packaged.upstreamUpdate,

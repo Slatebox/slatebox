@@ -9,7 +9,7 @@
 //   packages/<id>.slatebox.json   one library package per item (server/library/package.mjs)
 //   cloud-did.json        Slatebox Cloud's DID document (did:web:slatebox.com), to check Cloud's signatures offline
 //
-// Every built-in item (smart components, slates, presentations, the courses production seeds) is packaged here from
+// Every built-in item (smart components, slates, presentations, the courses and infographics production seeds) is packaged here from
 // this checkout, with no network: the same seeders the app runs at start, over in-memory stores. Then, unless --offline,
 // Cloud's published community items are fetched from its public catalog (library.catalog, library.package) and its
 // did.json from slatebox.com. Whatever can't be fetched is kept from the snapshot already in <dir>, so a build without
@@ -39,6 +39,7 @@ export async function builtinPackages({ origin = CLOUD, now = () => Date.parse('
   const { seedLibrarySlates } = await import('../web/app/server/library/slate-pack.mjs')
   const { retireReplacedTemplates } = await import('../web/app/server/library/migrate.mjs')
   const { seedCoursePack } = await import('../web/app/server/learn/course-pack.mjs')
+  const { seedInfographicShowcase } = await import('../web/app/server/library/infographic-showcase.mjs')
   const { createCourseSource, COMPILE_VERSION } = await import('../web/app/server/learn/course-import.mjs')
   const { SEEDED_LIBRARY_COURSES } = await import('../web/app/imports/api/common/learn/library-courses/index.mjs')
   const stores = { items: libraryCollection(), versions: libraryCollection(), events: libraryCollection() }
@@ -53,10 +54,12 @@ export async function builtinPackages({ origin = CLOUD, now = () => Date.parse('
   await seedLibrarySlates({ ...seeded, apply: applyPlanToJSON })
   // the courses production seeds (a held one stays out, as it does on Cloud)
   await seedCoursePack({ ...seeded, secrets, courses: SEEDED_LIBRARY_COURSES })
+  // the infographics production seeds (a held one stays out, as it does on Cloud)
+  await seedInfographicShowcase({ ...seeded, apply: applyPlanToJSON, env: 'production' })
   const hooks = { courseEntry: createCourseSource({ secrets }), compilerVersion: COMPILE_VERSION }
   const core = createLibraryCore({
     ...stores, slates: libraryCollection(), saveCore: null, isLibraryReviewer: async () => false, loadUser: async () => null,
-    generateShareId: async () => 'x', newId, now, appOrigin: () => origin, packages: () => hooks,
+    generateShareId: async () => 'x', newId, now, appOrigin: () => origin, packages: () => hooks, infographics: () => true,
   })
   const entries = []
   const packages = {}

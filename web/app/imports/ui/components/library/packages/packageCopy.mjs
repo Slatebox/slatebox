@@ -2,8 +2,8 @@
 // Slatebox library). Pure: tested in scripts/library-package-ui.test.mjs.
 import { LIBRARY_LICENSES, upstreamLine } from '../../../../api/common/library-model.mjs'
 
-export const PACKAGE_UI_KINDS = Object.freeze(['component', 'slate', 'presentation', 'course'])
-export const KIND_WORDS = Object.freeze({ component: 'Smart component', slate: 'Slate', presentation: 'Presentation', course: 'Course' })
+export const PACKAGE_UI_KINDS = Object.freeze(['component', 'slate', 'presentation', 'infographic', 'course'])
+export const KIND_WORDS = Object.freeze({ component: 'Smart component', slate: 'Slate', presentation: 'Presentation', infographic: 'Infographic', course: 'Course' })
 
 /** Whether an item's page offers Download package: a published component, slate, presentation or course. */
 export const canDownloadPackage = (item) => Boolean(item && PACKAGE_UI_KINDS.includes(item.kind) && (!item.status || item.status === 'published'))
@@ -47,7 +47,7 @@ export function readPackageFile(text) {
   let pkg
   try { pkg = JSON.parse(text) } catch { return { problem: 'This file is not a library package (it is not JSON).' } }
   if (pkg?.format !== 'slatebox-library-package') return { problem: 'This file is not a Slatebox library package.' }
-  if (!PACKAGE_UI_KINDS.includes(pkg?.item?.kind)) return { problem: 'Only smart components, slates, presentations and courses can be brought in.' }
+  if (!PACKAGE_UI_KINDS.includes(pkg?.item?.kind)) return { problem: 'Only smart components, slates, presentations, infographics and courses can be brought in.' }
   let origin = ''
   try { origin = new URL(pkg.source?.origin).host } catch { origin = '' }
   return { pkg, title: pkg.item.title, kind: KIND_WORDS[pkg.item.kind], author: pkg.attribution?.author || '', license: licenseName(pkg.license?.id), origin, signed: Boolean(pkg.proof) }

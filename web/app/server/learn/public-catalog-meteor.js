@@ -14,6 +14,9 @@ import { createCourseOg, mountCourseRoutes } from './course-og.mjs'
 import { renderSvgToPng } from '../common/render-svg.mjs'
 import { createBudget } from '../attestations/routes.mjs'
 import { clientAddress } from '../actions/http.mjs'
+import { createInfographicOg } from '../library/infographic-og.mjs'
+import { infographicDrawing } from '../actions/infographics/export.mjs'
+import { libraryInfographicsHere } from '../../imports/api/common/infographics/flag.mjs'
 
 const appOrigin = () => (Meteor.settings.public?.baseUrl || Meteor.absoluteUrl()).replace(/\/$/, '')
 // the marketing site holds a course's canonical page on Slatebox Cloud; a self-hosted server has none
@@ -41,9 +44,20 @@ const courseOg = createCourseOg({
   render: async (svg) => (await renderSvgToPng(svg, { density: 72, timeoutMs: 15000, maxInputBytes: 2 * 1024 * 1024, limitInputPixels: 4e6, waitMs: 8000 })).png,
 })
 
-/** GET /library/<slug>/og.png and GET /c/<slug> on the app's express app. */
+// A published infographic's share picture (library/infographic-og.mjs): the route answers a course's first, then this.
+const drawing = infographicDrawing()
+const infographicOg = createInfographicOg({
+  items: LibraryItems.rawCollection(),
+  versions: LibraryVersions.rawCollection(),
+  draw: (slate, frame) => drawing.slateSvg(drawing.picture(slate), { frame }),
+  render: async (svg) => (await renderSvgToPng(svg, { density: 72, timeoutMs: 15000, maxInputBytes: 4 * 1024 * 1024, limitInputPixels: 4e6, waitMs: 8000 })).png,
+  on: libraryInfographicsHere,
+})
+const libraryOg = { picture: async (slug) => (await courseOg.picture(slug)) || infographicOg.picture(slug) }
+
+/** GET /library/<slug>/og.png, GET /c/<slug> and GET /i/<slug> on the app's express app. */
 export function mountPublicCourseRoutes(app) {
   // the caller's own address behind the proxies in front of the app (as /api/v1 counts it)
   const forwardedCount = Number.parseInt(process.env.HTTP_FORWARDED_COUNT, 10) || 0
-  mountCourseRoutes(app, { og: courseOg, addressOf: (req) => clientAddress(req, forwardedCount), allowed: createBudget() })
+  mountCourseRoutes(app, { og: libraryOg, addressOf: (req) => clientAddress(req, forwardedCount), allowed: createBudget() })
 }

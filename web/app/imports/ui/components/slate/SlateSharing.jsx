@@ -39,7 +39,7 @@ import CONSTANTS from '../../../api/common/constants'
 import { Permissions, SlateAccess, Slates } from '../../../api/common/models'
 import PublishStatus from '../library/PublishStatus'
 import { publishKindFor } from '../library/libraryCopy.mjs'
-import { infographicsHere } from '../../../api/common/infographics/flag.mjs'
+import { libraryInfographicsHere } from '../../../api/common/infographics/flag.mjs'
 import LinkProtection from './LinkProtection'
 import { CLASSROOM_WORDS, classroomShareUrl, slateClassroomLink } from '../../../api/common/education.mjs'
 import { EDUCATION_METHODS } from '../../../api/education/methods.mjs'
@@ -311,7 +311,7 @@ export default function SlateSharing({ slate }) {
   const classLink = slateClassroomLink({ visibility, grant: link, origin: window.location.origin })
   const classroomUrl = classLink ? classroomShareUrl({ link: classLink, title: slate?.options?.name || '' }) : null
   // An infographic is published as one where infographics are on (its own tab in the library); otherwise as a slate.
-  const libraryKind = publishKindFor(ownSlate, infographicsHere())
+  const libraryKind = publishKindFor(ownSlate, libraryInfographicsHere())
 
   const makePrivate = <Box sx={{ mb: 2 }}>
     <Typography sx={{ mb: 1 }}>This will turn off the current invitation link.</Typography>

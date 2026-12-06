@@ -5,6 +5,7 @@ import React, { Suspense, lazy, useEffect } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { recipeInstallPath } from '../api/common/login-return.mjs'
 import { Navigate, Route, Routes, useParams, useSearchParams } from './router'
+import { infographicsPath } from './components/library/gallery/galleryCopy.mjs'
 import { useTracker } from 'meteor/react-meteor-data'
 import { businessLoginPath, businessSheetPath, oldProLink } from './components/billing/pay/pay-url.mjs'
 import MySlates from './pages/MySlates'
@@ -92,6 +93,13 @@ const Credits = lazy(() => import('./pages/Credits'))
 function CourseShortLink() {
   const { slug } = useParams()
   return <Navigate to={`/library/${encodeURIComponent(slug || '')}`} replace />
+}
+
+// /infographics (owner 2026-12-06): the library's Infographics tab, as /learn is its Courses; a search or topic in the
+// address comes along (/infographics?q=okr&category=plan). /i/<slug>: an infographic's short share link.
+function InfographicsCatalog() {
+  const [params] = useSearchParams()
+  return <Navigate to={infographicsPath(params.toString())} replace />
 }
 
 // /recipes/new?words=… (older links): the install wizard building one from those words.
@@ -301,6 +309,8 @@ export default function SBRoutes() {
       <Route path="/recipes/new" element={<RecipeNewRedirect />} />
       <Route path="/courses" element={<Courses />} />
       <Route path="/c/:slug" element={<CourseShortLink />} />
+      <Route path="/infographics" element={<InfographicsCatalog />} />
+      <Route path="/i/:slug" element={<CourseShortLink />} />
       <Route path="/library" element={<Library />} />
       {/* /learn lands on the Library's Courses (owner hit a 404 at /learn, 2026-12-03); /courses is the public course catalog */}
       <Route path="/learn" element={<Navigate replace to="/library?kind=course" />} />

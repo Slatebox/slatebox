@@ -10,7 +10,7 @@ export const libraryStats = defineAction({
   id: 'library.stats',
   title: 'Library counts',
   description:
-    'How many published items the shared library holds: smart components (built in and from the community, and the total), slates, presentations, infographics (where they are turned on), recipes (where recipes run), and items per category. Open to anyone.',
+    'How many published items the shared library holds: smart components (built in and from the community, and the total), slates, presentations, infographics (unless this server turned them off), recipes (where recipes run), and items per category. Open to anyone.',
   toolset: 'library',
   kind: 'read',
   scope: 'slates:read',
@@ -23,11 +23,11 @@ export const libraryStats = defineAction({
     properties: {
       components: { type: 'object', properties: { builtin: { type: 'integer' }, community: { type: 'integer' }, total: { type: 'integer' } } },
       slates: { type: 'integer' }, presentations: { type: 'integer' }, categories: { type: 'object' }, updatedAt: { type: 'string' },
-      infographics: { type: 'integer', description: 'Only where infographics are turned on.' }, recipes: { type: 'integer', description: 'Only where recipes run.' },
+      infographics: { type: 'integer', description: 'Only where the library holds infographics (on unless this server turned them off).' }, recipes: { type: 'integer', description: 'Only where recipes run.' },
     },
     required: ['components', 'slates', 'presentations', 'categories'],
   },
-  tool: { name: 'get_library_stats', title: 'Count the library', description: 'Count the published smart components, slates and presentations in the shared library, and the items in each category.' },
+  tool: { name: 'get_library_stats', title: 'Count the library', description: 'Count the published smart components, slates, presentations and infographics in the shared library, and the items in each category.' },
   handler: (principal, _input, { deps }) => deps.library.stats(principal),
 })
 
@@ -69,7 +69,7 @@ export const libraryMine = defineAction({
     },
     required: ['items'],
   },
-  tool: { name: 'list_my_library', title: 'List my library items', description: 'List the smart components, slates and presentations you saved or submitted to the shared library, with where each stands in review.' },
+  tool: { name: 'list_my_library', title: 'List my library items', description: 'List the smart components, slates, presentations and infographics you saved or submitted to the shared library, with where each stands in review.' },
   handler: (principal, input, { deps }) => deps.library.mine(principal, input),
 })
 
@@ -77,7 +77,7 @@ export const libraryList = defineAction({
   id: 'library.list',
   title: 'Library',
   description:
-    `Published items of the shared library: smart components (boards that keep their rules: the ones built into Slatebox and the ones people built), slates and presentations anyone can copy, infographics (kind infographic, where they are turned on: a copy stays an infographic, its facts and sources kept), and recipes (agents that keep a project's slates up to date: kind recipe, where recipes run), plus the items your team shared with you (audience team). Filter by kind, category (${LIBRARY_CATEGORIES.join(', ')}), origin (builtin or user), audience (public or team) or words (q); sort new or popular. A slate or infographic published with its presentation says so (preview.presentation). 24 per page by default (at most 48); pass next as cursor for more. Open to anyone.`,
+    `Published items of the shared library: smart components (boards that keep their rules: the ones built into Slatebox and the ones people built), slates and presentations anyone can copy, infographics (kind infographic, on Cloud and self-hosted servers alike: a copy stays an editable infographic, its facts and sources kept), and recipes (agents that keep a project's slates up to date: kind recipe, where recipes run), plus the items your team shared with you (audience team). Filter by kind, category (${LIBRARY_CATEGORIES.join(', ')}), origin (builtin or user), audience (public or team) or words (q); sort new or popular. A slate or infographic published with its presentation says so (preview.presentation). 24 per page by default (at most 48); pass next as cursor for more. Open to anyone.`,
   toolset: 'library',
   kind: 'read',
   scope: 'slates:read',
@@ -133,7 +133,7 @@ export const libraryGet = defineAction({
     },
     required: ['item', 'version'],
   },
-  tool: { name: 'get_library_item', title: 'Read a library item', description: 'Read one item of the shared library in full: a smart component\'s board and rules, or a slate or presentation.' },
+  tool: { name: 'get_library_item', title: 'Read a library item', description: 'Read one item of the shared library in full: a smart component\'s board and rules, or a slate, presentation or infographic (its facts and their sources are in the slate\'s infographic record).' },
   handler: (principal, input, { deps }) => deps.library.get(principal, input),
 })
 
