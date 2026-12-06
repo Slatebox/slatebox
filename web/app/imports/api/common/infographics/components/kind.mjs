@@ -28,7 +28,7 @@ export function shiftParts(parts, dx, dy) {
 /**
  * A section kind from its parts:
  *   draw(data, box, ctx) → { parts, height } (content top-left at box.x, box.y; height used)
- *   bindings(data) → { 'slot-index': { path } | { fact } } what each text slot is bound to
+ *   bindings(data, facts?) → { 'slot-index': { path } | { fact } } what each text slot is bound to
  *   check(data, ctx) → [{ path, message }] kind rules beyond the schema
  *   build(parts) → present steps, see presentationInfographic.mjs
  */
@@ -56,8 +56,8 @@ export function defineKind(kind, { draw: drawParts, bindings, check = () => [], 
       return room > 1 ? shiftParts(parts, 0, room / 2) : parts
     },
     bindings,
-    writeBack(data, part, newText) {
-      const binding = bindings(data)[`${part.slot}-${part.index ?? 0}`]
+    writeBack(data, part, newText, facts) {
+      const binding = bindings(data, facts)[`${part.slot}-${part.index ?? 0}`]
       if (!binding || binding.fact || !binding.path) return null
       return setPath(data, binding.path, String(newText))
     },
