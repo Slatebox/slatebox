@@ -92,7 +92,7 @@ export function backpropScript(path) {
       'Seven lessons on a tiny engine you can read in one sitting: derivatives, the expression graph, the chain rule by hand and in code, a neural network, and the loop that trains it. Each lesson has its lecture segment, the real code and a check.'),
     // where you start, on a line; the last step draws how far you moved
     spectrum('q-start-confidence', 'derivatives', 'opening', 'Before we start: how well could you explain backpropagation to a teammate?', ['Not at all', 'Line by line'], { title: 'How sure are you?' }),
-    rank('q-want', 'derivatives', 'opening', 'What do you most want from this course? Rank them, most wanted first.', ['Read training code with confidence', 'Debug a model that will not learn', 'Explain backprop to my team', 'Build a small network myself'], { title: 'Rank it, then see the class', direction: 'most wanted first' }),
+    rank('q-want', 'derivatives', 'opening', 'What do you most want from this course?', ['Read training code with confidence', 'Debug a model that will not learn', 'Explain backprop to my team', 'Build a small network myself'], { title: 'Rank it, then see the class', direction: 'most wanted first' }),
     // ---- lesson 1
     chapter('ch-derivatives', 'derivatives', 'derivatives', 'Lesson 1', 'What a derivative tells you', { scene: 'learning', alt: 'Books under a lamp: one number, and how it moves.' }),
     segment('derivatives', 'derivatives', L(488, 1149), 'Watch: derivatives, one input then several', 'Derivatives of a simple function, then of several inputs.'),

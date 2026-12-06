@@ -137,14 +137,14 @@ export function personalDataScript(path) {
     // ---- lessons 2 and 3: collect less, with a reason
     chapter('ch-collect', 'collect', 'collect-less', 'Lessons 3 and 4', 'Collect less, with a reason', { scene: 'team-meeting', alt: 'People around a table deciding what a form really needs.' }),
     // the learner's own order before the principle: what they would cut from an over-eager form (kept, the class sees totals)
-    rank('q-cut-first', 'collect-less', 'collect', 'Your signup form for a free trial asks for all of these. Rank what you would cut first.', ['Date of birth', 'Home address', 'Job title', 'Phone number', 'Company size'], { title: 'Cut it, then see the class', direction: 'cut first at the top' }),
+    rank('q-cut-first', 'collect-less', 'collect', 'Your signup form for a free trial asks for all of these. What would you cut first?', ['Date of birth', 'Home address', 'Job title', 'Phone number', 'Company size'], { title: 'Cut it, then see the class', direction: 'cut first at the top' }),
     X['collect-less'],
     X['lawful-basis'],
     eraCheck('collect', 'check-collect-and-basis', 'Check: collect less, with a reason'),
     // ---- lesson 4: subject access
     chapter('ch-access', 'access', 'subject-access', 'Lesson 5', 'When someone asks for their data', { scene: 'learning', alt: 'Books under a lamp: finding everything you hold about one person.' }),
     // the request's flow, with the tempting shortcut as the decoy (practice: the true slots show once it is checked)
-    pipeline('q-sar-flow', 'subject-access', 'access', 'A customer writes "send me everything you have on me" in a support chat. Assemble what your team does, first step on the left.', {
+    pipeline('q-sar-flow', 'subject-access', 'access', 'A customer writes "send me everything you have on me" in a support chat. What does your team do, step by step?', {
       slots: [
         { id: 'recognize', label: 'First', caption: 'Treat it as a subject access request: no form or special words needed.' },
         { id: 'identity', label: 'Then', caption: 'If you are unsure who they are, ask for proof of identity at once: the clock starts when it arrives.' },
@@ -171,7 +171,7 @@ export function personalDataScript(path) {
       'br-f4', [A.breach.url, A.art33.url]),
     X.breaches,
     // the class's own order of real incidents by risk to people, before the graded check (kept: a team's shared view)
-    rank('q-rank-risk', 'breaches', 'breach', 'Rank these incidents by the risk to the people in the data, highest risk first.', ['A stolen laptop with an unencrypted customer database', 'A staff phone list left on a train', 'An invoice emailed to the wrong customer', 'A deleted file restored from backup within the hour'], { title: 'Rank it, then see the class', direction: 'highest risk first' }),
+    rank('q-rank-risk', 'breaches', 'breach', 'Which of these incidents puts the people in the data most at risk?', ['A stolen laptop with an unencrypted customer database', 'A staff phone list left on a train', 'An invoice emailed to the wrong customer', 'A deleted file restored from backup within the hour'], { title: 'Rank it, then see the class', direction: 'highest risk first' }),
     X['who-to-tell'], reader('who-to-tell', 'breach', A.breach, 'Read the ICO guide to personal data breaches'),
     eraCheck('breach', 'check-breaches', 'Check: the first 72 hours'),
     // ---- closing

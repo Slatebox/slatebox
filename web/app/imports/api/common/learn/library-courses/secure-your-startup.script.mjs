@@ -109,7 +109,7 @@ export function startupScript(path) {
     // where the company stands, on a line; the last step draws how far you moved
     spectrum('q-start-ready', 'six-areas', 'opening', 'Before we start: how ready is your company for a customer\'s security questionnaire today?', ['Not ready at all', 'Ready today'], { title: 'How ready are you?' }),
     // a ranking with the class view: what founders worry about most
-    rank('q-worry', 'six-areas', 'opening', 'What worries you most for your company? Rank them, biggest worry first.', ['Ransomware locking our files', 'A phishing email that fools someone', 'A breach at a supplier', 'A lost laptop with customer data'], { title: 'Rank it, then see the class', direction: 'biggest worry first' }),
+    rank('q-worry', 'six-areas', 'opening', 'What worries you most for your company?', ['Ransomware locking our files', 'A phishing email that fools someone', 'A breach at a supplier', 'A lost laptop with customer data'], { title: 'Rank it, then see the class', direction: 'biggest worry first' }),
     // ---- part 1
     chapter('ch-wheel', 'wheel', 'six-areas', 'Part 1', 'One wheel, six areas', { scene: 'growth-summit', alt: 'A path climbing a hill: a framework for any size of company.' }),
     X.wheel,
@@ -126,7 +126,7 @@ export function startupScript(path) {
     chapter('ch-protect', 'govern', 'protect', 'Part 3', 'Protect: the basics', { scene: 'data-cloud', alt: 'Servers linked to a cloud, each one locked.' }),
     X.protect,
     // the budget trade-off: everything on the list is real, and you cannot fund it all this quarter
-    rank('q-fund', 'protect', 'govern', 'You can fund three of these this quarter. Rank them, first to fund at the top.', ['Multi-factor for everyone', 'Backups off the network', 'Automatic updates', 'Staff training', 'An inventory of devices and apps'], { title: 'Rank it, then see the class', direction: 'first to fund at the top' }),
+    rank('q-fund', 'protect', 'govern', 'You can fund three of these this quarter. Which come first?', ['Multi-factor for everyone', 'Backups off the network', 'Automatic updates', 'Staff training', 'An inventory of devices and apps'], { title: 'Rank it, then see the class', direction: 'first to fund at the top' }),
     eraCheck('govern', 'check-govern-protect', 'Check: govern, identify, protect'),
     // ---- part 4
     chapter('ch-plans', 'plans', 'plans', 'Part 4', 'Detect, Respond, Recover', { scene: 'road-ahead', alt: 'A road ahead, mapped before the trip.' }),
@@ -140,7 +140,7 @@ export function startupScript(path) {
       'Disconnect infected devices from the network without powering them down: switching them off can lose information the investigation needs.',
       'rw-f5', [A.attacks.url]),
     // the arrows carry the idea: how one click becomes a locked network and a ransom note
-    pipeline('q-attack-path', 'ransomware', 'ransomware', 'Assemble how a ransomware attack usually begins, first step on the left.', {
+    pipeline('q-attack-path', 'ransomware', 'ransomware', 'How does a ransomware attack usually begin, step by step?', {
       slots: [
         { id: 'email', label: 'First', caption: 'An email arrives that looks legitimate.' },
         { id: 'click', label: 'Then', caption: 'One click on a link or an attachment downloads the software.' },
@@ -161,7 +161,7 @@ export function startupScript(path) {
     chapter('ch-hosting', 'hosting', 'web-host-email', 'Part 6', 'Your web host and your email', { scene: 'science-lab', alt: 'A workbench: checking a service before you trust it.' }),
     X.hosting,
     // a ranking with the class view: the first question you would put to a web host
-    rank('q-host-first', 'web-host-email', 'hosting', 'Choosing a web host: which question would you ask first? Rank them, first at the top.', ['Is TLS included in the plan?', 'Who can change the site, with multi-factor?', 'Any recent breaches, and how handled?', 'Where is visitor data kept, encrypted?'], { title: 'Rank it, then see the class', direction: 'first question at the top' }),
+    rank('q-host-first', 'web-host-email', 'hosting', 'Choosing a web host: which question would you ask first?', ['Is TLS included in the plan?', 'Who can change the site, with multi-factor?', 'Any recent breaches, and how handled?', 'Where is visitor data kept, encrypted?'], { title: 'Rank it, then see the class', direction: 'first question at the top' }),
     eraCheck('hosting', 'check-web-host-email', 'Check: web host and email'),
     // ---- part 7
     chapter('ch-insurance', 'insurance', 'insurance', 'Part 7', 'Cyber insurance', { scene: 'money-growth', alt: 'Coins stacked beside a rising line: what a policy pays back.' }),

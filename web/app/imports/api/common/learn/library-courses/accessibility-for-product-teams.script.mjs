@@ -141,7 +141,7 @@ export function accessibilityScript(path) {
     // the learner writes real alt text (private; their own words, carried into the retro if they like)
     reflect('q-write-alt', 'images', 'perceive', 'A bar chart on your pricing page shows sign-ups doubling from March to June. Write the alt text you would give it.', { toRetro: true }),
     // a number to commit to before the criterion is shown
-    estimate('q-estimate-contrast', 'contrast', 'perceive', 'Body text on its background: what contrast ratio must it reach at level AA? Drag your guess (1 is no contrast, 21 is black on white).', {
+    estimate('q-estimate-contrast', 'contrast', 'perceive', 'Body text on its background: what contrast ratio must it reach at level AA (1 is no contrast, 21 is black on white)?', {
       range: [1, 21], unit: 'number', format: 'plain', answer: 4.5, tolerance: { kind: 'abs', full: 0.5, half: 1.5 },
       reveal: 'At least 4.5:1 for body text; 3:1 for large text and for controls.', factId: 'ct-f1', title: 'Estimate, then see',
     }),
@@ -150,7 +150,7 @@ export function accessibilityScript(path) {
     // ---- lesson 4: keyboard
     chapter('ch-operate', 'operate', 'keyboard', 'Lesson 5', 'Keyboard and focus', { scene: 'remote-desk', alt: 'A desk with a keyboard: every action within reach of the keys.' }),
     // who a barrier blocks first, in the learner's own view before the criteria (kept: the class sees totals)
-    rank('q-rank-blocked', 'keyboard', 'operate', 'A checkout button works only with a mouse click. Rank who it blocks most, most blocked first.', ['People who use only a keyboard', 'People using voice control', 'Screen reader users', 'People using a mouse'], { title: 'Rank it, then see the class', direction: 'most blocked first', teaches: 'stance' }),
+    rank('q-rank-blocked', 'keyboard', 'operate', 'A checkout button works only with a mouse click. Who does it block most?', ['People who use only a keyboard', 'People using voice control', 'Screen reader users', 'People using a mouse'], { title: 'Rank it, then see the class', direction: 'most blocked first', teaches: 'stance' }),
     X.keyboard,
     eraCheck('operate', 'check-operable', 'Check: keyboard and focus'),
     // ---- lesson 5: forms
@@ -159,7 +159,7 @@ export function accessibilityScript(path) {
     X.errors, reader('errors', 'forms', A.designForms, 'Read the WAI module on forms design'),
     eraCheck('forms', 'check-forms', 'Check: forms'),
     // ---- closing
-    rank('q-rank-barriers', 'forms', 'opening', 'Rank your own product\'s worst barriers, the one that blocks the most people first.', ['Images without useful alt text', 'Low-contrast text', 'Things only a mouse can do', 'Fields without labels', 'Focus you cannot see'], { title: 'Our worst barriers', direction: 'blocks the most people first' }),
+    rank('q-rank-barriers', 'forms', 'opening', 'Which of your own product\'s barriers block the most people?', ['Images without useful alt text', 'Low-contrast text', 'Things only a mouse can do', 'Fields without labels', 'Focus you cannot see'], { title: 'Our worst barriers', direction: 'blocks the most people first' }),
     // paired with the first step: the second marker draws an arrow from where you started
     spectrum('q-end-confidence', 'forms', 'opening', 'Now: how sure are you that someone using only a keyboard or a screen reader could finish your product\'s main task?', ['Not at all', 'Very sure'], { pairsWith: 'q-start-confidence', title: 'How far did you move?' }),
     chapter('ch-sources', 'opening', 'forms', 'Where this comes from', 'Built on the WAI Curricula', { scene: 'learning', alt: 'Books under a lamp: the curricula and the standard, read closely.' },

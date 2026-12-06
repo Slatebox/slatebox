@@ -72,7 +72,7 @@ const steps = [
   check('check-weighted-average', 'Check: attention is a weighted average', [
     { type: 'single', prompt: 'What is an attention output?', choices: ['A weighted sum of the values', 'The largest value', 'The last value', 'The sum of the keys'], answer: 'A weighted sum of the values', explain: 'The output is computed as a weighted sum of the values.', factId: 'g-f11' },
     // the causal mask as a family tree: what position 5 may and may not see
-    treeQuestion('A sequence of 8 positions. Sort each position under what the causal mask lets position 5 do with it.', {
+    treeQuestion('A sequence of 8 positions. What does the causal mask let position 5 do with each one?', {
       root: 'Position 5 attends',
       parents: [
         { id: 'sees', label: 'May attend to it' },
@@ -103,7 +103,7 @@ const steps = [
     { id: 'g-f17', text: 'Multiple heads let the model jointly attend to information from different representation subspaces at different positions.', source: PAPERS.attentionHtml, check: 'jointly attend to information from different representation subspaces at different positions' },
   ]),
   check('check-self-attention', 'Check: self-attention', [
-    { type: 'match', prompt: 'Match each piece of attention to its job.', targets: ['Compared to score each position', 'Mixed together using the weights', 'Turns the scores into weights'], pairs: [{ item: 'Query and key', target: 'Compared to score each position' }, { item: 'Value', target: 'Mixed together using the weights' }, { item: 'Softmax', target: 'Turns the scores into weights' }], explain: 'Queries meet keys to score; a softmax makes the weights; the output is the weighted sum of the values.', factId: 'g-f16' },
+    { type: 'match', prompt: 'What job does each piece of attention do?', targets: ['Compared to score each position', 'Mixed together using the weights', 'Turns the scores into weights'], pairs: [{ item: 'Query and key', target: 'Compared to score each position' }, { item: 'Value', target: 'Mixed together using the weights' }, { item: 'Softmax', target: 'Turns the scores into weights' }], explain: 'Queries meet keys to score; a softmax makes the weights; the output is the weighted sum of the values.', factId: 'g-f16' },
     estimateQuestion('n_embd = 768, split over n_head = 12 heads. How many channels does each head get?', {
       range: [0, 128], unit: 'number', format: 'plain', answer: 64, tolerance: { kind: 'abs', full: 0, half: 8 },
       explain: 'The heads split the channels: C // n_head = 768 / 12 = 64.', factId: 'g-f13',
@@ -121,8 +121,8 @@ const steps = [
     { id: 'g-f22', text: 'By default the Linear layers and LayerNorms have biases, like GPT-2.', source: NANOGPT_MODEL, check: 'bias: bool = True' },
   ]),
   check('check-transformer-block', 'Check: the transformer block', [
-    { type: 'order', prompt: 'Put one block\'s forward pass in order, first at the top.', items: ['ln_1, then attention', 'Add attention\'s output to x', 'ln_2, then the MLP', 'Add the MLP\'s output to x'], explain: 'x = x + attn(ln_1(x)), then x = x + mlp(ln_2(x)).', factId: 'g-f18' },
-    estimateQuestion('With biases, how many parameters are in one block at n_embd = 768? Drag the marker.', {
+    { type: 'order', prompt: 'What happens in one block\'s forward pass, in order?', items: ['ln_1, then attention', 'Add attention\'s output to x', 'ln_2, then the MLP', 'Add the MLP\'s output to x'], explain: 'x = x + attn(ln_1(x)), then x = x + mlp(ln_2(x)).', factId: 'g-f18' },
+    estimateQuestion('With biases, how many parameters are in one block at n_embd = 768?', {
       scale: 'log', range: [1e5, 1e8], unit: 'number', format: 'count', answer: 7087872, tolerance: { kind: 'ratio', full: 0.1, half: 0.5 },
       explain: 'Two LayerNorms 2 x 1,536; c_attn 768 x 2,304 + 2,304; attention c_proj 768 x 768 + 768; c_fc 768 x 3,072 + 3,072; MLP c_proj 3,072 x 768 + 768. Total 7,087,872.', factId: 'g-f20',
     }),
@@ -162,7 +162,7 @@ const steps = [
   ]),
   check('check-to-chatgpt', 'Check: from GPT to ChatGPT', [
     { type: 'single', prompt: 'In InstructGPT, what is the supervised fine-tuning trained on?', choices: ['Labelers\' demonstrations', 'Rankings of model outputs', 'More web text', 'The validation set'], answer: 'Labelers\' demonstrations', explain: 'Demonstrations train the supervised step; rankings train the RLHF step.', factId: 'g-f33' },
-    placeQuestion('Place each paper on its year.', {
+    placeQuestion('When did each paper come out?', {
       unit: 'year', range: [2014, 2024], tolerance: { full: 0, half: 1 },
       chips: [
         { id: 'attention', label: 'Attention Is All You Need', at: 2017, factId: 'g-f31' },
@@ -171,7 +171,7 @@ const steps = [
       ],
       explain: 'June 2017, May 2020, March 2022: the Transformer, the scale-up, then the assistant recipe.', factId: 'g-f31',
     }),
-    slotQuestion('Assemble the path from a base model to an assistant, first step on the left.', {
+    slotQuestion('What is the path from a base model to an assistant, step by step?', {
       slots: [
         { id: 'pretrain', label: 'First', caption: 'Pretrain on a large amount of text: a document completer.' },
         { id: 'sft', label: 'Then', caption: 'Supervised fine-tuning on labelers\' demonstrations.' },

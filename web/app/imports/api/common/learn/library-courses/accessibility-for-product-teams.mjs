@@ -61,7 +61,7 @@ const steps = [
     { type: 'single', prompt: 'Which business does the European Accessibility Act exempt from its requirements for services?', choices: ['A microenterprise providing services', 'Any company outside the EU', 'Any company with an accessibility statement', 'Any service sold through an app'], answer: 'A microenterprise providing services', explain: 'Article 4(5) exempts microenterprises providing services; the rest are covered when they sell listed services to EU consumers.', factId: 'pour-f10' },
     // a real tree: guidelines sit under their principle (the learner places two of them), then each fix under the
     // closest group; a fix under the right principle but not its guideline earns half
-    treeQuestion('Build the tree: place each guideline under its principle, then sort each fix under its closest group.', {
+    treeQuestion('Which principle does each guideline belong to, and which group does each fix fall under?', {
       root: 'The four principles',
       parents: [
         { id: 'perceivable', label: 'Perceivable' },
@@ -73,15 +73,13 @@ const steps = [
       ],
       cards: [
         { id: 'alt', label: 'A product photo gets alt text', under: 'text-alternatives', factId: 'img-f5' },
-        { id: 'contrast', label: 'Gray text darkened to read clearly', under: 'perceivable', factId: 'ct-f1' },
         { id: 'tab', label: 'The date picker works with the Tab key', under: 'keyboard', factId: 'kb-f1' },
-        { id: 'focus', label: 'A visible focus ring on every button', under: 'operable', factId: 'kb-f3' },
         { id: 'error', label: 'An error says which field and what went wrong', under: 'understandable', factId: 'fm-f2' },
         { id: 'name', label: 'A custom toggle exposes its name and role', under: 'robust', factId: 'fm-f3' },
       ],
       explain: 'Text alternatives and contrast are perceivable; keyboard use and visible focus are operable; clear errors are understandable; a component that tells assistive technology its name and role is robust.', factId: 'pour-f4',
     }),
-    placeQuestion('Drop each date on its month.', {
+    placeQuestion('When did each of these happen?', {
       unit: 'month', range: [ym(2022, 1), ym(2026, 6)], tolerance: { full: 0, half: 2 },
       chips: [
         { id: 'laws', label: 'EU member states must have their laws for the Act', at: ym(2022, 6), factId: 'pour-f11' },
@@ -117,7 +115,7 @@ const steps = [
     { type: 'truefalse', prompt: 'Alt text for a picture should start with "image of".', answer: false, explain: 'The image element is already announced, so "image of" only adds noise.', factId: 'img-f4' },
     // alt text's real family tree: informative and functional images both need words (the learner places them under
     // "needs a text alternative"), decorative ones get an empty alt; a card under the right family earns half
-    treeQuestion('Place each kind of image, then sort each picture under its closest group.', {
+    treeQuestion('What kinds of image are there, and which group does each picture fall under?', {
       root: 'Images on our page',
       parents: [
         { id: 'needs-words', label: 'Needs a text alternative' },
@@ -129,13 +127,11 @@ const steps = [
         { id: 'chart', label: 'A chart of this quarter\'s sign-ups', under: 'informative', factId: 'img-f1' },
         { id: 'search-icon', label: 'A magnifier icon that is the only content of the search button', under: 'functional', factId: 'img-f2' },
         { id: 'swirl', label: 'A swirl between two sections', under: 'decorative', factId: 'img-f3' },
-        { id: 'print-icon', label: 'A printer icon button', under: 'functional', factId: 'img-f2' },
-        { id: 'texture', label: 'A paper texture behind the header', under: 'decorative', factId: 'img-f3' },
         { id: 'product', label: 'A photo showing the product\'s color options', under: 'informative', factId: 'img-f1' },
       ],
       explain: 'Informative images describe what they show and functional ones what they do; decorative ones get an empty alt so screen readers skip them.', factId: 'img-f6',
     }),
-    estimateQuestion('Large text (18 point, or 14 point bold) needs less contrast than body text. What ratio must it reach? Drag the marker.', {
+    estimateQuestion('Large text (18 point, or 14 point bold) needs less contrast than body text. What ratio must it reach?', {
       range: [1, 21], unit: 'number', format: 'plain', answer: 3, tolerance: { kind: 'abs', full: 0, half: 1 },
       explain: 'Large-scale text needs at least 3:1; body text needs 4.5:1.', factId: 'ct-f2',
     }),
@@ -154,7 +150,7 @@ const steps = [
   check('check-operable', 'Check: keyboard and focus', [
     { type: 'truefalse', prompt: 'Removing the focus outline is fine as long as the page works with a mouse.', answer: false, explain: 'Anything operable by keyboard needs a mode where the focus indicator is visible.', factId: 'kb-f3' },
     // the tab order as a flow: where focus goes next, with the tempting skip-ahead as the decoy
-    slotQuestion('A signup form shows, top to bottom: Name, Email, Password, then the Sign up button. Assemble where Tab takes focus, first stop on the left.', {
+    slotQuestion('A signup form shows, top to bottom: Name, Email, Password, then the Sign up button. Where does Tab take focus, in order?', {
       slots: [
         { id: 'first', label: 'Tab 1', caption: 'Name: the first field, where reading starts.' },
         { id: 'second', label: 'Tab 2', caption: 'Email, next in the reading order.' },
@@ -193,7 +189,7 @@ const steps = [
   check('check-forms', 'Check: forms', [
     { type: 'truefalse', prompt: 'Tying a label to its input in code also gives people a larger area to click or tap.', answer: true, explain: 'Clicking an associated label activates its control, so the target is larger.', factId: 'fm-f5' },
     // the life of one field, from first sight to a fixed mistake, with the tempting shortcut as the decoy
-    slotQuestion('Build one accessible email field, from what people meet first on the left.', {
+    slotQuestion('What makes one email field accessible, from what people meet first?', {
       slots: [
         { id: 'label', label: 'Before typing', caption: 'A visible label, "Email", names the field.' },
         { id: 'name', label: 'In the code', caption: 'The label is tied to the input, so assistive technology reads it as the field\'s name.' },
@@ -209,7 +205,7 @@ const steps = [
       decoys: ['Turn the border red, nothing else'],
       explain: 'Name the field with a label, tie it to the input in code, describe the error in text at the field, and suggest a fix when known.', factId: 'fm-f2',
     }),
-    { type: 'match', prompt: 'Match each problem to the success criterion it fails.', targets: ['Labels or instructions', 'Contrast (minimum)', 'Focus visible'], pairs: [{ item: 'A search box with no label or instructions', target: 'Labels or instructions' }, { item: 'Light gray body text on white at 2:1', target: 'Contrast (minimum)' }, { item: 'The focus outline removed from every link', target: 'Focus visible' }], explain: 'An unlabeled input fails labels or instructions; 2:1 body text is below the 4.5:1 minimum; a hidden focus ring fails focus visible.', factId: 'fm-f1' },
+    { type: 'match', prompt: 'Which success criterion does each problem fail?', targets: ['Labels or instructions', 'Contrast (minimum)', 'Focus visible'], pairs: [{ item: 'A search box with no label or instructions', target: 'Labels or instructions' }, { item: 'Light gray body text on white at 2:1', target: 'Contrast (minimum)' }, { item: 'The focus outline removed from every link', target: 'Focus visible' }], explain: 'An unlabeled input fails labels or instructions; 2:1 body text is below the 4.5:1 minimum; a hidden focus ring fails focus visible.', factId: 'fm-f1' },
   ]),
   {
     stepId: 'sprint-fixes', kind: 'exercise', title: 'Team exercise: this sprint\'s accessibility fixes', required: false,

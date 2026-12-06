@@ -36,9 +36,9 @@ const steps = [
     { id: 'tm-f7', text: 'Its principles include patterns that are highly recommended and anti-patterns that should be avoided.', source: MANIFESTO, check: 'anti-patterns that should be avoided' },
   ]),
   check('check-what-it-is', 'Check: four questions', [
-    { type: 'match', prompt: 'Match each word to what the Manifesto means by it.', targets: ['Analyzing representations of a system', 'What a threat model produces', 'A habit to avoid'], pairs: [{ item: 'Threat modeling', target: 'Analyzing representations of a system' }, { item: 'Threats', target: 'What a threat model produces' }, { item: 'Anti-pattern', target: 'A habit to avoid' }], explain: 'Threat modeling analyzes representations of a system; its output is known as threats; anti-patterns should be avoided.', factId: 'tm-f1' },
+    { type: 'match', prompt: 'What does the Manifesto mean by each word?', targets: ['Analyzing representations of a system', 'What a threat model produces', 'A habit to avoid'], pairs: [{ item: 'Threat modeling', target: 'Analyzing representations of a system' }, { item: 'Threats', target: 'What a threat model produces' }, { item: 'Anti-pattern', target: 'A habit to avoid' }], explain: 'Threat modeling analyzes representations of a system; its output is known as threats; anti-patterns should be avoided.', factId: 'tm-f1' },
     // the four questions are asked in this order: each answer is what the next one works on
-    slotQuestion('Put the four questions in the order a team asks them, first on the left.', {
+    slotQuestion('In what order does a team ask the four questions?', {
       slots: [
         { id: 'q1', label: 'First', caption: 'What are we working on?' },
         { id: 'q2', label: 'Then', caption: 'What can go wrong?' },
@@ -77,9 +77,9 @@ const steps = [
     { id: 'pri-f4', text: 'Dialog is key to establishing common understandings; documents record those understandings and enable measurement.', source: MANIFESTO, check: 'Dialog is key to establishing the common understandings that lead to value' },
   ]),
   check('check-values-principles', 'Check: values and principles', [
-    { type: 'match', prompt: 'Match each value to what the Manifesto values it over.', targets: ['Checkbox compliance', 'Processes, methodologies and tools', 'Talking about it'], pairs: [{ item: 'Finding and fixing design issues', target: 'Checkbox compliance' }, { item: 'People and collaboration', target: 'Processes, methodologies and tools' }, { item: 'Doing threat modeling', target: 'Talking about it' }], explain: 'Finding and fixing design issues over checkbox compliance, people and collaboration over processes and tools, doing it over talking about it.', factId: 'val-f2' },
+    { type: 'match', prompt: 'What does the Manifesto value each value over?', targets: ['Checkbox compliance', 'Processes, methodologies and tools', 'Talking about it'], pairs: [{ item: 'Finding and fixing design issues', target: 'Checkbox compliance' }, { item: 'People and collaboration', target: 'Processes, methodologies and tools' }, { item: 'Doing threat modeling', target: 'Talking about it' }], explain: 'Finding and fixing design issues over checkbox compliance, people and collaboration over processes and tools, doing it over talking about it.', factId: 'val-f2' },
     { type: 'single', prompt: 'In a threat modeling session, what records the understanding the team reached by talking?', choices: ['Documents', 'Nobody\'s memory in particular', 'The tool\'s default report', 'Nothing: the talk is enough'], answer: 'Documents', explain: 'Dialog establishes the common understanding; documents record it and enable measurement.', factId: 'pri-f4' },
-    estimateQuestion('How many values does the Manifesto list? Drag the marker.', {
+    estimateQuestion('How many values does the Manifesto list?', {
       range: [0, 12], unit: 'number', format: 'plain', answer: 5, tolerance: { kind: 'abs', full: 0, half: 1 },
       explain: 'Five values, each a trade: this over that.', factId: 'val-f6',
     }),
@@ -99,10 +99,10 @@ const steps = [
     { id: 'anti-f4', text: 'Perfect representation: it is better to create several representations, because there is no single ideal view and others may show different problems.', source: MANIFESTO, check: 'there is no single ideal view' },
   ]),
   check('check-patterns', 'Check: patterns and anti-patterns', [
-    { type: 'match', prompt: 'Match each anti-pattern to the Manifesto\'s way out of it.', targets: ['Everyone can and should do it', 'Reach for practical solutions', 'Make more than one representation'], pairs: [{ item: 'Hero threat modeler', target: 'Everyone can and should do it' }, { item: 'Admiration for the problem', target: 'Reach for practical solutions' }, { item: 'Perfect representation', target: 'Make more than one representation' }], explain: 'Nobody needs a special mindset, analysis must reach solutions, and no single view is ideal.', factId: 'anti-f1' },
+    { type: 'match', prompt: 'What is the Manifesto\'s way out of each anti-pattern?', targets: ['Everyone can and should do it', 'Reach for practical solutions', 'Make more than one representation'], pairs: [{ item: 'Hero threat modeler', target: 'Everyone can and should do it' }, { item: 'Admiration for the problem', target: 'Reach for practical solutions' }, { item: 'Perfect representation', target: 'Make more than one representation' }], explain: 'Nobody needs a special mindset, analysis must reach solutions, and no single view is ideal.', factId: 'anti-f1' },
     // values and anti-patterns really are two kinds of statement in the Manifesto (four cards, so the board reads at
     // 12.5 px or more at 1440)
-    treeQuestion('Value or anti-pattern? Put each statement where the Manifesto puts it.', {
+    treeQuestion('Value or anti-pattern: where does the Manifesto put each statement?', {
       root: 'The Manifesto',
       parents: [
         { id: 'value', label: 'Values' },
@@ -135,7 +135,7 @@ const steps = [
   ]),
   check('check-team-habit', 'Check: a team habit', [
     { type: 'multi', prompt: 'Which belong in a team\'s threat modeling habit?', choices: ['Version each threat model', 'Look again when the system changes', 'Agree when the work counts as done', 'Wait until the model is perfect'], answer: ['Version each threat model', 'Look again when the system changes', 'Agree when the work counts as done'], explain: 'Threat models are versioned, changes trigger a new look at past threats, and a definition of done says when outputs meet their objectives. Reasonable, not perfect, is the goal.', factId: 'cap-f3' },
-    estimateQuestion('Into how many process areas does the Capabilities catalog group its capabilities? Drag the marker.', {
+    estimateQuestion('Into how many process areas does the Capabilities catalog group its capabilities?', {
       range: [0, 15], unit: 'number', format: 'plain', answer: 7, tolerance: { kind: 'abs', full: 0, half: 1 },
       explain: 'Seven: strategy, education, creating threat models, acting on them, communications, measurement and program management.', factId: 'cap-f8',
     }),

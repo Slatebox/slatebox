@@ -42,8 +42,8 @@ const steps = [
     { id: 'csf-f10', text: 'Recover: after an attack, restore the assets and operations an incident affected.', source: FTC, check: 'restore assets and operations that were impacted by a cybersecurity incident' },
   ]),
   check('check-six-areas', 'Check: one wheel, six areas', [
-    { type: 'match', prompt: 'Match each area to what it asks of you.', targets: ['Know what you rely on and the risks to it', 'Find and analyze possible attacks', 'Restore what an incident affected'], pairs: [{ item: 'Identify', target: 'Know what you rely on and the risks to it' }, { item: 'Detect', target: 'Find and analyze possible attacks' }, { item: 'Recover', target: 'Restore what an incident affected' }], explain: 'Identify is understanding your assets and risks, Detect is finding and analyzing attacks, Recover is restoring what was affected.', factId: 'csf-f8' },
-    estimateQuestion('Into how many areas does the framework sort a company\'s security work? Drag the marker.', {
+    { type: 'match', prompt: 'What does each area ask of you?', targets: ['Know what you rely on and the risks to it', 'Find and analyze possible attacks', 'Restore what an incident affected'], pairs: [{ item: 'Identify', target: 'Know what you rely on and the risks to it' }, { item: 'Detect', target: 'Find and analyze possible attacks' }, { item: 'Recover', target: 'Restore what an incident affected' }], explain: 'Identify is understanding your assets and risks, Detect is finding and analyzing attacks, Recover is restoring what was affected.', factId: 'csf-f8' },
+    estimateQuestion('Into how many areas does the framework sort a company\'s security work?', {
       range: [0, 12], unit: 'number', format: 'plain', answer: 6, tolerance: { kind: 'abs', full: 0, half: 1 },
       explain: 'Six: Govern, Identify, Protect, Detect, Respond and Recover, worked on together.', factId: 'csf-f2',
     }),
@@ -82,7 +82,7 @@ const steps = [
     { type: 'multi', prompt: 'Which of these are a second factor, beyond the password?', choices: ['A code from an authenticator app', 'A hardware token', 'A smartcard', 'A longer password'], answer: ['A code from an authenticator app', 'A hardware token', 'A smartcard'], explain: 'Multi-factor authentication adds a step beyond the password: an app code, a hardware token or a smartcard. A longer password is still one factor.', factId: 'pr-f2' },
     // the founder's decisions really do sort into the areas: each card is a line of the FTC's Govern or Protect list
     // (four cards, so the board reads at 12.5 px or more at 1440; Identify is checked in part 1)
-    treeQuestion('Govern or Protect? Put each founder decision under its area.', {
+    treeQuestion('Govern or Protect: which area does each founder decision fall under?', {
       root: 'Founder decisions',
       parents: [
         { id: 'govern', label: 'Govern' },
@@ -96,7 +96,7 @@ const steps = [
       ],
       explain: 'Insurance and suppliers are Govern decisions; multi-factor and default passwords are Protect.', factId: 'gov-f4',
     }),
-    estimateQuestion('At least how many characters long is a strong password? Drag the marker.', {
+    estimateQuestion('At least how many characters long is a strong password?', {
       range: [0, 30], unit: 'number', format: 'plain', answer: 12, tolerance: { kind: 'abs', full: 0, half: 2 },
       explain: 'At least 12 characters: the longer, the stronger. A passphrase of random words works well.', factId: 'pr-f3',
     }),
@@ -114,10 +114,10 @@ const steps = [
     { id: 'rc-f2', text: 'Update your cybersecurity policy and plan with lessons learned.', source: FTC, check: 'Update your cybersecurity policy and plan with lessons learned' },
   ]),
   check('check-plans', 'Check: plans you test', [
-    { type: 'match', prompt: 'Match each plan to the question it answers.', targets: ['How do we respond to a security incident?', 'How do we resume operations after an unplanned event?', 'How do we keep operating during a disruption?'], pairs: [{ item: 'Incident response plan', target: 'How do we respond to a security incident?' }, { item: 'Disaster recovery plan', target: 'How do we resume operations after an unplanned event?' }, { item: 'Business continuity plan', target: 'How do we keep operating during a disruption?' }], explain: 'Incident response is the security incident, disaster recovery is resuming operations, business continuity is operating through the disruption.', factId: 'rs-f3' },
+    { type: 'match', prompt: 'Which question does each plan settle?', targets: ['How do we respond to a security incident?', 'How do we resume operations after an unplanned event?', 'How do we keep operating during a disruption?'], pairs: [{ item: 'Incident response plan', target: 'How do we respond to a security incident?' }, { item: 'Disaster recovery plan', target: 'How do we resume operations after an unplanned event?' }, { item: 'Business continuity plan', target: 'How do we keep operating during a disruption?' }], explain: 'Incident response is the security incident, disaster recovery is resuming operations, business continuity is operating through the disruption.', factId: 'rs-f3' },
     // the FTC's own order: plans in place and tested before an incident, people kept informed while you recover,
     // lessons back into the policy and plan after
-    slotQuestion('Assemble the life of a plan, first step on the left.', {
+    slotQuestion('What is the life of a plan, step by step?', {
       slots: [
         { id: 'write', label: 'First', caption: 'Have the plans in place before an incident happens.' },
         { id: 'test', label: 'Then', caption: 'Test them regularly, still before any incident.' },
@@ -153,7 +153,7 @@ const steps = [
   ]),
   check('check-ransomware', 'Check: ransomware', [
     { type: 'single', prompt: 'How do most ransomware attacks start?', choices: ['With phishing or scam emails', 'With a stolen laptop', 'With a power failure', 'With an expired software license'], answer: 'With phishing or scam emails', explain: 'Most ransomware attacks start with phishing or scam emails with links and attachments.', factId: 'rw-f1' },
-    treeQuestion('Before or during an attack: put each step where it belongs.', {
+    treeQuestion('Before or during an attack: when does each step belong?', {
       root: 'Ransomware',
       parents: [
         { id: 'before', label: 'Before an attack' },
@@ -207,8 +207,8 @@ const steps = [
     { id: 'ins-f11', text: 'Find out whether the insurer will help you pay ransom demands in case of a ransomware attack.', source: FTC, check: 'Help you pay ransom demands in case of ransomware attacks' },
   ]),
   check('check-insurance', 'Check: cyber insurance', [
-    { type: 'match', prompt: 'Three details to read in a policy. Match each to what it tells you.', targets: ['They defend you in a lawsuit or investigation', 'Help at any hour, every day of the year', 'They help you pay a ransom demand'], pairs: [{ item: 'Duty to defend', target: 'They defend you in a lawsuit or investigation' }, { item: '24-hour breach hotline', target: 'Help at any hour, every day of the year' }, { item: 'Ransom demand cover', target: 'They help you pay a ransom demand' }], explain: 'Look for "duty to defend" language, a 24-hour breach hotline every day of the year, and whether the insurer helps with ransom demands.', factId: 'ins-f6' },
-    treeQuestion('First-party or third-party: put each cost under the coverage that typically pays it.', {
+    { type: 'match', prompt: 'Three details to read in a policy. What does each one tell you?', targets: ['They defend you in a lawsuit or investigation', 'Help at any hour, every day of the year', 'They help you pay a ransom demand'], pairs: [{ item: 'Duty to defend', target: 'They defend you in a lawsuit or investigation' }, { item: '24-hour breach hotline', target: 'Help at any hour, every day of the year' }, { item: 'Ransom demand cover', target: 'They help you pay a ransom demand' }], explain: 'Look for "duty to defend" language, a 24-hour breach hotline every day of the year, and whether the insurer helps with ransom demands.', factId: 'ins-f6' },
+    treeQuestion('First-party or third-party: which coverage typically pays each cost?', {
       root: 'Cyber insurance',
       parents: [
         { id: 'first', label: 'First-party' },
