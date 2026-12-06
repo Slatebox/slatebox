@@ -98,7 +98,9 @@ export default function InstallWizard({ recipeKey, signedIn, Account = null, arm
       return next
     } catch (e) {
       setError(recipeErrorWords(e))
-      setErrorAction(typeof e?.details?.action === 'string' ? e.details.action : null)
+      // (over DDP the refusal's details sit under details.details: web/app/server/actions/ddp.mjs)
+      const action = e?.details?.details?.action ?? e?.details?.action
+      setErrorAction(typeof action === 'string' ? action : null)
       return null
     } finally { setBusy('') }
   }, [take])

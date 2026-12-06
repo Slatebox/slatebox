@@ -89,10 +89,14 @@ export const drawsWithoutAgent = (manifest) => manifest?.fallback === 'code'
 /**
  * The meter's refusal of an agent request (a Meteor.Error: error.error is its code, error.reason its words;
  * server/metering/meter-core.mjs, policy.mjs), as { code, message }, or null for any other error.
+ * A refusal is told apart as web/app/server/actions/errors.mjs does: its details carry the pay action
+ * (metering/meteor.js refusalError). Any other Meteor.Error (a slate method's not-authorized, a sign-in) is not
+ * one, so it is never shown as "out of credits".
  */
 export function meterRefusal(error) {
   const code = typeof error?.error === 'string' ? error.error : null
   if (!code || !/^[a-z][a-z0-9_-]{0,40}$/.test(code)) return null
+  if (!error.details || typeof error.details !== 'object' || !Object.hasOwn(error.details, 'pay')) return null
   const message = String(error.reason || error.message || '').replace(/\s*\[[^\]]*\]\s*$/, '').replace(/[.\s]+$/, '').slice(0, 300)
   return { code, message }
 }
