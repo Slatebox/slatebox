@@ -64,7 +64,8 @@ const scoreOf = (row) => {
 
 // ------------------------------------------------------------------ control suggestions
 
-const codeRe = (code) => new RegExp(`(^|[^A-Za-z0-9.])${code.replace(/\./g, '\\.\\s?')}(?![0-9])`, 'i')
+// A control's code as tools write it: "CC1.4", "CC 1.4", "A.6.3", "A 6.3", "A.5.24" (never "CC1.41").
+const codeRe = (code) => new RegExp(`(^|[^A-Za-z0-9.])${code.replace(/\./g, '\\.?\\s?').replace(/^([A-Z]+)(?=\d)/, '$1\\s?')}(?![0-9])`, 'i')
 
 /**
  * The places in a tool (its targets list: [{ id, label }]) that name one of the suggested controls, in the order of the
@@ -466,7 +467,14 @@ export function createTrainingEvidence(deps) {
     } else docs = await deps.reports.forUser(principal.userId)
     const out = []
     for (const doc of docs || []) if ((!input.kind || doc.kind === input.kind) && (await mayRead(principal, doc))) out.push(view(doc))
-    return { reports: out.sort((a, b) => (a.signedAt < b.signedAt ? 1 : -1)).slice(0, 50) }
+    const reports = out.sort((a, b) => (a.signedAt < b.signedAt ? 1 : -1)).slice(0, 50)
+    if (!input.orgId) return { reports }
+    // the team's exercise steps, to sign off an after-action report from
+    const exercises = []
+    for (const drive of await deps.teamCourses(input.orgId)) {
+      for (const step of drive.course?.path || []) if (step.kind === 'exercise') exercises.push({ projectId: drive._id, stepId: step.stepId, title: `${drive.course.title}: ${step.title || step.stepId}` })
+    }
+    return { reports, exercises: exercises.slice(0, 100) }
   }
 
   /** A report as a bundle for Send to compliance tool (addEvidenceSource): its PDF or ZIP. null when not one of ours. */

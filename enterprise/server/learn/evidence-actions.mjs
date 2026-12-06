@@ -106,7 +106,7 @@ export function trainingEvidenceActions(service) {
       mounts: { ddp: true, http: { method: 'GET', path: '/learning/evidence', operationId: 'listTrainingEvidence' } },
       tool: { name: 'list_training_evidence', title: 'List training and exercise evidence', description: 'List your team\'s signed training reports and exercise after-action reports.' },
       input: { type: 'object', properties: { orgId: id, kind: { type: 'string', enum: ['training', 'exercise'] } }, additionalProperties: false },
-      output: { type: 'object', properties: { reports: { type: 'array', items: reportOut } }, required: ['reports'] },
+      output: { type: 'object', properties: { reports: { type: 'array', items: reportOut }, exercises: { type: 'array', description: 'With orgId: the team courses\' exercise steps, to sign off an after-action report from.', items: { type: 'object', properties: { projectId: { type: 'string' }, stepId: { type: 'string' }, title: { type: 'string' } } } } }, required: ['reports'] },
       handler: call('list'),
     }),
     defineAction({
