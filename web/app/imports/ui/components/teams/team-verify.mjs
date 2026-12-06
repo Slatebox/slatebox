@@ -28,6 +28,7 @@ export const VERIFY_WORDS = Object.freeze({
   team: 'You can make your team and share any slate by its link now. Confirm your email to send invitations by email and to pay for Slatebox Business.',
   invite: 'Confirm your email to send invitations by email. Meanwhile, share any slate with its link: Share › Copy link works for everyone you send it to.',
   business: 'Confirm your email, and the payment opens right here with the plan you picked.',
+  pay: 'Confirm your email, and the payment opens right here.',
   resend: 'Resend verification email',
   recheck: "I've verified",
   sent: (address) => `Sent. Check ${address || 'your inbox'} for the link, then press I've verified.`,

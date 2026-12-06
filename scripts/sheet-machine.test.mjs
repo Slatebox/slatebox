@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import {
   STAGES, POLL_DELAYS_MS, RETRY_ACTIONS, COPY, initialSheet, sheetReducer, canClose, confirmOutcome,
 } from '../web/app/imports/ui/components/billing/pay/sheet-machine.mjs'
+import * as machine from '../web/app/imports/ui/components/billing/pay/sheet-machine.mjs'
 
 // The pay sheet's states (design §6, test 7). Pure: the sheet dispatches what Stripe and the
 // server answered, and the reducer decides what the person sees next.
@@ -376,4 +377,38 @@ test('no reason from the server: Pro and Business stay on the pane in plain word
   assert.equal(blocked.blocked.reason, 'Slatebox Pro is not on sale yet.')
   assert.equal(COPY.retry, 'Try again')
   assert.equal(COPY.retrying, 'Opening payment…')
+})
+
+// TEST walk on v2.12.0: an unconfirmed email asking for Business got the blocked pane's dead end (the server's reason,
+// Send the confirmation email again, Close). The refusal 'unverified' is the verify panel's, and once confirmed the
+// same payment is asked for again in the same sheet.
+test('a payment refused only for an unconfirmed email waits for the confirmation, then prepares again with the same choice', () => {
+  assert.equal(typeof machine.awaitsVerification, 'function', 'sheet-machine says which refusals wait for the confirmation')
+  const openBusiness = { type: 'open', request: { action: 'business', from: 'site' }, attemptId: A1, choice: { interval: 'year' }, inApp: true }
+  const refused = run([openBusiness, { type: 'refused', attemptId: A1, code: 'unverified', reason: 'Confirm your email address before you pay for Slatebox Business. Your team is ready meanwhile.' }])
+  assert.equal(refused.stage, 'blocked')
+  assert.equal(machine.awaitsVerification(refused), true)
+  // every other refusal keeps the blocked pane
+  assert.equal(machine.awaitsVerification(run([openBusiness, { type: 'refused', attemptId: A1, code: 'team-admin', reason: 'Only a team admin can buy Business.' }])), false)
+  assert.equal(machine.awaitsVerification(run([openBusiness, { type: 'refused', attemptId: A1, code: 'business-no-team', reason: 'Make a team first.' }])), false)
+  // a top-up refused for the same reason waits the same way; an action that is not a payment never does
+  const openTopUp = { type: 'open', request: { action: 'topup', from: 'profile' }, attemptId: A1, choice: { amountCents: 1000 }, inApp: true }
+  assert.equal(machine.awaitsVerification(run([openTopUp, { type: 'refused', attemptId: A1, code: 'unverified', reason: 'Confirm your email address before you top up.' }])), true)
+  assert.equal(machine.awaitsVerification(run([{ type: 'open', request: { action: 'verify' }, attemptId: A1, inApp: true }])), false)
+  assert.equal(machine.awaitsVerification(initialSheet), false)
+
+  const again = sheetReducer(refused, { type: 'verified', attemptId: A2 })
+  assert.equal(again.stage, 'preparing')
+  assert.equal(again.quick, true, 'asked for at once, no change-of-mind wait')
+  assert.equal(again.attemptId, A2, 'a new attempt: the refused one is never reused')
+  assert.equal(again.blocked, null)
+  assert.deepEqual(again.choice, { interval: 'year' }, 'the plan they picked')
+  assert.equal(again.request.action, 'business')
+  assert.equal(sheetReducer(again, { type: 'session', attemptId: A2, ui: 'elements', clientSecret: 'cs_test_2_secret_x', sessionId: 'cs_test_2' }).stage, 'ready')
+  // no new attempt, or a sheet that is not waiting for the confirmation: nothing happens
+  assert.equal(sheetReducer(refused, { type: 'verified' }), refused)
+  const other = run([openBusiness, { type: 'refused', attemptId: A1, code: 'team-admin', reason: 'No.' }])
+  assert.equal(sheetReducer(other, { type: 'verified', attemptId: A2 }), other)
+  const ready = run([openBusiness, { type: 'session', attemptId: A1, ui: 'elements', clientSecret: 'cs_test_1_secret_x', sessionId: 'cs_test_1' }])
+  assert.equal(sheetReducer(ready, { type: 'verified', attemptId: A2 }), ready)
 })
