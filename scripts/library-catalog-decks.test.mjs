@@ -6,7 +6,7 @@
 //   - rights: the exact attribution text on the citation card and the item, quotes of 15 words or fewer, each beside
 //     its source, no logos or pictures from the sources, no victim names, never "NIST course" or "NIST compliant";
 //   - the CSF wheel is one reusable set of notes;
-//   - held from production and self-hosted servers until the owner says so; seeded on previews (TEST among them);
+//   - published everywhere since the owner's 2026-12-06 greenlight (nothing held); a held deck still seeds on previews only;
 //   - a phone frames a step's phone box.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
@@ -169,10 +169,20 @@ test('the CSF wheel is one reusable set of notes: a hub and five wedges, each na
   for (const glyph of ['gavel', 'shield', 'siren', 'rewind']) assert.ok(DECK_GLYPHS[glyph], glyph)
 })
 
-test('held: production and self-hosted servers seed none of them; previews (dev, test, stage) seed all three', () => {
-  assert.deepEqual([...HELD_CATALOG_DECKS].sort(), CATALOG_DECKS.map((e) => e.slug).sort())
-  for (const env of ['prod', 'production', undefined, 'selfhost', '']) assert.deepEqual(seededCatalogDecks(env), [], String(env))
-  for (const env of ['dev', 'test', 'stage']) assert.equal(seededCatalogDecks(env).length, 3, env)
+test('published (owner greenlight 2026-12-06): nothing held, so every server seeds all three, previews and production alike', () => {
+  assert.deepEqual([...HELD_CATALOG_DECKS], [])
+  for (const env of ['prod', 'production', undefined, 'selfhost', '', 'dev', 'test', 'stage']) {
+    assert.deepEqual(seededCatalogDecks(env).map((e) => e.slug), CATALOG_DECKS.map((e) => e.slug), String(env))
+  }
+})
+
+test('seeded on production: the same three published presentations, and re-seeding changes nothing', async () => {
+  const w = world()
+  const report = await seedCatalogDecks({ ...w, env: 'prod' })
+  assert.equal(report.created.length, 3)
+  assert.deepEqual(report.unpublished, [])
+  for (const e of CATALOG_DECKS) assert.equal((await w.items.findOne({ _id: CATALOG_DECK_PREFIX + e.slug })).status, 'published')
+  assert.equal((await seedCatalogDecks({ ...w, env: 'prod' })).unchanged.length, 3)
 })
 
 let n = 0
@@ -199,15 +209,15 @@ test('seeded on TEST: three published presentations, each with its slate, deck, 
   assert.equal(again.unchanged.length, 3, 're-seeding changes nothing')
 })
 
-test('held on production: none is seeded, and one published before is unpublished (never deleted)', async () => {
+test('a deck a server does not seed (held there): none is seeded, and one published before is unpublished (never deleted)', async () => {
   const w = world()
   await seedCatalogDecks({ ...w, env: 'test' })
-  const report = await seedCatalogDecks({ ...w, env: 'prod' })
+  const report = await seedCatalogDecks({ ...w, env: 'prod', decks: [] })
   assert.equal(report.created.length, 0)
   assert.equal(report.unpublished.length, 3)
   for (const e of CATALOG_DECKS) assert.equal((await w.items.findOne({ _id: CATALOG_DECK_PREFIX + e.slug })).status, 'unpublished')
   const fresh = world()
-  const none = await seedCatalogDecks({ ...fresh, env: 'prod' })
+  const none = await seedCatalogDecks({ ...fresh, env: 'prod', decks: [] })
   assert.deepEqual([none.created, none.unpublished], [[], []])
   assert.equal(fresh.items.docs.length, 0, 'nothing on a production library')
 })
