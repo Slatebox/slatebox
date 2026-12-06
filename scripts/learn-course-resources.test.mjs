@@ -824,3 +824,55 @@ test('byline: a handle or a domain the page split with a stray space is whole ag
   assert.equal(creditFor(kept), 'swyx.ai')
   assert.equal(basedOnOf([{ ...kept, url: kept.canonicalUrl }])[0].author, 'swyx.ai')
 })
+
+// ---- review of the fix (2026-12-06): the material path is no way round the open-topic rules, and own-page titles
+// never read as Slatebox's credential
+test('scope: a topic the person types with a shared page is still theirs to answer for (chores refused, the judge asked whether the material teaches it)', async () => {
+  const w = ownBlogWorld()
+  const chore = await w.builder.start(tim, { topic: 'Write my cover letter for a sales job', resources: [OWN_BLOG_URL], attest: true })
+  assert.equal(chore.stage, 'declined', 'a chore typed as the topic is refused, page or no page')
+  assert.equal(chore.message, policy.DECLINE_COPY.off_task)
+  assert.equal(toolCalls(w, 'judge_course_material').length, 0, 'the deterministic check refuses it before any model call')
+  // a typed topic the patterns pass goes to the judge, which is told it must be what the material teaches
+  const typed = await w.builder.start(tim, { topic: 'Editing one diagram together', resources: [OWN_BLOG_URL], attest: true })
+  assert.equal(typed.stage, 'interview', `declined: ${typed.message || ''}`)
+  const judged = toolCalls(w, 'judge_course_material')
+  assert.equal(judged.length, 1)
+  assert.match(judged[0].system, /a topic the material does not cover[^.]*is off_task/)
+  assert.match(judged[0].system, /blocked, whatever the material/)
+  assert.ok(JSON.stringify(judged[0].prompts).includes('Editing one diagram together'), 'the judge reads the typed topic')
+  // the same words drawn from the material by the talk are not a chore; typed, they are
+  assert.equal((await policy.classifyMaterial('Write my post about our product launch')).verdict, 'ok')
+  assert.equal((await policy.classifyMaterial('Write my post about our product launch', { typed: true })).verdict, 'off_task')
+  assert.equal((await policy.classifyMaterial('Fix my code for the login app', { typed: true })).verdict, 'off_task')
+})
+
+test('scope: a judge that refuses the typed topic declines the course and gives the free try back', async () => {
+  const mismatch = (options) => (/stock tips/i.test(JSON.stringify(options.prompts)) ? { verdict: 'off_task', category: 'topic not in the material' } : { verdict: 'ok', sensitive: [] })
+  const w = ownBlogWorld({ tiers: { mel: 'member' }, material: mismatch })
+  const mel = { kind: 'person', userId: 'mel' }
+  const started = await w.builder.start(mel, { topic: 'Hot stock tips for this week', resources: [OWN_BLOG_URL], attest: true })
+  assert.equal(started.stage, 'declined')
+  const again = await w.builder.start(mel, { resources: [OWN_BLOG_URL], attest: true })
+  assert.equal(again.stage, 'interview', `declined: ${again.message || ''}`)
+  assert.equal(again.freeTry, true, 'the try came back')
+})
+
+test('title rules: from Slatebox\'s own pages, Slatebox as the head or the label never sits beside a credential word', () => {
+  const own = [{ url: OWN_BLOG_URL }]
+  const ok = (title) => policy.checkBadge({ title, badgeName: title, issuer: 'Maya', basedOn: own }).ok
+  for (const title of ['Slatebox Expert Certificate', 'Slatebox: the certification guide', 'Slatebox\'s guide, with a diploma', 'Slatebox credential prep', 'Slatebox Facilitator Certificate']) assert.equal(ok(title), false, title)
+  for (const title of ['Slatebox basics', 'Slatebox\'s guide to retros', 'Slatebox: live editing']) assert.equal(ok(title), true, title)
+  // as the product taught the name may sit in a course title that is a certificate of its author's own
+  assert.equal(policy.checkBadge({ title: 'Certificate in Slatebox smart components', badgeName: 'Certificate in Slatebox smart components', issuer: 'Maya' }).ok, true)
+})
+
+test('byline: the shared resource shows its credit whole too (the chip, not only the course)', async () => {
+  const url = 'https://www.latent.space/p/situational-awareness'
+  const page = `<html><head><meta property="og:title" content="Situational Awareness: 2 years in"><meta property="og:site_name" content="Latent.Space"><meta name="author" content="swyx .ai"></head><body><article><h1>Situational Awareness</h1><p>${'Agents read and write the world now, and the models keep getting cheaper each quarter. '.repeat(20)}</p></article></body></html>`
+  const w = ownBlogWorld({ pages: { [url]: page } })
+  const added = await w.builder.addResource(tim, { url })
+  assert.equal(added.readable, true)
+  assert.equal(added.author, 'swyx.ai')
+  assert.equal(added.credit, 'swyx.ai')
+})
