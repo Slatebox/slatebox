@@ -47,6 +47,8 @@ import CookieNotice from './components/CookieNotice'
 import ChatWootConfig from './components/ChatWootConfig'
 import HelpMenu from './components/HelpMenu'
 import FeedbackDialog from './components/feedback/FeedbackDialog'
+import ConnectAgentSheet from './components/ConnectAgentSheet'
+import { CONNECT_AGENT_WORDS } from '../api/common/connect-agent-sheet.mjs'
 import FeedbackButton from './components/feedback/FeedbackButton'
 import CanvasToolbar from './components/CanvasToolbar'
 import ConnectionStatus from './components/ConnectionStatus'
@@ -73,6 +75,7 @@ import {
   currentSlateName,
   slatePrivacy,
   isSnapshotOpen,
+  connectAgentOpen,
   outstandingAIRequests,
 } from './jotai/atoms'
 
@@ -119,6 +122,7 @@ export default function Main() {
   // const setVideoGuideOpen = useSetAtom(videoGuideOpen)
   const setSlateDrawerOpen = useSetAtom(isSlateDrawerOpen)
   const setSlateOutput = useSetAtom(slateOutputOpen)
+  const setConnectAgent = useSetAtom(connectAgentOpen)
 
   // let noDrawer = useSelector(state => state.noDrawer) || false;
   const setSnapshotOpen = useSetAtom(isSnapshotOpen)
@@ -440,7 +444,16 @@ export default function Main() {
           <ListItemIcon sx={{ color: 'inherit' }}><LoginIcon /></ListItemIcon><ListItemText primary="Sign in" sx={{ ml: -2 }} />
         </ListItemButton></Box></List>}
         <Box sx={{ flex: 1 }} />
-        <List sx={{ borderTop: 1, borderColor: 'shell.border' }}><HelpMenu onDone={closeCanvasNav} /></List>
+        {/* Connect your own agent to Slatebox over MCP, guests too (ConnectAgentSheet) */}
+        <List sx={{ borderTop: 1, borderColor: 'shell.border' }}>
+          <Box component="li" sx={{ listStyle: 'none' }}>
+            <ListItemButton onClick={() => { closeCanvasNav(); setConnectAgent(true) }} sx={{ mx: .5, borderRadius: 1 }} data-connect-agent-nav="">
+              <ListItemIcon sx={{ color: 'inherit' }}><HubOutlinedIcon /></ListItemIcon>
+              <ListItemText primary={CONNECT_AGENT_WORDS.label} sx={{ ml: -2 }} />
+            </ListItemButton>
+          </Box>
+          <HelpMenu onDone={closeCanvasNav} />
+        </List>
       </Box>
     </Drawer>
   )
@@ -595,6 +608,8 @@ export default function Main() {
         <MessageListener />
         {/* Send feedback: opened from Help and support or from Ask Slatebox (feedbackOpenAtom) */}
         {!embeddedSlate && <FeedbackDialog />}
+        {/* Connect your agent (MCP): from the slate menu and the canvas menu (connectAgentOpen) */}
+        {!embeddedSlate && <ConnectAgentSheet />}
         {/* After a move to Slatebox Cloud, when the administrator switched it on */}
         {!embeddedSlate && !isOnCanvas && <MovedBanner />}
         {!slate?.options?.isEmbedded && !embeddedSlate && (

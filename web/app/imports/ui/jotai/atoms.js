@@ -254,3 +254,7 @@ export const exampleDecision = atom(null)
 // open with { text?, kind?, via?: 'app' | 'chat' } (Help and support opens it empty, Ask Slatebox's
 // feedback card opens it with the draft to edit).
 export const feedbackOpenAtom = atom(null)
+
+// Connect your agent (MCP) (components/ConnectAgentSheet.jsx, mounted once in Main.jsx): opened from the slate menu and
+// the canvas menu, guests included. Its words come from the chat answer (connect-agent-sheet.mjs).
+export const connectAgentOpen = atom(false)
