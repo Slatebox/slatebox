@@ -208,6 +208,11 @@ export const describeOutput = {
       type: 'array',
       items: { type: 'object', properties: { title: { type: 'string' }, code: { type: 'string' } } },
     },
+    makes: {
+      type: 'array',
+      description: 'What Slatebox makes here (a diagram, a board, an infographic, a presentation, a course): what a person says for it in Ask Slatebox, and the methods an agent calls.',
+      items: { type: 'object', properties: { id: { type: 'string' }, label: { type: 'string' }, say: { type: 'string' }, methods: { type: 'array', items: { type: 'string' } } } },
+    },
     more: { type: 'array', items: { type: 'string' }, description: 'Methods past the size bound: ask for them with methods.' },
     truncated: { type: 'boolean' },
     next: { type: 'string' },

@@ -26,9 +26,29 @@ export function matchCourseFromResources(text) {
   return { urls, slate, go: isGoNow(words) }
 }
 
-/** Where the card's button goes: the builder, with the first link (?from=) or this slate (?slate=), and go now (?go=1). */
-export function courseBuilderLink({ urls = [], slate = false, go = false } = {}, shareId = null) {
+// "make a course about photosynthesis", "build a course on onboarding for new hires", "a course for new managers"
+// (owner 2026-12-06: Build a course on the empty slate's first turn): a topic, with no link, slate or post of the
+// person's. It opens the course builder at that topic (/courses/new?topic=), where Slatebox asks its questions.
+const TOPIC_COURSE = /^(?:(?:make|build|create|write|design|draft|start|put together)\s+(?:me\s+|us\s+)?)?(?:an?\s+|the\s+)?(?:short\s+|quick\s+|new\s+|free\s+|online\s+)?courses?\s+(?:about|on|for|in|covering|teaching|that teaches)\s+(.{2,200})$/i
+
+/** A message asking for a course on a topic → { topic } or null (links, this slate and "my post" are resources). */
+export function matchCourseTopic(text) {
+  const words = String(text ?? '').replace(/\s+/g, ' ').trim()
+  if (matchCourseFromResources(words) || urlsIn(words, 1).length || THIS_SLATE.test(words) || MY_POST.test(words)) return null
+  const found = words.match(TOPIC_COURSE)
+  if (!found) return null
+  const topic = found[1].replace(/[.!?]+$/, '').trim()
+  return topic.length >= 2 ? { topic: topic.slice(0, 200) } : null
+}
+
+/**
+ * Where the card's button goes: the builder, with the first link (?from=) or this slate (?slate=), and go now (?go=1);
+ * or, for a topic alone, ?topic=.
+ */
+export function courseBuilderLink({ urls = [], slate = false, go = false, topic = '' } = {}, shareId = null) {
   const params = new URLSearchParams()
+  const named = String(topic || '').replace(/\s+/g, ' ').trim().slice(0, 200)
+  if (named && !urls[0] && !slate) params.set('topic', named)
   if (urls[0]) params.set('from', urls[0])
   if (urls.length > 1) params.set('also', urls.slice(1, 5).join(' '))
   if (slate && shareId && /^[A-Za-z0-9_-]{1,64}$/.test(shareId)) params.set('slate', shareId)
@@ -55,5 +75,16 @@ export const COURSE_ROWS = Object.freeze([
         ? `I can turn ${what} into a course right away. Confirm it is yours to use and I will build it.`
         : `I can turn ${what} into a course. Open the course builder and we will talk it through.`
     },
+  },
+  {
+    intent: 'courses.fromTopic',
+    match(text) {
+      const found = matchCourseTopic(text)
+      return found ? { args: { topic: found.topic } } : null
+    },
+    actionId: 'courses.build.start',
+    card: 'course',
+    mcpTool: 'start_course_build',
+    reply: (args) => `I can build a course about ${String(args.topic || 'that').slice(0, 120)} with you. Open the course builder and I will ask a few questions first.`,
   },
 ])

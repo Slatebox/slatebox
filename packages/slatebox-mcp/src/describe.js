@@ -57,6 +57,13 @@ const detailedEntry = (method) => ({
   dts: method.dts,
 });
 
+// A kind of thing Slatebox makes, listed only when every method it uses is here (infographics.* while they are off is not).
+function listedMakes(makes, methods) {
+  const have = new Set(methods);
+  return makes.filter((make) => Array.isArray(make?.methods) && make.methods.every((name) => have.has(name)))
+    .map((make) => ({ id: make.id, label: make.label, say: make.say, methods: [...make.methods] }));
+}
+
 function describeIndex(manifest) {
   const areas = new Map();
   for (const method of manifest.methods) {
@@ -70,6 +77,8 @@ function describeIndex(manifest) {
     limits: manifest.limits,
     areas: [...areas.values()],
     recipes: manifest.recipes,
+    // "what can you make?": the kinds whose methods this client lists (the app's start-goals.mjs listedMakes)
+    ...(Array.isArray(manifest.makes) && { makes: listedMakes(manifest.makes, manifest.methods.map((method) => method.name)) }),
     next: DESCRIBE_NEXT,
   };
 }

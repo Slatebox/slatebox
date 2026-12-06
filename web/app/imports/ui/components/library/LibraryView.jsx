@@ -12,6 +12,7 @@ import libraryApi from '../../../api/client/library'
 import { buildLink, BUILD_SHAPES } from './build/buildTurns.mjs'
 import { categoryLabel } from '../../../api/common/library-model.mjs'
 import { startGroup } from '../../../api/common/first-slate.mjs'
+import { startGoals } from '../../../api/common/start-goals.mjs'
 import ForYou from '../personal/ForYou'
 
 // The library (library final.md §2.3): a view inside Ask Slatebox's conversation, in the panel's
@@ -341,17 +342,32 @@ export default function LibraryView({ onBack, onAdd, onSay, onSend, onWhatCanItD
   </Box>
 }
 
-/** The empty slate's first turn: "What are you working on?", four goals, four cards and "See all". */
-export function FirstTurn({ onAdd, onOpen, onBrowse, onGoal, onSend = null, build = null }) {
+/**
+ * The empty slate's first turn: "What are you working on?", its goals (start-goals.mjs: six, the rest behind More…),
+ * four cards and "See all". An ask goal (Make an infographic, Make a presentation, Build a course) opens the
+ * conversation with its question (onAsk); nothing is made before the person answers.
+ * infographics: whether infographics are on here (Make an infographic shows only then).
+ */
+export function FirstTurn({ onAdd, onOpen, onBrowse, onGoal, onAsk = null, onSend = null, build = null, infographics = false }) {
   const navigate = useNavigate()
+  const [more, setMore] = useState(false)
   if (build) return <BuildFirstTurn onSend={onSend ?? onGoal} />
   const firsts = ['retro', 'now-next-later', 'pros-cons', 'team-board'].map(catalogEntry).filter(Boolean)
-  const goals = [['Plan work', () => onBrowse({ group: 'plan' })], ['Run a retro', () => onOpen(catalogEntry('retro'))],
-    ['Weigh a decision', () => onBrowse({ group: 'decide' })], ['Draw a flow', () => onGoal('Intake → Review → Send a reply')],
-    ['Build a board of my own', () => navigate(buildLink())]]
+  const goals = startGoals({ infographics })
+  const go = goal => {
+    if (goal.kind === 'browse') return onBrowse({ group: goal.group })
+    if (goal.kind === 'open') return onOpen(catalogEntry(goal.entry))
+    if (goal.kind === 'say') return onGoal(goal.text)
+    if (goal.kind === 'build') return navigate(buildLink())
+    if (goal.kind === 'ask') return onAsk ? onAsk(goal) : onGoal(goal.label + ' ')
+    return undefined
+  }
+  const chip = goal => <Chip key={goal.id} label={goal.label} size="small" clickable variant="outlined" data-goal={goal.id} onClick={() => go(goal)} />
   return <Box component="section" aria-label="Opening message" sx={{ my: 1 }}>
     <ChatTurn who="slatebox" as="div" after={<Box role="group" aria-label="Goals" sx={{ display: 'flex', flexWrap: 'wrap', gap: .5 }}>
-      {goals.map(([label, go]) => <Chip key={label} label={label} size="small" clickable variant="outlined" onClick={go} />)}
+      {goals.shown.map(chip)}
+      {more && goals.more.map(chip)}
+      {goals.more.length > 0 && !more && <Chip label="More…" size="small" clickable variant="outlined" data-goal-more="" aria-expanded={false} onClick={() => setMore(true)} />}
     </Box>}><Typography variant="body2" component="span" sx={{ display: 'block', fontWeight: 600 }}>What are you working on?</Typography>
       <Typography variant="body2" component="span" sx={{ display: 'block', color: 'text.secondary' }}>Pick a goal, start from a board, or just say it.</Typography></ChatTurn>
     <LibraryCards entries={firsts} onOpen={onOpen} onAdd={onAdd} label="Start with one of these" />

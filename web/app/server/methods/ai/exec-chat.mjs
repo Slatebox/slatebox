@@ -9,6 +9,7 @@ import { promptText } from '../../ai-control/prompts/index.mjs'
 import { groupPlanErrors, planErrorHints, planErrorsOf } from 'slateboxjs/operations'
 import { infographicsHere } from '../../../imports/api/common/infographics/flag.mjs'
 import { CREDIT_REFUSALS } from '../../../imports/api/common/native-canvas-conversation.mjs'
+import { infographicAsk } from '../../../imports/api/common/start-goals.mjs'
 
 const CHAT_METHODS = ['slates.get', 'slates.applyOperations']
 // what the conversation may write besides a plan, where infographics are on (infographics/flag.mjs; the prompt names
@@ -68,16 +69,10 @@ function keptInput(method, input, body) {
   return { ...kept, planId: body.planId, variant: typeof body.variant?.variantId === 'string' ? body.variant.variantId : 'v1' }
 }
 
-// An explicit ask for a new infographic ("make an infographic on ...", "a comparison infographic", "... as an
-// infographic"): the conversation makes it with infographics.create itself, never leaving it to the model to choose
-// (G1 run 2: the model drew "Make a comparison infographic: Miro vs Slatebox" as a table of notes). A change to the
-// infographic on the slate ("make the infographic's title shorter") is the model's, with infographics.update.
-const NEW_INFOGRAPHIC = [
-  /\b(?:an?|new|another|one)\s+(?:[\w'-]+\s+){0,3}infographics?\b/i,
-  /\binfographics?\s+(?:on|about|of|for|from|comparing|showing|explaining|that)\b/i,
-]
-const CHANGE_INFOGRAPHIC = /\b(?:change|update|edit|fix|rename|recolou?r|restyle|move|remove|delete|shorten|redo)\b[^.?!\n]{0,40}\bthe\s+infographic/i
-export const infographicAsk = (message) => !CHANGE_INFOGRAPHIC.test(String(message ?? '')) && NEW_INFOGRAPHIC.some((re) => re.test(String(message ?? '')))
+// An explicit ask for a new infographic (an infographic, one-pager, poster or fact sheet): the conversation makes it with
+// infographics.create itself, never leaving it to the model to choose. The words are shared with the start pane
+// (imports/api/common/start-goals.mjs), so a goal chip and free text reach the same flow.
+export { infographicAsk }
 
 // G1 run 3 (2026-12-03): the Miro ask was routed to infographics.create, which the meter refused (ai-today), and the
 // refusal was handed to the model as a repair: it drew the comparison as plain notes. A refusal the model cannot fix
