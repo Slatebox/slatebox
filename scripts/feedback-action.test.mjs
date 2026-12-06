@@ -52,7 +52,8 @@ test('feedback.send: anyone signed in, guests and agents; a write that waits for
   // Restated (infographics, 2026-12-02): infographics.* are tool-only too (client-render.mjs).
   // Restated (knowledge checks, 2026-12-03): learn.* (taking a check and its answers) are tool-only too; education.* (free Pro for teachers) too; LTI classes.* too.
   // Restated (Slatebox Classes, 2026-12-03): classes and school rosters are typed tools too, never exec lines.
-  assert.deepEqual(TOOL_ONLY_TOOLSETS, ['feedback', 'organize', 'drafting', 'signoffs', 'presenting', 'team', 'embeds', 'facilitation', 'exports', 'safety', 'cards', 'infographics', 'learning', 'education', 'classes'])
+  // Restated (library everywhere, 2026-12-05): library packages (packages.catalog/get/import/remote/setSync) are typed tools too.
+  assert.deepEqual(TOOL_ONLY_TOOLSETS, ['feedback', 'organize', 'drafting', 'signoffs', 'presenting', 'team', 'embeds', 'facilitation', 'exports', 'safety', 'cards', 'infographics', 'learning', 'education', 'classes', 'packages'])
   const manifest = buildClientManifest(registry)
   const tools = renderExecTool(manifest)
   const tool = tools.typed.find((t) => t.method === 'feedback.send')
