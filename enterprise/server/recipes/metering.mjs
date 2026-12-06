@@ -117,6 +117,10 @@ export const recipeFeature = (manifest) => (typeof manifest?.aiFeature === 'stri
 // A rough token count for budgeting before the call (4 characters a token).
 export const estimateTokens = (text) => Math.ceil(String(text || '').length / 4)
 
+// A preview's agent ran out of its time (createRecipeAI deadline): what its person reads (runner.mjs runNote).
+export const PREVIEW_TIME_WORDS = 'The preview answers within a minute, so the agent described only part of it; the rest is drawn from the code. Turn on has the agent describe all of it.'
+const TIME_UP = Symbol('time up')
+
 /**
  * ctx.ai for one run.
  *   complete({ promptId, purpose, prompt, schema, maxOut, userId, signal }) → { json, tokensIn, tokensOut }
@@ -124,7 +128,9 @@ export const estimateTokens = (text) => Math.ceil(String(text || '').length / 4)
  *   budget   the run's budget (budgets.mjs)
  *   onRefused(code)  the run ends partial with this reason
  */
-export function createRecipeAI({ instance, recipeId, budget, complete, prompts = null, signal = null, onRefused = () => {}, log = () => {}, claimUse = async () => true, requestFeature = AI_FEATURE, refusedBy = null }) {
+export function createRecipeAI({ instance, recipeId, budget, complete, prompts = null, signal = null, onRefused = () => {}, log = () => {}, claimUse = async () => true, requestFeature = AI_FEATURE, refusedBy = null, deadline = null, now = Date.now }) {
+  // deadline (a preview's: a time on now's clock): no request starts after it, and one still unanswered then
+  // is left (its answer, when it comes, is not used); the run draws the rest from the code (ai_refused)
   // refusedBy: the meter refused this run's agent before it started (withRecipeAI): nothing is asked
   let refused = refusedBy?.code || null
   let claimed = refused ? false : null
@@ -147,8 +153,24 @@ export function createRecipeAI({ instance, recipeId, budget, complete, prompts =
     }
     return claimed
   }
+  function timeUp() {
+    if (!refused) {
+      refused = 'preview_time'
+      onRefused('preview_time')
+      log('info', 'preview_time', PREVIEW_TIME_WORDS)
+    }
+    return null
+  }
+  // the answer, or TIME_UP at the deadline (the request itself is not stopped: the model's client takes no signal)
+  async function beforeDeadline(asked) {
+    if (deadline == null) return asked
+    let timer
+    asked.catch(() => {})
+    return Promise.race([asked, new Promise((resolve) => { timer = setTimeout(() => resolve(TIME_UP), Math.max(0, deadline - now())) })]).finally(() => clearTimeout(timer))
+  }
   async function json({ prompt, values = {}, schema, maxIn = AI_CALL_LIMITS.maxIn, maxOut = 2000, purpose }) {
     if (refused) return null
+    if (deadline != null && now() >= deadline) return timeUp()
     if (typeof purpose !== 'string' || !AI_CALL_LIMITS.purpose.test(purpose)) throw new Error('ctx.ai.json needs a purpose (lowercase words)')
     if (!schema || typeof schema !== 'object') throw new Error('ctx.ai.json needs the answer\'s schema')
     // A prompt is text or plain data (names, lists): data goes to the model as JSON, never as
@@ -168,7 +190,8 @@ export function createRecipeAI({ instance, recipeId, budget, complete, prompts =
       return null
     }
     try {
-      const answer = await complete({ promptId: id || PROMPT_ID(recipeId, purpose), purpose, prompt: text, schema, maxOut: outCap, userId: instance.ownerId, signal, feature: requestFeature })
+      const answer = await beforeDeadline(complete({ promptId: id || PROMPT_ID(recipeId, purpose), purpose, prompt: text, schema, maxOut: outCap, userId: instance.ownerId, signal, feature: requestFeature }))
+      if (answer === TIME_UP) return timeUp()
       budget.record('tokensIn', answer?.tokensIn ?? estimate)
       budget.record('tokensOut', answer?.tokensOut ?? 0)
       return answer?.json && typeof answer.json === 'object' ? answer.json : null

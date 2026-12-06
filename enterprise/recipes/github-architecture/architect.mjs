@@ -201,7 +201,7 @@ export async function readOverrides(ctx, views, drawn) {
 /**
  * The spec of one repository, written by the architect when it may, else by the rules.
  *   model      buildModel's (with fileEdges and evidence); context: the scan's
- *   config     the recipe's config (labels: false = no agent; tooling)
+ *   config     the recipe's config (labels: false = no agent; preview: true = no agent, a preview's first pass; tooling)
  *   overrides  { names: { key: name } } a person's names (fixed facts)
  * → { spec, partial: null | 'ai_refused', calls, state } (state: the architect row to keep)
  */
@@ -221,7 +221,13 @@ export async function architectSpec(ctx, { model, context, config = {}, stored =
     // the parts drawn, with their files' globs: the next run without the agent keeps them (calmRules)
     const parts = {}
     for (const [ctrKey, list] of Object.entries(spec.views?.components || {})) parts[ctrKey] = list.map((k) => spec.elements.find((e) => e.key === k)).filter(Boolean).map((e) => ({ key: e.key, name: e.name, purpose: e.purpose, globs: e.owns || [] }))
-    return { spec, partial, calls, state: { ...(state || {}), drawn, parts } }
+    const kept = { ...(state || {}), drawn, parts }
+    // a preview (drawn without the agent, or its agent time ran out: metering.mjs deadline) with no agent answer
+    // kept from before leaves its spec unfinished: the next run (Turn on's first) asks the agent instead of
+    // reusing it (run.mjs)
+    if ((config.preview && !stored?.hash) || ctx.ai?.refused?.() === 'preview_time') Object.assign(kept, { hash: null, unfinished: true })
+    else delete kept.unfinished
+    return { spec, partial, calls, state: kept }
   }
 
   // The agent's last answer still fits: the same structure, or files placed by its folders with little drift.
@@ -262,6 +268,8 @@ export async function architectSpec(ctx, { model, context, config = {}, stored =
     again.source = stored.source || 'rules'
     return again
   }
+  // a preview: from the code alone, with the parts and names the agent gave before (kept as they are)
+  if (config.preview) return finish(calmRules(), stored, null, 0)
   if (config.labels === false || !ctx.ai) return finish(calmRules(), stored && { ...stored, hash: null }, null, 0)
 
   const containerKeys = rules.elements.filter((e) => e.kind === 'container').map((e) => e.key).sort()
@@ -313,6 +321,11 @@ export async function architectSpec(ctx, { model, context, config = {}, stored =
     const material = containerMaterial(rules, ctr, files, model, fixed)
     let answer = await ask('architecture_container', material, CONTAINER_SCHEMA)
     let problems = answer ? checkParts(answer.components, files) : ['no answer']
+    if (!answer && ctx.ai.refused?.() === 'preview_time') {
+      partial = 'ai_refused'
+      legend.push('The agent stopped before it described every container; the rest are drawn from their folders.')
+      break
+    }
     if (answer && problems.length) {
       answer = await ask('architecture_container', { ...material, repair: { problems, answer: answer.components } }, CONTAINER_SCHEMA)
       problems = answer ? checkParts(answer.components, files) : ['no answer']
@@ -398,7 +411,7 @@ export async function nameConcepts(ctx, { parts, files, facts = {}, vendors = []
   let calls = 0
   const cap = Number.isInteger(config.maxConceptCalls) ? config.maxConceptCalls : CONCEPT_LIMITS.calls
   // labels off: the rules' names only (no agent, no tokens)
-  if (config.labels === false) return { names: {}, state: stored || {}, calls: 0 }
+  if (config.labels === false || config.preview) return { names: {}, state: stored || {}, calls: 0 }
   const asking = Boolean(ctx.ai)
   let claimed = null
   for (const { part, ctr } of parts) {
