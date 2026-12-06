@@ -385,7 +385,7 @@ export default defineAction({
       plan: {
         type: 'object',
         'x-validated-by': 'handler',
-        oneOf: [ref('CanvasPlan'), ref('WorkshopEditsPlan'), ref('WorkshopUndoPlan'), ref('WorkshopMovePlan'), ref('PresentationOrderPlan'), ref('WorkshopLinePlan'), ref('MapAuthoringPlan'), ref('AddComponentPlan')],
+        oneOf: [ref('CanvasPlan'), ref('WorkshopEditsPlan'), ref('WorkshopUndoPlan'), ref('WorkshopMovePlan'), ref('PresentationOrderPlan'), ref('WorkshopLinePlan'), ref('WorkshopReshapePlan'), ref('MapAuthoringPlan'), ref('AddComponentPlan')],
       },
     },
     required: ['shareId', 'plan'],

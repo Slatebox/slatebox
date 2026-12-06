@@ -318,7 +318,9 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
   // A whole model from the page (a kept proposal, a card taken off) is saved on the revision it was made
   // on, and is a step of this person's undo history. An undo or redo of a step is saved the same way,
   // and is not a step itself (undoing).
-  async function commit(next, { revision = known.current.revision, undoing = false } = {}) {
+  // `reshape` ({ spec, commands }): the board reshaped in place by its chat (board-reshape.mjs), made again by the server
+  // from what was asked on the board as stored (creativeSlates.reshape); `next` is the preview, the server's board is kept.
+  async function commit(next, { revision = known.current.revision, undoing = false, reshape = null } = {}) {
     const board = live.current
     if (!board) return { ok: false, gone: true }
     inFlight.current = true
@@ -330,12 +332,14 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
     // saved waits for the save and takes it back.
     const settle = undoing ? null : pendingStep('Board change')
     try {
-      const committed = await serialRef.current(() => Meteor.callAsync('creativeSlates.save', shareId, revision, model, ...onBoard))
+      const reshaped = reshape ? await serialRef.current(() => Meteor.callAsync('creativeSlates.reshape', shareId, revision, reshape, ...onBoard)) : null
+      const committed = reshaped ? reshaped.revision : await serialRef.current(() => Meteor.callAsync('creativeSlates.save', shareId, revision, model, ...onBoard))
+      if (reshaped) { next = reshaped.model.workshop; model.workshop = next }
       // The step ends at the board as the server stored it (it stamps a move made anyway itself).
       settle?.(previous?.workshop ? storedAt(committed, next).then(after => ({ before: previous.workshop, after })) : null)
-      if (live.current !== board) return { ok: true, revision: committed }
+      if (live.current !== board) return { ok: true, revision: committed, ...(reshaped?.note && { note: reshaped.note }) }
       known.current = { revision: committed, model }
-      return { ok: true, revision: committed }
+      return { ok: true, revision: committed, ...(reshaped?.note && { note: reshaped.note }) }
     } catch (err) {
       settle?.(null)
       if (live.current !== board) return { ok: false, gone: true }
@@ -982,6 +986,8 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
     },
     // A save from the page. False when it did not go through; the reason is in `error`.
     save: (next, revision) => inFlight.current || queue.current.length ? Promise.resolve(false) : send(next, { revision }),
+    // A reshape kept from the chat's preview: one step of the person's undo history, like any Keep. → { ok, note? }
+    reshape: (next, revision, reshape) => inFlight.current || queue.current.length ? Promise.resolve({ ok: false }) : commit(next, { revision, reshape }),
     // A new name for the slate is a new title for its workshop: a change like any other, so it
     // waits its turn behind a save in flight and is never dropped. A name the workshop cannot
     // take is said, and the saved one goes back in the toolbar.

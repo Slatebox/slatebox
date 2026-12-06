@@ -2,7 +2,7 @@ import { mapObjectSelection } from '../../imports/api/common/map-object-edits.mj
 import { Meteor } from 'meteor/meteor'
 import { validateWorkshop, workshopToSlate } from 'slateboxjs/workshops/model'
 import { withoutMoveMarks } from '../../imports/api/common/workshop-marks.mjs'
-import { boardFull, laneInstructions, laneTool, prepareLaneReply } from './lane-chat.mjs'
+import { boardFull, laneInstructions, laneTool, prepareLaneReply, withoutDeadKeep } from './lane-chat.mjs'
 import { laneObjectSelection } from '../../imports/api/common/lane-conversation.mjs'
 import { mapChatHistory, mapChatInstructions, mapChatTool, prepareMapReply } from './map-chat.mjs'
 import { resolveCreativeSlate } from './creative-slates'
@@ -144,7 +144,8 @@ async function chatTurn(input, map, forUser = null) {
     await currentBoard()
     if (turn.toolCall) return { ...prepare(turn.toolCall.arguments, workshop, selection), revision }
     const reply = typeof turn.message.content === 'string' ? turn.message.content : turn.message.content.find(part => part.type === 'text').text
-    return { reply, workshop: null, revision }
+    // words alone propose nothing, so they never say to keep anything: no Keep is shown (board-reshape.mjs)
+    return { reply: map ? reply : withoutDeadKeep(reply), workshop: null, revision }
   } finally {
     await Meteor.users.updateAsync({ _id: user._id, mapChatAvailableAt: now + 180000 }, { $unset: { mapChatAvailableAt: true } })
   }

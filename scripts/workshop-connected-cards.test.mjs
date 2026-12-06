@@ -127,7 +127,8 @@ test('an agent connects a card to a note of the slate, or to another card, and d
     creative: { revision: 3, model: { version: 1, kind: 'workshop', workshop: board() } },
   }
   // (Restated 2026-11-22, library merged: every board also takes the library's workshop_edits and undo_workshop_edit.)
-  assert.deepEqual(summarizeWorkshop(slate).operations, ['workshop_edits', 'undo_workshop_edit', 'move_workshop_card', 'set_presentation_order', 'connect_workshop_card', 'disconnect_workshop_card'])
+  // Restated (board reshape in place, 2026-12-05): a board of plain lanes also takes reshape_workshop (board-reshape.mjs).
+  assert.deepEqual(summarizeWorkshop(slate).operations, ['workshop_edits', 'undo_workshop_edit', 'move_workshop_card', 'set_presentation_order', 'reshape_workshop', 'connect_workshop_card', 'disconnect_workshop_card'])
   const run = workshopOperations({ saveCore: createSlateSaveCore({ slates: { updateOne: async () => ({ matchedCount: 1, modifiedCount: 1 }), findOne: async () => slate }, events: { insertOne: async () => {} } }) })
   const plan = (kind, toId) => ({ message: 'Join', operations: [{ kind, cardId: 'alpha', toId, expectedRevision: 3 }] })
   const { body } = await run({ slate, token: { _id: 'credential', userId: 'owner' }, plan: plan('connect_workshop_card', 'plain'), dryRun: true })
