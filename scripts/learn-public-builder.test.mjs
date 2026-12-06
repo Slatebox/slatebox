@@ -11,7 +11,7 @@ import { plainChat } from '../web/app/server/agent-reach/plain-chat.mjs'
 import { DISCLAIMER_TEXT, DECLINE_COPY } from '../web/app/imports/api/common/learn/course-policy.mjs'
 import { courseQuality } from '../web/app/imports/api/common/learn/course-quality.mjs'
 import {
-  AUDIENCES, BUILDER_KINDS, COACH_LIMITS, PUBLIC_BUILD_LIMITS, PUBLIC_FEATURE, coachingOf, isGenericAdvice, round2Of, round2Draft, repairToCompile, SEARCH_USES, compileDraft, createPublicCourseBuilder, lengthPlan, parseCandidates, researchRequest, reviewScript, sectionPalette, sourceCatalog, partsFromDraft, scriptFrom,
+  AUDIENCES, BUILDER_KINDS, COACH_LIMITS, PUBLIC_BUILD_LIMITS, PUBLIC_FEATURE, coachingOf, forPerson, IMPROVE_CALL_MICROS, isGenericAdvice, readinessOf, round2Of, round2Draft, repairToCompile, SEARCH_USES, compileDraft, createPublicCourseBuilder, lengthPlan, parseCandidates, researchRequest, reviewScript, sectionPalette, sourceCatalog, partsFromDraft, scriptFrom,
 } from '../web/app/server/learn/public-builder.mjs'
 import { prompts } from '../web/app/server/ai-control/prompts/index.mjs'
 import { surface } from '../web/app/server/ai-control/catalogue.mjs'
@@ -1489,6 +1489,51 @@ test('improvement suggestions are never generic: "add more content" and its kind
   assert.deepEqual(good.suggestions, [])
 })
 
+test('coaching speaks in the person\'s words: the review\'s source and section ids (a1, s2) never reach them; the agent that revises keeps them', () => {
+  // the findings a TEST walk (2026-12-06, "How to run a good team retrospective") showed the person verbatim
+  const said = {
+    'Change the s1 check citations from a3 to a1 for the 60 to 90 minutes because those points come from the GOV UK guide.': 'Change the check citations for the 60 to 90 minutes because those points come from the GOV UK guide.',
+    'Fix the rota check citation to a4 because the baton rota story comes from the 2018 GOV UK blog.': 'Fix the rota check citation because the baton rota story comes from the 2018 GOV UK blog.',
+    'Fix the citation on the estimate to the GOV.UK guide a1 instead of the Scrum Alliance page a2 so the claim is backed.': 'Fix the citation on the estimate to the GOV.UK guide instead of the Scrum Alliance page so the claim is backed.',
+    'Fix the first s2 check place question to the GOV.UK rota blog (a4).': 'Fix the first check place question to the GOV.UK rota blog.',
+    'Finish the example-topics list so the sentence no longer stops mid-list.': 'Finish the example-topics list so the sentence no longer stops mid-list.',
+  }
+  for (const [finding, plainWords] of Object.entries(said)) assert.equal(forPerson(finding), plainWords)
+  const sections = [{ sectionId: 'overview', kind: 'overview', status: 'kept', title: 'Overview' }, { sectionId: 's1', kind: 'section', status: 'kept', title: 'Make it safe to speak' }]
+  const finding = 'Fix the rota check citation to a4 because the baton rota story comes from the 2018 GOV UK blog.'
+  const out = coachingOf({ rubric: { scores: { accuracy: 4, clarity: 4, depth: 4, engagement: 4, sources: 2 }, findings: [{ sectionId: 's1', text: finding }] }, quality: { items: [{ id: 'rubric', pass: false, severity: 'error', label: 'Quality review' }] }, sections })
+  assert.equal(out.suggestions[0].text, 'In "Make it safe to speak": Fix the rota check citation because the baton rota story comes from the 2018 GOV UK blog.')
+  assert.doesNotMatch(out.say, /\b[as]\d+\b/)
+  assert.ok(out.suggestions[0].message.includes(finding), 'the revision is told which source')
+})
+
+test('a step publish would refuse for no cites (the overview\'s estimate) keeps the course from being shared, and coaching offers the fix', () => {
+  // TEST walk 2026-12-06: coaching said "share it by link now", then publish refused on overview-3 (requireCites)
+  const sections = [{ sectionId: 'overview', kind: 'overview', status: 'kept', title: 'Overview', steps: [{ id: 'overview-3', kind: 'estimate' }] }, { sectionId: 's1', kind: 'section', status: 'kept', title: 'Make it safe to speak', steps: [] }]
+  const final = { script: { steps: [], eras: [] }, minutes: 10, problems: [{ code: 'cites_required', stepId: 'overview-3', message: 'overview-3: a public course\'s estimate cites the artifacts it rests on (cites).' }] }
+  const quality = readinessOf(final, sections)
+  const item = quality.items.find((i) => i.id === 'cites' && !i.pass)
+  assert.ok(item, 'the checklist names it')
+  assert.equal(item.fix?.sectionId, 'overview')
+  assert.equal(quality.usable, false, 'not shareable until it is fixed: publish refuses it')
+  const out = coachingOf({ rubric: { scores: { accuracy: 4, clarity: 4, depth: 4, engagement: 4, sources: 4 }, findings: [] }, quality, sections })
+  assert.equal(out.usable, false)
+  // (this bare fixture fails other items that block a share too, its empty section's check among them)
+  const offered = out.suggestions.find((sug) => sug.sectionId === 'overview')
+  assert.equal(offered?.text, 'In "Overview": Name the source behind each fact it states.')
+  assert.match(offered.message, /overview-3/, 'the revision is told which step')
+})
+
+test('readiness and publish agree: any other problem publish refuses on (slates, policy, badge) blocks a share too', () => {
+  const sections = [{ sectionId: 's1', kind: 'section', status: 'kept', title: 'Make it safe to speak', steps: [] }]
+  const final = { script: { steps: [], eras: [] }, minutes: 10, problems: [{ code: 'slates', stepId: 's1-2', message: 's1-2: this step cannot be drawn as a slate.' }] }
+  const quality = readinessOf(final, sections)
+  const item = quality.items.find((i) => i.id === 'publish_ready')
+  assert.ok(item && !item.pass && item.severity === 'error')
+  assert.match(item.detail, /cannot be drawn/)
+  assert.equal(quality.usable, false)
+})
+
 test('"yes" improves the course: the offered changes are made as revisions of their sections, kept, and the course scored again until it meets the bar', async () => {
   const w = world({ draft: SHORT_DRAFT, review: reviewOf, revise: reviseOf, tiers: { ann: 'member' } })
   const ann = { kind: 'person', userId: 'ann' }
@@ -1512,6 +1557,37 @@ test('"yes" improves the course: the offered changes are made as revisions of th
   assert.match(out.coaching.summary, /meets the bar/)
   // nothing more to make once it is there
   await assert.rejects(w.builder.improve(ann, { draftId: draft.draftId }), (e) => e.status === 409 && e.code === 'nothing_to_improve')
+})
+
+test('improve keeps to the build\'s spending limit: a change starts only with room for it and the review after it', async () => {
+  // a TEST walk (2026-12-06) saw improve rounds run a guest's build past its cap ($0.775 of $0.75)
+  const w = world({ draft: SHORT_DRAFT, review: reviewOf, revise: reviseOf, tiers: { ann: 'member' } })
+  const ann = { kind: 'person', userId: 'ann' }
+  const started = await w.builder.start(ann, { topic: 'The race to the Moon' })
+  const draft = await w.builder.answer(ann, { draftId: started.draftId, audience: 'new', minutes: 10 })
+  const offered = draft.coaching.suggestions.length
+  assert.ok(offered >= 1)
+  const reviews = () => w.ai.calls.filter((c) => c.function_call?.name === 'review_course').length
+  const calls = () => w.ai.calls.length
+  const real = w.service.buildStatus
+  // short of room for a change and its review: nothing starts, no agent call, and improved says why
+  w.service.buildStatus = async (input) => ({ ...(await real(input)), leftMicros: 2 * IMPROVE_CALL_MICROS - 1 })
+  const none = calls()
+  const held = await w.builder.improve(ann, { draftId: draft.draftId })
+  assert.equal(held.improved.applied.length, 0)
+  assert.equal(held.improved.skipped.length, offered)
+  assert.ok(held.improved.skipped.every((sk) => sk.reason === 'build_spent'))
+  assert.equal(calls(), none, 'no agent call')
+  // room for one change and its review, then only for the review: one revision, one review, nothing past the limit
+  let asked = 0
+  w.service.buildStatus = async (input) => ({ ...(await real(input)), leftMicros: ++asked === 1 ? 2 * IMPROVE_CALL_MICROS : IMPROVE_CALL_MICROS })
+  const before = { reviews: reviews(), calls: calls() }
+  const out = await w.builder.improve(ann, { draftId: draft.draftId })
+  assert.equal(out.improved.applied.length, 1)
+  assert.deepEqual(out.improved.skipped.map((sk) => sk.reason), Array(offered - 1).fill('build_spent'))
+  assert.equal(reviews() - before.reviews, 1, 'the review still ran: there was room for it')
+  assert.equal(calls() - before.calls, 2)
+  w.service.buildStatus = real
 })
 
 test('coaching puts what the bar still misses first once the review is at the bar; a revision is told to keep what the bar counts', () => {
