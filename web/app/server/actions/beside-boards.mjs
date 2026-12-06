@@ -10,10 +10,16 @@
 // every board, level with the top of the boards, and past any note there. The preview and Keep run the same
 // input through this, so what is kept is what was previewed.
 //
+// The launch welcome page ("Where Slatebox fits", welcome-ecosystem.mjs) is kept clear the same way (TEST v2.12.0,
+// 2026-12-06: the first chip's drawing, placed by the model, was kept over the next chips 2 runs in 4, so the next
+// click landed on a kept note and that chip did not draw). Its page note holds the chips and the landscape; a
+// drawing that reaches onto it lands right of the page, past anything drawn there before (pageAreas).
+//
 // Pure apart from the injected `apply` (applyPlanToJSON on a copy of the slate): a plan in, a plan out.
 import { BOARD_GAP, boardBoxes, slateBoards } from '../../imports/api/common/slate-boards.mjs'
 import { boardRoom } from '../board-room.mjs'
 import { boardChromeBox } from 'slateboxjs/workshops/model'
+import { ECOSYSTEM_PAGE_ID } from '../../imports/api/common/welcome-ecosystem.mjs'
 
 /** The space kept between the moved drawing and a note or board it passes. */
 const GAP = 48
@@ -45,6 +51,25 @@ export function boardAreas(slate, room = boardRoom) {
   }
 }
 
+/** Page notes a drawing keeps clear of, as boards are: the launch welcome page, which holds the chips. */
+const KEEP_CLEAR_PAGES = new Set([ECOSYSTEM_PAGE_ID])
+
+/** The box of each keep-clear page note on `slate` ({ id, x, y, width, height }); [] when it has none. */
+export function pageAreas(slate) {
+  const areas = []
+  for (const node of slate?.nodes || []) {
+    const id = idOf(node)
+    const box = KEEP_CLEAR_PAGES.has(id) ? boxOf(node) : null
+    if (box && box.width > 0 && box.height > 0) areas.push({ id, ...box })
+  }
+  return areas
+}
+
+/** Everything a drawing keeps clear of on `slate`: its boards' areas and its keep-clear pages. */
+export function keepClearAreas(slate) {
+  return [...boardAreas(slate), ...pageAreas(slate)]
+}
+
 /**
  * Where the drawing `group` (its new notes' boxes) goes so it is clear of every board area and every note:
  * null when it already is clear of the boards (it stays where it was drawn), else { dx, dy } to move it by.
@@ -74,7 +99,7 @@ export function besideBoardsOffset(group, areas, notes = []) {
  * laid out with, so the notes it makes keep their layout; a connected note keeps the note it grows from. A plan
  * whose new notes come from anything else (a stroke, a copy) is left as it is. `changes` says what was done.
  */
-export function besideBoardsPlan(plan, slate, { apply, areas = boardAreas(slate) } = {}) {
+export function besideBoardsPlan(plan, slate, { apply, areas = keepClearAreas(slate) } = {}) {
   const same = { plan, changes: [] }
   if (!plan || !Array.isArray(plan.operations) || !areas.length || typeof apply !== 'function') return same
   let result
@@ -115,5 +140,5 @@ export function besideBoardsPlan(plan, slate, { apply, areas = boardAreas(slate)
   const want = made.map(boxOf).map((b) => ({ ...b, x: b.x + offset.dx, y: b.y + offset.dy }))
   const key = (b) => `${Math.round(b.x)},${Math.round(b.y)},${Math.round(b.width)},${Math.round(b.height)}`
   if (after.length !== want.length || after.map(key).sort().join('|') !== want.map(key).sort().join('|')) return same
-  return { plan: next, changes: [`Moved the ${made.length} new ${made.length === 1 ? 'note' : 'notes'} by ${offset.dx}, ${offset.dy}, beside the slate's boards.`] }
+  return { plan: next, changes: [`Moved the ${made.length} new ${made.length === 1 ? 'note' : 'notes'} by ${offset.dx}, ${offset.dy}, beside the slate's ${areas.some((a) => KEEP_CLEAR_PAGES.has(a.id)) ? 'page' : 'boards'}.`] }
 }
