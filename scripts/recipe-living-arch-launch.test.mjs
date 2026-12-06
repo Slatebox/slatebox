@@ -16,7 +16,8 @@ import { FILES, REPO } from '../web/app/imports/api/common/architecture/fixtures
 import { memoryCollection } from '../enterprise/server/recipes/vendors/github/store.mjs'
 import { createVendor } from '../enterprise/server/recipes/vendors/github/index.mjs'
 import { withRecipeAI } from '../enterprise/server/recipes/metering.mjs'
-import { defaultPicks } from '../enterprise/common/recipes/install-plan.mjs'
+import { defaultOptions, defaultPicks } from '../enterprise/common/recipes/install-plan.mjs'
+import { defaultName } from '../enterprise/server/recipes/service.mjs'
 import { loadMasterKey } from '../web/app/server/metering/vault.mjs'
 import { createFakeGithub } from './fakes/github-api.mjs'
 import { createRecipeWorld } from './fakes/recipe-world.mjs'
@@ -149,4 +150,16 @@ test('3c. the picker marks a repository the App cannot read and ticks none of se
   assert.deepEqual(defaultPicks(G1.manifest, { repos: options }), {}, 'nothing ticked among several')
   assert.deepEqual(defaultPicks(G1.manifest, { repos: options.filter((o) => o.value !== WEB && o.value !== REPO) }), {}, 'never the unreadable one, even alone')
   assert.deepEqual(defaultPicks(G1.manifest, { repos: options.filter((o) => o.value === REPO) }), { repos: [REPO] }, 'the one readable repository')
+})
+
+test('8. a recipe\'s default name is never cut mid-word; pull request comments start off in the wizard', () => {
+  const repos = ['Slatebox/slatebox', 'Slatebox/slateboxjs-v2', 'Slatebox/slatebox-plugin', 'Slatebox/slatebox-docs', 'Slatebox/slatebox-home']
+  const name = defaultName(G1.manifest, { repos })
+  assert.ok(name.length <= 120, name)
+  assert.equal(name, 'Living architecture: code · Slatebox/slatebox, Slatebox/slateboxjs-v2, Slatebox/slatebox-plugin and 2 more')
+  assert.equal(defaultName(G1.manifest, { repos: [REPO] }), `Living architecture: code · ${REPO}`)
+  const tight = defaultName(G1.manifest, { repos }, 60)
+  assert.equal(tight, 'Living architecture: code · Slatebox/slatebox and 4 more')
+  assert.equal(defaultName({ label: 'Digest' }, { channelName: 'a'.repeat(10) + ' ' + 'b'.repeat(200) }, 30), `Digest · ${'a'.repeat(10)}…`)
+  assert.equal(defaultOptions(G1.manifest).prComments, false)
 })

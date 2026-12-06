@@ -72,7 +72,7 @@ export const manifest = Object.freeze({
         type: 'boolean',
         default: true,
         title: 'Comment on pull requests',
-        description: 'On each pull request, a slate of the parts it changes and one diagram comment, edited in place on each push. The comment goes out only with your permission for this recipe.',
+        description: 'On each pull request, a slate of the parts it changes and one diagram comment, edited in place on each push. On a public repository anyone can read the comment. It goes out only with your permission for this recipe.',
       },
       // what Pull request impact asked, folded away under the switch above
       pullRequests: {
@@ -136,7 +136,7 @@ export const manifest = Object.freeze({
   // (enterprise/server/recipes/metering.mjs withRecipeAI)
   fallback: 'code',
   // The install wizard (enterprise/common/recipes/install-plan.mjs): what it picks and asks, and its defaults.
-  install: { projectName: 'Living architecture: code', picks: ['repos'], options: ['prComments', 'keepInRepo', 'labels'], defaults: { keepInRepo: true, prComments: true }, access: 'Reads code structure, READMEs and pull requests; sends names, never code, to the agent. It comments on a pull request and writes Mermaid files to one branch only when you allow it.', updates: 'Update on every push and nightly' },
+  install: { projectName: 'Living architecture: code', picks: ['repos'], options: ['prComments', 'keepInRepo', 'labels'], defaults: { keepInRepo: true, prComments: false }, access: 'Reads code structure, READMEs and pull requests; sends names, never code, to the agent. It comments on a pull request and writes Mermaid files to one branch only when you allow it.', updates: 'Update on every push and nightly' },
   // settings an earlier version had, dropped from a saved config before it is checked (the views no
   // longer draw module graphs)
   // (v2: the service map moved to Living architecture: infrastructure)

@@ -436,7 +436,7 @@ export function createInstallService(deps) {
     if (manifest.id === 'github-mermaid-sync') delete config.followed
     const triggers = doc.recipeId === 'custom' ? undefined : triggersFor(manifest, doc.updates !== false, doc.tz || 'UTC')
     // a built-in named for what it watches, unless it came with a name of its own (a library item)
-    const name = doc.recipeId !== 'custom' && !doc.title ? defaultName(manifest, config).slice(0, 120) : undefined
+    const name = doc.recipeId !== 'custom' && !doc.title ? defaultName(manifest, config, 120) : undefined
     await service.update(principal, instanceId, { config, ...(triggers && { triggers }), ...(name && { name }), grant })
   }
 

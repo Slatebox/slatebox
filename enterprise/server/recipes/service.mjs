@@ -1330,9 +1330,32 @@ export function publicRun(run) {
 }
 
 /** A built-in instance's name: its label and what it watches ("Living architecture · acme/api, acme/web"). */
-export function defaultName(manifest, config) {
-  const target = config.repo || (Array.isArray(config.repos) ? config.repos.join(', ') : null) || config.channelName || config.fileName || null
-  return target ? `${manifest.label} · ${target}` : manifest.label
+/**
+ * A recipe's name until its person gives one: its label and what it follows, at most max characters, never cut
+ * mid-word (DOGFOOD-ARCH-8, 2026-12-05: "Living architecture: code · Slatebox/slatebox, Slatebox/slateb" at 120).
+ * Repositories the name has no room for are counted ("and 2 more"); a long channel or file name ends at a word.
+ */
+export function defaultName(manifest, config, max = 120) {
+  const label = manifest.label
+  const repos = [config.repo, ...(Array.isArray(config.repos) ? config.repos : [])].filter((r) => typeof r === 'string' && r)
+  if (repos.length) {
+    for (let n = repos.length; n >= 1; n -= 1) {
+      const more = repos.length - n
+      const name = `${label} · ${repos.slice(0, n).join(', ')}${more ? ` and ${more} more` : ''}`
+      if (name.length <= max) return name
+    }
+    return clipWords(`${label} · ${repos.length} repositories`, max)
+  }
+  const target = config.channelName || config.fileName || null
+  return clipWords(target ? `${label} · ${target}` : label, max)
+}
+
+// Text cut to at most max characters at the last word that fits, with an ellipsis.
+function clipWords(text, max) {
+  if (text.length <= max) return text
+  const cut = text.slice(0, max - 1)
+  const space = cut.lastIndexOf(' ')
+  return `${(space > max / 2 ? cut.slice(0, space) : cut).replace(/[\s,·:-]+$/, '')}…`
 }
 
 /** How vendor events find this instance (RecipeInstance.match), from its config. */
