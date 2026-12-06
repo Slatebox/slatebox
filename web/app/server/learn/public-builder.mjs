@@ -1080,6 +1080,42 @@ export function repairToCompile(parts, { sources, sensitive = [] } = {}) {
 }
 
 /**
+ * JSON text with a word outside its strings, the way Muse Ember now and then writes a long draft (ptc2 2026-12-06, the
+ * latent.space post on TEST): Python's True, False and None for true, false and null, or a stray token between two
+ * items ("}住所]"). Outside strings only: True/False/None become JSON's own, any other bare word goes; what is inside a
+ * string is never touched, and what it reads is still checked like any draft. Pure. → text
+ */
+export function mendJsonWords(text) {
+  const src = String(text ?? '')
+  let out = ''
+  let inString = false
+  let escaped = false
+  for (let i = 0; i < src.length; i += 1) {
+    const ch = src[i]
+    if (inString) {
+      out += ch
+      if (escaped) escaped = false
+      else if (ch === '\\') escaped = true
+      else if (ch === '"') inString = false
+      continue
+    }
+    if (ch === '"') { inString = true; out += ch; continue }
+    // a letter inside a number (1e6) is the number's own
+    if (/[\p{L}_]/u.test(ch) && !(/[eE]/.test(ch) && /[0-9.]/.test(src[i - 1] || ''))) {
+      let j = i
+      while (j < src.length && /[\p{L}\p{N}_]/u.test(src[j])) j += 1
+      const word = src.slice(i, j)
+      const json = { True: 'true', False: 'false', None: 'null', true: 'true', false: 'false', null: 'null' }[word]
+      if (json) out += json
+      i = j - 1
+      continue
+    }
+    out += ch
+  }
+  return out
+}
+
+/**
  * JSON text with an object closed too early, the way Muse Ember now and then writes a question
  * ({"answer": [...]}, "chips": [...]}): where the parser met a key while an array wanted its next item, the brace just
  * before that point is taken out, at most `fixes` times; any other fault gives up. Only braces go, never words; what
@@ -1117,7 +1153,11 @@ export function toolFields(input, keys) {
       // Muse Ember now and then spells the rest of the call inside one field's text ("sections": "[...], \"finale\":
       // {...}"), and now and then closes an object too early in it: read as the object it spells, that field and the
       // named fields after it the call did not send itself
-      const rest = parseClosedEarly(`{${JSON.stringify(key)}:${text}}`)
+      // (and now and then with the call's own closing brace still on the end: "[...], \"finale\": {...}}", the cause of
+      // the latent.space post's empty drafts on TEST, ptc2 2026-12-06), so it is read both with and without one more
+      // last, the same text with its stray words mended (mendJsonWords: Python's True, a token between two items)
+      const tries = [text, mendJsonWords(text)].flatMap((t) => [`{${JSON.stringify(key)}:${t}}`, `{${JSON.stringify(key)}:${t}`])
+      const rest = tries.map((spelled) => parseClosedEarly(spelled)).find((value) => plain(value) && key in value)
       if (plain(rest) && key in rest) {
         out[key] = rest[key]
         for (const more of keys) if (more !== key && more in rest && !(more in input)) out[more] = rest[more]
