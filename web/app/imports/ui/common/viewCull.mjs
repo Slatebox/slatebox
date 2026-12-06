@@ -13,6 +13,32 @@
 // - Notes set aside leave the accessibility tree and find-in-page, as on a map that draws what it shows; what is on
 //   screen reads as before. A Tab pressed in the canvas turns the cull off for good (every note can take focus again).
 // - Looks the same at rest: everything in the view, plus a margin, is always laid out.
+//
+// The editor (perf/editor-viewcull-flag, 2026-12-06), behind Meteor.settings.public.editorViewCull (default false) and
+// a per-browser override (localStorage EDITOR_CULL_KEY '1' or '0', for testing): the engine's editor mode (core/
+// viewCull.ts editor: true) holds the selection and the focused note laid out, refreshes its index every frame while a
+// pointer is down (drag, rotate, resize, a connector drawn to a note) and every 250 ms besides (undo, agents,
+// collaborators), and measures a set-aside note laid out (connectors, plugs, text fits). keyboard 'hold': a Tab keeps
+// the cull on and lays out the note it goes to. Flag off: the editor never culls, exactly as before.
+
+/** The localStorage key that turns the editor's cull on ('1') or off ('0') in this browser, whatever the setting. */
+export const EDITOR_CULL_KEY = 'slatebox:editorViewCull'
+
+/** What the engine is asked for in an editor (core/viewCull.ts). */
+export const EDITOR_CULL_OPTIONS = Object.freeze({ editor: true, keyboard: 'hold' })
+
+/**
+ * Whether an editor culls: this browser's override (EDITOR_CULL_KEY '1'/'0') first, else
+ * Meteor.settings.public.editorViewCull === true. Off when unset. Never throws (storage may be blocked).
+ */
+export function editorCullOn({ settings = null, storage = null } = {}) {
+  let local = null
+  // `storage` may be a function that returns it: reading window.localStorage itself throws where storage is blocked.
+  try { local = (typeof storage === 'function' ? storage() : storage)?.getItem?.(EDITOR_CULL_KEY) ?? null } catch { local = null }
+  if (local === '1') return true
+  if (local === '0') return false
+  return settings?.public?.editorViewCull === true
+}
 
 /** Below this many notes a slate is cheap enough as it is: the cull stays off (and is not fetched). */
 export const CULL_MIN_NOTES = 150
@@ -27,12 +53,12 @@ export const noteCount = (slate) => slate?.nodes?.allNodes?.length || 0
  * Turn the cull on for `slate` (the engine, `facade.v2`) once it holds `minNotes` notes or more. Resolves true when it
  * runs. Never throws: a slate that cannot cull is drawn whole, as before.
  */
-export async function cullView(slate, { minNotes = CULL_MIN_NOTES, count = true } = {}) {
+export async function cullView(slate, { minNotes = CULL_MIN_NOTES, count = true, editor = false } = {}) {
   const cull = slate?.viewCull
   if (!cull || typeof cull.enable !== 'function') return false
   if (count && noteCount(slate) < minNotes) return false
   try {
-    await cull.enable({ minNotes })
+    await cull.enable(editor ? { minNotes, ...EDITOR_CULL_OPTIONS } : { minNotes })
     return Boolean(cull.enabled?.())
   } catch {
     return false
