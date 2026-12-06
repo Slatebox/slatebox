@@ -5,7 +5,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, existsSync } from 'node:fs'
-import { CULL_MIN_NOTES, PIN_PAD, cullView, measureView, noteCount, pinBox, pinView, uncullView } from '../web/app/imports/ui/common/viewCull.mjs'
+import { CULLED, CULL_MIN_NOTES, PIN_PAD, cullView, measureView, noteCount, pinBox, pinView, rectOfNote, uncullView } from '../web/app/imports/ui/common/viewCull.mjs'
 
 const read = (p) => readFileSync(new URL(`../web/app/${p}`, import.meta.url), 'utf8')
 
@@ -88,4 +88,27 @@ test('the engine the app is built with carries what the app calls (pin, measure)
   if (!existsSync(dts)) return
   const types = readFileSync(dts, 'utf8')
   for (const name of ['enable(', 'disable(', 'pin(', 'measure<', 'stats(']) assert.ok(types.includes(name), name)
+})
+
+test('rectOfNote lays a set-aside note out for its own measure and sets it aside again; the answer guard measures through it', () => {
+  assert.equal(CULLED, 'data-sb-culled', 'the engine CULLED attribute (core/viewCullHandle.ts)')
+  const attrs = new Set()
+  const seen = []
+  const el = {
+    hasAttribute: (a) => attrs.has(a),
+    removeAttribute: (a) => attrs.delete(a),
+    setAttribute: (a) => attrs.add(a),
+    // display:none reads as nothing: a zero box while the attribute is on
+    getBoundingClientRect() { const r = attrs.has(CULLED) ? { left: 0, right: 0, top: 0, bottom: 0 } : { left: -900, right: -700, top: 10, bottom: 60 }; seen.push(r); return r },
+  }
+  assert.deepEqual(rectOfNote(el), { left: -900, right: -700, top: 10, bottom: 60 }, 'a note in layout measures as it is')
+  attrs.add(CULLED)
+  assert.deepEqual(rectOfNote(el), { left: -900, right: -700, top: 10, bottom: 60 }, 'a set-aside note is laid out for the measure')
+  assert.equal(attrs.has(CULLED), true, 'and set aside again after it')
+  assert.equal(rectOfNote(null), null)
+  // CourseSlatePlayer's frameAnswer (the wrong-answer guard) reads the question and reveal through rectOfNote
+  const player = read('imports/ui/components/learn/CourseSlatePlayer.jsx')
+  const guard = player.slice(player.indexOf('const frameAnswer'), player.indexOf('answerCutOff(rects'))
+  assert.match(guard, /rectOfNote\(host\.querySelector/)
+  assert.doesNotMatch(guard, /\)\?\.getBoundingClientRect\(\)/)
 })

@@ -61,3 +61,21 @@ export function measureView(slate, measure) {
   const cull = slate?.viewCull
   return cull && typeof cull.measure === 'function' ? cull.measure(measure) : measure()
 }
+
+/** The attribute the engine's view cull puts on a note it set aside (slateboxjs core/viewCullHandle.ts CULLED). */
+export const CULLED = 'data-sb-culled'
+
+/**
+ * A note element's screen box, laid out for the measure if the view cull set it aside (only that note: the rest of the
+ * slate stays out of layout). null for no element.
+ */
+export function rectOfNote(el) {
+  if (!el?.getBoundingClientRect) return null
+  if (!el.hasAttribute?.(CULLED)) return el.getBoundingClientRect()
+  el.removeAttribute(CULLED)
+  try {
+    return el.getBoundingClientRect()
+  } finally {
+    el.setAttribute(CULLED, '')
+  }
+}
