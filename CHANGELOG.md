@@ -20,6 +20,13 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.13.3] - 2026-12-06
+
+### Fixed
+
+- **courses:** a draft with no title takes the source's title or the topic, never "A short course" ([13756e04](https://github.com/Slatebox/slatebox/commit/13756e046c6a6e71b1dc8706b34e13bcccc0a5e7))
+- **course-builder:** the preview note moves under the course bar on a phone, off Back and Next ([29d9fce6](https://github.com/Slatebox/slatebox/commit/29d9fce66e64b61001c4536363e4d17b3b384a02))
+
 ## [2.13.2] - 2026-12-06
 
 ### Fixed
@@ -2783,7 +2790,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.13.2...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.13.3...HEAD
+[2.13.3]: https://github.com/Slatebox/slatebox/compare/v2.13.2...v2.13.3
 [2.13.2]: https://github.com/Slatebox/slatebox/compare/v2.13.1...v2.13.2
 [2.13.1]: https://github.com/Slatebox/slatebox/compare/v2.13.0...v2.13.1
 [2.13.0]: https://github.com/Slatebox/slatebox/compare/v2.12.3...v2.13.0
