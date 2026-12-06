@@ -20,6 +20,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.12.3] - 2026-12-06
+
+### Fixed
+
+- **drawings:** keep every agent drawing clear of all notes, spread self-overlap, protect the welcome page ([65dca589](https://github.com/Slatebox/slatebox/commit/65dca5897feccb11c7cb786c27922327bcadf96c))
+
 ## [2.12.2] - 2026-12-06
 
 ### Fixed
@@ -2727,7 +2733,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.12.2...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.12.3...HEAD
+[2.12.3]: https://github.com/Slatebox/slatebox/compare/v2.12.2...v2.12.3
 [2.12.2]: https://github.com/Slatebox/slatebox/compare/v2.12.1...v2.12.2
 [2.12.1]: https://github.com/Slatebox/slatebox/compare/v2.12.0...v2.12.1
 [2.12.0]: https://github.com/Slatebox/slatebox/compare/v2.11.0...v2.12.0
