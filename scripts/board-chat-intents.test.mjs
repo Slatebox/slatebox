@@ -117,7 +117,8 @@ test('the board chat reads the router after feedback and before the library, the
 test('the slate\'s Ask Slatebox reads the same four matchers in the router\'s order', () => {
   const src = read('imports/ui/components/NativeCanvasConversation.jsx')
   const body = src.slice(src.indexOf('async function ask('))
-  const calls = { import: 'routeImport(message', sharePresent: 'matchSharePresent(message', facilitation: 'matchFacilitationIntent(message', intent: 'matchChatIntent(message' }
+  // restated 2026-12-06 (fix/launch-paste-and-mcp-answer): agentConnect is the first step, before import
+  const calls = { agentConnect: 'matchAgentConnect(message', import: 'routeImport(message', sharePresent: 'matchSharePresent(message', facilitation: 'matchFacilitationIntent(message', intent: 'matchChatIntent(message' }
   const order = ROUTE_ORDER.map((kind) => body.indexOf(calls[kind]))
   assert.ok(order.every((i) => i >= 0), JSON.stringify(order))
   assert.deepEqual([...order].sort((a, b) => a - b), order)

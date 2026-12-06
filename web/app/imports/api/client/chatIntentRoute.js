@@ -30,6 +30,7 @@ export function createIntentRouter({ shareId }) {
     async route(message, { board = null, boardOwns = null } = {}) {
       const found = routeNeedsVendors(message) ? await vendors() : []
       return routeChatIntent(message, {
+        origin: Meteor.absoluteUrl(),
         importSources: enterpriseSlots.get('chat.importSources') || [],
         // a tool this server has not turned on (SharePoint and OneDrive while off): its plain words, as on a plain slate
         importUnavailable: enterpriseSlots.get('chat.importUnavailable') || [],
@@ -39,6 +40,7 @@ export function createIntentRouter({ shareId }) {
       })
     },
     async answer(routed, { typed = true, session, context }) {
+      if (routed.kind === 'agentConnect') return { reply: routed.match.say, attach: null }
       if (routed.kind === 'import') {
         const picked = routed.match
         if (!picked.card) return { reply: picked.say, attach: null }

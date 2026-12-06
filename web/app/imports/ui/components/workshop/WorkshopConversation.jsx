@@ -18,7 +18,7 @@ import GuestSaveTurn, { useRerunWhenSaved } from '../GuestSaveTurn'
 import { isGuestRefusal } from '../../../api/common/guest-save.mjs'
 import { isAgentLimitRefusal } from '../../../api/billing/next-step.mjs'
 import { nativeRequestKind } from '../../../api/common/native-canvas-conversation.mjs'
-import { asksForSlateDrawing, slateAskAfterRefusal, unaskedRename } from '../../../api/common/slate-ask.mjs'
+import { asksForDrawingKind, asksForSlateDrawing, slateAskAfterRefusal, unaskedRename } from '../../../api/common/slate-ask.mjs'
 import AddStrip, { AddShort } from '../library/AddStrip'
 import ChatTurn, { ChatThinking } from '../ChatTurn'
 import { loadLibrary } from '../library/libraryBus'
@@ -260,6 +260,15 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     return { drawing: { ...draft, message, via, before } }
   }
 
+  // The board's sentences read a pasted drawing ask as an edit and refused it (HN desktop walk on PROD, 2026-12-06: "Make a
+  // flowchart from this: 1. User opens a PR … 5. If reviewer requests changes, go back to step 1 …" was read as "move the
+  // card '…requests changes,' back to 'step 1'" and answered "There is no card called …"). A drawing asked for by its kind,
+  // and not about the board (slate-ask.mjs asksForDrawingKind), is drawn on the slate; any other refusal stands.
+  function refusedDrawing(err, message) {
+    if (asksForDrawingKind(message, model)) return drawOnSlate(message)
+    throw err
+  }
+
   // `target`: the board the message goes to (pickBoard), which may not be the one shown.
   async function propose(message, target = board) {
     if (target !== board) return proposeOn(message, target)
@@ -271,7 +280,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
         return { reply: 'Here is what this board can do. Tap a phrase to use it.', moves: lib.boardMoves(model, actor) }
       }
       try { return { ...proposeDirectMapEdit(model, message, context ?? undefined), revision } } catch (err) {
-        if (err.code !== 'not-understood') throw err
+        if (err.code !== 'not-understood') return refusedDrawing(err, message)
         if (asksForSlateDrawing(message, model)) return drawOnSlate(message)
         if (access) return viaAgent(Meteor.callAsync('workshops.mapChat', { shareId, revision, message, history: spoken(history), ...(context && { selection: context }), ...boardOf(board) }))
         return drawOnSlate(message)
@@ -289,7 +298,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     } catch (err) {
       // Notes for the slate itself: drawn beside the workshop.
       if (err.code === 'drawing') return drawOnSlate(message)
-      if (err.code !== 'not-understood') throw err
+      if (err.code !== 'not-understood') return refusedDrawing(err, message)
       const lib = await libraryModule().catch(() => null)
       const local = lib?.libraryTurn(message)
       // "What can I add?" on a first-run slate: the board that goes with this one first (its third starter).

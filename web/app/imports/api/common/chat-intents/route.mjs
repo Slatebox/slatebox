@@ -7,16 +7,18 @@
 // MIT, pure (no Meteor): scripts/board-chat-intents.test.mjs.
 //
 // The order (the same as NativeCanvasConversation ask(), which the test checks):
+//   agentConnect agent-connect.mjs matchAgentConnect   → { kind: 'agentConnect', match: { say } } (how to connect an agent over MCP)
 //   import       import-match.mjs matchImportIntent    → { kind: 'import', match }
 //   share etc.   share-present.mjs matchSharePresent   → { kind: 'sharePresent', match }
 //   facilitation facilitation-match.mjs                → { kind: 'facilitation', match }
 //   connect, export (index.mjs matchChatIntent)        → { kind: 'intent', match }
 import { matchChatIntent, needsVendors } from './index.mjs'
+import { matchAgentConnect } from './agent-connect.mjs'
 import { matchImportIntent } from './import-match.mjs'
 import { matchSharePresent } from './share-present.mjs'
 import { matchFacilitationIntent } from './facilitation-match.mjs'
 
-export const ROUTE_ORDER = Object.freeze(['import', 'sharePresent', 'facilitation', 'intent'])
+export const ROUTE_ORDER = Object.freeze(['agentConnect', 'import', 'sharePresent', 'facilitation', 'intent'])
 
 /** Whether the message might name a vendor, so the caller reads the gallery (once) before routing it. */
 export const routeNeedsVendors = (message) => needsVendors(message)
@@ -42,8 +44,8 @@ export function routeImport(message, ctx = {}) {
 
 /**
  * What a chat message asks the router for, or null (the message goes on: a board edit, the library, a drawing).
- * ctx: { importSources, importUnavailable, acceptImportCard(name) → boolean, rooms, live, places, vendors, shareId, integrations,
- *        board (a workshop model, when the chat is a board's), boardOwns(text) → boolean (the board's own sentences read it) }
+ * ctx: { origin (this app's, for the MCP address), importSources, importUnavailable, acceptImportCard(name) → boolean, rooms, live, places,
+ *        vendors, shareId, integrations, board (a workshop model, when the chat is a board's), boardOwns(text) → boolean (the board's own sentences read it) }
  * On a board, a slate control (facilitation: "turn on the grid", "set the background to blue") that is also one of the
  * board's own sentences stays the board's (its grid lines, its lanes' colors); connect, import, export, share and present
  * are never board sentences, so they always route.
@@ -52,6 +54,8 @@ export function routeChatIntent(message, ctx = {}) {
   const text = String(message ?? '')
   if (!text.trim()) return null
   const here = ctx || {}
+  const agent = matchAgentConnect(text, { origin: here.origin })
+  if (agent) return { kind: 'agentConnect', match: agent }
   const imported = routeImport(text, here)
   if (imported) return imported
   const shared = matchSharePresent(text, { rooms: Boolean(here.rooms), live: Boolean(here.live), places: here.places })
