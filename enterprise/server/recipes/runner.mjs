@@ -40,7 +40,7 @@ const withSaved = (error, changes) => {
   if (error && typeof error === 'object' && changes.length) error.savedChanges = [...changes]
   return error
 }
-import { reconcileBoard, reconcileSlate, matchNewItems, contentHash, BOARD_CARD_LIMIT } from './reconcile.mjs'
+import { reconcileBoard, reconcileSlate, matchNewItems, contentHash, slateCounts, BOARD_CARD_LIMIT } from './reconcile.mjs'
 import { takesOwnership, touchedSince } from './ownership.mjs'
 import { targetLine } from './permissions.mjs'
 import { statusDesired, STATUS_LIMITS, STATUS_ROLE } from './status-slate.mjs'
@@ -826,7 +826,10 @@ export function createRunner(deps) {
         const owned = target.slateId ? await ownedNotes(instance._id, target.slateId) : new Map()
         const result = reconcileSlate({ desired: entryDesired, current: slate, owned, prefix: manifest.idPrefix, instanceId: instance._id, slateId: target.slateId || 'preview', now: new Date(clock()) })
         for (const plan of result.plans) slate = slates.applyPreview(slate, plan)
-        preview.push({ role: entryDesired.role, key: entryDesired.key || '', name: entryDesired.name, slate, counts: result.stats })
+        // counts: what the slate will hold (notes, connectors, cards: the wizard's captions) and what this
+        // run changes on it (added, updated, removed). The run's change counts alone read "Empty for now"
+        // under every card (PROD 2026-12-06, Living architecture's 24 slates).
+        preview.push({ role: entryDesired.role, key: entryDesired.key || '', name: entryDesired.name, slate, counts: { ...result.stats, ...slateCounts(slate, entryDesired) } })
         for (const key of ['added', 'updated', 'removed', 'keptByPerson']) stats[key] += result.stats[key]
       }
       finalize({})
