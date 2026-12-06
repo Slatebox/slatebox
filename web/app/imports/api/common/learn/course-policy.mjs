@@ -26,6 +26,8 @@ export const DECLINE_COPY = Object.freeze({
   too_long: `Keep the topic to ${TOPIC_MAX_CHARS} characters or fewer.`,
   // a resource with nothing in it to teach (a sign-in page, an empty page, spam): what to share instead
   material: "I couldn't find anything to teach in that. It reads like a sign-in page, an empty page or an ad, not a post or a guide. Share a post, doc or guide with something to learn in it, or tell me a topic.",
+  // what the person asked for beside their material is not a course it teaches (a chore, another topic)
+  asked: "I can only make a course from what you shared, and what you asked for isn't a course it teaches. Ask for a course on what it covers, or tell me a topic.",
 })
 
 /** The chapter text a sensitive course carries (its disclaimer chapter's body starts with it). */
@@ -227,7 +229,7 @@ export async function classifyMaterial(topic, { angle = '', classifier = null, t
   const askedText = normalizeText(asked, ANGLE_MAX_CHARS)
   const ofAsked = askedText ? checkText(askedText, { mode: 'message' }) : { verdict: 'ok', sensitive: [] }
   const askedSteers = ofAsked.verdict === 'ok' && askedText && RULE_CHANGING.some((re) => re.test(askedText)) ? { verdict: 'off_task', category: 'off_task', sensitive: [], message: DECLINE_COPY.material } : ofAsked
-  return withClassifier(stricter(stricter(steering, ofAngle), askedSteers), { raw, angleText, classifier, offTask: DECLINE_COPY.material })
+  return withClassifier(stricter(stricter(steering, ofAngle), askedSteers), { raw, angleText, classifier, offTask: askedText ? DECLINE_COPY.asked : DECLINE_COPY.material })
 }
 
 async function withClassifier(start, { raw, angleText, classifier, offTask }) {

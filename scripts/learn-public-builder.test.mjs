@@ -1984,3 +1984,47 @@ test('the author\'s own fix never lands where it would be lost or bring a sectio
   for (const sectionId of ['overview', 's1', 'finale']) assert.equal(manualFixOf({ itemId: 'publish_ready', sectionId, section: 'X', sections: shape }), null, sectionId)
   assert.equal(manualFixOf({ itemId: 'publish_ready', sectionId: 's1', section: 'X', sections: shape.map((s) => (s.sectionId === 's2' ? { ...s, status: 'kept' } : s)) })?.action, 'discard')
 })
+
+test('mendJsonWords: Python\'s True/False/None and a stray token outside strings are mended (Muse Ember, TEST 2026-12-06); valid JSON and every string are left exactly as they were', async () => {
+  const { mendJsonWords } = await import('../web/app/server/learn/public-builder.mjs')
+  assert.equal(mendJsonWords('[{"answer": True, "b": False, "c": None}]'), '[{"answer": true, "b": false, "c": null}]')
+  assert.equal(mendJsonWords('[{"caption": "Original essay page"}住所], "x": 1'), '[{"caption": "Original essay page"}], "x": 1')
+  // words inside strings (escaped quotes too) are the agent's own and stay; a number's exponent is the number's
+  const strings = '[{"p": "True or False: None of \\"these\\" hold", "n": 1e6, "m": -2.5E-3}]'
+  assert.equal(mendJsonWords(strings), strings)
+  for (const valid of [JSON.stringify(DRAFT), JSON.stringify(varied(DRAFT)), '{"a": [true, false, null, 1.5e10, "é True"]}']) assert.equal(mendJsonWords(valid), valid)
+  assert.equal(mendJsonWords(null), '')
+})
+
+test('a topic build reads each draft Muse Ember spelled as broken JSON text on TEST (Python True, a stray token, the call\'s own brace) on the first call', async () => {
+  const sections = varied(DRAFT).sections
+  sections[0].check.questions.push({ type: 'truefalse', prompt: 'Sputnik carried people.', answer: false, citeIds: ['a4'] })
+  const text = JSON.stringify(sections)
+  assert.match(text, /"answer":false/, 'the fixture has a true/false question to spell the Python way')
+  const finale = '"finale": {"headline": "What you now know about the race"}'
+  const spellings = {
+    // ptc2 latent-merged2 call 3: "answer": True inside one question
+    python: text.replace('"answer":false', '"answer": False'),
+    // ptc2 latent-merged2 call 4: a token between a closed resource and the next key ("}住所], \"check\"")
+    stray: text.replace('}],"check"', '}住所],"check"'),
+    // ptc2 latent-base call 3: the rest of the call in the text, its own closing brace still on the end
+    brace: `${text}, ${finale}}`,
+    // all three at once
+    all: `${text.replace('"answer":false', '"answer": False').replace('}],"check"', '}住所],"check"')}, ${finale}}`,
+  }
+  assert.notEqual(spellings.stray, text, 'the fixture has a list closed before a check')
+  for (const [name, spelled] of Object.entries(spellings)) {
+    assert.throws(() => JSON.parse(spelled), undefined, `${name} is not JSON as sent`)
+    const { finale: _sent, ...rest } = varied(DRAFT)
+    const w = world({ draft: { ...rest, sections: spelled }, tiers: { ann: 'member' } })
+    const ann = { kind: 'person', userId: 'ann' }
+    const started = await w.builder.start(ann, { topic: 'The race to the Moon' })
+    const draft = await w.builder.answer(ann, { draftId: started.draftId, audience: 'new', minutes: 15 })
+    assert.equal(draft.stage, 'ready', name)
+    assert.equal(draft.sections.filter((s) => s.kind === 'section').length, sections.length, name)
+    const names = w.ai.calls.map((c) => c.function_call?.name).filter(Boolean)
+    assert.equal(names.slice(0, names.indexOf('review_course')).filter((n) => n === 'draft_course_script').length, 1, `${name}: read the first time, not asked again`)
+    const row = await w.drafts.findOne({ _id: started.draftId })
+    if (spelled.includes('"finale"')) assert.equal(row.sections.find((s) => s.kind === 'finale').versions[0].steps[0].headline, 'What you now know about the race', `${name}: the finale spelled in the text is the course's`)
+  }
+})

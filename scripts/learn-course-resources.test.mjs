@@ -886,7 +886,7 @@ test('scope: what the person types beside a shared page (the brief, as the page 
   const w = ownBlogWorld({ material: chores })
   const chore = await w.builder.start(tim, { resources: [OWN_BLOG_URL], brief: 'Make a course on how to clean my garage this weekend, using', attest: true })
   assert.equal(chore.stage, 'declined', 'typed words with a link are not a way round the scope check')
-  assert.equal(chore.message, policy.DECLINE_COPY.material)
+  assert.equal(chore.message, policy.DECLINE_COPY.asked, 'said as what was asked, never as a sign-in page')
   const judged = toolCalls(w, 'judge_course_material')
   assert.equal(judged.length, 1)
   assert.ok(JSON.stringify(judged[0].prompts).includes('clean my garage'), 'the judge reads what the person typed')
@@ -999,4 +999,20 @@ test('drafts: an empty answer is asked for again leaner and the course is built;
   // a compile failure keeps what the compiler said
   assert.deepEqual(builderModule.failureDetails({ details: { stage: 'compile', problems: [{ code: 'too_long', message: 'A choice is over 60 characters.' }] } }), { stage: 'compile', problems: [{ code: 'too_long', message: 'A choice is over 60 characters.' }] })
   assert.equal(builderModule.failureDetails(new Error('x')), null)
+})
+
+test('drafts: sections spelled as text that carries the rest of the call and its closing brace are read (the latent.space post on TEST)', async () => {
+  // what Muse Ember sent for the 6,731-word post: "sections": "[...], \"finale\": {...}}" (the call's own brace at the end)
+  const d = structuredClone(RESOURCE_DRAFT)
+  const spelled = { title: d.title, summary: d.summary, badgeName: d.badgeName, overview: d.overview, sections: `${JSON.stringify(d.sections)}, "finale": ${JSON.stringify(d.finale)}}` }
+  const read = builderModule.toolFields(spelled, ['overview', 'sections', 'finale'])
+  assert.equal(read.sections.length, d.sections.length)
+  assert.deepEqual(read.finale, d.finale)
+  const w = resourceWorld({ draft: spelled })
+  const started = await w.builder.start(ada, { resources: [MY_POST_URL], go: true, attest: true })
+  await w.builder.settled(started.draftId)
+  const done = (await w.builder.status(ada, { draftId: started.draftId })).drafts[0]
+  assert.equal(done.stage, 'ready', JSON.stringify(done.failure || done).slice(0, 300))
+  assert.doesNotMatch(toolCalls(w, 'draft_course_script')[0].system, /Keep this answer lean/)
+  assert.ok(!toolCalls(w, 'draft_course_script').some((c) => /Keep this answer lean/.test(c.system)), 'read the first time: no lean retry')
 })
