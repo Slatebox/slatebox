@@ -152,7 +152,9 @@ export function EvidenceCard({ card, busy, onPress }) {
   const [target, setTarget] = useState(card.target ?? '')
   // a training report or after-action report (learn.evidence.*) goes the same way as a signed-off version
   const report = card.report || null
-  return <Shell kind="evidence" title={report ? (report.kind === 'exercise' ? 'Send the after-action report' : 'Send training evidence') : 'Send to a compliance tool'}>
+  let title = 'Send to a compliance tool'
+  if (report) title = report.kind === 'exercise' ? 'Send the after-action report' : 'Send training evidence'
+  return <Shell kind="evidence" title={title}>
     {card.by && <Typography variant="caption" color="text.secondary">{card.by} prepared this for you.</Typography>}
     {report && <Typography variant="body2" data-evidence-report={report.reportId}>{report.title}{report.line ? `: ${report.line}` : ''}</Typography>}
     <TextField select size="small" label="Compliance tool" value={destination} onChange={(e) => setDestination(e.target.value)}>
