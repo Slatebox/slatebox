@@ -22,6 +22,7 @@ import { applyPlanToJSON, normalizePlan } from 'slateboxjs/operations'
 import { architecturePlan } from '../../imports/api/common/architecture-look.mjs'
 import { fitModelPlan } from './model-plan-fit.mjs'
 import { besideBoardsPlan } from './beside-boards.mjs'
+import { deOverlapPlan, protectedPagePlan } from './drawing-keep-clear.mjs'
 import { answerKeysOf } from '../learn/split.mjs'
 import { splitAnswerKeys } from '../../imports/api/common/learn/quiz.mjs'
 import { MAIN_BOARD, slateAsBoard } from '../../imports/api/common/slate-boards.mjs'
@@ -416,7 +417,12 @@ export default defineAction({
       // Its words and notes land as the model meant them: line breaks it escaped twice read as line
       // breaks, and each note it places is as tall as its words, the notes below flowed down so none
       // overlaps (model-plan-fit.mjs).
-      const normalized = fitModelPlan(normalizePlan(inputs.plan).plan, slate.nodes || []).plan
+      const onCopy = (plan) => applyPlanToJSON(structuredClone({ ...slate, nodes: slate.nodes || [] }), { message: plan.message || 'Preview', operations: plan.operations }, { requireMatches: false })
+      // The welcome page's own notes (its chips, title and landscape) are not the model's to move, resize or delete
+      // (drawing-keep-clear.mjs): those changes are taken out, and a plan that asked only for them is refused.
+      const guarded = protectedPagePlan(normalizePlan(inputs.plan).plan, slate, { apply: onCopy })
+      if (guarded.refused) throw problem(409, 'edit_refused', 'The welcome page stays as it is, so its chips keep working. Ask for a drawing beside it instead.')
+      const normalized = fitModelPlan(guarded.plan, slate.nodes || []).plan
       const credits = ctx.deps.iconCredits
       const dressed = architecturePlan(normalized, {
         request: inputs.userMessage || normalized?.message || '',
@@ -425,11 +431,12 @@ export default defineAction({
         record: credits && Array.isArray(normalized?.operations) ? await credits.get(slate._id) : null,
         credits: Boolean(credits),
       })
-      // On a slate that holds boards, a drawing that would land on one is moved beside them, its layout kept
-      // (beside-boards.mjs: a board's lanes and title row are drawn from its model, not stored as notes).
-      const beside = besideBoardsPlan(dressed.plan, slate, {
-        apply: (plan) => applyPlanToJSON(structuredClone({ ...slate, nodes: slate.nodes || [] }), { message: plan.message || 'Preview', operations: plan.operations }, { requireMatches: false }),
-      })
+      // A drawing that would land on a board, the welcome page or notes already there is moved clear of them, its
+      // layout kept (beside-boards.mjs: a board's lanes and title row are drawn from its model, not stored as notes).
+      // One drawing's notes never overlap each other (drawing-keep-clear.mjs), and the drawing lands clear of every
+      // note already on the slate, not only of its boards and the welcome page.
+      const spread = deOverlapPlan(dressed.plan, slate, { apply: onCopy })
+      const beside = besideBoardsPlan(spread.plan, slate, { apply: onCopy })
       const result = await canvasEdit(principal, { ...inputs, plan: beside.plan }, ctx)
       if (ctx.mode !== 'preview' && dressed.record && credits) await credits.set(slate._id, dressed.record)
       return result

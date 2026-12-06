@@ -70,25 +70,55 @@ export function keepClearAreas(slate) {
   return [...boardAreas(slate), ...pageAreas(slate)]
 }
 
+const contains = (outer, inner) =>
+  inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.width <= outer.x + outer.width && inner.y + inner.height <= outer.y + outer.height
+
 /**
- * Where the drawing `group` (its new notes' boxes) goes so it is clear of every board area and every note:
- * null when it already is clear of the boards (it stays where it was drawn), else { dx, dy } to move it by.
+ * The offset that moves `boxes` clear of every obstacle (GAP kept), shifting one way only: right ('x') or down
+ * ('y'), from `start`, each step past the obstacles still hit. → { dx, dy, distance }
  */
-export function besideBoardsOffset(group, areas, notes = []) {
-  const boxes = group.filter(Boolean)
-  if (!boxes.length || !areas.length) return null
-  if (!boxes.some((box) => areas.some((area) => overlaps(box, area)))) return null
+function slide(boxes, obstacles, axis, start = { dx: 0, dy: 0 }) {
   const left = Math.min(...boxes.map((b) => b.x))
   const top = Math.min(...boxes.map((b) => b.y))
-  let dx = Math.max(...areas.map((a) => a.x + a.width)) + BOARD_GAP - left
-  const dy = Math.min(...areas.map((a) => a.y)) - top
-  const obstacles = [...areas, ...notes.filter(Boolean)]
+  let { dx, dy } = start
   for (let guard = 0; guard <= obstacles.length; guard++) {
     const moved = boxes.map((b) => ({ ...b, x: b.x + dx, y: b.y + dy }))
     const hits = obstacles.filter((o) => moved.some((b) => overlaps(b, o, GAP)))
     if (!hits.length) break
-    dx = Math.max(...hits.map((o) => o.x + o.width)) + GAP - left
+    if (axis === 'x') dx = Math.max(dx, Math.max(...hits.map((o) => o.x + o.width)) + GAP - left)
+    else dy = Math.max(dy, Math.max(...hits.map((o) => o.y + o.height)) + GAP - top)
   }
+  return { dx, dy, distance: Math.hypot(dx - start.dx, dy - start.dy) + Math.hypot(start.dx, start.dy) }
+}
+
+/**
+ * Where the drawing `group` (its new notes' boxes) goes so it is clear of every board area and every note:
+ * null when it already is clear (it stays where it was drawn), else { dx, dy } to move it by.
+ *
+ * A drawing on a board or keep-clear page goes right of them all, level with their top, past any note there. A
+ * drawing that lands on notes already on the slate (an earlier kept drawing: TEST v2.12.2 c12 chips walk, 4 runs
+ * in 10, the second or third chip's drawing was kept over the first's, right of the welcome page where nothing
+ * checked it) goes to the nearest free spot right of or below where it was drawn, so the camera finds it near
+ * where the model put it. A new note lying wholly inside a note already there (a card put on a panel) is placed
+ * there on purpose: that panel neither moves the drawing nor is passed.
+ */
+export function besideBoardsOffset(group, areas, notes = []) {
+  const boxes = group.filter(Boolean)
+  if (!boxes.length) return null
+  const others = notes.filter(Boolean)
+  if (boxes.some((box) => areas.some((area) => overlaps(box, area)))) {
+    const left = Math.min(...boxes.map((b) => b.x))
+    const top = Math.min(...boxes.map((b) => b.y))
+    const start = { dx: Math.max(...areas.map((a) => a.x + a.width)) + BOARD_GAP - left, dy: Math.min(...areas.map((a) => a.y)) - top }
+    const { dx, dy } = slide(boxes, [...areas, ...others], 'x', start)
+    return { dx: Math.round(dx), dy: Math.round(dy) }
+  }
+  const panels = others.filter((note) => boxes.some((box) => contains(note, box)))
+  const obstacles = [...areas, ...others.filter((note) => !panels.includes(note))]
+  if (!boxes.some((box) => obstacles.some((o) => overlaps(box, o)))) return null
+  const right = slide(boxes, obstacles, 'x')
+  const down = slide(boxes, obstacles, 'y')
+  const { dx, dy } = down.distance < right.distance ? down : right
   return { dx: Math.round(dx), dy: Math.round(dy) }
 }
 
@@ -101,7 +131,8 @@ export function besideBoardsOffset(group, areas, notes = []) {
  */
 export function besideBoardsPlan(plan, slate, { apply, areas = keepClearAreas(slate) } = {}) {
   const same = { plan, changes: [] }
-  if (!plan || !Array.isArray(plan.operations) || !areas.length || typeof apply !== 'function') return same
+  if (!plan || !Array.isArray(plan.operations) || typeof apply !== 'function') return same
+  if (!areas.length && !(slate?.nodes || []).length) return same
   let result
   try { result = apply(plan) } catch { return same } // the plan is checked, and refused, where it is saved
   const before = new Set((slate?.nodes || []).map(idOf))
@@ -150,5 +181,7 @@ export function besideBoardsPlan(plan, slate, { apply, areas = keepClearAreas(sl
   const want = made.map(boxOf).map((b) => ({ ...b, x: b.x + offset.dx, y: b.y + offset.dy }))
   const key = (b) => `${Math.round(b.x)},${Math.round(b.y)},${Math.round(b.width)},${Math.round(b.height)}`
   if (after.length !== want.length || after.map(key).sort().join('|') !== want.map(key).sort().join('|')) return same
-  return { plan: next, changes: [`Moved the ${made.length} new ${made.length === 1 ? 'note' : 'notes'} by ${offset.dx}, ${offset.dy}, beside the slate's ${areas.some((a) => KEEP_CLEAR_PAGES.has(a.id)) ? 'page' : 'boards'}.`] }
+  const onArea = made.map(boxOf).some((box) => box && areas.some((area) => overlaps(box, area)))
+  const where = onArea ? `beside the slate's ${areas.some((a) => KEEP_CLEAR_PAGES.has(a.id)) ? 'page' : 'boards'}` : 'clear of the notes already on the slate'
+  return { plan: next, changes: [`Moved the ${made.length} new ${made.length === 1 ? 'note' : 'notes'} by ${offset.dx}, ${offset.dy}, ${where}.`] }
 }
