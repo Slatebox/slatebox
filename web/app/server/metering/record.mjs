@@ -22,6 +22,7 @@ export async function recordUsage(io, { ref, payer, actorId, kind, route, featur
     costMicros: amounts.costMicros, chargeMicros: amounts.chargeMicros,
     ...(amounts.providerMicros !== undefined && { providerMicros: amounts.providerMicros }),
     ...(route === 'absorbed' && { absorbedFrom: absorbedFrom ?? null }),
+    ...(route === 'staff' && { plan: 'staff' }),
     month, day, created: now,
   }
   if (!await io.insertEvent(event)) return { duplicate: true }
@@ -79,6 +80,16 @@ export async function recordUsage(io, { ref, payer, actorId, kind, route, featur
     const byFeature = `planByFeature.${String(feature).replace(/[^A-Za-z0-9]/g, '_')}`
     await io.inc(keys.global, { freeMicros: amounts.costMicros, [`freeByKind.${kind}`]: amounts.costMicros, planMicros: amounts.costMicros, [byFeature]: amounts.costMicros, ...(released && { heldMicros: -released }) })
     await io.inc(`global:${day}`, { freeMicros: amounts.costMicros, planMicros: amounts.costMicros })
+  }
+  // Slatebox staff (staff.mjs): Slatebox pays and nobody is charged. It counts on the staff month counter
+  // (staffMicros, by person and by feature) and on the global month as staffMicros, never as the freeMicros
+  // or proMicros the shared budget and customer totals read, and never on the person's own day or month.
+  if (route === 'staff') {
+    const keys = hold?.keys || { staff: `staff:${month}` }
+    const byFeature = `staffByFeature.${String(feature).replace(/[^A-Za-z0-9]/g, '_')}`
+    const byUser = `staffByUser.${String(actorId ?? payer.id).replace(/[^A-Za-z0-9]/g, '_')}`
+    await io.inc(keys.staff, { staffMicros: amounts.costMicros, [byFeature]: amounts.costMicros, [byUser]: amounts.costMicros, ...(released && { heldStaffMicros: -released }) })
+    await io.inc(`global:${month}`, { staffMicros: amounts.costMicros })
   }
   // An errored provider attempt (a 5xx, a timeout, a dropped connection: req.js absorbFailedAttempt): Slatebox
   // paid the provider and the person is charged nothing, on nothing of theirs (no day, month, hold or wallet).

@@ -51,7 +51,7 @@ import { libraryUpdate } from '/imports/api/common/library-model.mjs'
 import { describeSpec as describeLines, specChanges } from '/imports/api/common/recipe-spec.mjs'
 import { RecipesOffSwitch } from './RecipesAdmin'
 import {
-  INTEGRATION_WORDS, canPause, canResume, customManifestOf, downloadName, grantsOf, instanceChip, formatTokens, groupCatalog, nextRunLine, githubReady, offersSchedule, outputsLine, recipeErrorWords, runStatusLine, runsFor, scheduleOf, scheduleZoneWords, updateLine, validateConfig, validateCron, withSchedule, withoutEmptyMaps,
+  INTEGRATION_WORDS, CREDITS_ACTION, CREDITS_PAUSED_LINE, canPause, canResume, creditsPaused, customManifestOf, downloadName, grantsOf, instanceChip, formatTokens, groupCatalog, nextRunLine, githubReady, offersSchedule, outputsLine, recipeErrorWords, runStatusLine, runsFor, scheduleOf, scheduleZoneWords, updateLine, validateConfig, validateCron, withSchedule, withoutEmptyMaps,
   writePermissionText,
 } from './recipesModel.mjs'
 
@@ -368,6 +368,7 @@ function InstanceCard({ instance, manifest, role, onSetUp, onOpen }) {
       <Typography variant="body2" data-recipe-run-status={instance.running ? 'running' : instance.state}>{runStatusLine(instance)}</Typography>
       <Typography variant="body2" color="text.secondary">{instance.state === 'draft' ? (instance.companionOf ? COMPANION_WAITS : outputsLine(manifest)) : nextRunLine(instance)}</Typography>
       {instance.companionOf && <Typography variant="caption" color="text.secondary" data-recipe-companion={instance.companionOf}>{COMPANION_LINE}</Typography>}
+      {creditsPaused(instance) && <Typography variant="body2" color="warning.main" data-recipe-credits-paused={instance._id}>{CREDITS_PAUSED_LINE}</Typography>}
       {Number.isFinite(instance.tokensThisMonth) && instance.tokensThisMonth > 0 && (
         <Typography variant="caption" color="text.secondary">{formatTokens(instance.tokensThisMonth)} agent tokens this month</Typography>
       )}
@@ -384,6 +385,8 @@ function InstanceCard({ instance, manifest, role, onSetUp, onOpen }) {
         {instance.state === 'needs_sign_in' && mine && (manifest?.connected
           ? <Button size="small" disabled={busy} data-recipe-resume-signed-in={instance._id} onClick={() => act(() => recipesApi.resume({ instanceId: instance._id }))}>Resume</Button>
           : <Button size="small" component={Link} to="/integrations">Sign in again</Button>)}
+        {/* Out of agent credits: the way to add them (Profile › Credits: top up, Pro or an own key); it resumes on its own after. */}
+        {creditsPaused(instance) && mine && <Button size="small" variant="outlined" component={Link} to={CREDITS_ACTION.to} data-recipe-add-credits={instance._id}>{CREDITS_ACTION.label}</Button>}
         {instance.state === 'blocked_access' && manager && !mine && <Button size="small" disabled={busy} onClick={() => act(() => recipesApi.transfer({ instanceId: instance._id }), 'It now runs for you. Turn on its changes outside Slatebox again if you want them.')}>Take it over</Button>}
         {instance.state !== 'draft' && <Button size="small" onClick={() => onOpen(instance, 'runs')}>Runs</Button>}
       </Box>
