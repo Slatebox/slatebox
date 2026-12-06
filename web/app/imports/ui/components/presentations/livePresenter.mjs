@@ -698,6 +698,14 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
   const restOf = (index) => restIndex(beatsOf(index))
   const journeyed = (index) => Array.isArray(steps[index]?.beats) && steps[index].beats.length > 0
   const atRest = (index, b = beat()) => !journeyed(index) || Boolean(beatsOf(index)[b]?.rest)
+  // The counter: the stop, and on a stop this screen plays as more than one camera move, which move ("1 / 80 · 2 of 2").
+  // A press that plays a stop's next move moves the counter too (c18/c19 walks: at 1440 the first Next on ~overview
+  // plays its pull back over the whole course, and the counter that named only the stop read as a press ignored).
+  // A phone keeps the plain counter: its controls row (Back, the counter, Skip, Next) has no room for more at 390.
+  const whereText = (index, b = beat()) => {
+    const moves = journeyed(index) && size().w >= 600 ? beatsOf(index).length : 1
+    return moves > 1 ? `${index + 1} / ${count} · ${Math.min(Math.max(0, b), moves - 1) + 1} of ${moves}` : `${index + 1} / ${count}`
+  }
   const boardOf = (nodeId) => {
     for (const [id, prefix] of scopes) if (nodeId.startsWith(prefix)) return id
     return null
@@ -807,7 +815,7 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
     backButton.setAttribute('aria-disabled', String(first))
     if (first) backButton.setAttribute('tabindex', '-1')
     else backButton.removeAttribute('tabindex')
-    where.textContent = `${index + 1} / ${count}`
+    where.textContent = whereText(index)
     if (met || !gateNote.dataset.shown) gateNote.hidden = true
     pill.hidden = !paused
     pill.textContent = LEARN_WORDS.resume(index + 1)
@@ -1042,7 +1050,7 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
       pill.hidden = true
       active = new Set()
       for (const board of boards.values()) { try { board.setReadOnly(true) } catch { /* gone */ } }
-      where.textContent = `${index + 1} / ${count}`
+      where.textContent = whereText(index)
       // Next says what the stop it flies to says, before it lands (a gated stop starts held)
       nextFor(index)
       wear(index)
@@ -1061,6 +1069,7 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
         active = new Set()
         for (const board of boards.values()) { try { board.setReadOnly(true) } catch { /* gone */ } }
       }
+      where.textContent = whereText(index, b)
       nextFor(index, b)
     },
     /** The camera rests on stop `index` (landed, or refitted after a resize or the bar's height): the matte frames it. */
