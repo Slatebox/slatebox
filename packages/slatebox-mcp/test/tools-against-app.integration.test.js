@@ -1187,7 +1187,7 @@ return slatebox.library.saveDraft({ shareId, title: "Probe triage", summary: "So
   // its search reads the catalog.
   const mine = await ok(`return slatebox.courses.myCourses({})`);
   assert.deepEqual([mine.continue, mine.completed, mine.made], [[], [], []]);
-  // (find lists FIND_LIMIT = 6 by default; the catalog now seeds 13 library courses, so a named one is looked for in a
+  // (find lists FIND_LIMIT = 6 by default; the catalog now seeds 15 library courses, so a named one is looked for in a
   // longer list, and the default list is held to its 6)
   assert.equal(mine.find.courses.length, 6, JSON.stringify(mine.find.courses.map((course) => course.slug)));
   const longer = await ok(`return slatebox.courses.myCourses({ findLimit: 24 })`);
@@ -1205,8 +1205,8 @@ return slatebox.library.saveDraft({ shareId, title: "Probe triage", summary: "So
   // indexable, so it is in the site's export with its canonical slatebox.com address.
   const catalogPage = await ok(`return slatebox.courses.catalog({ topic: "ai" })`);
   // (since 2026-12-06 every library course is seeded: the AI topic holds the deep AI track and AI literacy too)
-  assert.deepEqual(catalogPage.courses.map((course) => course.slug).sort(), ["ai-2010-2026", "ai-literacy-at-work", "backprop-from-scratch", "gpt-from-scratch", "transformer-visually"]);
-  // (13 seeded courses make the whole shelves read longer than exec's result limit: the script returns what is checked)
+  assert.deepEqual(catalogPage.courses.map((course) => course.slug).sort(), ["ai-2010-2026", "ai-literacy-at-work", "backprop-from-scratch", "bigrams-to-mlp", "gpt-from-scratch", "tokenizer-from-scratch", "transformer-visually"]);
+  // (15 seeded courses make the whole shelves read longer than exec's result limit: the script returns what is checked)
   const shelves = await ok(`const read = await slatebox.courses.shelves({}); return { shelves: read.shelves.map((shelf) => ({ id: shelf.id, courses: shelf.courses.length })), continue: read.continue }`);
   assert.equal(shelves.shelves[0].id, "staff-picks");
   assert.deepEqual(shelves.continue, [], "the probe's owner takes no course yet");

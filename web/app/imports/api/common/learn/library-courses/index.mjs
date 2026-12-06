@@ -30,8 +30,10 @@ import { ACCESSIBILITY_FOR_PRODUCT_TEAMS } from './accessibility-for-product-tea
 import { BACKPROP_FROM_SCRATCH } from './backprop-from-scratch.mjs'
 import { GPT_FROM_SCRATCH } from './gpt-from-scratch.mjs'
 import { TRANSFORMER_VISUALLY } from './transformer-visually.mjs'
+import { TOKENIZER_FROM_SCRATCH } from './tokenizer-from-scratch.mjs'
+import { BIGRAMS_TO_MLP } from './bigrams-to-mlp.mjs'
 
-export const LIBRARY_COURSES = Object.freeze([AI_2010_2026, SECURITY_AWARENESS, INCIDENT_RESPONSE, RANSOMWARE_TABLETOP, AI_LITERACY_AT_WORK, GIT_FOR_TEAMS, SECURE_YOUR_STARTUP, THREAT_MODELING_AS_A_TEAM, PERSONAL_DATA_AT_WORK, ACCESSIBILITY_FOR_PRODUCT_TEAMS, BACKPROP_FROM_SCRATCH, GPT_FROM_SCRATCH, TRANSFORMER_VISUALLY])
+export const LIBRARY_COURSES = Object.freeze([AI_2010_2026, SECURITY_AWARENESS, INCIDENT_RESPONSE, RANSOMWARE_TABLETOP, AI_LITERACY_AT_WORK, GIT_FOR_TEAMS, SECURE_YOUR_STARTUP, THREAT_MODELING_AS_A_TEAM, PERSONAL_DATA_AT_WORK, ACCESSIBILITY_FOR_PRODUCT_TEAMS, BACKPROP_FROM_SCRATCH, GPT_FROM_SCRATCH, TRANSFORMER_VISUALLY, TOKENIZER_FROM_SCRATCH, BIGRAMS_TO_MLP])
 
 // Where each course sits in the public course catalog (public-catalog.mjs): one of the 12 topics (course-topics.mjs) and
 // up to 5 tags. Kept beside the entries, not in them, so a catalog change never makes a new course version.
@@ -49,6 +51,8 @@ export const LIBRARY_COURSE_CATALOG = Object.freeze({
   'backprop-from-scratch': Object.freeze({ topic: 'ai', tags: Object.freeze(['neural-networks', 'backpropagation', 'python']) }),
   'gpt-from-scratch': Object.freeze({ topic: 'ai', tags: Object.freeze(['transformers', 'llm', 'python']) }),
   'transformer-visually': Object.freeze({ topic: 'ai', tags: Object.freeze(['transformers', 'llm', 'attention', 'visualization']) }),
+  'tokenizer-from-scratch': Object.freeze({ topic: 'ai', tags: Object.freeze(['tokenization', 'llm', 'python']) }),
+  'bigrams-to-mlp': Object.freeze({ topic: 'ai', tags: Object.freeze(['language-models', 'neural-networks', 'python']) }),
 })
 
 // What to take before a course: pre-reads.mjs (data only, for the course page)

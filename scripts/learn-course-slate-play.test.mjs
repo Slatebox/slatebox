@@ -252,12 +252,12 @@ test('a preview server (dev, test, stage) seeds every course; production and a s
   for (const env of ['dev', 'test', 'stage']) {
     assert.ok(PREVIEW_ENVS.has(env))
     // and the catalog courses (2026-12-05), which previews played first
-    assert.deepEqual(seededLibraryCourses(env).map((e) => e.slug), ['ai-2010-2026', 'security-awareness', 'incident-response', 'ransomware-tabletop', 'ai-literacy-at-work', 'git-for-teams', 'secure-your-startup', 'threat-modeling-as-a-team', 'personal-data-at-work', 'accessibility-for-product-teams', 'backprop-from-scratch', 'gpt-from-scratch', 'transformer-visually'], env)
+    assert.deepEqual(seededLibraryCourses(env).map((e) => e.slug), ['ai-2010-2026', 'security-awareness', 'incident-response', 'ransomware-tabletop', 'ai-literacy-at-work', 'git-for-teams', 'secure-your-startup', 'threat-modeling-as-a-team', 'personal-data-at-work', 'accessibility-for-product-teams', 'backprop-from-scratch', 'gpt-from-scratch', 'transformer-visually', 'tokenizer-from-scratch', 'bigrams-to-mlp'], env)
   }
   for (const env of ['prod', 'selfhost', undefined, 'anything']) {
     const slugs = seededLibraryCourses(env).map((e) => e.slug)
     // owner, 2026-12-06 (publish everything on TEST): the catalog courses ship beside the first two
-    assert.deepEqual(slugs, ['ai-2010-2026', 'security-awareness', 'incident-response', 'ransomware-tabletop', 'ai-literacy-at-work', 'git-for-teams', 'secure-your-startup', 'threat-modeling-as-a-team', 'personal-data-at-work', 'accessibility-for-product-teams', 'backprop-from-scratch', 'gpt-from-scratch', 'transformer-visually'], `${env}: every course ships`)
+    assert.deepEqual(slugs, ['ai-2010-2026', 'security-awareness', 'incident-response', 'ransomware-tabletop', 'ai-literacy-at-work', 'git-for-teams', 'secure-your-startup', 'threat-modeling-as-a-team', 'personal-data-at-work', 'accessibility-for-product-teams', 'backprop-from-scratch', 'gpt-from-scratch', 'transformer-visually', 'tokenizer-from-scratch', 'bigrams-to-mlp'], `${env}: every course ships`)
     for (const slug of slugs) assert.ok(!HELD_LIBRARY_COURSES.has(slug))
     assert.equal(HELD_LIBRARY_COURSES.size, 0, `${env}: nothing held`)
   }

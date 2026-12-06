@@ -48,6 +48,8 @@ export const LIBRARY_COURSE_BADGES = Object.freeze({
   'backprop-from-scratch': CATALOG_COURSE_BADGES['backprop-from-scratch'],
   'gpt-from-scratch': CATALOG_COURSE_BADGES['gpt-from-scratch'],
   'transformer-visually': CATALOG_COURSE_BADGES['transformer-visually'],
+  'tokenizer-from-scratch': CATALOG_COURSE_BADGES['tokenizer-from-scratch'],
+  'bigrams-to-mlp': CATALOG_COURSE_BADGES['bigrams-to-mlp'],
 })
 
 /** A library item id (builtin-course-<slug>) -> its badge standards, or null. */

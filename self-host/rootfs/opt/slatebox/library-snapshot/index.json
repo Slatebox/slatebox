@@ -1,7 +1,7 @@
 {
   "format": "slatebox-library-snapshot",
   "version": 1,
-  "builtAt": "2026-12-06T14:27:28.056Z",
+  "builtAt": "2026-12-06T20:55:38.981Z",
   "origin": "https://app.slatebox.com",
   "items": [
     {
@@ -111,6 +111,21 @@
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/backprop-from-scratch",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-backprop-from-scratch?version=1"
+    },
+    {
+      "id": "builtin-course-bigrams-to-mlp",
+      "slug": "bigrams-to-mlp",
+      "kind": "course",
+      "origin": "builtin",
+      "title": "Bigrams to an MLP: build a name generator",
+      "summary": "A course: a character-level model that makes up names, from a bigram table to sampling, the loss, gradient descent, embeddings and an MLP.",
+      "author": "Slatebox",
+      "license": "CC-BY-4.0",
+      "version": 1,
+      "contentHash": "a4e562893af4332b970c4ee5869f8086f4cd5e2f3c5d25dac7ac836d39c6567d",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "url": "https://app.slatebox.com/library/bigrams-to-mlp",
+      "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-bigrams-to-mlp?version=1"
     },
     {
       "id": "builtin-course-git-for-teams",
@@ -231,6 +246,21 @@
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/threat-modeling-as-a-team",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-threat-modeling-as-a-team?version=1"
+    },
+    {
+      "id": "builtin-course-tokenizer-from-scratch",
+      "slug": "tokenizer-from-scratch",
+      "kind": "course",
+      "origin": "builtin",
+      "title": "Build a tokenizer from scratch",
+      "summary": "A course: text to bytes, counting and merging pairs, the training loop, encode and decode, split patterns and special tokens, and why tokens matter.",
+      "author": "Slatebox",
+      "license": "CC-BY-4.0",
+      "version": 1,
+      "contentHash": "e73601b350f19466a3ce863dddd1e729b4f20f3d06cbe450fafeb332a124bd02",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "url": "https://app.slatebox.com/library/tokenizer-from-scratch",
+      "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-tokenizer-from-scratch?version=1"
     },
     {
       "id": "builtin-course-transformer-visually",

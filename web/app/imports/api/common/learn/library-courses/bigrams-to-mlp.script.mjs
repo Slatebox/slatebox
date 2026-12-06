@@ -1,0 +1,185 @@
+// The guided script of "Bigrams to an MLP: build a name generator" (course v2, camera 2; imports/api/common/learn/
+// course-script.mjs has the schema): a section per lesson, each with its lecture segment (the official player, from the
+// chapter's start), its exhibit (a code card of makemore.py's own lines, the lines the lesson is about lit: the place
+// the camera pushes into), the learner's own predictions and estimates, and the lesson's knowledge check.
+//
+// Every interactive step names what it teaches and uses the component that shows it best: estimates on a number line
+// for the counts the code produces (a log line for sizes), predictions before the code that answers them, a ranking of
+// what to try next, spectrums for where the learner stands. Every graded truth names its fact (bigrams-to-mlp.mjs);
+// every fact names its page. Quotes are 15 words or fewer, verbatim, each named. Art is the app's own kit; no logo.
+import { estimate, pipeline, rank, reflect, spectrum, assertSourced } from './interactions.mjs'
+import { AUTHOR, MIT_LICENSE_URL, MIT_NOTICE, NOT_ENDORSED, segment } from './ai-code.mjs'
+import { ATTENTION_PAPER, LM_EXCERPTS, LM_LECTURES, LM_VERIFIED, MAKEMORE_COPYRIGHT, MAKEMORE_PY, MAKEMORE_README, MAKEMORE_REPO } from './lm-code.mjs'
+
+// Warm grounds, one accent per lesson: the deep AI track's palettes, each already checked by the course-page contrast
+// test (ink and muted 4.5:1 on bg and bg2, accent 3:1 on bg).
+const ERAS = [
+  { id: 'opening', title: 'Bigrams to an MLP', span: 'Seven lessons', palette: { bg: '#1e1a0b', bg2: '#3a3216', ink: '#fffbe9', accent: '#facc15', accent2: '#a5b4fc', muted: '#d6cda6' } },
+  { id: 'data', title: 'One name per line', span: 'Lesson 1', palette: { bg: '#101820', bg2: '#1d2d3b', ink: '#f2f6fa', accent: '#ffb547', accent2: '#8bd3ff', muted: '#b4c3d1' } },
+  { id: 'bigrams', title: 'Count the bigrams', span: 'Lesson 2', palette: { bg: '#06201a', bg2: '#0e3b31', ink: '#eafaf3', accent: '#5dfdb0', accent2: '#ffb86b', muted: '#a8d3c4' } },
+  { id: 'sampling', title: 'Sample a new name', span: 'Lesson 3', palette: { bg: '#1a0b24', bg2: '#33164a', ink: '#fbefff', accent: '#ff6ad5', accent2: '#8ef6e4', muted: '#d2b9e0' } },
+  { id: 'loss', title: 'Score it', span: 'Lesson 4', palette: { bg: '#231211', bg2: '#42211f', ink: '#fff1ee', accent: '#ff7a6b', accent2: '#9ae6b4', muted: '#dcbab4' } },
+  { id: 'descent', title: 'Learned, not counted', span: 'Lesson 5', palette: { bg: '#0c1a26', bg2: '#163049', ink: '#eef6fc', accent: '#38bdf8', accent2: '#fb923c', muted: '#a9c2d6' } },
+  { id: 'mlp', title: 'Embeddings and an MLP', span: 'Lesson 6', palette: { bg: '#0d1117', bg2: '#1b2330', ink: '#eef3fb', accent: '#5ce1e6', accent2: '#f7b2ff', muted: '#b6c2d4' } },
+  { id: 'split', title: 'Train, split, what next', span: 'Lesson 7', palette: { bg: '#1a1426', bg2: '#30264a', ink: '#f6f1ff', accent: '#c4a5ff', accent2: '#ffb4a2', muted: '#cdc2e2' } },
+]
+
+const A = {
+  code: { id: 'mm-py', type: 'code', title: 'makemore: makemore.py', org: AUTHOR, date: '2022', venue: 'GitHub', url: MAKEMORE_PY, verifiedAt: LM_VERIFIED, check: 'class Bigram(nn.Module):' },
+  readme: { id: 'mm-readme', type: 'page', title: 'makemore README', org: AUTHOR, date: '2022', venue: 'GitHub', url: MAKEMORE_README, verifiedAt: LM_VERIFIED, check: 'generates more things like it' },
+  attention: { id: 'attention', type: 'paper', title: 'Attention Is All You Need', authors: 'Vaswani, Shazeer, Parmar et al.', date: '2017-06', venue: 'arXiv', url: ATTENTION_PAPER, verifiedAt: LM_VERIFIED, check: 'Attention Is All You Need' },
+}
+
+const exhibit = (stepId, era, title, when, hero, alt, artifacts, fields) => ({
+  id: `x-${stepId}`, pathStepId: stepId, era, kind: 'exhibit', title, slateRef: stepId, when, hero: { scene: hero, alt }, artifacts, ...fields,
+})
+const chapter = (id, era, pathStepId, kicker, headline, hero, body) => ({ id, kind: 'chapter', era, title: headline, pathStepId, kicker, headline, hero, ...(body && { body }) })
+const eraCheck = (era, stepId, title) => ({ id: `c-${stepId}`, pathStepId: stepId, era, kind: 'eraCheck', title, slateRef: stepId })
+const predict = (id, stepId, era, prompt, choices, answer, reveal, factId, cites) => ({ id, pathStepId: stepId, era, kind: 'predict', title: 'Predict, then see', interactionId: id, teaches: 'decide', prompt, choices, answer, reveal, factId, cites, revealStepId: `x-${stepId}` })
+const P1 = LM_LECTURES.makemore
+const P2 = LM_LECTURES.makemoreMlp
+// a lecture segment, verified the day this course read it
+const watch = (...args) => { const v = segment(...args); return { ...v, media: { ...v.media, verifiedAt: LM_VERIFIED } } }
+
+/** The script, given the course's path steps (lessons with their facts, checks). */
+export function bigramsScript(path) {
+  const lesson = (stepId) => path.find((step) => step.stepId === stepId) ?? (() => { throw new Error(`bigrams script: no lesson ${stepId}`) })()
+  const notes = (stepId) => ({ whatChanged: lesson(stepId).notes[0], whyItMattered: lesson(stepId).notes[1] })
+  const X = {
+    data: exhibit('one-name-per-line', 'data', lesson('one-name-per-line').title, '0:03:03', 'learning', 'Books under a lamp: a long list of names, one a line.', [A.code, A.readme], {
+      ...notes('one-name-per-line'),
+      code: { ...LM_EXCERPTS.mmData, caption: 'Read the file, one word a line, strip the blanks, and collect every character that appears: that sorted set is the vocabulary.' },
+      quote: { text: 'generates more things like it', by: 'makemore README', source: MAKEMORE_README, check: 'generates more things like it', verifiedAt: LM_VERIFIED },
+    }),
+    bigrams: exhibit('bigrams', 'bigrams', lesson('bigrams').title, '0:09:24', 'data-cloud', 'Linked points: every letter tied to the letters that follow it.', [A.code, A.readme], {
+      ...notes('bigrams'),
+      code: { ...LM_EXCERPTS.mmBigram, caption: 'The whole bigram model: one n by n table, starting at zeros, and a context of one character.' },
+      beforeAfter: { before: 'emma', after: '.e  em  mm  ma  a.' },
+      buildsOn: [{ id: 'x-one-name-per-line', label: 'The vocabulary' }],
+    }),
+    sampling: exhibit('sampling', 'sampling', lesson('sampling').title, '0:24:02', 'road-ahead', 'A road ahead: one character at a time until the stop sign.', [A.code], {
+      ...notes('sampling'),
+      code: { ...LM_EXCERPTS.mmSample, caption: 'One step of generation: the last position\'s logits, scaled by temperature, optionally cut to the top k, softmaxed, then sampled or taken greedily.' },
+      buildsOn: [{ id: 'x-bigrams', label: 'One row of counts' }],
+    }),
+    loss: exhibit('loss', 'loss', lesson('loss').title, '0:50:14', 'growth-summit', 'A path down a slope: from 3.30 toward 1.92.', [A.code, A.readme], {
+      ...notes('loss'),
+      code: { ...LM_EXCERPTS.mmItem, caption: 'One training example: x is the start token then the name; y is the name then the stop token, one place ahead; past the end, -1 masks the loss.' },
+      beforeAfter: { before: 'Even guess: loss about 3.30', after: 'Default model: test loss about 1.92' },
+      buildsOn: [{ id: 'x-sampling', label: 'Probabilities to score' }],
+    }),
+    descent: exhibit('neural-bigram', 'descent', lesson('neural-bigram').title, '1:02:57', 'science-lab', 'A workbench: the same table, tuned by gradient descent.', [A.code], {
+      ...notes('neural-bigram'),
+      code: { ...LM_EXCERPTS.mmTrain, caption: 'The training loop: a batch in, logits and loss out, gradients cleared, loss.backward(), and one optimizer step. Any model fits in this loop.' },
+      buildsOn: [{ id: 'x-loss', label: 'The loss to lower' }],
+    }),
+    mlp: exhibit('embeddings-mlp', 'mlp', lesson('embeddings-mlp').title, '0:01:48', 'city-skyline', 'A skyline: layers stacked on learned character vectors.', [A.code, A.readme], {
+      ...notes('embeddings-mlp'),
+      code: { ...LM_EXCERPTS.mmMlp, caption: 'An embedding table with one extra row for the blank token, then the MLP: a Linear layer over the joined embeddings, a tanh, and a Linear layer to the vocabulary.' },
+      buildsOn: [{ id: 'x-neural-bigram', label: 'The same training loop' }],
+    }),
+    split: exhibit('train-and-split', 'split', lesson('train-and-split').title, '0:53:20', 'team-meeting', 'A table of people: some names held back to test the model fairly.', [A.code, A.readme, A.attention], {
+      ...notes('train-and-split'),
+      code: { ...LM_EXCERPTS.mmSplit, caption: 'Hold back 10% of the names, at most 1,000, chosen at random. The model never trains on them, so its score there is honest.' },
+      beforeAfter: { before: '32,033 names', after: '31,033 to train, 1,000 to test' },
+      buildsOn: [{ id: 'x-embeddings-mlp', label: 'A model worth testing' }],
+    }),
+  }
+  const steps = [
+    chapter('ch-open', 'opening', 'one-name-per-line', 'A Slatebox course', 'Bigrams to an MLP: build a name generator', { scene: 'science-lab', alt: 'A workbench: we build the model ourselves.' },
+      'Seven lessons, from a list of names to a table of letter pairs to a small neural net with learned character vectors, on makemore\'s own code, one file you can read in an evening.'),
+    spectrum('q-start-confidence', 'one-name-per-line', 'opening', 'Before we start: how well could you explain how a language model picks its next character?', ['Not at all', 'Line by line'], { title: 'How sure are you?' }),
+    // ---- lesson 1
+    chapter('ch-data', 'data', 'one-name-per-line', 'Lesson 1', 'One name per line', { scene: 'learning', alt: 'Books under a lamp.' }),
+    watch('one-name-per-line', 'data', P1(183, 564), 'Watch: reading and exploring the dataset', 'Reading the names file, and a first look at the pairs of letters inside each name.'),
+    estimate('q-names-count', 'one-name-per-line', 'data', 'How many names are in the training file?', {
+      scale: 'log', range: [1e2, 1e7], unit: 'number', format: 'count', answer: 32000, tolerance: { kind: 'ratio', full: 0.25, half: 1 },
+      reveal: 'About 32K (32,033 lines): the most common names from a public US list. Small enough to train on a laptop.', factId: 'm-f3', title: 'Estimate it',
+    }),
+    X.data,
+    eraCheck('data', 'check-one-name-per-line', 'Check: one name per line'),
+    // ---- lesson 2
+    chapter('ch-bigrams', 'bigrams', 'bigrams', 'Lesson 2', 'Count the bigrams', { scene: 'data-cloud', alt: 'Linked points.' }),
+    watch('bigrams', 'bigrams', P1(564, 1442), 'Watch: counting bigrams into a table', 'Counting letter pairs in a dictionary, then in a 2D tensor, drawing the table, and one token for start and end.'),
+    predict('q-predict-zeros', 'bigrams', 'bigrams', 'The bigram table starts as all zeros. Before any training, what does it predict after any letter?',
+      ['Every character equally likely', 'Always the letter a', 'Always the stop token', 'Nothing: it errors'],
+      'Every character equally likely',
+      'A row of equal logits softmaxes to equal probabilities: 1/27 each. Training is what makes some letters likelier.',
+      'm-f9', [A.code.url]),
+    X.bigrams,
+    eraCheck('bigrams', 'check-bigrams', 'Check: count the bigrams'),
+    // ---- lesson 3
+    chapter('ch-sampling', 'sampling', 'sampling', 'Lesson 3', 'Sample a new name', { scene: 'road-ahead', alt: 'A road ahead.' }),
+    watch('sampling', 'sampling', P1(1442, 2177), 'Watch: sampling from the model', 'Drawing names one character at a time from the table\'s probabilities.'),
+    spectrum('q-temperature', 'sampling', 'sampling', 'Temperature trades safe names for surprising ones. Where would you set it for a list of new product names?', ['Safe and typical', 'Wild and new']),
+    X.sampling,
+    eraCheck('sampling', 'check-sampling', 'Check: sample a new name'),
+    // ---- lesson 4
+    chapter('ch-loss', 'loss', 'loss', 'Lesson 4', 'Score it: the loss', { scene: 'growth-summit', alt: 'A path down a slope.' }),
+    watch('loss', 'loss', P1(3014, 3650), 'Watch: the loss, the negative log likelihood', 'Scoring the model by the probability it gives the real data, then smoothing it with fake counts.'),
+    estimate('q-default-loss', 'loss', 'loss', 'An even guess scores about 3.30. Where does makemore\'s default model end up on held-out names?', {
+      range: [0, 10], unit: 'number', format: 'plain', answer: 1.9, tolerance: { kind: 'abs', full: 0.2, half: 0.6 },
+      reveal: 'About 1.92, from its README: far below the even guess, and lower can be reached with tuning.', factId: 'm-f19', title: 'Estimate it',
+    }),
+    X.loss,
+    eraCheck('loss', 'check-loss', 'Check: score it'),
+    // ---- lesson 5
+    chapter('ch-descent', 'descent', 'neural-bigram', 'Lesson 5', 'The same table, learned by gradient descent', { scene: 'science-lab', alt: 'A workbench.' }),
+    watch('neural-bigram', 'descent', P1(3777, 5177), 'Watch: the bigram as a neural net', 'The bigram dataset for a neural net, one-hot inputs, one linear layer, and the softmax.'),
+    pipeline('q-train-step', 'neural-bigram', 'descent', 'What happens in one training step, in order?', {
+      slots: [
+        { id: 'forward', label: 'First', caption: 'A batch goes in; logits and the loss come out.' },
+        { id: 'clear', label: 'Then', caption: 'Old gradients are cleared.' },
+        { id: 'backward', label: 'Then', caption: 'loss.backward() works out every gradient.' },
+        { id: 'step', label: 'Finally', caption: 'AdamW nudges every weight downhill.' },
+      ],
+      pieces: [
+        { id: 'p-forward', label: 'Forward pass and loss', slot: 'forward', factId: 'm-f21' },
+        { id: 'p-clear', label: 'zero_grad', slot: 'clear', factId: 'm-f21' },
+        { id: 'p-backward', label: 'Backward pass', slot: 'backward', factId: 'm-f21' },
+        { id: 'p-step', label: 'Optimizer step', slot: 'step', factId: 'm-f22' },
+      ],
+      decoys: ['Recount the bigrams'],
+      factId: 'm-f21',
+    }),
+    X.descent,
+    eraCheck('descent', 'check-neural-bigram', 'Check: learned by gradient descent'),
+    // ---- lesson 6
+    chapter('ch-mlp', 'mlp', 'embeddings-mlp', 'Lesson 6', 'Embeddings and an MLP', { scene: 'city-skyline', alt: 'A skyline.' }),
+    watch('embeddings-mlp', 'mlp', P2(108, 1937), 'Watch: the MLP paper, embeddings and the hidden layer', 'A walk through Bengio et al. 2003, then the embedding table, the hidden layer and the output layer.'),
+    estimate('q-table-explodes', 'embeddings-mlp', 'mlp', 'With 27 characters, how many numbers would a counting table need to look back 3 characters?', {
+      scale: 'log', range: [1e2, 1e8], unit: 'number', format: 'count', answer: 531441, tolerance: { kind: 'ratio', full: 0.1, half: 0.5 },
+      reveal: '27 x 27 x 27 contexts times 27 next characters: 531,441, most never seen in 32K names. Embeddings and an MLP share what they learn instead.', factId: 'm-f9', title: 'Estimate it',
+    }),
+    X.mlp,
+    eraCheck('mlp', 'check-embeddings-mlp', 'Check: embeddings and an MLP'),
+    // ---- lesson 7
+    chapter('ch-split', 'split', 'train-and-split', 'Lesson 7', 'Train, split, and what comes next', { scene: 'team-meeting', alt: 'A table of people.' }),
+    watch('train-and-split', 'split', P2(2276, 3649), 'Watch: training, minibatches, the learning rate and splits', 'The training loop, minibatches, finding a learning rate, and train, validation and test splits.'),
+    rank('q-rank-next', 'train-and-split', 'split', 'Which would you try next on your own list of names?', ['A bigger MLP', 'An RNN', 'An LSTM', 'A Transformer'], { direction: 'first to try', teaches: 'priority', title: 'Rank it' }),
+    X.split,
+    eraCheck('split', 'check-train-and-split', 'Check: train, split, what next'),
+    // ---- closing
+    reflect('q-reflect', 'train-and-split', 'split', 'What list of your own would you feed this model, and what would you hope it makes?'),
+    spectrum('q-end-confidence', 'train-and-split', 'opening', 'Now: how well could you explain how a language model picks its next character?', ['Not at all', 'Line by line'], { pairsWith: 'q-start-confidence', title: 'How far did you move?' }),
+    chapter('ch-sources', 'opening', 'train-and-split', 'Where this comes from', 'Built on open code', { scene: 'learning', alt: 'Books under a lamp: open code, read and explained.' },
+      `Code adapted from makemore, ${MAKEMORE_COPYRIGHT}, MIT License. Lectures by ${AUTHOR}, embedded from YouTube. Papers named and linked, never copied. ${NOT_ENDORSED} Next: Build a GPT from scratch, the Transformer at the end of this road.`),
+    { id: 'f-badge', era: 'opening', kind: 'finale', title: 'Your badge', headline: 'Bigrams to an MLP', body: 'Worked through every lesson and passed each knowledge check.' },
+  ]
+  const facts = path.flatMap((step) => step.facts || [])
+  assertSourced([...steps, ...path.filter((step) => step.kind === 'check').flatMap((step) => step.questions)], facts, 'bigrams script')
+  return {
+    v: 1, courseId: 'bigrams-to-mlp', readOnly: true,
+    camera: 2,
+    eras: ERAS,
+    type: { display: 'Space Grotesk', text: 'Inter', mono: 'IBM Plex Mono' },
+    steps,
+    credits: [
+      { what: `Code adapted from makemore (${MAKEMORE_REPO}), ${MAKEMORE_COPYRIGHT}. ${MIT_NOTICE} Changes: excerpted and annotated on the slate; no line altered.`, who: AUTHOR, license: 'MIT', url: MIT_LICENSE_URL },
+      { what: `Lectures by ${AUTHOR}, embedded with YouTube's own player and never copied. ${NOT_ENDORSED}`, who: AUTHOR, license: 'YouTube Terms of Service (embed only)', url: 'https://www.youtube.com/t/terms' },
+      { what: 'Papers named as makemore\'s README names them (Bengio et al. 2003, Mikolov et al. 2010, Graves et al. 2014, Vaswani et al. 2017) and linked, never copied.', who: 'Their authors', license: 'Cited, not copied', url: ATTENTION_PAPER },
+      { what: 'Typefaces: Space Grotesk, Inter and IBM Plex Mono', who: 'Their designers, self-hosted by Slatebox', license: 'SIL Open Font License 1.1', url: 'https://openfontlicense.org/' },
+      { what: 'Hero art: the Slatebox infographic kit', who: 'Slatebox LLC and contributors', license: 'MIT', url: 'https://github.com/Slatebox/slatebox' },
+    ],
+  }
+}
