@@ -92,13 +92,25 @@ export function literals(src) {
   return out
 }
 
-/** Every British spelling in a sentence literal of `src`: [{ line, word, text }]. */
+// Quoted text inside a sentence is someone else's words, kept verbatim: a law's phrase, a page title,
+// what a person typed. Double quotes (straight, escaped or curly) and curly single quotes only: a straight
+// single quote is an apostrophe as often as a quote ("don't"), so it never opens a quotation.
+const QUOTED = /\\?"[^"\n]*?\\?"|\u201c[^\u201d\n]*\u201d|\u2018[^\u2019\n]*\u2019/g
+
+/** The [start, end) spans of `text` that sit inside quotation marks (the marks included). */
+export function quotedSpans(text) {
+  return [...text.matchAll(QUOTED)].map((m) => [m.index, m.index + m[0].length])
+}
+
+/** Every British spelling in a sentence literal of `src`, outside quoted text: [{ line, word, text }]. */
 export function britishIn(src, file = '') {
   const found = []
   for (const [at, text, template] of literals(src)) {
     // a template's text sits beside its values, so it is a sentence even as one word
     if (!template && !/\s/.test(text.trim())) continue
+    const quoted = quotedSpans(text)
     for (const m of text.matchAll(WORD)) {
+      if (quoted.some(([a, b]) => m.index >= a && m.index + m[0].length <= b)) continue
       if (ALLOW.some((a) => a.file.test(file) && a.word.test(m[0]))) continue
       found.push({ line: src.slice(0, at + m.index).split('\n').length, word: m[0], text: text.slice(Math.max(0, m.index - 40), m.index + 40) })
     }
@@ -115,6 +127,19 @@ test('the guard reads sentences, not keys, synonyms, identifiers, comments or pa
     'say(`Organise ${n} notes`)',
   ].join('\n')
   assert.deepEqual(britishIn(src).map((f) => [f.line, f.word]), [[4, 'colour'], [4, 'centre'], [5, 'Organise']])
+})
+
+test('quoted text in a sentence is kept verbatim; the words around it are still checked', () => {
+  const src = [
+    `say('The EU AI Act lists systems "to analyse and filter job applications" as high risk')`,
+    'say("The ICO calls it \\"data minimisation\\" on its page")',
+    "say('NCSC names it \u201cthe National Cyber Security Centre\u201d and \u2018Licence\u2019 stays')",
+    `say('You typed "light grey", so we organise it as gray')`,
+    "say('Don\\'t colour outside the lines, it\\'s fine')",
+    `say('A "colour" quote "never closed colour')`,
+  ].join('\n')
+  assert.deepEqual(britishIn(src).map((f) => [f.line, f.word]), [[4, 'organise'], [5, 'colour'], [6, 'colour']])
+  assert.deepEqual(quotedSpans('a "b c" d \u201ce\u201d'), [[2, 7], [10, 13]])
 })
 
 test('every sentence the app shows, seeds or sends uses US spelling', () => {
