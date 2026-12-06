@@ -61,7 +61,8 @@ globalThis.__paySheetTest = {
   // with the signed Cloud key (server/cloud-lock.mjs; the last case here turns it off)
   settings: { public: { stripe: { inApp: true, publishableKey: 'pk_test_sheet' }, payments: { cloud: true }, baseUrl: 'http://localhost' } },
   userId: () => 'u1',
-  user: () => ({ _id: 'u1', isAnonymous: false }),
+  // a member whose email is confirmed: Business is paid only by one (teams/team-verify.mjs, arrival-team-verify.test.mjs)
+  user: () => ({ _id: 'u1', isAnonymous: false, emails: [{ address: 'u1@example.com', verified: true }] }),
   subscribe: () => ({ ready: () => world.accountReady }),
   watch(f) { world.watchers.add(f); return () => world.watchers.delete(f) },
   async call(name, args) {

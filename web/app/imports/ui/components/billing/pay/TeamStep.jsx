@@ -8,17 +8,19 @@ import Typography from '@mui/material/Typography'
 import CONSTANTS from '../../../../api/common/constants'
 import { PayAlert, SheetBody, SheetFooter } from './SheetParts'
 import { TEAM_STEP } from './pay-copy.mjs'
+import { wallAccount } from '../../teams/business-wall.mjs'
+import { teamAllows } from '../../teams/team-verify.mjs'
 
 // The Business pane's first step for a person without a team (a Pro subscriber on their own, the
 // site's "Get Slatebox Business"): name the team here, in the sheet, then pay. organizations.create
-// makes the caller its owner and admin; onMade goes on to the Business choice. Like the team page, a
-// team is made only by someone whose email is confirmed, or who already pays for Pro with it.
-export default function TeamStep({ summary = null, onMade, onClose }) {
+// makes the caller its owner and admin; onMade goes on to the Business choice. Like the team page, anyone
+// with an account makes their team here at once; an email not confirmed yet waits only for paying
+// (team-verify.mjs: BusinessPane shows the way on). A guest never reaches this step (the sheet signs them in).
+export default function TeamStep({ onMade, onClose }) {
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState(null)
-  const verified = useTracker(() => Meteor.user()?.emails?.[0]?.verified === true, [])
-  const allowed = verified || Boolean(summary?.proState?.active)
+  const allowed = useTracker(() => teamAllows(wallAccount(Meteor.user())).makeTeam, [])
 
   const make = async e => {
     e?.preventDefault()
@@ -49,7 +51,7 @@ export default function TeamStep({ summary = null, onMade, onClose }) {
             autoComplete="organization"
             inputProps={{ maxLength: 120, 'data-business-team-name': '' }}
           />
-        ) : <Typography variant="body2">{TEAM_STEP.verify}</Typography>}
+        ) : <Typography variant="body2">{TEAM_STEP.saveFirst}</Typography>}
         {problem && <Box sx={{ mt: 1.5 }}><PayAlert>{problem}</PayAlert></Box>}
       </SheetBody>
       <SheetFooter>

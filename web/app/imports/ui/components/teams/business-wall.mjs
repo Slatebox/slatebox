@@ -21,13 +21,14 @@ export const BUSINESS_WALL_COPY = Object.freeze({
   noPrice: Object.freeze({ text: 'See what Slatebox Business costs on the pricing page.', label: 'See pricing', href: PRICING_URL }),
   next: Object.freeze({
     guest: 'Business is bought for a team. Create a free account and make your team, and the payment opens right here with the plan you picked.',
-    unverified: 'Business is bought for a team. Confirm your email and make your team, and the payment opens right here with the plan you picked.',
+    unverified: 'Business is bought for a team. Make your team below now, confirm your email, and the payment opens right here with the plan you picked.',
     'signed-out': 'Business is bought for a team. Sign in or create a free account and make your team, and the payment opens with the plan you picked.',
     member: 'Business is bought for a team. Make your team below, and the payment opens right after with the plan you picked.',
   }),
+  // an account whose email is not confirmed yet makes its team at once; the page's VerifyEmailPanel is its way on
+  // (team-verify.mjs), so the wall has no button of its own for it
   action: Object.freeze({
     guest: 'Create a free account to continue',
-    unverified: 'Verify your email to continue',
   }),
   keep: 'Everything you made as a guest comes with you.',
 })
@@ -51,7 +52,7 @@ export function wallAccount(user) {
  *   prices    business.prices' prices ([{ interval, unitAmount, currency }]), null with none to show, or undefined while
  *             the answer is on its way (then neither the price nor the pricing link, so nothing flashes)
  *   live      Slatebox Live comes with Business here (pay-copy.mjs liveIncluded)
- *   → { title, picked, price, noPrice, brings: [text], selfHost, next, action: { kind: 'register' | 'verify', label } | null, keep }
+ *   → { title, picked, price, noPrice, brings: [text], selfHost, next, action: { kind: 'register', label } | null, keep }
  */
 export function businessWall({ pay, plan = null, here = false, account = 'guest', prices, live = false } = {}) {
   if (pay !== 'business' || !here || !WALL_ACCOUNTS.includes(account)) return null
@@ -59,7 +60,6 @@ export function businessWall({ pay, plan = null, here = false, account = 'guest'
   const price = businessPriceLine(prices)
   let action = null
   if (account === 'guest') action = { kind: 'register', label: BUSINESS_WALL_COPY.action.guest }
-  else if (account === 'unverified') action = { kind: 'verify', label: BUSINESS_WALL_COPY.action.unverified }
   return {
     title: BUSINESS_WALL_COPY.title,
     picked: interval ? BUSINESS_WALL_COPY.picked[interval] : null,

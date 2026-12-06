@@ -187,7 +187,7 @@ export default function PaySheet({ state, dispatch }) {
     const head = <SheetHeader eyebrow={header.eyebrow} title={header.title} titleId={TITLE_ID} onClose={close} closable={closable} />
     let body = null
     // a person without a team asked for Business: they name one here (the checkout said business-no-team)
-    if (s.stage === 'blocked' && s.request?.action === 'business' && s.blocked?.code === 'business-no-team') body = <TeamStep summary={summary} onMade={teamMade} onClose={close} />
+    if (s.stage === 'blocked' && s.request?.action === 'business' && s.blocked?.code === 'business-no-team') body = <TeamStep onMade={teamMade} onClose={close} />
     else if (s.stage === 'blocked') body = <BlockedPane blocked={s.blocked} onClose={close} />
     else if (s.request?.action === 'pro') body = <ProPane state={s} summary={summary} onChoose={choose} pay={pay} guest={guest} />
     else if (s.request?.action === 'business') body = <BusinessPane state={s} summary={summary} onChoose={choose} onTeam={teamMade} onClose={close} pay={pay} />

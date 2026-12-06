@@ -17,6 +17,10 @@ import { useTheme } from '@mui/material/styles'
 import CloseIcon from '@mui/icons-material/Close'
 import CONSTANTS from '../../../api/common/constants'
 import { invitesReady, readInvites } from './team-roles.mjs'
+import { useTracker } from 'meteor/react-meteor-data'
+import { wallAccount } from './business-wall.mjs'
+import { VERIFY_WORDS, teamAllows } from './team-verify.mjs'
+import VerifyEmailPanel from './VerifyEmailPanel'
 
 export default function InvitePeopleDialog({ teamName, taken, own, onClose, onSent }) {
   const fullScreen = useMediaQuery(useTheme().breakpoints.down('sm'))
@@ -25,6 +29,9 @@ export default function InvitePeopleDialog({ teamName, taken, own, onClose, onSe
   const [problems, setProblems] = useState([])
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
+  // On Slatebox Cloud, invitations are emailed once the inviter's own address is confirmed (team-verify.mjs): until
+  // then the dialog says so, with Resend and I've verified, and Send waits.
+  const mayEmail = useTracker(() => teamAllows(wallAccount(Meteor.user()), { cloud: Meteor.settings.public?.payments?.cloud === true }).emailInvites, [])
 
   // the addresses in the box join the list; what could not be read stays in the box
   const absorb = () => {
@@ -80,6 +87,7 @@ export default function InvitePeopleDialog({ teamName, taken, own, onClose, onSe
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
             Each person gets an email to join. They show as invited until they accept.
           </Typography>
+          {!mayEmail && <VerifyEmailPanel lead={VERIFY_WORDS.invite} sx={{ mb: 2 }} />}
           <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start' }}>
             {/* eslint-disable-next-line jsx-a11y/no-autofocus */}
             <TextField autoFocus fullWidth multiline minRows={2} maxRows={6} label="Email addresses" value={text}
@@ -120,7 +128,7 @@ export default function InvitePeopleDialog({ teamName, taken, own, onClose, onSe
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2, gap: 1 }}>
           <Button onClick={onClose} disabled={sending}>Cancel</Button>
-          <Button type="submit" variant="contained" disabled={sending || (!count && !text.trim())} data-team-invite-send="">
+          <Button type="submit" variant="contained" disabled={sending || !mayEmail || (!count && !text.trim())} data-team-invite-send="">
             {sendLabel}
           </Button>
         </DialogActions>
