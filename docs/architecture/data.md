@@ -1,8 +1,8 @@
-<!-- Kept by Slatebox (Living architecture) from the slates of "Slatebox system". Change the code or the slates, not this file: the next update replaces it. -->
+<!-- Kept by Slatebox (Living architecture) from the slates of "Slatebox". Change the code or the slates, not this file: the next update replaces it. -->
 
-Up: [Slatebox system](README.md)
+Up: [Slatebox](README.md)
 
-# Slatebox system: data
+# Slatebox: data
 
 Where the system keeps its data, and who reads and writes it.
 
@@ -10,27 +10,33 @@ Where the system keeps its data, and who reads and writes it.
 
 ```mermaid
 flowchart LR
-  subgraph ga_eublbgxc7fo2["Main data store [mongo]"]
-    ga_6xlloewmsklr["Visual boards and diagrams<br>3 collections ›"]
-    ga_flr6gjth64gi["Enterprise Integrations<br>31 collections ›"]
-    ga_j6hfhqnwgyf5["Learning and classrooms<br>26 collections ›"]
-    ga_ofibqfyywczt["Live rooms and voice<br>9 collections ›"]
-    ga_pu2qklffeqbd["Core server and methods<br>107 collections ›"]
-    ga_s4nie3j6gogc["+2 more parts<br>2 collections"]
-    ga_vewq72slp32x["Metering Audit and Export<br>10 collections ›"]
-    ga_w7htbrhdeull["Accounts and access<br>33 collections ›"]
-    ga_wkffgunmrhu3["AI agents and usage<br>8 collections ›"]
-    ga_xagvj2fqs7er["Canvas and boards<br>3 collections ›"]
-    ga_xguhr4i4s3kq["Shared client API<br>3 collections ›"]
-    ga_zkyghb36e5jy["Enterprise and Integrations<br>3 collections ›"]
+  subgraph ga_eublbgxc7fo2["Main database [mongo]"]
+    ga_6drq7xkgmuhm["Chat and collaboration<br>3 collections"]
+    ga_6xlloewmsklr["Visual boards and diagrams<br>3 collections"]
+    ga_fcfrjdl4o7vp["Metering and audit<br>8 collections"]
+    ga_flr6gjth64gi["Enterprise Integrations<br>41 collections"]
+    ga_g7greccrwcgz["Accounts and sign-in<br>25 collections"]
+    ga_j6hfhqnwgyf5["Learning and classrooms<br>26 collections"]
+    ga_ofibqfyywczt["Live rooms and voice<br>2 collections"]
+    ga_pu2qklffeqbd["Core server and methods<br>106 collections"]
+    ga_r2qgvupcxefb["Rooms and projects<br>11 collections"]
+    ga_wkffgunmrhu3["AI agents and usage<br>8 collections"]
+    ga_xguhr4i4s3kq["Shared client API<br>4 collections"]
+    ga_zkyghb36e5jy["Enterprise and Integrations<br>3 collections"]
   end
 
-  ga_6xlloewmsklr ~~~ ga_flr6gjth64gi ~~~ ga_j6hfhqnwgyf5
-  ga_ofibqfyywczt ~~~ ga_pu2qklffeqbd ~~~ ga_s4nie3j6gogc
-  ga_vewq72slp32x ~~~ ga_w7htbrhdeull ~~~ ga_wkffgunmrhu3
-  ga_xagvj2fqs7er ~~~ ga_xguhr4i4s3kq ~~~ ga_zkyghb36e5jy
+  ga_6drq7xkgmuhm ~~~ ga_6xlloewmsklr ~~~ ga_fcfrjdl4o7vp
+  ga_flr6gjth64gi ~~~ ga_g7greccrwcgz ~~~ ga_j6hfhqnwgyf5
+  ga_ofibqfyywczt ~~~ ga_pu2qklffeqbd ~~~ ga_r2qgvupcxefb
+  ga_wkffgunmrhu3 ~~~ ga_xguhr4i4s3kq ~~~ ga_zkyghb36e5jy
 ```
+
+As of Slatebox/slatebox @ 655f45b.
+
+Collections by the part of the code that keeps them; each box links to that part's container.
+
+Icons from Noun Project (public domain): bucket by OCHA Visual.
 
 ## Parts
 
-- **Main data store** (mongo): Keeps all of the data.
+- **Main database** (mongo): Keeps the data.

@@ -1,23 +1,26 @@
-%% slatebox:204abf792b rev:6 hash:30a005a898749a35
+%% slatebox:204abf792b rev:8 hash:71fbe88395af75d7
+%% Containers: Slatebox
+%% As of Slatebox/slatebox @ 655f45b
+%% Outside services: Work tools, Model providers, Video calls, Cloud services, Other services (each drawn on System context).
+%% Not drawn: tooling, tests and build files; services seen only once; more links between these parts.
+%% Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Package by zahrotul fuadah, Server by YOSHA, broadcast by Consumer Financial Protection Bureau, group by Icons8, padlock by HideMaru, website by Selot Lo.
+%% Caddy, MongoDB icons from Simple Icons (CC0 1.0); each is its owner's trademark.
 flowchart LR
   ga_346fqiazr2tn["Administrators"]
-  ga_53ynn4ypeisi["Containers: Slatebox<br>As of Slatebox/slatebox @ 655f45b<br>Outside services: Work tools, Model providers, Video calls, Cloud services, Other services (each drawn on System context).<br>Not drawn: tooling, tests and build files; services seen only once; more links between these parts.<br>Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Package by zahrotul fuadah, Server by YOSHA, broadcast by Consumer Financial Protection Bureau, group by Icons8, padlock by HideMaru, website by Selot Lo.<br>Caddy, MongoDB icons from Simple Icons (CC0 1.0); each is its owner's trademark.<br>Up: System context: Slatebox ›"]
   ga_bloi6wd4ll5s["Users"]
   subgraph ga_htrbpsfwbblc["Shipped to developers"]
-    ga_m7oufy5n25kc["Command line tools<br>[create-slatebox, slatebox]<br>7 components ›"]
-    ga_wzafgueqy2b7["Extra integrations<br>[n8n-nodes-slatebox, zapier-slatebox]<br>6 components ›"]
+    ga_m7oufy5n25kc["Command line tools<br>[create-slatebox, slatebox]<br>7 components"]
+    ga_wzafgueqy2b7["Extra integrations<br>[n8n-nodes-slatebox, zapier-slatebox]<br>6 components"]
   end
-  ga_t5qgodsapgam["Outside services<br>5 on System context ›"]
+  ga_t5qgodsapgam["Outside services<br>5 on System context"]
   subgraph ga_yz3ig45h6su7["Slatebox"]
     ga_2bvxn4gkzayh["Real time sync"]
     ga_3xpww4fulkp3["Company sign in<br>[Keycloak]"]
-    subgraph ga_7raef7lcg7iv["Main application server<br>[Meteor on Node]<br>10 components ›"]
-      ga_rqmix2cuznig["ga_rqmix2cuznig"]
-    end
+    ga_7raef7lcg7iv["Main application server<br>[Meteor on Node]<br>10 components"]
     ga_grdjte5oa7ao["Request router<br>[caddy]"]
-    ga_jhxn5tqfruyx["Main database<br>[mongo]<br>Collections ›"]
+    ga_jhxn5tqfruyx["Main database<br>[mongo]<br>Collections"]
     ga_mylzce5ilnka["Slatebox service<br>[slatebox]"]
-    ga_rhv4wnbz5f5f["Browser app<br>[Meteor client]<br>12 components ›"]
+    ga_rhv4wnbz5f5f["Browser app<br>[Meteor client]<br>12 components"]
     ga_vajt3fksazws["Web service<br>[slatebox]"]
     ga_zpvpufbcnhai("Database setup<br>[mongo]")
   end
@@ -31,7 +34,7 @@ flowchart LR
   ga_rhv4wnbz5f5f -->|"reads code [HTTPS]"| ga_t5qgodsapgam
   ga_wzafgueqy2b7 -->|"calls the API [HTTPS]"| ga_7raef7lcg7iv
   ga_zpvpufbcnhai -->|"sets up [MongoDB]"| ga_jhxn5tqfruyx
-  click ga_53ynn4ypeisi "https://app.slatebox.com/canvas/f3445563f1" _blank
+  click ga_7raef7lcg7iv "https://app.slatebox.com/canvas/99be7c66e1" _blank
   click ga_jhxn5tqfruyx "https://app.slatebox.com/canvas/fcd159a3a1" _blank
   click ga_m7oufy5n25kc "https://app.slatebox.com/canvas/11580cb428" _blank
   click ga_rhv4wnbz5f5f "https://app.slatebox.com/canvas/8fb5c81406" _blank

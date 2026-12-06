@@ -1,29 +1,30 @@
-<!-- Kept by Slatebox (Living architecture) from the slates of "Slatebox system". Change the code or the slates, not this file: the next update replaces it. -->
+<!-- Kept by Slatebox (Living architecture) from the slates of "Slatebox". Change the code or the slates, not this file: the next update replaces it. -->
 
 Up: [Browser app](../components/browser-app.md)
 
-Path: [Slatebox system](../README.md) › [Containers](../containers.md) › [Browser app](../components/browser-app.md) › Shared client API modules
+Path: [Slatebox](../README.md) › [Containers](../containers.md) › [Browser app](../components/browser-app.md) › Shared client API modules
 
 # Shared client API: modules
 
-Provides the browser entry point, routing, reusable layout and shared client and domain code used across the app.
+Common API definitions, client calls and reusable components shared across the app.
 
 [Open the live slate](https://app.slatebox.com/canvas/f0471dc9e2): click through, drill in and change it on the canvas.
 
 ```mermaid
 flowchart LR
   subgraph ga_hno4uiz7xrz2["Shared client API"]
-    ga_7gpetgeczeqp["App interface layout<br>Routing layout and reusable components"]
-    ga_lpn3vkx2yr4w("Security<br>Panel access security helpers")
-    ga_lsrrbxg7equa["Shared code<br>Shared domain helpers and constants"]
-    ga_mg72cft5n2kr("Browser entry point<br>App startup and prefetch entry")
-    ga_tam6svpexuc5["Client API actions<br>Client calls and status collections"]
-    ga_txvp3oftzjfz["Vendor icons<br>Icons for external vendors"]
+    ga_2jnevecame3k["Vendor icons<br>Vendor icon definitions"]
+    ga_57cuydkzh3vl["Client API Calls<br>Client calls and status state collections"]
+    ga_wjyeixqnl2iu["Shared UI Components<br>Reusable interface components across the app"]
+    ga_xdtqzpehmt23["Common API Definitions<br>Shared definitions for accounts and agents"]
   end
-  ga_7gpetgeczeqp -->|"uses"| ga_lsrrbxg7equa
-  ga_7gpetgeczeqp <-->|"reads and writes / uses"| ga_tam6svpexuc5
-  ga_mg72cft5n2kr -->|"uses"| ga_7gpetgeczeqp
-  ga_mg72cft5n2kr -->|"uses"| ga_lsrrbxg7equa
-  ga_mg72cft5n2kr -->|"reads and writes"| ga_tam6svpexuc5
-  ga_tam6svpexuc5 -->|"uses"| ga_lsrrbxg7equa
+  ga_57cuydkzh3vl -->|"uses"| ga_xdtqzpehmt23
+  ga_wjyeixqnl2iu -->|"reads and writes"| ga_57cuydkzh3vl
+  ga_wjyeixqnl2iu -->|"uses"| ga_xdtqzpehmt23
 ```
+
+As of Slatebox/slatebox @ 655f45b.
+
+Shared client API: Common API definitions, client calls and reusable components shared across the app. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
+
+Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, hierarchy by Stephen Copinger.

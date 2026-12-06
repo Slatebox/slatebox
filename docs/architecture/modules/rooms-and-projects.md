@@ -20,3 +20,9 @@ flowchart LR
   end
   ga_ukn2afsm5v5v -->|"uses"| ga_lnf7d53ddpd7
 ```
+
+As of Slatebox/slatebox @ 655f45b.
+
+Rooms and projects: Provides rooms, projects and team export for organizing collaborative work and its files. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
+
+Icons from Noun Project (public domain): Server by YOSHA, code by BlockSurvey, hierarchy by Stephen Copinger.

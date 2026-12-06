@@ -1,6 +1,9 @@
-%% slatebox:072ebefcee rev:6 hash:2f3da97c792f9712
+%% slatebox:072ebefcee rev:7 hash:9c00f0907534d108
+%% Modules: Accounts and sign-in
+%% As of Slatebox/slatebox @ 655f45b
+%% Accounts and sign-in: Handles sign-in, single sign-on, OAuth and social login, LTI and SCIM provisioning, profiles, registration, and self-hosted setup. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
+%% Icons from Noun Project (public domain): Server by YOSHA, code by BlockSurvey, hierarchy by Stephen Copinger.
 flowchart LR
-  ga_53ynn4ypeisi["Modules: Accounts and sign-in<br>As of Slatebox/slatebox @ 655f45b<br>Accounts and sign-in: Handles sign-in, single sign-on, OAuth and social login, LTI and SCIM provisioning, profiles, registration, and self-hosted setup. Each box is one area of its code, with what it holds, and links to its folder on GitHub.<br>Icons from Noun Project (public domain): Server by YOSHA, code by BlockSurvey, hierarchy by Stephen Copinger.<br>Up: Components: Main application server ›"]
   subgraph ga_ehix34o6o7cy["Accounts and sign-in"]
     ga_3e7powbo45sj["OAuth<br>OAuth clients, codes, grants, and…"]
     ga_b5v6kzfp7pgl["Install Registration<br>Self-host installation registration and…"]
@@ -17,7 +20,6 @@ flowchart LR
   ga_l7jd6oba74a5 <-->|"reads and writes / uses"| ga_sqhzgnglfgzt
   ga_tknzopqozntl -->|"reads and writes"| ga_sqhzgnglfgzt
   click ga_3e7powbo45sj "https://github.com/Slatebox/slatebox/tree/main/web/app/server/oauth" _blank
-  click ga_53ynn4ypeisi "https://app.slatebox.com/canvas/99be7c66e1" _blank
   click ga_b5v6kzfp7pgl "https://github.com/Slatebox/slatebox/tree/main/web/app/server/installs" _blank
   click ga_gyxog5u2pv2r "https://github.com/Slatebox/slatebox/tree/main/web/app/server/scim" _blank
   click ga_iswnv6wji4o2 "https://github.com/Slatebox/slatebox/tree/main/web/app/server/social-signin" _blank

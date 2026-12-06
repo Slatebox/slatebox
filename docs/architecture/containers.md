@@ -1,8 +1,8 @@
-<!-- Kept by Slatebox (Living architecture) from the slates of "Slatebox system". Change the code or the slates, not this file: the next update replaces it. -->
+<!-- Kept by Slatebox (Living architecture) from the slates of "Slatebox". Change the code or the slates, not this file: the next update replaces it. -->
 
-Up: [Slatebox system](README.md)
+Up: [Slatebox](README.md)
 
-# Slatebox system: containers
+# Slatebox: containers
 
 The parts that run or ship, each on its own.
 
@@ -10,26 +10,23 @@ The parts that run or ship, each on its own.
 
 ```mermaid
 flowchart LR
-  ga_346fqiazr2tn["System operators"]
-  ga_bloi6wd4ll5s["Browser users"]
-  ga_fq5strccolt5["Outside programs"]
+  ga_346fqiazr2tn["Administrators"]
+  ga_bloi6wd4ll5s["Users"]
   subgraph ga_htrbpsfwbblc["Shipped to developers"]
-    ga_m7oufy5n25kc["Terminal tools<br>[create-slatebox, slatebox]<br>7 components ›"]
-    ga_wzafgueqy2b7[/"Smaller extra parts<br>[slatebox-mcp]<br>10 components ›"/]
+    ga_m7oufy5n25kc["Command line tools<br>[create-slatebox, slatebox]<br>7 components"]
+    ga_wzafgueqy2b7["Extra integrations<br>[n8n-nodes-slatebox, zapier-slatebox]<br>6 components"]
   end
-  ga_t5qgodsapgam["Outside services<br>5 on System context ›"]
-  subgraph ga_yz3ig45h6su7["Slatebox system"]
-    ga_2bvxn4gkzayh["Live sharing service"]
-    ga_3xpww4fulkp3["Company sign-in<br>[Keycloak]"]
-    subgraph ga_7raef7lcg7iv["Main app service<br>[Meteor on Node]<br>10 components ›"]
-      ga_rqmix2cuznig["ga_rqmix2cuznig"]
-    end
+  ga_t5qgodsapgam["Outside services<br>5 on System context"]
+  subgraph ga_yz3ig45h6su7["Slatebox"]
+    ga_2bvxn4gkzayh["Real time sync"]
+    ga_3xpww4fulkp3["Company sign in<br>[Keycloak]"]
+    ga_7raef7lcg7iv["Main application server<br>[Meteor on Node]<br>10 components"]
     ga_grdjte5oa7ao["Request router<br>[caddy]"]
-    ga_jhxn5tqfruyx["Main data store<br>[mongo]<br>Collections ›"]
+    ga_jhxn5tqfruyx["Main database<br>[mongo]<br>Collections"]
     ga_mylzce5ilnka["Slatebox service<br>[slatebox]"]
-    ga_rhv4wnbz5f5f["Browser app<br>[Meteor client]<br>10 components ›"]
+    ga_rhv4wnbz5f5f["Browser app<br>[Meteor client]<br>12 components"]
     ga_vajt3fksazws["Web service<br>[slatebox]"]
-    ga_zpvpufbcnhai("One-time data setup<br>[mongo]")
+    ga_zpvpufbcnhai("Database setup<br>[mongo]")
   end
   ga_2bvxn4gkzayh -->|"reads and writes [MongoDB]"| ga_jhxn5tqfruyx
   ga_346fqiazr2tn -->|"installs and upgrades [shell]"| ga_m7oufy5n25kc
@@ -37,31 +34,39 @@ flowchart LR
   ga_7raef7lcg7iv -->|"reads and writes [MongoDB]"| ga_jhxn5tqfruyx
   ga_7raef7lcg7iv -->|"uses 5 outside services"| ga_t5qgodsapgam
   ga_bloi6wd4ll5s -->|"works in the browser [HTTPS]"| ga_grdjte5oa7ao
-  ga_fq5strccolt5 -->|"calls tools [MCP]"| ga_wzafgueqy2b7
   ga_grdjte5oa7ao -->|"routes requests to [HTTPS]"| ga_7raef7lcg7iv
-  ga_rhv4wnbz5f5f -->|"calls methods and subscribes [DDP]"| ga_7raef7lcg7iv
   ga_rhv4wnbz5f5f -->|"reads code [HTTPS]"| ga_t5qgodsapgam
   ga_wzafgueqy2b7 -->|"calls the API [HTTPS]"| ga_7raef7lcg7iv
   ga_zpvpufbcnhai -->|"sets up [MongoDB]"| ga_jhxn5tqfruyx
 ```
 
+As of Slatebox/slatebox @ 655f45b.
+
+Outside services: Work tools, Model providers, Video calls, Cloud services, Other services (each drawn on System context).
+
+Not drawn: tooling, tests and build files; services seen only once; more links between these parts.
+
+Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Package by zahrotul fuadah, Server by YOSHA, broadcast by Consumer Financial Protection Bureau, group by Icons8, padlock by HideMaru, website by Selot Lo.
+
+Caddy, MongoDB icons from Simple Icons (CC0 1.0); each is its owner's trademark.
+
 ## Parts
 
-- **Request router** (caddy): Takes requests in and routes them to the right place.
-- **Browser app** (Meteor client): The part people use in their browser.
-- **Main app service** (Meteor on Node): Runs the main app and offers it to others.
-- **Live sharing service**: Keeps people and outside programs live and up to date together.
-- **Slatebox service** (slatebox): Runs the Slatebox service.
-- **Web service** (slatebox): Runs the web service.
-- **Main data store** (mongo): Keeps all of the data.
-- **One-time data setup** (mongo): Runs once when the system starts and then stops.
-- **Company sign-in** (Keycloak): Allows company sign-in when it is turned on.
-- **Terminal tools** (create-slatebox, slatebox): Tools people install and run on their own computers.
-- **Smaller extra parts** (slatebox-mcp): Smaller extra parts grouped together.
+- **Request router** (caddy): Takes requests in and routes them.
+- **Browser app** (Meteor client): What people use in the browser.
+- **Main application server** (Meteor on Node): Serves the app, its methods and its API.
+- **Real time sync**: Real-time sync between people and agents.
+- **Slatebox service** (slatebox): The slatebox service.
+- **Web service** (slatebox): The web service.
+- **Main database** (mongo): Keeps the data.
+- **Database setup** (mongo): Runs once at start-up and exits.
+- **Company sign in** (Keycloak): Company sign-in, off until enabled.
+- **Command line tools** (create-slatebox, slatebox): Command-line tools people install and run.
+- **Extra integrations** (n8n-nodes-slatebox, zapier-slatebox): Smaller integration parts, shown together.
 
 ## Drill into
 
-- [Browser app](components/browser-app.md): The part people use in their browser.
-- [Main app service](components/main-app-service.md): Runs the main app and offers it to others.
-- [Terminal tools](components/terminal-tools.md): Tools people install and run on their own computers.
-- [Smaller extra parts](components/smaller-extra-parts.md): Smaller extra parts grouped together.
+- [Browser app](components/browser-app.md): What people use in the browser.
+- [Main application server](components/main-application-server.md): Serves the app, its methods and its API.
+- [Command line tools](components/command-line-tools.md): Command-line tools people install and run.
+- [Extra integrations](components/extra-integrations.md): Smaller integration parts, shown together.

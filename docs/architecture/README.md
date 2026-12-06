@@ -1,25 +1,23 @@
-<!-- Kept by Slatebox (Living architecture) from the slates of "Slatebox system". Change the code or the slates, not this file: the next update replaces it. -->
+<!-- Kept by Slatebox (Living architecture) from the slates of "Slatebox". Change the code or the slates, not this file: the next update replaces it. -->
 
-# Slatebox system architecture
+# Slatebox architecture
 
-The complete Slatebox product as a whole.
+What Slatebox/slatebox builds.
 
 [Open the live slate](https://app.slatebox.com/canvas/f3445563f1): click through, drill in and change it on the canvas.
 
 ```mermaid
 flowchart LR
-  ga_346fqiazr2tn["System operators"]
+  ga_346fqiazr2tn["Administrators"]
   ga_b7zmjkul2w3n["Cloud services"]
-  ga_bloi6wd4ll5s["Browser users"]
+  ga_bloi6wd4ll5s["Users"]
   ga_dt4nsc42i5oy["Work tools"]
-  ga_eqresjlaffil["AI services"]
-  ga_fq5strccolt5["Outside programs"]
+  ga_eqresjlaffil["Model providers"]
   ga_qkdv433onqxk["Video calls"]
   ga_sdgyot4mqbhf["Other services"]
-  ga_w4efu2jxei73("Slatebox system<br>11 containers ›")
+  ga_w4efu2jxei73("Slatebox<br>11 containers")
   ga_346fqiazr2tn -->|"installs and upgrades [shell]"| ga_w4efu2jxei73
   ga_bloi6wd4ll5s -->|"works in the browser [HTTPS]"| ga_w4efu2jxei73
-  ga_fq5strccolt5 -->|"calls tools [MCP]"| ga_w4efu2jxei73
   ga_w4efu2jxei73 -->|"stores files and serves assets [HTTPS]"| ga_b7zmjkul2w3n
   ga_w4efu2jxei73 -->|"syncs work items [HTTPS]"| ga_dt4nsc42i5oy
   ga_w4efu2jxei73 -->|"runs agent features [HTTPS]"| ga_eqresjlaffil
@@ -27,16 +25,21 @@ flowchart LR
   ga_w4efu2jxei73 -->|"reads code [HTTPS]"| ga_sdgyot4mqbhf
 ```
 
+As of Slatebox/slatebox @ 655f45b.
+
+Slatebox: What Slatebox/slatebox builds.
+
+Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Globe by Judith Lau, group by Icons8.
+
 ## Parts
 
-- **Browser users**: People who use it in the browser.
-- **Outside programs**: Outside programs and tools that use it from elsewhere.
-- **System operators**: People who install and run it.
-- **Work tools**: Provides Google Workspace, Slack, Linear and Microsoft 365.
-- **AI services**: Provides models from Anthropic, OpenAI, Cohere, Google Gemini and Meta.
-- **Video calls**: Provides Daily and Zoom for video calls.
-- **Cloud services**: Provides AWS, Cloudflare and Microsoft Azure.
-- **Other services**: Provides Stripe, n8n, Zapier, GitHub and PostHog.
+- **Users**: People who use it in the browser.
+- **Administrators**: People who install and run it.
+- **Work tools**: Google Workspace, Slack, Linear and Microsoft 365.
+- **Model providers**: Anthropic, OpenAI, Cohere, Google Gemini and Meta models.
+- **Video calls**: Daily.co and Zoom.
+- **Cloud services**: AWS, Cloudflare and Microsoft Azure.
+- **Other services**: Stripe, n8n, Zapier, GitHub and PostHog.
 
 ## Drill into
 
@@ -46,6 +49,6 @@ flowchart LR
 
 ## About these files
 
-Each page draws one view of the architecture as a Mermaid diagram, kept by Slatebox's Living architecture from Slatebox/slatebox as of 6bc8c65. The same diagrams are in `.mmd` files beside these pages, for tools.
+Each page draws one view of the architecture as a Mermaid diagram, kept by Slatebox's Living architecture from Slatebox/slatebox as of 655f45b. The same diagrams are in `.mmd` files beside these pages, for tools.
 
 The architecture in words: [SPEC.md](SPEC.md).

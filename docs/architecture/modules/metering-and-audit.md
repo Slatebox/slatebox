@@ -19,3 +19,9 @@ flowchart LR
   end
   ga_vlbz4c2ijvxu <-->|"calls / reads and writes"| ga_qnwsmntwfrsf
 ```
+
+As of Slatebox/slatebox @ 655f45b.
+
+Metering and audit: Tracks usage and metering allowances, records the audit chain and events, and guards links against abuse. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
+
+Icons from Noun Project (public domain): code by BlockSurvey, hierarchy by Stephen Copinger.

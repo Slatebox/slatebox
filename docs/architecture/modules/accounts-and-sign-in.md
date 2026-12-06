@@ -28,3 +28,9 @@ flowchart LR
   ga_l7jd6oba74a5 <-->|"reads and writes / uses"| ga_sqhzgnglfgzt
   ga_tknzopqozntl -->|"reads and writes"| ga_sqhzgnglfgzt
 ```
+
+As of Slatebox/slatebox @ 655f45b.
+
+Accounts and sign-in: Handles sign-in, single sign-on, OAuth and social login, LTI and SCIM provisioning, profiles, registration, and self-hosted setup. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
+
+Icons from Noun Project (public domain): Server by YOSHA, code by BlockSurvey, hierarchy by Stephen Copinger.

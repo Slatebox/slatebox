@@ -1,12 +1,12 @@
-<!-- Kept by Slatebox (Living architecture) from the slates of "Slatebox system". Change the code or the slates, not this file: the next update replaces it. -->
+<!-- Kept by Slatebox (Living architecture) from the slates of "Slatebox". Change the code or the slates, not this file: the next update replaces it. -->
 
-Up: [Main app service](../components/main-app-service.md)
+Up: [Main application server](../components/main-application-server.md)
 
-Path: [Slatebox system](../README.md) › [Containers](../containers.md) › [Main app service](../components/main-app-service.md) › Enterprise Integrations modules
+Path: [Slatebox](../README.md) › [Containers](../containers.md) › [Main application server](../components/main-application-server.md) › Enterprise Integrations modules
 
 # Enterprise Integrations: modules
 
-Provides the enterprise server platform with shared enterprise code, Connect Hub and Slack integration.
+Hosts enterprise server actions, Slack and Connect Hub connections, compliance evidence connectors, Kubernetes and cloud providers, team addresses, and cloud pairing.
 
 [Open the live slate](https://app.slatebox.com/canvas/00c565b822): click through, drill in and change it on the canvas.
 
@@ -39,3 +39,13 @@ flowchart LR
   ga_qma47lng3abc -->|"uses"| ga_jmocdulk6bsu
   ga_upyvrywi7he2 <-->|"reads and writes / uses"| ga_6lauvoy34fsf
 ```
+
+As of Slatebox/slatebox @ 6bc8c65.
+
+Enterprise Integrations: Provides the enterprise server platform with shared enterprise code, Connect Hub and Slack integration. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
+
+6 smaller folders are shown together as one box.
+
+Not drawn: more imports between these folders.
+
+Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Lightning Bolt by Robin Locksley, Package by zahrotul fuadah, Server by YOSHA, hierarchy by Stephen Copinger, website by Selot Lo.

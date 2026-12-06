@@ -1,12 +1,12 @@
-<!-- Kept by Slatebox (Living architecture) from the slates of "Slatebox system". Change the code or the slates, not this file: the next update replaces it. -->
+<!-- Kept by Slatebox (Living architecture) from the slates of "Slatebox". Change the code or the slates, not this file: the next update replaces it. -->
 
-Up: [Main app service](../components/main-app-service.md)
+Up: [Main application server](../components/main-application-server.md)
 
-Path: [Slatebox system](../README.md) › [Containers](../containers.md) › [Main app service](../components/main-app-service.md) › AI agents and usage modules
+Path: [Slatebox](../README.md) › [Containers](../containers.md) › [Main application server](../components/main-application-server.md) › AI agents and usage modules
 
 # AI agents and usage: modules
 
-Controls AI agents, prompts, model bindings, agent reach, execution limits and MCP tools for agent services.
+Controls AI agents, prompts, execution, MCP tools, and agent reach, including the enterprise agent policy and AI method settings.
 
 [Open the live slate](https://app.slatebox.com/canvas/39fd3649b8): click through, drill in and change it on the canvas.
 
@@ -29,3 +29,9 @@ flowchart LR
   ga_tqwiii56sath -->|"reads and writes"| ga_agzoxxngesba
   ga_tqwiii56sath -->|"uses"| ga_p75pou3bumc4
 ```
+
+As of Slatebox/slatebox @ 6bc8c65.
+
+AI agents and usage: Controls AI agents, prompts, model bindings, agent reach, execution limits and MCP tools for agent services. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
+
+Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Lightning Bolt by Robin Locksley, hierarchy by Stephen Copinger.

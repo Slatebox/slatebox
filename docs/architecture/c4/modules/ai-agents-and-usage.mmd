@@ -1,6 +1,9 @@
-%% slatebox:39fd3649b8 rev:3 hash:03902b91605eb7d9
+%% slatebox:39fd3649b8 rev:6 hash:73bd996e7e986ceb
+%% Modules: AI agents and usage
+%% As of Slatebox/slatebox @ 6bc8c65
+%% AI agents and usage: Controls AI agents, prompts, model bindings, agent reach, execution limits and MCP tools for agent services. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
+%% Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Lightning Bolt by Robin Locksley, hierarchy by Stephen Copinger.
 flowchart LR
-  ga_53ynn4ypeisi["Modules: AI agents and usage<br>As of Slatebox/slatebox @ 6bc8c65<br>AI agents and usage: Controls AI agents, prompts, model bindings, agent reach, execution limits and MCP tools for agent services. Each box is one area of its code, with what it holds, and links to its folder on GitHub.<br>Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Lightning Bolt by Robin Locksley, hierarchy by Stephen Copinger.<br>Up: Components: Main app service ›"]
   subgraph ga_ysit6d54v47z["AI agents and usage"]
     ga_7mw7lmtzs7a4["MCP tools<br>Agent discovery and tool endpoints"]
     ga_agzoxxngesba["Execution limits<br>Runs, locks, gates and confirmations"]
@@ -17,7 +20,6 @@ flowchart LR
   ga_p75pou3bumc4 -->|"reads and writes"| ga_agzoxxngesba
   ga_tqwiii56sath -->|"reads and writes"| ga_agzoxxngesba
   ga_tqwiii56sath -->|"uses"| ga_p75pou3bumc4
-  click ga_53ynn4ypeisi "https://app.slatebox.com/canvas/99be7c66e1" _blank
   click ga_7mw7lmtzs7a4 "https://github.com/Slatebox/slatebox/tree/main/web/app/server/mcp" _blank
   click ga_agzoxxngesba "https://github.com/Slatebox/slatebox/tree/main/web/app/server/exec" _blank
   click ga_iasgbg5mblsc "https://github.com/Slatebox/slatebox/tree/main/web/app/server/methods" _blank

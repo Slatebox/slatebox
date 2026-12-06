@@ -1,7 +1,11 @@
-%% slatebox:11580cb428 rev:6 hash:a6c06b10c9dc3edc
+%% slatebox:11580cb428 rev:9 hash:5417983f89c122c6
+%% Components: Command line tools
+%% As of Slatebox/slatebox @ 655f45b
+%% Command line tools: Command-line tools people install and run. Each part links to its folder on GitHub.
+%% Not drawn: single-import links.
+%% Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Lightning Bolt by Robin Locksley, Package by zahrotul fuadah, Server by YOSHA, group by Icons8, website by Selot Lo.
 flowchart LR
   ga_346fqiazr2tn["Administrators"]
-  ga_53ynn4ypeisi["Components: Command line tools<br>As of Slatebox/slatebox @ 655f45b<br>Command line tools: Command-line tools people install and run. Each part links to its folder on GitHub.<br>Not drawn: single-import links.<br>Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Lightning Bolt by Robin Locksley, Package by zahrotul fuadah, Server by YOSHA, group by Icons8, website by Selot Lo.<br>Up: Containers: Slatebox ›"]
   ga_b7zmjkul2w3n["Cloud services"]
   ga_eqresjlaffil["Model providers"]
   subgraph ga_juo37t3pz32k["Command line tools [create-slatebox, slatebox]"]
@@ -14,7 +18,7 @@ flowchart LR
     ga_wq5mxorkmc3x("Deployment targets")
   end
   ga_sdgyot4mqbhf["Other services"]
-  ga_wzafgueqy2b7["Extra integrations<br>[n8n-nodes-slatebox, zapier-slatebox]<br>6 components ›"]
+  ga_wzafgueqy2b7["Extra integrations<br>[n8n-nodes-slatebox, zapier-slatebox]<br>6 components"]
   ga_346fqiazr2tn -->|"installs and upgrades [shell]"| ga_juo37t3pz32k
   ga_4b7r3dibbibx -->|"uses"| ga_74ea6h6unwbu
   ga_4b7r3dibbibx <-->|"uses"| ga_w3eo7ndjgp23
@@ -28,7 +32,6 @@ flowchart LR
   ga_wq5mxorkmc3x -->|"stores files and serves assets [HTTPS]"| ga_b7zmjkul2w3n
   ga_wq5mxorkmc3x -->|"uses"| ga_nru6wp33mp23
   click ga_4b7r3dibbibx "https://github.com/Slatebox/slatebox/tree/main/packages/slatebox" _blank
-  click ga_53ynn4ypeisi "https://app.slatebox.com/canvas/204abf792b" _blank
   click ga_74ea6h6unwbu "https://github.com/Slatebox/slatebox/tree/main/packages/slatebox/src/ai" _blank
   click ga_efbyapi2a3ij "https://github.com/Slatebox/slatebox/tree/main/packages/create-slatebox" _blank
   click ga_llur4cahp5lt "https://github.com/Slatebox/slatebox/tree/main/packages/slatebox/src/updater" _blank

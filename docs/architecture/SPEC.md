@@ -1,24 +1,23 @@
-# Slatebox system architecture
+# Slatebox architecture
 
-The complete Slatebox product as a whole.
+What Slatebox/slatebox builds.
 
-This file is kept by the Living architecture recipe from Slatebox/slatebox as of 6bc8c65. Edits people make on the architecture slates are kept on the next update.
+This file is kept by the Living architecture recipe from Slatebox/slatebox as of 655f45b. Edits people make on the architecture slates are kept on the next update.
 
 ## System context
 
 Who uses it:
 
-- **Browser users**: People who use it in the browser.
-- **Outside programs**: Outside programs and tools that use it from elsewhere.
-- **System operators**: People who install and run it.
+- **Users**: People who use it in the browser.
+- **Administrators**: People who install and run it.
 
 What it relies on outside itself:
 
-- **Work tools**: Provides Google Workspace, Slack, Linear and Microsoft 365.
-- **AI services**: Provides models from Anthropic, OpenAI, Cohere, Google Gemini and Meta.
-- **Video calls**: Provides Daily and Zoom for video calls.
-- **Cloud services**: Provides AWS, Cloudflare and Microsoft Azure.
-- **Other services**: Provides Stripe, n8n, Zapier, GitHub and PostHog.
+- **Work tools**: Google Workspace, Slack, Linear and Microsoft 365.
+- **Model providers**: Anthropic, OpenAI, Cohere, Google Gemini and Meta models.
+- **Video calls**: Daily.co and Zoom.
+- **Cloud services**: AWS, Cloudflare and Microsoft Azure.
+- **Other services**: Stripe, n8n, Zapier, GitHub and PostHog.
 
 ## Containers
 
@@ -26,102 +25,99 @@ The parts that run or ship, each on its own.
 
 | Part | What it does | Technology |
 | --- | --- | --- |
-| Request router | Takes requests in and routes them to the right place. | caddy |
-| [Browser app](https://app.slatebox.com/canvas/8fb5c81406?ref=github-arch&utm_campaign=slatebox.slatebox) | The part people use in their browser. | Meteor client |
-| [Main app service](https://app.slatebox.com/canvas/99be7c66e1?ref=github-arch&utm_campaign=slatebox.slatebox) | Runs the main app and offers it to others. | Meteor on Node |
-| Live sharing service | Keeps people and outside programs live and up to date together. |   |
-| Slatebox service | Runs the Slatebox service. | slatebox |
-| Web service | Runs the web service. | slatebox |
-| Main data store | Keeps all of the data. | mongo |
-| One-time data setup | Runs once when the system starts and then stops. | mongo |
-| Company sign-in | Allows company sign-in when it is turned on. | Keycloak |
-| [Terminal tools](https://app.slatebox.com/canvas/11580cb428?ref=github-arch&utm_campaign=slatebox.slatebox) | Tools people install and run on their own computers. | create-slatebox, slatebox |
-| [Smaller extra parts](https://app.slatebox.com/canvas/f7b9375a11?ref=github-arch&utm_campaign=slatebox.slatebox) | Smaller extra parts grouped together. | slatebox-mcp |
+| Request router | Takes requests in and routes them. | caddy |
+| [Browser app](https://app.slatebox.com/canvas/8fb5c81406?ref=github-arch&utm_campaign=slatebox.slatebox) | What people use in the browser. | Meteor client |
+| [Main application server](https://app.slatebox.com/canvas/99be7c66e1?ref=github-arch&utm_campaign=slatebox.slatebox) | Serves the app, its methods and its API. | Meteor on Node |
+| Real time sync | Real-time sync between people and agents. |   |
+| Slatebox service | The slatebox service. | slatebox |
+| Web service | The web service. | slatebox |
+| Main database | Keeps the data. | mongo |
+| Database setup | Runs once at start-up and exits. | mongo |
+| Company sign in | Company sign-in, off until enabled. | Keycloak |
+| [Command line tools](https://app.slatebox.com/canvas/11580cb428?ref=github-arch&utm_campaign=slatebox.slatebox) | Command-line tools people install and run. | create-slatebox, slatebox |
+| [Extra integrations](https://app.slatebox.com/canvas/f7b9375a11?ref=github-arch&utm_campaign=slatebox.slatebox) | Smaller integration parts, shown together. | n8n-nodes-slatebox, zapier-slatebox |
 
 ### Browser app
 
-The part people use in their browser. 10 components.
+What people use in the browser. 12 components.
 
-- **Shared client API**: Provides the browser entry point, routing, reusable layout and shared client and domain code used across the app. Folders: `web/app/client`, `web/app/imports/api/client`, `web/app/imports/ui/common` and `web/app/imports/ui/delight` and 1 more.
-- **Canvas and boards**: Contains the main board and slate components for editing, styling, nodes, workshops, projects and drawing tools. Folders: `web/app/imports/ui/components/brand`, `web/app/imports/ui/components/ideas`, `web/app/imports/ui/components/ink` and `web/app/imports/ui/components/node` and 6 more.
-- **Learning and courses**: Handles courses, checks, classroom posting and education entitlements for learners and teachers. Folders: `web/app/imports/ui/classes`, `web/app/imports/ui/classroom`, `web/app/imports/ui/components/learn` and `web/app/imports/ui/lti`.
-- **Accounts Teams and Billing**: Manages sign-in, profiles, teams, security, plans, credits and paying for subscriptions. Folders: `web/app/imports/ui/components/billing`, `web/app/imports/ui/components/phones`, `web/app/imports/ui/components/profile` and `web/app/imports/ui/components/teams` and 3 more.
-- **Chat and collaboration**: Supports AI conversation, chat cards and intents, and starting talks or interviews. Folders: `web/app/imports/api/common/chat-intents`, `web/app/imports/ui/components/ai`, `web/app/imports/ui/components/chat-cards` and `web/app/imports/ui/components/start`.
-- **Library and Media**: Lets people browse, publish, review and export library boards, infographics, voice and walkthroughs. Folders: `web/app/imports/ui/components/library`, `web/app/imports/ui/components/personal`, `web/app/imports/ui/components/walkthroughs` and `web/app/imports/ui/voice`.
-- **Presentations and Live Rooms**: Runs presentations, live listening, huddles, presence and room sessions for people presenting together. Folders: `enterprise/client/live`, `web/app/imports/ui/components/huddle`, `web/app/imports/ui/components/presence` and `web/app/imports/ui/components/rooms`.
-- **Pages and Administration**: Holds top-level pages plus admin, audit, feedback and AI controls for running the service. Folders: `web/app/imports/ui/components/audit`, `web/app/imports/ui/components/feedback` and `web/app/imports/ui/pages`.
-- **Enterprise and Integrations**: Provides enterprise client features, integrations, compliance tools, saved places and self-hosting moves. Folders: `enterprise/client/places` and `web/app/imports/ui/components/selfhost`.
-- **Recipes and installs**: Lets people discover, install and configure recipes that automate and extend their slates. Folders: `enterprise/client/recipes` and `web/app/imports/ui/components/recipes`.
+- **Boards and Canvas**: Editing tools and presentation views for drawing, styling and arranging nodes on boards. Folders: `web/app/imports/ui/components/brand`, `web/app/imports/ui/components/ink`, `web/app/imports/ui/components/node` and `web/app/imports/ui/components/shapes` and 3 more.
+- **Learning and courses**: Course catalogues, course pages, builders and classroom tools for making and taking courses. Folders: `web/app/imports/ui/classroom`, `web/app/imports/ui/components/education` and `web/app/imports/ui/components/learn`.
+- **Chat and collaboration**: Chat cards, presence, rooms, voting and other features for people working together in real time. Folders: `web/app/imports/api/common/chat-intents`, `web/app/imports/ui/components/chat-cards`, `web/app/imports/ui/components/feedback` and `web/app/imports/ui/components/huddle` and 5 more.
+- **AI and Agents**: AI settings, agent starters and voice controls for starting and talking with AI agents. Folders: `web/app/imports/ui/components/ai`, `web/app/imports/ui/components/personal`, `web/app/imports/ui/components/start` and `web/app/imports/ui/voice`.
+- **Accounts Teams and Billing**: Plans, payments, pricing and team and organisation management for businesses. Folders: `web/app/imports/ui/components/billing`, `web/app/imports/ui/components/selfhost` and `web/app/imports/ui/components/teams/connect`.
+- **Accounts and Sign-in**: Profiles, passkeys, social and school sign-in, phones and security settings for accounts. Folders: `web/app/imports/ui/classes`, `web/app/imports/ui/components/phones`, `web/app/imports/ui/components/profile` and `web/app/imports/ui/components/teams/security` and 3 more.
+- **Library and Projects**: A browsable library and project tools for saving, reviewing, importing and organising boards. Folders: `web/app/imports/ui/components/library` and `web/app/imports/ui/components/projects`.
+- **Enterprise and Integrations**: Enterprise-only client screens, live listening, saved places and third-party integrations. Folders: `enterprise/client/live` and `enterprise/client/places`.
+- **Recipes and installs**: Ready-made recipes and the wizard for installing and configuring them on a slate. Folders: `enterprise/client/recipes` and `web/app/imports/ui/components/recipes`.
+- **Administration and Audit**: Admin pages for AI control, updates and audit logs to manage the whole service. Folders: `web/app/imports/ui/components/audit` and `web/app/imports/ui/pages/admin`.
+- **App Shell and Pages**: Top-level routing, pages, shared layout and app state that hold the browser experience together. Folders: `web/app/client`, `web/app/imports/ui/common`, `web/app/imports/ui/delight` and `web/app/imports/ui/jotai` and 1 more.
+- **Shared client API**: Common API definitions, client calls and reusable components shared across the app. Folders: `web/app/imports/api/client`.
 
-### Main app service
+### Main application server
 
-Runs the main app and offers it to others. 10 components.
+Serves the app, its methods and its API. 10 components.
 
-- **Core server and methods**: Runs the main Meteor server, shared code, business actions and client methods for projects, profiles, mobile, updates and installs. Folders: `web/app/api`, `web/app/imports/api/common/diagram-export`, `web/app/imports/api/common/library-infographics` and `web/app/imports/api/common/microsoft-import` and 43 more.
-- **AI agents and usage**: Controls AI agents, prompts, model bindings, agent reach, execution limits and MCP tools for agent services. Folders: `web/app/server/agent-reach`, `web/app/server/agents`, `web/app/server/ai-control/prompts` and `web/app/server/exec` and 2 more.
-- **Learning and classrooms**: Provides courses and classroom services, course library content, certificates, attestations and verifiable credentials. Folders: `web/app/imports/api/common/learn/library-courses`, `web/app/server/attestations`, `web/app/server/classroom` and `web/app/server/credentials` and 1 more.
-- **Visual boards and diagrams**: Builds diagrams, architecture views, infographics, Mermaid exports, presentations and library decks and slates. Folders: `web/app/imports/api/common/architecture`, `web/app/imports/api/common/infographics/kit`, `web/app/imports/api/common/library-decks` and `web/app/imports/api/common/library-slates` and 5 more.
-- **Live rooms and voice**: Handles real-time rooms, live enterprise sessions including Zoom and speech-to-text, and voice relay. Folders: `enterprise/live`, `enterprise/server/live`, `web/app/imports/api/common/rooms` and `web/app/server/rooms` and 1 more.
-- **Accounts and access**: Manages sign-in and access through SSO, OAuth, social and LTI login, rosters, SCIM provisioning, team addresses and cloud pairing. Folders: `enterprise/team-addresses`, `web/app/server/cloud-connect`, `web/app/server/link-protection` and `web/app/server/lti` and 5 more.
-- **Enterprise Integrations**: Provides the enterprise server platform with shared enterprise code, Connect Hub and Slack integration. Folders: `enterprise/server/agent-policy`, `enterprise/server/canva`, `enterprise/server/connect-hub` and `enterprise/server/connect` and 8 more.
-- **Recipes and Automation**: Automates recipes that pull GitHub, Slack, cloud, sheet and architecture data into boards and other outputs. Folders: `enterprise/infra-agent`, `enterprise/recipes` and `enterprise/server/recipes`.
-- **Metering Audit and Export**: Meters usage and allowances, records audit trails and compliance evidence, and exports and imports teams. Folders: `enterprise/server/evidence/connectors`, `web/app/server/audit`, `web/app/server/metering` and `web/app/server/team-export`.
-- **Platform Operations and Hosting**: Runs platform operations including instance details, migrations, self-host setup, Kubernetes and cloud providers. Folders: `enterprise/server/infra/kubernetes`, `enterprise/server/infra/providers`, `web/app/server/instance` and `web/app/server/migrations` and 1 more.
+- **Accounts and sign-in**: Handles sign-in, single sign-on, OAuth and social login, LTI and SCIM provisioning, profiles, registration, and self-hosted setup. Folders: `web/app/server/installs`, `web/app/server/lti`, `web/app/server/oauth` and `web/app/server/profile` and 4 more.
+- **AI agents and usage**: Controls AI agents, prompts, execution, MCP tools, and agent reach, including the enterprise agent policy and AI method settings. Folders: `web/app/server/agent-reach`, `web/app/server/agents`, `web/app/server/ai-control/prompts` and `web/app/server/exec` and 2 more.
+- **Learning and classrooms**: Runs courses and the classroom, tracks roster and class codes, and issues credentials and attestations. Folders: `web/app/imports/api/common/learn/library-courses`, `web/app/server/attestations`, `web/app/server/classroom` and `web/app/server/credentials` and 2 more.
+- **Visual boards and diagrams**: Builds library decks, slates and presentations and creates infographics, architecture diagrams, Mermaid charts, and imported diagram files. Folders: `web/app/imports/api/common/architecture`, `web/app/imports/api/common/infographics/kit`, `web/app/imports/api/common/library-decks` and `web/app/imports/api/common/library-slates` and 4 more.
+- **Rooms and projects**: Provides rooms, projects and team export for organizing collaborative work and its files. Folders: `web/app/imports/api/common/rooms`, `web/app/server/projects`, `web/app/server/rooms` and `web/app/server/team-export`.
+- **Recipes and Automation**: Defines enterprise recipes and vendor integrations for GitHub, Slack, clouds, webhooks, and custom automation. Folders: `enterprise/recipes` and `enterprise/server/recipes`.
+- **Enterprise Integrations**: Hosts enterprise server actions, Slack and Connect Hub connections, compliance evidence connectors, Kubernetes and cloud providers, team addresses, and cloud pairing. Folders: `enterprise/infra-agent`, `enterprise/server/agent-policy`, `enterprise/server/canva` and `enterprise/server/connect-hub` and 13 more.
+- **Live rooms and voice**: Runs live enterprise sessions, Zoom and speech-to-text handling, and voice open, relay, and metering for meetings. Folders: `enterprise/live`, `enterprise/server/live` and `web/app/server/voice`.
+- **Metering and audit**: Tracks usage and metering allowances, records the audit chain and events, and guards links against abuse. Folders: `web/app/server/audit`, `web/app/server/link-protection` and `web/app/server/metering`.
+- **Core server and methods**: Contains the core Meteor server, its methods and actions, shared common code, migrations, mobile and update services, and instance information. Folders: `web/app/api`, `web/app/imports/api/common/diagram-export`, `web/app/imports/api/common/library-infographics` and `web/app/imports/api/common/markdown` and 44 more.
 
-### Terminal tools
+### Command line tools
 
-Tools people install and run on their own computers. 7 components.
+Command-line tools people install and run. 7 components.
 
-- **Main slatebox CLI**: Core Slatebox command-line interface for setup, cloud operations, and interactive answers. Folders: `packages/slatebox/bin`.
-- **Updater**: Manages Slatebox updates through feeds, policies, locks, and host scripts. Folders: `packages/slatebox/src/updater`.
-- **Deployment targets**: Exports and addresses deployment targets including Docker, Kubernetes, Cloudflare, and hosts. Folders: `packages/slatebox/src/targets`.
-- **Deployment rendering**: Generates deployment files such as Compose, Helm, and Kubernetes manifests from settings. Folders: `packages/slatebox/src/render`.
-- **Terminal interface**: Terminal user interface for prompts, key input, display modes, and QR codes. Folders: `packages/slatebox/src/ui`.
-- **AI settings adapter**: Provides an adapter for configuring AI-related Slatebox settings. Folders: `packages/slatebox/src/ai`.
-- **Project scaffolding**: Entry point for the create-slatebox scaffolding tool that starts a new project. Folders: `packages/create-slatebox`.
+- **Project scaffolding**: Creates new Slatebox projects from the create-slatebox command. Folders: `packages/create-slatebox`.
+- **Main slatebox CLI**: Runs the main slatebox command and handles setup, prompts, browsing and cloud operations. Folders: `packages/slatebox/bin`.
+- **AI settings adapter**: Adapts Slatebox settings for use with AI agents. Folders: `packages/slatebox/src/ai`.
+- **Updater**: Checks update feeds and installs updates safely under lock and policy controls. Folders: `packages/slatebox/src/updater`.
+- **Deployment targets**: Defines how Slatebox deploys to Cloudflare, Docker, hosts and Kubernetes targets. Folders: `packages/slatebox/src/targets`.
+- **Deployment rendering**: Renders Compose, container, Helm and Kubernetes configuration from Slatebox settings. Folders: `packages/slatebox/src/render`.
+- **Terminal interface**: Provides interactive terminal prompts, key input, mode handling and QR display. Folders: `packages/slatebox/src/ui`.
 
-### Smaller extra parts
+### Extra integrations
 
-Smaller extra parts grouped together. 10 components.
+Smaller integration parts, shown together. 6 components.
 
-- **Slatebox MCP server**: Provides the Slatebox MCP server, CLI, commands, course and app tools, and its API client. Folders: `packages/slatebox-mcp/src/client`.
-- **Local script execution**: Runs local scripts and returns their execution results for MCP tools. Folders: `packages/slatebox-mcp/src/exec`.
-- **Zapier creates**: Defines Zapier actions to create slates, board cards, comments, notes, presentations, and agent tasks. Folders: `integrations/zapier/creates`.
-- **Zapier triggers**: Defines Zapier triggers for new slates, board cards and comments, and finished agent or recipe runs. Folders: `integrations/zapier/triggers`.
-- **Zapier searches**: Defines Zapier searches to find a Slatebox slate or project. Folders: `integrations/zapier/searches`.
-- **Zapier shared library**: Provides Zapier authentication, app registration, API access, signing, fields, and sample shaping shared by the integration. Folders: `integrations/zapier/lib`.
-- **n8n workflow nodes**: Provides the n8n action and trigger nodes for Slatebox and its API credentials. Folders: `packages/n8n-nodes-slatebox/credentials` and `packages/n8n-nodes-slatebox/nodes`.
-- **Enterprise integrations**: Provides the enterprise integrations page and its overview data for listing Slatebox integrations. Folders: `w/enterprise`.
-- **Social sign-in**: Provides the social sign-in API handler and the social sign-in UI component. Folders: `w/web/app/imports/api` and `w/web/app/imports/ui/social`.
-- **Web app interface**: Provides Slatebox web routes, the schools page, and slate sharing components. Folders: `w/web/app/imports/ui/components` and `w/web/app/imports/ui/pages`.
+- **Slatebox MCP**: Code in packages/slatebox-mcp/src and packages/slatebox-mcp/src/client. Folders: `packages/slatebox-mcp/src/client`.
+- **Zapier and creates**: Code in integrations/zapier and integrations/zapier/creates. Folders: `integrations/zapier/creates`.
+- **Zapier library code**: Code in integrations/zapier/lib and integrations/zapier/searches. Folders: `integrations/zapier/lib` and `integrations/zapier/searches`.
+- **Triggers**: Code in integrations/zapier/triggers. Folders: `integrations/zapier/triggers`.
+- **Slatebox and credentials**: Code in packages/n8n-nodes-slatebox/credentials and packages/n8n-nodes-slatebox/nodes/Slatebox and more. Folders: `packages/n8n-nodes-slatebox/credentials` and `packages/n8n-nodes-slatebox/nodes`.
+- **Exec**: Code in packages/slatebox-mcp/src/exec. Folders: `packages/slatebox-mcp/src/exec`.
 
 ## How the parts talk
 
-- Main app service → Live sharing service: routes requests to (HTTPS)
-- Main app service → Main data store: reads and writes (MongoDB)
-- Browser app → Main app service: calls methods and subscribes (DDP)
-- Live sharing service → Main data store: reads and writes (MongoDB)
-- One-time data setup → Main data store: sets up (MongoDB)
-- Smaller extra parts → Main app service: calls the API (HTTPS)
-- Request router → Main app service: routes requests to (HTTPS)
-- System operators → Terminal tools: installs and upgrades (shell)
-- Outside programs → Smaller extra parts: calls tools (MCP)
-- Browser users → Request router: works in the browser (HTTPS)
+- Main application server → Real time sync: routes requests to (HTTPS)
+- Main application server → Main database: reads and writes (MongoDB)
+- Browser app → Main application server: calls methods and subscribes (DDP)
+- Real time sync → Main database: reads and writes (MongoDB)
+- Database setup → Main database: sets up (MongoDB)
+- Extra integrations → Main application server: calls the API (HTTPS)
+- Request router → Main application server: routes requests to (HTTPS)
+- Administrators → Command line tools: installs and upgrades (shell)
+- Users → Request router: works in the browser (HTTPS)
 
 Main links between components:
 
 - AI agents and usage → Core server and methods
-- AI agents and usage → Metering Audit and Export
+- AI agents and usage → Metering and audit
 - AI agents and usage → Shared client API
-- Accounts Teams and Billing → Canvas and boards
+- AI and Agents → App Shell and Pages
+- AI and Agents → Core server and methods
+- AI and Agents → Shared client API
+- Accounts Teams and Billing → App Shell and Pages
 - Accounts Teams and Billing → Core server and methods
 - Accounts Teams and Billing → Learning and courses
 - Accounts Teams and Billing → Shared client API
-- Accounts and access → AI agents and usage
-- Accounts and access → Core server and methods
-- Accounts and access → Metering Audit and Export
-- Accounts and access → Shared client API
-- Canvas and boards → Accounts Teams and Billing
+- Accounts and Sign-in → Accounts Teams and Billing
+- Accounts and Sign-in → App Shell and Pages
 
 ## Not drawn
 

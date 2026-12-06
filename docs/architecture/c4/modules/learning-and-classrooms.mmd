@@ -1,6 +1,9 @@
-%% slatebox:4332dafeeb rev:6 hash:379b836af7f49f59
+%% slatebox:4332dafeeb rev:8 hash:c3eb1a8893a722c1
+%% Modules: Learning and classrooms
+%% As of Slatebox/slatebox @ 655f45b
+%% Learning and classrooms: Runs courses and the classroom, tracks roster and class codes, and issues credentials and attestations. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
+%% Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, code by BlockSurvey, hierarchy by Stephen Copinger.
 flowchart LR
-  ga_53ynn4ypeisi["Modules: Learning and classrooms<br>As of Slatebox/slatebox @ 655f45b<br>Learning and classrooms: Runs courses and the classroom, tracks roster and class codes, and issues credentials and attestations. Each box is one area of its code, with what it holds, and links to its folder on GitHub.<br>Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, code by BlockSurvey, hierarchy by Stephen Copinger.<br>Up: Components: Main application server ›"]
   subgraph ga_myujnllcnftc["Learning and classrooms"]
     ga_2jzb4ce3brw3["Course Operations<br>Assignments, enrollments, attempts…"]
     ga_4nihvposx2tf["Credentials<br>Issues verifiable digital credentials"]
@@ -16,7 +19,6 @@ flowchart LR
   ga_kpddbv6aqv4z <-->|"reads and writes"| ga_4nihvposx2tf
   click ga_2jzb4ce3brw3 "https://github.com/Slatebox/slatebox/tree/main/web/app/server/learn" _blank
   click ga_4nihvposx2tf "https://github.com/Slatebox/slatebox/tree/main/web/app/server/credentials" _blank
-  click ga_53ynn4ypeisi "https://app.slatebox.com/canvas/99be7c66e1" _blank
   click ga_5jsjkwvhdxqx "https://github.com/Slatebox/slatebox/tree/main/web/app/server/classroom" _blank
   click ga_b7ftzzxlom3m "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/common/learn" _blank
   click ga_kpddbv6aqv4z "https://github.com/Slatebox/slatebox/tree/main/web/app/server/attestations" _blank
