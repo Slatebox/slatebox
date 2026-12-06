@@ -19,6 +19,7 @@ import { applyPlanToJSON } from 'slateboxjs/operations'
 import { deriveKey, newExecId as defaultExecId } from './keys.mjs'
 import { execChat } from '../methods/ai/exec-chat.mjs'
 import { placeholderDrawing, placeholderWhy } from '../../imports/api/common/draft-placeholders.mjs'
+import { isCreditNote } from '../../imports/api/common/vendor-icons/legend.mjs'
 
 export const sessionPrincipal = (userId, connectionId) => ({
   kind: 'agent',
@@ -89,10 +90,11 @@ export function describeWrites(board, writes) {
     const report = body?.report || {}
     for (const id of report.created || []) created.add(id)
     for (const op of body?.operations || []) {
-      if (op?.kind === 'add_nodes' && (op.ids || []).some((id) => created.has(id)) && op.text) labels.push(String(op.text))
+      // the icon credit legend is a credit, not one of the drawing's notes: never listed or counted (legend.mjs)
+      if (op?.kind === 'add_nodes' && (op.ids || []).some((id) => created.has(id) && !isCreditNote(id)) && op.text) labels.push(String(op.text))
       if (op?.kind === 'update_nodes' && op.changes?.text !== undefined)
         for (const id of op.target?.ids || [])
-          if (before.has(id) && !created.has(id)) {
+          if (before.has(id) && !created.has(id) && !isCreditNote(id)) {
             const after = String(op.changes.text)
             if (plainText(after) === plainText(before.get(id))) changes.delete(id)
             else changes.set(id, { id, before: before.get(id), after })
@@ -100,7 +102,7 @@ export function describeWrites(board, writes) {
     }
     for (const id of report.deleted || [])
       if (before.has(id) && !created.has(id)) removed.set(id, { id, text: before.get(id) })
-    for (const id of report.updated || []) if (before.has(id)) restyled.add(id)
+    for (const id of report.updated || []) if (before.has(id) && !isCreditNote(id)) restyled.add(id)
     links += (report.connected || []).length
     for (const id of report.connectionsUpdated || []) linesChanged.add(id)
   }

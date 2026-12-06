@@ -151,7 +151,7 @@ export default function Login() {
         {/* Log in with Clever / ClassLink, for each one this server has set up (Slatebox Classes) */}
         <SchoolSignInButtons />
         {/* Continue with Google / GitHub / Microsoft, for each one this server has set up */}
-        <SocialSignIn next={destination} divider="or with email" />
+        <SocialSignIn next={destination} divider="or with email" email={typed} />
         <form onSubmit={performLogin} style={{ width: '100%' }} noValidate>
           <TextField
             variant="outlined"

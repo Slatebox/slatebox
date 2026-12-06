@@ -53,6 +53,7 @@ import { editLinkUrl } from '../../../api/common/teammate-nudge.mjs'
 import { TEAM_SOURCE, TEAM_START_WORDS, readTeamRequest, teamStartDue } from '../../../api/common/team-start.mjs'
 import { growthOn, privacySignal } from '../../../api/common/growth.mjs'
 
+import { linkRoleLabel } from './link-roles.mjs'
 import {
   isShareDialogOpen,
   shareDialogAsk,
@@ -105,7 +106,7 @@ function LinkSettings({ type, active, grant, currentPermission, busy, configure,
       <Select size="small" disabled={busy} value={permission} inputProps={{ 'aria-label': 'Link permission' }}
         onChange={event => setChoice(event.target.value)}>
         {Object.values(CONSTANTS.slateAccessPermissions).filter(item => item.id !== 'NONE').map(item =>
-          <MenuItem key={item.id} value={item.id}>{item.description}</MenuItem>)}
+          <MenuItem key={item.id} value={item.id}>{linkRoleLabel(item.id, item.description)}</MenuItem>)}
       </Select>
     </Box>
     {committed ? <>

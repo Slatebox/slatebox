@@ -33,6 +33,8 @@ export async function noteIconCredit(slate, pack) {
       allowDrag: true,
       rotate: { rotationAngle: 0 },
       ...CREDIT_NOTE_STYLE,
+      // a small locked credit, as the agent's drawings make it (legend.mjs)
+      isLocked: true,
     }
     // eslint-disable-next-line new-cap
     slate.nodes.add(new Slatebox.node(nodeOptions))
