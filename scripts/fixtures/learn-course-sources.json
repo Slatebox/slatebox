@@ -528,6 +528,34 @@
     "https://raw.githubusercontent.com/karpathy/makemore/master/names.txt": {
       "status": 200,
       "confirmed": true
+    },
+    "https://hamel.dev/blog/posts/evals/": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://latent.space/p/ainews-legacy-24-03-29-ainews-evals-based-ai-engineering/": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://latent.space/p/ainews-legacy-24-10-30-ainews-creating-a-llm-as-a-judge/": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://hamel.dev/blog/posts/llm-judge/": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://arxiv.org/abs/2306.05685": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://latent.space/p/benchmarks-201/": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://arxiv.org/abs/2404.12272": {
+      "status": 200,
+      "confirmed": true
     }
   },
   "artifacts": {
@@ -1180,6 +1208,41 @@
       "status": 200,
       "check": "generates more things like it",
       "confirmed": true
+    },
+    "https://hamel.dev/blog/posts/evals/": {
+      "status": 200,
+      "check": "Your AI Product Needs Evals",
+      "confirmed": true
+    },
+    "https://latent.space/p/ainews-legacy-24-03-29-ainews-evals-based-ai-engineering/": {
+      "status": 200,
+      "check": "Evals-based AI Engineering",
+      "confirmed": true
+    },
+    "https://latent.space/p/ainews-legacy-24-10-30-ainews-creating-a-llm-as-a-judge/": {
+      "status": 200,
+      "check": "Creating a LLM-as-a-Judge",
+      "confirmed": true
+    },
+    "https://hamel.dev/blog/posts/llm-judge/": {
+      "status": 200,
+      "check": "Find The Principal Domain Expert",
+      "confirmed": true
+    },
+    "https://arxiv.org/abs/2306.05685": {
+      "status": 200,
+      "check": "Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena",
+      "confirmed": true
+    },
+    "https://latent.space/p/benchmarks-201/": {
+      "status": 200,
+      "check": "Benchmarks 201",
+      "confirmed": true
+    },
+    "https://arxiv.org/abs/2404.12272": {
+      "status": 200,
+      "check": "Who Validates the Validators?",
+      "confirmed": true
     }
   },
   "quotes": {
@@ -1475,6 +1538,26 @@
     },
     "x-one-name-per-line": {
       "source": "https://raw.githubusercontent.com/karpathy/makemore/master/README.md",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-beyond-vibes": {
+      "source": "https://hamel.dev/blog/posts/evals/",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-look-at-data": {
+      "source": "https://latent.space/p/ainews-legacy-24-03-29-ainews-evals-based-ai-engineering/",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-llm-judge": {
+      "source": "https://arxiv.org/abs/2306.05685",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-criteria-drift": {
+      "source": "https://arxiv.org/abs/2404.12272",
       "status": 200,
       "confirmed": true
     }

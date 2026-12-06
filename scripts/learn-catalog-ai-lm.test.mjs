@@ -201,3 +201,45 @@ test('every artifact type has its word on an exhibit artifact card: no library c
   // a page or an article (a README, a blog post) was drawn as "undefined · 2024 · its author" before (2026-12-06)
   for (const entry of LIBRARY_COURSES) assert.doesNotMatch(JSON.stringify(coursePackContent(entry).content), /undefined \u00B7/, entry.slug)
 })
+
+// ---- the evals course: cited, never adapted ------------------------------------------------------------------------
+
+test('the evals course: published, cited and never adapted (no code card, no video), every number and quote from its page', () => {
+  const entry = entryOf('evals-for-llm-apps')
+  assert.ok(entry && !HELD_LIBRARY_COURSES.has(entry.slug) && SEEDED_LIBRARY_COURSES.some((e) => e.slug === entry.slug))
+  assert.equal(LIBRARY_COURSE_CATALOG[entry.slug].topic, 'ai')
+  assert.deepEqual(validateScript(entry.script, { path: entry.steps }).problems, [])
+  assert.equal(entry.steps.filter((s) => s.kind === 'read').length, 7)
+  for (const name of [entry.title, entry.course.title, entry.course.badge.name]) assert.doesNotMatch(name, /hamel|husain|latent space|zheng|shankar/i, name)
+  assert.match(entry.description, /Not affiliated with or endorsed by Hamel Husain, Latent Space, or the papers' authors\./)
+  // nothing adapted: no code card, no embedded video, every credit for a source says cited, not copied
+  assert.deepEqual(entry.script.steps.filter((s) => s.code || s.kind === 'video').map((s) => s.id), [])
+  for (const c of entry.script.credits.filter((c) => !/Typefaces|Hero art/.test(c.what))) assert.equal(c.license, 'Cited, not copied', c.what)
+  assert.equal(CATALOG_COURSE_BADGES[entry.slug].basedOn, undefined, 'nothing is adapted, so nothing is "based on"')
+  assert.equal(LIBRARY_COURSE_BADGES[entry.slug], CATALOG_COURSE_BADGES[entry.slug])
+  // quotes: 15 words or fewer, verbatim (the check is the quote itself), each named
+  for (const x of exhibitsOf(entry).filter((x) => x.quote)) {
+    assert.ok(x.quote.text.split(/\s+/).length <= 15 && x.quote.check === x.quote.text && x.quote.by, x.id)
+    assert.equal(FIXTURE.quotes[x.id]?.confirmed, true, x.id)
+  }
+  for (const fact of entry.steps.flatMap((s) => s.facts || [])) assert.equal(FIXTURE.facts[fact.source]?.confirmed, true, fact.source)
+  for (const x of exhibitsOf(entry)) for (const art of x.artifacts) assert.equal(FIXTURE.artifacts[art.url]?.confirmed, true, art.url)
+  // the timeline chips sit on the months their facts give
+  const place = entry.steps.find((s) => s.stepId === 'check-three-levels').questions[2]
+  assert.deepEqual(place.chips.map((c) => c.at), [2023 * 12 + 5, 2024 * 12 + 2, 2024 * 12 + 9])
+  const facts = Object.fromEntries(entry.steps.flatMap((s) => s.facts || []).map((f) => [f.id, f]))
+  assert.match(facts['e-f28'].check, /9 Jun 2023/)
+  assert.match(facts['e-f29'].check, /March 29, 2024/)
+  assert.match(facts['e-f31'].check, /October 29, 2024/)
+  // the agreement estimate is the study's figure
+  assert.match(facts['e-f17'].check, /over 80% agreement/)
+  assert.equal(stepOf('evals-for-llm-apps', 'q-judge-agreement').answer, 80)
+  assert.equal(checkOf('evals-for-llm-apps', 'check-llm-judge').questions[1].answer, 80)
+  // every check opens on a classic question; the gate's interaction and canvas items pass
+  for (const step of entry.steps.filter((s) => s.kind === 'check')) assert.ok(['single', 'multi', 'truefalse', 'order', 'match'].includes(step.questions[0].type), step.stepId)
+  const checkKinds = Object.fromEntries(entry.steps.filter((s) => s.kind === 'check').map((s) => [s.stepId, s.questions.map((q) => q.type)]))
+  const checkCounts = Object.fromEntries(entry.steps.filter((s) => s.kind === 'check').map((s) => [s.stepId, s.questions.length]))
+  const result = courseQuality({ script: entry.script, minutes: entry.course.minutes, library: true, eraCheckQuestions: checkCounts, eraCheckKinds: checkKinds, now: Date.parse('2026-12-06T21:00:00Z') })
+  for (const id of ['schema', 'contrast', 'steps', 'exhibits', 'era_checks', 'engagement', 'finale', 'interaction-variety', 'interaction-runs', 'column-share', 'interaction-fit', 'interaction-useful', 'exhibit_sources', 'cites', 'verified']) assert.equal(result.items.find((it) => it.id === id).pass, true, id)
+  assert.deepEqual(journeyItems(compileCourse(entry.script, { path: entry.steps })).filter((it) => !it.pass).map((it) => it.id), [])
+})

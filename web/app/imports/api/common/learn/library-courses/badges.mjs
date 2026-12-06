@@ -50,6 +50,7 @@ export const LIBRARY_COURSE_BADGES = Object.freeze({
   'transformer-visually': CATALOG_COURSE_BADGES['transformer-visually'],
   'tokenizer-from-scratch': CATALOG_COURSE_BADGES['tokenizer-from-scratch'],
   'bigrams-to-mlp': CATALOG_COURSE_BADGES['bigrams-to-mlp'],
+  'evals-for-llm-apps': CATALOG_COURSE_BADGES['evals-for-llm-apps'],
 })
 
 /** A library item id (builtin-course-<slug>) -> its badge standards, or null. */
