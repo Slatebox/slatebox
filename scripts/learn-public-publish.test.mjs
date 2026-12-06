@@ -12,6 +12,7 @@ import { COURSE_VERSION_BYTES, readPublishChoices } from '../web/app/imports/api
 import { libraryCollection, makeLibrary } from './library-test-stores.mjs'
 import { ARTIFACTS, FIXTURE_NOW, STALE, courseSlateWorld, fixtureDraft } from './public-course-fixture.mjs'
 import { courseSlateCap } from '../web/app/server/methods/slate-role.mjs'
+import { creditReview, sameName } from '../web/app/server/learn/resource-course.mjs'
 
 const GUEST = { kind: 'guest', userId: 'guest1' }
 const ANN = { kind: 'person', userId: 'ann' }
@@ -525,4 +526,103 @@ test('a course the engine refuses to draw is refused in plain words, never the e
   // a refusal that already speaks to the person passes through as it was
   w.course.publisher.publish = async () => { const e = new Error('Too many'); e.status = 429; e.code = 'busy'; throw e }
   await assert.rejects(w.publisher.publish(ANN, { draftId: 'draft-ann' }), (e) => e.code === 'busy')
+})
+
+// ---- post-to-course review rules (owner 2026-12-05): who the course credits is checked before the catalog lists it ----
+// A course from resources whose post is by someone else, names no author, or whose pasted text is credited to a name
+// that is not the publisher's is published and shared as always; only its catalog listing waits for a reviewer.
+const ADMIN = { kind: 'person', userId: 'admin' }
+const POST = { resourceId: 'res-post', kind: 'url', title: 'How bread rose', author: 'Jane Doe', site: 'janedoe.example', url: 'https://janedoe.example/bread', words: 2400, role: 'spine' }
+const PASTED = { resourceId: 'res-text', kind: 'text', title: 'My bread notes', author: '', site: '', url: 'https://app.example/courses/sources/res-text', words: 900, role: 'spine' }
+const fromResources = (resources, attestation = {}) => fixtureDraft('ann', { fields: { mode: 'resources', resources, attestation: { version: 1, own: false, by: 'person', credit: '', ...attestation } } })
+
+test('a post by someone else than the publisher: published and shared, but the catalog waits for the review queue', async () => {
+  const w = world({ drafts: [fromResources([POST])] })
+  const out = await w.publisher.publish(ANN, { draftId: 'draft-ann' })
+  assert.equal(out.status, 'published', 'never refused: the course is built and usable')
+  assert.equal(out.reviewStatus, 'catalog_review')
+  assert.equal(out.course.visibility, 'unlisted', 'link only until a reviewer lists it')
+  assert.equal(out.listing.state, 'in_review')
+  assert.deepEqual(w.taken, ['ann'], 'a real publish')
+  const item = await w.items.findOne({ _id: out.itemId })
+  assert.equal(item.course.gate.meetsBar, false)
+  assert.ok(item.course.catalog.notes.some((note) => /Jane Doe/.test(note) && /Ann Baker/.test(note) && /janedoe\.example\/bread/.test(note)), 'the reviewer reads whose post it is and who publishes it')
+  const queued = await w.library.review.queue(ADMIN, { status: 'catalog_review' })
+  assert.ok(queued.items.some((i) => i.id === out.itemId), 'it is in the owner+agent review queue')
+  const listed = await w.library.list({ kind: 'visitor' }, { kind: 'course' })
+  assert.equal(listed.items.some((i) => i.id === out.itemId), false, 'not in the public catalog while it waits')
+  const version = await w.versions.findOne({ itemId: out.itemId, n: 1 })
+  const root = w.course.slates.docs.find((doc) => doc._id === version.compiled.rootSlateId)
+  assert.equal(courseSlateCap(root, { _id: 'guest1' }, 'EDIT'), 'READ', 'anyone with the link plays it')
+})
+
+test('a post whose author is the publisher lists at once; one that names no author waits for review', async () => {
+  const mine = world({ drafts: [fromResources([{ ...POST, author: 'By ann  BAKER' }])] })
+  const own = await mine.publisher.publish(ANN, { draftId: 'draft-ann' })
+  assert.equal(own.listing.state, 'listed', 'the same name, written another way')
+  assert.equal(own.reviewStatus, 'auto_published')
+  const nobody = world({ drafts: [fromResources([{ ...POST, author: '' }])] })
+  const out = await nobody.publisher.publish(ANN, { draftId: 'draft-ann' })
+  assert.equal(out.listing.state, 'in_review')
+  const item = await nobody.items.findOne({ _id: out.itemId })
+  assert.ok(item.course.catalog.notes.some((note) => /names no author/.test(note) && /janedoe\.example/.test(note)))
+  // a guest publishing under the post author's name is matched on that name (the account is a guest's)
+  const guest = world({ drafts: [{ ...fromResources([POST]), _id: 'draft-guest1', userId: 'guest1' }] })
+  const asJane = await guest.publisher.publish(GUEST, { draftId: 'draft-guest1', authorName: 'Jane Doe' })
+  assert.equal(asJane.listing.state, 'listed')
+})
+
+test('a credit name given for pasted text gets the same review: another name waits, the publisher\'s own lists', async () => {
+  const other = world({ drafts: [fromResources([PASTED], { credit: 'Jane Doe' })] })
+  const out = await other.publisher.publish(ANN, { draftId: 'draft-ann' })
+  assert.equal(out.status, 'published')
+  assert.equal(out.listing.state, 'in_review')
+  const item = await other.items.findOne({ _id: out.itemId })
+  assert.ok(item.course.catalog.notes.some((note) => /credited to Jane Doe/.test(note) && /My bread notes/.test(note)))
+  const own = world({ drafts: [fromResources([PASTED], { credit: 'Ann Baker' })] })
+  assert.equal((await own.publisher.publish(ANN, { draftId: 'draft-ann' })).listing.state, 'listed')
+  const none = world({ drafts: [fromResources([PASTED])] })
+  assert.equal((await none.publisher.publish(ANN, { draftId: 'draft-ann' })).listing.state, 'listed', 'no credit name: nothing to check')
+  // a pasted text that names its own author is checked on that name
+  const named = world({ drafts: [fromResources([{ ...PASTED, author: 'John Smith' }], { credit: 'Ann Baker' })] })
+  assert.equal((await named.publisher.publish(ANN, { draftId: 'draft-ann' })).listing.state, 'in_review')
+  // the person's own slates need no word and no review
+  const slates = world({ drafts: [fromResources([{ ...PASTED, kind: 'slate', author: 'Someone' }], { by: 'own-slates', own: true })] })
+  assert.equal((await slates.publisher.publish(ANN, { draftId: 'draft-ann' })).listing.state, 'listed')
+})
+
+test('a link-only course with a credit to check asks for the catalog later: it waits in review, never straight in', async () => {
+  const w = world({ drafts: [fromResources([POST])] })
+  const out = await w.publisher.publish(ANN, { draftId: 'draft-ann', visibility: 'unlisted' })
+  assert.equal(out.listing.state, 'link_only')
+  const asked = await w.publisher.setVisibility(ANN, { itemId: out.itemId, visibility: 'public' })
+  assert.equal(asked.course.visibility, 'unlisted')
+  assert.equal(asked.listing.state, 'in_review')
+  assert.equal((await w.items.findOne({ _id: out.itemId })).reviewStatus, 'catalog_review')
+})
+
+test('check tells the person before they publish that a reviewer confirms the credits first (ready, not refused)', async () => {
+  const w = world({ drafts: [fromResources([POST])] })
+  const checked = await w.publisher.check(ANN, { draftId: 'draft-ann' })
+  assert.equal(checked.ready, true)
+  assert.equal(checked.meetsBar, false)
+  assert.ok(checked.listing.below.some((label) => /credits/.test(label)))
+  const mine = world({ drafts: [fromResources([{ ...POST, author: 'Ann Baker' }])] })
+  const good = await mine.publisher.check(ANN, { draftId: 'draft-ann' })
+  assert.deepEqual([good.ready, good.meetsBar, good.listing], [true, true, undefined])
+})
+
+test('sameName and creditReview: names compared as people write them; one word alone never matches a full name', () => {
+  assert.equal(sameName('Jane Doe', 'jane  doe'), true)
+  assert.equal(sameName('By José Núñez', 'Jose Nunez'), true)
+  assert.equal(sameName('@swyx', 'swyx'), true)
+  assert.equal(sameName('Jane Doe and John Smith', 'Jane Doe'), true)
+  assert.equal(sameName('Tim', 'Tim Cook'), false)
+  assert.equal(sameName('Jane Doe', 'Jane Roe'), false)
+  assert.equal(sameName('', ''), false)
+  assert.deepEqual(creditReview([POST], { publisher: 'Ann Baker' }).map((f) => f.reason), ['post_author'])
+  assert.deepEqual(creditReview([{ ...POST, author: '' }], { publisher: 'Ann Baker' }).map((f) => [f.reason, f.credited]), [['post_no_author', 'janedoe.example']])
+  assert.deepEqual(creditReview([PASTED], { credit: 'Jane Doe', publisher: 'Ann Baker' }).map((f) => f.reason), ['credit_name'])
+  assert.deepEqual(creditReview([PASTED, POST], { credit: 'Jane Doe', publisher: 'Jane Doe' }), [])
+  assert.deepEqual(creditReview([POST], { publisher: 'Ann Baker', own: true }), [])
 })

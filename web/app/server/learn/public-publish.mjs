@@ -55,6 +55,7 @@ import { compiledCourse, compiledRecord, coursePackContent } from './course-pack
 import { cleanEntry } from './course-import.mjs'
 import { answerableRecord } from './component-answers.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
+import { creditReview, creditReviewNote } from './resource-course.mjs'
 
 const fail = libraryError
 // a course the engine refuses to draw as slates (its plan checks: "Operation 32 width must be a number from 20 to
@@ -66,6 +67,23 @@ export function drawRefusal(error, where = 'publish') {
   return fail(422, 'course_not_drawable', DRAW_REFUSED)
 }
 const DRAFT_ID = /^[A-Za-z0-9_-]{1,64}$/
+
+/**
+ * The credits check of a course made from the person's resources (owner 2026-12-05, post-to-course): when a post's
+ * author is not the publisher (or the post names no author), or a credit name given for pasted, attached or drawn
+ * material is not the publisher's, the course goes to the review queue before the public catalog lists it. It is a
+ * catalog item only (publish passes its id in alsoListing): the course is still built, published, shared by link and
+ * played; its badge still issues. draft: the builder's (mode 'resources', resources, attestation); publisher: the author
+ * name it is published under. → a failing checklist item, or null when there is nothing to check
+ */
+export const CREDITS_ITEM = 'credits_reviewed'
+export function creditsItem(draft, publisher) {
+  if (draft?.mode !== 'resources') return null
+  const found = creditReview(draft.resources, { credit: draft.attestation?.credit || '', publisher, own: draft.attestation?.by === 'own-slates' })
+  if (!found.length) return null
+  const detail = found.slice(0, 5).map((f) => creditReviewNote(f, publisher)).join(' ').slice(0, 280)
+  return { id: CREDITS_ITEM, label: 'A reviewer has confirmed who the course credits', pass: false, severity: 'error', detail }
+}
 const ms = (value) => (value instanceof Date ? value.getTime() : Date.parse(value))
 
 /** Every source, quote and video a script holds, with where it sits: [{ kind, stepId, at, value }]. */
@@ -260,7 +278,9 @@ export function createPublicCoursePublisher(deps) {
     // a quality review that could not see the latest changes (the build's agent time ran out, the agent was down) is
     // never a refusal: the course publishes link only and the catalog waits for a reviewer, never listed on old scores
     if (!draft.rubric || draft.rubric.stale) quality.items = [...quality.items, { id: 'rubric_current', label: 'The quality review has seen the latest changes', pass: false, severity: 'error', detail: 'The quality review could not run on the latest changes, so a reviewer looks before the catalog lists it.' }]
-    const bar = qualityBar(quality, { alsoListing: inferredSensitive(draft, verdict) })
+    const credits = creditsItem(draft, choices.authorName)
+    if (credits) quality.items = [...quality.items, credits]
+    const bar = qualityBar(quality, { alsoListing: [...inferredSensitive(draft, verdict), ...(credits ? [CREDITS_ITEM] : [])] })
     if (!bar.usable || strict.length) {
       const words = [...bar.blocking.map((item) => item.label), ...strict.slice(0, 3).map((p) => p.message)]
       throw fail(422, 'quality_failed', `Not ready to publish yet: ${words.slice(0, 6).join('; ')}.`, { items: failingItems(quality), problems: strict })
@@ -445,7 +465,9 @@ export function createPublicCoursePublisher(deps) {
     for (const problem of strict.slice(0, 10)) add(`format_${problem.code || 'problem'}`, problem.message, false, { fixHint: problemHint(problem) })
     // ready: it can be published now (link only at least); meetsBar: it can be listed in the catalog straight away. Under
     // the bar, publishing with visibility public sends it to review for the catalog (never a refusal)
-    const bar = qualityBar({ items }, { alsoListing: inferredSensitive(draft, verdict) })
+    const credits = choices.ok ? creditsItem(draft, choices.authorName) : null
+    if (credits) items.push(credits)
+    const bar = qualityBar({ items }, { alsoListing: [...inferredSensitive(draft, verdict), ...(credits ? [CREDITS_ITEM] : [])] })
     const ready = bar.usable
     return {
       draftId: draft._id, ready, meetsBar: bar.meetsBar, ...(!bar.meetsBar && bar.usable && { listing: { state: 'in_review_on_publish', words: 'You can publish it now and share it by link with your team. It is under the bar for the public catalog, so asking for the catalog sends it to review.', below: bar.below.map((item) => item.label) } }),

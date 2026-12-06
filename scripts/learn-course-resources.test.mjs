@@ -499,7 +499,9 @@ test('publish: a course from the author\'s own post passes the same quality gate
     caps: { takePublish: async () => {} }, verifier: { checkArtifact: ok, checkQuote: ok, checkVideo: ok }, slates: slateWorld.publisher,
     prepare: (principal, draftId, options = {}) => w.builder.forPublish(principal, { draftId, ...options }),
   })
-  const published = await publisher.publish(ann, { draftId: started.draftId, topic: 'history' })
+  // the post's byline is Ada Lovelace: its author publishes it under that name (owner 2026-12-05: a post whose author
+  // is not the publisher waits in the review queue before the catalog lists it; see the end of this test)
+  const published = await publisher.publish(ann, { draftId: started.draftId, topic: 'history', authorName: 'Ada Lovelace' })
   assert.equal(published.status, 'published', JSON.stringify(published))
   assert.equal(published.course.visibility, 'public', 'listed in the catalog by default (Unlisted is the opt-out)')
   assert.equal(published.course.indexable, false, 'and, like every new course, not indexed until it is reviewed')
@@ -515,6 +517,13 @@ test('publish: a course from the author\'s own post passes the same quality gate
   // the post it cites is kept for as long as the course is there
   const kept = await w.store.find({}).toArray()
   assert.ok(kept.every((r) => r.cited === true && r.expiresAt === undefined), 'its resources no longer expire')
+  // published under another name than the post's author: still published and playable, the catalog waits for review
+  const asAnn = await publisher.publish(ann, { draftId: started.draftId, topic: 'history', authorName: 'Ann Baker' })
+  assert.equal(asAnn.status, 'published')
+  assert.equal(asAnn.listing.state, 'in_review')
+  assert.equal(asAnn.reviewStatus, 'catalog_review')
+  const waiting = await lib.items.findOne({ _id: published.itemId })
+  assert.ok(waiting.course.catalog.notes.some((note) => /Ada Lovelace/.test(note) && /Ann Baker/.test(note)), 'the reviewer reads whose post it is')
 })
 
 test('parity: MCP, the CLI and the API make a course from a post the same way, with the same attest rule', async (t) => {
