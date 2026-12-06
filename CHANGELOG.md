@@ -20,6 +20,13 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.12.2] - 2026-12-06
+
+### Fixed
+
+- **welcome:** move notes a plan places with update_nodes too ([d88dccf5](https://github.com/Slatebox/slatebox/commit/d88dccf546ec4a3d0325e97cf6b6bf38487abe86))
+- **course-builder:** no internal ids in coaching; marks never past 5000; plain-words draw refusals (TEST walk 2026-12-06) ([9566cb69](https://github.com/Slatebox/slatebox/commit/9566cb69f314e19f5062791271ef75299fb1d7d5))
+
 ## [2.12.1] - 2026-12-06
 
 ### Fixed
@@ -2720,7 +2727,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.12.1...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.12.2...HEAD
+[2.12.2]: https://github.com/Slatebox/slatebox/compare/v2.12.1...v2.12.2
 [2.12.1]: https://github.com/Slatebox/slatebox/compare/v2.12.0...v2.12.1
 [2.12.0]: https://github.com/Slatebox/slatebox/compare/v2.11.0...v2.12.0
 [2.11.0]: https://github.com/Slatebox/slatebox/compare/v2.10.12...v2.11.0
