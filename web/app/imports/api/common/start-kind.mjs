@@ -2,8 +2,10 @@
 // support team", "a kanban for the hiring pipeline"). A kind they name wins over what the topic's words suggest: the
 // offsite's agenda, budget and travel are what the mind map holds, never a reason to build a board of lanes instead
 // (launch walk, 2026-12-05: "Mind map for our team offsite: goals, agenda, budget, travel and activities" built a kanban).
-// Pure: no Meteor, no engine. Read by the /new routing (first-slate.mjs), the start page's talk (StartInterview.jsx)
+// Pure: no Meteor, no engine (infographics/flag.mjs reads a published setting or the environment). Read by the /new routing (first-slate.mjs), the start page's talk (StartInterview.jsx)
 // and the conversation on a new slate (server/start/interview-core.mjs), so all three agree on one reading.
+
+import { infographicsHere } from './infographics/flag.mjs'
 
 /**
  * The kinds a person may name, each with the plan board that makes it: a drawing on the slate (slate) or a smart
@@ -24,8 +26,17 @@ export const NAMED_KINDS = Object.freeze([
   { id: 'presentation', label: 'presentation', board: 'slate', pattern: /\bpresentations?\b|\b(?:slide|pitch|investor|sales) ?decks?\b|\bslides\b|\bslideshows?\b|\bpr(?:\u00e9|\u00e4|e)sentation(?:s|en)?\b|\bpresentaci(?:\u00f3|o)n(?:es)?\b|\bapresenta(?:\u00e7|c)(?:\u00e3|a)o\b|\bpresentazion[ei]\b|\u30d7\u30ec\u30bc\u30f3(?:\u30c6\u30fc\u30b7\u30e7\u30f3)?|\u6f14\u793a\u6587\u7a3f|\u7c21\u5831|\ud504\ub808\uc820\ud14c\uc774\uc158/gi },
   { id: 'kanban', label: 'kanban board', board: 'component', pattern: /\bkanban(?:\s+boards?)?\b|\b(?:task|scrum|sprint) boards?\b|\u30ab\u30f3\u30d0\u30f3|\uce78\ubc18/gi },
   { id: 'retro', label: 'retro', board: 'component', pattern: /\bretros?\b(?![-\s]?(?:themed|style|games?|gaming|look|vibes?|party|music|fashion))|\bretrospectives?\b|\bretrospectivas?\b|\br(?:\u00e9|e)trospectives?\b|\bretrospektiven?\b|\bretrospettiv[ae]\b|\u632f\u308a\u8fd4\u308a|\u56de\u987e\u4f1a|\u56de\u9867\u6703|\ud68c\uace0/gi },
+  // An infographic (a one-pager, a poster, a fact sheet), and a comparison of named things ("Compare Excalidraw, tldraw and
+  // Slatebox: license, self-hosting, MCP"; "Slatebox vs Miro"), are made by the infographics agent where infographics are
+  // on (TEST v2.10.11, 2026-12-05: that comparison's commas made it a kanban of four cards). A comparison is weak: a
+  // kind more specific than it ("a flowchart comparing ...", "a kanban to compare vendors") wins.
+  { id: 'infographic', label: 'infographic', board: 'infographic', pattern: /\binfographics?\b|\bone[\s-]?pagers?\b|\bposters?\b|\bfact[\s-]?sheets?\b|\binfograf(?:\u00ed|i)as?\b|\binfogr(?:a|\u00e1)ficos?\b|\binfographies?\b|\binfografi(?:k|ken|ca|che)\b/gi },
+  { id: 'comparison', label: 'comparison', board: 'infographic', weak: true, pattern: /\bcompar(?:e|es|ed|ing|ison|isons)\b|\bversus\b|\bvs\.?(?=\s)/gi },
   { id: 'diagram', label: 'diagram', board: 'slate', weak: true, pattern: /\bdiagrams?\b|\bdiagramas?\b|\bdiagrammes?\b|\bdiagramm(?:e|en)?\b|\bdiagramm[ai]\b|\u56f3\u89e3|\ub2e4\uc774\uc5b4\uadf8\ub7a8/gi },
 ])
+
+// the kinds this server makes: an infographic only where infographics are turned on
+const kindsHere = () => (infographicsHere() ? NAMED_KINDS : NAMED_KINDS.filter((kind) => kind.board !== 'infographic'))
 
 const BY_ID = Object.freeze(Object.fromEntries(NAMED_KINDS.map((kind) => [kind.id, kind])))
 export const namedKindById = (id) => BY_ID[id] ?? null
@@ -39,7 +50,7 @@ const TARGET = /\b(?:into|as)\s+(?:an?\s+|the\s+|one\s+|our\s+)?(?:\w+\s+)?$/i
 /** Every kind named in the words, in order, with where it is and whether it is their target or turned down. */
 function mentions(text) {
   const words = String(text ?? '')
-  return NAMED_KINDS.flatMap((kind) => [...words.matchAll(kind.pattern)].map((match) => {
+  return kindsHere().flatMap((kind) => [...words.matchAll(kind.pattern)].map((match) => {
     const before = words.slice(Math.max(0, match.index - 40), match.index)
     return { kind, index: match.index, text: match[0], target: TARGET.test(before), turnedDown: TURNED_DOWN.test(before) }
   })).filter((item) => !item.turnedDown).sort((a, b) => a.index - b.index)
@@ -117,6 +128,10 @@ const mentionsKind = (text, kind) => new RegExp(BY_ID[kind.id].pattern.source, '
 export function planKindProblem(plan, kind) {
   if (!plan || !kind) return null
   const boards = Array.isArray(plan.boards) ? plan.boards : []
+  if (kind.board === 'infographic') {
+    if (boards.some((board) => board.kind === 'infographic')) return null
+    return `They asked for ${kind.id === 'comparison' ? 'a comparison' : `an ${kind.label}`}: make it one board of kind infographic whose brief starts with "Make an infographic"${kind.id === 'comparison' ? ' comparing what they named, side by side' : ''}, not lanes and cards or a drawing.`
+  }
   if (kind.board === 'slate') {
     // a timeline (or a bare diagram) of facts and numbers to share is also what an infographic is for (start.talk.system, when they are on)
     if (['timeline', 'diagram'].includes(kind.id) && boards.some((board) => board.kind === 'infographic')) return null
@@ -139,6 +154,11 @@ export function fitPlanToKind(plan, kind, words) {
   const boards = Array.isArray(plan.boards) ? plan.boards : []
   const topic = kindTopic(words, kind) || String(plan.title ?? '')
   const why = `You asked for a ${kind.label}.`
+  if (kind.board === 'infographic') {
+    // the infographic they asked for, alone, from their words: Ask Slatebox makes it with infographics.create
+    const brief = cut(`Make ${kind.id === 'comparison' ? 'a comparison infographic' : 'an infographic'}: ${String(words ?? '').replace(/\s+/g, ' ').trim() || topic}`, MAX_BRIEF)
+    return { plan: { ...plan, boards: [{ kind: 'infographic', name: nameFor(plan, kind), brief, why: kind.id === 'comparison' ? 'You asked for a comparison.' : `You asked for an ${kind.label}.` }] }, changed: true }
+  }
   if (kind.board === 'slate') {
     const slate = boards.find((board) => board.kind === 'slate')
     if (slate) {
