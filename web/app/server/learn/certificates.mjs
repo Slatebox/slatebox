@@ -244,7 +244,7 @@ export function verifiedOrgName(name, domains = []) {
 export function issuedBadgeName(course, { library = false } = {}) {
   const asked = String(course?.badge?.name || course?.title || '').slice(0, BADGE_NAME_MAX)
   if (library) return asked
-  const { problems } = checkBadge({ title: course?.title, badgeName: course?.badge?.name || course?.title, issuer: 'author' })
+  const { problems } = checkBadge({ title: course?.title, badgeName: course?.badge?.name || course?.title, issuer: 'author', basedOn: course?.basedOn })
   return problems.some((problem) => BADGE_SHAPE.has(problem.code)) ? String(course?.title || '').slice(0, BADGE_NAME_MAX) : asked
 }
 /**
@@ -415,7 +415,7 @@ export function createCertificates({ store, users, attempts, record = async () =
     const issuer = await issuerOf(drive)
     if (issuer.issuedBy.kind === 'library') return { issuer: issuer.name, issuedBy: issuer.issuedBy, library: true, badgeName: issuedBadgeName(course, { library: true }), problems: [], renamed: false }
     const verifiedOrg = issuer.issuedBy.kind === 'team' ? verifiedOrgName(issuer.raw, await teamDomains(drive.orgId)) : null
-    const checked = checkBadge({ title: course?.title, badgeName: course?.badge?.name || course?.title, issuer: issuer.raw, verifiedOrg, criteria: course?.badge?.criteria })
+    const checked = checkBadge({ title: course?.title, badgeName: course?.badge?.name || course?.title, issuer: issuer.raw, verifiedOrg, criteria: course?.badge?.criteria, basedOn: course?.basedOn })
     const badgeName = issuedBadgeName(course)
     return {
       issuer: issuer.name,

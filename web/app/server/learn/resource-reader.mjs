@@ -15,6 +15,7 @@
 import { createHash } from 'node:crypto'
 import { FetchRefused, checkUrl, safeFetch } from '../common/safe-fetch.mjs'
 import { decodeEntities, decodePage, robotsAllow } from '../common/site-reader.mjs'
+import { normalizeByline } from './resource-course.mjs'
 
 export { urlsIn } from '../../imports/api/common/learn/course-builder-ui.mjs'
 
@@ -153,7 +154,8 @@ export function creditOf(html, url) {
     .map((m) => squash(m[2])).find((name) => wordsIn(name) >= 1 && wordsIn(name) <= 6)
   const bylineName = byline || ''
   const named = (value) => (typeof value === 'string' && !/^https?:\/\//i.test(value.trim()) ? value : '')
-  const author = squash(named(meta.get('author')) || named(meta.get('article:author')) || (typeof ldAuthor === 'string' ? named(ldAuthor) : ldAuthor?.name) || bylineName || '').slice(0, 120)
+  // one name, spaced as a name: a handle or a domain a page split with a stray space ("swyx .ai") is whole again
+  const author = normalizeByline(squash(named(meta.get('author')) || named(meta.get('article:author')) || (typeof ldAuthor === 'string' ? named(ldAuthor) : ldAuthor?.name) || bylineName || ''), 120)
   let canonicalUrl = url
   const canonical = linkTag('canonical') ? attr(linkTag('canonical'), 'href') : null
   if (canonical) {
