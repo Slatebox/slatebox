@@ -18,7 +18,7 @@ import { previewCanvasOf } from '../../imports/api/common/conversation-preview.m
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { deriveKey, newExecId as defaultExecId } from './keys.mjs'
 import { execChat } from '../methods/ai/exec-chat.mjs'
-import { placeholderDrawing, placeholderWhy } from '../../imports/api/common/draft-placeholders.mjs'
+import { bracketDrawing, bracketWhy, placeholderDrawing, placeholderWhy, unbracketOperations } from '../../imports/api/common/draft-placeholders.mjs'
 import { isCreditNote } from '../../imports/api/common/vendor-icons/legend.mjs'
 
 export const sessionPrincipal = (userId, connectionId) => ({
@@ -142,6 +142,20 @@ export function canvasOfWrites(board, writes, shareId) {
 }
 
 /**
+ * A drawing's writes with every bracketed blank in its notes said in plain words (draft-placeholders.mjs unbracketText):
+ * the plan Keep saves (input) and the operations the preview draws (body) alike. Writes to other slates or of other kinds
+ * are left as they were.
+ */
+export function unbracketWrites(writes, shareId, message = '') {
+  return (writes || []).map((write) => {
+    if (write?.method !== 'slates.applyOperations' || write.input?.shareId !== shareId) return write
+    const input = write.input?.plan ? { ...write.input, plan: { ...write.input.plan, operations: unbracketOperations(write.input.plan.operations, message) } } : write.input
+    const body = Array.isArray(write.body?.operations) ? { ...write.body, operations: unbracketOperations(write.body.operations, message) } : write.body
+    return { ...write, input, body }
+  })
+}
+
+/**
  * The picker an infographic made in the conversation offers (Compare looks): its plan, the content and the looks
  * infographics.create answered with, so the page draws each look and lands the one the person picks
  * (infographics.create with planId and variant, as a suggestion they keep or discard). null when no write made one.
@@ -192,12 +206,21 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
         history,
         selection,
         view,
-        // a drawing whose notes are placeholders ("placeholder" five times, "Goal 1/2/3") is drafted again, once
+        // a drawing whose notes are placeholders ("placeholder" five times, "Goal 1/2/3") or leave bracketed blanks
+        // ("Owners: Product [Name]", "[Metric 1]") is drafted again, once
         judge: (drawn) => {
-          const verdict = placeholderDrawing(canvasOfWrites(board, drawn, shareId)?.nodes, { message })
-          if (verdict) console.warn(`[canvasConversation] placeholder draft: ${verdict.junk} of ${verdict.notes} notes`) // eslint-disable-line no-console
-          return verdict ? placeholderWhy(verdict) : null
+          const nodes = canvasOfWrites(board, drawn, shareId)?.nodes
+          const verdict = placeholderDrawing(nodes, { message })
+          if (verdict) {
+            console.warn(`[canvasConversation] placeholder draft: ${verdict.junk} of ${verdict.notes} notes`) // eslint-disable-line no-console
+            return placeholderWhy(verdict)
+          }
+          const blanks = bracketDrawing(nodes, { message })
+          if (blanks) console.warn(`[canvasConversation] bracketed blanks: ${blanks.blanks} in ${blanks.notes} notes`) // eslint-disable-line no-console
+          return blanks ? bracketWhy(blanks) : null
         },
+        // the second draft still leaves bracketed blanks: they are said in plain words ("[Name]" → "Name to be decided")
+        repair: (drawn) => unbracketWrites(drawn, shareId, message),
         // wallMs: the conversation's own infographics.create program only (exec-chat.mjs INFOGRAPHIC_WALL_MS)
         run: (intent, code, options) =>
           service.run({ principal, surface: 'app', intent, code, mode: 'preview', writableShareIds: [shareId], ...(options?.wallMs && { wallMs: options.wallMs }) }),

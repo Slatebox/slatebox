@@ -1,3 +1,7 @@
+// Bracketed blanks (fix/walk-followups-c19, 2026-12-06): exec.chat.system says to write real content in every note and
+// never leave a blank in square brackets ([Name], [Metric 1]) for the person to fill in (c19 PROD walk: the four-quarter
+// roadmap came back full of them), so exec:first, exec:fix and exec:noChange were captured again with
+// `node scripts/ai-request-golden.mjs --prompts`; the word diff is that one sentence, and every other site kept its bytes.
 // Course choice length (fix/course-choice-length, 2026-12-06): the draft tool says a poll option is 80 characters or
 // fewer and a choice is told apart in its first words, and the lean draft keeps every choice to 60, so the six
 // learn.public sites that carry the draft tool (draft, draftResources, draftLean, improve, revise, polish) were captured

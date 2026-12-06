@@ -85,3 +85,116 @@ export function placeholderWhy(verdict) {
   return `${verdict.junk} of its ${verdict.notes} notes are placeholders or empty (${said}), not real content. ` +
     'Write the real names, specific to the request, in every note (for an architecture, the actual components such as "Web app", "API", "Postgres"), never placeholder or generic text'
 }
+
+// ─── Bracketed placeholders ─────────────────────────────────────────────────────────────────────────────────────────
+// A drawing whose notes leave blanks in square brackets for the person to fill: "Owners: Product [Name]", "[Metric 1]",
+// "Year goal: [One sentence — what will be true by the end of Q4?]" (c19 PROD walk 2026-12-06, "Make a product roadmap
+// for next year with four quarters": 25 notes, most of them bracketed blanks). The words around them say something, so
+// placeholderDrawing passes such a drawing; a blank in brackets is never content. The conversation sends it back once
+// with what to write instead, and when the next draft still has them, rewrites each into plain words (unbracketText).
+//
+// What is not a blank: a checkbox ("[ ]", "[x]"), a footnote or a number ("[1]", "[0, 1]"), a link's words ("[docs](url)"),
+// an elision ("[…]", "[...]"), an editor's "[sic]", and words the person wrote in brackets themselves.
+const BRACKETED = /\[([^[\]\n]{1,160})\](?!\()/g
+const NOT_A_BLANK = /^(\s*|[xX✓✔]|\d+([,;\s–-]+\d+)*|\.{2,}|…|sic|citation needed)$/i
+// The words that mark a blank as an instruction to the reader ("describe the focus", "e.g. ...", "your team"), and
+// the generic slot words a blank names ("Name", "Owner", "Metric 1", "Feature or launch 2").
+const INSTRUCTION = /\b(describe|insert|enter|add|fill|write|replace|your|e\.g\.?|eg|tbd|tba|todo|optional|one sentence|one line|placeholder|here)\b/i
+const SLOT = new Set(['name', 'names', 'owner', 'owners', 'person', 'people', 'team', 'date', 'dates', 'deadline', 'metric', 'metrics', 'kpi', 'kpis',
+  'target', 'value', 'number', 'amount', 'budget', 'goal', 'goals', 'theme', 'focus', 'milestone', 'milestones', 'feature', 'features', 'launch',
+  'launches', 'release', 'dependency', 'dependencies', 'risk', 'risks', 'mitigation', 'initiative', 'initiatives', 'project', 'projects', 'objective',
+  'objectives', 'result', 'results', 'outcome', 'outcomes', 'task', 'tasks', 'item', 'items', 'step', 'steps', 'title', 'description', 'detail', 'details',
+  'quarter', 'month', 'week', 'year', 'company', 'product', 'customer', 'customers', 'segment', 'region', 'link', 'url', 'email', 'or', 'and', 'of', 'a', 'an', 'the'])
+
+const lower = (text) => String(text ?? '').normalize('NFKC').toLowerCase()
+
+/** The bracketed blanks in one note's words (the person's own bracketed words in `asked` excepted). → ['[Name]', …] */
+export function bracketBlanks(text, asked = '') {
+  const said = plain(text)
+  const own = lower(asked)
+  const found = []
+  for (const match of said.matchAll(BRACKETED)) {
+    const inner = match[1].trim()
+    if (NOT_A_BLANK.test(inner) || !/\p{L}{2,}/u.test(inner)) continue
+    if (own && own.includes(lower(match[0]))) continue
+    found.push(match[0])
+  }
+  return found
+}
+
+/**
+ * The drafted notes of a drawing with bracketed blanks in them: null when there are none, else { notes, blanks,
+ * examples } (notes: how many notes have one; blanks: how many there are; examples: up to three).
+ */
+export function bracketDrawing(nodes, { message = '' } = {}) {
+  if (!Array.isArray(nodes)) return null
+  let notes = 0
+  const all = []
+  for (const node of nodes) {
+    const blanks = bracketBlanks(node?.options?.text ?? node?.text ?? '', message)
+    if (!blanks.length) continue
+    notes += 1
+    all.push(...blanks)
+  }
+  if (!all.length) return null
+  return { notes, blanks: all.length, examples: [...new Set(all)].slice(0, 3) }
+}
+
+/** What the agent is told when its drawing left bracketed blanks: what was wrong, and to write the real content. */
+export function bracketWhy(verdict) {
+  const said = verdict.examples.map((text) => `"${text.slice(0, 50)}"`).join(', ')
+  return `${verdict.notes} of its notes leave bracketed blanks for the person to fill in (${said}). ` +
+    'Write the real, specific content in every note instead, never a blank in square brackets: a plausible example the person can change, ' +
+    'or leave the detail out'
+}
+
+const sentence = (text) => {
+  const t = text.trim()
+  return t ? t[0].toUpperCase() + t.slice(1) : t
+}
+
+/**
+ * One bracketed blank in plain words (the deterministic fallback when the agent left them twice): a question the blank
+ * asks is kept as the question ("[One sentence — what will be true by the end of Q4?]" → "What will be true by the end
+ * of Q4?"); a slot it names is said to be open ("[Name]" → "Name to be decided", "[Metric 1]" → "Metric to be decided",
+ * "[Theme: describe the focus]" → "Theme to be decided"); a blank that gives an example is the example; any other
+ * bracketed words lose their brackets.
+ */
+export function unbracketBlank(inner) {
+  // a blank that gives its own example is that example ("[e.g. 20% more sign-ups]" → "20% more sign-ups")
+  const example = /^\s*(e\.?g\.?|for example|such as|example)[:,]?\s+(.+)$/i.exec(String(inner))
+  if (example) return sentence(example[2])
+  const parts = String(inner).split(/\s*(?:[:—–]|\s-\s)\s*/).map((p) => p.trim()).filter(Boolean)
+  const question = parts.find((p) => /\?$/.test(p) && !/^one (sentence|line)$/i.test(p))
+  if (question) return sentence(question.replace(/^(one (sentence|line)|e\.g\.?)\s*/i, ''))
+  const instructed = parts.length > 1 || INSTRUCTION.test(inner)
+  // the slot's own words, without the words that tell the reader what to do ("Your team name here" → "team name")
+  const head = (parts.find((p) => !INSTRUCTION.test(p)) ?? parts[0] ?? '')
+    .replace(new RegExp(INSTRUCTION.source, 'gi'), ' ').replace(/\s+/g, ' ').trim()
+    .replace(/\s+(#?\d{1,3}|[a-z])$/i, '').trim()
+  const counted = /\s(#?\d{1,3}|[A-Z])$/.test(String(parts[0] ?? '').trim())
+  const words = lower(head).split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+  const slot = words.length > 0 && words.every((w) => SLOT.has(w))
+  if (!head) return 'to be decided'
+  return instructed || counted || slot ? `${sentence(head)} to be decided` : head
+}
+
+/** A note's words with every bracketed blank rewritten in plain words (unbracketBlank); other words unchanged. */
+export function unbracketText(text, asked = '') {
+  const blanks = new Set(bracketBlanks(text, asked))
+  if (!blanks.size) return text
+  return String(text).replace(BRACKETED, (whole, inner) => {
+    return blanks.has(whole) ? unbracketBlank(inner) : whole
+  })
+}
+
+/** A plan's operations with every note text in them unbracketed (any `text` field, at any depth); the rest as it was. */
+export function unbracketOperations(operations, asked = '') {
+  const walk = (value, key) => {
+    if (typeof value === 'string') return key === 'text' ? unbracketText(value, asked) : value
+    if (Array.isArray(value)) return value.map((item) => walk(item, null))
+    if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, walk(v, k)]))
+    return value
+  }
+  return Array.isArray(operations) ? operations.map((op) => walk(op, null)) : operations
+}

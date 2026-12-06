@@ -9,6 +9,7 @@
 import { validateWorkshop } from 'slateboxjs/workshops/model'
 import { nativeRequestKind } from './native-canvas-conversation.mjs'
 import { noteRequest, noteRequestProblem } from './note-requests.mjs'
+import { bracketBlanks, unbracketText } from './draft-placeholders.mjs'
 
 // A grid sheet's builder (builder-grid.mjs): plugged in where it loads, so a page that reads this module for
 // builderDescription never downloads the sheet's rules.
@@ -232,6 +233,22 @@ export function componentQuality(workshop, { message = '' } = {}) {
   return problems
 }
 
+// A board's worded fields: its title, its lanes' labels and its cards' words.
+const CARD_WORDS = ['label', 'body', 'note', 'text', 'description', 'detail']
+const wordedOf = (workshop) => [workshop?.title, ...(workshop?.lanes ?? []).map((lane) => lane?.label),
+  ...(workshop?.cards ?? []).flatMap((card) => CARD_WORDS.map((key) => card?.[key]))].filter((value) => typeof value === 'string')
+
+/**
+ * What is wrong with a drafted board that leaves blanks in square brackets for the person to fill ("[Name]", "[Metric 1]",
+ * "[Theme: describe the focus]"; c19 PROD walk 2026-12-06, the four-quarter roadmap), or null. Read by the drafting's
+ * check on the draft as written, which asks again; repairComponent says any left in plain words.
+ */
+export function bracketProblem(workshop, { message = '' } = {}) {
+  const blanks = [...new Set(wordedOf(workshop).flatMap((text) => bracketBlanks(text, message)))]
+  if (!blanks.length) return null
+  return `Write the real, specific words on every card and lane: ${quote(blanks.slice(0, 3))} ${blanks.length === 1 ? 'is a blank' : 'are blanks'} in square brackets for the person to fill in. Use a plausible example they can change, never a bracketed blank.`
+}
+
 // A retro's columns are kinds of card (Start, Stop, Continue; Went well, To improve), not steps a card moves through
 const RETRO_WORDS = /\bretros?\b|\bretrospectives?\b|\bwent well\b|\bto improve\b|\blessons learned\b|\bstart,?\s+stop,?\s+(?:and\s+)?continue\b/i
 const RETRO_LANES = /^(?:start(?: doing)?|stop(?: doing)?|continue(?: doing)?|keep(?: doing)?|went well|what went well|to improve|what to improve|didn'?t go well|what didn'?t go well|action items?|actions|next steps|liked|learned|lacked|longed for|mad|sad|glad|wins|challenges|kudos|puzzles|ideas)$/i
@@ -257,7 +274,8 @@ export function retroSpreadProblem(workshop, { message = '' } = {}) {
 
 /**
  * A drafted board's unambiguous quality slips, repaired: a card named again is left out; placeholder cards are left
- * out when at least three named cards remain (with any signal about them); and a capacity on the lane finished work
+ * out when at least three named cards remain (with any signal about them); a blank left in square brackets is said in
+ * plain words (bracketProblem asks for real words first); and a capacity on the lane finished work
  * ends up in is dropped, unless the person's words give that lane a number. Nothing is invented: a board with no
  * behavior, or too few named cards, stays as it is for componentQuality to refuse. → { workshop, repairs }
  */
@@ -279,6 +297,16 @@ export function repairComponent(workshop, { message = '' } = {}) {
     cards = named
   }
   let lanes = workshop.lanes, behaviour = workshop.behaviour
+  let title = workshop.title
+  // a blank left in square brackets is said in plain words ("[Name]" → "Name to be decided"; draft-placeholders.mjs)
+  const blanks = wordedOf({ ...workshop, cards }).reduce((n, text) => n + bracketBlanks(text, message).length, 0)
+  if (blanks) {
+    const plainOf = (text, max) => (typeof text === 'string' ? unbracketText(text, message).slice(0, max) : text)
+    if (typeof title === 'string') title = plainOf(title, 80)
+    lanes = lanes.map((lane) => ({ ...lane, label: plainOf(lane.label, 80) }))
+    cards = cards.map((card) => Object.fromEntries(Object.entries(card).map(([key, value]) => [key, CARD_WORDS.includes(key) ? plainOf(value, key === 'label' ? 80 : 2000) : value])))
+    repairs.push(`said ${blanks} bracketed blank(s) in plain words`)
+  }
   const drop = new Set(finishedLaneCaps(workshop, { message }).filter((cap) => !cap.ambiguous).map((cap) => cap.lane.id))
   if (drop.size) {
     lanes = lanes.map((lane) => (drop.has(lane.id) && lane.capacity !== undefined ? (({ capacity, ...rest }) => rest)(lane) : lane))
@@ -287,7 +315,7 @@ export function repairComponent(workshop, { message = '' } = {}) {
   }
   if (!repairs.length) return { workshop, repairs }
   const ids = new Set(cards.map((card) => card.id))
-  const out = { ...workshop, lanes, cards }
+  const out = { ...workshop, lanes, cards, ...(typeof title === 'string' && { title }) }
   if (behaviour) out.behaviour = behaviour
   if (workshop.signals) {
     const signals = workshop.signals.filter((signal) => ids.has(signal.cardId))
