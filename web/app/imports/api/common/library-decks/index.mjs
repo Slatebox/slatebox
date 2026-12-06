@@ -9,8 +9,8 @@
 // HELD_CATALOG_DECKS: production and self-hosted servers do not seed a held deck, and unpublish one that was
 // published; a preview server (dev, test, stage) seeds every deck so each can be walked there first. Add a slug to
 // hold a new deck on previews; drop it to publish everywhere. Empty since 2026-12-06: the owner greenlit publishing
-// everything that was on TEST ("greenlight to publishing everything from test"), so all three decks publish on
-// production and self-hosted installs too.
+// everything that was on TEST ("greenlight to publishing everything from test"), so every deck publishes on
+// production and self-hosted installs too (wave 1 and wave 2).
 import { PREVIEW_ENVS } from '../learn/library-courses/index.mjs'
 import { P1_LAPSUS } from './p1-lapsus.mjs'
 import { P2_PASSKEYS } from './p2-passkeys.mjs'
@@ -26,7 +26,7 @@ import { P7_SCRUM } from './p7-scrum.mjs'
  * is stored and listed under it, never under the library's default CC BY 4.0.
  */
 export const CATALOG_DECKS = Object.freeze([P1_LAPSUS, P3_CSF, P2_PASSKEYS, P4_TOP10, P6_GOVUK, P7_SCRUM])
-export const HELD_CATALOG_DECKS = Object.freeze(new Set([P4_TOP10.slug, P6_GOVUK.slug, P7_SCRUM.slug]))
+export const HELD_CATALOG_DECKS = Object.freeze(new Set([]))
 
 /** The decks a server seeds, by its settings.public.env: every deck on a preview, the unheld ones elsewhere. */
 export function seededCatalogDecks(env) {

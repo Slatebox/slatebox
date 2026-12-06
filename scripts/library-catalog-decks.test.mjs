@@ -10,7 +10,7 @@
 //   - the CSF wheel is one reusable set of notes;
 //   - share-alike: a deck adapted from a CC BY-SA 4.0 source is itself CC BY-SA 4.0, on the item, the citation card and
 //     the listing, with no extra restriction, and never the OWASP name in a title;
-//   - wave 1 published everywhere since the owner's 2026-12-06 greenlight; a held deck (wave 2) seeds on previews only;
+//   - all six published everywhere since the owner's 2026-12-06 greenlight (nothing held); a held deck seeds on previews only;
 //   - a phone frames a step's phone box.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
@@ -186,25 +186,27 @@ test('the CSF wheel is one reusable set of notes: a hub and five wedges, each na
   for (const glyph of ['gavel', 'shield', 'siren', 'rewind']) assert.ok(DECK_GLYPHS[glyph], glyph)
 })
 
-test('held: wave 2 seeds on previews only; wave 1 (owner greenlight 2026-12-06) seeds everywhere', () => {
-  const wave1 = ['lapsus-how-a-breach-happens', 'nist-csf-2-in-10-minutes', 'passkeys-explained']
-  const wave2 = ['web-app-security-risks-2025', 'eleven-design-principles-govuk', 'scrum-guide-in-10-minutes']
-  assert.deepEqual([...HELD_CATALOG_DECKS].sort(), [...wave2].sort())
-  for (const env of ['prod', 'production', undefined, 'selfhost', '']) assert.deepEqual(seededCatalogDecks(env).map((e) => e.slug), wave1, String(env))
-  for (const env of ['dev', 'test', 'stage']) assert.equal(seededCatalogDecks(env).length, 6, env)
+test('published (owner greenlight 2026-12-06): nothing held, so every server seeds all six, previews and production alike', () => {
+  assert.deepEqual([...HELD_CATALOG_DECKS], [])
+  for (const env of ['prod', 'production', undefined, 'selfhost', '', 'dev', 'test', 'stage']) {
+    assert.deepEqual(seededCatalogDecks(env).map((e) => e.slug), CATALOG_DECKS.map((e) => e.slug), String(env))
+  }
+  for (const slug of ['web-app-security-risks-2025', 'eleven-design-principles-govuk', 'scrum-guide-in-10-minutes']) {
+    assert.ok(seededCatalogDecks('prod').some((e) => e.slug === slug), `${slug}: published on production`)
+  }
 })
 
-test('seeded on production: the three unheld decks published, the held ones not, and re-seeding changes nothing', async () => {
+test('seeded on production: all six published, share-alike ones under CC BY-SA 4.0, and re-seeding changes nothing', async () => {
   const w = world()
   const report = await seedCatalogDecks({ ...w, env: 'prod' })
-  assert.equal(report.created.length, CATALOG_DECKS.length - HELD_CATALOG_DECKS.size)
+  assert.equal(report.created.length, 6)
   assert.deepEqual(report.unpublished, [])
   for (const e of CATALOG_DECKS) {
     const item = await w.items.findOne({ _id: CATALOG_DECK_PREFIX + e.slug })
-    if (HELD_CATALOG_DECKS.has(e.slug)) assert.ok(!item, e.slug)
-    else assert.equal(item.status, 'published', e.slug)
+    assert.equal(item.status, 'published', e.slug)
+    assert.equal(item.license, e.license || 'CC-BY-4.0', e.slug)
   }
-  assert.equal((await seedCatalogDecks({ ...w, env: 'prod' })).unchanged.length, CATALOG_DECKS.length - HELD_CATALOG_DECKS.size)
+  assert.equal((await seedCatalogDecks({ ...w, env: 'prod' })).unchanged.length, 6)
 })
 
 let n = 0
