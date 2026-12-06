@@ -169,6 +169,7 @@ import { canvasSurface, showMadeWith } from '../../api/common/made-with.mjs'
 import useInfographicSections from '../components/infographics/useInfographicSections'
 import { infographicsHere } from '../../api/common/infographics/flag.mjs'
 import { cullView, uncullView } from '../common/viewCull.mjs'
+import { noteIdsKey } from '../common/noteIdsKey.mjs'
 
 // With no connection after this long, a slate kept on this device opens from its copy (at once when the
 // browser knows it is offline).
@@ -438,8 +439,11 @@ export default function Canvas() {
   const maintainedIds = useAtomValue(maintainedNoteIds)
   const maintainedRef = React.useRef(maintainedIds)
   maintainedRef.current = maintainedIds
-  // Stop updating (or a recipe taking a note) while it is selected: its resize and turn handles follow.
-  React.useEffect(() => { slate.current?.v2?.updateSelectionResizeRotate?.() }, [maintainedIds])
+  // Stop updating (or a recipe taking a note) while it is selected: its resize and turn handles follow. Keyed on the ids,
+  // not the Set: an equal Set stored again (the enterprise chunk arriving at the first press) must not tear down the
+  // resize or turn that press began (noteIdsKey.mjs).
+  const maintainedKey = noteIdsKey(maintainedIds)
+  React.useEffect(() => { slate.current?.v2?.updateSelectionResizeRotate?.() }, [maintainedKey])
   // The line tool is drawing (see LineToolStatus).
   const [drawingLine, setDrawingLine] = React.useState(false)
   // The Pen (InkTools): what the engine says is on ({tool, color, size}), null when off; and a phone's "+ Add" → Draw.
