@@ -21,7 +21,7 @@ import IconButton from '@mui/material/IconButton'
 import CloseIcon from '@mui/icons-material/Close'
 import { googleStatus } from '../GoogleIntegration'
 import { pickFiles, preloadGoogle } from '../google'
-import { CRON_PRESETS, configFields, emptyPickerHint, switchOn, validateCron } from './recipesModel.mjs'
+import { CRON_PRESETS, configFields, emptyPickerHint, selectValue, switchOn, validateCron } from './recipesModel.mjs'
 
 function usePickerOptions(recipeId, picker, projectId = null) {
   const [options, setOptions] = useState(null)
@@ -326,7 +326,7 @@ export default function ConfigForm({ schema, recipeId, projectId = null, value, 
         }
         if (f.kind === 'select' || f.kind === 'multiselect') {
           return (
-            <TextField key={f.key} select label={f.label} required={f.required} value={f.multiple ? (v || []) : (v ?? '')}
+            <TextField key={f.key} select label={f.label} required={f.required} value={selectValue(f, v)}
               slotProps={{ select: { multiple: f.multiple } }} error={Boolean(error)} helperText={error || f.help}
               onChange={(e) => set(f.key, e.target.value)}>
               {f.options.map((o) => <MenuItem key={o} value={o}>{f.optionLabels?.[o] || o}</MenuItem>)}

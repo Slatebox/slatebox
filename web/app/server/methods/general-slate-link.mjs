@@ -90,3 +90,29 @@ export async function configureGeneralLink(
   }
   return link
 }
+
+/**
+ * A recipe's own setting opens or closes a slate's link (Living architecture's "Anyone with the link can
+ * view the architecture": enterprise/server/recipes/public-view.mjs linkSharingPlan). A person's choice
+ * always wins:
+ *   open   a Private slate becomes Unlisted, can view; a slate already Unlisted or Public is left as it is
+ *   close  an Unlisted slate becomes Private again only while its link is still what open made (can view,
+ *          no password or end date); a Public slate, or a link a person changed, is left as it is
+ * → whether the slate's sharing changed.
+ */
+export async function recipeLinkSharing({ board, boards, grants, secrets = null, session }, { open, generateKey }) {
+  if (!board?._id || !board.userId) return false
+  const visibility = board.options?.isPublic ? 'public' : board.options?.isUnlisted ? 'unlisted' : 'private'
+  const owner = { _id: board._id, userId: board.userId }
+  if (open) {
+    if (visibility !== 'private') return false
+    const asPrivate = { ...board, options: { ...(board.options || {}), isPrivate: true, isUnlisted: false, isPublic: false } }
+    await configureGeneralLink({ board: asPrivate, boards, grants, owner, session, secrets }, { type: 'unlisted', permission: 'READ', generateKey })
+    return true
+  }
+  if (visibility !== 'unlisted') return false
+  const link = await grants.findOne({ $or: [{ _id: board._id, userId: null }, { ...generalGrantSelector(board._id), type: 'unlisted' }] }, { session })
+  if (link && (link.guard || link.slateAccessPermissionId !== 'READ')) return false
+  await configureGeneralLink({ board, boards, grants, owner, session, secrets }, { type: 'private', permission: 'READ', generateKey })
+  return true
+}

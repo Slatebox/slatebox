@@ -95,3 +95,31 @@ export function createPublicView({ instances, now = () => Date.now() }) {
     return null
   }
 }
+
+/**
+ * What a run sets on the architecture's slates so their Share settings say what the recipe's setting
+ * means (DOGFOOD 2026-12-06: "On for public repositories" was set and the run left every slate Private
+ * in its Share dialog): [{ slateId, open }].
+ *   open: true   the slate opens to anyone with its link: made Unlisted, can view (slates.setLinkSharing
+ *                changes only a slate still Private: a person's own Public or Unlisted stays)
+ *   open: false  a slate this recipe opened before (instance.linkOpened) no longer opens this way (the
+ *                setting turned off, the repository made private): back to Private, unless a person
+ *                changed its link since
+ * Every slate the recipe keeps for a repository is asked on every run, so slates made before this
+ * existed are set on their next run.
+ */
+export function linkSharingPlan(instance, now = Date.now()) {
+  if (!instance || instance.recipeId !== ARCHITECTURE_RECIPE) return []
+  const opened = instance.linkOpened && typeof instance.linkOpened === 'object' ? instance.linkOpened : {}
+  const plan = []
+  const seen = new Set()
+  for (const [roleKey, slateId] of Object.entries(instance.slateMap || {})) {
+    if (typeof slateId !== 'string' || !slateId || seen.has(slateId)) continue
+    if (!PUBLIC_ROLES.includes(roleKeyParts(roleKey).role)) continue
+    seen.add(slateId)
+    const open = Boolean(publicViewOf(instance, slateId, now))
+    if (open) plan.push({ slateId, open: true })
+    else if (opened[slateId]) plan.push({ slateId, open: false })
+  }
+  return plan
+}
