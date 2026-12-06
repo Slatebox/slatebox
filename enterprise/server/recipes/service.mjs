@@ -515,10 +515,14 @@ export function createRecipeService(deps) {
       const finished = await runs.findOne({ _id: run._id })
       // never "Makes 0 slates": a preview that was stopped says so
       if (result.state === 'cancelled') refuse(409, 'preview_cancelled', 'The preview was stopped before it finished. Try again, or turn the recipe on and watch its first run.')
-      if (result.state === 'failed') refuse(422, 'preview_failed', 'The preview failed. Check the recipe\'s settings and its integration.', { code: finished?.error?.code || 'failed' })
+      // a failure says its real reason when the run knows it (out of agent credits, a repository the GitHub App
+      // cannot read: runner.mjs runNote), with the action that helps; else the general words
+      if (result.state === 'failed') refuse(422, 'preview_failed', finished?.note?.text || 'The preview failed. Check the recipe\'s settings and its integration.', { code: finished?.error?.code || 'failed', ...(finished?.note?.action && { action: finished.note.action }) })
       if (result.state === 'skipped') refuse(409, finished?.skippedReason === 'blocked_access' ? 'forbidden' : 'recipes_paused', finished?.skippedReason === 'blocked_access' ? 'The recipe\'s owner cannot edit this project.' : 'Recipes are paused here.')
       return {
         runId: run._id, state: result.state, slates: result.preview || [], wouldWrite: result.wouldWrite || [], stats: finished?.stats || null,
+        // what its person should know (drawn from the code only, a repository left out) and what helps
+        note: finished?.note || null,
         log: (finished?.log || []).map((l) => ({ level: l.level, code: l.code, msg: l.msg })),
         ...(instance.spec && { card: describeSpec(instance.spec) }),
       }

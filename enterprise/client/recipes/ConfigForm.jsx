@@ -212,12 +212,15 @@ function PickerField({ field, recipeId, projectId = null, value, onChange, error
   const options = usePickerOptions(recipeId, field.kind, projectId)
   const byValue = new Map((options || []).map((o) => [o.value, o]))
   const picked = (Array.isArray(value) ? value : value ? [value] : []).map((v) => byValue.get(v) || { value: v, label: v })
+  // a repository the GitHub App cannot read now: listed with how to fix it, never picked (a pick made before says so)
+  const unreadable = picked.find((o) => o.unreadable) || (options || []).find((o) => o.unreadable)
+  const hint = picked.some((o) => o.unreadable) ? unreadable.hint : unreadable ? 'A repository marked "can\'t read it" needs the Slatebox GitHub App to have access to it on GitHub.' : ''
   return (
     <Autocomplete multiple={field.multiple} options={options || []} loading={options === null} value={field.multiple ? picked : picked[0] || null}
-      getOptionLabel={(o) => o.label || o.value} isOptionEqualToValue={(a, b) => a.value === b.value}
+      getOptionLabel={(o) => o.label || o.value} isOptionEqualToValue={(a, b) => a.value === b.value} getOptionDisabled={(o) => Boolean(o.unreadable)}
       onChange={(e, next) => onChange(field.multiple ? next.map((o) => o.value) : next?.value ?? null)}
-      renderInput={(params) => <TextField {...params} label={field.label} required={field.required} error={Boolean(error)}
-        helperText={error || field.help || (options?.length === 0 ? emptyPickerHint(field.kind, { githubReady }) : '')} />} />
+      renderInput={(params) => <TextField {...params} label={field.label} required={field.required} error={Boolean(error) || picked.some((o) => o.unreadable)}
+        helperText={error || hint || field.help || (options?.length === 0 ? emptyPickerHint(field.kind, { githubReady }) : '')} data-picker-unreadable={unreadable ? '' : undefined} />} />
   )
 }
 

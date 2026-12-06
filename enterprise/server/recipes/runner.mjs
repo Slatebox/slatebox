@@ -25,7 +25,7 @@
 import { MAX_RECIPE_HOPS, optionalInUse } from '../../common/recipes/manifest.mjs'
 import { budgetLimits, createBudget, BudgetExceeded } from './budgets.mjs'
 import { createRecipeContext } from './context.mjs'
-import { createRecipeAI, recipeFeature } from './metering.mjs'
+import { createRecipeAI, meterRefusal, recipeFeature } from './metering.mjs'
 import { recipePrincipal, recipeTokenId, savesDirectly } from './principal.mjs'
 import { isRetryable, logLine, RECIPE_LIMITS } from './queue.mjs'
 import { CREDITS_NOTICE_MS, CREDITS_REASON, CREDITS_WORDS, isOutOfCredits } from './credits-pause.mjs'
@@ -93,6 +93,19 @@ const validDesired = (desired) => desired && Array.isArray(desired.slates)
  *         onRunDone(instance) (after a run is recorded: service.refreshCompanions),
  *         budgetOverrides, limits }
  */
+// Log lines whose words the run's person should see where the run is shown (the wizard, the recipe's card and
+// status), with the action that helps: out of agent credits (Add your own key / Top up) and a repository the
+// GitHub App cannot read (give it access). DOGFOOD-ARCH-2/3, 2026-12-05.
+export const NOTE_CODES = Object.freeze({ out_of_credits: 'credits', ai_allowance: 'credits', agent_refused: 'credits', repo_unreadable: 'github-access' })
+
+/** The note a run ends with: its first log line NOTE_CODES names, in words, or null. */
+export function runNote(log) {
+  const line = (log || []).find((l) => l && NOTE_CODES[l.code])
+  if (!line) return null
+  const more = (log || []).filter((l) => l && l.code === line.code).length - 1
+  return { text: `${line.msg}${more > 0 ? ` (and ${more} more)` : ''}`, action: NOTE_CODES[line.code] }
+}
+
 export function createRunner(deps) {
   const { store, queue, clock = Date.now, recipeFor, projects, switches, vendors = new Map(), slates, presence = null, permissions, outbound, intercepts = null, complete, prompts = null, withAI = (_i, fn) => fn(), audit = async () => {}, notify = async () => {}, onPaused = async () => {}, firstName = async () => null, quarantine = (v) => v, origin = () => '', budgetOverrides = () => null, limits = RECIPE_LIMITS, claimUse = async () => true } = deps
 
@@ -649,18 +662,21 @@ export function createRunner(deps) {
         if (run.mode !== 'preview') await stopInstance(instance, 'blocked_access', 'access', run)
         return { state: (await finish({ state: 'skipped', skippedReason: 'blocked_access', log: [logLine(clock(), 'warn', error.code, error.message)] })).state }
       }
-      const outcome = await withAI(instance, () => execute({ run, instance, manifest, recipe: entry, signal: controller.signal, say, log, progress }))
+      // (an action the meter refused to start: { refused } for a recipe that draws without its agent, metering.mjs)
+      const outcome = await withAI(instance, (action) => execute({ run, instance, manifest, recipe: entry, signal: controller.signal, say, log, progress, refusedBy: action?.refused || null }))
       if (run.mode === 'preview') {
-        await finish({ state: outcome.state, stats: outcome.stats, log, skippedReason: outcome.skippedReason || null })
-        return { state: outcome.state, preview: outcome.preview, wouldWrite: outcome.wouldWrite || [] }
+        await finish({ state: outcome.state, stats: outcome.stats, log, skippedReason: outcome.skippedReason || null, note: runNote(log) })
+        return { state: outcome.state, preview: outcome.preview, wouldWrite: outcome.wouldWrite || [], note: runNote(log) }
       }
-      const finished = await finish({ state: outcome.state, stats: outcome.stats, changes: outcome.changes, writes: outcome.writes, log, skippedReason: outcome.skippedReason || null, revisionBySlate: outcome.revisionBySlate, cursor: outcome.cursor })
+      const finished = await finish({ state: outcome.state, stats: outcome.stats, changes: outcome.changes, writes: outcome.writes, log, skippedReason: outcome.skippedReason || null, revisionBySlate: outcome.revisionBySlate, cursor: outcome.cursor, note: runNote(log) })
       await afterRun({ instance, manifest, run, outcome, finished, startedAt: started })
       return { state: finished.state, result: outcome }
     } catch (error) {
       const aborted = controller.signal.aborted
       const reasonCode = aborted ? controller.signal.reason?.code || 'timeout' : null
-      const err = aborted ? { name: 'Error', status: null, code: reasonCode } : error
+      // the meter's refusal (a Meteor.Error: its code on error.error, not error.code) keeps its code and its words
+      const refusal = aborted ? null : meterRefusal(error)
+      const err = aborted ? { name: 'Error', status: null, code: reasonCode } : refusal && !error?.code ? { name: 'Error', status: 402, code: refusal.code } : error
       if (error instanceof SignInNeeded && run.mode !== 'preview') await stopInstance(instance, 'needs_sign_in', 'sign_in', run)
       if (error?.name === 'GrantRevoked' && run.mode !== 'preview') await stopInstance(instance, 'paused', 'grant_revoked', run)
       if (error instanceof RunStopped) {
@@ -684,9 +700,11 @@ export function createRunner(deps) {
       }
       // The server log keeps where an unexpected failure came from (a stack: code paths, never content).
       if (!aborted && !(error instanceof SignInNeeded) && !Number.isInteger(error?.status)) deps.onUnexpected?.(error, { runId: run._id, recipeId: instance.recipeId })
-      say('error', err?.code || 'failed', error instanceof SignInNeeded ? error.message : aborted ? (reasonCode === 'cancelled' ? 'The run was canceled.' : 'The run took longer than 10 minutes.') : 'The run failed.')
+      if (refusal) say('warn', 'agent_refused', `The agent could not start: ${refusal.message || 'no agent requests are left'}. Add your own key or top up.`)
+      // an error that names its reason for people (error.forPeople: a repository the GitHub App cannot read) says it
+      say('error', err?.code || 'failed', error instanceof SignInNeeded || error?.forPeople ? error.message : aborted ? (reasonCode === 'cancelled' ? 'The run was canceled.' : 'The run took longer than 10 minutes.') : 'The run failed.')
       const retryable = run.mode !== 'preview' && !(error instanceof SignInNeeded) && reasonCode !== 'cancelled' && (aborted || isRetryable(error))
-      const finished = await finish({ state: reasonCode === 'cancelled' ? 'cancelled' : 'failed', log, error: err, retryable, changes: progress.changes })
+      const finished = await finish({ state: reasonCode === 'cancelled' ? 'cancelled' : 'failed', log, error: err, retryable, changes: progress.changes, note: runNote(log) || (error?.forPeople ? { text: error.message, action: error.action || null } : null) })
       if (finished.paused) {
         await emitSafe({ type: 'recipe.paused', instance, run, data: { reason: 'failures', by: null } })
         await audit({ action: 'recipe.paused', instance, details: { instanceId: instance._id, reason: 'failures' } })
@@ -702,13 +720,13 @@ export function createRunner(deps) {
     }
   }
 
-  async function execute({ run, instance, manifest, recipe, signal, say, log, progress = { changes: [] } }) {
+  async function execute({ run, instance, manifest, recipe, signal, say, log, progress = { changes: [] }, refusedBy = null }) {
     const budget = createBudget(budgetLimits(manifest.cost.class, budgetOverrides()))
     let partial = null
     const principal = recipePrincipal(instance, run._id, manifest)
     const vendorSessions = await openVendors(instance, manifest, signal, budget)
     // (the request feature AI control routes it by: the manifest's own agent feature, else recipes)
-    const ai = createRecipeAI({ instance, recipeId: manifest.id, budget, complete, prompts, signal, claimUse, requestFeature: recipeFeature(manifest), onRefused: (code) => { partial = partial || (code === 'budget' ? 'budget' : 'ai_refused') }, log: say })
+    const ai = createRecipeAI({ instance, recipeId: manifest.id, budget, complete, prompts, signal, claimUse, requestFeature: recipeFeature(manifest), onRefused: (code) => { partial = partial || (code === 'budget' ? 'budget' : 'ai_refused') }, log: say, refusedBy })
     const { ctx, log: recipeLog, emitted, cursor, cursorChanged } = createRecipeContext({
       instance, run, manifest, signal, clock, budget, vendors: vendorSessions, ai, store, quarantine,
       readSlate: async (role, key = '') => {
@@ -747,33 +765,17 @@ export function createRunner(deps) {
     const stats = { vendorCalls: 0, tokensIn: 0, tokensOut: 0, ops: 0, added: 0, updated: 0, removed: 0, keptByPerson: 0, slatesChanged: [] }
     const finalize = (extra) => Object.assign(stats, budget.used, extra)
 
-    if (run.mode === 'preview') {
-      const preview = []
-      for (const entryDesired of desired.slates) {
-        const target = await slateFor(instance, entryDesired, { create: false })
-        if (!target) continue
-        let slate = target.slate
-        for (const plan of target.mapped ? entryDesired.plans || [] : []) slate = slates.applyPreview(slate, plan)
-        const owned = target.slateId ? await ownedNotes(instance._id, target.slateId) : new Map()
-        const result = reconcileSlate({ desired: entryDesired, current: slate, owned, prefix: manifest.idPrefix, instanceId: instance._id, slateId: target.slateId || 'preview', now: new Date(clock()) })
-        for (const plan of result.plans) slate = slates.applyPreview(slate, plan)
-        preview.push({ role: entryDesired.role, key: entryDesired.key || '', name: entryDesired.name, slate, counts: result.stats })
-        for (const key of ['added', 'updated', 'removed', 'keptByPerson']) stats[key] += result.stats[key]
-      }
-      finalize({})
-      // What it would change outside Slatebox, as words only: nothing is posted, no card is made.
-      const wouldWrite = (answer.writes || []).slice(0, 20).map((w) => ({ kind: w.kind, target: targetLine(w.target || {}), text: String(w.body?.text || '').slice(0, 300) }))
-      return { state: partial ? 'partial' : 'done', stats, preview, wouldWrite, skippedReason: null }
-    }
-
     // Links a recipe names as { url } or { slate: { role, key } } (one of its own slates) become the
     // address a note carries. Every slate of the run that links to another of its slates is made first
     // (empty, in its folder), so links down to a part's slate and up its breadcrumb resolve on the first
-    // run, whatever the order.
+    // run, whatever the order. A preview makes no slate: there a link to a slate not made yet is linkSoon.
+    // The preview and the run resolve links on this one path, so Preview shows what Turn on saves
+    // (DOGFOOD-ARCH-1, 2026-12-05: links were resolved only after the preview had returned, so the engine
+    // refused every { url } link with invalid_operation_plan and the wizard's Preview failed for every repo).
     const linksSlates = (d) => [...(d.graph?.nodes || []), ...(d.notes || []), ...(d.boards || []).flatMap((b) => b.cards || [])].some((item) => item?.link?.slate?.role)
     const named = new Set()
     for (const d of desired.slates) for (const item of [...(d.graph?.nodes || []), ...(d.notes || [])]) if (item?.link?.slate?.role) named.add(item.link.slate.key ? `${item.link.slate.role}/${item.link.slate.key}` : item.link.slate.role)
-    if (desired.slates.some(linksSlates)) {
+    if (run.mode !== 'preview' && desired.slates.some(linksSlates)) {
       for (const d of desired.slates) {
         if (d.slateId || !(d.graph || d.notes || d.boards) || !named.has(roleKeyOf(d))) continue
         if (signal.aborted) throw signal.reason
@@ -806,6 +808,25 @@ export function createRunner(deps) {
         ...(d.notes && { notes: await withLinks(d.notes) }),
         ...(d.boards && { boards: await Promise.all(d.boards.map(async (b) => ({ ...b, cards: await withLinks(b.cards) }))) }),
       }))),
+    }
+
+    if (run.mode === 'preview') {
+      const preview = []
+      for (const entryDesired of desired.slates) {
+        const target = await slateFor(instance, entryDesired, { create: false })
+        if (!target) continue
+        let slate = target.slate
+        for (const plan of target.mapped ? entryDesired.plans || [] : []) slate = slates.applyPreview(slate, plan)
+        const owned = target.slateId ? await ownedNotes(instance._id, target.slateId) : new Map()
+        const result = reconcileSlate({ desired: entryDesired, current: slate, owned, prefix: manifest.idPrefix, instanceId: instance._id, slateId: target.slateId || 'preview', now: new Date(clock()) })
+        for (const plan of result.plans) slate = slates.applyPreview(slate, plan)
+        preview.push({ role: entryDesired.role, key: entryDesired.key || '', name: entryDesired.name, slate, counts: result.stats })
+        for (const key of ['added', 'updated', 'removed', 'keptByPerson']) stats[key] += result.stats[key]
+      }
+      finalize({})
+      // What it would change outside Slatebox, as words only: nothing is posted, no card is made.
+      const wouldWrite = (answer.writes || []).slice(0, 20).map((w) => ({ kind: w.kind, target: targetLine(w.target || {}), text: String(w.body?.text || '').slice(0, 300) }))
+      return { state: partial ? 'partial' : 'done', stats, preview, wouldWrite, skippedReason: null }
     }
 
     // A mapped slate with plans that cannot take them (agents paused on it): nothing is saved or sent

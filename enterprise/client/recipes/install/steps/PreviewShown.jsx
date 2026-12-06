@@ -9,17 +9,18 @@ import Typography from '@mui/material/Typography'
 import SnapSlate from '/imports/ui/components/SnapSlate'
 import usePhoneView from '/imports/ui/common/usePhoneView'
 import { previewSummary } from '../../recipesModel.mjs'
+import RunNote from './RunNote'
 
 const counts = (s) => [s.counts?.notes && `${s.counts.notes} notes`, s.counts?.connectors && `${s.counts.connectors} connectors`, s.counts?.cards && `${s.counts.cards} cards`].filter(Boolean).join(' · ') || 'Empty for now'
 
-export default function PreviewShown({ preview }) {
+export default function PreviewShown({ preview, githubUrl = null }) {
   const phone = usePhoneView()
   if (!preview) return null
   const slates = preview.slates || []
   return (
     <Box sx={{ display: 'grid', gap: 1.5 }} data-recipe-preview="">
       <Typography>{previewSummary(preview)}</Typography>
-      {preview.partial && <Typography variant="body2" color="text.secondary">Part of it was left out to stay within its budget: {preview.partial}.</Typography>}
+      {preview.note?.text && <RunNote text={preview.note.text} action={preview.note.action} githubUrl={githubUrl} />}
       {phone
         ? (
           <Box component="ul" sx={{ m: 0, pl: 2.5 }}>

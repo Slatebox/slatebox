@@ -19,6 +19,7 @@ import { diffCounts, specDiff } from '/imports/api/common/architecture/spec-diff
 import { SPEC_VERSION } from '/imports/api/common/architecture/spec.mjs'
 import { factsAt } from '/imports/api/common/architecture/scan.mjs'
 import { commitUrl, shortSha } from '../_github-code/look.mjs'
+import { noneReadable, unreadableRepo, unreadableWords } from '../_github-code/unreadable.mjs'
 import { apiSurface, changeBoards, changeRows } from './render.mjs'
 import { isPullTrigger, runPullRequests } from './pr.mjs'
 import { specViews } from './views.mjs'
@@ -98,80 +99,90 @@ export default async function run(ctx) {
   let partial = null
   const touched = reposOf(trigger, config)
 
+  // one repository the GitHub App cannot read is skipped with a note naming it; the others are drawn
+  const unreadable = []
   for (const repo of touched) {
-    const head = await github.head(repo)
-    // whether GitHub says the repository is private, and when it was read, kept on every run (a repository
-    // made private closes its architecture to anyone with the link at its next run; one not read again
-    // within a day and a half closes too: server/recipes/public-view.mjs)
-    const visibility = typeof head.private === 'boolean' ? { private: head.private, visibilityAt: now } : {}
-    cursor.repos[repo] = { ...(cursor.repos[repo] || {}), ...visibility }
-    const stored = (await ctx.ledger.get(`facts:${repo}`)) ?? null
-    const scan = await factsAt(github, repo, head.sha, { config, stored })
-    stats.repos += 1
-    stats[scan.mode] += 1
-    const kept = scan.mode === 'same' ? await ctx.ledger.get(`model:${repo}`) : null
-    if (kept) {
-      ctx.log('info', 'unchanged', `${repo} is at ${shortSha(head.sha)} as before`)
-      // a spec kept from before this version (or none yet), or a box a person renamed: built again from
-      // the facts kept (no vendor call; a person's name alone asks no agent)
-      const renamed = await takeOverrides(ctx, repo)
-      const spec = await ctx.ledger.get(`spec:${repo}`)
-      if (renamed || spec?.version !== SPEC_VERSION || spec.sha !== kept.sha) {
-        const full = buildModel({ repo, sha: kept.sha, facts: scan.facts, context: scan.context, config })
-        const made = await specOf(ctx, repo, full, scan.context, config, commitUrl(repo, kept.sha))
-        if (made.partial) partial = made.partial
+    try {
+      const head = await github.head(repo)
+      // whether GitHub says the repository is private, and when it was read, kept on every run (a repository
+      // made private closes its architecture to anyone with the link at its next run; one not read again
+      // within a day and a half closes too: server/recipes/public-view.mjs)
+      const visibility = typeof head.private === 'boolean' ? { private: head.private, visibilityAt: now } : {}
+      cursor.repos[repo] = { ...(cursor.repos[repo] || {}), ...visibility }
+      const stored = (await ctx.ledger.get(`facts:${repo}`)) ?? null
+      const scan = await factsAt(github, repo, head.sha, { config, stored })
+      stats.repos += 1
+      stats[scan.mode] += 1
+      const kept = scan.mode === 'same' ? await ctx.ledger.get(`model:${repo}`) : null
+      if (kept) {
+        ctx.log('info', 'unchanged', `${repo} is at ${shortSha(head.sha)} as before`)
+        // a spec kept from before this version (or none yet), or a box a person renamed: built again from
+        // the facts kept (no vendor call; a person's name alone asks no agent)
+        const renamed = await takeOverrides(ctx, repo)
+        const spec = await ctx.ledger.get(`spec:${repo}`)
+        if (renamed || spec?.version !== SPEC_VERSION || spec.sha !== kept.sha) {
+          const full = buildModel({ repo, sha: kept.sha, facts: scan.facts, context: scan.context, config })
+          const made = await specOf(ctx, repo, full, scan.context, config, commitUrl(repo, kept.sha))
+          if (made.partial) partial = made.partial
+        }
+        continue
       }
-      continue
-    }
-    const model = { ...buildModel({ repo, sha: head.sha, facts: scan.facts, context: scan.context, config }), branch: head.defaultBranch, at: now }
-    const beforeModel = (await ctx.ledger.get(`model:${repo}`)) ?? null
-    await ctx.ledger.upsert([
-      { key: `facts:${repo}`, kind: 'facts', data: { sha: scan.sha, configKey: scan.configKey, facts: scan.facts, context: scan.context }, sourceRef: commitUrl(repo, head.sha) },
-      // (file-to-file imports are rebuilt from the facts whenever they are needed: not kept twice)
-      { key: `model:${repo}`, kind: 'model', data: { ...model, fileEdges: undefined }, sourceRef: commitUrl(repo, head.sha) },
-    ])
-    await takeOverrides(ctx, repo)
-    const made = await specOf(ctx, repo, model, scan.context, config, commitUrl(repo, head.sha), beforeModel)
-    if (made.partial) partial = made.partial
-    if (scan.skipped?.length) ctx.log('warn', 'files_skipped', `${scan.skipped.length} files over 1 MB in ${repo} were not read`)
-    ctx.log('info', `scan_${scan.mode}`, `${repo} @ ${shortSha(head.sha)}: ${model.modules.length} modules, ${model.services.length} services, ${model.endpoints.length} endpoints`)
+      const model = { ...buildModel({ repo, sha: head.sha, facts: scan.facts, context: scan.context, config }), branch: head.defaultBranch, at: now }
+      const beforeModel = (await ctx.ledger.get(`model:${repo}`)) ?? null
+      await ctx.ledger.upsert([
+        { key: `facts:${repo}`, kind: 'facts', data: { sha: scan.sha, configKey: scan.configKey, facts: scan.facts, context: scan.context }, sourceRef: commitUrl(repo, head.sha) },
+        // (file-to-file imports are rebuilt from the facts whenever they are needed: not kept twice)
+        { key: `model:${repo}`, kind: 'model', data: { ...model, fileEdges: undefined }, sourceRef: commitUrl(repo, head.sha) },
+      ])
+      await takeOverrides(ctx, repo)
+      const made = await specOf(ctx, repo, model, scan.context, config, commitUrl(repo, head.sha), beforeModel)
+      if (made.partial) partial = made.partial
+      if (scan.skipped?.length) ctx.log('warn', 'files_skipped', `${scan.skipped.length} files over 1 MB in ${repo} were not read`)
+      ctx.log('info', `scan_${scan.mode}`, `${repo} @ ${shortSha(head.sha)}: ${model.modules.length} modules, ${model.services.length} services, ${model.endpoints.length} endpoints`)
 
-    // What changed, when there was a spec before to compare with (a first scan is not a change). An
-    // empty diff (a push that only edits code) makes no card, no event and so no pull request.
-    const delta = made.diff
-    if (delta) {
-      const merged = []
-      for (const c of scan.commits || []) {
-        const m = MERGE_LINE.exec(c.message)
-        if (m) merged.push({ number: Number(m[1]), title: (m[2] || '').slice(0, 120) })
+      // What changed, when there was a spec before to compare with (a first scan is not a change). An
+      // empty diff (a push that only edits code) makes no card, no event and so no pull request.
+      const delta = made.diff
+      if (delta) {
+        const merged = []
+        for (const c of scan.commits || []) {
+          const m = MERGE_LINE.exec(c.message)
+          if (m) merged.push({ number: Number(m[1]), title: (m[2] || '').slice(0, 120) })
+        }
+        const rows = changeRows(repo, head.sha, delta, { at: now, before: made.before, after: made.spec, merged })
+        if (rows.length) await ctx.ledger.upsert(rows)
+        const nameOf = (key) => made.spec.elements.find((e) => e.key === key)?.name ?? made.before.elements.find((e) => e.key === key)?.name ?? key
+        // flat: an event's data is names and numbers (enterprise/common/recipes/events.mjs)
+        for (const f of delta.added.flows.slice(0, 20)) ctx.emit('architecture.new_flow', { repo, from: f.from, to: f.to, fromName: nameOf(f.from), toName: nameOf(f.to), intent: f.intent ?? null, protocol: f.protocol ?? null })
+        for (const c of delta.newCycles.slice(0, 10)) ctx.emit('architecture.cycle_detected', { repo, parts: c, names: c.map(nameOf) })
+        for (const r of delta.renamed) ctx.emit('architecture.renamed', { repo, key: r.key, from: r.from, to: r.to })
+        if (!delta.empty) ctx.emit('architecture.updated', { repo, sha: head.sha, ...diffCounts(delta) })
+        if (config.checkRun && trigger.event === 'github.push') {
+          const counts = diffCounts(delta)
+          const boxes = counts.containersAdded + counts.componentsAdded + counts.outsideAdded + counts.storesAdded + counts.containersRemoved + counts.componentsRemoved + counts.outsideRemoved + counts.storesRemoved
+          writes.push({
+            kind: 'github.check_run',
+            target: { repo, headSha: head.sha },
+            body: {
+              name: 'Slatebox architecture',
+              title: delta.empty ? 'No architectural change' : 'Architecture changed',
+              summary: `${boxes} part${boxes === 1 ? '' : 's'} added or removed, ${counts.flowsAdded} new link${counts.flowsAdded === 1 ? '' : 's'}, ${delta.newCycles.length} new import cycle${delta.newCycles.length === 1 ? '' : 's'}.`,
+              detailsSlate: { role: 'arch-containers', key: repo },
+            },
+            key: `check:${repo}:${head.sha}`,
+          })
+        }
       }
-      const rows = changeRows(repo, head.sha, delta, { at: now, before: made.before, after: made.spec, merged })
-      if (rows.length) await ctx.ledger.upsert(rows)
-      const nameOf = (key) => made.spec.elements.find((e) => e.key === key)?.name ?? made.before.elements.find((e) => e.key === key)?.name ?? key
-      // flat: an event's data is names and numbers (enterprise/common/recipes/events.mjs)
-      for (const f of delta.added.flows.slice(0, 20)) ctx.emit('architecture.new_flow', { repo, from: f.from, to: f.to, fromName: nameOf(f.from), toName: nameOf(f.to), intent: f.intent ?? null, protocol: f.protocol ?? null })
-      for (const c of delta.newCycles.slice(0, 10)) ctx.emit('architecture.cycle_detected', { repo, parts: c, names: c.map(nameOf) })
-      for (const r of delta.renamed) ctx.emit('architecture.renamed', { repo, key: r.key, from: r.from, to: r.to })
-      if (!delta.empty) ctx.emit('architecture.updated', { repo, sha: head.sha, ...diffCounts(delta) })
-      if (config.checkRun && trigger.event === 'github.push') {
-        const counts = diffCounts(delta)
-        const boxes = counts.containersAdded + counts.componentsAdded + counts.outsideAdded + counts.storesAdded + counts.containersRemoved + counts.componentsRemoved + counts.outsideRemoved + counts.storesRemoved
-        writes.push({
-          kind: 'github.check_run',
-          target: { repo, headSha: head.sha },
-          body: {
-            name: 'Slatebox architecture',
-            title: delta.empty ? 'No architectural change' : 'Architecture changed',
-            summary: `${boxes} part${boxes === 1 ? '' : 's'} added or removed, ${counts.flowsAdded} new link${counts.flowsAdded === 1 ? '' : 's'}, ${delta.newCycles.length} new import cycle${delta.newCycles.length === 1 ? '' : 's'}.`,
-            detailsSlate: { role: 'arch-containers', key: repo },
-          },
-          key: `check:${repo}:${head.sha}`,
-        })
-      }
-    }
 
-    cursor.repos[repo] = { sha: head.sha, at: now, ...visibility }
+      cursor.repos[repo] = { sha: head.sha, at: now, ...visibility }
+    } catch (error) {
+      if (!unreadableRepo(error)) throw error
+      ctx.log('warn', 'repo_unreadable', unreadableWords(repo))
+      unreadable.push(repo)
+      partial = partial || 'unreadable'
+    }
   }
+  if (unreadable.length && unreadable.length === touched.length && touched.length === (config.repos || []).length) throw noneReadable(unreadable)
 
   // An inbound deploy stamp ({ env, version }) lands on the Containers view's legend.
   if (trigger.kind === 'inbound' && trigger.input?.env && trigger.input?.version) {

@@ -60,11 +60,48 @@ export const runsWithoutAgent = (instance, manifest) => (instance?.recipeId === 
  * Runs fn inside one metered action for the instance's owner (runAIAction from server/metering/context.mjs),
  * unless the run never asks its agent (runsWithoutAgent): then it runs outside one, and any model call is
  * refused by the meter's own gate.
+ *
+ * A recipe that draws from its source alone when its agent may not answer (manifest.fallback 'code': Living
+ * architecture) still runs when the meter refuses to start the action (no allowance or credits left, Pro past
+ * due...): fn gets { refused: { code, message } } instead of an action, its agent answers nothing (ctx.ai.json
+ * null, claim false) and the run ends partial with the deterministic drawing (DOGFOOD-ARCH-2, 2026-12-05: the
+ * refusal was thrown before the recipe ran, so the run failed with a bare "failed"). Any other recipe, or an
+ * error from fn itself, is thrown as before.
  */
-export const withRecipeAI = (runAIAction, manifestFor = () => null) => (instance, fn) =>
-  (runsWithoutAgent(instance, manifestFor(instance))
-    ? fn(null)
-    : runAIAction({ feature: recipeFeature(manifestFor(instance)), userId: instance.ownerId, detached: true, countsAsDraft: false }, fn))
+export const withRecipeAI = (runAIAction, manifestFor = () => null) => async (instance, fn) => {
+  const manifest = manifestFor(instance)
+  if (runsWithoutAgent(instance, manifest)) return fn(null)
+  let entered = false
+  try {
+    return await runAIAction({ feature: recipeFeature(manifest), userId: instance.ownerId, detached: true, countsAsDraft: false }, (action) => {
+      entered = true
+      return fn(action)
+    })
+  } catch (error) {
+    if (entered || !drawsWithoutAgent(manifest) || !meterRefusal(error)) throw error
+    return fn({ refused: meterRefusal(error) })
+  }
+}
+
+/** Whether a recipe draws from its source alone when its agent may not answer (manifest.fallback 'code'). */
+export const drawsWithoutAgent = (manifest) => manifest?.fallback === 'code'
+
+/**
+ * The meter's refusal of an agent request (a Meteor.Error: error.error is its code, error.reason its words;
+ * server/metering/meter-core.mjs, policy.mjs), as { code, message }, or null for any other error.
+ */
+export function meterRefusal(error) {
+  const code = typeof error?.error === 'string' ? error.error : null
+  if (!code || !/^[a-z][a-z0-9_-]{0,40}$/.test(code)) return null
+  const message = String(error.reason || error.message || '').replace(/\s*\[[^\]]*\]\s*$/, '').replace(/[.\s]+$/, '').slice(0, 300)
+  return { code, message }
+}
+
+// What a run drawn without its agent says, on its log, in the wizard and on the recipe's status.
+export const CODE_ONLY_WORDS = Object.freeze({
+  line: 'Drawn from your code only; agent labels are off because your agent credits ran out. Add your own key or top up for agent-written names.',
+  short: 'Drawn from your code only',
+})
 
 /**
  * The meter feature a recipe's run is charged as: 'recipes', or the manifest's own aiFeature when the
@@ -83,9 +120,14 @@ export const estimateTokens = (text) => Math.ceil(String(text || '').length / 4)
  *   budget   the run's budget (budgets.mjs)
  *   onRefused(code)  the run ends partial with this reason
  */
-export function createRecipeAI({ instance, recipeId, budget, complete, prompts = null, signal = null, onRefused = () => {}, log = () => {}, claimUse = async () => true, requestFeature = AI_FEATURE }) {
-  let refused = null
-  let claimed = null
+export function createRecipeAI({ instance, recipeId, budget, complete, prompts = null, signal = null, onRefused = () => {}, log = () => {}, claimUse = async () => true, requestFeature = AI_FEATURE, refusedBy = null }) {
+  // refusedBy: the meter refused this run's agent before it started (withRecipeAI): nothing is asked
+  let refused = refusedBy?.code || null
+  let claimed = refused ? false : null
+  if (refused) {
+    onRefused('ai_refused')
+    log('warn', 'out_of_credits', CODE_ONLY_WORDS.line)
+  }
   // A run that will ask its agent takes one use first (context.mjs countAgentRequest: on the free
   // agent allowance a use of today's; with credits or an own key, nothing to count). false: none is
   // left, the run keeps its deterministic part (ai_refused).

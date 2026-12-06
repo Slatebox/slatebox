@@ -353,10 +353,8 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
   }
   // a picker's choices for the person: GitHub repositories the Slatebox App shows them, their Slack channels, their Linear teams
   const pickerOptionsFor = async (userId, picker) => {
-    if (picker === 'repos' && vendors.get('github')) {
-      const seen = await vendors.get('github').stores.installations.forUser(userId)
-      return seen.flatMap((i) => i.repos.map((repo) => ({ value: repo, label: i.account ? `${repo} (${i.account})` : repo })))
-    }
+    // (each checked against what the App can read now: one it cannot is marked, never ticked; vendors/github)
+    if (picker === 'repos' && vendors.get('github')) return vendors.get('github').repoOptions(userId)
     if (picker === 'channels' && vendors.get('slack')?.channelsFor) return vendors.get('slack').channelsFor(userId)
     if (picker === 'linear-teams' && vendors.get('linear')?.teamsFor) return vendors.get('linear').teamsFor(userId)
     // Living architecture: infrastructure's clouds: each one and whether the person connected it
@@ -543,7 +541,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     if (typeof instanceId !== 'string' || !this.userId || !isUnlocked()) return this.ready()
     const instance = await store.instances.findOne({ _id: instanceId })
     if (!instance || !(await projects.roleFor(this.userId, instance.projectId))) return this.ready()
-    return collections.recipeRuns.find({ instanceId, mode: 'run' }, { sort: { created: -1 }, limit: Math.min(50, Number(limit) || 20), fields: { trigger: 1, state: 1, created: 1, startedAt: 1, finishedAt: 1, durationMs: 1, stats: 1, changes: 1, writes: 1, skippedReason: 1, error: 1, instanceId: 1 } })
+    return collections.recipeRuns.find({ instanceId, mode: 'run' }, { sort: { created: -1 }, limit: Math.min(50, Number(limit) || 20), fields: { trigger: 1, state: 1, created: 1, startedAt: 1, finishedAt: 1, durationMs: 1, stats: 1, changes: 1, writes: 1, skippedReason: 1, error: 1, note: 1, instanceId: 1 } })
   })
   Meteor.publish('recipes.notesOn', async function notesOn(shareId) {
     if (typeof shareId !== 'string' || !isUnlocked()) return this.ready()

@@ -303,7 +303,7 @@ export function createRecipeQueue({ store, clock = Date.now, worker = 'w', limit
    * so: { requeued: true }); a final failure counts toward the pause.
    * → { state, requeued, paused }
    */
-  async function finish(runId, { state, stats = null, changes = [], writes = [], log = [], error = null, skippedReason = null, retryable = false, revisionBySlate = null, cursor } = {}) {
+  async function finish(runId, { state, stats = null, changes = [], writes = [], log = [], error = null, skippedReason = null, retryable = false, revisionBySlate = null, cursor, note = null } = {}) {
     if (!FINAL_STATES.includes(state)) throw new Error(`finish: ${state} is not a final state`)
     const now = clock()
     const run = await runs.findOne({ _id: runId })
@@ -311,6 +311,8 @@ export function createRecipeQueue({ store, clock = Date.now, worker = 'w', limit
     running.delete(runId)
     const cleanError = error ? { name: String(error.name || 'Error').slice(0, 60), status: Number.isInteger(error.status) ? error.status : null, code: String(error.code || 'failed').slice(0, 60) } : null
     const lines = [...(run.log || []), ...log].slice(-limits.logLines)
+    // what the run's person should know about how it ended, in words, and what helps (runner.mjs runNote)
+    const cleanNote = note?.text ? { text: String(note.text).slice(0, 300), action: typeof note.action === 'string' ? note.action.slice(0, 20) : null } : null
     // what an earlier attempt of this run already saved stays on its record (it can be undone)
     changes = keptChanges(run.changes, changes)
     const delay = state === 'failed' && retryable ? backoffFor(run.attempts || 0, limits) : null
@@ -326,7 +328,7 @@ export function createRecipeQueue({ store, clock = Date.now, worker = 'w', limit
     const finalState = run.cancelRequested && state !== 'done' ? 'cancelled' : state
     const started = run.startedAt ? new Date(run.startedAt).getTime() : now
     await runs.updateOne({ _id: runId }, {
-      $set: { state: finalState, stats, changes, writes, log: lines, error: cleanError, skippedReason, finishedAt: asDate(now), durationMs: Math.max(0, now - started), leaseUntil: null },
+      $set: { state: finalState, stats, changes, writes, log: lines, error: cleanError, skippedReason, note: cleanNote, finishedAt: asDate(now), durationMs: Math.max(0, now - started), leaseUntil: null },
     })
     await unlock()
     if (run.mode === 'preview') return { state: finalState, requeued: false, paused: false }
@@ -334,7 +336,7 @@ export function createRecipeQueue({ store, clock = Date.now, worker = 'w', limit
     if (!instance) return { state: finalState, requeued: false, paused: false }
     const changed = (stats?.added || 0) + (stats?.updated || 0) + (stats?.removed || 0)
     const set = {
-      lastRun: { at: asDate(now), runId, outcome: finalState, changed, revisionBySlate: revisionBySlate || instance.lastRun?.revisionBySlate || {} },
+      lastRun: { at: asDate(now), runId, outcome: finalState, changed, note: cleanNote, revisionBySlate: revisionBySlate || instance.lastRun?.revisionBySlate || {} },
       updated: asDate(now),
     }
     if (cursor !== undefined) set.cursor = cursor

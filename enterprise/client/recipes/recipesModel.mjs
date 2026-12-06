@@ -103,15 +103,27 @@ export function runStatusLine(instance, now = Date.now()) {
   return lastRunLine(instance?.lastRun, now)
 }
 
-/** "2 min ago · 3 notes changed" for an instance card. */
+/** "2 min ago · 3 notes changed" for an instance card; a run's note (runner.mjs runNote) says why it was partial or failed. */
 export function lastRunLine(lastRun, now = Date.now()) {
   if (!lastRun?.at) return 'No runs yet'
   const when = ago(lastRun.at, now)
   const changed = Number(lastRun.ops ?? lastRun.changed ?? 0)
-  if (lastRun.outcome === 'failed') return `${when} · failed (Runs says why)`
+  const note = typeof lastRun.note?.text === 'string' && lastRun.note.text ? lastRun.note.text : null
+  if (lastRun.outcome === 'failed') return note ? `${when} · failed: ${note}` : `${when} · failed (Runs says why)`
   if (lastRun.outcome === 'skipped') return `${when} · skipped`
   const line = `${when} · ${changed ? `${plural(changed, 'note')} changed` : 'nothing changed'}`
-  return lastRun.outcome === 'partial' ? `${line} · done in part` : line
+  return lastRun.outcome === 'partial' ? `${line} · done in part${note ? `: ${note}` : ''}` : line
+}
+
+/**
+ * The buttons a run's note offers (runner.mjs NOTE_CODES): out of agent credits, Add your own key and Top up
+ * (both on the Credits tab); a repository the GitHub App cannot read, its access on GitHub (githubUrl, when known).
+ * → [{ label, href }]
+ */
+export function noteActions(action, { githubUrl = null } = {}) {
+  if (action === 'credits') return [{ label: 'Add your own key', href: '/profile?tab=credits' }, { label: 'Top up', href: '/profile?tab=credits' }]
+  if (action === 'github-access' && githubUrl) return [{ label: 'Give access on GitHub', href: githubUrl }]
+  return []
 }
 
 export const EVENT_TRIGGER_WORDS = Object.freeze({

@@ -56,8 +56,10 @@ export function runLine(run) {
   if (!run) return 'Starting its first run…'
   if (run.state === 'queued') return 'Its first run is about to start…'
   if (run.state === 'running') return 'Building your slates…'
-  if (run.state === 'done' || run.state === 'partial') return 'Your slates are ready.'
-  if (run.state === 'failed') return 'Its first run failed. See Runs in the project for what happened; it tries again on its next update.'
+  if (run.state === 'done') return 'Your slates are ready.'
+  // (a run's note: drawn from the code only, a repository left out; runner.mjs runNote)
+  if (run.state === 'partial') return run.note?.text ? `Your slates are ready. ${run.note.text}` : 'Your slates are ready.'
+  if (run.state === 'failed') return run.note?.text ? `Its first run failed: ${run.note.text}` : 'Its first run failed. See Runs in the project for what happened; it tries again on its next update.'
   return 'Its first run was skipped. See Runs in the project.'
 }
 export const runFinished = (run) => Boolean(run && ['done', 'partial', 'failed', 'skipped', 'cancelled'].includes(run.state))

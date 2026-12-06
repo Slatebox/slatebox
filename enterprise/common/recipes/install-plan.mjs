@@ -128,8 +128,9 @@ export function defaultOptions(manifest) {
 /**
  * The picks the wizard ticks for someone, from what their connections offer (choices: { key: [{ value }] }):
  * every repository when there are at most as many as the recipe takes (all-if-at-most-max), the one
- * channel or team when there is exactly one (only-one, and any single-choice picker by default).
- * Keys already picked stay as they are.
+ * channel, team or repository when there is exactly one (only-one, and any picker by default). The GitHub
+ * recipes tick no repository among several (DOGFOOD-ARCH-3, 2026-12-05: every listed repository was
+ * ticked, one the App could not read with them). Keys already picked stay as they are.
  */
 export function defaultPicks(manifest, choices = {}, picked = {}) {
   const block = installBlock(manifest)
@@ -138,7 +139,8 @@ export function defaultPicks(manifest, choices = {}, picked = {}) {
   for (const key of block.picks) {
     if (picked[key] !== undefined) continue
     const p = props[key]
-    const options = (choices[key] || []).map((o) => o?.value).filter((v) => typeof v === 'string')
+    // (a choice its connection cannot read now, unreadable: a repository the GitHub App lost, is never ticked)
+    const options = (choices[key] || []).filter((o) => !o?.unreadable).map((o) => o?.value).filter((v) => typeof v === 'string')
     if (!options.length) continue
     const many = p.type === 'array'
     const max = Number.isInteger(p.maxItems) ? p.maxItems : many ? Infinity : 1

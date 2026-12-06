@@ -42,7 +42,7 @@ export const manifest = defineRecipe({
   intercepts: ['graph.ready', 'output.ready'],
   cost: { class: 'low', tokensPerRun: [0, 0], vendorCallsPerRun: [2, 20] },
   // The install wizard (enterprise/common/recipes/install-plan.mjs): what it picks and asks, and its defaults.
-  install: { projectName: 'Release map from Linear and GitHub', picks: ['repos', 'teams'], options: ['prereleases'], pickDefaults: { repos: 'all-if-at-most-max' } },
+  install: { projectName: 'Release map from Linear and GitHub', picks: ['repos', 'teams'], options: ['prereleases'] },
   idPrefix: 'lm',
 })
 

@@ -55,7 +55,7 @@ export const manifest = Object.freeze({
   intercepts: Object.freeze(['graph.ready', 'output.ready']),
   cost: Object.freeze({ class: 'low', tokensPerRun: [0, 4000], vendorCallsPerRun: [3, 130] }),
   // The install wizard (enterprise/common/recipes/install-plan.mjs): what it picks and asks, and its defaults.
-  install: { projectName: 'Pull request impact', picks: ['repos'], options: ['summary'], pickDefaults: { repos: 'all-if-at-most-max' }, access: 'Slatebox reads your code and its pull requests. It comments on a pull request only when you allow it for this recipe.' },
+  install: { projectName: 'Pull request impact', picks: ['repos'], options: ['summary'], access: 'Slatebox reads your code and its pull requests. It comments on a pull request only when you allow it for this recipe.' },
   idPrefix: 'gp',
 })
 
