@@ -248,17 +248,18 @@ test('the finale\'s Claim your badge note is never a dead control: it names a re
   assert.match(strip, /'& \.MuiButton-root\.Mui-disabled, & \.MuiIconButton-root\.Mui-disabled': \{ color: p\.ink/)
 })
 
-test('a preview server (dev, test, stage) seeds every course; production and a self-hosted server seed the first two, the catalog courses held for the owner (2026-12-05)', () => {
+test('a preview server (dev, test, stage) seeds every course; production and a self-hosted server seed them all too since nothing is held (owner, 2026-12-06)', () => {
   for (const env of ['dev', 'test', 'stage']) {
     assert.ok(PREVIEW_ENVS.has(env))
-    // and the catalog courses held from production (2026-12-05), which previews play first
+    // and the catalog courses (2026-12-05), which previews played first
     assert.deepEqual(seededLibraryCourses(env).map((e) => e.slug), ['ai-2010-2026', 'security-awareness', 'incident-response', 'ransomware-tabletop', 'ai-literacy-at-work', 'git-for-teams'], env)
   }
   for (const env of ['prod', 'selfhost', undefined, 'anything']) {
     const slugs = seededLibraryCourses(env).map((e) => e.slug)
-    assert.deepEqual(slugs, ['ai-2010-2026', 'security-awareness'], `${env}: both courses ship`)
+    // owner, 2026-12-06 (publish everything on TEST): the catalog courses ship beside the first two
+    assert.deepEqual(slugs, ['ai-2010-2026', 'security-awareness', 'incident-response', 'ransomware-tabletop', 'ai-literacy-at-work', 'git-for-teams'], `${env}: every course ships`)
     for (const slug of slugs) assert.ok(!HELD_LIBRARY_COURSES.has(slug))
-    for (const slug of ['ai-literacy-at-work', 'git-for-teams']) assert.ok(HELD_LIBRARY_COURSES.has(slug) && !slugs.includes(slug), `${env}: ${slug} held`)
+    assert.equal(HELD_LIBRARY_COURSES.size, 0, `${env}: nothing held`)
   }
   assert.deepEqual(SEEDED_LIBRARY_COURSES.map((e) => e.slug), seededLibraryCourses('prod').map((e) => e.slug))
   assert.match(app('server/learn/meteor.js'), /const SEEDED_LIBRARY_COURSES = seededLibraryCourses\(Meteor\.settings\.public\?\.env\)/)

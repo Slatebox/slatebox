@@ -167,7 +167,8 @@ test('production seeds the reworks TEST serves (owner flip 2026-12-06); previews
   assert.deepEqual(Object.keys(WALKED_LIBRARY_VERSIONS), ['ai-2010-2026', 'security-awareness'])
   // owner-authorized PROD course flip (2026-12-06): production seeds the reworks TEST serves (before: the walked versions)
   const prod = seededLibraryCourses('prod')
-  assert.deepEqual(prod.map((e) => e.slug), ['ai-2010-2026', 'security-awareness'])
+  // and since the owner's publish-everything call (2026-12-06) the catalog courses too, nothing held
+  assert.deepEqual(prod.map((e) => e.slug), ['ai-2010-2026', 'security-awareness', 'incident-response', 'ransomware-tabletop', 'ai-literacy-at-work', 'git-for-teams'])
   assert.equal(prod[1], SECURITY_AWARENESS)
   assert.equal(prod[0], AI_2010_2026)
   // the walked versions stay frozen beside them (learners on them move on their next open): the walked AI course is the
@@ -185,10 +186,11 @@ test('production seeds the reworks TEST serves (owner flip 2026-12-06); previews
   // switch off a preview seeds only the walked versions, and they wait for the switch (catalog/ai-git's seed rule)
   for (const env of ['dev', 'test', 'stage']) assert.deepEqual(seededLibraryCourses(env, { round2Player: false }), [AI_2010_2026_WALKED, SECURITY_AWARENESS_WALKED], env)
   // production and a self-hosted server seed the newest unheld courses whatever the switch says (the owner's flip,
-  // 2026-12-06; the held catalog courses stay out)
+  // 2026-12-06; nothing is held since the publish-everything call the same day, so the catalog courses come too)
   for (const env of ['prod', 'selfhost', undefined]) {
-    assert.deepEqual(seededLibraryCourses(env), [AI_2010_2026, SECURITY_AWARENESS], String(env))
-    assert.deepEqual(seededLibraryCourses(env, { round2Player: false }), [AI_2010_2026, SECURITY_AWARENESS], String(env))
+    assert.deepEqual(seededLibraryCourses(env), [...LIBRARY_COURSES], String(env))
+    assert.deepEqual(seededLibraryCourses(env, { round2Player: false }), [...LIBRARY_COURSES], String(env))
+    assert.deepEqual(seededLibraryCourses(env).slice(0, 2), [AI_2010_2026, SECURITY_AWARENESS], String(env))
   }
   // the walked copy is the course as it walked: the same slug and badge, its classic checks
   assert.equal(SECURITY_AWARENESS_WALKED.slug, SECURITY_AWARENESS.slug)

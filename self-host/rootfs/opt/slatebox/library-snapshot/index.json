@@ -1,7 +1,7 @@
 {
   "format": "slatebox-library-snapshot",
   "version": 1,
-  "builtAt": "2026-12-06T03:37:35.688Z",
+  "builtAt": "2026-12-06T14:08:20.215Z",
   "origin": "https://app.slatebox.com",
   "items": [
     {
@@ -66,6 +66,66 @@
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/ai-2010-2026",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-ai-2010-2026?version=1"
+    },
+    {
+      "id": "builtin-course-ai-literacy-at-work",
+      "slug": "ai-literacy-at-work",
+      "kind": "course",
+      "origin": "builtin",
+      "title": "AI literacy at work",
+      "summary": "A course for EU AI Act Article 4: what the Act asks, how it sorts AI uses by risk, human oversight and people's right to know. Yearly badge.",
+      "author": "Slatebox",
+      "license": "CC-BY-4.0",
+      "version": 1,
+      "contentHash": "fc2051ef5693ad7e12c7a0f616c6d7fea04cf28d5b29ba852152aa069d74393e",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "url": "https://app.slatebox.com/library/ai-literacy-at-work",
+      "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-ai-literacy-at-work?version=1"
+    },
+    {
+      "id": "builtin-course-git-for-teams",
+      "slug": "git-for-teams",
+      "kind": "course",
+      "origin": "builtin",
+      "title": "Git for teams: branches, reviews and undo",
+      "summary": "A course: why version control, commits, going back in time, branches, pull requests and review, and conflicts, with a team review round.",
+      "author": "Slatebox",
+      "license": "CC-BY-4.0",
+      "version": 1,
+      "contentHash": "08d41cd46991812a84224141e9738862d21976a97956fa4660d6d1fdcae77a4c",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "url": "https://app.slatebox.com/library/git-for-teams",
+      "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-git-for-teams?version=1"
+    },
+    {
+      "id": "builtin-course-incident-response",
+      "slug": "incident-response",
+      "kind": "course",
+      "origin": "builtin",
+      "title": "Incident response for teams",
+      "summary": "A course: what counts as an incident, the CSF 2.0 life cycle, who does what, how to respond and recover, with checks and a yearly badge.",
+      "author": "Slatebox",
+      "license": "CC-BY-4.0",
+      "version": 1,
+      "contentHash": "5cdc35b4ed0617dee654062abf56eb2b864478df552cc0df6a1bc5c4d84cfa38",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "url": "https://app.slatebox.com/library/incident-response",
+      "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-incident-response?version=1"
+    },
+    {
+      "id": "builtin-course-ransomware-tabletop",
+      "slug": "ransomware-tabletop",
+      "kind": "course",
+      "origin": "builtin",
+      "title": "Ransomware tabletop",
+      "summary": "A team course: three short briefings, then a live ransomware tabletop on one slate with four injects, roles and votes. Each person who takes part is credited.",
+      "author": "Slatebox",
+      "license": "CC-BY-4.0",
+      "version": 1,
+      "contentHash": "31aa010f2293aaf1fa46238349df328f8c013cbcb41e81d4f54a31dc7b605709",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "url": "https://app.slatebox.com/library/ransomware-tabletop",
+      "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-ransomware-tabletop?version=1"
     },
     {
       "id": "builtin-course-security-awareness",
