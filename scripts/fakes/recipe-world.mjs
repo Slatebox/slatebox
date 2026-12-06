@@ -20,7 +20,9 @@ import { createFakeSlates } from './recipe-slates.mjs'
 
 // withAI: the metered action a run's agent work runs inside (meteor.js withRecipeAI, metering.mjs over a fake meter);
 // a test passes one that refuses, as the meter does; else none.
-export function createRecipeWorld({ recipes = [], now = Date.UTC(2026, 10, 27, 12), via = 'cloud', vendors = {}, realVendors = {}, ai = [], saveLimits, withAI } = {}) {
+// answer: (request, world) → the agent's answer ({ json, tokensIn, tokensOut }), for a test whose agent answers by
+// what it is asked (or takes time: world.advance); else the ai list, in order.
+export function createRecipeWorld({ recipes = [], now = Date.UTC(2026, 10, 27, 12), via = 'cloud', vendors = {}, realVendors = {}, ai = [], saveLimits, withAI, answer = null } = {}) {
   const db = createMemoryDb()
   const store = createRecipeStore((name) => db[name])
   let at = now
@@ -77,6 +79,7 @@ export function createRecipeWorld({ recipes = [], now = Date.UTC(2026, 10, 27, 1
   const aiCalls = []
   const complete = async (request) => {
     aiCalls.push(request)
+    if (answer) return answer(request, { advance: (ms) => { at += ms }, now: () => at })
     const next = answers.shift()
     if (next instanceof Error) throw next
     return { json: next ?? null, tokensIn: 100, tokensOut: 20 }

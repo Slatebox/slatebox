@@ -33,6 +33,10 @@ export const RECIPE_LIMITS = Object.freeze({
   manualPerHourPerInstance: 30, lockRetryMs: 30000, tickBatch: 50, claimScan: 20, logLines: 200, logChars: 200,
   // recipes built from words: what one person may ask for in a day (drafts by the agent, previews of a spec)
   draftsPerDay: 30, previewsPerDay: 20,
+  // a preview answers while its person waits (service.mjs preview: one minute at most): its agent is asked
+  // for at most this long, then the rest is drawn from the code (metering.mjs createRecipeAI deadline;
+  // DOGFOOD-ARCH-1, 2026-12-06: two real repositories asked the agent ~15 times in a row and never answered)
+  previewAgentMs: 40000,
 })
 
 export const RUN_STATES = Object.freeze(['queued', 'running', 'done', 'partial', 'failed', 'skipped', 'cancelled'])

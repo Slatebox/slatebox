@@ -30,6 +30,11 @@ import { OVERVIEW_KEY, OVERVIEW_ROLE, overviewSlate } from './overview.mjs'
 
 // at most this many parts drawn one level deeper per recipe (the latest asked for are kept)
 const MAX_DRILLS = 20
+// A preview's note (runner.mjs NOTE_CODES preview_first_pass): no agent while its person waits
+export const PREVIEW_FIRST_PASS = Object.freeze({
+  agent: 'Preview: first pass, drawn from the code alone. Turn on has the agent name and describe every part.',
+  code: 'Preview: first pass, drawn from the code.',
+})
 const MERGE_LINE = /^Merge pull request #(\d+) from \S+(?:\n+([^\n]+))?/
 
 /** The repositories a trigger is about. */
@@ -89,7 +94,12 @@ async function takeOverrides(ctx, repo) {
 export default async function run(ctx) {
   // a pull request (Comment on pull requests): its own slate and comment, nothing else redrawn
   if (isPullTrigger(ctx.run.trigger)) return runPullRequests(ctx)
-  const config = { views: {}, labels: true, ...ctx.instance.config }
+  // A preview is a first pass from the code alone: the agent (slow and metered) is not asked while its person
+  // waits; Turn on's first run asks it (DOGFOOD-ARCH-1, 2026-12-06: ~15 agent requests in a row for two real
+  // repositories never answered within the preview's minute; the scan and drawing alone take ~2 s)
+  const previewing = ctx.run.mode === 'preview'
+  const config = { views: {}, labels: true, ...ctx.instance.config, ...(previewing && { preview: true }) }
+  if (previewing) ctx.log('info', 'preview_first_pass', config.labels === false ? PREVIEW_FIRST_PASS.code : PREVIEW_FIRST_PASS.agent)
   const views = { modules: true, api: true, code: true, ...config.views }
   const trigger = ctx.run.trigger || {}
   const now = ctx.now()
@@ -121,7 +131,9 @@ export default async function run(ctx) {
         // the facts kept (no vendor call; a person's name alone asks no agent)
         const renamed = await takeOverrides(ctx, repo)
         const spec = await ctx.ledger.get(`spec:${repo}`)
-        if (renamed || spec?.version !== SPEC_VERSION || spec.sha !== kept.sha) {
+        // (or a spec a preview left unfinished: drawn without the agent, or its agent time ran out: architect.mjs)
+        const unfinished = Boolean((await ctx.ledger.get(`architect:${repo}`))?.unfinished)
+        if (renamed || unfinished || spec?.version !== SPEC_VERSION || spec.sha !== kept.sha) {
           const full = buildModel({ repo, sha: kept.sha, facts: scan.facts, context: scan.context, config })
           const made = await specOf(ctx, repo, full, scan.context, config, commitUrl(repo, kept.sha))
           if (made.partial) partial = made.partial

@@ -96,11 +96,12 @@ const validDesired = (desired) => desired && Array.isArray(desired.slates)
 // Log lines whose words the run's person should see where the run is shown (the wizard, the recipe's card and
 // status), with the action that helps: out of agent credits (Add your own key / Top up) and a repository the
 // GitHub App cannot read (give it access). DOGFOOD-ARCH-2/3, 2026-12-05.
-export const NOTE_CODES = Object.freeze({ out_of_credits: 'credits', ai_allowance: 'credits', agent_refused: 'credits', repo_unreadable: 'github-access' })
+export const NOTE_CODES = Object.freeze({ out_of_credits: 'credits', ai_allowance: 'credits', agent_refused: 'credits', repo_unreadable: 'github-access', preview_time: 'preview', preview_first_pass: 'preview' })
 
 /** The note a run ends with: its first log line NOTE_CODES names, in words, or null. */
 export function runNote(log) {
-  const line = (log || []).find((l) => l && NOTE_CODES[l.code])
+  // a note with an action that helps (credits, GitHub access) before a preview's own (first pass, out of time)
+  const line = (log || []).find((l) => l && NOTE_CODES[l.code] && NOTE_CODES[l.code] !== 'preview') || (log || []).find((l) => l && NOTE_CODES[l.code])
   if (!line) return null
   const more = (log || []).filter((l) => l && l.code === line.code).length - 1
   return { text: `${line.msg}${more > 0 ? ` (and ${more} more)` : ''}`, action: NOTE_CODES[line.code] }
@@ -726,7 +727,10 @@ export function createRunner(deps) {
     const principal = recipePrincipal(instance, run._id, manifest)
     const vendorSessions = await openVendors(instance, manifest, signal, budget)
     // (the request feature AI control routes it by: the manifest's own agent feature, else recipes)
-    const ai = createRecipeAI({ instance, recipeId: manifest.id, budget, complete, prompts, signal, claimUse, requestFeature: recipeFeature(manifest), onRefused: (code) => { partial = partial || (code === 'budget' ? 'budget' : 'ai_refused') }, log: say, refusedBy })
+    // a preview asks its agent for at most limits.previewAgentMs from its start: it answers while its person waits
+    const startedAt = run.startedAt ? new Date(run.startedAt).getTime() : clock()
+    const deadline = run.mode === 'preview' ? startedAt + (limits.previewAgentMs ?? RECIPE_LIMITS.previewAgentMs) : null
+    const ai = createRecipeAI({ instance, recipeId: manifest.id, budget, complete, prompts, signal, claimUse, requestFeature: recipeFeature(manifest), onRefused: (code) => { partial = partial || (code === 'budget' ? 'budget' : 'ai_refused') }, log: say, refusedBy, deadline, now: clock })
     const { ctx, log: recipeLog, emitted, cursor, cursorChanged } = createRecipeContext({
       instance, run, manifest, signal, clock, budget, vendors: vendorSessions, ai, store, quarantine,
       readSlate: async (role, key = '') => {

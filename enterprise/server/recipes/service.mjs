@@ -511,7 +511,9 @@ export function createRecipeService(deps) {
         runner.runOne({ run, instance }),
         new Promise((resolve) => { timer = setTimeout(() => resolve({ state: 'timeout' }), waitMs) }),
       ]).finally(() => clearTimeout(timer))
-      if (result.state === 'timeout') refuse(504, 'preview_timeout', 'The preview took longer than a minute. Try again, or turn the recipe on and watch its first run.')
+      // (409, not 504: the action layer keeps a refusal's words for 4xx only, so a 504 reached the wizard as
+      // "The request could not be completed.": DOGFOOD-ARCH-1)
+      if (result.state === 'timeout') refuse(409, 'preview_timeout', 'The preview took longer than a minute. Try again, or turn the recipe on and watch its first run.')
       const finished = await runs.findOne({ _id: run._id })
       // never "Makes 0 slates": a preview that was stopped says so
       if (result.state === 'cancelled') refuse(409, 'preview_cancelled', 'The preview was stopped before it finished. Try again, or turn the recipe on and watch its first run.')
