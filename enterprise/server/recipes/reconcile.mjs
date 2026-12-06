@@ -231,6 +231,26 @@ export function readSlate(slate) {
   return { notes, lines }
 }
 
+/**
+ * What a slate holds, the way people read it: its notes (an icon drawn with a note is part of that note,
+ * as the run's own counts have it: an icon is grouped under its note's id), its lines, and the cards of
+ * the boards it will hold (desired.boards: a preview draws no board). The wizard's Preview captions each
+ * slate with these (PreviewShown.jsx, recipesModel previewSummary). → { notes, connectors, cards }
+ */
+export function slateCounts(slate, desired = null) {
+  const nodes = (slate?.nodes || []).filter((node) => idOf(node))
+  const ids = new Set(nodes.map(idOf))
+  const iconOfNote = (node) => {
+    const group = optionOf(node, 'groupId')
+    return Boolean(group) && group !== idOf(node) && ids.has(group)
+  }
+  return {
+    notes: nodes.filter((node) => !iconOfNote(node)).length,
+    connectors: readSlate(slate).lines.size,
+    cards: (desired?.boards || []).reduce((n, board) => n + (Array.isArray(board?.cards) ? board.cards.length : 0), 0),
+  }
+}
+
 // A stored outline reads as custom:<name> (the engine's own read of a note's shape), never its path.
 function storedShape(node) {
   const raw = String(optionOf(node, 'shape') || optionOf(node, 'shapeHint') || optionOf(node, 'vectorPath') || 'rectangle')

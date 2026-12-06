@@ -763,6 +763,27 @@ export function resumedWords({ agents = [], done = 0, kept = 0 } = {}) {
   return [base, stays].filter(Boolean).join(' ')
 }
 
+/**
+ * The preview's slates as the wizard draws them, one picture each. A preview saves nothing, so its slates
+ * have no shareId; SnapSlate draws into the element named slate_<shareId>, so every picture went into
+ * the first card's (PROD 2026-12-06: one drawn card and 23 blank ones). Each gets a made-up id of its
+ * own, never a real slate's (as library/previewSlate.mjs does), unique among the cards. Pure.
+ */
+export function previewCards(preview) {
+  return (preview?.slates || []).map((s, i) => {
+    const slate = s.slate && typeof s.slate === 'object' ? s.slate : {}
+    const tag = String(`${s.role || ''}_${s.key || s.name || ''}`).replace(/[^A-Za-z0-9_]/g, '').slice(0, 40)
+    return { ...s, slate: { ...slate, nodes: Array.isArray(slate.nodes) ? slate.nodes : [], shareId: `recipe_preview_${i}_${tag}` } }
+  })
+}
+
+/** What one preview slate holds, for its caption: "30 notes · 18 connectors", or "Empty for now". */
+export function previewCaption(s) {
+  const c = s?.counts || {}
+  const n = (k) => Number(c[k]) || 0
+  return [n('notes') && plural(n('notes'), 'note'), n('connectors') && plural(n('connectors'), 'connector'), n('cards') && plural(n('cards'), 'card')].filter(Boolean).join(' · ') || 'Empty for now'
+}
+
 /** The first run's preview, in one line: "Makes 3 slates · 42 notes, 18 connectors · about 12k tokens". */
 export function previewSummary(preview) {
   const slates = preview?.slates || []

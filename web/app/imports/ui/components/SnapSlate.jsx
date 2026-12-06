@@ -28,6 +28,10 @@ export default function SnapSlate({
   index,
 }) {
   const [isVisible, setVisible] = React.useState(null)
+  // The element the picture is drawn into. A slate with no shareId (a recipe's preview, never saved)
+  // gets one of its own: with slate_undefined every such picture went into the first card's element.
+  const ownId = React.useId().replace(/[^A-Za-z0-9]/g, '')
+  const containerId = overrideContainer ? 'slatePreviewContainer' : `slate_${slate?.shareId || `snap${ownId}`}`
   // A slate's picture follows the app's mode, as its canvas does (canvasTheme.mjs), judged on the
   // background it is drawn on (a slate stored without one is drawn on the team's style).
   const box = React.useRef(null)
@@ -37,9 +41,7 @@ export default function SnapSlate({
   async function create(ss) {
     const snap = await new Slatebox.slate(
       {
-        container: overrideContainer
-          ? `slatePreviewContainer`
-          : `slate_${ss.shareId}`,
+        container: containerId,
         containerStyle: {
           backgroundColor: ss.options.containerStyle.backgroundColor,
         },
@@ -273,9 +275,7 @@ export default function SnapSlate({
               },
             }),
       }}
-      id={
-        overrideContainer ? `slatePreviewContainer` : `slate_${slate?.shareId}`
-      }
+      id={containerId}
     />
   )
 }
