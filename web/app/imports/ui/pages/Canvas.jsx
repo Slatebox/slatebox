@@ -175,7 +175,7 @@ import MadeWithSlatebox from '../components/MadeWithSlatebox'
 import { canvasSurface, showMadeWith } from '../../api/common/made-with.mjs'
 import useInfographicSections from '../components/infographics/useInfographicSections'
 import { infographicsHere } from '../../api/common/infographics/flag.mjs'
-import { cullView, uncullView } from '../common/viewCull.mjs'
+import { cullView, editorCullOn, rectOfNote, uncullView } from '../common/viewCull.mjs'
 import { noteIdsKey } from '../common/noteIdsKey.mjs'
 
 // With no connection after this long, a slate kept on this device opens from its copy (at once when the
@@ -1672,6 +1672,15 @@ export default function Canvas() {
     cullView(cullEngine, { count: false })
     return () => uncullView(cullEngine)
   }, [cullEngine, viewOnly])
+  // The editor culls too only behind its flag (Meteor.settings.public.editorViewCull, or this browser's override:
+  // viewCull.mjs editorCullOn), in the engine's editor mode: the selection and the focused note held, the index
+  // refreshed every frame of a drag, a Tab keeps it on. Flag off: an editor keeps every note laid out, as before.
+  const editorCull = React.useMemo(() => editorCullOn({ settings: Meteor.settings, storage: () => globalThis.localStorage }), [])
+  React.useEffect(() => {
+    if (!cullEngine || viewOnly || !editorCull) return undefined
+    cullView(cullEngine, { count: false, editor: true })
+    return () => uncullView(cullEngine)
+  }, [cullEngine, viewOnly, editorCull])
   const commentOnly = !phoneView && Boolean(accessLevel.current.isCommentOnly)
   // Edit (view mode) or Done (editing) under a phone's canvas, for anyone the sharing lets comment or edit.
   // A visitor on a board's edit link is read-only until they join, and they join from the board's strip, which a
@@ -1793,7 +1802,7 @@ export default function Canvas() {
     if (dir !== 'in' || !note || slateTrail.status.get(shareId)?.state !== 'open') return go()
     const color = solidColor(v2.getNode?.(via)?.options?.backgroundColor) || backgroundOf(canvas)
     const box = camera.boxOf?.([via])
-    const screen = screenBoxOf(box, rest, camera.viewport?.()) || screenBoxIn(canvas.getBoundingClientRect(), note.getBoundingClientRect())
+    const screen = screenBoxOf(box, rest, camera.viewport?.()) || screenBoxIn(canvas.getBoundingClientRect(), rectOfNote(note))
     rememberDrill({ from: here, to: shareId, noteId: via, screen, color })
     if (rest) saveCamera(here, rest)
     leave('dive', { box }, color)
