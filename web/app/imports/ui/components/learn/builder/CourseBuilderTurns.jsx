@@ -16,6 +16,10 @@ import {
   ACTION_LABELS, BUILDER_WORDS, MANUAL_FORM_WORDS, RESOURCE_WORDS, STATUS_WORDS, budgetLine, checklistView, coachingView, manualFixInput, publishedWords, resourceChip, revealed, sectionActions, sectionSummary, workingWords,
 } from '../../../../api/common/learn/course-builder-ui.mjs'
 
+// The fix-it-myself form at phone width: fields and buttons a thumb can hit (44 px; the t3-builder walk at 390 found 40 px
+// fields), desktop unchanged.
+const PHONE_TARGETS = { '& .MuiInputBase-root, & .MuiButton-root': { minHeight: { xs: 44, sm: 'auto' } } }
+
 // The resources Slatebox read, one line each (title, who wrote it, how long), and any it could not read, with why.
 function ResourceList({ items = [], unreadable = [] }) {
   if (!items.length && !unreadable.length) return null
@@ -185,7 +189,7 @@ function ManualFix({ manual, busy, onFixMyself, onFocus }) {
       <Typography component="span" variant="body2" color="text.secondary" sx={{ display: 'block' }}>{manual.text}</Typography>
       {!open && <Button size="small" variant="outlined" disabled={busy} onClick={start} data-builder-fix-myself={manual.action} sx={{ textTransform: 'none', mt: 0.5 }}>{manual.label}</Button>}
       {open && (
-        <Box sx={{ display: 'grid', gap: 1, mt: 1, p: 1.25, border: 1, borderColor: 'divider', borderRadius: 2, bgcolor: 'background.paper' }} data-manual-form={manual.action}>
+        <Box sx={{ display: 'grid', gap: 1, mt: 1, p: 1.25, border: 1, borderColor: 'divider', borderRadius: 2, bgcolor: 'background.paper', ...PHONE_TARGETS }} data-manual-form={manual.action}>
           {manual.action === 'question' && (
             <>
               <TextField size="small" label={MANUAL_FORM_WORDS.question} value={form.prompt} onChange={(e) => set('prompt', e.target.value)} inputProps={{ maxLength: 200, 'data-field': 'prompt' }} autoFocus />
@@ -196,7 +200,7 @@ function ManualFix({ manual, busy, onFixMyself, onFocus }) {
             </>
           )}
           <TextField select size="small" label={MANUAL_FORM_WORDS.source} value={form.sourceId} onChange={(e) => set('sourceId', e.target.value)} inputProps={{ 'data-field': 'source' }}>
-            {manual.sources.map((src) => <MenuItem key={src.id} value={src.id}>{src.title}</MenuItem>)}
+            {manual.sources.map((src) => <MenuItem key={src.id} value={src.id} sx={{ minHeight: { xs: 44, sm: 'auto' } }}>{src.title}</MenuItem>)}
           </TextField>
           {error && <Typography component="span" variant="caption" color="error" role="alert">{error}</Typography>}
           <Box sx={{ display: 'flex', gap: 1 }}>
