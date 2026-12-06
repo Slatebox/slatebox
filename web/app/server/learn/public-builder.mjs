@@ -2405,6 +2405,13 @@ export function createPublicCourseBuilder({
     const short = sources.artifacts.length < PUBLIC_BUILD_LIMITS.minArtifacts || (capped.capped.length > 0 && sources.artifacts.length < PUBLIC_BUILD_LIMITS.researchTarget)
     // (never after answers that held no candidate at all: a model that keeps stopping short is not asked a third time)
     if (short && searched && candidates.length > 0 && attempts.length < PUBLIC_BUILD_LIMITS.researchRounds && await canResearchMore(draft)) await another()
+    // the per-site cap never turns a course that could build into few_sources: when the cap alone leaves too few, the
+    // build goes on with every confirmed page, as it did before the cap (the gate's links item then names the site;
+    // a course below the bar still builds, only listing is gated)
+    if (sources.artifacts.length < PUBLIC_BUILD_LIMITS.minArtifacts) {
+      const every = confirmedSources(checked)
+      if (every.artifacts.length >= PUBLIC_BUILD_LIMITS.minArtifacts) sources = every
+    }
     const droppedSources = candidates.length - sources.artifacts.length - sources.videos.length
     if (sources.artifacts.length < PUBLIC_BUILD_LIMITS.minArtifacts) {
       await save(draft, { sources, droppedSources, research: attempts })
@@ -2467,14 +2474,14 @@ export function createPublicCourseBuilder({
     return { draft: saved, input }
   }
 
-  // A self-review round may run: the build keeps improveReserve of its spending limit (and improveMinMicros) after it
-  // a research round past the second: only while the build keeps researchReserve of its spending limit for the draft
+  // A research round past the second: only while the build keeps researchReserve of its spending limit for the draft
   async function canResearchMore(draft) {
     const status = await caps.buildStatus({ build: draft.build }).catch(() => null)
     if (!status || status.left === 'none' || status.busy) return false
     if (draft.build?.buildMicros === null || draft.build?.buildMicros === undefined || status.leftMicros === null || status.leftMicros === undefined) return true
     return status.leftMicros >= Math.max(PUBLIC_BUILD_LIMITS.improveMinMicros, PUBLIC_BUILD_LIMITS.researchReserve * draft.build.buildMicros)
   }
+  // A self-review round may run: the build keeps improveReserve of its spending limit (and improveMinMicros) after it
   async function canImprove(draft) {
     const status = await caps.buildStatus({ build: draft.build }).catch(() => null)
     if (!status || status.left === 'none' || status.busy) return false
