@@ -69,16 +69,42 @@ const COLOR = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/
 // (DOGFOOD-ARCH-6, 2026-12-05: 37 of them in a repository's docs/architecture .mmd files).
 export const isDecoration = (options) => /^sb-stage-/.test(`${options?.id ?? ''}`) || options?.decoration === true
 
+/**
+ * A note's words as a diagram label. A drill marker ("10 components ›", "Collections ›": on the canvas a
+ * click on that line opens the slate below) is the canvas's navigation, not words of the diagram: the
+ * count stays, the › goes (the note's link is still its click). A picture note's name is its words
+ * only when someone named it: a name that is only the note's id is a placeholder (Mermaid would draw
+ * the raw id, "ga_rqmix2cuznig", 2026-12-06 dogfood).
+ */
+export function labelOf(options) {
+  const id = `${options?.id ?? ''}`
+  const own = `${options?.text ?? ''}`.trim()
+  const name = options?.image ? `${options?.name ?? ''}`.trim() : ''
+  const raw = own || (name && name !== id ? name : '')
+  return raw
+    .split('\n')
+    .map((line) => line.replace(/\s*›\s*$/, ''))
+    .join('\n')
+    .trim()
+}
+
 export function slateGraph(slate) {
   const warnings = []
   const stored = (Array.isArray(slate?.nodes) ? slate.nodes : []).filter((node) => node?.options?.id !== undefined && !isDecoration(node.options))
   const icons = iconNotes(stored)
   // Comment markers are notes about the slate, not part of the drawing; nor is a note's icon.
-  const notes = stored
-    .filter((node) => node.options.isComment !== true && !icons.has(`${node.options.id}`))
+  const kept = stored.filter((node) => node.options.isComment !== true && !icons.has(`${node.options.id}`))
+  const touched = new Set()
+  for (const node of kept)
+    for (const a of node.relationships?.associations || []) {
+      if (isFreeEnd(a)) continue
+      touched.add(`${a.parentId ?? node.options.id}`)
+      touched.add(`${a.childId}`)
+    }
+  let notes = kept
     .map((node, order) => {
       const o = node.options
-      const text = `${o.text ?? ''}`.trim() || (o.image ? `${o.name ?? ''}`.trim() : '')
+      const text = labelOf(o)
       const link = o.link?.show && o.link.type === 'url' && /^https?:\/\//i.test(o.link.data ?? '') ? o.link.data : null
       return {
         id: `${o.id}`,
@@ -94,6 +120,10 @@ export function slateGraph(slate) {
         link,
       }
     })
+  // A note with no words, no line and nothing inside it says nothing in a diagram (Mermaid would draw
+  // its raw id): left out. A frame whose only member was such a note is a plain note again.
+  const holders = findFrames(notes).members
+  notes = notes.filter((note) => note.text || touched.has(note.id) || holders.has(note.id))
   const byId = new Map(notes.map((note) => [note.id, note]))
   const lines = []
   const seen = new Set()
@@ -144,7 +174,8 @@ function iconNotes(stored) {
   const icons = new Set()
   for (const node of stored) {
     const o = node.options
-    if (!o.groupId || `${o.text ?? ''}`.trim() || o.image || ends.has(`${o.id}`)) continue
+    // (a picture someone named is a step of its own; a vendor's icon is a picture note with no words)
+    if (!o.groupId || labelOf(o) || ends.has(`${o.id}`)) continue
     const box = boxOf(o)
     const holder = stored.some((other) => {
       const p = other.options
@@ -290,8 +321,8 @@ export function mermaidFormats(slate) {
  * options.styles: also write each note's colours. options.start: a Gantt chart's first day
  * (YYYY-MM-DD; default today, from options.now).
  */
-export function slateToMermaid(slate, { format = 'auto', styles = false, start, now = Date.now, canonical = false, direction = 'LR', shareId, revision, exclude = null } = {}) {
-  if (canonical) return canonicalMermaid(slate, { direction, shareId, revision, exclude })
+export function slateToMermaid(slate, { format = 'auto', styles = false, start, now = Date.now, canonical = false, direction = 'LR', shareId, revision, exclude = null, comments = [] } = {}) {
+  if (canonical) return canonicalMermaid(slate, { direction, shareId, revision, exclude, comments })
   if (!MERMAID_FORMATS.includes(format)) throw new MermaidError('mermaid_invalid', `Choose one of ${MERMAID_FORMATS.join(', ')}.`)
   const graph = slateGraph(slate)
   const workshop = workshopOf(slate)
@@ -329,9 +360,9 @@ export function slateToMermaid(slate, { format = 'auto', styles = false, start, 
  * direction and a header naming the slate, its revision and the body's hash. Moving notes never
  * changes it. Always a flowchart.
  */
-function canonicalMermaid(slate, { direction, shareId, revision, exclude }) {
+function canonicalMermaid(slate, { direction, shareId, revision, exclude, comments }) {
   const graph = canonicalGraph(slate, { exclude })
-  const { text, body, hash } = writeCanonical(graph, { shareId: shareId ?? slate?.shareId, revision: revision ?? slate?.revision ?? 0, direction })
+  const { text, body, hash } = writeCanonical(graph, { shareId: shareId ?? slate?.shareId, revision: revision ?? slate?.revision ?? 0, direction, comments })
   const warnings = [...graph.warnings]
   if (slate?.creative?.model?.kind === 'workshop') warnings.push('A board\'s lanes and cards are not part of a synced diagram; they are left out.')
   return {

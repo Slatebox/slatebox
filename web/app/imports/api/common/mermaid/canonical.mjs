@@ -232,9 +232,24 @@ export function canonicalBody(graph, { direction = 'LR' } = {}) {
 /** The hash a canonical header carries: 16 hex characters of the body's SHA-1. */
 export const canonicalHash = (body) => sha1Hex(body).slice(0, 16)
 
-/** A canonical graph as the file text: header, then body. */
-export function writeCanonical(graph, { shareId = 'slate', revision = 0, direction = 'LR' } = {}) {
-  const body = canonicalBody(graph, { direction })
+/**
+ * Words about a diagram (a recipe's caption: the commit it is as of, its icons' credits) as Mermaid
+ * comment lines: one line each, never a directive (%%{...}%%) or a line break, at most 40 of 500
+ * characters. They are part of the body (its hash), so they change the file only when they change.
+ */
+export function commentLines(comments) {
+  const out = []
+  for (const raw of Array.isArray(comments) ? comments : []) {
+    const text = `${raw ?? ''}`.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').replace(/%%/g, '%').replace(/\s+/g, ' ').trim().slice(0, 500)
+    if (text) out.push(`%% ${text}`)
+    if (out.length >= 40) break
+  }
+  return out
+}
+
+/** A canonical graph as the file text: header, then body (any comments first: commentLines). */
+export function writeCanonical(graph, { shareId = 'slate', revision = 0, direction = 'LR', comments = [] } = {}) {
+  const body = [...commentLines(comments), canonicalBody(graph, { direction })].join('\n')
   const hash = canonicalHash(body)
   const safeShare = /^[A-Za-z0-9_-]{1,64}$/.test(`${shareId}`) ? shareId : 'slate'
   return { text: `%% slatebox:${safeShare} rev:${Math.max(0, Math.floor(Number(revision) || 0))} hash:${hash}\n${body}\n`, body, hash }

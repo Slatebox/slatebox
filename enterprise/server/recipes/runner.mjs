@@ -220,13 +220,16 @@ export function createRunner(deps) {
     if (!hit) return null
     const read = await slates.read(hit._id)
     if (!read) return null
-    // legends: also the legend notes another recipe keeps there ("Synced from acme/api @ abc1234"):
-    // about the diagram, not in it (a slate followed by role, kept as a file)
+    // legends: also the legend notes another recipe keeps there ("Synced from acme/api @ abc1234") and
+    // Living architecture's legend card (reconcile.mjs card:box: the view's title, "As of", "Not drawn",
+    // the icons' credits and "Up"): about the diagram, not in it (a slate followed by role, kept as a
+    // file). The card's words come back as captionNoteIds: the file carries them as comments.
     const rows = legends
-      ? (await store.notes.find({ slateId: hit._id }).toArray()).filter((r) => r.instanceId === instance._id || (r.kind === 'note' && /^note:/.test(`${r.key ?? ''}`)))
+      ? (await store.notes.find({ slateId: hit._id }).toArray()).filter((r) => r.instanceId === instance._id || (r.kind === 'note' && /^(note|card):/.test(`${r.key ?? ''}`)))
       : await store.notes.find({ instanceId: instance._id, slateId: hit._id }).toArray()
     const name = read.name ?? hit.name ?? 'Untitled slate'
-    return { slate: { ...read.slate, shareId, options: { ...(read.slate.options || {}), name } }, revision: read.revision, slateId: hit._id, shareId, name, metaNoteIds: rows.map((r) => r.noteId) }
+    const captionNoteIds = rows.filter((r) => r.instanceId !== instance._id && r.key === 'card:box').map((r) => r.noteId)
+    return { slate: { ...read.slate, shareId, options: { ...(read.slate.options || {}), name } }, revision: read.revision, slateId: hit._id, shareId, name, metaNoteIds: rows.map((r) => r.noteId), captionNoteIds }
   }
 
   /** The slate a mapped entry names, when it is in the project and in the instance's sync map; else null. */
