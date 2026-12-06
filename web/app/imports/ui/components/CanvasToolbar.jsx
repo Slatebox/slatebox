@@ -386,13 +386,14 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
         <span className="sb-follow-long">Follow presentation</span><span className="sb-follow-short" aria-hidden="true">Follow</span>
       </Button>
     : narrow
-      ? <Button variant="outlined" color="inherit" disabled={!slate}
+      // a phone shows Present as its icon (main.css sb-present-narrow), so the slate's name keeps room to be read
+      ? <Button className="sb-present-narrow" variant="outlined" color="inherit" disabled={!slate} startIcon={<PlayArrow />} aria-label="Present"
           aria-haspopup={presentItems.length > 1 ? 'menu' : undefined}
           onClick={e => {
             presentAnchor.current = e.currentTarget
             if (presentItems.length > 1) setPresentMenu(e.currentTarget)
             else startPresentation()
-          }}>Present</Button>
+          }}><span className="sb-btn-text">Present</span></Button>
       : <ButtonGroup variant="outlined" color="inherit" className="sb-present">
           <Button className="sb-present-main" startIcon={<PlayArrow />} onClick={startPresentation} disabled={!slate} aria-label="Present"><span className="sb-btn-text">Present</span></Button>
           {presentItems.length > 1 && <Button size="small" aria-label="Presentation options" aria-haspopup="menu"

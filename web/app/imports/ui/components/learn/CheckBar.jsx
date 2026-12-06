@@ -113,6 +113,9 @@ export default function CheckBar({ check, top = 12, palette = null, docked = fal
   // rows pushed the stop down a quarter of the screen. A grade, a turn just made or a refusal still shows.
   const hintOnly = !said && !graded && !note
   const phoneLine = { '@media (max-width: 599.95px)': { display: 'none' } }
+  // a course stop (the docked strip) at any width: its board says how to answer right under the question, so the strip
+  // keeps the how-to line for a screen reader only and never shows the instruction twice
+  const howTo = hintOnly && !wrong ? (docked ? HIDDEN : phoneLine) : null
   const control = { size: 'small', disabled: busy || !attempt, sx: { minWidth: 0, px: 1, height: 28, textTransform: 'none' } }
   // the question controls: large, labeled in words, reached by Tab like any button
   const turnSx = { minWidth: 0, px: 1.5, height: docked ? 36 : 30, fontSize: docked ? 15 : 13, fontWeight: 600, textTransform: 'none', whiteSpace: 'nowrap' }
@@ -138,7 +141,7 @@ export default function CheckBar({ check, top = 12, palette = null, docked = fal
       {submitted && !retry && !once && <Button {...control} sx={{ ...control.sx, px: 1.5, height: docked ? 36 : 28, fontWeight: 600 }} variant={attempt?.correct === true ? 'outlined' : 'contained'} disableElevation data-check-again="" onClick={check.again}>Try again</Button>}
       <SoundsToggle />
       {(said || sentence || docked) && (
-        <Box component="span" key={!said && wrong ? `wrong-${wrong.n}` : 'said'} sx={{ fontSize: docked ? 14 : 13, color: said || wrong ? 'error.main' : 'text.secondary', flexBasis: '100%', px: 0.5, pb: 0.25, textAlign: docked ? 'center' : 'left', minHeight: docked ? 20 : 0, ...(!said && wrong && { fontWeight: 600, ...SHAKE }), ...(hintOnly && !wrong && phoneLine) }} data-check-said="" data-check-wrong={!said && wrong ? wrong.n : undefined} data-check-once={once ? '' : undefined}>
+        <Box component="span" key={!said && wrong ? `wrong-${wrong.n}` : 'said'} sx={{ fontSize: docked ? 14 : 13, color: said || wrong ? 'error.main' : 'text.secondary', flexBasis: '100%', px: 0.5, pb: 0.25, textAlign: docked ? 'center' : 'left', minHeight: docked ? 20 : 0, ...(!said && wrong && { fontWeight: 600, ...SHAKE }), ...howTo }} data-check-said="" data-check-wrong={!said && wrong ? wrong.n : undefined} data-check-once={once ? '' : undefined}>
           {said || sentence}
         </Box>
       )}
