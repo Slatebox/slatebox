@@ -24,8 +24,9 @@ export const poolMonthKey = (teamId, now) => `org:${teamId}:${monthKey(now)}`
 export function teamPool({ user, org, members = 1, now = Date.now() }) {
   if (!user || user.isAnonymous || !user.orgId || !org || org._id !== user.orgId) return null
   if (proActive(user.pro, now)) return null
-  // a verified teacher or staff member has Pro's amounts of their own and is no Business seat. Slatebox staff's
-  // educator mode (source staff) is still a seat (business-billing.mjs billableMember), so it draws on the pool.
+  // a verified teacher or school staff member has the Pro amounts of their own and is not a paid Business member.
+  // Slatebox staff in educator mode (source staff) are still paid members (business-billing.mjs billableMember), so
+  // they draw on the pool.
   if (educationActive(user.education, now) && !isStaffMode(user.education)) return null
   if (!businessActive(org, now)) return null
   const paid = org.business.members
