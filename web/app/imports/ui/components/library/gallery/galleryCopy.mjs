@@ -61,10 +61,13 @@ export function presentationBadge(item) {
 /** Where Play opens a library item's presentation: full screen, no copy made. */
 export const playPath = (item) => `/library/${encodeURIComponent(item?.slug ?? '')}/play`
 
-/** The words a tab shows when it holds nothing yet (no search, no category): the Infographics tab says how to add one. */
-export function emptyTabText(filters = {}) {
+/**
+ * The words a tab shows when it holds nothing yet (no search, no category): the Infographics tab says how to add one,
+ * where infographics are made here (making); a server that only holds them (self-hosted, making off) says where to get them.
+ */
+export function emptyTabText(filters = {}, { making = true } = {}) {
   if (filters.q) return `Nothing matches “${filters.q}”.`
-  if (filters.kind === 'infographic') return 'Make an infographic in Ask Slatebox, then publish it here.'
+  if (filters.kind === 'infographic') return making ? 'Make an infographic in Ask Slatebox, then publish it here.' : 'Bring infographics in from More from the Slatebox library, or publish one you copied.'
   return 'Nothing has been published in this part of the library yet.'
 }
 const VENDOR_NAMES = Object.freeze({ github: 'GitHub', linear: 'Linear', slack: 'Slack', google: 'Google' })
