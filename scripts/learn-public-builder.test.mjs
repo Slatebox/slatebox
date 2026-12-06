@@ -1358,3 +1358,16 @@ test('an estimate or prediction asked before its section\'s first exhibit sits i
   // a question after an exhibit keeps no reading stop of its own, as before
   assert.ok(stored.script.steps.filter((st) => st.kind === 'check' || st.kind === 'timeline').every((st) => !st.pathStepId))
 })
+
+test('an exhibit Muse Ember sent without its kind (TEST qC A/B 2026-12-05) is read as the exhibit it is; any other kindless step still goes', async () => {
+  const d = structuredClone(DRAFT)
+  for (const section of d.sections) for (const step of section.steps) if (step.kind === 'exhibit') delete step.kind
+  d.sections[0].steps.push({ prompt: 'A step with no kind and no exhibit fields' })
+  const w = world({ draft: d, tiers: { ann: 'member' } })
+  const ann = { kind: 'person', userId: 'ann' }
+  const started = await w.builder.start(ann, { topic: 'The race to the Moon' })
+  const draft = await w.builder.answer(ann, { draftId: started.draftId, audience: 'new', minutes: 10 })
+  const stored = await w.drafts.findOne({ _id: draft.draftId })
+  assert.deepEqual(stored.script.steps.filter((st) => st.kind === 'exhibit').map((st) => st.title), ['Sputnik 1', 'Apollo 11'], 'the made-up source\'s exhibit still goes, as with its kind')
+  assert.ok(!JSON.stringify(stored.script).includes('A step with no kind'))
+})

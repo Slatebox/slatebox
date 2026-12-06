@@ -1011,7 +1011,10 @@ export function partSteps(rawSteps, ctx) {
   // exhibit after a part's first is a reading stop of its own: two exhibits on one stop drew the same room twice
   let exhibits = 0
   const readOf = () => (exhibits++ === 0 ? ctx.read : `${ctx.read}-${exhibits}`)
-  for (const raw of list(rawSteps)) {
+  for (const sent of list(rawSteps)) {
+    // Muse Ember now and then leaves "kind" off its exhibits (TEST qC A/B 2026-12-05: every exhibit of two drafts, so
+    // the course had none): a step with no kind that names its sources and says what changed is an exhibit
+    const raw = plain(sent) && sent.kind === undefined && typeof sent.whatChanged === 'string' && Array.isArray(sent.artifactIds) ? { ...sent, kind: 'exhibit' } : sent
     if (!plain(raw) || !STEP_KINDS_DRAFTED.includes(raw.kind)) { dropped.push({ what: 'step', why: 'unknown kind' }); continue }
     const title = words(raw.title || raw.headline || raw.prompt || raw.kind, SCRIPT_LIMITS.title)
     // camera journeys: presets only, held to the limits (an unknown name is dropped; the defaults fill the rest)
