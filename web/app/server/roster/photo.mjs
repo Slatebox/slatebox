@@ -7,6 +7,7 @@
 import { promptText } from '../ai-control/prompts/index.mjs'
 import { textOf, toolCallOf } from '../ai-control/fixtures/answer.mjs'
 import { ROSTER_LIMITS, RosterError, cleanName, initialOf, titleOf } from './model.mjs'
+import { problem } from '../actions/errors.mjs'
 
 export const PHOTO_FEATURE = 'roster-picture'
 export const PHOTO_SURFACE = 'vision.roster'
@@ -138,4 +139,18 @@ export function peopleFromText(value) {
     const parts = line.split(/\s+/)
     return { first: parts[0], last: parts.slice(1).join(' ') }
   }), ROSTER_LIMITS.namesPerClass)
+}
+
+/**
+ * The refusal for a roster picture the agent did not read (req's abort): 403 when a school or an administrator turned
+ * it off, else 503 with words that say what to do. Never 502: Cloudflare, in front of the API, answers a 502 with its
+ * own page, so an HTTP or MCP caller lost the message (2026-12-05, TEST: status 502, body null). A failure trying again
+ * can help with carries retryAfter (seconds); a model that cannot read pictures, or a spent allowance, does not.
+ */
+export function photoProblem(response) {
+  if (response?.code === 'classroom_blocked') return problem(403, 'classroom_blocked', response.abortMessage || 'Your school has turned the agent off for this account.')
+  if (response?.disabled) return problem(403, 'feature_off', response.abortMessage || 'Reading roster pictures is turned off on this server.')
+  const settled = ['stop', 'config'].includes(response?.failure) || Boolean(response?.capability) || /cannot read images|choose another model/i.test(response?.abortMessage || '')
+  const message = response?.abortMessage || 'The agent could not read the picture just now. Try again in a moment, or type the names.'
+  return problem(503, response?.code || 'agent_unavailable', message, settled ? undefined : { retryAfter: 5 })
 }

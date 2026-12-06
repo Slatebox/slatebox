@@ -40,7 +40,7 @@ import { readOneRosterZip } from './oneroster-csv.mjs'
 import { createOneRosterClient } from './oneroster-client.mjs'
 import { createCleverClient } from './clever.mjs'
 import { createClassLinkProxy } from './classlink.mjs'
-import { PHOTO_FEATURE, photoDraft, photoRequest } from './photo.mjs'
+import { PHOTO_FEATURE, photoDraft, photoProblem, photoRequest } from './photo.mjs'
 import { createJoinLimiter } from './class-codes.mjs'
 import { createSchoolSignIn, SCHOOL_PROVIDERS, schoolProviders } from './school-signin.mjs'
 import { cleverEnabled, isCleverEnabled, rosterVendorApps, setCleverEnabled } from './vendor-apps.mjs'
@@ -121,7 +121,7 @@ async function readPhoto(principal, bytes) {
   try {
     return await runAIAction({ feature: PHOTO_FEATURE, kind: 'ai', estimateMicros: actionEstimateMicros(PHOTO_FEATURE), userId: principal.userId }, async () => {
       const response = await req({ feature: PHOTO_FEATURE, ...photoRequest(clean.bytes, clean.type), userId: principal.userId })
-      if (response?.abort) throw problem(response.code === 'classroom_blocked' ? 403 : 502, response.code || 'agent_unavailable', response.abortMessage || 'The agent could not read the picture just now.')
+      if (response?.abort) throw photoProblem(response)
       return photoDraft(response)
     })
   } catch (error) {

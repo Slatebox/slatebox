@@ -75,6 +75,7 @@ const PRESENT_MENU = [
   { uiAction: 'Present on this screen', where: 'Present menu', actionId: null, askIntent: 'present.here', card: 'present', mcpTool: null, personOnlyReason: 'Presenting here is a view on the person\'s own screen; no server action.', handoff: 'card:present' },
   { uiAction: 'Present to everyone here', where: 'Present menu', actionId: 'presentations.live.start', askIntent: 'present.everyone', card: 'present', mcpTool: 'start_live_presentation' },
   { uiAction: 'Let people join by phone', where: 'Present menu > Join by phone', actionId: 'rooms.open', askIntent: 'rooms.open', card: 'room', mcpTool: 'open_room' },
+  { uiAction: 'New room code', where: 'Present mode > room badge > New code', actionId: 'rooms.rotateCode', askIntent: 'rooms.rotateCode', card: 'room', mcpTool: 'rotate_room_code' },
   { uiAction: 'Ask the room', where: 'Present menu > Ask the room', actionId: 'rooms.ask', askIntent: 'rooms.ask', card: 'roomAsk', mcpTool: 'ask_the_room' },
   { uiAction: 'Record a walkthrough', where: 'Present > Walkthrough', actionId: 'walkthroughs.start', askIntent: 'walkthrough.record', card: 'walkthrough-recorder', mcpTool: 'list_walkthroughs', personOnlyReason: 'Recording uses the person\'s microphone.', handoff: 'card:walkthrough-recorder', pending: u4 },
 ]

@@ -66,3 +66,21 @@ test('the Present menu: Let people join and Ask the room only while the switch i
   assert.match(chrome, /'rooms\.showJoinCard'/)
   assert.match(chrome, /'rooms\.reveal'/)
 })
+
+// 2026-12-06 (audit: Live notes and the room badge overlap): off a presentation the badge rests above the corner dock
+// (Undo/Redo, who is here, the Listening bar, Action items, the recipe row: --sb-corner-reserve); presenting, at the
+// frame's foot, and the voice chip rests above it then.
+test('the room badge rests above the corner dock, and at the frame\'s foot while presenting', async () => {
+  const { badgeBottom, badgeRise, ROOM_BADGE_RISE_VAR } = await import('../web/app/imports/ui/components/rooms/room-chrome.mjs')
+  assert.equal(badgeBottom(false), 'calc(var(--sb-canvas-bottom, 0px) + var(--sb-corner-reserve, 67px) + 8px)')
+  assert.equal(badgeBottom(true), '16px')
+  assert.equal(badgeRise(true, 44), 68)
+  assert.equal(badgeRise(false, 44), 0, 'off a presentation the badge is not in the voice chip\'s place')
+  assert.equal(badgeRise(true, 0), 0)
+  const { readFileSync } = await import('node:fs')
+  const chrome = readFileSync(new URL('../web/app/imports/ui/components/rooms/RoomChrome.jsx', import.meta.url), 'utf8')
+  assert.equal((chrome.match(/bottom: badgeBottom\(presenting\)/g) || []).length, 2, 'the badge stack and its error both')
+  assert.doesNotMatch(chrome, /position: .fixed., left: 16, bottom: 16/)
+  const voice = readFileSync(new URL('../web/app/imports/ui/voice/VoiceControl.jsx', import.meta.url), 'utf8')
+  assert.ok(voice.includes(`bottom: 'max(16px, var(${ROOM_BADGE_RISE_VAR}, 0px))'`))
+})
