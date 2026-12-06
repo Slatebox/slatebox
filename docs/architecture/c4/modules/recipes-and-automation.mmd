@@ -1,17 +1,15 @@
-%% slatebox:1d3436f8bb rev:3 hash:68a31a49905d2313
+%% slatebox:1d3436f8bb rev:6 hash:cb4d7de9d31fc008
 flowchart LR
-  ga_53ynn4ypeisi["Modules: Recipes and Automation<br>As of Slatebox/slatebox @ 6bc8c65<br>Recipes and Automation: Automates recipes that pull GitHub, Slack, cloud, sheet and architecture data into boards and other outputs. Each box is one area of its code, with what it holds, and links to its folder on GitHub.<br>Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Lightning Bolt by Robin Locksley.<br>Up: Components: Main app service ›"]
+  ga_53ynn4ypeisi["Modules: Recipes and Automation<br>As of Slatebox/slatebox @ 655f45b<br>Recipes and Automation: Defines enterprise recipes and vendor integrations for GitHub, Slack, clouds, webhooks, and custom automation. Each box is one area of its code, with what it holds, and links to its folder on GitHub.<br>Icons from Noun Project (public domain): Cloud by Khulqi Rosyid.<br>Up: Components: Main application server ›"]
   subgraph ga_liamf7yvxicz["Recipes and Automation"]
-    ga_2i3hqdoax5cx["Shared Recipe Utilities<br>Shared scheduling manifests events and…"]
-    ga_5gp46dan42g4["Infrastructure Reporting Agent<br>Reports infrastructure data for recipes"]
-    ga_qbb4otnkidtl["Server Recipe Management<br>Server handling actions contexts and…"]
-    ga_yeca6hoiuno7["Recipe Views and Graphs<br>Recipes rendering GitHub and Linear data"]
+    ga_2i3hqdoax5cx["Shared Recipe Utilities<br>Shared manifests scheduling events and text"]
+    ga_qbb4otnkidtl["Server Recipe Logic<br>Cloud and workspace vendor recipe actions"]
+    ga_yeca6hoiuno7["Recipe Definitions<br>GitHub and Linear graph analysis recipes"]
   end
   ga_qbb4otnkidtl -->|"uses"| ga_2i3hqdoax5cx
   ga_qbb4otnkidtl -->|"uses"| ga_yeca6hoiuno7
   ga_yeca6hoiuno7 -->|"uses"| ga_2i3hqdoax5cx
   click ga_2i3hqdoax5cx "https://github.com/Slatebox/slatebox/tree/main/enterprise/common/recipes" _blank
   click ga_53ynn4ypeisi "https://app.slatebox.com/canvas/99be7c66e1" _blank
-  click ga_5gp46dan42g4 "https://github.com/Slatebox/slatebox/tree/main/enterprise/infra-agent" _blank
   click ga_qbb4otnkidtl "https://github.com/Slatebox/slatebox/tree/main/enterprise/server/recipes" _blank
   click ga_yeca6hoiuno7 "https://github.com/Slatebox/slatebox/tree/main/enterprise/recipes" _blank

@@ -1,0 +1,27 @@
+%% slatebox:072ebefcee rev:2 hash:71f75414edd95942
+flowchart LR
+  ga_53ynn4ypeisi["Modules: Accounts and sign-in<br>As of Slatebox/slatebox @ 655f45b<br>Accounts and sign-in: Handles sign-in, single sign-on, OAuth and social login, LTI and SCIM provisioning, profiles, registration, and self-hosted setup. Each box is one area of its code, with what it holds, and links to its folder on GitHub.<br>Icons from Noun Project (public domain): Server by YOSHA, code by BlockSurvey, hierarchy by Stephen Copinger.<br>Up: Components: Main application server ›"]
+  subgraph ga_ehix34o6o7cy["Accounts and sign-in"]
+    ga_3e7powbo45sj["OAuth<br>data: oauthClients, oauthCodes +5"]
+    ga_b5v6kzfp7pgl["Installs<br>data: installRegistrations, installStats"]
+    ga_gyxog5u2pv2r[/"SCIM<br>routes: /Groups, /Groups/:id +7"/]
+    ga_iswnv6wji4o2["Social signin<br>data: accountConfirmations +2"]
+    ga_l7jd6oba74a5("Self-host setup")
+    ga_n757ijzdpqcb("Profile")
+    ga_sqhzgnglfgzt["SSO<br>data: ssoConnections, ssoDomainClaims +3"]
+    ga_tknzopqozntl["Lti<br>data: ltiClasses, ltiGradeLinks +6"]
+  end
+  ga_gyxog5u2pv2r -->|"reads and writes"| ga_sqhzgnglfgzt
+  ga_iswnv6wji4o2 -->|"uses"| ga_n757ijzdpqcb
+  ga_iswnv6wji4o2 -->|"reads and writes"| ga_sqhzgnglfgzt
+  ga_l7jd6oba74a5 <-->|"reads and writes / uses"| ga_sqhzgnglfgzt
+  ga_tknzopqozntl -->|"reads and writes"| ga_sqhzgnglfgzt
+  click ga_3e7powbo45sj "https://github.com/Slatebox/slatebox/tree/main/web/app/server/oauth" _blank
+  click ga_53ynn4ypeisi "https://app.slatebox.com/canvas/99be7c66e1" _blank
+  click ga_b5v6kzfp7pgl "https://github.com/Slatebox/slatebox/tree/main/web/app/server/installs" _blank
+  click ga_gyxog5u2pv2r "https://github.com/Slatebox/slatebox/tree/main/web/app/server/scim" _blank
+  click ga_iswnv6wji4o2 "https://github.com/Slatebox/slatebox/tree/main/web/app/server/social-signin" _blank
+  click ga_l7jd6oba74a5 "https://github.com/Slatebox/slatebox/tree/main/web/app/server/self-host-setup" _blank
+  click ga_n757ijzdpqcb "https://github.com/Slatebox/slatebox/tree/main/web/app/server/profile" _blank
+  click ga_sqhzgnglfgzt "https://github.com/Slatebox/slatebox/tree/main/web/app/server/sso" _blank
+  click ga_tknzopqozntl "https://github.com/Slatebox/slatebox/tree/main/web/app/server/lti" _blank

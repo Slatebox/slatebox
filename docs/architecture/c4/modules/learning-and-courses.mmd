@@ -1,11 +1,12 @@
-%% slatebox:69734f3ecb rev:3 hash:656ccb666ac253f2
+%% slatebox:69734f3ecb rev:6 hash:bf111ffec08df2d1
 flowchart LR
-  ga_53ynn4ypeisi["Modules: Learning and courses<br>As of Slatebox/slatebox @ 6bc8c65<br>Learning and courses: Handles courses, checks, classroom posting and education entitlements for learners and teachers. Each box is one area of its code, with what it holds, and links to its folder on GitHub.<br>Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Server by YOSHA.<br>Up: Components: Browser app ›"]
+  ga_53ynn4ypeisi["Modules: Learning and courses<br>As of Slatebox/slatebox @ 655f45b<br>Learning and courses: Course catalogues, course pages, builders and classroom tools for making and taking courses. Each box is one area of its code, with what it holds, and links to its folder on GitHub.<br>Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Server by YOSHA.<br>Up: Components: Browser app ›"]
   subgraph ga_uawtqpf7xuqt["Learning and courses"]
     ga_4lr45zpum67r("Classroom Entitlement Services<br>Classroom scope and entitlement methods")
     ga_unh33mt5usb3("Course Building and Taking<br>Course layout, builder, continuation and…")
     ga_wn5kasseruvn["Classroom Learning Interface<br>Sign-in, classroom posting, certificates…"]
   end
+  ga_wn5kasseruvn -->|"uses"| ga_4lr45zpum67r
   ga_wn5kasseruvn -->|"uses"| ga_unh33mt5usb3
   click ga_4lr45zpum67r "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/education" _blank
   click ga_53ynn4ypeisi "https://app.slatebox.com/canvas/8fb5c81406" _blank

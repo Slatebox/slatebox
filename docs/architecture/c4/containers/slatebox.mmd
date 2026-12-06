@@ -1,26 +1,25 @@
-%% slatebox:204abf792b rev:3 hash:1e60c80075f9a520
+%% slatebox:204abf792b rev:6 hash:30a005a898749a35
 flowchart LR
-  ga_346fqiazr2tn["System operators"]
-  ga_53ynn4ypeisi["Containers: Slatebox system<br>As of Slatebox/slatebox @ 6bc8c65<br>Outside services: Work tools, AI services, Video calls, Cloud services, Other services (each drawn on System context).<br>Not drawn: tooling, tests and build files; services seen only once; more links between these parts.<br>Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Package by zahrotul fuadah, Server by YOSHA, code by BlockSurvey, group by Icons8, padlock by HideMaru, website by Selot Lo.<br>Caddy, MongoDB icons from Simple Icons (CC0 1.0); each is its owner's trademark.<br>Microsoft Azure architecture icon, © Microsoft Corporation, used under Microsoft's icon terms (https://learn.microsoft.com/en-us/azure/architecture/icons/). Microsoft, Azure and the names of Azure products are trademarks of the Microsoft group of companies.<br>Up: System context: Slatebox system ›"]
-  ga_bloi6wd4ll5s["Browser users"]
-  ga_fq5strccolt5["Outside programs"]
+  ga_346fqiazr2tn["Administrators"]
+  ga_53ynn4ypeisi["Containers: Slatebox<br>As of Slatebox/slatebox @ 655f45b<br>Outside services: Work tools, Model providers, Video calls, Cloud services, Other services (each drawn on System context).<br>Not drawn: tooling, tests and build files; services seen only once; more links between these parts.<br>Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Package by zahrotul fuadah, Server by YOSHA, broadcast by Consumer Financial Protection Bureau, group by Icons8, padlock by HideMaru, website by Selot Lo.<br>Caddy, MongoDB icons from Simple Icons (CC0 1.0); each is its owner's trademark.<br>Up: System context: Slatebox ›"]
+  ga_bloi6wd4ll5s["Users"]
   subgraph ga_htrbpsfwbblc["Shipped to developers"]
-    ga_m7oufy5n25kc["Terminal tools<br>[create-slatebox, slatebox]<br>7 components ›"]
-    ga_wzafgueqy2b7[/"Smaller extra parts<br>[slatebox-mcp]<br>10 components ›"/]
+    ga_m7oufy5n25kc["Command line tools<br>[create-slatebox, slatebox]<br>7 components ›"]
+    ga_wzafgueqy2b7["Extra integrations<br>[n8n-nodes-slatebox, zapier-slatebox]<br>6 components ›"]
   end
   ga_t5qgodsapgam["Outside services<br>5 on System context ›"]
-  subgraph ga_yz3ig45h6su7["Slatebox system"]
-    ga_2bvxn4gkzayh["Live sharing service"]
-    ga_3xpww4fulkp3["Company sign-in<br>[Keycloak]"]
-    subgraph ga_7raef7lcg7iv["Main app service<br>[Meteor on Node]<br>10 components ›"]
+  subgraph ga_yz3ig45h6su7["Slatebox"]
+    ga_2bvxn4gkzayh["Real time sync"]
+    ga_3xpww4fulkp3["Company sign in<br>[Keycloak]"]
+    subgraph ga_7raef7lcg7iv["Main application server<br>[Meteor on Node]<br>10 components ›"]
       ga_rqmix2cuznig["ga_rqmix2cuznig"]
     end
     ga_grdjte5oa7ao["Request router<br>[caddy]"]
-    ga_jhxn5tqfruyx["Main data store<br>[mongo]<br>Collections ›"]
+    ga_jhxn5tqfruyx["Main database<br>[mongo]<br>Collections ›"]
     ga_mylzce5ilnka["Slatebox service<br>[slatebox]"]
-    ga_rhv4wnbz5f5f["Browser app<br>[Meteor client]<br>10 components ›"]
+    ga_rhv4wnbz5f5f["Browser app<br>[Meteor client]<br>12 components ›"]
     ga_vajt3fksazws["Web service<br>[slatebox]"]
-    ga_zpvpufbcnhai("One-time data setup<br>[mongo]")
+    ga_zpvpufbcnhai("Database setup<br>[mongo]")
   end
   ga_2bvxn4gkzayh -->|"reads and writes [MongoDB]"| ga_jhxn5tqfruyx
   ga_346fqiazr2tn -->|"installs and upgrades [shell]"| ga_m7oufy5n25kc
@@ -28,9 +27,7 @@ flowchart LR
   ga_7raef7lcg7iv -->|"reads and writes [MongoDB]"| ga_jhxn5tqfruyx
   ga_7raef7lcg7iv -->|"uses 5 outside services"| ga_t5qgodsapgam
   ga_bloi6wd4ll5s -->|"works in the browser [HTTPS]"| ga_grdjte5oa7ao
-  ga_fq5strccolt5 -->|"calls tools [MCP]"| ga_wzafgueqy2b7
   ga_grdjte5oa7ao -->|"routes requests to [HTTPS]"| ga_7raef7lcg7iv
-  ga_rhv4wnbz5f5f -->|"calls methods and subscribes [DDP]"| ga_7raef7lcg7iv
   ga_rhv4wnbz5f5f -->|"reads code [HTTPS]"| ga_t5qgodsapgam
   ga_wzafgueqy2b7 -->|"calls the API [HTTPS]"| ga_7raef7lcg7iv
   ga_zpvpufbcnhai -->|"sets up [MongoDB]"| ga_jhxn5tqfruyx
