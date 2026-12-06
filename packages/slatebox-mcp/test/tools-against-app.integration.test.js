@@ -1011,6 +1011,12 @@ return { count: list.walkthroughs.length, summary: one.summary, said: one.chapte
   const used = await ok(lib(`return slatebox.library.fork({ itemId: ITEM })`));
   assert.equal((await stored(used.shareId)).libraryOrigin.itemId, draft.itemId);
   assert.equal((await confirmed(lib(`return slatebox.library.review.unpublish({ itemId: ITEM, message: "A duplicate" })`), ["removes"])).status, "unpublished");
+  // library.review.feature (2026-12-06) is for courses, presentations and infographics published at once: a smart
+  // component is approved from the queue instead, so it answers 409 not_open_published.
+  const featureCall = lib(`return slatebox.library.review.feature({ itemId: ITEM, action: "index" })`);
+  let featured = await exec(featureCall);
+  if (featured.status === "confirmation_required") featured = await exec(featureCall, { confirm: featured.confirmation.id, idempotencyKey: featured.idempotencyKey });
+  assert.deepEqual([featured.error?.status, featured.error?.code], [409, "not_open_published"], JSON.stringify(featured).slice(0, 300));
   // Sign-offs: list a slate's, then check one.
   const signoffs = await ok(`return slatebox.attestations.list({ shareId: "canvas" })`);
   assert.deepEqual([signoffs.current.reviewed, signoffs.chain.ok], [true, true]);
