@@ -52,6 +52,24 @@ export function startGoals(on = {}) {
   return { shown: here.slice(0, SHOWN_GOALS), more: here.slice(SHOWN_GOALS) }
 }
 
+// The infographic start chips (the first turn's "Make an infographic" and "Turn a picture or document into an
+// infographic") wait for the infographic Keep fix (coordinator, train c11 next 2 gate, 2026-12-06): OFF unless a server
+// turns them on with Meteor.settings.public.startGoals.infographic = true, ON on a preview server (settings.public.env
+// dev, test or stage: the same envs as PREVIEW_ENVS in learn/library-courses/index.mjs, which also seeds the held
+// built-ins there) so TEST walks see them. An explicit false turns them off anywhere. Typing "make an infographic" in
+// Ask Slatebox is not a chip and is unchanged (infographics/flag.mjs still decides whether infographics exist at all).
+export const INFOGRAPHIC_CHIP_PREVIEW_ENVS = Object.freeze(['dev', 'test', 'stage'])
+
+/** pub: Meteor.settings.public. → whether the infographic start chips show (given infographics are on). */
+export function infographicStartChipOn(pub) {
+  const set = pub?.startGoals?.infographic
+  if (typeof set === 'boolean') return set
+  return INFOGRAPHIC_CHIP_PREVIEW_ENVS.includes(pub?.env)
+}
+
+/** The chip gate as this page sees it (Meteor.settings.public). */
+export const infographicStartChipHere = () => infographicStartChipOn(globalThis.Meteor?.settings?.public)
+
 /** A goal by id (ask goals only reach the conversation this way). */
 export const startGoal = (id) => START_GOALS.find((goal) => goal.id === id) ?? null
 

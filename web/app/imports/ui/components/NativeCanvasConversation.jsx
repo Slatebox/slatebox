@@ -30,7 +30,7 @@ import FeedbackChatCard from './feedback/FeedbackChatCard'
 import {markAgentKept} from './GuestSaveNudge'
 import {FEEDBACK_WORDS,KINDS as FEEDBACK_KINDS,feedbackDraft,isFeedbackRequest} from '../../api/common/feedback.mjs'
 import {infographicsHere} from '../../api/common/infographics/flag.mjs'
-import {DOC_QUESTIONS,GOAL_ANSWER_MAX,goalMessage,makeRequest,startGoal} from '../../api/common/start-goals.mjs'
+import {DOC_QUESTIONS,GOAL_ANSWER_MAX,goalMessage,infographicStartChipHere,makeRequest,startGoal} from '../../api/common/start-goals.mjs'
 import {readAddToProjectRequest} from '../../api/common/project-items.mjs'
 import {leftOutLine,usedLookWords} from './infographics/picker-model.mjs'
 import {intentReply,matchChatIntent,needsVendors,storedIntent} from '../../api/common/chat-intents/index.mjs'
@@ -652,7 +652,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       {!view && !draft && firstTurn && !goal ? <Box role="group" aria-label="Turn a picture or document into" data-from-document="" sx={{display:'flex',flexWrap:'wrap',alignItems:'center',columnGap:.25,mt:.5}}>
         <Typography variant="caption" color="text.secondary" sx={{px:.5}}>Turn a picture or document into</Typography>
         <Button size="small" data-picture-to-diagram="" onClick={()=>openImport('picture')} sx={{px:.5,minWidth:0,textTransform:'none'}}>a diagram…</Button>
-        {infographicsHere() && <Button size="small" data-from-document-goal="infographic" onClick={()=>askGoal(startGoal('infographic'),{doc:true})} sx={{px:.5,minWidth:0,textTransform:'none'}}>an infographic</Button>}
+        {infographicsHere() && infographicStartChipHere() && <Button size="small" data-from-document-goal="infographic" onClick={()=>askGoal(startGoal('infographic'),{doc:true})} sx={{px:.5,minWidth:0,textTransform:'none'}}>an infographic</Button>}
         <Button size="small" data-from-document-goal="presentation" onClick={()=>askGoal(startGoal('presentation'),{doc:true})} sx={{px:.5,minWidth:0,textTransform:'none'}}>a presentation</Button>
       </Box>
       : !view && !draft && !goal && <Button size="small" data-picture-to-diagram="" onClick={()=>openImport('picture')} sx={{mt:.5,px:.5,minWidth:0,textTransform:'none'}}>From a picture or document…</Button>}
@@ -685,7 +685,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       <ChatTurn who="slatebox" as="div" after={<Button size="small" data-goal-back="" onClick={()=>setGoal(null)}>Pick something else</Button>}>{goal.question}</ChatTurn>
     </Box>}
     {firstTurn && !goal && <Suspense fallback={null}><FirstTurn onAdd={addEntry} onOpen={entry=>browse({entry:entry.id})} onBrowse={browse} onGoal={value=>suggest({text:value})} onAsk={askGoal}
-      infographics={infographicsHere()} build={board.library?.mode==='build' ? board.library : null} onSend={value=>ask(value,{to:'slatebox',outside:true})} /></Suspense>}
+      infographics={infographicsHere() && infographicStartChipHere()} build={board.library?.mode==='build' ? board.library : null} onSend={value=>ask(value,{to:'slatebox',outside:true})} /></Suspense>}
     <PendingInviteCards invites={pendingInvites} host={cardHost} />
     {history.length>0 && <Box component="ol" aria-label="Kept conversation" sx={{listStyle:'none',p:0,my:1}}>
       {history.map(turn=><Box component="li" key={turn.id} data-turn-failed={turn.failed ? '' : undefined}>

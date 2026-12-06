@@ -216,7 +216,9 @@ test('rendered: the chips show with infographics on, hide it with them off, and 
 test('the conversation wires it: the question is Slatebox\'s turn, the answer goes as the goal\'s words, a kept presentation drawing is presented', () => {
   const view = read('web/app/imports/ui/components/NativeCanvasConversation.jsx')
   assert.match(view, /onAsk=\{askGoal\}/)
-  assert.match(view, /infographics=\{infographicsHere\(\)\}/)
+  // Restated (train c11 next 2 gate, 2026-12-06): the first turn's infographic goal also needs the start chip gate
+  // (start-goals.mjs infographicStartChipOn; scripts/start-goals-infographic-gate.test.mjs).
+  assert.match(view, /infographics=\{infographicsHere\(\) && infographicStartChipHere\(\)\}/)
   assert.match(view, /data-goal-asked=\{goal\.id\}/)
   assert.match(view, /const said=goalMessage\(goal\.id,text\)/)
   assert.match(view, /const made=board\.library\?\.mode==='build' \? null : makeRequest\(message,\{empty\}\)/, 'never on a board builder slate')
@@ -224,7 +226,7 @@ test('the conversation wires it: the question is Slatebox\'s turn, the answer go
   assert.match(view, /if\(draft\.present\) remember\(\{id:'present-'\+draft\.id[^\n]*intent:'present\.create',params:\{brief:draft\.present\},typed:true/)
   // a document: a diagram (the agent reads it), an infographic (only where on) or a presentation
   assert.match(view, /Turn a picture or document into/)
-  assert.match(view, /\{infographicsHere\(\) && <Button size="small" data-from-document-goal="infographic"/)
+  assert.match(view, /\{infographicsHere\(\) && infographicStartChipHere\(\) && <Button size="small" data-from-document-goal="infographic"/)
   assert.match(view, /data-from-document-goal="presentation"/)
 })
 
