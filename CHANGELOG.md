@@ -20,6 +20,36 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.11.0] - 2026-12-06
+
+### Added
+
+- **learn:** My courses page, sidebar row, courses.myCourses on every surface ([f410f1f0](https://github.com/Slatebox/slatebox/commit/f410f1f0174fb6e74a373d036334e90180c7b04f))
+- **present:** node push-ins, so decks come close to single notes and show their details ([b9323433](https://github.com/Slatebox/slatebox/commit/b9323433cfd8862b5781187b9a00bebdad5b5426))
+- **launch-welcome:** ?ref=hn and ?ref=producthunt open "Where Slatebox fits" ([c3a5c752](https://github.com/Slatebox/slatebox/commit/c3a5c752b5894bd6351adc577d7dd72806317a66))
+
+### Fixed
+
+- **learn:** My courses walk fixes: chat card stays and fits, course-slates empty state, continue wording ([ac39c0cc](https://github.com/Slatebox/slatebox/commit/ac39c0cce683711ace8567ab0600d869a7018d9b))
+- **learn:** My courses review: made needs slates:read on a token, "my classes" stays with Classes, search skips my courses ([7a647cfc](https://github.com/Slatebox/slatebox/commit/7a647cfc80edb58b5cca4cb07f7bfb7a33be3be9))
+- **education:** staff educator mode ends when the account stops being eligible ([e2683e8b](https://github.com/Slatebox/slatebox/commit/e2683e8b60812a2e658daa2a1c84f72b4c26f7a0))
+- **train:** edu train c11: get_my_courses words carry no promotional word ([8881ea09](https://github.com/Slatebox/slatebox/commit/8881ea0926732d666bb94c6c19e3ddc5d8a39ebf))
+- **train:** edu train c11: the train groups on the tip ([92eccb84](https://github.com/Slatebox/slatebox/commit/92eccb84f2e817a6a711a1849240558fb46361fb))
+- **courses:** a course from your own post is judged on what it can teach ([cbac9679](https://github.com/Slatebox/slatebox/commit/cbac9679a161e94506b6c19b3672119c0ae6fd4a))
+- **courses:** review of post-to-course scope: a typed topic is still checked; no credential beside an own-page Slatebox title ([f4da62f6](https://github.com/Slatebox/slatebox/commit/f4da62f62492a8ffe8df1fb63bc313ec47aecae0))
+- **recipes:** keep pushes while paused for credits; one credits notice a day ([8b878db2](https://github.com/Slatebox/slatebox/commit/8b878db2112e7a7625360d5be590947ccdfa7c93))
+- **recipes:** Living architecture works for a new user: Preview, out of credits, unreadable repos ([341661a4](https://github.com/Slatebox/slatebox/commit/341661a4739865acc784c0f586772df5b3455037))
+- **mermaid:** exports leave out presentation staging; [(db)] imports as the database outline ([b4be9deb](https://github.com/Slatebox/slatebox/commit/b4be9deb38c0ff8b037c8af0eef329f5707dfe19))
+- **recipes:** default names end at a word; pull request comments start off in the wizard ([b4617765](https://github.com/Slatebox/slatebox/commit/b461776581e8364625817a281d8c5c4ca932146b))
+- **classes:** past-term classes take no new students by any path; district rosters need a verified school admin ([0806a5b4](https://github.com/Slatebox/slatebox/commit/0806a5b4b9e7bb359dd9a1f3eccf38dab06ae113))
+- **classes:** a teacher's own classes team does not make a school admin; past-term classes never opened stay unopened ([72b332d2](https://github.com/Slatebox/slatebox/commit/72b332d2e5e14de90fcf07f6a12bb971fe56cd19))
+- **present:** push-ins never make up a "where it sits" line; a note with nothing more is framed alone ([752a3658](https://github.com/Slatebox/slatebox/commit/752a36580c5c2a7f877524671c41cbdac700e9e7))
+- **learn:** every course board answered wrong is answered again by a move; estimates answered once ([c9385924](https://github.com/Slatebox/slatebox/commit/c938592495d0ff26127beded4248a8687371a28f))
+- **launch-welcome:** fact-check the landscape against the compare pages ([cd2a785c](https://github.com/Slatebox/slatebox/commit/cd2a785c35254a99efbb4737a72108d73f718df0))
+- **launch-slate:** a pasted list for a drawing is drawn, and "how do I connect my agent over MCP" is answered ([3039466d](https://github.com/Slatebox/slatebox/commit/3039466d5eaea1a3c9cbe0fbdb08a51632bd6827))
+- **launch-slate:** drawings of an MCP setup and board edits that name MCP are not "how to connect" questions ([a8220b84](https://github.com/Slatebox/slatebox/commit/a8220b8454fcf471df234518f8adcf5838a3f0b7))
+- **start-talk:** Product Hunt, Hacker News and other well-known places are not brands to look up ([c23b0a85](https://github.com/Slatebox/slatebox/commit/c23b0a85925ee9de89ab3a09c9107daf9c23dd1d))
+
 ## [2.10.12] - 2026-12-06
 
 ### Fixed
@@ -2639,7 +2669,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.10.12...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.11.0...HEAD
+[2.11.0]: https://github.com/Slatebox/slatebox/compare/v2.10.12...v2.11.0
 [2.10.12]: https://github.com/Slatebox/slatebox/compare/v2.10.11...v2.10.12
 [2.10.11]: https://github.com/Slatebox/slatebox/compare/v2.10.10...v2.10.11
 [2.10.10]: https://github.com/Slatebox/slatebox/compare/v2.10.9...v2.10.10
