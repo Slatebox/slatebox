@@ -3,24 +3,40 @@
 // JSON). No CDN caches a POST, so each visitor has the server build that answer again and gzip it:
 // about 33 ms of the event loop per first visit (measured on test, 2026-12-03), the largest single
 // cost of a first visit. The answer depends only on the build that runs and the request's body, so
-// it is kept here, gzipped once, and the same request is answered from memory.
+// it is kept here, gzipped once, and the same request is answered from memory. A browser that takes brotli gets the
+// answer at brotli's best quality once it is ready: made in the background, one at a time, after the first answer
+// went out gzipped (first load, 2026-12-06: about a quarter smaller than gzip for these answers).
 //
 // A miss asks the server itself (fetchUpstream: a loopback request the handler lets through), so
 // Meteor's own handler still makes every answer; only 200 answers of some size are kept, and at most
 // maxBytes of them (least recently used go first). The process holds one build, so nothing goes
 // stale: a deploy starts a new process with an empty cache.
 import { createHash, randomBytes } from 'node:crypto'
-import { gzip as gzipCallback } from 'node:zlib'
+import { brotliCompress as brotliCallback, constants as zlibConstants, gzip as gzipCallback } from 'node:zlib'
 import { promisify } from 'node:util'
 
 export const DYNAMIC_IMPORT_PATH = '/__meteor__/dynamic-import/fetch'
 // Meteor's own request limit (dynamic-import request-limits.js MAX_REQUEST_BYTES).
 export const MAX_REQUEST_BYTES = 1024 * 1024
 const gzipAsync = promisify(gzipCallback)
+const brotliAsyncCallback = promisify(brotliCallback)
+const brotliBest = (buffer) => brotliAsyncCallback(buffer, { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 11,
+  [zlibConstants.BROTLI_PARAM_MODE]: zlibConstants.BROTLI_MODE_TEXT, [zlibConstants.BROTLI_PARAM_SIZE_HINT]: buffer.length } })
 
 /** The cache key: the build answering, the request's own key parameter (server platforms), and the body. */
 export function cacheKey({ arch, queryKey = '', body }) {
   return createHash('sha256').update(`${arch}\n${queryKey}\n`).update(body).digest('hex')
+}
+
+/** Whether the client takes brotli (an Accept-Encoding of br without q=0). */
+export function acceptsBrotli(header) {
+  if (typeof header !== 'string') return false
+  return header.split(',').some((part) => {
+    const [name, ...params] = part.trim().toLowerCase().split(';')
+    if (name !== 'br') return false
+    const q = params.map((p) => p.trim()).find((p) => p.startsWith('q='))
+    return !q || Number(q.slice(2)) > 0
+  })
 }
 
 /** Whether the client takes gzip (an Accept-Encoding of gzip without q=0). */
@@ -56,16 +72,32 @@ function readBody(req, limit) {
  *   fetchUpstream({ body, arch, req, bypassHeader, bypassValue }) -> { status, headers, body: Buffer }
  *   archOf(req) -> the build that answers this request ('web.browser', ...)
  *   maxBytes: memory for kept answers (raw + gzip); minBytes: smaller answers are not kept
- *   gzip(buffer) -> Promise<Buffer>; log
+ *   gzip(buffer) -> Promise<Buffer>; brotli(buffer) -> Promise<Buffer> (null: never brotli); log
  * -> { handle(req, res, next), stats(), bypassHeader }
  */
-export function createDynamicImportCache({ fetchUpstream, archOf, maxBytes = 48 * 1024 * 1024, minBytes = 32 * 1024, gzip = gzipAsync, log = console } = {}) {
+export function createDynamicImportCache({ fetchUpstream, archOf, maxBytes = 48 * 1024 * 1024, minBytes = 32 * 1024, gzip = gzipAsync, brotli = brotliBest, log = console } = {}) {
   const bypassHeader = 'x-slatebox-dynamic-cache'
   const bypassValue = randomBytes(16).toString('hex')
   const entries = new Map() // key -> { raw, gz, bytes }, in least-recently-used order
   const inflight = new Map() // key -> Promise<answer>
   let bytes = 0
-  const counts = { hits: 0, misses: 0, passed: 0, kept: 0, dropped: 0, errors: 0 }
+  const counts = { hits: 0, misses: 0, passed: 0, kept: 0, dropped: 0, errors: 0, brotli: 0 }
+  // Brotli answers are made one at a time, after the gzip one is kept: quality 11 takes a second or two of a
+  // worker thread for the largest answer, and never holds up the first visitor.
+  let brotliQueue = Promise.resolve()
+  const addBrotli = (key, entry) => {
+    if (!brotli) return
+    brotliQueue = brotliQueue.then(async () => {
+      if (entries.get(key) !== entry) return // dropped meanwhile
+      const br = await brotli(entry.raw)
+      // never past maxBytes: a brotli answer that would not fit is not kept (the gzip one still is)
+      if (!br || br.length >= entry.gz.length || entries.get(key) !== entry || bytes + br.length > maxBytes) return
+      entry.br = br
+      entry.bytes += br.length
+      bytes += br.length
+      counts.brotli += 1
+    }).catch((error) => { log.warn?.('[dynamic-import-cache] brotli failed', error?.message) })
+  }
 
   const remember = (key, entry) => {
     if (entry.bytes > maxBytes) return
@@ -94,6 +126,7 @@ export function createDynamicImportCache({ fetchUpstream, archOf, maxBytes = 48 
     const gz = await gzip(upstream.body)
     const entry = { raw: upstream.body, gz, bytes: upstream.body.length + gz.length, contentType: upstream.headers?.['content-type'] || 'application/json' }
     remember(key, entry)
+    addBrotli(key, entry)
     return { entry }
   }
 
@@ -105,9 +138,11 @@ export function createDynamicImportCache({ fetchUpstream, archOf, maxBytes = 48 
       res.end(passthrough.body)
       return
     }
-    const gz = acceptsGzip(req.headers['accept-encoding'])
-    const payload = gz ? entry.gz : entry.raw
-    res.writeHead(200, { 'Content-Type': entry.contentType, 'Content-Length': payload.length, ...(gz ? { 'Content-Encoding': 'gzip' } : {}) })
+    const br = entry.br && acceptsBrotli(req.headers['accept-encoding'])
+    const gz = !br && acceptsGzip(req.headers['accept-encoding'])
+    const payload = br ? entry.br : gz ? entry.gz : entry.raw
+    const encoding = br ? 'br' : gz ? 'gzip' : null
+    res.writeHead(200, { 'Content-Type': entry.contentType, 'Content-Length': payload.length, ...(encoding ? { 'Content-Encoding': encoding } : {}) })
     res.end(payload)
   }
 
@@ -156,5 +191,5 @@ export function createDynamicImportCache({ fetchUpstream, archOf, maxBytes = 48 
     return undefined
   }
 
-  return { handle, bypassHeader, stats: () => ({ ...counts, entries: entries.size, bytes }) }
+  return { handle, bypassHeader, stats: () => ({ ...counts, entries: entries.size, bytes }), brotliSettled: () => brotliQueue }
 }

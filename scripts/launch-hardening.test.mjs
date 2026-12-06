@@ -5,9 +5,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import http from 'node:http'
-import { gunzipSync } from 'node:zlib'
+import { brotliDecompressSync, gunzipSync } from 'node:zlib'
 import { readFileSync } from 'node:fs'
-import { createDynamicImportCache, cacheKey, acceptsGzip, DYNAMIC_IMPORT_PATH } from '../web/app/server/launch/dynamic-import-cache.mjs'
+import { createDynamicImportCache, cacheKey, acceptsBrotli, acceptsGzip, DYNAMIC_IMPORT_PATH } from '../web/app/server/launch/dynamic-import-cache.mjs'
 import { publicFileCacheControl, staticCacheHandler, FONT_CACHE, ASSET_CACHE } from '../web/app/server/launch/static-cache.mjs'
 import { busyHandler, busyPage, createBusyGate, isPageLoad } from '../web/app/server/launch/busy.mjs'
 import { ensureLaunchIndexes, LAUNCH_INDEXES } from '../web/app/server/migrations/launch-indexes-001.mjs'
@@ -46,7 +46,7 @@ async function serve({ answer = (body) => JSON.stringify({ modules: body.toStrin
       res.on('data', (c) => chunks.push(c))
       res.on('end', () => {
         const raw = Buffer.concat(chunks)
-        resolve({ status: res.statusCode, headers: res.headers, body: res.headers['content-encoding'] === 'gzip' ? gunzipSync(raw).toString() : raw.toString() })
+        resolve({ status: res.statusCode, headers: res.headers, body: res.headers['content-encoding'] === 'gzip' ? gunzipSync(raw).toString() : res.headers['content-encoding'] === 'br' ? brotliDecompressSync(raw).toString() : raw.toString(), wire: raw.length })
       })
     })
     r.on('error', reject)
@@ -69,6 +69,44 @@ test('the same first-visit request is answered once by Meteor, then from memory,
     assert.equal(s.calls(), 1)
     assert.deepEqual({ hits: s.cache.stats().hits, misses: s.cache.stats().misses, entries: s.cache.stats().entries }, { hits: 1, misses: 1, entries: 1 })
   } finally { await s.close() }
+})
+
+// First load, 2026-12-06: a browser that takes brotli gets the kept answer at quality 11 once it is made (in the
+// background, after the first answer went out gzipped); others keep gzip.
+test('a kept answer gets a brotli copy for browsers that take it; gzip-only and br;q=0 clients keep gzip', async () => {
+  const s = await serve({ answer: (body) => JSON.stringify({ modules: body.toString(), code: Array.from({ length: 3000 }, (_, i) => `function m${i % 97}(a){return a+${i % 13}}`).join(';') }) })
+  try {
+    const first = await s.post('{"enterprise":1}', { 'accept-encoding': 'gzip, deflate, br' })
+    assert.equal(first.headers['content-encoding'], 'gzip', 'the first answer does not wait for brotli')
+    await s.cache.brotliSettled()
+    const br = await s.post('{"enterprise":1}', { 'accept-encoding': 'gzip, deflate, br' })
+    assert.equal(br.headers['content-encoding'], 'br')
+    assert.equal(br.body, first.body)
+    assert.ok(br.wire < first.wire, `brotli ${br.wire} < gzip ${first.wire}`)
+    assert.equal((await s.post('{"enterprise":1}', { 'accept-encoding': 'gzip' })).headers['content-encoding'], 'gzip')
+    assert.equal((await s.post('{"enterprise":1}', { 'accept-encoding': 'gzip, br;q=0' })).headers['content-encoding'], 'gzip')
+    assert.equal(s.cache.stats().brotli, 1)
+    assert.equal(s.calls(), 1)
+    assert.equal(acceptsBrotli('gzip, br'), true)
+    assert.equal(acceptsBrotli('br;q=0'), false)
+  } finally { await s.close() }
+})
+
+test('brotli off (brotli: null) and a brotli failure keep gzip answers working', async () => {
+  const off = await serve({ brotli: null })
+  try {
+    await off.post('{"a":1}', { 'accept-encoding': 'br, gzip' })
+    await off.cache.brotliSettled()
+    assert.equal((await off.post('{"a":1}', { 'accept-encoding': 'br, gzip' })).headers['content-encoding'], 'gzip')
+  } finally { await off.close() }
+  const failing = await serve({ brotli: async () => { throw new Error('boom') }, log: { warn: () => {} } })
+  try {
+    await failing.post('{"a":1}', { 'accept-encoding': 'br, gzip' })
+    await failing.cache.brotliSettled()
+    const again = await failing.post('{"a":1}', { 'accept-encoding': 'br, gzip' })
+    assert.equal(again.status, 200)
+    assert.equal(again.headers['content-encoding'], 'gzip')
+  } finally { await failing.close() }
 })
 
 test('a client that takes no gzip gets the plain answer', async () => {
