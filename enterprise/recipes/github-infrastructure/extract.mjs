@@ -239,6 +239,17 @@ const imageName = (raw) => {
   return /^[\w.-]+(?::\d+)?(\/[\w.-]+)+$/.test(text) ? text : null
 }
 
+// a workflow's or job's env as plain words only: NAME -> value, for values with no ${{ }} expression
+const literalEnv = (env) => Object.fromEntries(Object.entries(isObject(env) ? env : {}).filter(([k, v]) => /^[A-Za-z_]\w{0,63}$/.test(k) && typeof v === 'string' && !v.includes('${{')).map(([k, v]) => [k, v.trim()]))
+// ${{ env.NAME }}, $NAME and ${NAME} read from that env; any other expression or variable is dropped
+const withEnv = (text, env) => `${text ?? ''}`
+  .replace(/\$\{\{\s*env\.(\w+)\s*\}\}/g, (all, k) => (k in env ? env[k] : all))
+  .replace(/\$\{\{[^}]*\}\}/g, '')
+  .replace(/\$\{(\w+)\}|\$(\w+)/g, (all, a, b) => env[a ?? b] ?? '')
+  .replace(/["']/g, '')
+// the image a build-push-action step pushes by its outputs (type=image,name=…,push=true)
+const outputImages = (outputs) => `${outputs ?? ''}`.split(/\n/).filter((o) => /(^|,)push=true(,|$)/.test(o)).flatMap((o) => (o.match(/(?:^|,)name=([^,]+)/)?.[1] ?? '').split(/[\s,]+/))
+
 function triggersOf(on) {
   const out = []
   const add = (kind, extra = {}) => out.push({ kind, ...extra })
@@ -264,8 +275,10 @@ export function workflowFacts(path, text) {
   // "on" is read by YAML 1.1 readers as true: either key
   const on = doc.on ?? doc.true ?? doc['"on"']
   const jobs = []
+  const docEnv = literalEnv(doc.env)
   for (const [id, job] of Object.entries(doc.jobs).slice(0, 30)) {
     if (!isObject(job)) continue
+    const jobEnv = { ...docEnv, ...literalEnv(job.env) }
     const steps = Array.isArray(job.steps) ? job.steps : []
     const targets = new Set()
     const publishes = new Set()
@@ -279,14 +292,17 @@ export function workflowFacts(path, text) {
       for (const [re, target] of PUBLISH_RUNS) if (re.test(typeof step.run === 'string' ? step.run : '')) publishes.add(target)
       if (/^docker\/build-push-action$/.test(uses)) {
         builds = true
-        const tags = `${step.with?.tags ?? ''}`.replace(/\$\{\{[^}]*\}\}/g, '').split(/[\s,]+/).map(imageName).filter(Boolean)
-        tags.forEach((t) => images.add(t))
+        const env = { ...jobEnv, ...literalEnv(step.env) }
+        const named = [...withEnv(step.with?.tags, env).split(/[\s,]+/), ...outputImages(withEnv(step.with?.outputs, env))]
+        named.map(imageName).filter(Boolean).forEach((t) => images.add(t))
       }
       const run = typeof step.run === 'string' ? step.run : ''
       for (const [re, target] of RUN_TARGETS) if (re.test(run)) targets.add(target)
       if (/\bdocker\s+(build|buildx\s+build)\b/.test(run)) builds = true
-      for (const m of run.replace(/\$\{\{[^}]*\}\}/g, '').matchAll(/\bdocker\s+push\s+(\S+)/g)) {
-        const name = imageName(m[1])
+      const expanded = withEnv(run, { ...jobEnv, ...literalEnv(step.env) })
+      // docker push <image>, and the multi-platform index docker buildx imagetools create -t <image> pushes
+      for (const m of expanded.matchAll(/\bdocker\s+push\s+(\S+)|\bdocker\s+buildx\s+imagetools\s+create\b[^\n]*?(?:-t|--tag)[\s=]+(\S+)/g)) {
+        const name = imageName(m[1] ?? m[2])
         if (name) images.add(name)
       }
     }
