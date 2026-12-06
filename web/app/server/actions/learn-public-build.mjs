@@ -99,7 +99,7 @@ const draftOutput = {
         ask: { type: 'string' }, say: { type: 'string' },
       },
     },
-    improved: { type: 'object', description: 'After courses.build.improve: the improvements made (applied) and any that could not be (skipped, with why), and the course before and after in plain words (meetsBar, summary).' },
+    improved: { type: 'object', description: 'After courses.build.improve: the improvements made (applied) and any that could not be (skipped, with why), kept (false: the changes left the course worse, so it is back as it was; say so), and the course before and after in plain words (meetsBar, summary).' },
     budget: { type: ['object', 'null'], description: 'What is left of this build\'s agent time, in plain words, and whether the agent can still write.' },
     createdAt: { type: 'string' },
     expiresAt: { type: 'string' },

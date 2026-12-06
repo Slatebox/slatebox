@@ -880,9 +880,10 @@ export const isListingItem = (id) => LISTING_ITEMS.includes(id) || String(id || 
  * → { usable: nothing outside the bar fails (it can be published link only and shared), meetsBar: nothing fails at
  *     all (it can be listed), blocking: [failing error items outside the bar], below: [failing error items of the bar] }
  */
-export function qualityBar(result) {
+export function qualityBar(result, { alsoListing = [] } = {}) {
   const failing = (result?.items || []).filter((entry) => !entry.pass && entry.severity !== 'warn')
-  const blocking = failing.filter((entry) => !isListingItem(entry.id))
-  const below = failing.filter((entry) => isListingItem(entry.id))
+  const listed = (id) => isListingItem(id) || alsoListing.includes(id)
+  const blocking = failing.filter((entry) => !listed(entry.id))
+  const below = failing.filter((entry) => listed(entry.id))
   return { usable: blocking.length === 0, meetsBar: failing.length === 0, blocking, below }
 }

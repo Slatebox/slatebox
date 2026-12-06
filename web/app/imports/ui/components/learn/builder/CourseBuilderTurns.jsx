@@ -266,7 +266,7 @@ export default function CourseBuilderTurns({ draft, shown = Infinity, picks = {}
         </ChatTurn>
       )}
       {allIn && draft.improved && (
-        <ChatTurn who="slatebox" data-builder-improved="">{`${draft.improved.applied.length ? `I made ${draft.improved.applied.length === 1 ? 'that change' : `${draft.improved.applied.length} changes`} and reviewed the course again.` : 'I could not make those changes just now.'}${draft.improved.skipped.length ? ` ${draft.improved.skipped.length === 1 ? 'One' : draft.improved.skipped.length} could not be made: ${draft.improved.skipped.map((s) => s.message || s.reason).join(' ')}` : ''}`}</ChatTurn>
+        <ChatTurn who="slatebox" data-builder-improved="">{`${draft.improved.kept === false ? 'Those changes did not lift the course, so I kept it as it was.' : draft.improved.applied.length ? `I made ${draft.improved.applied.length === 1 ? 'that change' : `${draft.improved.applied.length} changes`} and reviewed the course again.` : 'I could not make those changes just now.'}${draft.improved.skipped.length ? ` ${draft.improved.skipped.length === 1 ? 'One' : draft.improved.skipped.length} could not be made: ${draft.improved.skipped.map((s) => s.message || s.reason).join(' ')}` : ''}`}</ChatTurn>
       )}
       {allIn && !published && (
         <ChatTurn who="slatebox">

@@ -249,7 +249,7 @@ export function createPublicCoursePublisher(deps) {
     const strict = validateScript(entry.script, null, { requireCites: true }).problems.filter((p) => p.code !== 'contrast' && p.code !== 'cite_unknown')
     // the bar is for the catalog only: a course under it publishes link only (and waits for review when asked for the
     // catalog); only what keeps a course from being a course at all refuses here
-    const bar = qualityBar(quality)
+    const bar = qualityBar(quality, { alsoListing: inferredSensitive(draft, verdict) })
     if (!bar.usable || strict.length) {
       const words = [...bar.blocking.map((item) => item.label), ...strict.slice(0, 3).map((p) => p.message)]
       throw fail(422, 'quality_failed', `Not ready to publish yet: ${words.slice(0, 6).join('; ')}.`, { items: failingItems(quality), problems: strict })
@@ -429,7 +429,7 @@ export function createPublicCoursePublisher(deps) {
     for (const problem of strict.slice(0, 10)) add(`format_${problem.code || 'problem'}`, problem.message, false, { fixHint: problemHint(problem) })
     // ready: it can be published now (link only at least); meetsBar: it can be listed in the catalog straight away. Under
     // the bar, publishing with visibility public sends it to review for the catalog (never a refusal)
-    const bar = qualityBar({ items })
+    const bar = qualityBar({ items }, { alsoListing: inferredSensitive(draft, verdict) })
     const ready = bar.usable
     return {
       draftId: draft._id, ready, meetsBar: bar.meetsBar, ...(!bar.meetsBar && bar.usable && { listing: { state: 'in_review_on_publish', words: 'You can publish it now and share it by link with your team. It is under the bar for the public catalog, so asking for the catalog sends it to review.', below: bar.below.map((item) => item.label) } }),
@@ -499,6 +499,19 @@ export function publishedCourseView({ viewSource, slates, presentations }) {
       },
     }
   }
+}
+
+/**
+ * A sensitive kind (medical, legal, financial) only the final text's words suggest, that the build's own policy did not
+ * mark: the builder never opened the course with its disclaimer, so the disclaimer and reputable-sources items it fails
+ * keep it out of the catalog (a reviewer looks) rather than from its author's team (a TEST walk, 2026-12-05: a post on a
+ * company's valuation read as financial at publish and was refused after every check in the builder had passed).
+ * → the item ids publish treats as the catalog's bar for this course
+ */
+export function inferredSensitive(draft, verdict) {
+  const own = draft?.policy?.sensitive || []
+  const inferred = (verdict?.sensitive || []).filter((kind) => !own.includes(kind))
+  return inferred.length ? ['disclaimer', 'reputable'] : []
 }
 
 /**
