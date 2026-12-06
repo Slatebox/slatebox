@@ -11,7 +11,7 @@ schemas come from the server that runs them.
 Integration work is conversational: ask for a connect link and the person approves. Sign-in, consent and
 outward writes are always the person's click on a card. See [Do everything by conversation](conversation.md).
 
-Edition: `cloud|enterprise`. 99 tools.
+Edition: `cloud|enterprise`. 102 tools.
 
 ## Living architecture
 
@@ -86,6 +86,9 @@ Edition: `cloud|enterprise`. 99 tools.
 
 | Tool | Method | What it does | Kind |
 |---|---|---|---|
+| `get_training_evidence_file` | `learn.evidence.file` | Download training evidence | read |
+| `list_training_evidence` | `learn.evidence.list` | Training and exercise evidence | read |
+| `make_training_evidence` | `learn.evidence.training` | Make training evidence | write |
 | `team_learning_report` | `learn.teamReport` | Team learning report | read |
 | `get_team_course_rules` | `learn.teamRules.get` | Read team course rules | read |
 | `set_team_course_rules` | `learn.teamRules.set` | Set team course rules | write |
