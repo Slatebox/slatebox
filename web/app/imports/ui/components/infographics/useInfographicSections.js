@@ -21,11 +21,13 @@ export function lazyInfographicSections({ getSlate, onConfirm = null, load = loa
       if (real) return real.onPackage(pkg)
       if (!pkg?.type || !getSlate()?.options?.[RECORD_KEY]) return Promise.resolve()
       early.push(pkg)
-      loading ??= load().then(async ({ createInfographicSections }) => {
+      loading ??= load().then(({ createInfographicSections }) => {
         const listener = createInfographicSections({ getSlate, onConfirm })
-        // Changes that arrive while these are followed join the queue: the order is kept.
-        while (early.length) await listener.onPackage(early.shift())
         real = listener
+        // Handed over in arrival order and at once, as if the listener had been here: its own queue keeps the order,
+        // and the echoes of its own recompile (which arrive from here on) reach it, so it drops them as it always has
+        // instead of following them as the person's edits.
+        return Promise.all(early.splice(0).map((queued) => listener.onPackage(queued)))
       }).catch((error) => {
         loading = null
         early.length = 0

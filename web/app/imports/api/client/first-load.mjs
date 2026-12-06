@@ -38,8 +38,8 @@ export function prefetchSlateChunks(mod, chunks = SLATE_CHUNKS) {
 
 /**
  * Runs `run` once: at once on a page that opens no slate; on one that does, when the browser is next idle after
- * the slate has drawn its notes (or after `wait` ms without one), or at the person's first key or pointer press, whichever
- * comes first.
+ * the slate has drawn its notes or the start page's job picker shows (or after `wait` ms without either), or at the
+ * person's first key or pointer press, whichever comes first.
  * @param {Window} win
  * @param {() => void} run
  */
@@ -70,11 +70,14 @@ export function afterFirstSlate(win, run, { wait = 15000, every = 250, idleTimeo
     svgSince ??= Date.now()
     return (el.querySelectorAll?.('*').length ?? 0) > notes || Date.now() - svgSince >= settle
   }
+  // The start page's job picker (/new for a first-time guest: pages/FirstSlate.jsx) holds no slate but carries an
+  // enterprise slot ("Turn a call into a slate"): waiting there would pop that card in later and push the jobs down.
+  const picking = () => Boolean(win.document?.querySelector?.('[data-start-talk]'))
   const started = Date.now()
   const poll = () => {
     timer = null
     if (done) return
-    if (drawn() || Date.now() - started >= wait) idle()
+    if (drawn() || picking() || Date.now() - started >= wait) idle()
     else timer = win.setTimeout(poll, every)
   }
   for (const type of presses) win.addEventListener?.(type, early, true)
