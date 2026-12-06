@@ -68,6 +68,7 @@ import { METER_CEILINGS } from '../ai-control/catalogue.mjs'
 import { compileCourse, forClient } from '../../imports/api/common/learn/course-compile.mjs'
 import { JOURNEY_LIMITS, JOURNEY_PRESETS, journeyPromptText } from '../../imports/api/common/learn/course-journey.mjs'
 import { SCENES } from '../../imports/api/common/infographics/kit/scenes.mjs'
+import { QUIZ_LIMITS } from '../../imports/api/common/learn/quiz.mjs'
 import { componentsOf, gradeComponent, readComponentAnswer, releaseFor } from './component-answers.mjs'
 import { GO_PHRASES, isGoNow, sharedIn } from '../../imports/api/common/learn/course-builder-ui.mjs'
 import { ATTEST_VERSION, ATTEST_WORDS } from '../../imports/api/common/learn/public-course-caps.mjs'
@@ -222,7 +223,7 @@ const questionSchema = {
   properties: {
     type: { type: 'string', enum: [...QUESTION_TYPES] },
     prompt: { type: 'string' },
-    choices: { type: 'array', items: { type: 'string' }, description: 'single or multi: 2 to 4 choices, each 60 characters or fewer.' },
+    choices: { type: 'array', items: { type: 'string' }, description: 'single or multi: 2 to 4 choices, each 60 characters or fewer (a few words), told apart in their first words.' },
     answer: { description: 'single: the right choice; multi: the right choices; truefalse: true or false.' },
     explain: { type: 'string' },
     citeIds: { type: 'array', items: { type: 'string' }, description: 'The ids of the sources (a1, a2...) the question rests on.' },
@@ -275,9 +276,9 @@ const stepSchema = {
     videoId: { type: 'string', description: 'video: the id of a confirmed video (v1...).' },
     caption: { type: 'string' },
     prompt: { type: 'string' },
-    options: { type: 'array', items: { type: 'string' }, description: 'poll: 2 to 6 options.' },
+    options: { type: 'array', items: { type: 'string' }, description: 'poll: 2 to 6 options, each 80 characters or fewer.' },
     labels: { type: 'array', items: { type: 'string' }, description: 'confidence or spectrum: its two ends.' },
-    choices: { type: 'array', items: { type: 'string' }, description: 'predict: 2 to 4 choices, each 60 characters or fewer.' },
+    choices: { type: 'array', items: { type: 'string' }, description: 'predict: 2 to 4 choices, each 60 characters or fewer, never the same words twice.' },
     answer: { description: 'predict: the choice that happened. estimate: the true number. rank: every item first to last, when a source gives the order (leave it out for an opinion ranking).' },
     reveal: { type: 'string', description: 'predict or estimate: what is true, said after the guess.' },
     ...round2Fields,
@@ -941,7 +942,73 @@ export function labelText(value, max) {
   for (let i = 0; i < 3; i += 1) out = out.replace(/[\s,;:/(&-]+$/, '').replace(/\s+(and|or|but|nor|the|a|an|of|to|in|on|for|with|by|at|from|as|when|if|than|that|vs\.?)$/i, '')
   return out || text.slice(0, max)
 }
-const choiceList = (value, max) => list(value).map((item) => labelText(String(item ?? ''), SCRIPT_LIMITS.option)).filter(Boolean).slice(0, max)
+// a column of a board (a poll's option, a prediction's choice) is named in 80 characters or fewer (the engine's
+// workshop labels), under the script's own 90: a longer one made the compiler refuse the whole course
+const LANE_LABEL_CHARS = 80
+const OPTION_CHARS = Math.min(SCRIPT_LIMITS.option, LANE_LABEL_CHARS)
+// a ranking's, a tree's and a pipeline's board title (the step's title) holds 120 characters, under the script's 140
+const BOARD_TITLE_CHARS = 120
+const choiceList = (value, max) => list(value).map((item) => labelText(String(item ?? ''), OPTION_CHARS)).filter(Boolean).slice(0, max)
+
+/**
+ * Choice i told apart from the choices its cut matched: the words from where it parts from each of them on. The whole
+ * tail when it fits (as much of the shared start as the room leaves, the first letter raised), else the words around
+ * where it parts. Pure. → label
+ */
+function choiceApart(full, i, size, cut) {
+  const key = (s) => String(s).toLowerCase()
+  const mine = full[i].split(' ')
+  const parts = (other) => {
+    const theirs = other.split(' ')
+    let d = 0
+    while (d < mine.length && d < theirs.length && key(mine[d]) === key(theirs[d])) d += 1
+    return d
+  }
+  const d = Math.max(...full.filter((_, j) => j !== i && key(cut[j]) === key(cut[i])).map(parts))
+  if (d >= mine.length) return cut[i]
+  let s = 0
+  while (s < d && mine.slice(s).join(' ').length > size && mine.slice(s, d + 1).join(' ').length > size) s += 1
+  const label = labelText(mine.slice(s).join(' '), size)
+  return s > 0 ? label.charAt(0).toUpperCase() + label.slice(1) : label
+}
+
+/**
+ * A question's choices held to the room its board draws (a check's board: quiz.mjs QUIZ_LIMITS.choice, 60; ptc2 TEST
+ * 2026-12-06, a latent.space post: one 70-character choice and the compiler refused the whole course). Each choice is
+ * cut at a word (labelText); two the cut made the same are told apart by the words where they part (choiceApart), so
+ * no choice is lost and the answer keeps pointing at its own choice (at: the answer as written, its text or its index,
+ * or as cut). Two choices the same as written are no question. Pure. → { choices, at(answer) → index or -1 } | null
+ */
+export function fitChoices(value, size, max = SCRIPT_LIMITS.choices) {
+  const key = (s) => String(s).toLowerCase()
+  const full = list(value).map((item) => words(String(item ?? ''), Number.MAX_SAFE_INTEGER)).filter(Boolean).slice(0, max)
+  if (new Set(full.map(key)).size !== full.length) return null
+  const cut = full.map((text) => labelText(text, size))
+  const choices = cut.map((label, i) => (cut.some((other, j) => j !== i && key(other) === key(label)) ? choiceApart(full, i, size, cut) : label))
+  choices.forEach((label, i) => {
+    // still the same as another (they part only in a mark): its place in the list tells it apart
+    if (choices.some((other, j) => j !== i && key(other) === key(label))) choices[i] = `${labelText(full[i], size - 4)} (${i + 1})`
+  })
+  const at = (answer) => {
+    if (typeof answer === 'number') return Number.isInteger(answer) && answer >= 0 && answer < full.length ? answer : -1
+    const said = words(String(answer ?? ''), Number.MAX_SAFE_INTEGER)
+    if (!said) return -1
+    let i = full.findIndex((text) => key(text) === key(said))
+    if (i < 0) i = choices.findIndex((label) => key(label) === key(said))
+    if (i < 0) {
+      const short = key(labelText(said, size))
+      const hits = cut.map((label, j) => (key(label) === short ? j : -1)).filter((j) => j >= 0)
+      if (hits.length === 1) [i] = hits
+    }
+    if (i < 0 && said.length >= 12) {
+      // the answer written short, the opening of one choice only
+      const hits = full.map((text, j) => (key(text).startsWith(key(said)) ? j : -1)).filter((j) => j >= 0)
+      if (hits.length === 1) [i] = hits
+    }
+    return i
+  }
+  return { choices, at }
+}
 
 // at most 8 cards to place (the engine's quiz holds a question to 8 answer chips: a tree's cards, a flow's pieces)
 const R2 = Object.freeze({ label: 80, rowLabel: 40, chips: [2, 8], rank: [3, 8], parents: [2, 5], cards: [3, 8], flow: [3, 6], decoys: 2, pieces: 8 })
@@ -1009,8 +1076,8 @@ export function round2Of(kind, raw, { graded = false } = {}) {
       // Muse Ember (TEST 2026-12-05) sometimes sends a check's tree cards as its answer: the same { label, under } list
       const given = list(raw.cards).length ? raw.cards : list(raw.answer).filter(plain).every((c) => c.under !== undefined) ? raw.answer : []
       for (const c of list(given).filter(plain)) {
-        const label = words(c.label, R2.label)
-        const at = parents.findIndex((p) => p.toLowerCase() === words(String(c.under ?? ''), R2.label).toLowerCase())
+        const label = labelText(c.label, R2.label)
+        const at = parents.findIndex((p) => p.toLowerCase() === labelText(String(c.under ?? ''), R2.label).toLowerCase())
         if (!label || at < 0 || taken.has(label.toLowerCase()) || cards.length >= R2.cards[1]) continue
         taken.add(label.toLowerCase())
         cards.push({ id: `k${cards.length + 1}`, label, under: `p${at + 1}` })
@@ -1202,13 +1269,13 @@ function questionOf(raw, cite, { group = false } = {}) {
       else return null
     } else q.answer = raw.answer
   } else {
-    const choices = choiceList(raw.choices, SCRIPT_LIMITS.choices)
-    if (choices.length < 2 || new Set(choices.map((c) => c.toLowerCase())).size !== choices.length) return null
-    const inChoices = (a) => (typeof a === 'number' ? Number.isInteger(a) && a >= 0 && a < choices.length : choices.some((c) => c.toLowerCase() === labelText(String(a ?? ''), SCRIPT_LIMITS.option).toLowerCase()))
-    const answers = raw.type === 'multi' ? list(raw.answer) : [raw.answer]
-    if (!answers.length || !answers.every(inChoices)) return null
-    q.choices = choices
-    q.answer = raw.type === 'multi' ? answers : raw.answer
+    // held to a check board's room (60), each answer kept on its own choice as the choice now reads
+    const fit = fitChoices(raw.choices, QUIZ_LIMITS.choice, SCRIPT_LIMITS.choices)
+    if (!fit || fit.choices.length < 2) return null
+    const answers = (raw.type === 'multi' ? list(raw.answer) : [raw.answer]).map(fit.at)
+    if (!answers.length || answers.some((at) => at < 0)) return null
+    q.choices = fit.choices
+    q.answer = raw.type === 'multi' ? [...new Set(answers)].map((at) => fit.choices[at]) : fit.choices[answers[0]]
   }
   if (words(raw.explain, SCRIPT_LIMITS.prompt)) q.explain = words(raw.explain, SCRIPT_LIMITS.prompt)
   // a one-answer question teaches one fact (recall): a concept it cannot teach (the fit table) is left off, not kept wrong
@@ -1322,10 +1389,12 @@ export function partSteps(rawSteps, ctx) {
         break
       }
       case 'predict': {
-        const choices = choiceList(raw.choices, SCRIPT_LIMITS.choices)
+        // the answer found as written (a long one was cut mid-word before and then matched no choice cut at a word)
+        const fit = fitChoices(raw.choices, OPTION_CHARS, SCRIPT_LIMITS.choices)
+        const choices = fit ? fit.choices : []
         const prompt = words(raw.prompt, SCRIPT_LIMITS.prompt)
         const reveal = sentences(raw.reveal, SCRIPT_LIMITS.text)
-        const answer = typeof raw.answer === 'number' ? choices[raw.answer] : choices.find((c) => c.toLowerCase() === words(String(raw.answer ?? ''), SCRIPT_LIMITS.option).toLowerCase())
+        const answer = fit ? choices[fit.at(raw.answer)] : undefined
         if (!prompt || choices.length < 2 || !answer || !reveal) { dropped.push({ what: base.id, why: 'incomplete prediction' }); continue }
         const cites = cite(raw.citeIds)
         steps.push({ ...base, interactionId: base.id, ...teaches, prompt, choices, answer, reveal, ...(cites.length && { cites }) })
@@ -1354,7 +1423,7 @@ export function partSteps(rawSteps, ctx) {
         const concept = teaches.teaches && FIT_KINDS[teaches.teaches]?.includes(raw.kind) ? teaches.teaches : KIND_TEACHES[raw.kind]
         const truth = raw.kind !== 'spectrum' && !(raw.kind === 'rank' && !fields.answer)
         const cites = truth ? cite(raw.citeIds) : []
-        steps.push({ ...base, title: words(raw.title || prompt, SCRIPT_LIMITS.title), interactionId: base.id, teaches: concept, prompt, ...fields, ...(cites.length && { cites }) })
+        steps.push({ ...base, title: labelText(raw.title || prompt, BOARD_TITLE_CHARS), interactionId: base.id, teaches: concept, prompt, ...fields, ...(cites.length && { cites }) })
         break
       }
       default:
