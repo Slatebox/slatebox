@@ -1874,7 +1874,13 @@ const GENERIC = /^(?:(?:please\s+)?(?:add|include|provide|use|give|needs?|consid
 // the review names sources and sections by their ids (a1, s2) for the agent that revises; the person never reads them
 const SOURCE_MOVE = /\s*\bfrom\s+a\d{1,3}\s+to\s+a\d{1,3}\b/g
 const TO_SOURCE = /\s+(?:to|from)\s+(?:source\s+)?a\d{1,3}\b(?=\s+(?:because|since|so|as|for|instead)\b|[.,;:]|$)/g
-const BARE_ID = /\s*\(?\b(?:source\s+|section\s+)?[as]\d{1,3}\b\)?/g
+// every internal id form, lower case and whole only: a source (a1), quote (q1), video (v1) or resource (r1); a section
+// (s1) and its steps (s1-2, s1-check, s1-read-2, a fact s1-2-f1), a revised or changed part's steps (s1r2-2, s1c3-1,
+// overviewr2-1) and the overview's (overview-1, overview-disclaimer). A TEST walk (2026-12-06) showed "Split the dense
+// s1r2-2 exhibit" to the author after an improve round. "Overview" alone, Q1 and S3 stay.
+const STEP_TAIL = '(?:-(?:\\d{1,3}|check|read|disclaimer|f\\d{1,3}))'
+const INTERNAL_ID = `(?:(?:[as]\\d{1,3}(?:[rc]\\d{1,3})?|overview[rc]\\d{1,3})${STEP_TAIL}*|overview${STEP_TAIL}+|[qvr]\\d{1,3})`
+const BARE_ID = new RegExp(`\\s*\\(?(?<![\\w-])(?:source\\s+|section\\s+)?${INTERNAL_ID}(?![\\w-])\\)?`, 'g')
 /** A review finding in the person's words: internal source and section ids taken out, the sentence kept. */
 export function forPerson(text) {
   return String(text || '').replace(SOURCE_MOVE, '').replace(TO_SOURCE, '').replace(BARE_ID, '')
@@ -3186,7 +3192,13 @@ export function createPublicCourseBuilder({
     const version = (draft.preview?.version || 0) + 1
     if (version > PUBLIC_BUILD_LIMITS.previews) throw problem(429, 'too_many_previews', `This build has made ${PUBLIC_BUILD_LIMITS.previews} previews, as many as one build can. Use the last link, or read it with courses.build.preview.`)
     const itemId = previewId(draft._id)
+    // the engine's refusal to draw (its plan checks) in the person's words, as publish says it (public-publish.mjs)
     const made = await slatePreview.publish({ compiled: result.compiled, itemId, version, owner: { userId: person.userId }, name: `Preview: ${draft.title || draft.topic}`, readable: false })
+      .catch((error) => {
+        if (error?.status) throw error
+        console.log(`[course-draw] preview refused: ${String(error?.message || error).slice(0, 300)}`) // eslint-disable-line no-console
+        throw problem(422, 'course_not_drawable', 'Slatebox could not draw this preview as slates. Try again in a moment; if it happens again, revise or discard the section you changed last.')
+      })
     const slateIds = Object.values(made.slates || {}).map((s) => s.slateId)
     // the last preview's slates go: a draft has one preview at a time
     if (list(draft.preview?.slateIds).length && slatePreview.removeSlates) await slatePreview.removeSlates(draft.preview.slateIds.filter((id) => !slateIds.includes(id)))

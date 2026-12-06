@@ -1198,6 +1198,23 @@ function assemble(key, title, up, laid, background, ctx) {
 /** Where the course map sits, above every frame (slate units; the frames start at y 0). */
 const BAND = Object.freeze({ plaqueTop: -5100, plaqueH: 2500, rowTop: -2440, markTop: -1900, markH: 480, laneTop: -1000, lane: 190, lanes: 5, bottom: -40 })
 const TILE_MAX = 4800
+// a moment's mark on the spine: as wide as its label, never wider than the engine draws a note (5000). A long label (an
+// undated lesson road's era span, TEST 2026-12-06: 41 characters made a 6301-wide pill and publish was refused) is set
+// smaller, then cut at a word with an ellipsis; a label that fits is drawn exactly as before.
+export const MARK_MAX = 5000
+const markWidth = (label, size) => label.length * size * 0.62 + 200
+export function markLabel(given) {
+  let label = String(given || '')
+  let size = label.length > 6 ? 240 : 340
+  while (markWidth(label, size) > MARK_MAX && size > 160) size -= 20
+  if (markWidth(label, size) > MARK_MAX) {
+    const room = Math.floor((MARK_MAX - 200) / (size * 0.62)) - 1
+    const cut = label.slice(0, room + 1)
+    const space = cut.lastIndexOf(' ')
+    label = `${(space > room / 2 ? cut.slice(0, space) : cut.slice(0, room)).replace(/[\s,;:.-]+$/, '')}…`
+  }
+  return { label, size }
+}
 
 /**
  * The course read from far out (camera journeys, L0), drawn above the frames of a one-slate course: a plaque per era of
@@ -1252,9 +1269,8 @@ function courseBand(slate, laid, script, ctx) {
     list.forEach((x, k) => {
       const cx = Math.round(x0 + pitch * (k + 0.5))
       // a dated moment shows its year; a course without dates (a lesson road) shows the era's own label
-      const label = list.length === 1 && text(era.span) && text(era.span) !== text(era.title) ? text(era.span) : text(x.when).slice(0, 4) || `${k + 1}`
-      const size = label.length > 6 ? 240 : 340
-      const mw = Math.round(Math.min(pitch - 80, Math.max(900, label.length * size * 0.62 + 200)))
+      const { label, size } = markLabel(list.length === 1 && text(era.span) && text(era.span) !== text(era.title) ? text(era.span) : text(x.when).slice(0, 4) || `${k + 1}`)
+      const mw = Math.round(Math.min(pitch - 80, Math.max(900, markWidth(label, size))))
       const pill = panel(noteId(x.id, 'mark'), cx - mw / 2, BAND.markTop, mw, BAND.markH, { fill: p.accent, edge: root.bg, edgeWidth: 30, text: label, type: { family: T.display, size, color: p.bg, weight: 700 } })
       notes.push(pill)
       cluster.zones.push([cx - mw / 2 - 20, cx + mw / 2 + 20])

@@ -504,3 +504,25 @@ test('a sensitive kind only the final words suggest keeps the course out of the 
   const w2 = world({ drafts: [marked] })
   await assert.rejects(w2.publisher.publish(ANN, { draftId: 'draft-ann-2' }), (e) => e.code === 'quality_failed' && e.details.items.some((i) => i.id === 'disclaimer' && !i.pass))
 })
+
+test('a course the engine refuses to draw is refused in plain words, never the engine\'s (TEST 2026-12-06 "Operation 32 width")', async () => {
+  const w = world({ drafts: [fixtureDraft('ann')] })
+  w.course.publisher.publish = async () => { throw new Error('Operation 32 width must be a number from 20 to 5000.') }
+  const was = console.log
+  const logged = []
+  console.log = (line) => logged.push(String(line))
+  try {
+    await assert.rejects(w.publisher.publish(ANN, { draftId: 'draft-ann' }), (e) => {
+      assert.equal(e.status, 422)
+      assert.equal(e.code, 'course_not_drawable')
+      assert.doesNotMatch(e.message, /Operation|width|5000/)
+      assert.match(e.message, /could not draw this course as slates, so nothing was published/)
+      return true
+    })
+  } finally { console.log = was }
+  assert.ok(logged.some((l) => l.includes('[course-draw] publish refused: Operation 32 width')), 'the engine words stay in the server log')
+  assert.equal(await w.items.countDocuments({ kind: 'course', origin: 'user' }), 0, 'nothing listed')
+  // a refusal that already speaks to the person passes through as it was
+  w.course.publisher.publish = async () => { const e = new Error('Too many'); e.status = 429; e.code = 'busy'; throw e }
+  await assert.rejects(w.publisher.publish(ANN, { draftId: 'draft-ann' }), (e) => e.code === 'busy')
+})
