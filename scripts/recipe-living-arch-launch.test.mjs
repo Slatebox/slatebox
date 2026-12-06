@@ -15,7 +15,7 @@ import * as testGraph from './fixtures/recipes/test-graph.mjs'
 import { FILES, REPO } from '../web/app/imports/api/common/architecture/fixtures/acme-monorepo.mjs'
 import { memoryCollection } from '../enterprise/server/recipes/vendors/github/store.mjs'
 import { createVendor } from '../enterprise/server/recipes/vendors/github/index.mjs'
-import { withRecipeAI } from '../enterprise/server/recipes/metering.mjs'
+import { meterRefusal, withRecipeAI } from '../enterprise/server/recipes/metering.mjs'
 import { defaultOptions, defaultPicks } from '../enterprise/common/recipes/install-plan.mjs'
 import { defaultName } from '../enterprise/server/recipes/service.mjs'
 import { loadMasterKey } from '../web/app/server/metering/vault.mjs'
@@ -40,7 +40,8 @@ function githubWorld(clock, { extra = [] } = {}) {
 }
 
 // A meter that refuses to start: the person's Pro credits for the month are used up (a Meteor.Error: code on .error).
-const outOfCredits = async () => { throw Object.assign(new Error('Your Slatebox Pro agent credits for this month are used up. [ai-month]'), { error: 'ai-month', reason: 'Your Slatebox Pro agent credits for this month are used up.' }) }
+// (as metering/meteor.js refusalError makes it: its details carry the pay action)
+const outOfCredits = async () => { throw Object.assign(new Error('Your Slatebox Pro agent credits for this month are used up. [ai-month]'), { error: 'ai-month', reason: 'Your Slatebox Pro agent credits for this month are used up.', details: { pay: 'topup' } }) }
 
 async function setup({ repos = [REPO], stored = repos, extra = [], withAI, recipes = [G1, I1] } = {}) {
   const at = Date.UTC(2026, 11, 5, 12)
@@ -162,4 +163,13 @@ test('8. a recipe\'s default name is never cut mid-word; pull request comments s
   assert.equal(tight, 'Living architecture: code · Slatebox/slatebox and 4 more')
   assert.equal(defaultName({ label: 'Digest' }, { channelName: 'a'.repeat(10) + ' ' + 'b'.repeat(200) }, 30), `Digest · ${'a'.repeat(10)}…`)
   assert.equal(defaultOptions(G1.manifest).prComments, false)
+})
+
+test('2c. only a meter refusal reads as out of credits: any other Meteor.Error stays the run\'s own failure', async () => {
+  assert.deepEqual(meterRefusal(Object.assign(new Error('x'), { error: 'ai-month', reason: 'Used up.', details: { pay: null } })), { code: 'ai-month', message: 'Used up' })
+  assert.equal(meterRefusal(Object.assign(new Error('Not allowed [not-authorized]'), { error: 'not-authorized', reason: 'Not allowed' })), null)
+  assert.equal(meterRefusal(Object.assign(new Error('x'), { error: 'sign-in', details: { status: 403 } })), null)
+  // a recipe that draws without its agent does not fall back on an error that is not the meter's
+  const notMeter = async () => { throw Object.assign(new Error('Not allowed [not-authorized]'), { error: 'not-authorized', reason: 'Not allowed' }) }
+  await assert.rejects(withRecipeAI(notMeter, () => G1.manifest)({ recipeId: 'github-architecture', ownerId: 'ana', config: { labels: true } }, async () => 'ran'), /not-authorized/)
 })
