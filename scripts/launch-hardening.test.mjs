@@ -8,7 +8,7 @@ import http from 'node:http'
 import { brotliDecompressSync, gunzipSync } from 'node:zlib'
 import { readFileSync } from 'node:fs'
 import { createDynamicImportCache, cacheKey, acceptsBrotli, acceptsGzip, DYNAMIC_IMPORT_PATH } from '../web/app/server/launch/dynamic-import-cache.mjs'
-import { publicFileCacheControl, staticCacheHandler, FONT_CACHE, ASSET_CACHE } from '../web/app/server/launch/static-cache.mjs'
+import { publicFileCacheControl, staticCacheHandler, FONT_CACHE, ASSET_CACHE, CHUNK_CACHE } from '../web/app/server/launch/static-cache.mjs'
 import { busyHandler, busyPage, createBusyGate, isPageLoad } from '../web/app/server/launch/busy.mjs'
 import { ensureLaunchIndexes, LAUNCH_INDEXES } from '../web/app/server/migrations/launch-indexes-001.mjs'
 
@@ -198,6 +198,10 @@ test('public files get a CDN life; the worker, the page and hashed bundles keep 
   assert.equal(publicFileCacheControl('/brand/slatebox.svg'), ASSET_CACHE)
   assert.equal(publicFileCacheControl('/images/sb_yellow_boxes.svg'), ASSET_CACHE)
   assert.equal(publicFileCacheControl('/library/budget.svg'), ASSET_CACHE)
+  // Rspack's hashed chunks never change under their names.
+  assert.equal(publicFileCacheControl('/build-chunks/8648.7ed8944622879fc9.js'), CHUNK_CACHE)
+  assert.equal(publicFileCacheControl('/build-chunks/main.80cb9e11835397a3.css'), CHUNK_CACHE)
+  for (const path of ['/build-chunks/', '/build-chunks/main.js', '/build-chunks/8648.7ed8944622879fc9.js.map']) assert.equal(publicFileCacheControl(path), null, path)
   for (const path of ['/sw.js', '/manifest.webmanifest', '/', '/new', '/canvas/abc', '/images/', '/voice/worklet.js', '/3aed3a.css']) assert.equal(publicFileCacheControl(path), null, path)
 })
 

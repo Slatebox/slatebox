@@ -14,10 +14,15 @@ const ASSET = /\.(woff2?|ttf|otf|css|svg|png|jpe?g|gif|webp|avif|ico|json|mp3|wa
 
 export const FONT_CACHE = 'public, max-age=604800, stale-while-revalidate=86400'
 export const ASSET_CACHE = 'public, max-age=3600, stale-while-revalidate=86400'
+// Rspack's split-off app code (public/build-chunks, written by the build): every name carries its
+// content hash, so a file never changes under its name.
+const CHUNKS = /^\/build-chunks\/[\w.-]+\.[0-9a-f]{8,}\.(js|css)$/
+export const CHUNK_CACHE = 'public, max-age=31536000, immutable'
 
 /** The Cache-Control for a public file at pathname, or null when Meteor's own header stays. */
 export function publicFileCacheControl(pathname) {
   if (typeof pathname !== 'string') return null
+  if (CHUNKS.test(pathname)) return CHUNK_CACHE
   if (!FOLDERS.some((folder) => pathname.startsWith(folder))) return null
   if (!ASSET.test(pathname)) return null
   return FONT.test(pathname) ? FONT_CACHE : ASSET_CACHE
