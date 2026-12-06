@@ -301,7 +301,8 @@ test('without the relay key pair there are no relay params, whatever the access'
 test('refresh runs the access check again and returns only the token', () => {
   const source = app('server/methods/collaborators.js')
   const body = source.slice(source.indexOf('methods.collaborators.refresh]'))
-  assert.match(body, /accessFor\(await Meteor\.userAsync\(\)/)
+  // Restated (growth tick 69, together-signal.test.mjs): the account is read once, for the access check and the together signal
+  assert.match(body, /const user = await Meteor\.userAsync\(\)\n\s+const access = await accessFor\(user, \{ id, shareId, routeKey, readOnly, projectKey \}\)/)
   assert.match(body, /legacy: false/)
   assert.match(app('imports/api/common/constants.js'), /refresh: 'collaborators\.refresh'/)
 })
