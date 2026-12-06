@@ -15,6 +15,8 @@ import { resolveCourseModeration } from '../../imports/api/common/learn/public-c
 import { checkText } from '../../imports/api/common/learn/course-policy.mjs'
 import { createPublicCoursePublisher, guestCourseHandover, learnerText, publishedCourseView } from './public-publish.mjs'
 import { createCourseModeration } from './course-moderation.mjs'
+import { accountVerification } from './resource-course.mjs'
+import { socialIdentity } from '../../imports/api/common/social-signin.mjs'
 import { createSourceVerifier, videoPublishersFrom } from './source-verify.mjs'
 import { enrollmentId } from './enrollments.mjs'
 import { learnerOf } from './attempts.mjs'
@@ -39,11 +41,14 @@ const appOrigin = () => Meteor.settings.public?.baseUrl || ''
 const verifier = createSourceVerifier({ videoPublishers: videoPublishersFrom(Meteor.settings) })
 
 async function loadUser(userId) {
-  const user = userId && (await Meteor.users.findOneAsync(userId, { fields: { _id: 1, isAnonymous: 1, classroom: 1, 'profile.firstName': 1, 'profile.lastName': 1 } }))
+  const user = userId && (await Meteor.users.findOneAsync(userId, {
+    fields: { _id: 1, isAnonymous: 1, classroom: 1, 'profile.firstName': 1, 'profile.lastName': 1, emails: 1, 'services.google': 1, 'services.github': 1, 'services.microsoft': 1 },
+  }))
   if (!user) return null
   const name = user.isAnonymous ? '' : [user.profile?.firstName, user.profile?.lastName].filter((part) => typeof part === 'string' && part.trim()).join(' ')
-  // classroom: whether it is a student account (the one sharing rule reads it)
-  return { _id: user._id, isAnonymous: Boolean(user.isAnonymous), name, ...(user.classroom && { classroom: user.classroom }) }
+  // classroom: whether it is a student account (the one sharing rule reads it); verified: the names and email domains
+  // the account is verified as (a post's byline as the author name counts only with one of them: creditReview)
+  return { _id: user._id, isAnonymous: Boolean(user.isAnonymous), name, verified: accountVerification(user, socialIdentity), ...(user.classroom && { classroom: user.classroom }) }
 }
 
 const mailAvailable = () => Boolean(process.env.MAIL_URL || Meteor.settings.packages?.email?.service)

@@ -12,7 +12,8 @@ import { COURSE_VERSION_BYTES, readPublishChoices } from '../web/app/imports/api
 import { libraryCollection, makeLibrary } from './library-test-stores.mjs'
 import { ARTIFACTS, FIXTURE_NOW, STALE, courseSlateWorld, fixtureDraft } from './public-course-fixture.mjs'
 import { courseSlateCap } from '../web/app/server/methods/slate-role.mjs'
-import { creditReview, sameName } from '../web/app/server/learn/resource-course.mjs'
+import { accountVerification, authorVerified, creditReview, creditsOutlook, domainOwnsSite, sameName, siteDomain } from '../web/app/server/learn/resource-course.mjs'
+import { socialIdentity } from '../web/app/imports/api/common/social-signin.mjs'
 
 const GUEST = { kind: 'guest', userId: 'guest1' }
 const ANN = { kind: 'person', userId: 'ann' }
@@ -32,7 +33,7 @@ function world({ drafts = [], verifier = null, caps = null, users = {}, clock = 
   const publisher = createPublicCoursePublisher({
     items: lib.items, versions: lib.versions, events: lib.events, secrets: store.secrets, drafts: store.drafts,
     newId: () => `id${++n}`, now: () => clock, appOrigin: () => 'https://app.example',
-    loadUser: async (userId) => ({ _id: userId, name: users[userId]?.name ?? (userId === 'ann' ? 'Ann Baker' : ''), isAnonymous: userId.startsWith('guest'), ...(users[userId]?.classroom && { classroom: users[userId].classroom }) }),
+    loadUser: async (userId) => ({ _id: userId, name: users[userId]?.name ?? (userId === 'ann' ? 'Ann Baker' : ''), isAnonymous: userId.startsWith('guest'), ...(users[userId]?.classroom && { classroom: users[userId].classroom }), ...(users[userId]?.verified && { verified: users[userId].verified }) }),
     caps: caps ?? { takePublish: async ({ userId }) => { store.taken.push(userId) } },
     verifier, contentClassifier, ...(maxVersionBytes && { maxVersionBytes }), slates: slateWorld.publisher,
   })
@@ -557,7 +558,8 @@ test('a post by someone else than the publisher: published and shared, but the c
 })
 
 test('a post whose author is the publisher lists at once; one that names no author waits for review', async () => {
-  const mine = world({ drafts: [fromResources([{ ...POST, author: 'By ann  BAKER' }])] })
+  // the account is verified as Ann Baker by its sign-in provider's name (the publisher name alone is not enough)
+  const mine = world({ drafts: [fromResources([{ ...POST, author: 'By ann  BAKER' }])], users: { ann: { name: 'Ann Baker', verified: { names: ['Ann Baker'], domains: [] } } } })
   const own = await mine.publisher.publish(ANN, { draftId: 'draft-ann' })
   assert.equal(own.listing.state, 'listed', 'the same name, written another way')
   assert.equal(own.reviewStatus, 'auto_published')
@@ -566,10 +568,30 @@ test('a post whose author is the publisher lists at once; one that names no auth
   assert.equal(out.listing.state, 'in_review')
   const item = await nobody.items.findOne({ _id: out.itemId })
   assert.ok(item.course.catalog.notes.some((note) => /names no author/.test(note) && /janedoe\.example/.test(note)))
-  // a guest publishing under the post author's name is matched on that name (the account is a guest's)
+  // a guest publishing under the post author's name is verified as no one: the catalog waits for review (2026-12-06)
   const guest = world({ drafts: [{ ...fromResources([POST]), _id: 'draft-guest1', userId: 'guest1' }] })
   const asJane = await guest.publisher.publish(GUEST, { draftId: 'draft-guest1', authorName: 'Jane Doe' })
-  assert.equal(asJane.listing.state, 'listed')
+  assert.equal(asJane.status, 'published', 'still published and playable by link')
+  assert.equal(asJane.listing.state, 'in_review')
+  assert.equal(asJane.reviewStatus, 'catalog_review')
+  const held = await guest.items.findOne({ _id: asJane.itemId })
+  assert.ok(held.course.catalog.notes.some((note) => /not verified as Jane Doe/.test(note)), 'the reviewer reads why')
+})
+
+test('the post author\'s name counts only for an account verified as that author: a verified name or an email address at the post\'s site', async () => {
+  const as = async (verified, authorName = 'Jane Doe') => {
+    const w = world({ drafts: [fromResources([POST])], users: { ann: { name: 'Ann Baker', ...(verified && { verified }) } } })
+    return (await w.publisher.publish(ANN, { draftId: 'draft-ann', authorName })).listing.state
+  }
+  assert.equal(await as(null), 'in_review', 'a signed-in account verified as nothing')
+  assert.equal(await as({ names: ['Ann Baker'], domains: ['gmail.com'] }), 'in_review', 'verified, but as someone else')
+  assert.equal(await as({ names: ['Jane Doe'], domains: [] }), 'listed', 'a sign-in name that is the byline')
+  assert.equal(await as({ names: [], domains: ['janedoe.example'] }), 'listed', 'a verified address at the post\'s site')
+  assert.equal(await as({ names: [], domains: ['example'] }), 'in_review', 'a bare suffix is no domain')
+  assert.equal(await as({ names: ['Jane Doe'], domains: [] }, 'Ann Baker'), 'in_review', 'verified as the author, published under another name')
+  const check = world({ drafts: [fromResources([POST])] })
+  const checked = await check.publisher.check(ANN, { draftId: 'draft-ann', authorName: 'Jane Doe' })
+  assert.deepEqual([checked.ready, checked.meetsBar], [true, false], 'check says so before publishing too')
 })
 
 test('a credit name given for pasted text gets the same review: another name waits, the publisher\'s own lists', async () => {
@@ -607,9 +629,12 @@ test('check tells the person before they publish that a reviewer confirms the cr
   assert.equal(checked.ready, true)
   assert.equal(checked.meetsBar, false)
   assert.ok(checked.listing.below.some((label) => /credits/.test(label)))
-  const mine = world({ drafts: [fromResources([{ ...POST, author: 'Ann Baker' }])] })
+  const mine = world({ drafts: [fromResources([{ ...POST, author: 'Ann Baker' }])], users: { ann: { name: 'Ann Baker', verified: { names: [], domains: ['janedoe.example'] } } } })
   const good = await mine.publisher.check(ANN, { draftId: 'draft-ann' })
   assert.deepEqual([good.ready, good.meetsBar, good.listing], [true, true, undefined])
+  // the same post and name, from an account not verified as Ann Baker: under the bar for the catalog
+  const typed = world({ drafts: [fromResources([{ ...POST, author: 'Ann Baker' }])] })
+  assert.equal((await typed.publisher.check(ANN, { draftId: 'draft-ann' })).meetsBar, false)
 })
 
 test('sameName and creditReview: names compared as people write them; one word alone never matches a full name', () => {
@@ -623,6 +648,45 @@ test('sameName and creditReview: names compared as people write them; one word a
   assert.deepEqual(creditReview([POST], { publisher: 'Ann Baker' }).map((f) => f.reason), ['post_author'])
   assert.deepEqual(creditReview([{ ...POST, author: '' }], { publisher: 'Ann Baker' }).map((f) => [f.reason, f.credited]), [['post_no_author', 'janedoe.example']])
   assert.deepEqual(creditReview([PASTED], { credit: 'Jane Doe', publisher: 'Ann Baker' }).map((f) => f.reason), ['credit_name'])
-  assert.deepEqual(creditReview([PASTED, POST], { credit: 'Jane Doe', publisher: 'Jane Doe' }), [])
+  assert.deepEqual(creditReview([PASTED, POST], { credit: 'Jane Doe', publisher: 'Jane Doe', verified: { names: ['Jane Doe'] } }), [])
+  assert.deepEqual(creditReview([PASTED, POST], { credit: 'Jane Doe', publisher: 'Jane Doe' }).map((f) => f.reason), ['post_unverified'], 'typing the byline is not verification')
   assert.deepEqual(creditReview([POST], { publisher: 'Ann Baker', own: true }), [])
+})
+
+test('what an account is verified as: sign-in provider names and verified email domains, never a typed name or a guest', () => {
+  const user = {
+    profile: { firstName: 'Jane', lastName: 'Doe' },
+    emails: [{ address: 'jane@janedoe.example', verified: true }, { address: 'jane@typed.example', verified: false }],
+    services: {
+      google: { id: 'g1', email: 'jane.doe@gmail.com', verified_email: true, given_name: 'Jane', family_name: 'Q. Doe' },
+      github: { id: 7, username: 'janedoe', name: 'Jane Doe', emails: [{ email: 'jane@work.example', primary: true, verified: true }] },
+      microsoft: { id: 'm1', email: 'jane@corp.example', name: 'J Doe' },
+    },
+  }
+  const v = accountVerification(user, socialIdentity)
+  assert.deepEqual(v.names.sort(), ['Jane Doe', 'Jane Q. Doe', 'J Doe', 'janedoe'].sort())
+  assert.deepEqual(v.domains.sort(), ['gmail.com', 'janedoe.example', 'work.example'].sort(), 'an unverified address and a Microsoft work address with no domain proof never count')
+  assert.deepEqual(accountVerification({ ...user, isAnonymous: true }, socialIdentity), { names: [], domains: [] }, 'a guest is verified as no one')
+  assert.deepEqual(accountVerification({ profile: { firstName: 'Jane', lastName: 'Doe' } }, socialIdentity), { names: [], domains: [] }, 'the profile name is typed, not verified')
+  assert.equal(siteDomain('https://www.Blog.JaneDoe.example/x'), 'blog.janedoe.example')
+  assert.equal(domainOwnsSite('janedoe.example', 'blog.janedoe.example'), true)
+  assert.equal(domainOwnsSite('janedoe.example', 'notjanedoe.example'), false)
+  assert.equal(domainOwnsSite('medium.com', 'medium.com'), false, 'a shared host proves nothing')
+  assert.equal(domainOwnsSite('substack.com', 'jane.substack.com'), false)
+  assert.equal(domainOwnsSite('gmail.com', 'gmail.com'), false)
+  assert.equal(authorVerified(POST, 'Jane Doe', { names: ['jane doe'] }), true)
+  assert.equal(authorVerified(POST, 'Jane Doe', { domains: ['janedoe.example'] }), true)
+  assert.equal(authorVerified(POST, 'Jane Doe', null), false)
+  assert.equal(creditsOutlook([POST]), 'posts')
+  assert.equal(creditsOutlook([PASTED, { ...POST, author: '' }]), 'always')
+  assert.equal(creditsOutlook([PASTED], { credit: 'Jane Doe' }), 'names')
+  assert.equal(creditsOutlook([POST], { own: true }), null)
+  assert.equal(creditsOutlook([PASTED]), null, 'pasted text with no credit name: nothing to check')
+})
+
+test('the server loads what the publishing account is verified as (Meteor loadUser), not only its typed name', () => {
+  const src = readFileSync(new URL('../web/app/server/learn/public-courses-meteor.js', import.meta.url), 'utf8')
+  assert.match(src, /verified: accountVerification\(user, socialIdentity\)/)
+  assert.match(src, /'services\.google': 1, 'services\.github': 1, 'services\.microsoft': 1/)
+  assert.match(src, /emails: 1/)
 })

@@ -337,6 +337,31 @@ export function publishInput({ draftId, authorName = '', topic = '', tags = '', 
   return { ok: Object.keys(errors).length === 0, input, errors }
 }
 
+/**
+ * What the publish dialog says about where the course goes, before it is published (a TEST walk, 2026-12-06: the dialog
+ * said "Your course is public" for a course from someone's post, then the answer said it was in review).
+ *   belowBar     the builder's checklist: under the bar for the public catalog
+ *   creditCheck  the builder's view of a course from resources (server creditsOutlook): null, 'always' (a post names no
+ *                author), 'posts' (a post's author: listed at once only for an account verified as that author) or
+ *                'names' (credit names: listed at once only under the name given)
+ *   guest        a guest account is verified as no one, so a post's author always goes to review
+ * → { state: 'public' | 'below' | 'review' | 'maybe', text }
+ */
+export const PUBLISH_LISTING_WORDS = Object.freeze({
+  public: 'Your course is public: anyone can find it, play it and earn its badge.',
+  below: 'Anyone with the link can play it and earn its badge, so you can share it with your team now. It is under the bar for the public catalog: unless you keep it to the link, it goes to review for the catalog.',
+  review: 'It will be in review for the public catalog: a reviewer confirms who it credits before the catalog lists it. Anyone with the link can already open it, play it and earn its badge.',
+  posts: 'It goes to review for the public catalog unless your account is verified as the author it credits (your sign-in name, or an email address at the post\'s site) and you publish under that name. Anyone with the link can already open it, play it and earn its badge.',
+  names: 'It goes to review for the public catalog unless you publish under the name you credited. Anyone with the link can already open it, play it and earn its badge.',
+})
+export function publishListing({ belowBar = false, creditCheck = null, guest = false } = {}) {
+  if (belowBar) return { state: 'below', text: PUBLISH_LISTING_WORDS.below }
+  if (creditCheck === 'always' || (creditCheck === 'posts' && guest)) return { state: 'review', text: PUBLISH_LISTING_WORDS.review }
+  if (creditCheck === 'posts') return { state: 'maybe', text: PUBLISH_LISTING_WORDS.posts }
+  if (creditCheck === 'names') return { state: 'maybe', text: PUBLISH_LISTING_WORDS.names }
+  return { state: 'public', text: PUBLISH_LISTING_WORDS.public }
+}
+
 /** A refusal in the words the page shows: the server's own words for a busy day or a used-up limit, else plain words. */
 export function refusalWords(error) {
   const code = String(error?.error || error?.code || '')
