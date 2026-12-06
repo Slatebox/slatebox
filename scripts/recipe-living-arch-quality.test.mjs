@@ -283,7 +283,7 @@ test('4: MongoDB, Caddy, Docker and GitHub Actions are drawn with their own icon
 test('4: How it ships counts publish and release workflows, names where they publish, and says tag filters in words', async () => {
   const out = await infraRun()
   const ov = slateOf(out, 'infra-overview', INFRA)
-  assert.equal(ov.notes.find((n) => n.key === 'deploys').text, 'How it ships: 1 deploy and 3 publish workflows ›')
+  assert.equal(ov.notes.find((n) => n.key === 'crumb:0').text, 'How it ships: 1 deploy and 3 publish workflows ›')
   const ships = slateOf(out, 'infra-deploys', INFRA)
   const text = (k) => ships.graph.nodes.find((n) => n.key === k)?.text
   assert.equal(text('publish:npm'), 'npm registry\npublished to')
