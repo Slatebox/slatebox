@@ -1,9 +1,16 @@
 const path = require('node:path')
 const { defineConfig } = require('@meteorjs/rspack')
+const { dependencies = {} } = require('./package.json')
 
 // Meteor-Rspack builds the app code (client/main.jsx, server/main.js and everything they import);
 // Meteor still builds the Atmosphere packages. https://docs.meteor.com/about/modern-build-stack/rspack-bundler-integration
-module.exports = defineConfig(() => ({
+const escape = (name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+// On the server, npm packages stay where Meteor's own bundler left them: required from
+// node_modules at run time. Bundled, native ones (sharp) and ones that require by expression
+// (express views, svgo) break; tree shaking only pays in the browser.
+const serverPackages = Object.keys(dependencies).map((name) => new RegExp(`^${escape(name)}(/|$)`))
+
+module.exports = defineConfig((Meteor) => ({
   module: {
     rules: [
       // The app's .mjs files import siblings without extensions, as Meteor's bundler allows.
@@ -20,4 +27,5 @@ module.exports = defineConfig(() => ({
       'slateboxjs/dist/BUILD.json$': path.resolve(__dirname, 'node_modules/slateboxjs/dist/BUILD.json'),
     },
   },
+  ...(Meteor.isServer ? Meteor.compileWithMeteor(serverPackages) : {}),
 }))
