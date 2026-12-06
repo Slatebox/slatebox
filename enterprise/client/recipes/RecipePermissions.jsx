@@ -6,21 +6,26 @@
 // what and where, is off until the person turns it on, and is recorded in the activity log. Without
 // one, the recipe puts an approval card on its status slate instead. The person grants here; their
 // agent may too, through a token or connection that holds recipes:grant (recipes.grant, service.mjs).
+// Sync to GitHub's permissions (held by the keeper that writes the files, via: repoSync in recipes.get) are
+// listed here too, in the grant's own words, with Revoke: revoking one turns Sync to GitHub off for this
+// recipe (the files already in the repository stay).
 import React, { useState } from 'react'
 import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
 import Checkbox from '@mui/material/Checkbox'
 import FormControlLabel from '@mui/material/FormControlLabel'
 import Typography from '@mui/material/Typography'
 import recipesApi from './recipesApi'
-import { permissionRows, recipeErrorWords } from './recipesModel.mjs'
+import { permissionRows, recipeErrorWords, repoSyncGrantRows } from './recipesModel.mjs'
 
 export default function RecipePermissions({ instanceId, manifest, config, grants, onChanged, disabled = false }) {
   const [busy, setBusy] = useState(null)
   const [error, setError] = useState('')
-  const rows = permissionRows(manifest, config, grants)
-  if (!rows.length) return null
+  const rows = permissionRows(manifest, config, (grants || []).filter((g) => g?.via !== 'repoSync'))
+  const synced = repoSyncGrantRows(grants)
+  if (!rows.length && !synced.length) return null
   async function toggle(row, on) {
-    setBusy(row.kind)
+    setBusy(row.grantId || row.kind)
     setError('')
     try {
       if (on) await recipesApi.grant({ instanceId, kind: row.kind, scope: row.scope })
@@ -39,6 +44,13 @@ export default function RecipePermissions({ instanceId, manifest, config, grants
           control={<Checkbox checked={row.granted} onChange={(e) => toggle(row, e.target.checked)} />}
           label={<Typography variant="body2">{row.text}</Typography>} />
       ))}
+      {synced.map((row) => (
+        <Box key={row.grantId || row.text} sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }} data-recipe-permission-via="repoSync">
+          <Typography variant="body2" sx={{ flex: '1 1 260px', minWidth: 0, overflowWrap: 'anywhere' }}>{row.text}</Typography>
+          <Button size="small" disabled={disabled || busy !== null || !row.grantId} onClick={() => toggle(row, false)} data-recipe-revoke-sync={row.grantId}>Revoke</Button>
+        </Box>
+      ))}
+      {synced.length > 0 && <Typography variant="caption" color="text.secondary">From Sync to GitHub. Revoking it turns the sync off; the files already in the repository stay.</Typography>}
       {error && <Typography role="alert" color="error" variant="body2">{error}</Typography>}
     </Box>
   )

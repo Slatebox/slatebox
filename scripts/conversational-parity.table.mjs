@@ -103,6 +103,13 @@ const TOOLBAR = [
   { uiAction: 'Pause a recipe', where: 'Project > Recipes', actionId: 'recipes.pause', askIntent: 'recipe.pause', card: 'recipe-status', mcpTool: 'recipes_pause', pending: u5 },
   { uiAction: 'Run a recipe now', where: 'Project > Recipes', actionId: 'recipes.run', askIntent: 'recipes.run', card: 'recipe-status', mcpTool: 'recipes_run' },
   { uiAction: 'My recipes', where: 'Project > Recipes', actionId: 'recipes.list', askIntent: 'recipes.list', card: 'recipe-status', mcpTool: 'recipes_list' },
+  // Sync to GitHub, on every recipe (owner 2026-12-06): the wizard step and Settings turn it on through the same action
+  { uiAction: 'Sync a recipe to GitHub (install wizard step)', where: 'Recipe install wizard > Sync to GitHub', actionId: 'recipes.setRepoSync', askIntent: 'recipes.repoSync', card: 'repo-sync', mcpTool: 'recipes_set_repo_sync' },
+  { uiAction: 'Sync a recipe to GitHub (Settings)', where: 'Project > Recipes > Settings > Sync to GitHub', actionId: 'recipes.setRepoSync', askIntent: 'recipes.repoSync', card: 'repo-sync', mcpTool: 'recipes_set_repo_sync' },
+  { uiAction: 'Check a repository for Sync to GitHub', where: 'Sync to GitHub > Repository', actionId: 'recipes.checkRepoSync', askIntent: 'recipes.repoSync', card: 'repo-sync', mcpTool: 'recipes_check_repo_sync' },
+  { uiAction: 'Where a recipe syncs to', where: 'Project > Recipes > Settings > Sync to GitHub', actionId: 'recipes.repoSyncStatus', askIntent: 'recipes.repoSyncStatus', card: 'repo-sync', mcpTool: 'recipes_repo_sync_status' },
+  { uiAction: 'Save to repo now', where: 'Project > Recipes card, Settings > Sync to GitHub, a synced slate', actionId: 'recipes.saveNow', askIntent: 'recipes.saveToRepo', card: 'recipe-status', mcpTool: 'recipes_save_now' },
+  { uiAction: 'Turn off Sync to GitHub', where: 'Project > Recipes > Settings > Sync to GitHub > Turn off', actionId: 'recipes.setRepoSync', askIntent: 'recipes.repoSyncOff', card: 'repo-sync', mcpTool: 'recipes_set_repo_sync' },
   { uiAction: 'Apply the brand kit', where: 'Team settings > Brand', actionId: 'brand.apply', askIntent: 'brand.apply', card: 'preview-keep-discard', mcpTool: 'apply_brand_kit' },
   { uiAction: 'Create a project', where: 'Dashboard > New project', actionId: 'projects.create', askIntent: 'project.create', card: 'project', mcpTool: 'create_project', pending: u5 },
   { uiAction: 'Send feedback', where: 'Feedback button', actionId: 'feedback.send', askIntent: 'route:feedback', card: 'feedback', mcpTool: 'send_feedback' },

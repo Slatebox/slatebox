@@ -23,6 +23,9 @@ import { googleStatus } from '../GoogleIntegration'
 import { pickFiles, preloadGoogle } from '../google'
 import { CRON_PRESETS, configFields, emptyPickerHint, selectValue, switchOn, validateCron } from './recipesModel.mjs'
 
+// Settings a recipe's schema still names that live elsewhere now (kept until the next major so old configs validate).
+export const RETIRED_SETTINGS = Object.freeze(['keepInRepo'])
+
 function usePickerOptions(recipeId, picker, projectId = null) {
   const [options, setOptions] = useState(null)
   useEffect(() => {
@@ -274,8 +277,9 @@ export function CronField({ field, value, onChange, error }) {
 }
 
 export default function ConfigForm({ schema, recipeId, projectId = null, value, onChange, errors = {}, githubReady = true, hidden = [] }) {
-  // hidden: settings Slatebox keeps for this recipe (a companion's repository, folder and branch)
-  const fields = configFields(schema).filter((f) => !hidden.includes(f.key))
+  // hidden: settings Slatebox keeps for this recipe (a companion's repository, folder and branch); keepInRepo
+  // is never shown: it became Sync to GitHub (RepoSyncSettings.jsx), migrated to instance.repoSync
+  const fields = configFields(schema).filter((f) => !hidden.includes(f.key)).filter((f) => !RETIRED_SETTINGS.includes(f.key))
   const set = (key, v) => onChange({ ...value, [key]: v })
   if (!fields.length) return <Typography color="text.secondary">This recipe has no settings.</Typography>
   return (

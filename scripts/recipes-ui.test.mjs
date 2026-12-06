@@ -762,3 +762,86 @@ test('a recipe card\'s words stay inside the card', () => {
   assert.match(card, /<Typography component="dd" variant="caption" sx=\{\{ m: 0, minWidth: 0, overflowWrap: 'anywhere' \}\}>/)
   assert.match(card, /minmax\(min\(300px, 100%\), 1fr\)/)
 })
+
+// Sync to GitHub, on every recipe (enterprise/common/recipes/repo-sync.mjs; the components are drawn in
+// scripts/recipe-repo-sync-ui.test.mjs): the rule that holds its step, the fix rows, the status lines and the words.
+test('Sync to GitHub: its step waits only for a fine setting, the public-repository tick and the default-branch tick', async () => {
+  const { manifestFor } = await import('../enterprise/common/recipes/catalog.mjs')
+  const { defaultRepoSync } = await import('../enterprise/common/recipes/repo-sync.mjs')
+  const m = manifestFor('linear-roadmap')
+  const value = { ...defaultRepoSync(m, { name: 'Roadmap' }), on: true, repo: 'acme/web' }
+  assert.equal(living.repoSyncBlocked({ value: { on: false }, manifest: m }), false, 'off never waits')
+  assert.equal(living.repoSyncBlocked({ value, manifest: m, name: 'Roadmap' }), false)
+  assert.equal(living.repoSyncBlocked({ value: { ...value, repo: null }, manifest: m }), true, 'a repository first')
+  assert.equal(living.repoSyncBlocked({ value: { ...value, folder: '../etc/' }, manifest: m }), true, 'never a folder that climbs out')
+  assert.equal(living.repoSyncBlocked({ value: { ...value, folder: '.github/' }, manifest: m }), true, 'never a hidden folder')
+  const pub = { private: false, publicWarning: { privateSlates: 2 } }
+  assert.equal(living.repoSyncBlocked({ value, manifest: m, check: pub }), true)
+  assert.equal(living.repoSyncBlocked({ value, manifest: m, check: pub, confirmed: true }), false)
+  assert.equal(living.repoSyncBlocked({ value, manifest: m, check: { private: false, publicWarning: null } }), false, 'a public repository with public slates only: nothing to confirm')
+  assert.equal(living.repoSyncBlocked({ value: { ...value, mode: 'default_branch' }, manifest: m }), true)
+  assert.equal(living.repoSyncBlocked({ value: { ...value, mode: 'default_branch' }, manifest: m, confirmedDefault: true }), false)
+  assert.equal(living.repoSyncBlocked({ value: { ...value, mode: 'branch', branch: '' }, manifest: m }), true, 'a branch named first')
+})
+
+test('Sync to GitHub: fix rows, refusals, the last sync and shares-with, in words', () => {
+  assert.deepEqual(living.repoCheckRows({ installed: false }).map((r) => r.code), ['github_not_installed'])
+  assert.deepEqual(living.repoCheckRows({ installed: true, canWrite: false }).map((r) => [r.code, r.fix]), [['app_cannot_write', 'link']])
+  assert.deepEqual(living.repoCheckRows({ installed: true, canWrite: true, branchProtected: true }).map((r) => [r.code, r.fix]), [['protected_branch', 'switchToPr']])
+  assert.match(living.repoCheckRows({ installed: true, canWrite: true, folderTaken: { instanceId: 'x', name: 'Roadmap' } })[0].words, /^“Roadmap” already keeps that folder/)
+  assert.deepEqual(living.repoCheckRows({ installed: true, canWrite: true }), [])
+  // a refused call: the server's words, its fix, and the link it named
+  const refused = { error: 'app_cannot_write', reason: 'Accept Slatebox’s updated permissions on GitHub.', details: { details: { fixUrl: 'https://github.com/settings/installations/9' } } }
+  assert.deepEqual(living.repoSyncFix(refused), { code: 'app_cannot_write', words: 'Accept Slatebox’s updated permissions on GitHub.', fix: 'link', url: 'https://github.com/settings/installations/9' })
+  assert.equal(living.repoSyncFix({ error: 'forbidden' }), null, 'not a sync refusal: no fix row')
+  assert.match(recipeErrorWords({ error: 'folder_taken' }), /Pick another folder/)
+  assert.equal(living.repoSyncLastLine(null), 'Not synced yet.')
+  assert.equal(living.repoSyncLastLine({ at: NOW - 3 * 3600e3, pr: { number: 86, state: 'open' }, written: 1, held: [], waiting: ['a'] }, NOW), 'Last synced 3 h ago · pull request #86 · 1 file changed · 1 waiting for permission')
+  assert.equal(living.repoSyncLastLine({ at: NOW - 60e3 * 5, commit: { sha: '1a2b3c4d5e' }, written: 0 }, NOW), 'Last synced 5 min ago · commit 1a2b3c4 · 0 files changed')
+  assert.equal(living.sharesWithLine([{ name: 'Living architecture: infrastructure' }], { number: 86 }), 'Shares pull request #86 with Living architecture: infrastructure')
+  assert.equal(living.sharesWithLine([]), '')
+  assert.equal(living.repoSyncStateWords({ on: true, state: 'failing' }), 'Syncing failed')
+  assert.equal(living.repoSyncStateWords({ on: false, state: 'ok' }), 'Not synced')
+  assert.equal(living.publicConfirmWords('acme/api', 1), 'acme/api is public. Anyone on the internet will be able to read this slate, which only your team can see now.')
+  assert.equal(living.publicConfirmWords('acme/api', 4), 'acme/api is public. Anyone on the internet will be able to read these 4 slates, including ones only your team can see now.')
+  assert.equal(living.defaultBranchWarning('main'), 'Changes go straight to main with no review. Anyone watching main sees each update.')
+  assert.deepEqual(living.repoSyncModeChoices('trunk').map((c) => c.label), ['Pull request', 'Commit to a branch', 'Commit to trunk'])
+  assert.deepEqual(living.repoChoices([{ value: 'acme/web' }], { perRepo: true }).map((o) => o.label), ['Each repository it reads', 'acme/web'])
+  assert.deepEqual(living.repoChoices([{ value: 'acme/web' }]).map((o) => o.value), ['acme/web'])
+})
+
+test('Sync to GitHub: the card line, the permission sentence, Turn on\'s words, and one-way files on a slate', async () => {
+  const { syncingLine, turnOnWrites, stepHeading } = await import('../enterprise/client/recipes/install/wizardModel.mjs')
+  const sync = { on: true, repo: 'acme/api', folder: 'docs/roadmap/', mode: 'pull_request', branch: 'slatebox/roadmap' }
+  assert.equal(living.syncsToLine(sync), 'Syncs to acme/api docs/roadmap/, through a pull request you merge')
+  assert.equal(living.syncsToLine({ ...sync, on: false }), '')
+  assert.equal(living.syncsToLine({ ...sync, mode: 'branch', branch: 'docs-site' }), 'Syncs to acme/api docs/roadmap/, committed to docs-site')
+  assert.equal(living.syncsToLine({ ...sync, repo: '@read', folder: 'docs/architecture/' }), 'Syncs to each repository it reads docs/architecture/, through a pull request you merge')
+  assert.equal(living.repoSyncPermission(sync), 'Open one pull request in acme/api from slatebox/roadmap, changing only docs/roadmap/.')
+  assert.equal(writePermissionText('github.commit', { repos: ['acme/api'], branch: 'docs-site', paths: ['docs/roadmap/**'] }), 'Commit to docs-site in acme/api, changing only docs/roadmap/**')
+  assert.equal(writePermissionText('github.commit', { repos: ['acme/api'], branch: 'main', defaultBranch: true, paths: ['docs/roadmap/**'] }), 'Commit to main in acme/api (no review), changing only docs/roadmap/**')
+  // Turn on says what it lets Slatebox write for any recipe with the sync on (it was Living architecture's keepInRepo only)
+  assert.equal(turnOnWrites({ recipe: { install: { options: [] } }, repoSync: sync }), 'Turning it on lets Slatebox open one pull request in acme/api from slatebox/roadmap, changing only docs/roadmap/. You merge it. Take this back any time in its Settings.')
+  assert.match(turnOnWrites({ recipe: { install: { options: [] } }, repoSync: { ...sync, mode: 'default_branch', branch: 'main' } }), /^Turning it on lets Slatebox commit to main in acme\/api \(no review\), changing only docs\/roadmap\/\. Take this back/)
+  assert.equal(turnOnWrites({ recipe: { install: { options: [] } }, repoSync: { ...sync, on: false } }), null)
+  assert.equal(turnOnWrites({ recipe: { install: { options: ['keepInRepo'] } }, options: { keepInRepo: true } }), null, 'the old option says nothing now: Sync to GitHub does')
+  assert.match(syncingLine({ repoSync: sync }), /^Syncing to acme\/api docs\/roadmap\/, through a pull request you merge\./)
+  assert.equal(syncingLine({ repoSync: null }), null)
+  assert.equal(stepHeading('sync'), 'Sync to GitHub')
+  // a board or document Slatebox keeps one way: its slate says the file and that edits are made here
+  assert.equal(living.oneWayLine({ repo: 'acme/api', path: 'docs/roadmap/roadmap.md' }), 'Synced to acme/api docs/roadmap/roadmap.md, edit here')
+  assert.equal(living.isOneWay({ kind: 'board' }), true)
+  assert.equal(living.isOneWay({ kind: 'diagram' }), false)
+  assert.equal(living.isOneWay({ repo: 'a/b', path: 'x.mmd' }), false, 'a hand-mapped diagram stays two-way')
+  // the sync's permissions show under Changes outside Slatebox, not as the recipe's own rows
+  const rows = living.repoSyncGrantRows([{ grantId: 'g', kind: 'github.pull_request', via: 'repoSync', describe: 'Open one pull request in acme/api' }, { grantId: 'h', kind: 'slack.post' }, { grantId: 'r', via: 'repoSync', kind: 'github.commit', revokedAt: new Date() }])
+  assert.deepEqual(rows.map((r) => [r.grantId, r.text]), [['g', 'Open one pull request in acme/api']])
+})
+
+test('Sync to GitHub in the UI: every surface calls the actions by id, and the wizard step is wired', () => {
+  const api = ent('recipes/recipesApi.js')
+  for (const id of ['recipes.setRepoSync', 'recipes.checkRepoSync', 'recipes.repoSyncStatus']) assert.match(api, new RegExp(`call\\('${id.replace('.', '\\.')}'`), id)
+  assert.match(ent('recipes/RepoSyncSettings.jsx'), /recipesApi\.checkRepoSync\(\{ repo, writeMode:/, 'the registry\'s own mode field is left alone')
+  assert.match(ent('recipes/install/steps/Sync.jsx'), /set\(\{ repoSync: value, syncSeen: true/)
+  assert.match(ent('recipes/SyncedWithRepo.jsx'), /isOneWay\(s\) \? oneWayLine\(s\) : syncedLine\(s\)/)
+})
