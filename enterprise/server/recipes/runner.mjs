@@ -705,7 +705,9 @@ export function createRunner(deps) {
       // an error that names its reason for people (error.forPeople: a repository the GitHub App cannot read) says it
       say('error', err?.code || 'failed', error instanceof SignInNeeded || error?.forPeople ? error.message : aborted ? (reasonCode === 'cancelled' ? 'The run was canceled.' : 'The run took longer than 10 minutes.') : 'The run failed.')
       const retryable = run.mode !== 'preview' && !(error instanceof SignInNeeded) && reasonCode !== 'cancelled' && (aborted || isRetryable(error))
-      const finished = await finish({ state: reasonCode === 'cancelled' ? 'cancelled' : 'failed', log, error: err, retryable, changes: progress.changes, note: runNote(log) || (error?.forPeople ? { text: error.message, action: error.action || null } : null) })
+      // (a preview's own note, first pass or out of time, is not why it failed: review of e53437fb6)
+      const helps = runNote(log)
+      const finished = await finish({ state: reasonCode === 'cancelled' ? 'cancelled' : 'failed', log, error: err, retryable, changes: progress.changes, note: (helps?.action !== 'preview' && helps) || (error?.forPeople ? { text: error.message, action: error.action || null } : null) })
       if (finished.paused) {
         await emitSafe({ type: 'recipe.paused', instance, run, data: { reason: 'failures', by: null } })
         await audit({ action: 'recipe.paused', instance, details: { instanceId: instance._id, reason: 'failures' } })

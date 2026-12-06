@@ -213,7 +213,7 @@ export async function architectSpec(ctx, { model, context, config = {}, stored =
   const all = [...new Set((model.modules || []).flatMap((m) => m.files))].sort()
   const hash = structureHash(rules, all, { overrides: overrides.names || {} })
   const legend = []
-  const finish = (spec, state, partial, calls) => {
+  const finish = (spec, state, partial, calls, firstPass = config.preview) => {
     // what was drawn for each key, so a person's own name is told from the recipe's (readOverrides)
     const drawn = { ...(stored?.drawn || {}) }
     for (const e of spec.elements) drawn[e.key] = [...new Set([e.name, ...(drawn[e.key] || [])])].slice(0, 4)
@@ -225,7 +225,8 @@ export async function architectSpec(ctx, { model, context, config = {}, stored =
     // a preview (drawn without the agent, or its agent time ran out: metering.mjs deadline) with no agent answer
     // kept from before leaves its spec unfinished: the next run (Turn on's first) asks the agent instead of
     // reusing it (run.mjs)
-    if ((config.preview && !stored?.hash) || ctx.ai?.refused?.() === 'preview_time') Object.assign(kept, { hash: null, unfinished: true })
+    // (a preview that kept the agent's last answer, still fitting, is finished: architectSpec below)
+    if ((config.preview && firstPass) || ctx.ai?.refused?.() === 'preview_time') Object.assign(kept, { hash: null, unfinished: true })
     else delete kept.unfinished
     return { spec, partial, calls, state: kept }
   }
@@ -268,19 +269,26 @@ export async function architectSpec(ctx, { model, context, config = {}, stored =
     again.source = stored.source || 'rules'
     return again
   }
-  // a preview: from the code alone, with the parts and names the agent gave before (kept as they are)
-  if (config.preview) return finish(calmRules(), stored, null, 0)
-  if (config.labels === false || !ctx.ai) return finish(calmRules(), stored && { ...stored, hash: null }, null, 0)
-
   const containerKeys = rules.elements.filter((e) => e.kind === 'container').map((e) => e.key).sort()
   const sameContainers = JSON.stringify(stored?.containers || null) === JSON.stringify(containerKeys)
-  if (stored?.hash && (stored.hash === hash || sameContainers)) {
+  // The agent's last answer, when it still fits (as a run with the agent keeps it): a preview keeps it finished
+  const agentAgain = () => {
+    if (!stored?.hash || !(stored.hash === hash || sameContainers)) return null
     const again = reuse(stored)
-    if (again) {
-      again.source = stored.source || 'agent'
-      return finish(again, stored, null, 0)
-    }
+    if (again) again.source = stored.source || 'agent'
+    return again
   }
+  // a preview: from the code alone. The agent's last answer when it still fits (finished); else a first pass
+  // with the parts and names the agent gave before, left unfinished so the next run asks the agent (a preview
+  // writes the commit's facts and spec, so that run finds the commit "as before": review of e53437fb6)
+  if (config.preview) {
+    const kept = config.labels === false || !ctx.ai ? null : agentAgain()
+    return kept ? finish(kept, stored, null, 0, false) : finish(calmRules(), stored, null, 0)
+  }
+  if (config.labels === false || !ctx.ai) return finish(calmRules(), stored && { ...stored, hash: null }, null, 0)
+
+  const again = agentAgain()
+  if (again) return finish(again, stored, null, 0)
 
   // Each run that asks the agent takes one use of the free agent allowance (else credits or an own key).
   if (ctx.ai.claim && !(await ctx.ai.claim())) {
