@@ -325,6 +325,28 @@ export function leftWords(progress, path = []) {
 export const FINALE_WORDS = Object.freeze({ kicker: 'Course complete', claim: 'Claim your badge', left: 'Go to what is left' })
 
 /**
+ * A group exercise in the library player (catalog walk 2026-12-05: the tabletop and the threat-modeling session): one
+ * person taking the course cannot run it alone, and the player offered no way to run it at all, so the finale said
+ * "Still to do: 1 group exercise" with nowhere to go. On an exercise stop the player says how and offers the way: the
+ * course copied into a project of the learner's own (library.fork), where they share it with their team and start the
+ * exercise from the course bar (ExerciseBar). An optional exercise (a retro) says it does not count toward the badge.
+ */
+export const TEAM_EXERCISE_WORDS = Object.freeze({
+  required: 'This one is done together. Copy the course into a project of your own, share it with your team, and start the exercise from the course bar there. Taking part counts toward your badge.',
+  optional: 'This one is done together, and it is optional. Copy the course into a project of your own, share it with your team, and start it from the course bar there.',
+  action: 'Run it with your team',
+  busy: 'Copying…',
+})
+
+/** What the player says on a group exercise stop, or null on any other stop. `path`: the course's path (state.course.path). */
+export function teamExerciseNote(stop, path = []) {
+  if (stop?.kind !== 'exercise') return null
+  const own = (path || []).find((s) => s?.stepId === stop.pathStepId)
+  const required = own ? own.required !== false : true
+  return { say: required ? TEAM_EXERCISE_WORDS.required : TEAM_EXERCISE_WORDS.optional, action: TEAM_EXERCISE_WORDS.action }
+}
+
+/**
  * The finale card's words for this learner (course-compile.mjs finaleCell: its kicker, headline, body and claim notes),
  * as the presenter's fill takes them ([{ id, text }]). The slate's own words say the course is done; until the badge's
  * rules are met (progress.complete), the kicker says how far the learner is, the body says what is left and the claim
