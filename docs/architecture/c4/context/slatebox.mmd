@@ -1,0 +1,22 @@
+%% slatebox:f3445563f1 rev:3 hash:d439b7c98561033b
+flowchart LR
+  ga_346fqiazr2tn["System operators"]
+  ga_53ynn4ypeisi["System context: Slatebox system<br>As of Slatebox/slatebox @ 6bc8c65<br>Slatebox system: The complete Slatebox product as a whole.<br>Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Globe by Judith Lau, group by Icons8.<br>Up: Overview: Slatebox ›"]
+  ga_b7zmjkul2w3n["Cloud services"]
+  ga_bloi6wd4ll5s["Browser users"]
+  ga_dt4nsc42i5oy["Work tools"]
+  ga_eqresjlaffil["AI services"]
+  ga_fq5strccolt5["Outside programs"]
+  ga_qkdv433onqxk["Video calls"]
+  ga_sdgyot4mqbhf["Other services"]
+  ga_w4efu2jxei73("Slatebox system<br>11 containers ›")
+  ga_346fqiazr2tn -->|"installs and upgrades [shell]"| ga_w4efu2jxei73
+  ga_bloi6wd4ll5s -->|"works in the browser [HTTPS]"| ga_w4efu2jxei73
+  ga_fq5strccolt5 -->|"calls tools [MCP]"| ga_w4efu2jxei73
+  ga_w4efu2jxei73 -->|"stores files and serves assets [HTTPS]"| ga_b7zmjkul2w3n
+  ga_w4efu2jxei73 -->|"syncs work items [HTTPS]"| ga_dt4nsc42i5oy
+  ga_w4efu2jxei73 -->|"runs agent features [HTTPS]"| ga_eqresjlaffil
+  ga_w4efu2jxei73 -->|"hosts calls [HTTPS]"| ga_qkdv433onqxk
+  ga_w4efu2jxei73 -->|"reads code [HTTPS]"| ga_sdgyot4mqbhf
+  click ga_53ynn4ypeisi "https://app.slatebox.com/canvas/f6c194b16d" _blank
+  click ga_w4efu2jxei73 "https://app.slatebox.com/canvas/204abf792b" _blank
