@@ -10,7 +10,8 @@
 // and Discard; Keep saves it as one step of the person's undo history (creativeSlates.reshape).
 //
 // The same reading runs on the page (the preview), on the server (the save, made again from the spec on the board as
-// stored) and for an agent (smartComponents.reshape and refine), so all three make the same board.
+// stored) and for an agent (slates.applyOperations reshape_workshop, and smartComponents.refine), so all three make
+// the same board.
 import { businessKind, rulebook, validateWorkshop } from 'slateboxjs/workshops/model'
 import { listed, said } from './plain-words.mjs'
 import { proposeLaneReply } from './lane-conversation.mjs'
@@ -121,7 +122,8 @@ export function reshapeWorkshop(input, asked) {
   if (!plain && spec.lanes.some(lane => lane.capacity)) fail('A launch plan’s lanes hold any number of tasks.')
 
   // The new columns: one that comes from an old one keeps its id (and its rules); a new one never takes an old id.
-  const taken = new Set(board.lanes.map(lane => lane.id))
+  // nor a card's id: "@qa" names one thing on the board (a launch plan's cards are qa, build … and so are its new columns)
+  const taken = new Set([...board.lanes.map(lane => lane.id), ...board.cards.map(card => card.id)])
   const fresh = label => { let id = slug(label); for (let n = 2; taken.has(id); n++) id = slug(label) + '-' + n; taken.add(id); return id }
   const lanes = spec.lanes.map(lane => {
     const old = lane.from && board.lanes.find(item => item.id === lane.from)
@@ -251,11 +253,15 @@ const reshapeVerb = '(?:make|reshape|restructure|redo|rework|rebuild|recast|reor
 const theBoard = '(?:this|it|that|the\\s+(?:board|workshop|kanban|(?:launch\\s+)?plan|columns|lanes|cards)|this\\s+(?:board|workshop|kanban|(?:launch\\s+)?plan))'
 const reshapeAsk = new RegExp('^(?:(?:hey|ok(?:ay)?|so|now)[,\\s]+)?(?:please\\s+)?(?:(?:can|could|would|will)\\s+you\\s+)?(?:please\\s+)?' + reshapeVerb + '\\s+' + theBoard +
   '\\s+(?:in(?:to)?|as|to|by|a|an|with|around)\\b', 'i')
-const shapeWord = /\b(?:roadmap|timeline|kanban|quarters?|q[1-4]|months?|weeks?|sprints?|columns?|lanes?|stages?|now\s*,?\s*next|swimlanes?|phases?|board|backlog|halves|h[12])\b/i
+const shapeWord = /\b(?:roadmap|timeline|kanban|quarters?|q[1-4]|months?|weeks?|sprints?|columns?|lanes?|stages?|now\s*,?\s*next|swimlanes?|phases?|backlog|halves|h[12])\b/i
+// A drawing for the slate ("turn this into a mind map of the roadmap", "a flowchart with lanes") or a look ("the board to
+// dark mode") is not a new structure for the board: it keeps the routing it had before reshapes (the slate, or a
+// component that draws it).
+const notAShape = /\b(?:mind\s*-?\s*maps?|flow\s*-?\s*charts?|diagrams?|charts?|graphs?|presentations?|slides?|decks?|mermaid|org\s*charts?|sketch(?:es)?|drawings?|pictures?|images?|dark|light|colou?rs?|themes?|fonts?)\b/i
 /** Whether a message asks to reshape the board itself. */
 export function asksReshape(message) {
   const words = String(message ?? '').trim()
-  return words.length <= 300 && reshapeAsk.test(words) && shapeWord.test(words)
+  return words.length <= 300 && reshapeAsk.test(words) && shapeWord.test(words) && !notAShape.test(words)
 }
 
 /**
@@ -266,7 +272,11 @@ export function asksReshape(message) {
 export function withoutDeadKeep(reply) {
   const words = String(reply ?? '').trim()
   const sentences = words.match(/[^.!?]+(?:[.!?]+|$)/g) ?? [words]
-  const dead = sentence => /\b(?:keep|kept|keeps|keeping)\b/i.test(sentence) && /\b(?:proposal|proposed|preview|change|changes|it|them|this|button|rebuild|edit|edits)\b/i.test(sentence)
+  // Keep the control, not keep the word: "The limit keeps it focused" and "To keep this simple, …" are advice and stay.
+  const dead = sentence => /\b(?:keep|kept|keeps|keeping)\b/i.test(sentence) && (
+    /\b(?:proposal|proposed|preview|button|discard|until)\b/i.test(sentence) ||
+    /^\s*(?:then\s+)?(?:press|click|tap|hit|choose|select|use)\s+keep\b/i.test(sentence) ||
+    /^\s*(?:just\s+|then\s+)?keep\s+(?:it|this|them|that|the\s+(?:change|changes|edit|edits|new\s+\w+))\s*(?:[.!]|$|\s+(?:to|if|and|when)\b)/i.test(sentence))
   const kept = sentences.filter(sentence => !dead(sentence)).join('').replace(/\s{2,}/g, ' ').trim()
   return kept || 'Nothing on the board has changed.'
 }
