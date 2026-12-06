@@ -28,7 +28,7 @@ import { createRecipeContext } from './context.mjs'
 import { createRecipeAI, recipeFeature } from './metering.mjs'
 import { recipePrincipal, recipeTokenId, savesDirectly } from './principal.mjs'
 import { isRetryable, logLine, RECIPE_LIMITS } from './queue.mjs'
-import { CREDITS_REASON, CREDITS_WORDS, isOutOfCredits } from './credits-pause.mjs'
+import { CREDITS_NOTICE_MS, CREDITS_REASON, CREDITS_WORDS, isOutOfCredits } from './credits-pause.mjs'
 
 // A slate or board that refused what the recipe asked (409 edit_refused and the like, never a slate
 // that changed while it worked): trying again gives the same answer, so the run skips that slate,
@@ -116,8 +116,15 @@ export function createRunner(deps) {
     await store.runs.updateMany({ instanceId: instance._id, state: 'running', ...(run?._id && { _id: { $ne: run._id } }) }, { $set: { cancelRequested: true, cancelledBy: null } })
     await emitSafe({ type: 'recipe.paused', instance, run, data: { reason, by: null } })
     await audit({ action: 'recipe.paused', instance, details: { instanceId: instance._id, reason } })
-    // out of credits: one notification for the pause, never one per refused run (credits-pause.mjs)
-    if (reason !== CREDITS_REASON || moved.modifiedCount > 0) {
+    // out of credits: one notification for the pause, never one per refused run, and at most one a day (a resume that
+    // is refused again pauses it again: credits-pause.mjs CREDITS_NOTICE_MS)
+    const creditsTold = reason === CREDITS_REASON && moved.modifiedCount > 0
+      ? (await store.instances.updateOne(
+        { _id: instance._id, $or: [{ creditsToldAt: null }, { creditsToldAt: { $exists: false } }, { creditsToldAt: { $lte: new Date(clock() - CREDITS_NOTICE_MS) } }] },
+        { $set: { creditsToldAt: new Date(clock()) } },
+      )).modifiedCount > 0
+      : false
+    if (reason !== CREDITS_REASON || creditsTold) {
       const text = reason === CREDITS_REASON ? CREDITS_WORDS.notice(instance.name) : `${instance.name} stopped: ${reasonText(reason)}`
       await notify(instance.ownerId, { code: `recipe_${reason}`, instanceId: instance._id, projectId: instance.projectId, text }).catch(() => {})
     }
