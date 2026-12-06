@@ -37,12 +37,15 @@ import * as entrypoints from './extract/entrypoints.mjs'
 import * as meteor from './extract/meteor.mjs'
 import * as envkeys from './extract/envkeys.mjs'
 import * as readme from './extract/readme.mjs'
+import * as pages from './extract/pages.mjs'
+import * as manifests from './extract/manifests.mjs'
 import { collectEvidence } from './evidence.mjs'
 
 export const LANGUAGES = { js, python, go, java, rust, ruby }
-const FILE_EXTRACTORS = [js, python, go, java, rust, ruby, compose, k8s, helm, terraform, serverless, openapi, graphql, proto, routes, dockerfile, entrypoints, meteor, envkeys, readme]
+const FILE_EXTRACTORS = [js, python, go, java, rust, ruby, compose, k8s, helm, terraform, serverless, openapi, graphql, proto, routes, dockerfile, entrypoints, meteor, envkeys, readme, pages, manifests]
 // READMEs are read only when the config says so (readDocs: what a folder says it is for, never code)
-const extractorsFor = (path, config = {}) => FILE_EXTRACTORS.filter((x) => x.match(path) && (x !== readme || config.readDocs))
+// (a README's title is a docs page's too: read only with readDocs, as its first words are)
+const extractorsFor = (path, config = {}) => FILE_EXTRACTORS.filter((x) => x.match(path) && ((x !== readme && !(x === pages && readme.match(path))) || config.readDocs))
 
 export const DEFAULT_EXCLUDES = Object.freeze([
   '**/node_modules/**', '**/vendor/**', '**/dist/**', '**/build/**', '**/out/**', '**/.next/**', '**/coverage/**', '**/target/**',

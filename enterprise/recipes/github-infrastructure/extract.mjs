@@ -10,9 +10,10 @@
 //   Helm             Chart.yaml (the chart and the charts it depends on)
 //   docker-compose   its services (the code recipe's reader)
 //   Dockerfiles      base images and the ports they expose
-//   GitHub Actions   workflows that build, push or deploy: when they run, each job's environment, the
-//                    images they push (and to which registry) and where they deploy (kubectl, Helm,
-//                    Terraform, doctl, hcloud, flyctl, a cloud's deploy action)
+//   GitHub Actions   workflows that build, push, deploy or publish: when they run, each job's environment,
+//                    the images they push (and to which registry), where they deploy (kubectl, Helm,
+//                    Terraform, doctl, hcloud, flyctl, a cloud's deploy action) and what they publish
+//                    (npm, the MCP registry, a GitHub release, PyPI, crates.io, RubyGems)
 // Pure: the scan (scan.mjs) hands each file's text in, the facts go to the ledger.
 import { parseYamlAll, parseYaml } from '/imports/api/common/architecture/yaml.mjs'
 import * as compose from '/imports/api/common/architecture/extract/compose.mjs'
@@ -22,6 +23,8 @@ import * as serverless from '/imports/api/common/architecture/extract/serverless
 
 const isObject = (v) => v && typeof v === 'object' && !Array.isArray(v)
 const NAME = /^[\w.@/:-]{1,120}$/
+// a name people gave (a workflow's or a job's): words and a few marks, at most 80 characters
+const label = (v) => (typeof v === 'string' && /^[\w .@/:()+&,'-]{1,80}$/.test(v.trim()) ? v.trim() : null)
 const plain = (v) => (typeof v === 'string' && NAME.test(v) ? v : typeof v === 'number' ? String(v) : null)
 
 export const isTerraform = (path) => /\.tf$/.test(path)
@@ -188,6 +191,23 @@ const DEPLOY_ACTIONS = [
   [/^azure\/setup-helm$|^deliverybot\/helm$/, 'helm'],
   [/^azure\/setup-kubectl$/, 'kubernetes'],
 ]
+// A step that publishes what the repository ships (dogfood 2026-12-05: "How it ships" counted only deploy
+// jobs; npm, MCP registry and release workflows were missed): a package registry or a release
+const PUBLISH_ACTIONS = [
+  [/^js-devtools\/npm-publish$|^changesets\/action$/i, 'npm'],
+  [/^softprops\/action-gh-release$|^actions\/create-release$|^ncipollo\/release-action$|^googleapis\/release-please-action$|^google-github-actions\/release-please-action$/i, 'github-release'],
+  [/^pypa\/gh-action-pypi-publish$/i, 'pypi'],
+  [/^goreleaser\/goreleaser-action$/i, 'github-release'],
+]
+const PUBLISH_RUNS = [
+  [/\b(npm|pnpm|yarn(\s+npm)?|bun)\s+publish\b|\bchangeset\s+publish\b|\b(npm|pnpm|yarn)\s+run\s+(release|publish)\b/, 'npm'],
+  [/\bmcp-publisher\s+publish\b/, 'mcp-registry'],
+  [/\bgh\s+release\s+(create|upload|edit)\b/, 'github-release'],
+  [/\b(twine\s+upload|uv\s+publish|poetry\s+publish)\b/, 'pypi'],
+  [/\bcargo\s+publish\b/, 'crates'],
+  [/\bgem\s+push\b/, 'rubygems'],
+  [/\b(vsce|ovsx)\s+publish\b/, 'vscode-marketplace'],
+]
 const RUN_TARGETS = [
   [/\bkubectl\s+(apply|rollout|set\s+image)\b/, 'kubernetes'],
   [/\bhelm\s+(upgrade|install)\b/, 'helm'],
@@ -248,12 +268,15 @@ export function workflowFacts(path, text) {
     if (!isObject(job)) continue
     const steps = Array.isArray(job.steps) ? job.steps : []
     const targets = new Set()
+    const publishes = new Set()
     const images = new Set()
     let builds = false
     for (const step of steps) {
       if (!isObject(step)) continue
       const uses = typeof step.uses === 'string' ? step.uses.split('@')[0] : ''
       for (const [re, target] of DEPLOY_ACTIONS) if (re.test(uses)) targets.add(target)
+      for (const [re, target] of PUBLISH_ACTIONS) if (re.test(uses)) publishes.add(target)
+      for (const [re, target] of PUBLISH_RUNS) if (re.test(typeof step.run === 'string' ? step.run : '')) publishes.add(target)
       if (/^docker\/build-push-action$/.test(uses)) {
         builds = true
         const tags = `${step.with?.tags ?? ''}`.replace(/\$\{\{[^}]*\}\}/g, '').split(/[\s,]+/).map(imageName).filter(Boolean)
@@ -269,11 +292,12 @@ export function workflowFacts(path, text) {
     }
     const env = typeof job.environment === 'string' ? plain(job.environment) : isObject(job.environment) ? plain(job.environment.name) : null
     const needs = (Array.isArray(job.needs) ? job.needs : typeof job.needs === 'string' ? [job.needs] : []).map(plain).filter(Boolean)
-    jobs.push({ id: plain(id) || 'job', name: plain(job.name) || plain(id) || 'job', ...(env && { env }), needs, builds, images: [...images].slice(0, 10), targets: [...targets].sort() })
+    jobs.push({ id: plain(id) || 'job', name: label(job.name) || plain(id) || 'job', ...(env && { env }), needs, builds, images: [...images].slice(0, 10), targets: [...targets].sort(), ...(publishes.size && { publishes: [...publishes].sort() }) })
   }
-  const deploys = jobs.some((j) => j.env || j.targets.length || j.images.length)
+  // a workflow that ships: it deploys, pushes an image, or publishes a package or a release
+  const deploys = jobs.some((j) => j.env || j.targets.length || j.images.length || j.publishes?.length)
   if (!deploys) return {}
-  return { workflow: { file: path, name: plain(doc.name) || path.split('/').pop().replace(/\.ya?ml$/, ''), triggers: triggersOf(on), jobs } }
+  return { workflow: { file: path, name: label(doc.name) || path.split('/').pop().replace(/\.ya?ml$/, ''), triggers: triggersOf(on), jobs } }
 }
 
 // ---- every file --------------------------------------------------------------------------------

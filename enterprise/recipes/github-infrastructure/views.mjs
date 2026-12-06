@@ -11,7 +11,8 @@
 //                            connected, a frame of what runs in no repository
 //   infra-cluster/<cluster>  namespaces as frames: Ingress → Service → workloads → claims
 //   infra-deploys/<repo>     each workflow: when it runs → its jobs → the registry its images go to → where
-//                            it deploys, per environment
+//                            it deploys, per environment, and where it publishes (npm, the MCP Registry,
+//                            GitHub Releases); a docker-compose file is a stack (a frame round its services)
 //   infra-runtime            across repositories, with what the clouds run that no repository declares
 //   infra-drift              a board: one card per drift item (only with clouds connected)
 import { boardText } from '../../common/recipes/board-text.mjs'
@@ -38,13 +39,14 @@ const providerName = (id) => infraProvider(id)?.name || (id ? `${id}`.replace(/^
 
 /** A resource's note. */
 function resourceNode(m, r, { drift = null, cluster = null } = {}) {
-  const detail = [kindWords(r.kind), providerName(r.provider), r.region, r.size].filter(Boolean).join(' · ')
+  // a stack's service says what it runs (its image), not "service"
+  const detail = (r.stack ? [r.image ? `${r.image}`.split('/').pop() : kindWords(r.kind)] : [kindWords(r.kind), providerName(r.provider), r.region, r.size]).filter(Boolean).join(' · ')
   const lines = [`${r.name}${cluster ? ' ›' : ''}`, detail, ...(drift ? [DRIFT_WORDS[drift]] : [])]
   return {
     key: r.key,
     text: lines.join('\n'),
     tier: BANDS[r.band] ?? BANDS.other,
-    ...roleLook(r.role || ROLE_OF[r.kind] || 'service', { vendorIconId: r.icon || null, ...(drift && { colors: DRIFT_LOOK[drift] }) }),
+    ...roleLook(r.role || ROLE_OF[r.kind] || 'service', { vendorIconId: r.icon || null, brand: r.brand || null, ...(drift && { colors: DRIFT_LOOK[drift] }) }),
     ...(cluster ? { link: { slate: { role: VIEW_ROLES.cluster, key: cluster.key } } } : r.file && refOf(m) ? { link: { url: blobUrl(m.repo, refOf(m), r.file) } } : {}),
   }
 }
@@ -59,6 +61,25 @@ function liveNode(item) {
   }
 }
 
+/** Each stack (a compose file, a bundled image) as a frame round its services: [{ key, text, members, parent? }] */
+function stackFrames(m, shown, parentOf = () => null) {
+  const out = []
+  for (const st of m.resources.filter((r) => r.kind === 'stack')) {
+    const members = shown.filter((r) => r.stack === st.key).map((r) => r.key)
+    if (!members.length) continue
+    const parent = parentOf(st)
+    out.push({ key: `stack:${st.key}`, text: st.name, members, ...(parent && { parent }) })
+  }
+  return out
+}
+// the workflows that ship, in words: "2 deploy and 4 publish workflows"
+export function shipsWords(deploys) {
+  const publish = deploys.filter((w) => w.jobs.some((j) => j.publishes?.length)).length
+  const deploy = deploys.length - publish
+  const parts = [deploy ? `${deploy} deploy` : null, publish ? `${publish} publish` : null].filter(Boolean)
+  return `${parts.join(' and ')} workflow${deploys.length === 1 ? '' : 's'}`
+}
+
 /** The overview of one repository's infrastructure. drift: findDrift's answer (or null). */
 export function overviewSlate(m, { drift = null, alone = false } = {}) {
   const nodes = []
@@ -67,7 +88,8 @@ export function overviewSlate(m, { drift = null, alone = false } = {}) {
   const notes = [legend(m)]
   const missing = new Map((drift?.items || []).filter((d) => d.type === 'missing').map((d) => [d.resourceKey, d]))
   const clusterOf = new Map(m.clusters.map((c) => [c.tfKey || c.key, c]))
-  const shown = m.resources.filter((r) => r.kind !== 'network' && r.kind !== 'firewall')
+  // (a stack is a frame round its services, not a box)
+  const shown = m.resources.filter((r) => r.kind !== 'network' && r.kind !== 'firewall' && r.kind !== 'stack')
   for (const r of shown) nodes.push(resourceNode(m, r, { drift: missing.has(r.key) ? 'missing' : null, cluster: clusterOf.get(r.key) || null }))
   const keys = new Set(nodes.map((n) => n.key))
   for (const e of m.edges) if (keys.has(e.from) && keys.has(e.to)) edges.push({ from: e.from, to: e.to, ...(e.via === 'ingress' && { label: 'https' }) })
@@ -84,12 +106,14 @@ export function overviewSlate(m, { drift = null, alone = false } = {}) {
     if (!members.length) continue
     frames.push({ key: `net:${n}`, text: `${net?.name || 'Network'} (network)`, members, ...(net?.env && m.envs.includes(net.env) && { parent: `env:${net.env}` }) })
   }
+  frames.push(...stackFrames(m, shown, (st) => (st.env && frames.some((f) => f.key === `env:${st.env}`) ? `env:${st.env}` : null)))
+  for (const st of m.resources.filter((r) => r.kind === 'stack' && r.alsoIn?.length)) notes.push({ key: `also:${st.key}`, text: `${st.name}: the same images in ${[st.file, ...st.alsoIn].join(', ')}, drawn once.`, anchor: 'legend' })
   if (alone && drift?.items?.some((d) => d.type === 'unmanaged')) {
     const live = drift.items.filter((d) => d.type === 'unmanaged').slice(0, 30).map(liveNode)
     nodes.push(...live)
     frames.push({ key: 'live:unmanaged', text: 'Running, not in any repository', members: live.map((n) => n.key) })
   }
-  if (m.deploys.length) notes.push({ key: 'deploys', text: `How it ships: ${m.deploys.length} deploy workflow${m.deploys.length === 1 ? '' : 's'} ›`, link: { slate: { role: VIEW_ROLES.deploys, key: m.repo } }, anchor: 'top-left' })
+  if (m.deploys.length) notes.push({ key: 'deploys', text: `How it ships: ${shipsWords(m.deploys)} ›`, link: { slate: { role: VIEW_ROLES.deploys, key: m.repo } }, anchor: 'top-left' })
   if (m.charts.length) notes.push({ key: 'charts', text: `Helm charts: ${m.charts.map((c) => c.name).join(', ')} (read from Chart.yaml; templates are not rendered)`, anchor: 'legend' })
   if (drift?.checked?.length) notes.push({ key: 'live', text: `Checked against what runs in ${drift.checked.map(providerName).join(', ')}`, anchor: 'legend' })
   if (!nodes.length) notes.push({ key: 'empty', text: m.warnings[0] || 'No infrastructure found yet.', anchor: 'top-left' })
@@ -137,7 +161,26 @@ const TARGET_LOOK = Object.freeze({
   cloudflare: { role: 'cdn', name: 'Cloudflare' },
   server: { role: 'server', name: 'A server (over SSH)' },
 })
-const triggerWords = (t) => (t.kind === 'push' ? `On push${t.branches?.length ? ` to ${t.branches.join(', ')}` : ''}${t.tags?.length ? ` of tags ${t.tags.join(', ')}` : ''}` : t.kind === 'workflow_dispatch' ? 'By hand' : t.kind === 'release' ? 'On a release' : t.kind === 'schedule' ? 'On a schedule' : t.kind === 'pull_request' ? 'On pull requests' : `On ${t.kind.replace(/_/g, ' ')}`)
+// where a workflow publishes what the repository ships
+const PUBLISH_LOOK = Object.freeze({
+  npm: { role: 'library', name: 'npm registry' },
+  'mcp-registry': { role: 'api', name: 'MCP Registry' },
+  'github-release': { role: 'storage', name: 'GitHub Releases' },
+  pypi: { role: 'library', name: 'PyPI' },
+  crates: { role: 'library', name: 'crates.io' },
+  rubygems: { role: 'library', name: 'RubyGems' },
+  'vscode-marketplace': { role: 'plugin', name: 'VS Code Marketplace' },
+})
+// a tag filter in words: v* -> "a v* tag", v1.2.3 -> "the v1.2.3 tag"
+// (a version pattern, v[0-9]+.[0-9]+.[0-9]+*, reads "a v… version tag"; never the raw pattern)
+const tagWord = (t) => {
+  if (!/[*?[\]]/.test(t)) return `the ${t} tag`
+  const prefix = t.split(/[*?[]/)[0]
+  if (/\[0-9\]|\\d/.test(t)) return prefix ? `a ${prefix}… version tag` : 'a version tag'
+  return prefix ? `a ${prefix}… tag` : 'any tag'
+}
+const tagWords = (tags) => [...new Set(tags.map(tagWord))].join(' or ')
+const triggerWords = (t) => (t.kind === 'push' ? `On push${t.branches?.length ? ` to ${t.branches.join(', ')}` : ''}${t.tags?.length ? `${t.branches?.length ? ' or' : ''} of ${tagWords(t.tags)}` : ''}` : t.kind === 'workflow_dispatch' ? 'By hand' : t.kind === 'release' ? 'On a release' : t.kind === 'schedule' ? 'On a schedule' : t.kind === 'pull_request' ? 'On pull requests' : `On ${t.kind.replace(/_/g, ' ')}`)
 
 /** How one repository ships: its deploy workflows. */
 export function deploysSlate(m) {
@@ -155,11 +198,11 @@ export function deploysSlate(m) {
   for (const w of m.deploys) {
     const members = []
     const when = `${w.key}#on`
-    nodes.push({ key: when, text: `${w.name}\n${w.triggers.map(triggerWords).join(', ') || 'When it is called'}`, tier: 0, ...roleLook('scheduler'), link: { url: blobUrl(m.repo, refOf(m) || 'HEAD', w.file) } })
+    nodes.push({ key: when, text: `${w.name}\n${w.triggers.map(triggerWords).join(', ') || 'When it is called'}`, tier: 0, ...roleLook('scheduler', { brand: 'githubactions' }), link: { url: blobUrl(m.repo, refOf(m) || 'HEAD', w.file) } })
     members.push(when)
     for (const j of w.jobs) {
       const key = `${w.key}#${j.id}`
-      nodes.push({ key, text: `${j.name}\n${[j.builds ? 'builds an image' : null, j.env ? envName(j.env) : null].filter(Boolean).join(' · ') || 'job'}`, tier: 1, ...roleLook('job') })
+      nodes.push({ key, text: `${j.name}\n${[j.builds ? 'builds an image' : null, j.publishes?.length ? 'publishes' : null, j.env ? envName(j.env) : null].filter(Boolean).join(' · ') || 'job'}`, tier: 1, ...roleLook('job', { brand: j.builds || j.images.length ? 'docker' : null }) })
       members.push(key)
       if (!j.needs.length) edges.push({ from: when, to: key })
       for (const n of j.needs) if (w.jobs.some((x) => x.id === n)) edges.push({ from: `${w.key}#${n}`, to: key })
@@ -174,14 +217,21 @@ export function deploysSlate(m) {
         once(target, { key: target, text: `${look.name}${j.env ? `\n${envName(j.env)}` : ''}`, tier: 3, ...roleLook(look.role, { vendorIconId: look.icon || null }) })
         edges.push({ from: key, to: target, label: 'deploys' })
       }
+      for (const t of j.publishes || []) {
+        const look = PUBLISH_LOOK[t] || { role: 'library', name: t }
+        const target = `publish:${t}`
+        once(target, { key: target, text: `${look.name}\npublished to`, tier: 3, ...roleLook(look.role) })
+        edges.push({ from: key, to: target, label: 'publishes' })
+      }
     }
-    frames.push({ key: w.key, text: w.file, members })
+    // (the workflow by its name, its file on the trigger's link: not a list of file names)
+    frames.push({ key: w.key, text: `${w.name} (GitHub Actions)`, members })
   }
   const notes = [
     legend(m),
     { key: 'up', text: `Up: Infrastructure — ${productOf(m.repo)} ›`, link: { slate: { role: VIEW_ROLES.overview, key: m.repo } }, anchor: 'top-left' },
     ...(m.dockerfiles.length ? [{ key: 'images', text: `Images built from ${m.dockerfiles.length} Dockerfile${m.dockerfiles.length === 1 ? '' : 's'}: ${m.dockerfiles.slice(0, 6).join(', ')}${m.dockerfiles.length > 6 ? '…' : ''}`, anchor: 'legend' }] : []),
-    ...(!m.deploys.length ? [{ key: 'empty', text: 'No deploy workflows found in .github/workflows (none builds, pushes or deploys).', anchor: 'top-left' }] : []),
+    ...(!m.deploys.length ? [{ key: 'empty', text: 'No workflows that ship found in .github/workflows (none builds, pushes, deploys or publishes).', anchor: 'top-left' }] : []),
   ]
   return { role: VIEW_ROLES.deploys, key: m.repo, name: `How it ships — ${productOf(m.repo)}`, folder: infraFolder(m.repo), graph: { nodes, edges, frames, layout: 'c4' }, notes: withCredits(notes, nodes) }
 }
@@ -194,11 +244,12 @@ export function runtimeSlate(models, { drift = null, deploys = {} } = {}) {
   const notes = models.map(legend)
   const missing = new Set((drift?.items || []).filter((d) => d.type === 'missing').map((d) => d.resourceKey))
   for (const m of models) {
-    const shown = m.resources.filter((r) => r.kind !== 'network' && r.kind !== 'firewall')
+    const shown = m.resources.filter((r) => r.kind !== 'network' && r.kind !== 'firewall' && r.kind !== 'stack')
     for (const r of shown) nodes.push(resourceNode(m, r, { drift: missing.has(r.key) ? 'missing' : null }))
     const keys = new Set(shown.map((r) => r.key))
     for (const e of m.edges) if (keys.has(e.from) && keys.has(e.to)) edges.push({ from: e.from, to: e.to })
     if (shown.length) frames.push({ key: `repo:${m.repo}`, text: m.repo, members: shown.map((r) => r.key) })
+    if (shown.length) frames.push(...stackFrames(m, shown, () => `repo:${m.repo}`))
   }
   const live = (drift?.items || []).filter((d) => d.type === 'unmanaged').slice(0, 40).map(liveNode)
   if (live.length) {

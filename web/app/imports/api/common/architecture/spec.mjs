@@ -14,7 +14,7 @@ import { matchAny } from './glob.mjs'
 
 export const SPEC_VERSION = 1
 export const KINDS = Object.freeze(['person', 'system', 'external', 'container', 'component', 'store'])
-export const EVIDENCE_KINDS = Object.freeze(['import', 'compose', 'route', 'collection', 'sdk', 'env', 'host', 'endpoint', 'entry', 'dockerfile'])
+export const EVIDENCE_KINDS = Object.freeze(['import', 'compose', 'route', 'collection', 'sdk', 'env', 'host', 'endpoint', 'entry', 'dockerfile', 'link', 'manifest'])
 // containers: the parts on Containers (L2); its outside systems are one "Outside services" box there
 // (owner 2026-12-01: up to 12 parts + people + one outside box; the details stay on System context)
 export const SPEC_LIMITS = Object.freeze({ context: 9, containers: 12, outsideOnContainers: 1, componentsMin: 5, componentsMax: 12, nameWords: 4, purposeChars: 200, evidencePerFlow: 3 })

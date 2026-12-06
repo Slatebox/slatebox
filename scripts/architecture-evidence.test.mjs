@@ -99,7 +99,7 @@ test('the vendor catalog: names point at vendors, the longest stem wins, and eac
 })
 
 test('facts kept by an earlier version are read again in full once (the new extractors need every file)', () => {
-  assert.match(scanConfigKey({}), /"v":2/)
+  assert.match(scanConfigKey({}), /"v":3/)
   assert.notEqual(scanConfigKey({ readDocs: true }), scanConfigKey({}), 'turning READMEs on reads them')
 })
 

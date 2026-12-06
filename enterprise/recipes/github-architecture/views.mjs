@@ -5,6 +5,8 @@
 // high level specs users can look at to understand systems"): linked slates drawn from one spec per
 // repository (spec.mjs, rules.mjs), each with its title, a breadcrumb up, a legend, and boxes that
 // drill in.
+//   arch-overview    overview         Overview (two or more repositories): each repository as one box,
+//                                     the packages and MCP servers one uses from another (overview.mjs)
 //   arch-context     <repo>           System context: the people, the system, outside systems (9 at most)
 //   arch-containers  <repo>           Containers: what runs and ships, in the system's frame (12 at most),
 //                                     its outside systems as one "Outside services" box (details on L1)
@@ -25,7 +27,7 @@ import { MODULE_LIMITS, partConcepts } from './modules.mjs'
 
 export { MODULE_LIMITS }
 
-export const VIEW_ROLES = Object.freeze({ context: 'arch-context', containers: 'arch-containers', components: 'arch-components', data: 'arch-data', modules: 'arch-modules' })
+export const VIEW_ROLES = Object.freeze({ overview: 'arch-overview', context: 'arch-context', containers: 'arch-containers', components: 'arch-components', data: 'arch-data', modules: 'arch-modules' })
 export const VIEW_LIMITS = Object.freeze({ perRow: 6, collections: 11, around: 6 })
 
 // Bands from top to bottom: people; what runs and ships (ways in, the core, what is shipped); data and
@@ -200,7 +202,7 @@ function legendNotes(spec, { legend = null, extra = [], nodes = [], alsoUsed = [
 }
 
 /** Each view's level, as the canvas's trail names it ("Containers · Slatebox"). */
-export const VIEW_LEVELS = Object.freeze({ [VIEW_ROLES.context]: 'System context', [VIEW_ROLES.containers]: 'Containers', [VIEW_ROLES.components]: 'Components', [VIEW_ROLES.data]: 'Data', [VIEW_ROLES.modules]: 'Modules' })
+export const VIEW_LEVELS = Object.freeze({ [VIEW_ROLES.overview]: 'Overview', [VIEW_ROLES.context]: 'System context', [VIEW_ROLES.containers]: 'Containers', [VIEW_ROLES.components]: 'Components', [VIEW_ROLES.data]: 'Data', [VIEW_ROLES.modules]: 'Modules' })
 
 /**
  * The view's place for nested-slate navigation: `up`, the slate above it (its breadcrumb's last
@@ -258,13 +260,15 @@ export function viewEdges(flows) {
  *              only) and vendors (model.evidence.vendors) say what each concept holds; conceptNames
  *              { [part key]: { [concept id]: { name, summary } } } the agent's names (architect.mjs)
  */
-export function specViews(spec, { ref = null, flowState = {}, stateOut = {}, folders = null, collections = {}, deploys = {}, drills = [], files = [], fileEdges = [], facts = {}, vendors = [], conceptNames = {} } = {}) {
+export function specViews(spec, { ref = null, flowState = {}, stateOut = {}, folders = null, collections = {}, deploys = {}, drills = [], files = [], fileEdges = [], facts = {}, vendors = [], conceptNames = {}, overview = null } = {}) {
   const repo = spec.repo
   const product = productOf(spec)
   const sys = elementOf(spec, keys.system(repo))
   const el = new Map(spec.elements.map((e) => [e.key, e]))
   const components = spec.views.components || {}
   const drillable = (key) => (components[key] || []).length > 0
+  // with several repositories, the organization overview is the top (overview.mjs): every trail starts there
+  const top = overview ? [{ role: overview.role, key: overview.key, text: overview.text }] : []
   const ctxCrumb = { role: VIEW_ROLES.context, key: repo, text: `System context: ${product}` }
   const ctrCrumb = { role: VIEW_ROLES.containers, key: repo, text: `Containers: ${product}` }
   const stores = spec.views.containers.filter((k) => el.get(k)?.kind === 'store')
@@ -276,7 +280,7 @@ export function specViews(spec, { ref = null, flowState = {}, stateOut = {}, fol
   // L4: each drilled part's modules (before its Components view, which links to it)
   const modules = new Map()
   for (const key of [...drilled].sort()) {
-    const view = moduleView(spec, el.get(key), { ref, folders, files, fileEdges, facts, vendors, named: conceptNames[key] || {}, ctxCrumb, ctrCrumb, product })
+    const view = moduleView(spec, el.get(key), { ref, folders, files, fileEdges, facts, vendors, named: conceptNames[key] || {}, ctxCrumb, ctrCrumb, product, top })
     modules.set(key, view.graph.nodes.length)
     out.push(view)
   }
@@ -326,7 +330,7 @@ export function specViews(spec, { ref = null, flowState = {}, stateOut = {}, fol
       name: `Components — ${product} › ${ctr.name}`,
       ...(folders && { folder: folders.container.get(ctrKey) || folders.product }),
       graph: { nodes, edges: viewEdges(flows), frames, layout: 'c4' },
-      notes: [...header(`Components: ${ctr.name}`, [ctxCrumb, ctrCrumb]), ...legendNotes(spec, { legend, extra, nodes, alsoUsed: left.map((k) => el.get(k).name) })],
+      notes: [...header(`Components: ${ctr.name}`, [...top, ctxCrumb, ctrCrumb]), ...legendNotes(spec, { legend, extra, nodes, alsoUsed: left.map((k) => el.get(k).name) })],
     })
   }
 
@@ -352,7 +356,7 @@ export function specViews(spec, { ref = null, flowState = {}, stateOut = {}, fol
       name: `Data — ${product}`,
       ...(folders && { folder: folders.product }),
       graph: { nodes: wrapBands(nodes), edges: [], frames, layout: 'c4' },
-      notes: [...header(`Data: ${product}`, [ctxCrumb, ctrCrumb]), ...legendNotes(spec, { extra, nodes })],
+      notes: [...header(`Data: ${product}`, [...top, ctxCrumb, ctrCrumb]), ...legendNotes(spec, { extra, nodes })],
     })
   }
 
@@ -388,7 +392,7 @@ export function specViews(spec, { ref = null, flowState = {}, stateOut = {}, fol
       name: `Containers — ${product}`,
       ...(folders && { folder: folders.product }),
       graph: { nodes, edges: viewEdges(r.flows), frames, layout: 'c4' },
-      notes: [...header(`Containers: ${product}`, [ctxCrumb]), ...legendNotes(spec, { legend: r.legend, extra, nodes })],
+      notes: [...header(`Containers: ${product}`, [...top, ctxCrumb]), ...legendNotes(spec, { legend: r.legend, extra, nodes })],
     })
   }
 
@@ -407,7 +411,7 @@ export function specViews(spec, { ref = null, flowState = {}, stateOut = {}, fol
       name: `System context — ${product}`,
       ...(folders && { folder: folders.product }),
       graph: { nodes, edges: viewEdges(r.flows), frames: [], layout: 'c4' },
-      notes: [...header(`System context: ${product}`, []), ...legendNotes(spec, { legend: r.legend, extra: sys?.purpose ? [`${product}: ${sys.purpose}`] : [], nodes })],
+      notes: [...header(`System context: ${product}`, top), ...legendNotes(spec, { legend: r.legend, extra: sys?.purpose ? [`${product}: ${sys.purpose}`] : [], nodes })],
     })
   }
   return out.map(withPlace)
@@ -457,7 +461,7 @@ function dataGroupsOf(spec, stores, collections) {
  * writes" data, "calls" an API, "shows" an interface, else "uses". Breadcrumb: System context ›
  * Containers › the container's Components.
  */
-function moduleView(spec, part, { ref, folders, files, fileEdges, facts, vendors, named, ctxCrumb, ctrCrumb, product }) {
+function moduleView(spec, part, { ref, folders, files, fileEdges, facts, vendors, named, ctxCrumb, ctrCrumb, product, top = [] }) {
   const repo = spec.repo
   const ctr = elementOf(spec, part.parent)
   const { more, concepts } = partConcepts(part, { files, facts, vendors, named })
@@ -492,6 +496,6 @@ function moduleView(spec, part, { ref, folders, files, fileEdges, facts, vendors
     name: `Modules — ${product} › ${part.name}`,
     ...(folders && { folder: folders.container.get(ctr.key) || folders.product }),
     graph: { nodes, edges, frames: [{ key: part.key, text: part.name, members: nodes.map((n) => n.key) }], layout: 'c4' },
-    notes: [...header(`Modules: ${part.name}`, [ctxCrumb, ctrCrumb, compCrumb]), ...legendNotes(spec, { extra, nodes })],
+    notes: [...header(`Modules: ${part.name}`, [...top, ctxCrumb, ctrCrumb, compCrumb]), ...legendNotes(spec, { extra, nodes })],
   }
 }

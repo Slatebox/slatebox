@@ -15,7 +15,8 @@ import { extractFacts, extractsFromPath, scanFiles, wantedPath } from './model.m
 export const SCAN_LIMITS = Object.freeze({ incrementalFiles: 100 })
 // v2 (2026-12-01): the evidence extractors (Dockerfiles, entry points, Meteor names, env key names,
 // hosts, READMEs when readDocs is on) read files v1 facts lack: one full scan after the upgrade.
-export const scanConfigKey = (config = {}) => JSON.stringify({ include: config.include || [], exclude: config.exclude || [], ...(config.readDocs && { readDocs: true }), v: 2 })
+// v3 (2026-12-06): docs pages' titles and links, docs-site and plugin manifests, package descriptions.
+export const scanConfigKey = (config = {}) => JSON.stringify({ include: config.include || [], exclude: config.exclude || [], ...(config.readDocs && { readDocs: true }), v: 3 })
 
 /**
  * github: ctx.vendor.github; stored: { sha, configKey, facts, context } or null.

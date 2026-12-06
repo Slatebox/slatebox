@@ -26,6 +26,7 @@ import { specViews } from './views.mjs'
 import { specFolders } from './folders.mjs'
 import { architectSpec, nameConcepts, readOverrides } from './architect.mjs'
 import { deeperParts, MODULE_LIMITS } from './modules.mjs'
+import { OVERVIEW_KEY, OVERVIEW_ROLE, overviewSlate } from './overview.mjs'
 
 // at most this many parts drawn one level deeper per recipe (the latest asked for are kept)
 const MAX_DRILLS = 20
@@ -200,6 +201,15 @@ export default async function run(ctx) {
   const models = []
   const slates = []
   const noApi = []
+  // the organization overview (two or more repositories read): every view's trail starts there
+  const overviewEntries = []
+  for (const repo of config.repos) {
+    const m = await ctx.ledger.get(`model:${repo}`)
+    const spec = m ? await ctx.ledger.get(`spec:${repo}`) : null
+    if (m && spec) overviewEntries.push({ repo, spec, model: m })
+  }
+  const overview = views.modules ? overviewSlate(overviewEntries) : null
+  const overviewCrumb = overview && { role: OVERVIEW_ROLE, key: OVERVIEW_KEY, text: overview.notes[0].text }
   // parts drawn one level deeper on their own, shared by the repositories (each at least a few)
   const autoPerRepo = Math.max(MODULE_LIMITS.autoPerRepoMin, Math.floor(MODULE_LIMITS.autoPerRun / Math.max(1, config.repos.length)))
   for (const repo of config.repos) {
@@ -234,7 +244,7 @@ export default async function run(ctx) {
         if (JSON.stringify(named.state) !== JSON.stringify(storedNames)) await ctx.ledger.upsert([{ key: `concepts:${repo}`, kind: 'concepts', data: named.state }])
       }
       // a library's parts drawn as what they do (renderer, data model, layout...), not as servers
-      slates.push(...specViews(libraryParts(spec, m), { ref: m.branch || m.sha, flowState, stateOut, folders: specFolders(spec), collections: m.evidence?.meteor?.collections || {}, deploys: cursor.deploys, drills, ...code, conceptNames }))
+      slates.push(...specViews(libraryParts(spec, m), { ref: m.branch || m.sha, flowState, stateOut, folders: specFolders(spec), collections: m.evidence?.meteor?.collections || {}, deploys: cursor.deploys, drills, ...code, conceptNames, overview: overviewCrumb }))
       if (JSON.stringify(stateOut) !== JSON.stringify(flowState)) await ctx.ledger.upsert([{ key: `flows:${repo}`, kind: 'flows', data: stateOut }])
     }
     // the API surface only for a repository with endpoints: a library's would only say it has none
@@ -242,11 +252,14 @@ export default async function run(ctx) {
     if (views.api && m.endpoints?.length) slates.push({ ...apiSurface(m, { now }), ...(spec && { folder: specFolders(spec).product }) })
     else if (views.api) noApi.push(`api/${repo}`)
   }
+  // the overview last: it links down to every repository's System context, made above
+  if (overview) slates.push(overview)
   slates.push(...changeBoards(await ctx.ledger.since(now - 365 * 86400000, 'change'), { now }))
   const summary = models.length
     ? `${models.map((m) => `${m.repo} @ ${shortSha(m.sha)}`).join(', ')}: ${slates.filter((s) => s.role === 'arch-components').length} container views, ${models.reduce((n, m) => n + m.services.length, 0)} services, ${models.reduce((n, m) => n + m.endpoints.length, 0)} endpoints.`
     : 'No repository read yet.'
   // (the service map is Living architecture: infrastructure's Runtime map now: retiredRoles deletes it)
-  const drop = [...noApi]
+  // fewer than two repositories: an overview drawn before goes (to the trash, as a person's Delete)
+  const drop = [...noApi, ...(overview || !views.modules ? [] : [`${OVERVIEW_ROLE}/${OVERVIEW_KEY}`])]
   return { desired: { slates, drop, ...(partial && { partial }) }, writes, summary, stats }
 }

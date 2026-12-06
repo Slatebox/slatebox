@@ -3,13 +3,16 @@
 //
 // A repository's infrastructure as a model, from its files' facts (extract.mjs), with no agent call:
 //   resources   what the repository declares (Terraform resources, each Kubernetes cluster it deploys to,
-//               docker-compose services as one host), with their kind, band, role, provider, environment
-//               and network
+//               each docker-compose file as a stack named by its folder with its services inside it, and
+//               a Dockerfile that bundles several products as an image stack), with their kind, band,
+//               role, provider, environment and network (a stack's services: stack, its key)
 //   clusters    each Kubernetes cluster's namespaces, workloads, Services, Ingress hosts and claims
 //   deploys     the GitHub Actions workflows that build, push or deploy, job by job
 //   envs        the environments the files name (a folder like envs/prod, a workflow job's environment)
 // Keys: res:<repo>:<tf id>, cl:<repo>:<name>, k8s:<repo>:<cluster>:<ns>/<Kind>/<name>, wf:<repo>:<file>.
 import { roleOf } from '/imports/api/common/architecture/roles.mjs'
+import { brandOf } from '/imports/api/common/architecture/element-look.mjs'
+import { humanize } from '/imports/api/common/architecture/rules.mjs'
 import { kindOf } from '/imports/api/common/architecture/extract/kinds.mjs'
 import { BAND_OF, ROLE_OF, tfResource } from './resources.mjs'
 import { TF_NAME_ATTRS } from './extract.mjs'
@@ -35,6 +38,43 @@ export function envOfPath(path) {
 }
 
 const sortKey = (a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)
+
+// an image without its registry's tag or digest: ghcr.io/slatebox/slatebox:2.9.1@sha256:… -> ghcr.io/slatebox/slatebox
+const imageBase = (image) => (image && !/\$\{/.test(image) ? `${image}`.replace(/@sha256:[0-9a-f]+$/i, '').replace(/:[\w.-]+$/, '') : null)
+const words = (name) => `${name}`.replace(/[-_.]+/g, ' ').replace(/^./, (c) => c.toUpperCase())
+// the folder words that say nothing about a stack (apps/, kits/, one-click/, deploy/, docker/)
+const GENERIC_DIRS = /^(apps?|kits?|one-click|deploy(ments?)?|docker|compose|infra(structure)?|ops|\.?github|src|config)$/i
+/** A stack's name from its folders: self-host/compose.yaml -> "Self-host stack"; the root -> "<repo> stack". */
+export function stackName(repo, files) {
+  // (a folder named like the repository or its owner says nothing either: umbrel/slatebox is Umbrel's)
+  const own = `${repo}`.toLowerCase().split('/')
+  const nameOf = (file) => {
+    const dirs = `${file}`.split('/').slice(0, -1).filter((d) => !GENERIC_DIRS.test(d) && !own.includes(d.toLowerCase()))
+    return humanize(dirs.length ? dirs[dirs.length - 1] : `${repo}`.split('/').pop())
+  }
+  const names = [...new Set(files.map(nameOf))]
+  return names.length === 1 ? `${names[0]} stack` : `${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''} stacks`
+}
+const imageStackName = (repo, file) => stackName(repo, [file]).replace(/ stack$/, ' image')
+// a compose service by its own name, or the product its image is when the name says less (mongo -> MongoDB)
+const PRODUCT_NAMES = Object.freeze({ mongo: 'MongoDB', postgres: 'PostgreSQL', mysql: 'MySQL', mariadb: 'MariaDB', redis: 'Redis', valkey: 'Valkey', caddy: 'Caddy', nginx: 'nginx', traefik: 'Traefik', keycloak: 'Keycloak', cloudflared: 'Cloudflare Tunnel', rabbitmq: 'RabbitMQ', minio: 'MinIO' })
+function serviceName(s) {
+  const product = `${imageBase(s.image) || ''}`.split('/').pop()
+  if (PRODUCT_NAMES[s.name]) return PRODUCT_NAMES[s.name]
+  if (PRODUCT_NAMES[product] && (s.kind === 'store' || s.kind === 'queue')) return PRODUCT_NAMES[product]
+  return words(s.name)
+}
+// the products a one-container image bundles, by its build stages' images and names
+const BUNDLED_PRODUCTS = [
+  [/\bmongo(db)?\b/i, { name: 'MongoDB', kind: 'database', role: 'database' }],
+  [/\bcaddy\b/i, { name: 'Caddy', kind: 'service', role: 'proxy' }],
+  [/\bnginx\b/i, { name: 'nginx', kind: 'service', role: 'proxy' }],
+  [/\bkeycloak\b/i, { name: 'Keycloak', kind: 'service', role: 'auth' }],
+  [/\bcloudflared\b/i, { name: 'Cloudflare Tunnel', kind: 'service', role: 'gateway' }],
+  [/\bredis\b/i, { name: 'Redis', kind: 'cache', role: 'cache' }],
+  [/\bpostgres\b/i, { name: 'PostgreSQL', kind: 'database', role: 'database' }],
+  [/\bmeteor\b|\bnode\b/i, { name: 'App server', kind: 'service', role: 'service' }],
+]
 
 /** facts: { [path]: infraFacts }. → the model (plain JSON). */
 export function buildInfraModel({ repo, sha = null, facts }) {
@@ -147,17 +187,54 @@ export function buildInfraModel({ repo, sha = null, facts }) {
     }
   }
 
-  // docker-compose: what runs together on one host
-  const composeFiles = paths.filter((p) => (facts[p].services || []).some((s) => s.source === 'compose'))
+  // docker-compose: what runs together on one host, as a stack named by its folder (self-host/compose.yaml
+  // is the "Self-host stack", never "compose.yaml server"), its services inside it by their own names and
+  // the services they call (dogfood 2026-12-05). One stack copied into several folders (one-click kits
+  // that ship the same images) is drawn once, naming every folder it is in.
+  const composeFiles = paths.filter((p) => (facts[p].services || []).some((s) => s.source === 'compose')).sort((a, b) => a.split('/').length - b.split('/').length || (a < b ? -1 : 1))
+  const bySignature = new Map()
   for (const p of composeFiles) {
+    const svcs = facts[p].services.filter((s) => s.source === 'compose' && !s.oneOff)
+    const images = [...new Set(svcs.map((s) => imageBase(s.image)).filter(Boolean))].sort()
+    const signature = images.length ? `img:${images.join(',')}` : `svc:${svcs.map((s) => s.name).sort().join(',')}`
+    const same = bySignature.get(signature)
+    if (same) {
+      same.alsoIn = [...(same.alsoIn || []), p]
+      same.name = stackName(repo, [same.file, ...same.alsoIn])
+      continue
+    }
     const env = envOfPath(p)
     const key = `compose:${repo}:${p}`
-    const svcs = facts[p].services.filter((s) => s.source === 'compose' && !s.oneOff)
-    resources.set(key, { key, source: 'compose', type: 'docker-compose', name: p.split('/').pop(), kind: 'server', band: 'compute', role: 'server', provider: null, icon: null, env, file: p, region: null, size: null, runs: svcs.map((s) => s.name).slice(0, 20) })
-    for (const s of svcs.filter((x) => x.kind === 'store' || x.kind === 'queue')) {
+    const stack = { key, source: 'compose', type: 'docker-compose', name: stackName(repo, [p]), kind: 'stack', band: 'compute', role: 'server', provider: null, icon: null, env, file: p, region: null, size: null, runs: svcs.map((s) => s.name).slice(0, 20) }
+    resources.set(key, stack)
+    bySignature.set(signature, stack)
+    for (const s of svcs.slice(0, 12)) {
       const k = `${key}#${s.name}`
-      resources.set(k, { key: k, source: 'compose', type: s.image || s.name, name: s.name, kind: s.kind === 'queue' ? 'queue' : /redis|valkey|memcache/i.test(s.image || s.name) ? 'cache' : 'database', band: 'data', role: s.kind === 'queue' ? 'queue' : /redis|valkey|memcache/i.test(s.image || s.name) ? 'cache' : 'database', provider: null, icon: null, env, file: p, region: null, size: null })
-      edges.push({ from: key, to: k, via: 'compose' })
+      const data = s.kind === 'store' || s.kind === 'queue'
+      const kind = s.kind === 'queue' ? 'queue' : data ? (/redis|valkey|memcache/i.test(s.image || s.name) ? 'cache' : 'database') : 'service'
+      const role = data ? ROLE_OF[kind] : roleOf({ name: s.name, label: s.name, kind: s.kind, image: s.image || null, source: 'compose' })
+      const brand = brandOf(imageBase(s.image), s.name)
+      resources.set(k, { key: k, source: 'compose', type: s.image || s.name, name: serviceName(s), kind, band: data ? 'data' : 'compute', role, provider: null, icon: null, env, file: p, region: null, size: null, stack: key, ...(imageBase(s.image) && { image: imageBase(s.image) }), ...(brand && { brand }) })
+    }
+    for (const s of svcs) for (const r of s.refs || []) if (resources.has(`${key}#${s.name}`) && resources.has(`${key}#${r.to ?? r}`)) edges.push({ from: `${key}#${s.name}`, to: `${key}#${r.to ?? r}`, via: 'compose' })
+  }
+
+  // a Dockerfile that bundles several products in one image (a one-container self-host image: the app,
+  // MongoDB, Caddy, Keycloak, a Cloudflare tunnel): an image stack with each product inside it
+  for (const p of paths.filter((x) => facts[x].dockerfile)) {
+    const found = new Map()
+    for (const st of facts[p].dockerfile.stages || []) {
+      const said = `${st.image || ''} ${st.name || ''}`
+      const hit = BUNDLED_PRODUCTS.find(([re]) => re.test(said))
+      if (hit && !found.has(hit[1].name)) found.set(hit[1].name, hit[1])
+    }
+    if (found.size < 3) continue
+    const key = `image:${repo}:${p}`
+    const env = envOfPath(p)
+    resources.set(key, { key, source: 'dockerfile', type: 'image', name: imageStackName(repo, p), kind: 'stack', band: 'compute', role: 'server', provider: null, icon: null, env, file: p, region: null, size: null, runs: [...found.keys()] })
+    for (const look of found.values()) {
+      const k = `${key}#${look.name}`
+      resources.set(k, { key: k, source: 'dockerfile', type: look.name, name: look.name, kind: look.kind, band: look.kind === 'database' ? 'data' : 'compute', role: look.role, provider: null, icon: null, env, file: p, region: null, size: null, stack: key, ...(brandOf(look.name) && { brand: brandOf(look.name) }) })
     }
   }
 

@@ -135,9 +135,11 @@ export const ROLE_LOOKS = Object.freeze({
   export: { label: 'Export', shape: { outline: 'gateway' }, colors: look('#ffedd5', '#c2410c'), size: { width: 200, height: 110 }, icon: 'export', iconAt: { x: 0.42, y: 0.36 } },
   interaction: { label: 'Interaction', shape: 'roundedrectangle', colors: look('#e0f2fe', '#0369a1'), size: { width: 180, height: 110 }, icon: 'pointer', iconAt: { x: 0.5, y: 0.33 } },
   shapes: { label: 'Shapes', shape: { outline: 'octagon' }, colors: look('#fef3c7', '#b45309'), size: { width: 170, height: 120 }, icon: 'polygon', iconAt: { x: 0.5, y: 0.33 } },
+  // A repository with no program (2026-12-05 dogfood): a docs site's sections of pages (rules.mjs contentParts).
+  docs: { label: 'Docs', shape: { outline: 'folded' }, colors: look('#f0fdf4', '#166534'), size: { width: 180, height: 120 }, icon: 'folder', iconAt: { x: 0.45, y: 0.36 } },
 })
 /** The roles of the architecture views (System context, Containers, Components), a library's parts' included. */
-export const C4_ROLES = Object.freeze(['actor', 'system', 'web-app', 'server', 'relay', 'store', 'proxy', 'job', 'library', 'external', 'auth', 'billing', 'agent', 'integration', 'api', 'storage', 'ui', 'admin', 'renderer', 'model', 'layout', 'plugin', 'export', 'interaction', 'shapes'])
+export const C4_ROLES = Object.freeze(['actor', 'system', 'web-app', 'server', 'relay', 'store', 'proxy', 'job', 'library', 'external', 'auth', 'billing', 'agent', 'integration', 'api', 'storage', 'ui', 'admin', 'renderer', 'model', 'layout', 'plugin', 'export', 'interaction', 'shapes', 'docs'])
 export const ROLES = Object.freeze(Object.keys(ROLE_LOOKS))
 /** The roles of running things (the service map's notes). */
 export const SERVICE_ROLES = Object.freeze(ROLES.filter((r) => ROLE_LOOKS[r].tier !== undefined))
