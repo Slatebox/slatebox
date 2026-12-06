@@ -192,3 +192,12 @@ test('the quality gate: every interaction item and all seven canvas.* items pass
     assert.deepEqual(journeys.filter((it) => !it.pass).map((it) => `${it.id}: ${it.detail}`), [], slug)
   }
 })
+
+test('every artifact type has its word on an exhibit artifact card: no library course slate says undefined', async () => {
+  const { ARTIFACT_TYPES } = await import('../web/app/imports/api/common/learn/course-script.mjs')
+  const { ARTIFACT_LABELS } = await import('../web/app/server/learn/course-exhibits.mjs')
+  const { coursePackContent } = await import('../web/app/server/learn/course-pack.mjs')
+  for (const type of ARTIFACT_TYPES) assert.ok(typeof ARTIFACT_LABELS[type] === 'string' && ARTIFACT_LABELS[type], type)
+  // a page or an article (a README, a blog post) was drawn as "undefined · 2024 · its author" before (2026-12-06)
+  for (const entry of LIBRARY_COURSES) assert.doesNotMatch(JSON.stringify(coursePackContent(entry).content), /undefined \u00B7/, entry.slug)
+})
