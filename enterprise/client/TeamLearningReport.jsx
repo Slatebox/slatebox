@@ -4,7 +4,7 @@
 // Team settings › Data › Team learning report (slot team.learningReport): every course of the team, with who is
 // assigned, started and finished and the average score, then each person's status, progress and score in each course,
 // filtered by course, with Download CSV. learn.teamReport (the same action the API, exec and the MCP tool
-// team_learning_report call): the team's owner and admins.
+// team_learning_report call): the team's owner and admins. Below it, Compliance evidence (TrainingEvidence.jsx).
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
@@ -22,6 +22,7 @@ import TableRow from '@mui/material/TableRow'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { enterpriseSlots } from '/imports/api/client/enterprise-slots.mjs'
+import TrainingEvidence from './TrainingEvidence'
 import { REPORT_WORDS as W, courseRows, peopleRows, percentText, teamReportCsv, teamReportFileName } from '../common/learn-report.mjs'
 
 const day = (iso) => (iso ? new Date(iso).toLocaleDateString('en-US', { dateStyle: 'medium', timeZone: 'UTC' }) : '')
@@ -158,6 +159,7 @@ export default function TeamLearningReport() {
               </Table>
             </Box>
           )}
+          <TrainingEvidence orgId={orgId} courses={courses.map((row) => ({ projectId: row.projectId, title: row.title }))} />
         </>
       )}
     </Box>
