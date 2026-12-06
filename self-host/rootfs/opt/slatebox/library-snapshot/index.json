@@ -1,7 +1,7 @@
 {
   "format": "slatebox-library-snapshot",
   "version": 1,
-  "builtAt": "2026-12-06T14:08:20.215Z",
+  "builtAt": "2026-12-06T14:27:28.056Z",
   "origin": "https://app.slatebox.com",
   "items": [
     {
@@ -53,6 +53,21 @@
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-confidence-scale?version=1"
     },
     {
+      "id": "builtin-course-accessibility-for-product-teams",
+      "slug": "accessibility-for-product-teams",
+      "kind": "course",
+      "origin": "builtin",
+      "title": "Accessibility for product teams",
+      "summary": "For product owners, designers and developers: the four principles, alt text, contrast, keyboard and focus, and forms that work for everyone.",
+      "author": "Slatebox",
+      "license": "CC-BY-4.0",
+      "version": 1,
+      "contentHash": "ef3c9c7ada7214fd3143eeb503360808cc8bd35e516cba148194fe964fab9b82",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "url": "https://app.slatebox.com/library/accessibility-for-product-teams",
+      "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-accessibility-for-product-teams?version=1"
+    },
+    {
       "id": "builtin-course-ai-2010-2026",
       "slug": "ai-2010-2026",
       "kind": "course",
@@ -83,6 +98,21 @@
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-ai-literacy-at-work?version=1"
     },
     {
+      "id": "builtin-course-backprop-from-scratch",
+      "slug": "backprop-from-scratch",
+      "kind": "course",
+      "origin": "builtin",
+      "title": "Backprop from scratch: how a neural network learns",
+      "summary": "A course: derivatives, a value that remembers its graph, the chain rule by hand and in code, a neural network from neurons, and a training loop.",
+      "author": "Slatebox",
+      "license": "CC-BY-4.0",
+      "version": 1,
+      "contentHash": "c9400d9d17a26e9c2dcb218c9beb0e1c59138afb84926f9cca0e757e482ea11c",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "url": "https://app.slatebox.com/library/backprop-from-scratch",
+      "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-backprop-from-scratch?version=1"
+    },
+    {
       "id": "builtin-course-git-for-teams",
       "slug": "git-for-teams",
       "kind": "course",
@@ -96,6 +126,21 @@
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/git-for-teams",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-git-for-teams?version=1"
+    },
+    {
+      "id": "builtin-course-gpt-from-scratch",
+      "slug": "gpt-from-scratch",
+      "kind": "course",
+      "origin": "builtin",
+      "title": "Build a GPT from scratch",
+      "summary": "A course: the data, a baseline, attention as a weighted average, self-attention, the transformer block, GPT-2 at full size, and the road to ChatGPT.",
+      "author": "Slatebox",
+      "license": "CC-BY-4.0",
+      "version": 1,
+      "contentHash": "389c0ea473d86f7411ddc9e78a4fe79f27c0100fa3c89d6b99ae9bbe59ee3454",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "url": "https://app.slatebox.com/library/gpt-from-scratch",
+      "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-gpt-from-scratch?version=1"
     },
     {
       "id": "builtin-course-incident-response",
@@ -113,6 +158,21 @@
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-incident-response?version=1"
     },
     {
+      "id": "builtin-course-personal-data-at-work",
+      "slug": "personal-data-at-work",
+      "kind": "course",
+      "origin": "builtin",
+      "title": "Handling personal data at work: GDPR and UK GDPR basics",
+      "summary": "For anyone who handles customer or staff data: what counts as personal data, collecting less, lawful bases, access requests and breaches. Yearly badge.",
+      "author": "Slatebox",
+      "license": "CC-BY-4.0",
+      "version": 1,
+      "contentHash": "6ae8e8013b2eb44ee77d46c6344350257602ed2545674f616c2d2c79c974fbf9",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "url": "https://app.slatebox.com/library/personal-data-at-work",
+      "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-personal-data-at-work?version=1"
+    },
+    {
       "id": "builtin-course-ransomware-tabletop",
       "slug": "ransomware-tabletop",
       "kind": "course",
@@ -128,6 +188,21 @@
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-ransomware-tabletop?version=1"
     },
     {
+      "id": "builtin-course-secure-your-startup",
+      "slug": "secure-your-startup",
+      "kind": "course",
+      "origin": "builtin",
+      "title": "Secure your startup: the founder's decisions",
+      "summary": "For founders: the framework's six areas, multi-factor, backups, tested plans, ransomware, your web host and email, and cyber insurance.",
+      "author": "Slatebox",
+      "license": "CC-BY-4.0",
+      "version": 1,
+      "contentHash": "d7b6499bf5d1658d35de728af9918f982435a802cd06003187bd73ed5cff80ca",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "url": "https://app.slatebox.com/library/secure-your-startup",
+      "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-secure-your-startup?version=1"
+    },
+    {
       "id": "builtin-course-security-awareness",
       "slug": "security-awareness",
       "kind": "course",
@@ -141,6 +216,36 @@
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/security-awareness",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-security-awareness?version=1"
+    },
+    {
+      "id": "builtin-course-threat-modeling-as-a-team",
+      "slug": "threat-modeling-as-a-team",
+      "kind": "course",
+      "origin": "builtin",
+      "title": "Threat modeling as a team",
+      "summary": "A team course: five short briefings with checks, then a live session where your team models a real feature. Each person who takes part is credited.",
+      "author": "Slatebox",
+      "license": "CC-BY-4.0",
+      "version": 1,
+      "contentHash": "c106eb1a1983b8998dfe275a960eb5be2722b88d3cf2d4a8ef169a19d9579e85",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "url": "https://app.slatebox.com/library/threat-modeling-as-a-team",
+      "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-threat-modeling-as-a-team?version=1"
+    },
+    {
+      "id": "builtin-course-transformer-visually",
+      "slug": "transformer-visually",
+      "kind": "course",
+      "origin": "builtin",
+      "title": "Inside a transformer, visually: one token's trip through an LLM",
+      "summary": "A course: embeddings, layer norm, self-attention, softmax, the MLP, the stack of blocks and the output, on the real code of a GPT you can watch run.",
+      "author": "Slatebox",
+      "license": "CC-BY-4.0",
+      "version": 1,
+      "contentHash": "ffa5ff7795aa36e1a3d8f1e641509597d2e01d685dec9c138ecac3bf8d57429f",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "url": "https://app.slatebox.com/library/transformer-visually",
+      "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-transformer-visually?version=1"
     },
     {
       "id": "builtin-customer-go-live",

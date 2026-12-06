@@ -1,7 +1,7 @@
 // The deep AI track's third course (catalog plan, AI top 10, course 3, 2026-12-05): "Inside a transformer, visually",
 // on LLM Visualization's (llm-viz) GPU code and 3Blue1Brown's Deep Learning chapters 5 to 7.
 //
-//   - held from production and self-host, seeded on previews, in the AI topic, on the camera journeys;
+//   - published (owner, 2026-12-06): seeded on production, self-host and previews, in the AI topic, on the camera journeys;
 //   - the rights rules hold: MIT code only (llm-viz's copyright line exactly as its LICENSE states it, the full notice in
 //     the credits), nothing from the parts its README keeps under other rights (the homepage, the fonts), the videos
 //     embedded through YouTube's player from their chapter, Transformer Explainer linked only, no author or channel
@@ -29,10 +29,10 @@ const videos = entry.script.steps.filter((s) => s.kind === 'video')
 const question = (stepId, i) => entry.steps.find((s) => s.stepId === stepId).questions[i]
 const scriptStep = (id) => entry.script.steps.find((s) => s.id === id)
 
-test('held from production and self-host, seeded on previews, in the AI topic, on the camera journeys, and it validates', () => {
-  assert.ok(HELD_LIBRARY_COURSES.has(SLUG))
-  assert.ok(!SEEDED_LIBRARY_COURSES.some((e) => e.slug === SLUG))
-  for (const env of ['prod', 'selfhost']) assert.ok(!seededLibraryCourses(env).some((e) => e.slug === SLUG), env)
+test('published (owner, 2026-12-06): seeded on production, self-host and previews, in the AI topic, on the camera journeys, and it validates', () => {
+  assert.ok(!HELD_LIBRARY_COURSES.has(SLUG))
+  assert.ok(SEEDED_LIBRARY_COURSES.some((e) => e.slug === SLUG))
+  for (const env of ['prod', 'selfhost']) assert.ok(seededLibraryCourses(env).some((e) => e.slug === SLUG), env)
   for (const env of ['dev', 'test', 'stage']) assert.ok(seededLibraryCourses(env).some((e) => e.slug === SLUG), env)
   assert.equal(LIBRARY_COURSE_CATALOG[SLUG].topic, 'ai')
   assert.equal(entry.script.camera, 2)

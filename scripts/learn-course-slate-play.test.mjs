@@ -257,10 +257,9 @@ test('a preview server (dev, test, stage) seeds every course; production and a s
   for (const env of ['prod', 'selfhost', undefined, 'anything']) {
     const slugs = seededLibraryCourses(env).map((e) => e.slug)
     // owner, 2026-12-06 (publish everything on TEST): the catalog courses ship beside the first two
-    assert.deepEqual(slugs, ['ai-2010-2026', 'security-awareness', 'incident-response', 'ransomware-tabletop', 'ai-literacy-at-work', 'git-for-teams'], `${env}: every course ships`)
+    assert.deepEqual(slugs, ['ai-2010-2026', 'security-awareness', 'incident-response', 'ransomware-tabletop', 'ai-literacy-at-work', 'git-for-teams', 'secure-your-startup', 'threat-modeling-as-a-team', 'personal-data-at-work', 'accessibility-for-product-teams', 'backprop-from-scratch', 'gpt-from-scratch', 'transformer-visually'], `${env}: every course ships`)
     for (const slug of slugs) assert.ok(!HELD_LIBRARY_COURSES.has(slug))
-    // the next catalog courses wait on TEST for their walk: production never seeds them yet
-    for (const slug of ['secure-your-startup', 'threat-modeling-as-a-team', 'personal-data-at-work', 'accessibility-for-product-teams', 'backprop-from-scratch', 'gpt-from-scratch', 'transformer-visually']) assert.ok(HELD_LIBRARY_COURSES.has(slug) && !slugs.includes(slug), `${env}: ${slug} held`)
+    assert.equal(HELD_LIBRARY_COURSES.size, 0, `${env}: nothing held`)
   }
   assert.deepEqual(SEEDED_LIBRARY_COURSES.map((e) => e.slug), seededLibraryCourses('prod').map((e) => e.slug))
   assert.match(app('server/learn/meteor.js'), /const SEEDED_LIBRARY_COURSES = seededLibraryCourses\(Meteor\.settings\.public\?\.env\)/)
