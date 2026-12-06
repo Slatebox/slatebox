@@ -282,3 +282,63 @@ test('the new slate’s talk: a timeline of facts and numbers may be the infogra
   // a mind map is still never an infographic
   assert.match(planKindProblem(info, namedKind('Mind map of our growth')), /They asked for a mind map/)
 })
+
+// TEST v2.10.11 (2026-12-05): "Make an infographic comparing open-source whiteboard tools: Excalidraw, tldraw and Slatebox -
+// license, self-hosting, and agent (MCP) support" never reached the infographics agent: its commas made it a kanban
+// of four cards. An infographic, a one-pager, a poster, a fact sheet or a comparison they ask for is the agent's to make.
+const INFOGRAPHIC_ASKS = [
+  'Make an infographic comparing open-source whiteboard tools: Excalidraw, tldraw and Slatebox - license, self-hosting, and agent (MCP) support',
+  'Compare Excalidraw, tldraw and Slatebox on license, self-hosting and MCP support',
+  'Slatebox vs Excalidraw vs tldraw: price, license, hosting',
+  'A one-pager on our Q3 results: revenue, churn, NPS and hiring',
+  'Poster for the science fair: hypothesis, method, results, conclusion',
+  'Fact sheet on remote work: hybrid share, days at home, commute savings',
+]
+
+async function withInfographics(on, fn) {
+  const before = process.env.SLATEBOX_INFOGRAPHICS
+  if (on) process.env.SLATEBOX_INFOGRAPHICS = '1'
+  else delete process.env.SLATEBOX_INFOGRAPHICS
+  try { return await fn() } finally { if (before === undefined) delete process.env.SLATEBOX_INFOGRAPHICS; else process.env.SLATEBOX_INFOGRAPHICS = before }
+}
+
+test('/new: an infographic, one-pager, poster, fact sheet or comparison they ask for goes to the agent, never a board of their commas', () => withInfographics(true, () => {
+  for (const text of INFOGRAPHIC_ASKS) {
+    assert.equal(textRoute(text), 'talk', text)
+    const read = resolveFirstText(text)
+    assert.equal(read.route, 'named', text)
+    assert.equal(read.board, null, text)
+    assert.equal(firstTextPlan(text).creationBrief, text)
+  }
+  // a kind more specific than a comparison still wins, and a list with no kind named is still their board
+  assert.equal(newOutcome('Kanban to compare vendors: Acme, Globex, Initech'), 'kanban')
+  assert.equal(resolveFirstText('A flowchart comparing our two signup flows').key, 'text.named.flowchart')
+  assert.equal(newOutcome('Hire a designer, Fix billing, Write docs'), 'kanban')
+}))
+
+test('the new slate’s talk: an infographic or a comparison they asked for is planned as one, from their words', async () => withInfographics(true, async () => {
+  for (const [text, brief] of [
+    [INFOGRAPHIC_ASKS[0], /^Make an infographic: Make an infographic comparing open-source whiteboard tools: Excalidraw, tldraw and Slatebox/],
+    ['Compare Excalidraw, tldraw and Slatebox on license, self-hosting and MCP support', /^Make a comparison infographic: Compare Excalidraw, tldraw and Slatebox/],
+  ]) {
+    const w = talkWorld(plan(LANES))
+    const out = await w.turn({ shareId: 'talk1', message: 'Open-source teams', history: history(text), planNow: true })
+    assert.equal(out.plan.boards.length, 1, JSON.stringify(out.plan.boards))
+    assert.equal(out.plan.boards[0].kind, 'infographic')
+    assert.match(out.plan.boards[0].brief, brief)
+    const retry = w.sent.at(-1).validateResponse({ toolCall: plan(LANES).toolCall })
+    assert.equal(retry?.code, 'invalid-start-turn')
+    assert.match(retry.retryPrompt, /make it one board of kind infographic/)
+  }
+  // a plan that is already an infographic is kept as the agent made it
+  const made = [{ kind: 'infographic', name: 'Whiteboards compared', brief: 'Make an infographic comparing Excalidraw, tldraw and Slatebox.', why: 'They asked.' }]
+  const fits = talkWorld(plan(made))
+  const kept = await fits.turn({ shareId: 'talk1', message: 'Open-source teams', history: history(INFOGRAPHIC_ASKS[1]), planNow: true })
+  assert.deepEqual(kept.plan.boards, made)
+}))
+
+test('/new with infographics off: those words read as before (no infographic kind is named)', async () => withInfographics(false, async () => {
+  const { namedKind } = await import('../web/app/imports/api/common/start-kind.mjs')
+  assert.equal(namedKind('Make an infographic about whiteboards'), null)
+  assert.equal(namedKind('Compare Excalidraw and tldraw'), null)
+}))

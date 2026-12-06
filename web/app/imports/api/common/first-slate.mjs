@@ -265,7 +265,8 @@ export function resolveFirstText(input) {
   const kind = mixedKinds(text) ? { id: 'mixed', board: 'slate' } : namedKind(text)
   const items = itemsOf(kind ? afterHeading(text) : text)
   if (kind?.id === 'kanban' && items.length > 1) return { route: 'list', key: 'text.list', title: headingOf(text) || 'Our board', kind: kind.id, board: { kind: 'preset', preset: 'team-board', lanes: FOUR_LANES, cards: cards('todo', ...items.slice(0, 12)) } }
-  if (kind?.board === 'slate') return { route: 'named', key: `text.named.${kind.id}`, kind: kind.id, title: titled(text), board: null }
+  // an infographic (or a comparison) they name is made by the agent from their words, never a board of their commas
+  if (kind?.board === 'slate' || kind?.board === 'infographic') return { route: 'named', key: `text.named.${kind.id}`, kind: kind.id, title: titled(text), board: null }
   if (kind?.id === 'retro') return { route: 'keyword', key: 'text.lookback.team', plan: 'lookback.team', job: 'lookback', with: 'team', kind: kind.id, title: titled(text) }
   if (kind?.id === 'kanban') return { route: 'keyword', key: 'text.week.team', plan: 'week.team', job: 'week', with: 'team', kind: kind.id, title: titled(text) }
   if (items.length > 1) return { route: 'list', key: 'text.list', title: 'Our board', board: { kind: 'preset', preset: 'team-board', lanes: FOUR_LANES, cards: cards('todo', ...items.slice(0, 12)) } }
