@@ -99,7 +99,10 @@ export function model({ scope = { verdict: 'ok', sensitive: [] }, material = { v
     async request(options) {
       calls.push(options)
       if (state.action) state.action.spentMicros += cost
-      return { json: { content: [{ type: 'tool_use', name: options.function_call?.name, input: structuredClone(answerFor(options)) }] } }
+      const answer = answerFor(options)
+      // a stand-in may give a whole response (a call whose text did not read: { response: { rawArguments, ... } })
+      if (answer && answer.asResponse) return answer.asResponse
+      return { json: { content: [{ type: 'tool_use', name: options.function_call?.name, input: structuredClone(answer) }] } }
     },
     async search(options) {
       calls.push({ search: options })
