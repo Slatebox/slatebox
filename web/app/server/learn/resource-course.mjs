@@ -229,6 +229,71 @@ export function basedOnOf(resources, { credit = '', own = false } = {}) {
 }
 
 /**
+ * A name as people write it, for comparing two of them: no case, accents, "@", punctuation or "By" in front, one space
+ * between words. → string
+ */
+export function nameKey(value) {
+  return normalizeByline(value, 200)
+    .normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/**
+ * Whether a byline names the publisher: the same name, or every word of the shorter one (two words or more) in the
+ * longer ("Jane Doe" in "Jane Doe and John Smith"). One word alone matches only itself: "Tim" is not "Tim Cook".
+ */
+export function sameName(a, b) {
+  const x = nameKey(a)
+  const y = nameKey(b)
+  if (!x || !y) return false
+  if (x === y) return true
+  const [short, long] = x.length <= y.length ? [x, y] : [y, x]
+  const parts = short.split(' ')
+  if (parts.length < 2) return false
+  const have = new Set(long.split(' '))
+  return parts.every((part) => have.has(part))
+}
+
+/**
+ * The credits of a course from resources a reviewer checks before the public catalog lists it (owner 2026-12-05):
+ *   post_author     a post (a page read from the web) whose author is not the publisher
+ *   post_no_author  a post that names no author (it is credited to its site), so nothing shows the publisher wrote it
+ *   credit_name     a credit name for what the person pasted, attached or drew that is not the publisher's name
+ * The course is still built, published and shared by link; only its catalog listing waits (the bar never refuses).
+ * resources: the draft's ({ resourceId, kind, title, author, site, url }); credit: the name the person gave; publisher:
+ * the author name the course is published under; own: every resource is the person's own slate (nothing to check).
+ * → [{ resourceId, kind, title, url, credited, reason }]
+ */
+export function creditReview(resources, { credit = '', publisher = '', own = false } = {}) {
+  if (own) return []
+  const out = []
+  for (const r of list(resources)) {
+    const entry = { resourceId: r?.resourceId || '', kind: r?.kind || '', title: words(r?.title, 200) || 'Your resource', url: words(r?.url, 300) }
+    if (r?.kind === 'url') {
+      const author = normalizeByline(words(r?.author, 120), 120)
+      if (!author) out.push({ ...entry, credited: words(r?.site, 120), reason: 'post_no_author' })
+      else if (!sameName(author, publisher)) out.push({ ...entry, credited: author, reason: 'post_author' })
+      continue
+    }
+    const named = creditFor(r, credit)
+    if (named && !sameName(named, publisher)) out.push({ ...entry, credited: named, reason: 'credit_name' })
+  }
+  return out
+}
+
+/** What a reviewer reads for one credit to check (creditReview), in plain words. */
+export function creditReviewNote(found, publisher = '') {
+  const by = words(publisher, 120) || 'the publisher'
+  const what = `"${words(found?.title, 120)}"${found?.url && found.kind === 'url' ? ` (${words(found.url, 200)})` : ''}`
+  if (found?.reason === 'post_no_author') return `The post ${what} names no author${found.credited ? ` (credited to ${found.credited})` : ''}, so nothing shows ${by} wrote it.`
+  if (found?.reason === 'post_author') return `The post ${what} is by ${found.credited}, not by ${by} who publishes the course.`
+  return `The ${found?.kind === 'slate' ? 'slate' : 'text'} ${what} is credited to ${found?.credited}, not to ${by} who publishes the course.`
+}
+
+/**
  * The Slatebox source page of a resource with no public address of its own (pasted text, a file, a slate): what a
  * learner sees when they follow the course's citation. Never the whole text: the opening (sourcePageWords, and on
  * through the line that holds the check phrase publish confirms), so a course never makes Slatebox the host of a whole
