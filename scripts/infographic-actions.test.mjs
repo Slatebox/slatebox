@@ -449,3 +449,22 @@ test('Keep by an agent a person lets edit directly: the notes and every setting 
   assert.equal(w.applied.length, 1, 'one action to undo')
   assert.equal(w.applied[0].revision, w.slate.revision)
 })
+
+// Review of fix/infographic-keep: a second person edits the slate between the preview and Keep. Keep lands the
+// infographic beside their edit, never over it (the conversation's own Keep is refused earlier still: its board
+// digest moved, canvas-conversation-exec.test.mjs).
+test('Keep after a second person edited the slate: their edit stays, the infographic lands beside it in one edit', async () => {
+  const w = world({ answers: [sheetAnswer, planAnswer(false)], strict: true, nodes: [{ options: { id: 'ben-1', text: 'Ben was here', xPos: 0, yPos: 0 } }] })
+  const session = { kind: 'agent', userId: ANA, tokenId: 'session:conn1', tokenName: 'Slatebox conversation', scopes: ['slates:read', 'slates:write'], modelPlans: true }
+  const preview = await w.registry.run(session, 'infographics.create', { shareId: 'board', brief: 'Remote work', text: SURVEY, mode: 'preview' })
+  // Ben, in his own tab, rewrites his note and adds one: the slate moves on two revisions
+  w.slate.nodes = [{ options: { id: 'ben-1', text: 'Ben changed this', xPos: 0, yPos: 0 } }, { options: { id: 'ben-2', text: 'And added this', xPos: 0, yPos: 200 } }]
+  w.slate.revision += 2
+  const kept = await w.registry.run({ ...session, runId: 'exec2' }, 'infographics.create', { shareId: 'board', planId: preview.body.planId, variant: 'v1', mode: 'save' }, { idempotencyKey: 'keep-exec2-1' })
+  assert.equal(kept.body.outcome, 'saved')
+  assert.equal(w.saves.length, 1)
+  const ids = w.slate.nodes.map((n) => n.options?.id)
+  assert.ok(ids.includes('ben-1') && ids.includes('ben-2'), 'both of Ben’s notes stay')
+  assert.equal(w.slate.nodes.find((n) => n.options?.id === 'ben-1').options.text, 'Ben changed this', 'his words are not put back')
+  assert.ok(w.slate.nodes.length > 2, 'the infographic is added beside them')
+})

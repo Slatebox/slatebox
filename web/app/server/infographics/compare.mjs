@@ -85,3 +85,30 @@ export function sectionForCount(sections, count) {
   return fits.sort((a, b) => b.data[LIST_OF[b.kind]].length - a.data[LIST_OF[a.kind]].length)[0] || null
 }
 export const listOf = (section) => section?.data?.[LIST_OF[section?.kind]] || null
+
+// ---------- what a sentence about a product says ----------
+
+const STOP = new Set(('a an and are as at be been but by can for from has have in into is it its of on or our than that the their them '
+  + 'they this to was were will with your you more most less much many very all any each every both only also just than then so such not no '
+  + 'use uses using used vs versus compared compare comparison while which who what when where how why does do did').split(' '))
+const stem = (w) => w.replace(/(?:ing|ed|es|s)$/, '')
+const wordsOf = (text) => (String(text ?? '').toLowerCase().match(/[a-z0-9+.]+/g) || []).map((w) => w.replace(/^[.]+|[.]+$/g, '')).filter(Boolean)
+
+/** The products content may say something about: Slatebox and the products slatebox.com compares it with. */
+export const productsIn = () => PRODUCT_RES.map(({ label, slug, res }) => ({ label, ...(slug && { slug }), res }))
+
+/** The products (of productsIn()) the text names. */
+export const namesIn = (products, text) => products.filter((p) => p.res.some((r) => r.test(String(text ?? ''))))
+
+/** The words of a sentence that say something, the product names and filler left out, stemmed. */
+export function claimWords(products, text) {
+  let rest = String(text ?? '')
+  for (const p of products) for (const r of p.res) rest = rest.replace(new RegExp(r.source, 'gi'), ' ')
+  return [...new Set(wordsOf(rest).filter((w) => !STOP.has(w) && (w.length > 2 || /\d/.test(w))).map(stem))]
+}
+
+/** Whether `said` holds at least half of the (stemmed) claim words. */
+export function holdsHalf(words, said) {
+  const have = new Set(wordsOf(said).map(stem))
+  return words.filter((w) => have.has(w)).length * 2 >= words.length
+}

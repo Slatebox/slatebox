@@ -168,3 +168,27 @@ test('4: an unnumbered step wears its icon where the number would be, never an e
   const marks = numbered.operations.filter((op) => op.kind === 'add_nodes' && /tools--badge-\d$/.test(op.ids[0]))
   assert.deepEqual(marks.map((op) => op.text), ['1', '2', '3'])
 })
+
+test('2 (review): a product fact is only as good as the source words it copies, and each product a sentence names needs its own fact', async () => {
+  const { checkFacts, productClaimHolds } = await import('../web/app/server/infographics/facts.mjs')
+  const brief = { id: 's1', kind: 'person', ref: 'the person who asked', title: 'Your words', text: BRIEF }
+  const page = { id: 's2', kind: 'url', ref: 'https://slatebox.com/compare/tldraw/', title: 'Slatebox vs tldraw', text: COMPARE_TLDRAW }
+  // TEST v2.10.11: the false claim recorded against the person's own brief, with no quote
+  const raw = { facts: [
+    { id: 'f1', text: 'Excalidraw and tldraw grant complete self-hosting freedom', display: 'Self-host freely', source: 's1' },
+    { id: 'f2', text: 'tldraw needs a paid license for production use', display: 'Paid license', source: 's2', quote: 'production use needs a paid license' },
+    { id: 'f3', text: 'tldraw is free for every use', display: 'Free', source: 's2', quote: 'production use needs a paid license' },
+    { id: 'f4', text: 'Remote teams like whiteboards', display: 'Liked', source: 's1' },
+  ] }
+  const { facts, dropped } = checkFacts(raw, [brief, page], { brief: BRIEF })
+  assert.deepEqual(facts.map((f) => f.id), ['f2', 'f4'], JSON.stringify(dropped))
+  assert.deepEqual(dropped.map((d) => d.id), ['f1', 'f3'])
+  assert.match(dropped[0].why, /Excalidraw and tldraw/)
+  // the compare page names its product in its address: a quote that says "it" about tldraw still counts there
+  assert.equal(productClaimHolds({ text: 'tldraw production use needs a paid license' }, 'production use needs a paid license', page), true)
+  assert.equal(productClaimHolds({ text: 'Excalidraw production use needs a paid license' }, 'production use needs a paid license', page), false)
+  // a fact about Slatebox never vouches for what the same sentence says about tldraw
+  const sheet = [{ id: 'g1', text: 'Slatebox is MIT licensed', display: 'MIT', source: { kind: 'url' }, status: 'sourced' }]
+  assert.equal(claimBacked(productsIn(), 'Slatebox is MIT licensed', sheet), true)
+  assert.equal(claimBacked(productsIn(), 'Slatebox and tldraw are both MIT licensed', sheet), false)
+})
