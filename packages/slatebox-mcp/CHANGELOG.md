@@ -13,6 +13,19 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.20.9] - 2026-12-06
+
+### Added
+
+- **learn:** My courses page, sidebar row, courses.myCourses on every surface ([f410f1f0](https://github.com/Slatebox/slatebox/commit/f410f1f0174fb6e74a373d036334e90180c7b04f))
+- **present:** node push-ins, so decks come close to single notes and show their details ([b9323433](https://github.com/Slatebox/slatebox/commit/b9323433cfd8862b5781187b9a00bebdad5b5426))
+
+### Fixed
+
+- **learn:** My courses review: made needs slates:read on a token, "my classes" stays with Classes, search skips my courses ([7a647cfc](https://github.com/Slatebox/slatebox/commit/7a647cfc80edb58b5cca4cb07f7bfb7a33be3be9))
+- **train:** edu train c11: the train groups on the tip ([92eccb84](https://github.com/Slatebox/slatebox/commit/92eccb84f2e817a6a711a1849240558fb46361fb))
+- **courses:** a course from your own post is judged on what it can teach ([cbac9679](https://github.com/Slatebox/slatebox/commit/cbac9679a161e94506b6c19b3672119c0ae6fd4a))
+
 ## [0.20.8] - 2026-12-05
 
 ### Added
@@ -580,7 +593,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.8...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.9...HEAD
+[0.20.9]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.8...slatebox-mcp%400.20.9
 [0.20.8]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.7...slatebox-mcp%400.20.8
 [0.20.7]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.6...slatebox-mcp%400.20.7
 [0.20.6]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.5...slatebox-mcp%400.20.6
