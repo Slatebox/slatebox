@@ -156,7 +156,13 @@ export const COMPONENT_KINDS = Object.freeze(['poll', 'confidence', 'predict', '
  * (interactionSeverity), so they turn into errors on their own the day the draft tool learns them.
  */
 export const BUILDER_KINDS = Object.freeze([...new Set([...STEP_KINDS_DRAFTED.map((kind) => interactionKindOf({ kind })), ...SECTION_QUESTION_TYPES.map(questionKindOf)].filter(Boolean))])
-export const COMPONENT_ACTIONS = Object.freeze(['add', 'swap', 'remove'])
+export const COMPONENT_ACTIONS = Object.freeze(['add', 'swap', 'remove', 'question', 'cite'])
+/**
+ * The author's own fixes for what keeps a course from being shared (fix/builder-coach-blocker): a question added to a
+ * section's knowledge check, or the sources a step rests on named. No agent call: they work when the agent could not
+ * make the fix or the build's agent time is spent, so the author is never left blocked (the quality bar never refuses).
+ */
+export const AUTHOR_FIX_ACTIONS = Object.freeze(['question', 'cite'])
 /** The concept an author's component teaches when they name none (course-quality.mjs FIT: each kind's own). */
 const COMPONENT_TEACHES = Object.freeze({ poll: 'stance', confidence: 'stance', predict: 'decide', check: 'recall', reflect: 'reflect' })
 /** Where a build is while the agent works (courses.build.status progress), in plain words. */
@@ -1894,6 +1900,47 @@ export function isGenericAdvice(text) {
   return GENERIC.test(plainText.replace(/^(?:this section|the course|it)\s+(?:needs|could use|should have)\s+/i, ''))
 }
 
+/** The words of the author's own way through (coaching's manual): plain, never an id. */
+export const MANUAL_WORDS = Object.freeze({
+  label: 'Fix this myself',
+  ask: 'You can make this change yourself: choose Fix this myself, and I will check the course again as soon as you save it.',
+})
+// what a step is called when the author is pointed at it (its own title first)
+const STEP_NAMES = Object.freeze({ chapter: 'chapter', exhibit: 'moment', artifact: 'source page', video: 'video', poll: 'poll', confidence: 'confidence scale', predict: 'prediction', check: 'quiz question', reflect: 'reflection', eraCheck: 'knowledge check', estimate: 'estimate', timeline: 'timeline', spectrum: 'where-you-stand scale', rank: 'ranking', tree: 'tree', pipeline: 'flow' })
+/**
+ * The author's own way through a blocking item the agent could not fix (fix/builder-coach-blocker; owner 2026-12-05:
+ * the quality bar never refuses, never a dead end): the exact step to change and what to do there, in plain words,
+ * with what the builder needs to open it (courses.build.component question or cite, no agent call), or, when nothing
+ * on the page edits it, leaving the section out (courses.build.discard). Pure.
+ * → { action: 'question'|'cite'|'discard', sectionId, stepId?, text, label, need?, has?, sources? } | null
+ */
+export function manualFixOf({ itemId, detail = '', sectionId, section, sections = [], sources = [] } = {}) {
+  const part = list(sections).find((s) => s.sectionId === sectionId)
+  if (!part) return null
+  const steps = list(part.steps)
+  const label = MANUAL_WORDS.label
+  // a question or a cite rests on a source the course shows: with none to pick, leaving the section out is the way
+  const cites = list(sources).length > 0
+  if (itemId === 'era_checks' && part.kind === 'section' && cites) {
+    const check = steps.find((st) => st.kind === 'eraCheck')
+    const has = Number.isFinite(check?.questions) ? check.questions : 0
+    const need = QUALITY_LIMITS.eraCheckQuestions
+    const more = Math.max(1, need - has)
+    return { action: 'question', sectionId, ...(check?.id && { stepId: check.id }), has, need, label, sources: list(sources).map((src) => ({ id: src.id, title: src.title })),
+      text: `Or add ${more === 1 ? 'a question' : `${more} questions`} to the knowledge check at the end of "${section}" yourself: it has ${has === 0 ? 'none' : has} and needs ${need}.` }
+  }
+  if (itemId === 'cites' && cites) {
+    const said = String(detail || '')
+    const step = steps.find((st) => st.id && new RegExp(`(?<![\\w-])${String(st.id).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`).test(said))
+    if (step) {
+      const name = step.title && !new RegExp(INTERNAL_ID).test(String(step.title).trim()) ? `the ${STEP_NAMES[step.kind] || 'step'} "${words(step.title, 80)}"` : `its ${STEP_NAMES[step.kind] || 'step'}`
+      return { action: 'cite', sectionId, stepId: step.id, label, sources: list(sources).map((src) => ({ id: src.id, title: src.title })),
+        text: `Or pick the source behind ${name} in "${section}" yourself.` }
+    }
+  }
+  return { action: 'discard', sectionId, label: 'Leave it out', text: `Or leave "${section}" out of the course: what keeps it from being shared goes with it.` }
+}
+
 /**
  * What Slatebox says once a course is built (the conversation; every surface): how it scored in plain words (no raw
  * numbers), whether it can be shared now, and the 2 or 3 improvements worth most, from the quality review's own
@@ -1904,7 +1951,7 @@ export function isGenericAdvice(text) {
  *   sections the draft's sections ({ sectionId, kind, status, title })
  * → { meetsBar, usable, summary, suggestions: [{ id, sectionId, section, text, message }], ask, say }
  */
-export function coachingOf({ rubric = null, quality = null, sections = [], tried = [] } = {}) {
+export function coachingOf({ rubric = null, quality = null, sections = [], tried = [], failed = [], agent = true, sources = [] } = {}) {
   const bar = qualityBar(quality || { items: [] })
   const kept = list(sections).filter((s) => s.status !== 'discarded')
   const titleOf = (sectionId) => kept.find((s) => s.sectionId === sectionId)?.title || null
@@ -1918,10 +1965,10 @@ export function coachingOf({ rubric = null, quality = null, sections = [], tried
   let candidates = fromReview
   // what the review scored lowest, named for the agent that revises (the person reads the plain words instead)
   const lift = weakest.length ? ` This should lift the course's ${weakest.join(' and ')}.` : ''
-  const offer = (sectionId, text, message, itemId = null) => {
+  const offer = (sectionId, text, message, itemId = null, extra = {}) => {
     const said = words(forPerson(text), 300)
     if (!sectionId || !titleOf(sectionId) || isGenericAdvice(said)) return
-    candidates.push({ sectionId, section: titleOf(sectionId), text: said, message: words(message || said, PUBLIC_BUILD_LIMITS.revise), ...(itemId && { item: itemId }) })
+    candidates.push({ sectionId, section: titleOf(sectionId), text: said, message: words(message || said, PUBLIC_BUILD_LIMITS.revise), ...(itemId && { item: itemId }), ...extra })
   }
   // a revision never takes away what the bar counts (a TEST walk's "remove the poll" cost the course its engagement item)
   const hold = ' Keep its polls, predictions and questions, its knowledge check, its sources and every step\'s cites.'
@@ -1930,10 +1977,15 @@ export function coachingOf({ rubric = null, quality = null, sections = [], tried
   // the bar's own items the builder can fix (a section's missing check, a thin section, the camera journey)
   candidates = fromGate
   for (const item of list(quality?.items)) {
-    if (item.pass || item.severity === 'warn' || item.id === 'rubric' || item.fix?.action !== 'revise') continue
-    if (!isListingItem(item.id) && bar.usable) continue
+    if (item.pass || item.severity === 'warn' || item.id === 'rubric') continue
+    // what keeps the course from being shared at all (publish refuses it) is always offered, a fix named or not: on
+    // the section the item names, so the author is never left blocked with nothing to do (fix/builder-coach-blocker)
+    const blocking = !isListingItem(item.id)
+    if (!blocking && item.fix?.action !== 'revise') continue
+    const sectionId = item.fix?.action === 'revise' ? item.fix.sectionId : blocking ? sectionNamed(item.detail, kept) : null
     const said = GATE_WORDS[item.id] || (String(item.id).startsWith('canvas.') ? 'its stops need the camera journey back (each stop framed for what it shows)' : item.fixHint || item.label)
-    offer(item.fix.sectionId, `${said.charAt(0).toUpperCase()}${said.slice(1)}.`, item.fix.message, item.id)
+    const message = item.fix?.message || words(`${item.fixHint || item.label} ${item.detail || ''}`.trim(), PUBLIC_BUILD_LIMITS.revise)
+    offer(sectionId, `${said.charAt(0).toUpperCase()}${said.slice(1)}.`, message, item.id, blocking ? { blocking: true, detail: String(item.detail || '') } : {})
   }
   // the review's course-wide findings last, on the section with the most advice (or the first one)
   const first = kept.find((s) => s.kind === 'section')?.sectionId || null
@@ -1957,10 +2009,14 @@ export function coachingOf({ rubric = null, quality = null, sections = [], tried
       continue
     }
     const text = `In "${c.section}": ${c.text.replace(/^in\s+"[^"]*":\s*/i, '')}`
-    // a change already tried that did not lift the course is not offered again (improve put the course back)
-    if (suggestions.length >= COACH_LIMITS.suggestions || tried.includes(text)) continue
-    const { item: _item, ...rest } = c
-    suggestions.push({ id: `fix-${suggestions.length + 1}`, ...rest, text })
+    // a change already tried that did not lift the course is not offered again (improve put the course back), unless
+    // it is what keeps the course from being shared: that stays offered until it is fixed, with a way to fix it by
+    // hand once the agent has tried it and failed, or can't try (its time on this build is spent)
+    if (suggestions.length >= COACH_LIMITS.suggestions || (tried.includes(text) && !c.blocking)) continue
+    const { item: itemId, detail, ...rest } = c
+    const stuck = c.blocking && (tried.includes(text) || failed.includes(text) || !agent)
+    const manual = stuck ? manualFixOf({ itemId, detail, sectionId: c.sectionId, section: c.section, sections: kept, sources }) : null
+    suggestions.push({ id: `fix-${suggestions.length + 1}`, ...rest, text, ...(manual && { manual }) })
   }
   const why = weakest.length ? weakest.map((key) => RUBRIC_WORDS[key]).join(' and ') : !scores ? 'it has not been reviewed yet' : 'a few parts are still thin'
   const summary = !bar.usable
@@ -1968,8 +2024,10 @@ export function coachingOf({ rubric = null, quality = null, sections = [], tried
     : bar.meetsBar
       ? 'Your course is ready. You can share it with your team now, and it meets the bar for the public course catalog.'
       : `Your course is built and ready to play. You can share it with your team by link now, and they can earn its badge. It is not at the bar for the public catalog yet: ${why}.`
-  const ask = suggestions.length ? (suggestions.length === 1 ? 'Want me to make this change now?' : 'Want me to make these changes now?') : ''
-  const say = [summary, ...(suggestions.length ? ['Here is what would lift it most:', ...suggestions.map((sug) => `- ${sug.text}`), ask] : [])].join('\n')
+  const byHand = suggestions.filter((sug) => sug.manual)
+  const ask = suggestions.length && agent ? (suggestions.length === 1 ? 'Want me to make this change now?' : 'Want me to make these changes now?')
+    : byHand.length ? MANUAL_WORDS.ask : ''
+  const say = [summary, ...(suggestions.length ? ['Here is what would lift it most:', ...suggestions.flatMap((sug) => [`- ${sug.text}`, ...(sug.manual ? [`  ${sug.manual.text}`] : [])]), ask].filter(Boolean) : [])].join('\n')
   return { meetsBar: bar.meetsBar, usable: bar.usable, summary, ...(weakest.length && { weakest }), suggestions, ask, say }
 }
 
@@ -2051,12 +2109,26 @@ export function createPublicCourseBuilder({
   }
 
   // coachingOf on a draft (the review, the checklist and the sections as they stand)
-  function coachOf(draft) {
+  // agent: whether the agent can still make a change on this build (room for a revision and the review after it); a
+  // blocking item it can't make is offered to the author to fix by hand (fix/builder-coach-blocker)
+  function coachOf(draft, budget = null) {
     try {
-      return coachingOf({ rubric: draft.rubric, quality: qualityOf(draft), tried: list(draft.coachTried), sections: list(draft.sections).map((s) => ({ sectionId: s.sectionId, kind: s.kind, status: s.status, title: s.versions?.[s.current]?.title || '' })) })
+      const agent = !budget || (budget.canGenerate !== false && budget.revisionsLeft !== 0 && (!Number.isFinite(budget.leftMicros) || budget.leftMicros >= 2 * IMPROVE_CALL_MICROS))
+      const sections = list(draft.sections).map((s) => {
+        const steps = list(s.versions?.[s.current]?.steps)
+        return { sectionId: s.sectionId, kind: s.kind, status: s.status, title: s.versions?.[s.current]?.title || '', steps: steps.map((st) => ({ id: st.id, kind: st.kind, title: st.title || st.prompt || st.headline || '', ...(st.kind === 'eraCheck' && { questions: list(st.questions).length }) })) }
+      })
+      return coachingOf({ rubric: draft.rubric, quality: qualityOf(draft), tried: list(draft.coachTried), failed: list(draft.coachFailed), agent, sections, sources: shownSources(draft) })
     } catch {
       return null
     }
+  }
+
+  // the confirmed sources the course shows its learners (a step may cite only these: scriptFrom drops any other)
+  function shownSources(draft) {
+    const steps = list(draft.sections).filter((s) => s.status !== 'discarded').flatMap((s) => list(s.versions?.[s.current]?.steps))
+    const shown = new Set(artifactUrls({ steps }))
+    return list(draft.sources?.artifacts).filter((a) => shown.has(urlKey(a.url))).map((a) => ({ id: a.id, title: a.title || a.url, url: a.url }))
   }
 
   // the checklist (readinessOf) on the draft as it would publish now; a draft that cannot be assembled has none
@@ -2070,6 +2142,7 @@ export function createPublicCourseBuilder({
   }
 
   async function view(draft, { budget = true } = {}) {
+    const left = budget ? await budgetOf(draft) : null
     return {
       draftId: draft._id,
       stage: draft.stage,
@@ -2100,8 +2173,8 @@ export function createPublicCourseBuilder({
       slates: draft.script ? slatesSummary(compileDraft(draft.script, draft.path, { courseId: previewId(draft._id) })) : null,
       quality: draft.stage === 'ready' && draft.script ? qualityOf(draft) : null,
       // what Slatebox says about the course once it is built: how it did in plain words, and what would lift it
-      ...(draft.stage === 'ready' && draft.script && { coaching: coachOf(draft) }),
-      budget: budget ? await budgetOf(draft) : null,
+      ...(draft.stage === 'ready' && draft.script && { coaching: coachOf(draft, left) }),
+      budget: left,
       createdAt: new Date(draft.createdAt).toISOString(),
       expiresAt: new Date(draft.expiresAt).toISOString(),
     }
@@ -2926,6 +2999,11 @@ export function createPublicCourseBuilder({
         }
       }
     }
+    // what keeps the course from being shared and the agent tried but could not fix (the revision failed, or the
+    // course still has it after the change): coaching offers the author a way to fix it by hand from now on
+    const still = new Set(list(coachOf(current)?.suggestions).filter((sug) => sug.blocking).map((sug) => sug.text))
+    const missed = wanted.filter((sug) => sug.blocking && (skipped.some((sk) => sk.id === sug.id && sk.reason !== 'build_spent') || (applied.some((a) => a.id === sug.id) && still.has(sug.text)))).map((sug) => sug.text)
+    if (missed.length) current = await save(current, { coachFailed: [...new Set([...list(current.coachFailed), ...missed])].slice(-30) })
     const shown = await view(current)
     return { ...shown, improved: { applied, skipped, kept, before: { meetsBar: Boolean(before?.meetsBar), summary: before?.summary || '' }, after: { meetsBar: Boolean(shown.coaching?.meetsBar), summary: shown.coaching?.summary || '' } } }
   }
@@ -3088,10 +3166,11 @@ export function createPublicCourseBuilder({
    * waits as a pending version, kept or discarded like a revision. No agent call and no revision used: it works when
    * the build's spending limit is used up. The finale's rating board and a section's closing check are not components.
    */
-  async function component(principal, { draftId, sectionId, action, stepId = null, after = null, component: spec = null } = {}) {
+  async function component(principal, { draftId, sectionId, action, stepId = null, after = null, component: spec = null, citeIds = null } = {}) {
     const { draft } = await load(principal, draftId)
     const { index, section } = sectionOf(draft, sectionId)
-    if (!COMPONENT_ACTIONS.includes(action)) throw problem(400, 'invalid_request', 'Say add, swap or remove.', { details: { field: 'action' } })
+    if (!COMPONENT_ACTIONS.includes(action)) throw problem(400, 'invalid_request', 'Say add, swap, remove, question or cite.', { details: { field: 'action' } })
+    if (AUTHOR_FIX_ACTIONS.includes(action)) return view(await authorFix(draft, index, section, { action, stepId, spec, citeIds }))
     if (section.kind === 'finale') throw problem(409, 'not_a_component_section', 'The finale carries its own rating board. Add components to the overview or a section.')
     if (section.versions.length >= PUBLIC_BUILD_LIMITS.versions) throw problem(409, 'too_many_versions', 'This section has been changed as often as it can be. Keep or discard it.')
     const base = section.versions[section.pending ?? section.current]
@@ -3139,6 +3218,62 @@ export function createPublicCourseBuilder({
     section.versions.push({ title: base.title, steps, by: 'component', action, ...(made && { stepId: made.id }), at: now().toISOString() })
     section.pending = section.versions.length - 1
     return view(await save(draft, { sections: draft.sections.map((s, i) => (i === index ? section : s)) }))
+  }
+
+  // ---- the author's own fix (fix/builder-coach-blocker) ---------------------------------------------------------------
+  /**
+   * The author's own fix for what keeps a course from being shared (coaching's manual), kept at once: question adds a
+   * question to the section's knowledge check (made when it has none), read by the same code the agent's checks go
+   * through and resting on a confirmed source; cite names the sources a step rests on (only sources the course shows,
+   * the ones a cite may name). The policy on every word and a trial compile, like a component. No agent call and no
+   * revision used; the quality review is marked stale (publish reviews it again) and the checklist is read again at
+   * once, so a fixed course can be shared straight away. → the saved draft
+   */
+  async function authorFix(draft, index, section, { action, stepId, spec, citeIds }) {
+    if (section.versions.length >= PUBLIC_BUILD_LIMITS.versions) throw problem(409, 'too_many_versions', 'This section has been changed as often as it can be. Keep or discard it.')
+    const base = section.versions[section.current]
+    const steps = structuredClone(base.steps)
+    const artifacts = new Map(list(draft.sources?.artifacts).map((a) => [a.id, a]))
+    const shown = shownSources(draft)
+    const shownIds = new Set(shown.map((src) => src.id))
+    const cite = (ids) => [...new Set(list(ids).filter((id) => shownIds.has(String(id))).map((id) => artifacts.get(String(id))?.url).filter(Boolean))].slice(0, 4)
+    const needSource = (what) => problem(400, 'cites_required', `${what} names the source it rests on: pick one of the course's sources.`, { details: { field: 'citeIds', sources: shown.map((src) => ({ id: src.id, title: src.title })) } })
+    let fixed = null
+    if (action === 'question') {
+      if (section.kind !== 'section') throw problem(409, 'no_knowledge_check', 'Only a section ends with a knowledge check: pick one of the course\'s sections.')
+      const asked = plain(spec?.question) ? spec.question : plain(spec) && spec.prompt ? spec : null
+      const raw = asked ? { ...asked, ...(!Array.isArray(asked.citeIds) && Array.isArray(spec?.citeIds ?? citeIds) && { citeIds: spec?.citeIds ?? citeIds }) } : null
+      const made = raw ? questionOf(raw, cite, { group: true }) : null
+      if (!made) throw problem(400, 'invalid_request', 'Give the question: what it asks, two to four answers and which one is right.', { details: { field: 'component' } })
+      if (!made.cites.length) throw needSource('A question')
+      let check = steps.find((st) => st.kind === 'eraCheck')
+      if (stepId && check && check.id !== stepId) throw problem(404, 'not_found', 'Name this section\'s knowledge check.', { details: { field: 'stepId' } })
+      if (!check) {
+        check = { id: `${section.sectionId}c${section.versions.length}-check`, kind: 'eraCheck', era: section.sectionId, title: 'Check what you learned', pathStepId: `${section.sectionId}-check`, questions: [] }
+        steps.push(check)
+      }
+      if (list(check.questions).length >= PUBLIC_BUILD_LIMITS.eraQuestions[1]) throw problem(409, 'check_full', `This knowledge check already holds ${PUBLIC_BUILD_LIMITS.eraQuestions[1]} questions.`)
+      check.questions = [...list(check.questions), { ...made.question, cites: made.cites }]
+      if (checkText(visibleText([{ kind: 'eraCheck', questions: [made.question] }]), { mode: 'content' }).verdict !== 'ok') throw problem(422, 'declined', DECLINE_COPY.blocked)
+      fixed = check.id
+    } else {
+      const step = steps.find((st) => st.id === stepId)
+      if (!step) throw problem(404, 'not_found', 'Name the step of this section to cite.', { details: { field: 'stepId' } })
+      const urls = cite(citeIds ?? spec?.citeIds)
+      if (!urls.length) throw needSource('The step')
+      const known = new Set(shown.map((src) => urlKey(src.url)))
+      if (step.kind === 'eraCheck') step.questions = list(step.questions).map((qn) => (list(qn.cites).some((url) => known.has(urlKey(url))) ? qn : { ...qn, cites: urls }))
+      else step.cites = urls
+      fixed = step.id
+    }
+    const trial = draft.sections.map((s, i) => (i === index ? { ...s, versions: [...s.versions, { title: base.title, steps }], current: s.versions.length } : s))
+    const tried = scriptFrom(trial.filter((s) => s.status !== 'discarded').map(partOf), { sources: draft.sources, sensitive: draft.policy?.sensitive || [] })
+    const compiled = compileDraft(tried.script, tried.path)
+    if (!compiled.ok) throw problem(422, 'course_not_ready', `That change can't be drawn as the course's slates: ${compiled.problems.map((p) => p.message).join(' ').slice(0, 300)}`, { details: { problems: compiled.problems.slice(0, 12) } })
+    section.versions.push({ title: base.title, steps, by: 'author', action, stepId: fixed, at: now().toISOString() })
+    section.current = section.versions.length - 1
+    section.status = 'kept'
+    return changed(draft, index, section, { stale: true })
   }
 
   // ---- the course as publish reads it (u11: the builder's draft is what courses.publish publishes) ------------------

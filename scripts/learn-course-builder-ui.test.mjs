@@ -493,3 +493,58 @@ test('the conversation: what Slatebox read, the one-click confirmation, the talk
   assert.equal(self.host.querySelector('[data-builder-get-pro]'), null)
   assert.doesNotMatch(self.host.textContent, /Pro|price/)
 })
+
+// ---- a blocker is never a dead end (fix/builder-coach-blocker) -------------------------------------------------------
+test('the author\'s own fix: the call it sends is built from what they typed, the right answer placed among the others; never an empty or sourceless one', () => {
+  const manual = ui.manualFixView({ action: 'question', sectionId: 's1', stepId: 's1-check', text: 'Or add a question to the knowledge check at the end of "Branches" yourself: it has 2 and needs 3.', label: 'Fix this myself', sources: [{ id: 'a1', title: 'Pro Git' }] })
+  assert.deepEqual(manual.sources, [{ id: 'a1', title: 'Pro Git' }])
+  assert.equal(ui.manualFixView({ action: 'question', sectionId: 's1', text: 'x', sources: [] }), null, 'nothing to cite: no form that could never save')
+  assert.equal(ui.manualFixView({ action: 'rewrite', sectionId: 's1', text: 'x' }), null)
+  assert.ok(ui.manualFixView({ action: 'discard', sectionId: 's2', text: 'Or leave it out.' }))
+  assert.equal(ui.manualFixInput(manual, { prompt: '', right: 'a', others: ['b'], sourceId: 'a1' }).error, ui.MANUAL_FORM_WORDS.needQuestion)
+  assert.equal(ui.manualFixInput(manual, { prompt: 'What is a branch?', right: 'A pointer', others: ['', ''], sourceId: 'a1' }).error, ui.MANUAL_FORM_WORDS.needAnswers)
+  assert.equal(ui.manualFixInput(manual, { prompt: 'What is a branch?', right: 'A pointer', others: ['a pointer'], sourceId: 'a1' }).error, ui.MANUAL_FORM_WORDS.needAnswers)
+  assert.equal(ui.manualFixInput(manual, { prompt: 'What is a branch?', right: 'A pointer', others: ['A copy'], sourceId: '' }).error, ui.MANUAL_FORM_WORDS.needSource)
+  const { input } = ui.manualFixInput(manual, { prompt: 'What is a branch?', right: 'A pointer to a commit', others: ['A copy of the repo', ' A folder '], sourceId: 'a1' })
+  assert.deepEqual({ ...input, component: { ...input.component, question: { ...input.component.question, choices: [...input.component.question.choices].sort() } } }, {
+    sectionId: 's1', action: 'question', stepId: 's1-check',
+    component: { kind: 'check', question: { type: 'single', prompt: 'What is a branch?', choices: ['A copy of the repo', 'A folder', 'A pointer to a commit'], answer: 'A pointer to a commit', citeIds: ['a1'] } },
+  })
+  const cite = ui.manualFixView({ action: 'cite', sectionId: 'overview', stepId: 'overview-3', text: 'Or pick the source behind the estimate "How many?" in "Overview" yourself.', sources: [{ id: 'a2', title: 'NASA' }] })
+  assert.deepEqual(ui.manualFixInput(cite, { sourceId: 'a2' }).input, { sectionId: 'overview', action: 'cite', stepId: 'overview-3', citeIds: ['a2'] })
+})
+
+test('a blocker the agent could not fix shows Fix this myself: it opens the exact step, says what is missing, and saves the author\'s question', async () => {
+  const w = world()
+  const out = await ready(w)
+  const draft = { ...out, coaching: { ...out.coaching, usable: false, meetsBar: false, summary: 'Your course is built and you can play it here. Before you can share it: A knowledge check of 3 or more questions in each section.', ask: 'You can make this change yourself: choose Fix this myself, and I will check the course again as soon as you save it.', suggestions: [
+    { id: 'fix-1', sectionId: 's1', section: 'The start', text: 'In "The start": Its knowledge check needs more questions.', blocking: true, manual: { action: 'question', sectionId: 's1', stepId: 's1-check', text: 'Or add a question to the knowledge check at the end of "The start" yourself: it has 2 and needs 3.', label: 'Fix this myself', sources: [{ id: 'a1', title: 'Apollo 11 mission overview' }] } },
+    { id: 'fix-2', sectionId: 's2', section: 'Apollo', text: 'In "Apollo": The course holds together for publishing.', blocking: true, manual: { action: 'discard', sectionId: 's2', text: 'Or leave "Apollo" out of the course: what keeps it from being shared goes with it.', label: 'Leave it out' } },
+  ] } }
+  const sent = []
+  const focused = []
+  const { host } = await render(h(CourseBuilderTurns, { draft, onAction() {}, onFix() {}, onPublish() {}, onFocusSection: (id) => focused.push(id), onFixMyself: async (m, input) => { sent.push([m.action, input]); return draft } }))
+  const coaching = host.querySelector('[data-builder-coaching]')
+  assert.match(coaching.textContent, /it has 2 and needs 3/)
+  assert.doesNotMatch(coaching.textContent, /\bs\d(?:-check)?\b|\ba\d\b/, 'no internal ids on screen')
+  assert.equal(coaching.querySelector('[data-coaching-suggestion="fix-1"]').getAttribute('data-blocking'), 'yes')
+  await click(host.querySelector('[data-builder-fix-myself="question"]'))
+  const form = host.querySelector('[data-manual-form="question"]')
+  assert.ok(form, 'Fix this myself opens the step')
+  assert.deepEqual(focused, ['s1'], 'and the live slate flies to its section')
+  await click(form.querySelector('[data-manual-save]'))
+  assert.equal(sent.length, 0, 'an empty question is not sent')
+  assert.match(form.textContent, new RegExp(ui.MANUAL_FORM_WORDS.needQuestion))
+  await typeInto(form.querySelector('[data-field="prompt"]'), 'Who launched Sputnik?')
+  await typeInto(form.querySelector('[data-field="right"]'), 'The Soviet Union')
+  await typeInto(form.querySelector('[data-field="other-0"]'), 'The United States')
+  await click(form.querySelector('[data-manual-save]'))
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0][0], 'question')
+  assert.equal(sent[0][1].stepId, 's1-check')
+  assert.equal(sent[0][1].component.question.answer, 'The Soviet Union')
+  assert.deepEqual(sent[0][1].component.question.citeIds, ['a1'])
+  assert.equal(host.querySelector('[data-manual-form="question"]'), null, 'saved: the form closes')
+  await click(host.querySelector('[data-builder-fix-myself="discard"]'))
+  assert.deepEqual(sent[1], ['discard', null], 'leave it out goes straight to discard')
+})
