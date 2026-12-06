@@ -2,9 +2,10 @@
 // deployed app. Traffic is marked (?probe=1 and the browser's own user agent plus " slatebox-probe/1").
 //   A  Signed out (a virgin context, meteor keys cleared): a public repository's architecture slate
 //      (SLATEBOX_ARCH_SLATE: its share id) opens read-only from its GitHub link (ref=github-arch); the viewer
-//      bar names the repository, "Make one for your repo (free)" goes to the install wizard, "Request to join"
-//      goes to sign-in with the way back; an Up or Drill link opens the next view, still read-only and with
-//      the bar; the page asks search engines not to list it.
+//      bar names the repository, "Make one for your repo (free)" goes to the install wizard, "Try Slatebox
+//      free" to sign-up, and no join offer nor the team's name shows (review 2026-12-06); the breadcrumbs name
+//      the slate (trail.visitor), never a bare "Slate"; an Up or Drill link opens the next view, still
+//      read-only and with the bar, and no welcome modal on that drill; the page asks search engines not to list it.
 //   B  A private repository's slate (SLATEBOX_ARCH_PRIVATE_SLATE, optional) does not open signed out.
 //   C  Request to join with disposable accounts only (no real team is ever asked): an owner makes a team; a
 //      developer cannot ask to join it by its id alone (only from that team's own public architecture slate);
@@ -78,8 +79,14 @@ test('A: signed out, a public architecture opens read-only from its GitHub link,
     await expect(bar).toBeVisible({ timeout: 60000 })
     await expect(bar).toContainText('kept live by Slatebox')
     await expect(page.locator('[data-arch-make]')).toHaveAttribute('href', '/recipes/install/github-architecture')
-    const join = page.locator('[data-arch-join]')
-    if (await join.count()) await expect(join).toHaveAttribute('href', `/login?arch=${ARCH}`)
+    // signed out: no join offer and no team name (the server's answer names no team either)
+    await expect(page.locator('[data-arch-join]')).toHaveCount(0)
+    await expect(page.locator('[data-arch-try]')).toHaveAttribute('href', '/signup')
+    const view = await call(page, 'architecturePublic.view', ARCH)
+    expect(view?.team ?? null).toBeNull()
+    expect(view?.join ?? null).toBeNull()
+    // breadcrumbs: the slate's real name, never the placeholder
+    await expect(page.locator('[data-trail-current]')).not.toHaveText(/^Slate$/, { timeout: 30000 })
     // read-only: nothing to add or edit with
     expect(await page.locator('text=Slate is inaccessible').count()).toBe(0)
     const robots = await page.locator('meta[name="robots"]').first().getAttribute('content').catch(() => null)
@@ -97,6 +104,9 @@ test('A: signed out, a public architecture opens read-only from its GitHub link,
     if (next) {
       await page.goto(new URL(next, ORIGIN).href)
       await expect(page.locator('[data-arch-viewer-bar]')).toBeVisible({ timeout: 60000 })
+      // the welcome shows a visitor at most once (canvas-welcome.mjs): not again on the next view
+      await page.waitForTimeout(3000)
+      expect(await page.getByText('Welcome to Slatebox!').count()).toBe(0)
     }
     expect(page.errors.filter((e) => !/ResizeObserver/.test(e))).toEqual([])
   } finally {
