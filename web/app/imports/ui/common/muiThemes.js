@@ -1,5 +1,12 @@
 import { createTheme } from '@mui/material/styles'
 
+// On a phone (a touch screen under 600px wide) every button and icon button is at least 44px each way, Apple's
+// guideline. The PH phone walk on PROD (2026-12-05) measured Slate settings and Send feedback at 30x30, Print, Export
+// PDF and Outcomes 30 tall, Make the plan now and Send 30 tall, the share dialog's Dismiss 30x30 and the cookie Got it
+// 32 tall (arrival-friction-2). min-width and min-height win over a smaller width or height set on one button.
+export const PHONE_TAP = '@media (pointer: coarse) and (max-width:599.95px)'
+export const PHONE_TAP_MIN = 44
+
 const sbTheme = createTheme({
   shape: { borderRadius: 10 },
   typography: {
@@ -37,7 +44,9 @@ const sbTheme = createTheme({
         @font-face { font-family: 'Archivo Narrow'; font-weight: 700; font-style: normal; src: url('/brand/ArchivoNarrow-Bold.ttf') format('truetype'); font-display: swap; }
       `,
     },
-    MuiButton: { styleOverrides: { root: { borderRadius: 24 }, contained: { boxShadow: 'none' } } },
+    MuiButton: { styleOverrides: { root: { borderRadius: 24, [PHONE_TAP]: { minHeight: PHONE_TAP_MIN } }, contained: { boxShadow: 'none' } } },
+    MuiIconButton: { styleOverrides: { root: { [PHONE_TAP]: { minWidth: PHONE_TAP_MIN, minHeight: PHONE_TAP_MIN } } } },
+    MuiToggleButton: { styleOverrides: { root: { [PHONE_TAP]: { minHeight: PHONE_TAP_MIN } } } },
     MuiAppBar: { styleOverrides: { root: { backgroundImage: 'none', backgroundColor: '#223e32', color: '#fffef8' } } },
     MuiTab: {
       styleOverrides: {
