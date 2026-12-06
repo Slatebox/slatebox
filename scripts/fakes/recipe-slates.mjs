@@ -120,6 +120,22 @@ export function createFakeSlates({ slates: store = new Map(), onSave = () => {} 
       s.revision += 1
       events.push({ slateId, revision: s.revision, actor: { kind: 'agent', userId: principal.userId, tokenId: principal.tokenId }, properties: edits.map((e) => [e.card || 'board', '*']) })
     },
+    // Living architecture's link setting (meteor.js setLinkSharing over general-slate-link.mjs recipeLinkSharing):
+    // a slate's Share setting as s.sharing ('private' when not set); a person's own choice wins.
+    async setLinkSharing(slateId, { open }) {
+      const s = slateOf(slateId)
+      const now = s.sharing || 'private'
+      if (open) {
+        if (now !== 'private') return false
+        s.sharing = 'unlisted'
+        s.linkRole = 'READ'
+        return true
+      }
+      if (now !== 'unlisted' || s.linkRole !== 'READ') return false
+      s.sharing = 'private'
+      delete s.linkRole
+      return true
+    },
     async mermaidHash(slateId) {
       const s = store.get(slateId)
       return s ? createHash('sha1').update(JSON.stringify((s.nodes || []).map((x) => [x.options.id, x.options.text]).sort())).digest('hex').slice(0, 12) : null

@@ -31,7 +31,9 @@ import { loadMasterKey, open as openSealed, seal } from '/server/metering/vault.
 import { SlateEvents } from '/server/slate-save.js'
 import { slateBoards } from '/imports/api/common/slate-boards.mjs'
 import { firstNameOf } from '/imports/api/common/agent-label.mjs'
-import { Messages, Organizations, Projects, Slates } from '/imports/api/common/models'
+import { Messages, Organizations, Projects, SlateAccess, Slates } from '/imports/api/common/models'
+import { recipeLinkSharing } from '/server/methods/general-slate-link.mjs'
+import { SlateLinkSecrets } from '/server/link-protection/meteor'
 import { firstNameOf as emailFirstName } from '/server/email/templates.mjs'
 import AuthManager from '/imports/api/common/AuthManager'
 import CONSTANTS from '/imports/api/common/constants'
@@ -151,6 +153,17 @@ function slatesAdapter() {
       else $unset['options.level'] = ''
       await Slates.updateAsync({ _id: slateId }, { ...(Object.keys($set).length && { $set }), ...(Object.keys($unset).length && { $unset }) })
       return true
+    },
+    // Living architecture's link setting on one of its slates (runner.mjs shareByLink): a person's own choice wins.
+    async setLinkSharing(slateId, { open }) {
+      const board = await Slates.findOneAsync({ _id: slateId }, { fields: { _id: 1, userId: 1, orgId: 1, options: 1 } })
+      if (!board) return false
+      const changed = await recipeLinkSharing(
+        { board, boards: Slates.rawCollection(), grants: SlateAccess.rawCollection(), secrets: SlateLinkSecrets.rawCollection() },
+        { open: Boolean(open), generateKey: () => Random.id(8) },
+      )
+      if (changed) await Slates.rawCollection().updateOne({ _id: slateId }, { $inc: { sharingRevision: 1 } })
+      return changed
     },
     async board(slateId, boardKey, instanceId) {
       const row = await store.notes.findOne({ instanceId, slateId, kind: 'board', key: boardKey })

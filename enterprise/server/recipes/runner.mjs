@@ -44,6 +44,7 @@ import { reconcileBoard, reconcileSlate, matchNewItems, contentHash, slateCounts
 import { takesOwnership, touchedSince } from './ownership.mjs'
 import { targetLine } from './permissions.mjs'
 import { statusDesired, STATUS_LIMITS, STATUS_ROLE } from './status-slate.mjs'
+import { linkSharingPlan } from './public-view.mjs'
 import { applyGraphPatch, applyOutputNotes, InterceptFailed } from './webhooks/intercept.mjs'
 
 export const EDITOR_ROLES = Object.freeze(['editor', 'manager', 'owner'])
@@ -895,6 +896,7 @@ export function createRunner(deps) {
     }
     await settlePlaces(instance, say, (instance.config?.repos || []).map((r) => String(r).split('/').pop()).join(', '))
     await retireSlates(instance, manifest, desired, say)
+    if (run.mode !== 'preview') await shareByLink(instance, cursorChanged() ? cursor() : instance.cursor, say)
     // The owner kept the first run's suggestions: "Apply future updates automatically" is offered.
     if (keptAny && !instance.firstRunKept) {
       await setInstance(instance._id, { firstRunKept: true })
@@ -931,6 +933,31 @@ export function createRunner(deps) {
       skippedReason: state === 'skipped' ? 'slate_changed' : null,
       summary: String(answer.summary || '').slice(0, 200),
     }
+  }
+
+  // Living architecture's "Anyone with the link can view the architecture": each of its slates' own Share
+  // settings follow it (public-view.mjs linkSharingPlan), on every run, so slates made before follow too.
+  async function shareByLink(instance, runCursor, say) {
+    if (!slates.setLinkSharing) return
+    const plan = linkSharingPlan({ ...instance, cursor: runCursor || instance.cursor }, clock())
+    if (!plan.length) return
+    const opened = { ...(instance.linkOpened || {}) }
+    let changed = 0
+    for (const { slateId, open } of plan) {
+      try {
+        const done = await slates.setLinkSharing(slateId, { open })
+        if (open && done) opened[slateId] = true
+        if (!open) delete opened[slateId]
+        if (done) changed += 1
+      } catch (error) {
+        say('warn', 'link_sharing_failed', `A slate's link sharing could not be set (${error?.message || 'error'}).`)
+      }
+    }
+    if (JSON.stringify(opened) !== JSON.stringify(instance.linkOpened || {})) {
+      await setInstance(instance._id, { linkOpened: opened })
+      instance.linkOpened = opened
+    }
+    if (changed) say('info', 'link_sharing', `${changed} slate${changed === 1 ? '' : 's'}: link sharing set from "Anyone with the link can view the architecture".`)
   }
 
   // After the run is recorded: the status slate, the webhooks and the activity log.

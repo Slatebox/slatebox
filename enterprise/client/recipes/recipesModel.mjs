@@ -336,6 +336,19 @@ export function emptyPickerHint(kind, { githubReady = true } = {}) {
 // The words for a group's switches that have no title of their own (Living architecture's "Slates to keep").
 const SWITCH_WORDS = Object.freeze({ serviceMap: 'Service map', modules: 'Modules', api: 'API surface' })
 
+/**
+ * The value a select shows: what is set, else the schema's default (a recipe made before the setting existed
+ * has nothing set, and the run follows the default). Never '' while the field has a default: an empty select's
+ * label sat in the box and read as the chosen value (DOGFOOD 2026-12-06, "Anyone with the link can view the
+ * architecture"). A value that is not one of the options shows as the default too.
+ */
+export function selectValue(field, value) {
+  if (field?.multiple) return Array.isArray(value) ? value : []
+  const options = Array.isArray(field?.options) ? field.options : []
+  if (value !== undefined && value !== null && value !== '' && options.includes(value)) return value
+  return options.includes(field?.default) ? field.default : ''
+}
+
 /** Whether a yes/no setting is on: what is set, else the schema's default (a fresh draft has nothing set yet). */
 export const switchOn = (value, fallback) => (value === undefined || value === null ? fallback === true : Boolean(value))
 
