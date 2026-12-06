@@ -33,7 +33,11 @@ const withCredits = (notes, nodes) => {
   const credit = iconCredits(nodes)
   return credit ? [...notes, credit] : notes
 }
-const legend = (m) => ({ key: `legend:${m.repo}`, text: `Synced from ${m.repo} @ ${shortSha(m.sha)}`, ...(m.sha && { link: { url: commitUrl(m.repo, m.sha) } }), anchor: 'legend' })
+// The legend card (reconcile.mjs legendCard) keeps ONE link: its crumb row ("crumb:…", drawn last), else
+// its "synced" row's commit. Keyed otherwise, the drill line and the commit link were dropped (dogfood
+// 2026-12-06: "How it ships ›" and "Up: Infrastructure ›" opened nothing). A slate of one repository
+// names its row "synced"; the runtime map, one row per repository, keys each by its repository.
+const legend = (m, key = 'synced') => ({ key, text: `Synced from ${m.repo} @ ${shortSha(m.sha)}`, ...(m.sha && { link: { url: commitUrl(m.repo, m.sha) } }), anchor: 'legend' })
 const refOf = (m) => m.branch || m.sha
 const providerName = (id) => infraProvider(id)?.name || (id ? `${id}`.replace(/^./, (c) => c.toUpperCase()) : null)
 
@@ -113,7 +117,7 @@ export function overviewSlate(m, { drift = null, alone = false } = {}) {
     nodes.push(...live)
     frames.push({ key: 'live:unmanaged', text: 'Running, not in any repository', members: live.map((n) => n.key) })
   }
-  if (m.deploys.length) notes.push({ key: 'deploys', text: `How it ships: ${shipsWords(m.deploys)} ›`, link: { slate: { role: VIEW_ROLES.deploys, key: m.repo } }, anchor: 'top-left' })
+  if (m.deploys.length) notes.push({ key: 'crumb:0', text: `How it ships: ${shipsWords(m.deploys)} ›`, link: { slate: { role: VIEW_ROLES.deploys, key: m.repo } }, anchor: 'top-left' })
   if (m.charts.length) notes.push({ key: 'charts', text: `Helm charts: ${m.charts.map((c) => c.name).join(', ')} (read from Chart.yaml; templates are not rendered)`, anchor: 'legend' })
   if (drift?.checked?.length) notes.push({ key: 'live', text: `Checked against what runs in ${drift.checked.map(providerName).join(', ')}`, anchor: 'legend' })
   if (!nodes.length) notes.push({ key: 'empty', text: m.warnings[0] || 'No infrastructure found yet.', anchor: 'top-left' })
@@ -138,7 +142,7 @@ export function clusterSlate(m, c) {
   const edges = c.edges.filter((e) => keys.has(e.from) && keys.has(e.to)).map((e) => ({ from: e.from, to: e.to }))
   const notes = [
     legend(m),
-    { key: 'up', text: `Up: Infrastructure — ${productOf(m.repo)} ›`, link: { slate: { role: VIEW_ROLES.overview, key: m.repo } }, anchor: 'top-left' },
+    { key: 'crumb:0', text: `Up: Infrastructure — ${productOf(m.repo)} ›`, link: { slate: { role: VIEW_ROLES.overview, key: m.repo } }, anchor: 'top-left' },
     ...(!nodes.length ? [{ key: 'empty', text: 'No workloads found in the manifests.', anchor: 'top-left' }] : []),
   ]
   return { role: VIEW_ROLES.cluster, key: c.key, name: `Cluster — ${productOf(m.repo)} › ${c.name}`, folder: infraFolder(m.repo), graph: { nodes, edges, frames, layout: 'c4' }, notes: withCredits(notes, nodes) }
@@ -229,7 +233,7 @@ export function deploysSlate(m) {
   }
   const notes = [
     legend(m),
-    { key: 'up', text: `Up: Infrastructure — ${productOf(m.repo)} ›`, link: { slate: { role: VIEW_ROLES.overview, key: m.repo } }, anchor: 'top-left' },
+    { key: 'crumb:0', text: `Up: Infrastructure — ${productOf(m.repo)} ›`, link: { slate: { role: VIEW_ROLES.overview, key: m.repo } }, anchor: 'top-left' },
     ...(m.dockerfiles.length ? [{ key: 'images', text: `Images built from ${m.dockerfiles.length} Dockerfile${m.dockerfiles.length === 1 ? '' : 's'}: ${m.dockerfiles.slice(0, 6).join(', ')}${m.dockerfiles.length > 6 ? '…' : ''}`, anchor: 'legend' }] : []),
     ...(!m.deploys.length ? [{ key: 'empty', text: 'No workflows that ship found in .github/workflows (none builds, pushes, deploys or publishes).', anchor: 'top-left' }] : []),
   ]
@@ -241,7 +245,7 @@ export function runtimeSlate(models, { drift = null, deploys = {} } = {}) {
   const nodes = []
   const edges = []
   const frames = []
-  const notes = models.map(legend)
+  const notes = models.map((m) => legend(m, `legend:${m.repo}`))
   const missing = new Set((drift?.items || []).filter((d) => d.type === 'missing').map((d) => d.resourceKey))
   for (const m of models) {
     const shown = m.resources.filter((r) => r.kind !== 'network' && r.kind !== 'firewall' && r.kind !== 'stack')

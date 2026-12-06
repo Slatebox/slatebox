@@ -9,6 +9,7 @@ import code from '../enterprise/recipes/github-architecture/index.mjs'
 import { infraFacts, workflowFacts, terraformFacts, infraPath } from '../enterprise/recipes/github-infrastructure/extract.mjs'
 import { buildInfraModel, envOfPath } from '../enterprise/recipes/github-infrastructure/model.mjs'
 import { findDrift } from '../enterprise/recipes/github-infrastructure/drift.mjs'
+import { legendCard } from '../enterprise/server/recipes/reconcile.mjs'
 import { readFileSync } from 'node:fs'
 import { isReadTool, kindOfTool, listPartial, pageSizeArg, readHetzner, readMcp, resourcesIn } from '../enterprise/server/recipes/vendors/clouds/read.mjs'
 import { createCloudsVendor } from '../enterprise/server/recipes/vendors/clouds/index.mjs'
@@ -317,12 +318,16 @@ test('a first run: one tarball of infrastructure files, the overview, the cluste
   assert.match(node('worker-1').text, /^worker-1\nserver · Hetzner Cloud · fsn1 · cx22$/)
   // (the docker-compose file is a stack named by its folder, a frame round its services: 2026-12-05)
   assert.deepEqual(overview.graph.frames.map((f) => [f.text, f.parent ?? null]), [['Production', null], ['Staging', null], ['prod-net (network)', 'env:prod'], ['Ops stack', null]])
-  assert.ok(overview.notes.some((n) => n.key === 'deploys' && n.link.slate.role === 'infra-deploys'))
+  assert.ok(overview.notes.some((n) => n.key === 'crumb:0' && n.link.slate.role === 'infra-deploys'))
+  // the legend card keeps one link: the drill line, never dropped (dogfood 2026-12-06)
+  assert.deepEqual(legendCard(overview.notes).link, { slate: { role: 'infra-deploys', key: REPO } })
   const cluster = slate(out, 'infra-cluster')
   assert.deepEqual(cluster.graph.frames.map((f) => f.text), ['shop (namespace)'])
   assert.ok(cluster.graph.nodes.every((n) => n.icon?.vendor?.startsWith('pack:kubernetes-icons/')), 'Kubernetes objects with the project\'s own icons')
-  assert.deepEqual(cluster.notes.find((n) => n.key === 'up').link, { slate: { role: 'infra-overview', key: REPO } })
+  assert.deepEqual(cluster.notes.find((n) => n.key === 'crumb:0').link, { slate: { role: 'infra-overview', key: REPO } })
+  assert.deepEqual(legendCard(cluster.notes).link, { slate: { role: 'infra-overview', key: REPO } })
   const ships = slate(out, 'infra-deploys')
+  assert.deepEqual(legendCard(ships.notes).link, { slate: { role: 'infra-overview', key: REPO } }, 'Up opens the overview')
   const text = (k) => ships.graph.nodes.find((n) => n.key === k)?.text
   assert.equal(text('wf:acme/ops:.github/workflows/deploy.yml#on'), 'Deploy\nOn push to main, By hand')
   assert.equal(text('reg:GitHub Container Registry'), 'GitHub Container Registry\ncontainer registry')
