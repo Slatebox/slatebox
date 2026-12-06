@@ -342,3 +342,18 @@ test('/new with infographics off: those words read as before (no infographic kin
   assert.equal(namedKind('Make an infographic about whiteboards'), null)
   assert.equal(namedKind('Compare Excalidraw and tldraw'), null)
 }))
+
+test('/new: an infographic word that only names the topic, or sits in their list, never takes a board or drawing ask', () => withInfographics(true, () => {
+  // review of fix/infographic-keep: these built an infographic (or a mix) instead of what was asked for
+  assert.equal(newOutcome('Poster campaign tasks: design, print, hang'), 'kanban')
+  assert.equal(newOutcome('Our fact sheet launch plan: draft, review, publish'), 'kanban')
+  assert.equal(newOutcome('Brainstorm: posters, flyers, emails, ads'), 'kanban')
+  assert.equal(newOutcome('Sprint planning: frontend vs backend, bugs, docs'), 'kanban')
+  assert.equal(resolveFirstText('A flowchart for our infographic review process').key, 'text.named.flowchart')
+  assert.equal(resolveFirstText('Flowchart of the poster printing process: design, proof, print, ship').key, 'text.named.flowchart')
+  assert.equal(resolveFirstText('Org chart for the poster team').key, 'text.named.orgchart')
+  // the ask itself still goes to the agent
+  for (const text of ['Make a poster for the science fair', 'Compare Excalidraw, tldraw and Slatebox: license, self-hosting, and agent (MCP) support',
+    'Excalidraw vs tldraw vs Slatebox: license, self-hosting, MCP', 'Fact sheet: our Q3 numbers, revenue, churn, NPS'])
+    assert.equal(resolveFirstText(text).route, 'named', text)
+}))

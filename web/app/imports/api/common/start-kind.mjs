@@ -47,10 +47,27 @@ const TURNED_DOWN = /(?:\b(?:not|no|never|instead of|rather than|without|than|ot
 // "turn our retro notes into a mind map", "show it as a timeline": the kind they want it to become
 const TARGET = /\b(?:into|as)\s+(?:an?\s+|the\s+|one\s+|our\s+)?(?:\w+\s+)?$/i
 
+// An infographic word that only names what the work is about ("poster campaign tasks: design, print, hang", "a flowchart
+// for our infographic review process", "org chart for the poster team") is the topic, not the kind they ask for: it is
+// followed by the thing they mean. Review of fix/infographic-keep: those built an infographic, or a mix, instead of the
+// board or drawing asked for.
+const TOPIC_AFTER = /^[\s-]+(?:campaigns?|sessions?|teams?|print(?:ing|s|er|ers)?|launch(?:es)?|reviews?|process(?:es)?|plan(?:s|ning)?|tasks?|projects?|design(?:s|ers?)?|contests?|competitions?|sales?|boards?|walls?|ideas?|brainstorms?|budgets?|deadlines?|templates?|drafts?|rollouts?|workflows?|pipelines?|backlogs?|schedules?|trackers?|sizes?|frames?|shops?|stores?|updates?|refresh(?:es)?|approvals?|production|art|artists?|makers?|child(?:ren)?|kids?|collections?|library|libraries|writers?|writing|copy|owners?|requests?)\b/i
+// "Sprint planning: frontend vs backend, bugs, docs", "Brainstorm: posters, flyers, emails": a word inside a list they
+// wrote after a heading is one of the list's items, not the kind they ask for.
+const HEADED_LIST = /^[^:\n]{1,80}:\s*(\S[\s\S]*)$/
+function inHeadedList(words, index) {
+  const found = HEADED_LIST.exec(words)
+  if (!found) return false
+  const start = words.length - found[1].length
+  return index >= start && found[1].split(/\s*[,;]\s*/).filter(Boolean).length > 2
+}
+const onlyTopic = (kind, words, match) => kind.board === 'infographic' && (
+  TOPIC_AFTER.test(words.slice(match.index + match[0].length, match.index + match[0].length + 30)) || inHeadedList(words, match.index))
+
 /** Every kind named in the words, in order, with where it is and whether it is their target or turned down. */
 function mentions(text) {
   const words = String(text ?? '')
-  return kindsHere().flatMap((kind) => [...words.matchAll(kind.pattern)].map((match) => {
+  return kindsHere().flatMap((kind) => [...words.matchAll(kind.pattern)].filter((match) => !onlyTopic(kind, words, match)).map((match) => {
     const before = words.slice(Math.max(0, match.index - 40), match.index)
     return { kind, index: match.index, text: match[0], target: TARGET.test(before), turnedDown: TURNED_DOWN.test(before) }
   })).filter((item) => !item.turnedDown).sort((a, b) => a.index - b.index)

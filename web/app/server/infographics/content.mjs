@@ -10,7 +10,7 @@ import { CONFIG_DEFAULTS, DEFAULT_VARIANT_THEMES, LAYOUTS, SECTION_KINDS, THEME_
 import { validate } from '../actions/schema.mjs'
 import { iconForWords } from '../../imports/api/common/infographics/kit/index.mjs'
 import { promptText } from '../ai-control/prompts/index.mjs'
-import { COMPARE_PRODUCTS, SLATEBOX } from './compare.mjs'
+import { claimWords, holdsHalf, namesIn, productsIn } from './compare.mjs'
 import { KINDS_HELP } from '../ai-control/prompts/infographic.mjs'
 
 // The plan's own schema (G1, 2026-12-03). It used to say only `data: object` and nothing about ids or lengths: a
@@ -361,30 +361,13 @@ export function dropUnsourcedClaims(content) {
 
 // ---------- sentences about products ----------
 
-const STOP = new Set(('a an and are as at be been but by can for from has have in into is it its of on or our than that the their them '
-  + 'they this to was were will with your you more most less much many very all any each every both only also just than then so such not no '
-  + 'use uses using used vs versus compared compare comparison while which who what when where how why does do did').split(' '))
-const stem = (w) => w.replace(/(?:ing|ed|es|s)$/, '')
-const wordsOf = (text) => (String(text ?? '').toLowerCase().match(/[a-z0-9+.]+/g) || []).map((w) => w.replace(/^[.]+|[.]+$/g, '')).filter(Boolean)
-
-/** The products content may say something about: Slatebox and the products slatebox.com compares it with. */
-export function productsIn() {
-  const escape = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const re = (name) => new RegExp(`(?<![A-Za-z0-9])${escape(name)}(?![A-Za-z0-9])`, 'i')
-  return [SLATEBOX, ...COMPARE_PRODUCTS].map((p) => ({ label: p.label, res: p.names.map(re) }))
-}
-
-const namesIn = (products, text) => products.filter((p) => p.res.some((r) => r.test(String(text ?? ''))))
-// the words of a sentence that say something, the product names and filler left out, stemmed
-function claimWords(products, text) {
-  let rest = String(text ?? '')
-  for (const p of products) for (const r of p.res) rest = rest.replace(new RegExp(r.source, 'gi'), ' ')
-  return [...new Set(wordsOf(rest).filter((w) => !STOP.has(w) && (w.length > 2 || /\d/.test(w))).map(stem))]
-}
+// productsIn, namesIn and claimWords live in compare.mjs (facts.mjs checks a product fact's quote with them too)
+export { productsIn }
 
 /**
- * Whether a sentence that names a product says what a backed fact on the sheet says: a fact (sourced, worked out, or
- * one the person said yes to) that names one of the same products and holds at least half of the sentence's own words.
+ * Whether a sentence that names a product says what a backed fact on the sheet says: for EACH product it names, a fact
+ * (sourced, worked out, or one the person said yes to) that names that product and holds at least half of the
+ * sentence's own words.
  * A sentence that only names products ("Slatebox vs tldraw") says nothing about them and needs no fact.
  */
 export function claimBacked(products, text, facts, cited = null) {
@@ -394,12 +377,12 @@ export function claimBacked(products, text, facts, cited = null) {
   if (!words.length) return true
   const backedFacts = (facts || []).filter((f) => BACKED_STATUS.has(f?.status) || f?.approved === true)
   const pool = cited ? backedFacts.filter((f) => f.id === cited) : backedFacts
-  return pool.some((f) => {
+  // every product it names is backed by a fact about that product: a fact about Slatebox never vouches for what the
+  // same sentence says about tldraw ("Slatebox and tldraw are both MIT licensed" needs a fact naming tldraw too)
+  return named.every((product) => pool.some((f) => {
     const said = `${f.text ?? ''} ${f.display ?? ''}`
-    if (!namesIn(named, said).length) return false
-    const have = new Set(wordsOf(said).map(stem))
-    return words.filter((w) => have.has(w)).length * 2 >= words.length
-  })
+    return namesIn([product], said).length > 0 && holdsHalf(words, said)
+  }))
 }
 
 /**
