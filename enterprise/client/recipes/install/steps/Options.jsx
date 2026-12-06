@@ -2,9 +2,9 @@
 // Not MIT: see enterprise/README.md.
 //
 // Options: only the few settings the recipe names (manifest install.options), already set to its
-// defaults (Living architecture: keep the diagrams in the repo too, on; name modules with the agent, on),
-// and the updates switch ("Update on every push and nightly": its triggers), each with what it does in
-// its own words (keeping the diagrams in the repo names the pull request it lets Slatebox open). Shown
+// defaults (Living architecture: name modules with the agent, on), and the updates switch ("Update on
+// every push and nightly": its triggers), each with what it does in its own words. Keeping the slates in
+// a repository is its own step for every recipe now (Sync to GitHub: steps/Sync.jsx). Shown
 // once, before anything is made: Show what it makes saves them and runs the preview. Everything else is
 // the recipe's full settings form, folded away under More settings.
 import React, { useState } from 'react'
@@ -19,7 +19,7 @@ import StepActions from './StepActions'
 
 export default function Options({ view, busy, set }) {
   const recipe = view.recipe
-  const { options: named, picks, updates: updatesLabel, access } = recipe.install
+  const { options: named, picks, updates: updatesLabel } = recipe.install
   const props = recipe.configSchema.properties
   const [value, setValue] = useState(view.options || {})
   const [updates, setUpdates] = useState(view.updates !== false)
@@ -39,7 +39,7 @@ export default function Options({ view, busy, set }) {
       {named.map((key) => (
         <Box key={key}>
           <FormControlLabel control={<Switch checked={switchOn(value[key], props[key].default)} onChange={(e) => setValue({ ...value, [key]: e.target.checked })} />} label={props[key].title || key} />
-          {(props[key].description || (key === 'keepInRepo' && access)) && <Typography variant="caption" color="text.secondary" component="div">{props[key].description || access}</Typography>}
+          {props[key].description && <Typography variant="caption" color="text.secondary" component="div">{props[key].description}</Typography>}
         </Box>
       ))}
       {updatesLabel && (

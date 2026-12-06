@@ -48,6 +48,16 @@ const recipesApi = {
   undoRun: (input) => call('recipes.undoRun', input),
   /** @param {{instanceId: string, shareId?: string}} input  a synced slate (or all of them) to its repository now */
   saveNow: (input) => call('recipes.saveNow', input),
+  /**
+   * Sync to GitHub (every recipe): turn it on or change it ({ on: false } turns it off; the files stay).
+   * @param {{instanceId: string, repoSync: object, confirmPublic?: boolean, confirmDefaultBranch?: boolean, allowHeld?: string[], idempotencyKey?: string}} input
+   * @returns {Promise<{recipe: object, repoSync: object}>} refusals: bad_repo_sync, confirm_public, confirm_default_branch, folder_taken, github_not_installed, app_cannot_write
+   */
+  setRepoSync: (input) => call('recipes.setRepoSync', input),
+  /** @param {{repo: string, mode?: string, branch?: string, folder?: string, instanceId?: string, projectId?: string}} input @returns {Promise<object>} RepoCheck: installed, canWrite, private, defaultBranch, branchProtected, folderTaken, sharesWith, publicWarning, fix */
+  checkRepoSync: (input) => call('recipes.checkRepoSync', input),
+  /** @param {{instanceId: string}} input @returns {Promise<object>} RepoSyncView: its settings, state, last sync (pull request or commit, held, waiting), sharesWith, grants */
+  repoSyncStatus: (input) => call('recipes.repoSyncStatus', input),
   /** @param {{shareId: string}} input @returns {Promise<{synced: Array<{instanceId, repo, path, commit, pending, canSave, savesDueAt, state}>}>} */
   syncedOn: (input) => call('recipes.syncedOn', input),
   /** @param {{cardId: string, decision: 'approve'|'decline'}} input  the person the recipe runs for */
@@ -78,7 +88,7 @@ const recipesApi = {
     start: (input) => call('recipes.install.start', input),
     /** @param {{installId: string}} input */
     get: (input) => call('recipes.install.get', input),
-    /** @param {{installId: string, patch: {recipe?: string, where?: object, picks?: object, options?: object, updates?: boolean, applyAuto?: boolean, tz?: string}}} input */
+    /** @param {{installId: string, patch: {recipe?: string, where?: object, picks?: object, options?: object, updates?: boolean, applyAuto?: boolean, tz?: string, repoSync?: object, syncSeen?: boolean}}} input */
     set: (input) => call('recipes.install.set', input),
     /** @param {{installId: string, words: string}} input  drafts it from words (agent allowance) */
     describe: (input) => call('recipes.install.describe', input),

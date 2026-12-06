@@ -3,9 +3,9 @@
 //
 // A project's Recipes tab (slot project.recipes) and its two small pieces: the tab itself
 // (project.recipesTab) and "Add a recipe" on an empty project (project.addRecipe). Each instance card
-// says which agent runs it and for whom, its state, its last and next run, and offers Run now (and,
-// for a recipe that keeps slates in a repository, Save to repo now), Pause or Resume, and a menu
-// with Settings, Runs, Webhooks, Changes outside Slatebox, Save to library, Share with my team, Make a
+// says which agent runs it and for whom, its state, its last and next run, where it syncs ("Syncs to …"),
+// and offers Run now (and, for a recipe that keeps slates in a repository, Save to repo now), Pause or Resume, and a menu
+// with Settings (its Sync to GitHub section too), Runs, Webhooks, Changes outside Slatebox, Save to library, Share with my team, Make a
 // copy in my project and Delete. A recipe built from words shows its card (When, Reads, Keeps, Posts)
 // and, when the library item it came from has a newer version, "Update available · Review" (never
 // applied on its own). Changes outside Slatebox lists
@@ -45,6 +45,8 @@ import { wizardPath } from '../../common/recipes/install-plan.mjs'
 import RecipeRunsTable from './RecipeRuns'
 import RecipeHooks from './RecipeHooks'
 import RecipePermissions from './RecipePermissions'
+import RepoSyncSettings from './RepoSyncSettings'
+import { repoSyncBlock } from '../../common/recipes/repo-sync.mjs'
 import ConfigForm, { CronField } from './ConfigForm'
 import SaveToLibrary from './SaveToLibrary'
 import { libraryUpdate } from '/imports/api/common/library-model.mjs'
@@ -53,7 +55,7 @@ import { RecipesOffSwitch } from './RecipesAdmin'
 import { AutoApplySwitch, RecipeCardFrame, RecipeCardLines, RECIPE_GRID_SX } from './RecipeCardParts'
 import {
   INTEGRATION_WORDS, CREDITS_ACTION, CREDITS_PAUSED_LINE, canPause, canResume, creditsPaused, customManifestOf, downloadName, grantsOf, instanceChip, formatTokens, groupCatalog, nextRunLine, githubReady, offersSchedule, outputsLine, recipeErrorWords, runStatusLine, runsFor, waitsOnRun, withLatestRun, scheduleOf, scheduleZoneWords, updateLine, validateConfig, validateCron, withSchedule, withoutEmptyMaps,
-  writePermissionText,
+  syncsToLine, writePermissionText,
 } from './recipesModel.mjs'
 
 // A Diagrams as code Living architecture keeps for its "Keep the diagrams in the repo too" (companions.mjs).
@@ -62,8 +64,8 @@ const COMPANION_WAITS = 'Starts once you keep Living architecture\'s first diagr
 // what Slatebox keeps for a companion: its permission names that folder and branch
 const COMPANION_KEEPS = ['repo', 'folder', 'branch']
 
-/** A recipe that keeps slates in step with files (a sync map): it offers Save to repo now. */
-const syncsSlates = (manifest) => (manifest?.triggers || []).some((t) => t.kind === 'slate_saved')
+/** A recipe that keeps slates in step with files (a sync map, or Sync to GitHub on): it offers Save to repo now. */
+const syncsSlates = (manifest, instance = null) => Boolean(instance?.repoSync?.on) || (manifest?.triggers || []).some((t) => t.kind === 'slate_saved')
 
 function download(path, content) {
   const url = URL.createObjectURL(new Blob([content], { type: 'text/plain;charset=utf-8' }))
@@ -187,7 +189,9 @@ function RecipeDetails({ instance, manifest, canEdit, initial, onClose }) {
     const triggers = scheduleChanged ? withSchedule(instance.triggers, cron, browserZone()) : undefined
     try { await recipesApi.update({ instanceId: instance._id, config: sent, ...(triggers && { triggers }) }); setNote('Saved. The next run uses these settings.') } catch (e) { setNote(recipeErrorWords(e)) }
   }
-  const tabs = DETAIL_TABS.filter(([id]) => (id !== 'outside' || (manifest?.writes || []).length) && (id === 'runs' || canEdit))
+  // Changes outside Slatebox: the recipe's own writes, and Sync to GitHub's permissions (held by its keeper, via repoSync)
+  const syncGrants = (got?.grants || []).some((g) => g?.via === 'repoSync') || Boolean(instance.repoSync?.on || got?.recipe?.repoSync?.on)
+  const tabs = DETAIL_TABS.filter(([id]) => (id !== 'outside' || (manifest?.writes || []).length || syncGrants) && (id === 'runs' || canEdit))
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="lg" aria-labelledby="recipe-details-title">
       <DialogTitle id="recipe-details-title">{instance.name}</DialogTitle>
@@ -212,6 +216,8 @@ function RecipeDetails({ instance, manifest, canEdit, initial, onClose }) {
               )}
               <Button variant="contained" disableElevation sx={{ justifySelf: 'start' }} onClick={saveSettings}>Save settings</Button>
               {note && <Typography role="status" variant="body2">{note}</Typography>}
+              {/* Sync to GitHub: every recipe but the keeper itself (a companion's sync is set on the recipe it keeps) */}
+              {!instance.companionOf && repoSyncBlock(manifest || { id: instance.recipeId }).offered && <RepoSyncSettings instance={instance} manifest={manifest} canEdit={canEdit} />}
             </Box>
           )}
           {tab === 'hooks' && <RecipeHooks instance={instance} manifest={manifest} />}
@@ -365,6 +371,7 @@ function InstanceCard({ instance: listed, manifest, role, onSetUp, onOpen }) {
       <Typography variant="body2" data-recipe-run-status={instance.running ? 'running' : instance.state}>{runStatusLine(instance)}</Typography>
       <Typography variant="body2" color="text.secondary">{instance.state === 'draft' ? (instance.companionOf ? COMPANION_WAITS : outputsLine(manifest)) : nextRunLine(instance)}</Typography>
       {instance.companionOf && <Typography variant="caption" color="text.secondary" data-recipe-companion={instance.companionOf}>{COMPANION_LINE}</Typography>}
+      {syncsToLine(instance.repoSync) && <Typography variant="caption" color="text.secondary" sx={{ minWidth: 0, overflowWrap: 'anywhere' }} data-recipe-syncs-to={instance._id}>{syncsToLine(instance.repoSync)}</Typography>}
       {creditsPaused(instance) && <Typography variant="body2" color="warning.main" data-recipe-credits-paused={instance._id}>{CREDITS_PAUSED_LINE}</Typography>}
       {Number.isFinite(instance.tokensThisMonth) && instance.tokensThisMonth > 0 && (
         <Typography variant="caption" color="text.secondary">{formatTokens(instance.tokensThisMonth)} agent tokens this month</Typography>
@@ -372,7 +379,7 @@ function InstanceCard({ instance: listed, manifest, role, onSetUp, onOpen }) {
       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
         {instance.state === 'draft' && canEdit && !instance.companionOf && <Button size="small" variant="contained" disableElevation onClick={() => onSetUp(instance)}>Finish setting up</Button>}
         {instance.state === 'active' && canEdit && <Button size="small" variant="outlined" disabled={busy} onClick={() => act(() => recipesApi.run({ instanceId: instance._id, reason: 'Run now' }), 'Started. It shows in Runs.')}>Run now</Button>}
-        {instance.state === 'active' && editor && syncsSlates(manifest) && (
+        {instance.state === 'active' && editor && syncsSlates(manifest, instance) && (
           <Button size="small" variant="outlined" disabled={busy} data-recipe-save-now={instance._id}
             onClick={() => act(() => recipesApi.saveNow({ instanceId: instance._id }), 'Saving to the repository now. It shows in Runs.')}>Save to repo now</Button>
         )}
@@ -395,7 +402,7 @@ function InstanceCard({ instance: listed, manifest, role, onSetUp, onOpen }) {
       <Menu anchorEl={menu} open={Boolean(menu)} onClose={() => setMenu(null)}>
         <MenuItem onClick={() => { setMenu(null); onOpen(instance, 'settings') }}>Settings</MenuItem>
         <MenuItem onClick={() => { setMenu(null); onOpen(instance, 'hooks') }}>Webhooks</MenuItem>
-        {(manifest?.writes || []).length > 0 && <MenuItem onClick={() => { setMenu(null); onOpen(instance, 'outside') }}>Changes outside Slatebox</MenuItem>}
+        {((manifest?.writes || []).length > 0 || instance.repoSync?.on) && <MenuItem onClick={() => { setMenu(null); onOpen(instance, 'outside') }}>Changes outside Slatebox</MenuItem>}
         {mine && <MenuItem onClick={() => { setMenu(null); setSheet('save') }}>Save to library</MenuItem>}
         {mine && <MenuItem onClick={() => { setMenu(null); setSheet('save') }}>Share with my team</MenuItem>}
         <MenuItem onClick={() => { setMenu(null); setSheet('copy') }}>Make a copy in my project</MenuItem>

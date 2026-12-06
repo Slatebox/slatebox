@@ -6,7 +6,9 @@
 // that opens its details above it: "Synced with acme/api docs/architecture/checkout.mmd @ 1a2b3c4",
 // whether edits wait to go out or wait in the pull request, and Save to repo now for editors (the
 // export runs at once instead of 10 minutes after the last edit). Closed, it covers next to nothing of
-// the canvas. Read with recipes.syncedOn; nothing shows on a slate no recipe syncs.
+// the canvas. Read with recipes.syncedOn; nothing shows on a slate no recipe syncs. A slate Sync to GitHub
+// keeps one way (a board, a document, a status slate, a mind map or plan the recipe rebuilds: its file is
+// never read back) says so: "Synced to acme/api docs/roadmap/roadmap.md, edit here".
 import React, { useEffect, useRef, useState } from 'react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -14,7 +16,7 @@ import Paper from '@mui/material/Paper'
 import Typography from '@mui/material/Typography'
 import SyncIcon from '@mui/icons-material/Sync'
 import recipesApi from './recipesApi'
-import { recipeErrorWords, syncedChip, syncedLine, syncedState } from './recipesModel.mjs'
+import { isOneWay, oneWayLine, recipeErrorWords, syncedChip, syncedLine, syncedState } from './recipesModel.mjs'
 
 const REFRESH_MS = 60000
 
@@ -55,7 +57,7 @@ export default function SyncedWithRepo({ slate, canEdit }) {
   return (
     <Box data-synced-with-repo="" sx={{ position: 'relative', display: { xs: 'none', md: 'block' } }}>
       <Button ref={chipRef} size="small" variant="outlined" aria-expanded={open} aria-controls="synced-with-repo-panel" startIcon={<SyncIcon aria-hidden />}
-        onClick={() => setOpen(!open)} title={synced.map(syncedLine).join('\n')}
+        onClick={() => setOpen(!open)} title={synced.map((s) => (isOneWay(s) ? oneWayLine(s) : syncedLine(s))).join('\n')}
         sx={{ bgcolor: 'background.paper', '&:hover': { bgcolor: 'background.paper' }, maxWidth: 280, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'inline-flex', justifyContent: 'flex-start' }}>
         <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{syncedChip(synced)}</Box>
       </Button>
@@ -64,7 +66,7 @@ export default function SyncedWithRepo({ slate, canEdit }) {
           sx={{ position: 'absolute', bottom: 40, left: 0, width: 'min(360px, calc(100vw - 32px))', display: 'grid', gap: 0.75, p: 1.25 }}>
           {synced.map((s) => (
             <Box key={s.instanceId} sx={{ display: 'grid', gap: 0.5 }}>
-              <Typography variant="body2" fontWeight={650} sx={{ overflowWrap: 'anywhere' }}>{syncedLine(s)}</Typography>
+              <Typography variant="body2" fontWeight={650} sx={{ overflowWrap: 'anywhere' }} data-synced-direction={isOneWay(s) ? 'one-way' : 'two-way'}>{isOneWay(s) ? oneWayLine(s) : syncedLine(s)}</Typography>
               <Typography variant="caption" color="text.secondary">{syncedState(s)}</Typography>
               {canEdit && s.canSave && (
                 <Button size="small" variant="outlined" sx={{ justifySelf: 'start' }} disabled={busy !== null} onClick={() => saveNow(s)}>Save to repo now</Button>

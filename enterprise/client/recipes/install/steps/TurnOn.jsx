@@ -4,8 +4,8 @@
 // Turn on: what the preview showed, one switch (Apply updates automatically, on: the person just saw
 // what it makes, so its first run saves directly, one undo per update; off: each update waits to be
 // kept), and Turn on. Then its first run live (recipes.runsFor) until "Your slates are ready", with a
-// link to each slate and the project. Living architecture keeping its diagrams in the repo says, above
-// the button, the pull request turning it on lets Slatebox open, and after, where it comes from; the
+// link to each slate and the project. A recipe with Sync to GitHub on (any recipe) says, above the
+// button, what turning it on lets Slatebox write there, and after, "Syncing to …"; the
 // recipe often added beside it (a template's also) is one click away. A recipe that runs from a webhook
 // shows its address once, and Send a test.
 import React, { useEffect, useState } from 'react'
@@ -23,7 +23,7 @@ import recipesApi from '../../recipesApi'
 import WebhookShownOnce from '../../WebhookShownOnce'
 import { recipeErrorWords } from '../../recipesModel.mjs'
 import { recipeTemplate } from '/imports/api/common/recipe-templates.mjs'
-import { APPLY_AUTO_HELP, APPLY_AUTO_LABEL, alsoOffer, runFinished, runLine, turnOnWrites } from '../wizardModel.mjs'
+import { APPLY_AUTO_HELP, APPLY_AUTO_LABEL, alsoOffer, runFinished, runLine, syncingLine, turnOnWrites } from '../wizardModel.mjs'
 import PreviewShown from './PreviewShown'
 import StepActions from './StepActions'
 import RunNote from './RunNote'
@@ -36,7 +36,7 @@ function Progress({ view, refresh }) {
   const done = runFinished(run)
   // the slates it made are listed once its first run is done
   useEffect(() => { if (done && !(view.slates || []).length) refresh(false) }, [done]) // eslint-disable-line react-hooks/exhaustive-deps
-  const keepsRepo = view.recipe?.id === 'github-architecture' && view.options?.keepInRepo !== false
+  const syncing = syncingLine(view)
   const also = view.recipe?.id ? alsoOffer(recipeTemplate(view.recipe.id), view.projectId) : null
   return (
     <Box aria-live="polite" sx={{ display: 'grid', gap: 1 }} data-install-progress={run?.state || 'waiting'}>
@@ -47,7 +47,7 @@ function Progress({ view, refresh }) {
           {view.slates.map((s) => <li key={s.shareId}><RouterLink to={`/canvas/${s.shareId}`}>{s.name}</RouterLink></li>)}
         </Box>
       )}
-      {done && keepsRepo && <Typography variant="body2">Diagrams as code opens a pull request with these diagrams on the slatebox/architecture branch now that the first build is saved. It shows in the project&apos;s Recipes tab.</Typography>}
+      {done && syncing && <Typography variant="body2" data-install-syncing="">{syncing}</Typography>}
       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
         {done && also && <Button component={RouterLink} to={also.to} variant="outlined" data-install-also="">{also.label}</Button>}
         {view.projectId && <Button component={RouterLink} to={`/projects/${view.projectId}?tab=recipes`}>Open the project</Button>}

@@ -7,6 +7,7 @@
 // delivery tables. The server checks everything again (enterprise/server/recipes/*): the UI only
 // leaves out what would be refused, so no control does nothing.
 import { specBranch } from '/imports/api/common/recipe-spec.mjs'
+import { EACH_READ_REPO, REPO_SYNC_ERRORS, normalizeRepoSync, permissionWords, repoSyncLine } from '../../common/recipes/repo-sync.mjs'
 
 export const RECIPES_OFF_COPY = 'An admin turns recipes on in Admin › Recipes.'
 
@@ -463,6 +464,8 @@ export const WRITE_KIND_WORDS = Object.freeze({
   'github.check_run': (s) => `Add a check to pushes in ${list(s.repos, 'the chosen repos')}`,
   'github.pr_comment': (s) => `Comment on pull requests in ${list(s.repos, 'the chosen repos')}, one comment kept up to date`,
   // a branchPrefix ending in / covers the branches under it; without, exactly that one branch
+  // Sync to GitHub's direct commits: exactly one branch (the default one only when the person said so)
+  'github.commit': (s) => `Commit to ${s.branch || 'the branch you name'} in ${list(s.repos, 'the chosen repos')}${s.defaultBranch ? ' (no review)' : ''}, changing only ${list(s.paths, 'its folder')}`,
   'github.pull_request': (s) => `Open pull requests in ${list(s.repos, 'the chosen repos')} ${typeof s.branchPrefix === 'string' && !s.branchPrefix.endsWith('/') ? `from ${s.branchPrefix}` : 'on branches named slatebox/…'}, changing only ${list(s.paths, 'the mapped files')}`,
   'slack.post': (s) => `Post to ${list((s.channels || []).map((c) => (String(c).startsWith('#') ? c : `#${c}`)), 'the chosen channels')}`,
   'google.write_sheet': (s) => `Write back to ${list(s.files, 'the chosen sheets')}`,
@@ -853,7 +856,8 @@ export function recipeErrorWords(error) {
     not_found: 'This recipe isn’t here any more.',
     timeout: 'The preview took too long. Try fewer repos or channels.',
   }
-  return words[code] || error?.reason || 'That didn’t work. Try again.'
+  // a Sync to GitHub refusal (enterprise/common/recipes/repo-sync.mjs): the server's sentence when it gave one
+  return words[code] || error?.reason || REPO_SYNC_ERRORS[code]?.words || 'That didn’t work. Try again.'
 }
 
 export const DESCRIBE_PROMPT = 'Describe what it should keep up to date'
@@ -954,4 +958,138 @@ export function autoAskWords(ask = {}) {
     body: `${agent} keeps ${ask.name || 'these slates'} up to date. Yes: its next runs save their changes directly, and each run is one undo. Not now: they keep arriving as suggestions for you to keep.`,
     after: 'You can change this any time on its card in the project\'s Recipes tab. Its status slate says which it does.',
   }
+}
+
+// ── Sync to GitHub (every recipe: enterprise/common/recipes/repo-sync.mjs) ──────────────────────────
+export { repoSyncLine, permissionWords }
+
+/** What a sync is doing, as its Settings and card say it (RepoSyncView.state). */
+export const REPO_SYNC_STATE_WORDS = Object.freeze({
+  off: 'Not synced',
+  waiting: 'Waiting for its first sync',
+  syncing: 'Syncing now',
+  ok: 'Up to date',
+  held: 'Some files are held',
+  failing: 'Syncing failed',
+  paused: 'Sync paused',
+})
+export const repoSyncStateWords = (view) => REPO_SYNC_STATE_WORDS[view?.on === false ? 'off' : view?.state] || REPO_SYNC_STATE_WORDS.waiting
+
+export const REPO_SYNC_SWITCH = 'Keep these slates in a GitHub repo'
+export const REPO_SYNC_HELP = 'Slatebox writes their files in one folder of the repository and nowhere else. Off by default.'
+export const REPO_SYNC_OFF_NOTE = 'Turning it off keeps the files already in the repository.'
+export const EACH_READ_REPO_WORDS = 'Each repository it reads'
+
+/** The warning shown with Commit to the default branch: "Changes go straight to main with no review. ..." */
+export function defaultBranchWarning(branch) {
+  const name = branch || 'the default branch'
+  return `Changes go straight to ${name} with no review. Anyone watching ${name} sees each update.`
+}
+
+/** "How it writes": a pull request (default), commits to a branch, or commits to the default branch (warned). */
+export function repoSyncModeChoices(defaultBranch) {
+  return [
+    { value: 'pull_request', label: 'Pull request', help: 'One pull request, kept up to date. You merge it.' },
+    { value: 'branch', label: 'Commit to a branch', help: 'Commits go to a branch you name, never the default one. No pull request.' },
+    { value: 'default_branch', label: `Commit to ${defaultBranch || 'the default branch'}`, help: defaultBranchWarning(defaultBranch || null) },
+  ]
+}
+
+/** The repository picker's choices: "Each repository it reads" first for a recipe that reads repositories. */
+export function repoChoices(options = [], { perRepo = false } = {}) {
+  const listed = (options || []).filter((o) => typeof o?.value === 'string').map((o) => ({ value: o.value, label: o.label || o.value }))
+  return perRepo ? [{ value: EACH_READ_REPO, label: EACH_READ_REPO_WORDS }, ...listed.filter((o) => o.value !== EACH_READ_REPO)] : listed
+}
+
+/** "acme/api is public. Anyone on the internet will be able to read these 3 slates, including ones only your team can see now." */
+export function publicConfirmWords(repo, count) {
+  const n = Number.isInteger(count) && count > 0 ? count : null
+  const where = `${repo || 'This repository'} is public. Anyone on the internet will be able to read`
+  if (n === 1) return `${where} this slate, which only your team can see now.`
+  return `${where} ${n ? `these ${n} slates` : 'these slates'}, including ones only your team can see now.`
+}
+export const PUBLIC_CONFIRM_LABEL = 'I understand: anyone can read these slates there'
+
+/**
+ * A fix row for a sync refusal or check: { code, words, fix, url } from REPO_SYNC_ERRORS, the server's own
+ * words first. Takes a refused call (Meteor.Error: error, reason, details), a check's fix, or a code.
+ */
+export function repoSyncFix(given) {
+  if (!given) return null
+  const code = typeof given === 'string' ? given : given.code || given.error || null
+  if (!code) return null
+  const known = REPO_SYNC_ERRORS[code] || null
+  const details = (typeof given === 'object' && (given.details?.details ?? given.details)) || {}
+  const words = (typeof given === 'object' && (given.words || given.reason)) || known?.words || null
+  if (!words) return null
+  return { code, words, fix: known?.fix || null, url: (typeof given === 'object' && given.url) || details.fixUrl || details.connectUrl || null }
+}
+
+/** The fix rows a repository check shows (RepoCheck): not installed, cannot write, protected, folder taken, public. */
+export function repoCheckRows(check) {
+  if (!check) return []
+  const rows = []
+  if (check.fix) rows.push(repoSyncFix(check.fix))
+  else if (check.installed === false) rows.push(repoSyncFix('github_not_installed'))
+  else if (check.canWrite === false) rows.push(repoSyncFix('app_cannot_write'))
+  if (check.branchProtected && !rows.some((r) => r?.code === 'protected_branch')) rows.push(repoSyncFix('protected_branch'))
+  if (check.folderTaken && !rows.some((r) => r?.code === 'folder_taken')) rows.push({ ...repoSyncFix('folder_taken'), words: `“${check.folderTaken.name || 'Another recipe'}” already keeps that folder in this repository. Pick another folder.` })
+  return rows.filter(Boolean)
+}
+
+/** "Shares pull request #86 with Living architecture: infrastructure", or ''. */
+export function sharesWithLine(sharesWith = [], pr = null) {
+  const names = (sharesWith || []).map((s) => s?.name).filter(Boolean)
+  if (!names.length) return ''
+  return `Shares ${pr?.number ? `pull request #${pr.number}` : 'its pull request'} with ${names.join(', ')}`
+}
+
+/** The last sync, in one line: when, the pull request or commit, files changed, held and waiting. */
+export function repoSyncLastLine(last, now = Date.now()) {
+  if (!last) return 'Not synced yet.'
+  const parts = [last.at ? `Last synced ${ago(last.at, now)}` : 'Last synced']
+  if (last.pr?.number) parts.push(`pull request #${last.pr.number}${last.pr.state && last.pr.state !== 'open' ? ` (${last.pr.state})` : ''}`)
+  else if (last.commit?.sha) parts.push(`commit ${String(last.commit.sha).slice(0, 7)}`)
+  parts.push(`${last.written ?? 0} ${last.written === 1 ? 'file' : 'files'} changed`)
+  if (last.held?.length) parts.push(`${last.held.length} held`)
+  if (last.waiting?.length) parts.push(`${last.waiting.length} waiting for permission`)
+  return parts.join(' · ')
+}
+
+/** A recipe card's "Syncs to …" line, or '' when it is not synced. */
+export const syncsToLine = (repoSync) => (repoSync?.on ? `Syncs to ${repoSyncLine(repoSync)}` : '')
+
+/** The permission sentence for a sync, as the grant describes it ("Open one pull request in acme/api ..."). */
+export const repoSyncPermission = (repoSync) => (repoSync?.on && repoSync?.repo ? `${permissionWords(repoSync)}.` : '')
+
+/** The keeper permissions a source recipe shows under Changes outside Slatebox (recipes.get grants with via: repoSync). */
+export function repoSyncGrantRows(grants = []) {
+  return (grants || []).filter((g) => g?.via === 'repoSync' && !g.revokedAt).map((g) => ({
+    kind: g.kind, via: 'repoSync', granted: true, grantId: g._id || g.grantId || null,
+    text: g.describe || writePermissionText(g.kind, g.scope || {}), expiresAt: g.expiresAt || null,
+  }))
+}
+
+/** A one-way synced file's line on its slate: "Synced to acme/api docs/roadmap/roadmap.md, edit here". */
+export function oneWayLine(s) {
+  if (!s?.repo) return ''
+  return `Synced to ${[s.repo, s.path].filter(Boolean).join(' ')}, edit here`
+}
+/** The kinds the recipe rebuilds or a person edits only in Slatebox: their files are never read back. */
+export const ONE_WAY_KINDS = Object.freeze(['board', 'document', 'status', 'mindmap', 'gantt'])
+export const isOneWay = (s) => Boolean(s && (s.direction === 'one-way' || ONE_WAY_KINDS.includes(s.kind)))
+
+/** A public repository and slates only the team sees: the person ticks the confirm first (a recipe's check says so). */
+export const needsPublicConfirm = (value, check) => Boolean(value?.on && check && check.private === false && check.publicWarning)
+
+/**
+ * Whether Sync to GitHub's step (or Save in Settings) must wait: off never waits; on waits for a fine
+ * setting (normalizeRepoSync's problems), the public-repository tick, and the default-branch tick.
+ */
+export function repoSyncBlocked({ value, manifest, name = null, check = null, confirmed = false, confirmedDefault = false } = {}) {
+  if (!value?.on) return false
+  if (normalizeRepoSync(value, manifest, { name }).problems.length) return true
+  if (needsPublicConfirm(value, check) && !confirmed) return true
+  if (value.mode === 'default_branch' && !confirmedDefault) return true
+  return false
 }

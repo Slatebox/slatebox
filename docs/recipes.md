@@ -51,19 +51,24 @@ It shows only the steps a recipe needs:
 4. **Choose** its repositories, channels, teams or files. Every repository is ticked when the GitHub
    installation covers no more than the recipe takes; a single channel or team is ticked for you.
 5. **Options**: only the few settings the recipe names, set to its defaults, each with what it does.
-   Living architecture shows **Keep the diagrams in the repo too** (on, with the pull request it lets
-   Slatebox open), **Name modules with the agent** (on, using your agent allowance) and **Update on
-   every push and nightly** (on). The rest are under **More settings**. Shown once; its button is
-   **Show what it makes**.
-6. **Preview**: the project (when new) and the draft are made now, once, and the first run is worked
-   out on your real data. Nothing is saved or posted, and nothing is allowed yet: the pull-request
-   permission keeping the diagrams in the repo names is given at Turn on.
-7. **Turn on**, with **Apply updates automatically** on: you just saw what it makes, so its first run
+   Living architecture shows **Name modules with the agent** (on, using your agent allowance) and
+   **Update on every push and nightly** (on). The rest are under **More settings**. Shown once; its
+   button is **Show what it makes**.
+6. **Sync to GitHub**, on every recipe (built-in, built from words, from the library): one switch,
+   **Keep these slates in a GitHub repo**, off by default, so **Continue** with nothing changed is
+   fine. Turned on, it asks for the repository, the folder, how it writes and the branch, and shows
+   what goes there, file by file, and the permission it gives. See
+   [Sync to a GitHub repo](#sync-to-a-github-repo).
+7. **Preview**: the project (when new) and the draft are made now, once, and the first run is worked
+   out on your real data. Nothing is saved or posted, and nothing is allowed yet: the permission Sync
+   to GitHub names is given at Turn on.
+8. **Turn on**, with **Apply updates automatically** on: you just saw what it makes, so its first run
    saves directly, one undo per update (turn it off to keep each update by hand). The wizard follows
    the first run to **Your slates are ready**, with a link to each slate; you also get a note in the
    project when it finishes. A webhook recipe shows its address and secret once, with **Send a test**.
-   Living architecture keeping its diagrams in the repo says above the button that turning it on lets
-   Slatebox open one pull request per repository; when its slates are ready, **Also add PR impact**
+   A recipe with Sync to GitHub on says above the button what turning it on lets Slatebox write
+   ("open one pull request in acme/web from slatebox/roadmap, changing only docs/roadmap/. You merge
+   it"), and after, where it syncs. When Living architecture's slates are ready, **Also add PR impact**
    installs that recipe in the same project (Linear roadmap board offers **Also map releases from
    GitHub**).
 
@@ -71,6 +76,92 @@ Signed in with GitHub not connected yet, Living architecture is Connect (then Gi
 **Show what it makes** and **Turn on**; connected already, it is the last two. A setup in progress
 lasts seven days (at most 20 at once per person); leaving after the preview keeps its draft in the
 project, to finish later.
+
+## Sync to a GitHub repo
+
+Every recipe can keep its slates in a folder of a GitHub repository, as files GitHub shows: turn on
+**Keep these slates in a GitHub repo** in its install wizard (the **Sync to GitHub** step), in its
+Settings (the **Sync to GitHub** section), by saying so in Ask Slatebox, or with
+`recipes_set_repo_sync`. It is off until you turn it on, and free on Cloud and on every self-hosted
+install: no plan, no license.
+
+**The repository.** Any repository the Slatebox GitHub App is installed on that you can see; a
+recipe that reads repositories (Living architecture: code and infrastructure) also offers **Each
+repository it reads**. Slatebox checks it as you pick it (`recipes_check_repo_sync`) and says what to
+fix in place: **Connect GitHub** when the App is not installed there (the same one-click install as
+the wizard's Connect step), **Accept Slatebox's updated permissions on GitHub** when an older
+installation cannot write yet, and **Use a pull request instead** when a branch is protected. On a
+self-hosted install it uses the install's own GitHub App, which an admin sets up.
+
+**How it writes.**
+
+| Choice | What happens |
+|---|---|
+| **Pull request** (default) | Commits go to one branch (`slatebox/<recipe>`) and one open pull request is updated in place. You merge it. After it is merged, the branch moves forward to the default branch, never back. |
+| **Commit to a branch** | Commits go straight to a branch you name, never the default one, with no pull request. Slatebox makes the branch if it is missing. Other people's commits on it are expected. |
+| **Commit to the default branch** | Asks you first: "Changes go straight to main with no review. Anyone watching main sees each update." A protected default branch is refused, with **Use a pull request instead**. |
+
+Whatever you choose, Slatebox writes only in the folder you picked (`docs/<recipe>/` by default),
+only files that carry its "Kept by Slatebox" mark or do not exist yet, never in a hidden folder
+(`.github/` and the like) and never at the top of the repository. It never forces a branch back,
+deletes a branch or merges for you.
+
+**What goes there**, file by file:
+
+| Slate | File |
+|---|---|
+| A diagram (flowchart, C4, API, class, state, data) | `<name>.mmd` and a `<name>.md` page GitHub draws |
+| A mind map | `<name>.mmd` (a Mermaid mind map) and its page |
+| A launch plan | `<name>.mmd` (a Mermaid Gantt chart) and its page |
+| A board | `<name>.md`: a table per board (lane, card, owner, due, link), in lane order |
+| A document, index or presentation | `<name>.md` (a presentation: one heading per frame) |
+| The status slate | `status.md`, when you include it |
+| With the draw.io or Excalidraw format | `<name>.drawio` or `<name>.excalidraw` instead of `.mmd`, with no page |
+
+Beside them, `README.md` lists every file with a link to each page (and **Open in Slatebox** for a
+slate anyone may open), and `manifest.json` names each file, its slate, its kind and a hash of its
+content, written the same way every time: a run that would write the same files writes nothing, and
+moving notes changes nothing. Living architecture keeps its own layout under `docs/architecture/`
+(see below); infrastructure's goes in `docs/architecture/infra/`. When both sync to the same
+repository and branch they share one pull request, each keeping only its own files, and the code
+README links the infrastructure one.
+
+**One way.** The recipe rebuilds its slates, so these files are copies: an edit to one in the
+repository is not read back, and the next sync replaces it. Edit the slate instead (a synced board
+or document says "Synced to acme/web docs/roadmap/roadmap.md, edit here"). Slates you map by hand
+in Diagrams as code stay two-way, as before.
+
+**When it syncs.** After each run that changed a slate (two minutes later, gathered), ten minutes
+after the last edit someone makes to a synced slate, and at once with **Save to repo now** (on the
+recipe's card, in its Settings, on a synced slate, or "save it to the repo now" in Ask Slatebox; at
+most 30 an hour per recipe).
+
+**Public repositories.** If the repository is public and a slate it would hold is one only your
+team can see, Slatebox asks first: "acme/api is public. Anyone on the internet will be able to read
+these 3 slates, including ones only your team can see now." Nothing is written until you tick it. If
+a private repository becomes public later, every file is held and the status slate asks you again.
+
+**Held, never changed in secret.** Slatebox removes nothing from your slates' words. A file that
+looks like it holds a secret is held, not edited: the pull request and the status slate list it, and
+you fix the slate or choose **Sync it anyway**. What a format cannot carry (pictures, very long
+labels) is listed under "Not carried over".
+
+**Settings** show the last sync (when, the pull request or commit, files changed, held, waiting
+for permission), **Save to repo now**, **Turn off** (the files already in the repository stay), and
+which recipes share its pull request. The permission it holds is listed under **Changes outside
+Slatebox** in its own words ("Open one pull request in acme/web from slatebox/roadmap, changing only
+docs/roadmap/"), with **Revoke**, which turns the sync off. After five failures in a row the sync
+pauses (the recipe keeps running) and says what to fix.
+
+**Ask Slatebox:** "sync the roadmap recipe to acme/web docs/roadmap", "keep the infrastructure
+diagrams in our repo", "stop syncing the roadmap recipe to GitHub", "save this slate to the repo now",
+"where does the roadmap recipe sync to". Each answers with a card you check and press; nothing is
+written until you press **Turn on sync**. An agent uses `recipes_set_repo_sync`,
+`recipes_check_repo_sync`, `recipes_repo_sync_status` and `recipes_save_now`; it asks its person
+before confirming a public repository or the default branch.
+
+Every sync is in the activity log (`recipe.repo_synced`, with the files written, held and waiting,
+never their contents), and webhooks get `repo.synced`, `repo.sync_held` and `repo.sync_failed`.
 
 ## Build your own recipe
 
@@ -221,8 +312,10 @@ Without a recipe, the free [architecture GitHub Action](architecture-action.md) 
 
 ### Living architecture, kept in the repo too
 
-Turn on **Keep Mermaid files in the repository in step (through a pull request you merge)** in
-Living architecture: code's setup or Settings. Slatebox then adds one Diagrams as code for each repository
+Living architecture's [Sync to GitHub](#sync-to-a-github-repo) is on by default for code, set to
+**Each repository it reads** (its setup's Sync to GitHub step and its Settings; the older **Keep
+Mermaid files in the repository in step** setting became this, and its pull requests carry on).
+Slatebox then adds one Diagrams as code for each repository
 it reads (named "Diagrams as code · acme/api", running for you) and keeps its list of slates for you:
 
 | Slate | File |
@@ -648,7 +741,7 @@ Add it to `RECIPE_MODULES` in `enterprise/server/recipes/index.mjs` and to `CATA
 ## Tests
 
 ```sh
-npm run test:recipes                # the runtime: queue, scheduler, reconcile, webhooks, actions, recipes built from words, banking them
+npm run test:recipes                # the runtime: queue, scheduler, reconcile, webhooks, actions, recipes built from words, banking them, the Sync to GitHub screens
 npm run test:recipes-github         # GitHub vendor, G1–G3, Mermaid, and G1 end to end through the runtime
 npm run test:recipes:slack-google   # Slack, Google and webhook recipes, end to end through the runtime
 npm run test:recipes-linear         # Linear connect, vendor (signed events, GraphQL, writes) and the three Linear recipes, end to end

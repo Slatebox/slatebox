@@ -11,6 +11,7 @@ import MenuItem from '@mui/material/MenuItem'
 import Checkbox from '@mui/material/Checkbox'
 import FormControlLabel from '@mui/material/FormControlLabel'
 import { brandPlanWords } from '../../../api/common/brand-apply.mjs'
+import RepoSyncCard from './RepoSyncCard.jsx'
 
 const frame = { border: 1, borderColor: 'divider', borderRadius: 2, p: 1.5, display: 'grid', gap: 1, mt: 0.5 }
 const row = { display: 'flex', flexWrap: 'wrap', gap: 0.5, alignItems: 'center' }
@@ -265,6 +266,7 @@ export const FACILITATION_CARDS = {
   'settings-changed': SettingsChangedCard,
   'undo-redo': UndoRedoCard,
   'recipe-status': RecipeStatusCard,
+  'repo-sync': RepoSyncCard,
   publish: PublishCard,
   'brand-preview': BrandPreviewCard,
   link: LinkCard,

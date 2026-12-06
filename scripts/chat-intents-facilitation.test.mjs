@@ -36,6 +36,10 @@ const PHRASES = {
   "recipes.pauseMine": ["pause my recipes", "pause all my recipes", "resume my recipes", "turn off our recipes"],
   "recipes.run": ["run the Living architecture recipe now", "run the standup recipe", "run recipe digest now"],
   "recipes.list": ["list my recipes", "show my recipes", "what are my recipes doing", "which recipes are running"],
+  "recipes.repoSync": ["sync this recipe's slates to our repo docs folder", "keep the infrastructure diagrams in our repo", "sync the roadmap recipe to acme/web docs/roadmap", "Sync the standup recipe to GitHub.", "turn on GitHub sync for the roadmap recipe", "keep the Living architecture diagrams in the repository"],
+  "recipes.repoSyncOff": ["stop syncing the roadmap recipe to GitHub", "stop syncing Living architecture to the repo", "turn off repo sync for the roadmap recipe", "don't sync the standup recipe to github any more"],
+  "recipes.saveToRepo": ["save the roadmap recipe to the repo now", "save this slate to the repo now", "push the roadmap recipe to GitHub", "save it to the repository"],
+  "recipes.repoSyncStatus": ["where does the roadmap recipe sync to", "is the roadmap recipe synced", "is Living architecture synced to GitHub", "where does it sync"],
   "library.submit": ["submit to the library", "submit this to the library", "publish this slate to the shared library", "submit to library"],
   "brand.apply": ["apply our brand kit", "use our brand", "apply the brand colors to this slate", "make this on-brand", "brand this slate"],
 };
@@ -61,6 +65,9 @@ test("drawing requests and look-alikes go to the drawing model, not a command", 
     "make a recipe that posts Linear bugs every Monday", "make this a recipe", "what should we vote on?", "A board where ideas go in piles of five",
     "sign up flow: landing, sign up, confirm", "delete the note Pricing page", "copy the notes into a new column", "make the notes blue",
     "start a workshop", "set up a retro", "comment", "versions", "undo everything I did yesterday and redraw the plan with five lanes",
+    // Sync to GitHub: drawing it, or making a new recipe that mentions a repository, is never the sync command
+    "draw a repo sync flow", "Draw how we sync the repo to GitHub", "make a recipe that keeps our roadmap in acme/web docs", "create a recipe that syncs our board to GitHub",
+    "stop syncing with linear", "is this board synced with linear", "keep these notes tidy", "keep this in mind", "save this", "diagram the GitHub sync",
   ]) {
     assert.equal(matchChatIntent(phrase), null, `"${phrase}" is not a command`);
   }
@@ -87,6 +94,13 @@ test("params: minutes, prompts, names and colors are read from the words", () =>
   assert.deepEqual(matchChatIntent("pause my recipes").params, { paused: true });
   assert.deepEqual(matchChatIntent("resume my recipes").params, { paused: false });
   assert.deepEqual(matchChatIntent("run the Standup board recipe now").params, { name: "Standup board" });
+  assert.deepEqual(matchChatIntent("sync the roadmap recipe to acme/web docs/roadmap").params, { name: "roadmap", repo: "acme/web", folder: "docs/roadmap/", on: true });
+  assert.deepEqual(matchChatIntent("keep the infrastructure diagrams in our repo").params, { name: "infrastructure", repo: null, folder: null, on: true });
+  assert.deepEqual(matchChatIntent("sync this recipe's slates to our repo docs folder").params, { name: null, repo: null, folder: null, on: true }, "this recipe, and the default folder under docs/");
+  assert.deepEqual(matchChatIntent("stop syncing the roadmap recipe to GitHub").params, { name: "roadmap", repo: null, folder: null, on: false });
+  assert.deepEqual(matchChatIntent("save this slate to the repo now").params, { name: null });
+  assert.deepEqual(matchChatIntent("where does the roadmap recipe sync to").params, { name: "roadmap" });
+  assert.equal(matchChatIntent("sync the roadmap recipe to acme/web ../../etc").params.folder, null, "a folder that climbs out is never filled in");
   assert.equal(secondsIn("half an hour"), 1800);
   assert.equal(colorFrom("#abc"), "#aabbcc");
   assert.equal(colorFrom("chartreuse-ish"), null);
@@ -155,4 +169,88 @@ test("person-only actions run only from the card's own button", async () => {
   await pressCard(sign.card, { button: "signoff", values: { note: "ok" } }, ctx);
   await pressCard(send.card, { button: "send", values: { target: "C-1" } }, ctx);
   assert.ok(calls.includes("slates.attest") && calls.includes("evidence.send"));
+});
+
+// Sync to GitHub from Ask Slatebox: the form first (nothing is written until Turn on sync), a public
+// repository and the default branch wait on the person's tick, turning it off asks first, and "save it to
+// the repo now" runs Save to repo now for the recipe that keeps this slate.
+function syncCtx(extra = {}) {
+  const calls = [];
+  const views = { r1: { on: false, state: "off", repo: null, folder: "docs/roadmap/", mode: "pull_request", branch: "slatebox/roadmap" } };
+  const ctx = {
+    shareId: "s1", typed: true, slate: { projectId: "p1", name: "Roadmap" },
+    call: async (id, input) => {
+      calls.push([id, input]);
+      if (id === "recipes.list") return { recipes: [{ instanceId: "r1", name: "Roadmap", state: "active" }, { instanceId: "r2", name: "Living architecture: infrastructure", state: "active" }] };
+      if (id === "recipes.mine") return { paused: false, count: 2 };
+      if (id === "recipes.repoSyncStatus") return views[input.instanceId] ?? { on: false, state: "off" };
+      if (id === "recipes.checkRepoSync") return { repo: input.repo, installed: true, canWrite: true, private: true, defaultBranch: "main", fix: null, sharesWith: [] };
+      if (id === "recipes.syncedOn") return { synced: [{ instanceId: "r1", repo: "acme/web", path: "docs/roadmap/roadmap.md", canSave: true }] };
+      if (id === "recipes.setRepoSync") {
+        if (extra.publicRepo && !input.confirmPublic && input.repoSync.on) throw Object.assign(new Error("public"), { error: "confirm_public", reason: "acme/web is public.", details: { details: { count: 3 } } });
+        if (input.repoSync.mode === "default_branch" && !input.confirmDefaultBranch && input.repoSync.on) throw Object.assign(new Error("default"), { error: "confirm_default_branch" });
+        views[input.instanceId] = input.repoSync.on ? { ...input.repoSync, state: "waiting", last: null, sharesWith: [] } : { on: false, state: "off" };
+        return { recipe: {}, repoSync: views[input.instanceId] };
+      }
+      return {};
+    },
+  };
+  return { ctx, calls, writes: () => calls.filter(([id]) => id === "recipes.setRepoSync" || id === "recipes.saveNow") };
+}
+
+test("Sync to GitHub in Ask Slatebox: a prefilled form, nothing written until Turn on sync", async () => {
+  const { ctx, calls, writes } = syncCtx();
+  const out = await startIntent(matchChatIntent("sync the roadmap recipe to acme/web docs/roadmap"), ctx);
+  assert.equal(out.card.kind, "repo-sync");
+  assert.equal(out.card.mode, "form");
+  assert.equal(out.card.instanceId, "r1", "the recipe is found by its name in this slate's project");
+  assert.deepEqual([out.card.repoSync.repo, out.card.repoSync.folder], ["acme/web", "docs/roadmap/"]);
+  assert.ok(calls.some(([id, input]) => id === "recipes.checkRepoSync" && input.repo === "acme/web" && input.writeMode === "pull_request"), "the repository is checked");
+  assert.deepEqual(writes(), [], "only reads so far");
+  for (const button of ["cancel", undefined, "anything"]) await pressCard(out.card, { button }, ctx);
+  assert.deepEqual(writes(), [], "no press but Turn on sync writes");
+  const on = await pressCard(out.card, { button: "turnOn", values: { repo: "acme/web", folder: "docs/roadmap/", mode: "pull_request" } }, ctx);
+  assert.deepEqual(writes().map(([id, input]) => [id, input.instanceId, input.repoSync]), [["recipes.setRepoSync", "r1", { on: true, repo: "acme/web", mode: "pull_request", folder: "docs/roadmap/", branch: "slatebox/roadmap" }]]);
+  assert.match(on.reply, /"Roadmap" syncs to acme\/web docs\/roadmap\/, through a pull request you merge/);
+  assert.equal(on.card.mode, "status");
+  // where it syncs, asked after
+  const where = await startIntent(matchChatIntent("where does the roadmap recipe sync to"), ctx);
+  assert.equal(where.card.mode, "status");
+  assert.match(where.reply, /syncs to acme\/web docs\/roadmap\//);
+});
+
+test("Sync to GitHub in Ask Slatebox: no recipe named, pick one; a public repository and the default branch wait on the tick", async () => {
+  const { ctx, writes } = syncCtx({ publicRepo: true });
+  const out = await startIntent(matchChatIntent("keep these slates in our repo"), ctx);
+  assert.equal(out.card.instanceId, null, "two recipes here: which one?");
+  assert.deepEqual(out.card.recipes.map((r) => r.instanceId), ["r1", "r2"]);
+  const picked = await pressCard(out.card, { button: "pick", values: { instanceId: "r2" } }, ctx);
+  assert.equal(picked.card.instanceId, "r2");
+  const refused = await pressCard(picked.card, { button: "turnOn", values: { repo: "acme/web" } }, ctx);
+  assert.deepEqual(refused.card.confirm, { kind: "public", count: 3 });
+  assert.match(refused.reply, /acme\/web is public\. Anyone on the internet will be able to read 3 slates/);
+  const confirmed = await pressCard(refused.card, { button: "turnOn", values: { repo: "acme/web", confirmPublic: true } }, ctx);
+  assert.equal(confirmed.card.mode, "status");
+  assert.equal(writes().at(-1)[1].confirmPublic, true, "the tick goes with the call");
+  const branch = await pressCard({ ...picked.card }, { button: "turnOn", values: { repo: "acme/web", mode: "default_branch", confirmPublic: true } }, ctx);
+  assert.equal(branch.card.confirm.kind, "default_branch");
+});
+
+test("Sync to GitHub in Ask Slatebox: turning it off asks first and keeps the files; save it to the repo now", async () => {
+  const { ctx, writes } = syncCtx();
+  const on = await startIntent(matchChatIntent("sync the roadmap recipe to acme/web docs/roadmap"), ctx);
+  await pressCard(on.card, { button: "turnOn", values: { repo: "acme/web", folder: "docs/roadmap/" } }, ctx);
+  const off = await startIntent(matchChatIntent("stop syncing the roadmap recipe to GitHub"), ctx);
+  assert.equal(off.card.mode, "off");
+  assert.match(off.reply, /The files already in the repository stay/);
+  assert.equal(writes().length, 1, "asking writes nothing");
+  const done = await pressCard(off.card, { button: "turnOff" }, ctx);
+  assert.deepEqual(writes().at(-1)[1], { instanceId: "r1", repoSync: { on: false } });
+  assert.match(done.reply, /Stopped syncing "Roadmap"\. The files already in the repository stay\./);
+  const save = await startIntent(matchChatIntent("save this slate to the repo now"), ctx);
+  assert.deepEqual(writes().at(-1), ["recipes.saveNow", { instanceId: "r1", shareId: "s1" }], "the recipe that keeps this slate");
+  assert.match(save.reply, /Saving this slate to acme\/web now/);
+  // words the person did not type wait for a click
+  const outside = await startIntent(matchChatIntent("save the roadmap recipe to the repo now"), { ...ctx, typed: false });
+  assert.equal(outside.card.kind, "confirm");
 });
