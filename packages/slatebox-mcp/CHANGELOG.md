@@ -13,6 +13,19 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.20.10] - 2026-12-06
+
+### Added
+
+- **library:** /infographics, public and copyable on Cloud and self-host ([af1898dd](https://github.com/Slatebox/slatebox/commit/af1898dddac8c703b77dcb1d0860a0bc045b4d1e))
+- **ask:** make an infographic, a presentation or a course from the start pane ([f531119a](https://github.com/Slatebox/slatebox/commit/f531119a73de84c5f0bc0ea85f4939b71ecd6328))
+- **courses:** the quality bar never refuses; Slatebox coaches and improves the course in conversation ([3d7d3c26](https://github.com/Slatebox/slatebox/commit/3d7d3c269a7f679613d75356169bf53084546b28))
+
+### Fixed
+
+- **courses:** coaching keeps the better course, targets what the bar still misses, never dead-ends on inferred sensitivity ([59de91eb](https://github.com/Slatebox/slatebox/commit/59de91eb5e5ab12bfbe63c5ab5eeb7e8d36a617b))
+- **courses:** a quality review that cannot run never blocks a publish; a reviewer listing survives an unchanged republish ([b2d64f4f](https://github.com/Slatebox/slatebox/commit/b2d64f4fab0917c5d3568f8e1b76c5d7669dba70))
+
 ## [0.20.9] - 2026-12-06
 
 ### Added
@@ -593,7 +606,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.9...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.10...HEAD
+[0.20.10]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.9...slatebox-mcp%400.20.10
 [0.20.9]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.8...slatebox-mcp%400.20.9
 [0.20.8]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.7...slatebox-mcp%400.20.8
 [0.20.7]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.6...slatebox-mcp%400.20.7
