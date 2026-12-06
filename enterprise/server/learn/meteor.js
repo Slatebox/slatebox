@@ -3,22 +3,30 @@
 //
 // The Meteor side of team learning: the team's course rules (learnTeamRules), the reminders sent (learnReminders), the
 // app's learn services (server/learn/meteor.js), an in-app message for a reminder, the sweep that applies every team's
-// rules hourly, and a team member's certificate as evidence for Send to compliance tool (team admins).
+// rules hourly, and a team member's certificate as evidence for Send to compliance tool (team admins). Training and
+// exercise evidence (evidence.mjs): training reports and after-action reports (learnEvidenceReports), their recurring
+// sends (learnEvidenceSchedules, on the same hourly sweep), each report a source for Send to compliance tool too.
 import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
 import CONSTANTS from '/imports/api/common/constants'
-import { Messages, Projects } from '/imports/api/common/models'
+import { Messages, Organizations, Projects } from '/imports/api/common/models'
 import { teamPerson } from '/server/common/team-person'
 import { memberSelector, membershipIn } from '/server/teams/memberships.mjs'
 import { learn } from '/server/learn/meteor'
 import { addEvidenceSource } from '/server/evidence/bundles.mjs'
+import { credentials } from '/server/credentials/meteor'
+import { writeZip } from '/server/diagram-import/zip.mjs'
+import { authorNameOf } from '/server/common/slate-authors.mjs'
 import { createTeamLearning } from './service.mjs'
+import { createTrainingEvidence } from './evidence.mjs'
 
 const TeamRules = new Mongo.Collection('learnTeamRules')
 const Reminders = new Mongo.Collection('learnReminders')
+const EvidenceReports = new Mongo.Collection('learnEvidenceReports')
+const EvidenceSchedules = new Mongo.Collection('learnEvidenceSchedules')
 const SWEEP_MS = 60 * 60 * 1000
 
-export function startTeamLearning() {
+export function startTeamLearning({ evidence = () => null } = {}) {
   const service = createTeamLearning({
     teamPerson,
     teamCourses: (orgId) => Projects.rawCollection().find({ orgId, parentId: null, course: { $type: 'object' } }).toArray(),
@@ -48,6 +56,55 @@ export function startTeamLearning() {
   })
   // A team member's certificate, for the team's admins, through Send to compliance tool (enterprise/server/evidence).
   addEvidenceSource((principal, id, { accept }) => service.evidenceFor(principal, id, { accept }))
+  // Training reports and after-action reports (evidence.mjs), through the same path.
+  const userName = async (userId) => {
+    const user = await Meteor.users.findOneAsync({ _id: userId }, { fields: { profile: 1, isAnonymous: 1 } })
+    return user && !user.isAnonymous ? authorNameOf(user) : ''
+  }
+  const reports = EvidenceReports.rawCollection()
+  const schedules = EvidenceSchedules.rawCollection()
+  reports.createIndex({ orgId: 1, signedAt: -1 }).catch(() => {})
+  reports.createIndex({ 'signedBy.userId': 1, signedAt: -1 }).catch(() => {})
+  schedules.createIndex({ orgId: 1 }).catch(() => {})
+  const trainingEvidence = createTrainingEvidence({
+    teamPerson,
+    teamName: async (orgId) => (await Organizations.findOneAsync({ _id: orgId }, { fields: { name: 1 } }))?.name || '',
+    adminTeams: async (userId) => {
+      const user = await Meteor.users.findOneAsync({ _id: userId }, { fields: { orgId: 1, teams: 1 } })
+      const ids = [...new Set([user?.orgId, ...(user?.teams || []).filter((t) => !t.disabled).map((t) => t.orgId)].filter(Boolean))]
+      const out = []
+      for (const orgId of ids) if ((await teamPerson(userId, orgId))?.isAdmin) out.push(orgId)
+      return out
+    },
+    teamCourses: (orgId) => Projects.rawCollection().find({ orgId, parentId: null, course: { $type: 'object' } }).toArray(),
+    members: async (orgId) => (await Meteor.users.rawCollection().find(memberSelector(orgId), { projection: { _id: 1, isAnonymous: 1 } }).toArray()).filter((user) => !user.isAnonymous),
+    rowsFor: (drive, course) => learn.report.rowsFor(drive, course),
+    userName,
+    certificates: learn.certificates,
+    credentialJson: (id) => credentials?.getCredential?.(id) ?? null,
+    rules: (orgId) => TeamRules.rawCollection().findOne({ _id: orgId }),
+    drive: (projectId) => Projects.rawCollection().findOne({ _id: projectId, course: { $type: 'object' } }),
+    roleFor: async (userId, projectId) => {
+      const drive = await Projects.rawCollection().findOne({ _id: projectId }, { projection: { orgId: 1, ownerId: 1 } })
+      return Boolean(drive) && (drive.ownerId === userId || (Boolean(drive.orgId) && Boolean(await teamPerson(userId, drive.orgId))))
+    },
+    closedRun: (projectId, stepId, sessionId) => learn.sessions.lastClosed(projectId, stepId, sessionId),
+    reports: {
+      insert: (doc) => reports.insertOne(doc),
+      get: (id) => reports.findOne({ _id: id }),
+      forOrg: (orgId) => reports.find({ orgId }, { sort: { signedAt: -1 }, limit: 100 }).toArray(),
+      forUser: (userId) => reports.find({ 'signedBy.userId': userId }, { sort: { signedAt: -1 }, limit: 100 }).toArray(),
+    },
+    schedules: {
+      forOrg: (orgId) => schedules.find({ orgId }).toArray(),
+      put: (doc) => schedules.replaceOne({ _id: doc._id }, doc, { upsert: true }),
+      remove: (id) => schedules.deleteOne({ _id: id }),
+      due: (at) => schedules.find({ kind: 'training', nextAt: { $lte: at } }).limit(100).toArray(),
+    },
+    evidence,
+    zip: writeZip,
+  })
+  addEvidenceSource((principal, id, { accept }) => trainingEvidence.evidenceFor(principal, id, { accept }))
   // Every team's rules, hourly: members who joined since get their courses; lapsing certificates are reminded.
   const sweep = async () => {
     for (const row of await TeamRules.rawCollection().find({ 'rules.0': { $exists: true } }, { projection: { _id: 1 } }).toArray()) {
@@ -58,6 +115,10 @@ export function startTeamLearning() {
       }
     }
   }
-  Meteor.setInterval(() => { sweep().catch(() => null) }, SWEEP_MS)
-  return service
+  Meteor.setInterval(() => {
+    sweep().catch(() => null)
+    // recurring training evidence that is due (evidence.mjs sweep): sent as the admin who set it up
+    trainingEvidence.sweep().catch((error) => console.error('[training evidence] sweep', error?.message)) // eslint-disable-line no-console
+  }, SWEEP_MS)
+  return { ...service, evidence: trainingEvidence }
 }

@@ -19,7 +19,7 @@ const TRASH_DAYS = 30
 
 // What runs as soon as it is said (no card in between): for words the person did not type, a Confirm card first.
 const RUNS_AT_ONCE = new Set(['vote.start', 'timer.set', 'vote.reveal', 'vote.summarize', 'ideas.start', 'ideas.reveal', 'ideas.cluster',
-  'comments.resolve', 'slate.copy', 'trash.restore', 'settings', 'undo', 'redo', 'recipes.pauseMine', 'recipes.run'])
+  'comments.resolve', 'slate.copy', 'trash.restore', 'settings', 'undo', 'redo', 'recipes.pauseMine', 'recipes.run', 'evidence.training'])
 // The requests a Confirm card may run again (rerun), and the actions a Confirm card may call (action): nothing else,
 // whatever a stored card says.
 const RERUN_ON_CONFIRM = new Set([...RUNS_AT_ONCE, 'cards.sync'])
@@ -30,6 +30,7 @@ const SAID_AS = {
   'comments.resolve': 'Resolve the open comments', 'slate.copy': 'Make a copy of this slate', 'trash.restore': 'Restore a slate from the trash',
   settings: 'Change the slate settings', undo: 'Undo your last change', redo: 'Redo your last change',
   'recipes.pauseMine': 'Pause or resume your recipes', 'recipes.run': 'Run a recipe now',
+  'evidence.training': 'Make and send your team\'s training evidence',
 }
 const writesAtOnce = (found) => RUNS_AT_ONCE.has(found.intent) && !(found.intent === 'trash.restore' && !found.params?.name)
   && !(found.intent === 'timer.set' && found.params?.action === 'start' && !found.params?.seconds)
@@ -316,6 +317,8 @@ export async function startIntent(found, ctx) {
       }
       case 'signoff':
         return { reply: 'Signing off records that you reviewed this version. Only your click signs it.', card: { kind: 'sign-off', note: '' } }
+      case 'evidence.training':
+        return await trainingEvidenceCard(ctx, p)
       case 'evidence.send': {
         const latest = await latestSignOff(ctx)
         if (!latest) return { reply: 'Sign off this slate first: a compliance tool takes a signed-off version.', card: { kind: 'sign-off', note: '', then: { intent: 'evidence.send', destination: p.destination } } }
@@ -376,6 +379,40 @@ async function commentsCard(ctx) {
   }
   const open = comments.filter((c) => !c.resolved).length
   return { reply: `${plural(comments.length, 'comment')} on this slate, ${open} open.`, card: { kind: 'comments', notes: [...byNote.values()] } }
+}
+
+/**
+ * "Send our security training evidence to Sprinto": the team's training report (made now, signed by the person: a team
+ * admin) or its latest after-action report, on the same Send card as a signed-off version, with the first control the
+ * tool lists that matches a suggested one filled in. The person's click sends it (evidence.send).
+ */
+async function trainingEvidenceCard(ctx, p) {
+  let report
+  try {
+    if (p.kind === 'exercise') {
+      report = (await ctx.call('learn.evidence.list', { kind: 'exercise' }))?.reports?.[0]
+      if (!report) return { reply: 'There is no after-action report to send yet. End the exercise, then sign off its report with the findings and action items.', card: null }
+    } else {
+      report = (await ctx.call('learn.evidence.training', {}))?.report
+    }
+  } catch (error) { return failure(error) }
+  const out = await evidenceCard(ctx, { attestationId: report.reportId }, p.destination)
+  if (out.card?.kind !== 'evidence') return out
+  const s = report.summary || {}
+  const line = report.kind === 'exercise'
+    ? `${plural(s.participants ?? 0, 'person', 'people')} took part, ${plural(s.findings ?? 0, 'finding')}, ${plural(s.actionItems ?? 0, 'action item')}`
+    : `${s.completed ?? 0} completed, ${s.notCompleted ?? 0} not yet (${String(s.from || '').slice(0, 10)} to ${String(s.to || '').slice(0, 10)})`
+  let target = ''
+  if (out.card.destination) {
+    const found = await ctx.call('learn.evidence.controls', { reportId: report.reportId, destination: out.card.destination }).catch(() => null)
+    target = found?.targets?.[0]?.id || ''
+  }
+  const controls = (report.suggestedControls || []).map((c) => `${c.framework} ${c.code}`)
+  const what = report.kind === 'exercise' ? `The after-action report for ${report.title}` : `Training evidence for ${report.title}`
+  return {
+    reply: `${what} is signed (${line}). It goes as its PDF report${target ? ', to the control your tool lists for it' : ''}. Only your click sends it.`,
+    card: { ...out.card, target, report: { reportId: report.reportId, kind: report.kind, title: report.title, line, controls } },
+  }
 }
 
 async function evidenceCard(ctx, latest, destination) {
