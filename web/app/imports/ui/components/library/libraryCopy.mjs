@@ -7,11 +7,12 @@ export const QUEUE_TABS = Object.freeze([
   { id: 'in_review', label: 'In review' },
   { id: 'published', label: 'Published' },
   { id: 'rejected', label: 'Not accepted' },
-  // public courses publish through the course builder's gate: reported ones, and new ones nobody has looked at yet
+  // public courses, presentations and infographics are published at once (owner 2026-12-06): reported or hidden ones,
+  // link-only ones waiting for the catalog, and new ones nobody has looked at yet (noindex until indexed)
   { id: 'reported', label: 'Reported' },
-  // asked for the public catalog while under the quality bar: link only until a reviewer lists it (owner 2026-12-05)
+  // link only until a reviewer lists it: a course under the quality bar, a deck or infographic that missed a check
   { id: 'catalog_review', label: 'Catalog requests' },
-  { id: 'auto_published', label: 'New courses' },
+  { id: 'auto_published', label: 'New' },
 ])
 export const KIND_FILTERS = Object.freeze([
   { id: '', label: 'All' },
@@ -19,6 +20,7 @@ export const KIND_FILTERS = Object.freeze([
   { id: 'slate', label: 'Slates' },
   { id: 'presentation', label: 'Presentations' },
   { id: 'infographic', label: 'Infographics' },
+  { id: 'course', label: 'Courses' },
   { id: 'integration', label: 'Integrations' },
 ])
 /**
@@ -82,6 +84,10 @@ export function authorStatus(item) {
   const waiting = item.reviewStatus || item.status
   if (item.status === 'published' && item.reviewStatus === 'changes_requested') return { id: 'changes_requested', label: 'Update needs changes', tone: 'warning' }
   if (item.status === 'published' && item.reviewStatus === 'rejected') return { id: 'published', label: 'Published · update not accepted', tone: 'success' }
+  // a presentation or infographic published link only, waiting in review for the library
+  if (item.status === 'published' && item.listing?.catalog === 'in_review') return { id: 'published', label: 'Published · link only, in review for the library', tone: 'info' }
+  if (item.status === 'published' && item.listing?.catalog === 'link_only') return { id: 'published', label: 'Published · link only', tone: 'success' }
+  if (item.status === 'hidden') return { id: 'published', label: 'Hidden while it is checked', tone: 'warning' }
   if (item.status === 'published' && item.pendingVersion) return { id: 'published', label: 'Published · update waiting for review', tone: 'success' }
   switch (waiting) {
     case 'draft': return { id: 'draft', label: 'Draft', tone: 'default' }
@@ -174,6 +180,40 @@ export function diffLines(diff = {}) {
 
 /** The sentence under a publish dialog: what the author agrees to. */
 export const PUBLISH_LINE = 'Once approved, anyone can find, copy and change it. Shared under CC BY 4.0.'
+// A presentation or infographic is published at once, as a public course is (owner 2026-12-06).
+export const OPEN_PUBLISH_LINE = 'Published at once: it shows in the library under New, and anyone can find, copy and change it. Search engines and agents list it once an administrator indexes it. Shared under CC BY 4.0.'
+/** The publish dialog's line for a kind. */
+export const publishLineFor = (kind) => (kind === 'presentation' || kind === 'infographic' ? OPEN_PUBLISH_LINE : PUBLISH_LINE)
+/**
+ * Whether the author may publish (or send) again: never while a reviewer has it, or while it waits for review; a
+ * presentation or infographic published at once may publish an update whenever it is not in review or hidden.
+ */
+export function canPublishAgain(item) {
+  if (!item) return true
+  if (['draft', 'changes_requested', 'rejected', 'unpublished'].includes(item.status)) return true
+  if (item.status !== 'published') return false
+  if (item.listing) return !['in_review'].includes(item.reviewStatus)
+  return !item.reviewStatus || ['changes_requested', 'rejected'].includes(item.reviewStatus)
+}
+// Admin tools › Library: every review state the queue counts (LibraryQueueCard), across kinds.
+export const QUEUE_CARD_STATES = Object.freeze(['waiting', 'catalog_review', 'reported', 'auto_published'])
+export const QUEUE_CARD_INTRO = 'Courses, presentations and infographics people published, and smart components, slates, recipes and integrations sent for review.'
+export const QUEUE_CARD_FINE = 'Courses, presentations and infographics are public at once; search engines and agents list them only once you index them. One that misses a check stays link only until you list it, and you can refine a presentation or infographic with the agent before it goes into the library. Smart components, slates, recipes and integrations are public only once you approve them.'
+/** The card's line from the queue's totals ({ waiting, catalog_review, reported, auto_published }), or the intro while unknown. */
+export function queueCardLine(counts) {
+  if (!counts) return QUEUE_CARD_INTRO
+  const parts = [
+    [counts.waiting, 'waiting for review'], [counts.catalog_review, 'link only, waiting for the catalog'],
+    [counts.reported, 'reported or hidden'], [counts.auto_published, 'new, not indexed yet'],
+  ].filter(([n]) => Number.isInteger(n) && n > 0).map(([n, words]) => `${n} ${words}`)
+  return parts.length ? `${parts.join(' · ')}.` : 'Nothing waiting.'
+}
+/** What the publish dialog says once library.submit answered: a presentation or infographic is out at once, or link only in review. */
+export function publishedWords(answer) {
+  if (answer?.listing?.state === 'listed') return 'Published. It is in the library under New now.'
+  if (answer?.listing?.state === 'in_review') return 'Published link only for now: anyone with the link can open it, and it is in review for the library.'
+  return 'Sent for review. You will hear back here and by email.'
+}
 
 /**
  * What a slate is published as from Share: an infographic where infographics are on and the slate holds an infographic

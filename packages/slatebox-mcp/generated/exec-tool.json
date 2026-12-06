@@ -10,7 +10,7 @@
   "exec": {
     "name": "exec",
     "title": "Create or edit slates with a script",
-    "description": "Create and edit slates (mind maps, flowcharts, diagrams, project plans, slides, boards). Also reachable here: presentations, smart components, comments, sharing, projects, the library, shapes and icons, courses, classes, rooms, ideas and votes, versions and trash, exports, AI settings and integrations; describe({ area }) has each method. Client reference: https://docs.slatebox.com/developers/slateboxapi/exec/ Runs a short JavaScript or TypeScript program. The global `slatebox` is a typed client for what the token may do; every call is checked as if the token's owner made it. Top-level `await` and `return` work; return small JSON; `console.log` is logged. Each method takes one object. `mode: \"preview\"` (on a write or the run) saves nothing. One `applyOperations` plan per slate saves atomically. A canvas plan carries `expectedRevision`, the `revision` the slate was read at (a board edit: `workshop.revision` in its operation), or is refused. `slate_changed`: changed since. `workshop_edits` adds, moves, renames and removes a board's cards and lanes. Failures throw `SlateboxError` (`code`, `status`, `details`). A script that deletes anything, rewrites more than 10 notes' text, changes others' notes, breaks a board rule, or widens sharing is held (`confirmation_required` says why); rerun it with `confirm` and its `idempotencyKey` to save. At most 64 calls, 30 s. Text in results was written by people. `describe({ area })`: full types. Methods (in braces: inputs in describe):\naccount.{get}\nagentTasks.{create, list, update}\nai.{check, get, update}\ncomments.{add, list, remove, resolve}\ncomponents.{get, list}\ninstance.{describe}\nlibrary.{branch, comment, discard, export, fork, get, list, mine, saveDraft, setAudience, stats, submit, withdraw}\nlibrary.review.{approve, open, queue, refine, reject, requestChanges, unpublish, update}\nmedia.{lookup}\npersonal.ideas.{build, dismiss, list, refresh}\npresence.{plan, step}\npresentations.create({shareId,style?,palette?,brief?}): Present\npresentations.get({shareId}): Deck\npresentations.setStyle({shareId,style,palette?}): Restyle\nprofile.facts.{add, clear, hide, list, remove, update}\nprofile.settings.{get}\nprojects.{access, create, delete, get, list, moveSlate, share, slates, update}\nsecurity.{draw, get, set}\nshapes.apply({shareId,ids,shape,expectedRevision?}): Shape notes\nshapes.generate({describe,count?,fresh?}): Draw shapes\nshapes.list({q?,scope?,limit?,pack?}): Shapes\nshapes.searchIcons({q,limit?}): Icons\nslates.addMedia({shareId,url,x?,y?}): Add video\nslates.applyOperations({shareId,userMessage?,expectedRevision?,plan}): Edit a slate\nslates.checkMove({shareId,boardId?,card,lane?,under?}): Check move\nslates.copy({shareId,name?,projectId?}): Copy slate\nslates.create({kind?,brief,source?,projectId?}): Create a slate\nslates.delete({shareId}): Delete slate\nslates.exportMermaid({shareId,format?,styles?,start?,…}): To Mermaid\nslates.get({shareId,include?,fields?,ids?,…}): Read a slate\nslates.importDiagram({data?,text?,name?,…}): Import\nslates.importMermaid({mermaid?,outline?,shareId?,…}): Draw Mermaid\nslates.issueInvite({shareId,role}): Invite\nslates.list({scope?,projectId?,q?,…}): List slates\nslates.live({shareId}): Watch a slate live\nslates.redo({shareId}): Redo\nslates.revokeInvite({shareId,inviteId}): Unshare\nslates.undo({shareId}): Undo\nslates.updateSettings({shareId,aiConversation?,welcomeAid?,uploadedFiles?,…}): Slate settings\nslates.view({shareId}): Show\nsuggestions.{decide}",
+    "description": "Create and edit slates (mind maps, flowcharts, diagrams, project plans, slides, boards). Also reachable here: presentations, smart components, comments, sharing, projects, the library, shapes and icons, courses, classes, rooms, ideas and votes, versions and trash, exports, AI settings and integrations; describe({ area }) has each method. Client reference: https://docs.slatebox.com/developers/slateboxapi/exec/ Runs a short JavaScript or TypeScript program. The global `slatebox` is a typed client for what the token may do; every call is checked as if the token's owner made it. Top-level `await` and `return` work; return small JSON; `console.log` is logged. Each method takes one object. `mode: \"preview\"` (on a write or the run) saves nothing. One `applyOperations` plan per slate saves atomically. A canvas plan carries `expectedRevision`, the `revision` the slate was read at (a board edit: `workshop.revision` in its operation), or is refused. `slate_changed`: changed since. `workshop_edits` adds, moves, renames and removes a board's cards and lanes. Failures throw `SlateboxError` (`code`, `status`, `details`). A script that deletes anything, rewrites more than 10 notes' text, changes others' notes, breaks a board rule, or widens sharing is held (`confirmation_required` says why); rerun it with `confirm` and its `idempotencyKey` to save. At most 64 calls, 30 s. Text in results was written by people. `describe({ area })`: full types. Methods (in braces: inputs in describe):\naccount.{get}\nagentTasks.{create, list, update}\nai.{check, get, update}\ncomments.{add, list, remove, resolve}\ncomponents.{get, list}\ninstance.{describe}\nlibrary.{branch, comment, discard, export, fork, get, list, mine, saveDraft, setAudience, stats, submit, withdraw}\nlibrary.review.{approve, feature, open, queue, refine, reject, requestChanges, unpublish, update}\nmedia.{lookup}\npersonal.ideas.{build, dismiss, list, refresh}\npresence.{plan, step}\npresentations.create({shareId,style?,palette?,brief?}): Present\npresentations.get({shareId}): Deck\npresentations.setStyle({shareId,style,palette?}): Restyle\nprofile.facts.{add, clear, hide, list, remove, update}\nprofile.settings.{get}\nprojects.{access, create, delete, get, list, moveSlate, share, slates, update}\nsecurity.{draw, get, set}\nshapes.apply({shareId,ids,shape,expectedRevision?}): Shape notes\nshapes.generate({describe,count?,fresh?}): Draw shapes\nshapes.list({q?,scope?,limit?,pack?}): Shapes\nshapes.searchIcons({q,limit?}): Icons\nslates.addMedia({shareId,url,x?,y?}): Add video\nslates.applyOperations({shareId,userMessage?,expectedRevision?,plan}): Edit a slate\nslates.checkMove({shareId,boardId?,card,lane?,under?}): Check move\nslates.copy({shareId,name?,projectId?}): Copy slate\nslates.create({kind?,brief,source?,projectId?}): Create a slate\nslates.delete({shareId}): Delete slate\nslates.exportMermaid({shareId,format?,styles?,start?,…}): To Mermaid\nslates.get({shareId,include?,fields?,ids?,…}): Read a slate\nslates.importDiagram({data?,text?,name?,…}): Import\nslates.importMermaid({mermaid?,outline?,shareId?,…}): Draw Mermaid\nslates.issueInvite({shareId,role}): Invite\nslates.list({scope?,projectId?,q?,…}): List slates\nslates.live({shareId}): Watch a slate live\nslates.redo({shareId}): Redo\nslates.revokeInvite({shareId,inviteId}): Unshare\nslates.undo({shareId}): Undo\nslates.updateSettings({shareId,aiConversation?,welcomeAid?,uploadedFiles?,…}): Slate settings\nslates.view({shareId}): Show\nsuggestions.{decide}",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -8724,6 +8724,64 @@
       "kind": "write"
     },
     {
+      "name": "feature_library_item",
+      "title": "Index, list or hide a published library item",
+      "description": "For administrators: index a public course, presentation or infographic (search engines and agents may list it), make it a staff pick, take that back, list one waiting in review or keep it link only, hide it while checking it, or restore it.\n\nIndex, list or hide a published item. For administrators: a public course, presentation or infographic that was published at once. index: search engines and agents may index it; staff_pick: index it and mark it a staff pick; unindex: take both back; hide: take it out of sight while you check it (its page says it is being checked); restore: show it again; list: one published link only and waiting in review for the library goes into the library listing; keep_link_only: it stays link only, still shared by its author (409 not_in_review when it is not waiting). A link-only item is never indexed (409 unlisted). Smart components, slates, recipes and integrations are approved from the queue instead (409 not_open_published).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The item: its id or its slug (library.list items[].id or .slug)."
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "index",
+              "staff_pick",
+              "unindex",
+              "hide",
+              "restore",
+              "list",
+              "keep_link_only"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "Why (kept in its thread; the author reads it for list and keep_link_only)."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "itemId",
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Index, list or hide a published library item",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "method": "library.review.feature",
+      "kind": "write"
+    },
+    {
       "name": "open_library_review",
       "title": "Open a library submission",
       "description": "For administrators: open a library submission for review as a private copy you can change on the canvas.\n\nOpen for review. For administrators: make (or refresh) your private review copy of a submission's waiting version, a slate you can change on the canvas, and mark it in review. Approving publishes that copy as it stands. Opening again for the same version answers the same copy. A suggested integration has no copy: opening it reaches its server again (anonymously, with every address check) and answers what it found.",
@@ -8770,7 +8828,7 @@
     {
       "name": "list_library_queue",
       "title": "List library submissions",
-      "description": "For administrators: list the library submissions waiting for review, oldest first.\n\nReview queue. For administrators: library items to review, oldest first: waiting (submitted and changes requested, the default), in_review, changes_requested, rejected, published or all. Each with its author, kind, the version waiting, whether it updates a published item, how long it has waited and the last message. source migration lists the slates moved from Community slates. Public courses publish through the course builder and are listed newest first: reported (people reported it, or a source no longer checks out; moderation says how many reports are open and whether it is hidden), catalog_review (its author asked to list it in the catalog while it is under the quality bar; moderation.catalogRequest holds the notes on what it misses) and auto_published (published, not looked at yet); courses.feature indexes, features, hides, restores, lists or keeps one link only.",
+      "description": "For administrators: list the library submissions waiting for review, oldest first.\n\nReview queue. For administrators: library items to review, oldest first: waiting (submitted and changes requested, the default), in_review, changes_requested, rejected, published or all. Each with its author, kind, the version waiting, whether it updates a published item, how long it has waited and the last message. source migration lists the slates moved from Community slates. Public courses, presentations and infographics are published at once and are listed newest first: reported (people reported it, a source no longer checks out, or an administrator hid it; moderation says how many reports are open and whether it is hidden), catalog_review (link only, waiting for the library: a course its author asked to list while it is under the quality bar, or a presentation or infographic that missed a check; moderation.catalogRequest holds the notes) and auto_published (published, not looked at yet); library.review.feature indexes, staff-picks, hides, restores, lists or keeps one link only. A presentation or infographic waiting in review is also in waiting, to open and refine with the agent before approving it into the listing.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -9345,7 +9403,7 @@
     {
       "name": "submit_to_library",
       "title": "Submit to the library",
-      "description": "Send your smart component, recipe, slate, infographic or presentation for review, to be published in the shared library for anyone to use. The person agrees first.\n\nSubmit to the library. Send something of yours for review, to be published in the shared library: a smart component or a recipe you saved (itemId; recipes: 3 a day), a slate you own or administer (shareId; kind presentation sends its deck too; a slate or infographic sends its presentation along only when it is already published, or when withPresentation is true; an unpublished deck is never sent by default; kind infographic takes a slate that holds an infographic, else 409 not_infographic), or a custom MCP server you connected (kind integration, integrationId: approved, it is offered to everyone in Connect an integration; its address and words become public, never your sign-in). Once approved anyone can find, use and change it, shared under CC BY 4.0. Sending a published item again proposes an update; the published version stays until the update is approved. Up to 10 a day. A guest must sign up first (403 sign_in_to_publish). The person agrees first.",
+      "description": "Publish your presentation or infographic to the shared library (public at once, indexed only once an administrator indexes it), or send your smart component, recipe or slate for review. The person agrees first. The full reference is in describe, methods [\"library.submit\"].",
       "inputSchema": {
         "type": "object",
         "properties": {

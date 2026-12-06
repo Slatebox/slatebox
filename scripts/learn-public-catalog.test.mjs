@@ -483,7 +483,10 @@ test('a course page\'s head: canonical on the site (Cloud) or itself (self-host)
   // the site builds pages only for indexable courses, so a course not yet indexed is canonical on the app (u06 rule)
   assert.match(userHead, /<link rel="canonical" href="https:\/\/app\.slatebox\.com\/library\/black-holes">/)
   const indexedUser = { ...user, course: { ...user.course, indexable: true } }
-  assert.match(libraryItemHead(indexedUser, cloud), /<link rel="canonical" href="https:\/\/slatebox\.com\/courses\/black-holes\/">/)
+  // Restated (owner 2026-12-06): the site keeps pages for Slatebox's own courses only, so a person's course, indexed or
+  // not, is canonical on the app
+  assert.match(libraryItemHead(indexedUser, cloud), /<link rel="canonical" href="https:\/\/app\.slatebox\.com\/library\/black-holes">/)
+  assert.doesNotMatch(libraryItemHead(indexedUser, cloud), /noindex/)
   assert.match(libraryItemHead({ ...indexedUser, course: { ...indexedUser.course, reports: { open: 1 } } }, cloud), /noindex/, 'open reports keep it out of search engines')
   const selfHosted = libraryItemHead(ai, { appOrigin: 'https://sb.acme.test', siteOrigin: null, coursePage: null })
   assert.match(selfHosted, /<link rel="canonical" href="https:\/\/sb\.acme\.test\/library\/ai-2010-2026">/)

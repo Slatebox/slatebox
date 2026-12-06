@@ -145,7 +145,9 @@ test('Library review lists public courses in Reported, Catalog requests and New 
   assert.match(review, /libraryApi\.review\.feature\(\{ itemId: item\.id, action \}\)/)
   assert.match(review, /<CourseModerationBar item=\{item\}/)
   const client = readFileSync(new URL('../web/app/imports/api/client/library.js', import.meta.url), 'utf8')
-  assert.match(client, /feature: \(input\) => call\('courses\.feature', input\)/)
+  // Restated (owner 2026-12-06): one decision action for courses, presentations and infographics (library.review.feature
+  // hands a course to courses.feature's work).
+  assert.match(client, /feature: \(input\) => call\('library\.review\.feature', input\)/)
 })
 
 test('a catalog request (a course under the quality bar its author asked to list) offers List and Keep link only, with the bar\'s notes', () => {

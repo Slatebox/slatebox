@@ -109,7 +109,8 @@ const libraryApi = {
     /** @param {{itemId: string, message: string}} input */
     unpublish: (input) => call('library.review.unpublish', input),
     /** A public course: @param {{itemId: string, action: 'index'|'staff_pick'|'unindex'|'hide'|'restore', message?: string}} input */
-    feature: (input) => call('courses.feature', input),
+    // a course, presentation or infographic published at once: index, staff pick, hide, restore, list, keep link only
+    feature: (input) => call('library.review.feature', input),
   },
 }
 

@@ -21,13 +21,15 @@ import { KindTitle, QUEUE_TABS, kindFiltersFor, waitedFor } from '../components/
 import CourseModerationBar from '../components/learn/coursePage/CourseModerationBar'
 import { FEATURE_DONE } from '../components/learn/coursePage/courseModeration.mjs'
 
-// The tabs that list public courses (published through the course builder's gate, not sent here for review).
+// The tabs that list what is published at once: public courses, presentations and infographics (owner 2026-12-06).
 const COURSE_TABS = ['reported', 'catalog_review', 'auto_published']
 
-// The review queue (administrators only: /admin/library). Everything people send to the library
-// waits here: smart components, slates, presentations and integrations. Open one to review it on a
-// canvas of its own (an integration on its own page, where Slatebox checks its server), refine it
-// with AI, then approve and publish it, ask for changes, or turn it down.
+// The review queue (administrators only: /admin/library). Smart components, slates, recipes and integrations wait here
+// until approved: open one to review it on a canvas of its own (an integration on its own page, where Slatebox checks
+// its server), refine it with the agent, then approve and publish it, ask for changes, or turn it down. Courses,
+// presentations and infographics are published at once and listed under Reported, Catalog requests and New: index,
+// staff-pick, hide or restore them; one link only in review is listed or kept link only (a deck or infographic can be
+// opened and refined with the agent first, from Waiting).
 /** A suggested integration's tile in the queue: its host and how it signs in, in place of a canvas still. */
 function IntegrationTile({ item }) {
   const fields = item.pendingIntegration || item.integration || {}
@@ -119,7 +121,8 @@ export default function LibraryReview() {
     }
   }
 
-  // A public course's decision (courses.feature): index, staff pick, stop indexing, mark as checked, hide, restore.
+  // A published course, presentation or infographic (library.review.feature): index, staff pick, stop indexing, mark as
+  // checked, hide, restore, list or keep link only.
   async function feature(item, action) {
     setBusy(item.id)
     setProblem('')
@@ -139,7 +142,7 @@ export default function LibraryReview() {
   return (
     <AppPage title="Library review"
       eyebrow={<Button component={RouterLink} to="/admin" size="small" sx={{ px: 0, minWidth: 0 }} data-admin-back="">Server admin</Button>}
-      subtitle="What people sent to the library. Nothing is public until you approve it.">
+      subtitle="Courses, presentations and infographics are public at once and stay out of search until you index them. Smart components, slates, recipes and integrations wait for your approval.">
       {/* a self-hosted server: the one switch for everything the library fetches from app.slatebox.com */}
       <LibrarySyncCard />
       <AccountTabs value={tab} onChange={(_event, next) => setTab(next)} aria-label="Queue">
@@ -163,7 +166,7 @@ export default function LibraryReview() {
         action={ownItem && <Button color="inherit" size="small" onClick={() => open(ownItem, { selfReview: true })} data-testid="self-review-open">Review it myself</Button>}>{problem}</Alert>}
       <Box component="ul" data-testid="queue-list" sx={{ listStyle: 'none', p: 0, m: 0, mt: SPACE.block, display: 'grid', gap: SPACE.group }}>
         {answer === null && <Typography component="li" color="text.secondary">Loading…</Typography>}
-        {answer && items.length === 0 && <Typography component="li" color="text.secondary">{courseTab ? (tab === 'reported' ? 'No course is reported.' : tab === 'catalog_review' ? 'No course is waiting for the catalog.' : 'No new courses.') : 'Nothing here.'}</Typography>}
+        {answer && items.length === 0 && <Typography component="li" color="text.secondary">{courseTab ? (tab === 'reported' ? 'Nothing is reported.' : tab === 'catalog_review' ? 'Nothing is waiting for the catalog.' : 'Nothing new.') : 'Nothing here.'}</Typography>}
         {items.map((item) => (
           <Box component="li" key={item.id} data-testid="queue-row"
             sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '160px 1fr' }, gap: SPACE.group, p: SPACE.text, border: 1, borderColor: 'divider', borderRadius: 1 }}>
@@ -182,7 +185,7 @@ export default function LibraryReview() {
                 {item.provenance?.forkedFrom ? ` · based on ${item.provenance.forkedFrom.title}` : ''}
               </Typography>
               <Typography variant="body2">{item.pendingMeta?.summary || item.summary}</Typography>
-              {courseTab && item.kind === 'course' && <CourseModerationBar item={item} busy={busy !== null} onFeature={(action) => feature(item, action)} />}
+              {item.moderation && (courseTab || item.listing?.catalog === 'in_review') && <CourseModerationBar item={item} busy={busy !== null} onFeature={(action) => feature(item, action)} />}
               {item.lastMessage && (
                 <FinePrint>{item.lastMessage.by === 'reviewer' ? 'You' : 'Author'}: {item.lastMessage.text}</FinePrint>
               )}
@@ -192,7 +195,7 @@ export default function LibraryReview() {
                     {item.reviewStatus === 'in_review' || item.status === 'in_review' ? 'Continue the review' : 'Open for review'}
                   </Button>
                 )}
-                {courseTab && <Button size="small" component={RouterLink} to={`/library/${item.slug}`}>See the course</Button>}
+                {courseTab && <Button size="small" component={RouterLink} to={`/library/${item.slug}`}>{item.kind === 'course' ? 'See the course' : 'See it'}</Button>}
                 {tab === 'published' && <>
                   {item.kind === 'integration'
                     ? <Button size="small" component={RouterLink} to="/integrations?tab=browse">See it in Connect an integration</Button>

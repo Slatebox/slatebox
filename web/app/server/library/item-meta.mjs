@@ -10,6 +10,13 @@
 // noindex and says nothing about itself.
 import { presentationMeta } from '../common/presentationMeta.mjs'
 import { courseAuthor, courseCanonical, isIndexable, isOpenCourse, jsonLdText } from '../../imports/api/common/learn/public-catalog.mjs'
+import { isIndexedItem } from '../../imports/api/common/library-model.mjs'
+
+// A person's item (origin user) has no page on the marketing site (the site keeps pages for Slatebox's own items only),
+// so its canonical is the app's own /library/<slug>; Slatebox's own items keep the site's page (owner 2026-12-06).
+const sitePageFor = (item, siteOrigin) => (siteOrigin && item?.origin !== 'user' ? siteOrigin : null)
+// A presentation or infographic published at once is noindex, nofollow until an administrator indexes it.
+const NOT_INDEXED = '<meta name="robots" content="noindex, nofollow">'
 
 export const LIBRARY_PATH = /^\/library\/([^/]+)$/
 
@@ -36,13 +43,16 @@ export function libraryItemHead(item, { appOrigin, siteOrigin, infographicsOn = 
   // Where the library holds no infographics (flag.mjs libraryInfographicsOn), an infographic item is not there at all.
   if (item.kind === 'infographic' && !infographicsOn) return '<meta name="robots" content="noindex">'
   if (item.kind === 'infographic') return infographicHead(item, { appOrigin, siteOrigin, sources })
+  const held = isIndexedItem(item) ? [] : [NOT_INDEXED]
   const app = String(appOrigin || '').replace(/\/$/, '')
   const author = item.origin === 'builtin' ? 'Slatebox' : item.authorName || 'A Slatebox user'
   const title = `${item.title} · ${KIND_NAME[item.kind] ?? 'Library'} · Slatebox library`
   const description = item.summary || ''
   // (a public course not yet indexable has no gallery page on the site: its own page is the canonical one)
-  const canonical = siteOrigin && !APP_CANONICAL.has(item.kind) ? `${String(siteOrigin).replace(/\/$/, '')}/gallery/${item.slug}/` : `${app}/library/${item.slug}`
+  const site = sitePageFor(item, siteOrigin)
+  const canonical = site && !APP_CANONICAL.has(item.kind) ? `${String(site).replace(/\/$/, '')}/gallery/${item.slug}/` : `${app}/library/${item.slug}`
   return [
+    ...held,
     presentationMeta({ description, author }, 'name'),
     presentationMeta({
       'og:title': title, 'og:description': description, 'og:type': 'article', 'og:url': `${app}/library/${item.slug}`,
@@ -74,7 +84,9 @@ export function infographicHead(item, { appOrigin, siteOrigin, sources = [] }) {
   const description = item.summary || ''
   const page = `${app}/library/${slug}`
   const image = `${app}/library/${slug}/og.png${item.publishedVersion ? `?v=${item.publishedVersion}` : ''}`
-  const canonical = siteOrigin && !APP_CANONICAL.has(item.kind) ? `${String(siteOrigin).replace(/\/$/, '')}/gallery/${slug}/` : page
+  const site = sitePageFor(item, siteOrigin)
+  const canonical = site && !APP_CANONICAL.has(item.kind) ? `${String(site).replace(/\/$/, '')}/gallery/${slug}/` : page
+  const indexed = isIndexedItem(item)
   const license = LICENSE_URLS[item.license?.id || item.license] || LICENSE_URLS['CC-BY-4.0']
   const cited = (Array.isArray(sources) ? sources : []).slice(0, 20)
   const jsonLd = {
@@ -94,6 +106,7 @@ export function infographicHead(item, { appOrigin, siteOrigin, sources = [] }) {
     ...(cited.length && { citation: cited.map((source) => (source.url ? { '@type': 'CreativeWork', name: source.title, url: source.url } : source.title)) }),
   }
   return [
+    ...(indexed ? [] : [NOT_INDEXED]),
     presentationMeta({ description, author, 'twitter:card': 'summary_large_image', 'twitter:image': image, 'twitter:title': item.title }, 'name'),
     presentationMeta({
       'og:title': `${item.title} · Infographic · Slatebox`, 'og:description': description, 'og:type': 'article', 'og:url': page,
@@ -102,7 +115,7 @@ export function infographicHead(item, { appOrigin, siteOrigin, sources = [] }) {
       ...(item.publishedAt && { 'article:published_time': new Date(item.publishedAt).toISOString() }),
     }),
     `<link rel="canonical" href="${attr(canonical)}">`,
-    `<script type="application/ld+json">${jsonLdText(jsonLd)}</script>`,
+    ...(indexed ? [`<script type="application/ld+json">${jsonLdText(jsonLd)}</script>`] : []),
   ].join('\n')
 }
 
@@ -143,7 +156,7 @@ export function courseHead(item, { appOrigin, siteOrigin, coursePage = null }) {
       'og:site_name': 'Slatebox', 'og:locale': 'en_US', 'og:image': image, 'og:image:width': '1200', 'og:image:height': '630',
       'og:image:alt': `${item.title}${minutes ? `, a ${minutes}-minute course` : ', a course'} on Slatebox`,
     }),
-    `<link rel="canonical" href="${attr(courseCanonical(slug, { appOrigin: app, siteOrigin: indexable ? siteOrigin : null }))}">`,
+    `<link rel="canonical" href="${attr(courseCanonical(slug, { appOrigin: app, siteOrigin: indexable ? sitePageFor(item, siteOrigin) : null }))}">`,
   ]
   if (indexable && coursePage?.jsonLd) out.push(`<script type="application/ld+json">${jsonLdText(coursePage.jsonLd)}</script>`)
   return out.join('\n')

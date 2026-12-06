@@ -73,7 +73,7 @@ const PERSON_DECIDES = Object.freeze({
 // Shared client modules the slate page imports also serve other pages (the library and its review queue,
 // courses); those pages are not the slate UI. Each still has its agent tool (checked).
 const OFF_SLATE = Object.freeze({
-  'courses.feature': 'courses page (learn and course code is another workflow\'s)',
+  'library.review.feature': 'library review queue',
   'learn.courseStep': 'course player (learn and course code is another workflow\'s)',
   'learn.markSeen': 'course player (learn and course code is another workflow\'s)',
   'library.branch': 'library page', 'library.comment': 'library page', 'library.discard': 'library page',

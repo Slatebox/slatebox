@@ -29,6 +29,15 @@ export const metaInputs = {
   synonyms: { type: 'array', maxItems: LIBRARY_LIMITS.synonyms, items: { type: 'string', minLength: 1, maxLength: LIBRARY_LIMITS.synonym }, description: 'Smart components only: words people might search for.' },
 }
 
+// A presentation or infographic published at once (owner 2026-12-06, as public courses are): where it stands.
+export const listingShape = {
+  type: 'object',
+  description: 'A presentation or infographic published at once: visibility public (in the library under New) or unlisted (link only); catalog listed, in_review (link only until a reviewer lists it) or link_only; whether it is indexable and a staff pick. Its author and reviewers also read notes: what kept it in review.',
+  properties: {
+    visibility: { type: 'string', enum: ['public', 'unlisted'] }, catalog: { type: 'string', enum: ['listed', 'in_review', 'link_only'] },
+    indexable: { type: 'boolean' }, staffPick: { type: 'boolean' }, notes: { type: 'array', items: { type: 'string' } },
+  },
+}
 const counts = { type: 'object', properties: { copies: { type: 'integer' }, adds: { type: 'integer' }, branches: { type: 'integer' } } }
 export const itemSummary = {
   type: 'object',
@@ -38,6 +47,8 @@ export const itemSummary = {
     publishedAt: { type: 'string' }, counts, provenance: { type: 'object', description: 'branchedFrom or forkedFrom: { itemId, version, title }; upstream (origin imported): { origin, itemId, version, digest, author, license, url, title, importedAt }, where a library package brought it from; madeFor: { kind: "for-you", ideaId } for a component Slatebox built for its author from an idea in For you, or { kind: "tile", tileId } for one built from their tile on the start page.' },
     url: { type: 'string' }, preview: { type: 'object', properties: { kind: kindInput, boardKind: { type: 'string' }, notes: { type: 'integer' }, trigger: { type: ['string', 'null'] }, repeat: { type: ['string', 'null'], description: 'A recipe: when it runs again, in words ("On every push", "Every Monday at 7:30"), from its spec.' }, integrations: { type: 'array', items: { type: 'string' } }, lines: { type: 'array', items: { type: 'string' } }, presentation: { type: 'boolean', description: 'A slate or infographic published with its presentation (its card says "Has a presentation" and offers Play).' }, steps: { type: 'integer', description: 'How many steps its presentation plays.' } } },
     audience: audienceInput,
+    indexed: { type: 'boolean', description: 'Whether search engines and agents may index it: Slatebox\'s own items and the ones a reviewer approved; a public course, presentation or infographic published at once only after an administrator indexes or staff-picks it (or, for a course, learners rate it well). A page or list that shows the others marks them noindex, nofollow.' },
+    listing: listingShape,
   },
   required: ['id', 'slug', 'kind', 'origin', 'title', 'summary', 'authorName', 'counts', 'url'],
 }
@@ -61,7 +72,11 @@ export const versionOutput = {
 }
 export const statusOutput = {
   type: 'object',
-  properties: { itemId: { type: 'string' }, slug: { type: 'string' }, status: { type: 'string' }, reviewStatus: { type: ['string', 'null'] }, version: { type: 'integer' }, audience: audienceInput },
+  properties: {
+    itemId: { type: 'string' }, slug: { type: 'string' }, status: { type: 'string' }, reviewStatus: { type: ['string', 'null'] }, version: { type: 'integer' }, audience: audienceInput,
+    url: { type: 'string', description: 'A presentation or infographic published at once: its page.' },
+    listing: { type: 'object', description: 'A presentation or infographic published at once: state listed (in the library under New now) or in_review (link only until a reviewer lists it), the words to tell the person, and the notes on what kept it in review.', properties: { state: { type: 'string' }, words: { type: 'string' }, notes: { type: 'array', items: { type: 'string' } } } },
+  },
   required: ['itemId', 'status'],
 }
 export const object = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false })
