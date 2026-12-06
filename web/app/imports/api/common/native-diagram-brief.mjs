@@ -76,8 +76,11 @@ function stepsOf(line) {
 
 const splitSteps = line => stepsOf(line).steps
 
+// The words that ask for the drawing are not its first step: "Draw a flowchart: sign up → verify email" draws
+// sign up → verify email (the welcome slate's chip; it read "Drew Draw a flowchart: sign up → …").
+const ASK_LEAD = /^(?:please\s+)?(?:(?:draw|make|create|build|sketch|map|show)\s+(?:me\s+)?(?:(?:a|an|the|this|our)\s+)?(?:simple\s+)?(?:flow\s*chart|flow|process(?:\s+flow)?|diagram)|flow\s*chart)(?:\s+(?:of|for|from)\s+this)?\s*:\s*/i
 // A row's list mark goes: "- A -> B", "* A -> B", "1. A -> B", "2) A -> B".
-const briefRows = brief => brief.split(/\r?\n/).map(line => line.trim().replace(/^(?:[-*]|\d{1,2}[.)])\s+/, '')).filter(Boolean)
+const briefRows = brief => (brief.replace(ASK_LEAD, '').trim() || brief).split(/\r?\n/).map(line => line.trim().replace(/^(?:[-*]|\d{1,2}[.)])\s+/, '')).filter(Boolean)
 
 // Each row of a brief is a path of named steps, in the order its author wrote them.
 export function nativeBriefPaths(input) {

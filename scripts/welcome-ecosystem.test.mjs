@@ -124,7 +124,7 @@ test('chips: each sends a drawing ask; the link opens /new with the words anywhe
 
 test('the canvas: a chip click asks Ask Slatebox, which opens beside the welcome slate', () => {
   const canvas = read('../web/app/imports/ui/pages/Canvas.jsx')
-  assert.match(canvas, /const asked = askOfLink\(link, linkOrigins\(window\.location\.origin\)\)\n\s+if \(asked && askChipRef\.current\) return askChipRef\.current\(asked\)/)
+  assert.match(canvas, /const asked = askOfLink\(link, linkOrigins\(window\.location\.origin\)\)\n\s+if \(asked && askChipRef\.current\) \{\n\s+releaseAskChip\(node\?\.slate, node\)\n\s+return askChipRef\.current\(asked\)/)
   assert.match(canvas, /setStartDraw\(\{ shareId: id, text, nonce: Date\.now\(\) \}\)/)
   assert.match(canvas, /askChipRef\.current = nativeBoard\?\.canConverse && id \?/)
   assert.match(canvas, /sBase\.options\?\.firstRun\?\.welcome\)/)

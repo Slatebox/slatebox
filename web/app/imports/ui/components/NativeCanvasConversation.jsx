@@ -12,7 +12,7 @@ import {agentLabel,firstNameOf} from '../../api/common/agent-label.mjs'
 import AddStrip,{AddShort} from './library/AddStrip'
 import ChatTurn,{ChatThinking} from './ChatTurn'
 import {firstRunGreeting} from '../../api/common/first-slate-starters.mjs'
-import {keptReply} from '../../api/common/chat-words.mjs'
+import {draftWaitWords,keptReply} from '../../api/common/chat-words.mjs'
 import {loadLibrary} from './library/libraryBus'
 import BoardRules from './workshop/BoardRules'
 import {previewAsksForCards,previewHeading,previewKeepSentence,previewSaidLine} from '../../api/common/conversation-preview.mjs'
@@ -213,7 +213,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   // knows for certain ("GitHub was asked this and suggested 2 notes"), so "make notes about those"
   // has something to point at. Never the agent's own words: they were written from an outside
   // server's answer, and Slatebox's AI must not take them as its own.
-  const aiHistory=()=>history.filter(turn=>!turn.pending && !turn.failed).map(({message,reply,agent,added})=>({message,reply:agent ? agentSummary(agent.name,added) : reply}))
+  const aiHistory=()=>history.filter(turn=>!turn.pending && !turn.failed && !turn.waiting).map(({message,reply,agent,added})=>({message,reply:agent ? agentSummary(agent.name,added) : reply}))
   // An agent's own thread: the person's last messages to it and what landed (counts), for a follow-up's context.
   const agentHistory=name=>history.filter(turn=>!turn.pending && !turn.failed && turn.agent && sameAgentName(turn.agent.name,name)).slice(-3).map(({message,added})=>({message:message.slice(0,1200),...(addedOf(added) && {added:addedOf(added)})}))
   // A preview is made against the drawing as it was asked about. Once the drawing has moved on
@@ -237,7 +237,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   function store(next) {
     historyNow.current=next
     setHistory(next)
-    try {localStorage.setItem(historyKey,JSON.stringify(next.filter(turn=>!turn.pending).map(({next:_n,hint:_h,pending:_p,...turn})=>keptTurn(turn))))} catch {}
+    try {localStorage.setItem(historyKey,JSON.stringify(next.filter(turn=>!turn.pending && !turn.waiting).map(({next:_n,hint:_h,pending:_p,...turn})=>keptTurn(turn))))} catch {}
   }
   // A turn kept in the conversation (and on this device), with what it shows; it replaces a turn of the same id.
   function remember(entry) {
@@ -246,6 +246,22 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     store(at>=0 ? rows.map(turn=>turn.id===entry.id ? entry : turn) : [...rows,entry].slice(-6))
   }
   const forget=id=>store(historyNow.current.filter(turn=>turn.id!==id))
+  // A drawing asked for past the draft burst (canvasConversation.preview says busy, with retryAfterMs): the wait is
+  // counted down in its turn ("One moment: I can start the next drawing in 20 seconds."), and the request is sent
+  // again when the time is up, while the person stays. A newer request, or closing the conversation, drops it.
+  const [draftWait,setDraftWait]=useState(null)
+  useEffect(() => {
+    if(!draftWait) return undefined
+    const tick=()=>{
+      if(asked.current!==draftWait.turn) {setDraftWait(null);return}
+      const left=draftWait.until-Date.now()
+      if(left>0) {remember({id:draftWait.id,message:draftWait.message,reply:draftWaitWords(left),waiting:true});return}
+      setDraftWait(null)
+      ask(draftWait.message,{replace:draftWait.id,outside:draftWait.outside})
+    }
+    const timer=setInterval(tick,1000)
+    return () => clearInterval(timer)
+  }, [draftWait])
   // "@name …": the invited agent of that name answers in this conversation, as itself (its name,
   // colour and mark), and what it suggests appears on the slate as one group to keep or discard there.
   // Only its inviter can ask it. A failure is its reply, with what to do next.
@@ -397,7 +413,9 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       const via=made ? 'canvasConversation' : methodsFor(message,board)
       // The line selected on the canvas is what “this line” means.
       const selection=via==='canvasConversation' ? (readSelection?.() ?? null) : null
-      const res=await Meteor.callAsync(via+'.preview',shareId,drawing,aiHistory(),...(selection ? [selection] : []))
+      // A phone-wide screen asks for a drawing that keeps to its width (a mind map round its center, not one long row).
+      const narrow=via==='canvasConversation' && typeof window!=='undefined' && window.innerWidth<600
+      const res=await Meteor.callAsync(via+'.preview',shareId,drawing,aiHistory(),...(selection || narrow ? [selection ?? null] : []),...(narrow ? [{narrow:true}] : []))
       if(turn!==asked.current) return
       if(res.provider==='ai' || res.reply) checkAgentLeft()
       if(res.reply) {
@@ -415,6 +433,12 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       }
     } catch(e) {
       if(turn===asked.current) {
+        const wait=e?.error==='busy' ? Math.min(60000,Math.floor(Number(e.details?.retryAfterMs)||0)) : 0
+        if(wait>0) {
+          remember({id,message,reply:draftWaitWords(wait),waiting:true})
+          setDraftWait({id,message,turn,outside,until:Date.now()+wait})
+          return {text:draftWaitWords(wait),ok:false}
+        }
         // A refusal the pay sheet answers is said in the conversation, its ways on inside the message. Anything else is
         // said as Slatebox's reply, with what to do next: never red words under the box.
         // A guest is asked to save their work (Save your work in the message); the request runs again once they have.

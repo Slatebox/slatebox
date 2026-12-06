@@ -128,3 +128,12 @@ function draftProblem(error) {
   if (/not in the slate/.test(top.problem)) return `pointed at notes that aren't on the slate ${where}`
   return 'didn\'t follow the canvas\'s rules'
 }
+
+/**
+ * What Ask Slatebox says while the next drawing waits for the draft burst to free up (canvasConversation.preview
+ * refuses with retryAfterMs): a moment, counted down in seconds, never a dead "please wait a minute".
+ */
+export function draftWaitWords(ms) {
+  const s = Math.max(1, Math.ceil((Number(ms) || 0) / 1000))
+  return `One moment: I can start the next drawing in ${s} ${plural(s, 'second')}.`
+}
