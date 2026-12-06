@@ -165,7 +165,13 @@ test('courses.myCourses: one read for a person, a guest and an agent; a part the
   // an agent with a token that may read projects
   const agent = await registry.run({ kind: 'agent', userId: 'ada', tokenId: 't1', scopes: ['projects:read'] }, 'courses.myCourses', { q: 'tides', findLimit: 3 })
   assert.deepEqual((agent.body || agent).find.courses.map((c) => c.slug), ['tides'])
+  // made is what courses.mine and courses.build.status read: a token without slates:read gets it empty, the rest answers
+  assert.deepEqual((agent.body || agent).made, [])
+  assert.equal((agent.body || agent).continue.length, 2)
   assert.deepEqual(seen.filter(([what]) => what === 'catalog').map(([, q]) => q), ['', '', 'tides'])
+  // a token that may read slates too gets made
+  const reader = await registry.run({ kind: 'agent', userId: 'ada', tokenId: 't2', scopes: ['projects:read', 'slates:read'] }, 'courses.myCourses', {})
+  assert.equal((reader.body || reader).made.length, 4)
   // a server with no public courses or builder: the rest still answer
   const bare = createRegistry({ actions: [coursesMyCourses], scopes: ['projects:read'], deps: { learn: storesFor([]).learn } })
   const partial = await bare.run(ada, 'courses.myCourses', {})
@@ -217,6 +223,10 @@ test('Ask Slatebox: "show my courses" and "continue my course" answer with the M
     assert.deepEqual(found.args, { mode: 'continue' })
   }
   // drawing and building stay with the drawing model and the course builder
+  // My classes is the Classes page, never My courses
+  for (const said of ['show my classes', 'my classes', 'what classes am I taking']) {
+    assert.equal(matchChatIntent(said)?.intent?.startsWith('courses.') ? said : null, null, said)
+  }
   for (const said of ['draw a mind map of my courses at school', 'make a course about tides', 'continue the flowchart', 'add a note about courses']) {
     assert.equal(matchChatIntent(said)?.intent?.startsWith('courses.') ? said : null, null, said)
   }
@@ -269,6 +279,14 @@ test('the page: Continue (the home page\'s cards), Completed, Made by me, Find c
   assert.match(page, /data-my-courses-edit/)
   assert.match(page, /saveYourWork\(\{ returnAfterSave: true \}\)/, 'a guest is asked to save their account')
   assert.match(ui('components/learn/catalog/CourseCard.jsx'), /Free to take/)
+})
+
+test('the page: a search skips courses already started or made, its results are announced, and Continue has one heading', () => {
+  const page = ui('pages/MyCourses.jsx')
+  assert.match(page, /found\.courses \|\| \[\]\)\.filter\(\(c\) => !mine\.has\(c\.id\) && !mine\.has\(c\.slug\)\)/)
+  assert.match(page, /role="status" data-my-courses-search-status/)
+  assert.match(page, /surface="my-courses" compact heading=\{null\}/)
+  assert.match(ui('components/learn/ContinueCourses.jsx'), /compact && heading !== null && <Typography id=\{headingId\}/)
 })
 
 test('the home page keeps Continue where you left off, two cards at most, with See all my courses', () => {

@@ -7,8 +7,9 @@
 //   find       public courses not started yet (courses.catalog: library and community courses), all free; q searches
 //   create     the course builder conversation (/courses/new)
 // A guest's courses are kept on the server like a member's; a guest is asked to save their account to keep them.
+// made reads what courses.mine and courses.build.status read, so a token without slates:read gets it empty.
 // Each part is read on its own: a part this server cannot answer comes back empty, never the whole read failing.
-import { defineAction } from './registry.mjs'
+import { defineAction, holdsScope } from './registry.mjs'
 import { courseCardSchema } from './courses-read.mjs'
 import { FIND_LIMIT, myCoursesView } from '../../imports/api/common/learn/my-courses.mjs'
 
@@ -36,7 +37,7 @@ export const coursesMyCourses = defineAction({
   id: 'courses.myCourses',
   title: 'My courses',
   description:
-    'Your courses in one read, as the My courses page shows them: continue (the courses you started and have not finished, newest first, with how far you are, where you left off and the app path that resumes it), completed (finished courses with the certificate, its /verify address, when it lapses, and the path that retakes the course), made (courses you made: published ones with their state and share setting, and course builds still open, each with the path that edits it in the builder), find (public courses you have not started, all free to take; q searches them) and create (the course builder conversation, /courses/new). Works for guests too; a guest is asked to save their account to keep their courses. Paths are app paths: put the app address in front.',
+    'Your courses in one read, as the My courses page shows them: continue (the courses you started and have not finished, newest first, with how far you are, where you left off and the app path that resumes it), completed (finished courses with the certificate, its /verify address, when it lapses, and the path that retakes the course), made (courses you made: published ones with their state and share setting, and course builds still open, each with the path that edits it in the builder; a token also needs slates:read for this part, else it is empty), find (public courses you have not started, all free to take; q searches them) and create (the course builder conversation, /courses/new). Works for guests too; a guest is asked to save their account to keep their courses. Paths are app paths: put the app address in front.',
   toolset: 'learning',
   kind: 'read',
   scope: 'projects:read',
@@ -111,11 +112,13 @@ export const coursesMyCourses = defineAction({
   handler: async (principal, input, { deps }) => {
     const q = typeof input.q === 'string' ? input.q.trim().slice(0, 100) : ''
     const findLimit = Number.isInteger(input.findLimit) ? input.findLimit : FIND_LIMIT
+    // made: the same reads courses.mine and courses.build.status make, which ask a token for slates:read
+    const mayReadMade = principal?.kind !== 'agent' || holdsScope(principal, 'slates:read')
     const [enrollments, certificates, published, drafts, catalog] = await Promise.all([
       quietly(async () => (await deps.learn?.enrollments?.mine(principal))?.courses, []),
       quietly(async () => (await deps.learn?.certificates?.mine(principal, {}))?.certificates, []),
-      quietly(async () => (await deps.publicCourses?.mine(principal, { limit: 100 }))?.courses, []),
-      quietly(async () => (await deps.publicCourseBuilder?.status(principal, {}))?.drafts, []),
+      mayReadMade ? quietly(async () => (await deps.publicCourses?.mine(principal, { limit: 100 }))?.courses, []) : [],
+      mayReadMade ? quietly(async () => (await deps.publicCourseBuilder?.status(principal, {}))?.drafts, []) : [],
       findLimit > 0 ? quietly(() => deps.publicCatalog?.catalog(principal, { ...(q && { q }), limit: Math.min(48, findLimit + 24) }), null) : null,
     ])
     return myCoursesView({ enrollments, certificates, published, drafts, catalog, guest: principal?.kind === 'guest', q, findLimit })
