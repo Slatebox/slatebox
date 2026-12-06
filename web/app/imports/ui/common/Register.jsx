@@ -31,7 +31,9 @@ import {
   mainDrawerOpen,
 } from '../jotai/atoms'
 import {
+  AFTER_SAVE_WORDS,
   REGISTRATION_MODES,
+  afterGuestSave,
   buildRegistrationForm,
   emailCheckDue,
   getRegistrationMode,
@@ -257,6 +259,25 @@ export default function Register({ user = null }) {
     }
   }
 
+  // The toast's Resend, after the form has closed: the same users.sendVerification as Profile › Credits.
+  async function resendVerification(address) {
+    try {
+      const result = await Meteor.callAsync(CONSTANTS.methods.users.sendVerification)
+      if (result?.alreadyConfirmed) {
+        setGlobalMessage({ visible: true, text: `${address} is already confirmed.`, severity: 'success', autoHide: 10000 })
+        return
+      }
+      setGlobalMessage({
+        visible: true,
+        text: result?.sent ? AFTER_SAVE_WORDS.resent(result.address || address) : 'Email verification requires a mail server on this instance.',
+        severity: 'info',
+        autoHide: 30000,
+      })
+    } catch (err) {
+      showError(err)
+    }
+  }
+
   async function claimGuestAccount() {
     const passkey = passkeyOffered && usePasskey
     if (!isClaimFormComplete(formVals, { passkey })) {
@@ -273,22 +294,23 @@ export default function Register({ user = null }) {
       const identified = passkey ? await identifyWithPasskey() : await identifyUser()
       if (!identified) setClaimedEmail('')
       if (identified) {
-        // Opened from a refused request (returnAfterSave): back to it, where it runs now. Otherwise the dialog
-        // goes on to the verification step, without the line that said why it opened.
-        if (identified.verificationEmailSent === false || getRegistrationDetails.returnAfterSave) handleClose()
-        else setRegistrationDetails((current) => ({ ...current, registrationMessage: '' }))
+        // Saved: the form closes and the person stays on their slate (or goes back to a refused request, where it
+        // runs now). Confirming the email waits in the toast, with Resend beside it; nothing covers the canvas
+        // (afterGuestSave, HN walk 2026-12-06).
+        const email = formVals.email.value.trim()
+        // what opened it says what was saved (a recipe setup: the account itself, its work still ahead)
+        const after = afterGuestSave({ sent: identified === true, email, saved: getRegistrationDetails.savedNote, passkey })
+        if (after.close) handleClose()
         // Made from a page that sent the person to make an account (SignUp.jsx: an MCP app's consent, the pay
         // sheet): back to it now that there is an account. Already there (a recipe setup): stay.
         const back = getRegistrationDetails.returnAfterSave ? getRegistrationDetails.loginReturn : null
         if (back && back !== `${window.location.pathname}${window.location.search}`) history(back)
-        const signInWith = passkey ? 'your passkey' : 'your email and password'
-        // what opened it says what was saved (a recipe setup: the account itself, its work still ahead)
-        const saved = getRegistrationDetails.savedNote || 'Your work is saved.'
         setGlobalMessage({
           visible: true,
-          text: identified === true ? `${saved} Check ${formVals.email.value.trim()} to confirm your email.` : `${saved} You can sign in with ${signInWith}.`,
+          text: after.text,
           severity: 'info',
           autoHide: 60000,
+          ...(after.resend && { action: { label: AFTER_SAVE_WORDS.resend, run: () => resendVerification(email) } }),
         })
       }
     } catch (err) {
