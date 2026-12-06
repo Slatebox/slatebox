@@ -22,7 +22,8 @@ import { createFakeSlates } from './recipe-slates.mjs'
 // a test passes one that refuses, as the meter does; else none.
 // answer: (request, world) → the agent's answer ({ json, tokensIn, tokensOut }), for a test whose agent answers by
 // what it is asked (or takes time: world.advance); else the ai list, in order.
-export function createRecipeWorld({ recipes = [], now = Date.UTC(2026, 10, 27, 12), via = 'cloud', vendors = {}, realVendors = {}, ai = [], saveLimits, withAI, answer = null } = {}) {
+// repoCheck: Sync to GitHub's check of a repository (vendors/github repoCheck), for a test that sets GitHub's answers.
+export function createRecipeWorld({ recipes = [], now = Date.UTC(2026, 10, 27, 12), via = 'cloud', vendors = {}, realVendors = {}, ai = [], saveLimits, withAI, answer = null, repoCheck = null } = {}) {
   const db = createMemoryDb()
   const store = createRecipeStore((name) => db[name])
   let at = now
@@ -96,12 +97,12 @@ export function createRecipeWorld({ recipes = [], now = Date.UTC(2026, 10, 27, 1
     const audit = async (entry) => { audits.push(entry) }
     let runner = null
     let service = null
-    const permissions = createPermissions({ store, clock, audit, randomId, manifestFor: (instance) => recipeFor(instance)?.manifest, vendorOf: (kind) => vendorPlugins.get(kind.split('.')[0]), emit: (e) => outbound.emit(e), onRevoked: (instance) => runner.stopInstance(instance, 'paused', 'grant_revoked') })
+    const permissions = createPermissions({ store, clock, audit, randomId, manifestFor: (instance) => recipeFor(instance)?.manifest, vendorOf: (kind) => vendorPlugins.get(kind.split('.')[0]), emit: (e) => outbound.emit(e), onRevoked: async (instance, grant) => { if (grant?.grantedFor && service && (await service.onKeeperGrantRevoked(instance, grant))) return; return runner.stopInstance(instance, 'paused', 'grant_revoked') } })
     runner = createRunner({
       store, queue, clock, recipeFor, projects: projects.api, switches, vendors: vendorPlugins, slates: slates.adapter, permissions, outbound, intercepts, complete,
       ...(withAI && { withAI }),
       audit, notify: async (u, m) => { notices.push({ to: u, ...m }) }, onPaused, firstName: async (id) => (id === 'ana' ? 'Ana' : null), origin: () => 'https://app.test',
-      onRunDone: (instance) => (instance?.recipeId === 'github-architecture' ? service?.refreshCompanions(instance._id) : null),
+      onRunDone: (instance) => (instance?.recipeId === 'github-architecture' ? service?.refreshCompanions(instance._id) : instance?.repoSync?.on ? service?.refreshKeepers(instance._id) : null),
       ...(withAI && { withAI }),
     })
     const slateSaves = createSlateSaveListener({ store, queue, clock, ...(saveLimits && { limits: saveLimits }) })
@@ -119,6 +120,7 @@ export function createRecipeWorld({ recipes = [], now = Date.UTC(2026, 10, 27, 1
       connected: async () => true, firstName: async (id) => (id === 'ana' ? 'Ana' : null), isServerAdmin: async (id) => id === 'admin', audit,
       resolveMatch: async (manifest, match, ownerId) => (vendorPlugins.get(manifest.integration)?.resolveMatch ? vendorPlugins.get(manifest.integration).resolveMatch(match, ownerId) : match),
       notify: async (u, m) => { notices.push({ to: u, ...m }) },
+      ...(repoCheck && { repoCheck }),
     })
     const inbound = createInbound({ store, clock, sealer, hookAllowed, manifestFor: (instance) => recipeFor(instance)?.manifest, enqueue: (instance, trigger) => queue.enqueue(instance, trigger), isOn: async () => !state.serverOff && state.installEnabled })
     /** Claims and runs everything due on this pod. → the outcomes */
