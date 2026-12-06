@@ -33,6 +33,7 @@ import { removeIntegrationsOfAccount } from '../integrations/meteor'
 import { removeAccountRows } from './account-rows'
 import { releaseUploadsOfSlates, removeUploadsOfAccount } from '../upload-removal'
 import { removeSuggestionsOfSlates } from '../agents/suggestions-removal'
+import { removalHooks } from '../removal-hooks.mjs'
 import { projectsCore } from '../projects/meteor'
 import { canReadSlate } from '../common/slate-access'
 import { purgeTrashOf } from '../trash/meteor'
@@ -200,6 +201,8 @@ method[CONSTANTS.methods.organizations.delete] = async function deleteOrganizati
       await GuestViews.removeAsync({ slateOrgId: user.orgId })
 
       await Organizations.removeAsync({ _id: user.orgId })
+      // what enterprise code keeps of the team (training evidence reports and their recurring sends)
+      await removalHooks.teamRemoved(user.orgId)
 
       await Messages.removeAsync({ userId: user._id })
 
@@ -279,6 +282,7 @@ async function deleteTeamOnly(user) {
   const leave = leaveUpdate(person, orgId)
   await Meteor.users.rawCollection().updateOne({ _id: user._id }, leave.modifier)
   await Organizations.removeAsync({ _id: orgId })
+  await removalHooks.teamRemoved(orgId)
   return { success: true, reason: `The team and your slates in it are removed. Your account and your other teams stay.`, teamOnly: true }
 }
 

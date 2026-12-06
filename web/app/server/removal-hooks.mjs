@@ -6,11 +6,13 @@
 //                           removed, a team deleted) while the slates still exist
 //   accountRemoved(userId)  methods/account-rows.js removeAccountRows (a member removed, a team
 //                           deleted) and users.delete
+//   teamRemoved(orgId)      methods/organizations.js, once a team is deleted (its owner's account with
+//                           it, or the team only)
 // Where no enterprise code runs, nothing listens. A listener that fails is logged and never stops
 // the deletion.
-const listeners = { slatesRemoved: [], accountRemoved: [] }
+const listeners = { slatesRemoved: [], accountRemoved: [], teamRemoved: [] }
 
-/** Enterprise code adds its listeners: { slatesRemoved?(ids), accountRemoved?(userId) }. */
+/** Enterprise code adds its listeners: { slatesRemoved?(ids), accountRemoved?(userId), teamRemoved?(orgId) }. */
 export function addRemovalHooks(hooks = {}) {
   for (const name of Object.keys(listeners)) if (typeof hooks[name] === 'function') listeners[name].push(hooks[name])
 }
@@ -28,4 +30,5 @@ async function tell(name, arg) {
 export const removalHooks = Object.freeze({
   slatesRemoved: (ids) => (Array.isArray(ids) && ids.length ? tell('slatesRemoved', ids) : Promise.resolve()),
   accountRemoved: (userId) => (typeof userId === 'string' && userId ? tell('accountRemoved', userId) : Promise.resolve()),
+  teamRemoved: (orgId) => (typeof orgId === 'string' && orgId ? tell('teamRemoved', orgId) : Promise.resolve()),
 })

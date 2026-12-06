@@ -5,7 +5,9 @@
 // /api/v1 route, an exec call and an MCP tool, with the same checks in evidence.mjs). Making a report is the person's
 // own sign-off; sending one is an outward write, so learn.evidence.send is a person's only (an agent prepares it and the
 // person sends it, as with evidence.send). Reading and the training report (a snapshot of the team's records) are open
-// to the person's agent too.
+// to the person's agent too: a report an agent made says so (madeBy), and an agent downloads the PDF only, never the
+// ZIP. Every entry the activity log keeps of a report carries its SHA-256 (hash), so the team's hash-chained log
+// anchors each report.
 import { defineAction } from '/server/actions/registry.mjs'
 import { problem } from '/server/actions/errors.mjs'
 import { LIMITS } from './evidence.mjs'
@@ -19,11 +21,14 @@ const reportOut = {
   properties: {
     reportId: { type: 'string' }, kind: { type: 'string', enum: ['training', 'exercise'] }, title: { type: 'string' }, orgId: { type: ['string', 'null'] }, projectId: { type: 'string' },
     contentHash: { type: 'string', description: 'SHA-256 of the report\'s record.json (in its ZIP).' }, signedBy: { type: 'string' }, signedAt: { type: 'string' },
+    madeBy: { type: 'string', enum: ['person', 'agent', 'schedule'], description: 'Who made it: the signer, their agent, or a recurring send.' },
     suggestedControls: { type: 'array', items: control }, summary: { type: 'object' },
   },
   required: ['reportId', 'kind', 'contentHash'],
 }
-const scheduleOut = { type: 'object', properties: { scheduleId: { type: 'string' }, kind: { type: 'string' }, projectId: { type: 'string' }, stepId: { type: ['string', 'null'] }, destination: { type: 'string' }, target: { type: 'string' }, format: { type: 'string' }, every: { type: 'string' }, nextAt: { type: ['string', 'null'] }, lastSentAt: { type: ['string', 'null'] }, lastError: { type: ['object', 'null'] } } }
+const scheduleOut = { type: 'object', properties: { scheduleId: { type: 'string' }, kind: { type: 'string' }, projectId: { type: 'string' }, stepId: { type: ['string', 'null'] }, destination: { type: 'string' }, target: { type: 'string' }, format: { type: 'string' }, every: { type: 'string' }, nextAt: { type: ['string', 'null'] }, lastSentAt: { type: ['string', 'null'] }, lastPeriodTo: { type: ['string', 'null'] }, lastError: { type: ['object', 'null'] }, stopped: { type: 'boolean', description: 'true once the admin who set it up is no longer an admin.' } } }
+// What the activity log keeps of a report: its kind, id, project and SHA-256, in the report's team.
+const reportAudit = (report) => ({ kind: report?.kind, attestationId: report?.reportId, hash: report?.contentHash, projectId: report?.projectId })
 const base = { toolset: 'team', failure: { code: 'training_evidence_failed', message: 'Training evidence could not answer. Try again.' } }
 const asProblem = (error) => (error?.name === 'LearnError' || (Number.isInteger(error?.status) && typeof error?.code === 'string' && error.status < 600)
   ? problem(error.status, error.code, error.message, error.details && { details: error.details })
@@ -41,7 +46,7 @@ export function trainingEvidenceActions(service) {
       ...base,
       id: 'learn.evidence.training',
       title: 'Make training evidence',
-      description: 'A signed training report for one of your team\'s courses over a period (by default the security course your team has, and the last 12 months): who completed it, when, their score, certificate id and its /verify address (with each signed Open Badges 3.0 credential), and who has not completed it yet. Frozen when made, with the SHA-256 of its record. Send it with learn.evidence.send (or evidence.send, with its reportId as the attestationId). Your team\'s owner and admins. Evidence, not an attestation.',
+      description: 'A signed training report for one of your team\'s courses over a period (by default the security course your team has, and the last 12 months): who completed it, when, their score, certificate id and its /verify address (with each signed Open Badges 3.0 credential), and who has not completed it yet (a revoked certificate never counts). Frozen when made, with the SHA-256 of its record. Asking again for the same course and the default period within 10 minutes returns the same report (reused). Made by an agent, the report says so. Send it with learn.evidence.send. Your team\'s owner and admins. Evidence, not an attestation.',
       kind: 'write',
       principals: ['person', 'agent'],
       scope: 'projects:write',
@@ -61,15 +66,15 @@ export function trainingEvidenceActions(service) {
         },
         additionalProperties: false,
       },
-      output: { type: 'object', properties: { report: reportOut }, required: ['report'] },
-      audit: { action: 'learn.evidence_made', target: (input, output) => ({ type: 'project', id: output?.report?.projectId || input.projectId || 'team' }), details: (_input, output) => ({ kind: 'training', attestationId: output?.report?.reportId }) },
+      output: { type: 'object', properties: { report: reportOut, reused: { type: 'boolean', description: 'true: the same report you made minutes ago.' } }, required: ['report'] },
+      audit: { action: 'learn.evidence_made', target: (input, output) => ({ type: 'project', id: output?.report?.projectId || input.projectId || 'team' }), orgId: (_input, output) => output?.report?.orgId || undefined, details: (_input, output) => ({ ...reportAudit(output?.report), kind: 'training', ...(output?.reused && { outcome: 'reused' }) }) },
       handler: call('training'),
     }),
     defineAction({
       ...base,
       id: 'learn.evidence.exercise',
       title: 'Sign off an after-action report',
-      description: `The after-action report of a group exercise's last run that has ended (a tabletop, live or in people's own time): the scenario, date and duration, the facilitator, who took part and who earned credit, what each inject's vote chose, and the findings and action items (with owners) you add here. Your sign-off freezes it, with the SHA-256 of its record. The exercise's facilitator or a team admin. At most ${LIMITS.findings} findings and ${LIMITS.actions} action items. A recurring send set for this exercise goes out at once.`,
+      description: `The after-action report of a group exercise's last run that has ended (a tabletop, live or in people's own time): the scenario, date and duration, the facilitator, who took part and who earned credit, what each inject's vote chose, and the findings and action items (with owners and due dates) you add here. Your sign-off freezes it, with the SHA-256 of its record; a run is signed off once. The exercise's facilitator or a team admin, while they have access to the course. At most ${LIMITS.findings} findings and ${LIMITS.actions} action items. A recurring send set for this exercise goes out at once.`,
       kind: 'write',
       principals: ['person'],
       scope: 'projects:write',
@@ -92,14 +97,14 @@ export function trainingEvidenceActions(service) {
         additionalProperties: false,
       },
       output: { type: 'object', properties: { report: reportOut, sent: { type: 'array', items: { type: 'object' } } }, required: ['report'] },
-      audit: { action: 'learn.evidence_made', target: (input) => ({ type: 'project', id: input.projectId }), details: (_input, output) => ({ kind: 'exercise', attestationId: output?.report?.reportId }) },
+      audit: { action: 'learn.evidence_made', target: (input) => ({ type: 'project', id: input.projectId }), orgId: (_input, output) => output?.report?.orgId || undefined, details: (_input, output) => ({ ...reportAudit(output?.report), kind: 'exercise' }) },
       handler: call('exercise'),
     }),
     defineAction({
       ...base,
       id: 'learn.evidence.list',
       title: 'Training and exercise evidence',
-      description: 'The training reports and after-action reports you may read (a team\'s, as its admin; and those you signed), newest first, each with its suggested controls.',
+      description: 'The training reports and after-action reports you may read (those of every team you are an admin of, or of the team orgId names; and the after-action reports you signed while you still have access to their course), newest first, each with its suggested controls.',
       kind: 'read',
       principals: ['person', 'agent'],
       scope: 'projects:read',
@@ -113,14 +118,14 @@ export function trainingEvidenceActions(service) {
       ...base,
       id: 'learn.evidence.controls',
       title: 'Suggested controls for evidence',
-      description: 'The controls a report is suggested as evidence for (training: SOC 2 CC1.4 and CC2.2, ISO 27001 A.6.3; an exercise: SOC 2 CC7.4 and CC7.5, ISO 27001 A.5.24 to A.5.27), and, with a connected tool that lists its controls, the ones there that name them. Suggestions only: send to any control you pick.',
+      description: 'The controls a report (reportId), or a kind of report before one is made (kind), is suggested as evidence for (training: SOC 2 CC1.4 and CC2.2, ISO 27001 A.6.3; an exercise: SOC 2 CC7.4 and CC7.5, ISO 27001 A.5.24 to A.5.27), and, with a connected tool that lists its controls, the ones there that name them. Suggestions only: send to any control you pick.',
       kind: 'read',
       principals: ['person'],
       openWorld: true,
       scope: 'projects:read',
       mounts: { ddp: true },
-      input: { type: 'object', properties: { reportId, destination: DESTINATION }, required: ['reportId'], additionalProperties: false },
-      output: { type: 'object', properties: { reportId: { type: 'string' }, kind: { type: 'string' }, suggestedControls: { type: 'array', items: control }, list: { type: 'boolean' }, targets: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, label: { type: 'string' }, control: { type: 'string' } } } } }, required: ['reportId', 'suggestedControls'] },
+      input: { type: 'object', properties: { reportId, kind: { type: 'string', enum: ['training', 'exercise'], description: 'Without a reportId: the kind of report.' }, destination: DESTINATION }, additionalProperties: false },
+      output: { type: 'object', properties: { reportId: { type: 'string' }, kind: { type: 'string' }, suggestedControls: { type: 'array', items: control }, list: { type: 'boolean' }, targets: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, label: { type: 'string' }, control: { type: 'string' } } } } }, required: ['kind', 'suggestedControls'] },
       handler: call('controls'),
     }),
     defineAction({
@@ -136,15 +141,15 @@ export function trainingEvidenceActions(service) {
       openWorld: true,
       mounts: { ddp: true },
       input: { type: 'object', properties: { reportId, destination: DESTINATION, target: { type: 'string', minLength: 1, maxLength: 500 }, format: { type: 'string', enum: ['pdf', 'zip'] } }, required: ['reportId', 'destination'], additionalProperties: false },
-      output: { type: 'object', properties: { sent: { type: 'boolean' }, reportId: { type: 'string' }, destination: { type: 'string' }, destinationName: { type: 'string' }, target: { type: 'string' }, ref: { type: ['string', 'null'] }, url: { type: ['string', 'null'] }, fileName: { type: 'string' }, format: { type: 'string' }, sentAt: { type: 'string' }, suggested: { type: 'object' } } },
-      audit: { action: 'export.training_evidence', target: (input, output) => ({ type: 'integration', name: output?.destinationName || input.destination }), details: (input, output) => ({ kind: String(input.reportId).startsWith('aar_') ? 'exercise' : 'training', provider: output?.destinationName || input.destination, format: (output?.format || 'pdf').toUpperCase(), attestationId: input.reportId, evidenceTarget: String(output?.target || '').slice(0, 120) }) },
+      output: { type: 'object', properties: { sent: { type: 'boolean' }, reportId: { type: 'string' }, kind: { type: 'string' }, orgId: { type: ['string', 'null'] }, projectId: { type: 'string' }, contentHash: { type: 'string' }, destination: { type: 'string' }, destinationName: { type: 'string' }, target: { type: 'string' }, ref: { type: ['string', 'null'] }, url: { type: ['string', 'null'] }, fileName: { type: 'string' }, format: { type: 'string' }, sentAt: { type: 'string' }, suggested: { type: 'object' } } },
+      audit: { action: 'export.training_evidence', target: (input, output) => ({ type: 'integration', name: output?.destinationName || input.destination }), orgId: (_input, output) => output?.orgId || undefined, details: (input, output) => ({ kind: String(input.reportId).startsWith('aar_') ? 'exercise' : 'training', provider: output?.destinationName || input.destination, format: (output?.format || 'pdf').toUpperCase(), attestationId: input.reportId, hash: output?.contentHash, projectId: output?.projectId, evidenceTarget: String(output?.target || '').slice(0, 120) }) },
       handler: call('send'),
     }),
     defineAction({
       ...base,
       id: 'learn.evidence.file',
       title: 'Download training evidence',
-      description: 'A training report or after-action report as a file: its PDF report, or the ZIP (the PDF, record.json, CSV files and, for training, each signed credential), base64-encoded.',
+      description: 'A training report or after-action report as a file: its PDF report, or the ZIP (the PDF, record.json, CSV files and, for training, each signed credential), base64-encoded. An agent gets the PDF only.',
       kind: 'read',
       principals: ['person', 'agent'],
       scope: 'projects:read',
@@ -171,7 +176,7 @@ export function trainingEvidenceActions(service) {
       ...base,
       id: 'learn.evidence.schedule',
       title: 'Set a recurring evidence send',
-      description: 'Send training evidence on its own: kind training sends a fresh report for a team course each year (the first at firstAt, by default within the hour), kind exercise sends each after-action report of an exercise step once it is signed off. It goes to a compliance tool you are connected to, to the control you name, as you (while you are a team admin). remove stops one. Your team\'s owner and admins.',
+      description: 'Send training evidence on its own: kind training sends a fresh report for a team course each year, covering the time since the last one (the first: the year before; at firstAt, within the next year, by default within the hour), kind exercise sends each after-action report of an exercise step once it is signed off. It goes to a compliance tool you are connected to, to the control you name, as you; it stops for good if you are no longer a team admin. remove deletes one. Your team\'s owner and admins.',
       kind: 'write',
       principals: ['person'],
       scope: 'projects:write',
