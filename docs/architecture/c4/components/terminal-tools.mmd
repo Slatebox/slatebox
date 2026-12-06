@@ -1,0 +1,38 @@
+%% slatebox:11580cb428 rev:3 hash:8e251f6abd4bba42
+flowchart LR
+  ga_346fqiazr2tn["System operators"]
+  ga_53ynn4ypeisi["Components: Terminal tools<br>As of Slatebox/slatebox @ 6bc8c65<br>Terminal tools: Tools people install and run on their own computers. Each part links to its folder on GitHub.<br>Not drawn: single-import links.<br>Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Lightning Bolt by Robin Locksley, Server by YOSHA, code by BlockSurvey, group by Icons8, website by Selot Lo.<br>Up: Containers: Slatebox system ›"]
+  ga_b7zmjkul2w3n["Cloud services"]
+  ga_eqresjlaffil["AI services"]
+  subgraph ga_juo37t3pz32k["Terminal tools [create-slatebox, slatebox]"]
+    ga_4b7r3dibbibx("Main slatebox CLI")
+    ga_74ea6h6unwbu["AI settings adapter"]
+    ga_efbyapi2a3ij("Project scaffolding")
+    ga_llur4cahp5lt("Updater")
+    ga_nru6wp33mp23("Deployment rendering")
+    ga_w3eo7ndjgp23["Terminal interface"]
+    ga_wq5mxorkmc3x("Deployment targets")
+  end
+  ga_sdgyot4mqbhf["Other services"]
+  ga_wzafgueqy2b7[/"Smaller extra parts<br>[slatebox-mcp]<br>10 components ›"/]
+  ga_346fqiazr2tn -->|"installs and upgrades [shell]"| ga_juo37t3pz32k
+  ga_4b7r3dibbibx -->|"uses"| ga_74ea6h6unwbu
+  ga_4b7r3dibbibx <-->|"uses"| ga_w3eo7ndjgp23
+  ga_4b7r3dibbibx <-->|"uses"| ga_wq5mxorkmc3x
+  ga_4b7r3dibbibx -->|"uses"| ga_wzafgueqy2b7
+  ga_74ea6h6unwbu -->|"runs agent features [HTTPS]"| ga_eqresjlaffil
+  ga_llur4cahp5lt -->|"uses"| ga_4b7r3dibbibx
+  ga_llur4cahp5lt -->|"reads code [HTTPS]"| ga_sdgyot4mqbhf
+  ga_llur4cahp5lt -->|"uses"| ga_wq5mxorkmc3x
+  ga_nru6wp33mp23 -->|"uses"| ga_4b7r3dibbibx
+  ga_wq5mxorkmc3x -->|"stores files and serves assets [HTTPS]"| ga_b7zmjkul2w3n
+  ga_wq5mxorkmc3x -->|"uses"| ga_nru6wp33mp23
+  click ga_4b7r3dibbibx "https://github.com/Slatebox/slatebox/tree/main/packages/slatebox" _blank
+  click ga_53ynn4ypeisi "https://app.slatebox.com/canvas/204abf792b" _blank
+  click ga_74ea6h6unwbu "https://github.com/Slatebox/slatebox/tree/main/packages/slatebox/src/ai" _blank
+  click ga_efbyapi2a3ij "https://github.com/Slatebox/slatebox/tree/main/packages/create-slatebox" _blank
+  click ga_llur4cahp5lt "https://github.com/Slatebox/slatebox/tree/main/packages/slatebox/src/updater" _blank
+  click ga_nru6wp33mp23 "https://github.com/Slatebox/slatebox/tree/main/packages/slatebox/src/render" _blank
+  click ga_w3eo7ndjgp23 "https://github.com/Slatebox/slatebox/tree/main/packages/slatebox/src/ui" _blank
+  click ga_wq5mxorkmc3x "https://github.com/Slatebox/slatebox/tree/main/packages/slatebox/src/targets" _blank
+  click ga_wzafgueqy2b7 "https://app.slatebox.com/canvas/f7b9375a11" _blank

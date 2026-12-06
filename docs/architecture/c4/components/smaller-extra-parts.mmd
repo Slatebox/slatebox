@@ -1,0 +1,43 @@
+%% slatebox:f7b9375a11 rev:3 hash:e89346d47a79096d
+flowchart LR
+  ga_53ynn4ypeisi["Components: Smaller extra parts<br>As of Slatebox/slatebox @ 6bc8c65<br>Smaller extra parts: Smaller extra parts grouped together. Each part links to its folder on GitHub.<br>Not drawn: more links between these parts; single-import links.<br>Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Package by zahrotul fuadah, Server by YOSHA, code by BlockSurvey, group by Icons8, padlock by HideMaru.<br>Microsoft Azure architecture icon, © Microsoft Corporation, used under Microsoft's icon terms (https://learn.microsoft.com/en-us/azure/architecture/icons/). Microsoft, Azure and the names of Azure products are trademarks of the Microsoft group of companies.<br>Up: Containers: Slatebox system ›"]
+  subgraph ga_7raef7lcg7iv["Main app service<br>[Meteor on Node]<br>10 components ›"]
+    ga_rqmix2cuznig["ga_rqmix2cuznig"]
+  end
+  ga_fq5strccolt5["Outside programs"]
+  subgraph ga_jpjnicy3q4gx["Smaller extra parts [slatebox-mcp]"]
+    ga_34dolumi5spn["Social sign-in"]
+    ga_4blpsojne26c["Enterprise integrations"]
+    ga_a2xrebidavkc("Zapier triggers")
+    ga_gd773lbe36m5("Zapier shared library")
+    ga_idjszzycjsjz("n8n workflow nodes")
+    ga_owzowciep2wm[/"Slatebox MCP server"/]
+    subgraph ga_pon6omvpq2js["Web app interface"]
+      ga_mxcbgwqiomz7["ga_mxcbgwqiomz7"]
+    end
+    ga_rm4m4mvxlqth("Zapier creates")
+    ga_toi2hjvptm6n("Local script execution")
+    ga_vt5cw3ia42qp("Zapier searches")
+  end
+  ga_m7oufy5n25kc["Terminal tools<br>[create-slatebox, slatebox]<br>7 components ›"]
+  ga_sdgyot4mqbhf["Other services"]
+  ga_a2xrebidavkc <-->|"uses"| ga_gd773lbe36m5
+  ga_fq5strccolt5 -->|"calls tools [MCP]"| ga_jpjnicy3q4gx
+  ga_gd773lbe36m5 <-->|"uses"| ga_vt5cw3ia42qp
+  ga_idjszzycjsjz -->|"uses [HTTPS]"| ga_sdgyot4mqbhf
+  ga_jpjnicy3q4gx -->|"calls the API [HTTPS]"| ga_7raef7lcg7iv
+  ga_m7oufy5n25kc -->|"uses"| ga_owzowciep2wm
+  ga_pon6omvpq2js -->|"reads code [HTTPS]"| ga_sdgyot4mqbhf
+  ga_rm4m4mvxlqth <-->|"uses"| ga_gd773lbe36m5
+  ga_toi2hjvptm6n <-->|"uses"| ga_owzowciep2wm
+  click ga_34dolumi5spn "https://github.com/Slatebox/slatebox/tree/main/w/web/app/imports" _blank
+  click ga_4blpsojne26c "https://github.com/Slatebox/slatebox/tree/main/w/enterprise" _blank
+  click ga_53ynn4ypeisi "https://app.slatebox.com/canvas/204abf792b" _blank
+  click ga_a2xrebidavkc "https://github.com/Slatebox/slatebox/tree/main/integrations/zapier/triggers" _blank
+  click ga_gd773lbe36m5 "https://github.com/Slatebox/slatebox/tree/main/integrations/zapier/lib" _blank
+  click ga_idjszzycjsjz "https://github.com/Slatebox/slatebox/tree/main/packages/n8n-nodes-slatebox" _blank
+  click ga_m7oufy5n25kc "https://app.slatebox.com/canvas/11580cb428" _blank
+  click ga_owzowciep2wm "https://github.com/Slatebox/slatebox/tree/main/packages/slatebox-mcp/src" _blank
+  click ga_rm4m4mvxlqth "https://github.com/Slatebox/slatebox/tree/main/integrations/zapier/creates" _blank
+  click ga_toi2hjvptm6n "https://github.com/Slatebox/slatebox/tree/main/packages/slatebox-mcp/src/exec" _blank
+  click ga_vt5cw3ia42qp "https://github.com/Slatebox/slatebox/tree/main/integrations/zapier/searches" _blank

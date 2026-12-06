@@ -1,0 +1,24 @@
+%% slatebox:f0471dc9e2 rev:3 hash:aad88ead8b817a30
+flowchart LR
+  ga_53ynn4ypeisi["Modules: Shared client API<br>As of Slatebox/slatebox @ 6bc8c65<br>Shared client API: Provides the browser entry point, routing, reusable layout and shared client and domain code used across the app. Each box is one area of its code, with what it holds, and links to its folder on GitHub.<br>Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Server by YOSHA, hierarchy by Stephen Copinger.<br>Up: Components: Browser app ›"]
+  subgraph ga_hno4uiz7xrz2["Shared client API"]
+    ga_7gpetgeczeqp["App interface layout<br>Routing layout and reusable components"]
+    ga_lpn3vkx2yr4w("Security<br>Panel access security helpers")
+    ga_lsrrbxg7equa["Shared code<br>Shared domain helpers and constants"]
+    ga_mg72cft5n2kr("Browser entry point<br>App startup and prefetch entry")
+    ga_tam6svpexuc5["Client API actions<br>Client calls and status collections"]
+    ga_txvp3oftzjfz["Vendor icons<br>Icons for external vendors"]
+  end
+  ga_7gpetgeczeqp -->|"uses"| ga_lsrrbxg7equa
+  ga_7gpetgeczeqp <-->|"reads and writes / uses"| ga_tam6svpexuc5
+  ga_mg72cft5n2kr -->|"uses"| ga_7gpetgeczeqp
+  ga_mg72cft5n2kr -->|"uses"| ga_lsrrbxg7equa
+  ga_mg72cft5n2kr -->|"reads and writes"| ga_tam6svpexuc5
+  ga_tam6svpexuc5 -->|"uses"| ga_lsrrbxg7equa
+  click ga_53ynn4ypeisi "https://app.slatebox.com/canvas/8fb5c81406" _blank
+  click ga_7gpetgeczeqp "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/ui" _blank
+  click ga_lpn3vkx2yr4w "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/common/security" _blank
+  click ga_lsrrbxg7equa "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/common" _blank
+  click ga_mg72cft5n2kr "https://github.com/Slatebox/slatebox/tree/main/web/app/client" _blank
+  click ga_tam6svpexuc5 "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/client" _blank
+  click ga_txvp3oftzjfz "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/common/vendor-icons" _blank
