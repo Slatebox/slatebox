@@ -180,7 +180,13 @@ Personal data at work, Secure your startup, or any course your team assigns. It 
 
 - who completed it in the period, when, their score, the certificate id and the address that checks
   the certificate (each certificate is also a signed Open Badges 3.0 credential);
-- who has not completed it yet: not started, in progress, overdue, or completed outside the period.
+- who has not completed it yet: not started, in progress, overdue, completed outside the period, or
+  whose certificate was revoked. A revoked certificate never counts as completed.
+
+Everyone on the team is in scope, the course's owner too. Slatebox reads every certificate each
+person has for the course, so a report for a past period stays right after people renew. People who
+completed the course in the period but are not on the team now are listed as completed and marked as
+not on the team. A report lists at most 2,000 people; a larger team's report says so.
 
 **An after-action report** covers one run of a group exercise (a ransomware or incident tabletop,
 run live or in people's own time) that has ended:
@@ -188,27 +194,33 @@ run live or in people's own time) that has ended:
 - the scenario, the date and how long it ran;
 - the facilitator, and each participant with their role and whether they earned credit;
 - each inject, and what the team chose most in its vote;
-- the findings and gaps, and the action items with owners and due dates, which the person signing
-  adds.
+- the findings and gaps, the action items with owners and due dates, and a summary, which the person
+  signing adds.
 
-The facilitator or a team admin signs it off. A training report is made and signed by a team admin.
+The facilitator or a team admin signs it off, while they still have access to the course. Each run is
+signed off once. A training report is made and signed by a team admin. When their agent makes it, or
+a recurring send does, the report says so.
 
 ### Make, download and send a report
 
 1. Open **Team settings › Data › Team learning report** and scroll to **Compliance evidence**.
 2. For training, pick the course and the period, then click **Make training evidence**. For an
-   exercise, pick it, type the findings and action items, then click **Sign off**.
+   exercise, pick it, type the findings and the action items (one per line: the action, its owner and
+   its due date, as `Set up offline backups - Cy - 2027-01-15`), add a summary if you like, then click
+   **Sign off**.
 3. Under the report, click **PDF** or **ZIP** to download it, or **Send to compliance tool** to send
    it: pick the tool and the control, as for a signed-off diagram.
 
 You can also ask in Ask Slatebox: "send our security training evidence to Sprinto" or "send the
-tabletop after-action report to Drata". Slatebox makes the report (or finds the latest signed
-after-action report) and shows the Send card, with the suggested control filled in where your tool
-lists one. Nothing is sent until you click **Send**. Agents and scripts use the same actions:
+tabletop after-action report to Drata". Slatebox shows the Send card, with the suggested control
+filled in where your tool lists one. For training, your click on **Send** makes the report, signs it
+as you and sends it: nothing is made before that. For an exercise, it sends the latest after-action
+report you can read, as it was signed. Agents and scripts use the same actions:
 `learn.evidence.training`, `learn.evidence.exercise`, `learn.evidence.list`, `learn.evidence.file`,
 `learn.evidence.controls`, `learn.evidence.send` and `learn.evidence.schedule` (exec, `/api/v1`,
 and the MCP tools `make_training_evidence`, `list_training_evidence` and
-`get_training_evidence_file`). Sending stays a person's own click.
+`get_training_evidence_file`). Sending stays a person's own click. An agent can download a report's
+PDF, never its ZIP.
 
 ### What the files hold
 
@@ -219,7 +231,34 @@ and the MCP tools `make_training_evidence`, `list_training_evidence` and
   training, each signed credential under `credentials/`. Run `shasum -a 256 record.json` and compare
   it with the hash in the PDF. Each credential's own hash is in `record.json` too.
 
-A report is frozen when it is signed. To cover a later period or another run, make a new one.
+A report is frozen when it is signed. To cover a later period or another run, make a new one. Making
+the same training report again within 10 minutes (same course, default period) gives back the one
+you just made.
+
+The report's SHA-256 hash is also in your team's activity log: the entry for the report being made
+(`learn.evidence_made`) and each entry for it being sent (`export.training_evidence`) carry it. The
+log is hash-chained, so a report changed afterwards no longer matches the hash the log kept.
+
+### Who can see a report
+
+- A training report: your team's owner and admins, as they are now. Someone who is no longer an
+  admin, or has left the team, cannot list, download or send it, even one they made.
+- An after-action report: your team's owner and admins, and the person who signed it off while they
+  still have access to the course. For a course outside any team, only the person who signed it.
+
+### How long reports are kept
+
+Reports are kept for as long as your team exists, so you can send them again in later audits. When
+the team is deleted, its reports and recurring sends are deleted with it. When an account is deleted,
+its recurring sends and the after-action reports it signed for courses outside any team are deleted.
+
+### Privacy
+
+The evidence ZIP holds each person's name, score and certificate. Each signed credential under
+`credentials/` identifies its holder by a salted hash of their email address, as Open Badges 3.0
+does. Anyone with the ZIP and a list of your staff's email addresses can match those hashes to
+people, so share the ZIP only with your compliance tool and your auditor. The PDF has no email
+hashes.
 
 ### Suggested controls
 
@@ -235,14 +274,16 @@ Slatebox fills in the first one whose name carries a suggested code.
 
 A team admin can set a recurring send (`learn.evidence.schedule`):
 
-- **Each year**: a fresh training report for a course, for the 12 months before, to the tool and
-  control you name. The first goes within the hour unless you set `firstAt`.
+- **Each year**: a fresh training report for a course, to the tool and control you name. Each report
+  starts where the last one ended, so no day is left out; the first covers the 12 months before. The
+  first goes within the hour unless you set `firstAt` (within the next year).
 - **After each exercise**: each after-action report of an exercise is sent as soon as it is signed
   off.
 
-Sends go out as the admin who set them up, through their own connection to the tool, and stop if
-they are no longer an admin. `learn.evidence.schedules` lists them, with the last error if a send
-failed. They run on the team learning hourly sweep.
+Sends go out as the admin who set them up, through their own connection to the tool. If they are no
+longer an admin, the send stops for good (`stopped`, with why) until an admin sets up a new one.
+`learn.evidence.schedules` lists them, with the last error if a send failed. They run on the team
+learning hourly sweep; with more than one server process, each send still goes out once.
 
 ## Tools with no way to receive a file yet: attach the download
 
@@ -276,8 +317,9 @@ How it works:
 - Each person's connections and sends are kept in `evidenceAccounts` and `evidenceDeliveries`, and
   removed with the account.
 - Training and exercise evidence is `enterprise/server/learn/evidence.mjs`: reports in
-  `learnEvidenceReports` (the frozen `record.json`, its hash and the signed credentials), recurring
-  sends in `learnEvidenceSchedules`. Each report is another bundle source (`addEvidenceSource`), so
+  `learnEvidenceReports` (the frozen `record.json`, its hash and the signed credentials; one
+  after-action report per run, by a unique index on `sessionId`), recurring sends in
+  `learnEvidenceSchedules` (each claimed by moving its `nextAt` on before it is sent). Each report is another bundle source (`addEvidenceSource`), so
   every tool takes it with no change to its connector. Exercise runs keep what each inject's vote
   chose (`learnSessions.decisions`: dots per note, never who).
 - Vanta: sign-in is Vanta's authorization code grant on your region's Vanta page; the token is
