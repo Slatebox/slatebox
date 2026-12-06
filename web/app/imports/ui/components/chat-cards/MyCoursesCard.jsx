@@ -12,14 +12,15 @@ import { continueEntries } from '../../../api/common/learn/course-continue.mjs'
 import { CREATE_LABEL, CREATE_PATH, MY_COURSES_PATH, coursePath, myCoursesReply } from '../../../api/common/learn/my-courses.mjs'
 import { callAction, sayError } from './connect-shared'
 
-export default function MyCoursesCard({ intent = null, onSettled = null }) {
+export default function MyCoursesCard({ intent = null }) {
   const mode = intent?.args?.mode === 'continue' ? 'continue' : 'list'
   const [view, setView] = useState(null)
   const [error, setError] = useState('')
   useEffect(() => {
     let live = true
     callAction('courses.myCourses', { findLimit: 3 })
-      .then((out) => { if (!live) return; setView(out); onSettled?.(myCoursesReply(out, { mode })) })
+      // the card stays: onSettled would replace the turn (and the card) with words, so it is not called on a read
+      .then((out) => { if (live) setView(out) })
       .catch((e) => { if (live) setError(sayError(e)) })
     return () => { live = false }
   }, [mode])
@@ -29,7 +30,7 @@ export default function MyCoursesCard({ intent = null, onSettled = null }) {
   const fresh = !entries.length ? (view.find?.courses || []).slice(0, 3) : []
   return (
     <Box component="section" aria-label="Your courses" data-chat-card="my-courses" data-my-courses-mode={mode}
-      sx={{ mt: 0.5, p: 1.25, border: '1px solid', borderColor: 'divider', borderRadius: '12px', bgcolor: 'background.paper', display: 'grid', gap: 1, maxWidth: 440 }}>
+      sx={{ mt: 0.5, p: 1.25, border: '1px solid', borderColor: 'divider', borderRadius: '12px', bgcolor: 'background.paper', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 1, maxWidth: 440, minWidth: 0, boxSizing: 'border-box', overflowWrap: 'anywhere' }}>
       <Typography variant="body2" sx={{ fontWeight: 600 }}>{myCoursesReply(view, { mode })}</Typography>
       {entries.length > 0 && <ContinueCards entries={entries} surface="chat" compact />}
       {fresh.length > 0 && <Box component="ul" sx={{ listStyle: 'none', p: 0, m: 0, display: 'grid', gap: 0.5 }}>
