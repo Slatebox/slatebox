@@ -15,7 +15,6 @@ import { renderSvgToPng } from '../common/render-svg.mjs'
 import { createBudget } from '../attestations/routes.mjs'
 import { clientAddress } from '../actions/http.mjs'
 import { createInfographicOg } from '../library/infographic-og.mjs'
-import { infographicDrawing } from '../actions/infographics/export.mjs'
 import { libraryInfographicsHere } from '../../imports/api/common/infographics/flag.mjs'
 
 const appOrigin = () => (Meteor.settings.public?.baseUrl || Meteor.absoluteUrl()).replace(/\/$/, '')
@@ -45,11 +44,9 @@ const courseOg = createCourseOg({
 })
 
 // A published infographic's share picture (library/infographic-og.mjs): the route answers a course's first, then this.
-const drawing = infographicDrawing()
 const infographicOg = createInfographicOg({
   items: LibraryItems.rawCollection(),
   versions: LibraryVersions.rawCollection(),
-  draw: (slate, frame) => drawing.slateSvg(drawing.picture(slate), { frame }),
   render: async (svg) => (await renderSvgToPng(svg, { density: 72, timeoutMs: 15000, maxInputBytes: 4 * 1024 * 1024, limitInputPixels: 4e6, waitMs: 8000 })).png,
   on: libraryInfographicsHere,
 })

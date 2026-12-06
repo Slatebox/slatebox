@@ -3,68 +3,120 @@
 // to it shows in a chat, a post or a search result. The route is the courses' (course-og.mjs mountCourseRoutes): a
 // course's picture first, then an infographic's.
 //
-// It is the infographic itself, whole, on its own background: the published version's frame drawn by the server's
-// slate drawing (the export's svg path: every note's box, shape, colors and words as outlines; artwork is the
-// browser's), set in the middle of a 1200 by 630 page. Drawn SVG to PNG once per published version and kept.
+// The infographic's own cover, drawn large: its theme's colors (themes.mjs), its hero's kit scene painted in them
+// (kit/scenes.mjs, the scene the record's hero section names, else the one its words pick, as the compiler's auto hero
+// does), its kicker, its title and how many sources it cites, words drawn as paths in the app's own faces (course-og.mjs
+// textPath, so the PNG renderer needs no font). A server drawing of the whole page would lose the art and the type
+// (words as outlines in flat colors), so the cover is drawn instead. Kept once per published version.
 import { createHash } from 'node:crypto'
 import { readRecord } from '../../imports/api/common/infographics/model.mjs'
-import { frameOf } from '../../imports/ui/components/infographics/infographic-export.mjs'
+import { autoHero, readableOn } from '../../imports/api/common/infographics/compile.mjs'
+import { themeById } from '../../imports/api/common/infographics/themes.mjs'
+import { SCENES, findScenes, paintTokens } from '../../imports/api/common/infographics/kit/index.mjs'
+import { sceneTokens } from '../../imports/api/common/learn/course-script.mjs'
+import { publicSources } from '../../imports/api/common/infographics/public-sources.mjs'
+import { OG_SIZE, loadFaces, measure, textPath, wrapTitle } from '../learn/course-og.mjs'
 
-export const INFOGRAPHIC_OG = Object.freeze({ width: 1200, height: 630, margin: 28 })
+export const INFOGRAPHIC_OG = Object.freeze({ width: OG_SIZE.width, height: OG_SIZE.height, left: 72 })
 
-const HEX = /^#[0-9a-f]{3,8}$/i
-const n = (value) => Math.round(value * 10) / 10
+const HEX = /^#[0-9a-f]{6}$/i
+const hex = (value, fallback) => (typeof value === 'string' && HEX.test(value.trim()) ? value.trim() : fallback)
+const plural = (n, one) => `${n} ${n === 1 ? one : `${one}s`}`
 
-/** The page's background: the slate's own, else a warm paper. */
-export function ogBackground(slate) {
-  const color = slate?.options?.containerStyle?.backgroundColor
-  return typeof color === 'string' && HEX.test(color.trim()) ? color.trim() : '#f6f3ec'
+/** The cover's palette from the record's theme (bg, bg2, ink, muted, accent, accent2: the courses' palette keys). */
+export function ogPalette(record) {
+  const theme = themeById(record?.styleId) || themeById('editorial')
+  const c = theme.colors
+  const stops = theme.background?.gradient?.stops || []
+  const bg = hex(stops[0]?.color, hex(theme.background?.color, c.paper))
+  return {
+    bg,
+    bg2: hex(stops[stops.length - 1]?.color, bg),
+    ink: hex(c.ink, '#111111'),
+    muted: hex(c.inkMuted, c.ink),
+    accent: hex(c.anchor === c.ink ? c.accents?.[0] : c.anchor, c.accents?.[0] || '#3355cc'),
+    accent2: hex(c.accents?.[1], c.accents?.[0] || '#3355cc'),
+  }
+}
+
+/** The scene the cover paints: the hero section's (or the one its concept picks), else the one the content's words pick, else the road ahead. */
+export function ogScene(content) {
+  const hero = (content?.sections || []).find((section) => section?.kind === 'hero')
+  const id = hero?.data?.sceneId || (hero?.data?.concept && findScenes(hero.data.concept, 1)[0]) || autoHero(content)?.data?.sceneId
+  return SCENES[id] ? id : 'road-ahead'
+}
+
+/** What the cover says: → { title, kicker, scene, palette, line } from a published item and its slate. */
+export function ogCard(item, slate) {
+  const record = readRecord(slate)
+  if (!record) return null
+  const content = record.content || {}
+  const sources = publicSources(record).length
+  const author = item.origin === 'builtin' ? 'Slatebox' : String(item.authorName || '').trim() || 'a Slatebox user'
+  return {
+    title: String(item.title || content.title || 'Infographic'),
+    kicker: String(content.kicker || 'Infographic').toUpperCase(),
+    scene: ogScene(content),
+    palette: ogPalette(record),
+    line: [sources ? plural(sources, 'source') + ' cited' : null, `by ${author}`].filter(Boolean).join(' · '),
+  }
+}
+
+function sceneIn(id, palette, box) {
+  const painted = paintTokens(SCENES[id].svg, sceneTokens(palette)).replace(/<title>[\s\S]*?<\/title>/, '')
+  return painted.replace(/^<svg\b([^>]*)>/, (_m, attrs) => `<svg${attrs.replace(/\s(?:x|y|width|height|preserveAspectRatio)="[^"]*"/g, '')} x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" preserveAspectRatio="xMidYMid slice">`)
+}
+
+/** The cover as an SVG document (1200 by 630). Pure given faces (course-og.mjs loadFaces). */
+export function infographicOgSvg(card, { faces = {} } = {}) {
+  const { width: W, height: H, left: LEFT } = INFOGRAPHIC_OG
+  const p = card.palette
+  const under = [p.bg, p.bg2]
+  const ink = readableOn(under, [p.ink, '#ffffff', '#111111'])
+  const muted = readableOn(under, [p.muted, ink])
+  const accent = readableOn(under, [p.accent, p.accent2, ink], 3)
+  const title = wrapTitle(faces.display, card.title, { sizes: [72, 62, 54], width: 600, most: 3 })
+  const lineHeight = Math.round(title.size * 1.06)
+  const titleTop = 190 + title.size * 0.2
+  const titleSvg = title.lines.map((line, i) => textPath(faces.display, { text: line, x: LEFT, y: Math.round(titleTop + i * lineHeight), size: title.size, fill: ink, family: 'Georgia, serif', weight: 800 })).join('')
+  const lineY = Math.round(titleTop + (title.lines.length - 1) * lineHeight + 64)
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`
+    + `<defs><linearGradient id="ig-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${p.bg}"/><stop offset="1" stop-color="${p.bg2}"/></linearGradient>`
+    + `<linearGradient id="ig-fade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${p.bg}" stop-opacity="1"/><stop offset="0.46" stop-color="${p.bg}" stop-opacity="1"/><stop offset="0.6" stop-color="${p.bg}" stop-opacity="0"/></linearGradient></defs>`
+    + `<rect width="${W}" height="${H}" fill="url(#ig-bg)"/>`
+    + sceneIn(card.scene, p, { x: 500, y: 0, w: 700, h: H })
+    + `<rect width="${W}" height="${H}" fill="url(#ig-fade)"/>`
+    + `<rect x="${LEFT}" y="92" width="44" height="6" rx="3" fill="${accent}"/>`
+    + textPath(faces.mono, { text: card.kicker, x: LEFT + 60, y: 102, size: 22, fill: accent, tracking: 2.5, family: 'monospace', weight: 700 })
+    + titleSvg
+    + textPath(faces.text, { text: card.line, x: LEFT, y: lineY, size: 28, fill: muted, family: 'sans-serif', weight: 600 })
+    + textPath(faces.strong, { text: 'Slatebox', x: LEFT, y: 566, size: 30, fill: ink, family: 'sans-serif', weight: 800 })
+    + textPath(faces.text, { text: 'Free infographic · copy and edit it', x: LEFT + measure(faces.strong, 'Slatebox ', 30) + 6, y: 566, size: 24, fill: muted, family: 'sans-serif', weight: 600 })
+    + '</svg>'
 }
 
 /**
- * The share picture's SVG: `inner` (one <svg …>…</svg> of the frame, slateSvg's) placed whole, centered, as large as
- * fits, on the background. `frame` { width, height } its size. → svg text
- */
-export function ogPage(inner, frame, background) {
-  const { width: W, height: H, margin } = INFOGRAPHIC_OG
-  const w = Math.max(1, Number(frame?.width) || 1)
-  const h = Math.max(1, Number(frame?.height) || 1)
-  const scale = Math.min((W - 2 * margin) / w, (H - 2 * margin) / h)
-  const dw = w * scale
-  const dh = h * scale
-  const x = (W - dw) / 2
-  const y = (H - dh) / 2
-  const placed = String(inner).trim().replace(/^<svg([^>]*)>/, (_m, attrs) =>
-    `<svg${attrs.replace(/\s(?:width|height|x|y)="[^"]*"/g, '')} x="${n(x)}" y="${n(y)}" width="${n(dw)}" height="${n(dh)}">`)
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">` +
-    `<rect width="${W}" height="${H}" fill="${background}"/>` +
-    `<rect x="${n(x + 6)}" y="${n(y + 8)}" width="${n(dw)}" height="${n(dh)}" rx="6" fill="#000" opacity="0.12"/>` +
-    placed + '</svg>'
-}
-
-/**
- * items, versions: the library's collections (raw). draw(slate, frame) → the frame's <svg> (slateSvg over the slate's
- * view). render(svg) → PNG bytes. on() → whether the library holds infographics here. keep: pictures kept.
+ * items, versions: the library's collections (raw). render(svg) → PNG bytes. on() → whether the library holds
+ * infographics here. faces: course-og.mjs loadFaces() (loaded on the first picture when not given). keep: pictures kept.
  * → { picture(slug) → { png, etag } | null }
  */
-export function createInfographicOg({ items, versions, draw, render, on = () => true, keep = 120 }) {
+export function createInfographicOg({ items, versions, render, on = () => true, faces = null, keep = 120 }) {
+  let loaded = faces
   const kept = new Map()
   const drawing = new Map()
   return {
     async picture(slug) {
       if (!on()) return null
-      const item = await items.findOne({ slug, kind: 'infographic', status: 'published' }, { projection: { _id: 1, publishedVersion: 1 } })
+      const item = await items.findOne({ slug, kind: 'infographic', status: 'published' }, { projection: { _id: 1, publishedVersion: 1, title: 1, authorName: 1, origin: 1 } })
       if (!item?.publishedVersion) return null
-      const key = `${item._id}:${item.publishedVersion}`
+      const key = `${item._id}:${item.publishedVersion}:${item.title}`
       if (kept.has(key)) return kept.get(key)
       if (drawing.has(key)) return drawing.get(key)
       const job = (async () => {
-        const version = await versions.findOne({ itemId: item._id, n: item.publishedVersion }, { projection: { 'content.slate': 1 } })
-        const slate = version?.content?.slate
-        if (!slate || !readRecord(slate)) return null
-        const frame = frameOf(slate)
-        if (!frame) return null
-        const svg = ogPage(draw(slate, frame), frame, ogBackground(slate))
+        const version = await versions.findOne({ itemId: item._id, n: item.publishedVersion }, { projection: { 'content.slate.options.infographic': 1 } })
+        const card = ogCard(item, version?.content?.slate)
+        if (!card) return null
+        const svg = infographicOgSvg(card, { faces: (loaded ||= loadFaces()) })
         const out = { png: await render(svg), etag: `"ig-${createHash('sha256').update(svg).digest('hex').slice(0, 24)}"` }
         kept.set(key, out)
         if (kept.size > keep) kept.delete(kept.keys().next().value)
