@@ -12,16 +12,22 @@ const SETUP = /\b(?:connect|hook\s+up|plug\s+in|wire\s+up|link|set\s*up|integrat
 const QUESTION = /^(?:how|can|could|is|are|does|do|where|what|which|any)\b|\?\s*$/i
 const SERVER = /\b(?:server|endpoint|url|address|config(?:uration)?|token|connector)\b/i
 const HERE = /\b(?:to|with|on|into)\s+(?:this\s+|the\s+|my\s+|our\s+)?(?:slate|slatebox|board|canvas)\b/i
-// A drawing asked for that only mentions MCP or an agent ("Draw an architecture diagram of our MCP server") is a drawing.
+// A drawing asked for that only mentions MCP or an agent ("Draw an architecture diagram of our MCP server", "Can you
+// diagram how Claude Code talks to our MCP server?") is a drawing; only a how/where question keeps a drawing word.
 const DRAWING = /^(?:(?:please\s+)?(?:make|draw|create|sketch|build|generate|diagram|map)\b)|\b(?:diagram|flow\s*-?\s*chart|architecture|mind\s*-?\s*map|sequence|org\s+chart)\b/i
+const HOW = /^(?:how|where)\b/i
+// A board edit that names MCP ("Add MCP auth to the roadmap", "Add a card for the MCP server") is the board's.
+const EDIT = /^(?:please\s+)?(?:add|put|move|rename|remove|delete|drop|mark|assign|change|update|label|tag|note|list|write|use)\b/i
 
 /** Whether the message asks how to connect an agent to Slatebox over MCP. */
 export function asksAgentConnect(message) {
   const words = String(message ?? '').trim()
   if (!words || words.length > 300) return false
   const asking = QUESTION.test(words)
-  if (DRAWING.test(words) && !asking) return false
-  if (MCP.test(words)) return asking || CONNECT.test(words) || SERVER.test(words)
+  if (DRAWING.test(words) && !HOW.test(words)) return false
+  if (EDIT.test(words) && !asking) return false
+  // MCP named: asked about, or told to set up ("Set up MCP"), or just the words ("mcp server").
+  if (MCP.test(words)) return asking || SETUP.test(words) || (SERVER.test(words) && words.split(/\s+/).length <= 4)
   // Without MCP named: an agent and Slatebox or this slate, asked about ("Can I use Cursor with Slatebox?") or told to
   // connect ("Connect my agent to this slate"). "Use Claude on this board to sum it up" is a request, not a setup question.
   if (!AGENT.test(words) || !(HERE.test(words) || /\bslatebox\b/i.test(words) || SERVER.test(words))) return false

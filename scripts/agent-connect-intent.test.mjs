@@ -42,6 +42,13 @@ test('drawings, board edits, integrations and everything else go on', () => {
     'Ask Cursor to review this slate',
     '',
     'x'.repeat(400) + ' mcp',
+    // HN developers asking for a drawing of their own MCP setup, and board edits that name MCP (review 2026-12-06)
+    'Can you draw a diagram of how Claude Code talks to our MCP server?',
+    'Could you make a flowchart of our MCP server setup?',
+    'Can you diagram the architecture of an MCP server with tools and resources?',
+    'Add a card for the MCP server',
+    'Add MCP auth to the roadmap',
+    'Use MCP to pull issues from Linear',
   ]) assert.equal(asksAgentConnect(said), false, said)
   assert.equal(asksAgentConnect(null), false)
 })
