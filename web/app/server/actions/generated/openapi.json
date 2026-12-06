@@ -1428,6 +1428,10 @@
                           "type": "integer",
                           "minimum": 0
                         },
+                        "buildsPerAddressPerDay": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
                         "cloudMicrosPerDay": {
                           "type": "integer",
                           "minimum": 0
@@ -1581,6 +1585,10 @@
                           "type": "integer",
                           "minimum": 0
                         },
+                        "buildsPerAddressPerDay": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
                         "cloudMicrosPerDay": {
                           "type": "integer",
                           "minimum": 0
@@ -1697,7 +1705,7 @@
       "patch": {
         "operationId": "setPublicCourseCaps",
         "summary": "Change course builder caps",
-        "description": "Changes the public course builder caps. caps: any of guestBuildsPerDay, guestPublishesPerDay, guestBuildMicros, guestMaxMinutes, guestRevisions, unconfirmedBuildsPerDay, unconfirmedPublishesPerDay, unconfirmedBuildMicros, unconfirmedMaxMinutes, unconfirmedRevisions, memberBuildsPerDay, memberPublishesPerDay, memberBuildMicros, memberMaxMinutes, memberRevisions, proBuildsPerDay, proPublishesPerDay, proBuildMicros, proMaxMinutes, proRevisions, ownKeyBuildsPerDay, ownKeyPublishesPerDay, ownKeyMaxMinutes, ownKeyRevisions, guestBuildsPerAddressPerDay, cloudMicrosPerDay, guestCloudMicrosPerDay, reportsPerDay, guestResourceCourses, unconfirmedResourceCourses, memberResourceCourses, proResourceCourses, ownKeyResourceCourses, resourceFreeTries, resourcesPerBuild, resourceReadsPerDay, resourceReadsPerAddressPerDay; each a whole number (0 turns that part off; amounts are micro-dollars), or null to go back to the deploy value or the default. Saved values win over the deploy settings, every server picks them up within 15 seconds, and each change is recorded as course-caps-changed. Administrators only.",
+        "description": "Changes the public course builder caps. caps: any of guestBuildsPerDay, guestPublishesPerDay, guestBuildMicros, guestMaxMinutes, guestRevisions, unconfirmedBuildsPerDay, unconfirmedPublishesPerDay, unconfirmedBuildMicros, unconfirmedMaxMinutes, unconfirmedRevisions, memberBuildsPerDay, memberPublishesPerDay, memberBuildMicros, memberMaxMinutes, memberRevisions, proBuildsPerDay, proPublishesPerDay, proBuildMicros, proMaxMinutes, proRevisions, ownKeyBuildsPerDay, ownKeyPublishesPerDay, ownKeyMaxMinutes, ownKeyRevisions, guestBuildsPerAddressPerDay, buildsPerAddressPerDay, cloudMicrosPerDay, guestCloudMicrosPerDay, reportsPerDay, guestResourceCourses, unconfirmedResourceCourses, memberResourceCourses, proResourceCourses, ownKeyResourceCourses, resourceFreeTries, resourcesPerBuild, resourceReadsPerDay, resourceReadsPerAddressPerDay; each a whole number (0 turns that part off; amounts are micro-dollars), or null to go back to the deploy value or the default. Saved values win over the deploy settings, every server picks them up within 15 seconds, and each change is recorded as course-caps-changed. Administrators only.",
         "x-required-scope": "ai:admin",
         "x-slatebox": {
           "action": "learn.publicCourses.caps.set",
@@ -1919,6 +1927,13 @@
                         "minimum": 0
                       },
                       "guestBuildsPerAddressPerDay": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 0
+                      },
+                      "buildsPerAddressPerDay": {
                         "type": [
                           "integer",
                           "null"

@@ -49,6 +49,11 @@ const refuse = (code, tierCaps, extra = {}) => ({ ok: false, code, words: public
 // courses from resources not open: Cloud names Pro (and the one free try), self-host names only the administrator
 const refuseResources = (tierCaps) => ({ ok: false, code: 'resource-pro', words: resourceUpgradeWords({ tier: tierCaps?.tier, selfHost: tierCaps?.metered === false }), upgrade: tierCaps?.metered !== false, tier: tierCaps?.tier })
 
+// The network count of saved accounts' builds (buildsPerAddressPerDay): not guests (their own count), not an own key
+// (it pays), only metered (Cloud) and only with the address known.
+const networkKey = (addressBucket) => `${LEDGER}:account-builds:${addressBucket}`
+const networkCounted = (tierCaps, addressBucket) => Boolean(addressBucket) && tierCaps?.metered !== false && tierCaps?.tier !== 'guest' && tierCaps?.tier !== 'ownKey'
+
 export function createPublicCourseLedger({ counters, quota, limiter = null, now = Date.now }) {
   // Cloud's day for builds: spent and held, all and guests'
   async function cloudDay(at = now()) {
@@ -108,6 +113,15 @@ export function createPublicCourseLedger({ counters, quota, limiter = null, now 
       }
       const own = await quota.take(`${LEDGER}:builds:${userId}`, [{ count: tierCaps.buildsPerDay, seconds: DAY_SECONDS }])
       if (!own.allowed) { await giveTryBack(); return refuse('builds', tierCaps, { limit: tierCaps.buildsPerDay, retryAfter: own.retryAfter }) }
+      // saved accounts Slatebox pays for, behind one network address together (buildsPerAddressPerDay; Cloud only, address known)
+      if (networkCounted(tierCaps, addressBucket)) {
+        const net = await quota.take(networkKey(addressBucket), [{ count: caps.buildsPerAddressPerDay ?? 0, seconds: DAY_SECONDS }])
+        if (!net.allowed) {
+          await quota.giveBack(`${LEDGER}:builds:${userId}`, DAY_SECONDS)
+          await giveTryBack()
+          return refuse('network', tierCaps, { retryAfter: net.retryAfter })
+        }
+      }
       if (byAddress) {
         const place = await quota.take(`${LEDGER}:guest-builds:${addressBucket}`, [{ count: caps.guestBuildsPerAddressPerDay, seconds: DAY_SECONDS }])
         if (!place.allowed) {
@@ -132,6 +146,7 @@ export function createPublicCourseLedger({ counters, quota, limiter = null, now 
       await quota.giveBack(`${LEDGER}:builds:${userId}`, DAY_SECONDS)
       const guest = build.tier === 'guest'
       if (guest && addressBucket) await quota.giveBack(`${LEDGER}:guest-builds:${addressBucket}`, DAY_SECONDS)
+      if (networkCounted({ tier: build.tier, metered: caps?.metered }, addressBucket)) await quota.giveBack(networkKey(addressBucket), DAY_SECONDS)
       if (caps?.metered !== false && build.buildMicros !== null && build.buildMicros !== undefined) {
         await counters.add('counters', cloudDayKey(at), { builds: -1, ...(guest && { guestBuilds: -1 }) }, at)
       }

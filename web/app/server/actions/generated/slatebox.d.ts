@@ -6755,6 +6755,8 @@ declare namespace slatebox.learn.publicCourses.caps {
       /** (at least 0) */
       guestBuildsPerAddressPerDay?: number;
       /** (at least 0) */
+      buildsPerAddressPerDay?: number;
+      /** (at least 0) */
       cloudMicrosPerDay?: number;
       /** (at least 0) */
       guestCloudMicrosPerDay?: number;
@@ -6832,6 +6834,8 @@ declare namespace slatebox.learn.publicCourses.caps {
       /** (at least 0) */
       guestBuildsPerAddressPerDay?: number;
       /** (at least 0) */
+      buildsPerAddressPerDay?: number;
+      /** (at least 0) */
       cloudMicrosPerDay?: number;
       /** (at least 0) */
       guestCloudMicrosPerDay?: number;
@@ -6875,7 +6879,7 @@ declare namespace slatebox.learn.publicCourses.caps {
 }
 
 declare namespace slatebox.learn.publicCourses.caps {
-  /** Change course builder caps. Changes the public course builder caps. caps: any of guestBuildsPerDay, guestPublishesPerDay, guestBuildMicros, guestMaxMinutes, guestRevisions, unconfirmedBuildsPerDay, unconfirmedPublishesPerDay, unconfirmedBuildMicros, unconfirmedMaxMinutes, unconfirmedRevisions, memberBuildsPerDay, memberPublishesPerDay, memberBuildMicros, memberMaxMinutes, memberRevisions, proBuildsPerDay, proPublishesPerDay, proBuildMicros, proMaxMinutes, proRevisions, ownKeyBuildsPerDay, ownKeyPublishesPerDay, ownKeyMaxMinutes, ownKeyRevisions, guestBuildsPerAddressPerDay, cloudMicrosPerDay, guestCloudMicrosPerDay, reportsPerDay, guestResourceCourses, unconfirmedResourceCourses, memberResourceCourses, proResourceCourses, ownKeyResourceCourses, resourceFreeTries, resourcesPerBuild, resourceReadsPerDay, resourceReadsPerAddressPerDay; each a whole number (0 turns that part off; amounts are micro-dollars), or null to go back to the deploy value or the default. Saved values win over the deploy settings, every server picks them up within 15 seconds, and each change is recorded as course-caps-changed. Administrators only. @scope ai:admin @idempotent */
+  /** Change course builder caps. Changes the public course builder caps. caps: any of guestBuildsPerDay, guestPublishesPerDay, guestBuildMicros, guestMaxMinutes, guestRevisions, unconfirmedBuildsPerDay, unconfirmedPublishesPerDay, unconfirmedBuildMicros, unconfirmedMaxMinutes, unconfirmedRevisions, memberBuildsPerDay, memberPublishesPerDay, memberBuildMicros, memberMaxMinutes, memberRevisions, proBuildsPerDay, proPublishesPerDay, proBuildMicros, proMaxMinutes, proRevisions, ownKeyBuildsPerDay, ownKeyPublishesPerDay, ownKeyMaxMinutes, ownKeyRevisions, guestBuildsPerAddressPerDay, buildsPerAddressPerDay, cloudMicrosPerDay, guestCloudMicrosPerDay, reportsPerDay, guestResourceCourses, unconfirmedResourceCourses, memberResourceCourses, proResourceCourses, ownKeyResourceCourses, resourceFreeTries, resourcesPerBuild, resourceReadsPerDay, resourceReadsPerAddressPerDay; each a whole number (0 turns that part off; amounts are micro-dollars), or null to go back to the deploy value or the default. Saved values win over the deploy settings, every server picks them up within 15 seconds, and each change is recorded as course-caps-changed. Administrators only. @scope ai:admin @idempotent */
   function set(input: {
     caps: {
       /** (at least 0) */
@@ -6928,6 +6932,8 @@ declare namespace slatebox.learn.publicCourses.caps {
       ownKeyRevisions?: number | null;
       /** (at least 0) */
       guestBuildsPerAddressPerDay?: number | null;
+      /** (at least 0) */
+      buildsPerAddressPerDay?: number | null;
       /** (at least 0) */
       cloudMicrosPerDay?: number | null;
       /** (at least 0) */
