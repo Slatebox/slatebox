@@ -154,7 +154,7 @@ test('Settings: what it syncs now, its pull request, held and waiting files, and
   assert.equal(renderToStaticMarkup(h(RepoSyncStatus, { view: { on: false, state: 'off' } })), '', 'off: nothing to say')
   // the section is in every recipe's Settings, its card says where it syncs, and Save to repo now follows the sync
   const tab = read('enterprise/client/recipes/ProjectRecipes.jsx')
-  assert.match(tab, /<RepoSyncSettings instance=\{instance\} manifest=\{manifest\} canEdit=\{canEdit\} \/>/)
+  assert.match(tab, /<RepoSyncSettings instance=\{instance\} manifest=\{manifest\} canEdit=\{canEdit\} userId=\{Meteor\.userId\(\)\} \/>/)
   assert.match(tab, /data-recipe-syncs-to=\{instance\._id\}>\{syncsToLine\(instance\.repoSync\)\}/)
   assert.match(tab, /syncsSlates\(manifest, instance\)/)
   const settings = read('enterprise/client/recipes/RepoSyncSettings.jsx')

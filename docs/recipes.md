@@ -138,8 +138,11 @@ most 30 an hour per recipe).
 
 **Public repositories.** If the repository is public and a slate it would hold is one only your
 team can see, Slatebox asks first: "acme/api is public. Anyone on the internet will be able to read
-these 3 slates, including ones only your team can see now." Nothing is written until you tick it. If
-a private repository becomes public later, every file is held and the status slate asks you again.
+these 3 slates, including ones only your team can see now." A recipe with no slates yet asks too.
+Nothing of that recipe is written until you tick it, and each recipe gives its own yes: one recipe's
+yes never covers another's in the same pull request. Each run reads the slates again, so a slate made
+team-only later, or a private repository made public, is held: the pull request and the recipe's
+Settings say so (no files of that recipe are written) until you confirm again in its Settings.
 
 **Held, never changed in secret.** Slatebox removes nothing from your slates' words. A file that
 looks like it holds a secret is held, not edited: the pull request and the status slate list it, and
@@ -151,17 +154,24 @@ for permission), **Save to repo now**, **Turn off** (the files already in the re
 which recipes share its pull request. The permission it holds is listed under **Changes outside
 Slatebox** in its own words ("Open one pull request in acme/web from slatebox/roadmap, changing only
 docs/roadmap/"), with **Revoke**, which turns the sync off. After five failures in a row the sync
-pauses (the recipe keeps running) and says what to fix.
+pauses (the recipe keeps running) and says what to fix; press **Save to repo now** once it is fixed
+to start it again. Only the person a recipe runs for changes where it syncs; a project manager can
+turn it off. Living architecture: code always syncs each repository it reads to
+`docs/architecture/` through one pull request from `slatebox/architecture`; its Settings show that,
+not fields to change.
 
 **Ask Slatebox:** "sync the roadmap recipe to acme/web docs/roadmap", "keep the infrastructure
 diagrams in our repo", "stop syncing the roadmap recipe to GitHub", "save this slate to the repo now",
 "where does the roadmap recipe sync to". Each answers with a card you check and press; nothing is
 written until you press **Turn on sync**. An agent uses `recipes_set_repo_sync`,
-`recipes_check_repo_sync`, `recipes_repo_sync_status` and `recipes_save_now`; it asks its person
-before confirming a public repository or the default branch.
+`recipes_check_repo_sync`, `recipes_repo_sync_status` and `recipes_save_now`. To confirm a
+public repository or the default branch it shows its person the words of the first answer (409, with a
+`confirmationId`) and, only once they say yes, sends the same call again with that id; the id works
+once, for 10 minutes.
 
-Every sync is in the activity log (`recipe.repo_synced`, with the files written, held and waiting,
-never their contents), and webhooks get `repo.synced`, `repo.sync_held` and `repo.sync_failed`.
+Turning sync on, changing it, turning it off and each yes are in the activity log
+(`recipe.repo_sync_changed`, `recipe.repo_sync_confirmed`). Each sync is a run of the recipe's
+keeper, listed in its Runs with the files written, held and waiting.
 
 ## Build your own recipe
 

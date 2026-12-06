@@ -1090,6 +1090,8 @@ export function repoSyncBlocked({ value, manifest, name = null, check = null, co
   if (!value?.on) return false
   if (normalizeRepoSync(value, manifest, { name }).problems.length) return true
   if (needsPublicConfirm(value, check) && !confirmed) return true
+  // nothing to sync with on this server yet (no GitHub App), or a branch another recipe writes another way
+  if (['github_app_missing', 'mode_conflict'].includes(check?.fix?.code)) return true
   if (value.mode === 'default_branch' && !confirmedDefault) return true
   return false
 }

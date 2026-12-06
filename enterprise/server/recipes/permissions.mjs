@@ -188,7 +188,11 @@ export function createPermissions({ store, clock = Date.now, audit = async () =>
     if (KEEPER_KINDS.includes(write.kind) && live.some((g) => g.grantedFor)) {
       const { allowed, waiting, grants: used } = coverFilesWith(live, write)
       if (allowed) {
-        const merged = { ...used[0], scope: { ...used[0].scope, paths: [...new Set(used.flatMap((g) => g.scope?.paths || []))] } }
+        // the grant the write goes with: each field only as far as every grant it covers files with gives it
+        // (one recipe's yes to commit to the default branch never carries another recipe's files there)
+        const scope = { ...used[0].scope, paths: [...new Set(used.flatMap((g) => g.scope?.paths || []))] }
+        if (!used.every((g) => g.scope?.defaultBranch === true)) delete scope.defaultBranch
+        const merged = { ...used[0], scope }
         const note = waiting.length ? `\n\nWaiting for permission (a recipe that syncs here has not been allowed to change these yet):\n${waiting.map((p) => `- \`${p}\``).join('\n')}` : ''
         return { decision: 'allow', grant: merged, write: { ...allowed, body: { ...allowed.body, ...(typeof allowed.body.body === 'string' && { body: `${allowed.body.body}${note}` }) } }, waiting }
       }

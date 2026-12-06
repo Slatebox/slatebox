@@ -189,9 +189,22 @@ export async function runSources(io) {
 /** Every path a source would write: the files, their pages, its README and manifest.json. */
 export const sourcePaths = (source) => [...(source.files || []).flatMap((f) => [f.file, f.page].filter(Boolean)), ...(source.layout !== 'c4' ? [`${source.folder}README.md`] : []), `${source.folder}manifest.json`]
 
-/** Whether this keeper may write its sources' files to the repository: a public one needs the person's yes when a slate is not public. */
-export function publicHoldFor(config, isPrivate) {
-  if (isPrivate !== false) return false
-  const privateSlates = sourcesOf(config).flatMap((s) => s.files || []).filter((f) => !f.public).length
-  return privateSlates > 0 && config.confirmedPublic !== true
+/**
+ * The sources a public repository holds back (their files are not written): each with a slate only
+ * the team can see now (publicNow: shareId → public, read at this run; else as last listed) and no yes
+ * of its own (source.confirmedPublic, given for that recipe and that repository). One recipe's yes
+ * never covers another's.
+ */
+export function publicHeldSources(config, isPrivate, publicNow = null) {
+  const held = new Set()
+  if (isPrivate !== false) return held
+  for (const s of sourcesOf(config)) {
+    if (s.confirmedPublic === true) continue
+    const teamOnly = (s.files || []).some((f) => !(publicNow?.has(f.shareId) ? publicNow.get(f.shareId) : f.public === true))
+    if (teamOnly) held.add(s.instanceId)
+  }
+  return held
 }
+
+/** Whether this keeper holds any source back in a public repository (publicHeldSources). */
+export const publicHoldFor = (config, isPrivate, publicNow = null) => publicHeldSources(config, isPrivate, publicNow).size > 0

@@ -112,11 +112,16 @@ const EVIDENCE_TOOLS = String.raw`vanta|drata|sprinto|secureframe|thoropass|hype
  */
 // ── Sync to GitHub: which recipe, and the repository and folder when they are said ──────────────
 /** The recipe named in some words ("the roadmap recipe", "the infrastructure diagrams"), or null for "this recipe", "it", "this slate". */
+/** Whether the words name the slate open now ("this slate", "this board", "it"), not a recipe. */
+export const meansThisSlate = (words) => /^(?:this|it)(?:\s+(?:slate|board|map|plan|diagram|document|doc|page))?(?:\s+in\s+sync)?$/i.test(String(words ?? '').trim())
+
 export function recipeNameIn(words) {
   let name = quoted(words).replace(/^(?:the|our|my|its)\s+/i, '').trim()
   if (/^(?:this|it|this\s+recipe(?:'s|’s)?(?:\s+(?:slates?|diagrams?|boards?|files?))?|this\s+slate|these\s+slates|this\s+diagram|the\s+recipe(?:'s|’s)?(?:\s+(?:slates?|diagrams?))?)$/i.test(name)) return null
   name = name.replace(/\s+recipe(?:'s|’s)?(?:\s+(?:slates?|diagrams?|boards?|files?))?$/i, '').replace(/\s+(?:slates?|diagrams?|boards?|files?)$/i, '').trim()
-  name = name.replace(/^recipe\s+/i, '').trim()
+  name = name.replace(/^recipe\s+/i, '').replace(/\s+in\s+sync$/i, '').trim()
+  // "this board", "this slate in sync": the slate open now, not a recipe's name
+  if (/^(?:this|it|these|that)(?:\s+(?:slate|board|map|plan|diagram|document|doc|page))?$/i.test(name)) return null
   return name ? quoted(name) : null
 }
 
@@ -142,10 +147,10 @@ export function repoSyncWords(typed, on) {
   if (on) {
     // "turn on GitHub sync for the roadmap recipe", "turn on repo sync for it"
     const toggle = words.match(re(String.raw`(?:turn\s+on|switch\s+on|enable|start)\s+(?:github|repo|repository)\s+sync(?:ing)?\s+(?:for|on|of)\s+(.+?)`))
-    if (toggle) return { name: recipeNameIn(toggle[1]), repo: null, folder: null, on: true }
+    if (toggle) return { name: recipeNameIn(toggle[1]), repo: null, folder: null, on: true, ...(meansThisSlate(toggle[1]) && { here: true }) }
     const m = words.match(re(String.raw`(?:sync|mirror|keep|store|copy)\s+(.+?)\s+(?:to|in|into|with)\s+(?:(${OWNER_REPO})|${REPO_WORD})(?:\s+${FOLDER})?`))
     if (!m || /\blinear\b/i.test(m[1])) return null
-    return { name: recipeNameIn(m[1]), repo: m[2] || null, folder: folderOf(m[3]), on: true }
+    return { name: recipeNameIn(m[1]), repo: m[2] || null, folder: folderOf(m[3]), on: true, ...(meansThisSlate(m[1]) && { here: true }) }
   }
   const toggle = words.match(re(String.raw`(?:turn\s+off|switch\s+off|disable|stop)\s+(?:github|repo|repository)\s+sync(?:ing)?\s+(?:for|on|of)\s+(.+?)`))
   if (toggle) return { name: recipeNameIn(toggle[1]), repo: null, folder: null, on: false }
@@ -155,7 +160,7 @@ export function repoSyncWords(typed, on) {
   // "stop syncing X" alone names a recipe ("... recipe") or says where (to GitHub, to the repo)
   const said = m[0].length > 0 && (m[2] || new RegExp(`\\s(?:to|in|with)\\s+${REPO_WORD}(?:\\s+any\\s*more)?$`, 'i').test(words) || /\brecipe\b/i.test(m[1]))
   if (!said) return null
-  return { name: recipeNameIn(m[1]), repo: m[2] || null, folder: null, on: false }
+  return { name: recipeNameIn(m[1]), repo: m[2] || null, folder: null, on: false, ...(meansThisSlate(m[1]) && { here: true }) }
 }
 
 export const FACILITATION_ROWS = [
@@ -312,8 +317,10 @@ export const FACILITATION_ROWS = [
       const m = typed.match(re(String.raw`where\s+(?:does|do|is|are)\s+(.+?)\s+(?:sync(?:ing|ed)?|saved?|kept|going)(?:\s+to)?`))
         || typed.match(re(String.raw`(?:is|are)\s+(.+?)\s+(?:synced|syncing|kept\s+in\s+sync)(?:\s+(?:to|with|in)\s+(?:the\s+|our\s+|a\s+)?(?:github\s+)?(?:repo|repository|github))?`))
         || typed.match(re(String.raw`(?:show|what\s+is)\s+(?:the\s+)?(?:github|repo)\s+sync(?:\s+status)?\s+(?:of|for)\s+(.+?)`))
-      if (!m || /\b(?:board|cards?|linear|notes?)\b/i.test(m[1])) return null
-      return { name: recipeNameIn(m[1]) }
+      if (!m || /\b(?:board|cards?|linear|notes?|vote|changes?|work|edits?)\b/i.test(m[1])) return null
+      // about a recipe or a repository, never any question with "saved" or "synced" in it
+      if (!/\b(?:github|repo|repository|recipe)\b/i.test(typed) && !/^(?:this|it)(?:\s+(?:slate|diagram))?$/i.test(m[1].trim())) return null
+      return { name: recipeNameIn(m[1]), ...(meansThisSlate(m[1]) && { here: true }) }
     } },
 
   // ── the library ────────────────────────────────────────────────────────────────────────────────
