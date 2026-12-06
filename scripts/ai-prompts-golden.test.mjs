@@ -165,6 +165,9 @@
 // detailLine, at most 12 group and 10 focus segments, no two overviews in a row), presentation.art names the focus layout,
 // the plan tool gained detailLine and the step layouts list focus; so the seven presentation sites were recorded again.
 // Every other site kept its bytes.
+// Push-in review (2026-12-05): presentation.segments says a detailLine is only what the slate says or plainly follows
+// from it (never invented numbers, names or dates) and is left empty when the slate says nothing more, so the five
+// presentation sites that send it were recorded again. Every other site kept its bytes.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'

@@ -90,14 +90,27 @@ test('a push-in reads: its note and detail at 22 px or more at 1440, 16 or more 
   }
 })
 
-test('every push-in shows its detail: a real note of the slate, beside it, on that step only, in words of its own', () => {
+// A line that only says where a note sits ("Part of Went well, after Shipped search", "After Event queue, alongside
+// Email worker") is no detail: the group step before the push-in showed exactly that (review 2026-12-05).
+const WHERE_IT_SITS = /^(Part of|After)\b|\balongside\b/
+
+test('every push-in shows its detail when the slate (or the agent) has one: a real note, beside it, on that step only, in words of its own; else its note alone, no line made up', () => {
+  let withDetail = 0
   for (const name of FIXTURES) {
-    const { layout, deck } = played(name)
+    const { layout, dir, deck } = played(name)
     const graph = slateGraph(layout)
+    for (const step of dir.steps.filter((s) => s.layout === 'focus')) {
+      for (const option of [step, ...(step.alternates || [])]) if (option.detailLine) assert.ok(!WHERE_IT_SITS.test(option.detailLine), `${name}: ${option.detailLine}`)
+    }
     deck.steps.forEach((step, i) => {
       if (step.layout !== 'focus') return
       const [detailId] = detailOf(deck, step)
-      assert.ok(detailId, `${name} step ${i} has a detail`)
+      if (!detailId) {
+        assert.deepEqual(step.camera.frame, [step.nodeIds[0]], `${name} step ${i}: a push-in with no detail frames its note alone`)
+        assert.ok(!deck.stageNotes.some((n) => n.kind === 'detail' && n.steps.includes(i)), `${name} step ${i}: no detail note made up`)
+        return
+      }
+      withDetail += 1
       const note = deck.stageNotes.find((n) => n.id === detailId)
       assert.deepEqual(note.steps, [i], 'shown on its own step only (no tiny words in the overview)')
       assert.ok(note.text.trim().split(/\s+/).length >= 2)
@@ -109,6 +122,18 @@ test('every push-in shows its detail: a real note of the slate, beside it, on th
       const gap = Math.max(0, Math.max(a.x, note.x) - Math.min(a.x + a.width, note.x + note.w), Math.max(a.y, note.y) - Math.min(a.y + a.height, note.y + note.h))
       assert.ok(gap <= graph.unit * 3.5, `${name}: detail ${gap.toFixed(0)} units off its note`)
     })
+  }
+  assert.ok(withDetail >= 2, `${withDetail} push-ins show a detail across the fixtures`)
+})
+
+test('the slate\'s own detail for a note is its further lines or what grows from it, never where it sits', () => {
+  for (const name of FIXTURES) {
+    const graph = slateGraph(fixture(name).layout)
+    for (const note of graph.list) {
+      const line = detailLineFor(note.id, graph)
+      assert.ok(!WHERE_IT_SITS.test(line), `${name} ${note.text}: ${line}`)
+      if (!note.children.length && !note.words.includes('\n')) assert.equal(line, '', `${name} ${note.text}: a leaf with no more words has no detail`)
+    }
   }
 })
 
@@ -152,8 +177,11 @@ test('the agent\'s own push-ins keep its detail; a placeholder or a repeat of th
   const focus = dir.steps.filter((s) => s.layout === 'focus')
   assert.equal(focus[0].detailLine, 'Pilot with 40 frequent flyers in March')
   assert.equal(focus[1].detailLine, detailLineFor(group.id, graph))
-  assert.equal(focus[2].detailLine, detailLineFor(group.children[0], graph))
-  for (const step of focus) assert.ok(step.detailLine && !PLACEHOLDER.test(step.detailLine))
+  // a leaf the slate says nothing more about: the push-in stays, with no line at all (never a made-up one)
+  assert.equal(detailLineFor(group.children[0], graph), '')
+  assert.equal(focus[2].nodeIds[0], group.children[0])
+  assert.equal(focus[2].detailLine, undefined)
+  for (const step of focus.slice(0, 2)) assert.ok(step.detailLine && !PLACEHOLDER.test(step.detailLine))
   assert.equal(cleanDetail('YOUR DETAIL HERE'), '')
 })
 
