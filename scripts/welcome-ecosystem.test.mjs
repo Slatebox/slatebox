@@ -80,6 +80,14 @@ test('claims: each tool sits where its compare page puts it; Slatebox alone is o
   assert.equal(at.Miro, 'boards/closed')
   assert.equal(LANDSCAPE.filter((tool) => tool.row === 'boards' && tool.column === 'open').length, 1)
   const fact = (name) => LANDSCAPE.find((tool) => tool.name === name).fact
+  // Excalidraw+ (hosted, closed) edits a team workspace (compare/excalidraw): placed there, not hidden in the chat row
+  assert.equal(at['Excalidraw+'], 'boards/closed')
+  // the app's enterprise/ folder is not MIT: the page says so beside the MIT claim
+  assert.match(fact('Slatebox'), /source-available/)
+  assert.match(DIFFERENT[0].body, /source-available/)
+  // every tool's note id is its own
+  const ids = LANDSCAPE.map((tool) => tool.name.split(',')[0].toLowerCase().replace(/\+/g, '-plus').replace(/[^a-z0-9]+/g, '-').replace(/-+$/, ''))
+  assert.equal(new Set(ids).size, ids.length)
   assert.match(fact('Miro'), /100 calls a day/)
   assert.match(fact('FigJam'), /20 calls a month/)
   assert.match(fact('tldraw'), /license key/)
