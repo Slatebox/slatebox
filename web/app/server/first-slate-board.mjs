@@ -12,6 +12,8 @@ import { workshopFromLaneBrief } from '../imports/api/common/native-lane-brief.m
 import { nativeFlowchartFromBrief } from '../imports/api/common/native-diagram-brief.mjs'
 import { componentSet } from '../imports/api/common/component-add.mjs'
 import { FIRST_SLATE_VERSION, briefNote, launchNote } from '../imports/api/common/first-slate.mjs'
+import { applyPlanToJSON } from 'slateboxjs/operations'
+import { ECOSYSTEM_ASKS, ECOSYSTEM_KEY, ECOSYSTEM_TITLE, ECOSYSTEM_VERSION, ecosystemOperations } from '../imports/api/common/welcome-ecosystem.mjs'
 
 // The plan samples take the day they count from; the nested boards are not dated.
 const dated = { 'launch-plan': true, 'go-live': true, 'hiring-plan': true }
@@ -176,4 +178,21 @@ export function rebuiltNoteLines(workshop) {
       floors.length ? floors.map(lane => lane.label + ' can’t drop below ' + money(lane.floor) + '.').join(' ') : 'Ask Slatebox to move money from one line to another.']
   }
   return ['Drag a card across, or ask Slatebox to change one.', 'Rename anything by typing on it.']
+}
+
+/**
+ * The launch-day welcome's slate (Show HN, Product Hunt): "Where Slatebox fits", every note drawn by the engine's own
+ * applier from welcome-ecosystem.mjs (no agent call, nothing metered), with options.firstRun: the welcome it greets,
+ * and the page's three asks as Ask Slatebox's starters. origin: the app's own address, for the chips' links.
+ */
+export function welcomeSlateContent({ welcome = null, origin = 'https://app.slatebox.com' } = {}) {
+  let host = 'https://app.slatebox.com'
+  try { host = new URL(origin).origin } catch { /* the default */ }
+  const { operations } = ecosystemOperations({ origin: host })
+  let slate = { options: { name: ECOSYSTEM_TITLE, description: '' }, nodes: [] }
+  for (let i = 0; i < operations.length; i += 50) {
+    slate = applyPlanToJSON(slate, { message: 'Slatebox draws the welcome page', operations: operations.slice(i, i + 50) }, { userMessage: 'Slatebox draws the welcome page on its background', requireMatches: true }).slate
+  }
+  const firstRun = { key: ECOSYSTEM_KEY, job: null, with: null, starters: ECOSYSTEM_ASKS.map(text => ({ text })), share: null, page: ECOSYSTEM_VERSION, v: FIRST_SLATE_VERSION, ...(welcome && { welcome }) }
+  return { options: { ...slate.options, name: ECOSYSTEM_TITLE, firstRun }, nodes: slate.nodes, nativeCanvasDrawing: true }
 }

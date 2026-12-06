@@ -155,13 +155,13 @@ export default function FirstSlate() {
   useEffect(() => { if (stepJob && !building) heading.current?.focus() }, [stepJob, building])
 
   async function create(answer) {
-    const plan = answer.via === 'text' || answer.via === 'talk' ? null : firstSlatePlan(answer.via === 'skip' ? {} : answer)
+    const plan = answer.via === 'text' || answer.via === 'talk' || answer.welcome ? null : firstSlatePlan(answer.via === 'skip' ? {} : answer)
     setError('')
     // eslint-disable-next-line no-nested-ternary
     const label = answer.via === 'talk' ? 'Opening…' : plan ? buildingLine(plan.title) : 'Building your board…'
     setBuilding(answer.welcome ? welcome.loading : label)
     // The same answer, tried again, names the same request: the server makes its slate once.
-    const key = JSON.stringify([answer.job, answer.with, answer.text, answer.via])
+    const key = JSON.stringify([answer.job, answer.with, answer.text, answer.via, answer.welcome])
     if (!requests.current.has(key)) requests.current.set(key, Random.id())
     try {
       // The guest is made on the click: a visitor who leaves before choosing leaves nothing behind.
@@ -227,10 +227,10 @@ export default function FirstSlate() {
   }
 
   // A deep link runs its steps by itself, once.
-  // A launch-day welcome does the same with the team launch plan.
+  // A launch-day welcome does the same with its own slate, "Where Slatebox fits" (welcome-ecosystem.mjs).
   useEffect(() => {
     if (ran.current) return
-    if (welcome) { ran.current = true; create({ job: welcome.job, with: welcome.with, via: 'deeplink', welcome: welcome.key }); return }
+    if (welcome) { ran.current = true; create({ via: 'deeplink', welcome: welcome.key }); return }
     if (!linked || linked.ask) return
     ran.current = true
     create({ ...linked, via: 'deeplink' })

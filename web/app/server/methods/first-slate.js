@@ -11,7 +11,7 @@ import { FIRST_SLATE_VERSION, FIRST_TEXT_LIMIT, JOBS, briefNote, jobOpening, fir
 import { growthStep } from '../growth/meteor.js'
 import { WELCOME_KEYS } from '../../imports/api/common/first-slate-route.mjs'
 import { textTalkOn } from '../start/text-talk.mjs'
-import { firstSlateContent } from '../first-slate-board.mjs'
+import { firstSlateContent, welcomeSlateContent } from '../first-slate-board.mjs'
 import { createWorkshopSlate } from './creative-slates'
 import { Slates } from '../../imports/api/common/models'
 
@@ -41,13 +41,19 @@ Meteor.methods({
     })
     const user = await Meteor.userAsync()
     if (!user) throw new Meteor.Error('sign-in', 'Open Slatebox again to start a board.')
-    const plan = planOfAnswer(answer)
+    // A launch-day welcome opens its own slate, "Where Slatebox fits" (welcome-ecosystem.mjs), whatever job it names
+    // (a page still holding the old bundle names the launch plan's).
+    const plan = answer.welcome ? null : planOfAnswer(answer)
     let content
-    try { content = firstSlateContent(plan) } catch (error) { throw new Meteor.Error('invalid-answer', error.message) }
+    try {
+      content = plan ? firstSlateContent(plan) : welcomeSlateContent({ welcome: answer.welcome, origin: Meteor.absoluteUrl() })
+    } catch (error) { throw new Meteor.Error('invalid-answer', error.message) }
     if (answer.welcome && content.options?.firstRun) content.options.firstRun.welcome = answer.welcome
     const shareId = await createWorkshopSlate(user, content, 'first-' + user._id + '-' + answer.requestId, 'first-run')
     // What they answered, and nothing else about them.
-    const start = { job: plan.job ?? null, with: plan.with ?? null, via: viaOfAnswer(answer), resolved: plan.key, at: new Date(), v: FIRST_SLATE_VERSION }
+    const start = plan
+      ? { job: plan.job ?? null, with: plan.with ?? null, via: viaOfAnswer(answer), resolved: plan.key, at: new Date(), v: FIRST_SLATE_VERSION }
+      : { job: null, with: null, via: 'deeplink', resolved: content.options.firstRun.key, at: new Date(), v: FIRST_SLATE_VERSION }
     await Meteor.users.updateAsync({ _id: user._id }, { $set: { 'profile.start': start } })
     return shareId
   },
