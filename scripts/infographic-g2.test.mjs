@@ -315,10 +315,12 @@ test('7: icons come from the kit and from the architecture roles\' Noun Project 
     { id: 'n', kind: 'stat', data: { items: [{ label: 'Hours of focus', value: { fact: 'f1' } }] } },
   ] }
   const { content, iconed } = withIcons(plan)
-  assert.deepEqual(content.sections[0].data.steps.map((s) => s.icon ?? null), [null, 'check', 'pen', null])
+  // a step whose words name no icon takes its section's, else check: never an empty badge (TEST v2.10.11 assessment,
+  // owner bar: a toolchain's steps were drawn as empty circles). Was [null, 'check', 'pen', null].
+  assert.deepEqual(content.sections[0].data.steps.map((s) => s.icon ?? null), ['check', 'check', 'pen', 'check'])
   assert.equal(content.sections[0].icon, undefined, 'an icon word nothing stands for is left out (the heading or the kind gives one)')
   assert.equal(content.sections[1].data.items[0].icon, 'clock')
-  assert.equal(iconed, 2)
+  assert.equal(iconed, 4)
   assert.ok(Object.hasOwn(DRAWN_ICONS, 'check') && Object.hasOwn(DRAWN_ICONS, 'clock'))
   // the pipeline settles them
   const settled = settlePlan({ ...plan, sections: [{ id: 'hero', kind: 'hero', data: { concept: 'x' } }, ...plan.sections] }, FACTS, { maxSections: 8 })

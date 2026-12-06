@@ -168,7 +168,17 @@ test('ids are stable, unique, within the engine\'s 64 characters, and grouped by
   assert.equal(c.record.frame.noteId, 'ig-1-frame')
 })
 
-test('the hero takes 30 to 45% of a portrait page; fixes grow it, drop minor sections, add space', () => {
+// Restated for the owner bar (TEST v2.10.11 assessment: the picture took about 35% and left one or two sections under
+// it): a hero is at most 20% of a portrait page (30% with a growHero fix). A hero its callouts point into keeps the
+// 30 to 45% it had (the leaders need it), as asserted here before.
+test('the hero takes at most 20% of a portrait page (30% grown), 30 to 45% when callouts point into it; fixes grow it, drop minor sections, add space', () => {
+  const plain = { ...REMOTE_WORK, sections: REMOTE_WORK.sections.filter((s) => s.kind !== 'callout') }
+  const small = compile(plain, { ...opts, layout: 'stack', engine: FULL_SUPPORT })
+  const smallShare = small.record.sections.hero.box.h / 1350
+  assert.ok(smallShare >= 0.14 && smallShare <= 0.2 + 1 / 1350, String(smallShare))
+  const smallGrown = compile(plain, { ...opts, layout: 'stack', engine: FULL_SUPPORT, fixes: [{ sectionId: 'hero', action: 'growHero', amount: 0.1 }] })
+  assert.ok(smallGrown.record.sections.hero.box.h >= small.record.sections.hero.box.h)
+  assert.ok(smallGrown.record.sections.hero.box.h / 1350 <= 0.3 + 1 / 1350)
   const c = compile(REMOTE_WORK, opts)
   const share = c.record.sections.hero.box.h / 1350
   assert.ok(share >= 0.3 && share <= 0.45, String(share))

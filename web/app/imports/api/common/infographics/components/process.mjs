@@ -9,6 +9,13 @@ export const processAsRow = (data, w, ctx) => {
   return n <= 5 && w / n >= 150 * ctx.scale && ctx.orientation !== 'column'
 }
 
+// An unnumbered step wears its icon where the number would be; a step with neither is numbered (TEST v2.10.11: a
+// toolchain's steps were drawn as empty circles beside their icons).
+function stepMark(ctx, i, step, x, y, D, numbered) {
+  const icon = numbered ? [] : iconBadge(ctx, { index: i, icon: step.icon, x, y, size: D, color: ctx.accent, on: ctx.cardFill })
+  return icon.length ? { parts: icon, iconAt: false } : { parts: [badge(ctx, i, x, y, D, true)], iconAt: numbered }
+}
+
 function badge(ctx, i, x, y, D, numbered) {
   const fill = ctx.anchorOnCard
   const on = ctx.onAnchorCard
@@ -36,8 +43,9 @@ export default defineKind('process', {
       let height = 0
       steps.forEach((step, i) => {
         const x = box.x + i * cw
-        parts.push(badge(ctx, i, x, box.y, D, numbered))
-        parts.push(...iconBadge(ctx, { index: i, icon: step.icon, x: x + D + 8, y: box.y, size: D, color: ctx.accent, on: ctx.cardFill }))
+        const mark = stepMark(ctx, i, step, x, box.y, D, numbered)
+        parts.push(...mark.parts)
+        if (mark.iconAt) parts.push(...iconBadge(ctx, { index: i, icon: step.icon, x: x + D + 8, y: box.y, size: D, color: ctx.accent, on: ctx.cardFill }))
         if (i < n - 1) {
           const aw = MIN_NOTE
           const ah = Math.round(MIN_NOTE * 1.3)
@@ -66,8 +74,9 @@ export default defineKind('process', {
     steps.forEach((step, i) => {
       const top = y
       tops.push(top)
-      parts.push(badge(ctx, i, box.x, top, D, numbered))
-      const icon = iconBadge(ctx, { index: i, icon: step.icon, x: box.x + D + 14 * ctx.scale, y: top, size: D, color: ctx.accent, on: ctx.cardFill })
+      const mark = stepMark(ctx, i, step, box.x, top, D, numbered)
+      parts.push(...mark.parts)
+      const icon = mark.iconAt ? iconBadge(ctx, { index: i, icon: step.icon, x: box.x + D + 14 * ctx.scale, y: top, size: D, color: ctx.accent, on: ctx.cardFill }) : []
       parts.push(...icon)
       const tx = box.x + D + 18 * ctx.scale + (icon.length ? D + 14 * ctx.scale : 0)
       const w = box.w - (tx - box.x)
