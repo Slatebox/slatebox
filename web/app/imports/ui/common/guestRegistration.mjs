@@ -114,3 +114,30 @@ export function markClaimFieldsInvalid(form, { passkey = false } = {}) {
     },
   }
 }
+
+/**
+ * What happens right after a guest saves their work (Save my Slatebox, Create account). The HN walk on PROD (2026-12-06)
+ * found a full-screen "Verify your email" page replacing the canvas, though the form had just promised "Your slate
+ * remains available while you verify" (and on a phone a verify sheet stacked under the toast). Now the form always
+ * closes and the person stays on their slate: one toast says where the link went, with Resend beside it. Confirming
+ * the email never blocks the canvas. Pure, so the words are tested without a browser.
+ *   sent      users.identify's answer: true when the verification email went out (anything else: no mail here)
+ *   email     the address saved with
+ *   saved     what opened the form says was saved (registrationDetails.savedNote), else "Your work is saved."
+ *   passkey   saved with a passkey (the no-mail words say how to sign in)
+ * → { close: true, text, resend: boolean }
+ */
+export const AFTER_SAVE_WORDS = Object.freeze({
+  saved: 'Your work is saved.',
+  resend: 'Resend',
+  resent: (address) => `Sent again. Check ${address || 'your inbox'} for the link.`,
+})
+
+export function afterGuestSave({ sent, email = '', saved = '', passkey = false } = {}) {
+  const what = saved || AFTER_SAVE_WORDS.saved
+  const address = String(email || '').trim()
+  if (sent === true) {
+    return { close: true, text: `${what} Check ${address} to confirm your email. Keep working while you wait.`, resend: true }
+  }
+  return { close: true, text: `${what} You can sign in with ${passkey ? 'your passkey' : 'your email and password'}.`, resend: false }
+}

@@ -5,7 +5,7 @@ import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { COPY, DEFAULT_METERING, OWN_KEY_COPY, copyFor, route } from '../web/app/server/metering/policy.mjs'
 import { SAVE_TO_ASK_MESSAGE } from '../web/app/imports/api/common/guest-save.mjs'
-import { emailCheckDue } from '../web/app/imports/ui/common/guestRegistration.mjs'
+import { afterGuestSave, emailCheckDue } from '../web/app/imports/ui/common/guestRegistration.mjs'
 import { inlinePayActions, OWN_KEY_HREF } from '../web/app/imports/ui/components/billing/pay/pay-notice.mjs'
 import { payRoute } from '../web/app/imports/api/billing/pay-route.mjs'
 
@@ -105,10 +105,11 @@ test('Register calls off the pending check on submit, on close and once saved, a
 
 test('saved from a refused request, the dialog closes so the request runs in sight; the toast says to confirm the email', () => {
   const form = read('web/app/imports/ui/common/Register.jsx')
-  assert.match(form, /if \(identified\.verificationEmailSent === false \|\| getRegistrationDetails\.returnAfterSave\) handleClose\(\)\n\s*else setRegistrationDetails\(\(current\) => \(\{ \.\.\.current, registrationMessage: '' \}\)\)/)
+  // every save closes the form now (arrival-friction-2: a refused request, and any other save too)
+  assert.match(form, /const after = afterGuestSave\(\{ sent: identified === true, email, saved: getRegistrationDetails\.savedNote, passkey \}\)\n\s*if \(after\.close\) handleClose\(\)/)
   // what was saved is said by what opened the dialog (a recipe setup: the account), "Your work is saved." otherwise
-  assert.match(form, /const saved = getRegistrationDetails\.savedNote \|\| 'Your work is saved\.'/)
-  assert.match(form, /`\$\{saved\} Check \$\{formVals\.email\.value\.trim\(\)\} to confirm your email\.`/)
+  assert.equal(afterGuestSave({ sent: true, email: 'a@b.co' }).text, 'Your work is saved. Check a@b.co to confirm your email. Keep working while you wait.')
+  assert.equal(afterGuestSave({ sent: true, email: 'a@b.co', saved: 'Your account is saved.' }).text, 'Your account is saved. Check a@b.co to confirm your email. Keep working while you wait.')
   const menu = read('web/app/imports/ui/components/AccountMenu.jsx')
   assert.match(menu, /returnAfterSave: options\?\.returnAfterSave === true,/)
   assert.match(read('web/app/imports/ui/components/GuestSaveTurn.jsx'), /saveYourWork\(\{ message: SAVE_TO_ASK_MESSAGE, returnAfterSave: true \}\)/)
