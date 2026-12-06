@@ -8,7 +8,8 @@ import { test } from 'node:test'
 import { CLASSES_NAV_REASONS, classesNavShown } from '../web/app/imports/api/education/classroom-scope.mjs'
 import { DAY_MS, EDUCATION_SOURCES, educationActive, educatorSummary } from '../web/app/imports/api/education/entitlement.mjs'
 import { EDUCATION_METHODS, TEACH_ENTRY } from '../web/app/imports/api/education/methods.mjs'
-import { STAFF_SOURCE, STAFF_WORDS, isStaffMode, staffModeChange, staffModeEligible, staffRecord } from '../web/app/imports/api/education/staff-mode.mjs'
+import { STAFF_SOURCE, STAFF_WORDS, isStaffMode, staffModeChange, staffModeEligible, staffModeLapsed, staffModeRevert, staffRecord } from '../web/app/imports/api/education/staff-mode.mjs'
+import { teamPool } from '../web/app/server/metering/pool.mjs'
 import { billableMember } from '../web/app/server/business-billing.mjs'
 import { AUDIT_ACTIONS, buildEntry } from '../web/app/server/audit/events.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
@@ -225,6 +226,73 @@ test('the page: the toggle only for an eligible account, the staff chip, and Pro
   assert.match(pane, /status\?\.source === 'staff'/)
   assert.match(pane, /STAFF_WORDS\.preview/)
   assert.ok(isStaffMode({ source: 'staff' }) && !isStaffMode(schoolRecord) && !isStaffMode(null))
+})
+
+// ---------- Staff educator mode ends when the account stops being eligible ----------
+
+test('a staff record lapses once the primary address is no longer a verified @slatebox.com one, and reverts exactly', () => {
+  const on = apply(staffer({ education: schoolRecord }), staffModeChange(staffer({ education: schoolRecord }), { on: true }, NOW))
+  assert.equal(staffModeLapsed(on), false, 'still eligible')
+  assert.equal(staffModeRevert(on), null, 'nothing to undo')
+  const cases = {
+    'primary changed (unverified)': { emails: [{ address: 'tim@gmail.com', verified: false }, { address: 'tim@slatebox.com', verified: true }] },
+    'primary changed (verified elsewhere)': { emails: [{ address: 'tim@gmail.com', verified: true }] },
+    'primary unverified': { emails: [{ address: 'tim@slatebox.com', verified: false }] },
+    'no address': { emails: [] },
+    'turned off': { isDisabled: true },
+    'now a student': { classroom: { student: true } },
+  }
+  for (const [label, over] of Object.entries(cases)) {
+    const lapsed = { ...on, ...over }
+    assert.equal(staffModeLapsed(lapsed), true, label)
+    const back = apply(lapsed, staffModeRevert(lapsed))
+    assert.deepEqual(back.education, schoolRecord, `${label}: the record there was`)
+    assert.equal('educationStaffPrev' in back, false, label)
+  }
+  // with no record before, the revert clears it
+  const fresh = apply(staffer(), staffModeChange(staffer(), { on: true }, NOW))
+  const gone = { ...fresh, emails: [{ address: 'tim@gmail.com', verified: true }] }
+  assert.equal('education' in apply(gone, staffModeRevert(gone)), false)
+  // a real record is never a lapsed staff one
+  assert.equal(staffModeLapsed({ emails: [{ address: 'x@gmail.com', verified: true }], education: schoolRecord }), false)
+})
+
+test('an account no longer eligible may still turn its own educator mode off, never on', () => {
+  const on = apply(staffer(), staffModeChange(staffer(), { on: true }, NOW))
+  const moved = { ...on, emails: [{ address: 'tim@gmail.com', verified: true }] }
+  const off = staffModeChange(moved, { on: false }, NOW)
+  assert.equal(off.ok, true)
+  assert.equal('education' in apply(moved, off), false)
+  assert.equal(staffModeChange(moved, { on: true }, NOW).code, 'forbidden')
+  assert.equal(staffModeChange(moved, { on: true, track: 'higher-ed' }, NOW).code, 'forbidden', 'nor change the school type')
+})
+
+test('the server turns a lapsed staff record off: watched, at sign-in, and refused at use by the meter', () => {
+  const server = read('web/app/server/education/meteor.js')
+  const revert = server.slice(server.indexOf('export async function revertLapsedStaffMode('), server.indexOf('\nMeteor.methods({'))
+  assert.match(revert, /staffModeRevert\(user\)/)
+  assert.match(revert, /action: 'education\.staffToggle'[^\n]*actor: \{ kind: 'system' \}[^\n]*reason: 'not-eligible'/)
+  assert.match(revert, /Accounts\.onLogin\(/)
+  // a turn-off lands only while the record is still the staff one
+  assert.match(server, /const selector = answer\.on \? \{ _id: userId \} : \{ _id: userId, 'education\.source': STAFF_SOURCE \}/)
+  const startup = server.slice(server.lastIndexOf('Meteor.startup('))
+  assert.match(startup, /Meteor\.users\.find\(\{ 'education\.source': STAFF_SOURCE \}, \{ fields: STAFF_WATCH_FIELDS \}\)\s+\.observeChangesAsync\(\{ added: revertQuietly, changed: revertQuietly \}\)/)
+  assert.match(startup, /name: 'education_staff_mode'/)
+  for (const field of ['emails', 'isDisabled', 'classroom', 'education', 'educationStaffPrev']) assert.match(server, new RegExp(`STAFF_WATCH_FIELDS = \\{[^}]*\\b${field}: 1`), field)
+  assert.match(read('web/app/server/metering/meteor.js'), /educatorNow = [^\n]*\n\s+&& !staffModeLapsed\(user\)/)
+})
+
+test('educator mode is the staffer\'s alone: no class team for teammates, and still in the team pool they pay a seat for', () => {
+  const server = read('web/app/server/education/meteor.js')
+  const hint = server.slice(server.indexOf('export async function classroomHint('), server.indexOf('export async function educationStaffMode('))
+  assert.match(hint, /isOrgOwner: true, 'education\.status': 'verified', 'education\.source': \{ \$ne: STAFF_SOURCE \}/)
+  const org = { _id: 'team', business: { status: 'active', members: 3, currentPeriodEnd: NOW + 30 * DAY_MS } }
+  const base = { _id: 'tim', orgId: 'team', emails: [{ address: 'tim@slatebox.com', verified: true }] }
+  const plain = teamPool({ user: base, org, now: NOW })
+  assert.deepEqual(plain, { id: 'team', members: 3 })
+  assert.deepEqual(teamPool({ user: { ...base, education: staffRecord({ now: NOW }) }, org, now: NOW }), plain, 'a staffer in educator mode draws on the pool, like any seat')
+  assert.equal(teamPool({ user: { ...base, education: schoolRecord }, org, now: NOW }), null, 'a verified teacher has their own (unchanged)')
+  assert.match(read('web/app/server/metering/pool.mjs'), /educationActive\(user\.education, now\) && !isStaffMode\(user\.education\)/)
 })
 
 // ---------- helpers ----------
