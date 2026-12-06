@@ -183,9 +183,7 @@ export function unbracketBlank(inner) {
 export function unbracketText(text, asked = '') {
   const blanks = new Set(bracketBlanks(text, asked))
   if (!blanks.size) return text
-  return String(text).replace(BRACKETED, (whole, inner) => {
-    return blanks.has(whole) ? unbracketBlank(inner) : whole
-  })
+  return String(text).replace(BRACKETED, (whole, inner) => (blanks.has(whole) ? unbracketBlank(inner) : whole))
 }
 
 /** A plan's operations with every note text in them unbracketed (any `text` field, at any depth); the rest as it was. */
