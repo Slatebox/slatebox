@@ -30,6 +30,9 @@ export const ALLOW = [
   { file: /library-decks\/p2-passkeys\.mjs$/, word: /^(Centre|Licence)$/, why: "the deck's attribution: National Cyber Security Centre (UK) and the Open Government Licence v3.0 (proper names)" },
   { file: /learn\/library-courses\/ai-literacy-at-work(\.script)?\.mjs$/, word: /^analyse$/, why: 'a check phrase quoted word for word from the EU AI Act, Annex III ("to analyse and filter job applications"): source re-verification matches the law text' },
   { file: /learn\/library-courses\/badges\.mjs$/, word: /^(Centre|Licence)$/, why: "the badge standards' attribution: NCSC (National Cyber Security Centre) and the Open Government Licence v3.0 (proper names)" },
+  { file: /learn\/library-courses\/(catalog-badges|personal-data-at-work(\.script)?)\.mjs$/, word: /^Licence$/, why: "F1's ICO attribution, in the form the ICO asks for: the Open Government Licence v3.0 (a proper name)" },
+  { file: /learn\/library-courses\/(catalog-badges|personal-data-at-work(\.script)?)\.mjs$/, word: /^minimisation$/, why: 'the UK GDPR principle "data minimisation", named as the ICO page title it is quoted from' },
+  { file: /learn\/library-courses\/(catalog-badges|personal-data-at-work)\.mjs$/, word: /^recognised$/, why: 'the UK statutory lawful basis "recognised legitimate interest" (Data (Use and Access) Act 2025), quoted' },
   { file: /api\/common\/security\/templates\.mjs$/, word: /^harmonised$/, why: 'the EU Cyber Resilience Act term "harmonised standards", quoted' },
   { file: /chat-intents\/facilitation\.mjs$/, word: /^grey$/, why: 'color words a person may type ("light grey") read as gray' },
 ]
