@@ -100,10 +100,11 @@ test("the declarations keep the registry's named types and put mode in the input
   const apply = manifest.methods.find((m) => m.name === "slates.applyOperations");
   // (Restated 2026-11-22, library merged onto connected cards: the plan takes the library's
   // WorkshopEditsPlan, WorkshopUndoPlan and AddComponentPlan beside main's WorkshopLinePlan.)
-  assert.match(apply.dts, /plan: CanvasPlan \| WorkshopEditsPlan \| WorkshopUndoPlan \| WorkshopMovePlan \| PresentationOrderPlan \| WorkshopLinePlan \| MapAuthoringPlan \| AddComponentPlan;/);
+  // Restated (board reshape in place, 2026-12-06): applyOperations takes a WorkshopReshapePlan too (reshape a board by chat).
+  assert.match(apply.dts, /plan: CanvasPlan \| WorkshopEditsPlan \| WorkshopUndoPlan \| WorkshopMovePlan \| PresentationOrderPlan \| WorkshopLinePlan \| WorkshopReshapePlan \| MapAuthoringPlan \| AddComponentPlan;/);
   assert.match(apply.dts, /mode\?: "save" \| "preview";/);
   assert.match(apply.dts, /@scope slates:write @modes save\|preview @destructive/);
-  assert.deepEqual(apply.types, ["AddComponentPlan", "CanvasPlan", "MapAuthoringPlan", "PresentationOrderPlan", "Workshop", "WorkshopEditsPlan", "WorkshopLinePlan", "WorkshopMovePlan", "WorkshopUndoPlan"]);
+  assert.deepEqual(apply.types, ["AddComponentPlan", "CanvasPlan", "MapAuthoringPlan", "PresentationOrderPlan", "Workshop", "WorkshopEditsPlan", "WorkshopLinePlan", "WorkshopMovePlan", "WorkshopReshapePlan", "WorkshopUndoPlan"]);
   assert.match(dts, /^interface CanvasPlan \{/m);
   assert.match(dts, /^interface Workshop \{/m);
   assert.match(dts, /declare class SlateboxError extends Error/);
