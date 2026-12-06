@@ -25,6 +25,7 @@
 // names: { key: { name, purpose } }, drawn: { key: [names] } }, overrides:<repo> { names: { key: name } }.
 import { matchAny } from '/imports/api/common/architecture/glob.mjs'
 import { rulesSpec } from '/imports/api/common/architecture/rules.mjs'
+import { tidyConcepts, tidySpec } from '/imports/api/common/architecture/label-words.mjs'
 import { fileLike, ownsFile, SPEC_LIMITS } from '/imports/api/common/architecture/spec.mjs'
 import { conceptMaterial, conceptsHash, goodConceptName, MODULE_LIMITS, partConcepts } from './modules.mjs'
 
@@ -213,7 +214,10 @@ export async function architectSpec(ctx, { model, context, config = {}, stored =
   const all = [...new Set((model.modules || []).flatMap((m) => m.files))].sort()
   const hash = structureHash(rules, all, { overrides: overrides.names || {} })
   const legend = []
-  const finish = (spec, state, partial, calls, firstPass = config.preview) => {
+  const finish = (given, state, partial, calls, firstPass = config.preview) => {
+    // every generated name in US spelling, agents for AI and sentence case (label-words.mjs), before it is
+    // remembered as drawn; a name a person typed on a slate (overrides) stays as they wrote it
+    const spec = tidySpec(given, { fixed: Object.keys(overrides.names || {}) })
     // what was drawn for each key, so a person's own name is told from the recipe's (readOverrides)
     const drawn = { ...(stored?.drawn || {}) }
     for (const e of spec.elements) drawn[e.key] = [...new Set([e.name, ...(drawn[e.key] || [])])].slice(0, 4)
@@ -446,5 +450,6 @@ export async function nameConcepts(ctx, { parts, files, facts = {}, vendors = []
     state[part.key] = { hash, names: checked }
     names[part.key] = checked
   }
-  return { names, state, calls }
+  // the names drawn: US spelling, agents for AI, sentence case (the state keeps the agent's answer as it was)
+  return { names: tidyConcepts(names), state, calls }
 }

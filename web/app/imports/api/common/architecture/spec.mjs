@@ -13,7 +13,8 @@
 import { matchAny } from './glob.mjs'
 
 // 2: a library's flat parts split into components (rules.mjs fileClusters): kept specs are rebuilt once
-export const SPEC_VERSION = 2
+// 3: generated names in US spelling, agents for AI, sentence case (label-words.mjs): kept specs are rebuilt once
+export const SPEC_VERSION = 3
 export const KINDS = Object.freeze(['person', 'system', 'external', 'container', 'component', 'store'])
 export const EVIDENCE_KINDS = Object.freeze(['import', 'compose', 'route', 'collection', 'sdk', 'env', 'host', 'endpoint', 'entry', 'dockerfile', 'link', 'manifest'])
 // containers: the parts on Containers (L2); its outside systems are one "Outside services" box there
