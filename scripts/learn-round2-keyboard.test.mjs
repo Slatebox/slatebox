@@ -231,7 +231,7 @@ test('the presenter leaves the arrow keys to a keyboard row (a toolbar, a slider
 
 test('an ungraded board (a spectrum, a ranking) has no strip, so its keyboard row stands alone', () => {
   const player = ui('CourseSlatePlayer.jsx')
-  assert.match(player, /\{!strip && spec\?\.model && taking\.taking && <BoardKeys check=\{taking\} top=\{barHeight \+ 12\} palette=\{palette\} \/>\}/)
+  assert.match(player, /\{!strip && spec\?\.model && taking\.taking && <BoardKeys check=\{taking\} top=\{barHeight \+ 12\} palette=\{palette\} keys=\{keysShown\} \/>\}/)
   assert.match(ui('builder/CoursePreviewPlayer.jsx'), /\{!strip && spec\?\.model && taking\.taking && <BoardKeys /)
   const keys = ui('BoardKeys.jsx')
   assert.match(keys, /round2KeyMode\(check\.board\) \? <Round2Keys check=\{check\} \/> : <CheckKeys check=\{check\} \/>/)

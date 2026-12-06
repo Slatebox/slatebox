@@ -141,3 +141,14 @@ export function afterGuestSave({ sent, email = '', saved = '', passkey = false }
   }
   return { close: true, text: `${what} You can sign in with ${passkey ? 'your passkey' : 'your email and password'}.`, resend: false }
 }
+
+/**
+ * Where the after-save toast sits on the page the person lands on. A course being played (/library/<slug>/play) keeps
+ * its title and course bar along the top, so the toast goes to the bottom left there, over no control (Back and Next
+ * are bottom right; on a phone it sits above them). The 60-second "Your account is ready" toast covered the course
+ * title at 1440 (TEST course walk, 2026-12-06). Anywhere else: null (the usual top center).
+ */
+export function afterSavePlace(path = '') {
+  const at = String(path || '').split(/[?#]/)[0]
+  return /^\/library\/[^/]+\/play\/?$/.test(at) ? 'course' : null
+}
