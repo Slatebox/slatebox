@@ -411,8 +411,317 @@ export const WCAG_CONTRAST = {
   },
 }
 
-/** Every built-in infographic, newest first. */
-export const LIBRARY_INFOGRAPHICS = Object.freeze([HOW_MCP_WORKS, SOC2_PATH, INCIDENT_RESPONSE, LLM_EVALS, OKRS_VS_KPIS, SPRINT_ONE_PAGE, DORA_FOUR_KEYS, WCAG_CONTRAST])
+// ─── Wave 3 (2026-12-06, owner-greenlit with no per-item review). Sources read 2026-12-06; every number a fact with
+// its source; the words are ours (no source text adapted beyond a fact). Appended after the first eight so their order
+// and content stay as they are.
+
+// ─── RAG vs fine-tuning ────────────────────────────────────────────
+const RAG_PAPER = url('https://arxiv.org/abs/2005.11401', 'Lewis et al., Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks (2020)')
+const LORA_PAPER = url('https://arxiv.org/abs/2106.09685', 'Hu et al., LoRA: Low-Rank Adaptation of Large Language Models (2021)')
+
+export const RAG_VS_FINE_TUNING = {
+  slug: 'rag-vs-fine-tuning',
+  title: 'RAG vs fine-tuning',
+  summary: 'Two ways to make a language model fit your work: look things up at answer time, or train the model further. When each wins. Sources cited.',
+  description: 'An infographic comparing retrieval-augmented generation (RAG) with fine-tuning: what each changes, how fresh its knowledge stays, whether it can cite sources, and what it costs to update, with the numbers from the RAG and LoRA papers and a simple way to choose.',
+  tags: ['rag', 'retrieval-augmented generation', 'fine-tuning', 'lora', 'llm', 'ai', 'embeddings', 'agents'],
+  category: 'learn',
+  look: { styleId: 'editorial', layout: 'grid', frame: 'portrait' },
+  content: {
+    v: 1,
+    kicker: 'Models, tailored',
+    title: 'RAG vs fine-tuning',
+    subtitle: 'Look it up at answer time, or teach the model ahead of time.',
+    keyMessage: 'Use RAG for knowledge that changes or must be cited; fine-tune for a style, format or skill the model should always have.',
+    lang: 'en-US',
+    facts: [
+      fact('f-rag-year', 'Year the paper that named retrieval-augmented generation was published', '2020', RAG_PAPER, { value: 2020 }),
+      fact('f-lora-params', 'How many times fewer trainable parameters LoRA needs than full fine-tuning of GPT-3 175B', '10,000', LORA_PAPER, { value: 10000 }),
+      fact('f-lora-memory', 'How many times less GPU memory LoRA needs than full fine-tuning of GPT-3 175B', '3', LORA_PAPER, { value: 3 }),
+    ],
+    sections: [
+      { id: 'hero', kind: 'hero', data: { concept: 'a library of documents a model looks things up in', sceneId: 'civic-building', mode: 'vector' } },
+      { id: 'compare', kind: 'comparison', heading: 'Side by side', icon: 'scale', data: {
+        columns: [{ label: 'RAG', highlight: true }, { label: 'Fine-tuning' }],
+        rows: [
+          { label: 'Adds new facts', cells: [{ mark: 'yes' }, { mark: 'partial' }] },
+          { label: 'Changes tone and format', cells: [{ mark: 'partial' }, { mark: 'yes' }] },
+          { label: 'Updates without training', cells: [{ mark: 'yes' }, { mark: 'no' }] },
+          { label: 'Can cite its sources', cells: [{ mark: 'yes' }, { mark: 'no' }] },
+        ],
+      } },
+      { id: 'numbers', kind: 'stat', heading: 'From the papers', icon: 'book', data: { items: [
+        { label: 'RAG is named', note: 'Lewis et al.', value: ref('f-rag-year'), icon: 'search' },
+        { label: 'times fewer trained weights', note: 'LoRA vs full fine-tuning', value: ref('f-lora-params'), icon: 'gear' },
+        { label: 'times less GPU memory', note: 'LoRA, same comparison', value: ref('f-lora-memory'), icon: 'bolt' },
+      ] } },
+      { id: 'choose', kind: 'process', heading: 'How to choose', icon: 'target', data: { numbered: true, steps: [
+        { label: 'Start with a prompt', note: 'Often it is enough.', icon: 'pen' },
+        { label: 'Missing facts?', note: 'Add retrieval (RAG).', icon: 'database' },
+        { label: 'Wrong style or skill?', note: 'Fine-tune on examples.', icon: 'refresh' },
+        { label: 'Measure both', note: 'Same eval, every change.', icon: 'check' },
+      ] } },
+      { id: 'footer', kind: 'footer', data: { sources: true, credit: true } },
+    ],
+  },
+}
+
+// ─── How a transformer reads a sentence ────────────────────────────
+const ATTENTION = url('https://arxiv.org/abs/1706.03762', 'Vaswani et al., Attention Is All You Need (2017)')
+const BERT = url('https://arxiv.org/abs/1810.04805', 'Devlin et al., BERT: Pre-training of Deep Bidirectional Transformers (2018)')
+const GPT3 = url('https://arxiv.org/abs/2005.14165', 'Brown et al., Language Models are Few-Shot Learners (2020)')
+
+export const TRANSFORMER_READS = {
+  slug: 'how-a-transformer-reads-a-sentence',
+  title: 'How a transformer reads a sentence',
+  summary: 'From words to tokens to attention to a prediction: the steps inside a transformer, with the sizes of the original model. Sources cited.',
+  description: 'An infographic of how a transformer language model reads text: split it into tokens, turn each into a vector, add its position, let every token attend to the others, mix through layers, and predict what comes next. With the original model’s layers, heads and width, and three milestones from 2017 to 2020.',
+  tags: ['transformer', 'attention', 'llm', 'ai', 'tokens', 'embeddings', 'gpt', 'bert', 'deep learning'],
+  category: 'learn',
+  look: { styleId: 'bold-navy', layout: 'stack', frame: 'portrait' },
+  content: {
+    v: 1,
+    kicker: 'Models, explained',
+    title: 'How a transformer reads a sentence',
+    subtitle: 'Every word looks at every other word, layer after layer.',
+    keyMessage: 'Attention lets each token weigh every other token at once, which is why transformers read long context well.',
+    lang: 'en-US',
+    facts: [
+      fact('f-layers', 'Layers in the encoder of the original base Transformer', '6', ATTENTION, { value: 6 }),
+      fact('f-heads', 'Attention heads in the original base Transformer', '8', ATTENTION, { value: 8 }),
+      fact('f-width', 'Width of each token vector in the original base Transformer', '512', ATTENTION, { value: 512 }),
+      fact('f-attn', 'Year the Transformer paper was published', '2017', ATTENTION, { value: 2017 }),
+      fact('f-bert', 'Year the BERT paper was published', '2018', BERT, { value: 2018 }),
+      fact('f-gpt3', 'Parameters in GPT-3', '175B', GPT3, { value: 175000000000 }),
+    ],
+    sections: [
+      { id: 'hero', kind: 'hero', data: { concept: 'a classroom where a sentence is read word by word', sceneId: 'learning', mode: 'vector' } },
+      { id: 'steps', kind: 'process', heading: 'Inside, step by step', icon: 'refresh', data: { numbered: true, steps: [
+        { label: 'Split into tokens', note: 'Words and word pieces.', icon: 'grid' },
+        { label: 'Embed', note: 'Each token becomes a list of numbers.', icon: 'code' },
+        { label: 'Add position', note: 'So order still counts.', icon: 'map-pin' },
+        { label: 'Attend', note: 'Each token weighs all the others.', icon: 'search' },
+        { label: 'Mix and repeat', note: 'Through layer after layer.', icon: 'gear' },
+        { label: 'Predict', note: 'The most likely next token.', icon: 'lightbulb' },
+      ] } },
+      { id: 'sizes', kind: 'stat', heading: 'The original, by the numbers', icon: 'book', data: { items: [
+        { label: 'layers', note: 'base model encoder', value: ref('f-layers') },
+        { label: 'attention heads', note: 'looking in parallel', value: ref('f-heads') },
+        { label: 'numbers per token', note: 'the vector width', value: ref('f-width') },
+      ] } },
+      { id: 'history', kind: 'timeline', heading: 'Three milestones', icon: 'calendar', data: { orientation: 'horizontal', events: [
+        { when: '2017', label: 'The Transformer', note: 'Attention Is All You Need', value: ref('f-attn') },
+        { when: '2018', label: 'BERT', note: 'reads both directions', value: ref('f-bert') },
+        { when: '2020', label: 'GPT-3', note: '175B parameters', value: ref('f-gpt3') },
+      ] } },
+      { id: 'footer', kind: 'footer', data: { sources: true, credit: true } },
+    ],
+  },
+}
+
+// ─── The phishing kill chain ───────────────────────────────────────
+const IC3_2024 = url('https://www.ic3.gov/AnnualReport/Reports/2024_IC3Report.pdf', 'FBI Internet Crime Complaint Center, 2024 Internet Crime Report')
+const CISA_PHISHING = url('https://www.cisa.gov/resources-tools/resources/phishing-guidance-stopping-attack-cycle-phase-one', 'CISA, NSA, FBI and MS-ISAC: Phishing Guidance: Stopping the Attack Cycle at Phase One (2023)')
+
+export const PHISHING_KILL_CHAIN = {
+  slug: 'phishing-kill-chain',
+  title: 'The phishing kill chain',
+  summary: 'How a phishing attack moves from research to stolen access, and where a team can break the chain at each step. Sources cited.',
+  description: 'An infographic of a phishing attack as a chain: research, bait, delivery, the click, stolen sign-in, then the attacker acting as you. Each link shows the defense that breaks it, with the FBI’s 2024 count of phishing complaints and the CISA, NSA, FBI and MS-ISAC guidance on stopping it early.',
+  tags: ['phishing', 'security', 'security awareness', 'mfa', 'passkeys', 'email security', 'cybersecurity', 'social engineering'],
+  category: 'plan',
+  look: { styleId: 'civic-serif', layout: 'road', frame: 'portrait' },
+  content: {
+    v: 1,
+    kicker: 'Security, on one page',
+    title: 'The phishing kill chain',
+    subtitle: 'Six links from first look to stolen access. Break any one.',
+    keyMessage: 'Phishing is a chain: each link has a defense, and phishing-resistant sign-in breaks it even after someone clicks.',
+    lang: 'en-US',
+    facts: [
+      fact('f-ic3-phish', 'Phishing and spoofing complaints to the FBI’s IC3 in 2024, the most of any type', '193,407', IC3_2024, { value: 193407 }),
+      fact('f-ic3-all', 'All complaints to the FBI’s IC3 in 2024', '859,532', IC3_2024, { value: 859532 }),
+      fact('f-cisa-year', 'Year CISA, NSA, FBI and MS-ISAC published joint guidance on stopping phishing', '2023', CISA_PHISHING, { value: 2023 }),
+    ],
+    sections: [
+      { id: 'hero', kind: 'hero', data: { concept: 'a road with checkpoints that stop an attack', sceneId: 'road-ahead', mode: 'vector' } },
+      { id: 'chain', kind: 'process', heading: 'The chain, and how to break it', icon: 'flag', data: { numbered: true, steps: [
+        { label: 'Research', note: 'Names and roles from public pages. Break it: share less.', icon: 'search' },
+        { label: 'Bait', note: 'A believable story. Break it: teach the tells.', icon: 'mail' },
+        { label: 'Delivery', note: 'Email, text or call. Break it: filter and flag.', icon: 'phone' },
+        { label: 'The click', note: 'A fake sign-in page. Break it: easy reporting.', icon: 'warning' },
+        { label: 'Stolen sign-in', note: 'Password or code taken. Break it: passkeys.', icon: 'key' },
+        { label: 'Acting as you', note: 'Mail, money, data. Break it: alerts, least access.', icon: 'lock' },
+      ] } },
+      { id: 'numbers', kind: 'stat', heading: 'How common it is', icon: 'warning', data: { items: [
+        { label: 'phishing complaints', note: 'FBI IC3, 2024, the top type', value: ref('f-ic3-phish') },
+        { label: 'complaints of every kind', note: 'FBI IC3, 2024', value: ref('f-ic3-all') },
+        { label: 'joint guidance', note: 'stop it at phase one', value: ref('f-cisa-year') },
+      ] } },
+      { id: 'footer', kind: 'footer', data: { note: 'The six links and their defenses are a Slatebox summary, not a quote from the sources.', sources: true, credit: true } },
+    ],
+  },
+}
+
+// ─── Retro formats at a glance ─────────────────────────────────────
+const DERBY_LARSEN = { kind: 'document', title: 'Esther Derby and Diana Larsen, Agile Retrospectives: Making Good Teams Great (Pragmatic Bookshelf, 2006)' }
+
+export const RETRO_FORMATS = {
+  slug: 'retro-formats-at-a-glance',
+  title: 'Retro formats at a glance',
+  summary: 'Five popular retrospective formats side by side, the five stages every good retro moves through, and the time box. Sources cited.',
+  description: 'An infographic for teams that run retrospectives: the five stages Derby and Larsen describe (set the stage, gather data, generate insights, decide what to do, close), five popular formats (Start Stop Continue, Mad Sad Glad, the 4Ls, Sailboat, Starfish) and what each is best for, and the Scrum Guide’s time box.',
+  tags: ['retrospective', 'retro', 'agile', 'scrum', 'team', 'facilitation', 'meetings', 'start stop continue'],
+  category: 'meetings',
+  look: { styleId: 'friendly', layout: 'bands', frame: 'portrait' },
+  content: {
+    v: 1,
+    kicker: 'Ways of working',
+    title: 'Retro formats at a glance',
+    subtitle: 'Pick the format for the mood, keep the same five stages.',
+    keyMessage: 'The format changes the questions; the stages stay the same: set the stage, gather data, find insights, decide, close.',
+    lang: 'en-US',
+    facts: [
+      fact('f-stages', 'Stages of a retrospective in Derby and Larsen’s Agile Retrospectives', '5', DERBY_LARSEN, { value: 5 }),
+      fact('f-retro', 'Sprint Retrospective time box for a one-month sprint, hours', '3 h', SCRUM, { value: 3, unit: 'h' }),
+      fact('f-book', 'Year Derby and Larsen published Agile Retrospectives', '2006', DERBY_LARSEN, { value: 2006 }),
+    ],
+    sections: [
+      { id: 'hero', kind: 'hero', data: { concept: 'a team meeting around a board', sceneId: 'team-meeting', mode: 'vector' } },
+      { id: 'stages', kind: 'process', heading: 'Five stages, any format', icon: 'refresh', data: { numbered: true, steps: [
+        { label: 'Set the stage', note: 'Why we are here.', icon: 'flag' },
+        { label: 'Gather data', note: 'What happened.', icon: 'clipboard' },
+        { label: 'Generate insights', note: 'Why it happened.', icon: 'lightbulb' },
+        { label: 'Decide', note: 'One or two actions.', icon: 'target' },
+        { label: 'Close', note: 'Thank people.', icon: 'heart' },
+      ] } },
+      { id: 'formats', kind: 'comparison', heading: 'Five formats', icon: 'grid', data: {
+        columns: [{ label: 'Columns' }, { label: 'Best for', highlight: true }],
+        rows: [
+          { label: 'Start Stop Continue', cells: [{ mark: 'text', text: '3: actions' }, { mark: 'text', text: 'A new team' }] },
+          { label: 'Mad Sad Glad', cells: [{ mark: 'text', text: '3: feelings' }, { mark: 'text', text: 'A rough sprint' }] },
+          { label: '4Ls', cells: [{ mark: 'text', text: 'Liked, Learned, Lacked, Longed for' }, { mark: 'text', text: 'After a launch' }] },
+          { label: 'Sailboat', cells: [{ mark: 'text', text: 'Wind, anchors, rocks' }, { mark: 'text', text: 'Looking ahead' }] },
+          { label: 'Starfish', cells: [{ mark: 'text', text: '5: more, less, keep' }, { mark: 'text', text: 'A steady team' }] },
+        ],
+      } },
+      { id: 'numbers', kind: 'stat', heading: 'Rules of thumb', icon: 'clock', data: { items: [
+        { label: 'stages', note: 'Derby and Larsen', value: ref('f-stages') },
+        { label: 'longest retro', note: 'one-month sprint, Scrum Guide', value: ref('f-retro') },
+        { label: 'the book', note: 'Agile Retrospectives', value: ref('f-book') },
+      ] } },
+      { id: 'footer', kind: 'footer', data: { note: 'Format summaries are ours; the formats are common practice.', sources: true, credit: true } },
+    ],
+  },
+}
+
+// ─── The C4 model ──────────────────────────────────────────────────
+const C4 = url('https://c4model.com/', 'Simon Brown, The C4 model (c4model.com, CC BY 4.0)')
+
+export const C4_MODEL = {
+  slug: 'c4-model-for-architecture',
+  title: 'The C4 model for architecture',
+  summary: 'Four zoom levels for drawing software: context, containers, components and code, and who each one is for. Sources cited.',
+  description: 'An infographic of the C4 model for software architecture diagrams by Simon Brown: the four levels (system context, container, component, code) as a zoom from the whole system to its classes, who reads each, and how to start. Adapted from c4model.com, licensed CC BY 4.0.',
+  tags: ['c4 model', 'architecture', 'software architecture', 'diagrams', 'engineering', 'documentation', 'system design'],
+  category: 'make',
+  look: { styleId: 'editorial', layout: 'stack', frame: 'portrait' },
+  content: {
+    v: 1,
+    kicker: 'Architecture, drawn',
+    title: 'The C4 model',
+    subtitle: 'Draw your software like a map: zoom in one level at a time.',
+    keyMessage: 'Four levels, each a zoom into the one before: most teams only need the first two.',
+    lang: 'en-US',
+    facts: [
+      fact('f-levels', 'Levels of diagram in the C4 model: system context, container, component, code', '4', C4, { value: 4 }),
+    ],
+    sections: [
+      { id: 'hero', kind: 'hero', data: { concept: 'a city seen from above, then zoomed in', sceneId: 'city-skyline', mode: 'vector' } },
+      { id: 'zoom', kind: 'process', heading: 'Zoom in, one level at a time', icon: 'search', data: { numbered: true, steps: [
+        { label: 'System context', note: 'Your system, its people and neighbors.', icon: 'globe' },
+        { label: 'Containers', note: 'Apps, services and data stores.', icon: 'server' },
+        { label: 'Components', note: 'The parts inside one container.', icon: 'gear' },
+        { label: 'Code', note: 'Classes and tables, if you need it.', icon: 'code' },
+      ] } },
+      { id: 'audience', kind: 'comparison', heading: 'Who reads each level', icon: 'users', data: {
+        columns: [{ label: 'Everyone', highlight: true }, { label: 'Engineers' }],
+        rows: [
+          { label: 'System context', cells: [{ mark: 'yes' }, { mark: 'yes' }] },
+          { label: 'Containers', cells: [{ mark: 'partial' }, { mark: 'yes' }] },
+          { label: 'Components', cells: [{ mark: 'no' }, { mark: 'yes' }] },
+          { label: 'Code', cells: [{ mark: 'no' }, { mark: 'partial' }] },
+        ],
+      } },
+      { id: 'numbers', kind: 'stat', heading: 'Keep it small', icon: 'target', data: { items: [
+        { label: 'levels of zoom', note: 'context, containers, components, code', value: ref('f-levels') },
+      ] } },
+      { id: 'footer', kind: 'footer', data: { note: 'Adapted from c4model.com by Simon Brown, CC BY 4.0. Audience marks are ours.', sources: true, credit: true } },
+    ],
+  },
+}
+
+// ─── Prompt injection ──────────────────────────────────────────────
+const LLM01 = url('https://genai.owasp.org/llmrisk/llm01-prompt-injection/', 'OWASP GenAI Security Project: LLM01:2025 Prompt Injection')
+const WILLISON = url('https://simonwillison.net/2022/Sep/12/prompt-injection/', 'Simon Willison: Prompt injection attacks against GPT-3 (2022)')
+
+export const PROMPT_INJECTION = {
+  slug: 'prompt-injection-how-it-works',
+  title: 'Prompt injection: how it works and how to defend',
+  summary: 'How text hidden in a message, page or file can take over a model, the two kinds of attack, and the defenses that limit the damage. Sources cited.',
+  description: 'An infographic of prompt injection: how an attacker’s words reach a language model directly or hidden in content it reads, what the model then does, and the layered defenses (least privilege, a person approving risky actions, separating untrusted content, checking output). It is first on the 2025 list of LLM app risks.',
+  tags: ['prompt injection', 'llm', 'ai', 'security', 'agents', 'application security', 'mcp', 'jailbreak'],
+  category: 'learn',
+  look: { styleId: 'bold-navy', layout: 'bands', frame: 'portrait' },
+  content: {
+    v: 1,
+    kicker: 'Agents, secured',
+    title: 'Prompt injection',
+    subtitle: 'When the text a model reads gives the orders.',
+    keyMessage: 'A model cannot reliably tell instructions from data, so limit what it can do and check what it wants to do.',
+    lang: 'en-US',
+    facts: [
+      fact('f-rank', 'Rank of prompt injection in the 2025 list of LLM application risks', '#1', LLM01, { value: 1 }),
+      fact('f-kinds', 'Kinds of prompt injection the 2025 list describes: direct and indirect', '2', LLM01, { value: 2 }),
+      fact('f-named', 'Year the term prompt injection was coined, on Simon Willison’s blog', '2022', WILLISON, { value: 2022 }),
+    ],
+    sections: [
+      { id: 'hero', kind: 'hero', data: { concept: 'a lab bench where an attack is tested', sceneId: 'science-lab', mode: 'vector' } },
+      { id: 'how', kind: 'process', heading: 'How an attack works', icon: 'warning', data: { numbered: true, steps: [
+        { label: 'Plant', note: 'Hide orders in a page, email or file.', icon: 'pen' },
+        { label: 'Read', note: 'The app feeds it to the model.', icon: 'document' },
+        { label: 'Obey', note: 'The model follows the hidden orders.', icon: 'bolt' },
+        { label: 'Act', note: 'A tool leaks data or acts.', icon: 'warning' },
+      ] } },
+      { id: 'kinds', kind: 'comparison', heading: 'Two kinds', icon: 'swap', data: {
+        columns: [{ label: 'Direct' }, { label: 'Indirect', highlight: true }],
+        rows: [
+          { label: 'Who types it', cells: [{ mark: 'text', text: 'The user' }, { mark: 'text', text: 'Nobody you see' }] },
+          { label: 'Where it hides', cells: [{ mark: 'text', text: 'In the chat' }, { mark: 'text', text: 'Pages, files, mail' }] },
+        ],
+      } },
+      { id: 'defend', kind: 'process', heading: 'Defend in layers', icon: 'shield', data: { numbered: true, steps: [
+        { label: 'Least privilege', note: 'Fewest tools and rights.', icon: 'lock' },
+        { label: 'A person approves', note: 'Before risky actions.', icon: 'check' },
+        { label: 'Mark untrusted text', note: 'Keep it apart from orders.', icon: 'flag' },
+        { label: 'Check output', note: 'Before it goes anywhere.', icon: 'search' },
+      ] } },
+      { id: 'numbers', kind: 'stat', heading: 'Why it matters', icon: 'flag', data: { items: [
+        { label: 'on the 2025 list', note: 'LLM app risks', value: ref('f-rank') },
+        { label: 'kinds', note: 'direct and indirect', value: ref('f-kinds') },
+        { label: 'term coined', note: 'Simon Willison', value: ref('f-named') },
+      ] } },
+      { id: 'footer', kind: 'footer', data: { sources: true, credit: true } },
+    ],
+  },
+}
+
+/**
+ * Every built-in infographic: the first eight newest first, then wave 3 (2026-12-06) appended so the first eight keep
+ * their place (catalogOrder) and content.
+ */
+export const LIBRARY_INFOGRAPHICS = Object.freeze([HOW_MCP_WORKS, SOC2_PATH, INCIDENT_RESPONSE, LLM_EVALS, OKRS_VS_KPIS, SPRINT_ONE_PAGE, DORA_FOUR_KEYS, WCAG_CONTRAST,
+  RAG_VS_FINE_TUNING, TRANSFORMER_READS, PHISHING_KILL_CHAIN, RETRO_FORMATS, C4_MODEL, PROMPT_INJECTION])
 
 /**
  * Held until the owner OKs each on production (the walk first happens on a preview server).

@@ -22,7 +22,8 @@ test("every built-in public item (smart components, slates, presentations, cours
   // held, so a self-hosted image carries them too. Restated (owner, 2026-12-06: publish everything on TEST): the 4 catalog
   // courses are no longer held either (6 courses), then catalog wave 2 and the deep AI track (13), then the tokenizer,
   // bigrams-to-MLP and evals courses (16, 2026-12-06).
-  assert.deepEqual(counts, { component: 31, slate: 13, presentation: 6, course: 16, infographic: 8 });
+  // Restated (catalog wave 3, 2026-12-06, owner-greenlit): six more built-in infographics (14).
+  assert.deepEqual(counts, { component: 31, slate: 13, presentation: 6, course: 16, infographic: 14 });
   const files = new Set(readdirSync(`${SNAPSHOT_DIR}/packages`));
   for (const entry of index.items) {
     assert.ok(files.has(`${entry.id}.slatebox.json`), entry.id);
