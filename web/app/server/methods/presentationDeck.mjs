@@ -249,6 +249,8 @@ export function sanitizeBakedDeck(raw) {
     narrative: str(step.narrative, 200),
     nodeIds: ids(step.nodeIds),
     ...(Array.isArray(step.credits) ? { credits: step.credits.slice(0, 6).map((c) => str(c, 60)).filter(Boolean) } : {}),
+    // a push-in's phone frame (presentationCamera.mjs stepForScreen); a step without one reads back as before
+    ...(!learn && step.phone?.box && typeof step.phone.box === 'object' ? { phone: { box: { x: finite(step.phone.box.x), y: finite(step.phone.box.y), width: Math.max(1, finite(step.phone.box.width)), height: Math.max(1, finite(step.phone.box.height)) }, fill: Math.min(1, Math.max(0.2, finite(step.phone.fill) || 0.94)) } } : {}),
     ...(learn ? learnStepFields(step) : {}),
     ...(stack ? drillStepFields(step) : {}),
   }))

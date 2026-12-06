@@ -161,6 +161,10 @@
 // US spelling (2026-12-05): start.talk.system gained one line asking for American English (color, center, favorite, organize)
 // and agent, not AI, for Slatebox's assistant (the low-effort start talk wrote centre, favourites, colour in its briefs), so
 // start:talkFirst, :talkSite and :talkPlan were recorded again; that line is their only change. Every other site kept its bytes.
+// Node push-ins (2026-12-05): presentation.segments plans focus segments after group segments (one key note each, with a
+// detailLine, at most 12 group and 10 focus segments, no two overviews in a row), presentation.art names the focus layout,
+// the plan tool gained detailLine and the step layouts list focus; so the seven presentation sites were recorded again.
+// Every other site kept its bytes.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'

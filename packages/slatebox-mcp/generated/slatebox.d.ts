@@ -8508,7 +8508,7 @@ declare namespace slatebox.presentations {
     styles?: string[];
     steps: Array<{
       step: number;
-      layout: "title" | "overview" | "dive" | "hero" | "treeBuild" | "trace" | "sweep" | "group" | "bigNumber" | "quote" | "split" | "compare" | "cover" | "finale";
+      layout: "title" | "overview" | "dive" | "hero" | "treeBuild" | "trace" | "sweep" | "group" | "bigNumber" | "quote" | "split" | "compare" | "focus" | "cover" | "finale";
       kicker?: string;
       caption: string;
       /** How many of the slate's notes the step shows. */
@@ -8543,7 +8543,7 @@ declare namespace slatebox.presentations {
 }
 
 declare namespace slatebox.presentations {
-  /** Deck. Read your latest presentation of a slate (or, when you have none, the slate's published one): its style, and each step's layout (title, overview, dive, hero, treeBuild, trace, sweep, group, bigNumber, quote, split, compare, cover, finale), kicker, caption, the notes it shows and what the camera frames (box, fill). On your own deck each step also has its speakerNotes (what the presenter says; never shown to the audience). The deck plays on the live canvas with Prezi-style camera moves. @scope slates:read */
+  /** Deck. Read your latest presentation of a slate (or, when you have none, the slate's published one): its style, and each step's layout (title, overview, dive, hero, treeBuild, trace, sweep, group, bigNumber, quote, split, compare, focus: a push-in into one note with its detail beside it, cover, finale), kicker, caption, the notes it shows and what the camera frames (box, fill). On your own deck each step also has its speakerNotes (what the presenter says; never shown to the audience). The deck plays on the live canvas with Prezi-style camera moves. @scope slates:read */
   function get(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId: string;
@@ -8558,7 +8558,7 @@ declare namespace slatebox.presentations {
     styles?: string[];
     steps: Array<{
       step: number;
-      layout: "title" | "overview" | "dive" | "hero" | "treeBuild" | "trace" | "sweep" | "group" | "bigNumber" | "quote" | "split" | "compare" | "cover" | "finale";
+      layout: "title" | "overview" | "dive" | "hero" | "treeBuild" | "trace" | "sweep" | "group" | "bigNumber" | "quote" | "split" | "compare" | "focus" | "cover" | "finale";
       kicker?: string;
       caption: string;
       /** How many of the slate's notes the step shows. */
@@ -8720,7 +8720,7 @@ declare namespace slatebox.presentations {
     styles?: string[];
     steps: Array<{
       step: number;
-      layout: "title" | "overview" | "dive" | "hero" | "treeBuild" | "trace" | "sweep" | "group" | "bigNumber" | "quote" | "split" | "compare" | "cover" | "finale";
+      layout: "title" | "overview" | "dive" | "hero" | "treeBuild" | "trace" | "sweep" | "group" | "bigNumber" | "quote" | "split" | "compare" | "focus" | "cover" | "finale";
       kicker?: string;
       caption: string;
       /** How many of the slate's notes the step shows. */

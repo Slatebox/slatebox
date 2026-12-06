@@ -216,7 +216,7 @@ export const presentationsGet = defineAction({
   id: 'presentations.get',
   title: 'Deck',
   description:
-    'Read your latest presentation of a slate (or, when you have none, the slate\'s published one): its style, and each step\'s layout (title, overview, dive, hero, treeBuild, trace, sweep, group, bigNumber, quote, split, compare, cover, finale), kicker, caption, the notes it shows and what the camera frames (box, fill). On your own deck each step also has its speakerNotes (what the presenter says; never shown to the audience). The deck plays on the live canvas with Prezi-style camera moves.',
+    'Read your latest presentation of a slate (or, when you have none, the slate\'s published one): its style, and each step\'s layout (title, overview, dive, hero, treeBuild, trace, sweep, group, bigNumber, quote, split, compare, focus: a push-in into one note with its detail beside it, cover, finale), kicker, caption, the notes it shows and what the camera frames (box, fill). On your own deck each step also has its speakerNotes (what the presenter says; never shown to the audience). The deck plays on the live canvas with Prezi-style camera moves.',
   toolset: 'slates',
   kind: 'read',
   scope: 'slates:read',

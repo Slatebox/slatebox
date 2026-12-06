@@ -16,11 +16,24 @@ import { rotatedBounds } from './presentationFraming.mjs'
 import { phraseOf, voiceCaption, voiceKicker } from './presentationVoice.mjs'
 
 export const DECK_VERSION = 4
-export const LAYOUTS = ['title', 'overview', 'dive', 'hero', 'treeBuild', 'trace', 'sweep', 'group', 'bigNumber', 'quote', 'split', 'compare', 'cover', 'finale']
+export const LAYOUTS = ['title', 'overview', 'dive', 'hero', 'treeBuild', 'trace', 'sweep', 'group', 'bigNumber', 'quote', 'split', 'compare', 'focus', 'cover', 'finale']
 /** The layouts a direction's middle steps may use (the opening and the finale are the composer's). */
 export const STEP_LAYOUTS = LAYOUTS.filter((layout) => !['title', 'cover', 'finale'].includes(layout))
 export const SURPRISES = new Set(['bigNumber', 'quote', 'compare', 'trace'])
+/** The most steps of a direction that are not push-ins (layout focus: presentationPushIns.mjs). */
 export const MAX_STEPS = 12
+/** With push-ins, the most steps in all and the most push-ins (presentationPushIns.mjs MAX_DECK_STEPS, MAX_PUSH_INS). */
+const MAX_WITH_PUSH_INS = 20
+const MAX_FOCUS_STEPS = 10
+/** A push-in's camera: its note and detail fill this much of the screen; a phone frames them edge to edge. */
+const FOCUS_FILL = 0.55
+const FOCUS_MAX_FILL = 0.75
+const FOCUS_PHONE_FILL = 0.94
+/** The smallest words a push-in frames, in CSS px on a 1440 x 900 screen (the bar is 22) and on a 390 x 844 phone (16). */
+const FOCUS_TEXT_PX = 25
+const FOCUS_PHONE_PX = 17
+/** A push-in's detail line, in words (presentationPushIns.mjs DETAIL_WORDS). */
+const FOCUS_DETAIL_WORDS = 18
 export const CAPTION_WORDS = 12
 /** The most decoration notes (stars, rings, grid lines) a deck adds. */
 export const MAX_DECOR = 40
@@ -354,6 +367,8 @@ export function remixDirection(direction, layout, styleRef, { name = '' } = {}) 
     if (index === 0 && step.layout === 'overview') {
       return { ...step, nodeIds: ids, ...(local ? { kicker: voiceKicker(styleId, 0), caption: captionFor(styleId, 'overview', ids, graph, groups, texts) } : {}) }
     }
+    // A push-in stays a push-in into its note, with its detail, in every style.
+    if (step.layout === 'focus') return { ...step, nodeIds: ids.slice(0, 1) }
     middle += 1
     // A workshop lane and a step with a nested detail stay dives: every style keeps the deep zoom.
     let layoutId = step.lane || step.detail ? 'dive' : 'group'
@@ -455,6 +470,48 @@ export function localDirection(layout, { name = '', scenes = [], style = null } 
   return remixDirection({ style: styleId, title, kicker, cta: DEFAULT_CTA, closing, local: true, steps }, layout, styleId, { name })
 }
 
+/**
+ * How close a push-in comes to a note (box `nb`) and its detail (`db`), whose smallest words are `smallest` canvas units:
+ * the camera fill at which they read at FOCUS_TEXT_PX on a 1440 x 900 screen (the stage under the bar and the
+ * caption: 900 less 134, the frame turned by a few degrees), from FOCUS_FILL up to FOCUS_MAX_FILL; null when even that
+ * is too far. phone: whether a 390 x 844 phone, framing the two edge to edge, reads them at FOCUS_PHONE_PX.
+ */
+function focusFit(nb, db, smallest) {
+  const x = Math.min(nb.x, db.x)
+  const y = Math.min(nb.y, db.y)
+  const width = Math.max(nb.x + nb.width, db.x + db.width) - x
+  const height = Math.max(nb.y + nb.height, db.y + db.height) - y
+  // a slight roll turns the frame: its level bounds grow a little
+  const turned = (wide, high) => ({ w: wide * 1.0 + high * 0.07, h: high + wide * 0.07 })
+  const box = turned(width, height)
+  const perFill = Math.min(1440 / Math.max(1, box.w), (900 - 134) / Math.max(1, box.h)) * smallest
+  const fill = Math.max(FOCUS_FILL, FOCUS_TEXT_PX / perFill)
+  if (fill > FOCUS_MAX_FILL) return null
+  const phonePx = FOCUS_PHONE_FILL * Math.min(390 / Math.max(1, width), (844 - 134) / Math.max(1, height)) * smallest
+  return { fill: Math.round(fill * 100) / 100, phone: phonePx >= FOCUS_PHONE_PX }
+}
+
+/**
+ * At most MAX_STEPS steps that are not push-ins, in order; with push-ins, at most MAX_WITH_PUSH_INS steps in all and
+ * MAX_FOCUS_STEPS push-ins, and a push-in only after a step that is kept (never one into a group that is cut). A
+ * direction without push-ins keeps its first MAX_STEPS steps, as it always did.
+ */
+function capSteps(steps) {
+  const out = []
+  let plain = 0
+  let focus = 0
+  let keptLast = false
+  steps.forEach((step) => {
+    const isFocus = step.layout === 'focus'
+    keptLast = out.length < MAX_WITH_PUSH_INS && (isFocus ? keptLast && focus < MAX_FOCUS_STEPS : plain < MAX_STEPS)
+    if (!keptLast) return
+    out.push(step)
+    if (isFocus) focus += 1
+    else plain += 1
+  })
+  return out
+}
+
 const SAFE_IMAGE_URL = /^(https:\/\/[^\s"'<>]+|data:image\/svg\+xml[;,][^"<>]*)$/i
 /** A picture link a deck may show: https, or the style's own drawn art (an SVG data URI). */
 export const safeImageUrl = (url) => (typeof url === 'string' && url.length <= 200_000 && SAFE_IMAGE_URL.test(url) ? url : null)
@@ -525,10 +582,22 @@ export function normalizeDirection(raw, layout, { name = '' } = {}) {
   let steps = rawSteps.map((step, index) => {
     if (!step || typeof step !== 'object') return null
     const named = [...new Set([step.nodeIds ?? []].flat().filter((id) => typeof id === 'string' || typeof id === 'number').map(String))].filter(known)
+    // A push-in frames one note; a push-in into a room drawing is no push-in (the drawing is shown whole).
+    const focus = step.layout === 'focus' && named.length > 0 && !roomDrawingKey(named[0])
+    if (focus) {
+      const detailLine = cleanCaption(typeof step.detailLine === 'string' ? step.detailLine : '', FOCUS_DETAIL_WORDS)
+      const alternates = (Array.isArray(step.alternates) ? step.alternates : []).slice(0, 4)
+        .map((option) => ({ id: String(option?.id ?? ''), detailLine: cleanCaption(typeof option?.detailLine === 'string' ? option.detailLine : '', FOCUS_DETAIL_WORDS) }))
+        .filter((option) => known(option.id) && option.id !== named[0] && option.detailLine && !roomDrawingKey(option.id))
+      const out = { layout: 'focus', nodeIds: [named[0]], kicker: short(step.kicker, 48), caption: '', ...(detailLine ? { detailLine } : {}), ...(alternates.length ? { alternates } : {}) }
+      if (Number.isFinite(Number(step.roll))) out.roll = Number(step.roll)
+      if (Number.isFinite(Number(step.duration))) out.duration = Math.round(Math.min(10000, Math.max(1500, Number(step.duration))))
+      return out
+    }
     const nodeIds = wholeDrawingIds(named.slice(0, 200), graph)
     // A room drawing is shown whole and plain, whatever layout was asked for.
     const drawing = showsRoomDrawing({ nodeIds })
-    const layoutId = !drawing && STEP_LAYOUTS.includes(step.layout) ? step.layout : 'group'
+    const layoutId = !drawing && STEP_LAYOUTS.includes(step.layout) && step.layout !== 'focus' ? step.layout : 'group'
     let caption = cleanCaption(typeof (step.caption ?? step.narrative) === 'string' ? (step.caption ?? step.narrative) : '')
     if (!caption || repeatsNote(caption, texts)) caption = nodeIds.length ? captionFor(styleId, layoutId, nodeIds, graph, groups, texts, { index }) : ''
     const out = { layout: layoutId, nodeIds, kicker: short(step.kicker, 48), caption }
@@ -569,20 +638,20 @@ export function normalizeDirection(raw, layout, { name = '' } = {}) {
     const allIds = graph.list.map((note) => note.id)
     steps.unshift({ layout: 'overview', nodeIds: allIds, kicker: voiceKicker(styleId, 0), caption: captionFor(styleId, 'overview', allIds, graph, groups, texts) })
   }
-  steps = steps.slice(0, MAX_STEPS)
-  // Never one layout three times running.
+  steps = capSteps(steps)
+  // Never one layout three times running (push-ins come one or two at a time, between groups).
   for (let i = 2; i < steps.length; i += 1) {
-    if (steps[i].layout === steps[i - 1].layout && steps[i].layout === steps[i - 2].layout && !showsRoomDrawing(steps[i])) {
+    if (steps[i].layout === steps[i - 1].layout && steps[i].layout === steps[i - 2].layout && !showsRoomDrawing(steps[i]) && steps[i].layout !== 'focus') {
       steps[i].layout = def.rhythm.find((candidate) => candidate !== steps[i].layout && !['bigNumber', 'quote', 'sweep', 'compare'].includes(candidate)) || 'group'
     }
   }
   // At least one surprising beat: a trace home, else a deep zoom, else a big number.
   const surprising = steps.some((step) => SURPRISES.has(step.layout) || step.detail)
   if (!surprising && steps.length > 1) {
-    const traceable = graph.root ? steps.findLastIndex((step, i) => i > 0 && !step.nodeIds.includes(graph.root) && !showsRoomDrawing(step)) : -1
+    const traceable = graph.root ? steps.findLastIndex((step, i) => i > 0 && step.layout !== 'focus' && !step.nodeIds.includes(graph.root) && !showsRoomDrawing(step)) : -1
     if (traceable > 0) steps[traceable].layout = 'trace'
     else {
-      const dive = steps.findIndex((step, i) => i > 0 && !showsRoomDrawing(step))
+      const dive = steps.findIndex((step, i) => i > 0 && step.layout !== 'focus' && !showsRoomDrawing(step))
       if (dive > 0) steps[dive].detail = { label: '★', fine: short(texts.join(' · '), 90), caption: captionFor(styleId, 'deep', steps[dive].nodeIds, graph, groups, texts) }
     }
   }
@@ -600,6 +669,7 @@ export function normalizeDirection(raw, layout, { name = '' } = {}) {
     cta,
     closing,
     ...(raw?.local === true ? { local: true } : {}),
+    ...(raw?.pushIns === true ? { pushIns: true } : {}),
     ...(cleanImage(raw?.cover) ? { cover: cleanImage(raw.cover) } : {}),
     steps,
   }
@@ -781,13 +851,14 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
   const isFree = (box, extra = [], only = null) => ![...(only || blockers), ...extra].some((b) => overlaps(box, b))
   // A free spot for a w×h block beside `anchor`, preferring the side away from the slate's middle.
   // Landscape frames grow sideways (a wide screen), portrait ones up and down (a phone).
-  const place = (w, h, anchor, { gap = U * 0.8, sides = null, avoid = [], portrait = false, only = null } = {}) => {
+  // `near`: look only this many pushes out, and give null when nothing is free that close.
+  const place = (w, h, anchor, { gap = U * 0.8, sides = null, avoid = [], portrait = false, only = null, near = 0 } = {}) => {
     const c = centre(anchor)
     const m = centre(B)
     const across = c.x >= m.x ? ['right', 'left'] : ['left', 'right']
     const down = c.y >= m.y ? ['below', 'above'] : ['above', 'below']
     const order = sides || (portrait ? [...down, ...across] : [...across, ...down])
-    for (let push = 0; push < 60; push += 1) {
+    for (let push = 0; push < (near || 60); push += 1) {
       for (const side of order) {
         const step = push * U * 0.75
         let box
@@ -798,6 +869,7 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
         if (isFree(box, avoid, only)) return box
       }
     }
+    if (near) return null
     return { x: B.x + B.width + gap, y: c.y - h / 2, width: w, height: h }
   }
   // A column of blocks (each { w, h, ... }) as one box, laid out top to bottom.
@@ -975,8 +1047,39 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
   if (bake && ctaAnchor) blockers.push(inflate({ x: ctaAnchor.x, y: ctaAnchor.y, width: ctaAnchor.w, height: ctaAnchor.h }, U * 0.3))
 
   // 4. The middle steps.
+  // Push-ins first: a push-in comes close to one note and its detail line, a real note of the slate placed beside it
+  // (under it where there is room, so a phone frames both) and shown on that step. Their details are placed before any
+  // step's art (pictures, headlines, captions take the room that is left), so they sit right by their notes. The
+  // words read large: the note and its detail fill FOCUS_FILL of the screen, closer (up to FOCUS_MAX_FILL) where its
+  // words are small for its shape. The first of the step's notes (its own, then its alternates) whose detail fits
+  // close enough for that, on a wide screen and on a phone, is the one pushed into; with none there is no push-in (a
+  // detail placed far off would pull the camera back). A direction without push-ins places nothing here.
+  const pushInSpots = new Map()
+  const focusShown = new Set()
+  direction.steps.forEach((s, index) => {
+    if (s.layout !== 'focus' || !Array.isArray(s.nodeIds)) return
+    const options = [{ id: s.nodeIds[0], detailLine: s.detailLine }, ...(Array.isArray(s.alternates) ? s.alternates : [])]
+      .map((option) => ({ id: String(option?.id ?? ''), text: typeof option?.detailLine === 'string' ? option.detailLine.trim() : '' }))
+      .filter((option) => option.text && boxes.has(option.id) && !focusShown.has(option.id))
+    const fitted = (option) => {
+      const nb = boxes.get(option.id)
+      const noteSize = Number(skin[option.id]?.fontSize) || U * 0.32
+      const size = Math.round(Math.min(U * 0.5, Math.max(U * 0.26, noteSize * 0.8)) * 10) / 10
+      const w = Math.min(U * 9, Math.max(U * 3.5, nb.width))
+      const h = Math.max(size * 1.4, engineTextHeight(option.text, size, w, style.fonts.body))
+      const spot = place(w, h, nb, { gap: U * 0.3, sides: ['below', 'above', 'right', 'left'], near: 8 })
+      const fit = spot && focusFit(nb, spot, Math.min(noteSize, size))
+      return fit?.phone ? { ...option, size, spot: { x: spot.x, y: spot.y, w, h }, fill: fit.fill } : null
+    }
+    const chosen = options.reduce((found, option) => found || fitted(option), null)
+    if (!chosen) return
+    focusShown.add(chosen.id)
+    pushInSpots.set(index, chosen)
+    blockers.push(inflate({ x: chosen.spot.x, y: chosen.spot.y, width: chosen.spot.w, height: chosen.spot.h }, U * 0.3))
+  })
   const stepNotes = []
   const markAll = []
+  let focusCount = 0
   direction.steps.forEach((s, index) => {
     const ids = (Array.isArray(s.nodeIds) ? s.nodeIds : []).map(String).filter((id) => boxes.has(id))
     if (!ids.length) return
@@ -1031,6 +1134,20 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
     // The camera frames everything the step lights, on a wide screen and on a phone alike.
     const ownCamera = (extra = {}) => ({ frame: [...ids, ...own], roll, ...extra })
     const L = STEP_LAYOUTS.includes(s.layout) ? s.layout : 'group'
+    if (L === 'focus') {
+      // A push-in (its note and detail chosen and placed before the other steps' art: pushInSpots below).
+      const chosen = pushInSpots.get(index)
+      if (!chosen) return
+      const { id, size, spot, text, fill } = chosen
+      const panel = style.chrome.panel && style.chrome.panel !== 'transparent' ? { backgroundColor: style.chrome.panel } : {}
+      const detailId = add('detail', spot, textNote(text, style.fonts.body, size, style.chrome.ink, { ...panel, textXAlign: 'left' }), [at])
+      focusCount += 1
+      const tilt = Math.round(rollMax * 0.25) * (focusCount % 2 ? 1 : -1)
+      const frame = [id, detailId]
+      pushStep({ layout: 'focus', nodeIds: [id], lit: frame, kicker, narrative: text, camera: { frame, roll: roll ?? tilt, fill }, phone: { frame, fill: FOCUS_PHONE_FILL }, focus: true, duration: s.duration || 3000 })
+      stepNotes.push(detailId)
+      return
+    }
     if (L === 'overview') {
       pushStep({ layout: 'overview', nodeIds: allIds, lit: allIds, kicker, narrative, camera: { frame: allIds, roll: roll ?? -Math.min(4, rollMax / 3), fill: 0.92 }, duration: 3600 })
       return
@@ -1090,7 +1207,9 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
         const size = U * 1.25
         const spot = place(size * 1.9, size * 2.3, leadBox, { gap: U * 0.4, avoid })
         const sticker = add('sticker', { x: spot.x + size * 0.45, y: spot.y, w: size, h: size }, { vectorPath: kit.sticker.path, backgroundColor: kit.sticker.fill, borderColor: kit.sticker.border || kit.sticker.fill, borderWidth: kit.sticker.border ? 1.5 : 0, text: s.detail.label, fontFamily: kit.sticker.font, fontSize: fitFont(s.detail.label, size * 0.7, size * 0.6, size * 0.36, kit.sticker.font), fontColor: kit.sticker.color, rotate: { rotationAngle: 12 } }, 'all')
-        const fine = add('fine-print', { x: spot.x, y: spot.y + size * 1.15, w: size * 1.9, h: size * 0.8 }, textNote(s.detail.fine, style.fonts.body, Math.max(2, fitFont(s.detail.fine, size * 1.9, size * 0.8, U * 0.095, style.fonts.body, 1)), style.chrome.ink, { textXAlign: 'center', fontWeight: 'bold', rotate: { rotationAngle: 12 } }), 'all')
+        const fine = add('fine-print', { x: spot.x, y: spot.y + size * 1.15, w: size * 1.9, h: size * 0.8 }, textNote(s.detail.fine, style.fonts.body, Math.max(2, fitFont(s.detail.fine, size * 1.9, size * 0.8, U * 0.095, style.fonts.body, 1)), style.chrome.ink, { textXAlign: 'center', fontWeight: 'bold', rotate: { rotationAngle: 12 } }),
+          // With push-ins the fine print shows only where it can be read: on the deep step that flies into it (next).
+          direction.pushIns === true ? [steps.length] : 'all')
         markAll.push(sticker, fine)
         reserve(spot)
         // The speck shows on every step: nothing placed later sits on it, on any screen.
@@ -1188,7 +1307,8 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
     steps.forEach((step, index) => {
       const words = cleanCaption(step.narrative || '')
       const kick = String(step.kicker || '').trim()
-      if (step.camera.cover || (!words && !kick)) return
+      // A push-in's words are its detail note, beside its note: no caption under it.
+      if (step.camera.cover || step.focus || (!words && !kick)) return
       const frame = unionBoxes(step.camera.frame.filter(Boolean).map(boxOfId))
       if (!(frame.width > 0)) return
       // The height of the 16:9 screen the step fills (its camera's fill), in canvas units.

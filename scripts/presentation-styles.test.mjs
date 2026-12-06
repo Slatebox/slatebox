@@ -220,10 +220,11 @@ test('every style composes the same steps for the same direction (a one-click sw
   }
 })
 
-test('old decks plan again after the plan version moved to styled decks', () => {
-  assert.equal(PLAN_VERSION, 4)
+test('old decks plan again after the plan version moved to styled decks, then to node push-ins', () => {
+  assert.equal(PLAN_VERSION, 5)
   assert.equal(needsPlan({ viewpoints: [{ nodeIds: ['a'] }], planVersion: 3 }), true)
-  assert.equal(needsPlan({ viewpoints: [{ nodeIds: ['a'] }], planVersion: 4 }), false)
+  assert.equal(needsPlan({ viewpoints: [{ nodeIds: ['a'] }], planVersion: 4 }), true)
+  assert.equal(needsPlan({ viewpoints: [{ nodeIds: ['a'] }], planVersion: 5 }), false)
 })
 
 test('flow and cluster slates compose too', () => {
