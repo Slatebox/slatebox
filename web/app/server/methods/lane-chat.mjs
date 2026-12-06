@@ -58,6 +58,12 @@ export function boardEditFormats(board) {
   const owners = (board?.nest?.owners ?? []).map(owner => owner?.label).filter(label => typeof label === 'string' && label.trim())
   if (owners.length) formats.push('Give CARD to TEAM (TEAM is one of ' + owners.join(', ') + ')')
   if (board?.kind === 'pipeline') formats.push('Add deal NAME for $AMOUNT to LANE', 'Price CARD at $AMOUNT')
+  // A launch plan's line and its tasks' days, which its reader takes (plan-chat.mjs, board-chat.mjs) but the agent was never
+  // told (audit 2026-12-06): asked to move launch to Thursday, it could only rename or move cards between teams.
+  if (board?.kind === 'launch-plan') {
+    const line = board.launch?.name === 'go-live' ? 'go-live' : 'launch'
+    formats.push(`Move ${line} to DAY (a weekday such as Thursday, a date such as Thu, Dec 17, or day N)`, 'Make CARD N days', 'Start CARD N days later', 'CARD waits on CARD')
+  }
   // An impact × effort matrix (growth tick 60): its scores and squares, which its reader takes (nest-chat.mjs) but the
   // agent was never told, so it could only park new ideas in Not scored yet.
   const axes = matrixAxes(board)

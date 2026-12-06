@@ -88,8 +88,14 @@ function planEdits(board, text) {
     }
     // "Move launch to Thu 14", "Move go-live to Dec 18", "push go-live to 23 Dec" (a day number is the business grammar's).
     // A weekend, where weekends don't count, lands on the working day toward where it was going (the reducer's).
-    if ((m = /^(?:move|set|change|push|pull|bring|shift)\s+(?:the\s+)?(?:launch|go-live)(?:\s+day)?\s+(?:back\s+|forward\s+)?to\s+(.+)$/i.exec(text)) && !/^(?:day\s+)?\d{1,3}$/i.test(m[1])) {
-      const day = dayOf(board, m[1])
+    // Move launch to Thursday, set launch day to next Fri, launch on Thursday (audit 2026-12-06: a weekday alone was
+    // read as a lane, There is no lane called Thursday): the weekday of the line's own week, or the week after it.
+    if ((m = /^(?:move|set|change|push|pull|bring|shift)\s+(?:the\s+)?(?:launch|go-live)(?:\s+(?:day|date))?\s+(?:back\s+|forward\s+)?to\s+(.+)$/i.exec(text) ??
+             /^(?:make|have)\s+(?:the\s+)?(?:launch|go-live)(?:\s+(?:day|date))?\s+(?:on\s+|be\s+(?:on\s+)?)?(.+)$/i.exec(text) ??
+             /^(?:launch|go-live)\s+on\s+(.+)$/i.exec(text) ??
+             /^(?:launch|go-live)\s+((?:this\s+|next\s+)?(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*(?:\s+next\s+week)?)$/i.exec(text)) &&
+        !/^(?:day\s+)?\d{1,3}$/i.test(m[1])) {
+      const day = lineWeekday(board, m[1]) ?? dayOf(board, m[1])
       if (day !== null) return [{ kind: 'set_launch_day', day }]
     }
     return null
@@ -138,6 +144,23 @@ const amount = N + '\\s+(?:working\\s+|business\\s+|calendar\\s+)?(days?|weeks?)
 const pointingTask = /^(?:this|it|that|this one|that one|(?:this|that|the selected|the current) (?:task|card|bar|hire|one))$/i
 const weekdayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
 const squash = text => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
+
+/**
+ * The line moved to a weekday (Thursday, this Thu, next Friday): that day of the line's own week (Monday to Sunday),
+ * or of the week after it with next, so the line moves by days and the reply says the date. null when it is no weekday.
+ */
+function lineWeekday(board, phrase) {
+  const said = String(phrase).trim().toLowerCase().replace(/[.!?]+$/, '').replace(/^(?:on|the)\s+/, '')
+  const next = /^next\s+/.test(said) ? 7 : 0
+  const name = said.replace(/^(?:this|next)\s+/, '').replace(/\s+(?:this|next)\s+week$/, '')
+  const weekday = name.length >= 3 ? weekdayNames.findIndex(day => day.startsWith(name)) : -1
+  if (weekday < 0) return null
+  if (/\s+next\s+week$/.test(said)) return lineWeekday(board, 'next ' + name)
+  if (!board.clock) throw refused('This plan counts days, not dates. Say its day: “Move ' + (board.launch?.name ?? 'launch') + ' to day ' + ((board.launch?.day ?? 0) + 2) + '”.')
+  const from = board.launch?.day ?? 0
+  const monday = from - (new Date(planWords(board).iso(board, from) + 'T00:00:00Z').getUTCDay() + 6) % 7
+  return monday + (weekday + 6) % 7 + next
+}
 
 /** The plan's days in a number and unit: a week is five working days where weekends don't count, else seven. */
 const daysOf = (board, count, unit) => number(count) * (/^w/i.test(unit) ? (ruleOf(board, 'workdays', rule => rule.on) ? 5 : 7) : 1)
