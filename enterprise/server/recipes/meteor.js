@@ -463,6 +463,8 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
       const ids = Object.entries(instance?.slateMap || {}).filter(([role]) => role !== STATUS_ROLE).map(([, id]) => id)
       return (await Slates.find({ _id: { $in: ids } }, { fields: { shareId: 1, 'options.name': 1 }, limit: 60 }).fetchAsync()).map((row) => ({ shareId: row.shareId, name: row.options?.name || 'Untitled slate' }))
     },
+    // (a project's folders are projects under it: projects.listSlates counts the slates in them too)
+    projectSlates: async (projectId) => (await projects.listSlates(projectId, { folders: true })).length,
     isGuest: async (userId) => Boolean((await Meteor.users.findOneAsync({ _id: userId }, { fields: { isAnonymous: 1 } }))?.isAnonymous),
   })
   // Slack's and Linear's sign-ins (enterprise/server/slack, linear) ask where a wizard's person goes back to

@@ -67,6 +67,7 @@ function setup({ connected = { github: true }, repos = ['acme/api', 'acme/web'],
       return { instanceId: created.recipe.instanceId }
     },
     slatesOf: async () => [],
+    projectSlates: async (projectId) => w.projects.api.listSlates(projectId).then((list) => list.length),
     isGuest: async (userId) => guests.includes(userId),
     random: (n) => Buffer.alloc(n, ++bytes),
   })
@@ -359,4 +360,27 @@ test('an account deleted takes its setups in progress with it, and only its own'
   assert.equal(await install.forgetPerson(''), 0)
   const { readFileSync } = await import('node:fs')
   assert.match(readFileSync(new URL('../enterprise/server/recipes/meteor.js', import.meta.url), 'utf8'), /addRemovalHooks\(\{ accountRemoved: \(userId\) => install\.forgetPerson\(userId\) \}\)/, 'wired to users.delete and member removal')
+})
+
+// DOGFOOD 2026-12-06: each visit to the wizard that reached Preview made one more empty project with a draft in it
+test('a second setup of the same recipe uses the earlier empty draft project again; a project with slates, or a chosen one, does not', async () => {
+  const { w, install, ana, made } = setup()
+  const first = await install.start(ana, { key: 'test-wizard' })
+  const one = await install.preview(ana, { installId: first.installId })
+  assert.equal(made.length, 1)
+  // the wizard opened again (a new setup), up to its preview: the same project and draft, the earlier setup gone
+  const second = await install.start(ana, { key: 'test-wizard' })
+  assert.deepEqual(made, [one.projectId], 'opening the wizard again makes nothing')
+  const two = await install.preview(ana, { installId: second.installId })
+  assert.equal(made.length, 1, 'no second project')
+  assert.equal(two.projectId, one.projectId)
+  assert.equal(two.instanceId, one.instanceId, 'no second draft')
+  assert.equal(await w.store.instances.countDocuments({ ownerId: 'ana' }), 1)
+  assert.equal(await w.store.installs.findOne({ _id: first.installId }), null, 'one setup per draft')
+  // a slate added to that project: it is the person's now, a third setup makes its own
+  await w.projects.api.createSlate('ana', one.projectId, { name: 'Mine', source: 'create' })
+  const third = await install.start(ana, { key: 'test-wizard' })
+  const three = await install.preview(ana, { installId: third.installId })
+  assert.equal(made.length, 2)
+  assert.notEqual(three.projectId, one.projectId)
 })

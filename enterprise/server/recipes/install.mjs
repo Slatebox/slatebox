@@ -57,12 +57,13 @@ const isOption = (v) => ['boolean', 'number', 'string'].includes(typeof v) || (v
  *   libraryItem(principal, itemId) → { itemId, version, title, spec } | null
  *   forkLibrary(principal, { itemId, projectId, name }) → { instanceId }
  *   slatesOf(instanceId) → [{ name, shareId }]   (the slates it keeps, for "Your slates are ready")
+ *   projectSlates(projectId) → number            (slates in a project and its folders: an empty draft project is used again)
  *   isGuest(userId) → boolean
  *   clock, random (bytes)
  * }
  */
 export function createInstallService(deps) {
-  const { installs, service, recipeFor, catalog, switches, clock = Date.now, connected = async () => false, connectUrl = async () => null, pickerOptions = async () => [], roleFor, projectName = async () => null, createProject, libraryItem = async () => null, forkLibrary = null, slatesOf = async () => [], isGuest = async () => false } = deps
+  const { installs, service, recipeFor, catalog, switches, clock = Date.now, connected = async () => false, connectUrl = async () => null, pickerOptions = async () => [], roleFor, projectName = async () => null, createProject, libraryItem = async () => null, forkLibrary = null, slatesOf = async () => [], projectSlates = null, isGuest = async () => false } = deps
   const random = deps.random || randomBytes
   const builtinIds = () => new Set(catalog().map((m) => m.id))
   const now = () => new Date(clock())
@@ -407,6 +408,10 @@ export function createInstallService(deps) {
 
   // The project (a new one named after the recipe, or the one picked) and the draft, each made once.
   async function made(principal, doc, manifest) {
+    if (!doc.projectId && !doc.where?.projectId) {
+      const again = await earlierDraft(principal, doc)
+      if (again) await save(doc, again)
+    }
     if (!doc.projectId) {
       let projectId = doc.where?.projectId || null
       if (projectId) await editorOf(principal, projectId)
@@ -426,6 +431,31 @@ export function createInstallService(deps) {
     }
     await save(doc, { instanceId })
     return instanceId
+  }
+
+  // A setup that would make a new project, by a person who already made one for this recipe at an earlier
+  // setup's Preview and never turned it on: that project and its draft are used again while the project
+  // still holds only that draft and no slate (DOGFOOD 2026-12-06: each visit to the wizard that reached
+  // Preview made one more empty "Living architecture" project with a draft in it). The earlier setup
+  // goes (one setup per draft, as Finish setting up keeps it). → { projectId, instanceId } or null
+  async function earlierDraft(principal, doc) {
+    if (!projectSlates || !doc.recipeId || doc.recipeId === 'custom' || doc.libraryItemId) return null
+    const rows = await installs.find({
+      userId: principal.userId, recipeId: doc.recipeId, _id: { $ne: doc._id }, onAt: null, libraryItemId: null,
+      'where.projectId': null, projectId: { $ne: null }, instanceId: { $ne: null },
+    }, { sort: { updatedAt: -1 }, limit: 5 }).toArray()
+    for (const row of rows) {
+      if ((row.where?.newName || null) !== (doc.where?.newName || null)) continue
+      const found = await service.get(principal, row.instanceId).catch(() => null)
+      const recipe = found?.recipe
+      if (!recipe || !recipe.mine || recipe.state !== 'draft' || recipe.projectId !== row.projectId) continue
+      const others = await service.list(principal, row.projectId).catch(() => null)
+      if (!others || others.recipes.length !== 1) continue
+      if ((await projectSlates(row.projectId).catch(() => 1)) !== 0) continue
+      await installs.deleteOne({ _id: row._id })
+      return { projectId: row.projectId, instanceId: row.instanceId }
+    }
+    return null
   }
 
   // The draft's settings as the wizard has them: the picks and options on what it already holds (a
