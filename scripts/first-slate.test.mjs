@@ -372,6 +372,26 @@ test('a preview says what Keep does: rebuilt in place, beside the board, or a ro
   assert.match(previewKeepSentence({ replace: true, canvas: { workshop: { kind: 'launch-plan', clock: { origin: '2026-11-30' } } } }), /rebuild this board/)
 })
 
+test('a ?say= link that ends in a space keeps one, so typing straight on starts a new word', async () => {
+  const { linkedWords, LINKED_WORDS_MAX } = await import('../web/app/imports/api/common/first-slate-route.mjs')
+  // slatebox.com/product/infographics: "Make an infographic" opens /new?say=Make%20an%20infographic%20about%20; the
+  // field was filled with "...about" and typing "how" gave "abouthow"
+  const said = linkedWords('?say=Make%20an%20infographic%20about%20')
+  assert.equal(said, 'Make an infographic about ')
+  assert.equal(said + 'how teams plan', 'Make an infographic about how teams plan')
+  // several trailing spaces, a trailing line break or a trailing tab: still exactly one space
+  assert.equal(linkedWords('?say=plan%20a%20retro%20%20%20'), 'plan a retro ')
+  assert.equal(linkedWords('?say=plan%20a%20retro%0A'), 'plan a retro ')
+  assert.equal(linkedWords('?q=plan+a+retro+'), 'plan a retro ')
+  // leading space still goes; no trailing space means none is added; whitespace alone is still nothing
+  assert.equal(linkedWords('?say=%20%20plan%20a%20retro'), 'plan a retro')
+  assert.equal(linkedWords('?say=%20%20'), '')
+  // a link cut to the field's length gains no space it never asked for, and never runs past the field
+  const long = linkedWords('?say=' + 'x '.repeat(2000))
+  assert.ok(long.length <= LINKED_WORDS_MAX)
+  assert.ok(!long.endsWith(' '))
+})
+
 test('a link that says what they want (?say=) opens the first run with their words filled in, never sent', async () => {
   const { creationRoute, linkedWords, LINKED_WORDS_MAX } = await import('../web/app/imports/api/common/first-slate-route.mjs')
   // the words: ?say=, else ?q=; trimmed; a line break stays, other control characters go; cut to the field's length
