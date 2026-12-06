@@ -96,6 +96,7 @@ import CheckBar from '../components/learn/CheckBar'
 import useComponentTaking from '../components/learn/useComponentTaking'
 import { SHEET_SETTLE_MS, drillHint, linkOrigins, slateLinkOf, stackFor, trailFocusAllows, trailKey, trailLabel } from '../../api/common/slate-links.mjs'
 import { askOfLink } from '../../api/common/ask-links.mjs'
+import { releaseAskChip } from '../common/askChipPress.mjs'
 import { drillDirection, noteIdsOf, screenBoxIn, screenBoxOf, solidColor } from '../../api/common/drill-zoom.mjs'
 import { backgroundOf, cameraOf, drillMemory, lowerVeil, raiseVeil, rememberDrill, saveCamera, noteBackFrom } from '../common/drillVeil'
 import DrillHint from '../components/DrillHint'
@@ -972,8 +973,12 @@ export default function Canvas() {
       onFollowLink: (link, event, node) => {
         // A chip that asks (welcome-ecosystem.mjs askLink: /new?say=…&ask=1): its words go to Ask Slatebox here, as a
         // starter does, and the conversation opens to show the preview. Where nobody may edit, it opens as a link.
+        // The chip acts as a button: it is not left selected, with the style bar over the chips (askChipPress.mjs).
         const asked = askOfLink(link, linkOrigins(window.location.origin))
-        if (asked && askChipRef.current) return askChipRef.current(asked)
+        if (asked && askChipRef.current) {
+          releaseAskChip(node?.slate, node)
+          return askChipRef.current(asked)
+        }
         const to = slateLinkOf(link, linkOrigins(window.location.origin))
         if (!to || !openSlateRef.current || !trailOnRef.current) return false
         openSlateRef.current(to.shareId, { event, noteId: node?.options?.id ?? null, fromEngine: true })

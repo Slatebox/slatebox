@@ -32,7 +32,11 @@ export function chatSystemValues(manifest, shareId) {
 }
 export const chatSystemPrompt = (manifest, shareId) => promptText('exec.chat.system', chatSystemValues(manifest, shareId))
 
-export function chatPrompts({ board, shareId, message, history = [], selection = null }) {
+// A person on a narrow screen (a phone) reads a long row of notes one at a time: their drawing is asked to keep to
+// the width (a mind map round its center or in two columns, never one long row). The client says so (view.narrow).
+export const NARROW_SCREEN = 'narrow (a phone, about 400 points wide): keep the drawing about as wide as it is tall; lay a mind map out round its central idea (or its branches in two columns either side of it), never in one long row'
+
+export function chatPrompts({ board, shareId, message, history = [], selection = null, view = null }) {
   const turns = history.slice(-2).flatMap((turn) => [
     { role: 'user', content: String(turn.message).slice(0, 1200) },
     { role: 'assistant', content: String(turn.reply).slice(0, 4000) },
@@ -46,7 +50,8 @@ export function chatPrompts({ board, shareId, message, history = [], selection =
     ...(selection?.kind === 'notes'
       ? (notes => notes && { selected: notes })(selectedNotesContext(board, selection))
       : selection && { selected: { kind: selection.kind, label: selection.label.replace(/[<>]/g, ''),
-        ...(selection.kind === 'line' && typeof selection.id === 'string' && { connectorId: selection.id.replace(/[<>]/g, '').slice(0, 200) }) } }), request: message }) }]
+        ...(selection.kind === 'line' && typeof selection.id === 'string' && { connectorId: selection.id.replace(/[<>]/g, '').slice(0, 200) }) } }),
+    ...(view?.narrow === true && { screen: NARROW_SCREEN }), request: message }) }]
 }
 
 // The writes a preview run made to this slate, with their exact inputs, numbered in order: plans, and infographics
@@ -170,9 +175,9 @@ export function plainReply(text) {
 // judge(writes) -> null, or why a drawing that ran says nothing (its notes placeholders: draft-placeholders.mjs).
 //   Such a drawing is sent back once (redrafts) with what to write instead; when the next one says nothing too, there
 //   is no preview but the usual failure (reason 'placeholder').
-export async function execChat({ model, manifest, tool, shareId, board, message, history, selection = null, run, attempts = 3, looks = 1, judge = null, redrafts = 1 }) {
+export async function execChat({ model, manifest, tool, shareId, board, message, history, selection = null, view = null, run, attempts = 3, looks = 1, judge = null, redrafts = 1 }) {
   const system = chatSystemPrompt(manifest, shareId)
-  let prompts = chatPrompts({ board, shareId, message, history, selection })
+  let prompts = chatPrompts({ board, shareId, message, history, selection, view })
   let last
   let failures = 0
   let looked = 0

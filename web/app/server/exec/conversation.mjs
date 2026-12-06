@@ -172,7 +172,7 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
     return warnings
   }
 
-  async function preview({ principal, shareId, board, message, history = [], useAI, id, model, selection = null }) {
+  async function preview({ principal, shareId, board, message, history = [], useAI, id, model, selection = null, view = null }) {
     let writes
     let execId
     let provider = 'direct'
@@ -189,6 +189,7 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
         message,
         history,
         selection,
+        view,
         // a drawing whose notes are placeholders ("placeholder" five times, "Goal 1/2/3") is drafted again, once
         judge: (drawn) => {
           const verdict = placeholderDrawing(canvasOfWrites(board, drawn, shareId)?.nodes, { message })

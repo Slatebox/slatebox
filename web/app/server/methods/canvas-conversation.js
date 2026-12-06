@@ -5,7 +5,7 @@
 // The AI path runs only for an account that may draft (anyone signed in on Cloud, where the
 // meter decides who pays; selfHosted.workshopAI on a self-hosted instance), inside one metered
 // request (runAIAction: own key, included amount (Pro credits) or balance, with its holds and ceiling), under the
-// one-draft-a-minute lock, for a request that reads as prose. Every model call the exec turn
+// draft burst and then the one-draft-a-minute lock (canvas-draft-slot.mjs), for a request that reads as prose. Every model call the exec turn
 // makes (execChat's retries included) is charged to that request; req() refuses any call made
 // outside one. Everything else takes the direct path, with no model, no code and no runner.
 import { Meteor } from 'meteor/meteor'
@@ -31,7 +31,8 @@ import { aiRefusal } from '../metering/meteor'
 import { refusalErrorArgs } from '../metering/refusal-pay.mjs'
 import { validSelection } from '../../imports/api/common/chat-selection.mjs'
 import { promptText } from '../ai-control/prompts/index.mjs'
-import { chatUnavailableWords } from '../../imports/api/common/chat-words.mjs'
+import { chatUnavailableWords, draftWaitWords } from '../../imports/api/common/chat-words.mjs'
+import { takeCanvasDraftSlot } from './canvas-draft-slot.mjs'
 
 // In the app, a person opens a slate by its address, which may be an invitation key; the
 // session's own rule decides access (the same rule the conversation has always used).
@@ -128,11 +129,13 @@ const fail = (error, { builder = false } = {}) => {
 
 Meteor.methods({
   // `selection` is what is selected on the canvas (a workshop's card or lane, a line, or plain notes
-  // by id: chat-selection.mjs), given to the model as context.
-  async 'canvasConversation.preview'(shareId, message, history = [], selection = null) {
+  // by id: chat-selection.mjs), given to the model as context. `view`: { narrow: true } from a phone-wide screen, so
+  // the drawing keeps to its width (exec-chat.mjs NARROW_SCREEN).
+  async 'canvasConversation.preview'(shareId, message, history = [], selection = null, view = null) {
     if (typeof message !== 'string' || !message.trim() || message.length > 1200) throw new Meteor.Error('invalid-turn', 'Write a request of up to 1,200 characters.')
     if (!Array.isArray(history) || history.length > 6 || history.some(turn => !turn || typeof turn.message !== 'string' || turn.message.length > 1200 || typeof turn.reply !== 'string' || turn.reply.length > 4000)) throw new Meteor.Error('invalid-turn', 'Reload the conversation and try again.')
     if (!validSelection(selection)) throw new Meteor.Error('invalid-turn', 'Reload the conversation and try again.')
+    if (view !== null && (typeof view !== 'object' || Array.isArray(view) || Object.keys(view).some(key => key !== 'narrow') || typeof view.narrow !== 'boolean')) throw new Meteor.Error('invalid-turn', 'Reload the conversation and try again.')
     if (nativeRequestKind(message) !== 'draw') throw new Meteor.Error('invalid-turn', 'Ask for a drawing change here.')
     // Too many notes at once, or markup in their words: say what to change.
     const problem = noteRequestProblem(message)
@@ -156,20 +159,19 @@ Meteor.methods({
     }
     const useAI = !noteRequest(message) && !lines && aiQualifies({ canGenerate, message })
     // A part an administrator turned off says so in their words before the meter or the
-    // one-draft-a-minute lock is taken (a second request inside the minute still gets their message).
+    // draft lock is taken (a request past the burst still gets their message).
     const off = useAI ? await surfaceOffFor({ feature: 'canvas', userId: this.userId }) : null
     if (off) throw new Meteor.Error('draft-unavailable', off.message)
     try {
       const turn = async () => {
         if (useAI) {
-          const now = Date.now()
-          const acquired = await Meteor.users.updateAsync({ _id: this.userId, $or: [
-            { workshopDraftAvailableAt: { $exists: false } }, { workshopDraftAvailableAt: { $lte: now } },
-          ] }, { $set: { workshopDraftAvailableAt: now + 60000 } })
-          // The same one-draft-a-minute lock workshops.draft takes.
-          if (!acquired) throw new Meteor.Error('busy', 'Please wait a minute before requesting another draft.')
+          // A burst of three drafts, then the one-draft-a-minute lock workshops.draft takes (canvas-draft-slot.mjs):
+          // the welcome slate's three chips clicked in a row all draw. Past it, how long to wait, which the
+          // conversation counts down and then asks again (NativeCanvasConversation).
+          const slot = await takeCanvasDraftSlot(Meteor.users, this.userId)
+          if (!slot.ok) throw new Meteor.Error('busy', draftWaitWords(slot.retryAfterMs), { retryAfterMs: slot.retryAfterMs })
         }
-        return conversation.preview({ principal, shareId, board, message, history, useAI, id, selection, model: useAI ? modelFor(shareId, 'canvas', this.userId) : null })
+        return conversation.preview({ principal, shareId, board, message, history, useAI, id, selection, view, model: useAI ? modelFor(shareId, 'canvas', this.userId) : null })
       }
       // The meter decides first (who pays, or a refusal), as workshops.draft does.
       const result = useAI ? await runAIAction({ feature: 'workshop' }, turn) : await turn()
