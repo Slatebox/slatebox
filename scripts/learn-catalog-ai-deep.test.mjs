@@ -90,10 +90,10 @@ test('a code card is drawn across its moment: numbered as in the file, indentati
 
 // ---- the courses -------------------------------------------------------------------------------------------------
 
-test('the deep AI track is held from production and self-host, seeded on previews, in the AI topic, on the camera journeys', () => {
+test('the deep AI track is published (owner, 2026-12-06): seeded on production, self-host and previews, in the AI topic, on the camera journeys', () => {
   for (const slug of DEEP) {
-    assert.ok(HELD_LIBRARY_COURSES.has(slug), slug)
-    assert.ok(!SEEDED_LIBRARY_COURSES.some((e) => e.slug === slug), slug)
+    assert.ok(!HELD_LIBRARY_COURSES.has(slug), slug)
+    assert.ok(SEEDED_LIBRARY_COURSES.some((e) => e.slug === slug), slug)
     assert.equal(LIBRARY_COURSE_CATALOG[slug].topic, 'ai')
     assert.equal(entryOf(slug).script.camera, 2)
     assert.deepEqual(validateScript(entryOf(slug).script, { path: entryOf(slug).steps }).problems, [], slug)

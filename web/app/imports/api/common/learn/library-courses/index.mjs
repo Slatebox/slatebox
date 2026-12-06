@@ -61,16 +61,10 @@ export { LIBRARY_COURSE_PRE_READS } from './pre-reads.mjs'
 // drop it to publish it on production too.
 // Nothing is held (owner, 2026-12-06: publish everything on TEST): AI from 2010 to 2026 and Security awareness
 // (2026-12-04), then the first catalog courses that played on TEST: Incident response for teams and Ransomware tabletop
-// (catalog C1 and C2), AI literacy at work (E1) and Git for teams (C-A1).
-// The second wave (catalog plan 2026-12-05: B1 Secure your startup, G1 Threat modeling as a team) is held until its
-// walk on TEST: TEST and preview only until then.
-// Wave 2 F1 and G2 (catalog plan 6.2 and 6.3: personal data at work, accessibility for product teams) are held the same
-// way until their walk on TEST.
-// The deep AI track (catalog plan AI-1, 2026-12-05: Backprop from scratch, Build a GPT from scratch; MIT code on code
-// cards and embedded lectures) is held the same way until its walk on TEST.
-// Its third course (Inside a transformer, visually; llm-viz's MIT code on code cards and 3Blue1Brown's chapters
-// embedded) is held the same way.
-export const HELD_LIBRARY_COURSES = Object.freeze(new Set(['secure-your-startup', 'threat-modeling-as-a-team', 'personal-data-at-work', 'accessibility-for-product-teams', 'backprop-from-scratch', 'gpt-from-scratch', 'transformer-visually']))
+// (catalog C1 and C2), AI literacy at work (E1) and Git for teams (C-A1); then catalog wave 2 (B1 Secure your startup,
+// G1 Threat modeling as a team, F1 Personal data at work, G2 Accessibility for product teams) and the deep AI track
+// (Backprop from scratch, Build a GPT from scratch, Inside a transformer, visually), each after its walk on TEST.
+export const HELD_LIBRARY_COURSES = Object.freeze(new Set([]))
 /**
  * The versions production and self-hosted servers seeded before the owner flipped them to the newest (owner,
  * 2026-12-06: AI from 2010 to 2026 and Security awareness serve the versions TEST serves, no callouts, camera journeys,

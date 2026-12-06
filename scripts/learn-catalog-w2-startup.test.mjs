@@ -1,5 +1,5 @@
 // The second catalog wave's founder and threat modeling courses (catalog plan 2026-12-05: B1 "Secure your startup",
-// G1 "Threat modeling as a team"): held from production and self-hosted servers until the owner OKs them, credited
+// G1 "Threat modeling as a team"): published on production and self-hosted servers since the owner said so (2026-12-06), credited
 // word for word as their licenses ask, honest badges (certificate of completion, "relevant to" alignments, 12 month
 // renewal), and G1 a live team exercise that credits each person who takes part.
 import assert from 'node:assert/strict'
@@ -22,11 +22,11 @@ const NIST_LINE = 'NIST Cybersecurity Framework content summarized from National
 const FOOTER = 'Slatebox is not affiliated with or endorsed by the agencies or organizations whose public materials this course adapts.'
 const BANNED = /\b(official|accredited|certified|endorsed by|licensed by|approved by|certification|compliant|satisfies)\b/i
 
-test('both courses are TEST and preview only: production and self-hosted servers never seed them', () => {
+test('both courses are published (owner, 2026-12-06): previews, production and self-hosted servers all seed them', () => {
   for (const slug of [STARTUP, THREAT]) {
     assert.ok(entryOf(slug), slug)
-    assert.ok(HELD_LIBRARY_COURSES.has(slug), `${slug} held`)
-    for (const env of ['prod', 'selfhost', undefined]) assert.ok(!seededLibraryCourses(env).some((e) => e.slug === slug), `${env} never seeds ${slug}`)
+    assert.ok(!HELD_LIBRARY_COURSES.has(slug), `${slug} not held`)
+    for (const env of ['prod', 'selfhost', undefined]) assert.ok(seededLibraryCourses(env).some((e) => e.slug === slug), `${env} seeds ${slug}`)
     for (const env of ['dev', 'test', 'stage']) assert.ok(seededLibraryCourses(env).some((e) => e.slug === slug), `${env} seeds ${slug}`)
   }
 })

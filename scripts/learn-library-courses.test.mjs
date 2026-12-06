@@ -365,8 +365,9 @@ test("every library course ships with the course player; a course held later wou
   const { SEEDED_LIBRARY_COURSES, HELD_LIBRARY_COURSES } = await import("../web/app/imports/api/common/learn/library-courses/index.mjs")
   assert.ok(!HELD_LIBRARY_COURSES.has(AI) && !HELD_LIBRARY_COURSES.has(SECURITY))
   // the catalog courses (2026-12-05) played on TEST first; the owner published everything on TEST (2026-12-06): nothing held
-  assert.deepEqual([...HELD_LIBRARY_COURSES], [STARTUP, THREAT, PRIVACY, A11Y, BACKPROP, GPT, VIZ])
-  assert.deepEqual(SEEDED_LIBRARY_COURSES.map((entry) => entry.slug), [AI, SECURITY, IR, RW, AI_LITERACY, GIT])
+  assert.deepEqual([...HELD_LIBRARY_COURSES], [])
+  // and since the walks of catalog wave 2 and the deep AI track on TEST (owner, 2026-12-06), those seven too
+  assert.deepEqual(SEEDED_LIBRARY_COURSES.map((entry) => entry.slug), [AI, SECURITY, IR, RW, AI_LITERACY, GIT, STARTUP, THREAT, PRIVACY, A11Y, BACKPROP, GPT, VIZ])
   const learnMeteor = readFileSync(new URL("../web/app/server/learn/meteor.js", import.meta.url), "utf8")
   assert.match(learnMeteor, /courses: SEEDED_LIBRARY_COURSES/)
   // a held course already published is unpublished by the next start, never deleted
@@ -376,9 +377,9 @@ test("every library course ships with the course player; a course held later wou
   await seedCoursePack({ ...stores, newId })
   // the unpublish path stays: a seed that leaves a published course out unpublishes it (here, Security awareness)
   const held = await seedCoursePack({ ...stores, newId, courses: SEEDED_LIBRARY_COURSES.filter((entry) => entry.slug !== SECURITY) })
-  assert.deepEqual(held.unpublished, [SECURITY, STARTUP, THREAT, PRIVACY, A11Y, BACKPROP, GPT, VIZ].map((slug) => COURSE_PACK_PREFIX + slug))
-  // the next catalog courses, held until their TEST walk, are unpublished the same way
-  for (const slug of [STARTUP, THREAT, PRIVACY, A11Y, BACKPROP, GPT, VIZ]) assert.equal(stores.items.docs.find((item) => item.slug === slug).status, 'unpublished', slug)
+  assert.deepEqual(held.unpublished, [SECURITY].map((slug) => COURSE_PACK_PREFIX + slug))
+  // every other course stays published
+  for (const slug of [STARTUP, THREAT, PRIVACY, A11Y, BACKPROP, GPT, VIZ]) assert.equal(stores.items.docs.find((item) => item.slug === slug).status, 'published', slug)
   for (const slug of [IR, RW, AI_LITERACY, GIT]) assert.equal(stores.items.docs.find((item) => item.slug === slug).status, 'published', slug)
   assert.equal(stores.items.docs.find((item) => item.slug === SECURITY).status, "unpublished")
   assert.equal(stores.items.docs.find((item) => item.slug === AI).status, "published")
@@ -442,7 +443,8 @@ test("catalog wave 2 (F1 personal data, G2 accessibility): held from production,
   const { CATALOG_COURSE_BADGES, CATALOG_COURSE_RIGHTS } = await import("../web/app/imports/api/common/learn/library-courses/catalog-badges.mjs")
   const { HELD_LIBRARY_COURSES, SEEDED_LIBRARY_COURSES } = await import("../web/app/imports/api/common/learn/library-courses/index.mjs")
   for (const slug of [PRIVACY, A11Y]) {
-    assert.ok(HELD_LIBRARY_COURSES.has(slug) && !SEEDED_LIBRARY_COURSES.some((e) => e.slug === slug), `${slug} held from production and self-host`)
+    // published (owner, 2026-12-06): production and self-host seed it
+    assert.ok(!HELD_LIBRARY_COURSES.has(slug) && SEEDED_LIBRARY_COURSES.some((e) => e.slug === slug), `${slug} seeded on production and self-host`)
     const entry = LIBRARY_COURSES.find((e) => e.slug === slug)
     // no implied endorsement or formal scheme (catalog plan 6.6)
     assert.doesNotMatch(JSON.stringify([entry.title, entry.summary, entry.course.badge]), /certified|compliant|official|accredited|W3C|WCAG|WAI|ICO/i, slug)
