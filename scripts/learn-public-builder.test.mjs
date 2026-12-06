@@ -1309,7 +1309,9 @@ test('research asks each source for its specific facts; the draft and the review
   assert.ok(promptTextOf(drafted).includes('first fact phrase of words'))
   const reviewed = reviewRequest({ script: { eras: [], steps: [] }, sources, minutes: 10, audience: 'new' })
   assert.match(reviewed.system, /Score honestly: 3 is fine, 5 is rare\./, 'the review\'s own anchor stays')
-  assert.match(reviewed.system, /Use the same yardstick for every course/)
+  // the review's own words are the depth branch's: a yardstick added to them scored the same drafts 0.15 to 0.2 higher
+  // (TEST qC A/B 2026-12-05), which lowers the bar, so the review prompt is left exactly as it was
+  assert.doesNotMatch(reviewed.system, /yardstick/)
   assert.ok(promptTextOf(reviewed).includes('first fact phrase of words'), 'the review checks claims against the same facts')
 })
 
