@@ -452,7 +452,7 @@ export const coursesBuildComponent = defineAction({
   },
   output: draftOutput,
   audit: auditOff,
-  tool: { name: 'change_course_component', title: 'Change a course component', description: 'Add, swap or remove a poll, confidence scale, prediction, quiz question or reflection in a section of a drafted course. The change waits to be kept or discarded; show_course with the draftId and sectionId draws it in place.' },
+  tool: { name: 'change_course_component', title: 'Change a course component', description: 'Add, swap or remove a poll, confidence scale, prediction, quiz question or reflection in a section of a drafted course. The change waits to be kept or discarded; show_course with the draftId and sectionId draws it in place. question or cite: the person\'s own fix coaching offered (its manual), a question for the section\'s knowledge check or the source a step rests on, kept at once and the checklist read again.' },
   handler: (principal, input, { deps }) => run(() => builderOf(deps).component(principal, input)),
 })
 
