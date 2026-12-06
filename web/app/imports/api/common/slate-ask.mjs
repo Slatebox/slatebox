@@ -41,7 +41,9 @@ function namesBoardPart(message, board) {
 const moreKinds = /\b(?:architectures?|comparisons?|roadmaps?|timelines?|swot|matrix|matrices|journey\s+maps?|user\s+flows?|plans?|charts?|graphs?|outlines?)\b/i
 // "The plan", "this plan", "the launch plan": the board on the launch slate, not a plan to draw.
 const boardPlan = /\b(?:(?:this|the|that|my|our)\s+(?:launch\s+)?plan|launch\s+plan)\b/i
-const kindNamed = (words) => drawingKinds.test(words) || (moreKinds.test(words) && moreKinds.test(words.replace(boardPlan, ' ')))
+// "Plan" as a verb ("Plan the QA week", "Plan a beta week before launch"): a change to the plan on the board, not a plan to draw.
+const planVerb = /^(?:please\s+)?(?:let(?:'|’)?s\s+)?plan\b|\bplan\s+(?=(?:the|our|my|this|that|a|an|out|ahead)\b)/gi
+const kindNamed = (words) => drawingKinds.test(words) || moreKinds.test(words.replace(boardPlan, ' ').replace(planVerb, ' '))
 // Where the board itself is named as the place of a new drawing ("beside the board", "next to the plan"): not about the board.
 const besideBoard = /\b(?:beside|next\s+to|alongside|outside|near|by|separate\s+from|apart\s+from)\s+(?:(?:this|the|that|my|our)\s+)?(?:launch\s+)?(?:board|plan|lanes?)\b/gi
 // The board's own parts and words: its lanes, columns, cards, the board or plan itself, its critical path and launch line.
@@ -49,10 +51,13 @@ const boardWords = /\b(?:lanes?|swim\s*lanes?|columns?|cards?|(?:this|the|that|m
 // Opens with a change to what is already there: rename, move, remove, a duration or a date.
 const boardVerb = /^(?:(?:hey|ok(?:ay)?|so|now)[,\s]+)?(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:rename|retitle|re-?name|call\s+(?:it|this|the\s+board)|title\s+(?:it|this)|move|drag|remove|delete|swap|shift|push|pull|slip|delay|reorder|sort|assign|reassign|mark|undo|redo|archive|unarchive|resize|recolou?r|colou?r|extend|shorten|lengthen|split|merge|finish|complete|check\s+off|tick\s+off|un-?block|block)\b/i
 // Asks to add a part of the board: "add a column", "add another lane", "add a card to …".
+// Reshapes the board itself: "Make this a roadmap", "Make it a timeline with quarters", "Reshape this into …", "Redo the plan
+// for a book launch" (smart components: chat reshapes the board's structure and rules).
+const reshapeBoard = /^(?:(?:hey|ok(?:ay)?|so|now)[,\s]+)?(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:make|reshape|restructure|redo|rework|rebuild|recast|reorgani[sz]e|rearrange|change|adapt|repurpose|rewrite)\s+(?:this|it|the\s+(?:board|workshop|(?:launch\s+)?plan))\b/i
 const addPart = /\b(?:add|insert|create|make|put)\s+(?:(?:a|an|another|one\s+more|new|\d+|two|three|four|five)\s+)*(?:new\s+)?(?:lanes?|swim\s*lanes?|columns?|cards?|rows?|milestones?|rules?|limits?|tasks?)\b/i
 /** How many of the board's lanes and cards the message names. */
 function boardPartsNamed(message, board) {
-  const labels = [...new Set([...(board?.lanes || []), ...(board?.cards || [])].map(item => String(item?.label || '').trim().toLowerCase()).filter(label => label.length >= 3))]
+  const labels = [...new Set([...(board?.lanes || []), ...(board?.cards || [])].map(item => String(item?.label || '').trim().toLowerCase()).filter(label => label.length >= 2))]
   return labels.filter(label => new RegExp(`(?:^|[^\\w])${escape(label)}(?:$|[^\\w])`, 'i').test(message)).length
 }
 
@@ -65,7 +70,7 @@ function boardPartsNamed(message, board) {
 export function talksAboutBoard(message, board) {
   const words = String(message ?? '').trim()
   if (!words) return false
-  if (convert.test(words) || asksAboutBoard(words) || boardVerb.test(words) || addPart.test(words)) return true
+  if (convert.test(words) || asksAboutBoard(words) || boardVerb.test(words) || reshapeBoard.test(words) || addPart.test(words)) return true
   if (boardWords.test(words.replace(besideBoard, ' '))) return true
   // Two of its lanes and cards, or one with no drawing asked for ("Make Build 8 days").
   const named = boardPartsNamed(words, board)
@@ -127,6 +132,7 @@ const asksToName = /\b(?:re-?name|retitle|title|call(?:ed)?|name(?:d)?)\b/i
 export function unaskedRename(message, before, after) {
   if (!before || !after || asksToName.test(String(message ?? ''))) return false
   if (String(after.title ?? '') === String(before.title ?? '')) return false
-  const parts = (model) => JSON.stringify([model.lanes ?? [], model.cards ?? [], model.behaviour ?? null])
+  // Everything but the title the same (lanes, cards, rules, launch day, clock …); a key order that differs only keeps the proposal.
+  const parts = (model) => JSON.stringify({ ...model, title: null })
   return parts(after) === parts(before)
 }

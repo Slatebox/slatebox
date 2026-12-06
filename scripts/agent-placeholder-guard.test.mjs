@@ -68,6 +68,16 @@ test("every text repeated three times or more counts, not only the most repeated
   assert.equal(placeholderDrawing(nodes("Load balancer", "Worker", "Worker", "Worker", "API", "Postgres", "Queue")), null);
 });
 
+// review of fix/hn-slate-routing (2026-12-05): a comparison grid's cells are one-word values that repeat ("Yes", "No"). With
+// every repeated text counted, "AWS vs GCP vs Azure" as a feature grid (3 heads, 6 rows, 18 cells) read as 18 of 27 junk.
+test("a comparison grid of yes/no cells is not junk, while repeated phrases still are", () => {
+  const cells = ["Yes", "No", "Yes", "Yes", "No", "Yes", "No", "Yes", "Yes", "Yes", "No", "No", "Yes", "Yes", "No", "Yes", "No", "Yes"];
+  const grid = nodes("AWS", "GCP", "Azure", "Free tier", "Managed Postgres", "Serverless GPUs", "EU regions", "Startup credits", "Spot pricing", ...cells);
+  assert.equal(placeholderDrawing(grid, { message: "AWS vs GCP vs Azure for a small startup" }), null);
+  // the most repeated text still counts whatever its length: a title over one word stacked
+  assert.ok(placeholderDrawing(nodes("Plan", "Goal", "Goal", "Goal", "Goal", "Goal")));
+});
+
 test("the failure the person reads says what happened and what to try", () => {
   const words = chatUnavailableWords({ reason: "placeholder" });
   assert.match(words, /only placeholder notes/);

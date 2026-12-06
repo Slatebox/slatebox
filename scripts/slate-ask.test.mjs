@@ -218,3 +218,34 @@ test('a rename the person did not ask for is not the answer to a drawing ask', (
   assert.ok(turn > 0 && rename > turn, 'after the board turn')
   assert.equal(page.indexOf('return answer', turn) > rename, true, 'before the proposal is shown')
 })
+
+// review of fix/hn-slate-routing (2026-12-05): drawing words that reshape the board itself, "plan" as a verb, and two
+// cards one of which has a two-letter name went to the slate before any board turn. On base (v2.10.10) these all reached
+// the board's turn; they still do.
+test('reshaping the board, planning on it, and its two-letter cards stay with the board', () => {
+  for (const said of [
+    'Make this a roadmap',
+    'Make it a timeline with quarters',
+    'Reshape this into a roadmap by quarter',
+    'Can you restructure the plan as a timeline by phase?',
+    'Make this plan about launching a mobile app: rename each task to fit',
+    'Redo the launch plan as a roadmap for a book launch',
+    'Plan the QA week',
+    'Plan a beta week before launch',
+    'Plan our mobile app launch instead',
+    'Compare Build and QA durations',
+  ]) {
+    assert.equal(asksForDrawingKind(said, plan), false, said)
+    assert.equal(asksForSlateDrawing(said, plan), false, said)
+  }
+  for (const said of ['Make this a roadmap', 'Plan the QA week', 'Compare Build and QA durations']) assert.equal(talksAboutBoard(said, plan), true, said)
+  // a plan or roadmap to draw, as a noun, still goes to the slate
+  for (const said of ['Make a plan for our Q1 hiring', 'Roadmap for our mobile app', 'A plan to migrate to Postgres', 'Make a timeline of our funding rounds'])
+    assert.equal(asksForSlateDrawing(said, plan), true, said)
+})
+
+test('a proposal that renames the board and changes anything else is not an unasked rename', () => {
+  const dated = { ...plan, launch: { day: 25 } }
+  assert.equal(unaskedRename('Ship it on day 30', dated, { ...dated, title: 'Day 30 launch', launch: { day: 30 } }), false)
+  assert.equal(unaskedRename('AWS architecture for an e-commerce site', dated, { ...dated, title: 'AWS architecture' }), true)
+})
