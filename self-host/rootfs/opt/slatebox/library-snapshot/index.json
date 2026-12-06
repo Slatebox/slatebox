@@ -1,7 +1,7 @@
 {
   "format": "slatebox-library-snapshot",
   "version": 1,
-  "builtAt": "2026-12-05T22:13:53.030Z",
+  "builtAt": "2026-12-06T02:37:06.592Z",
   "origin": "https://app.slatebox.com",
   "items": [
     {
@@ -62,7 +62,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "b840dfea566a330b59ee3a2810cb299a28a20d8b29f59b776305128cf6094b0a",
+      "contentHash": "330d87094e7b65ecf7ce2b624bcb8890f509197b977308949108cc6e7e15500b",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/ai-2010-2026",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-ai-2010-2026?version=1"
@@ -77,7 +77,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "e08e0cd224b032644ee15941f8b7b5e7f01f090babbcf578365f8ffc434e0a9b",
+      "contentHash": "fccdfb9f8ff8a1f19fa95deae2627e6552e0359feeb6fbea6e663c8660edb087",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/security-awareness",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-security-awareness?version=1"

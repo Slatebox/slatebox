@@ -95,11 +95,19 @@ test('one instruction per stop: the question asks, the board\'s own line says wh
   assert.ok(Object.keys(STATION_KINDS).includes('spectrum'))
 })
 
-test('the walked versions production seeds keep their callouts, compiled byte for byte as they walked', () => {
+test('the walked versions keep their callouts, compiled byte for byte as they walked; production seeds the newest with none', () => {
   const walked = Object.values(WALKED_LIBRARY_VERSIONS)
   assert.equal(walked.length, 2)
+  // owner-authorized PROD course flip (2026-12-06): production seeds what TEST serves, no callout pill or arrow anywhere
+  // (before: the walked versions, callouts and all)
   for (const entry of seededLibraryCourses('prod')) {
-    assert.ok(walked.includes(entry), `${entry.slug}: production seeds its walked version`)
+    assert.ok(!walked.includes(entry), `${entry.slug}: production seeds the newest`)
+    assert.ok(LIBRARY_COURSES.includes(entry), entry.slug)
+    const out = compiledCourse(entry)
+    assert.equal(JSON.stringify(out), JSON.stringify(PREVIEW.find((p) => p.name === `${entry.slug} (preview)`).out), `${entry.slug}: what TEST serves`)
+    for (const { board } of boardsOf(out)) assert.equal(board.callout, undefined, `${entry.slug}: ${board.id} has no callout`)
+  }
+  for (const entry of walked) {
     const out = compiledCourse(entry)
     const script = entry.script || scriptFromCourse(entry)
     assert.equal(JSON.stringify(out), JSON.stringify(compileCourse(script, { path: entry.steps, callouts: true })), entry.slug)
