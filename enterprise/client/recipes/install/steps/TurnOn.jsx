@@ -21,7 +21,7 @@ import CircularProgress from '@mui/material/CircularProgress'
 import { RecipeRuns } from '../../../collections'
 import recipesApi from '../../recipesApi'
 import WebhookShownOnce from '../../WebhookShownOnce'
-import { recipeErrorWords } from '../../recipesModel.mjs'
+import { recipeErrorWords, repoSyncFix } from '../../recipesModel.mjs'
 import { recipeTemplate } from '/imports/api/common/recipe-templates.mjs'
 import { APPLY_AUTO_HELP, APPLY_AUTO_LABEL, alsoOffer, runFinished, runLine, syncingLine, turnOnWrites } from '../wizardModel.mjs'
 import PreviewShown from './PreviewShown'
@@ -47,7 +47,9 @@ function Progress({ view, refresh }) {
           {view.slates.map((s) => <li key={s.shareId}><RouterLink to={`/canvas/${s.shareId}`}>{s.name}</RouterLink></li>)}
         </Box>
       )}
-      {done && syncing && <Typography variant="body2" data-install-syncing="">{syncing}</Typography>}
+      {done && syncing && !view.repoSyncError && <Typography variant="body2" data-install-syncing="">{syncing}</Typography>}
+      {/* Sync to GitHub did not turn on at Turn on (the recipe did): what to fix, then turn it on in its Settings */}
+      {view.repoSyncError && <Typography variant="body2" color="warning.main" data-install-sync-error={view.repoSyncError.code}>{repoSyncFix(view.repoSyncError)?.words || view.repoSyncError.words} Turn it on again in its Settings, under Sync to GitHub.</Typography>}
       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
         {done && also && <Button component={RouterLink} to={also.to} variant="outlined" data-install-also="">{also.label}</Button>}
         {view.projectId && <Button component={RouterLink} to={`/projects/${view.projectId}?tab=recipes`}>Open the project</Button>}
