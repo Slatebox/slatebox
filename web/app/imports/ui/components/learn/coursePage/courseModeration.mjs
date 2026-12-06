@@ -24,7 +24,8 @@ export const noteCount = (note) => `${String(note || '').length} of ${REPORT_NOT
 
 /** A course row's chips in Library review: [{ label, color }]. */
 export function queueCourseChips(item) {
-  const course = item?.course || {}
+  // a presentation or infographic published at once carries the same fields as its listing
+  const course = item?.course || item?.listing || {}
   const moderation = item?.moderation || {}
   const chips = []
   if (course.topic) chips.push({ label: topicTitle(course.topic) || course.topic, color: 'default' })
@@ -44,12 +45,12 @@ export function queueCourseChips(item) {
  * none is shown that the server would refuse. [{ action, label, color? }]
  */
 export function queueCourseActions(item) {
-  const course = item?.course || {}
+  const course = item?.course || item?.listing || {}
   const hidden = Boolean(item?.moderation?.hidden || item?.status === 'hidden')
   if (hidden) return [{ action: 'restore', label: 'Restore' }]
   const out = []
   // asked for the catalog while under the quality bar: list it, or keep it link only (its author still shares it)
-  if (item?.moderation?.catalogRequest || course.catalog === 'in_review') out.push({ action: 'list', label: 'List in the catalog' }, { action: 'keep_link_only', label: 'Keep link only' })
+  if (item?.moderation?.catalogRequest || course.catalog === 'in_review' || course.catalog?.state === 'in_review') out.push({ action: 'list', label: 'List in the catalog' }, { action: 'keep_link_only', label: 'Keep link only' })
   const listed = course.visibility !== 'unlisted'
   if (listed && !course.indexable) out.push({ action: 'index', label: 'Index' })
   if (listed && !course.staffPick) out.push({ action: 'staff_pick', label: 'Staff pick' })

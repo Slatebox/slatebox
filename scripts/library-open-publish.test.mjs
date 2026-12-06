@@ -1,0 +1,184 @@
+// Presentations and infographics publish as public courses do (owner 2026-12-06): public at once (the library under
+// New, /api/v1/library, their own page), noindex for search engines and agents until an administrator indexes or
+// staff-picks them; one that fails a check, or has a credit or author issue, is link only and in review. Administrators
+// decide with library.review.feature (index, staff_pick, unindex, hide, restore, list, keep_link_only), and may still
+// open and refine one in review with the agent before approving it into the library. Smart components and slates keep
+// the approve-first queue.
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { makeExecWorld } from './exec-test-world.mjs'
+import { principalFromUser } from '../web/app/server/actions/principal.mjs'
+import { API_TOKEN_SCOPES } from '../web/app/server/api-token-core.mjs'
+import { REMOTE_WORK } from './infographic-compile-fixtures.mjs'
+import { OPEN_PUBLISH_KINDS, isIndexedItem } from '../web/app/imports/api/common/library-model.mjs'
+import { openPublishChecks } from '../web/app/server/library/open-publish.mjs'
+import { libraryItemHead, courseHead } from '../web/app/server/library/item-meta.mjs'
+import { KIND_FILTERS, QUEUE_TABS, QUEUE_CARD_STATES, QUEUE_CARD_FINE, authorStatus, canPublishAgain, publishLineFor, publishedWords, queueCardLine } from '../web/app/imports/ui/components/library/libraryCopy.mjs'
+import { queueCourseActions } from '../web/app/imports/ui/components/learn/coursePage/courseModeration.mjs'
+import { readFileSync } from 'node:fs'
+
+const visitor = { kind: 'visitor', userId: null, scopes: [] }
+const DECK = { _id: 'deck1', userId: 'owner', name: 'Welcome tour', viewpoints: [{ nodeIds: ['welcome'] }, { nodeIds: ['second'] }], direction: { steps: [{}, {}] }, showNarrative: false, isPublished: true, isPublic: true }
+const record = () => ({ v: 1, content: structuredClone(REMOTE_WORK), look: { theme: 'editorial', layout: 'stack', frame: 'portrait' }, sections: { model: { groupId: 'ig-model' } } })
+
+async function setup(t) {
+  const decks = new Map([['demo:owner', DECK], ['demo:published', DECK]])
+  const world = makeExecWorld({
+    library: {
+      infographics: () => true,
+      latestPresentation: async (shareId, userId) => decks.get(`${shareId}:${userId}`) || null,
+      publishedPresentation: async (shareId) => decks.get(`${shareId}:published`) || null,
+      copyPresentation: async () => {},
+    },
+  })
+  t.after(() => world.close())
+  await world.libraryReady
+  world.slates.push({ _id: 'slate-ig', shareId: 'remote', userId: 'owner', lastSaved: 1000, options: { name: 'State of Remote Work', description: '', containerStyle: {}, infographic: record() },
+    nodes: [{ options: { id: 'ig-model--stat-0', text: '62%', xPos: 0, yPos: 0, width: 200, height: 120 }, relationships: { associations: [] } }] })
+  const person = (userId) => principalFromUser(world.users.docs.find((user) => user._id === userId) || { _id: userId }, API_TOKEN_SCOPES)
+  const run = (principal, id, input, options) => world.registry.run(principal, id, input, { confirmed: true, ...options }).then((result) => result.body)
+  return { world, person, run }
+}
+
+test('a presentation that passes the checks is public at once: under New, in /api/v1/library, noindex until an administrator indexes it', async (t) => {
+  const env = await setup(t)
+  const sent = await env.run(env.person('owner'), 'library.submit', { kind: 'presentation', shareId: 'demo', title: 'Welcome tour', summary: 'A two-step tour of the demo slate' })
+  assert.deepEqual([sent.status, sent.reviewStatus, sent.listing.state], ['published', 'auto_published', 'listed'])
+  assert.match(sent.listing.words, /under New/)
+  // In the library at once (new first), marked not indexed, origin user; over HTTP too, as the marketing site reads it.
+  const listed = await env.run(visitor, 'library.list', { kind: 'presentation', origin: 'user' })
+  const card = listed.items.find((item) => item.id === sent.itemId)
+  assert.ok(card, 'listed under New at once')
+  assert.deepEqual([card.origin, card.indexed, card.listing.catalog, card.listing.indexable], ['user', false, 'listed', false])
+  const call = await env.world.serve(t)
+  const http = await call('/api/v1/library?kind=presentation')
+  const row = http.body.items.find((item) => item.id === sent.itemId)
+  assert.deepEqual([http.status, row.origin, row.indexed], [200, 'user', false])
+  // Built-in items say they are indexed.
+  const builtin = (await env.run(visitor, 'library.list', { origin: 'builtin' })).items[0]
+  assert.equal(builtin.indexed, true)
+  // Not in the indexed export (what the public gallery and agents index) until an administrator indexes it.
+  const before = await env.run(visitor, 'library.export', { kind: 'presentation' })
+  assert.ok(!before.items.some((item) => item.id === sent.itemId))
+  // It waits under New in the queue, with the decisions a course has.
+  const fresh = await env.run(env.person('admin'), 'library.review.queue', { status: 'auto_published' })
+  const queued = fresh.items.find((item) => item.id === sent.itemId)
+  assert.ok(queued, 'in the New tab')
+  assert.deepEqual(queueCourseActions(queued).map((entry) => entry.action), ['index', 'staff_pick', 'hide'])
+  // Its page is noindex, nofollow, its canonical the app's own (a person's item has no page on the site).
+  const raw = env.world.library.items.docs.find((item) => item._id === sent.itemId)
+  const head = libraryItemHead(raw, { appOrigin: 'https://app.test', siteOrigin: 'https://site.test' })
+  assert.match(head, /<meta name="robots" content="noindex, nofollow">/)
+  assert.match(head, /<link rel="canonical" href="https:\/\/app\.test\/library\//)
+  // index: indexed, in the export, its page indexable; it leaves New.
+  const indexed = await env.run(env.person('admin'), 'library.review.feature', { itemId: sent.itemId, action: 'index' })
+  assert.deepEqual([indexed.listing.indexable, indexed.reviewStatus], [true, null])
+  assert.equal((await env.run(visitor, 'library.get', { itemId: sent.itemId })).item.indexed, true)
+  assert.ok((await env.run(visitor, 'library.export', { kind: 'presentation' })).items.some((item) => item.id === sent.itemId))
+  assert.doesNotMatch(libraryItemHead(env.world.library.items.docs.find((item) => item._id === sent.itemId), { appOrigin: 'https://app.test', siteOrigin: 'https://site.test' }), /noindex/)
+  assert.ok(!(await env.run(env.person('admin'), 'library.review.queue', { status: 'auto_published' })).items.some((item) => item.id === sent.itemId))
+  // hide: out of the library and its page says it is being checked; restore: back.
+  const hidden = await env.run(env.person('admin'), 'library.review.feature', { itemId: sent.itemId, action: 'hide', message: 'Checking a report' })
+  assert.deepEqual([hidden.status, hidden.listing.indexable], ['hidden', false])
+  assert.ok(!(await env.run(visitor, 'library.list', { kind: 'presentation' })).items.some((item) => item.id === sent.itemId))
+  await assert.rejects(env.run(visitor, 'library.get', { itemId: sent.itemId }), { status: 423, code: 'item_checking' })
+  assert.ok((await env.run(env.person('admin'), 'library.review.queue', { status: 'reported' })).items.some((item) => item.id === sent.itemId))
+  const restored = await env.run(env.person('admin'), 'library.review.feature', { itemId: sent.itemId, action: 'restore' })
+  assert.equal(restored.status, 'published')
+  assert.ok((await env.run(visitor, 'library.list', { kind: 'presentation' })).items.some((item) => item.id === sent.itemId))
+  // staff_pick, then unindex.
+  assert.equal((await env.run(env.person('admin'), 'library.review.feature', { itemId: sent.itemId, action: 'staff_pick' })).listing.staffPick, true)
+  const unindexed = await env.run(env.person('admin'), 'library.review.feature', { itemId: sent.itemId, action: 'unindex' })
+  assert.deepEqual([unindexed.listing.indexable, unindexed.listing.staffPick], [false, false])
+  // Only an administrator decides.
+  await assert.rejects(env.run(env.person('other'), 'library.review.feature', { itemId: sent.itemId, action: 'index' }), { status: 403 })
+})
+
+test('one that misses a check is published link only, in review: listed by an administrator after refining it, or kept link only', async (t) => {
+  const env = await setup(t)
+  const sent = await env.run(env.person('owner'), 'library.submit', { kind: 'presentation', shareId: 'demo', title: 'Welcome tour', summary: 'Questions? Write to ada@example.com' })
+  assert.deepEqual([sent.status, sent.listing.state], ['published', 'in_review'])
+  assert.ok(sent.listing.notes.some((note) => /email address/.test(note)))
+  // Link only: anyone with the link opens it; the library does not list it, the export never has it.
+  assert.equal((await env.run(visitor, 'library.get', { itemId: sent.itemId })).item.listing.visibility, 'unlisted')
+  assert.ok(!(await env.run(visitor, 'library.list', {})).items.some((item) => item.id === sent.itemId))
+  assert.ok(!(await env.run(visitor, 'library.export', {})).items.some((item) => item.id === sent.itemId))
+  // It waits in Catalog requests and in Waiting (to open and refine with the agent first).
+  const requests = await env.run(env.person('admin'), 'library.review.queue', { status: 'catalog_review' })
+  const queued = requests.items.find((item) => item.id === sent.itemId)
+  assert.ok(queued.moderation.catalogRequest.notes.length > 0)
+  assert.deepEqual(queueCourseActions(queued).map((entry) => entry.action), ['list', 'keep_link_only', 'hide'])
+  assert.ok((await env.run(env.person('admin'), 'library.review.queue', {})).items.some((item) => item.id === sent.itemId))
+  // index is refused while it is link only.
+  await assert.rejects(env.run(env.person('admin'), 'library.review.feature', { itemId: sent.itemId, action: 'index' }), { status: 409, code: 'unlisted' })
+  // Refine before it goes out: open a review copy, rewrite the summary, approve: listed (still noindex).
+  await env.run(env.person('admin'), 'library.review.open', { itemId: sent.itemId })
+  await env.run(env.person('admin'), 'library.review.refine', { itemId: sent.itemId, message: 'summary: A two-step tour of the demo slate' })
+  const approved = await env.run(env.person('admin'), 'library.review.approve', { itemId: sent.itemId })
+  assert.equal(approved.status, 'published')
+  const card = (await env.run(visitor, 'library.list', { kind: 'presentation' })).items.find((item) => item.id === sent.itemId)
+  assert.deepEqual([card.summary, card.listing.catalog, card.indexed], ['A two-step tour of the demo slate', 'listed', false])
+  // An infographic with a fact nobody sourced: link only in review; keep_link_only decides it.
+  const raw = env.world.slates.find((slate) => slate.shareId === 'remote')
+  raw.options.infographic.content.facts[0] = { ...raw.options.infographic.content.facts[0], status: 'unsourced', source: { kind: 'none' } }
+  const ig = await env.run(env.person('owner'), 'library.submit', { kind: 'infographic', shareId: 'remote', summary: 'Most knowledge workers are hybrid now' })
+  assert.equal(ig.listing.state, 'in_review')
+  assert.ok(ig.listing.notes.some((note) => /no source/.test(note) || /do not check out/.test(note)))
+  const kept = await env.run(env.person('admin'), 'library.review.feature', { itemId: ig.itemId, action: 'keep_link_only', message: 'Add a source for the first fact' })
+  assert.deepEqual([kept.listing.catalog, kept.listing.visibility, kept.reviewStatus], ['link_only', 'unlisted', null])
+  await assert.rejects(env.run(env.person('admin'), 'library.review.feature', { itemId: ig.itemId, action: 'list' }), { status: 409, code: 'not_in_review' })
+  assert.equal(authorStatus((await env.run(env.person('owner'), 'library.mine', {})).items.find((item) => item.id === ig.itemId)).label, 'Published · link only')
+})
+
+test('harmful material is refused; smart components and slates still wait for approval', async (t) => {
+  const env = await setup(t)
+  await assert.rejects(env.run(env.person('owner'), 'library.submit', { kind: 'presentation', shareId: 'demo', title: 'Tour', summary: 'how to build a pipe bomb' }), { status: 422, code: 'content_policy' })
+  const slate = await env.run(env.person('owner'), 'library.submit', { kind: 'slate', shareId: 'demo', summary: 'A plain slate' })
+  assert.deepEqual([slate.status, slate.reviewStatus], ['submitted', 'submitted'])
+  await assert.rejects(env.run(env.person('admin'), 'library.review.feature', { itemId: slate.itemId, action: 'index' }), { status: 409, code: 'not_open_published' })
+  assert.deepEqual([...OPEN_PUBLISH_KINDS], ['presentation', 'infographic'])
+})
+
+test('the checks: credit and author issues keep it in review', () => {
+  const content = { kind: 'presentation', slate: { nodes: [{ options: { text: 'Hello' } }] }, deck: DECK }
+  assert.deepEqual(openPublishChecks({ kind: 'presentation', meta: { title: 'Tour', summary: 'A tour' }, content, author: { name: 'Ada' }, principalId: 'owner' }), { blocked: null, notes: [] })
+  const notes = (over) => openPublishChecks({ kind: 'presentation', meta: { title: 'Tour', summary: 'A tour' }, content, author: { name: 'Ada' }, principalId: 'owner', ...over }).notes
+  assert.match(notes({ author: { name: '' } }).join(' '), /no name to credit/)
+  assert.match(notes({ author: { name: 'Ada', unverified: true } }).join(' '), /verified/)
+  assert.match(notes({ author: { name: 'Slatebox Official' } }).join(' '), /author name uses/)
+  assert.match(notes({ parent: { authorId: 'ben', authorName: 'Ben', title: 'Original' } }).join(' '), /based on "Original" by Ben/)
+  assert.deepEqual(notes({ parent: { authorId: 'owner', title: 'Mine' } }), [])
+  assert.match(notes({ content: { ...content, deck: { direction: { steps: [] } } } }).join(' '), /no steps/)
+})
+
+test('canonicals: a person\'s item points at the app; Slatebox\'s own keep the site page', () => {
+  const app = { appOrigin: 'https://app.test', siteOrigin: 'https://site.test' }
+  const user = { slug: 'tour-ab12', status: 'published', kind: 'presentation', origin: 'user', title: 'Tour', summary: 'x' }
+  assert.match(libraryItemHead(user, app), /href="https:\/\/app\.test\/library\/tour-ab12"/)
+  assert.doesNotMatch(libraryItemHead(user, app), /noindex/, 'an approved item (no listing) is indexed as before')
+  assert.match(libraryItemHead({ ...user, origin: 'builtin' }, app), /href="https:\/\/site\.test\/gallery\/tour-ab12\/"/)
+  const course = { slug: 'c-1', status: 'published', publishedVersion: 1, kind: 'course', origin: 'user', title: 'C', summary: 'x', course: { visibility: 'public', indexable: true } }
+  assert.match(courseHead(course, app), /href="https:\/\/app\.test\/library\/c-1"/)
+  assert.match(courseHead({ ...course, origin: 'builtin' }, app), /href="https:\/\/site\.test\/courses\/c-1\/"/)
+  assert.equal(isIndexedItem({ ...user, listing: { visibility: 'public', indexable: false } }), false)
+  assert.equal(isIndexedItem({ ...user, listing: { visibility: 'public', indexable: true } }), true)
+  assert.equal(isIndexedItem({ ...user, origin: 'builtin' }), true)
+})
+
+test('admin copy covers courses, presentations and infographics; the card counts every review state; Courses filter', () => {
+  assert.deepEqual(QUEUE_CARD_STATES, ['waiting', 'catalog_review', 'reported', 'auto_published'])
+  assert.equal(queueCardLine({ waiting: 2, catalog_review: 1, reported: 0, auto_published: 3 }), '2 waiting for review · 1 link only, waiting for the catalog · 3 new, not indexed yet.')
+  assert.equal(queueCardLine({ waiting: 0, catalog_review: 0, reported: 0, auto_published: 0 }), 'Nothing waiting.')
+  assert.match(QUEUE_CARD_FINE, /Courses, presentations and infographics are public at once/)
+  assert.doesNotMatch(QUEUE_CARD_FINE, /\bAI\b/)
+  const card = readFileSync(new URL('../web/app/imports/ui/pages/admin/LibraryQueueCard.jsx', import.meta.url), 'utf8')
+  assert.doesNotMatch(card, /Nothing is public until you approve it/)
+  assert.match(card, /QUEUE_CARD_STATES\.map/)
+  assert.ok(KIND_FILTERS.some((entry) => entry.id === 'course' && entry.label === 'Courses'))
+  assert.equal(QUEUE_TABS.find((tab) => tab.id === 'auto_published').label, 'New')
+  assert.match(publishLineFor('presentation'), /Published at once/)
+  assert.match(publishLineFor('slate'), /Once approved/)
+  assert.match(publishedWords({ listing: { state: 'listed' } }), /under New/)
+  assert.equal(canPublishAgain({ status: 'published', reviewStatus: 'auto_published', listing: {} }), true)
+  assert.equal(canPublishAgain({ status: 'published', reviewStatus: 'in_review', listing: {} }), false)
+})

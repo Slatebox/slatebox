@@ -39,7 +39,8 @@ test("the queue's words: tabs, waiting time, the thread and a diff", () => {
   // Restated (public courses u06, 2026-12-03): Reported and New courses list public courses (library.review.queue reported, auto_published).
   // Restated (course-bar coaching, 2026-12-05): Catalog requests list courses their authors asked to list while under the
   // quality bar (library.review.queue catalog_review): the bar governs only the catalog, below-bar work waits in review.
-  assert.deepEqual(QUEUE_TABS.map((tab) => tab.label), ["Waiting", "In review", "Published", "Not accepted", "Reported", "Catalog requests", "New courses"]);
+  // Restated (owner 2026-12-06): presentations and infographics publish at once too, so the last tab is New.
+  assert.deepEqual(QUEUE_TABS.map((tab) => tab.label), ["Waiting", "In review", "Published", "Not accepted", "Reported", "Catalog requests", "New"]);
   assert.deepEqual([waitedFor(30_000), waitedFor(5 * 60_000), waitedFor(3 * 3600_000), waitedFor(4 * 86400_000)], ["just now", "5 minutes", "3 hours", "4 days"]);
   assert.equal(eventLine({ type: "changes_requested", actor: { kind: "reviewer", name: "Root" }, version: 2 }), "Root asked for changes (version 2)");
   assert.equal(eventLine({ type: "refine_proposed", actor: { kind: "ai", name: "Slatebox" } }), "Slatebox AI asked for a refinement");

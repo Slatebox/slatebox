@@ -6,7 +6,7 @@ import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
 import Typography from '@mui/material/Typography'
 import libraryApi from '../../../api/client/library'
-import { authorStatus } from './libraryCopy.mjs'
+import { authorStatus, canPublishAgain, publishedWords } from './libraryCopy.mjs'
 
 const PublishDialog = React.lazy(() => import('./PublishDialog'))
 
@@ -30,7 +30,7 @@ export function useLibraryItemFor(shareId, kind, refresh = 0) {
 export default function PublishStatus({ kind, shareId = null, name = '', description = '', libraryOrigin = null, previewSlate = null, guest = false, disabled = false, disabledReason = '' }) {
   const [open, setOpen] = React.useState(false)
   const [refresh, setRefresh] = React.useState(0)
-  const [sent, setSent] = React.useState(false)
+  const [sent, setSent] = React.useState(null)
   const item = useLibraryItemFor(guest ? null : shareId, kind, refresh)
   if (guest) {
     return (
@@ -41,9 +41,8 @@ export default function PublishStatus({ kind, shareId = null, name = '', descrip
     )
   }
   const status = item ? authorStatus(item) : null
-  const canSend = !item || ['draft', 'changes_requested', 'rejected', 'unpublished'].includes(item.status) ||
-    (item.status === 'published' && (!item.reviewStatus || ['changes_requested', 'rejected'].includes(item.reviewStatus)))
-  const label = item?.status === 'published' ? 'Send an update to the library' : item ? 'Send it for review again' : 'Publish to the library'
+  const canSend = canPublishAgain(item)
+  const label = item?.status === 'published' ? (kind === 'presentation' || kind === 'infographic' ? 'Publish an update' : 'Send an update to the library') : item ? 'Send it for review again' : 'Publish to the library'
   return (
     <Box data-testid="library-publish" sx={{ display: 'grid', gap: 1, justifyItems: 'start' }}>
       {status && (
@@ -53,7 +52,7 @@ export default function PublishStatus({ kind, shareId = null, name = '', descrip
         </Box>
       )}
       {sent && <Typography variant="body2" role="status" data-testid="publish-done" sx={{ color: 'success.dark' }}>
-        Sent for review. You will hear back in your notifications and by email, and can follow it in My library.
+        {publishedWords(sent)} You can follow it in My library.
       </Typography>}
       {item?.lastMessage?.by === 'reviewer' && <Typography variant="body2" color="text.secondary">The reviewer wrote: {item.lastMessage.text}</Typography>}
       {canSend && (
@@ -62,7 +61,7 @@ export default function PublishStatus({ kind, shareId = null, name = '', descrip
       {disabled && disabledReason && <Typography variant="caption" color="text.secondary">{disabledReason}</Typography>}
       {open && (
         <React.Suspense fallback={null}>
-          <PublishDialog open={open} onClose={() => setOpen(false)} onSubmitted={() => { setSent(true); setRefresh((n) => n + 1) }} kind={kind} shareId={shareId}
+          <PublishDialog open={open} onClose={() => setOpen(false)} onSubmitted={(result) => { setSent(result || {}); setRefresh((n) => n + 1) }} kind={kind} shareId={shareId}
             name={name} description={description} libraryOrigin={libraryOrigin} existing={item} previewSlate={previewSlate} />
         </React.Suspense>
       )}

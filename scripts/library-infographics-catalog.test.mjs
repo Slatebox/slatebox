@@ -58,10 +58,17 @@ async function setup(t, { library = {} } = {}) {
   return { world, person, run }
 }
 
+// Restated (owner 2026-12-06): an infographic is published at once (link only in review when it misses a check, then an
+// administrator approves it into the library).
 async function publishRemote(env) {
-  const { itemId } = await env.run(env.person('owner'), 'library.submit', { kind: 'infographic', shareId: 'remote', summary: 'Most knowledge workers are hybrid now', category: 'make' })
-  await env.run(env.person('admin'), 'library.review.open', { itemId })
-  await env.run(env.person('admin'), 'library.review.approve', { itemId })
+  const sent = await env.run(env.person('owner'), 'library.submit', { kind: 'infographic', shareId: 'remote', summary: 'Most knowledge workers are hybrid now', category: 'make' })
+  const { itemId } = sent
+  if (sent.listing?.state === 'in_review') {
+    await env.run(env.person('admin'), 'library.review.open', { itemId })
+    await env.run(env.person('admin'), 'library.review.approve', { itemId })
+  }
+  // the package catalog shares it once an administrator indexed it, as a person's course
+  await env.run(env.person('admin'), 'library.review.feature', { itemId, action: 'index' })
   return itemId
 }
 

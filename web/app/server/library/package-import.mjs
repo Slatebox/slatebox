@@ -73,7 +73,11 @@ export function createLibraryPackages(deps) {
     if (!kinds.length) return { items: [] }
     const selector = {
       status: 'published', kind: { $in: kinds },
-      $and: [{ 'course.visibility': { $ne: 'unlisted' } }, { $or: [{ kind: { $ne: 'course' } }, { origin: { $ne: 'user' } }, { 'course.indexable': true }] }],
+      $and: [
+        { 'course.visibility': { $ne: 'unlisted' } }, { $or: [{ kind: { $ne: 'course' } }, { origin: { $ne: 'user' } }, { 'course.indexable': true }] },
+        // a presentation or infographic published at once goes out as a course does: once an administrator indexed it
+        { $or: [{ listing: { $exists: false } }, { 'listing.indexable': true, 'listing.visibility': { $ne: 'unlisted' } }] },
+      ],
     }
     const q = typeof input.q === 'string' ? input.q.trim().slice(0, 100) : ''
     if (q) {
@@ -131,7 +135,7 @@ export function createLibraryPackages(deps) {
     if (!item || !PACKAGE_KINDS.includes(item.kind) || !kindHere(item.kind)) throw fail(404, 'not_found', 'There is no such item in the library.')
     if (WITHDRAWN.has(item.status)) throw fail(410, 'withdrawn', 'This item was taken out of the library. Copies people made stay theirs.')
     // a draft, an item in review, a hidden course or one its author made link only: not public, so not here
-    if (item.status !== 'published' || item.course?.visibility === 'unlisted' || !sharedCourse(item) || !(await catalogAuthor(item))) throw fail(404, 'not_found', 'There is no such item in the library.')
+    if (item.status !== 'published' || item.course?.visibility === 'unlisted' || item.listing?.visibility === 'unlisted' || !sharedCourse(item) || !(await catalogAuthor(item))) throw fail(404, 'not_found', 'There is no such item in the library.')
     const n = input.version ?? item.publishedVersion
     if (n !== item.publishedVersion) throw fail(404, 'not_found', 'That version is not the one published. Ask for the item without a version.')
     // a course Slatebox did not make: a signed-in account only (a token or a signed-in page), within its day's allowance

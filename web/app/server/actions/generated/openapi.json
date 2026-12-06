@@ -27176,6 +27176,43 @@
                               "public"
                             ],
                             "description": "Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved)."
+                          },
+                          "indexed": {
+                            "type": "boolean",
+                            "description": "Whether search engines and agents may index it: Slatebox's own items and the ones a reviewer approved; a public course, presentation or infographic published at once only after an administrator indexes or staff-picks it (or, for a course, learners rate it well). A page or list that shows the others marks them noindex, nofollow."
+                          },
+                          "listing": {
+                            "type": "object",
+                            "description": "A presentation or infographic published at once: visibility public (in the library under New) or unlisted (link only); catalog listed, in_review (link only until a reviewer lists it) or link_only; whether it is indexable and a staff pick. Its author and reviewers also read notes: what kept it in review.",
+                            "properties": {
+                              "visibility": {
+                                "type": "string",
+                                "enum": [
+                                  "public",
+                                  "unlisted"
+                                ]
+                              },
+                              "catalog": {
+                                "type": "string",
+                                "enum": [
+                                  "listed",
+                                  "in_review",
+                                  "link_only"
+                                ]
+                              },
+                              "indexable": {
+                                "type": "boolean"
+                              },
+                              "staffPick": {
+                                "type": "boolean"
+                              },
+                              "notes": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            }
                           }
                         },
                         "required": [
@@ -27608,6 +27645,28 @@
                         "public"
                       ],
                       "description": "Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved)."
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "A presentation or infographic published at once: its page."
+                    },
+                    "listing": {
+                      "type": "object",
+                      "description": "A presentation or infographic published at once: state listed (in the library under New now) or in_review (link only until a reviewer lists it), the words to tell the person, and the notes on what kept it in review.",
+                      "properties": {
+                        "state": {
+                          "type": "string"
+                        },
+                        "words": {
+                          "type": "string"
+                        },
+                        "notes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
                     }
                   },
                   "required": [
@@ -27651,6 +27710,28 @@
                         "public"
                       ],
                       "description": "Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved)."
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "A presentation or infographic published at once: its page."
+                    },
+                    "listing": {
+                      "type": "object",
+                      "description": "A presentation or infographic published at once: state listed (in the library under New now) or in_review (link only until a reviewer lists it), the words to tell the person, and the notes on what kept it in review.",
+                      "properties": {
+                        "state": {
+                          "type": "string"
+                        },
+                        "words": {
+                          "type": "string"
+                        },
+                        "notes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
                     }
                   },
                   "required": [
@@ -28435,7 +28516,7 @@
       "get": {
         "operationId": "listLibraryQueue",
         "summary": "Review queue",
-        "description": "For administrators: library items to review, oldest first: waiting (submitted and changes requested, the default), in_review, changes_requested, rejected, published or all. Each with its author, kind, the version waiting, whether it updates a published item, how long it has waited and the last message. source migration lists the slates moved from Community slates. Public courses publish through the course builder and are listed newest first: reported (people reported it, or a source no longer checks out; moderation says how many reports are open and whether it is hidden), catalog_review (its author asked to list it in the catalog while it is under the quality bar; moderation.catalogRequest holds the notes on what it misses) and auto_published (published, not looked at yet); courses.feature indexes, features, hides, restores, lists or keeps one link only.",
+        "description": "For administrators: library items to review, oldest first: waiting (submitted and changes requested, the default), in_review, changes_requested, rejected, published or all. Each with its author, kind, the version waiting, whether it updates a published item, how long it has waited and the last message. source migration lists the slates moved from Community slates. Public courses, presentations and infographics are published at once and are listed newest first: reported (people reported it, a source no longer checks out, or an administrator hid it; moderation says how many reports are open and whether it is hidden), catalog_review (link only, waiting for the library: a course its author asked to list while it is under the quality bar, or a presentation or infographic that missed a check; moderation.catalogRequest holds the notes) and auto_published (published, not looked at yet); library.review.feature indexes, staff-picks, hides, restores, lists or keeps one link only. A presentation or infographic waiting in review is also in waiting, to open and refine with the agent before approving it into the listing.",
         "x-required-scope": "library:review",
         "x-slatebox": {
           "action": "library.review.queue",
@@ -28836,6 +28917,43 @@
                           ],
                           "description": "Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved)."
                         },
+                        "indexed": {
+                          "type": "boolean",
+                          "description": "Whether search engines and agents may index it: Slatebox's own items and the ones a reviewer approved; a public course, presentation or infographic published at once only after an administrator indexes or staff-picks it (or, for a course, learners rate it well). A page or list that shows the others marks them noindex, nofollow."
+                        },
+                        "listing": {
+                          "type": "object",
+                          "description": "A presentation or infographic published at once: visibility public (in the library under New) or unlisted (link only); catalog listed, in_review (link only until a reviewer lists it) or link_only; whether it is indexable and a staff pick. Its author and reviewers also read notes: what kept it in review.",
+                          "properties": {
+                            "visibility": {
+                              "type": "string",
+                              "enum": [
+                                "public",
+                                "unlisted"
+                              ]
+                            },
+                            "catalog": {
+                              "type": "string",
+                              "enum": [
+                                "listed",
+                                "in_review",
+                                "link_only"
+                              ]
+                            },
+                            "indexable": {
+                              "type": "boolean"
+                            },
+                            "staffPick": {
+                              "type": "boolean"
+                            },
+                            "notes": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        },
                         "description": {
                           "type": "string"
                         },
@@ -29077,6 +29195,43 @@
                             "public"
                           ],
                           "description": "Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved)."
+                        },
+                        "indexed": {
+                          "type": "boolean",
+                          "description": "Whether search engines and agents may index it: Slatebox's own items and the ones a reviewer approved; a public course, presentation or infographic published at once only after an administrator indexes or staff-picks it (or, for a course, learners rate it well). A page or list that shows the others marks them noindex, nofollow."
+                        },
+                        "listing": {
+                          "type": "object",
+                          "description": "A presentation or infographic published at once: visibility public (in the library under New) or unlisted (link only); catalog listed, in_review (link only until a reviewer lists it) or link_only; whether it is indexable and a staff pick. Its author and reviewers also read notes: what kept it in review.",
+                          "properties": {
+                            "visibility": {
+                              "type": "string",
+                              "enum": [
+                                "public",
+                                "unlisted"
+                              ]
+                            },
+                            "catalog": {
+                              "type": "string",
+                              "enum": [
+                                "listed",
+                                "in_review",
+                                "link_only"
+                              ]
+                            },
+                            "indexable": {
+                              "type": "boolean"
+                            },
+                            "staffPick": {
+                              "type": "boolean"
+                            },
+                            "notes": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          }
                         },
                         "description": {
                           "type": "string"
@@ -29455,6 +29610,28 @@
                         "public"
                       ],
                       "description": "Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved)."
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "A presentation or infographic published at once: its page."
+                    },
+                    "listing": {
+                      "type": "object",
+                      "description": "A presentation or infographic published at once: state listed (in the library under New now) or in_review (link only until a reviewer lists it), the words to tell the person, and the notes on what kept it in review.",
+                      "properties": {
+                        "state": {
+                          "type": "string"
+                        },
+                        "words": {
+                          "type": "string"
+                        },
+                        "notes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
                     }
                   },
                   "required": [
@@ -29498,6 +29675,268 @@
                         "public"
                       ],
                       "description": "Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved)."
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "A presentation or infographic published at once: its page."
+                    },
+                    "listing": {
+                      "type": "object",
+                      "description": "A presentation or infographic published at once: state listed (in the library under New now) or in_review (link only until a reviewer lists it), the words to tell the person, and the notes on what kept it in review.",
+                      "properties": {
+                        "state": {
+                          "type": "string"
+                        },
+                        "words": {
+                          "type": "string"
+                        },
+                        "notes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "itemId",
+                    "status"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/library/review/{itemId}/feature": {
+      "post": {
+        "operationId": "featureLibraryItem",
+        "summary": "Index, list or hide a published item",
+        "description": "For administrators: a public course, presentation or infographic that was published at once. index: search engines and agents may index it; staff_pick: index it and mark it a staff pick; unindex: take both back; hide: take it out of sight while you check it (its page says it is being checked); restore: show it again; list: one published link only and waiting in review for the library goes into the library listing; keep_link_only: it stays link only, still shared by its author (409 not_in_review when it is not waiting). A link-only item is never indexed (409 unlisted). Smart components, slates, recipes and integrations are approved from the queue instead (409 not_open_published).",
+        "x-required-scope": "library:review",
+        "x-slatebox": {
+          "action": "library.review.feature",
+          "toolset": "library",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The item: its id or its slug (library.list items[].id or .slug)."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "index",
+                      "staff_pick",
+                      "unindex",
+                      "hide",
+                      "restore",
+                      "list",
+                      "keep_link_only"
+                    ]
+                  },
+                  "message": {
+                    "type": "string",
+                    "maxLength": 300,
+                    "description": "Why (kept in its thread; the author reads it for list and keep_link_only)."
+                  }
+                },
+                "required": [
+                  "action"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "itemId": {
+                      "type": "string"
+                    },
+                    "slug": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "reviewStatus": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "listing": {
+                      "type": "object",
+                      "description": "A presentation or infographic published at once: visibility public (in the library under New) or unlisted (link only); catalog listed, in_review (link only until a reviewer lists it) or link_only; whether it is indexable and a staff pick. Its author and reviewers also read notes: what kept it in review.",
+                      "properties": {
+                        "visibility": {
+                          "type": "string",
+                          "enum": [
+                            "public",
+                            "unlisted"
+                          ]
+                        },
+                        "catalog": {
+                          "type": "string",
+                          "enum": [
+                            "listed",
+                            "in_review",
+                            "link_only"
+                          ]
+                        },
+                        "indexable": {
+                          "type": "boolean"
+                        },
+                        "staffPick": {
+                          "type": "boolean"
+                        },
+                        "notes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "course": {
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "itemId",
+                    "status"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "itemId": {
+                      "type": "string"
+                    },
+                    "slug": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "reviewStatus": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "listing": {
+                      "type": "object",
+                      "description": "A presentation or infographic published at once: visibility public (in the library under New) or unlisted (link only); catalog listed, in_review (link only until a reviewer lists it) or link_only; whether it is indexable and a staff pick. Its author and reviewers also read notes: what kept it in review.",
+                      "properties": {
+                        "visibility": {
+                          "type": "string",
+                          "enum": [
+                            "public",
+                            "unlisted"
+                          ]
+                        },
+                        "catalog": {
+                          "type": "string",
+                          "enum": [
+                            "listed",
+                            "in_review",
+                            "link_only"
+                          ]
+                        },
+                        "indexable": {
+                          "type": "boolean"
+                        },
+                        "staffPick": {
+                          "type": "boolean"
+                        },
+                        "notes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "course": {
+                      "type": "object"
                     }
                   },
                   "required": [
@@ -30014,6 +30453,28 @@
                         "public"
                       ],
                       "description": "Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved)."
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "A presentation or infographic published at once: its page."
+                    },
+                    "listing": {
+                      "type": "object",
+                      "description": "A presentation or infographic published at once: state listed (in the library under New now) or in_review (link only until a reviewer lists it), the words to tell the person, and the notes on what kept it in review.",
+                      "properties": {
+                        "state": {
+                          "type": "string"
+                        },
+                        "words": {
+                          "type": "string"
+                        },
+                        "notes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
                     }
                   },
                   "required": [
@@ -30057,6 +30518,28 @@
                         "public"
                       ],
                       "description": "Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved)."
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "A presentation or infographic published at once: its page."
+                    },
+                    "listing": {
+                      "type": "object",
+                      "description": "A presentation or infographic published at once: state listed (in the library under New now) or in_review (link only until a reviewer lists it), the words to tell the person, and the notes on what kept it in review.",
+                      "properties": {
+                        "state": {
+                          "type": "string"
+                        },
+                        "words": {
+                          "type": "string"
+                        },
+                        "notes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
                     }
                   },
                   "required": [
@@ -30195,6 +30678,28 @@
                         "public"
                       ],
                       "description": "Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved)."
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "A presentation or infographic published at once: its page."
+                    },
+                    "listing": {
+                      "type": "object",
+                      "description": "A presentation or infographic published at once: state listed (in the library under New now) or in_review (link only until a reviewer lists it), the words to tell the person, and the notes on what kept it in review.",
+                      "properties": {
+                        "state": {
+                          "type": "string"
+                        },
+                        "words": {
+                          "type": "string"
+                        },
+                        "notes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
                     }
                   },
                   "required": [
@@ -30238,6 +30743,28 @@
                         "public"
                       ],
                       "description": "Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved)."
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "A presentation or infographic published at once: its page."
+                    },
+                    "listing": {
+                      "type": "object",
+                      "description": "A presentation or infographic published at once: state listed (in the library under New now) or in_review (link only until a reviewer lists it), the words to tell the person, and the notes on what kept it in review.",
+                      "properties": {
+                        "state": {
+                          "type": "string"
+                        },
+                        "words": {
+                          "type": "string"
+                        },
+                        "notes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
                     }
                   },
                   "required": [
@@ -30359,7 +30886,7 @@
       "post": {
         "operationId": "submitToLibrary",
         "summary": "Submit to the library",
-        "description": "Send something of yours for review, to be published in the shared library: a smart component or a recipe you saved (itemId; recipes: 3 a day), a slate you own or administer (shareId; kind presentation sends its deck too; a slate or infographic sends its presentation along only when it is already published, or when withPresentation is true; an unpublished deck is never sent by default; kind infographic takes a slate that holds an infographic, else 409 not_infographic), or a custom MCP server you connected (kind integration, integrationId: approved, it is offered to everyone in Connect an integration; its address and words become public, never your sign-in). Once approved anyone can find, use and change it, shared under CC BY 4.0. Sending a published item again proposes an update; the published version stays until the update is approved. Up to 10 a day. A guest must sign up first (403 sign_in_to_publish). The person agrees first.",
+        "description": "Send something of yours for review, to be published in the shared library: a smart component or a recipe you saved (itemId; recipes: 3 a day), a slate you own or administer (shareId; kind presentation sends its deck too; a slate or infographic sends its presentation along only when it is already published, or when withPresentation is true; an unpublished deck is never sent by default; kind infographic takes a slate that holds an infographic, else 409 not_infographic), or a custom MCP server you connected (kind integration, integrationId: approved, it is offered to everyone in Connect an integration; its address and words become public, never your sign-in). A presentation or infographic is published at once, as a public course is: once it passes the content rules (422 content_policy refuses harmful material) and the quality, credit and author checks, it is in the library under New, on its own page and in library.list, but search engines and agents do not index it until an administrator does (indexed false); one that misses a check (personal data, facts that do not check out, a deck with no steps, an author with no name or an unverified email, a copy of someone else's item) is published link only and waits in review for the library (listing.state in_review: tell the person it is in review, never that it was refused). Smart components, slates, recipes and integrations are reviewed first: once approved anyone can find, use and change them. Everything is shared under CC BY 4.0. Sending a published item again proposes an update; the published version stays until the update is approved (a presentation or infographic publishes the new version at once and is indexed again only by an administrator). Up to 10 a day. A guest must sign up first (403 sign_in_to_publish). The person agrees first.",
         "x-required-scope": "slates:share",
         "x-slatebox": {
           "action": "library.submit",
@@ -30561,6 +31088,28 @@
                         "public"
                       ],
                       "description": "Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved)."
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "A presentation or infographic published at once: its page."
+                    },
+                    "listing": {
+                      "type": "object",
+                      "description": "A presentation or infographic published at once: state listed (in the library under New now) or in_review (link only until a reviewer lists it), the words to tell the person, and the notes on what kept it in review.",
+                      "properties": {
+                        "state": {
+                          "type": "string"
+                        },
+                        "words": {
+                          "type": "string"
+                        },
+                        "notes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
                     }
                   },
                   "required": [
@@ -30604,6 +31153,28 @@
                         "public"
                       ],
                       "description": "Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved)."
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "A presentation or infographic published at once: its page."
+                    },
+                    "listing": {
+                      "type": "object",
+                      "description": "A presentation or infographic published at once: state listed (in the library under New now) or in_review (link only until a reviewer lists it), the words to tell the person, and the notes on what kept it in review.",
+                      "properties": {
+                        "state": {
+                          "type": "string"
+                        },
+                        "words": {
+                          "type": "string"
+                        },
+                        "notes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
                     }
                   },
                   "required": [
@@ -31112,6 +31683,43 @@
                           ],
                           "description": "Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved)."
                         },
+                        "indexed": {
+                          "type": "boolean",
+                          "description": "Whether search engines and agents may index it: Slatebox's own items and the ones a reviewer approved; a public course, presentation or infographic published at once only after an administrator indexes or staff-picks it (or, for a course, learners rate it well). A page or list that shows the others marks them noindex, nofollow."
+                        },
+                        "listing": {
+                          "type": "object",
+                          "description": "A presentation or infographic published at once: visibility public (in the library under New) or unlisted (link only); catalog listed, in_review (link only until a reviewer lists it) or link_only; whether it is indexable and a staff pick. Its author and reviewers also read notes: what kept it in review.",
+                          "properties": {
+                            "visibility": {
+                              "type": "string",
+                              "enum": [
+                                "public",
+                                "unlisted"
+                              ]
+                            },
+                            "catalog": {
+                              "type": "string",
+                              "enum": [
+                                "listed",
+                                "in_review",
+                                "link_only"
+                              ]
+                            },
+                            "indexable": {
+                              "type": "boolean"
+                            },
+                            "staffPick": {
+                              "type": "boolean"
+                            },
+                            "notes": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        },
                         "description": {
                           "type": "string"
                         },
@@ -31368,6 +31976,28 @@
                         "public"
                       ],
                       "description": "Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved)."
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "A presentation or infographic published at once: its page."
+                    },
+                    "listing": {
+                      "type": "object",
+                      "description": "A presentation or infographic published at once: state listed (in the library under New now) or in_review (link only until a reviewer lists it), the words to tell the person, and the notes on what kept it in review.",
+                      "properties": {
+                        "state": {
+                          "type": "string"
+                        },
+                        "words": {
+                          "type": "string"
+                        },
+                        "notes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
                     }
                   },
                   "required": [
@@ -31411,6 +32041,28 @@
                         "public"
                       ],
                       "description": "Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved)."
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "A presentation or infographic published at once: its page."
+                    },
+                    "listing": {
+                      "type": "object",
+                      "description": "A presentation or infographic published at once: state listed (in the library under New now) or in_review (link only until a reviewer lists it), the words to tell the person, and the notes on what kept it in review.",
+                      "properties": {
+                        "state": {
+                          "type": "string"
+                        },
+                        "words": {
+                          "type": "string"
+                        },
+                        "notes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
                     }
                   },
                   "required": [
@@ -32102,6 +32754,28 @@
                         "public"
                       ],
                       "description": "Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved)."
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "A presentation or infographic published at once: its page."
+                    },
+                    "listing": {
+                      "type": "object",
+                      "description": "A presentation or infographic published at once: state listed (in the library under New now) or in_review (link only until a reviewer lists it), the words to tell the person, and the notes on what kept it in review.",
+                      "properties": {
+                        "state": {
+                          "type": "string"
+                        },
+                        "words": {
+                          "type": "string"
+                        },
+                        "notes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
                     }
                   },
                   "required": [
@@ -32145,6 +32819,28 @@
                         "public"
                       ],
                       "description": "Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved)."
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "A presentation or infographic published at once: its page."
+                    },
+                    "listing": {
+                      "type": "object",
+                      "description": "A presentation or infographic published at once: state listed (in the library under New now) or in_review (link only until a reviewer lists it), the words to tell the person, and the notes on what kept it in review.",
+                      "properties": {
+                        "state": {
+                          "type": "string"
+                        },
+                        "words": {
+                          "type": "string"
+                        },
+                        "notes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
                     }
                   },
                   "required": [

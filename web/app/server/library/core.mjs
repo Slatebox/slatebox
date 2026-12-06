@@ -28,7 +28,9 @@ import {
   BUILTIN_AUTHOR, INTEGRATION_CATEGORIES, KIND_LABELS, LIBRARY_CATEGORIES, LIBRARY_KINDS, LIBRARY_LICENSE, LIBRARY_LIMITS, LISTED_KINDS, QUEUE_STATUSES, QUEUE_WAITING,
   UNNAMED_AUTHOR, canReadItem, categoryLabel, categoryLockSentence, libraryError, readIntegrationFields, readMessage, readMeta, reviewStateOf, slugify, transition,
   secretInPath, secretInPathSentence, audienceOf, listedKinds, LIBRARY_AUDIENCES, TEAM_STATUSES, COURSE_QUEUE_STATUSES, licenseOnCopy,
+  OPEN_PUBLISH_KINDS, OPEN_FEATURE_ACTIONS, isOpenPublished, isIndexedItem, openListingShape,
 } from '../../imports/api/common/library-model.mjs'
+import { openPublishChecks } from './open-publish.mjs'
 import { CHECKING_WORDS, isPublicCourse, publicCourseShape } from '../../imports/api/common/learn/public-course-model.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
 import { recipeRepeat } from '../../imports/api/common/recipe-spec.mjs'
@@ -57,6 +59,7 @@ const fail = libraryError
 // What a person is told when they open their own submission: plain words, never the API's parameter name.
 export const SELF_REVIEW_SENTENCE = 'You sent this one. Ask another administrator to review it, or review it yourself if you are the only one.'
 const notFound = () => fail(404, 'not_found', 'There is no such item in the library.')
+export const ITEM_CHECKING_WORDS = 'This item is being checked.'
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const readCursor = (cursor) => {
   if (cursor === undefined || cursor === null || cursor === '') return 0
@@ -212,6 +215,9 @@ export function createLibraryCore(deps) {
     // administrators read it meanwhile)
     if (item?.kind === 'course' && item.status === 'hidden' && !reviewer && !(principal?.userId && item.authorId === principal.userId))
       throw fail(423, 'course_checking', CHECKING_WORDS)
+    // a presentation or infographic an administrator hid while checking it says so too
+    if (OPEN_PUBLISH_KINDS.includes(item?.kind) && item.listing && item.status === 'hidden' && !reviewer && !(principal?.userId && item.authorId === principal.userId))
+      throw fail(423, 'item_checking', ITEM_CHECKING_WORDS)
     const orgId = item?.team?.orgId ? await orgOf(principal) : null
     if (!canReadItem(item, { userId: principal?.userId, reviewer, orgId })) throw notFound()
     if (item.kind === 'integration' && !integrations()) throw notFound()
@@ -312,6 +318,10 @@ export function createLibraryCore(deps) {
       ...(item.kind === 'integration' && item.integration && { integration: integrationShape(item.integration) }),
       // a public course: its topic, tags, length, visibility, whether it is indexable and its rating
       ...(isPublicCourse(item) && { course: publicCourseShape(item) }),
+      // a presentation or infographic published at once: where it stands with the library and the index
+      ...(isOpenPublished(item) && { listing: openListingShape(item) }),
+      // whether search engines and agents may index it (the marketing site renders the rest noindex, nofollow)
+      indexed: isIndexedItem(item),
     }
   }
   // What anyone may read of an integration once it is published (its author agreed): the address, its
@@ -344,6 +354,7 @@ export function createLibraryCore(deps) {
         ...(item.pendingIntegration && { pendingIntegration: integrationShape(item.pendingIntegration) }),
         ...(item.integration?.integrationId && { integrationId: item.integration.integrationId }),
         ...(item.reviewProbe && { reviewProbe: item.reviewProbe }),
+        ...(isOpenPublished(item) && { listing: openListingShape(item, { privileged: true }) }),
       }),
     }
   }
@@ -385,7 +396,8 @@ export function createLibraryCore(deps) {
     const seen = input.audience === 'team' ? (team ? [team] : []) : input.audience === 'public' || !team ? [{ status: 'published' }] : [{ status: 'published' }, team]
     if (!seen.length) return { items: [], total: 0 }
     // a course its author made link only (unlisted) is never listed
-    const selector = { $and: [{ $or: seen }, { 'course.visibility': { $ne: 'unlisted' } }] }
+    // nor a presentation or infographic published link only (in review for the library, or kept link only)
+    const selector = { $and: [{ $or: seen }, { 'course.visibility': { $ne: 'unlisted' } }, { 'listing.visibility': { $ne: 'unlisted' } }] }
     selector.kind = input.kind || { $in: listedKinds({ recipesOn: Boolean(recipes()), infographicsOn: infographicsOn() }) }
     if (input.category) selector.category = input.category
     if (input.origin) selector.origin = input.origin
@@ -424,7 +436,7 @@ export function createLibraryCore(deps) {
     // where recipes do not run here (or infographics are off), no count or date says one is in the library
     const hiddenNow = hiddenKinds()
     const hidden = hiddenNow.length ? { kind: { $nin: hiddenNow } } : {}
-    const count = (selector) => items.countDocuments({ status: 'published', ...hidden, ...selector })
+    const count = (selector) => items.countDocuments({ status: 'published', 'listing.visibility': { $ne: 'unlisted' }, ...hidden, ...selector })
     const [builtin, community, slatesN, presentations] = await Promise.all([
       count({ kind: 'component', origin: 'builtin' }), count({ kind: 'component', origin: 'user' }),
       count({ kind: 'slate' }), count({ kind: 'presentation' }),
@@ -451,7 +463,14 @@ export function createLibraryCore(deps) {
     if (input.kind === 'recipe' && !recipes()) return { items: [] }
     if (input.kind === 'infographic' && !infographicsOn()) return { items: [] }
     // the public gallery is indexed: a public course goes in only once it is indexable (course-moderation.mjs), never unlisted
-    const selector = { status: 'published', kind: input.kind || { $in: [...LISTED_KINDS] }, $or: [{ kind: { $ne: 'course' } }, { origin: { $ne: 'user' } }, { 'course.indexable': true, 'course.visibility': { $ne: 'unlisted' } }] }
+    // and a presentation or infographic published at once only once an administrator indexed it
+    const selector = {
+      status: 'published', kind: input.kind || { $in: [...LISTED_KINDS] },
+      $and: [
+        { $or: [{ kind: { $ne: 'course' } }, { origin: { $ne: 'user' } }, { 'course.indexable': true, 'course.visibility': { $ne: 'unlisted' } }] },
+        { $or: [{ listing: { $exists: false } }, { 'listing.indexable': true, 'listing.visibility': { $ne: 'unlisted' } }] },
+      ],
+    }
     const { rows, next } = await page(selector, { _id: 1 }, input.cursor, LIBRARY_LIMITS.exportPage)
     const out = []
     for (const item of rows) {
@@ -1008,7 +1027,12 @@ export function createLibraryCore(deps) {
         created = true
       }
     }
-    const next = transition(created ? null : item, 'submit', 'author')
+    // A presentation or infographic is published at once (openPublish below), as a public course is: never while a
+    // reviewer has it open (their refinements would be lost) or while it is hidden for a check.
+    const openKind = OPEN_PUBLISH_KINDS.includes(item.kind) && (item.origin ?? 'user') === 'user'
+    if (openKind && !created && item.status === 'hidden') throw fail(423, 'item_checking', ITEM_CHECKING_WORDS)
+    if (openKind && !created && reviewStateOf(item) === 'in_review') throw fail(409, 'invalid_transition', 'It is being reviewed now.')
+    const next = openKind ? { status: 'published', reviewStatus: null } : transition(created ? null : item, 'submit', 'author')
     if (!next) throw fail(409, 'invalid_transition', reviewStateOf(item) === 'in_review' ? 'It is being reviewed now.' : 'It is already waiting for review.')
     const given = readMeta(input, { kind: item.kind, partial: true })
     const meta = { ...metaOf(item), ...(item.draftMeta || {}), ...given }
@@ -1018,6 +1042,7 @@ export function createLibraryCore(deps) {
     if ((item.kind === 'component' || item.kind === 'recipe') && !meta.category) throw fail(400, 'category_required', `Choose a category: ${LIBRARY_CATEGORIES.map(categoryLabel).join(', ')}.`, { field: 'category' })
     if (item.kind === 'integration' && !meta.category) throw fail(400, 'category_required', `Choose a category: ${INTEGRATION_CATEGORIES.map(categoryLabel).join(', ')}.`, { field: 'category' })
     checkSize(content)
+    if (openKind) return openPublish(principal, { item, created, content, meta, note, actor })
     // Today's allowance is taken atomically, just before anything is written: parallel submits can't beat it.
     await spend(principal, 'submit')
     if (created) await items.insertOne({ ...item, ...meta, status: 'draft' })
@@ -1036,6 +1061,46 @@ export function createLibraryCore(deps) {
     return { itemId: item._id, slug: item.slug, status: next.status, reviewStatus: next.reviewStatus, version: version.n }
   }
 
+  /**
+   * A presentation or infographic published at once (owner 2026-12-06, as public courses are): the content rules
+   * first (harmful material is refused, 422 content_policy), then the quality, credit and author checks
+   * (open-publish.mjs). Passing, it is public now: in the library under New, in /api/v1/library, on its own page, and
+   * noindex until an administrator indexes or staff-picks it (reviewStatus auto_published: the queue's New tab).
+   * Failing, it is published link only and waits in review for the library (reviewStatus submitted, its version
+   * pending): an administrator opens it, refines it with the agent and approves it into the listing, or lists it or
+   * keeps it link only from the queue. Publishing again adds a version and takes back its indexing.
+   */
+  async function openPublish(principal, { item, created, content, meta, note, actor }) {
+    const author = await loadUser(principal.userId)
+    const parentId = item.provenance?.forkedFrom?.itemId || item.provenance?.branchedFrom?.itemId
+    const parent = parentId ? await items.findOne({ _id: parentId }) : null
+    const checks = openPublishChecks({ kind: item.kind, meta, content, author: { ...(author || {}), name: actor.name }, parent, principalId: principal.userId })
+    if (checks.blocked) throw fail(422, 'content_policy', `${checks.blocked.message || 'This can\u2019t be published.'}`, { category: checks.blocked.category })
+    await spend(principal, 'submit')
+    if (created) await items.insertOne({ ...item, ...meta, status: 'draft' })
+    const version = await writeVersion(item, { source: 'submit', content, createdBy: principal.userId, meta })
+    const listed = checks.notes.length === 0
+    const listing = listed
+      ? { visibility: 'public', catalog: 'listed', indexable: false, indexedBy: null, staffPick: false, checkedAt: at() }
+      : { visibility: 'unlisted', catalog: 'in_review', indexable: false, indexedBy: null, staffPick: false, notes: checks.notes, requestedAt: at() }
+    const reviewStatus = listed ? 'auto_published' : 'submitted'
+    const set = {
+      ...meta, status: 'published', reviewStatus, publishedVersion: version.n, publishedCount: publishedCountOf(item) + 1, versionCount: version.n,
+      publishedAt: item.status === 'published' && item.publishedAt ? item.publishedAt : at(), submittedAt: at(), updatedAt: at(), authorName: actor.name,
+      preview: previewOf(content), listing, ...lastMessage('author', note), ...(!listed && { pendingVersion: version.n }),
+    }
+    await items.updateOne({ _id: item._id }, { $set: set, $unset: { draft: '', draftMeta: '', pendingMeta: '', migrationPristine: '', ...(listed && { pendingVersion: '' }), ...REVIEW_LEFTOVERS } })
+    await log(item, 'auto_published', actor, { version: version.n, message: listed ? 'Published to the library at once. Search engines and agents list it once an administrator indexes it.' : 'Published link only: it waits in review for the library.' })
+    if (!listed) await log(item, 'catalog_requested', actor, { version: version.n, message: checks.notes.join(' ').slice(0, 2000) })
+    const words = listed
+      ? 'Published. It is in the library under New now; search engines and agents list it once an administrator indexes it.'
+      : 'Published link only for now: anyone with the link can open it, and it is in review for the library.'
+    return {
+      itemId: item._id, slug: item.slug, status: 'published', reviewStatus, version: version.n, url: url(item),
+      listing: { state: listed ? 'listed' : 'in_review', words, ...(!listed && { notes: checks.notes }) },
+    }
+  }
+
   // A person's public course taken down: its published slates (course-publish.mjs) go private, so the addresses a
   // learner kept stop opening them, as a hidden course's do (course-moderation.mjs).
   async function courseTakenDown(item) {
@@ -1047,6 +1112,8 @@ export function createLibraryCore(deps) {
     const next = transition(item, 'withdraw', 'author')
     if (!next) throw fail(409, 'invalid_transition', reviewStateOf(item) === 'in_review' ? 'It is being reviewed now. Write to the reviewer instead.' : 'There is nothing to withdraw.')
     const set = { status: next.status, reviewStatus: null, updatedAt: at() }
+    // a presentation or infographic published link only, its review taken back: it stays link only
+    if (isOpenPublished(item) && next.status === 'published' && item.listing?.catalog === 'in_review') set['listing.catalog'] = 'link_only'
     // A submission taken back is a draft again, with the content it was submitted with (an update
     // taken back too: the published version stays live, the update is the author's draft again).
     if ((next.status === 'draft' || next.status === 'published') && item.pendingVersion) {
@@ -1095,13 +1162,20 @@ export function createLibraryCore(deps) {
     else if (status === 'all') selector.reviewStatus = { $in: ['submitted', 'in_review', 'changes_requested'] }
     else if (status === 'published') selector.status = 'published'
     else if (QUEUE_STATUSES.includes(status)) selector.reviewStatus = status
-    // public courses: reported (hidden or not), catalog_review (asked for the catalog under the bar) and auto_published, newest first
-    else if (COURSE_QUEUE_STATUSES.includes(status)) Object.assign(selector, { kind: 'course', reviewStatus: status })
-    if (input.kind) selector.kind = COURSE_QUEUE_STATUSES.includes(status) ? 'course' : input.kind
+    // public courses, presentations and infographics published at once: reported (hidden or not), catalog_review (link
+    // only, waiting for the library: a course asked for the catalog under the bar, a deck or infographic that failed a
+    // check) and auto_published (published, nobody looked yet), newest first
+    else if (COURSE_QUEUE_STATUSES.includes(status)) {
+      selector.kind = { $in: ['course', ...OPEN_PUBLISH_KINDS.filter((kind) => kind !== 'infographic' || infographicsOn())] }
+      if (status === 'catalog_review') selector.$or = [{ kind: 'course', reviewStatus: 'catalog_review' }, { 'listing.catalog': 'in_review', reviewStatus: { $in: ['submitted', 'in_review', 'changes_requested'] } }]
+      else selector.reviewStatus = status
+    }
+    if (input.kind) selector.kind = COURSE_QUEUE_STATUSES.includes(status) && !['course', ...OPEN_PUBLISH_KINDS].includes(input.kind) ? '__none__' : input.kind
+    const openTab = COURSE_QUEUE_STATUSES.includes(status)
     // Where infographics are off, the queue holds none either (they cannot be opened or approved here).
     if (!infographicsOn()) {
       if (input.kind === 'infographic') return { items: [], total: 0, integrations: Boolean(integrations()), recipes: Boolean(recipes()), infographics: false }
-      if (!input.kind && !COURSE_QUEUE_STATUSES.includes(status)) selector.kind = { $ne: 'infographic' }
+      if (!input.kind && !openTab) selector.kind = { $ne: 'infographic' }
     }
     if (input.source === 'migration') selector.migrationPristine = true
     const sort = status === 'published' ? { publishedAt: -1, _id: 1 } : COURSE_QUEUE_STATUSES.includes(status) ? { updatedAt: -1, _id: 1 } : { submittedAt: 1, _id: 1 }
@@ -1118,6 +1192,13 @@ export function createLibraryCore(deps) {
             sourcesFailed: (item.course?.sourcesFailed || []).length, ...(item.course?.reports?.hiddenAt && { hiddenAt: new Date(item.course.reports.hiddenAt).toISOString() }),
             // its author asked for the catalog while it is under the quality bar: the bar's notes for the reviewer
             ...(item.course?.catalog?.state === 'in_review' && { catalogRequest: { requestedAt: item.course.catalog.requestedAt ? new Date(item.course.catalog.requestedAt).toISOString() : null, notes: (item.course.catalog.notes || []).slice(0, 12), ...(item.course.catalog.rubric && { rubric: item.course.catalog.rubric }) } }),
+          },
+        }),
+        // a presentation or infographic published at once: the same, from its listing
+        ...(isOpenPublished(item) && {
+          moderation: {
+            openReports: 0, hidden: item.status === 'hidden', indexedBy: item.listing?.indexedBy || null, sourcesFailed: 0,
+            ...(item.listing?.catalog === 'in_review' && { catalogRequest: { requestedAt: item.listing.requestedAt ? new Date(item.listing.requestedAt).toISOString() : null, notes: (item.listing.notes || []).slice(0, 12) } }),
           },
         }),
       })),
@@ -1430,10 +1511,15 @@ export function createLibraryCore(deps) {
       : await writeVersion(item, { source: 'review', content, createdBy: principal.userId, meta })
     // How many times it has been published (the review header's "published 2 times"); the version
     // number people see is publishedVersion, the version the author sent.
-    const publishedCount = publishedCountOf(item) + 1
+    // a presentation or infographic published link only: approving lists it in the library (its version was already out)
+    const openInReview = isOpenPublished(item) && item.listing?.catalog === 'in_review'
+    const publishedCount = publishedCountOf(item) + (openInReview && item.publishedVersion === item.pendingVersion ? 0 : 1)
     const diff = { ...(pending && Object.keys(metaDiff(pending.meta, meta)).length && { meta: metaDiff(pending.meta, meta) }), ...contentDiff(pending?.content, content) }
     await items.updateOne({ _id: item._id }, {
-      $set: { ...meta, status: 'published', reviewStatus: null, publishedVersion: version.n, publishedCount, versionCount: version.n, publishedAt: at(), updatedAt: at(), preview: previewOf(content), ...lastMessage('reviewer', message), ...(integrationSet && { integration: integrationSet }) },
+      $set: {
+        ...meta, status: 'published', reviewStatus: null, publishedVersion: version.n, publishedCount, versionCount: version.n, publishedAt: openInReview && item.publishedAt ? item.publishedAt : at(), updatedAt: at(), preview: previewOf(content), ...lastMessage('reviewer', message), ...(integrationSet && { integration: integrationSet }),
+        ...(openInReview && { 'listing.visibility': 'public', 'listing.catalog': 'listed', 'listing.decidedAt': at(), 'listing.decidedBy': principal.userId }),
+      },
       $unset: { pendingVersion: '', pendingMeta: '', migrationPristine: '', ...(integrationSet && { pendingIntegration: '' }), ...(item.kind === 'recipe' && REVIEW_LEFTOVERS) },
     })
     await log(item, 'approved', await reviewerActor(principal), { version: version.n, ...(self && { selfReview: true }), ...(message && { message }), ...(Object.keys(diff).length && { diff }) })
@@ -1450,6 +1536,8 @@ export function createLibraryCore(deps) {
     if (!next) throw refused(item, verb)
     const message = readMessage(input.message)
     const set = { status: next.status, reviewStatus: next.reviewStatus, updatedAt: at(), ...lastMessage('reviewer', message) }
+    // a presentation or infographic published link only and turned down for the library: it stays link only
+    if (isOpenPublished(item) && item.listing?.catalog === 'in_review' && next.reviewStatus === 'rejected') set['listing.catalog'] = 'link_only'
     const unset = {
       ...(next.status === 'unpublished' ? { pendingVersion: '', pendingMeta: '', pendingIntegration: '' } : next.reviewStatus === 'rejected' && (item.pendingMeta || item.pendingIntegration) ? { pendingMeta: '', pendingIntegration: '' } : {}),
       // a reviewer's leftovers never carry into the next round; an item turned down or taken down is no longer shared with its team either
@@ -1463,6 +1551,60 @@ export function createLibraryCore(deps) {
     await notify({ item: { ...item, ...set }, type, message })
     return { itemId: item._id, status: next.status, reviewStatus: next.reviewStatus }
   }
+
+  /**
+   * An administrator's decision on a course, presentation or infographic published at once (library.review.feature,
+   * owner 2026-12-06: the same as courses.feature): index, staff_pick, unindex, hide, restore; and for one link only in
+   * review for the library, list or keep_link_only. A course goes to the course moderation (courseFeature).
+   */
+  async function feature(principal, input = {}, { courseFeature = null } = {}) {
+    await requireReviewer(principal)
+    const { itemId, action, message } = input
+    if (!OPEN_FEATURE_ACTIONS.includes(action)) throw fail(400, 'invalid_request', `action is one of ${OPEN_FEATURE_ACTIONS.join(', ')}.`, { field: 'action' })
+    const item = await findItem(itemId)
+    if (!item) throw notFound()
+    if (item.kind === 'course') {
+      if (!courseFeature) throw fail(501, 'not_available', 'Public courses are not available on this server.')
+      return courseFeature(principal, input)
+    }
+    if (item.kind === 'infographic' && !infographicsOn()) throw infographicsOff()
+    if (item.origin === 'builtin') throw fail(409, 'builtin', 'This is part of Slatebox; it is listed and indexed as it is.')
+    if (!isOpenPublished(item) || !['published', 'hidden'].includes(item.status))
+      throw fail(409, 'not_open_published', 'Only a course, presentation or infographic published at once is indexed, listed or hidden here. Review the rest from Waiting.')
+    const note = typeof message === 'string' && message.trim() ? message.trim().slice(0, 300) : null
+    const listing = item.listing || {}
+    const inReview = listing.catalog === 'in_review'
+    const unlisted = listing.visibility === 'unlisted'
+    if ((action === 'list' || action === 'keep_link_only') && !inReview) throw fail(409, 'not_in_review', 'It is not waiting in review for the library, or it was already decided.')
+    if (action === 'list' && item.status !== 'published') throw fail(409, 'item_checking', 'Restore it first: it is hidden while it is being checked.')
+    if ((action === 'index' || action === 'staff_pick') && (unlisted || item.status !== 'published'))
+      throw fail(409, unlisted ? 'unlisted' : 'item_checking', unlisted ? 'It is link only, so it is never indexed. List it first.' : 'Restore it first: it is hidden while it is being checked.')
+    const actor = await reviewerActor(principal)
+    const set = { updatedAt: at() }
+    const unset = {}
+    // a decision closes the review: the item leaves the New and Catalog requests tabs
+    const decided = () => { set.reviewStatus = null; Object.assign(unset, { pendingVersion: '', pendingMeta: '' }) }
+    if (action === 'index') { Object.assign(set, { 'listing.indexable': true, 'listing.indexedBy': 'admin' }); if (!inReview) set.reviewStatus = null }
+    if (action === 'staff_pick') { Object.assign(set, { 'listing.indexable': true, 'listing.indexedBy': 'admin', 'listing.staffPick': true }); if (!inReview) set.reviewStatus = null }
+    if (action === 'unindex') Object.assign(set, { 'listing.indexable': false, 'listing.indexedBy': null, 'listing.staffPick': false })
+    if (action === 'list') { Object.assign(set, { 'listing.visibility': 'public', 'listing.catalog': 'listed', 'listing.decidedAt': at(), 'listing.decidedBy': principal.userId }); decided() }
+    if (action === 'keep_link_only') { Object.assign(set, { 'listing.catalog': 'link_only', 'listing.decidedAt': at(), 'listing.decidedBy': principal.userId, ...(note && { 'listing.reply': note }) }); decided() }
+    if (action === 'hide') {
+      if (item.status === 'hidden') return featureShape(item)
+      Object.assign(set, { status: 'hidden', reviewStatus: 'reported', 'listing.indexable': false, 'listing.indexedBy': null, 'listing.hiddenAt': at() })
+    }
+    if (action === 'restore') Object.assign(set, { status: 'published', reviewStatus: inReview ? 'submitted' : null, 'listing.hiddenAt': null })
+    await items.updateOne({ _id: item._id }, { $set: set, ...(Object.keys(unset).length && { $unset: unset }) })
+    await log(item, `listing_${action}`, actor, note ? { message: note } : {})
+    if (action === 'list' || action === 'keep_link_only' || action === 'hide') {
+      const words = action === 'list' ? 'Your item is now listed in the public library.'
+        : action === 'hide' ? `${ITEM_CHECKING_WORDS} ${note || 'An administrator is looking at it.'}`
+          : `Your item stays link only for now${note ? `: ${note}` : '.'} Anyone with the link can still open it.`
+      await notify({ item, type: `listing_${action}`, message: words }).catch(() => {})
+    }
+    return featureShape(await items.findOne({ _id: item._id }))
+  }
+  const featureShape = (item) => ({ itemId: item._id, slug: item.slug, status: item.status, reviewStatus: item.reviewStatus ?? null, listing: openListingShape(item, { privileged: true }) })
 
   /**
    * What the publish dialog offers for a slate's presentation (library.mine with shareId): the deck that would go with
@@ -1503,7 +1645,7 @@ export function createLibraryCore(deps) {
     catalog: packaged.catalog, package: packaged.package, importPackage: packaged.importPackage, remoteCatalog: packaged.remoteCatalog, upstreamUpdate: packaged.upstreamUpdate,
     isReviewer, list, get, stats, export: exportPage, mine, fork, addToProject, branch, canBuildDrafted, buildDrafted, saveDraft, saveMade, submit, withdraw, discard, comment, setAudience,
     review: {
-      queue, open, refine, update, approve,
+      queue, open, refine, update, approve, feature,
       requestChanges: (principal, input) => decide(principal, input, 'review.requestChanges', 'changes_requested', 'sent back'),
       reject: (principal, input) => decide(principal, input, 'review.reject', 'rejected', 'rejected'),
       unpublish: (principal, input) => decide(principal, input, 'review.unpublish', 'unpublished', 'unpublished'),
