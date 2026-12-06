@@ -338,7 +338,7 @@ export default function DisplaySlates({
   }
   const view = slateListView({ signedIn: Boolean(Meteor.userId()), loading, answer })
   const empty = emptySlatesCopy({ type, signedIn: Boolean(Meteor.userId()), filter: slateFilter.filterString,
-    privateOnly: type === 'mine' && slateFilter.privateOnly })
+    privateOnly: type === 'mine' && slateFilter.privateOnly, courseSlates: type === 'mine' && courseSlates === 'hide' ? courseCount : 0 })
 
   let headerMessage = getTranslation('slates', 'mySlates')
   let subHeaderMessage = getTranslation('slates', 'mySlatesSubHeader')

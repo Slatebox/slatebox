@@ -33,7 +33,7 @@ export function ContinueCards({ entries, surface, heading = 'Continue where you 
         </Box>
       )}
       {compact && <Typography id={headingId} component="h2" sx={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{heading}</Typography>}
-      <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', sm: 'repeat(auto-fill, minmax(360px, 1fr))' } }}>
+      <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', sm: 'repeat(auto-fill, minmax(min(360px, 100%), 1fr))' } }}>
         {entries.map((e) => {
           const p = { ...FALLBACK, ...(e.palette || {}) }
           return (
