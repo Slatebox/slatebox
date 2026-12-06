@@ -549,12 +549,26 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
     }
 
     let jsonString = (localWorkshop || sdkPath) && toolCall ? toolCall.arguments : normalized.jsonCandidate
-    if (!localWorkshop && !useClaude && message?.content && typeof jsonString === 'string' && jsonString.includes('{')) {
+    // a caller that mends a broken call itself (rawToolArguments) reads the call's own arguments, never the text cut
+    // down to its first object below
+    const rawArguments = Boolean(aiOpts.rawToolArguments && toolCall && typeof toolCall.arguments === 'string')
+    if (rawArguments) jsonString = toolCall.arguments
+    if (!rawArguments && !localWorkshop && !useClaude && message?.content && typeof jsonString === 'string' && jsonString.includes('{')) {
       jsonString = `{ ${jsonString.split('{')[1].trim()}`
       jsonString = `${jsonString.substring(0, jsonString.lastIndexOf('}'))} }`
     }
 
     if (!utils.isJSON(jsonString)) {
+      // a caller that mends a broken call itself (rawToolArguments: the course draft, an answer of 10,000 tokens and
+      // more) gets the call's text back at once, instead of the same long answer asked for again up to three times
+      if (rawArguments && jsonString.trim()) {
+        const charged = await recordProviderTelemetry({
+          aiOpts, capSent, user, provider, model, status: 'invalid_json', duration: Date.now() - requestStartedAt, responseStatus, usage, errCount: errs,
+          error: 'invalidJSON', invalidPayloadLength: jsonString.length,
+        })
+        if (charged.stop) return { abort: true, abortMessage: charged.abortMessage, fallbackBlocked: true, provider, model }
+        return { json: { content: [], arguments: jsonString }, rawArguments: jsonString, message, toolCall, provider, model, usage, errs }
+      }
       const charged = await recordProviderTelemetry({
         aiOpts, capSent,
         user,

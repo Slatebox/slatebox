@@ -167,6 +167,13 @@ test('the real req(): the stored key as a Bearer, the provider\'s named tool cho
   assert.match(out.noKey.result.abortMessage, /has no active key/)
   assert.equal(out.noKey.seen.length, 0, 'nothing is sent without a key')
   assert.equal(out.redirect.other.length, 0, 'a redirect is never followed: the key never reaches the other host')
+  // a tool call that does not read: req asks again (the same long answer) unless the caller mends it itself
+  assert.ok(out.brokenAskedAgain.seen.length >= 2, 'asked again by req')
+  assert.equal(out.brokenAskedAgain.result.rawArguments, null)
+  assert.equal(out.brokenRaw.seen.length, 1, 'rawToolArguments: asked once')
+  assert.equal(out.brokenRaw.result.abort, false)
+  assert.equal(out.brokenRaw.result.rawArguments, out.keys.BROKEN_ARGUMENTS, 'the call\'s own text comes back to be mended')
+  assert.deepEqual(out.brokenRaw.audits.map((a) => a.status), ['invalid_json'], 'counted as an answer that did not read')
 })
 
 test('the real req(): structured output goes as response_format json_schema with no tools and the feature\'s cap; an endpoint that refuses it is asked once more with the tool call (G1)', () => {

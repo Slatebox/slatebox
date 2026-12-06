@@ -68,7 +68,8 @@ const clip = (text, max) => {
 /**
  * The article's own words, in reading order: the page's <article> (the longest, if several), else its <main>, else its
  * body; headings marked "# ", paragraphs, list items, quotes and code lines. Scripts, styles, navigation, headers,
- * footers, asides and forms go. → string
+ * footers, asides and forms go. A page whose prose sits outside paragraph tags (tables, <font>, <br><br>) is read by
+ * its runs of text instead. → string
  */
 export function articleText(html) {
   const page = String(html ?? '')
@@ -83,10 +84,30 @@ export function articleText(html) {
     if (words.length < 2) continue
     parts.push(/^h/i.test(m[1]) ? `# ${words}` : words)
   }
-  // a page of bare text with no paragraphs (a plain page): its words as they come
-  if (!parts.length) return squash(zone)
-  const seen = new Set()
-  return parts.filter((line) => (seen.has(line) ? false : seen.add(line))).join('\n')
+  const once = (lines) => { const seen = new Set(); return lines.filter((line) => (seen.has(line) ? false : seen.add(line))).join('\n') }
+  // a page laid out the old way (tables and <font>, paragraphs split by <br><br>, as paulgraham.com): its prose sits
+  // outside any paragraph tag, so the tagged blocks hold a stray quote at most. When the page's long runs of text
+  // outweigh the tagged blocks twice over, the runs are the article. A page of bare text is read the same way.
+  const loose = looseLines(zone)
+  const blockWords = wordsIn(parts.join(' '))
+  const runWords = loose.reduce((sum, line) => { const n = wordsIn(line); return n >= 20 ? sum + n : sum }, 0)
+  if (!parts.length || runWords > 2 * blockWords) return loose.length ? once(loose) : squash(zone)
+  return once(parts)
+}
+
+// a page's text as lines: blocks, table cells and <br><br> end a line, a single <br> is a space, headings keep "# "
+const BLOCK_TAG = /<\/?(?:p|div|td|th|tr|table|tbody|thead|li|ul|ol|dl|dt|dd|blockquote|pre|center|section|figure|figcaption|hr)\b[^>]*>/gi
+const HEADING_MARK = '\u0001'
+function looseLines(zone) {
+  return String(zone ?? '').replace(/\s+/g, ' ')
+    .replace(/<h[1-4]\b[^>]*>/gi, `\n${HEADING_MARK}`).replace(/<\/h[1-4]\s*>/gi, '\n')
+    .replace(/(?:<br\s*\/?>\s*){2,}/gi, '\n').replace(BLOCK_TAG, '\n').replace(/<br\s*\/?>/gi, ' ')
+    .split('\n')
+    .map((line) => {
+      const words = squash(line.split(HEADING_MARK).join(' '))
+      return line.includes(HEADING_MARK) && words ? `# ${words}` : words
+    })
+    .filter((line) => line.replace(/^# /, '').length >= 2)
 }
 
 const ldBlocks = (html) => [...String(html ?? '').matchAll(/<script\b[^>]*type\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)].flatMap((m) => {

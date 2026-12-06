@@ -537,6 +537,9 @@ export function draftRequest({ topic, audience, minutes, angle = '', sources, se
     functions: [withText(DRAFT_TOOL)],
     function_call: { name: DRAFT_TOOL.name },
     maxTokens: DRAFT_MAX_TOKENS,
+    // a call whose text does not read comes back as it is (req.js), to be mended here (mendDraft), never asked for
+    // again whole by the request itself
+    rawToolArguments: true,
   }
 }
 
@@ -1205,6 +1208,146 @@ export function parseClosedEarly(text, { fixes = 8 } = {}) {
     }
   }
   return undefined
+}
+
+// one value of a call that did not read whole: the value itself, mended (mendJsonWords, parseClosedEarly), else for a
+// list its whole items (wholeItems). → value | undefined
+function readPiece(piece) {
+  const text = String(piece ?? '').trim()
+  if (!text) return undefined
+  for (const t of [text, mendJsonWords(text)]) {
+    const value = parseClosedEarly(t)
+    if (value !== undefined) return value
+  }
+  if (text.startsWith('[')) {
+    const items = wholeItems(text)
+    return items?.length ? items : undefined
+  }
+  return undefined
+}
+
+/**
+ * The whole items of a JSON list that broke off or broke inside (2026-12-06: a long course draft cut off at its token
+ * limit, or one section spelled wrong, made the whole answer unreadable, and the draft was asked for again whole):
+ * each top-level item read on its own, mended the way toolFields mends, the ones that still do not read left out (an
+ * item cut off at the end among them). What is inside a string is never split. Pure. → plain items | null (no list)
+ */
+export function wholeItems(text) {
+  const src = String(text ?? '')
+  const start = src.indexOf('[')
+  if (start < 0) return null
+  const items = []
+  const take = (piece) => {
+    const t = piece.trim()
+    if (!t) return
+    for (const tryText of [t, mendJsonWords(t)]) {
+      const value = parseClosedEarly(tryText)
+      if (plain(value)) { items.push(value); return }
+    }
+  }
+  let depth = 0
+  let inString = false
+  let escaped = false
+  let from = start + 1
+  for (let i = start + 1; i < src.length; i += 1) {
+    const ch = src[i]
+    if (inString) {
+      if (escaped) escaped = false
+      else if (ch === '\\') escaped = true
+      else if (ch === '"') inString = false
+      continue
+    }
+    if (ch === '"') inString = true
+    else if (ch === '{' || ch === '[') depth += 1
+    else if (ch === '}' || ch === ']') {
+      if (depth === 0) { take(src.slice(from, i)); return items }
+      depth -= 1
+    } else if (ch === ',' && depth === 0) { take(src.slice(from, i)); from = i + 1 }
+  }
+  take(src.slice(from))
+  return items
+}
+
+/**
+ * A tool call's text that does not read as JSON, read field by field: each top-level field whose value reads (mended
+ * as readPiece does; a list keeps its whole items) is kept, the rest left out. Pure. → object (empty when none reads)
+ */
+export function readBrokenObject(text) {
+  const src = String(text ?? '')
+  const start = src.indexOf('{')
+  const out = {}
+  if (start < 0) return out
+  let depth = 0
+  let inString = false
+  let escaped = false
+  let stringFrom = -1
+  let lastString = null
+  let key = null
+  let valueFrom = -1
+  const settle = (end) => {
+    if (key !== null && valueFrom >= 0) {
+      const value = readPiece(src.slice(valueFrom, end))
+      if (value !== undefined && !(key in out)) out[key] = value
+    }
+    key = null
+    valueFrom = -1
+  }
+  for (let i = start + 1; i < src.length; i += 1) {
+    const ch = src[i]
+    if (inString) {
+      if (escaped) escaped = false
+      else if (ch === '\\') escaped = true
+      else if (ch === '"') {
+        inString = false
+        if (stringFrom >= 0) { try { lastString = JSON.parse(src.slice(stringFrom, i + 1)) } catch { lastString = null } stringFrom = -1 }
+      }
+      continue
+    }
+    if (ch === '"') { inString = true; stringFrom = depth === 0 && valueFrom < 0 ? i : -1; continue }
+    if (depth === 0 && valueFrom < 0 && ch === ':') { if (typeof lastString === 'string') { key = lastString; valueFrom = i + 1 } continue }
+    if (ch === '{' || ch === '[') depth += 1
+    else if (ch === '}' || ch === ']') {
+      if (depth === 0) { settle(i); return out }
+      depth -= 1
+    } else if (ch === ',' && depth === 0) { settle(i); lastString = null }
+  }
+  settle(src.length)
+  return out
+}
+
+/**
+ * A draft answer with no section that reads, mended before the draft is asked for again (2026-12-06 cost trim: the
+ * second ask spent another full draft): its sections read item by item from the call's own text (a call that did not
+ * read whole, a sections field spelled as text that does not read, or the call written out as plain text), each
+ * section kept only with its steps. Mended only when at least `need` sections come back whole (the fewest the length
+ * allows), so a draft cut off after one section is still asked for again. Pure. → the draft's fields | null
+ */
+export function mendDraft(response, input, { need = PUBLIC_BUILD_LIMITS.sections[0] } = {}) {
+  const json = response?.json
+  const content = Array.isArray(json?.content) ? json.content : []
+  const texts = [
+    typeof response?.rawArguments === 'string' ? response.rawArguments : '',
+    typeof json?.arguments === 'string' ? json.arguments : '',
+    content.filter((part) => part?.type === 'text').map((part) => String(part.text || '')).join(''),
+    typeof response?.message?.content === 'string' ? response.message.content : '',
+  ].filter((t) => t && t.includes('"sections"'))
+  const usable = (sections) => list(sections).filter((s) => plain(s) && Array.isArray(s.steps) && s.steps.length > 0)
+  const asked = plain(input) ? input : {}
+  const candidates = [
+    ...(typeof asked.sections === 'string' ? [{ fields: {}, sections: wholeItems(asked.sections) }] : []),
+    ...texts.map((t) => { const fields = readBrokenObject(t); return { fields, sections: fields.sections } }),
+  ]
+  // the read that keeps the most whole sections
+  const best = candidates.map((c) => ({ ...c, sections: usable(c.sections) })).sort((a, b) => b.sections.length - a.sections.length)[0]
+  if (!best || best.sections.length < Math.max(1, need)) return null
+  const fields = { ...best.fields }
+  // what the call's own fields read already stands (a field still spelled as text is left to the mended read)
+  for (const [k, v] of Object.entries(asked)) {
+    if (k === 'sections' || v === undefined) continue
+    if (typeof v === 'string' && !['title', 'summary', 'badgeName'].includes(k)) continue
+    fields[k] = v
+  }
+  return { ...fields, sections: best.sections.slice(0, PUBLIC_BUILD_LIMITS.sections[1]) }
 }
 
 /** A tool call's fields some models send as JSON text ("sections": "[...]"), read as the values they spell. */
@@ -3012,6 +3155,16 @@ export function createPublicCourseBuilder({
       const input = toolFields(readToolInput(response, ['sections', 'overview']), ['overview', 'sections', 'finale'])
       const made = partsFromDraft(input, { sources: draft.sources, sensitive: draft.policy.sensitive })
       if (made.parts.some((p) => p.kind === 'section')) return { input, made }
+      // mended before it is asked for again: the sections that came back whole, when there are as many as the length
+      // needs (mendDraft), so one broken section or a cut-off end never costs a second full draft
+      const mended = mendDraft(response, input, { need: lengthBudget(minutes)?.sections || PUBLIC_BUILD_LIMITS.sections[0] })
+      if (mended) {
+        const fixed = partsFromDraft(mended, { sources: draft.sources, sensitive: draft.policy.sensitive })
+        if (fixed.parts.some((p) => p.kind === 'section')) {
+          console.log(`[course-draft] mended draft=${draft._id} sections=${mended.sections.length} attempt=${empties.length + 1}`) // eslint-disable-line no-console
+          return { input: mended, made: fixed }
+        }
+      }
       // an empty draft: what came back, in shape only (never the agent's words), on the draft and the call's record
       const shape = draftShapeOf(response, input)
       empties.push(shape)

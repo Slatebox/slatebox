@@ -17,6 +17,7 @@ import { pathToFileURL } from 'node:url'
 const TARGETS = ['server/methods/ai/req.js']
 const KEY = 'sk-test-route-0000-stored'
 const DEFAULT_KEY = 'sk-test-route-1111-default'
+const BROKEN_ARGUMENTS = '{"text": "ok", "sections": [{"title": "One", "steps": [1]}, {"title": "Tw'
 
 function stubServer(handler) {
   const seen = []
@@ -56,6 +57,13 @@ export async function run(appRoot) {
       response.end(JSON.stringify({ error: { message: 'response_format json_schema is not supported for this model' } }))
       return
     }
+    // a tool call whose arguments break off (a long answer cut at its token limit)
+    if (entry.path.startsWith('/broken/')) {
+      response.writeHead(200, { 'content-type': 'application/json' })
+      const message = { role: 'assistant', content: null, tool_calls: [{ id: 'c1', type: 'function', function: { name: entry.toolChoice?.function?.name || 'propose_shapes', arguments: BROKEN_ARGUMENTS } }] }
+      response.end(JSON.stringify({ id: 'x', object: 'chat.completion', created: 1, model: entry.model, choices: [{ index: 0, finish_reason: 'length', message }], usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } }))
+      return
+    }
     if (entry.path.startsWith('/redirect/')) {
       response.writeHead(302, { location: `http://127.0.0.1:${other.server.address().port}/v1/chat/completions` })
       response.end()
@@ -76,6 +84,7 @@ export async function run(appRoot) {
     busy: { _id: 'busy', preset: 'other', label: 'Busy', baseUrl: `${base}/busy`, protocol: 'openai-chat', auth: { style: 'bearer' }, toolChoice: 'auto', extraHeaders: {}, status: 'active' },
     hop: { _id: 'hop', preset: 'other', label: 'Hop', baseUrl: `${base}/redirect`, protocol: 'openai-chat', auth: { style: 'bearer' }, toolChoice: 'auto', extraHeaders: {}, status: 'active' },
     strict: { _id: 'strict', preset: 'other', label: 'Strict', baseUrl: `${base}/strict`, protocol: 'openai-chat', auth: { style: 'bearer' }, toolChoice: 'named', extraHeaders: {}, status: 'active' },
+    broken: { _id: 'broken', preset: 'other', label: 'Broken', baseUrl: `${base}/broken`, protocol: 'openai-chat', auth: { style: 'bearer' }, toolChoice: 'named', extraHeaders: {}, status: 'active' },
   }))
 
   const audits = []
@@ -97,7 +106,7 @@ export async function run(appRoot) {
   const rules = endpointRules({ hosted: false, level: 'server' })
   const route = (provider, model, apiKey, extra = {}) => ({
     ref: `server:${provider}`, scope: 'server', own: false, feature: 'shape', surface: 'shape', provider, modelId: `${provider}:${model}`, rules, label: `${model} from ${provider}`,
-    connection: { name: provider, type: provider, baseUrl: { stub: `${base}/v1`, busy: `${base}/busy`, hop: `${base}/redirect`, strict: `${base}/strict` }[provider], model, apiKey, capabilities: { tools: true, ...(extra.json && { json: true }) } }, ...(({ json, ...rest }) => rest)(extra),
+    connection: { name: provider, type: provider, baseUrl: { stub: `${base}/v1`, busy: `${base}/busy`, hop: `${base}/redirect`, strict: `${base}/strict`, broken: `${base}/broken` }[provider], model, apiKey, capabilities: { tools: true, ...(extra.json && { json: true }) } }, ...(({ json, ...rest }) => rest)(extra),
   })
   const pick = (row) => ({ surface: row.surface, connection: row.connection, attempt: row.attempt, modelId: row.modelId ?? null, model: row.model, status: row.status })
   const out = {}
@@ -109,7 +118,7 @@ export async function run(appRoot) {
     chosen = part
     fallback = byDefault
     const result = await req({ feature: 'shape', prompts: [{ role: 'user', content: 'draw a cat' }], ...request })
-    out[name] = { audits: audits.map(pick), seen: [...main.seen], other: [...other.seen], asked: [...asked], result: { abort: Boolean(result.abort), model: result.model ?? null, chosen: result.chosen ?? null, fallbackFrom: result.fallbackFrom ?? null, abortMessage: result.abortMessage ?? null } }
+    out[name] = { audits: audits.map(pick), seen: [...main.seen], other: [...other.seen], asked: [...asked], result: { abort: Boolean(result.abort), model: result.model ?? null, chosen: result.chosen ?? null, fallbackFrom: result.fallbackFrom ?? null, abortMessage: result.abortMessage ?? null, rawArguments: result.rawArguments ?? null } }
   }
   const tool = { name: 'propose_shapes', description: 'Shapes.', parameters: { type: 'object', properties: { text: { type: 'string' } } } }
   await scenario('stored', route('stub', 'gemini-3.5-flash', KEY), null, { functions: [tool], function_call: { name: 'propose_shapes' }, allowPlainText: true })
@@ -124,12 +133,19 @@ export async function run(appRoot) {
   await scenario('structured', route('stub', 'gemini-3.5-flash', KEY, { json: true }), null, structured)
   await scenario('structuredRefused', route('strict', 'gemini-3.5-flash', KEY, { json: true }), null, structured)
   await scenario('toolOnly', route('stub', 'gemini-3.5-flash', KEY), null, structured)
+  // a call whose arguments do not read: asked again by req itself, or (rawToolArguments: the course draft) given back
+  // as it is, once, for the caller to mend
+  const forced = { functions: [tool], function_call: { name: 'propose_shapes' } }
+  await scenario('brokenAskedAgain', route('broken', 'muse-ember-1.0', KEY), null, forced)
+  await scenario('brokenRaw', route('broken', 'muse-ember-1.0', KEY), null, { ...forced, rawToolArguments: true })
   main.server.close()
   other.server.close()
-  return { ...out, keys: { KEY, DEFAULT_KEY } }
+  return { ...out, keys: { KEY, DEFAULT_KEY, BROKEN_ARGUMENTS } }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const appRoot = process.argv[2] || new URL('../web/app/', import.meta.url).pathname
+  // req's own log lines (a retry's errCount) go to stderr: stdout is the JSON the test reads
+  console.log = (...args) => console.error(...args) // eslint-disable-line no-console
   process.stdout.write(JSON.stringify(await run(appRoot), null, 2) + '\n')
 }

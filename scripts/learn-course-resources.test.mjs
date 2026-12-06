@@ -18,7 +18,7 @@ import {
   RESOURCE_LIMITS, articleText, captionsText, checkPhraseOf, createResourceReader, creditOf, markdownText, paywalled, sha256, slateText, wordsIn,
 } from '../web/app/server/learn/resource-reader.mjs'
 import { ATTESTED_LICENSE, RESOURCE_BUILD, SOURCE_PAGE_WORDS, creditFor, hostedSourcePage, providedSources, readPlan, resourceDefaults, resourceMessages, textShares, basedOnOf } from '../web/app/server/learn/resource-course.mjs'
-import { publishEntry, reviewRequest } from '../web/app/server/learn/public-builder.mjs'
+import { publishEntry, reviewRequest, mendDraft, readBrokenObject, wholeItems } from '../web/app/server/learn/public-builder.mjs'
 import * as builderModule from '../web/app/server/learn/public-builder.mjs'
 import * as courseModule from '../web/app/server/learn/resource-course.mjs'
 import * as policy from '../web/app/imports/api/common/learn/course-policy.mjs'
@@ -1034,4 +1034,64 @@ test('drafts: sections spelled as text that carries the rest of the call and its
   assert.equal(done.stage, 'ready', JSON.stringify(done.failure || done).slice(0, 300))
   assert.doesNotMatch(toolCalls(w, 'draft_course_script')[0].system, /Keep this answer lean/)
   assert.ok(!toolCalls(w, 'draft_course_script').some((c) => /Keep this answer lean/.test(c.system)), 'read the first time: no lean retry')
+})
+
+test("reader: an essay laid out the old way (tables, <font>, <br><br>, as paulgraham.com) is read whole, a stray quote never stands for it", () => {
+  const para = (n) => `Paragraph ${n} says something worth learning about doing good work, with enough words in it to read as prose\nacross a wrapped line, the way the old pages were written by hand.`
+  const html = `<html><head><title>How to Do Great Work</title></head><body><table><tr><td><map><area href="index.html"></map></td>` +
+    `<td><table><tr><td><img alt="How to Do Great Work"><br><br><font size="2" face="verdana">July 2023<br><br>` +
+    [1, 2, 3, 4, 5, 6].map(para).join("<br><br>") +
+    `<br><br><blockquote>The best lack all conviction, while the worst are full of passionate intensity.</blockquote>` +
+    `<b>Notes</b><br><br>[1] A note.</font></td></tr></table></td></tr></table></body></html>`
+  const text = articleText(html)
+  const lines = text.split("\n")
+  assert.ok(wordsIn(text) > 6 * 25, "every paragraph is read")
+  assert.equal(lines[0], "July 2023")
+  assert.ok(lines.some((l) => l.startsWith("Paragraph 1 says") && l.includes("across a wrapped line")), "a hand-wrapped paragraph is one line")
+  assert.ok(lines.some((l) => l.startsWith("Paragraph 6 says")))
+  assert.ok(lines.some((l) => l.startsWith("The best lack all conviction")), "the quote stays in its place")
+  // a modern page keeps its paragraph blocks: a short run of loose text beside them never takes over
+  const modern = `<body><nav>Home About</nav><article><h2>Title here</h2>${[1, 2, 3].map((n) => `<p>${para(n)}</p>`).join("")}<div>Share this post on any of the networks below today</div></article></body>`
+  assert.deepEqual(articleText(modern).split("\n").map((l) => l.slice(0, 14)), ["# Title here", "Paragraph 1 sa", "Paragraph 2 sa", "Paragraph 3 sa"])
+  // a page of bare text with no tags at all still reads as its words
+  assert.equal(articleText("<body>just some plain words</body>"), "just some plain words")
+})
+
+test('drafts: a draft that broke off or broke inside is mended from its whole sections before it is asked for again (cost trim)', async () => {
+  // a list read item by item: a cut-off last item and a word outside a string are left out or mended, strings are never split
+  assert.deepEqual(wholeItems('[{"a": "x, ]}"}, {"b": True}, {"c": [1, 2'), [{ a: 'x, ]}' }, { b: true }])
+  assert.deepEqual(wholeItems('no list here'), null)
+  // a call field by field: the fields that read are kept
+  const fields = readBrokenObject('{"title": "Moon", "overview": {"steps": []}, "sections": [{"title": "One", "steps": [1]}, {"title": "Tw')
+  assert.equal(fields.title, 'Moon')
+  assert.deepEqual(fields.overview, { steps: [] })
+  assert.deepEqual(fields.sections, [{ title: 'One', steps: [1] }])
+  // fewer whole sections than the length needs: not mended (asked for again)
+  assert.equal(mendDraft({ rawArguments: '{"title": "Moon", "sections": [{"title": "One", "steps": [1]}, {"title": "Tw' }, {}, { need: 2 }), null)
+  // a sections field spelled as text that does not read: its whole sections, the call's own fields kept
+  const mended = mendDraft({}, { title: 'Moon', finale: { headline: 'Done' }, sections: '[{"title": "One", "steps": [1]}, {"title": "Two", "steps": [2]}, {"title": "Thr' }, { need: 2 })
+  assert.deepEqual(mended, { title: 'Moon', finale: { headline: 'Done' }, sections: [{ title: 'One', steps: [1] }, { title: 'Two', steps: [2] }] })
+
+  // through the builder: a draft cut off in its finale (every section whole) is built from that one answer
+  const whole = JSON.stringify(RESOURCE_DRAFT)
+  const cutInFinale = whole.slice(0, whole.indexOf('"finale"') + 20)
+  const w = resourceWorld({ talk: { ...TALK_OTHER, go: true }, draft: (options) => (/Keep this answer lean/.test(options.system) ? RESOURCE_DRAFT : { asResponse: { json: { content: [], arguments: cutInFinale }, rawArguments: cutInFinale } }) })
+  const started = await w.builder.start(ada, { resources: [MY_POST_URL], go: true, attest: true })
+  await w.builder.settled(started.draftId)
+  const done = (await w.builder.status(ada, { draftId: started.draftId })).drafts[0]
+  assert.equal(done.stage, 'ready', JSON.stringify(done.failure || done).slice(0, 400))
+  const firstDrafts = toolCalls(w, 'draft_course_script').filter((c) => !/Keep this answer lean/.test(c.system))
+  assert.ok(!toolCalls(w, 'draft_course_script').some((c) => /Keep this answer lean/.test(c.system)), 'never asked for again')
+  assert.ok(firstDrafts.length >= 1 && firstDrafts.every((c) => c.rawToolArguments === true), 'the draft asks for its call back as it is when it does not read')
+  const row = await w.drafts.findOne({ _id: started.draftId })
+  assert.equal(row.sections.filter((s) => s.kind === 'section').length, 2)
+
+  // cut off inside the second section: one whole section is fewer than ten minutes need, so it is asked for again leaner
+  const cutInSection = whole.slice(0, whole.indexOf('"title"', whole.indexOf('"sections"') + 40) + 12)
+  const w2 = resourceWorld({ talk: { ...TALK_OTHER, go: true }, draft: (options) => (/Keep this answer lean/.test(options.system) ? RESOURCE_DRAFT : { asResponse: { json: { content: [], arguments: cutInSection }, rawArguments: cutInSection } }) })
+  const s2 = await w2.builder.start(ada, { resources: [MY_POST_URL], go: true, attest: true })
+  await w2.builder.settled(s2.draftId)
+  const done2 = (await w2.builder.status(ada, { draftId: s2.draftId })).drafts[0]
+  assert.equal(done2.stage, 'ready', JSON.stringify(done2.failure || done2).slice(0, 400))
+  assert.ok(toolCalls(w2, 'draft_course_script').some((c) => /Keep this answer lean/.test(c.system)), 'asked for again leaner')
 })
