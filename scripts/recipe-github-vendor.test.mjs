@@ -477,3 +477,122 @@ test('the GitHub App actions: one registry with the recipes scope, every write s
   const nobody = await list.find((a) => a.id === 'recipes.github.installations').handler({ kind: 'person', userId: 'bo' }, {})
   assert.deepEqual(nobody.body.installations, [])
 })
+
+// ---------- Sync to GitHub (2026-12-06): github.commit, a merged pull request's branch, the error codes ----------
+import { checkHardLimits as syncLimits, performWrite as syncPerform, syncErrorCode } from '../enterprise/server/recipes/vendors/github/perform.mjs'
+
+const SYNC_REPO = 'acme/web'
+function syncWorld() {
+  const github = createFakeGithub()
+  github.addRepo(SYNC_REPO, { files: { 'README.md': '# web\n', 'docs/people.md': 'a person keeps this\n' } })
+  const client = createGithubClient({ fetch: github.fetch, installationId: '42', token: async () => 't' })
+  return { github, client, repo: () => github.repos.get(SYNC_REPO) }
+}
+const commitWrite = (branch, files, extra = {}) => ({ kind: 'github.commit', target: { repo: SYNC_REPO, branch: `refs/heads/${branch}`, ...extra }, body: { files, message: 'Update files kept by Slatebox', trailer: 'Slatebox-Recipe-Run: r1', sync: true } })
+const kept = (text) => `<!-- Kept by Slatebox from the slate "Plan". -->\n\n${text}\n`
+const commitGrant = (branch, extra = {}) => ({ scope: { repos: [SYNC_REPO], branch, paths: ['docs/roadmap/**'], ...extra } })
+
+test('github.commit hard limits: the exact branch, paths in the grant, never a hidden folder or a file at the top, no force', () => {
+  const files = [{ path: 'docs/roadmap/plan.md', content: kept('x') }]
+  assert.equal(syncLimits(commitWrite('docs-site', files), commitGrant('docs-site')), null)
+  assert.equal(syncLimits(commitWrite('docs-site-2', files), commitGrant('docs-site'))?.reason, 'branch_outside_grant', 'exactly the branch, never a prefix')
+  assert.equal(syncLimits(commitWrite('docs', files), commitGrant('docs-site'))?.reason, 'branch_outside_grant')
+  assert.equal(syncLimits(commitWrite('docs-site', [{ path: 'docs/other/x.md', content: 'x' }]), commitGrant('docs-site'))?.reason, 'path_outside_grant')
+  assert.equal(syncLimits(commitWrite('docs-site', [{ path: '.github/workflows/x.yml', content: 'x' }]))?.reason, 'reserved_path')
+  assert.equal(syncLimits(commitWrite('docs-site', [{ path: 'README.md', content: 'x' }]))?.reason, 'reserved_path', 'never a file at the top of the repository')
+  assert.equal(syncLimits(commitWrite('docs-site', [{ path: '../x/y.md', content: 'x' }]))?.reason, 'bad_files')
+  assert.equal(syncLimits({ ...commitWrite('docs-site', files), body: { files, force: true } })?.reason, 'merge_or_delete')
+  assert.equal(syncLimits(commitWrite('a..b', files))?.reason, 'bad_branch')
+  assert.equal(syncLimits(commitWrite('docs-site', Array.from({ length: 41 }, (_, k) => ({ path: `docs/roadmap/${k}.md`, content: 'x' }))))?.reason, 'bad_files', 'at most 40 files a commit')
+})
+
+test('github.commit: makes the branch from the default head, commits only what changed, never a file a person keeps', async () => {
+  const w = syncWorld()
+  const files = [{ path: 'docs/roadmap/plan.md', content: kept('one') }, { path: 'docs/roadmap/manifest.json', content: '{\n  "keptBy": "Kept by Slatebox"\n}\n' }]
+  const done = await syncPerform(w.client, commitWrite('docs-site', files), { grant: commitGrant('docs-site') })
+  assert.deepEqual(done.files.sort(), ['docs/roadmap/manifest.json', 'docs/roadmap/plan.md'])
+  const repo = w.repo()
+  const head = repo.commits.get(repo.branches.get('docs-site'))
+  assert.equal(head.parents[0], repo.branches.get('main'), 'made from the default head')
+  assert.match(head.message, /Slatebox-Recipe-Run: r1/)
+  assert.equal(repo.pulls.size, 0, 'no pull request')
+  assert.equal((await syncPerform(w.client, commitWrite('docs-site', files), { grant: commitGrant('docs-site') })).unchanged, true, 'the same files: no commit')
+  // a person's commit on that branch is expected (no hold); Slatebox writes over only its own files
+  w.github.commit(SYNC_REPO, { branch: 'docs-site', changes: { 'docs/roadmap/notes.md': 'mine\n' }, message: 'A person' })
+  const next = await syncPerform(w.client, commitWrite('docs-site', [{ path: 'docs/roadmap/plan.md', content: kept('two') }]), { grant: commitGrant('docs-site') })
+  assert.deepEqual(next.files, ['docs/roadmap/plan.md'])
+  assert.equal(repo.commits.get(repo.commits.get(repo.branches.get('docs-site')).parents[0]).message, 'A person', 'on top of the person\'s commit, fast-forward')
+  const theirs = await syncPerform(w.client, commitWrite('docs-site', [{ path: 'docs/roadmap/notes.md', content: kept('ours') }]), { grant: commitGrant('docs-site') })
+  assert.equal(theirs.refused, 'not_ours', 'onlyOurs, always')
+})
+
+test('github.commit to the default branch: only with defaultBranch in the grant; a protected branch never', async () => {
+  const w = syncWorld()
+  const files = [{ path: 'docs/roadmap/plan.md', content: kept('one') }]
+  assert.equal((await syncPerform(w.client, commitWrite('main', files), { grant: commitGrant('main') })).refused, 'default_branch')
+  assert.equal((await syncPerform(w.client, commitWrite('main', files), { grant: commitGrant('main', { defaultBranch: true }) })).refused, 'protected_branch', 'main is protected here')
+  w.repo().protected.delete('main')
+  const done = await syncPerform(w.client, commitWrite('main', files), { grant: commitGrant('main', { defaultBranch: true }) })
+  assert.deepEqual(done.files, ['docs/roadmap/plan.md'])
+  assert.equal(w.repo().commits.get(w.repo().branches.get('main')).files.get('docs/roadmap/plan.md'), kept('one'))
+})
+
+test('github.commit: a branch that moved is tried once more against its new head, then refused (branch_moved); never forced', async () => {
+  const w = syncWorld()
+  const files = [{ path: 'docs/roadmap/plan.md', content: kept('one') }]
+  await syncPerform(w.client, commitWrite('docs-site', files), { grant: commitGrant('docs-site') })
+  let moves = 1
+  const racing = { ...w.client, updateRef: async (repo, branch, sha) => {
+    if (moves-- > 0) w.github.commit(SYNC_REPO, { branch: 'docs-site', changes: { 'docs/roadmap/other.md': kept(`race ${moves}`) }, message: 'Someone else' })
+    return w.client.updateRef(repo, branch, sha)
+  } }
+  const retried = await syncPerform(racing, commitWrite('docs-site', [{ path: 'docs/roadmap/plan.md', content: kept('two') }]), { grant: commitGrant('docs-site') })
+  assert.deepEqual(retried.files, ['docs/roadmap/plan.md'], 'once more against the new head')
+  const always = { ...w.client, updateRef: async (repo, branch, sha) => {
+    w.github.commit(SYNC_REPO, { branch: 'docs-site', changes: { 'docs/roadmap/other.md': kept(String(Math.random())) }, message: 'Someone else' })
+    return w.client.updateRef(repo, branch, sha)
+  } }
+  const moved = await syncPerform(always, commitWrite('docs-site', [{ path: 'docs/roadmap/plan.md', content: kept('three') }]), { grant: commitGrant('docs-site') })
+  assert.equal(moved.refused, 'branch_moved')
+  assert.ok(!w.github.calls?.some?.((c) => c.body?.force), 'never forced')
+})
+
+test('a merged pull request\'s branch moves forward to the default head before the next commit (never back)', async () => {
+  const w = syncWorld()
+  const pr = (content) => ({ kind: 'github.pull_request', target: { repo: SYNC_REPO, branch: 'refs/heads/slatebox/roadmap' }, body: { files: [{ path: 'docs/roadmap/plan.md', content }], title: 'Update files kept by Slatebox', message: 'Update', body: '', trailer: 'Slatebox-Recipe-Run: r1', sync: true } })
+  const grant = { scope: { repos: [SYNC_REPO], branchPrefix: 'slatebox/roadmap', paths: ['docs/roadmap/**'] } }
+  const first = await syncPerform(w.client, pr(kept('one')), { grant })
+  assert.equal(first.opened, true)
+  const repo = w.repo()
+  // merged as a fast-forward, then main moves on
+  repo.branches.set('main', repo.branches.get('slatebox/roadmap'))
+  w.github.closePull(SYNC_REPO, Number(first.ref), { merged: true })
+  const mainHead = w.github.commit(SYNC_REPO, { changes: { 'src/app.js': 'x\n' }, message: 'Later work' })
+  const second = await syncPerform(w.client, pr(kept('two')), { grant })
+  assert.equal(second.opened, true, 'a new pull request for new changes')
+  assert.equal(repo.commits.get(repo.branches.get('slatebox/roadmap')).parents[0], mainHead, 'the branch moved forward to main first')
+  // a branch with commits of its own is never moved back
+  w.github.commit(SYNC_REPO, { branch: 'slatebox/roadmap', changes: { 'docs/roadmap/x.md': kept('x') }, message: 'More' })
+  w.github.closePull(SYNC_REPO, Number(second.ref))
+  const own = repo.branches.get('slatebox/roadmap')
+  await syncPerform(w.client, pr(kept('three')), { grant })
+  assert.equal(repo.commits.get(repo.branches.get('slatebox/roadmap')).parents[0], own)
+})
+
+test('GitHub\'s answers as Sync to GitHub\'s codes: 404 repo_access_lost, 403 app_cannot_write, protected branch', async () => {
+  assert.equal(syncErrorCode({ status: 404 }), 'repo_access_lost')
+  assert.equal(syncErrorCode({ status: 403, code: 'github_failed' }), 'app_cannot_write')
+  assert.equal(syncErrorCode({ status: 429, code: 'rate_limited' }), null, 'a rate limit retries through the queue')
+  assert.equal(syncErrorCode({ status: 502 }), null)
+  const w = syncWorld()
+  const files = [{ path: 'docs/roadmap/plan.md', content: kept('one') }]
+  const gone = { ...w.client, repo: async () => { throw Object.assign(new Error('GitHub answered 404.'), { status: 404 }) } }
+  assert.equal((await syncPerform(gone, commitWrite('docs-site', files), { grant: commitGrant('docs-site') })).refused, 'repo_access_lost')
+  const readOnly = { ...w.client, createTree: async () => { throw Object.assign(new Error('Resource not accessible by integration'), { status: 403, code: 'github_failed' }) } }
+  assert.equal((await syncPerform(readOnly, commitWrite('docs-site', files), { grant: commitGrant('docs-site') })).refused, 'app_cannot_write')
+  await syncPerform(w.client, commitWrite('docs-site', files), { grant: commitGrant('docs-site') })
+  w.repo().protected.add('docs-site')
+  assert.equal((await syncPerform(w.client, commitWrite('docs-site', [{ path: 'docs/roadmap/plan.md', content: kept('two') }]), { grant: commitGrant('docs-site') })).refused, 'protected_branch')
+  // a write that is not a sync's keeps failing as before
+  await assert.rejects(() => syncPerform(gone, { ...commitWrite('docs-site', files), body: { files, message: 'x' } }, { grant: commitGrant('docs-site') }))
+})
