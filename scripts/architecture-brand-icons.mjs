@@ -14,6 +14,10 @@ import { fileURLToPath } from 'node:url'
 
 export const SIMPLE_ICONS_VERSION = '16.39.0'
 export const BRANDS = Object.freeze(['mongodb', 'docker', 'githubactions', 'keycloak', 'caddy'])
+// Only icons Simple Icons gives under CC0: an icon its data marks with a license of its own (Keycloak's:
+// "custom", the Linux Foundation's trademark terms, from a repository with no license) is not written,
+// and that product keeps its role's public domain icon (review 2026-12-05).
+export const cc0 = (info) => !info?.license
 
 /** A path's numbers scaled by k (an arc's radii and end point; never its rotation or flags). */
 export function scalePath(d, k) {
@@ -74,7 +78,11 @@ function main(dir) {
     const svg = fs.readFileSync(path.join(dir, 'icons', `${slug}.svg`), 'utf8')
     const d = svg.match(/<path d="([^"]+)"/)[1]
     const info = list.find((x) => (x.slug || x.title.toLowerCase().replace(/[^a-z0-9]/g, '')) === slug)
-    const terms = info.license?.url || info.guidelines || null
+    if (!cc0(info)) {
+      console.log(`skipped ${slug}: Simple Icons lists its own license (${info.license.type}${info.license.url ? `, ${info.license.url}` : ''}), not CC0`)
+      continue
+    }
+    const terms = info.guidelines || null
     rows.push(`  ${slug}: Object.freeze(${JSON.stringify({ name: info.title, d: scalePath(d, 100 / 24), fillRule: 'nonzero', aspect: 1, hex: `#${info.hex}`, credit: { text: `${info.title} icon from Simple Icons (CC0 1.0)`, url: `https://simpleicons.org/?q=${slug}` }, source: info.source, ...(terms && { terms }), license: 'CC0-1.0' })}),`)
   }
   const out = `// Copyright (c) 2026 Slatebox LLC and Slatebox contributors. MIT License (LICENSE at the repository root).
@@ -89,7 +97,7 @@ ${rows.join('\n')}
 })
 `
   fs.writeFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../web/app/imports/api/common/architecture/brand-icons.mjs'), out)
-  console.log(`wrote ${BRANDS.length} brand icons`)
+  console.log(`wrote ${rows.length} brand icons`)
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv[2])

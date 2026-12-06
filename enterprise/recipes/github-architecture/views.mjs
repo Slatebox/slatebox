@@ -367,7 +367,10 @@ export function specViews(spec, { ref = null, flowState = {}, stateOut = {}, fol
     // owner 2026-12-01: the outside systems are ONE box here, linking to System context, where each is drawn
     const fold = foldOutside(spec, viewed, { el, repo })
     const r = fold.r
-    const shipped = r.nodes.filter((k) => ['library', 'api'].includes(elementRole(el.get(k))) || el.get(k)?.tags?.includes('shipped'))
+    // (a repository that is one library ships all of it: its parts stay in its own frame, never split
+    // into the system and a "Shipped to developers" frame drawn outside it; review 2026-12-05)
+    const wholeLibrary = Boolean(sys?.tags?.some((t) => t === 'library' || t === 'cli'))
+    const shipped = wholeLibrary ? [] : r.nodes.filter((k) => ['library', 'api'].includes(elementRole(el.get(k))) || el.get(k)?.tags?.includes('shipped'))
     const inside = r.nodes.filter((k) => !shipped.includes(k))
     const frames = [{ key: `boundary:${repo}`, text: product, members: inside }]
     if (shipped.length) frames.push({ key: `shipped:${repo}`, text: 'Shipped to developers', members: shipped })

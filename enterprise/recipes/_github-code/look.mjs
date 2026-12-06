@@ -61,7 +61,7 @@ export function ownerColors(owners) {
 export function roleLook(role, { colors, service, vendorIconId, brand } = {}) {
   const look = ROLE_LOOKS[role] || ROLE_LOOKS.service
   const vendor = vendorIconId ? vendorIcon(vendorIconId) : service ? vendorIcon(vendorIconFor(service, role)) : null
-  // a product drawn by its own icon (brand-icons.mjs: MongoDB, Docker, GitHub Actions, Keycloak, Caddy)
+  // a product drawn by its own icon (brand-icons.mjs: MongoDB, Docker, GitHub Actions, Caddy)
   const own = !vendor && brand && BRAND_ICONS[brand] ? BRAND_ICONS[brand] : null
   const icon = vendor ? null : own ? { name: own.name, d: own.d, fillRule: own.fillRule, aspect: own.aspect, brand } : roleIcon(role)
   return {

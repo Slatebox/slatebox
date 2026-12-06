@@ -8,7 +8,8 @@
 //   4  infrastructure reads as infrastructure: a compose file is a stack named by its folder, its services
 //      by their own names (never "docker-compose.yml server"), one-click kits that copy one stack drawn
 //      once, publish and release workflows counted in How it ships, tag filters in words, and MongoDB,
-//      Docker, GitHub Actions, Keycloak and Caddy drawn with their own icons (Simple Icons, CC0, credited)
+//      Docker, GitHub Actions and Caddy drawn with their own icons (Simple Icons, CC0, credited); Keycloak's
+//      Simple Icons entry carries a license of its own (not CC0), so it keeps its role's public domain icon
 // Run: node --import ./scripts/enterprise-resolve.mjs --test scripts/recipe-living-arch-quality.test.mjs
 import assert from 'node:assert/strict'
 import { generateKeyPairSync, randomBytes } from 'node:crypto'
@@ -19,7 +20,7 @@ import { manifest } from '../enterprise/recipes/github-architecture/manifest.mjs
 import { infraFacts } from '../enterprise/recipes/github-infrastructure/extract.mjs'
 import { buildInfraModel } from '../enterprise/recipes/github-infrastructure/model.mjs'
 import { BRAND_ICONS } from '../web/app/imports/api/common/architecture/brand-icons.mjs'
-import { scalePath } from './architecture-brand-icons.mjs'
+import { cc0, scalePath } from './architecture-brand-icons.mjs'
 import { memoryCollection } from '../enterprise/server/recipes/vendors/github/store.mjs'
 import { createVendor } from '../enterprise/server/recipes/vendors/github/index.mjs'
 import { loadMasterKey } from '../web/app/server/metering/vault.mjs'
@@ -41,6 +42,10 @@ function libraryFiles() {
     'boards/index.js': "export * from '../src/boards/grid'\n",
     'lines/index.js': "export * from '../src/core/line'\n",
     'shapes/index.js': "export * from '../src/shapes/catalog'\n",
+    // subpath shims of the built output (the engine's root boards/, workshops/, canvas/...): build files
+    'workshops/index.js': "module.exports = require('../dist/workshops.cjs')\n",
+    'workshops/model.js': "module.exports = require('../dist/workshop-model.cjs')\n",
+    'canvas/index.js': "module.exports = require('../dist/canvas.cjs')\n",
   }
   for (const f of ['slate', 'line', 'note', 'zoom', 'paint', 'export', 'media', 'path']) files[`src/core/${f}.ts`] = `import { keys } from '../operations/keys'\nexport const ${f} = keys\n`
   for (const f of ['apply', 'plan', 'values', 'keys', 'undo']) files[`src/operations/${f}.ts`] = `import { catalog } from '../shapes/catalog'\nexport const ${f} = catalog\n`
@@ -120,6 +125,13 @@ test('5: a library\'s parts are drawn with the imports between them, not a box p
   assert.ok(inner.length >= 2, `imports between the parts: ${inner.length}`)
   assert.ok(names.includes('Public API'), 'the part holding src/index is its public API')
   assert.ok(l2.graph.edges.some((e) => e.from === 'person:developers'), 'developers import its public API')
+  // (review 2026-12-05) shims that only re-export dist/ are build files, never a part named like a real one
+  assert.ok(!names.some((n) => /canvas/i.test(n)), `no part made of dist shims: ${names.join(', ')}`)
+  assert.equal(names.filter((n) => /^workshops\b/i.test(n)).length, 1, `one Workshops part (src/workshops), not its shim folder too: ${names.join(', ')}`)
+  // every part of a library is the library: all inside its frame, no "Shipped to developers" frame beside it
+  assert.ok(!l2.graph.frames.some((f) => /shipped/i.test(f.text)), l2.graph.frames.map((f) => f.text).join(', '))
+  const frame = l2.graph.frames.find((f) => f.text === 'SketchJS')
+  assert.ok(parts(l2).every((n) => frame.members.includes(n.key)), 'every part in the library\'s frame')
 })
 
 test('5: a docs site is drawn as its site and its sections, with the links between them, never empty', async () => {
@@ -233,8 +245,8 @@ test('4: a compose file is a stack named by its folder, its services by their ow
   assert.ok(!texts.some((t) => /\.ya?ml\b|compose\.yaml|docker-compose/.test(t)), `no box or frame named after a file: ${texts.filter((t) => /ya?ml/.test(t)).join(' | ')}`)
   const frames = ov.graph.frames.map((f) => f.text)
   assert.ok(frames.includes('Self-host stack'), frames.join(', '))
-  assert.equal(frames.filter((t) => /Casaos|Umbrel/.test(t)).length, 1, 'the two kits are one stack')
-  assert.ok(frames.includes('Casaos, Umbrel stacks'))
+  assert.equal(frames.filter((t) => /CasaOS|Umbrel/.test(t)).length, 1, 'the two kits are one stack')
+  assert.ok(frames.includes('CasaOS, Umbrel stacks'))
   assert.ok(frames.includes('Self-host image'), 'the one-container image and what it bundles')
   const stack = ov.graph.frames.find((f) => f.text === 'Self-host stack')
   const names = stack.members.map((k) => first(ov.graph.nodes.find((n) => n.key === k)))
@@ -243,21 +255,27 @@ test('4: a compose file is a stack named by its folder, its services by their ow
   assert.ok(ov.notes.some((n) => /the same images in .*casaos.*umbrel/.test(n.text)), 'the legend names every kit folder')
 })
 
-test('4: MongoDB, Caddy, Keycloak, Docker and GitHub Actions are drawn with their own icons, credited', async () => {
+test('4: MongoDB, Caddy, Docker and GitHub Actions are drawn with their own icons, credited; Keycloak (not CC0) keeps its role icon', async () => {
   const out = await infraRun()
   const ov = slateOf(out, 'infra-overview', INFRA)
   const brand = (name) => ov.graph.nodes.find((n) => first(n) === name && n.icon?.brand)?.icon.brand
   assert.equal(brand('MongoDB'), 'mongodb')
   assert.equal(brand('Proxy'), 'caddy')
-  assert.equal(brand('Keycloak'), 'keycloak')
-  assert.match(ov.notes.find((n) => n.key === 'icons').text, /Caddy, Keycloak, MongoDB icons from Simple Icons \(CC0 1\.0\); each is its owner's trademark\./)
+  // Simple Icons lists Keycloak's icon under the Linux Foundation's trademark terms, not CC0: never drawn
+  assert.equal(brand('Keycloak'), undefined)
+  assert.ok(ov.graph.nodes.find((n) => first(n) === 'Keycloak')?.icon?.d, 'Keycloak keeps its role icon')
+  assert.match(ov.notes.find((n) => n.key === 'icons').text, /Caddy, MongoDB icons from Simple Icons \(CC0 1\.0\); each is its owner's trademark\./)
+  assert.ok(!/Keycloak/.test(ov.notes.find((n) => n.key === 'icons').text), 'no CC0 credit for an icon that is not CC0')
   const ships = slateOf(out, 'infra-deploys', INFRA)
   assert.ok(ships.graph.nodes.filter((n) => n.key.endsWith('#on')).every((n) => n.icon?.brand === 'githubactions'), 'each workflow by the GitHub Actions icon')
   assert.match(ships.notes.find((n) => n.key === 'icons').text, /GitHub Actions/)
   // the icons: Simple Icons' own paths, scaled to the 100-unit box (never redrawn)
-  for (const k of ['mongodb', 'docker', 'githubactions', 'keycloak', 'caddy']) {
+  for (const k of ['mongodb', 'docker', 'githubactions', 'caddy']) {
     assert.ok(BRAND_ICONS[k]?.d && BRAND_ICONS[k].license === 'CC0-1.0' && /simpleicons\.org/.test(BRAND_ICONS[k].credit.url), k)
   }
+  assert.equal(BRAND_ICONS.keycloak, undefined, 'no icon Simple Icons gives under a license of its own')
+  assert.equal(cc0({ title: 'Keycloak', license: { type: 'custom', url: 'https://www.linuxfoundation.org/legal/trademark-usage' } }), false)
+  assert.equal(cc0({ title: 'Caddy' }), true)
   assert.equal(scalePath('M12 0a12 12 0 1 0 0 24A12 12 0 0 0 12 0z', 100 / 24), 'M50 0a50 50 0 1 0 0 100A50 50 0 0 0 50 0z')
   assert.equal(scalePath('M1 1a1.5 1.5 0 01-1.5 1.5', 2), 'M2 2a3 3 0 0 1-3 3')
 })
@@ -282,7 +300,7 @@ test('4: the model keeps one stack per kit set and a service per compose service
   const facts = Object.fromEntries(Object.entries(INFRA_FILES).map(([p, t]) => [p, infraFacts(p, t)]).filter(([, f]) => Object.keys(f).length))
   const m = buildInfraModel({ repo: INFRA, sha: 'abc', facts })
   const stacks = m.resources.filter((r) => r.kind === 'stack')
-  assert.deepEqual(stacks.map((s) => s.name).sort(), ['Casaos, Umbrel stacks', 'Self-host image', 'Self-host stack'])
+  assert.deepEqual(stacks.map((s) => s.name).sort(), ['CasaOS, Umbrel stacks', 'Self-host image', 'Self-host stack'])
   assert.ok(!m.resources.some((r) => r.kind === 'server' && /\.ya?ml$/.test(r.name)))
   assert.deepEqual(m.resources.filter((r) => r.stack === 'compose:acme/ops:self-host/compose.yaml').map((r) => [r.name, r.kind]).sort(), [['App', 'service'], ['MongoDB', 'database'], ['Proxy', 'service']])
 })
