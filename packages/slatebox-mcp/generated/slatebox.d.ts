@@ -10699,7 +10699,7 @@ declare namespace slatebox.slates {
     userMessage?: string;
     /** Required with a canvas plan: the slate revision you read (slates.get, GET /slates/{shareId}). The edit is refused with 409 slate_changed only if a note or setting it changes was changed after that revision; adding notes never conflicts. Leaving it out is refused with 400 invalid_request. Workshop and map edits carry their own expectedRevision in the plan, and send none here. (at least 0) */
     expectedRevision?: number;
-    plan: CanvasPlan | WorkshopEditsPlan | WorkshopUndoPlan | WorkshopMovePlan | PresentationOrderPlan | WorkshopLinePlan | MapAuthoringPlan | AddComponentPlan;
+    plan: CanvasPlan | WorkshopEditsPlan | WorkshopUndoPlan | WorkshopMovePlan | PresentationOrderPlan | WorkshopLinePlan | WorkshopReshapePlan | MapAuthoringPlan | AddComponentPlan;
     /** preview returns what would change and saves nothing. (default "save") */
     mode?: "save" | "preview";
   }): Promise<({
@@ -11298,7 +11298,7 @@ declare namespace slatebox.smartComponents {
 }
 
 declare namespace slatebox.smartComponents {
-  /** Change a board in words. Changes a smart component, or any other board you may edit (not a map), from plain words, as a person asks a board in its conversation: "add a Blocked lane that holds three", "cards move one step at a time", "rename Onsite to Final round". The board's own agent answers (reply) and proposes the change, which is saved as workshop_edits by the rules every edit meets (outcome saved). It removes nothing: an edit that would remove a card, a lane, a rule or a link is answered in held, not made, for a person to agree to (slates.applyOperations makes it, held for the person in a script). outcome reply: it only answered (a question, or nothing to change); needs_person: what it proposed breaks a board rule (Move anyway) or only removes, which a person agrees to first. Metered as the board's conversation; one reply at a time, a wait shared with your own board conversations. boardId names the board on a slate of several (slates.get boards[]). A map answers 422 not_supported: change it with slates.applyOperations. @scope slates:write */
+  /** Change a board in words. Changes a smart component, or any other board you may edit (not a map), from plain words, as a person asks a board in its conversation: "add a Blocked lane that holds three", "cards move one step at a time", "rename Onsite to Final round", "make this a roadmap by quarter" (a reshape: THIS board in a new structure, every card kept, saved with a receiptId for undo; reshaped true). The board's own agent answers (reply) and proposes the change, which is saved as workshop_edits by the rules every edit meets (outcome saved). It removes nothing: an edit that would remove a card, a lane, a rule or a link is answered in held, not made, for a person to agree to (slates.applyOperations makes it, held for the person in a script). outcome reply: it only answered (a question, or nothing to change); needs_person: what it proposed breaks a board rule (Move anyway) or only removes, which a person agrees to first. Metered as the board's conversation; one reply at a time, a wait shared with your own board conversations. boardId names the board on a slate of several (slates.get boards[]). A map answers 422 not_supported: change it with slates.applyOperations. @scope slates:write */
   function refine(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId: string;
@@ -11322,6 +11322,8 @@ declare namespace slatebox.smartComponents {
     report?: Record<string, unknown>;
     /** workshop_edits it proposed that remove something, not made: a person agrees first. */
     held?: Array<Record<string, unknown>>;
+    /** True when the board took a new structure in place (a quarter timeline, roadmap lanes, a kanban): every card kept, report.reshaped says where; undo_workshop_edit with receiptId puts it back. */
+    reshaped?: boolean;
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }
@@ -14237,6 +14239,47 @@ interface WorkshopMovePlan {
     expectedRevision: number;
     /** True to move it anyway when the board's rules refuse it (a 409 move_refused with overridable true), once the person agreed to break that rule. Held for the person to confirm (confirmation_required, rule breaks_board_rule); the card shows who moved it anyway and when. */
     override?: boolean;
+    /** The board (slates.get boards[].id; main is the first). Required when the slate holds several boards. */
+    boardId?: string;
+  }>;
+  [key: string]: unknown;
+}
+
+/** Reshape THIS board in place, the way its chat does: new columns (a quarter timeline, roadmap lanes, a kanban), every card moved into them. No card is ever dropped: a card no placement places, or one a column's limit has no room for, waits in Unsorted. Columns kept with from keep their rules. The columns it takes away are reported as removals. undo_workshop_edit with its receiptId puts the board back as it was. */
+interface WorkshopReshapePlan {
+  /** (at least 1 characters) */
+  message: string;
+  /** (1–1 items) */
+  operations: Array<{
+    kind: "reshape_workshop";
+    reshape: {
+      /** same keeps the board's kind (the default for a board of plain columns and a launch plan); lanes makes it plain columns (a launch plan, pipeline or budget as a kanban, roadmap or timeline). */
+      as?: "same" | "lanes";
+      /** (1–120 characters) */
+      title?: string;
+      /** The new columns in order. from: the id of the current column a new one continues (it keeps its cards, limit and rules). (2–5 items) */
+      lanes: Array<{
+        /** (1–60 characters) */
+        label: string;
+        /** (1–64 characters) */
+        from?: string;
+        /** (1 to 24) */
+        capacity?: number;
+        [key: string]: unknown;
+      }>;
+      /** Where each card goes: a card (id or name) and a new column's label. A card no placement or from places waits in Unsorted. (at most 48 items) */
+      placements?: Array<{
+        /** (1–200 characters) */
+        card: string;
+        /** (1–60 characters) */
+        lane: string;
+        [key: string]: unknown;
+      }>;
+    };
+    /** Limits and rules for the new columns, in the board's own sentences ("Set capacity of Q1 to 3"). (1–12 items) */
+    commands?: string[];
+    /** (at least 0) */
+    expectedRevision: number;
     /** The board (slates.get boards[].id; main is the first). Required when the slate holds several boards. */
     boardId?: string;
   }>;

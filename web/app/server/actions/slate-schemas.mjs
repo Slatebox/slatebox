@@ -107,6 +107,33 @@ export const slateComponents = {
     description:
       'Put the workshop back as it was before one of your saved edits, only while nothing has changed since (otherwise 409 slate_changed with the board as it stands).',
   },
+  WorkshopReshapePlan: {
+    ...onePlan({
+      ...onBoard(record({
+        kind: { const: 'reshape_workshop' },
+        reshape: {
+          ...record({
+            as: { type: 'string', enum: ['same', 'lanes'], description: 'same keeps the board\'s kind (the default for a board of plain columns and a launch plan); lanes makes it plain columns (a launch plan, pipeline or budget as a kanban, roadmap or timeline).' },
+            title: { type: 'string', minLength: 1, maxLength: 120 },
+            lanes: {
+              type: 'array', minItems: 2, maxItems: 5, description: 'The new columns in order. from: the id of the current column a new one continues (it keeps its cards, limit and rules).',
+              items: record({ label: { type: 'string', minLength: 1, maxLength: 60 }, from: { type: 'string', minLength: 1, maxLength: 64 }, capacity: { type: 'integer', minimum: 1, maximum: 24 } }, ['label']),
+            },
+            placements: {
+              type: 'array', maxItems: 48, description: 'Where each card goes: a card (id or name) and a new column\'s label. A card no placement or from places waits in Unsorted.',
+              items: record({ card: { type: 'string', minLength: 1, maxLength: 200 }, lane: { type: 'string', minLength: 1, maxLength: 60 } }, ['card', 'lane']),
+            },
+          }, ['lanes']),
+          additionalProperties: false,
+        },
+        commands: { type: 'array', minItems: 1, maxItems: 12, items: { type: 'string', minLength: 1, maxLength: 1000 }, description: 'Limits and rules for the new columns, in the board\'s own sentences ("Set capacity of Q1 to 3").' },
+        expectedRevision: revision,
+      }, ['kind', 'reshape', 'expectedRevision'])),
+      additionalProperties: false,
+    }),
+    description:
+      'Reshape THIS board in place, the way its chat does: new columns (a quarter timeline, roadmap lanes, a kanban), every card moved into them. No card is ever dropped: a card no placement places, or one a column\'s limit has no room for, waits in Unsorted. Columns kept with from keep their rules. The columns it takes away are reported as removals. undo_workshop_edit with its receiptId puts the board back as it was.',
+  },
   AddComponentPlan: {
     ...onePlan({
       ...record({

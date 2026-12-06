@@ -98,7 +98,7 @@ export const smartComponentsRefine = defineAction({
   id: 'smartComponents.refine',
   title: 'Change a board in words',
   description:
-    'Changes a smart component, or any other board you may edit (not a map), from plain words, as a person asks a board in its conversation: "add a Blocked lane that holds three", "cards move one step at a time", "rename Onsite to Final round". The board\'s own agent answers (reply) and proposes the change, which is saved as workshop_edits by the rules every edit meets (outcome saved). It removes nothing: an edit that would remove a card, a lane, a rule or a link is answered in held, not made, for a person to agree to (slates.applyOperations makes it, held for the person in a script). outcome reply: it only answered (a question, or nothing to change); needs_person: what it proposed breaks a board rule (Move anyway) or only removes, which a person agrees to first. Metered as the board\'s conversation; one reply at a time, a wait shared with your own board conversations. boardId names the board on a slate of several (slates.get boards[]). A map answers 422 not_supported: change it with slates.applyOperations.',
+    'Changes a smart component, or any other board you may edit (not a map), from plain words, as a person asks a board in its conversation: "add a Blocked lane that holds three", "cards move one step at a time", "rename Onsite to Final round", "make this a roadmap by quarter" (a reshape: THIS board in a new structure, every card kept, saved with a receiptId for undo; reshaped true). The board\'s own agent answers (reply) and proposes the change, which is saved as workshop_edits by the rules every edit meets (outcome saved). It removes nothing: an edit that would remove a card, a lane, a rule or a link is answered in held, not made, for a person to agree to (slates.applyOperations makes it, held for the person in a script). outcome reply: it only answered (a question, or nothing to change); needs_person: what it proposed breaks a board rule (Move anyway) or only removes, which a person agrees to first. Metered as the board\'s conversation; one reply at a time, a wait shared with your own board conversations. boardId names the board on a slate of several (slates.get boards[]). A map answers 422 not_supported: change it with slates.applyOperations.',
   toolset: 'drafting',
   kind: 'write',
   scope: 'slates:write',
@@ -129,6 +129,7 @@ export const smartComponentsRefine = defineAction({
       receiptId: { type: 'string', description: 'For undo_workshop_edit.' },
       report: { type: 'object', description: 'What the edits did, as slates.applyOperations reports it.' },
       held: { type: 'array', items: { type: 'object' }, description: 'workshop_edits it proposed that remove something, not made: a person agrees first.' },
+      reshaped: { type: 'boolean', description: 'True when the board took a new structure in place (a quarter timeline, roadmap lanes, a kanban): every card kept, report.reshaped says where; undo_workshop_edit with receiptId puts it back.' },
     },
     required: ['shareId', 'boardId', 'outcome', 'reply', 'edits'],
   },
@@ -151,6 +152,20 @@ export const smartComponentsRefine = defineAction({
     const turn = await serviceOf(ctx.deps).refine(principal, { shareId: slate.shareId, boardId, revision, words: input.words, map: false, workshop })
     const said = { shareId: slate.shareId, boardId, reply: turn.reply }
     if (turn.needsPerson) return { status: 200, body: { ...said, outcome: 'needs_person', edits: 0, revision } }
+    // THIS board in a new structure, every card kept: saved as one reshape_workshop by the same reading the person's Keep
+    // makes (board-reshape.mjs), with its receipt for undo_workshop_edit.
+    if (turn.reshape) {
+      const saved = await applyOperations.handler(principal, {
+        shareId: slate.shareId,
+        userMessage: input.words,
+        plan: { message: (turn.reply || 'Reshaped the board.').slice(0, 400), operations: [{ kind: 'reshape_workshop', ...(input.boardId && { boardId }), reshape: turn.reshape.spec, ...(turn.reshape.commands && { commands: turn.reshape.commands }), expectedRevision: revision }] },
+      }, { ...ctx, action: applyOperations, mode: 'save', idempotencyKey: ctx.idempotencyKey ?? `refine-${randomUUID()}` })
+      const body = saved.body || {}
+      return {
+        status: saved.status || 200,
+        body: { ...said, outcome: 'saved', edits: 0, reshaped: true, ...(Number.isInteger(body.revision) && { revision: body.revision }), ...(body.receiptId && { receiptId: body.receiptId }), ...(body.report && { report: body.report }) },
+      }
+    }
     if (!turn.edits.length) return { status: 200, body: { ...said, outcome: 'reply', edits: 0, revision } }
     const held = turn.edits.filter((edit) => REMOVING.test(edit.kind))
     const edits = turn.edits.filter((edit) => !REMOVING.test(edit.kind))

@@ -12,6 +12,7 @@ export const WORKSHOP_OPERATION_KINDS = Object.freeze([
   'update_map_outcome',
   'connect_workshop_card',
   'disconnect_workshop_card',
+  'reshape_workshop',
 ])
 
 // add_component adds a whole board (an agent's, exec's): it reaches open canvases through

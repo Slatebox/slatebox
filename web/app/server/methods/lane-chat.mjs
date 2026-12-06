@@ -1,6 +1,7 @@
 import { catalogEntry } from 'slateboxjs/catalog'
 import { laneEditFormats, proposeLaneReply } from '../../imports/api/common/lane-conversation.mjs'
 import { gridEditFormats } from '../../imports/api/common/grid-chat.mjs'
+import { reshapeBoard, withoutDeadKeep } from '../../imports/api/common/board-reshape.mjs'
 import { codePromptText, promptText } from '../ai-control/prompts/index.mjs'
 
 // The description is a prompt (tool.propose_workshop_edits); laneTool() sends the published one.
@@ -16,6 +17,19 @@ export const laneChangeTool = {
       recommend:{type:'object', additionalProperties:false, required:['component','why'], properties:{
         component:{type:'string', minLength:1, maxLength:60, description:'A catalog component id, such as sales-pipeline, budget, team-board or launch-plan.'},
         why:{type:'string', minLength:1, maxLength:300},
+      }},
+      // THIS board in a new structure (a quarter timeline, roadmap lanes, a kanban), every card kept (board-reshape.mjs).
+      reshape:{type:'object', additionalProperties:false, required:['lanes'], properties:{
+        as:{type:'string', enum:['same','lanes'], description:'same keeps the board kind; lanes makes it plain columns (a launch plan as a kanban, roadmap or timeline).'},
+        title:{type:'string', minLength:1, maxLength:120},
+        lanes:{type:'array', minItems:2, maxItems:5, description:'The new columns in order.', items:{type:'object', additionalProperties:false, required:['label'], properties:{
+          label:{type:'string', minLength:1, maxLength:60},
+          from:{type:'string', minLength:1, maxLength:64, description:'@id of the current column this one continues: it keeps its cards and rules.'},
+          capacity:{type:'integer', minimum:1, maximum:24},
+        }}},
+        placements:{type:'array', maxItems:48, description:'Where each card goes: @id of the card and the label of a new column.', items:{type:'object', additionalProperties:false, required:['card','lane'], properties:{
+          card:{type:'string', minLength:1, maxLength:200}, lane:{type:'string', minLength:1, maxLength:60},
+        }}},
       }},
     },
   },
@@ -97,10 +111,13 @@ export function prepareLaneReply(input, workshop, selection) {
   const commands = input?.commands
   if (typeof input?.reply !== 'string' || !input.reply.trim() || input.reply.length > 1200 ||
       (commands !== undefined && (!Array.isArray(commands) || commands.length < 1 || commands.length > 12))) throw Error('Invalid workshop proposal.')
-  // A reply that only recommends another kind of board: words and the component, no proposal.
+  // THIS board in a new structure: every card kept, then the limits and rules said for the new columns (commands, by
+  // their names). One preview with Keep and Discard; Keep saves it again from `reshape` on the board as stored.
+  if (input.reshape !== undefined) return reshapeReply(input, workshop)
+  // A reply that only recommends another kind of board: words and the component, no proposal (and so no Keep in its words).
   if (commands === undefined) {
     if (!input?.recommend) throw Error('Invalid workshop proposal.')
-    return { reply: input.reply.trim(), workshop: null, ...(recommend && { recommend }) }
+    return { reply: withoutDeadKeep(input.reply), workshop: null, ...(recommend && { recommend }) }
   }
   let next = workshop
   let override = null
@@ -112,7 +129,7 @@ export function prepareLaneReply(input, workshop, selection) {
     if (made.workshop) next = made.workshop
     if (made.override) override = made
   }
-  if (action && next === workshop) return { reply: input.reply.trim(), workshop: null, action, ...(recommend && { recommend }) }
+  if (action && next === workshop) return { reply: withoutDeadKeep(input.reply), workshop: null, action, ...(recommend && { recommend }) }
   // A move the rules refuse, offered as "Move anyway": said in the board's words, alone (move-anyway.mjs).
   if (override) {
     if (commands.length > 1) throw Error(override.reply)
@@ -120,3 +137,12 @@ export function prepareLaneReply(input, workshop, selection) {
   }
   return { reply: input.reply.trim(), workshop: next, ...(action && { action }), ...(recommend && { recommend }) }
 }
+
+function reshapeReply(input, workshop) {
+  const commands = input.commands ?? []
+  const made = reshapeBoard(workshop, input.reshape, commands)
+  return { reply: (input.reply.trim() + ' ' + made.said).slice(0, 1200), workshop: made.workshop, reshape: { spec: input.reshape, ...(commands.length && { commands }) } }
+}
+
+/** Words for the person that propose nothing (a plain-text answer): no Keep in them, as no Keep is shown. */
+export { withoutDeadKeep }

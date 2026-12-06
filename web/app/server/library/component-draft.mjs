@@ -98,6 +98,8 @@ export function createComponentDrafts({ draft, library, chat = null, editsBetwee
     // a move the board's rules refuse ("Move anyway") is a person's call: said, never made here
     if (turn?.override) return { reply, edits: [], needsPerson: true }
     if (!turn?.workshop) return { reply, edits: [], needsPerson: false }
+    // THIS board in a new structure (board-reshape.mjs): no edits make it; it is saved as one reshape_workshop
+    if (turn.reshape?.spec) return { reply, edits: [], needsPerson: false, reshape: turn.reshape }
     return { reply, edits: editsBetween(workshop, turn.workshop), needsPerson: false }
   }
   return { draft: draftComponent, refine: refineComponent }
