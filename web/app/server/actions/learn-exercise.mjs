@@ -18,7 +18,7 @@ import { projectIdInput } from './project-schemas.mjs'
 import { applyToCanvas } from './slate-operations.mjs'
 import { ideasReveal } from './ideas.mjs'
 import { atLeast } from '../../imports/api/common/project-roles.mjs'
-import { EXERCISE_TEMPLATES, SESSION_STATES, sessionView } from '../../imports/api/common/learn/exercises.mjs'
+import { EXERCISE_TEMPLATES, SESSION_STATES, decisionKey, sessionView, voteChoices } from '../../imports/api/common/learn/exercises.mjs'
 import { IDEA_LIMITS } from '../../imports/api/common/private-ideas.mjs'
 import { voteView } from '../../imports/api/common/voting.mjs'
 import { isVotable, votableNotes } from '../voting/notes.mjs'
@@ -127,9 +127,16 @@ async function tallyIdeas(session, slate, deps) {
   if (round && round.status !== 'revealed') await deps.learn.sessions.tally(session._id, 'ideas', round.id, ideaCounts(round))
   return round
 }
+// Also what the vote chose, under the inject it was about, for the after-action report (dots per note, never who).
 async function tallyVotes(session, slate, deps) {
   const round = (await deps.voting.read(slate._id))?.round
-  if (round) await deps.learn.sessions.tally(session._id, 'votes', round.id, voteCounts(round))
+  if (round) {
+    await deps.learn.sessions.tally(session._id, 'votes', round.id, voteCounts(round))
+    if (deps.learn.sessions.decide) {
+      const fresh = (await deps.learn.courses.slateById(slate._id)) || slate
+      await deps.learn.sessions.decide(session._id, decisionKey(session), round.id, voteChoices(round, fresh.nodes))
+    }
+  }
   return round
 }
 

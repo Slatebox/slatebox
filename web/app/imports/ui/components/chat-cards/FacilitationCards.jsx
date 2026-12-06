@@ -150,13 +150,17 @@ export function SignOffCard({ card, busy, onPress }) {
 export function EvidenceCard({ card, busy, onPress }) {
   const [destination, setDestination] = useState(card.destination ?? '')
   const [target, setTarget] = useState(card.target ?? '')
-  return <Shell kind="evidence" title="Send to a compliance tool">
+  // a training report or after-action report (learn.evidence.*) goes the same way as a signed-off version
+  const report = card.report || null
+  return <Shell kind="evidence" title={report ? (report.kind === 'exercise' ? 'Send the after-action report' : 'Send training evidence') : 'Send to a compliance tool'}>
     {card.by && <Typography variant="caption" color="text.secondary">{card.by} prepared this for you.</Typography>}
+    {report && <Typography variant="body2" data-evidence-report={report.reportId}>{report.title}{report.line ? `: ${report.line}` : ''}</Typography>}
     <TextField select size="small" label="Compliance tool" value={destination} onChange={(e) => setDestination(e.target.value)}>
       {card.destinations.map((d) => <MenuItem key={d.id} value={d.id}>{d.name}{d.connected ? '' : ' (not connected)'}</MenuItem>)}
     </TextField>
     <TextField size="small" label="Where it goes (a control's id or link)" value={target} onChange={(e) => setTarget(e.target.value)} />
-    <Typography variant="caption" color="text.secondary">Sends the signed-off version's PDF report. Only your click sends it.</Typography>
+    {report?.controls?.length > 0 && <Typography variant="caption" color="text.secondary" data-evidence-controls>Suggested controls: {report.controls.join(', ')}. Change it to any control you pick.</Typography>}
+    <Typography variant="caption" color="text.secondary">{report ? 'Sends its signed PDF report.' : 'Sends the signed-off version\'s PDF report.'} Only your click sends it.</Typography>
     <Box sx={row}>
       <Button size="small" variant="contained" disableElevation disabled={busy || !destination || !target.trim()} onClick={() => onPress('send', { destination, target })} data-card-press="send">Send</Button>
       <Button size="small" disabled={busy} onClick={() => onPress('cancel')} data-card-press="cancel">Not now</Button>

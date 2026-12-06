@@ -8,6 +8,8 @@
 //   buildExerciseBoard(...)     a template's board: { version, title, lanes, cards, behaviour }
 //   sessionView(session, who)   the session as one person may read it: injects not yet revealed carry no words
 //   creditOf(participant)       credited: joined and contributed (an idea, a dot or a card moved)
+//   voteChoices(round, nodes)   what a vote chose: the notes with dots, most first (for the after-action report)
+//   decisionKey(session)        which inject a vote is about: the one revealed last ('round' for a round-only run)
 
 export const EXERCISE_TEMPLATES = Object.freeze({
   'incident-tabletop': Object.freeze({
@@ -125,6 +127,29 @@ export function sessionView(session, { userId = null, now = Date.now() } = {}) {
     credited: mine ? mine.credited === true : false,
     ...(session.state === 'closed' && { closedAt: iso(session.closedAt), creditedCount: people.filter((p) => p.credited).length }),
   }
+}
+
+/**
+ * What a dot vote chose, as an after-action report keeps it: the notes that got dots, most first (at most `most`), each
+ * { text (its first line), dots }. Counts only: never who put a dot where.
+ */
+export function voteChoices(round, nodes = [], { most = 3 } = {}) {
+  const dots = new Map()
+  for (const ballot of Object.values(round?.ballots || {})) {
+    for (const noteId of Array.isArray(ballot?.notes) ? ballot.notes : []) dots.set(noteId, (dots.get(noteId) || 0) + 1)
+  }
+  const textOf = new Map((nodes || []).filter((node) => node?.options?.id).map((node) => [node.options.id, String(node.options.text || '').split('\n')[0].replace(/\s+/g, ' ').trim().slice(0, 160)]))
+  return [...dots.entries()]
+    .filter(([noteId, n]) => n > 0 && textOf.get(noteId))
+    .sort((a, b) => b[1] - a[1] || textOf.get(a[0]).localeCompare(textOf.get(b[0])))
+    .slice(0, most)
+    .map(([noteId, n]) => ({ text: textOf.get(noteId), dots: n }))
+}
+
+/** The inject a vote in this run is about: the one revealed last, or 'round' when the run has no injects revealed. */
+export function decisionKey(session) {
+  const revealed = (session?.injects || []).filter((inject) => inject.revealedAt)
+  return revealed.length ? revealed[revealed.length - 1].id : 'round'
 }
 
 const iso = (value) => (value ? new Date(value).toISOString() : null)

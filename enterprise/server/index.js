@@ -56,7 +56,8 @@ export function register(api, context) {
   registerAgentPolicy(api)
   // Team learning (./learn): the report across a team's courses, rules that assign courses and remind before a
   // certificate lapses, and certificates as compliance evidence. Team admins only; its own checks.
-  registerTeamLearning(api)
+  // Its training and exercise evidence sends through the compliance tools service below (null while that is off).
+  registerTeamLearning(api, { evidence: () => started?.evidence ?? null })
   // Recipes: agents that keep a project's slates up to date (./recipes). Their own switches.
   registerRecipes(api, context)
   // Kubernetes clusters for Living architecture's infrastructure view (./infra/kubernetes): a read-only

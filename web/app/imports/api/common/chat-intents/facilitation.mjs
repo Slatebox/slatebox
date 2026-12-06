@@ -212,6 +212,16 @@ export const FACILITATION_ROWS = [
   { intent: 'signoff', actionId: 'slates.attest', card: 'sign-off', personOnly: true, mcpTool: 'request_sign_off',
     personOnlyReason: 'A sign-off is the person\'s own word that they reviewed this version, so only their click signs it. An agent asks for one with request_sign_off.',
     match: (w) => re(String.raw`mark\s+(?:this|it|the\s+slate)?\s*(?:as\s+)?reviewed|sign\s+(?:it\s+|this\s+)?off(?:\s+on\s+(?:this|it|the\s+slate|this\s+version))?|approve\s+this(?:\s+slate|\s+version)?|attest(?:\s+this)?`).test(w) ? {} : null },
+  // training and exercise evidence (a team's course completions, a tabletop's after-action report): before the slate's
+  // own evidence row, so "send our security training evidence to Sprinto" is never read as this slate's sign-off
+  { intent: 'evidence.training', actionId: 'learn.evidence.send', card: 'evidence', personOnly: true, mcpTool: 'make_training_evidence',
+    personOnlyReason: 'Sending evidence to a compliance tool is an outward write, so only the person\'s click sends it. An agent makes the report with make_training_evidence; the person sends it.',
+    match: (w) => {
+      const m = w.match(re(String.raw`(?:send|upload|push|attach|file|share)\s+(?:the\s+|our\s+|my\s+|this\s+(?:year'?s\s+)?|last\s+)?(?:team'?s?\s+)?(?:(security|security\s+awareness|annual(?:\s+security)?|compliance)\s+)?(training|course|courses|tabletop|ransomware\s+tabletop|incident\s+response\s+exercise|exercise|after-?action)(?:\s+(?:completion|completions|evidence|report|records?|certificates?|results))*\s+(?:to|into|in)\s+(?:the\s+|our\s+|my\s+)?(${EVIDENCE_TOOLS})`))
+      if (!m) return null
+      const tool = m[3].toLowerCase().replace(/\s+/g, '')
+      return { kind: /tabletop|exercise|after-?action/.test(m[2]) ? 'exercise' : 'training', destination: /^compliance/.test(tool) ? null : tool.replace(/automation$/, '').replace(/logic$/, '').replace(/^a-?lign$/, 'align') }
+    } },
   { intent: 'evidence.send', actionId: 'evidence.send', card: 'evidence', personOnly: true, mcpTool: 'request_evidence_send',
     personOnlyReason: 'Sending evidence to a compliance tool is an outward write, so only the person\'s click sends it. An agent prepares it with request_evidence_send.',
     match: (w) => {
