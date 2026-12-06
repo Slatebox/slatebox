@@ -1,0 +1,170 @@
+// TEST v2.10.11 infographic assessment (2026-12-05), items 2 and 4: what an infographic says about named products, and
+// whether the page is what was asked for.
+//   - "Slatebox vs Excalidraw and tldraw" printed "Excalidraw and tldraw grant complete self-hosting freedom" and
+//     "Choose Slatebox for database diagrams, Excalidraw for UI mockups": no source said either, and the number check
+//     never reads sentences. A sentence that names a product is printed only when a backed fact says it.
+//   - A brief that names Slatebox or a product slatebox.com compares it with is grounded in those compare pages.
+//   - "X vs Y" is drawn as a comparison section; "the 5 stages" keeps five (the plan is asked once, and fit trims that
+//     list last); steps never wear an empty badge; a timeline's pills never repeat its labels.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { claimBacked, dropUnbackedProductClaims, productsIn, tidyTimelines, withIcons } from '../web/app/server/infographics/content.mjs'
+import { comparisonAsk, compareUrlsFor, namedProducts, requestedCounts } from '../web/app/server/infographics/compare.mjs'
+import { planAdvice, planInfographic, settlePlan } from '../web/app/server/infographics/pipeline.mjs'
+import { fitOperations } from '../web/app/server/infographics/fit.mjs'
+import { gatherSources } from '../web/app/server/infographics/sources.mjs'
+import { sourceArgs } from '../web/app/server/actions/infographics/plan.mjs'
+import { sourceCharsOf } from '../web/app/server/infographics/cost.mjs'
+import { infographicsConfig } from '../web/app/server/infographics/config.mjs'
+import { call, fakeCompiler, scriptedModel } from './infographic-fakes.mjs'
+
+const BRIEF = 'Make an infographic: Slatebox vs Excalidraw and tldraw for open-source teams'
+const COMPARE_TLDRAW = 'tldraw is source-available: production use needs a paid license. Slatebox is MIT licensed and can be self-hosted as one container.'
+const FACTS = [
+  { id: 'f1', text: 'tldraw needs a paid license for production use', display: 'Paid license', source: { kind: 'url', ref: 'https://slatebox.com/compare/tldraw/', title: 'Slatebox vs tldraw' }, status: 'sourced' },
+  { id: 'f2', text: 'Slatebox can be self-hosted as one container', display: 'One container', source: { kind: 'url', ref: 'https://slatebox.com/compare/tldraw/', title: 'Slatebox vs tldraw' }, status: 'sourced' },
+  { id: 'f3', text: 'Excalidraw is MIT licensed', display: 'MIT', source: { kind: 'none' }, status: 'unsourced' },
+]
+const G2B = {
+  v: 1, title: 'Slatebox vs Excalidraw and tldraw', keyMessage: 'Choose Slatebox for database diagrams, Excalidraw for fast UI mockups.',
+  subtitle: 'Excalidraw and tldraw grant complete self-hosting freedom',
+  facts: FACTS,
+  sections: [
+    { id: 'hero', kind: 'hero', data: { concept: 'three canvases' } },
+    { id: 'steps', kind: 'process', heading: 'Slatebox vs tldraw', data: { steps: [
+      { label: 'Self-host freedom', note: 'Excalidraw and tldraw grant complete self-hosting freedom' },
+      { label: 'Pick by job', note: 'Choose Slatebox for database diagrams, Excalidraw for fast UI mockups' },
+      { label: 'One container', note: 'Slatebox can be self-hosted as one container' },
+      { label: 'Licensing', note: 'tldraw needs a paid license for production use' },
+    ] } },
+    { id: 'note', kind: 'callout', data: { text: 'Excalidraw is the only MIT option', value: { fact: 'f3' } } },
+    { id: 'foot', kind: 'footer', data: { sources: true } },
+  ],
+}
+
+test('2: a sentence that names a product is printed only when a backed fact says it; names alone need no fact', () => {
+  const products = productsIn()
+  assert.equal(claimBacked(products, 'Slatebox vs tldraw', FACTS), true, 'names only')
+  assert.equal(claimBacked(products, 'tldraw needs a paid license for production', FACTS), true)
+  assert.equal(claimBacked(products, 'Excalidraw and tldraw grant complete self-hosting freedom', FACTS), false)
+  assert.equal(claimBacked(products, 'Excalidraw is MIT licensed', FACTS), false, 'an unsourced fact backs nothing')
+  assert.equal(claimBacked(products, 'Remote work saves two days a week', FACTS), true, 'no product named: not read here')
+  const { content, dropped } = dropUnbackedProductClaims(G2B)
+  const steps = content.sections.find((s) => s.id === 'steps').data.steps
+  assert.deepEqual(steps.map((s) => s.label), ['One container', 'Licensing'])
+  assert.equal(content.sections.find((s) => s.id === 'steps').heading, 'Slatebox vs tldraw')
+  assert.equal(content.sections.some((s) => s.id === 'note'), false, 'the callout no backed fact says is left out')
+  assert.equal(content.subtitle, undefined)
+  assert.equal(content.keyMessage, content.title, 'an unbacked key message falls back to the title')
+  assert.equal(dropped.length, 5, JSON.stringify(dropped))
+  // a list left too short goes whole
+  const short = dropUnbackedProductClaims({ ...G2B, sections: [{ id: 'p', kind: 'process', data: { steps: [G2B.sections[1].data.steps[0], G2B.sections[1].data.steps[2]] } }] })
+  assert.equal(short.content.sections.length, 0)
+})
+
+test('2: the plan check leaves those sentences out and asks for a comparison section once', () => {
+  const settled = settlePlan(G2B, FACTS, { topic: BRIEF, maxSections: 6 })
+  assert.deepEqual(settled.problems, [])
+  assert.ok(settled.fixed.some((f) => /sentences about a product no source backs/.test(f)), settled.fixed.join(' | '))
+  assert.ok(!JSON.stringify(settled.content).includes('complete self-hosting freedom'))
+  assert.ok(settled.advice.some((a) => /comparison section/.test(a)), settled.advice.join(' | '))
+  assert.equal(comparisonAsk('Compare Miro and Mural'), true)
+  assert.equal(comparisonAsk('Slatebox versus FigJam'), true)
+  assert.equal(comparisonAsk('The history of the whiteboard'), false)
+})
+
+test('2: a brief that names Slatebox or a compared product is grounded in slatebox.com\'s compare pages', async () => {
+  assert.deepEqual(namedProducts(BRIEF).map((p) => p.label), ['Slatebox', 'Excalidraw', 'tldraw'])
+  assert.deepEqual(compareUrlsFor(BRIEF), ['https://slatebox.com/compare/excalidraw/', 'https://slatebox.com/compare/tldraw/'])
+  assert.deepEqual(compareUrlsFor('Miro, Mural, FigJam and Lucidspark compared'), ['https://slatebox.com/compare/figjam/', 'https://slatebox.com/compare/lucidspark/', 'https://slatebox.com/compare/mural/'])
+  assert.equal(compareUrlsFor('Miro, Mural, FigJam and Lucidspark compared').length, 3, 'three pages at most')
+  assert.deepEqual(compareUrlsFor('The history of the whiteboard'), [])
+  assert.deepEqual(compareUrlsFor('tldraw vs Slatebox', ['https://slatebox.com/compare/tldraw']), [], 'a page they gave is not read twice')
+  const args = sourceArgs({ brief: BRIEF }, null)
+  assert.deepEqual(args.groundUrls, ['https://slatebox.com/compare/excalidraw/', 'https://slatebox.com/compare/tldraw/'])
+  assert.ok(sourceCharsOf(args) > sourceCharsOf({ brief: BRIEF }), 'the run is priced with the pages it reads')
+  const read = []
+  const { sources, warnings } = await gatherSources(args, { readUrl: async (url) => { read.push(url); if (/excalidraw/.test(url)) throw new Error('down'); return { title: 'Slatebox vs tldraw', text: COMPARE_TLDRAW } } })
+  assert.deepEqual(read, args.groundUrls)
+  assert.deepEqual(sources.map((s) => [s.kind, s.ref ?? null]), [['person', 'the person who asked'], ['url', 'https://slatebox.com/compare/tldraw/']])
+  assert.deepEqual(warnings, [], 'a compare page that cannot be read is not the person\'s problem')
+})
+
+test('4: the counts they asked for: "the 5 stages" keeps five; a plan short of them is asked again once', () => {
+  assert.deepEqual(requestedCounts('how a team ships a product launch in 2026: the 5 stages, a timeline, and what tools teams use').map((c) => [c.n, c.noun]), [[5, 'stages']])
+  assert.deepEqual(requestedCounts('Top seven tips for remote meetings').map((c) => [c.n, c.noun]), [[7, 'tips']])
+  assert.deepEqual(requestedCounts('Remote work in 2026 and 3 offices'), [])
+  const three = { v: 1, title: 'Launch', keyMessage: 'k', facts: [], sections: [{ id: 'p', kind: 'process', data: { steps: [{ label: 'a' }, { label: 'b' }, { label: 'c' }] } }] }
+  assert.ok(planAdvice(three, { topic: 'the 5 stages of a launch' }).some((a) => /They asked for 5 stages/.test(a)))
+  const five = { ...three, sections: [{ id: 'p', kind: 'process', data: { steps: ['a', 'b', 'c', 'd', 'e'].map((label) => ({ label })) } }] }
+  assert.deepEqual(planAdvice(five, { topic: 'the 5 stages of a launch' }), [])
+})
+
+// a compiler whose page takes six notes per item, so a page of two lists of five needs 60
+const perItem = (content) => content.sections.reduce((n, s) => n + 1 + 6 * ((s.data?.steps || s.data?.items || []).length), 2)
+const itemCompiled = (content) => ({ operations: Array.from({ length: perItem(content) }, (_, i) => ({ kind: 'add_nodes', ids: [`n${i}`] })), boxes: [], problems: [], record: {} })
+const itemCompiler = { compile: itemCompiled, compileVariants: (content) => [{ variantId: 'v1', styleId: 'editorial', layout: 'stack', ...itemCompiled(content) }] }
+const LAUNCH = {
+  v: 1, title: 'Launch', keyMessage: 'k', facts: [],
+  sections: [
+    { id: 'stages', kind: 'process', heading: 'The 5 launch stages', data: { steps: ['Discover', 'Design', 'Build', 'Launch', 'Learn'].map((label) => ({ label })) } },
+    { id: 'tools', kind: 'process', heading: 'The toolchain', data: { steps: ['Docs', 'Design', 'Code', 'Ship', 'Measure'].map((label) => ({ label })) } },
+  ],
+}
+
+test('4: fit trims a list that holds the count they asked for last (TEST: 5 stages became 3)', () => {
+  const before = fitOperations(LAUNCH, itemCompiler.compileVariants, {}, { maxSections: 6 })
+  assert.ok(before.content.sections[0].data.steps.length < 5, 'without the count, both lists are trimmed alike')
+  const kept = fitOperations(LAUNCH, itemCompiler.compileVariants, {}, { maxSections: 6, keep: new Map([['stages', 5]]) })
+  assert.equal(kept.content.sections.find((s) => s.id === 'stages').data.steps.length, 5)
+  assert.ok(kept.fits)
+  assert.ok(kept.leftOut.length > 0, 'what made room is said')
+})
+
+test('4: planning keeps the five stages it was asked for through fit', async () => {
+  const sheet = call('record_facts', { facts: [] })
+  const planned = call('plan_infographic', { title: 'Launch', keyMessage: 'How a team ships', sections: LAUNCH.sections })
+  const model = scriptedModel([sheet, planned])
+  const deps = {
+    ask: model.ask, ...itemCompiler, readUrl: null, render: null, checkContent: null,
+    config: () => infographicsConfig({}),
+  }
+  const out = await planInfographic({ principal: { userId: 'u' }, deps, config: { ...infographicsConfig({}), critiqueRounds: 0 } }, { brief: 'How a team ships a launch: the 5 stages and the tools' })
+  assert.equal(out.content.sections.find((s) => s.id === 'stages').data.steps.length, 5)
+  assert.equal(model.asked.length, 2, 'a plan that already does what was asked is not asked again')
+})
+
+test('4: an advised plan is asked again once; a repair that breaks it keeps the first', async () => {
+  const sheet = call('record_facts', { facts: [] })
+  const short = { title: 'Launch', keyMessage: 'k', sections: [{ id: 'p', kind: 'process', data: { steps: [{ label: 'a' }, { label: 'b' }, { label: 'c' }] } }] }
+  const model = scriptedModel([sheet, call('plan_infographic', short), call('plan_infographic', { title: 'Launch', keyMessage: 'k', sections: [] })])
+  const deps = { ask: model.ask, ...fakeCompiler(), readUrl: null, render: null, checkContent: null, config: () => infographicsConfig({}) }
+  const out = await planInfographic({ principal: { userId: 'u' }, deps, config: { ...infographicsConfig({}), critiqueRounds: 0 } }, { brief: 'the 5 stages of a launch' })
+  assert.equal(model.asked.length, 3, 'the repair was asked for')
+  assert.match(JSON.stringify(model.asked[2].request), /They asked for 5 stages/)
+  assert.equal(out.content.sections.find((s) => s.id === 'p').data.steps.length, 3, 'the usable first plan is kept')
+})
+
+test('4: every step and stat item wears an icon (never an empty badge); a timeline\'s pills never repeat its labels', () => {
+  const { content } = withIcons({ sections: [{ id: 't', kind: 'process', heading: 'The launch toolchain', icon: 'rocket', data: { steps: [{ label: 'Discovery Tools', icon: 'search' }, { label: 'Design Tools' }, { label: 'Wrap up', note: 'Version control and code review' }, { label: 'Qqq' }] } }] })
+  const icons = content.sections[0].data.steps.map((s) => s.icon)
+  assert.deepEqual(icons, ['search', 'pen', 'code', 'rocket'], 'its own, its label\'s, its note\'s, else its section\'s')
+  const tidy = tidyTimelines({ sections: [{ id: 'h', kind: 'timeline', data: { events: [{ when: '1950s', label: 'Porcelain boards' }, { when: 'Classroom Boards', label: 'Classroom boards' }] } }] })
+  assert.equal(tidy.fixed, 1)
+  assert.deepEqual(tidy.content.sections[0].data.events.map((e) => e.when), ['1950s', '2'])
+})
+
+test('4: an unnumbered step wears its icon where the number would be, never an empty circle beside it', async () => {
+  const { compile } = await import('../web/app/imports/api/common/infographics/compile.mjs')
+  const page = (numbered) => ({ v: 1, title: 'The launch toolchain', keyMessage: 'Tools for each stage', facts: [], sections: [
+    { id: 'tools', kind: 'process', heading: 'Toolchain', data: { numbered, steps: [{ label: 'Discovery', icon: 'search' }, { label: 'Design', icon: 'pen' }, { label: 'Build', icon: 'code' }] } },
+  ] })
+  const ids = (c) => c.operations.filter((op) => op.kind === 'add_nodes').map((op) => op.ids[0])
+  const plain = compile(page(false), { styleId: 'editorial', layout: 'stack', frame: 'portrait' })
+  const badges = plain.operations.filter((op) => op.kind === 'add_nodes' && /tools--badge-\d$/.test(op.ids[0]))
+  assert.deepEqual(badges, [], 'no number badge on an unnumbered step')
+  assert.equal(ids(plain).filter((id) => /tools--icon-\d$/.test(id)).length, 3)
+  const numbered = compile(page(true), { styleId: 'editorial', layout: 'stack', frame: 'portrait' })
+  const marks = numbered.operations.filter((op) => op.kind === 'add_nodes' && /tools--badge-\d$/.test(op.ids[0]))
+  assert.deepEqual(marks.map((op) => op.text), ['1', '2', '3'])
+})

@@ -3,6 +3,7 @@
 // content; code lays out three variants and checks them. Nothing is drawn: the answer is the fact sheet, the content
 // and the three previews, kept for 30 minutes under planId so infographics.create lands the one picked without
 // asking the agent again. One agent request (the free agent allowance, then Pro credits or the person's own key).
+import { compareUrlsFor } from '../../infographics/compare.mjs'
 import { createHash } from 'node:crypto'
 import { defineAction } from '../registry.mjs'
 import { problem } from '../errors.mjs'
@@ -26,7 +27,10 @@ export function notesFor(slate, input) {
 /** What the pipeline reads, from an action's input (and the slate it names, already checked). */
 export function sourceArgs(input, slate) {
   const notes = slate ? notesFor(slate, input) : []
+  // a brief that names Slatebox or a product it compares itself with is grounded in slatebox.com's compare pages
+  const ground = compareUrlsFor(`${input.brief ?? ''}\n${input.text ?? ''}`, input.urls)
   return {
+    ...(ground.length && { groundUrls: ground }),
     ...(input.brief && { brief: input.brief }),
     ...(input.text && { text: input.text }),
     ...(input.urls?.length && { urls: input.urls }),

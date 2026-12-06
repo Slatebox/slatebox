@@ -87,6 +87,13 @@ export const ICON_ALIASES = Object.freeze({
   power: 'bolt', weather: 'sun', climate: 'sun', rain: 'water', transport: 'bus', travel: 'plane', delivery: 'truck', shipping: 'truck',
   eat: 'food', restaurant: 'food', break: 'coffee', cafe: 'coffee', free: 'gift', bonus: 'gift', layout: 'grid', apps: 'grid',
   agent: 'sparkle', magic: 'sparkle', new: 'sparkle', announce: 'megaphone', news: 'megaphone', marketing: 'megaphone',
+  // the words of a launch, a toolchain and a history (TEST v2.10.11: "Design Tools", "Development Tools" found no icon)
+  tool: 'gear', tools: 'gear', toolchain: 'gear', design: 'pen', prototype: 'pen', development: 'code', develop: 'code',
+  engineering: 'code', discovery: 'search', discover: 'search', strategy: 'target', planning: 'target', roadmap: 'map-pin',
+  testing: 'check', qa: 'check', quality: 'check', feedback: 'chat', review: 'chat', metrics: 'bar-chart', metric: 'bar-chart',
+  analytics: 'bar-chart', revenue: 'dollar', sales: 'dollar', customer: 'users', customers: 'users', beta: 'flask',
+  release: 'rocket', history: 'clock', invention: 'lightbulb', classroom: 'graduation', teacher: 'graduation',
+  student: 'graduation', whiteboard: 'presentation', marker: 'pen', license: 'document', privacy: 'lock', hosting: 'server',
 })
 
 /**

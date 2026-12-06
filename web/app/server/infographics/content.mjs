@@ -10,6 +10,7 @@ import { CONFIG_DEFAULTS, DEFAULT_VARIANT_THEMES, LAYOUTS, SECTION_KINDS, THEME_
 import { validate } from '../actions/schema.mjs'
 import { iconForWords } from '../../imports/api/common/infographics/kit/index.mjs'
 import { promptText } from '../ai-control/prompts/index.mjs'
+import { COMPARE_PRODUCTS, SLATEBOX } from './compare.mjs'
 import { KINDS_HELP } from '../ai-control/prompts/infographic.mjs'
 
 // The plan's own schema (G1, 2026-12-03). It used to say only `data: object` and nothing about ids or lengths: a
@@ -292,11 +293,14 @@ const ITEM_LISTS = ['items', 'steps', 'events', 'stages']
  */
 export function withIcons(content) {
   let iconed = 0
+  // an item that must wear an icon and whose words name none takes its section's (TEST v2.10.11: a toolchain's steps
+  // were drawn as empty circles), else a plain one
+  let fallback = null
   const fix = (entry, label, fill) => {
     if (!entry || typeof entry !== 'object') return entry
     const given = typeof entry.icon === 'string' && entry.icon.trim() ? entry.icon : null
     if (!given && !fill) return entry
-    const key = (given && iconForWords(given)) || iconForWords(label)
+    const key = (given && iconForWords(given)) || iconForWords(label) || (fill && (iconForWords(entry.note) || fallback)) || null
     if (key === given) return entry
     const { icon: _old, ...rest } = entry
     if (!key) return rest
@@ -306,6 +310,7 @@ export function withIcons(content) {
   const sections = (content?.sections || []).map((section) => {
     if (!section || typeof section !== 'object') return section
     let next = typeof section.icon === 'string' ? fix(section, section.heading, false) : section
+    fallback = (typeof next.icon === 'string' && iconForWords(next.icon)) || iconForWords(next.heading) || 'check'
     const data = next.data
     if (data && typeof data === 'object') {
       const lists = Object.fromEntries(ITEM_LISTS.filter((key) => Array.isArray(data[key])).map((key) => [key, data[key].map((item) => fix(item, item?.label, ITEM_ICONS[section.kind] === key))]))
@@ -352,6 +357,117 @@ export function dropUnsourcedClaims(content) {
   // the facts the page still prints, in the sheet's order
   const used = new Set(factRefs(sections).map((r) => r.fact))
   return { content: { ...content, sections, facts: (content.facts || []).filter((f) => used.has(f.id)) }, dropped }
+}
+
+// ---------- sentences about products ----------
+
+const STOP = new Set(('a an and are as at be been but by can for from has have in into is it its of on or our than that the their them '
+  + 'they this to was were will with your you more most less much many very all any each every both only also just than then so such not no '
+  + 'use uses using used vs versus compared compare comparison while which who what when where how why does do did').split(' '))
+const stem = (w) => w.replace(/(?:ing|ed|es|s)$/, '')
+const wordsOf = (text) => (String(text ?? '').toLowerCase().match(/[a-z0-9+.]+/g) || []).map((w) => w.replace(/^[.]+|[.]+$/g, '')).filter(Boolean)
+
+/** The products content may say something about: Slatebox and the products slatebox.com compares it with. */
+export function productsIn() {
+  const escape = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const re = (name) => new RegExp(`(?<![A-Za-z0-9])${escape(name)}(?![A-Za-z0-9])`, 'i')
+  return [SLATEBOX, ...COMPARE_PRODUCTS].map((p) => ({ label: p.label, res: p.names.map(re) }))
+}
+
+const namesIn = (products, text) => products.filter((p) => p.res.some((r) => r.test(String(text ?? ''))))
+// the words of a sentence that say something, the product names and filler left out, stemmed
+function claimWords(products, text) {
+  let rest = String(text ?? '')
+  for (const p of products) for (const r of p.res) rest = rest.replace(new RegExp(r.source, 'gi'), ' ')
+  return [...new Set(wordsOf(rest).filter((w) => !STOP.has(w) && (w.length > 2 || /\d/.test(w))).map(stem))]
+}
+
+/**
+ * Whether a sentence that names a product says what a backed fact on the sheet says: a fact (sourced, worked out, or
+ * one the person said yes to) that names one of the same products and holds at least half of the sentence's own words.
+ * A sentence that only names products ("Slatebox vs tldraw") says nothing about them and needs no fact.
+ */
+export function claimBacked(products, text, facts, cited = null) {
+  const named = namesIn(products, text)
+  if (!named.length) return true
+  const words = claimWords(products, text)
+  if (!words.length) return true
+  const backedFacts = (facts || []).filter((f) => BACKED_STATUS.has(f?.status) || f?.approved === true)
+  const pool = cited ? backedFacts.filter((f) => f.id === cited) : backedFacts
+  return pool.some((f) => {
+    const said = `${f.text ?? ''} ${f.display ?? ''}`
+    if (!namesIn(named, said).length) return false
+    const have = new Set(wordsOf(said).map(stem))
+    return words.filter((w) => have.has(w)).length * 2 >= words.length
+  })
+}
+
+/**
+ * Content with every sentence about a named product that the fact sheet does not back left out (TEST v2.10.11:
+ * "Excalidraw and tldraw grant complete self-hosting freedom", "Choose Slatebox for database diagrams, Excalidraw for
+ * UI mockups" were printed with no source). Read: the key message and subtitle, each section's heading, every item's
+ * label and note, a callout's words. An item that says something unbacked is left out (a list left too short, and a
+ * callout, go whole); a heading or subtitle is left out; a key message falls back to the title. The title and the
+ * comparison's own cells (dropUnsourcedClaims) are not read here. sheet: the whole fact sheet (default: content.facts).
+ * → { content, dropped: [the words left out] }
+ */
+export function dropUnbackedProductClaims(content, sheet = content?.facts) {
+  if (!content || typeof content !== 'object') return { content, dropped: [] }
+  const products = productsIn()
+  // the whole fact sheet backs a sentence (content.facts holds only the facts a section draws as a number)
+  const facts = [...(sheet || []), ...(content.facts || [])]
+  const ok = (text, cited) => claimBacked(products, text, facts, null) || (cited ? claimBacked(products, text, facts, cited) : false)
+  const dropped = []
+  const say = (text) => { dropped.push(String(text ?? '').slice(0, 120)); return false }
+  const MIN = { process: 2, timeline: 2, funnel: 2, stat: 1, bar: 2, ring: 1, segmented: 2 }
+  const sections = (content.sections || []).flatMap((section) => {
+    if (!section || typeof section !== 'object') return [section]
+    let next = section
+    if (typeof next.heading === 'string' && !ok(next.heading)) {
+      say(next.heading)
+      const { heading: _h, ...rest } = next
+      next = rest
+    }
+    const data = next.data
+    if (!data || typeof data !== 'object') return [next]
+    if (next.kind === 'callout') {
+      if (ok(`${data.text ?? ''} ${data.note ?? ''}`, data.value?.fact)) return [next]
+      say(data.text)
+      return []
+    }
+    const key = ITEM_LISTS.find((k) => Array.isArray(data[k]))
+    if (!key || next.kind === 'comparison') return [next]
+    const items = data[key].filter((item) => ok(`${item?.label ?? ''}. ${item?.note ?? ''}`, item?.value?.fact) || say(item?.label ?? item?.note ?? ''))
+    if (items.length === data[key].length) return [next]
+    return items.length >= (MIN[next.kind] ?? 1) ? [{ ...next, data: { ...data, [key]: items } }] : []
+  })
+  let out = { ...content, sections }
+  if (typeof out.subtitle === 'string' && !ok(out.subtitle)) {
+    say(out.subtitle)
+    const { subtitle: _s, ...rest } = out
+    out = rest
+  }
+  if (typeof out.keyMessage === 'string' && !ok(out.keyMessage)) {
+    say(out.keyMessage)
+    out = { ...out, keyMessage: out.title }
+  }
+  return { content: dropped.length ? out : content, dropped }
+}
+
+/**
+ * A timeline whose pills say what its labels say (TEST v2.10.11: "Classroom Boards" over "Classroom boards"): an event
+ * with no date of its own is numbered instead, so the label is printed once. → { content, fixed }
+ */
+export function tidyTimelines(content) {
+  let fixed = 0
+  const same = (a, b) => String(a ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '') === String(b ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '')
+  const sections = (content?.sections || []).map((s) => {
+    if (s?.kind !== 'timeline' || !Array.isArray(s.data?.events)) return s
+    if (!s.data.events.some((e) => same(e?.when, e?.label))) return s
+    const events = s.data.events.map((e, i) => (same(e?.when, e?.label) ? (fixed += 1, { ...e, when: String(i + 1) }) : e))
+    return { ...s, data: { ...s.data, events } }
+  })
+  return { content: fixed ? { ...content, sections } : content, fixed }
 }
 
 /** Every distinct source of the facts content prints, for the footer and the speaker notes. */

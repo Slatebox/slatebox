@@ -15,7 +15,8 @@ import { CONFIG_DEFAULTS, DATA_KINDS, DEFAULT_FRAME, FRAME_PRESETS } from '../..
 import { promptRef } from '../ai-control/prompts/index.mjs'
 import { abortOf, cutOff, toolArgs } from './answer.mjs'
 import { checkFacts, factsRequest, FACTS_TOOL, needsApproval } from './facts.mjs'
-import { contentFrom, contentProblems, dropUnsourcedClaims, normalizeContent, PLAN_TOOL, planRequest, retryTurns, withIcons } from './content.mjs'
+import { contentFrom, contentProblems, dropUnbackedProductClaims, dropUnsourcedClaims, normalizeContent, PLAN_TOOL, planRequest, retryTurns, tidyTimelines, withIcons } from './content.mjs'
+import { comparisonAsk, listOf, requestedCounts, sectionForCount } from './compare.mjs'
 import { boxCheck, critiqueRequest, mergeFixes, readFixes, CRITIQUE_TOOL } from './check.mjs'
 import { applyPatch, editRequest, EDIT_TOOL } from './edit.mjs'
 import { gatherSources, sourceList } from './sources.mjs'
@@ -55,22 +56,50 @@ async function factSheet(deps, principal, { brief, sources, config }) {
 }
 
 /**
+ * What the person asked for that the plan does not do, in words for the one repair call (never a reason to refuse a
+ * usable plan): a comparison drawn as anything but a comparison section; a count they asked for ("the 5 stages") that no
+ * section holds; a page of one data section when the fact sheet holds enough for more (TEST v2.10.11: pages were one or
+ * two sections under the picture). → [advice]
+ */
+export function planAdvice(content, { topic = '', facts = [] } = {}) {
+  const advice = []
+  const sections = content?.sections || []
+  const data = sections.filter((s) => DATA_KINDS.includes(s?.kind))
+  if (comparisonAsk(topic) && !sections.some((s) => s?.kind === 'comparison'))
+    advice.push('They asked to compare: show it as a comparison section (one column per thing compared, one row per point, every cell citing the fact that says it), not as steps or a list.')
+  for (const count of requestedCounts(topic)) {
+    const held = sectionForCount(sections, count)
+    if (!held || listOf(held).length < count.n) advice.push(`They asked for ${count.n} ${count.noun}: give one ${count.kinds[0]} section exactly ${count.n} of them, one each, and make room by leaving out something else.`)
+  }
+  if (data.length < 2 && (facts || []).length >= 4) advice.push('The page shows one data section: show two or three, each a different kind that fits its facts (stat, bar, timeline, comparison, process ...), so the page is full.')
+  return advice
+}
+
+/**
  * The agent's plan as content: what code can fix safely fixed first (normalizeContent: ids, the title, one title and
- * hero, the section count), then checked. → { content, problems, fixed }
+ * hero, the section count), then checked. → { content, problems, fixed, advice }
  */
 export function settlePlan(args, facts, { topic, checkContent, maxSections }) {
-  if (!args) return { content: contentFrom(null, facts), problems: ['The agent did not plan the infographic.'], fixed: [] }
+  if (!args) return { content: contentFrom(null, facts), problems: ['The agent did not plan the infographic.'], fixed: [], advice: [] }
   const { content: raw, fixed } = normalizeContent(args, { topic, maxSections })
   // a verdict about a product that no fact backs is never printed (content.mjs dropUnsourcedClaims)
   const { content: claimed, dropped } = dropUnsourcedClaims(contentFrom(raw, facts))
+  // nor a sentence about a product that no fact backs (content.mjs dropUnbackedProductClaims)
+  const { content: said, dropped: unsaid } = dropUnbackedProductClaims(claimed, facts)
+  // a timeline's pills never repeat its labels (content.mjs tidyTimelines)
+  const { content: dated, fixed: renumbered } = tidyTimelines(said)
   // every icon word names an icon the page draws (content.mjs withIcons)
-  const { content } = withIcons(claimed)
+  const { content } = withIcons(dated)
   if (dropped.length) fixed.push(`left out ${dropped.length} comparison ${dropped.length === 1 ? 'claim' : 'claims'} no source backs (${dropped.slice(0, 4).join('; ')})`)
+  if (unsaid.length) fixed.push(`left out ${unsaid.length} ${unsaid.length === 1 ? 'sentence' : 'sentences'} about a product no source backs (${unsaid.slice(0, 4).join('; ')})`)
+  if (renumbered) fixed.push(`numbered ${renumbered} timeline ${renumbered === 1 ? 'event' : 'events'} whose date only repeated its label`)
   const problems = contentProblems(content, { checkContent, maxSections })
   // what code fixes is the frame (a title, a hero, ids): a plan that draws nothing from the fact sheet (G1's looping
   // plan was all title and hero sections) is the agent's to redo, never passed as a page of a headline and a picture
   if (!content.sections.some((s) => DATA_KINDS.includes(s?.kind))) problems.unshift(`The plan has no section that shows the facts: add at least one of ${DATA_KINDS.join(', ')}.`)
-  return { content, problems, fixed }
+  // advice reads the plan as the agent sent it: what code left out (an unsourced claim) is not asked for again
+  const advice = planAdvice(raw, { topic, facts })
+  return { content, problems, fixed, advice }
 }
 
 // What the repair call is told when the plan was cut off before its JSON closed (the problems list, for retryTurns).
@@ -97,11 +126,17 @@ async function planContent(deps, principal, { brief, facts, config }) {
   const options = { topic: brief, checkContent: deps.checkContent, maxSections: config.maxSections }
   let { args, cut } = await askPlan(deps, principal, request)
   let settled = settlePlan(args, facts, options)
-  if (cut || settled.problems.length) {
-    const repair = await askPlan(deps, principal, retryTurns(request, args, cut ? [CUT_OFF_PROBLEM] : settled.problems, PLAN_TOOL.name))
-    cut = repair.cut
-    args = repair.args || args
-    settled = settlePlan(args, facts, options)
+  if (cut || settled.problems.length || settled.advice.length) {
+    const first = settled
+    const repair = await askPlan(deps, principal, retryTurns(request, args, cut ? [CUT_OFF_PROBLEM] : [...settled.problems, ...settled.advice], PLAN_TOOL.name))
+    const again = settlePlan(repair.args || args, facts, options)
+    // advice is asked for once and never costs a usable plan: a repair that came back cut off or unusable keeps the first
+    if (!cut && !first.problems.length && (repair.cut || again.problems.length)) settled = first
+    else {
+      cut = repair.cut
+      args = repair.args || args
+      settled = again
+    }
   }
   if (settled.problems.length && cut) fail(422, 'plan_incomplete', INCOMPLETE_MESSAGE, { problems: settled.problems.slice(0, 12) })
   if (settled.problems.length) fail(422, 'plan_unusable', 'The agent could not plan an infographic from this. Try again, or say more about what it should show.', { problems: settled.problems.slice(0, 12) })
@@ -151,6 +186,16 @@ const frameOf = (id) => FRAME_PRESETS[id] ? id : DEFAULT_FRAME
  * → { planId, factSheet: { facts, checks, dropped, gaps, sources }, content, unsourced, variants: [{ variantId,
  *     styleId, layout, why?, previewOps, fixes, problems }], warnings, prompts }
  */
+// The lists that hold a count the person asked for ("the 5 stages"): fit trims them last. → Map(sectionId → n)
+function keptCounts(content, brief) {
+  const keep = new Map()
+  for (const count of requestedCounts(brief)) {
+    const section = sectionForCount(content?.sections, count)
+    if (section) keep.set(section.id, Math.max(keep.get(section.id) || 0, count.n))
+  }
+  return keep
+}
+
 export async function planInfographic(context, input) {
   const { principal, deps } = context
   const config = context.config || CONFIG_DEFAULTS
@@ -178,7 +223,7 @@ export async function planInfographic(context, input) {
   // for the picker and the conversation's reply
   let leftOut = ''
   if (compiled.some((v) => (v.operations || []).length > PLAN_OPERATIONS)) {
-    const fitted = fitOperations(content, deps.compileVariants, base, { checkContent: deps.checkContent, maxSections: config.maxSections })
+    const fitted = fitOperations(content, deps.compileVariants, base, { checkContent: deps.checkContent, maxSections: config.maxSections, keep: keptCounts(content, input.brief) })
     content = fitted.content
     leftOut = leftOutWords(fitted.leftOut)
     if (fitted.fixed.length) warnings = [...warnings, ...fitted.fixed]

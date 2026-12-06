@@ -19,6 +19,11 @@
 // Infographics G2 (2026-12-03): infographic:facts (claims about named products need a source), :plan and :retry (no array
 // counts in the plan schema, the 6,000 cap, shapeRetries 1, comparison cells cite facts) and :edit (its kinds help, no
 // array counts on the wire) were captured again; every other site kept its bytes.
+// Infographic assessment (TEST v2.10.11, 2026-12-05): infographic:facts (a slatebox.com compare page is Slatebox's own
+// comparison, its claims recorded with it as their source), :plan and :retry (words about a named product say only what a
+// fact says; a comparison ask is a comparison section; two or three data sections; a count asked for kept exactly; a
+// small hero band; a timeline's when is never its name; the look that suits the topic first) were captured again with
+// `node scripts/ai-request-golden.mjs --prompts`; every other site kept its bytes.
 // A part's own fallback model (2026-12-03): presentation plans carry hedgeAfterMs (20 s) in their request options, so the
 // seven presentation sites were captured again; no prompt, schema or text changed, and every other site kept its bytes.
 // Gemini 4 Neon as the presentation fallback (2026-12-03): the hedge moved to 12 s and plans carry a fallbackDeadline (60 s,
