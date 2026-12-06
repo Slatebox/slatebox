@@ -15,6 +15,7 @@ import {
 } from '/imports/api/common/recipe-spec.mjs'
 import { LIBRARY_CATEGORIES } from '/imports/api/common/library-model.mjs'
 import { manifestForSpec, vendorsOf } from '../../recipes/custom/compile.mjs'
+import { normalizeRepoSync, repoSyncLine } from '../../common/recipes/repo-sync.mjs'
 
 export const DRAFT_LIMITS = Object.freeze({ words: 2000, choices: 40, maxIn: 8000, maxOut: 2000 })
 const PICKER_OF_VENDOR = Object.freeze({ linear: 'linear-teams', slack: 'slack-channels', github: 'repos', google: 'google-file' })
@@ -44,8 +45,22 @@ export const DRAFT_SCHEMA = Object.freeze({
         read: { type: 'array', minItems: 1, maxItems: SPEC_LIMITS.reads, items: { type: 'object', additionalProperties: false, required: ['op', 'as'], properties: { op: { enum: DRAFT_READ_OPS }, slot: slotName, since: { enum: [...SINCE] }, filter, as: slotName, path: text(SPEC_LIMITS.path), range: text(SPEC_LIMITS.range) } } },
         make: { type: 'object', additionalProperties: false, required: ['kind'], properties: { kind: { enum: [...MAKE_KINDS] }, via: { enum: ['agent'] }, component: { enum: [...BOARD_COMPONENTS] }, lanesBy: { enum: [...LANES_BY] }, instruction: text(SPEC_LIMITS.instruction) } },
         into: { type: 'object', additionalProperties: false, required: ['slate', 'name', 'per', 'merge'], properties: { slate: { enum: ['new'] }, name: text(SPEC_LIMITS.slateName), per: { enum: ['run', 'key'] }, merge: { enum: ['replace', 'append'] } } },
-        write: { type: 'array', maxItems: SPEC_LIMITS.writes, items: { type: 'object', additionalProperties: false, required: ['kind', 'to', 'mode'], properties: { kind: { enum: [...SPEC_WRITE_KINDS] }, to: { type: 'string', pattern: '^\\{[a-z][a-z0-9_]{0,23}\\}$' }, text: { enum: ['summary', 'link'] }, path: { type: 'string', maxLength: SPEC_LIMITS.path }, mode: { enum: ['approve'] } } } },
+        // (2026-12-06: a repository is Sync to GitHub now, repoSync below, never a spec write: older specs keep theirs)
+        write: { type: 'array', maxItems: SPEC_LIMITS.writes, items: { type: 'object', additionalProperties: false, required: ['kind', 'to', 'mode'], properties: { kind: { enum: SPEC_WRITE_KINDS.filter((k) => k !== 'github.pull_request') }, to: { type: 'string', pattern: '^\\{[a-z][a-z0-9_]{0,23}\\}$' }, text: { enum: ['summary', 'link'] }, path: { type: 'string', maxLength: SPEC_LIMITS.path }, mode: { enum: ['approve'] } } } },
         slots: { type: 'object', additionalProperties: { type: 'object', additionalProperties: false, required: ['picker'], properties: { picker: { enum: Object.keys(PICKERS) }, label: text(SPEC_LIMITS.label), max: { type: 'integer', minimum: 1, maximum: 10 }, optional: { type: 'boolean' } } } },
+      },
+    },
+    repoSync: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['on'],
+      description: 'Only when they want what it keeps in a GitHub repository (a repository, GitHub, a docs folder, a commit): Sync to GitHub, which every recipe has.',
+      properties: {
+        on: { type: 'boolean' },
+        repo: { type: 'string', maxLength: 201, description: 'The repository they named, exactly as connected lists it; leave it out when they named none.' },
+        folder: { type: 'string', maxLength: 200, description: 'The folder they named (docs/roadmap/); leave it out for the default.' },
+        mode: { enum: ['pull_request', 'branch'], description: 'pull_request (a pull request they merge) unless they asked to commit to a branch they named.' },
+        branch: { type: 'string', maxLength: 120, description: 'Only with mode branch: the branch they named.' },
       },
     },
     picks: { type: 'object', additionalProperties: { type: 'string', maxLength: 80 }, description: 'For each slot, the name of the choice the person named (a team, a channel, a repository), exactly as listed in connected. Leave a slot out when they named none.' },
@@ -55,6 +70,22 @@ export const DRAFT_SCHEMA = Object.freeze({
 const norm = (s) => String(s || '').trim().toLowerCase().replace(/^#/, '')
 
 /** A slot's picks: the one choice whose name matches, or the only choice there is. → [value] | null */
+/**
+ * The draft's Sync to GitHub from the model's answer: null unless it said on; the repository only when
+ * exactly one connected repository matches what was named; folder and branch checked as the option
+ * checks them (a bad one falls back to the recipe's own). Never part of the spec (stripRecipe drops it).
+ */
+export function draftRepoSync(given, spec, repos = []) {
+  if (!given || given.on !== true) return null
+  const manifest = { id: 'custom', label: spec?.name || 'Recipe', outputs: [] }
+  const named = autofill(repos, given.repo)
+  const input = { on: true, ...(named?.length === 1 && { repo: named[0] }), mode: given.mode === 'branch' && given.branch ? 'branch' : 'pull_request', ...(given.folder && { folder: given.folder }), ...(given.mode === 'branch' && given.branch && { branch: given.branch }) }
+  let { value, problems } = normalizeRepoSync(input, manifest, { name: spec?.name })
+  if (problems.some((p) => p !== 'Pick a repository.')) ({ value } = normalizeRepoSync({ on: true, ...(input.repo && { repo: input.repo }) }, manifest, { name: spec?.name }))
+  const { on, repo, folder, mode, branch } = value
+  return { on, repo: repo || null, folder, mode, branch, include: value.include, diagramFormat: value.diagramFormat, pages: value.pages, reviewers: [] }
+}
+
 export function autofill(options, named) {
   if (!Array.isArray(options) || !options.length) return null
   if (named) {
@@ -148,8 +179,16 @@ export function createDrafter({ ai, connected = async () => false, connectUrl = 
         checked = { ok: false, problems: error.problems || [error.message] }
       }
     }
+    // Sync to GitHub, when the words asked for a repository: the repository they named (one match in
+    // what the person connected, else left for them to pick), a folder named for the recipe, a pull request
+    const repoSync = draftRepoSync(answer.repoSync, spec, choices.repos || [])
+    if (repoSync && !blind && !connectedNow.github && !missing.some((m) => m.integration === 'github')) {
+      const url = await Promise.resolve(connectUrl(principal.userId, 'github')).catch(() => null)
+      missing.push({ integration: 'github', ...(url && { connectUrl: url }) })
+    }
     return {
       spec, lines: describeSpec(spec, labels), slots, missing, problems: checked.ok ? [] : checked.problems.slice(0, 12), config, ...(configSchema && { configSchema }),
+      repoSync, ...(repoSync && { repoSyncLine: repoSyncLine(repoSync) }),
       ...(leftOutOf(answer) && { leftOut: leftOutOf(answer) }),
       ...(before && { changes: specChanges(before, spec) }),
     }

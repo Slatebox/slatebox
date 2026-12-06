@@ -26,6 +26,19 @@ const ONE_WAY = new Set(['mindmap', 'gantt', 'board', 'document', 'status'])
 const textHash = (text) => `sha1:${sha1Hex(String(text))}`
 const header = (name) => `<!-- ${OURS} from the slate "${`${name}`.replace(/--+/g, '-').replace(/[<>]/g, '').slice(0, 100)}". Edit the slate, not this file: the next sync replaces it. -->`
 
+// A link's address reads as "a long random code" to the word check (a slate's id, a Linear issue's
+// path): links are checked by what they carry after ? or #, the rest of the text word by word.
+const URL_IN_TEXT = /https?:\/\/[^\s)<>\]"'`]+/g
+export function secretLike(text) {
+  const value = String(text ?? '')
+  for (const url of value.match(URL_IN_TEXT) || []) {
+    const carried = url.split(/[?#]/).slice(1).join(' ').replace(/[=&]/g, ' ')
+    const why = carried ? secretIn(carried) : null
+    if (why) return why
+  }
+  return secretIn(value.replace(URL_IN_TEXT, ' '))
+}
+
 /** The sources a keeper's config lists (none for a keeper of Living architecture's or hand-mapped slates only). */
 export const sourcesOf = (config) => (Array.isArray(config?.sources) ? config.sources.filter((s) => s && typeof s.instanceId === 'string') : [])
 
@@ -80,7 +93,7 @@ export async function runSources(io) {
   const allow = new Set(Array.isArray(config.allowHeld) ? config.allowHeld : [])
   const only = io.only || null
   const push = (path, content, line) => {
-    const why = secretIn(content)
+    const why = secretLike(content)
     if (why && !allow.has(path)) {
       out.held.push({ path, why: 'secret' })
       ctx.log('warn', 'secret_held', `${path} is held: it looks like it contains ${why}. Fix the slate, or choose Sync it anyway.`)
