@@ -3061,7 +3061,9 @@ export function createPublicCourseBuilder({
     // publish runs too, with the same basedOn)
     const basedOn = draft.mode === 'resources' ? list(draft.resources) : null
     const spine = list(draft.resources).find((r) => r.role === 'spine') || list(draft.resources)[0]
-    const title = courseTitle({ made: made.title, source: draft.mode === 'resources' ? spine?.title : '', topic: draft.topic, slatebox: slateboxUseOf(basedOn), hosts })
+    // the agent's own title only: partsFromDraft fills a missing one with FALLBACK_TITLE, which would stand in for the
+    // source's title and the topic (TEST 2026-12-06, a history.com post: "A short course" over a printing-press course)
+    const title = courseTitle({ made: words(input?.title, SCRIPT_LIMITS.title), source: draft.mode === 'resources' ? spine?.title : '', topic: draft.topic, slatebox: slateboxUseOf(basedOn), hosts })
     let badgeName = scrubBareHosts(made.badgeName, hosts)
     if (!badgeNameFits(title, badgeName, basedOn)) badgeName = badgeFromTitle(title)
     // a fresh draft is unreviewed: a review of an earlier draft never stands for it

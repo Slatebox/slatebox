@@ -739,6 +739,16 @@ test('title: one that claims Slatebox\'s authority is rewritten from the source\
   assert.equal(d2.stage, 'ready', JSON.stringify(d2.failure || d2).slice(0, 300))
   assert.equal(d2.title, 'How we raced to the Moon', 'the source\'s own title')
 })
+test('title: a draft with no title of its own takes the source\'s title, never "A short course"', async () => {
+  const { title: _drop, ...untitled } = structuredClone(RESOURCE_DRAFT)
+  const w = resourceWorld({ talk: TALK_OTHER, draft: untitled })
+  const s = await w.builder.start(tim, { resources: [MY_POST_URL], go: true, attest: true })
+  await w.builder.settled(s.draftId)
+  const d = (await w.builder.status(tim, { draftId: s.draftId })).drafts[0]
+  assert.equal(d.stage, 'ready', JSON.stringify(d.failure || d).slice(0, 300))
+  assert.equal(d.title, 'How we raced to the Moon', 'the source\'s own title')
+  assert.notEqual(d.title, builderModule.FALLBACK_TITLE)
+})
 const TALK_OTHER = { topic: 'The race to the Moon', audience: 'some', minutes: 10, reply: 'I read it. Say go now.', questions: [], go: false }
 
 test('scope: a sign-in page or a page with nothing to teach is refused with a helpful message, and nothing is spent', async () => {
