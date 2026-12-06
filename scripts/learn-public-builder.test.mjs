@@ -1755,3 +1755,13 @@ test('research: still short after two rounds, a third round (told which pages fa
   assert.match(asked[2].user, /example\.org\/space-blog \(did not hold its check phrase\)/)
   assert.ok(asked[2].system.endsWith(promptBody('learn.public.research.retry')), 'the simpler ask')
 })
+
+test('research: the per-site cap never refuses a course that could build (only one site held up: every page is kept)', async () => {
+  const { w, asked, builder, ann } = researchWorld([[...ATLASSIAN], [ATLASSIAN[0]], [ATLASSIAN[1]]])
+  const started = await builder.start(ann, { topic: 'How Git branches work' })
+  const built = await builder.answer(ann, { draftId: started.draftId, audience: 'new', minutes: 10 })
+  assert.equal(built.stage, 'ready', 'built, not few_sources')
+  assert.equal(asked.length, 3, 'two replacement rounds were tried first')
+  const row = await w.drafts.findOne({ _id: built.draftId })
+  assert.equal(row.sources.artifacts.length, 3, 'every confirmed page, so the course builds')
+})
