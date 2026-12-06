@@ -15,6 +15,7 @@
 //   check     an attempt the learner made themselves (not an agent's practice) scored at or above the pass mark
 //   exercise  the facilitator credited the learner (group exercises, Learn U5b)
 
+import { minutesText } from './minutes-text.mjs'
 import { BadgeStandardError, cleanAlignment, cleanBasedOn, cleanLanguage } from './badge-standards.mjs'
 
 export const COURSE_LIMITS = Object.freeze({ steps: 60, title: 120, summary: 600, stepTitle: 120, criteria: 300, badgeName: 80, minutes: 600, minPeople: 50 })
@@ -277,11 +278,7 @@ export function stepPlace(course, stepId) {
 export const stepsForSlate = (course, slateId) => (course?.path || []).filter((step) => step.slateId === slateId)
 
 /** The words for a course's length: "About 25 minutes". */
-export function minutesText(minutes) {
-  if (!Number.isInteger(minutes) || minutes <= 0) return ''
-  if (minutes < 60) return `About ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`
-  const hours = Math.round((minutes / 60) * 2) / 2
-  return `About ${hours} ${hours === 1 ? 'hour' : 'hours'}`
-}
+// minutesText lives in minutes-text.mjs so the library cards read it without the course model (first load).
+export { minutesText }
 
 export const STEP_KIND_WORDS = Object.freeze({ read: 'Lesson', present: 'Overview', check: 'Knowledge check', exercise: 'Group exercise' })

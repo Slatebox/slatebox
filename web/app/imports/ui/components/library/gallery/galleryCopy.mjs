@@ -2,7 +2,7 @@
 // category chips, the count line, a card's author, provenance and use lines, the license line, the query string the
 // list keeps its filters in, and the ?copy=1 deep link from slatebox.com, which runs once.
 import { CATEGORY_LABELS, LIBRARY_CATEGORIES, LIBRARY_KINDS, PRESENTATION_BADGE, hasPresentation } from '../../../../api/common/library-model.mjs'
-import { minutesText } from '../../../../api/common/learn/course-model.mjs'
+import { minutesText } from '../../../../api/common/learn/minutes-text.mjs'
 
 export const KIND_TABS = Object.freeze([
   { id: null, label: 'All' },

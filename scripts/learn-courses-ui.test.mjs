@@ -78,10 +78,13 @@ test('learn mode on the canvas: the course bar, a lesson\'s dwell, an overview\'
   const canvas = ui('pages/Canvas.jsx')
   // Restated (checks on the canvas, Learn train 2026-12-03): the page reads learn mode itself (useLearnMode, for a check
   // step's knowledge check) and hands it to the bar.
-  assert.match(canvas, /import LearnBar, \{ useLearnMode \} from '..\/components\/learn\/LearnBar'/)
+  // Restated (first load, 2026-12-06): the hook is its own small module and the bar loads only in learn mode.
+  assert.match(canvas, /import useLearnMode from '..\/components\/learn\/useLearnMode'/)
+  assert.match(canvas, /const LearnBar = React\.lazy\(\(\) => import\('..\/components\/learn\/LearnBar'\)\)/)
   assert.match(canvas, /<LearnBar shareId=\{slate\.current\.shareId \?\? id\}/)
   const bar = ui('components/learn/LearnBar.jsx')
-  assert.match(bar, /params\.get\('learn'\)/)
+  assert.match(ui('components/learn/useLearnMode.js'), /params\.get\('learn'\)/)
+  assert.match(bar, /import useLearnMode from '.\/useLearnMode'/)
   assert.match(bar, /seen\('open'\)/)
   assert.match(bar, /setTimeout\(\(\) => seen\('stay'\), \(READ_DWELL_SECONDS \+ 1\) \* 1000\)/)
   assert.match(ui('components/SlateTrail.jsx'), /links\.map\(\(l\) => l\.shareId\)\.slice\(0, 40\)/)
