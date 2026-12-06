@@ -20,6 +20,46 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.13.9] - 2026-12-06
+
+### Added
+
+- **learn:** training and exercise evidence for compliance tools ([1a3e6122](https://github.com/Slatebox/slatebox/commit/1a3e6122a714bde73b4f8db0a747030cfaa354a2))
+- **learn:** Compliance evidence panel, exercise list, docs; facilitation phrasing coverage ([5f533c33](https://github.com/Slatebox/slatebox/commit/5f533c33f4712ef2531a20879f2013225184cfda))
+- **recipes:** Sync to GitHub interface: repo-sync model, three actions, sync wizard step ([744c3262](https://github.com/Slatebox/slatebox/commit/744c3262c75225771c4d898adff5f7cd9ee5ff2e))
+- **recipes:** Sync to GitHub server: keepers with sources, github.commit, per-file grants, wizard step ([6cc9013a](https://github.com/Slatebox/slatebox/commit/6cc9013a818e0973afdfd56c08875168c22c91f8))
+- **recipes:** build your own drafts Sync to GitHub (repoSync), not a spec pull request write ([ee565c2e](https://github.com/Slatebox/slatebox/commit/ee565c2e71e4e93c404a6e59fbfb7abcaef3277e))
+- **living-arch:** infrastructure gets "Anyone with the link can view the architecture" ([11e63ad3](https://github.com/Slatebox/slatebox/commit/11e63ad3d8425fa9749bd2dabd30dc4972656ca2))
+- **recipes:** Sync to GitHub on every recipe: wizard step, Settings, build your own, Ask Slatebox ([158739d8](https://github.com/Slatebox/slatebox/commit/158739d852bd497f630d684409c68357386633af))
+- **learn:** two more deep AI courses, Build a tokenizer from scratch (minbpe) and Bigrams to an MLP (makemore), published ([4c5c01fd](https://github.com/Slatebox/slatebox/commit/4c5c01fd1865fc43a4efbe351bc489523e12c38b))
+- **learn:** a third AI course, Evals: how to tell if an LLM app works, in our own words, published ([d6f63676](https://github.com/Slatebox/slatebox/commit/d6f63676bf24571299f682cd8937d7d46b86aa4f))
+
+### Changed
+
+- **chat-cards:** evidence card title without a nested ternary ([0fec27e3](https://github.com/Slatebox/slatebox/commit/0fec27e3fa88ea3c0c316d2539f090810650551e))
+
+### Fixed
+
+- **learn:** training evidence review fixes: access, correctness, once-only sends ([2f42f193](https://github.com/Slatebox/slatebox/commit/2f42f1932473a3ce94069e7bf5b54e59ac6c05c8))
+- **learn:** Ask Slatebox makes training evidence only on the Send click; panel takes due dates and a summary ([27b55a35](https://github.com/Slatebox/slatebox/commit/27b55a35d4e403031fdf65c99e731932ab62530b))
+- **architecture-look:** give every label its own space below its icon ([4e15a554](https://github.com/Slatebox/slatebox/commit/4e15a5544ce19c0d9531f3cff38ff3b6edec06a2))
+- **agent:** never leave "[Name]"-style bracketed blanks in a drawing or board ([cec7d580](https://github.com/Slatebox/slatebox/commit/cec7d5805536faad05278d17ec14802bb1a453f8))
+- **learn:** a Next that plays a camera move shows on the counter ([0e2ca10d](https://github.com/Slatebox/slatebox/commit/0e2ca10da150228938b25e369bba56b8e6662686))
+- **mermaid:** synced architecture files carry no caption, icon or drill-marker nodes ([8ef77683](https://github.com/Slatebox/slatebox/commit/8ef77683b9813f492a2514d3528e2dc1f65bc866))
+- **arch-public:** signed-out viewers see no team name, one welcome, real breadcrumbs ([a7177bc9](https://github.com/Slatebox/slatebox/commit/a7177bc9b1314a074762b023852fcb9f3b0fe801))
+- **architecture:** generated labels in US spelling, agents for AI, sentence case ([98f099f5](https://github.com/Slatebox/slatebox/commit/98f099f564e0780d7e60f44f5673980a3aa44956))
+- **architecture:** Overview counts child slates, icons show on filled boxes, sync lines go with the sync ([d4fb4929](https://github.com/Slatebox/slatebox/commit/d4fb4929bd4d4a7fd807ce4072e3017ee287e863))
+- **recipes:** Sync to GitHub after A's server: Options never asks keepInRepo, Turn on says a sync that did not start ([8ce04657](https://github.com/Slatebox/slatebox/commit/8ce046573f118d83354374a30e7c5804738d94a7))
+- **live, rooms, vision:** big live decks, room code by chat, roster read errors, badge corner ([90c7d164](https://github.com/Slatebox/slatebox/commit/90c7d1648d122f7e3e1ba282ffb49caa208cfd79))
+- **courses:** read old table-and-font essays whole; mend a broken course draft before asking for it again ([2cf526b8](https://github.com/Slatebox/slatebox/commit/2cf526b89fa18c754821b7e438129a93814eadd5))
+- **learn:** an exhibit's artifact card names a page or an article (it said "undefined") ([c3965ac1](https://github.com/Slatebox/slatebox/commit/c3965ac1f48ff7c94eb8dfd122fe152054ca8d38))
+- **architecture:** route labels past frame titles and off frame borders (ENGINE-FIRST) ([16a3a81a](https://github.com/Slatebox/slatebox/commit/16a3a81a21e96f1e57c3c159ce88c1df32741f94))
+- **architecture:** router copy follows engine f6e256d4 (ENGINE-FIRST) ([427c2c86](https://github.com/Slatebox/slatebox/commit/427c2c868dc768b9435c9e8f6c0f1bde646eef68))
+
+### Security
+
+- **security:** browsers never autofill a saved sign-in into a third-party secret field ([1eb191f0](https://github.com/Slatebox/slatebox/commit/1eb191f054fb0a97d9c2253cda6f6326880a8464))
+
 ## [2.13.8] - 2026-12-06
 
 ### Fixed
@@ -2875,7 +2915,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.13.8...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.13.9...HEAD
+[2.13.9]: https://github.com/Slatebox/slatebox/compare/v2.13.8...v2.13.9
 [2.13.8]: https://github.com/Slatebox/slatebox/compare/v2.13.7...v2.13.8
 [2.13.7]: https://github.com/Slatebox/slatebox/compare/v2.13.6...v2.13.7
 [2.13.6]: https://github.com/Slatebox/slatebox/compare/v2.13.5...v2.13.6
