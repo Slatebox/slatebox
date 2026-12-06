@@ -17,6 +17,8 @@ import { addEvidenceSource } from '/server/evidence/bundles.mjs'
 import { credentials } from '/server/credentials/meteor'
 import { writeZip } from '/server/diagram-import/zip.mjs'
 import { authorNameOf } from '/server/common/slate-authors.mjs'
+import { audit } from '/server/audit/recorder.mjs'
+import { addRemovalHooks } from '/server/removal-hooks.mjs'
 import { createTeamLearning } from './service.mjs'
 import { createTrainingEvidence } from './evidence.mjs'
 
@@ -65,6 +67,8 @@ export function startTeamLearning({ evidence = () => null } = {}) {
   const schedules = EvidenceSchedules.rawCollection()
   reports.createIndex({ orgId: 1, signedAt: -1 }).catch(() => {})
   reports.createIndex({ 'signedBy.userId': 1, signedAt: -1 }).catch(() => {})
+  // one after-action report per exercise run, even when two sign-offs race
+  reports.createIndex({ sessionId: 1 }, { unique: true, partialFilterExpression: { kind: 'exercise' } }).catch(() => {})
   schedules.createIndex({ orgId: 1 }).catch(() => {})
   const trainingEvidence = createTrainingEvidence({
     teamPerson,
@@ -80,7 +84,7 @@ export function startTeamLearning({ evidence = () => null } = {}) {
     members: async (orgId) => (await Meteor.users.rawCollection().find(memberSelector(orgId), { projection: { _id: 1, isAnonymous: 1 } }).toArray()).filter((user) => !user.isAnonymous),
     rowsFor: (drive, course) => learn.report.rowsFor(drive, course),
     userName,
-    certificates: learn.certificates,
+    certificates: { store: learn.certificates.store, view: (row) => learn.certificates.view(row) },
     credentialJson: (id) => credentials?.getCredential?.(id) ?? null,
     rules: (orgId) => TeamRules.rawCollection().findOne({ _id: orgId }),
     drive: (projectId) => Projects.rawCollection().findOne({ _id: projectId, course: { $type: 'object' } }),
@@ -94,17 +98,27 @@ export function startTeamLearning({ evidence = () => null } = {}) {
       get: (id) => reports.findOne({ _id: id }),
       forOrg: (orgId) => reports.find({ orgId }, { sort: { signedAt: -1 }, limit: 100 }).toArray(),
       forUser: (userId) => reports.find({ 'signedBy.userId': userId }, { sort: { signedAt: -1 }, limit: 100 }).toArray(),
+      forSession: (sessionId) => reports.findOne({ kind: 'exercise', sessionId }),
+      removeFor: (selector) => reports.deleteMany(selector),
     },
     schedules: {
       forOrg: (orgId) => schedules.find({ orgId }).toArray(),
       put: (doc) => schedules.replaceOne({ _id: doc._id }, doc, { upsert: true }),
+      // never brings back one removed meanwhile
+      update: (id, fields) => schedules.updateOne({ _id: id }, { $set: fields }),
       remove: (id) => schedules.deleteOne({ _id: id }),
-      due: (at) => schedules.find({ kind: 'training', nextAt: { $lte: at } }).limit(100).toArray(),
+      removeFor: (selector) => schedules.deleteMany(selector),
+      due: (at) => schedules.find({ kind: 'training', disabled: { $ne: true }, nextAt: { $lte: at } }).limit(100).toArray(),
+      // every server process runs the sweep: only the one that moves nextAt on sends
+      claim: async (s, nextAt) => (await schedules.updateOne({ _id: s._id, nextAt: s.nextAt }, { $set: { nextAt } })).modifiedCount === 1,
     },
     evidence,
+    audit: (entry) => audit.record(entry),
     zip: writeZip,
   })
   addEvidenceSource((principal, id, { accept }) => trainingEvidence.evidenceFor(principal, id, { accept }))
+  // a deleted team takes its reports and recurring sends with it; a deleted account its own
+  addRemovalHooks({ teamRemoved: (orgId) => trainingEvidence.teamRemoved(orgId), accountRemoved: (userId) => trainingEvidence.accountRemoved(userId) })
   // Every team's rules, hourly: members who joined since get their courses; lapsing certificates are reminded.
   const sweep = async () => {
     for (const row of await TeamRules.rawCollection().find({ 'rules.0': { $exists: true } }, { projection: { _id: 1 } }).toArray()) {

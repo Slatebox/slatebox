@@ -18,12 +18,14 @@ export function learnerStatus({ started = false, complete = false, certificate =
   return started ? 'in_progress' : 'not_started'
 }
 
-// A cell a spreadsheet would run as a formula (=, +, -, @, a tab or a return first) is written as text.
-function cell(value) {
+// A cell a spreadsheet would run as a formula (=, +, -, @, a tab or a return first) is written as text. Also the
+// training evidence CSV files' cell (enterprise/server/learn/evidence.mjs).
+export function csvCell(value) {
   let text = value === null || value === undefined ? '' : String(value)
   if (/^[=+\-@\t\r]/.test(text)) text = "'" + text
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
+const cell = csvCell
 const day = (iso) => (iso ? String(iso).slice(0, 10) : '')
 
 /** The Learners table as CSV: one row per learner, then one per address invited; a column per knowledge check. */

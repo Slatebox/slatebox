@@ -5,12 +5,17 @@
 // through the same Send to compliance tool path as a signed-off diagram (enterprise/server/evidence). Free on Slatebox
 // Cloud and on every self-hosted install, as the rest of that path is.
 //   training   a team course and a period: who completed it (when, score, certificate id, its /verify address, the
-//              signed Open Badges 3.0 credential) and who has not yet. Generated, and signed, by a team admin.
+//              signed Open Badges 3.0 credential) and who has not yet. Generated, and signed, by a team admin (madeBy
+//              says when their agent or a recurring send made it). Each person's standing is read from all their
+//              certificates for the course, so a past period stays right after a renewal; a revoked one never counts.
 //   exercise   an after-action report of a group exercise run (a tabletop, live or in people's own time): the scenario,
 //              date and duration, the facilitator, who took part and who earned credit, what each inject's vote chose,
-//              the findings and the action items with owners. Signed off by the facilitator or a team admin.
+//              the findings and the action items with owners. Signed off once per run by the facilitator or a team
+//              admin who still has access to the course.
 // Each report is frozen when signed: record.json is its canonical JSON, and contentHash is that file's SHA-256, so an
-// auditor checks it with `shasum -a 256 record.json`. It goes out as a PDF report or a ZIP (the PDF, record.json, CSV
+// auditor checks it with `shasum -a 256 record.json`. That hash is also in the team's hash-chained activity log
+// (learn.evidence_made and export.training_evidence carry it), so a report changed in the database no longer matches
+// the log. It goes out as a PDF report or a ZIP (the PDF, record.json, CSV
 // files and, for training, each signed credential), through addEvidenceSource (web/app/server/evidence/bundles.mjs):
 // any connected tool (Drata, Sprinto, Vanta, …) takes it as it takes a signed-off version, with suggested controls the
 // admin can change. Slatebox gives evidence, never an attestation: every report says so.
@@ -19,6 +24,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
 import { canonicalJson } from '/server/attestations/canonical.mjs'
 import { pdfSafe } from '/server/attestations/render.mjs'
+import { csvCell } from '/imports/api/common/learn/report.mjs'
 
 export const TRAINING_CONTROLS = Object.freeze([
   Object.freeze({ framework: 'SOC 2', code: 'CC1.4', label: 'Commitment to competence: security awareness training' }),
@@ -40,7 +46,11 @@ export const SECURITY_COURSES = Object.freeze(['security-awareness', 'incident-r
 export const REPORT_ID = /^(trn|aar)_[A-Za-z0-9]{16,40}$/
 export const EVIDENCE_NOTE = 'Evidence recorded in Slatebox. It is not a SOC 2 report, an ISO 27001 certificate or an auditor\'s opinion.'
 export const LIMITS = Object.freeze({ findings: 30, actions: 30, text: 500, people: 2000, periodDays: 731, schedules: 20 })
+// A training report made again for the same course, by the same person, with the default period, within this long is
+// the same report (a second press or a retried send never freezes another copy of the roster).
+export const REUSE_MS = 10 * 60 * 1000
 const DAY = 86_400_000
+const YEAR = 365 * DAY
 const ID = /^[A-Za-z0-9_-]{1,64}$/
 
 export class TrainingEvidenceError extends Error {
@@ -54,9 +64,18 @@ export class TrainingEvidenceError extends Error {
 }
 const fail = (status, code, message, details) => new TrainingEvidenceError(status, code, message, details)
 const words = (value, max = LIMITS.text) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '')
-const iso = (value) => (value ? new Date(value).toISOString() : null)
-const day = (value) => (value ? iso(value).slice(0, 10) : '')
+const iso = (value) => {
+  const at = value ? new Date(value) : null
+  return at && !Number.isNaN(at.getTime()) ? at.toISOString() : null
+}
+const day = (value) => iso(value)?.slice(0, 10) || ''
 export const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')
+// A name the PDF's font cannot draw (pdfSafe turned a letter into "?"): the account id goes beside it, so the person is
+// still known. record.json and the CSV files keep the name as it is.
+export const pdfName = (name, userId) => {
+  const safe = pdfSafe(name)
+  return safe !== String(name ?? '') && userId ? `${safe} (account ${userId})` : safe
+}
 const scoreOf = (row) => {
   const taken = (row.checks || []).filter((check) => Number.isFinite(check.percent))
   return taken.length ? Math.round(taken.reduce((sum, check) => sum + check.percent, 0) / taken.length) : null
@@ -87,46 +106,79 @@ export function suggestTargets(kind, targets = []) {
 
 /**
  * The training record: one team course over a period. rows: the course's learners (server/learn/report.mjs rowsFor);
- * members: the team's members [{ userId, name }]; credentials: { [certificateId]: { id, json } } (the signed ones).
+ * members: the team's members [{ userId, name }]; certs: { [userId]: [{ certificateId, issuedAt, expiresAt, revoked,
+ * verifyUrl, score }] }, every certificate each person has for the course (without it, each row's newest one);
+ * credentials: { [certificateId]: { id, json } } (the signed ones). A person completed it in the period when a
+ * certificate that is not revoked was issued in it (or, for a course with no certificate, they finished it in it).
  */
-export function trainingRecord({ team, drive, period, rows, members, credentials = {}, signedBy, at }) {
+export function trainingRecord({ team, drive, period, rows, members, certs = null, credentials = {}, signedBy, madeBy = { kind: 'person' }, at, truncated = false, membersTotal = null }) {
   const from = new Date(period.from).getTime()
   const to = new Date(period.to).getTime()
-  const done = (row) => ['certified', 'complete', 'lapsed'].includes(row.status) && (row.issuedAt || row.completedAt)
-  const inPeriod = (row) => {
-    const when = new Date(row.issuedAt || row.completedAt).getTime()
-    return when >= from && when <= to
-  }
-  const completed = rows.filter((row) => done(row) && inPeriod(row)).map((row) => {
-    const credential = row.certificateId ? credentials[row.certificateId] : null
-    return {
-      userId: row.userId, name: row.name, completedAt: iso(row.issuedAt || row.completedAt), score: scoreOf(row),
-      certificateId: row.certificateId || null, verifyUrl: row.certificateUrl || null, expiresAt: row.expiresAt || null, revoked: Boolean(row.revoked),
-      credentialId: credential?.id || null, credentialSha256: credential?.json ? sha256(canonicalJson(credential.json)) : null,
-    }
-  })
-  const doneIds = new Set(completed.map((row) => row.userId))
+  const time = (value) => new Date(value).getTime()
+  const inPeriod = (value) => time(value) >= from && time(value) <= to
   const byId = new Map(rows.map((row) => [row.userId, row]))
-  const notCompleted = members.filter((m) => !doneIds.has(m.userId)).map((m) => {
-    const row = byId.get(m.userId)
-    const earlier = row && done(row) && !inPeriod(row)
-    return {
-      userId: m.userId, name: row?.name || m.name || 'A member',
-      status: earlier ? 'completed_outside_period' : row?.status || 'not_started',
-      ...(earlier && { completedAt: iso(row.issuedAt || row.completedAt) }),
-      dueAt: row?.dueAt || null, overdue: Boolean(row?.overdue), assigned: Boolean(row?.assigned),
+  const certsOf = (userId) => {
+    const row = byId.get(userId)
+    let own = certs ? certs[userId] || [] : []
+    if (!certs && row?.certificateId) own = [{ certificateId: row.certificateId, issuedAt: row.issuedAt, expiresAt: row.expiresAt, revoked: row.revoked, verifyUrl: row.certificateUrl, score: null }]
+    return own.filter((c) => c.issuedAt).sort((a, b) => time(b.issuedAt) - time(a.issuedAt))
+  }
+  // where one person stands in the period
+  const standing = (userId) => {
+    const row = byId.get(userId)
+    const own = certsOf(userId)
+    const valid = own.filter((c) => !c.revoked)
+    const inside = valid.find((c) => inPeriod(c.issuedAt))
+    if (inside) return { done: true, cert: inside, at: inside.issuedAt }
+    const finished = row?.completedAt && ['complete', 'certified', 'lapsed'].includes(row.status)
+    if (!own.length && finished && inPeriod(row.completedAt)) return { done: true, cert: null, at: row.completedAt }
+    const revoked = own.find((c) => c.revoked && inPeriod(c.issuedAt))
+    if (revoked) return { done: false, status: 'revoked', at: revoked.issuedAt }
+    // the last one before the period, else the first after it
+    const outside = valid.find((c) => time(c.issuedAt) < from) || valid.at(-1)
+    if (outside) return { done: false, status: 'completed_outside_period', at: outside.issuedAt }
+    if (!own.length && finished) return { done: false, status: 'completed_outside_period', at: row.completedAt }
+    if (own.length) return { done: false, status: 'revoked', at: own[0].issuedAt }
+    return { done: false, status: ['in_progress', 'invited'].includes(row?.status) ? row.status : 'not_started' }
+  }
+  const memberIds = new Set(members.map((m) => m.userId))
+  const completed = []
+  const notCompleted = []
+  for (const userId of new Set([...rows.map((row) => row.userId), ...members.map((m) => m.userId)])) {
+    const row = byId.get(userId)
+    const member = members.find((m) => m.userId === userId)
+    const name = row?.name || member?.name || 'A member'
+    const s = standing(userId)
+    if (s.done) {
+      const credential = s.cert?.certificateId ? credentials[s.cert.certificateId] : null
+      completed.push({
+        userId, name, member: memberIds.has(userId), completedAt: iso(s.at),
+        score: Number.isFinite(s.cert?.score) ? s.cert.score : scoreOf(row || {}),
+        certificateId: s.cert?.certificateId || null, verifyUrl: s.cert?.verifyUrl || null, expiresAt: iso(s.cert?.expiresAt) || null,
+        credentialId: credential?.id || null, credentialSha256: credential?.json ? sha256(canonicalJson(credential.json)) : null,
+      })
+    } else if (memberIds.has(userId)) {
+      notCompleted.push({
+        userId, name, status: s.status, ...(s.at && { completedAt: iso(s.at) }),
+        dueAt: row?.dueAt || null, overdue: Boolean(row?.overdue), assigned: Boolean(row?.assigned),
+      })
     }
-  })
+  }
   return {
     format: 'slatebox.training-evidence', version: 1, kind: 'training',
     team: { id: team.id, name: team.name || '' },
     course: { projectId: drive._id, title: drive.course.title, version: drive.course.version || 0, library: libraryOf(drive) },
     period: { from: iso(period.from), to: iso(period.to) },
-    summary: { members: members.length + completed.filter((row) => !members.some((m) => m.userId === row.userId)).length, completed: completed.length, notCompleted: notCompleted.length },
+    // members: the team's members in scope; nonMembersCompleted: people outside the team now (former members, or
+    // people the course was shared with) who completed it in the period, listed under completed too
+    summary: {
+      members: members.length, completed: completed.length, notCompleted: notCompleted.length, nonMembersCompleted: completed.filter((row) => !row.member).length,
+      ...(truncated && { truncated: true, membersTotal, listedAtMost: LIMITS.people }),
+    },
     completed: completed.sort((a, b) => a.name.localeCompare(b.name)),
     notCompleted: notCompleted.sort((a, b) => a.name.localeCompare(b.name)),
     suggestedControls: TRAINING_CONTROLS.map((c) => ({ ...c })),
-    signedBy, signedAt: iso(at), note: EVIDENCE_NOTE,
+    signedBy, madeBy, signedAt: iso(at), note: EVIDENCE_NOTE,
   }
 }
 
@@ -161,10 +213,10 @@ export function exerciseRecord({ team, drive, step, session, names, findings = [
     injects: (session.injects || []).filter((inject) => inject.revealedAt).map((inject, i) => ({ n: i + 1, text: inject.text, revealedAt: iso(inject.revealedAt), decisions: decisions[inject.id] || [] })),
     ...(decisions.round && { decisions: decisions.round }),
     findings: findings.map((text) => words(text)).filter(Boolean).slice(0, LIMITS.findings),
-    actionItems: actions.map((a) => ({ text: words(a?.text), owner: words(a?.owner, 120), dueAt: a?.dueAt ? day(a.dueAt) : null })).filter((a) => a.text).slice(0, LIMITS.actions),
+    actionItems: actions.map((a) => ({ text: words(a?.text), owner: words(a?.owner, 120), dueAt: iso(a?.dueAt) ? day(a.dueAt) : null })).filter((a) => a.text).slice(0, LIMITS.actions),
     summary: words(summary, 2000),
     suggestedControls: EXERCISE_CONTROLS.map((c) => ({ ...c })),
-    signedBy, signedAt: iso(at), note: EVIDENCE_NOTE,
+    signedBy, madeBy: { kind: 'person' }, signedAt: iso(at), note: EVIDENCE_NOTE,
   }
 }
 
@@ -176,18 +228,13 @@ export function seal(record) {
 
 // ------------------------------------------------------------------ files
 
-const csvCell = (value) => {
-  const text = value === null || value === undefined ? '' : String(value)
-  const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text
-  return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
-}
 export const csv = (header, rows) => [header, ...rows].map((row) => row.map(csvCell).join(',')).join('\n') + '\n'
 
 export function recordCsvFiles(record) {
   if (record.kind === 'training') {
     return {
-      'completions.csv': csv(['name', 'completed_at', 'score', 'certificate_id', 'verify_url', 'expires_at', 'revoked', 'credential_id'],
-        record.completed.map((r) => [r.name, r.completedAt, r.score, r.certificateId, r.verifyUrl, r.expiresAt, r.revoked, r.credentialId])),
+      'completions.csv': csv(['name', 'completed_at', 'score', 'certificate_id', 'verify_url', 'expires_at', 'team_member', 'credential_id'],
+        record.completed.map((r) => [r.name, r.completedAt, r.score, r.certificateId, r.verifyUrl, r.expiresAt, r.member, r.credentialId])),
       'not-completed.csv': csv(['name', 'status', 'due_at', 'overdue', 'completed_at'], record.notCompleted.map((r) => [r.name, r.status, r.dueAt, r.overdue, r.completedAt || ''])),
     }
   }
@@ -261,26 +308,27 @@ export async function recordPdf(record, contentHash) {
   if (training) {
     field('Course', `${record.course.title} (version ${record.course.version})`)
     field('Period', `${day(record.period.from)} to ${day(record.period.to)}`)
-    field('Summary', `${record.summary.completed} completed in this period; ${record.summary.notCompleted} not yet.`)
+    field('Summary', `${record.summary.completed} completed in this period; ${record.summary.notCompleted} not yet.${record.summary.nonMembersCompleted ? ` ${record.summary.nonMembersCompleted} of those who completed it are not on the team now.` : ''}`)
+    if (record.summary.truncated) field('Not everyone is listed', `The team has ${record.summary.membersTotal} members; this report lists at most ${record.summary.listedAtMost} people.`)
     heading(`Completed (${record.completed.length})`)
     if (!record.completed.length) write('Nobody completed this course in the period.', { color: quiet })
     for (const r of record.completed) {
-      write(`${r.name}: ${day(r.completedAt)}${r.score !== null ? `, score ${r.score}%` : ''}${r.expiresAt ? `, valid until ${day(r.expiresAt)}` : ''}${r.revoked ? ' (revoked)' : ''}`, { f: bold, size: 10 })
+      write(`${pdfName(r.name, r.userId)}: ${day(r.completedAt)}${r.score !== null ? `, score ${r.score}%` : ''}${r.expiresAt ? `, valid until ${day(r.expiresAt)}` : ''}${r.member === false ? ' (not on the team now)' : ''}`, { f: bold, size: 10 })
       if (r.certificateId) write(`Certificate ${r.certificateId}${r.verifyUrl ? `  ${r.verifyUrl}` : ''}`, { size: 8.5, color: quiet, indent: 12 })
     }
     heading(`Not completed in this period (${record.notCompleted.length})`)
     if (!record.notCompleted.length) write('Everyone completed it.', { color: quiet })
     for (const r of record.notCompleted) {
-      const said = { completed_outside_period: `completed ${day(r.completedAt)}, outside this period`, not_started: 'not started', in_progress: 'in progress', lapsed: 'certificate lapsed', complete: 'complete', certified: 'certified' }[r.status] || r.status
-      write(`${r.name}: ${said}${r.dueAt ? `, due ${day(r.dueAt)}${r.overdue ? ' (overdue)' : ''}` : ''}`, { size: 10 })
+      const said = { completed_outside_period: r.completedAt ? `completed ${day(r.completedAt)}, outside this period` : 'completed outside this period', revoked: `certificate revoked${r.completedAt ? ` (issued ${day(r.completedAt)})` : ''}`, not_started: 'not started', in_progress: 'in progress', invited: 'invited' }[r.status] || r.status
+      write(`${pdfName(r.name, r.userId)}: ${said}${r.dueAt ? `, due ${day(r.dueAt)}${r.overdue ? ' (overdue)' : ''}` : ''}`, { size: 10 })
     }
   } else {
     field('Scenario', record.exercise.scenario)
     field('Date (UTC)', `${record.startedAt ? record.startedAt.replace('T', ' ').replace(/\.\d+Z$/, ' UTC') : '-'}${record.durationMinutes !== null ? `, ${record.durationMinutes} minutes` : ''}`)
     field('How it ran', record.exercise.mode === 'async' ? 'In people\'s own time (async)' : 'Live')
-    field('Facilitator', record.facilitator.name)
+    field('Facilitator', pdfName(record.facilitator.name, record.facilitator.userId))
     heading(`Participants (${record.participants.length})`)
-    for (const p of record.participants) write(`${p.name}${p.role ? ` (${p.role})` : ''}: ${p.credited ? 'credited' : 'no credit'}; ${p.contributions.ideas} ideas, ${p.contributions.votes} dots, ${p.contributions.moves} cards moved`, { size: 10 })
+    for (const p of record.participants) write(`${pdfName(p.name, p.userId)}${p.role ? ` (${p.role})` : ''}: ${p.credited ? 'credited' : 'no credit'}; ${p.contributions.ideas} ideas, ${p.contributions.votes} dots, ${p.contributions.moves} cards moved`, { size: 10 })
     heading('Injects and decisions')
     if (!record.injects.length && !record.decisions) write('No injects were revealed.', { color: quiet })
     for (const inject of record.injects) {
@@ -301,7 +349,9 @@ export async function recordPdf(record, contentHash) {
   write(record.suggestedControls.map((c) => `${c.framework} ${c.code}: ${c.label}`).join('\n'), { size: 9.5 })
   write('Suggestions only: the admin picks the control each file goes to in their compliance tool.', { size: 8.5, color: quiet })
   heading('Sign-off')
-  field(training ? 'Generated and signed by' : 'Signed off by', `${record.signedBy.name}${record.signedBy.role ? ` (${record.signedBy.role})` : ''}, ${record.signedAt.replace('T', ' ').replace(/\.\d+Z$/, ' UTC')}`)
+  if (record.madeBy?.kind === 'agent') field('Made by', `An agent${record.madeBy.name ? ` (${record.madeBy.name})` : ''}, for the team admin below`)
+  if (record.madeBy?.kind === 'schedule') field('Made by', 'A recurring send the team admin below set up')
+  field(training ? 'Generated and signed by' : 'Signed off by', `${pdfName(record.signedBy.name, record.signedBy.userId)}${record.signedBy.role ? ` (${record.signedBy.role})` : ''}, ${record.signedAt.replace('T', ' ').replace(/\.\d+Z$/, ' UTC')}`)
   field('SHA-256 of record.json', contentHash, mono)
   write(`The evidence ZIP holds record.json, this report's data as canonical JSON: shasum -a 256 record.json gives the hash above.${training ? ' Each certificate\'s address checks it, and its signed Open Badges 3.0 credential is in the ZIP.' : ''}`, { size: 8.5, color: quiet })
   write(EVIDENCE_NOTE, { size: 8.5, color: quiet })
@@ -313,15 +363,18 @@ export async function recordPdf(record, contentHash) {
 /**
  * deps:
  *   teamPerson(userId, orgId) → { isAdmin } | null       teamName(orgId) → string
+ *   adminTeams(userId) → [orgId]                          the teams the person is an admin of
  *   teamCourses(orgId) → [drive]                          members(orgId) → [{ _id }]
  *   rowsFor(drive, course) → { rows }                     userName(userId) → string
- *   certificates: { store: { byId } }                     credentialJson(credentialId) → the signed credential | null
+ *   certificates: { store: { byId, forCourse? }, view? }  credentialJson(credentialId) → the signed credential | null
  *   rules(orgId) → { rules } | null                       the team's course rules (assigned courses)
- *   drive(projectId) → drive | null                       roleFor(userId, projectId) → role | null
+ *   drive(projectId) → drive | null                       roleFor(userId, projectId) → truthy while they have access
  *   closedRun(projectId, stepId, sessionId?) → session | null
- *   reports: { insert(doc), get(id), forOrg(orgId), forUser(userId) }
- *   schedules: { forOrg(orgId), put(doc), remove(id), due(now), all() }
+ *   reports: { insert(doc), get(id), forOrg(orgId), forUser(userId), forSession?(sessionId) }
+ *   schedules: { forOrg(orgId), put(doc), update(id, fields), remove(id), due(now), claim(schedule, nextAt) → boolean }
+ *     claim: moves the schedule's nextAt on only if it is still schedule.nextAt (one server process sends it)
  *   evidence() → the compliance tools service (enterprise/server/evidence/service.mjs) | null
+ *   audit(entry) → the activity log (for what the hourly sweep makes and sends, which no action call records)
  *   zip(entries, { at }) → Buffer, now(), newId()
  */
 export function createTrainingEvidence(deps) {
@@ -330,6 +383,7 @@ export function createTrainingEvidence(deps) {
   const person = (principal) => {
     if (!principal?.userId || principal.kind === 'guest' || principal.kind === 'visitor') throw fail(403, 'forbidden', 'Sign in as a team admin to do this.')
   }
+  const isTeamAdmin = async (userId, orgId) => Boolean(orgId && (await deps.teamPerson(userId, orgId))?.isAdmin)
   async function admin(principal, orgId) {
     person(principal)
     if (!ID.test(String(orgId || ''))) throw fail(404, 'not_found', 'There is no such team.')
@@ -349,15 +403,31 @@ export function createTrainingEvidence(deps) {
   async function signer(principal, role) {
     return { userId: principal.userId, name: (await deps.userName(principal.userId)) || 'A team admin', role }
   }
+  // Who made it: the person, their agent (an auditor tells the two apart), or a recurring send.
+  const madeByOf = (principal) => (principal.kind === 'agent'
+    ? { kind: 'agent', ...(principal.tokenId && { agentId: String(principal.tokenId) }), ...(principal.tokenName && { name: words(principal.tokenName, 80) }) }
+    : { kind: 'person' })
   async function securityCourses(orgId) {
     const drives = await deps.teamCourses(orgId)
     const assigned = new Set(((await deps.rules?.(orgId))?.rules || []).map((rule) => rule.projectId))
     return drives.filter((drive) => libraryOf(drive) || assigned.has(drive._id))
   }
+  // The activity log, for what no action call records (the hourly sweep). Never stops the work.
+  const log = async (entry) => {
+    try {
+      if (deps.audit) await deps.audit(entry)
+    } catch {
+      // the log's own writer reports its failures
+    }
+  }
+  const madeEntry = (report, userId, source) => ({
+    action: 'learn.evidence_made', actor: { kind: 'person', userId }, via: 'system', ...(report.orgId && { orgId: report.orgId }),
+    target: { type: 'project', id: report.projectId }, details: { kind: report.kind, attestationId: report.reportId, hash: report.contentHash, projectId: report.projectId, source },
+  })
 
   async function keep(kind, fields, record) {
     const { json, contentHash } = seal(record)
-    const doc = { _id: `${kind === 'training' ? 'trn' : 'aar'}_${newId()}`, kind, ...fields, json, contentHash, signedBy: record.signedBy, signedAt: new Date(record.signedAt), title: kind === 'training' ? record.course.title : record.exercise.title }
+    const doc = { _id: `${kind === 'training' ? 'trn' : 'aar'}_${newId()}`, kind, ...fields, json, contentHash, signedBy: record.signedBy, madeBy: record.madeBy, signedAt: new Date(record.signedAt), title: kind === 'training' ? record.course.title : record.exercise.title }
     await deps.reports.insert(doc)
     return doc
   }
@@ -365,18 +435,21 @@ export function createTrainingEvidence(deps) {
     const record = JSON.parse(doc.json)
     return {
       reportId: doc._id, kind: doc.kind, title: doc.title, orgId: doc.orgId || null, projectId: doc.projectId, contentHash: doc.contentHash,
-      signedBy: doc.signedBy?.name || '', signedAt: iso(doc.signedAt), suggestedControls: record.suggestedControls,
+      signedBy: doc.signedBy?.name || '', madeBy: record.madeBy?.kind || 'person', signedAt: iso(doc.signedAt), suggestedControls: record.suggestedControls,
       summary: doc.kind === 'training'
-        ? { completed: record.summary.completed, notCompleted: record.summary.notCompleted, from: record.period.from, to: record.period.to }
+        ? { completed: record.summary.completed, notCompleted: record.summary.notCompleted, from: record.period.from, to: record.period.to, ...(record.summary.truncated && { truncated: true }) }
         : { participants: record.participants.length, credited: record.participants.filter((p) => p.credited).length, injects: record.injects.length, findings: record.findings.length, actionItems: record.actionItems.length },
     }
   }
-  // Who may read a report's files: its signer, and the owner or admins of its team.
+  // Who may read a report's files, checked again on every read: the owner or admins of its team, as they are now. A
+  // training report holds the team's whole roster, so it is theirs only. An after-action report's signer may read it
+  // too while they still have access to its course (or always, for a course outside any team).
   async function mayRead(principal, doc) {
-    if (!principal?.userId || principal.kind === 'guest') return false
-    if (doc.signedBy?.userId === principal.userId) return true
-    if (!doc.orgId) return false
-    return Boolean((await deps.teamPerson(principal.userId, doc.orgId))?.isAdmin)
+    if (!principal?.userId || principal.kind === 'guest' || principal.kind === 'visitor') return false
+    if (await isTeamAdmin(principal.userId, doc.orgId)) return true
+    if (doc.kind !== 'exercise' || doc.signedBy?.userId !== principal.userId) return false
+    if (!doc.orgId) return true
+    return Boolean(await deps.roleFor?.(principal.userId, doc.projectId))
   }
   async function readable(principal, reportId) {
     if (!REPORT_ID.test(String(reportId || ''))) throw fail(404, 'not_found', 'There is no such report, or you cannot see it.')
@@ -393,14 +466,34 @@ export function createTrainingEvidence(deps) {
     return { record, pdf, base }
   }
 
-  /** The training report: a team course over a period, generated and signed by a team admin. */
-  async function training(principal, input = {}) {
+  // Every certificate each person has for the course ({ [userId]: [...] }), or null where the store cannot list them.
+  async function courseCertificates(drive) {
+    if (!deps.certificates?.store?.forCourse) return null
+    const out = {}
+    for (const row of (await deps.certificates.store.forCourse(drive._id)) || []) {
+      const userId = row.learner?.userId
+      if (!userId) continue
+      const seen = deps.certificates.view ? deps.certificates.view(row) : null
+      ;(out[userId] ||= []).push({
+        certificateId: row._id, issuedAt: iso(row.issuedAt), expiresAt: iso(row.expiresAt), revoked: Boolean(row.revokedAt),
+        verifyUrl: seen?.verifyUrl || null, score: Number.isFinite(row.score?.percent) ? row.score.percent : null, credentialRef: row.credential?.id || null,
+      })
+    }
+    return out
+  }
+
+  /**
+   * The training report: a team course over a period, generated and signed by a team admin. The same person asking
+   * again for the same course and the default period within REUSE_MS gets the same report (reused: true).
+   */
+  async function training(principal, input = {}, { madeBy = null } = {}) {
     person(principal)
     const orgId = await teamOf(principal, input.orgId)
     await admin(principal, orgId)
     const at = now()
+    const defaultPeriod = !input.from && !input.to
     const to = input.to ? new Date(input.to) : new Date(at)
-    const from = input.from ? new Date(input.from) : new Date(to.getTime() - 365 * DAY)
+    const from = input.from ? new Date(input.from) : new Date(to.getTime() - YEAR)
     if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || from >= to) throw fail(400, 'invalid_request', 'The period runs from an earlier date to a later one.')
     if (to - from > LIMITS.periodDays * DAY) throw fail(400, 'invalid_request', 'A period is at most two years.')
     const drives = await deps.teamCourses(orgId)
@@ -412,39 +505,66 @@ export function createTrainingEvidence(deps) {
       if (security.length > 1) throw fail(400, 'pick_course', 'Your team has more than one security course. Say which (projectId).', { courses: security.map((d) => ({ projectId: d._id, title: d.course.title })) })
       drive = security[0]
     }
+    const made = madeBy || madeByOf(principal)
+    if (defaultPeriod && made.kind !== 'schedule') {
+      const recent = ((await deps.reports.forOrg(orgId)) || []).find((doc) => doc.kind === 'training' && doc.projectId === drive._id && doc.defaultPeriod
+        && doc.signedBy?.userId === principal.userId && (doc.madeBy?.kind || 'person') === made.kind && at - new Date(doc.signedAt).getTime() < REUSE_MS)
+      if (recent) return { report: view(recent), reused: true }
+    }
     const { rows } = await deps.rowsFor(drive, drive.course)
+    const all = (await deps.members(orgId)) || []
+    // everyone on the team, the course's owner too (often the admin who copied it in): they are in scope like anyone
     const members = []
-    for (const m of (await deps.members(orgId)).slice(0, LIMITS.people)) {
-      if (m._id === drive.ownerId) continue
-      members.push({ userId: m._id, name: (await deps.userName(m._id)) || 'A member' })
-    }
+    for (const m of all.slice(0, LIMITS.people)) members.push({ userId: m._id, name: (await deps.userName(m._id)) || 'A member' })
+    const truncated = all.length > LIMITS.people || rows.length >= LIMITS.people
+    const certs = await courseCertificates(drive)
+    // the signed credential of each certificate that can count in the period
     const credentials = {}
-    for (const row of rows) {
-      if (!row.certificateId) continue
-      const cert = await deps.certificates.store.byId(row.certificateId)
-      const id = cert?.credential?.id
+    const credentialOf = async (certificateId, ref) => {
+      let id = ref
+      if (!id) id = (await deps.certificates.store.byId(certificateId))?.credential?.id
       const json = id && deps.credentialJson ? await deps.credentialJson(id) : null
-      if (json) credentials[row.certificateId] = { id, json }
+      if (json) credentials[certificateId] = { id, json }
     }
-    const record = trainingRecord({ team: { id: orgId, name: (await deps.teamName?.(orgId)) || '' }, drive, period: { from, to }, rows, members, credentials, signedBy: await signer(principal, 'team admin'), at })
-    const doc = await keep('training', { orgId, projectId: drive._id, credentials: Object.values(credentials).map((c) => ({ id: c.id, json: canonicalJson(c.json) })) }, record)
+    const fromMs = from.getTime()
+    const toMs = to.getTime()
+    if (certs) {
+      for (const held of Object.values(certs)) {
+        for (const c of held) {
+          const t = new Date(c.issuedAt).getTime()
+          if (!c.revoked && t >= fromMs && t <= toMs) await credentialOf(c.certificateId, c.credentialRef)
+        }
+      }
+    } else for (const row of rows) if (row.certificateId && !row.revoked) await credentialOf(row.certificateId, null)
+    const record = trainingRecord({
+      team: { id: orgId, name: (await deps.teamName?.(orgId)) || '' }, drive, period: { from, to }, rows, members, certs, credentials,
+      signedBy: await signer(principal, 'team admin'), madeBy: made, at, truncated, membersTotal: all.length,
+    })
+    const used = new Set(record.completed.map((r) => r.certificateId).filter(Boolean))
+    const doc = await keep('training', {
+      orgId, projectId: drive._id, ...(defaultPeriod && { defaultPeriod: true }),
+      credentials: Object.entries(credentials).filter(([certificateId]) => used.has(certificateId)).map(([, c]) => ({ id: c.id, json: canonicalJson(c.json) })),
+    }, record)
     return { report: view(doc) }
   }
 
-  /** The after-action report of an exercise's last closed run, signed off by its facilitator or a team admin. */
+  /**
+   * The after-action report of an exercise's last closed run, signed off once by its facilitator or a team admin. Who
+   * may sign is checked before anything about the course is said (someone without access hears only "no such course").
+   */
   async function exercise(principal, input = {}) {
     person(principal)
     const drive = ID.test(String(input.projectId || '')) ? await deps.drive(input.projectId) : null
     if (!drive?.course) throw fail(404, 'not_found', 'There is no such course, or you cannot see it.')
+    const isAdmin = await isTeamAdmin(principal.userId, drive.orgId)
+    if (!isAdmin && !(await deps.roleFor?.(principal.userId, drive._id))) throw fail(404, 'not_found', 'There is no such course, or you cannot see it.')
     const step = (drive.course.path || []).find((s) => s.stepId === input.stepId)
     if (!step || step.kind !== 'exercise') throw fail(400, 'not_an_exercise', 'That step is not a group exercise.')
     const session = await deps.closedRun(drive._id, step.stepId, input.sessionId || null)
     if (!session) throw fail(409, 'not_closed', 'End the exercise first: an after-action report is made from a run that has ended.')
-    const isAdmin = drive.orgId ? Boolean((await deps.teamPerson(principal.userId, drive.orgId))?.isAdmin) : false
-    if (session.facilitatorId !== principal.userId && !isAdmin) {
-      if (!(await deps.roleFor?.(principal.userId, drive._id))) throw fail(404, 'not_found', 'There is no such course, or you cannot see it.')
-      throw fail(403, 'facilitator_only', 'Only the exercise\'s facilitator or a team admin signs off its after-action report.')
-    }
+    if (session.facilitatorId !== principal.userId && !isAdmin) throw fail(403, 'facilitator_only', 'Only the exercise\'s facilitator or a team admin signs off its after-action report.')
+    const signed = await deps.reports.forSession?.(session._id)
+    if (signed) throw fail(409, 'already_signed', 'This run\'s after-action report is signed off already. Send that one, or run the exercise again for a new report.', { reportId: signed._id })
     const findings = Array.isArray(input.findings) ? input.findings : []
     const actions = Array.isArray(input.actions) ? input.actions : []
     if (findings.length > LIMITS.findings || actions.length > LIMITS.actions) throw fail(400, 'invalid_request', `At most ${LIMITS.findings} findings and ${LIMITS.actions} action items.`)
@@ -452,21 +572,36 @@ export function createTrainingEvidence(deps) {
     for (const userId of [session.facilitatorId, ...Object.keys(session.participants || {})]) if (userId && !names[userId]) names[userId] = (await deps.userName(userId)) || ''
     const team = drive.orgId ? { id: drive.orgId, name: (await deps.teamName?.(drive.orgId)) || '' } : null
     const record = exerciseRecord({ team, drive, step, session, names, findings, actions, summary: input.summary || '', signedBy: await signer(principal, session.facilitatorId === principal.userId ? 'facilitator' : 'team admin'), at: now() })
-    const doc = await keep('exercise', { orgId: drive.orgId || null, projectId: drive._id, stepId: step.stepId, sessionId: session._id }, record)
+    let doc
+    try {
+      doc = await keep('exercise', { orgId: drive.orgId || null, projectId: drive._id, stepId: step.stepId, sessionId: session._id }, record)
+    } catch (error) {
+      // two sign-offs at once: the store keeps one per run (a unique index on sessionId)
+      if (error?.code === 11000) throw fail(409, 'already_signed', 'This run\'s after-action report was just signed off.')
+      throw error
+    }
     const sent = await afterExercise(doc).catch(() => [])
     return { report: view(doc), ...(sent.length && { sent }) }
   }
 
-  /** The reports a person may read: their team's (as an admin), and those they signed. */
+  /** The reports a person may read: those of every team they are an admin of, and the after-action reports they signed. */
   async function list(principal, input = {}) {
     person(principal)
     let docs
     if (input.orgId) {
       await admin(principal, input.orgId)
       docs = await deps.reports.forOrg(input.orgId)
-    } else docs = await deps.reports.forUser(principal.userId)
+    } else {
+      docs = [...((await deps.reports.forUser(principal.userId)) || [])]
+      for (const orgId of deps.adminTeams ? await deps.adminTeams(principal.userId) : []) docs.push(...((await deps.reports.forOrg(orgId)) || []))
+    }
     const out = []
-    for (const doc of docs || []) if ((!input.kind || doc.kind === input.kind) && (await mayRead(principal, doc))) out.push(view(doc))
+    const seen = new Set()
+    for (const doc of docs || []) {
+      if (seen.has(doc._id)) continue
+      seen.add(doc._id)
+      if ((!input.kind || doc.kind === input.kind) && (await mayRead(principal, doc))) out.push(view(doc))
+    }
     const reports = out.sort((a, b) => (a.signedAt < b.signedAt ? 1 : -1)).slice(0, 50)
     if (!input.orgId) return { reports }
     // the team's exercise steps, to sign off an after-action report from
@@ -495,14 +630,23 @@ export function createTrainingEvidence(deps) {
     return { fileName: `${base}.zip`, mimeType: wanted, bytes: deps.zip(entries, { at: new Date(doc.signedAt) }), description, effectiveAt: iso(doc.signedAt) }
   }
 
-  /** The suggested controls for a report, and the places in a connected tool that name them (where it lists them). */
+  /**
+   * The suggested controls for a report (reportId) or a kind of report (kind: before one is made), and the places in
+   * a connected tool that name them (where it lists them).
+   */
   async function controls(principal, input = {}) {
-    const doc = await readable(principal, input.reportId)
-    const out = { reportId: doc._id, kind: doc.kind, suggestedControls: controlsFor(doc.kind).map((c) => ({ ...c })), targets: [], list: false }
+    person(principal)
+    let kind = input.kind
+    let doc = null
+    if (input.reportId) {
+      doc = await readable(principal, input.reportId)
+      kind = doc.kind
+    } else if (!['training', 'exercise'].includes(kind)) throw fail(400, 'invalid_request', 'Name a report (reportId) or a kind (training or exercise).')
+    const out = { ...(doc && { reportId: doc._id }), kind, suggestedControls: controlsFor(kind).map((c) => ({ ...c })), targets: [], list: false }
     if (input.destination && deps.evidence?.()) {
       const found = await deps.evidence().targets(principal, { destination: input.destination })
       out.list = Boolean(found?.list)
-      out.targets = suggestTargets(doc.kind, found?.targets || [])
+      out.targets = suggestTargets(kind, found?.targets || [])
     }
     return out
   }
@@ -524,7 +668,7 @@ export function createTrainingEvidence(deps) {
       target = suggested.id
     }
     const out = await svc.send(principal, { destination: input.destination, attestationId: doc._id, target, ...(input.format && { format: input.format }) })
-    return { ...out, reportId: doc._id, ...(suggested && { suggested }) }
+    return { ...out, reportId: doc._id, kind: doc.kind, orgId: doc.orgId || null, projectId: doc.projectId, contentHash: doc.contentHash, ...(suggested && { suggested }) }
   }
 
   // ---- recurring sends: on the team-learning hourly sweep (meteor.js)
@@ -534,7 +678,11 @@ export function createTrainingEvidence(deps) {
     await admin(principal, orgId)
     return { orgId, schedules: ((await deps.schedules.forOrg(orgId)) || []).map(scheduleView) }
   }
-  const scheduleView = (s) => ({ scheduleId: s._id, kind: s.kind, projectId: s.projectId, stepId: s.stepId || null, destination: s.destination, target: s.target, format: s.format || 'pdf', every: s.kind === 'training' ? 'year' : 'exercise', nextAt: iso(s.nextAt), lastSentAt: iso(s.lastSentAt), lastError: s.lastError || null, by: s.by })
+  const scheduleView = (s) => ({
+    scheduleId: s._id, kind: s.kind, projectId: s.projectId, stepId: s.stepId || null, destination: s.destination, target: s.target, format: s.format || 'pdf',
+    every: s.kind === 'training' ? 'year' : 'exercise', nextAt: iso(s.nextAt), lastSentAt: iso(s.lastSentAt), lastPeriodTo: iso(s.lastPeriodTo),
+    lastError: s.lastError ? { code: s.lastError.code, message: s.lastError.message, at: iso(s.lastError.at) } : null, stopped: Boolean(s.disabled), by: s.by,
+  })
 
   async function setSchedule(principal, input = {}) {
     const orgId = await teamOf(principal, input.orgId)
@@ -546,6 +694,13 @@ export function createTrainingEvidence(deps) {
       return { orgId, removed: true, schedules: ((await deps.schedules.forOrg(orgId)) || []).map(scheduleView) }
     }
     if (!['training', 'exercise'].includes(input.kind)) throw fail(400, 'invalid_request', 'kind is training (each year) or exercise (after each exercise\'s report is signed off).')
+    const at = now()
+    let firstAt = new Date(at)
+    if (input.kind === 'training' && input.firstAt !== undefined) {
+      firstAt = new Date(input.firstAt)
+      if (Number.isNaN(firstAt.getTime()) || firstAt.getTime() > at + YEAR) throw fail(400, 'invalid_request', 'firstAt is a date and time within the next year.')
+      if (firstAt.getTime() < at) firstAt = new Date(at)
+    }
     const drives = await deps.teamCourses(orgId)
     const drive = drives.find((d) => d._id === input.projectId)
     if (!drive) throw fail(400, 'not_a_team_course', 'That project is not one of your team\'s courses.')
@@ -560,26 +715,38 @@ export function createTrainingEvidence(deps) {
     if (!tool.connected) throw fail(409, 'not_connected', `Connect ${tool.name} first (Integrations › Compliance tools).`)
     const existing = (await deps.schedules.forOrg(orgId)) || []
     if (existing.length >= LIMITS.schedules) throw fail(400, 'invalid_request', `A team keeps at most ${LIMITS.schedules} recurring sends.`)
-    const at = now()
     const doc = {
       _id: `evs_${newId()}`, orgId, kind: input.kind, projectId: drive._id, ...(input.kind === 'exercise' && { stepId: input.stepId }), destination: tool.id, target,
       format: input.format === 'zip' ? 'zip' : 'pdf', by: principal.userId, createdAt: new Date(at),
-      ...(input.kind === 'training' && { nextAt: input.firstAt ? new Date(input.firstAt) : new Date(at) }),
+      ...(input.kind === 'training' && { nextAt: firstAt }),
     }
     await deps.schedules.put(doc)
     return { orgId, schedule: scheduleView(doc), schedules: ((await deps.schedules.forOrg(orgId)) || []).map(scheduleView) }
   }
 
+  // A recurring send whose admin is an admin no more stops for good (stopped: true, with why), until an admin sets a
+  // new one.
+  async function stop(s, error) {
+    await deps.schedules.update(s._id, { disabled: true, lastError: { code: error.code, message: String(error.message).slice(0, 200), at: new Date(now()) } })
+    return { scheduleId: s._id, sent: false, code: error.code, stopped: true }
+  }
+  const noLongerAdmin = () => fail(403, 'forbidden', 'The admin who set this up is no longer an admin of the team, so it stopped.')
+
   // Each send is made as the admin who set it up (their own connection to the tool), and only while they still are one.
-  async function sendFor(s, reportId) {
+  async function sendFor(s, report) {
     const as = { kind: 'person', userId: s.by }
     try {
-      if (!(await deps.teamPerson(s.by, s.orgId))?.isAdmin) throw fail(403, 'forbidden', 'The admin who set this up is no longer an admin of the team.')
-      const out = await deps.evidence().send(as, { destination: s.destination, attestationId: reportId, target: s.target, format: s.format || 'pdf' })
-      await deps.schedules.put({ ...s, lastSentAt: new Date(now()), lastReportId: reportId, lastError: null })
-      return { scheduleId: s._id, sent: true, destination: out.destinationName || s.destination }
+      if (!(await isTeamAdmin(s.by, s.orgId))) return await stop(s, noLongerAdmin())
+      const out = await deps.evidence().send(as, { destination: s.destination, attestationId: report.reportId, target: s.target, format: s.format || 'pdf' })
+      await deps.schedules.update(s._id, { lastSentAt: new Date(now()), lastReportId: report.reportId, lastError: null })
+      await log({
+        action: 'export.training_evidence', actor: { kind: 'person', userId: s.by }, via: 'system', orgId: s.orgId,
+        target: { type: 'integration', name: out?.destinationName || s.destination },
+        details: { kind: report.kind, provider: out?.destinationName || s.destination, format: String(out?.format || s.format || 'pdf').toUpperCase(), attestationId: report.reportId, hash: report.contentHash, projectId: report.projectId, evidenceTarget: String(out?.target || s.target || '').slice(0, 120), source: 'schedule' },
+      })
+      return { scheduleId: s._id, sent: true, destination: out?.destinationName || s.destination }
     } catch (error) {
-      await deps.schedules.put({ ...s, lastError: { code: error?.code || 'failed', message: String(error?.message || 'The send failed.').slice(0, 200), at: new Date(now()) } })
+      await deps.schedules.update(s._id, { lastError: { code: error?.code || 'failed', message: String(error?.message || 'The send failed.').slice(0, 200), at: new Date(now()) } })
       return { scheduleId: s._id, sent: false, code: error?.code || 'failed' }
     }
   }
@@ -588,35 +755,66 @@ export function createTrainingEvidence(deps) {
     if (!doc.orgId || !deps.evidence?.()) return []
     const out = []
     for (const s of (await deps.schedules.forOrg(doc.orgId)) || []) {
-      if (s.kind === 'exercise' && s.projectId === doc.projectId && s.stepId === doc.stepId) out.push(await sendFor(s, doc._id))
+      if (s.kind === 'exercise' && !s.disabled && s.projectId === doc.projectId && s.stepId === doc.stepId) out.push(await sendFor(s, view(doc)))
     }
     return out
   }
 
-  /** Training sends that are due: a fresh report for the year to now, sent; the next one a year on. */
+  /**
+   * Training sends that are due: a fresh report for the period since the last one (the first: the year before), sent;
+   * the next one a year on. Periods follow on from each other, so no day falls between two reports. Each schedule is
+   * claimed first (its nextAt moved on only if no other server process did), so it goes out once.
+   */
   async function sweep() {
     const out = []
     if (!deps.evidence?.()) return out
     for (const s of (await deps.schedules.due(new Date(now()))) || []) {
-      if (s.kind !== 'training') continue
-      const next = new Date(new Date(s.nextAt).getTime() + 365 * DAY)
+      if (s.kind !== 'training' || s.disabled) continue
+      let next = new Date(new Date(s.nextAt).getTime() + YEAR)
+      if (next.getTime() <= now()) next = new Date(now() + YEAR)
+      if (!(await deps.schedules.claim(s, next))) continue
+      const claimed = { ...s, nextAt: next }
+      if (!(await isTeamAdmin(s.by, s.orgId))) {
+        out.push(await stop(claimed, noLongerAdmin()))
+        continue
+      }
+      const to = new Date(now())
+      let from = s.lastPeriodTo ? new Date(s.lastPeriodTo) : new Date(to.getTime() - YEAR)
+      if (to - from > LIMITS.periodDays * DAY) from = new Date(to.getTime() - LIMITS.periodDays * DAY)
       try {
-        const made = await training({ kind: 'person', userId: s.by }, { orgId: s.orgId, projectId: s.projectId, from: new Date(now() - 365 * DAY), to: new Date(now()) })
-        out.push(await sendFor({ ...s, nextAt: next }, made.report.reportId))
+        const made = await training({ kind: 'person', userId: s.by }, { orgId: s.orgId, projectId: s.projectId, from, to }, { madeBy: { kind: 'schedule', scheduleId: s._id } })
+        await deps.schedules.update(s._id, { lastPeriodTo: to })
+        await log(madeEntry(made.report, s.by, 'schedule'))
+        out.push(await sendFor({ ...claimed, lastPeriodTo: to }, made.report))
       } catch (error) {
-        await deps.schedules.put({ ...s, nextAt: next, lastError: { code: error?.code || 'failed', message: String(error?.message || '').slice(0, 200), at: new Date(now()) } })
+        await deps.schedules.update(s._id, { lastError: { code: error?.code || 'failed', message: String(error?.message || '').slice(0, 200), at: new Date(now()) } })
         out.push({ scheduleId: s._id, sent: false, code: error?.code || 'failed' })
       }
     }
     return out
   }
 
-  /** learn.evidence.file: the report's PDF or ZIP, base64. */
+  /**
+   * learn.evidence.file: the report's PDF or ZIP, base64. An agent gets the PDF only: the ZIP's CSV files and signed
+   * credentials (each with the learner's salted email hash) stay with people.
+   */
   async function file(principal, input = {}) {
     const doc = await readable(principal, input.reportId)
+    if (input.format === 'zip' && principal.kind === 'agent') throw fail(403, 'person_only', 'The evidence ZIP is for people: download it in Team settings, or ask for the PDF.')
     const bundle = await evidenceFor(principal, doc._id, { accept: [input.format === 'zip' ? 'application/zip' : 'application/pdf'] })
     return { fileName: bundle.fileName, mimeType: bundle.mimeType, base64: Buffer.from(bundle.bytes).toString('base64'), contentHash: doc.contentHash }
   }
 
-  return { training, exercise, list, evidenceFor, controls, send, file, getSchedules, setSchedule, sweep }
+  /** What is kept of a team or an account once it is deleted (removal hooks, meteor.js). */
+  async function teamRemoved(orgId) {
+    if (deps.reports.removeFor) await deps.reports.removeFor({ orgId })
+    if (deps.schedules.removeFor) await deps.schedules.removeFor({ orgId })
+  }
+  async function accountRemoved(userId) {
+    // their recurring sends (they would stop anyway) and the after-action reports they signed outside any team
+    if (deps.schedules.removeFor) await deps.schedules.removeFor({ by: userId })
+    if (deps.reports.removeFor) await deps.reports.removeFor({ orgId: null, 'signedBy.userId': userId })
+  }
+
+  return { training, exercise, list, evidenceFor, controls, send, file, getSchedules, setSchedule, sweep, teamRemoved, accountRemoved }
 }
