@@ -305,7 +305,7 @@ const reshapedBetween = (a, b) => (a?.kind ?? null) !== (b?.kind ?? null) || (a?
 
 /**
  * A board reshaped in place (board-reshape.mjs): the board's chat proposed new columns for THIS board with every card
- * moved into them, and the person kept it (or their agent asked for it: smartComponents.reshape and refine). It is made
+ * moved into them, and the person kept it (an agent's reshape is slates.applyOperations reshape_workshop, and smartComponents.refine). It is made
  * again here from what was asked (`input`: { spec, commands }) on the board as stored, so the page never sends a board:
  * every card is kept, and the rules of the columns that stay hold. Another structure or kind is not a change a whole save
  * makes, so it is stored as it is, with the board before it recorded as this person's Undo (and Redo: see save). A
