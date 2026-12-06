@@ -20,6 +20,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.13.8] - 2026-12-06
+
+### Fixed
+
+- **library:** the page head reads the listing, so a deck published at once is noindex until indexed ([34293e1d](https://github.com/Slatebox/slatebox/commit/34293e1dc1fa4696dcdc12cfadf38766a823e75f))
+
 ## [2.13.7] - 2026-12-06
 
 ### Added
@@ -2869,7 +2875,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.13.7...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.13.8...HEAD
+[2.13.8]: https://github.com/Slatebox/slatebox/compare/v2.13.7...v2.13.8
 [2.13.7]: https://github.com/Slatebox/slatebox/compare/v2.13.6...v2.13.7
 [2.13.6]: https://github.com/Slatebox/slatebox/compare/v2.13.5...v2.13.6
 [2.13.5]: https://github.com/Slatebox/slatebox/compare/v2.13.4...v2.13.5
