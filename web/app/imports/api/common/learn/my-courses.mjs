@@ -179,7 +179,8 @@ export function myCoursesReply(view, { mode = 'list' } = {}) {
   if (!view) return 'Here are your courses.'
   const next = view.continue?.[0]
   if (mode === 'continue') {
-    if (next) return `You were ${next.percent}% through ${next.title}. Continue where you left off.`
+    const at = next && Number.isInteger(next.place?.index) && next.place?.of ? `at step ${next.place.index + 1} of ${next.place.of} in` : next?.percent ? `${next.percent}% through` : 'partway through'
+    if (next) return `You were ${at} ${next.title}. Continue where you left off.`
     return 'You have no course in progress. Here are some to start.'
   }
   const parts = []

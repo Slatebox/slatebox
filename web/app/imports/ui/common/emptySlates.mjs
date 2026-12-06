@@ -1,6 +1,6 @@
 // What a slate list says when it has nothing to show (components/DisplaySlates.jsx): a title, a
 // line on why, and the one thing to do next. A filter that matched nothing offers to clear it.
-export function emptySlatesCopy({ type, signedIn, filter = '', privateOnly = false }) {
+export function emptySlatesCopy({ type, signedIn, filter = '', privateOnly = false, courseSlates = 0 }) {
   const words = (filter || '').trim()
   if (words) {
     const what = type === 'team' ? 'team slates' : 'slates'
@@ -12,6 +12,10 @@ export function emptySlatesCopy({ type, signedIn, filter = '', privateOnly = fal
     return { title: 'No team slates yet', body, action: start }
   }
   if (privateOnly) return { title: 'No private slates', body: 'Every slate you have is shared. Turn off Private to see them all.' }
+  // My slates with only course slates (kept behind the Course slates chip): say where they are, never "no slates"
+  if (type === 'mine' && courseSlates > 0) {
+    return { title: 'No slates of your own yet', body: `Your ${courseSlates} course ${courseSlates === 1 ? 'slate is' : 'slates are'} under Course slates, above. Start a slate of your own any time.`, action: start }
+  }
   return {
     title: 'No slates yet',
     body: 'Start with a blank slate, a board or a diagram. Ask Slatebox can draw the first one with you.',

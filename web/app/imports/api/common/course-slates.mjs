@@ -19,4 +19,4 @@ export const isCourseSlate = (slate) => slate?.libraryOrigin?.kind === 'course' 
 
 /** The chip's words: "Course slates · 3". */
 export const courseSlatesLabel = (count) => `Course slates${Number.isInteger(count) ? ` · ${count}` : ''}`
-export const COURSE_SLATES_HINT = 'Slates from courses you copied or made are listed here, not in My slates.'
+export const COURSE_SLATES_HINT = 'Slates from courses you copied or made, kept out of your main list.'

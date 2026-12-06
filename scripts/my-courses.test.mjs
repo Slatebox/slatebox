@@ -122,7 +122,8 @@ test('the whole view, a guest\'s save-your-account prompt, empty states and the 
   assert.equal(CREATE_HINT, 'Start from a topic, or share your own posts and docs.')
   assert.equal(view.guest, null)
   assert.match(myCoursesReply(view), /2 in progress, 2 finished, 4 you made/)
-  assert.match(myCoursesReply(view, { mode: 'continue' }), /42% through AI from 2010 to 2026/)
+  assert.match(myCoursesReply(view, { mode: 'continue' }), /at step 5 of 20 in AI from 2010 to 2026/)
+  assert.match(myCoursesReply({ continue: [{ title: 'X', percent: 30, place: null }] }, { mode: 'continue' }), /30% through X/)
   const empty = myCoursesView({ guest: true })
   assert.deepEqual([empty.continue, empty.completed, empty.made, empty.find.courses], [[], [], [], []])
   assert.match(empty.guest.message, /Save your account to keep them/)
@@ -312,4 +313,17 @@ test('course slates are kept out of My slates and listed behind their own "Cours
   const list = ui('components/DisplaySlates.jsx')
   assert.match(list, /\.\.\.\(type === 'mine' && \{ courseSlates \}\)/)
   assert.match(list, /data-course-slates-chip=/)
+})
+
+test("My slates with only course slates says where they are, never \"No slates yet\"", async () => {
+  const { emptySlatesCopy } = await import("../web/app/imports/ui/common/emptySlates.mjs")
+  const only = emptySlatesCopy({ type: "mine", signedIn: true, courseSlates: 24 })
+  assert.equal(only.title, "No slates of your own yet")
+  assert.match(only.body, /Your 24 course slates are under Course slates/)
+  assert.equal(emptySlatesCopy({ type: "mine", signedIn: true }).title, "No slates yet")
+  assert.equal(emptySlatesCopy({ type: "team", signedIn: true, courseSlates: 3 }).title, "No team slates yet")
+})
+
+test("the My courses card stays in the conversation (a read never settles the turn into words)", () => {
+  assert.doesNotMatch(ui("components/chat-cards/MyCoursesCard.jsx"), /onSettled\?\.\(/)
 })
