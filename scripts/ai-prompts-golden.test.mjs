@@ -2,6 +2,9 @@
 // fewer and a choice is told apart in its first words, and the lean draft keeps every choice to 60, so the six
 // learn.public sites that carry the draft tool (draft, draftResources, draftLean, improve, revise, polish) were captured
 // again; every other site kept its bytes.
+// Lane chat launch day (fix/lanechat-launch-day, 2026-12-06): workshop.lane.system never renames what the message did not
+// ask to rename and moves a launch plan's launch day by its Move launch format, so laneChat was captured again (prompt
+// sites and call sites); the prompt id is unchanged and every other site kept its bytes.
 // Post-to-course fixes (ptc2, 2026-12-06): learn.public:material reads what the person typed beside their post (asked) and
 // names a chore like cleaning a garage; two sites recorded new (materialAsked, and draftLean: the draft asked again,
 // leaner, after an answer with no course in it). Every other site kept its bytes.
