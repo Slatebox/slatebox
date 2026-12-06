@@ -258,6 +258,10 @@ export const AUDIT_ACTIONS = Object.freeze({
   'learn.exercise_closed': { group: 'projects', text: 'ended a group exercise of the course {target}: {count} credited' },
   // Team learning (enterprise/server/learn): the courses a team assigns on its own
   'learn.team_rules_changed': { group: 'members', text: 'changed the team\'s course rules ({count})' },
+  // Training and exercise evidence (enterprise/server/learn/evidence.mjs): a signed training report or after-action
+  // report made (attestationId is the report's id), and one sent to a compliance tool
+  'learn.evidence_made': { group: 'projects', text: 'signed {kind} evidence for the course {target}' },
+  'export.training_evidence': { group: 'exports', text: 'sent {kind} evidence to {provider} ({format})' },
   // Nested slates: the slate shown above another in its trail
   'slate.parent_set': { group: 'slates', text: 'set the slate above {target}: {to}' },
   // The log itself

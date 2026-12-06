@@ -59,6 +59,8 @@ export function createLearnSessions({ collection, now = () => Date.now(), newId 
     get: (sessionId) => collection.findOne({ _id: sessionId }),
     /** The run of a step that is not closed, if there is one. */
     current: (slateId, stepId) => collection.findOne({ slateId, stepId, state: { $in: ['open', 'running'] } }),
+    /** A step's run that has ended (one by id, else the last to end), for its after-action report. */
+    lastClosed: async (projectId, stepId, sessionId = null) => (await collection.find({ projectId, stepId, state: 'closed', ...(sessionId && { _id: sessionId }) }, { sort: { closedAt: -1 }, limit: 1 }).toArray())[0] || null,
     latest: async (slateId, stepId) => (await collection.find({ slateId, stepId }, { sort: { created: -1 }, limit: 1 }).toArray())[0] || null,
 
     /**
@@ -163,6 +165,21 @@ export function createLearnSessions({ collection, now = () => Date.now(), newId 
       })
       return { session, credited }
     },
+
+    /**
+     * What a vote in this run chose, kept under the inject it was about (decisionKey) for the after-action report: the
+     * notes with dots, most first (voteChoices). Read again, it replaces that inject's choices. A vote stays with the
+     * inject it was first kept under (read again after the next inject is out, it is still the earlier one's). A vote
+     * this run did not start is never kept.
+     */
+    decide: (sessionId, key, roundId, choices) => change(sessionId, (doc) => {
+      if (!key || !roundId || !(doc.ownRounds || []).includes(roundId)) return null
+      const voteKeys = doc.voteKeys || {}
+      const at = voteKeys[roundId] || key
+      const list = (Array.isArray(choices) ? choices : []).slice(0, 5).map((c) => ({ text: String(c.text || '').slice(0, 160), dots: Number(c.dots) || 0 }))
+      if (voteKeys[roundId] && JSON.stringify(doc.decisions?.[at] || null) === JSON.stringify(list)) return null
+      return { decisions: { ...(doc.decisions || {}), [at]: list }, voteKeys: { ...voteKeys, [roundId]: at } }
+    }),
 
     setDebrief: (sessionId, noteId) => change(sessionId, () => ({ debriefNoteId: noteId })),
 
