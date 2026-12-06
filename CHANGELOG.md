@@ -20,6 +20,20 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.13.4] - 2026-12-06
+
+### Added
+
+- **growth:** together signal when a second person joins a slate live ([4dda93ea](https://github.com/Slatebox/slatebox/commit/4dda93ea480ec150a4819114f01bd51888548806))
+
+### Fixed
+
+- **infographics:** say= prefill keeps its trailing space; an icon-less step stays in line ([48cfdcec](https://github.com/Slatebox/slatebox/commit/48cfdcec59b1284f889eb588432ae411a7ceb36f))
+- **phone:** readable slate name in the phone header; course strip says how to answer once ([d537b910](https://github.com/Slatebox/slatebox/commit/d537b910ece9b6038171fdba0aaf9fef568d8c02))
+- **lane-chat:** move launch day by a weekday; the lane prompt never renames unasked ([79a96ad5](https://github.com/Slatebox/slatebox/commit/79a96ad5971799b9d05a306f5d020037743fe285))
+- **courses:** post-to-course review rules: a post by someone else, or a credit name that is not the publisher's, waits for review before the catalog lists it ([41f0c4ca](https://github.com/Slatebox/slatebox/commit/41f0c4ca8c9845dc59ee1bca736d837011a89777))
+- **course-builder:** a phone's short preview stage goes without the preview note ([32d667e1](https://github.com/Slatebox/slatebox/commit/32d667e1194d36ed9df72453c95bd2275b1d6f92))
+
 ## [2.13.3] - 2026-12-06
 
 ### Fixed
@@ -2790,7 +2804,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.13.3...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.13.4...HEAD
+[2.13.4]: https://github.com/Slatebox/slatebox/compare/v2.13.3...v2.13.4
 [2.13.3]: https://github.com/Slatebox/slatebox/compare/v2.13.2...v2.13.3
 [2.13.2]: https://github.com/Slatebox/slatebox/compare/v2.13.1...v2.13.2
 [2.13.1]: https://github.com/Slatebox/slatebox/compare/v2.13.0...v2.13.1
