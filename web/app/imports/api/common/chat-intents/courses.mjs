@@ -3,7 +3,8 @@
 // MCP (get_my_courses), /api/v1 and the CLI call. Rows as chat-intents/index.mjs reads them. Pure: no Meteor, no React.
 import { myCoursesReply } from '../learn/my-courses.mjs'
 
-const COURSE = '(?:course|courses|class|classes|learning|lessons?)'
+// never "class": My classes is the Classes page (pages/Classes.jsx), not My courses
+const COURSE = '(?:course|courses|learning|lessons?)'
 // "my courses", "show my courses", "what courses am I taking", "courses I'm taking", "open my learning"
 const LIST = [
   new RegExp(`^(?:(?:show|open|see|view|list|find|get)\\s+(?:me\\s+)?)?(?:all\\s+)?my\\s+${COURSE}$`, 'i'),

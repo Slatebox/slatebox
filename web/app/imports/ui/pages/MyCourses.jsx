@@ -89,7 +89,8 @@ function CompletedRow({ row }) {
 }
 
 function MadeRow({ row }) {
-  const tone = row.state === 'public' ? 'success' : row.state === 'checking' || row.state === 'unpublished' ? 'warning' : 'default'
+  const TONES = { public: 'success', checking: 'warning', unpublished: 'warning' }
+  const tone = TONES[row.state] || 'default'
   return (
     <RowCard data-my-courses-made={row.itemId || row.draftId} data-my-courses-made-state={row.state}>
       <Box sx={{ minWidth: 0 }}>
@@ -145,7 +146,11 @@ export default function MyCourses() {
   )
 
   const entries = view ? continueEntries(view.continue, { limit: 50 }) : []
-  const findCourses = found ? found.courses : view?.find?.courses || []
+  // a search skips the courses already started, finished or made, as the first read's find does
+  const mine = new Set(view ? [...view.continue, ...view.completed, ...view.made].flatMap((c) => [c.itemId, c.slug]).filter(Boolean) : [])
+  const findCourses = found ? (found.courses || []).filter((c) => !mine.has(c.id) && !mine.has(c.slug)) : view?.find?.courses || []
+  let searchStatus = ''
+  if (found) searchStatus = findCourses.length ? `${findCourses.length} ${findCourses.length === 1 ? 'course' : 'courses'} found` : EMPTY.search(found.q)
 
   return (
     <AppPage title={MY_COURSES_TITLE} subtitle={MY_COURSES_LINE} actions={create} data-my-courses-page="">
@@ -168,7 +173,7 @@ export default function MyCourses() {
         <>
           <Section id="continue" title="Continue where you left off" count={entries.length || null}>
             {entries.length
-              ? <ContinueCards entries={entries} surface="my-courses" compact />
+              ? <ContinueCards entries={entries} surface="my-courses" compact heading={null} />
               : <Empty id="continue" action={<Button component="a" href="#my-courses-find" size="small">Find a course</Button>}>{EMPTY.continue}</Empty>}
           </Section>
 
@@ -187,11 +192,16 @@ export default function MyCourses() {
           <Section id="find" title="Find courses" action={<Button component={Link} to={CATALOG_PATH} size="small" data-my-courses-browse="">Browse all courses</Button>}>
             <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap', mb: 2 }}>
               <TextField size="small" placeholder="Search courses" value={query} onChange={(e) => onType(e.target.value)}
-                inputProps={{ 'aria-label': 'Search courses', maxLength: 100, 'data-my-courses-search': '' }}
-                InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> }}
+                InputProps={{
+                  startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment>,
+                  inputProps: { 'aria-label': 'Search courses', maxLength: 100, 'data-my-courses-search': '' },
+                }}
                 sx={{ width: { xs: '100%', sm: 320 } }} />
               <Typography variant="body2" color="text.secondary" data-my-courses-free="">{FREE_LINE}</Typography>
             </Box>
+            <Typography role="status" data-my-courses-search-status="" sx={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>
+              {searchStatus}
+            </Typography>
             {findCourses.length
               ? <Box sx={GRID}>{findCourses.map((course) => <CourseCard key={course.id} course={course} free />)}</Box>
               : <Empty id="find" action={<Button component={Link} to={CREATE_PATH} size="small" variant="outlined">{CREATE_LABEL}</Button>}>{found ? EMPTY.search(found.q) : EMPTY.find}</Empty>}
