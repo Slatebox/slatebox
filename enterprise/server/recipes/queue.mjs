@@ -73,6 +73,19 @@ export function mergeTrigger(previous, next) {
   return out
 }
 
+/** A recipe paused for want of agent credits keeps its vendor events (queue.trigger) to run once when it starts again. */
+export const heldForCredits = (instance) => instance?.state === 'paused' && instance?.pausedReason === 'credits'
+
+/**
+ * The fields that start again what a recipe kept while paused for credits (heldTrigger): one run for all of it,
+ * due at once (the scheduler tick turns it into a run), and the held fields cleared. Spread into the $set that
+ * makes the instance active again; with nothing kept it only clears them.
+ */
+export function heldToPending(instance, now) {
+  if (!instance?.heldTrigger) return { heldTrigger: null, heldEvents: 0, heldSince: null }
+  return { pendingTrigger: mergeTrigger(instance.pendingTrigger, instance.heldTrigger), debounceUntil: asDate(now), heldTrigger: null, heldEvents: 0, heldSince: null }
+}
+
 export const backoffFor = (attempts, limits = RECIPE_LIMITS) => (attempts < limits.backoffMs.length ? limits.backoffMs[attempts] : null)
 
 // Failures worth trying again: the network, a vendor's 5xx or 429, a slate that changed mid-run.
@@ -166,6 +179,17 @@ export function createRecipeQueue({ store, clock = Date.now, worker = 'w', limit
   async function trigger(instanceId, event, { debounceMs = 0 } = {}) {
     for (let attempt = 0; attempt < 5; attempt += 1) {
       const instance = await instances.findOne({ _id: instanceId })
+      if (instance && heldForCredits(instance)) {
+        // Paused for want of agent credits (credits-pause.mjs): nothing runs now, but the events are kept, folded into
+        // one (heldTrigger, heldEvents), and run once when it starts again (heldToPending), so no push is lost.
+        const held = mergeTrigger(instance.heldTrigger, { kind: 'vendor', ...event })
+        const kept = await instances.updateOne(
+          { _id: instanceId, rev: instance.rev ?? 0, state: 'paused', pausedReason: 'credits' },
+          { $set: { heldTrigger: held, heldSince: instance.heldSince || asDate(clock()) }, $inc: { heldEvents: 1, rev: 1 } }
+        )
+        if (kept.modifiedCount) return false
+        continue
+      }
       if (!instance || instance.state !== LIVE_INSTANCE) return false
       const merged = mergeTrigger(instance.pendingTrigger, { kind: 'vendor', ...event })
       const until = asDate(clock() + debounceMs)

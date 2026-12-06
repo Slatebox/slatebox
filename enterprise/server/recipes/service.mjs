@@ -26,9 +26,12 @@ import { isValidCron, isValidTimeZone, shortestGapAcross, shortestGapMinutes } f
 import { countProblem, defaultTriggers, MIN_SCHEDULE_MINUTES, publicManifest } from '../../common/recipes/manifest.mjs'
 import { eventsFor } from '../../common/recipes/events.mjs'
 import { RECIPES_OFF, RECIPES_OFF_TEAM, STATE_WORDS, runsFor } from '../../common/recipes/words.mjs'
-import { nextDueFor, RECIPE_LIMITS } from './queue.mjs'
+import { heldToPending, nextDueFor, RECIPE_LIMITS } from './queue.mjs'
 import { docOf } from './store.mjs'
 import { CREDITS_REASON, CREDITS_WORDS } from './credits-pause.mjs'
+
+// paused for want of agent credits: why, what to do, what happens to its triggers meanwhile and what waits (credits-pause.mjs)
+const creditsStateText = (instance) => [CREDITS_WORDS.paused, CREDITS_WORDS.meanwhile, instance.heldEvents > 0 ? CREDITS_WORDS.waiting(instance.heldEvents) : null].filter(Boolean).join(' ')
 import { newSecret, ROTATION_OVERLAP_MS } from './webhooks/sign.mjs'
 import { hostOf } from './webhooks/outbound.mjs'
 import { canGiveBack, giveBack, makeMine } from './ownership.mjs'
@@ -212,7 +215,8 @@ export function createRecipeService(deps) {
       instanceId: instance._id, recipeId: instance.recipeId, projectId: instance.projectId, name: instance.name,
       agentName: manifest?.agentName || instance.recipeId, runsFor: runsFor(manifest?.agentName || instance.recipeId, first),
       // paused for want of agent credits: the words say so and what to do (credits-pause.mjs), for the app and agents alike
-      state: instance.state, stateText: instance.state === 'paused' && instance.pausedReason === CREDITS_REASON ? CREDITS_WORDS.paused : STATE_WORDS[instance.state] || instance.state, pausedReason: instance.pausedReason ?? null,
+      state: instance.state, stateText: instance.state === 'paused' && instance.pausedReason === CREDITS_REASON ? creditsStateText(instance) : STATE_WORDS[instance.state] || instance.state, pausedReason: instance.pausedReason ?? null,
+      ...(instance.state === 'paused' && instance.pausedReason === CREDITS_REASON && { waitingEvents: instance.heldEvents || 0 }),
       applyMode: instance.applyMode, firstRunKept: Boolean(instance.firstRunKept), canAuto: Boolean(instance.firstRunKept),
       config: instance.config, triggers: instance.triggers,
       nextRunAt: instance.nextDueAt ? new Date(instance.nextDueAt).toISOString() : null,
@@ -623,7 +627,7 @@ export function createRecipeService(deps) {
       const { instance, role } = await instanceFor(principal, instanceId)
       ownerOrManager(principal, instance, role, 'pause it')
       if (instance.state === 'paused') return { recipe: await publicInstance(instance, principal.userId) }
-      const set = { state: 'paused', pausedBy: principal.userId, pausedReason: 'person', nextDueAt: null, debounceUntil: null, pendingTrigger: null, slateSaves: [], savesDueAt: null }
+      const set = { state: 'paused', pausedBy: principal.userId, pausedReason: 'person', nextDueAt: null, debounceUntil: null, pendingTrigger: null, heldTrigger: null, heldEvents: 0, heldSince: null, slateSaves: [], savesDueAt: null }
       await instances.updateOne({ _id: instance._id }, { $set: { ...set, updated: new Date(clock()) }, $inc: { rev: 1 } })
       await runs.updateMany({ instanceId: instance._id, state: 'queued' }, { $set: { state: 'cancelled', finishedAt: new Date(clock()), cancelledBy: principal.userId } })
       await record('recipe.paused', instance, { reason: 'person' })
@@ -641,7 +645,8 @@ export function createRecipeService(deps) {
       if (instance.state === 'active') return { recipe: await publicInstance(instance, principal.userId) }
       if (instance.state === 'draft') refuse(409, 'not_on', 'Turn this recipe on first.')
       const nextDueAt = nextDueFor(instance.triggers, clock())
-      const set = { state: 'active', pausedBy: null, pausedReason: null, failures: 0, nextDueAt }
+      // what it kept while paused for credits runs once, now (queue.mjs heldToPending)
+      const set = { state: 'active', pausedBy: null, pausedReason: null, failures: 0, nextDueAt, ...heldToPending(instance, clock()) }
       await instances.updateOne({ _id: instance._id }, { $set: { ...set, updated: new Date(clock()) }, $inc: { rev: 1 } })
       await record('recipe.resumed', instance)
       await outbound.emit({ type: 'recipe.resumed', instance, data: { by: principal.userId } }).catch(() => {})

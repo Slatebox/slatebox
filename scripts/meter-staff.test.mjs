@@ -27,7 +27,10 @@ test('who is staff: the verified primary email\'s exact domain only', () => {
   // primary only: a verified staff address in second place never counts
   assert.equal(isStaff(user({ emails: [{ address: 'tim@gmail.com', verified: true }, { address: 'tim@slatebox.com', verified: true }] }), STAFF), false)
   // no subdomains, no look-alikes
-  for (const address of ['tim@mail.slatebox.com', 'tim@slatebox.com.evil.io', 'tim@evilslatebox.com', 'tim@slatebox.co', 'tim@slatebox.com@x.io', 'slatebox.com', '@slatebox.com']) {
+  // Unicode look-alikes too: a Cyrillic o, a fullwidth dot and letters, a dotless i, a long s, a trailing dot, a zero-width
+  // joiner, a NUL, the punycode of a look-alike (none lowercases to slatebox.com)
+  const alike = ['tim@slateb\u043ex.com', 'tim@slatebox\uff0ecom', 'tim@\uff53latebox.com', 'tim@\u017flatebox.com', 'tim@slatebox.com.', 'tim@slate\u200dbox.com', 'tim@slatebox.com\u0000', 'tim@xn--slatebx-2fg.com']
+  for (const address of ['tim@mail.slatebox.com', 'tim@slatebox.com.evil.io', 'tim@evilslatebox.com', 'tim@slatebox.co', 'tim@slatebox.com@x.io', 'slatebox.com', '@slatebox.com', ...alike]) {
     assert.equal(isStaff(user({ emails: [{ address, verified: true }] }), STAFF), false, address)
   }
   assert.equal(emailDomain('a@b@slatebox.com'), null)

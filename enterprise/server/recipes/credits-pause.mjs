@@ -11,7 +11,13 @@
 //   createCreditsResume({ store, clock, canRun, nextDueFor, audit, emit, limit }) → { sweep() }
 //     canRun(instance) → true when its person may start the agent now (meteor.js: the meter's own precheck)
 
+import { heldToPending } from './queue.mjs'
+
 export const CREDITS_REASON = 'credits'
+
+// One notification a day at most for a recipe paused for credits: a sweep that resumes it, a run refused again and a
+// new pause would otherwise notify every 10 minutes (runner.mjs stopInstance claims creditsToldAt).
+export const CREDITS_NOTICE_MS = 24 * 3600_000
 
 // The meter's refusal codes (web/app/server/metering/policy.mjs, staff.mjs) that a run cannot get past
 // by trying again soon: the money for the agent is not there.
@@ -26,8 +32,12 @@ export function isOutOfCredits(error) {
 export const CREDITS_WORDS = Object.freeze({
   // on the recipe (its card, recipes.get stateText, the status slate)
   paused: 'Paused: out of agent credits. Add your own key or top up.',
+  // what happens to its triggers meanwhile (queue.trigger keeps vendor events; schedules and slate saves are skipped)
+  meanwhile: 'Pushes and other events from its integration wait and run once when it starts again; scheduled runs and slate saves meanwhile are skipped.',
+  // the events kept so far (heldEvents)
+  waiting: (n) => `${n} ${n === 1 ? 'event waits' : 'events wait'} to run once when it starts again.`,
   // the one notification to the person it runs for
-  notice: (name) => `${name} is paused: you are out of agent credits. Add your own key or top up, and it starts again on its own.`,
+  notice: (name) => `${name} is paused: you are out of agent credits. Add your own key or top up, and it starts again on its own. Pushes meanwhile wait and run once then; scheduled runs meanwhile are skipped.`,
 })
 
 /**
@@ -47,7 +57,8 @@ export function createCreditsResume({ store, clock = Date.now, canRun, nextDueFo
       if (!asked.has(key)) asked.set(key, await Promise.resolve(canRun(instance)).then(Boolean, () => false))
       if (!asked.get(key)) continue
       const now = clock()
-      const set = { state: 'active', pausedBy: null, pausedReason: null, failures: 0, nextDueAt: nextDueFor(instance.triggers, now), updated: new Date(now) }
+      // what it kept while paused (pushes and other vendor events, queue.trigger) runs once, now (heldToPending)
+      const set = { state: 'active', pausedBy: null, pausedReason: null, failures: 0, nextDueAt: nextDueFor(instance.triggers, now), ...heldToPending(instance, now), updated: new Date(now) }
       // only a recipe still paused for credits (a person's pause or another reason since is theirs to keep)
       const moved = await store.instances.updateOne({ _id: instance._id, state: 'paused', pausedReason: CREDITS_REASON }, { $set: set, $inc: { rev: 1 } })
       if (!moved.modifiedCount) continue

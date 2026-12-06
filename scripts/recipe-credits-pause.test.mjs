@@ -82,6 +82,14 @@ test('no flood: pushes after the pause queue nothing, run nothing and notify not
   }
   assert.equal(meter.refused, 1, 'the meter was asked once, not on every push')
   assert.equal((await w.store.runs.find({ instanceId: id }).toArray()).length, 1)
+  // ... but none is lost: they are kept, folded into one, and the recipe says how many wait
+  const kept = await w.store.instances.findOne({ _id: id })
+  assert.equal(kept.heldEvents, 20)
+  assert.equal(kept.heldTrigger.shas.length, 20)
+  assert.equal(kept.pendingTrigger, null, 'nothing is due while it is paused')
+  const { recipe: shown } = await w.service.get(ana, id)
+  assert.equal(shown.waitingEvents, 20)
+  assert.match(shown.stateText, /20 events wait to run once when it starts again\./)
   assert.equal(w.notices.filter((n) => n.code === 'recipe_credits').length, 1)
   // a second stop for the same reason (two runs at once) notifies nobody again
   await w.runner.stopInstance(await w.store.instances.findOne({ _id: id }), 'paused', 'credits')
@@ -105,7 +113,9 @@ test('the recipe says why it paused and what to do: card, recipes.get (exec, MCP
   const { recipe: shown } = await w.service.get(ana, id)
   assert.equal(shown.state, 'paused')
   assert.equal(shown.pausedReason, 'credits')
-  assert.equal(shown.stateText, 'Paused: out of agent credits. Add your own key or top up.')
+  assert.equal(shown.stateText, `Paused: out of agent credits. Add your own key or top up. ${CREDITS_WORDS.meanwhile}`)
+  assert.match(shown.stateText, /scheduled runs and slate saves meanwhile are skipped/, 'it says what it skips')
+  assert.equal(shown.waitingEvents, 0)
   assert.equal(PAUSE_REASON_WORDS.credits, CREDITS_WORDS.paused)
   const instance = await w.store.instances.findOne({ _id: id })
   assert.equal(creditsPaused(instance), true)
@@ -164,4 +174,82 @@ test('it resumes on its own once credits are back (next month, top-up, own key);
   assert.equal(emitted[0].type, 'recipe.resumed')
   assert.equal((await w.store.instances.findOne({ _id: other.instanceId })).pausedReason, 'person')
   assert.equal(await resume.sweep(), 0, 'nothing left to resume')
+})
+
+
+test('what it kept while paused runs once when credits are back (the sweep), with every push in it', async () => {
+  let refuse = 'ai-month'
+  const { w, drive, ana, meter } = setup({ refuse: () => refuse })
+  const id = await turnedOn(w, drive, ana)
+  await w.drain()
+  for (const sha of ['a1', 'b2', 'c3']) await w.queue.trigger(id, { event: 'github.push', shas: [sha] }, { debounceMs: 0 })
+  refuse = null
+  const resume = createCreditsResume({ store: w.store, clock: w.clock, nextDueFor, canRun: async () => true })
+  assert.equal(await resume.sweep(), 1)
+  const back = await w.store.instances.findOne({ _id: id })
+  assert.equal(back.state, 'active')
+  assert.equal(back.heldTrigger, null)
+  assert.equal(back.heldEvents, 0)
+  assert.deepEqual(back.pendingTrigger.shas, ['a1', 'b2', 'c3'])
+  w.advance(1000)
+  await w.scheduler.tick()
+  const ran = await w.drain()
+  assert.equal(ran.length, 1, 'one run for all of it')
+  assert.equal(ran[0].state, 'done')
+  assert.deepEqual(ran[0].run.trigger.shas, ['a1', 'b2', 'c3'])
+  assert.equal(meter.refused, 1)
+})
+
+test('Resume by the person runs what was kept too; a person\'s own pause drops it', async () => {
+  const { w, drive, ana } = setup({ refuse: () => 'ai-month' })
+  const id = await turnedOn(w, drive, ana)
+  await w.drain()
+  await w.queue.trigger(id, { event: 'github.push', shas: ['k1'] }, { debounceMs: 0 })
+  await w.service.resume(ana, id)
+  const back = await w.store.instances.findOne({ _id: id })
+  assert.equal(back.state, 'active')
+  assert.deepEqual(back.pendingTrigger.shas, ['k1'])
+  assert.equal(back.heldTrigger, null)
+  // paused for credits again, an event kept, then the person pauses it: what was kept goes with their choice
+  const other = setup({ refuse: () => 'ai-month' })
+  const otherId = await turnedOn(other.w, other.drive, other.ana)
+  await other.w.drain()
+  await other.w.queue.trigger(otherId, { event: 'github.push', shas: ['k2'] }, { debounceMs: 0 })
+  // a credits-paused recipe is not "paused" by the person's pause (it already is): resume first, then pause
+  await other.w.service.resume(other.ana, otherId)
+  await other.w.service.pause(other.ana, otherId)
+  const stopped = await other.w.store.instances.findOne({ _id: otherId })
+  assert.equal(stopped.pausedReason, 'person')
+  assert.equal(stopped.pendingTrigger, null)
+  assert.equal(stopped.heldTrigger, null)
+  // a recipe paused for another reason keeps nothing
+  assert.equal(await other.w.queue.trigger(otherId, { event: 'github.push', shas: ['k3'] }, { debounceMs: 0 }), false)
+  assert.equal((await other.w.store.instances.findOne({ _id: otherId })).heldTrigger, null)
+})
+
+test('a resume refused again pauses it again without notifying again the same day', async () => {
+  const { w, drive, ana } = setup({ refuse: () => 'ai-month' })
+  const id = await turnedOn(w, drive, ana)
+  await w.drain()
+  // the sweep resumes (its precheck passed) but the run is refused again, several times in a day
+  const resume = createCreditsResume({ store: w.store, clock: w.clock, nextDueFor, canRun: async () => true })
+  for (let k = 0; k < 5; k += 1) {
+    w.advance(600_000)
+    assert.equal(await resume.sweep(), 1)
+    await w.service.runNow(ana, id)
+    await w.drain()
+    assert.equal((await w.store.instances.findOne({ _id: id })).pausedReason, 'credits')
+  }
+  assert.equal(w.notices.filter((n) => n.code === 'recipe_credits').length, 1, 'one notification a day at most')
+  w.advance(24 * 3600_000)
+  assert.equal(await resume.sweep(), 1)
+  await w.service.runNow(ana, id)
+  await w.drain()
+  assert.equal(w.notices.filter((n) => n.code === 'recipe_credits').length, 2, 'the next day it says so again')
+})
+
+test('vendor events and lost access reach recipes paused for credits (meteor.js)', () => {
+  const meteor = read('enterprise/server/recipes/meteor.js')
+  const widened = meteor.match(/\{ \$and: \[\{ \$or: \[\{ state: 'active' \}, \{ state: 'paused', pausedReason: CREDITS_REASON \}\] \}, selector\] \}/g) || []
+  assert.equal(widened.length, 2, 'trigger and pause both match a credits pause')
 })
