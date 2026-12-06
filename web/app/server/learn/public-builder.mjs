@@ -411,10 +411,6 @@ export function sourceCatalog(sources) {
  * The length the draft must fit, in the words the draft reads: the least and most minutes the time check allows, what
  * each kind of step costs a learner (course-quality.mjs STEP_SECONDS, the same table the check uses), what the length
  * needs at least, and one plan that fits. Pure. → string ('' for a length the gate does not know)
- * Depth first: when even the plan nearest the length runs a minute or more past it (10 minutes: three exhibits and
- * two interactions play in 11.8), the minutes over go to teaching, not asking: the plan with the most exhibits that
- * still fits, keeping an interaction in every section but one (the overview's poll is the other engagement step).
- * TEST 2026-12-05: depth scored 3 in every 10-minute build, the review asking for split exhibits and worked examples.
  */
 // what one interaction between the exhibits costs in a plan: the mix of round 2 kinds and predictions averages this
 const ASK_SECONDS = 50
@@ -424,35 +420,26 @@ export function lengthPlan(minutes) {
   const q = budget.eraCheckQuestions
   const sec = STEP_SECONDS
   const fixed = sec.chapter + sec.poll + sec.finale // the overview's chapter and poll, and the finale
-  // sections, exhibits, answer steps (predictions and checks) and reflections: the plan nearest the length asked for,
-  // or with depthFirst the one with the most exhibits (then nearest the length)
-  const search = ({ fewestAsks, depthFirst }) => {
-    let best = null
-    for (let sections = budget.sections; sections <= Math.min(PUBLIC_BUILD_LIMITS.sections[1], budget.sections + 1); sections += 1) {
-      for (let exhibits = Math.max(budget.exhibits, sections); exhibits <= sections * 3; exhibits += 1) {
-        for (let asks = Math.max(1, fewestAsks(sections)); asks <= sections * 3; asks += 1) {
-          for (let reflects = 0; reflects <= 1; reflects += 1) {
-            const seconds = fixed + sections * (sec.chapter + q * 30) + exhibits * sec.exhibit + asks * ASK_SECONDS + reflects * sec.reflect
-            const steps = 3 + sections * 2 + exhibits + asks + reflects
-            const mins = seconds / 60
-            if (steps < budget.steps || mins < budget.least || mins > budget.most - 0.5) continue
-            const score = depthFirst ? Math.abs(mins - minutes) - exhibits * 100 : Math.abs(mins - minutes) - exhibits * 0.01
-            if (!best || score < best.score) best = { sections, exhibits, asks, reflects, mins, score }
-          }
+  let best = null
+  // sections, exhibits, answer steps (predictions and checks) and reflections: the plan nearest the length asked for
+  for (let sections = budget.sections; sections <= Math.min(PUBLIC_BUILD_LIMITS.sections[1], budget.sections + 1); sections += 1) {
+    for (let exhibits = Math.max(budget.exhibits, sections); exhibits <= sections * 3; exhibits += 1) {
+      for (let asks = sections; asks <= sections * 3; asks += 1) {
+        for (let reflects = 0; reflects <= 1; reflects += 1) {
+          const seconds = fixed + sections * (sec.chapter + q * 30) + exhibits * sec.exhibit + asks * ASK_SECONDS + reflects * sec.reflect
+          const steps = 3 + sections * 2 + exhibits + asks + reflects
+          const mins = seconds / 60
+          if (steps < budget.steps || mins < budget.least || mins > budget.most - 0.5) continue
+          const score = Math.abs(mins - minutes) - exhibits * 0.01
+          if (!best || score < best.score) best = { sections, exhibits, asks, reflects, mins, score }
         }
       }
     }
-    return best
-  }
-  let best = search({ fewestAsks: (sections) => sections, depthFirst: false })
-  if (best && best.mins - minutes >= 1) {
-    const deeper = search({ fewestAsks: (sections) => Math.max(budget.engagement - 1, sections - 1), depthFirst: true })
-    if (deeper && deeper.exhibits > best.exhibits) best = deeper
   }
   const table = `chapter ${sec.chapter} s, exhibit ${sec.exhibit} s (15 s more for each extra source), artifact ${sec.artifact} s, video its length, poll ${sec.poll} s, confidence ${sec.confidence} s, predict ${sec.predict} s, check ${sec.check} s, reflect ${sec.reflect} s, timeline ${sec.timeline} s, estimate ${sec.estimate} s, spectrum ${sec.spectrum} s, rank ${sec.rank} s, tree ${sec.tree} s, pipeline ${sec.pipeline} s, each section-check question 30 s whatever its type, finale ${sec.finale} s`
   const needs = `at least ${budget.steps} steps, ${budget.exhibits} exhibits, ${budget.sections} sections with an exhibit each, ${budget.engagement} polls, confidence checks or predictions, and a check of ${q} questions closing every section`
   const plan = best
-    ? ` A plan that fits: the overview's chapter and a poll; ${best.sections} sections, each a chapter, its exhibits (${best.exhibits} in all, spread over the sections), interactions between them (${best.asks} in all: timelines, estimates, rankings, pipelines, trees, spectrums or predictions, each picked for what it teaches) and its ${q}-question check;${best.reflects ? ' one reflection;' : ''} the finale. That plays in about ${Math.round(best.mins)} minutes, so it is full: a step past it runs over the length and is cut. Spend the exhibits on depth: one idea each, so an idea that needs a second exhibit gets one instead of crowding another, and when the topic has a process or a calculation, one exhibit is a worked example (one small case from the pages, followed stage by stage with its numbers). Put depth into the words of each step, not into more steps.`
+    ? ` A plan that fits: the overview's chapter and a poll; ${best.sections} sections, each a chapter, its exhibits (${best.exhibits} in all, spread over the sections), interactions between them (${best.asks} in all: timelines, estimates, rankings, pipelines, trees, spectrums or predictions, each picked for what it teaches) and its ${q}-question check;${best.reflects ? ' one reflection;' : ''} the finale. That plays in about ${Math.round(best.mins)} minutes. Put depth into the words of each step, not into more steps.`
     : ''
   return `The course must play in ${budget.least} to ${budget.most} minutes; aim for ${minutes}. What each step costs a learner: ${table}. It needs ${needs}.${plan}`
 }

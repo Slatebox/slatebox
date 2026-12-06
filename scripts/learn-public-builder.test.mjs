@@ -1438,8 +1438,8 @@ test('the mend: a course whose only gap is a short section check gets that secti
   assert.ok(!kept.rubric.history.some((h) => h.kept !== false && h.by === 'mend' && !h.failed), 'never kept')
 })
 
-// ---- research breadth and depth (fix/course-builder-depth, TEST 2026-12-05: three atlassian.com pages failed a course's
-// links item, photosynthesis failed few_sources after two rounds, and depth scored 3 in every 10-minute build) --------
+// ---- research breadth (fix/course-builder-depth, TEST 2026-12-05: three atlassian.com pages failed a course's
+// links item, photosynthesis failed few_sources after two rounds) --------
 
 const ONE_SITE = {
   'https://www.atlassian.com/git/tutorials/branches': `A branch in Git is a movable pointer to one of the commits in the history. ${filler}`,
@@ -1518,14 +1518,4 @@ test('research: still short after two rounds, a third round (told which pages fa
   assert.match(asked[2].user, /made-up\.example\.com\/moon-paper \(would not open\)/)
   assert.match(asked[2].user, /example\.org\/space-blog \(did not hold its check phrase\)/)
   assert.ok(asked[2].system.endsWith(promptBody('learn.public.research.retry')), 'the simpler ask')
-})
-
-test('lengthPlan: a 10-minute course spends its minutes over the length on a fourth exhibit, and asks for a worked example', () => {
-  const plan = lengthPlan(10)
-  const m = /its exhibits \((\d+) in all.*?interactions between them \((\d+) in all/.exec(plan)
-  assert.equal(Number(m[1]), 4, plan)
-  assert.equal(Number(m[2]), 1, 'the overview poll is the other engagement step')
-  assert.match(plan, /one exhibit is a worked example/)
-  // the longer lengths, already near their length, keep their interactions
-  assert.ok(Number(/interactions between them \((\d+) in all/.exec(lengthPlan(30))[1]) >= 4)
 })
