@@ -1187,7 +1187,11 @@ return slatebox.library.saveDraft({ shareId, title: "Probe triage", summary: "So
   // its search reads the catalog.
   const mine = await ok(`return slatebox.courses.myCourses({})`);
   assert.deepEqual([mine.continue, mine.completed, mine.made], [[], [], []]);
-  assert.ok(mine.find.courses.some((course) => course.slug === "security-awareness"));
+  // (find lists FIND_LIMIT = 6 by default; the catalog now seeds 13 library courses, so a named one is looked for in a
+  // longer list, and the default list is held to its 6)
+  assert.equal(mine.find.courses.length, 6, JSON.stringify(mine.find.courses.map((course) => course.slug)));
+  const longer = await ok(`return slatebox.courses.myCourses({ findLimit: 24 })`);
+  assert.ok(longer.find.courses.some((course) => course.slug === "security-awareness"), JSON.stringify(longer.find.courses.map((course) => course.slug)));
   const searched = await ok(`return slatebox.courses.myCourses({ q: "security" })`);
   assert.equal(searched.find.q, "security");
   assert.ok(searched.find.courses.every((course) => /security/i.test(`${course.title} ${course.summary} ${(course.tags || []).join(" ")}`)), JSON.stringify(searched.find.courses.map((course) => course.slug)));
@@ -1200,8 +1204,10 @@ return slatebox.library.saveDraft({ shareId, title: "Probe triage", summary: "So
   // The public course catalog (2026-12-03): anyone reads it; the seeded library course is listed, staff-picked and
   // indexable, so it is in the site's export with its canonical slatebox.com address.
   const catalogPage = await ok(`return slatebox.courses.catalog({ topic: "ai" })`);
-  assert.deepEqual(catalogPage.courses.map((course) => course.slug), ["ai-2010-2026"]);
-  const shelves = await ok(`return slatebox.courses.shelves({})`);
+  // (since 2026-12-06 every library course is seeded: the AI topic holds the deep AI track and AI literacy too)
+  assert.deepEqual(catalogPage.courses.map((course) => course.slug).sort(), ["ai-2010-2026", "ai-literacy-at-work", "backprop-from-scratch", "gpt-from-scratch", "transformer-visually"]);
+  // (13 seeded courses make the whole shelves read longer than exec's result limit: the script returns what is checked)
+  const shelves = await ok(`const read = await slatebox.courses.shelves({}); return { shelves: read.shelves.map((shelf) => ({ id: shelf.id, courses: shelf.courses.length })), continue: read.continue }`);
   assert.equal(shelves.shelves[0].id, "staff-picks");
   assert.deepEqual(shelves.continue, [], "the probe's owner takes no course yet");
   const coursePage = await ok(`return slatebox.courses.page({ slug: "ai-2010-2026" })`);
