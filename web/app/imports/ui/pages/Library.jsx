@@ -164,9 +164,12 @@ export default function Library() {
           <Typography color="text.secondary" sx={{ mb: 2 }}>
             {emptyTabText(filters, { making: infographicsHere() })}
           </Typography>
-          {filters.kind === 'infographic' && !filters.q
+          {/* making here: Ask Slatebox makes one; a self-hosted server that only holds them: get them from the Slatebox library */}
+          {filters.kind === 'infographic' && !filters.q && infographicsHere()
             ? <Button component={RouterLink} to="/new" variant="outlined">Open Ask Slatebox</Button>
-            : <Button onClick={() => { setQuery(''); navigate({ search: '' }, { replace: true }) }}>Show everything</Button>}
+            : filters.kind === 'infographic' && !filters.q && selfHostedServer(Meteor.settings)
+              ? <Button component={RouterLink} to="/library/more" variant="outlined" data-library-empty-more="">Get more from the Slatebox library</Button>
+              : <Button onClick={() => { setQuery(''); navigate({ search: '' }, { replace: true }) }}>Show everything</Button>}
         </Box>
       )}
 

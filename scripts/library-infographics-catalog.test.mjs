@@ -84,9 +84,12 @@ test('/infographics is the library\'s Infographics tab, keeping a search or topi
   assert.equal(infographicsPath('q=okr&category=track'), '/library?q=okr&category=track&kind=infographic')
   assert.equal(infographicsPath('?kind=slate&q=mcp'), '/library?kind=infographic&q=mcp', 'the tab is always Infographics')
   // an empty tab where infographics are only held (a self-hosted server with making off) says where to get them
-  assert.equal(emptyTabText({ kind: 'infographic' }, { making: false }), 'Bring infographics in from More from the Slatebox library, or publish one you copied.')
+  assert.equal(emptyTabText({ kind: 'infographic' }, { making: false }), 'Get infographics from the Slatebox library, or publish one you copied.')
   assert.equal(emptyTabText({ kind: 'infographic' }), 'Make an infographic in Ask Slatebox, then publish it here.')
   assert.match(app('imports/ui/pages/Library.jsx'), /emptyTabText\(filters, \{ making: infographicsHere\(\) \}\)/)
+  // the button matches the words: Ask Slatebox only where infographics are made; a self-hosted server that only holds them links to Get more
+  assert.match(app('imports/ui/pages/Library.jsx'), /!filters\.q && infographicsHere\(\)\s*\? <Button component=\{RouterLink\} to="\/new"/)
+  assert.match(app('imports/ui/pages/Library.jsx'), /selfHostedServer\(Meteor\.settings\)\s*\? <Button component=\{RouterLink\} to="\/library\/more"[^>]*data-library-empty-more/)
   const routes = app('imports/ui/SBRoutes.jsx')
   assert.match(routes, /<Route path="\/infographics" element={<InfographicsCatalog \/>} \/>/)
   assert.match(routes, /<Route path="\/i\/:slug" element={<CourseShortLink \/>} \/>/)
@@ -306,4 +309,34 @@ test('Slatebox\'s own infographics: every number sourced, every one compiles wit
   const off = await seedInfographicShowcase({ items: libraryCollection(), versions: libraryCollection(), events: libraryCollection(), newId: () => 'x', apply: applyPlanToJSON, env: 'test', on: () => false })
   assert.equal(off.created.length, 0)
   assert.match(app('server/startup.js'), /await seedLibraryInfographics\(\)/)
+})
+
+test('Slatebox\'s own infographics read as Slatebox writes (agent, not AI), and their heroes fit their topic and vary', () => {
+  // what a reader sees: kicker, title, subtitle, headings, labels, notes, cells (tags and cited titles are search words and quotes)
+  const shown = (content) => {
+    const out = [content.kicker, content.title, content.subtitle]
+    const walk = (value, key) => {
+      if (typeof value === 'string') {
+        if (['label', 'note', 'heading', 'text', 'when'].includes(key)) out.push(value)
+        return
+      }
+      if (Array.isArray(value)) return value.forEach((one) => walk(one, key))
+      if (value && typeof value === 'object') for (const [k, v] of Object.entries(value)) walk(v, k)
+    }
+    walk(content.sections)
+    return out.filter(Boolean)
+  }
+  for (const entry of LIBRARY_INFOGRAPHICS) {
+    for (const words of shown(entry.content)) assert.doesNotMatch(words, /\bAI\b/, `${entry.slug}: "${words}"`)
+  }
+  // the wind farm once stood for color contrast: a hero is about its topic, and no scene heads more than two of them
+  const hero = (entry) => entry.content.sections.find((section) => section.kind === 'hero')?.data?.sceneId
+  assert.notEqual(hero(LIBRARY_INFOGRAPHICS.find((entry) => entry.slug === 'wcag-color-contrast-at-a-glance')), 'clean-energy')
+  const counts = {}
+  for (const entry of LIBRARY_INFOGRAPHICS) {
+    const record = readRecord(infographicShowcaseContent(entry, applyPlanToJSON).slate)
+    const scene = hero(entry) || record?.content?.sections?.find((section) => section.kind === 'hero')?.data?.sceneId || ogCard({ title: entry.title, origin: 'builtin' }, infographicShowcaseContent(entry, applyPlanToJSON).slate).scene
+    counts[scene] = (counts[scene] || 0) + 1
+  }
+  for (const [scene, count] of Object.entries(counts)) assert.ok(count <= 2, `${scene} heads ${count} built-in infographics`)
 })

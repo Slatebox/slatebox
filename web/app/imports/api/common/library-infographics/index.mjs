@@ -30,7 +30,7 @@ export const HOW_MCP_WORKS = {
     v: 1,
     kicker: 'Agents, explained',
     title: 'How MCP works',
-    subtitle: 'One open way for AI apps to use your tools.',
+    subtitle: 'One open way for agents to use your tools.',
     keyMessage: 'An MCP server offers tools, resources and prompts; any MCP client can use them over JSON-RPC.',
     lang: 'en-US',
     facts: [
@@ -95,14 +95,14 @@ export const INCIDENT_RESPONSE = {
     ],
     sections: [
       { id: 'cycle', kind: 'process', heading: 'The four phases', icon: 'refresh', data: { numbered: true, steps: [
-        { label: 'Preparation', note: 'Plans, contacts, tools and practice before anything happens.', icon: 'clipboard' },
-        { label: 'Detection and analysis', note: 'Spot the signs, confirm it is real, size it up.', icon: 'search' },
-        { label: 'Containment, eradication, recovery', note: 'Stop the spread, remove the cause, restore service.', icon: 'shield' },
-        { label: 'Post-incident activity', note: 'Lessons learned, then better preparation.', icon: 'lightbulb' },
+        { label: 'Preparation', note: 'Plans, contacts, tools, practice.', icon: 'clipboard' },
+        { label: 'Detection and analysis', note: 'Spot it, confirm it, size it up.', icon: 'search' },
+        { label: 'Contain and recover', note: 'Contain, eradicate, recover.', icon: 'shield' },
+        { label: 'Post-incident activity', note: 'Lessons learned feed preparation.', icon: 'lightbulb' },
       ] } },
       { id: 'numbers', kind: 'stat', heading: 'Numbers that frame it', icon: 'flag', data: { items: [
         { label: 'life cycle phases', note: 'SP 800-61 Rev. 2', value: ref('f-phases') },
-        { label: 'CSF 2.0 functions', note: 'Govern, Identify, Protect, Detect, Respond, Recover', value: ref('f-functions') },
+        { label: 'CSF 2.0 functions', note: 'from Govern to Recover', value: ref('f-functions') },
         { label: 'Rev. 3 published', note: 'maps response to CSF 2.0', value: ref('f-rev3') },
       ] } },
       { id: 'history', kind: 'timeline', heading: 'The guide over time', icon: 'calendar', data: { orientation: 'horizontal', events: [
@@ -132,7 +132,7 @@ export const SOC2_PATH = {
     v: 1,
     kicker: 'Compliance, mapped',
     title: 'The SOC 2 path in 8 steps',
-    subtitle: 'What it takes to go from “we should get SOC 2” to a report you can send.',
+    subtitle: 'From scoping to a report you can send.',
     keyMessage: 'Security is in every SOC 2 report; Type II proves your controls worked over a period, not just on one day.',
     lang: 'en-US',
     facts: [
@@ -172,9 +172,9 @@ export const LLM_EVALS = {
   look: { styleId: 'friendly', layout: 'stack', frame: 'portrait' },
   content: {
     v: 1,
-    kicker: 'AI, explained',
+    kicker: 'Models, tested',
     title: 'What an LLM eval is',
-    subtitle: 'A test suite for answers: fixed examples, a grader, and a score you can watch move.',
+    subtitle: 'Fixed examples, a grader, a score that moves.',
     keyMessage: 'An eval turns “it seems better” into a number you can trust before you ship a prompt or model change.',
     lang: 'en-US',
     facts: [
@@ -183,11 +183,12 @@ export const LLM_EVALS = {
       fact('f-gsm8k', 'Grade school math word problems in GSM8K', '8.5K problems', url('https://arxiv.org/abs/2110.14168', 'Cobbe et al., Training Verifiers to Solve Math Word Problems (2021)'), { value: 8500 }),
     ],
     sections: [
+      { id: 'hero', kind: 'hero', data: { concept: 'a lab bench where results are measured', sceneId: 'science-lab', mode: 'vector' } },
       { id: 'loop', kind: 'process', heading: 'The eval loop', icon: 'refresh', data: { numbered: true, steps: [
-        { label: 'Pick the job', note: 'One task the feature must do well.', icon: 'target' },
-        { label: 'Gather examples', note: 'Real inputs, with good answers where you can.', icon: 'clipboard' },
-        { label: 'Choose a grader', note: 'Exact match, tests, a model judge or people.', icon: 'scale' },
-        { label: 'Run and score', note: 'Every prompt or model change, every time.', icon: 'bolt' },
+        { label: 'Pick the job', note: 'One task to get right.', icon: 'target' },
+        { label: 'Gather examples', note: 'Real inputs and answers.', icon: 'clipboard' },
+        { label: 'Choose a grader', note: 'Rules, a model or people.', icon: 'scale' },
+        { label: 'Run and score', note: 'On every change.', icon: 'bolt' },
         { label: 'Read the misses', note: 'Failures tell you what to fix next.', icon: 'search' },
       ] } },
       { id: 'graders', kind: 'comparison', heading: 'Ways to grade an answer', icon: 'check', data: {
@@ -249,10 +250,10 @@ export const OKRS_VS_KPIS = {
         { label: 'OKRs reach Google', note: 'brought by John Doerr', value: ref('f-google') },
       ] } },
       { id: 'together', kind: 'process', heading: 'How they work together', icon: 'refresh', data: { numbered: true, steps: [
-        { label: 'Watch KPIs', note: 'Revenue, churn, uptime: the vital signs.', icon: 'search' },
-        { label: 'One slips', note: 'Churn creeps up two quarters running.', icon: 'warning' },
-        { label: 'Set an OKR', note: 'Objective: customers stay. Three key results.', icon: 'target' },
-        { label: 'Back to a KPI', note: 'Fixed, it goes back to being watched.', icon: 'check' },
+        { label: 'Watch KPIs', note: 'Revenue, churn, uptime.', icon: 'search' },
+        { label: 'One slips', note: 'Churn rises two quarters.', icon: 'warning' },
+        { label: 'Set an OKR', note: 'Keep customers; 3 key results.', icon: 'target' },
+        { label: 'Back to a KPI', note: 'Fixed, it is watched again.', icon: 'check' },
       ] } },
       { id: 'footer', kind: 'footer', data: { sources: true, credit: true } },
     ],
@@ -274,7 +275,7 @@ export const SPRINT_ONE_PAGE = {
     v: 1,
     kicker: 'Ways of working',
     title: 'A sprint, one page',
-    subtitle: 'Every event in a Scrum sprint, with the time limits the Scrum Guide sets.',
+    subtitle: 'Every Scrum event and its time box.',
     keyMessage: 'A sprint is one month or less, and every meeting in it has a time box.',
     lang: 'en-US',
     facts: [
@@ -323,7 +324,7 @@ export const DORA_FOUR_KEYS = {
     v: 1,
     kicker: 'Engineering, measured',
     title: 'The four DORA keys',
-    subtitle: 'Four numbers that show how well a team ships software, from a decade of DORA research.',
+    subtitle: 'Four numbers for how well a team ships.',
     keyMessage: 'Speed and stability are not a trade-off: teams that ship often also tend to fail less and recover faster.',
     lang: 'en-US',
     facts: [
@@ -333,12 +334,12 @@ export const DORA_FOUR_KEYS = {
     ],
     sections: [
       { id: 'keys', kind: 'comparison', heading: 'The four keys', icon: 'gear', data: {
-        columns: [{ label: 'Speed', highlight: true }, { label: 'Stability' }],
+        columns: [{ label: 'What it measures' }, { label: 'Kind', highlight: true }],
         rows: [
-          { label: 'Deployment frequency: how often you ship', cells: [{ mark: 'yes' }, { mark: 'no' }] },
-          { label: 'Change lead time: commit to production', cells: [{ mark: 'yes' }, { mark: 'no' }] },
-          { label: 'Change failure rate: deploys that need a fix', cells: [{ mark: 'no' }, { mark: 'yes' }] },
-          { label: 'Recovery time: failed deploy to healthy', cells: [{ mark: 'no' }, { mark: 'yes' }] },
+          { label: 'Deployment frequency', cells: [{ mark: 'text', text: 'How often you ship' }, { mark: 'text', text: 'Speed' }] },
+          { label: 'Change lead time', cells: [{ mark: 'text', text: 'Commit to production' }, { mark: 'text', text: 'Speed' }] },
+          { label: 'Change failure rate', cells: [{ mark: 'text', text: 'Deploys that need a fix' }, { mark: 'text', text: 'Stability' }] },
+          { label: 'Recovery time', cells: [{ mark: 'text', text: 'Failed deploy to healthy' }, { mark: 'text', text: 'Stability' }] },
         ],
       } },
       { id: 'numbers', kind: 'stat', heading: 'Two of each', icon: 'scale', data: { items: [
@@ -387,7 +388,7 @@ export const WCAG_CONTRAST = {
       fact('f-large-bold', 'Smallest bold size that counts as large text', '14 pt bold', WCAG_MIN, { value: 14, unit: 'pt' }),
     ],
     sections: [
-      { id: 'hero', kind: 'hero', data: { concept: 'bright sunlit landscape with high contrast', sceneId: 'clean-energy', mode: 'vector' } },
+      { id: 'hero', kind: 'hero', data: { concept: 'a screen of text people read at work', sceneId: 'remote-desk', mode: 'vector' } },
       { id: 'ratios', kind: 'bar', heading: 'Minimum contrast ratio', icon: 'sun', data: { orientation: 'horizontal', highlight: 0, items: [
         { label: 'Body text, AA', value: ref('f-aa-body') },
         { label: 'Large text, AA', value: ref('f-aa-large') },
