@@ -128,6 +128,10 @@ export function aiLiteracyScript(path) {
     spectrum('q-check-habit', 'human-oversight', 'oversight', 'Be honest, only the class spread is shown: when an AI tool answers you at work, how often do you check it before you use it?', ['Rarely', 'Every time']),
     X['human-oversight'], reader('human-oversight', 'oversight', A.art14, 'Read Article 14'),
     rank('q-rank-oversight', 'human-oversight', 'oversight', 'For a tool that screens job applicants, rank what its overseer most needs to be able to do, most important first.', ['Understand its limits', 'Notice over-reliance on it', 'Read its output correctly', 'Override or reverse it', 'Stop it safely'], { title: 'What matters most here?', direction: 'most important first' }),
+    // in our own words, not the Act's: limits, wrong answers and what leaks (the lesson's notes); ungraded, so no fact
+    chapter('ch-everyday', 'oversight', 'everyday-use', 'In plain words', lesson('everyday-use').title, { scene: 'remote-desk', alt: 'A laptop on a desk: where AI tools meet everyday work.' },
+      `${lesson('everyday-use').notes[0]} ${lesson('everyday-use').notes[1]}`),
+    rank('q-keep-out', 'everyday-use', 'oversight', 'You want an AI tool your company has not approved to tidy up a document. Which of these would you take out first?', ['Customer names and emails', 'Passwords or keys', 'Figures not yet public', 'A teammate\'s draft'], { title: 'Rank it, then see the class', direction: 'take out first' }),
     X['deployer-duties'],
     eraCheck('oversight', 'check-human-oversight', 'Check: keep a person in charge'),
     // ---- lesson 4: people and records

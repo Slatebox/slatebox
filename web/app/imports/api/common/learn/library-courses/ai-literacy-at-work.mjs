@@ -126,6 +126,14 @@ const steps = [
     { id: 'over-f4', text: 'They must be able to decide not to use the system in a given case, or to disregard, override or reverse its output.', source: art(14), check: 'disregard, override or reverse the output of the high-risk AI system' },
     { id: 'over-f5', text: 'They must be able to step in or interrupt the system with a stop button or a similar way to bring it to a halt in a safe state.', source: art(14), check: 'a similar procedure that allows the system to come to a halt in a safe state' },
   ]),
+  // In our own words (catalog walk 2026-12-05: the course was a tour of the law, and the plan's everyday literacy, the
+  // limits, wrong answers and data that leaks, had been dropped with the NIST text it came from). No fact here: these are
+  // Slatebox's plain explanations, not claims about the Act, so nothing is graded on them; the lesson's own questions are
+  // ungraded (a ranking with the class view). The Act's side of it (limits, over-reliance) is Article 14's, just above.
+  lesson('everyday-use', 'Using AI tools well, day to day', [
+    'AI tools can be wrong and still sound sure. They can make up facts, quotes, sources and numbers that look real, and they can miss what changed after they were trained. Check anything that matters against a source you trust before you use it, and say when a draft came from an AI tool.',
+    'What you type into an AI tool can leave your hands: some tools keep it, and some use it to train. Keep personal data, customer data, passwords and anything confidential out of tools your company has not approved for it, and ask before you paste in someone else\'s work.',
+  ], []),
   lesson('deployer-duties', 'What a deployer owes', [
     'A team that uses a high-risk system has duties of its own: who watches it, who is told, and what is kept.',
     'For high-risk uses listed in Annex III they apply from 2 December 2027, and they come before, during and after the system is in use.',
