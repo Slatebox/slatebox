@@ -60,7 +60,8 @@ function setup({ on = true, docs = [{ _id: 'm', isAnonymous: false }] } = {}) {
 
 // --- the answer: allowed values only, the short line capped and cleaned --------------------------------------
 test('the choices, the agents and the copy are the ones asked for', () => {
-  assert.deepEqual(FOUND_US_CHOICES, ['agent', 'search', 'github', 'friend', 'shared', 'social', 'youtube', 'school', 'other'])
+  // Hacker News and Product Hunt have their own choices for launch week (arrival-small-fixes.test.mjs)
+  assert.deepEqual(FOUND_US_CHOICES, ['agent', 'search', 'github', 'hn', 'producthunt', 'friend', 'shared', 'social', 'youtube', 'school', 'other'])
   assert.deepEqual(FOUND_US_AGENTS, ['chatgpt', 'claude', 'gemini', 'perplexity', 'copilot'])
   assert.equal(FOUND_US_COPY.title, 'How did you hear about Slatebox?')
   assert.equal(FOUND_US_LABELS.agent, 'An agent')

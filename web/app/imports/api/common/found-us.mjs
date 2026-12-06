@@ -13,12 +13,14 @@
 // - What is kept: the answer on the account (users.foundUs: choice, which agent, the short line) and, in the funnel's
 //   counts, the choice and which agent (never the line), under the source that first brought the browser.
 
-/** The choices, in the order the card shows them. */
-export const FOUND_US_CHOICES = Object.freeze(['agent', 'search', 'github', 'friend', 'shared', 'social', 'youtube', 'school', 'other'])
+/** The choices, in the order the card shows them. Hacker News and Product Hunt have their own (launch week, 2026-12). */
+export const FOUND_US_CHOICES = Object.freeze(['agent', 'search', 'github', 'hn', 'producthunt', 'friend', 'shared', 'social', 'youtube', 'school', 'other'])
 export const FOUND_US_LABELS = Object.freeze({
   agent: 'An agent',
   search: 'Search engine',
   github: 'GitHub',
+  hn: 'Hacker News',
+  producthunt: 'Product Hunt',
   friend: 'A friend or colleague',
   shared: 'A shared slate or invite',
   social: 'Social or community',
@@ -29,7 +31,7 @@ export const FOUND_US_LABELS = Object.freeze({
 /** What a choice covers, for the card's titles and the Growth page. */
 export const FOUND_US_HINTS = Object.freeze({
   agent: 'ChatGPT, Claude, Gemini, Perplexity, Copilot',
-  social: 'Reddit, Hacker News, Product Hunt, X, LinkedIn',
+  social: 'Reddit, X, LinkedIn, Bluesky',
 })
 /** "An agent": which one (optional, a second tap). */
 export const FOUND_US_AGENTS = Object.freeze(['chatgpt', 'claude', 'gemini', 'perplexity', 'copilot'])
@@ -52,6 +54,8 @@ export const FOUND_US_STEP_LABELS = Object.freeze({ 'found-us': 'Said how they h
 export const FOUND_US_COPY = Object.freeze({
   title: 'How did you hear about Slatebox?',
   body: 'Optional, one tap. It tells us what is working.',
+  // with a guessed choice (foundUsGuess): {choice} is its label
+  guessed: 'Looks like {choice}. Tap it to say so, or pick another.',
   whichAgent: 'Which one?',
   otherLabel: 'Where? (optional)',
   send: 'Send',
@@ -121,4 +125,31 @@ export function foundUsCardDue({ member, student = false, ask, cloud, privacy = 
 export const COOKIE_NOTICE_SELECTOR = '[data-cookie-notice]'
 export function consentPendingOn(doc = globalThis.document) {
   try { return Boolean(doc?.querySelector(COOKIE_NOTICE_SELECTOR)) } catch { return false }
+}
+
+// The launch tags and sites, as the launch welcome knows them (first-slate-route.mjs LAUNCH_WELCOMES; a test keeps the two
+// the same). Written here so the server's funnel, which reads this file, never loads the start page's modules.
+export const FOUND_US_LAUNCH_SOURCES = Object.freeze({
+  hn: { refs: ['hn', 'show-hn', 'showhn', 'hackernews', 'hacker-news'], hosts: ['news.ycombinator.com'] },
+  producthunt: { refs: ['producthunt', 'product-hunt', 'ph'], hosts: ['producthunt.com', 'www.producthunt.com'] },
+})
+
+/**
+ * The choice the card starts with, from where this browser first came from (growth.mjs readRemembered s, the first-touch
+ * source), or null. The HN walk on PROD (2026-12-06): a visit that came with ref=hn still asked from scratch, with no
+ * Hacker News among the choices. A Show HN or Product Hunt arrival (our ref tags, or the site as referrer, the same names
+ * as the launch welcome: FOUND_US_LAUNCH_SOURCES) starts with that choice picked out, first in the row.
+ */
+export function foundUsGuess(source) {
+  const value = typeof source === 'string' ? source.trim().toLowerCase() : ''
+  if (!value) return null
+  for (const [choice, { refs, hosts }] of Object.entries(FOUND_US_LAUNCH_SOURCES)) {
+    if (refs.includes(value) || hosts.includes(value) || hosts.includes(`www.${value}`)) return FOUND_US_CHOICES.includes(choice) ? choice : null
+  }
+  return null
+}
+
+/** The card's choices in order: the guessed one first, then the rest as FOUND_US_CHOICES has them. */
+export function foundUsOrder(guess = null) {
+  return guess && FOUND_US_CHOICES.includes(guess) ? [guess, ...FOUND_US_CHOICES.filter((c) => c !== guess)] : [...FOUND_US_CHOICES]
 }

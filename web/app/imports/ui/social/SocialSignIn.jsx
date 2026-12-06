@@ -15,6 +15,7 @@ import { configuredProviders, onSocialSignIn, startSocialSignIn } from '../../ap
 import { globalMessage, registrationDetails } from '../jotai/atoms'
 import { useSso } from '../sso/sso'
 import usePhoneView from '../common/usePhoneView'
+import { looksLikeSchoolEmail } from './school-hint.mjs'
 
 /** The providers to offer here (reactive): none under SSO only. */
 export function useSocialProviders() {
@@ -25,9 +26,10 @@ export function useSocialProviders() {
 
 /**
  * The buttons. next: where to go once signed in. divider: the words of the line under them ("or"),
- * or null for none. Renders nothing when no provider is set up.
+ * or null for none. email: the address typed in the form beside them, if any (the school line shows
+ * only for a school's address: school-hint.mjs). Renders nothing when no provider is set up.
  */
-export default function SocialSignIn({ next = '/', divider = 'or', sx = undefined }) {
+export default function SocialSignIn({ next = '/', divider = 'or', email = '', sx = undefined }) {
   const providers = useSocialProviders()
   const phone = usePhoneView()
   if (!providers.length) return null
@@ -41,7 +43,7 @@ export default function SocialSignIn({ next = '/', divider = 'or', sx = undefine
           {provider.label}
         </Button>
       ))}
-      {providers.some((p) => p.service === 'google' || p.service === 'microsoft') && (
+      {looksLikeSchoolEmail(email) && providers.some((p) => p.service === 'google' || p.service === 'microsoft') && (
         <Link component={RouterLink} to="/schools" variant="body2" underline="hover" data-social-schools="" sx={{ justifySelf: 'center', color: 'text.secondary' }}>
           School account blocked? See what to send your IT team
         </Link>

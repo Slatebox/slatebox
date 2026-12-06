@@ -122,7 +122,11 @@ test("architecturePlan adds the icons where the applier puts the notes, and the 
   const legend = out.plan.operations.at(-1);
   assert.match(legend.text, /AWS/);
   assert.match(legend.text, /creativecommons\.org/);
-  assert.ok(legend.x > 900, "beside the drawing");
+  // under the drawing at its left edge, clear of the minimap's corner (arrival-small-fixes.test.mjs), small and locked
+  const drawn = placesOf({ operations: out.plan.operations.slice(0, -1) }).map((n) => n.options);
+  assert.equal(legend.x, Math.min(...drawn.map((o) => o.xPos)), "at the drawing's left edge");
+  assert.ok(legend.y >= Math.max(...drawn.map((o) => o.yPos + o.height)) + 40, "under the drawing");
+  assert.equal(legend.style.locked, true);
   assert.deepEqual(out.record.sets, ["aws-icons"]);
   // A person deleted the legend: it is not made again.
   const deleted = architecturePlan(plan, { request: AWS_REQUEST, apply: placesOf, record: { created: true, deleted: true, sets: ["aws-icons"] } });

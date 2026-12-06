@@ -10,10 +10,20 @@
 // when another set appears, never made twice. A person who deletes it keeps it deleted: the
 // record (who keeps it: the server's iconCredits store) says the legend was made, so a legend that
 // is gone was deleted on purpose; the settings panel still lists the credits.
+//
+// A small locked credit, not a note of the drawing (arrival-friction-2). The HN walk on PROD (2026-12-06,
+// hn-journey/desktop/04c-arch-done.png) found it drawn as a 380-wide note at 13 points beside the top of the
+// architecture, counted as one of the preview's "12 notes" and listed with them, and lying under the minimap. It is
+// now 9 points, 300 wide, locked (unlock it to move or delete it), placed under the drawing's left edge, and the
+// preview leaves it out of what it counts (isCreditNote, server/exec/conversation.mjs describeWrites).
 import { VENDOR_PACK_IDS, vendorPackInfo } from './info.mjs'
 
 export const CREDIT_NOTE_ID = 'vendor-icon-credits'
-export const CREDIT_NOTE_STYLE = Object.freeze({ backgroundColor: '#fff8db', borderColor: '#e0c35a', foregroundColor: '#3d3418', fontSize: 13, textXAlign: 'left', textYAlign: 'top' })
+export const CREDIT_NOTE_STYLE = Object.freeze({ backgroundColor: '#fff8db', borderColor: '#e0c35a', foregroundColor: '#3d3418', fontSize: 9, textXAlign: 'left', textYAlign: 'top' })
+export const CREDIT_NOTE_WIDTH = 300
+
+/** Whether a note id is the slate's icon credit legend (never one of a drawing's notes). */
+export const isCreditNote = (id) => id === CREDIT_NOTE_ID
 const ICON_PATH = /^\/sbimages\/icons\/([a-z0-9-]+)\/[a-z0-9-]+\.(?:svg|png)$/
 
 const optionsOf = (n) => (n && typeof n === 'object' && n.options && typeof n.options === 'object' ? n.options : n) || {}
@@ -50,13 +60,14 @@ function boxOf(nodes) {
   const left = Math.min(...boxes.map((b) => b.x))
   const top = Math.min(...boxes.map((b) => b.y))
   const right = Math.max(...boxes.map((b) => b.x + b.width))
-  return { left, top, right }
+  const bottom = Math.max(...boxes.map((b) => b.y + b.height))
+  return { left, top, right, bottom }
 }
 
-/** The legend's size for its words: 380 wide, tall enough for its lines at 13 points. */
+/** The legend's size for its words: CREDIT_NOTE_WIDTH wide, tall enough for its lines at 9 points. */
 export function creditSize(text) {
-  const lines = text.split('\n').reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / 52)), 0)
-  return { width: 380, height: Math.max(60, lines * 18 + 20) }
+  const lines = text.split('\n').reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / 62)), 0)
+  return { width: CREDIT_NOTE_WIDTH, height: Math.max(36, lines * 12 + 14) }
 }
 
 /**
@@ -76,7 +87,8 @@ export function creditLegend({ nodes = [], record = null, add = [] } = {}) {
   if (note) return { kind: String(note.text ?? '') === text ? 'none' : 'update', text, record: next }
   const size = creditSize(text)
   const around = boxOf(nodes)
-  const box = around ? { x: Math.round(around.right + 60), y: Math.round(around.top), ...size } : { x: 10000, y: 10000, ...size }
+  // under the drawing, at its left edge: clear of the notes and of the minimap's corner
+  const box = around ? { x: Math.round(around.left), y: Math.round(around.bottom + 40), ...size } : { x: 10000, y: 10000, ...size }
   return { kind: 'add', text, box, record: next }
 }
 
@@ -84,9 +96,15 @@ export function creditLegend({ nodes = [], record = null, add = [] } = {}) {
 export function creditOperations(legend) {
   if (legend.kind === 'add') {
     const { x, y, width, height } = legend.box
-    return [{ kind: 'add_nodes', count: 1, ids: [CREDIT_NOTE_ID], shape: 'rectangle', text: legend.text, x, y, width, height, style: { ...CREDIT_NOTE_STYLE } }]
+    return [{ kind: 'add_nodes', count: 1, ids: [CREDIT_NOTE_ID], shape: 'rectangle', text: legend.text, x, y, width, height, style: { ...CREDIT_NOTE_STYLE, locked: true } }]
   }
-  if (legend.kind === 'update') return [{ kind: 'update_nodes', target: { ids: [CREDIT_NOTE_ID] }, changes: { text: legend.text } }]
+  // its words brought up to date, and locked again (a locked note takes no change until unlocked in the same change)
+  if (legend.kind === 'update') {
+    return [
+      { kind: 'update_nodes', target: { ids: [CREDIT_NOTE_ID] }, changes: { locked: false, text: legend.text } },
+      { kind: 'update_nodes', target: { ids: [CREDIT_NOTE_ID] }, changes: { locked: true } },
+    ]
+  }
   return []
 }
 

@@ -581,6 +581,7 @@ export default function Register({ user = null }) {
               <SocialSignIn
                 next={getRegistrationDetails.loginReturn || (window.location.pathname === '/signup' ? '/' : `${window.location.pathname}${window.location.search}`)}
                 divider="or with email"
+                email={formVals.email.value}
                 sx={{ mt: 4, maxWidth: 420 }}
               />
             )}

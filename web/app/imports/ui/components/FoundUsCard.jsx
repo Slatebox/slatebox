@@ -6,10 +6,10 @@ import { Box, Button, Chip, IconButton, Paper, TextField, Typography } from '@mu
 import Close from '@mui/icons-material/Close'
 import { registrationDetails } from '../jotai/atoms'
 import CONSTANTS from '../../api/common/constants'
-import { privacySignal } from '../../api/common/growth.mjs'
+import { privacySignal, readRemembered } from '../../api/common/growth.mjs'
 import {
-  FOUND_US_AGENTS, FOUND_US_AGENT_LABELS, FOUND_US_CHOICES, FOUND_US_COPY, FOUND_US_HINTS, FOUND_US_LABELS, FOUND_US_OTHER_MAX,
-  consentPendingOn, foundUsCardDue,
+  FOUND_US_AGENTS, FOUND_US_AGENT_LABELS, FOUND_US_COPY, FOUND_US_HINTS, FOUND_US_LABELS, FOUND_US_OTHER_MAX,
+  consentPendingOn, foundUsCardDue, foundUsGuess, foundUsOrder,
 } from '../../api/common/found-us.mjs'
 import { CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
 
@@ -89,6 +89,8 @@ export default function FoundUsCard() {
     setPhase('thanks')
   }
 
+  // Arrived from Show HN or Product Hunt (the first-touch source this browser remembers): that choice comes first, picked out.
+  const guess = foundUsGuess(readRemembered()?.s)
   const phone = matches('(max-width: 600px)')
   const chipSx = { height: 'auto', minHeight: 32, py: 0.5, '& .MuiChip-label': { whiteSpace: 'normal' } }
   const card = (
@@ -101,11 +103,12 @@ export default function FoundUsCard() {
         <IconButton size="small" aria-label="Close" onClick={close} data-found-us-close="" sx={{ mt: -0.5, mr: -0.5 }}><Close fontSize="small" /></IconButton>
       </Box>
       {phase === 'ask' && <>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{FOUND_US_COPY.body}</Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{guess ? FOUND_US_COPY.guessed.replace('{choice}', FOUND_US_LABELS[guess]) : FOUND_US_COPY.body}</Typography>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mt: 1.5 }}>
-          {FOUND_US_CHOICES.map((value) => (
-            <Chip key={value} label={FOUND_US_LABELS[value]} title={FOUND_US_HINTS[value]} variant="outlined" clickable
-              data-found-us-choice={value} onClick={() => pick(value)} sx={chipSx} />
+          {foundUsOrder(guess).map((value) => (
+            <Chip key={value} label={FOUND_US_LABELS[value]} title={FOUND_US_HINTS[value]} variant={value === guess ? 'filled' : 'outlined'}
+              color={value === guess ? 'primary' : 'default'} clickable aria-pressed={value === guess ? 'true' : undefined}
+              data-found-us-choice={value} data-found-us-guess={value === guess ? '' : undefined} onClick={() => pick(value)} sx={chipSx} />
           ))}
         </Box>
         <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 1 }}>

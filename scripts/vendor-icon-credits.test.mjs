@@ -30,7 +30,9 @@ test("made once, brought up to date for a new set, never duplicated, left delete
   // First icon: the legend is made beside the notes.
   const first = creditLegend({ nodes, record: null, add: ["aws-icons"] });
   assert.equal(first.kind, "add");
-  assert.ok(first.box.x >= 300, "to the right of the notes");
+  // under the notes, at their left edge (arrival-friction-2: beside the top it lay under the minimap)
+  assert.equal(first.box.x, 100, "at the notes' left edge");
+  assert.ok(first.box.y >= 200 + 40, "under the notes");
   assert.deepEqual(first.record, { created: true, deleted: false, sets: ["aws-icons"] });
   let slate = applyPlanToJSON({ options: { id: "s" }, nodes }, { message: "x", operations: creditOperations(first) }, { requireMatches: true }).slate;
   const legend = () => slate.nodes.filter((n) => n.options.id === CREDIT_NOTE_ID);
@@ -47,8 +49,9 @@ test("made once, brought up to date for a new set, never duplicated, left delete
   slate = applyPlanToJSON(slate, { message: "x", operations: creditOperations(more) }, { requireMatches: true }).slate;
   assert.equal(legend().length, 1);
   assert.match(legend()[0].options.text, /Kubernetes Icons Set[\s\S]*AWS Architecture Icon/);
-  // A person deletes it: it stays deleted, whatever comes next.
-  slate = applyPlanToJSON(slate, { message: "x", operations: [{ kind: "delete_nodes", target: { ids: [CREDIT_NOTE_ID] } }] }, { requireMatches: true }).slate;
+  // It is a locked credit: a person unlocks it, then deletes it, and it stays deleted, whatever comes next.
+  assert.equal(legend()[0].options.isLocked, true);
+  slate = applyPlanToJSON(slate, { message: "x", operations: [{ kind: "update_nodes", target: { ids: [CREDIT_NOTE_ID] }, changes: { locked: false } }, { kind: "delete_nodes", target: { ids: [CREDIT_NOTE_ID] } }] }, { requireMatches: true }).slate;
   const gone = creditLegend({ nodes: slate.nodes, record: more.record, add: ["azure-icons"] });
   assert.equal(gone.kind, "none");
   assert.equal(gone.record.deleted, true);
@@ -83,8 +86,10 @@ test("apply_shape: the legend comes in the same save, is updated for a new set, 
   assert.equal(legends().length, 1);
   assert.match(legends()[0].options.text, /Google Cloud product icon/);
   assert.match(legends()[0].options.text, /AWS Architecture Icon/);
-  // A person deletes the legend: the next icon does not bring it back.
-  await world.registry.run(principal, "slates.applyOperations", { shareId: "demo", expectedRevision: world.slate("demo").revision, plan: { message: "delete", operations: [{ kind: "delete_nodes", target: { ids: [CREDIT_NOTE_ID] } }] } });
+  // It is a locked credit (arrival-small-fixes.test.mjs): a person unlocks and deletes the legend, and the next icon
+  // does not bring it back.
+  assert.equal(legends()[0].options.isLocked, true);
+  await world.registry.run(principal, "slates.applyOperations", { shareId: "demo", expectedRevision: world.slate("demo").revision, plan: { message: "delete", operations: [{ kind: "update_nodes", target: { ids: [CREDIT_NOTE_ID] }, changes: { locked: false } }, { kind: "delete_nodes", target: { ids: [CREDIT_NOTE_ID] } }] } });
   assert.equal(legends().length, 0);
   await world.registry.run(principal, "shapes.apply", { shareId: "demo", ids: ["welcome"], shape: "pack:azure-icons/storage-accounts" });
   assert.equal(legends().length, 0, "left deleted");
