@@ -33,6 +33,8 @@ import VerifiedOutlined from '@mui/icons-material/VerifiedOutlined'
 import UploadFile from '@mui/icons-material/UploadFile'
 import HowToVote from '@mui/icons-material/HowToVote'
 import LightbulbOutlined from '@mui/icons-material/LightbulbOutlined'
+import HubOutlined from '@mui/icons-material/HubOutlined'
+import { CONNECT_AGENT_WORDS } from '../../api/common/connect-agent-sheet.mjs'
 import HuddleUp from './HuddleUp'
 import CreativeSlate from './CreativeSlate'
 import AccountMenu, { Avatar, displayName, useSaveYourWork } from './AccountMenu'
@@ -47,7 +49,7 @@ import { SlateAccess, Slates } from '../../api/common/models'
 import { COPY_LINK_WORDS, COPY_SOURCE, copyLinkPlan, ownLinkKey, slateLinkUrl } from '../../api/common/copy-link.mjs'
 import { originCredit } from './library/libraryCopy.mjs'
 import confirmService from '../common/confirm'
-import { builderHeaderSlot, chatAskAtom, collaborationUsers, conversationArrival, conversationAvailable, conversationOpen, importDiagramDialog, isPresentOpen, mermaidDialog, presentersOnScreen, shareDialogAsk, signOffDialog } from '../jotai/atoms'
+import { builderHeaderSlot, chatAskAtom, collaborationUsers, connectAgentOpen, conversationArrival, conversationAvailable, conversationOpen, importDiagramDialog, isPresentOpen, mermaidDialog, presentersOnScreen, shareDialogAsk, signOffDialog } from '../jotai/atoms'
 import { toggledConversation } from '../../api/common/conversation-toggle.mjs'
 import { presentedBoards } from './presentations/workshopScenes.mjs'
 import usePhoneView from '../common/usePhoneView'
@@ -94,6 +96,7 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
   const setPresentOpen = useSetAtom(isPresentOpen)
   const [told, setTold] = useState('')
   const [slateMenu, setSlateMenu] = useState(null)
+  const setConnectAgent = useSetAtom(connectAgentOpen)
   const [presentMenu, setPresentMenu] = useState(null)
   const [peopleAnchor, setPeopleAnchor] = useState(null)
   const [renaming, setRenaming] = useState(false)
@@ -295,6 +298,8 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
     // Mermaid: any slate as Mermaid text, and Mermaid drawn as notes. A guest and a reader use it too: the text is
     // theirs to copy; only opening a diagram as a slate of its own asks for an account (MermaidDialog).
     { key: 'mermaid', label: 'Mermaid', hint: manage ? 'Export or import a diagram' : 'Copy this slate as a diagram', icon: <AccountTree />, run: () => openMermaid('export') },
+    // Your own agent on this slate over MCP (ConnectAgentSheet): for everyone, a guest and a reader too, on a phone too.
+    { key: 'mcp', label: CONNECT_AGENT_WORDS.label, hint: CONNECT_AGENT_WORDS.hint, icon: <HubOutlined />, run: () => setConnectAgent(true) },
     manage && { key: 'export', label: 'Export', icon: <Download />, run: () => onOutput('export') },
     // A diagram from draw.io, Visio, Lucidchart, Excalidraw, Miro and more: onto this slate, or a new one of the person's own.
     user && !guest && { key: 'import', label: 'Import a diagram', hint: 'draw.io, Visio, Lucidchart and more', icon: <UploadFile />, run: () => openImport(true) },
