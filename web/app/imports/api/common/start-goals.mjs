@@ -64,6 +64,15 @@ export const DOC_QUESTIONS = Object.freeze({
 
 const URL_ONLY = /^https:\/\/\S+$/i
 const tidy = (value) => String(value ?? '').replace(/\r\n?/g, '\n').trim()
+// A turn is at most 1,200 characters (server/methods/canvas-conversation.js). The answer to a goal's question goes out
+// with a few words in front ("Make an infographic about "), so the box holds that much less while a goal is asked, and
+// a pasted document is never refused for the words Slatebox added.
+const TURN_MAX = 1200
+export const GOAL_ANSWER_MAX = 1160
+const fit = (said) => said.slice(0, TURN_MAX)
+// an answer to Build a course that already asks for one ("build a course on onboarding"), not one that only says the
+// word ("golf courses for beginners" is a topic)
+const COURSE_ASK = /^(?:please\s+)?(?:make|build|create|write|design|draft|start|put together|turn\s+(?:this|it|these|that|my\s+\S+)\s+into)\s+(?:me\s+|us\s+)?(?:an?\s+|the\s+)?(?:\S+\s+){0,2}?courses?\b/i
 
 /**
  * The message an answer to an ask goal is sent as, in words Ask Slatebox already routes: an infographic ask
@@ -76,18 +85,18 @@ export function goalMessage(goal, answer) {
   if (!words) return ''
   const id = typeof goal === 'string' ? goal : goal?.id
   if (id === 'infographic') {
-    if (infographicAsk(words)) return words
-    return URL_ONLY.test(words) ? `Make an infographic from ${words}` : `Make an infographic about ${words}`
+    if (infographicAsk(words)) return fit(words)
+    return fit(URL_ONLY.test(words) ? `Make an infographic from ${words}` : `Make an infographic about ${words}`)
   }
   if (id === 'presentation') {
-    if (/^(?:make|create|build)\s+(?:an?\s+)?(?:presentation|deck|slides)\b/i.test(words)) return words
-    return `Make a presentation about ${words}`
+    if (/^(?:make|create|build)\s+(?:an?\s+)?(?:presentation|deck|slides)\b/i.test(words)) return fit(words)
+    return fit(`Make a presentation about ${words}`)
   }
   if (id === 'course') {
-    if (/\bcourses?\b/i.test(words)) return words
-    return /https:\/\//i.test(words) ? `Turn this into a course: ${words}` : `Make a course about ${words}`
+    if (COURSE_ASK.test(words)) return fit(words)
+    return fit(/https:\/\//i.test(words) ? `Turn this into a course: ${words}` : `Make a course about ${words}`)
   }
-  return words
+  return fit(words)
 }
 
 // ---- infographics in free text ------------------------------------------------------------------------------------
@@ -108,7 +117,10 @@ export const infographicAsk = (message) => !CHANGE_INFOGRAPHIC.test(String(messa
 
 // ---- what a free-text ask makes -------------------------------------------------------------------------------------
 const PRESENTATION = /^(?:(?:please|can you|could you|i(?:'|’)?d like(?: you)? to|i want(?: you)? to|let(?:'|’)?s)\s+)?(?:make|create|build|generate|draft|put together|write)\s+(?:me\s+|us\s+)?(?:an?\s+|the\s+|some\s+)?(?:new\s+|short\s+|quick\s+)?(?:presentation|deck|slide ?deck|slide ?show|slides|pitch deck)\b(?!.*\b(?:gamma|google)\b)/i
-const ABOUT = /\b(?:about|on|for|covering|explaining|introducing|of)\s+(.{2,400})$/is
+// the first "about", "on"... and everything after it: a pasted document stays whole, never cut to its last lines
+const ABOUT = /\b(?:about|on|for|covering|explaining|introducing|of)\s+(.{2,})$/is
+// what the drawing step is given of the topic, so its request stays inside one turn (TURN_MAX)
+const DRAW_TOPIC_MAX = 950
 const OF_THIS = /^(?:this|the|my|our)\s+(?:slate|board|drawing|diagram|canvas|map)\b|^(?:this|it)$/i
 
 /**
@@ -120,7 +132,7 @@ const OF_THIS = /^(?:this|the|my|our)\s+(?:slate|board|drawing|diagram|canvas|ma
  */
 export function makeRequest(message, { empty = false } = {}) {
   const words = tidy(message).replace(/\s+/g, ' ')
-  if (!words || words.length > 1200 || !empty) return null
+  if (!words || words.length > TURN_MAX || !empty) return null
   if (!PRESENTATION.test(words)) return null
   const about = words.match(ABOUT)
   const brief = about ? about[1].trim().replace(/[.!?]+$/, '') : ''
@@ -130,7 +142,7 @@ export function makeRequest(message, { empty = false } = {}) {
 
 /** What the drawing step of a presentation asks for: points worth presenting, grouped so each group is a step. */
 export function presentationDraw(brief) {
-  const topic = tidy(brief).slice(0, 1000)
+  const topic = tidy(brief).slice(0, DRAW_TOPIC_MAX)
   return `Draw a slate to present about ${topic}: a title note, then four to six sections, each a short heading with two or three key points beside it, connected in the order they would be presented.`
 }
 
