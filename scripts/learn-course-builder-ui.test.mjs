@@ -514,6 +514,30 @@ test('the author\'s own fix: the call it sends is built from what they typed, th
   assert.deepEqual(ui.manualFixInput(cite, { sourceId: 'a2' }).input, { sectionId: 'overview', action: 'cite', stepId: 'overview-3', citeIds: ['a2'] })
 })
 
+test('the fix-it-myself source menu: every option a 44 px row below sm, desktop unchanged (TEST v2.13.1 walk read 25 px mid-animation)', async () => {
+  // The walk measured the first option's box while the menu was still growing in (MUI Grow starts at scaleY 0.5625:
+  // 44 x 0.5625 = 25 px); a settled Chromium render of this form at 390 measures 44. This pins the rule itself.
+  const w = world()
+  const out = await ready(w)
+  const draft = { ...out, coaching: { ...out.coaching, usable: false, meetsBar: false, summary: 'Before you can share it: Every step that states facts cites a source in the course.', suggestions: [
+    { id: 'fix-1', sectionId: 's1', section: 'The start', text: 'In "The start": Name the source behind each fact it states.', blocking: true, manual: { action: 'cite', sectionId: 's1', stepId: 's1-2', text: 'Or pick the source behind the prediction in "The start" yourself.', label: 'Fix this myself', sources: [{ id: 'a1', title: 'Apollo 11 mission overview' }, { id: 'a2', title: 'NASA history' }] } },
+  ] } }
+  const { host, unmount } = await render(h(CourseBuilderTurns, { draft, onAction() {}, onFix() {}, onPublish() {}, onFocusSection() {}, onFixMyself: async () => draft }))
+  await click(host.querySelector('[data-builder-fix-myself="cite"]'))
+  const combo = host.querySelector('[data-manual-form="cite"] [role="combobox"]')
+  await act(async () => { combo.dispatchEvent(new dom.window.MouseEvent('mousedown', { bubbles: true, button: 0 })) })
+  const options = [...document.querySelectorAll('[role="option"]')]
+  assert.deepEqual(options.map((o) => o.textContent), ['Apollo 11 mission overview', 'NASA history'])
+  const css = [...document.querySelectorAll('style')].map((st) => st.textContent || [...(st.sheet?.cssRules || [])].map((r) => r.cssText).join('\n')).join('\n').replace(/\s+/g, '')
+  for (const option of options) {
+    const own = [...option.classList].filter((c) => /^css-/.test(c))
+    assert.ok(own.some((c) => css.includes(`@media(min-width:0px){.${c}{min-height:44px;}}`)), `a 44 px row below sm: ${option.textContent}`)
+    assert.ok(own.some((c) => css.includes(`@media(min-width:600px){.${c}{min-height:auto;}}`)), `desktop unchanged: ${option.textContent}`)
+  }
+  await act(async () => { document.querySelector('[role="option"]').dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })) })
+  await unmount()
+})
+
 test('a blocker the agent could not fix shows Fix this myself: it opens the exact step, says what is missing, and saves the author\'s question', async () => {
   const w = world()
   const out = await ready(w)
