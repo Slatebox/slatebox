@@ -10,6 +10,10 @@
 //   recipe_event   Living architecture changed a slate in the sync map (right after its run)
 //   github.push    a push to the default branch touched a mapped file (a merged pull request)
 //   manual         Run now, and "Save to repo now" on a synced slate or the recipe's card
+//   recipe_event   recipe.updated: a recipe that syncs here (Sync to GitHub, config.sources) changed slates
+// v2 (2026-12-06): it is also the keeper every recipe's "Sync to GitHub" writes through, one per owner,
+// repository and branch, with a source per recipe (config.sources, sources.mjs), and may commit straight
+// to a named branch (github.commit) when the person chose that.
 // Browser-safe: data only.
 
 const REPO = { type: 'string', pattern: '^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$' }
@@ -21,7 +25,7 @@ export const FOLLOWED_ROLES = Object.freeze(['arch-context', 'arch-containers', 
 
 export const manifest = Object.freeze({
   id: 'github-mermaid-sync',
-  version: 1,
+  version: 2,
   label: 'Diagrams as code',
   // offered as Living architecture: code's "Keep Mermaid files in the repository in step" (owner 2026-12-03): its
   // companions and the slates people mapped by hand keep running; the catalog no longer offers it on its own
@@ -34,6 +38,8 @@ export const manifest = Object.freeze({
     { kind: 'vendor', event: 'github.push', debounceMs: 120000, default: true },
     { kind: 'slate_saved', debounceMs: 600000, default: true },
     { kind: 'recipe_event', event: 'architecture.updated', default: true },
+    // added to a keeper's triggers when a recipe syncs through it (service.mjs refreshKeepers)
+    { kind: 'recipe_event', event: 'recipe.updated' },
     { kind: 'manual' },
   ]),
   configSchema: Object.freeze({
@@ -46,7 +52,39 @@ export const manifest = Object.freeze({
     properties: {
       repo: { ...REPO, title: 'Repository', 'x-slatebox-picker': 'repos' },
       folder: { type: 'string', pattern: '^(?!/)(?!.*\\.\\.)[\\w./-]{0,200}$', default: 'docs/architecture/', title: 'Folder' },
-      branch: { type: 'string', pattern: '^slatebox/[\\w.-]{1,80}$', default: 'slatebox/architecture', title: 'Branch for the pull request' },
+      // a pull request's branch is slatebox/<name> (the vendor's hard limit); Sync to GitHub's commit modes name any other branch
+      branch: { type: 'string', pattern: '^(?!/)(?!.*\\.\\.)(?!.*//)[A-Za-z0-9._/-]{1,120}$', default: 'slatebox/architecture', title: 'Branch for the pull request' },
+      mode: { type: 'string', enum: ['pull_request', 'branch', 'default_branch'], default: 'pull_request', 'x-slatebox-picker': 'server' },
+      defaultBranch: { type: 'string', maxLength: 120, 'x-slatebox-picker': 'server' },
+      confirmedPublic: { type: 'boolean', 'x-slatebox-picker': 'server' },
+      allowHeld: { type: 'array', maxItems: 40, 'x-slatebox-picker': 'server', items: { type: 'string', maxLength: 300 } },
+      origin: { type: 'string', maxLength: 200, 'x-slatebox-picker': 'server' },
+      // Sync to GitHub: each recipe that keeps its slates here, with the files it keeps (service.mjs refreshKeepers)
+      sources: {
+        type: 'array',
+        maxItems: 12,
+        'x-slatebox-picker': 'server',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['instanceId', 'folder', 'files'],
+          properties: {
+            instanceId: { type: 'string', maxLength: 80 }, recipeId: { type: 'string', maxLength: 60 }, name: { type: 'string', maxLength: 120 },
+            folder: { type: 'string', pattern: '^(?!/)(?!.*\\.\\.)[\\w./-]{1,200}/$' }, layout: { type: 'string', enum: ['generic', 'c4', 'infra'] },
+            files: {
+              type: 'array',
+              maxItems: MAX_SLATES,
+              items: {
+                type: 'object',
+                additionalProperties: false,
+                required: ['shareId', 'kind', 'file'],
+                properties: { shareId: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,64}$' }, role: { type: 'string', maxLength: 41 }, key: { type: 'string', maxLength: 300 }, kind: { type: 'string', enum: ['diagram', 'mindmap', 'gantt', 'board', 'document', 'status'] }, file: PATH, page: PATH, name: { type: 'string', maxLength: 120 }, public: { type: 'boolean' } },
+              },
+            },
+            retired: { type: 'array', maxItems: 100, items: { type: 'string', maxLength: 300 } },
+          },
+        },
+      },
       format: {
         type: 'string',
         enum: ['mmd', 'md', 'drawio', 'excalidraw'],
@@ -113,6 +151,17 @@ export const manifest = Object.freeze({
       },
       // a branchPrefix ending in / covers the branches under it; without it, exactly that branch
       describe: (scope) => `Open pull requests in ${(scope?.repos || []).join(', ')} ${`${scope?.branchPrefix || 'slatebox/'}`.endsWith('/') ? `on branches named ${scope?.branchPrefix || 'slatebox/'}…` : `from ${scope.branchPrefix}`}, changing only ${(scope?.paths || []).join(', ')}`,
+    },
+    {
+      // Sync to GitHub's commits straight to one branch (no pull request), when the person chose that
+      kind: 'github.commit',
+      scopeSchema: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['repos', 'branch', 'paths'],
+        properties: { repos: { type: 'array', items: REPO, minItems: 1, maxItems: 1 }, branch: { type: 'string', minLength: 1, maxLength: 120 }, paths: { type: 'array', items: { type: 'string' }, minItems: 1 }, defaultBranch: { type: 'boolean' } },
+      },
+      describe: (scope) => `Commit to ${scope?.branch}${scope?.defaultBranch ? ' (no review)' : ''} in ${(scope?.repos || []).join(', ')}, changing only ${(scope?.paths || []).map((p) => `${p}`.replace(/\*\*$/, '')).join(', ')}`,
     },
   ]),
   events: Object.freeze(['mermaid.sync.pr_opened', 'mermaid.sync.pr_updated', 'mermaid.sync.imported', 'mermaid.sync.conflict']),

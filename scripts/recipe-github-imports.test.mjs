@@ -30,7 +30,7 @@ test('GitHub recipe files import only what a recipe may', () => {
   const diagramExport = join(root, 'web/app/imports/api/common/diagram-export')
   // the vendor icon packs (Azure, Kubernetes; MIT code, pure data): Living architecture's vendor icons
   const vendorIcons = join(root, 'web/app/imports/api/common/vendor-icons')
-  const allowed = [join(root, 'enterprise/common'), mermaid, architecture, diagramExport, vendorIcons, join(recipes, '_github-code')]
+  const allowed = [join(root, 'enterprise/common'), mermaid, architecture, diagramExport, vendorIcons, join(root, 'web/app/imports/api/common/markdown'), join(root, 'web/app/imports/api/common/recipe-spec.mjs'), join(recipes, '_github-code')]
   for (const file of files) {
     const core = file.startsWith(`${architecture}/`)
     const own = core ? architecture : join(recipes, relative(recipes, file).split('/')[0])
@@ -39,7 +39,8 @@ test('GitHub recipe files import only what a recipe may', () => {
       if (spec === 'slateboxjs/operations' || spec === 'slateboxjs/workshops') continue
       // The Mermaid core is imported by the app's root path (/imports/...), as the Meteor build
       // resolves it once enterprise/ is staged at web/app/enterprise; everything else is relative.
-      const rooted = /^\/imports\/api\/common\/(?:mermaid|architecture|diagram-export|vendor-icons)\/(?:[\w-]+\/)?[\w-]+\.mjs$/.test(spec)
+      // (2026-12-06: and the Markdown writers and the recipe spec's secret check, both MIT and pure, for Sync to GitHub)
+      const rooted = /^\/imports\/api\/common\/(?:mermaid|architecture|diagram-export|vendor-icons|markdown)\/(?:[\w-]+\/)?[\w-]+\.mjs$/.test(spec) || spec === '/imports/api/common/recipe-spec.mjs'
       assert.ok(spec.startsWith('.') || rooted, `${relative(root, file)} imports ${spec}`)
       const target = rooted ? join(root, 'web/app', spec) : resolve(dirname(file), spec)
       // MIT code never imports enterprise code: the core reaches only itself and the Mermaid core.

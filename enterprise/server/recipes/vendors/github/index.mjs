@@ -202,6 +202,38 @@ export function createVendor(deps) {
       }
       return out
     },
+    /**
+     * Sync to GitHub's check of one repository for a person (spec §4): whether an installation they can
+     * see holds it, what GitHub says of it (private, default branch), whether the installation may write
+     * contents and pull requests, and whether the branch exists or is protected. Reads only.
+     * → { installed, installationId, canRead, canWrite, private, defaultBranch, branchExists, branchProtected, settingsUrl }
+     */
+    async repoCheck(userId, repo, { branch = null } = {}) {
+      const out = { installed: false, installationId: null, canRead: false, canWrite: false, private: true, defaultBranch: null, branchExists: false, branchProtected: false, settingsUrl: null }
+      const seen = await stores.installations.forUser(userId)
+      const holds = seen.find((doc) => !doc.suspended && (doc.allRepos || (doc.repos || []).includes(repo)))
+      if (!holds) return out
+      const installationId = String(holds._id ?? holds.installationId)
+      Object.assign(out, { installed: true, installationId })
+      const owner = String(holds.account || repo.split('/')[0])
+      out.settingsUrl = holds.accountType === 'Organization' ? `https://github.com/organizations/${encodeURIComponent(owner)}/settings/installations/${encodeURIComponent(installationId)}` : `https://github.com/settings/installations/${encodeURIComponent(installationId)}`
+      const client = clientFor(installationId, { base: await apiBase() })
+      const info = await client.repo(repo).catch(() => null)
+      if (!info) return out
+      out.canRead = true
+      out.private = Boolean(info.private)
+      out.defaultBranch = info.default_branch || null
+      // the installation's own permissions (GitHub answers them on the installation, kept from its webhook)
+      const perms = holds.permissions || null
+      out.canWrite = perms ? perms.contents === 'write' && perms.pull_requests === 'write' : Boolean(info.permissions?.push ?? true)
+      const name = branch || out.defaultBranch
+      if (name) {
+        const b = await client.branch(repo, name).catch(() => null)
+        out.branchExists = Boolean(b)
+        out.branchProtected = Boolean(b?.protected)
+      }
+      return out
+    },
     /** Where "Install Slatebox on GitHub" goes: GitHub's install screen, with Slatebox's signed state. */
     async installUrl(userId, target = null) {
       const c = await appSettings.credentials()

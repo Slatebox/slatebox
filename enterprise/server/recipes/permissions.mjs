@@ -29,6 +29,9 @@ export const HARD_LIMITS = Object.freeze({
   // pushes to target.branch): every name given is a slatebox/ branch, and at least one is given.
   'github.pull_request': (w) => (!slateboxBranches(w.target) || w.target?.targetsDefaultBranch || w.target?.protected ? 'refused' : null),
   'github.*': (w) => (w.body?.merge || w.body?.delete || w.target?.merge || w.target?.delete ? 'refused' : null),
+  // Sync to GitHub's commits to one named branch (vendors/github/perform.mjs commitTo): never a protected
+  // branch, the default branch only when the grant says so (the person confirmed it), never a force
+  'github.commit': (w, grant) => (!w.target?.branch || w.target?.protected || w.body?.force || (w.target?.targetsDefaultBranch && grant?.scope?.defaultBranch !== true) ? 'refused' : null),
   'slack.post': (w, grant) => (grant && !(grant.scope?.channels || []).includes(w.target?.channel) ? 'refused' : null),
 })
 
@@ -62,6 +65,8 @@ export function scopeCovers(scope, target = {}) {
     const values = of(target)
     if (!values.length || values.some((v) => !scope[field].includes(v))) return false
   }
+  // a commit's branch (github.commit): exactly the branch the scope names
+  if (typeof scope?.branch === 'string' && `${target.branch ?? ''}`.replace(/^refs\/heads\//, '') !== scope.branch) return false
   // a pull request's branch: a prefix ending in / covers the branches under it, else that one branch
   if (typeof scope?.branchPrefix === 'string' && target.branch !== undefined) {
     const branch = `${target.branch ?? ''}`.replace(/^refs\/heads\//, '')
@@ -79,7 +84,7 @@ export function scopeCovers(scope, target = {}) {
 /** What a grant's scope is checked against: the target, and for a pull request the paths of the
  * files it writes (the files are the change, whatever the target says). */
 export function coveredTarget(write) {
-  if (write?.kind !== 'github.pull_request') return write?.target || {}
+  if (write?.kind !== 'github.pull_request' && write?.kind !== 'github.commit') return write?.target || {}
   const paths = (Array.isArray(write.body?.files) ? write.body.files : []).map((f) => f?.path).filter((p) => typeof p === 'string')
   return { ...(write.target || {}), paths: [...new Set([...(write.target?.paths || []), ...paths])] }
 }
@@ -92,6 +97,32 @@ export function hardLimit(write, grant = null, vendorLimit = null) {
   }
   if (vendorLimit && vendorLimit(write) === 'refused') return 'refused'
   return null
+}
+
+const KEEPER_KINDS = Object.freeze(['github.pull_request', 'github.commit'])
+const filePaths = (write) => (Array.isArray(write?.body?.files) ? write.body.files : []).map((f) => f?.path).filter((p) => typeof p === 'string')
+
+/**
+ * Sync to GitHub (spec §5): a keeper holds one grant per source recipe (grantedFor), each for its own
+ * folder. A write is split by file: each file must be covered by some live grant of the same kind, for
+ * the same repository and branch. → { allowed: the write narrowed to the covered files (null when
+ * none is), waiting: [paths no grant covers yet], grants: the covering grants }. Pure over the grants.
+ */
+export function coverFilesWith(live, write) {
+  const target = write?.target || {}
+  const same = (live || []).filter((g) => g.kind === write?.kind && scopeCovers({ ...g.scope, paths: undefined }, { ...target, paths: undefined }))
+  const covered = []
+  const waiting = []
+  const used = new Set()
+  for (const path of filePaths(write)) {
+    const g = same.find((one) => scopeCovers({ paths: one.scope?.paths }, { paths: [path] }))
+    if (g) {
+      covered.push(path)
+      used.add(g)
+    } else waiting.push(path)
+  }
+  const files = (write?.body?.files || []).filter((f) => covered.includes(f?.path))
+  return { allowed: files.length ? { ...write, body: { ...write.body, files } } : null, waiting, grants: [...used] }
 }
 
 const alive = (grant, now) => !grant.revokedAt && (!grant.expiresAt || new Date(grant.expiresAt).getTime() > now)
@@ -110,7 +141,8 @@ export function createPermissions({ store, clock = Date.now, audit = async () =>
   }
 
   /** A standing permission. The service calls this for the recipe's person or their agent (recipes.grant). */
-  async function grant(userId, instance, kind, scope, expiresAt = null) {
+  // grantedFor: the source recipe a keeper's grant is for (Sync to GitHub): one live grant per kind and source
+  async function grant(userId, instance, kind, scope, expiresAt = null, { grantedFor = null } = {}) {
     if (instance.ownerId !== userId) throw new PermissionRefused(403, 'not_owner', 'Only the person a recipe runs for can let it change things outside Slatebox.')
     if (!WRITE_KINDS.includes(kind)) throw new PermissionRefused(400, 'unknown_kind', 'That is not a change a recipe can make.')
     const spec = writeSpec(instance, kind)
@@ -120,9 +152,9 @@ export function createPermissions({ store, clock = Date.now, audit = async () =>
     const until = expiresAt ? new Date(expiresAt) : null
     if (until && (Number.isNaN(until.getTime()) || until.getTime() <= clock())) throw new PermissionRefused(400, 'bad_expiry', 'The end date is in the past.')
     const now = new Date(clock())
-    // one live grant per kind: a new one replaces the old
-    await grants.updateMany({ instanceId: instance._id, kind, revokedAt: null }, { $set: { revokedAt: now, revokedBy: userId, replaced: true } })
-    const doc = { _id: newId(), instanceId: instance._id, kind, scope, describe: spec.describe(scope), grantedBy: userId, grantedAt: now, expiresAt: until, revokedAt: null }
+    // one live grant per kind (per kind and source recipe, on a keeper): a new one replaces the old
+    await grants.updateMany({ instanceId: instance._id, kind, revokedAt: null, ...(grantedFor ? { grantedFor } : {}) }, { $set: { revokedAt: now, revokedBy: userId, replaced: true } })
+    const doc = { _id: newId(), instanceId: instance._id, kind, scope, describe: spec.describe(scope), grantedBy: userId, grantedAt: now, expiresAt: until, revokedAt: null, ...(grantedFor && { grantedFor: String(grantedFor) }) }
     await grants.insertOne(doc)
     await audit({ action: 'recipe.permission_granted', instance, details: { kind, instanceId: instance._id } })
     return doc
@@ -152,7 +184,21 @@ export function createPermissions({ store, clock = Date.now, audit = async () =>
     const covering = live.find((g) => scopeCovers(g.scope, coveredTarget(write)))
     if (hardLimit(write, covering || null, vendor?.checkHardLimits ? (w) => vendor.checkHardLimits(w) : null)) return { decision: 'refused', reason: 'hard_limit' }
     if (covering) return { decision: 'allow', grant: covering }
+    // A keeper (Sync to GitHub) with a grant per source: the files some grant covers go now, the rest wait
+    if (KEEPER_KINDS.includes(write.kind) && live.some((g) => g.grantedFor)) {
+      const { allowed, waiting, grants: used } = coverFilesWith(live, write)
+      if (allowed) {
+        const merged = { ...used[0], scope: { ...used[0].scope, paths: [...new Set(used.flatMap((g) => g.scope?.paths || []))] } }
+        const note = waiting.length ? `\n\nWaiting for permission (a recipe that syncs here has not been allowed to change these yet):\n${waiting.map((p) => `- \`${p}\``).join('\n')}` : ''
+        return { decision: 'allow', grant: merged, write: { ...allowed, body: { ...allowed.body, ...(typeof allowed.body.body === 'string' && { body: `${allowed.body.body}${note}` }) } }, waiting }
+      }
+    }
     return { decision: 'card' }
+  }
+
+  /** coverFilesWith over the instance's live grants. */
+  async function coverFiles(instance, write) {
+    return coverFilesWith(await liveGrants(instance._id), write)
   }
 
   /** A card on the status slate: one per write key, the newest body wins while it waits. */
@@ -212,8 +258,9 @@ export function createPermissions({ store, clock = Date.now, audit = async () =>
       await emit({ type: 'writeback.declined', instance, run, data: { kind: write.kind, target: targetLine(write.target), reason: decided.reason } }).catch(() => {})
       return { kind: write.kind, target: targetLine(write.target), state: 'refused' }
     }
-    let body = write.body
+    let body = decided.write ? decided.write.body : write.body
     let decision = decided.decision
+    const waiting = decided.waiting?.length ? decided.waiting.slice(0, 40) : null
     if (intercept) {
       const answer = await intercept({ ...write, decision })
       if (answer?.decision === 'veto') {
@@ -255,7 +302,7 @@ export function createPermissions({ store, clock = Date.now, audit = async () =>
       const { ref, refused, commit, held } = made
       if (refused) {
         if (once) await cards.updateOne({ instanceId: instance._id, key: write.key, state: 'running' }, { $set: { state: 'failed', reason: refused, updated: new Date(clock()) } })
-        return { kind: write.kind, target: targetLine(write.target), state: 'refused' }
+        return { kind: write.kind, target: targetLine(write.target), state: 'refused', reason: refused }
       }
       // A card still waiting for the same change (proposed before the permission was given) is done
       // with: this write carries the newer body.
@@ -263,7 +310,7 @@ export function createPermissions({ store, clock = Date.now, audit = async () =>
       // A write made once per key is remembered as made, so no later run makes it again.
       if (once) await cards.updateOne({ instanceId: instance._id, key: write.key, state: 'running' }, { $set: { state: 'done', ref: ref ?? null, updated: new Date(clock()) } })
       // held: files a person changed on the branch, left as they are (the vendor never writes over them)
-      return { kind: write.kind, target: targetLine(write.target), state: 'done', ...(ref && { ref }), ...(commit && { commit }), ...(held && { held }) }
+      return { kind: write.kind, target: targetLine(write.target), state: 'done', ...(ref && { ref }), ...(commit && { commit }), ...(held && { held }), ...(waiting && { waiting }) }
     }
     const card = await propose(instance, { ...write, body }, run)
     if (card.state === 'waiting') await emit({ type: 'approval.needed', instance, run, data: { cardId: card._id, kind: write.kind, target: targetLine(write.target) } }).catch(() => {})
@@ -313,7 +360,7 @@ export function createPermissions({ store, clock = Date.now, audit = async () =>
     }
   }
 
-  return { grant, revoke, check, perform, propose, decide, retire, liveGrants }
+  return { grant, revoke, check, perform, propose, decide, retire, liveGrants, coverFiles }
 }
 
 const hashOf = (body) => JSON.stringify(body ?? null).length + ':' + [...JSON.stringify(body ?? null)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)

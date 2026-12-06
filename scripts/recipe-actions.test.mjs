@@ -24,8 +24,9 @@ test('every recipes action is accepted, with the scopes recipes add', () => {
   // 27 of the runtime, plus the switches the Recipes UI sets (project, owner, team, server) and its
   // pickers, plus a synced slate's line and its "Save to repo now", plus a recipe built from words
   // (recipes.draft) and a copy to another project (recipes.copyTo), and the Undo of Stop updating (recipes.keepUpdating),
-  // and a cloud's read-only key for Living architecture: infrastructure (recipes.clouds.connect, .disconnect)
-  assert.equal(ours.length, 41)
+  // and a cloud's read-only key for Living architecture: infrastructure (recipes.clouds.connect, .disconnect),
+  // and Sync to GitHub (2026-12-06: recipes.setRepoSync, .checkRepoSync, .repoSyncStatus)
+  assert.equal(ours.length, 44)
   for (const id of ['recipes.draft', 'recipes.copyTo', 'recipes.pauseProject', 'recipes.mine', 'recipes.pauseMine', 'recipes.team.get', 'recipes.team.set', 'recipes.pickerOptions', 'recipes.admin.pauseAll', 'recipes.saveNow', 'recipes.syncedOn']) assert.ok(registry.get(id), id)
   const scopes = new Set(ours.map((a) => a.scope))
   for (const scope of ENTERPRISE_ONLY_SCOPES.filter((s) => s.startsWith('recipes:'))) assert.ok(scopes.has(scope), scope)

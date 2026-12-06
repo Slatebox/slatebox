@@ -28,7 +28,7 @@ import { docOf, isDuplicate } from './store.mjs'
 
 export const RECIPE_LIMITS = Object.freeze({
   concurrentPerOwner: 2, perProcess: 2, runMs: 600000, leaseMs: 120000, heartbeatMs: 30000,
-  backoffMs: [60e3, 300e3, 900e3, 3600e3, 21600e3, 86400e3], failuresToPause: 3,
+  backoffMs: [60e3, 300e3, 900e3, 3600e3, 21600e3, 86400e3], failuresToPause: 3, keeperFailuresToPause: 5,
   instancesPerOwner: 20, runsPerDayPerInstance: 96, inboundPerHourPerInstance: 30, minScheduleMinutes: 15,
   manualPerHourPerInstance: 30, lockRetryMs: 30000, tickBatch: 50, claimScan: 20, logLines: 200, logChars: 200,
   // recipes built from words: what one person may ask for in a day (drafts by the agent, previews of a spec)
@@ -348,8 +348,10 @@ export function createRecipeQueue({ store, clock = Date.now, worker = 'w', limit
     if (finalState === 'failed') {
       const failures = (instance.failures || 0) + 1
       set.failures = failures
-      if (failures >= limits.failuresToPause && instance.state === LIVE_INSTANCE) {
-        Object.assign(set, { state: 'paused', pausedBy: null, pausedReason: 'failures', nextDueAt: null })
+      // a Sync to GitHub keeper (sourceIds) pauses after 5 in a row, and only itself: its recipes keep running
+      const keeper = Array.isArray(instance.sourceIds) && instance.sourceIds.length > 0
+      if (failures >= (keeper ? limits.keeperFailuresToPause : limits.failuresToPause) && instance.state === LIVE_INSTANCE) {
+        Object.assign(set, { state: 'paused', pausedBy: null, pausedReason: keeper ? 'repo_sync_failing' : 'failures', nextDueAt: null })
         paused = true
       }
     } else if (finalState === 'done' || finalState === 'partial') set.failures = 0

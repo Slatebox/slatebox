@@ -28,7 +28,9 @@ export { FOLLOWED_ROLES, MAX_SLATES }
 const slug = (name) => `${name ?? ''}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'module'
 
 /** The repositories that get a companion: every one Living architecture reads, while the switch is on. */
-export const companionRepos = (arch) => (arch && arch.state !== 'deleted' && arch.config?.keepInRepo === true ? [...new Set(arch.config.repos || [])] : [])
+// (2026-12-06: the switch is the recipe's Sync to GitHub, repoSync.on, once it has one; keepInRepo before that, as migrated)
+const keepsInRepo = (arch) => (arch?.repoSync ? arch.repoSync.on === true : arch?.config?.keepInRepo === true)
+export const companionRepos = (arch) => (arch && arch.state !== 'deleted' && keepsInRepo(arch) ? [...new Set(arch.config.repos || [])] : [])
 
 /**
  * The permission a companion is given when the person it runs for turns the switch on: pull requests

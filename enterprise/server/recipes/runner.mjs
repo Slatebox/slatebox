@@ -208,7 +208,9 @@ export function createRunner(deps) {
   // The project's slates, read once per run (a mapped slate must be one of them).
   const listed = new WeakMap()
   async function projectSlates(instance) {
-    if (!listed.has(instance)) listed.set(instance, projects.listSlates(instance.projectId, { folders: true }).catch(() => []))
+    // a Sync to GitHub keeper also reads the slates of the recipes that sync through it, in their own projects
+    const extra = Array.isArray(instance.sourceProjects) ? instance.sourceProjects.filter((p) => typeof p === 'string' && p !== instance.projectId).slice(0, 12) : []
+    if (!listed.has(instance)) listed.set(instance, Promise.all([instance.projectId, ...extra].map((p) => projects.listSlates(p, { folders: true }).catch(() => []))).then((lists) => lists.flat()))
     return listed.get(instance)
   }
 
@@ -1016,9 +1018,11 @@ export function createRunner(deps) {
   async function afterEvents({ instance, run, outcome }) {
     const types = new Set((outcome.emitted || []).map((e) => e.type))
     const saved = (outcome.changed || []).filter((c) => c.shareId && (c.changes || []).some((x) => x.outcome === 'saved')).map((c) => c.shareId)
+    // Sync to GitHub: any run that saved a slate tells the keepers it syncs through (recipe.updated)
+    if (saved.length && instance.repoSync?.on) types.add('recipe.updated')
     if (!types.size || !saved.length) return
     const hop = nextHop(run.trigger)
-    const rows = await store.instances.find({ projectId: instance.projectId, state: 'active', watchSlates: { $in: saved } }, { limit: 50 }).toArray()
+    const rows = await store.instances.find({ $or: [{ projectId: instance.projectId }, { sourceIds: instance._id }], state: 'active', watchSlates: { $in: saved } }, { limit: 50 }).toArray()
     for (const other of rows) {
       if (other._id === instance._id) continue
       const spec = (other.triggers || []).find((t) => t.kind === 'recipe_event' && types.has(t.event))
