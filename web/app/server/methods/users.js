@@ -66,6 +66,7 @@ import { removalHooks } from '../removal-hooks.mjs'
 import { purgeTrashOf } from '../trash/meteor'
 import { activeMemberships, withMembers } from '../teams/memberships.mjs'
 import { multiTeam, teamsCore } from '../teams/store'
+import { UNVERIFIED_REFUSALS, teamAllows } from '../../imports/ui/components/teams/team-verify.mjs'
 
 
 async function sendVerification(userId) {
@@ -486,6 +487,12 @@ async function inviteTeam(opts = {}, resend) {
   }
   const org = await Organizations.findOneAsync(orgId, { fields: { _id: 1 } })
   if (!org) throw new Meteor.Error('team-unavailable', 'The team is unavailable.')
+  // On Slatebox Cloud, Slatebox emails invitations only for an account whose own address is confirmed: an unconfirmed
+  // one may be anyone's (teams/team-verify.mjs). Making the team and sharing slates by link need no confirmation.
+  const cloud = Meteor.settings.public?.payments?.cloud === true
+  if (!teamAllows(actor.emails?.[0]?.verified === true ? 'member' : 'unverified', { cloud }).emailInvites) {
+    throw new Meteor.Error('unverified', UNVERIFIED_REFUSALS.invite)
+  }
   // Serialize email-token rotation across app replicas.
   // A stopped process releases its claim automatically after the lease expires.
   const lock = Random.id()

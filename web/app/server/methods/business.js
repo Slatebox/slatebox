@@ -23,6 +23,7 @@ import { paymentsOn, requireCloudLicense } from '../cloud-lock-meteor'
 import { classroomRefusal } from '../../imports/api/common/classroom.mjs'
 import { growthPay } from '../growth/meteor'
 import { memberSelector } from '../teams/memberships.mjs'
+import { UNVERIFIED_REFUSALS, teamAllows } from '../../imports/ui/components/teams/team-verify.mjs'
 
 const orgs = () => Organizations.rawCollection()
 
@@ -276,6 +277,10 @@ Meteor.methods({
     if (!cloudReady()) throw new Meteor.Error('business-unavailable', BUSINESS_COPY.unavailable)
     if (!businessOnSale(Meteor.settings)) throw new Meteor.Error('business-not-on-sale', BUSINESS_COPY.notOnSale)
     const { user, org } = await teamManager()
+    // the buyer's own address confirmed first, unless they already pay for Pro with a card (teams/team-verify.mjs)
+    if (!teamAllows(user.emails?.[0]?.verified === true ? 'member' : 'unverified', { proActive: proActive(user.pro) }).payBusiness) {
+      throw new Meteor.Error('unverified', UNVERIFIED_REFUSALS.business)
+    }
     const source = businessSource(org)
     if (source === 'stripe') throw new Meteor.Error('business-already', BUSINESS_COPY.already)
     if (source === 'contract') throw new Meteor.Error('business-contract', BUSINESS_COPY.contract)

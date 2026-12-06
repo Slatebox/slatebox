@@ -47,8 +47,12 @@ test('the amount is Stripe\'s, in its currency; with none, the pricing page; whi
 })
 
 test('each account gets its own next step', () => {
-  assert.deepEqual(businessWall({ ...guestYearly, account: 'unverified' }).action, { kind: 'verify', label: 'Verify your email to continue' })
-  assert.equal(businessWall({ ...guestYearly, account: 'unverified' }).keep, null)
+  // an unconfirmed email makes its team at once: the page's VerifyEmailPanel is its way on, not a button on the wall
+  // (team-verify.mjs, arrival-friction-2)
+  const unverified = businessWall({ ...guestYearly, account: 'unverified' })
+  assert.equal(unverified.action, null)
+  assert.equal(unverified.keep, null)
+  assert.equal(unverified.next, 'Business is bought for a team. Make your team below now, confirm your email, and the payment opens right here with the plan you picked.')
   for (const account of ['signed-out', 'member']) {
     const wall = businessWall({ ...guestYearly, account })
     assert.equal(wall.action, null, account)
@@ -80,7 +84,8 @@ test('the words say agent, never AI, use US spelling, and hold no amount', () =>
 test('the team page and the sign-in page show it; the prices come from business.prices, which anyone may ask', () => {
   const team = app('imports/ui/pages/Team.jsx')
   assert.match(team, /const wall = useBusinessWall\(\{ pay: params\.get\('pay'\), plan: params\.get\('plan'\), account: meReady \? wallAccount\(user\) : null \}\)/)
-  assert.match(team, /if \(blocked && wall\) start = <BusinessWall wall=\{wall\} onAction=\{registerOrVerify\} titled=\{false\} \/>/)
+  assert.match(team, /if \(blocked && wall\) start = <BusinessWall wall=\{wall\} onAction=\{register\} titled=\{false\} \/>/)
+  assert.match(team, /const blocked = user && !teamAllows\(account\)\.makeTeam/)
   assert.match(team, /\{wall && !blocked && <BusinessWall wall=\{wall\} \/>\}\n\s+\{start\}/)
   assert.match(team, /blocked && wall \? \{ title: wall\.title, subtitle: wall\.next \}/)
   // the guest's registration keeps their work, and says what it is for

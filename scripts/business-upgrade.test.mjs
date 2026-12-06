@@ -472,7 +472,10 @@ test('the screens: one path from Pro, the team step in the sheet, the choice on 
   assert.match(env, /endPro: choice\?\.endPro !== false/)
   const step = read('imports/ui/components/billing/pay/TeamStep.jsx')
   assert.match(step, /CONSTANTS\.methods\.organizations\.create/)
-  assert.match(step, /verified \|\| Boolean\(summary\?\.proState\?\.active\)/, 'a confirmed email, or Pro paid with it, as the team page asks')
+  // anyone with an account makes the team (arrival-friction-2); paying waits for a confirmed email or Pro paid with a card
+  assert.match(step, /const allowed = useTracker\(\(\) => teamAllows\(wallAccount\(Meteor\.user\(\)\)\)\.makeTeam, \[\]\)/, 'as the team page asks')
+  assert.match(pane, /teamAllows\(wallAccount\(Meteor\.user\(\)\), \{ proActive: proPaid, cloud: Meteor\.settings\.public\?\.payments\?\.cloud === true \}\)\.payBusiness/)
+  assert.match(pane, /if \(!canPay\) \{[\s\S]*?<VerifyEmailPanel lead=\{VERIFY_WORDS\.business\} \/>/)
   const panel = read('imports/ui/components/billing/ProPanel.jsx')
   assert.match(panel, /open\(\{ action: 'business', choice: \{ interval: pro\?\.interval === 'year' \? 'year' : 'month', endPro: true \} \}\)/)
   assert.match(panel, /data-move-business/)

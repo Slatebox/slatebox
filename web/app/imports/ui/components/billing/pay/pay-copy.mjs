@@ -246,7 +246,7 @@ export const TEAM_STEP = Object.freeze({
   label: 'Team name',
   button: 'Make the team',
   empty: 'Give the team a name.',
-  verify: 'Confirm your email address before you make a team.',
+  saveFirst: 'Save your work before you make a team.',
 })
 
 /** The way into Business from Slatebox Pro (Profile, Your Pro): one path, whatever the person has. */

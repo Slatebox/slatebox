@@ -11,6 +11,9 @@ import ChoiceGroup from './ChoiceGroup'
 import PayArea from './PayArea'
 import { CheckList, SheetBody } from './SheetParts'
 import TeamStep from './TeamStep'
+import VerifyEmailPanel from '../../teams/VerifyEmailPanel'
+import { wallAccount } from '../../teams/business-wall.mjs'
+import { VERIFY_WORDS, teamAllows } from '../../teams/team-verify.mjs'
 import { businessBrings, businessChoice, businessFine, liveIncluded, moneyIn, proMoveCopy } from './pay-copy.mjs'
 import useLiveStatus from './useLiveStatus'
 
@@ -23,6 +26,10 @@ export default function BusinessPane({ state, summary = null, onChoose, onTeam, 
   const [offer, setOffer] = useState(null)
   // read again once the person has a team (the team step just made it)
   const teamId = useTracker(() => Meteor.user()?.orgId || null, [])
+  // An email not confirmed yet makes its team at once; paying for Business waits for the confirmation, unless Pro is
+  // already paid with a card (team-verify.mjs). The panel's Resend and I've verified are the way on.
+  const proPaid = Boolean(summary?.proState?.active)
+  const canPay = useTracker(() => teamAllows(wallAccount(Meteor.user()), { proActive: proPaid, cloud: Meteor.settings.public?.payments?.cloud === true }).payBusiness, [proPaid])
   useEffect(() => {
     let live = true
     Meteor.callAsync(CONSTANTS.methods.business.offer).then(o => { if (live) setOffer(o) }).catch(err => {
@@ -87,7 +94,17 @@ export default function BusinessPane({ state, summary = null, onChoose, onTeam, 
   )
 
   // no team yet: name one here, then the choice (the session is asked for again)
-  if (offer?.noTeam) return <TeamStep summary={summary} onMade={onTeam} onClose={onClose} />
+  if (offer?.noTeam) return <TeamStep onMade={onTeam} onClose={onClose} />
+
+  if (!canPay) {
+    return (
+      <SheetBody>
+        <Box data-business-verify="">
+          <VerifyEmailPanel lead={VERIFY_WORDS.business} />
+        </Box>
+      </SheetBody>
+    )
+  }
 
   // the server read no usable price (not on sale here): nothing to pay; the team page says Talk to us
   if (offer && !offer.onSale) {

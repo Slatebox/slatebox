@@ -105,11 +105,14 @@ export function roleChanges(claimIds, to) {
 /**
  * A member's state on the team, from their published email: joined, invited, or brought by a team
  * import; or turned off (isDisabled: their company's identity provider turned them off over SCIM).
+ * The team's owner made it, so is never "invited": an owner whose email is not confirmed yet (a new
+ * sign-up may make the team at once, teams/team-verify.mjs) is active, and the label says the email waits.
  */
 export function memberStatus(member) {
   if (member?.isDisabled === true) return { id: 'off', label: 'Turned off' }
   const email = member?.emails?.[0]
   if (!email?.address) return { id: 'not-invited', label: 'Not invited yet' }
+  if (!email.verified && member?.isOrgOwner === true) return { id: 'active', label: 'Active · email not confirmed yet' }
   if (!email.verified) return { id: 'invited', label: 'Invited · not accepted yet' }
   return { id: 'active', label: 'Active' }
 }

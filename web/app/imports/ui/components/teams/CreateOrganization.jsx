@@ -54,14 +54,16 @@ function getSteps() {
 
 // another: a person already in a team makes a further one (server/teams): it becomes their current
 // team, and the page opens it once the invitations are sent.
-export default function CreateOrganization({ privateBetaAccess, another = false }) {
+// inviteLater: an account whose email is not confirmed yet on Slatebox Cloud (team-verify.mjs) names the team and makes
+// it in one step; emailed invitations wait for the confirmation, and the team page invites people after.
+export default function CreateOrganization({ privateBetaAccess, another = false, inviteLater = false }) {
   const isEd = educationActive(Meteor.user()?.education)
   const [currentInvites, setCurrentInvites] = useAtom(organizationInvites)
   const setOrgCreated = useSetAtom(orgCreated)
   const [warningOpen, setWarningOpen] = React.useState(false)
   const [warning, setWarningText] = React.useState('')
   const [activeStep, setActiveStep] = React.useState(0)
-  const steps = getSteps()
+  const steps = inviteLater ? getSteps().slice(0, 1) : getSteps()
   const noSpecialChars = /^[_A-z0-9]*((-|\s| )*[_A-z0-9])*$/g
   const [teamName, setTeamName] = React.useState('')
   const closeWarning = () => {
@@ -84,13 +86,15 @@ export default function CreateOrganization({ privateBetaAccess, another = false 
         orgId,
       })
 
-      // invite users
-      await Meteor.callAsync(CONSTANTS.methods.users.invite, {
-        orgId,
-        invites: currentInvites,
-        // where it was sent from, for the growth funnel (growth.mjs INVITE_SOURCES)
-        source: 'team-create',
-      })
+      // invite users (none yet when the invitations wait for a confirmed email)
+      if (currentInvites.length) {
+        await Meteor.callAsync(CONSTANTS.methods.users.invite, {
+          orgId,
+          invites: currentInvites,
+          // where it was sent from, for the growth funnel (growth.mjs INVITE_SOURCES)
+          source: 'team-create',
+        })
+      }
       setCurrentInvites([])
       setOrgCreated({ orgId, name: teamName })
       if (another) {
@@ -99,9 +103,9 @@ export default function CreateOrganization({ privateBetaAccess, another = false 
       }
       // setActiveStep(3)
     } catch (err) {
-      setWarningText(`There was a problem inviting these users: ${err.message}`)
+      setWarningText(inviteLater ? `The team could not be made: ${err.reason || err.message}` : `There was a problem inviting these users: ${err.message}`)
       setWarningOpen(true)
-      setActiveStep(2)
+      setActiveStep(inviteLater ? 0 : 2)
     } finally {
       release()
     }
@@ -111,6 +115,11 @@ export default function CreateOrganization({ privateBetaAccess, another = false 
     if (activeStep === 0 && teamName.trim() === '') {
       setWarningText('You must specify a team name.')
       setWarningOpen(true)
+    } else if (inviteLater) {
+      setWarningOpen(false)
+      setActiveStep(1)
+      finalize()
+      return
     } else if (activeStep === 1 && currentInvites.length === 0) {
       setWarningText(
         `You have to add at least one ${isEd ? 'student' : 'team member'}!`
@@ -268,7 +277,7 @@ export default function CreateOrganization({ privateBetaAccess, another = false 
                   justifyContent="center"
                   spacing={10}
                 >
-                  <Grid sx={{ color: '#fff' }}>Sending invites…</Grid>
+                  <Grid>{inviteLater ? 'Making your team…' : 'Sending invites…'}</Grid>
                   <Grid>
                     <CircularProgress color="secondary" />
                   </Grid>
@@ -284,7 +293,7 @@ export default function CreateOrganization({ privateBetaAccess, another = false 
                     sx={{ ml: 1 }}
                     onClick={handleNext}
                   >
-                    {activeStep === steps.length - 1 ? 'Send Invites' : 'Next'}
+                    {(inviteLater && 'Make the team') || (activeStep === steps.length - 1 ? 'Send Invites' : 'Next')}
                   </Button>
                 </>
               )}
