@@ -192,3 +192,26 @@ test('2 (review): a product fact is only as good as the source words it copies, 
   assert.equal(claimBacked(productsIn(), 'Slatebox is MIT licensed', sheet), true)
   assert.equal(claimBacked(productsIn(), 'Slatebox and tldraw are both MIT licensed', sheet), false)
 })
+
+// Review of fix/infographic-keep, real-model plans on a TEST pod (Muse Ember, branch code): "Slatebox vs Miro" read the
+// compare page, its fact sheet stopped at the 4,000-token cap with no facts, and the page said "With no verified facts
+// provided ..."; "the 6 stages of a startup fundraising journey" kept six by printing "Stage 2" to "Stage 5" with nothing.
+test('4 (review): a fact sheet cut off at its cap is asked for once more, shorter, instead of planning from nothing', async () => {
+  const cut = { toolCall: { name: 'record_facts', arguments: '{"facts":[{"id":"f1","text":"Miro is' }, usage: { outputTokens: 4000 } }
+  const sheet = call('record_facts', { facts: [{ id: 'f1', text: 'Share of teams that plan remotely', display: '62%', value: 62, source: 's1', quote: '62% of teams plan remotely' }] })
+  const plan = { title: 'Remote planning', keyMessage: 'k', sections: [{ id: 's', kind: 'stat', data: { items: [{ label: 'plan remotely', value: { fact: 'f1' } }] } }] }
+  const model = scriptedModel([cut, sheet, call('plan_infographic', plan), call('plan_infographic', plan)])
+  const deps = { ask: model.ask, ...fakeCompiler(), readUrl: null, render: null, checkContent: null, config: () => infographicsConfig({}) }
+  const out = await planInfographic({ principal: { userId: 'u' }, deps, config: { ...infographicsConfig({}), critiqueRounds: 0 } }, { brief: 'Remote planning: 62% of teams plan remotely' })
+  assert.equal(model.asked[1].which, 'plan')
+  assert.match(JSON.stringify(model.asked[1].request), /at most 15 facts/)
+  assert.equal(out.factSheet.facts.length, 1, 'the shorter sheet is used')
+})
+
+test('4 (review): numbered placeholders ("Stage 2" with nothing said) are sent back once to be named', () => {
+  const content = { title: 'Fundraising', sections: [{ id: 'p', kind: 'process', data: { steps: [{ label: 'Stage 1: Pre-seed', note: 'Starting point' }, { label: 'Stage 2' }, { label: 'Stage 3' }, { label: 'Step 4', note: 'Series C' }] } }] }
+  const advice = planAdvice(content, { topic: 'the 4 stages of fundraising', facts: [] })
+  assert.ok(advice.some((a) => /2 items say nothing \("Stage 2", "Stage 3"\)/.test(a)), JSON.stringify(advice))
+  assert.ok(advice.some((a) => /never a numbered placeholder/.test(a)))
+  assert.deepEqual(planAdvice({ sections: [{ id: 'p', kind: 'process', data: { steps: [{ label: 'Seed' }, { label: 'Series A' }] } }] }, { topic: 'fundraising' }), [])
+})
