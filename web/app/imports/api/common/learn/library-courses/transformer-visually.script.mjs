@@ -109,7 +109,8 @@ export function transformerScript(path) {
     chapter('ch-open', 'opening', 'embedding', 'A Slatebox course', 'Inside a transformer, visually', { scene: 'data-cloud', alt: 'Linked points: one token, followed all the way down.' },
       'Seven lessons that follow one token through a GPT-style model, on the real code of a GPT you can watch run in the browser: tokens to vectors, layer norm, self-attention, softmax, the MLP, the stack of blocks and the output.'),
     spectrum('q-start-confidence', 'embedding', 'opening', 'Before we start: how well could you sketch what happens to a token inside an LLM?', ['Not at all', 'Layer by layer'], { title: 'How sure are you?' }),
-    rank('q-want', 'embedding', 'opening', 'What do you most want to see inside the model? Rank them, most wanted first.', ['How attention picks what matters', 'Where the parameters are', 'How the next token is chosen', 'How words become numbers'], { title: 'Rank it, then see the class', direction: 'most wanted first' }),
+    // a second opening question, framed in the opening's context rather than cut to on its own (the canvas.cuts gate)
+    { ...rank('q-want', 'embedding', 'opening', 'What do you most want to see inside the model? Rank them, most wanted first.', ['How attention picks what matters', 'Where the parameters are', 'How the next token is chosen', 'How words become numbers'], { title: 'Rank it, then see the class', direction: 'most wanted first' }), journey: { before: ['question-in-context'] } },
     // ---- lesson 1
     chapter('ch-embedding', 'embedding', 'embedding', 'Lesson 1', 'Tokens become vectors', { scene: 'data-cloud', alt: 'A cloud of points in a space of meaning.' }),
     segment('embedding', 'embedding', T5(747, 1105), 'Watch: word embeddings', 'Word embeddings: directions in a high-dimensional space that carry meaning.'),
