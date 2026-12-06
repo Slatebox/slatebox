@@ -210,7 +210,7 @@ test("when the AI fails, the reviewer is told so in plain words, with the change
   assert.equal(renamed.kept, true);
 });
 
-test("a presentation is published with its deck through the same queue, and a copy brings the deck along, private", async (t) => {
+test("a presentation in review is published with its deck through the same queue, and a copy brings the deck along, private", async (t) => {
   const decks = new Map();
   const copies = [];
   const env = await setup(t, {
@@ -222,8 +222,10 @@ test("a presentation is published with its deck through the same queue, and a co
   const ada = person("owner"), root = person("admin");
   await assert.rejects(run(ada, "library.submit", { kind: "presentation", shareId: "demo", summary: "A short talk" }), { status: 409, code: "no_presentation" });
   decks.set("demo:owner", { _id: "deck1", slateShareId: "demo", userId: "owner", name: "Kickoff talk", viewpoints: [{ nodeIds: ["welcome"], duration: 3000 }], direction: { title: "Kickoff" }, showNarrative: true, isPublished: true, isPublic: false });
-  const sent = await run(ada, "library.submit", { kind: "presentation", shareId: "demo", summary: "A short talk", note: "For new teams" });
-  assert.equal(sent.status, "submitted");
+  // Restated (owner 2026-12-06): a presentation is published at once; one that misses a check (here an email address in
+  // its summary) is link only and waits in this queue, where the reviewer works on a review copy before listing it.
+  const sent = await run(ada, "library.submit", { kind: "presentation", shareId: "demo", summary: "A short talk, questions to kim@example.com", note: "For new teams" });
+  assert.deepEqual([sent.status, sent.listing.state], ["published", "in_review"]);
   const queued = (await run(root, "library.review.queue", { kind: "presentation" })).items;
   assert.deepEqual(queued.map((row) => [row.id, row.kind, row.title]), [[sent.itemId, "presentation", "Demo"]]);
   const { reviewShareId } = await run(root, "library.review.open", { itemId: sent.itemId });

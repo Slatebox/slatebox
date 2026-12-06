@@ -43,10 +43,17 @@ async function setup(t, { on = true, decks = new Map() } = {}) {
   return { world, person, run, copies, flag, decks }
 }
 
+// Restated (owner 2026-12-06): an infographic or presentation is published at once (link only in review when it misses a
+// check: then an administrator opens and approves it into the library) and indexed only by an administrator; a slate
+// still waits for approval. This helper takes each to published and indexed.
 async function publish(env, input) {
-  const { itemId } = await env.run(env.person('owner'), 'library.submit', { summary: 'Most knowledge workers are hybrid now', category: 'make', ...input })
-  await env.run(env.person('admin'), 'library.review.open', { itemId })
-  await env.run(env.person('admin'), 'library.review.approve', { itemId })
+  const sent = await env.run(env.person('owner'), 'library.submit', { summary: 'Most knowledge workers are hybrid now', category: 'make', ...input })
+  const { itemId } = sent
+  if (sent.status !== 'published' || sent.listing?.state === 'in_review') {
+    await env.run(env.person('admin'), 'library.review.open', { itemId })
+    await env.run(env.person('admin'), 'library.review.approve', { itemId })
+  }
+  if (input.kind === 'infographic' || input.kind === 'presentation') await env.run(env.person('admin'), 'library.review.feature', { itemId, action: 'index' })
   return itemId
 }
 
@@ -81,17 +88,22 @@ test('an infographic is its own kind: listed under its tab, counted, read and ex
   assert.equal((await call('/api/v1/library/stats')).body.infographics, 1)
 })
 
-test('publishing takes only an infographic slate, through the same review queue; a copy is an editable infographic still', async (t) => {
+// Restated (owner 2026-12-06): an infographic is published at once, as a public course is; it is in the queue's New tab
+// (or, missing a check, link only in Catalog requests, where an administrator opens its review copy first).
+test('publishing takes only an infographic slate, published at once and in the queue; a copy is an editable infographic still', async (t) => {
   const env = await setup(t)
   const ada = env.person('owner')
   await assert.rejects(env.run(ada, 'library.submit', { kind: 'infographic', shareId: 'demo', summary: 'Not one' }), { status: 409, code: 'not_infographic' })
   const sent = await env.run(ada, 'library.submit', { kind: 'infographic', shareId: 'remote', summary: 'Most knowledge workers are hybrid now', category: 'make' })
-  assert.equal(sent.status, 'submitted')
-  const queue = await env.run(env.person('admin'), 'library.review.queue', { kind: 'infographic' })
+  assert.equal(sent.status, 'published')
+  const tab = sent.listing.state === 'listed' ? 'auto_published' : 'catalog_review'
+  const queue = await env.run(env.person('admin'), 'library.review.queue', { status: tab, kind: 'infographic' })
   assert.deepEqual([queue.items.map((item) => item.id), queue.infographics], [[sent.itemId], true])
-  const { reviewShareId } = await env.run(env.person('admin'), 'library.review.open', { itemId: sent.itemId })
-  assert.deepEqual(env.world.slate(reviewShareId).options.infographic, record(), 'the review copy is the infographic')
-  await env.run(env.person('admin'), 'library.review.approve', { itemId: sent.itemId })
+  if (sent.listing.state === 'in_review') {
+    const { reviewShareId } = await env.run(env.person('admin'), 'library.review.open', { itemId: sent.itemId })
+    assert.deepEqual(env.world.slate(reviewShareId).options.infographic, record(), 'the review copy is the infographic')
+    await env.run(env.person('admin'), 'library.review.approve', { itemId: sent.itemId })
+  }
   // Someone else opens a copy: a private slate of theirs, still an infographic, its facts and sources kept.
   const fork = await env.run(env.person('other'), 'library.fork', { itemId: sent.itemId })
   const copy = env.world.slate(fork.shareId)
@@ -281,7 +293,10 @@ test('an infographic item page names its kind and is its own canonical page; whe
   assert.match(head, /<meta property="og:image" content="https:\/\/app\.slatebox\.test\/library\/remote-work-ab12\/og\.png">/)
   assert.match(head, /<link rel="canonical" href="https:\/\/app\.slatebox\.test\/library\/remote-work-ab12">/)
   assert.equal(libraryItemHead(item, where), '<meta name="robots" content="noindex">')
-  assert.match(libraryItemHead({ ...item, kind: 'slate' }, where), /href="https:\/\/slatebox\.test\/gallery\/remote-work-ab12\/"/, 'a slate keeps the marketing copy as canonical')
+  // Restated (owner 2026-12-06): a person's slate has no page on the site, so its own page is canonical; Slatebox's own
+  // slates keep the marketing copy.
+  assert.match(libraryItemHead({ ...item, kind: 'slate' }, where), /href="https:\/\/app\.slatebox\.test\/library\/remote-work-ab12"/, 'a person\'s slate is its own canonical page')
+  assert.match(libraryItemHead({ ...item, kind: 'slate', origin: 'builtin' }, where), /href="https:\/\/slatebox\.test\/gallery\/remote-work-ab12\/"/, 'a Slatebox slate keeps the marketing copy as canonical')
 })
 
 test('the pages: the card shows the badge and Play outside its link; Play opens the deck full screen; Share publishes an infographic as one', () => {

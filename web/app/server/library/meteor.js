@@ -45,14 +45,19 @@ export const isLibraryReviewer = async (userId) =>
 
 // The name shown as an item's author: the account's own name, never its email address.
 async function loadUser(userId) {
-  const user = userId && (await Meteor.users.findOneAsync(userId, { fields: { _id: 1, orgId: 1, isAnonymous: 1, classroom: 1, 'profile.firstName': 1, 'profile.lastName': 1, 'firstTouch.probe': 1, 'emails.address': 1 } }))
+  const user = userId && (await Meteor.users.findOneAsync(userId, { fields: { _id: 1, orgId: 1, isAnonymous: 1, classroom: 1, 'profile.firstName': 1, 'profile.lastName': 1, 'firstTouch.probe': 1, 'emails.address': 1, 'emails.verified': 1, 'services.google.id': 1, 'services.github.id': 1, 'services.microsoft.id': 1 } }))
   if (!user) return null
   const name = user.isAnonymous ? '' : [user.profile?.firstName, user.profile?.lastName].filter((part) => typeof part === 'string' && part.trim()).join(' ')
   // probe: one of our own test accounts (growth.mjs: marked at first touch, or a made-up .invalid address), whose items
   // never reach a library catalog or package (package-import.mjs)
   const probe = user.firstTouch?.probe === true || (user.emails || []).some((entry) => /\.invalid$/i.test(String(entry?.address || '')))
   // classroom: whether it is a student account (the one sharing rule reads it)
-  return { _id: user._id, orgId: user.orgId, isAnonymous: Boolean(user.isAnonymous), name, ...(probe && { probe: true }), ...(user.classroom && { classroom: user.classroom }) }
+  // unverified: an email address none of whose addresses is verified, and no social sign-in that vouches for it; a
+  // presentation or infographic they publish waits in review for the library (open-publish.mjs)
+  const emails = user.emails || []
+  const social = Boolean(user.services?.google?.id || user.services?.github?.id || user.services?.microsoft?.id)
+  const unverified = !user.isAnonymous && emails.length > 0 && !emails.some((entry) => entry?.verified) && !social
+  return { _id: user._id, orgId: user.orgId, isAnonymous: Boolean(user.isAnonymous), name, ...(probe && { probe: true }), ...(unverified && { unverified: true }), ...(user.classroom && { classroom: user.classroom }) }
 }
 
 // The refine chat of the review panel: the library part's model in Admin → AI control (it follows

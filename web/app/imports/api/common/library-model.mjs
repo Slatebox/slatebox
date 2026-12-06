@@ -109,6 +109,38 @@ export const LISTED_KINDS = Object.freeze(['component', 'slate', 'presentation',
  * filled), so a locked install never shows a dead filter.
  */
 export const listedKinds = ({ recipesOn = false, infographicsOn = false } = {}) => [...LISTED_KINDS, ...(infographicsOn ? ['infographic'] : []), ...(recipesOn ? ['recipe'] : [])]
+// Presentations and infographics publish as public courses do (owner 2026-12-06): public at once (the library under New,
+// /api/v1/library, its own page) once they pass the content and quality checks, and never indexed by search engines or
+// agents until an administrator indexes or staff-picks it (library.review.feature). One that fails a check, or has a
+// credit or author issue, is published link only and waits in review for the library. Smart components, slates, recipes
+// and integrations keep the approve-first queue: they run rules, code or sign-ins a reviewer should see first.
+export const OPEN_PUBLISH_KINDS = Object.freeze(['presentation', 'infographic'])
+// The decisions an administrator takes on a course, presentation or infographic published at once (courses.feature's).
+export const OPEN_FEATURE_ACTIONS = Object.freeze(['index', 'staff_pick', 'unindex', 'hide', 'restore', 'list', 'keep_link_only'])
+/** Whether a user item was published at once (it carries a listing): a presentation or infographic. */
+export const isOpenPublished = (item) => Boolean(item && item.origin === 'user' && OPEN_PUBLISH_KINDS.includes(item.kind) && item.listing)
+/**
+ * Whether search engines and agents may index an item: Slatebox's own and imported items, and user items a reviewer
+ * approved, once published; a public course or an item published at once only after an administrator indexed it (or,
+ * for a course, the automatic rule), and never while it is link only.
+ */
+export function isIndexedItem(item) {
+  if (!item || item.status !== 'published') return false
+  if (item.origin !== 'user') return true
+  if (item.kind === 'course') return Boolean(item.course?.indexable) && item.course?.visibility !== 'unlisted'
+  if (item.listing) return Boolean(item.listing.indexable) && item.listing.visibility !== 'unlisted'
+  return true
+}
+/** What anyone reads of an item published at once: where it stands with the library and the index. */
+export const openListingShape = (item, { privileged = false } = {}) => {
+  const listing = item?.listing || {}
+  return {
+    visibility: listing.visibility === 'unlisted' ? 'unlisted' : 'public',
+    catalog: ['listed', 'in_review', 'link_only'].includes(listing.catalog) ? listing.catalog : 'listed',
+    indexable: Boolean(listing.indexable), staffPick: Boolean(listing.staffPick),
+    ...(privileged && Array.isArray(listing.notes) && listing.notes.length && { notes: listing.notes.slice(0, 12) }),
+  }
+}
 // The kinds whose card may say it has a presentation. A presentation item is one already, and its card keeps its own look.
 const BADGE_KINDS = new Set(['slate', 'infographic'])
 export const PRESENTATION_BADGE = 'Has a presentation'

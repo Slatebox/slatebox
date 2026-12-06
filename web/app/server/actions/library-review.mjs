@@ -2,7 +2,8 @@
 // token, and an administrator's account behind it): the queue, a private review copy of each
 // submission, refinement by chat, direct edits, and the decisions. Every decision writes one event.
 import { defineAction } from './registry.mjs'
-import { cursorInput, itemDetail, itemRef, kindInput, messageInput, metaInputs, object, requireReviewer, statusOutput } from './library-schemas.mjs'
+import { cursorInput, itemDetail, itemRef, kindInput, listingShape, messageInput, metaInputs, object, requireReviewer, statusOutput } from './library-schemas.mjs'
+import { OPEN_FEATURE_ACTIONS } from '../../imports/api/common/library-model.mjs'
 
 const review = {
   toolset: 'library',
@@ -20,7 +21,7 @@ export const reviewQueue = defineAction({
   id: 'library.review.queue',
   title: 'Review queue',
   description:
-    'For administrators: library items to review, oldest first: waiting (submitted and changes requested, the default), in_review, changes_requested, rejected, published or all. Each with its author, kind, the version waiting, whether it updates a published item, how long it has waited and the last message. source migration lists the slates moved from Community slates. Public courses publish through the course builder and are listed newest first: reported (people reported it, or a source no longer checks out; moderation says how many reports are open and whether it is hidden), catalog_review (its author asked to list it in the catalog while it is under the quality bar; moderation.catalogRequest holds the notes on what it misses) and auto_published (published, not looked at yet); courses.feature indexes, features, hides, restores, lists or keeps one link only.',
+    'For administrators: library items to review, oldest first: waiting (submitted and changes requested, the default), in_review, changes_requested, rejected, published or all. Each with its author, kind, the version waiting, whether it updates a published item, how long it has waited and the last message. source migration lists the slates moved from Community slates. Public courses, presentations and infographics are published at once and are listed newest first: reported (people reported it, a source no longer checks out, or an administrator hid it; moderation says how many reports are open and whether it is hidden), catalog_review (link only, waiting for the library: a course its author asked to list while it is under the quality bar, or a presentation or infographic that missed a check; moderation.catalogRequest holds the notes) and auto_published (published, not looked at yet); library.review.feature indexes, staff-picks, hides, restores, lists or keeps one link only. A presentation or infographic waiting in review is also in waiting, to open and refine with the agent before approving it into the listing.',
   kind: 'read',
   mounts: { ddp: true, http: { method: 'GET', path: '/library/review', operationId: 'listLibraryQueue' } },
   input: object({
@@ -124,5 +125,21 @@ export const reviewUnpublish = decision('library.review.unpublish', 'take a publ
   'For administrators: take a published item out of the library, with a message saying why. Copies people already made stay theirs.',
   { destructive: true })
 
+// A course, presentation or infographic published at once (owner 2026-12-06): the administrator's decisions, one action
+// for all three (a course goes to courses.feature's work).
+export const reviewFeature = defineAction({
+  ...write,
+  id: 'library.review.feature',
+  title: 'Index, list or hide a published item',
+  description: 'For administrators: a public course, presentation or infographic that was published at once. index: search engines and agents may index it; staff_pick: index it and mark it a staff pick; unindex: take both back; hide: take it out of sight while you check it (its page says it is being checked); restore: show it again; list: one published link only and waiting in review for the library goes into the library listing; keep_link_only: it stays link only, still shared by its author (409 not_in_review when it is not waiting). A link-only item is never indexed (409 unlisted). Smart components, slates, recipes and integrations are approved from the queue instead (409 not_open_published).',
+  mounts: { ddp: true, http: { method: 'POST', path: '/library/review/{itemId}/feature', operationId: 'featureLibraryItem' } },
+  input: object({ itemId: itemRef, action: { type: 'string', enum: [...OPEN_FEATURE_ACTIONS] }, message: { type: 'string', maxLength: 300, description: 'Why (kept in its thread; the author reads it for list and keep_link_only).' } }, ['itemId', 'action']),
+  output: { type: 'object', properties: { itemId: { type: 'string' }, slug: { type: 'string' }, status: { type: 'string' }, reviewStatus: { type: ['string', 'null'] }, listing: listingShape, course: { type: 'object' } }, required: ['itemId', 'status'] },
+  // destructiveHint true (hiding or unindexing takes an item away from readers and searchers), openWorldHint true
+  // (indexing lets search engines and agents list it), as feature_course.
+  tool: { name: 'feature_library_item', title: 'Index, list or hide a published library item', description: 'For administrators: index a public course, presentation or infographic (search engines and agents may list it), make it a staff pick, take that back, list one waiting in review or keep it link only, hide it while checking it, or restore it.', annotations: { destructiveHint: true, openWorldHint: true } },
+  handler: (principal, input, { deps }) => deps.library.review.feature(principal, input, { courseFeature: deps.publicCourses?.feature ? (who, args) => deps.publicCourses.feature(who, args) : null }),
+})
+
 // The queue first: GET /library/review is more specific than GET /library/{itemId}.
-export default [reviewQueue, reviewOpen, reviewRefine, reviewUpdate, reviewApprove, reviewRequestChanges, reviewReject, reviewUnpublish]
+export default [reviewQueue, reviewOpen, reviewRefine, reviewUpdate, reviewApprove, reviewRequestChanges, reviewReject, reviewUnpublish, reviewFeature]

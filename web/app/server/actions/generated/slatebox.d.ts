@@ -7884,6 +7884,17 @@ declare namespace slatebox.library {
       };
       /** Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved). */
       audience?: "private" | "team" | "public";
+      /** Whether search engines and agents may index it: Slatebox's own items and the ones a reviewer approved; a public course, presentation or infographic published at once only after an administrator indexes or staff-picks it (or, for a course, learners rate it well). A page or list that shows the others marks them noindex, nofollow. */
+      indexed?: boolean;
+      /** A presentation or infographic published at once: visibility public (in the library under New) or unlisted (link only); catalog listed, in_review (link only until a reviewer lists it) or link_only; whether it is indexable and a staff pick. Its author and reviewers also read notes: what kept it in review. */
+      listing?: {
+        visibility?: "public" | "unlisted";
+        catalog?: "listed" | "in_review" | "link_only";
+        indexable?: boolean;
+        staffPick?: boolean;
+        notes?: string[];
+        [key: string]: unknown;
+      };
       description?: string;
       synonyms?: string[];
       license?: string;
@@ -7977,6 +7988,17 @@ declare namespace slatebox.library {
       };
       /** Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved). */
       audience?: "private" | "team" | "public";
+      /** Whether search engines and agents may index it: Slatebox's own items and the ones a reviewer approved; a public course, presentation or infographic published at once only after an administrator indexes or staff-picks it (or, for a course, learners rate it well). A page or list that shows the others marks them noindex, nofollow. */
+      indexed?: boolean;
+      /** A presentation or infographic published at once: visibility public (in the library under New) or unlisted (link only); catalog listed, in_review (link only until a reviewer lists it) or link_only; whether it is indexable and a staff pick. Its author and reviewers also read notes: what kept it in review. */
+      listing?: {
+        visibility?: "public" | "unlisted";
+        catalog?: "listed" | "in_review" | "link_only";
+        indexable?: boolean;
+        staffPick?: boolean;
+        notes?: string[];
+        [key: string]: unknown;
+      };
       [key: string]: unknown;
     }>;
     next?: string;
@@ -8031,6 +8053,33 @@ declare namespace slatebox.library.review {
 }
 
 declare namespace slatebox.library.review {
+  /** Index, list or hide a published item. For administrators: a public course, presentation or infographic that was published at once. index: search engines and agents may index it; staff_pick: index it and mark it a staff pick; unindex: take both back; hide: take it out of sight while you check it (its page says it is being checked); restore: show it again; list: one published link only and waiting in review for the library goes into the library listing; keep_link_only: it stays link only, still shared by its author (409 not_in_review when it is not waiting). A link-only item is never indexed (409 unlisted). Smart components, slates, recipes and integrations are approved from the queue instead (409 not_open_published). @scope library:review */
+  function feature(input: {
+    /** The item: its id or its slug (library.list items[].id or .slug). (1–120 characters) */
+    itemId: string;
+    action: "index" | "staff_pick" | "unindex" | "hide" | "restore" | "list" | "keep_link_only";
+    /** Why (kept in its thread; the author reads it for list and keep_link_only). (at most 300 characters) */
+    message?: string;
+  }): Promise<({
+    itemId: string;
+    slug?: string;
+    status: string;
+    reviewStatus?: string | null;
+    /** A presentation or infographic published at once: visibility public (in the library under New) or unlisted (link only); catalog listed, in_review (link only until a reviewer lists it) or link_only; whether it is indexable and a staff pick. Its author and reviewers also read notes: what kept it in review. */
+    listing?: {
+      visibility?: "public" | "unlisted";
+      catalog?: "listed" | "in_review" | "link_only";
+      indexable?: boolean;
+      staffPick?: boolean;
+      notes?: string[];
+      [key: string]: unknown;
+    };
+    course?: Record<string, unknown>;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.library.review {
   /** Open for review. For administrators: make (or refresh) your private review copy of a submission's waiting version, a slate you can change on the canvas, and mark it in review. Approving publishes that copy as it stands. Opening again for the same version answers the same copy. A suggested integration has no copy: opening it reaches its server again (anonymously, with every address check) and answers what it found. @scope library:review */
   function open(input: {
     /** The item: its id or its slug (library.list items[].id or .slug). (1–120 characters) */
@@ -8051,7 +8100,7 @@ declare namespace slatebox.library.review {
 }
 
 declare namespace slatebox.library.review {
-  /** Review queue. For administrators: library items to review, oldest first: waiting (submitted and changes requested, the default), in_review, changes_requested, rejected, published or all. Each with its author, kind, the version waiting, whether it updates a published item, how long it has waited and the last message. source migration lists the slates moved from Community slates. Public courses publish through the course builder and are listed newest first: reported (people reported it, or a source no longer checks out; moderation says how many reports are open and whether it is hidden), catalog_review (its author asked to list it in the catalog while it is under the quality bar; moderation.catalogRequest holds the notes on what it misses) and auto_published (published, not looked at yet); courses.feature indexes, features, hides, restores, lists or keeps one link only. @scope library:review */
+  /** Review queue. For administrators: library items to review, oldest first: waiting (submitted and changes requested, the default), in_review, changes_requested, rejected, published or all. Each with its author, kind, the version waiting, whether it updates a published item, how long it has waited and the last message. source migration lists the slates moved from Community slates. Public courses, presentations and infographics are published at once and are listed newest first: reported (people reported it, a source no longer checks out, or an administrator hid it; moderation says how many reports are open and whether it is hidden), catalog_review (link only, waiting for the library: a course its author asked to list while it is under the quality bar, or a presentation or infographic that missed a check; moderation.catalogRequest holds the notes) and auto_published (published, not looked at yet); library.review.feature indexes, staff-picks, hides, restores, lists or keeps one link only. A presentation or infographic waiting in review is also in waiting, to open and refine with the agent before approving it into the listing. @scope library:review */
   function queue(input: {
     /** (default "waiting") */
     status?: "waiting" | "submitted" | "in_review" | "changes_requested" | "rejected" | "published" | "all" | "reported" | "catalog_review" | "auto_published";
@@ -8115,6 +8164,15 @@ declare namespace slatebox.library.review {
     version?: number;
     /** Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved). */
     audience?: "private" | "team" | "public";
+    /** A presentation or infographic published at once: its page. */
+    url?: string;
+    /** A presentation or infographic published at once: state listed (in the library under New now) or in_review (link only until a reviewer lists it), the words to tell the person, and the notes on what kept it in review. */
+    listing?: {
+      state?: string;
+      words?: string;
+      notes?: string[];
+      [key: string]: unknown;
+    };
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }
@@ -8134,6 +8192,15 @@ declare namespace slatebox.library.review {
     version?: number;
     /** Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved). */
     audience?: "private" | "team" | "public";
+    /** A presentation or infographic published at once: its page. */
+    url?: string;
+    /** A presentation or infographic published at once: state listed (in the library under New now) or in_review (link only until a reviewer lists it), the words to tell the person, and the notes on what kept it in review. */
+    listing?: {
+      state?: string;
+      words?: string;
+      notes?: string[];
+      [key: string]: unknown;
+    };
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }
@@ -8153,6 +8220,15 @@ declare namespace slatebox.library.review {
     version?: number;
     /** Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved). */
     audience?: "private" | "team" | "public";
+    /** A presentation or infographic published at once: its page. */
+    url?: string;
+    /** A presentation or infographic published at once: state listed (in the library under New now) or in_review (link only until a reviewer lists it), the words to tell the person, and the notes on what kept it in review. */
+    listing?: {
+      state?: string;
+      words?: string;
+      notes?: string[];
+      [key: string]: unknown;
+    };
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }
@@ -8212,6 +8288,17 @@ declare namespace slatebox.library.review {
       };
       /** Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved). */
       audience?: "private" | "team" | "public";
+      /** Whether search engines and agents may index it: Slatebox's own items and the ones a reviewer approved; a public course, presentation or infographic published at once only after an administrator indexes or staff-picks it (or, for a course, learners rate it well). A page or list that shows the others marks them noindex, nofollow. */
+      indexed?: boolean;
+      /** A presentation or infographic published at once: visibility public (in the library under New) or unlisted (link only); catalog listed, in_review (link only until a reviewer lists it) or link_only; whether it is indexable and a staff pick. Its author and reviewers also read notes: what kept it in review. */
+      listing?: {
+        visibility?: "public" | "unlisted";
+        catalog?: "listed" | "in_review" | "link_only";
+        indexable?: boolean;
+        staffPick?: boolean;
+        notes?: string[];
+        [key: string]: unknown;
+      };
       description?: string;
       synonyms?: string[];
       license?: string;
@@ -8273,6 +8360,15 @@ declare namespace slatebox.library {
     version?: number;
     /** Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved). */
     audience?: "private" | "team" | "public";
+    /** A presentation or infographic published at once: its page. */
+    url?: string;
+    /** A presentation or infographic published at once: state listed (in the library under New now) or in_review (link only until a reviewer lists it), the words to tell the person, and the notes on what kept it in review. */
+    listing?: {
+      state?: string;
+      words?: string;
+      notes?: string[];
+      [key: string]: unknown;
+    };
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }
@@ -8294,6 +8390,15 @@ declare namespace slatebox.library {
     version?: number;
     /** Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved). */
     audience?: "private" | "team" | "public";
+    /** A presentation or infographic published at once: its page. */
+    url?: string;
+    /** A presentation or infographic published at once: state listed (in the library under New now) or in_review (link only until a reviewer lists it), the words to tell the person, and the notes on what kept it in review. */
+    listing?: {
+      state?: string;
+      words?: string;
+      notes?: string[];
+      [key: string]: unknown;
+    };
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }
@@ -8320,7 +8425,7 @@ declare namespace slatebox.library {
 }
 
 declare namespace slatebox.library {
-  /** Submit to the library. Send something of yours for review, to be published in the shared library: a smart component or a recipe you saved (itemId; recipes: 3 a day), a slate you own or administer (shareId; kind presentation sends its deck too; a slate or infographic sends its presentation along only when it is already published, or when withPresentation is true; an unpublished deck is never sent by default; kind infographic takes a slate that holds an infographic, else 409 not_infographic), or a custom MCP server you connected (kind integration, integrationId: approved, it is offered to everyone in Connect an integration; its address and words become public, never your sign-in). Once approved anyone can find, use and change it, shared under CC BY 4.0. Sending a published item again proposes an update; the published version stays until the update is approved. Up to 10 a day. A guest must sign up first (403 sign_in_to_publish). The person agrees first. @scope slates:share @confirm */
+  /** Submit to the library. Send something of yours for review, to be published in the shared library: a smart component or a recipe you saved (itemId; recipes: 3 a day), a slate you own or administer (shareId; kind presentation sends its deck too; a slate or infographic sends its presentation along only when it is already published, or when withPresentation is true; an unpublished deck is never sent by default; kind infographic takes a slate that holds an infographic, else 409 not_infographic), or a custom MCP server you connected (kind integration, integrationId: approved, it is offered to everyone in Connect an integration; its address and words become public, never your sign-in). A presentation or infographic is published at once, as a public course is: once it passes the content rules (422 content_policy refuses harmful material) and the quality, credit and author checks, it is in the library under New, on its own page and in library.list, but search engines and agents do not index it until an administrator does (indexed false); one that misses a check (personal data, facts that do not check out, a deck with no steps, an author with no name or an unverified email, a copy of someone else's item) is published link only and waits in review for the library (listing.state in_review: tell the person it is in review, never that it was refused). Smart components, slates, recipes and integrations are reviewed first: once approved anyone can find, use and change them. Everything is shared under CC BY 4.0. Sending a published item again proposes an update; the published version stays until the update is approved (a presentation or infographic publishes the new version at once and is indexed again only by an administrator). Up to 10 a day. A guest must sign up first (403 sign_in_to_publish). The person agrees first. @scope slates:share @confirm */
   function submit(input: {
     kind: "component" | "slate" | "presentation" | "integration" | "recipe" | "course" | "infographic";
     /** The item: its id or its slug (library.list items[].id or .slug). (1–120 characters) */
@@ -8357,6 +8462,15 @@ declare namespace slatebox.library {
     version?: number;
     /** Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved). */
     audience?: "private" | "team" | "public";
+    /** A presentation or infographic published at once: its page. */
+    url?: string;
+    /** A presentation or infographic published at once: state listed (in the library under New now) or in_review (link only until a reviewer lists it), the words to tell the person, and the notes on what kept it in review. */
+    listing?: {
+      state?: string;
+      words?: string;
+      notes?: string[];
+      [key: string]: unknown;
+    };
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }
@@ -8374,6 +8488,15 @@ declare namespace slatebox.library {
     version?: number;
     /** Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved). */
     audience?: "private" | "team" | "public";
+    /** A presentation or infographic published at once: its page. */
+    url?: string;
+    /** A presentation or infographic published at once: state listed (in the library under New now) or in_review (link only until a reviewer lists it), the words to tell the person, and the notes on what kept it in review. */
+    listing?: {
+      state?: string;
+      words?: string;
+      notes?: string[];
+      [key: string]: unknown;
+    };
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }

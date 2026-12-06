@@ -233,7 +233,10 @@ test('an item page\'s head: share-preview tags, the marketing site\'s copy as ca
   assert.match(head, /<meta property="og:title" content="Weekly &quot;retro&quot; · Smart component · Slatebox library">/)
   assert.match(head, /<meta property="og:description" content="Three &lt;columns&gt;">/)
   assert.match(head, /<meta property="og:url" content="https:\/\/app\.slatebox\.com\/library\/weekly-retro-abc123">/)
-  assert.match(head, /<link rel="canonical" href="https:\/\/slatebox\.com\/gallery\/weekly-retro-abc123\/">/)
+  // Restated (owner 2026-12-06, site per-item pages): a person's item has no page on the site, so its canonical is the
+  // app's own; Slatebox's own items keep the site's gallery page.
+  assert.match(head, /<link rel="canonical" href="https:\/\/app\.slatebox\.com\/library\/weekly-retro-abc123">/)
+  assert.match(libraryItemHead({ ...item, origin: 'builtin' }, { appOrigin: 'https://app.slatebox.com/', siteOrigin: 'https://slatebox.com' }), /<link rel="canonical" href="https:\/\/slatebox\.com\/gallery\/weekly-retro-abc123\/">/)
   assert.match(head, /<meta name="author" content="Ada">/)
   // A self-hosted install has no marketing site: its own page is canonical.
   assert.match(libraryItemHead(item, { appOrigin: 'https://boards.example', siteOrigin: null }), /<link rel="canonical" href="https:\/\/boards\.example\/library\/weekly-retro-abc123">/)

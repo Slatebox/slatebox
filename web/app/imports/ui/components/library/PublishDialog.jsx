@@ -17,12 +17,13 @@ import { useTracker } from 'meteor/react-meteor-data'
 import libraryApi from '../../../api/client/library'
 import { CREDIT_HELP, CREDIT_QUESTION, needsCreditName, readCreditName } from '../../../api/common/library-model.mjs'
 import LibraryPreview from './LibraryPreview'
-import { PUBLISH_LINE, kindLabel, offersPresentation, presentationChoice, publishDefaults, publishInput } from './libraryCopy.mjs'
+import { publishLineFor, kindLabel, offersPresentation, presentationChoice, publishDefaults, publishInput } from './libraryCopy.mjs'
 
 // "Publish to the library" for a slate (Share) or a presentation (its settings): a preview of what
 // goes, the details people find it by, and a note for the reviewer. A category is a smart component's
-// (the reviewer may still give a slate one). It sends library.submit; the
-// item waits in the review queue until an administrator approves it. Nothing is public before that.
+// (the reviewer may still give a slate one). It sends library.submit. A presentation or infographic is published at
+// once (in the library under New, noindex until an administrator indexes it; link only in review when it misses a
+// check); a slate waits in the review queue until an administrator approves it.
 export default function PublishDialog({ open = false, onClose, onSubmitted = null, kind, shareId = null, name = '', description = '', libraryOrigin = null, existing = null, previewSlate = null }) {
   const theme = useTheme()
   const phone = useMediaQuery(theme.breakpoints.down('sm'))
@@ -72,7 +73,7 @@ export default function PublishDialog({ open = false, onClose, onSubmitted = nul
       onSubmitted?.(result)
       onClose()
     } catch (error) {
-      setProblem(error?.reason || error?.message || 'It could not be sent for review. Try again.')
+      setProblem(error?.reason || error?.message || 'It could not be published. Try again.')
     } finally {
       setBusy(false)
     }
@@ -103,7 +104,7 @@ export default function PublishDialog({ open = false, onClose, onSubmitted = nul
             inputProps={{ maxLength: 2000 }} InputLabelProps={{ shrink: true }} fullWidth />
           {askName && <TextField label={CREDIT_QUESTION} value={credit} onChange={(event) => setCredit(event.target.value)} required fullWidth
             error={Boolean(creditProblem)} helperText={creditProblem || CREDIT_HELP} inputProps={{ maxLength: 80, 'data-credit-name': '' }} InputLabelProps={{ shrink: true }} />}
-          <Typography variant="caption" color="text.secondary">{PUBLISH_LINE}</Typography>
+          <Typography variant="caption" color="text.secondary">{publishLineFor(kind)}</Typography>
           {problem && <Alert severity="error" role="alert">{problem}</Alert>}
         </Box>
       </DialogContent>
