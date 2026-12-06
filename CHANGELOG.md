@@ -20,6 +20,19 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.13.1] - 2026-12-06
+
+### Fixed
+
+- **present:** a push-in detail that only says where its note sits is dropped; the note is framed alone ([d3eeb191](https://github.com/Slatebox/slatebox/commit/d3eeb191614581da7cfb66494c865b0c6e9a25ca))
+- **ask:** "show my classes" opens the person's Classes, not a drawing ([87d8035f](https://github.com/Slatebox/slatebox/commit/87d8035feb95bd7ea45e13843a5a116492b9d1be))
+- **course-builder:** the checklist names a step by its words, never its id ([e6afbeb0](https://github.com/Slatebox/slatebox/commit/e6afbeb0cb89cae543fdb158f538bf33fad3326e))
+- **recipes:** Preview draws every slate and captions what it holds ([84d5e569](https://github.com/Slatebox/slatebox/commit/84d5e569dc7cb38f070e2462fc4b2a8fbd4bc81c))
+- **present:** positional filler needs a placing verb right before its place ([3c239e85](https://github.com/Slatebox/slatebox/commit/3c239e854a0146888957c081893e7e9e78496ed6))
+- **course-builder:** the fix-it-myself form has 44 px targets at phone width ([ce740155](https://github.com/Slatebox/slatebox/commit/ce740155d0f8adf6194547a95fccea5c920f0d0f))
+- **courses:** post-to-course from TEST v2.11.0 (combo-b): typed words with a link are judged, declines give the build back, failed drafts say why, labels cut at a word ([0c937f6c](https://github.com/Slatebox/slatebox/commit/0c937f6c967f192ddfba98ae76781a9dacf37ba3))
+- **courses:** drafts Muse Ember spells as broken JSON text are read (the "could not draft" half of builds) ([c4b11b12](https://github.com/Slatebox/slatebox/commit/c4b11b12fe32e7d6d76a2847470d061d6932083f))
+
 ## [2.13.0] - 2026-12-06
 
 ### Added
@@ -2761,7 +2774,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.13.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.13.1...HEAD
+[2.13.1]: https://github.com/Slatebox/slatebox/compare/v2.13.0...v2.13.1
 [2.13.0]: https://github.com/Slatebox/slatebox/compare/v2.12.3...v2.13.0
 [2.12.3]: https://github.com/Slatebox/slatebox/compare/v2.12.2...v2.12.3
 [2.12.2]: https://github.com/Slatebox/slatebox/compare/v2.12.1...v2.12.2
