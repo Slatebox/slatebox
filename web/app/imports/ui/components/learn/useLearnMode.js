@@ -1,10 +1,10 @@
 // Learn mode on the canvas: the course this slate was opened from (?learn=<projectId>, or the one kept for this tab).
 // Its own small module: every canvas reads it, while the course bar (LearnBar) and its parts load only when a slate
 // is opened from a course (first load, 2026-12-06).
-import React from react
-import { useSearchParams } from ../../router
-import learnApi, { recalledLearning, rememberLearning } from ../../../api/client/learn
-import { learnPlace } from ../projects/courseModel.mjs
+import React from 'react'
+import { useSearchParams } from '../../router'
+import learnApi, { recalledLearning, rememberLearning } from '../../../api/client/learn'
+import { learnPlace } from '../projects/courseModel.mjs'
 
 /** The course this slate was opened from, and where the slate sits in it; null outside learn mode. */
 export default function useLearnMode(shareId) {

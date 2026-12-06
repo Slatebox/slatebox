@@ -107,6 +107,7 @@ test("the course bar, a check's strip, courses left part way and a followed deck
     assert.ok(!own(heavy), heavy + " is in the first load")
   }
   assert.ok(own("imports/ui/components/learn/useLearnMode.js"), "the canvas reads learn mode")
+  assert.ok(own("imports/api/client/learn.js") && own("imports/ui/components/projects/courseModel.mjs"), "learn mode reads the course from the server")
   assert.ok(own("imports/api/common/learn/minutes-text.mjs"), "library cards say a course's length")
   const canvas = readFileSync(join(app, "imports/ui/pages/Canvas.jsx"), "utf8")
   assert.match(canvas, /const LearnBar = React\.lazy\(\(\) => import\('\.\.\/components\/learn\/LearnBar'\)\)/)
