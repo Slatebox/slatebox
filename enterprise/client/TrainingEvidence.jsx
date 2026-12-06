@@ -15,6 +15,7 @@ import MenuItem from '@mui/material/MenuItem'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import SendToCompliance from './SendToCompliance'
+import { actionItem } from './action-items.mjs'
 
 const W = {
   title: 'Compliance evidence',
@@ -24,11 +25,13 @@ const W = {
   aar: 'Sign off an after-action report',
   step: 'Exercise',
   findings: 'Findings and gaps (one per line)',
-  actions: 'Action items (one per line: the action, then " - " and its owner)',
+  actions: 'Action items (one per line: the action - its owner - its due date, YYYY-MM-DD)',
+  summary: 'Summary (optional)',
   sign: 'Sign off',
   none: 'No reports yet.',
   pdf: 'PDF', zip: 'ZIP',
 }
+const MADE_BY = { agent: ' (made by their agent)', schedule: ' (a recurring send)' }
 const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10)
 const when = (iso) => (iso ? new Date(iso).toLocaleDateString('en-US', { dateStyle: 'medium', timeZone: 'UTC' }) : '')
 
@@ -56,6 +59,7 @@ export default function TrainingEvidence({ orgId, courses = [] }) {
   const [exercise, setExercise] = useState('')
   const [findings, setFindings] = useState('')
   const [actions, setActions] = useState('')
+  const [summary, setSummary] = useState('')
 
   const load = () => Meteor.callAsync('learn.evidence.list', { orgId }).then((out) => {
     setReports(out.reports || [])
@@ -82,13 +86,12 @@ export default function TrainingEvidence({ orgId, courses = [] }) {
     const lines = (text) => text.split('\n').map((line) => line.trim()).filter(Boolean)
     await Meteor.callAsync('learn.evidence.exercise', {
       projectId: p, stepId, findings: lines(findings),
-      actions: lines(actions).map((line) => {
-        const [text, owner] = line.split(/\s+-\s+(?=[^-]+$)/)
-        return { text: text.trim(), owner: (owner || '').trim() }
-      }),
+      actions: lines(actions).map(actionItem),
+      ...(summary.trim() && { summary: summary.trim() }),
     })
     setFindings('')
     setActions('')
+    setSummary('')
   })
   const file = (reportId, format) => run(async () => save(await Meteor.callAsync('learn.evidence.file', { reportId, format })))
 
@@ -113,6 +116,7 @@ export default function TrainingEvidence({ orgId, courses = [] }) {
           </TextField>
           <TextField size="small" multiline minRows={2} label={W.findings} value={findings} onChange={(e) => setFindings(e.target.value)} />
           <TextField size="small" multiline minRows={2} label={W.actions} value={actions} onChange={(e) => setActions(e.target.value)} />
+          <TextField size="small" multiline minRows={2} label={W.summary} value={summary} onChange={(e) => setSummary(e.target.value)} inputProps={{ maxLength: 2000 }} />
           <Box><Button variant="outlined" size="small" disabled={busy || !exercise} onClick={signOff} data-training-evidence-sign="">{W.sign}</Button></Box>
         </Box>
       )}
@@ -123,7 +127,8 @@ export default function TrainingEvidence({ orgId, courses = [] }) {
             {r.kind === 'exercise'
               ? `${r.summary.participants} took part, ${r.summary.credited} credited, ${r.summary.findings} findings, ${r.summary.actionItems} action items`
               : `${when(r.summary.from)} to ${when(r.summary.to)}: ${r.summary.completed} completed, ${r.summary.notCompleted} not yet`}
-            {` · signed by ${r.signedBy} on ${when(r.signedAt)} · SHA-256 ${r.contentHash.slice(0, 12)}…`}
+            {r.summary.truncated ? ' (not everyone is listed)' : ''}
+            {` · signed by ${r.signedBy}${MADE_BY[r.madeBy] || ''} on ${when(r.signedAt)} · SHA-256 ${r.contentHash.slice(0, 12)}…`}
           </Typography>
           <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
             <Button size="small" disabled={busy} onClick={() => file(r.reportId, 'pdf')}>{W.pdf}</Button>

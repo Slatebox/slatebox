@@ -147,6 +147,12 @@ export function SignOffCard({ card, busy, onPress }) {
   </Shell>
 }
 
+// What Send does: a training report is made and signed by the click itself; any other goes as it was signed.
+function evidenceSends(report) {
+  if (report?.make) return 'Send makes the report, signs it as you, then sends its PDF report.'
+  return report ? 'Sends its signed PDF report.' : 'Sends the signed-off version\'s PDF report.'
+}
+
 export function EvidenceCard({ card, busy, onPress }) {
   const [destination, setDestination] = useState(card.destination ?? '')
   const [target, setTarget] = useState(card.target ?? '')
@@ -156,13 +162,13 @@ export function EvidenceCard({ card, busy, onPress }) {
   if (report) title = report.kind === 'exercise' ? 'Send the after-action report' : 'Send training evidence'
   return <Shell kind="evidence" title={title}>
     {card.by && <Typography variant="caption" color="text.secondary">{card.by} prepared this for you.</Typography>}
-    {report && <Typography variant="body2" data-evidence-report={report.reportId}>{report.title}{report.line ? `: ${report.line}` : ''}</Typography>}
+    {report && <Typography variant="body2" data-evidence-report={report.reportId || report.make}>{report.title}{report.line ? `: ${report.line}` : ''}</Typography>}
     <TextField select size="small" label="Compliance tool" value={destination} onChange={(e) => setDestination(e.target.value)}>
       {card.destinations.map((d) => <MenuItem key={d.id} value={d.id}>{d.name}{d.connected ? '' : ' (not connected)'}</MenuItem>)}
     </TextField>
     <TextField size="small" label="Where it goes (a control's id or link)" value={target} onChange={(e) => setTarget(e.target.value)} />
     {report?.controls?.length > 0 && <Typography variant="caption" color="text.secondary" data-evidence-controls>Suggested controls: {report.controls.join(', ')}. Change it to any control you pick.</Typography>}
-    <Typography variant="caption" color="text.secondary">{report ? 'Sends its signed PDF report.' : 'Sends the signed-off version\'s PDF report.'} Only your click sends it.</Typography>
+    <Typography variant="caption" color="text.secondary">{evidenceSends(report)} Only your click sends it.</Typography>
     <Box sx={row}>
       <Button size="small" variant="contained" disableElevation disabled={busy || !destination || !target.trim()} onClick={() => onPress('send', { destination, target })} data-card-press="send">Send</Button>
       <Button size="small" disabled={busy} onClick={() => onPress('cancel')} data-card-press="cancel">Not now</Button>
