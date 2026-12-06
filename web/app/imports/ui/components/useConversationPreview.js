@@ -103,7 +103,7 @@ export default function useConversationPreview(engine, preview, { plainCards = f
       const view = current()
       if (!whole || !view) return
       const box = previewShown(whole, preview.focus ?? null, view)
-      const next = previewView(box, view)
+      const next = previewView(box, view, { sheetUnder: sheetUnderCanvas() })
       if (!next) return
       before = { cx: view.cx, cy: view.cy, zoom: view.zoom }
       engine.canvas.viewbox(next.x, next.y, next.width, next.height)
@@ -181,7 +181,7 @@ function drawBoardDraft(engine, { workshop, origin }, preview, plainCards = fals
       // On a phone the toolbar's floating buttons lie over the canvas's top (52px, as for a board's own fit).
       const narrow = view.rect.width < 600
       const whole = draftShownBox(board.frame, { zoom: view.zoom, above: narrow ? 52 : 0 })
-      const next = previewView(previewShown(whole, preview.focus ?? null, view), view)
+      const next = previewView(previewShown(whole, preview.focus ?? null, view), view, { sheetUnder: sheetUnderCanvas() })
       if (!next) return
       before = { cx: view.cx, cy: view.cy, zoom: view.zoom }
       engine.canvas.viewbox(next.x, next.y, next.width, next.height)
@@ -202,6 +202,11 @@ function drawBoardDraft(engine, { workshop, origin }, preview, plainCards = fals
       } catch { /* The page is leaving. */ }
     }
   }
+}
+
+/** Ask Slatebox under the canvas, not beside it (ConversationPanel: narrower than 1000px). */
+function sheetUnderCanvas() {
+  return typeof window !== 'undefined' && Boolean(window.matchMedia?.('(max-width:999.98px)').matches)
 }
 
 /** The view now, as the preview reads it: the box, the zoom (from the canvas's width in pixels) and its centre. */
