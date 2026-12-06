@@ -118,6 +118,9 @@ RUN bash $SCRIPTS_FOLDER/build-app-npm-dependencies.sh
 ENV TOOL_NODE_FLAGS="--max-old-space-size=8192"
 RUN bash $SCRIPTS_FOLDER/build-meteor-bundle.sh
 
+# Brotli quality 11 beside every hashed JS and CSS file; server/precompressed-static.js serves them.
+RUN node $APP_SOURCE_FOLDER/scripts/precompress-static.mjs $APP_BUNDLE_FOLDER/bundle/programs
+
 # --- Runtime base: Ubuntu 24.04, the platform MongoDB 8.0 is built for --------
 # libatomic1: Node 26 on arm64 links libatomic.so.1, which ubuntu:24.04 does not carry.
 FROM ubuntu:24.04 AS base

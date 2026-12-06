@@ -12,6 +12,10 @@ RUN bash $SCRIPTS_FOLDER/build-app-npm-dependencies.sh
 ENV TOOL_NODE_FLAGS="--max-old-space-size=8192"
 RUN bash $SCRIPTS_FOLDER/build-meteor-bundle.sh
 
+# Brotli quality 11 beside every hashed JS and CSS file; server/precompressed-static.js serves them (Meteor
+# compresses on the fly at quality 4: the main bundle is about 22% larger on the wire). About 20 s.
+RUN node $APP_SOURCE_FOLDER/scripts/precompress-static.mjs $APP_BUNDLE_FOLDER/bundle/programs
+
 # Meteor 3.6.1 bundles against Node 26.13.1. Keep both runtime stages identical.
 FROM node:26.13.1-alpine AS server-dependencies
 
