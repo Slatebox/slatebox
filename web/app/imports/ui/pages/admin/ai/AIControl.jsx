@@ -17,6 +17,7 @@ import Gallery from './Gallery'
 import IntegrationApps from './IntegrationApps'
 import SignInApps from './SignInApps'
 import AgentAllowance from './AgentAllowance'
+import StaffMetering from './StaffMetering'
 import CourseBuilderCaps from './CourseBuilderCaps'
 
 // Admin › AI control (/admin/ai): which model answers each part of Slatebox, the providers and
@@ -28,7 +29,8 @@ import CourseBuilderCaps from './CourseBuilderCaps'
 // connectors.apps.*, oauthIntegrations.* and ai.audit.* actions, the same
 // ones an administrator's token, exec, MCP and the CLI call; the server checks the administrator on
 // every call. On Slatebox Cloud (where the meter runs) it also sets the free agent allowance
-// (meter.agentAllowanceAdmin and meter.setAgentAllowance, server/metering/agent-allowance.mjs), and on every server
+// (meter.agentAllowanceAdmin and meter.setAgentAllowance, server/metering/agent-allowance.mjs) and Slatebox staff's
+// metering (meter.staffAdmin and meter.setStaff, server/metering/staff.mjs), and on every server
 // the public course builder caps (learn.publicCourses.caps.get and .set, server/learn/public-caps-meteor.js).
 const TABS = [
   { id: 'overview', label: 'Overview', Panel: Overview },
@@ -42,6 +44,8 @@ const TABS = [
   { id: 'effective', label: 'What a person gets', Panel: Effective },
   // only where the meter runs (Slatebox Cloud): a self-hosted server has no allowance to set
   { id: 'agent-allowance', label: 'Free agent allowance', Panel: AgentAllowance, metered: true },
+  // Slatebox staff (meter.staffAdmin and meter.setStaff, server/metering/staff.mjs): only where the meter runs
+  { id: 'staff', label: 'Slatebox staff', Panel: StaffMetering, metered: true },
   // public courses (learn.publicCourses.caps.*): on every server; without a meter only the publish and report caps apply
   { id: 'course-builder', label: 'Course builder', Panel: CourseBuilderCaps },
   { id: 'audit', label: 'Changes', Panel: Audit },

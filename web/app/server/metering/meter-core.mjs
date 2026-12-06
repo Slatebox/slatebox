@@ -4,7 +4,8 @@
 import { aiActionsPerDay, creditsForShare, dayKey, messageFor, monthKey } from './policy.mjs'
 import { ESTIMATES, actionCeilingMicros, actionEstimateMicros, aiCostMicros } from './prices.mjs'
 import { recordUsage } from './record.mjs'
-import { holdFree, holdPlan, holdWallet, releaseHold } from './holds.mjs'
+import { holdFree, holdPlan, holdStaff, holdWallet, releaseHold } from './holds.mjs'
+import { DEFAULT_STAFF, staffMonthKey } from './staff.mjs'
 import { addressBucket, isProxyAddress } from './client-address.mjs'
 import { creditsForPool, poolMonthKey } from './pool.mjs'
 import { creditsForEducation } from './education.mjs'
@@ -52,6 +53,15 @@ export function createMeter({ enabled, io, settings: loadSettings, decide, crede
         const hold = await holdPlan(io, {
           keys: { global: `global:${monthKey(at)}` }, ceilingMicros: action.ceilingMicros, estimateMicros,
           globalCap: Math.floor(budget.monthlyMicros * budget.pauseAiAt / 100), now: at,
+        })
+        if (!hold.ok) throw await makeError(hold.code, messageFor(hold.code, null, settings), { userId })
+        action.hold = hold
+        action.ceilingMicros = Math.min(action.ceilingMicros, hold.holdMicros)
+      } else if (decision.route === 'staff') {
+        // Slatebox staff (staff.mjs): only the staff month counter is held, up to the staff monthly safety cap
+        const hold = await holdStaff(io, {
+          keys: { staff: staffMonthKey(monthKey(at)) }, ceilingMicros: action.ceilingMicros, estimateMicros,
+          capMicros: settings.staffMonthlyCapMicros ?? DEFAULT_STAFF.staffMonthlyCapMicros, now: at,
         })
         if (!hold.ok) throw await makeError(hold.code, messageFor(hold.code, null, settings), { userId })
         action.hold = hold

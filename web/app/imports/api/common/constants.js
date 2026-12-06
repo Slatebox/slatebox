@@ -576,6 +576,9 @@ const CONSTANTS = {
       proOffer: 'meter.proOffer',
       agentAllowanceAdmin: 'meter.agentAllowanceAdmin',
       setAgentAllowance: 'meter.setAgentAllowance',
+      // Slatebox staff (server/metering/staff.mjs): the staff domains and monthly safety cap, for administrators
+      staffAdmin: 'meter.staffAdmin',
+      setStaff: 'meter.setStaff',
     },
     keys: {
       save: 'keys.save',

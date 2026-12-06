@@ -45,6 +45,7 @@ import { emailLogoUrl } from '../email/setup'
 import { meterAlert } from '../email/templates.mjs'
 import { alertMessageId, deliverAlert } from '../admin-alerts.mjs'
 import { memberSelector } from '../teams/memberships.mjs'
+import { STAFF_ALERT_STAGES, STAFF_ALERT_TEXT, isStaff, staffAlertStage, staffCapValue, staffDomainsValue, staffMonthKey } from './staff.mjs'
 
 // Decided once at startup: a Cloud server without metering.enabled stops here (policy.mjs), and
 // the meter runs only on Slatebox Cloud by its signed Cloud key (cloud-lock.mjs): a self-hosted
@@ -113,6 +114,12 @@ export async function globalTotals(now) {
     monthFreeMicros: rows.find(r => r._id === `global:${monthKey(now)}`)?.freeMicros || 0,
     todayFreeMicros: rows.find(r => r._id === `global:${dayKey(now)}`)?.freeMicros || 0,
   }
+}
+
+/** All Slatebox staff's agent spend this month, with what running requests set aside (staff.mjs). */
+export async function staffMonthMicros(now) {
+  const row = await MeterTotals.findOneAsync({ _id: staffMonthKey(monthKey(now)) }, { fields: { staffMicros: 1, heldStaffMicros: 1 } })
+  return (row?.staffMicros || 0) + (row?.heldStaffMicros || 0)
 }
 
 export async function walletState(walletId, now, settings) {
@@ -243,6 +250,9 @@ const personOf = (user, settings, now = Date.now(), pool = null) => {
     // the month Pro starts in (or ends in, once it will not renew) gives only its share of credits
     creditShare: educator ? 1 : proCreditShare(user.pro, now, settings),
     ...(educator && { education: true }),
+    // Slatebox staff (staff.mjs): read from this user document on every metered call, so a primary email
+    // that is changed, removed or no longer verified ends it at once. An administrator's stop still holds.
+    ...(isStaff(user, settings?.staffDomains) && user.freeStopped !== true && { staff: true }),
   }, pool)
 }
 /**
@@ -275,7 +285,7 @@ export const settingsForUser = (user, settings, now = Date.now(), pool = null) =
   if (pool || educatorNow(user, settings, now)) return meterSettingsFor(user, settings, now, pool)
   return creditsForShare(settings, user ? proCreditShare(user.pro, now, settings) : 1)
 }
-export const userFields = { fields: { isAnonymous: 1, emails: 1, orgId: 1, profile: 1, freeStopped: 1, pro: 1, education: 1 } }
+export const userFields = { fields: { isAnonymous: 1, emails: 1, orgId: 1, profile: 1, freeStopped: 1, pro: 1, education: 1, isDisabled: 1, classroom: 1 } }
 
 // Slatebox Business's shared pool (pool.mjs): the team and how many members it pays for, read
 // per request (one document); the joined members of a staff-written contract are counted at most
@@ -314,6 +324,8 @@ export async function routeFor({ user, kind, feature, estimateMicros, minutes, r
     user ? walletState('user:' + user._id, now, settings) : null,
     user?.orgId ? walletState('org:' + user.orgId, now, settings) : null,
   ])
+  // a staff account's requests are bounded by all staff's spend this month (staff.mjs)
+  if (user && isStaff(user, settings.staffDomains)) usage.staffMonthMicros = await staffMonthMicros(now)
   const decision = route({
     kind, person: personOf(user, settings, now, pool), teamId: user?.orgId || null, keys: { personal: personalKeys, team: teamKeys },
     usage, wallets: { personal, team }, global, estimateMicros, minutes, running, countsAsDraft, feature, settings: meterSettingsFor(user, settings, now, pool), now,
@@ -505,6 +517,26 @@ export async function checkAlerts(now) {
   }
 }
 
+// Slatebox staff's monthly safety cap (staff.mjs): a log line and an administrator's alert at 80% and at 100%,
+// once each a month. The log line is what the launch watch greps for ('[meter] staff cap').
+// reached: a staff request was just refused at the cap (what is left is less than one request), so 100% is said
+// even when the spend itself stopped just under it.
+let lastStaffCheck = 0
+export async function checkStaffAlerts(now, { reached = false } = {}) {
+  if (!reached && now - lastStaffCheck < 60_000) return
+  if (!reached) lastStaffCheck = now
+  const settings = await meterSettings()
+  const row = await MeterTotals.findOneAsync({ _id: staffMonthKey(monthKey(now)) }, { fields: { staffMicros: 1 } })
+  const spent = row?.staffMicros || 0
+  const stage = reached ? 100 : staffAlertStage(spent, settings.staffMonthlyCapMicros)
+  for (const at of STAFF_ALERT_STAGES) {
+    if (stage >= at && await once(`alert:staff:${at}:${monthKey(now)}`)) {
+      console.warn(`[meter] staff cap ${at}% ${monthKey(now)} spent ${spent} of ${settings.staffMonthlyCapMicros} micros`)
+      await sendAlert({ key: `staff-cap:${at}:${monthKey(now)}`, text: STAFF_ALERT_TEXT[at], url: '/admin/ai?tab=staff' }, now)
+    }
+  }
+}
+
 // The calling connection's real address (set by onConnection below), for the guest route's
 // count per address. A Cloudflare edge stands for many people, and the cluster's own address (the
 // ingress, when no forwarded address is read) for everyone, so neither is counted (limits.mjs).
@@ -527,6 +559,7 @@ installMeter(createMeter({
   newId: () => Random.id(),
   // who was refused is read again here, so the refusal carries the pay sheet's action for them
   makeError: (code, message, { userId, wallet, allowance, limit } = {}) => (async () => {
+    if (code === 'staff-cap') checkStaffAlerts(Date.now(), { reached: true }).catch(error => console.error('meter staff alert check failed', error.message))
     const user = userId ? await Meteor.users.findOneAsync(userId, userFields) : null
     return refusalError(user, code, message, { ...(wallet && { wallet }), ...(allowance === 'used-up' && { allowance, limit }) })
   })(),
@@ -547,6 +580,8 @@ installMeter(createMeter({
     // the personalization allowance and the paid plans' own features count in the shared budget too (record.mjs)
     // and failed attempts Slatebox absorbs (absorbed.mjs): their own day's ceiling alerts
     if (spentOn === 'free' || spentOn === 'allowance' || spentOn === 'plan' || spentOn === 'absorbed') checkAlerts(now).catch(error => console.error('meter alert check failed', error.message))
+    // Slatebox staff: their own monthly safety cap's alerts (staff.mjs)
+    if (spentOn === 'staff') checkStaffAlerts(now).catch(error => console.error('meter staff alert check failed', error.message))
   },
 }))
 
@@ -740,6 +775,8 @@ Meteor.methods({
       metered: true,
       // a verified teacher or staff member: Pro's amounts free, their own key past them, never a payment
       ...(educator && { education: true }),
+      // Slatebox staff: agent use is not metered like a customer's (staff.mjs)
+      ...(personOf(user, settings, now, pool)?.staff && { staff: true }),
       ...allowanceSummary({ person: personOf(user, settings, now, pool), usage, wallets: { personal, team }, global, settings: meterSettingsFor(user, settings, now, pool), now, teamId: user.orgId, keys: { ai: label('ai'), daily: label('daily') } }),
       // the free agent allowance today (agent-allowance.mjs): null for anyone with the included amount
       agentAllowance: await agentAllowanceToday({ person: personOf(user, settings, now, pool), usage, global, settings, now }),
@@ -818,6 +855,8 @@ Meteor.methods({
       proSpentMicros: totals.proMicros || 0, proByKind: totals.proByKind || {},
       // the personalization allowance this month: Slatebox's cost, inside the shared budget, by feature (allowance.mjs)
       allowanceSpentMicros: totals.allowanceMicros || 0, allowanceByFeature: totals.allowanceByFeature || {},
+      // Slatebox staff's agent use this month (staff.mjs): Slatebox's cost, outside the shared budget and customer totals
+      staffSpentMicros: totals.staffMicros || 0, staffMonthlyCapMicros: settings.staffMonthlyCapMicros, staffDomains: settings.staffDomains,
       // failed provider attempts this month (a 5xx, a timeout, a dropped connection): Slatebox paid, nobody was
       // charged, outside the shared budget (record.mjs 'absorbed'), by kind and by the route the request ran on
       absorbedMicros: totals.absorbedMicros || 0, absorbedByKind: totals.absorbedByKind || {}, absorbedByRoute: totals.absorbedByRoute || {},
@@ -896,6 +935,45 @@ Meteor.methods({
     if (!Object.keys(set).length && !Object.keys(unset).length) return false
     await SystemSettings.rawCollection().updateOne({ _id: 'metering' }, { ...(Object.keys(set).length && { $set: set }), ...(Object.keys(unset).length && { $unset: unset }) }, { upsert: true })
     await Audit.insertAsync({ type: 'agent-allowance-changed', userId, change: { set, unset: Object.keys(unset) }, created: Date.now() })
+    forgetSettings()
+    return true
+  },
+
+  // Admin › AI control › Slatebox staff: the staff domains and monthly safety cap in force, where they come from, and this month's staff spend.
+  async 'meter.staffAdmin'() {
+    if (!await isUberMensch(Meteor.userId())) throw new Meteor.Error('denied', 'Only an administrator can see Slatebox staff metering.')
+    if (!meterOn()) return { metered: false }
+    const now = Date.now()
+    const settings = await meterSettings()
+    const stored = await SystemSettings.findOneAsync({ _id: 'metering' }, { fields: { staffDomains: 1, staffMonthlyCapMicros: 1 } }) || {}
+    const row = await MeterTotals.findOneAsync({ _id: staffMonthKey(monthKey(now)) }) || {}
+    return {
+      metered: true, staffDomains: settings.staffDomains, staffMonthlyCapMicros: settings.staffMonthlyCapMicros,
+      stored: { ...(stored.staffDomains !== undefined && { staffDomains: stored.staffDomains }), ...(stored.staffMonthlyCapMicros !== undefined && { staffMonthlyCapMicros: stored.staffMonthlyCapMicros }) },
+      deploy: { staffDomains: Meteor.settings.metering?.staffDomains ?? null, staffMonthlyCapMicros: Meteor.settings.metering?.staffMonthlyCapMicros ?? null },
+      month: monthKey(now), spentMicros: row.staffMicros || 0, heldMicros: row.heldStaffMicros || 0, byFeature: row.staffByFeature || {},
+    }
+  },
+
+  // Changes the staff domains or the staff monthly safety cap (stored in the meter's settings, which win over the deploy
+  // settings; read within 15 seconds, no deploy). input: staffDomains (a list of domains) and/or staffMonthlyCapMicros
+  // (whole micro-dollars); null for either goes back to the deploy value or the default. Audited.
+  async 'meter.setStaff'(input) {
+    check(input, { staffDomains: Match.Optional(Match.OneOf(null, [String])), staffMonthlyCapMicros: Match.Optional(Match.OneOf(null, Match.Integer)) })
+    const userId = Meteor.userId()
+    if (!await isUberMensch(userId)) throw new Meteor.Error('denied', 'Only an administrator can change Slatebox staff metering.')
+    const set = {}, unset = {}
+    try {
+      if (input.staffDomains === null) unset.staffDomains = ''
+      else if (input.staffDomains !== undefined) set.staffDomains = staffDomainsValue(input.staffDomains, '')
+      if (input.staffMonthlyCapMicros === null) unset.staffMonthlyCapMicros = ''
+      else if (input.staffMonthlyCapMicros !== undefined) set.staffMonthlyCapMicros = staffCapValue(input.staffMonthlyCapMicros, '')
+    } catch (error) {
+      throw new Meteor.Error('invalid', error.message)
+    }
+    if (!Object.keys(set).length && !Object.keys(unset).length) return false
+    await SystemSettings.rawCollection().updateOne({ _id: 'metering' }, { ...(Object.keys(set).length && { $set: set }), ...(Object.keys(unset).length && { $unset: unset }) }, { upsert: true })
+    await Audit.insertAsync({ type: 'staff-metering-changed', userId, change: { set, unset: Object.keys(unset) }, created: Date.now() })
     forgetSettings()
     return true
   },
@@ -1063,6 +1141,8 @@ async function sweepStaleHolds(now) {
     { heldAt: { $lt: before }, $or: [{ heldMicros: { $ne: 0, $exists: true } }, { heldAiMicros: { $ne: 0, $exists: true } }, { agentHeldMicros: { $ne: 0, $exists: true } }, { agentGuestHeldMicros: { $ne: 0, $exists: true } }] },
     { $set: { heldMicros: 0, heldAiMicros: 0, agentHeldMicros: 0, agentGuestHeldMicros: 0, updated: now } },
   )
+  // the staff month counter's holds (staff.mjs)
+  await MeterTotals.rawCollection().updateMany({ _id: { $regex: '^staff:' }, heldAt: { $lt: before }, heldStaffMicros: { $ne: 0, $exists: true } }, { $set: { heldStaffMicros: 0, updated: now } })
   await Wallets.rawCollection().updateMany({ heldAt: { $lt: before }, heldMicros: { $gt: 0 } }, { $set: { heldMicros: 0, updated: now } })
   // a refund lock from a server that stopped mid-refund
   await Wallets.rawCollection().updateMany({ refundingAt: { $lt: now - 10 * 60_000 } }, { $unset: { refunding: '', refundingAt: '' } })

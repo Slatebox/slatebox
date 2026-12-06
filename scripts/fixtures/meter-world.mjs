@@ -57,6 +57,8 @@ export async function meterWorld({ keys = {}, wallet = null, globalMonth = 0, pe
       allowanceToday: allowanceUsage(d),
       // the free agent allowance today (agent-allowance.mjs agentUsage)
       agentToday: agentUsage(d),
+      // all Slatebox staff's spend and holds this month (meteor.js staffMonthMicros, staff.mjs)
+      staffMonthMicros: (counter(`staff:${monthKey(clock())}`).staffMicros || 0) + (counter(`staff:${monthKey(clock())}`).heldStaffMicros || 0),
     }
   }
   const spent = () => {
