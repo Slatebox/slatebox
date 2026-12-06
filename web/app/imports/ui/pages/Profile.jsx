@@ -401,7 +401,7 @@ export default function Profile() {
                         label="Current Password"
                         type="password"
                         id="currentPassword"
-                        autoComplete="currentPassword"
+                        autoComplete="current-password"
                         onChange={(e) => {
                           setCurrentPassword(e.target.value)
                         }}
@@ -422,7 +422,7 @@ export default function Profile() {
                         label="New Password"
                         type="password"
                         id="newPassword1"
-                        autoComplete="new-password-1"
+                        autoComplete="new-password"
                         onChange={(e) => {
                           setNewPassword1(e.target.value)
                         }}
@@ -444,7 +444,7 @@ export default function Profile() {
                         label="New Password Again"
                         type="password"
                         id="newPassword2"
-                        autoComplete="new-password-2"
+                        autoComplete="new-password"
                         onChange={(e) => {
                           setNewPassword2(e.target.value)
                         }}

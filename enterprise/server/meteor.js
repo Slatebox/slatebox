@@ -84,6 +84,7 @@ import { microsoftImportHere, microsoftImportOn } from '/imports/api/common/micr
 import { randomBytes } from 'node:crypto'
 import sharp from 'sharp'
 import { deleteStoredFile, storedFileBase, storeImage, storedFileKey } from '/server/common/fileStore'
+import { emailsOfUser } from '/imports/api/common/pasted-secret.mjs'
 
 export const McpConnections = new Mongo.Collection('mcpConnections')
 // Never published: sealed tokens, sign-in flows and registrations stay on the server.
@@ -800,6 +801,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     settings: () => Meteor.settings.connectors?.evidence || {},
     signIn,
     apps: () => integrationApps.apps(),
+    emailsOf: async (userId) => emailsOfUser(await Meteor.users.findOneAsync(userId, { fields: { emails: 1 } })),
     audit: (entry) => console.log('[evidence]', JSON.stringify({ ...entry, at: new Date().toISOString() })),
   })
   natives.thoropass = (flow, code, extra) => evidenceService.finishInstall(flow, code, extra)

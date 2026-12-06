@@ -22,6 +22,7 @@ import CloseIcon from '@mui/icons-material/Close'
 import { googleStatus } from '../GoogleIntegration'
 import { pickFiles, preloadGoogle } from '../google'
 import { CRON_PRESETS, configFields, emptyPickerHint, selectValue, switchOn, validateCron } from './recipesModel.mjs'
+import { plainInputAttrs, secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 function usePickerOptions(recipeId, picker, projectId = null) {
   const [options, setOptions] = useState(null)
@@ -105,8 +106,9 @@ function InfraProvidersField({ field, recipeId, value, onChange, error }) {
   const keyFields = (o) => (
     <Box sx={{ display: 'grid', gap: 1 }}>
       {(o.fields || []).map((f) => (
-        <TextField key={f.key} size="small" type={f.secret ? 'password' : 'text'} autoComplete="off" label={f.label} value={typed(o.value)[f.key] || ''}
-          onChange={(e) => setTyped(o.value, f.key, e.target.value)} slotProps={{ htmlInput: { spellCheck: false, maxLength: 200 } }} />
+        <TextField key={f.key} size="small" type={f.secret ? 'password' : 'text'} label={f.label} value={typed(o.value)[f.key] || ''}
+          onChange={(e) => setTyped(o.value, f.key, e.target.value)}
+          slotProps={{ htmlInput: { spellCheck: false, maxLength: 200, ...(f.secret ? secretInputAttrs(`${o.value} ${f.key}`) : plainInputAttrs(`${o.value} ${f.key}`)) } }} />
       ))}
     </Box>
   )
@@ -151,7 +153,7 @@ function InfraProvidersField({ field, recipeId, value, onChange, error }) {
               <Box sx={{ display: 'grid', gap: 1 }}>
                 {(o.clusters || []).map((c) => <Typography key={c.id} variant="caption">{`${c.name}: ${c.state === 'active' ? 'sending snapshots' : 'waiting for its first snapshot'}`}</Typography>)}
                 <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: 1, alignItems: 'start' }}>
-                  <TextField size="small" label="Cluster name" value={typed(o.value).name || ''} onChange={(e) => setTyped(o.value, 'name', e.target.value)} slotProps={{ htmlInput: { maxLength: 80 } }} />
+                  <TextField size="small" label="Cluster name" value={typed(o.value).name || ''} onChange={(e) => setTyped(o.value, 'name', e.target.value)} slotProps={{ htmlInput: { maxLength: 80, ...plainInputAttrs('cluster label') } }} />
                   <Button variant="contained" disabled={busy === o.value || !`${typed(o.value).name || ''}`.trim()} onClick={() => connectCluster(o)} data-infra-connect={o.value}>Connect a cluster</Button>
                 </Box>
                 {installs[o.value] && <TextField size="small" multiline value={installs[o.value]} slotProps={{ htmlInput: { readOnly: true, spellCheck: false } }} data-infra-install={o.value} />}
@@ -163,7 +165,7 @@ function InfraProvidersField({ field, recipeId, value, onChange, error }) {
             {open && (o.keyLinks || []).map((l) => <Typography key={l.href} variant="caption"><a href={l.href} target="_blank" rel="noopener noreferrer">{l.label}</a></Typography>)}
             {row && o.regions?.length > 0 && (
               <Autocomplete multiple size="small" options={o.regions} value={row.regions || []} onChange={(e, next) => setRegions(o.value, next)}
-                renderInput={(params) => <TextField {...params} label="Regions" helperText={o.value === 'aws' ? 'us-east-1 when none is picked.' : 'All of them when none is picked.'} />} />
+                renderInput={(params) => <TextField {...params} inputProps={{ ...params.inputProps, ...plainInputAttrs(`${o.value} regions`) }} label="Regions" helperText={o.value === 'aws' ? 'us-east-1 when none is picked.' : 'All of them when none is picked.'} />} />
             )}
             {o.never && open && <Typography variant="caption" color="text.secondary">{o.never}</Typography>}
             {said[o.value] && <Typography variant="caption" color="text.secondary">{said[o.value]}</Typography>}
@@ -191,7 +193,7 @@ function SlateMapsField({ field, recipeId, projectId, value, onChange, error }) 
             value={row.shareId ? byValue.get(row.shareId) || { value: row.shareId, label: row.shareId } : null}
             getOptionLabel={(o) => o.label || o.value} isOptionEqualToValue={(a, b) => a.value === b.value}
             onChange={(e, next) => setRow(k, { shareId: next?.value ?? '' })}
-            renderInput={(params) => <TextField {...params} label="Slate" size="small" />} />
+            renderInput={(params) => <TextField {...params} inputProps={{ ...params.inputProps, ...plainInputAttrs('recipe slate') }} label="Slate" size="small" />} />
           <TextField label="File" size="small" value={row.file || ''} placeholder="Named after the slate"
             onChange={(e) => setRow(k, { file: e.target.value.trim() })} slotProps={{ htmlInput: { spellCheck: false, maxLength: 300 } }} />
           <IconButton aria-label="Remove this slate" onClick={() => onChange(rows.filter((_, i) => i !== k))}><CloseIcon /></IconButton>
@@ -219,7 +221,7 @@ function PickerField({ field, recipeId, projectId = null, value, onChange, error
     <Autocomplete multiple={field.multiple} options={options || []} loading={options === null} value={field.multiple ? picked : picked[0] || null}
       getOptionLabel={(o) => o.label || o.value} isOptionEqualToValue={(a, b) => a.value === b.value} getOptionDisabled={(o) => Boolean(o.unreadable)}
       onChange={(e, next) => onChange(field.multiple ? next.map((o) => o.value) : next?.value ?? null)}
-      renderInput={(params) => <TextField {...params} label={field.label} required={field.required} error={Boolean(error) || picked.some((o) => o.unreadable)}
+      renderInput={(params) => <TextField {...params} inputProps={{ ...params.inputProps, ...plainInputAttrs(`recipe ${field.key}`) }} label={field.label} required={field.required} error={Boolean(error) || picked.some((o) => o.unreadable)}
         helperText={error || hint || field.help || (options?.length === 0 ? emptyPickerHint(field.kind, { githubReady }) : '')} data-picker-unreadable={unreadable ? '' : undefined} />} />
   )
 }
@@ -267,7 +269,7 @@ export function CronField({ field, value, onChange, error }) {
       {custom && (
         <TextField label="Schedule (minute hour day month weekday)" value={value || ''} onChange={(e) => onChange(e.target.value)}
           error={!check.ok || Boolean(error)} helperText={check.error || error || 'For example 0 18 * * 1-5 is every weekday at 18:00, in your time zone.'}
-          slotProps={{ htmlInput: { spellCheck: false, style: { fontFamily: 'monospace' } } }} />
+          slotProps={{ htmlInput: { spellCheck: false, style: { fontFamily: 'monospace' }, ...plainInputAttrs('recipe schedule') } }} />
       )}
     </Box>
   )
@@ -336,20 +338,20 @@ export default function ConfigForm({ schema, recipeId, projectId = null, value, 
         if (f.kind === 'list' || f.kind === 'paths') {
           return (
             <Autocomplete key={f.key} multiple freeSolo options={[]} value={Array.isArray(v) ? v : []} onChange={(e, next) => set(f.key, next.map(String))}
-              renderInput={(params) => <TextField {...params} label={f.label} required={f.required} error={Boolean(error)}
+              renderInput={(params) => <TextField {...params} inputProps={{ ...params.inputProps, ...plainInputAttrs(`recipe ${f.key}`) }} label={f.label} required={f.required} error={Boolean(error)}
                 helperText={error || f.help || 'Type one and press Enter.'} />} />
           )
         }
         if (f.kind === 'number') {
           return (
             <TextField key={f.key} type="number" label={f.label} required={f.required} value={v ?? ''} error={Boolean(error)} helperText={error || f.help}
-              slotProps={{ htmlInput: { min: f.min ?? undefined, max: f.max ?? undefined } }}
+              slotProps={{ htmlInput: { min: f.min ?? undefined, max: f.max ?? undefined, ...plainInputAttrs(`recipe ${f.key}`) } }}
               onChange={(e) => set(f.key, e.target.value === '' ? undefined : Number(e.target.value))} />
           )
         }
         return (
           <TextField key={f.key} label={f.label} required={f.required} value={v ?? ''} error={Boolean(error)} helperText={error || f.help}
-            multiline={(f.max ?? 0) > 200} slotProps={{ htmlInput: { maxLength: f.max ?? undefined } }}
+            multiline={(f.max ?? 0) > 200} slotProps={{ htmlInput: { maxLength: f.max ?? undefined, ...plainInputAttrs(`recipe ${f.key}`) } }}
             onChange={(e) => set(f.key, e.target.value)} />
         )
       })}

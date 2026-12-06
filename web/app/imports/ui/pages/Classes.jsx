@@ -26,6 +26,7 @@ import Typography from '@mui/material/Typography'
 import AppPage from '../common/AppPage'
 import { qrSvg } from '../../api/common/qr-svg.mjs'
 import { LINK_KEY, classLine, copyTargets, itNote } from '../classes/school-signin.mjs'
+import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 const ATTEST = 'My school has authorized using Slatebox for my class.'
 const reasonOf = (error, fallback) => error?.reason || error?.message || fallback
@@ -198,7 +199,7 @@ function ConnectSchoolDialog({ open, onClose, onDone }) {
         <TextField label="Server address (https://…)" value={form.baseUrl} onChange={set('baseUrl')} fullWidth size="small" sx={{ mt: 1 }} />
         <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
           <TextField label="Client ID" value={form.clientId} onChange={set('clientId')} fullWidth size="small" />
-          <TextField label="Client secret" type="password" value={form.clientSecret} onChange={set('clientSecret')} fullWidth size="small" autoComplete="off" />
+          <TextField label="Client secret" type="password" value={form.clientSecret} onChange={set('clientSecret')} fullWidth size="small" slotProps={{ htmlInput: secretInputAttrs('roster client secret') }} />
         </Box>
         <TextField label="Token address (if your server gave one)" value={form.tokenUrl} onChange={set('tokenUrl')} fullWidth size="small" sx={{ mt: 1 }} />
         <FormControlLabel control={<Switch size="small" checked={form.auth === 'oauth1'} onChange={(e) => setForm({ ...form, auth: e.target.checked ? 'oauth1' : 'oauth2' })} />} label="My server uses OAuth 1.0a (older Aeries)" />

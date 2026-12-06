@@ -19,6 +19,7 @@ import VendorLinks from '/imports/ui/components/VendorLinks.jsx'
 import { enterpriseSlots } from '/imports/api/client/enterprise-slots.mjs'
 import { followSignIn, openSignInWindow } from './signin'
 import { useSheet } from './sheet'
+import { plainInputAttrs, secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 export const errorText = (error) => {
   enterpriseSlots.lockIfRefused(error)
@@ -75,9 +76,9 @@ function ConnectForm({ tool, onDone, onCancel }) {
           {f.options.map((o) => <MenuItem key={o.id} value={o.id}>{o.name}</MenuItem>)}
         </TextField>
       ) : (
-        <TextField key={f.id} size="small" label={f.label} required={f.required} type={f.mask ? 'password' : 'text'} autoComplete="off" placeholder={f.placeholder}
+        <TextField key={f.id} size="small" label={f.label} required={f.required} type={f.mask ? 'password' : 'text'} placeholder={f.placeholder}
           value={values[f.id]} helperText={f.help} onChange={(e) => setValues((v) => ({ ...v, [f.id]: e.target.value }))}
-          inputProps={{ spellCheck: false, 'data-compliance-field': f.id }} />
+          inputProps={{ spellCheck: false, ...(f.mask ? secretInputAttrs(`compliance ${f.id}`) : plainInputAttrs(`compliance ${f.id}`)), 'data-compliance-field': f.id }} />
       )))}
       <VendorLinks links={tool.links} vendor={tool.id} />
       <Typography variant="caption" color="text.secondary">

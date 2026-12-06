@@ -14,6 +14,7 @@ import Alert from '@mui/material/Alert'
 import CONSTANTS from '../../../api/common/constants'
 import { modelKeyLinks } from '../../../api/common/vendor-links.mjs'
 import VendorLinks from '../VendorLinks'
+import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 // Own AI and Daily keys, for a person or (admins) their team. Keys are encrypted on the
 // server and only the last four characters come back.
@@ -90,7 +91,8 @@ export default function OwnKeys({ owner = 'me', onChange }) {
               <TextField fullWidth margin="dense" label="Model" value={model} onChange={e => setModel(e.target.value)} />
             </>
           )}
-          <TextField fullWidth margin="dense" type="password" autoComplete="off" label={provider === 'openai-compatible' ? 'Key (if your model needs one)' : 'Key'} value={key} onChange={e => setKey(e.target.value)} />
+          <TextField fullWidth margin="dense" type="password" label={provider === 'openai-compatible' ? 'Key (if your model needs one)' : 'Key'} value={key} onChange={e => setKey(e.target.value)}
+            slotProps={{ htmlInput: secretInputAttrs('own model key') }} />
           <VendorLinks links={modelKeyLinks(provider)} vendor={provider} />
           {error && <Alert severity="warning" sx={{ mt: 1 }}>{error}</Alert>}
         </DialogContent>

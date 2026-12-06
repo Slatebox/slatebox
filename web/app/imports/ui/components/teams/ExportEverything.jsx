@@ -9,6 +9,7 @@ import Button from '@mui/material/Button'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { AccountActions, AccountPanel, AccountSection, FinePrint, SPACE } from '../../common/AccountLayout'
+import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 const MIN = 12
 // The server's rule (server/team-export/archive.mjs passphraseProblem): a passphrase that starts or
@@ -90,7 +91,7 @@ export default function ExportEverything() {
             onChange={(event) => setPassphrase(event.target.value)}
             error={tooShort || Boolean(problem)}
             helperText={tooShort ? `Use at least ${MIN} characters.` : problem || ' '}
-            inputProps={{ 'data-testid': 'export-passphrase' }}
+            inputProps={{ ...secretInputAttrs('export phrase'), 'data-testid': 'export-passphrase' }}
           />
           <TextField
             type="password"
@@ -100,7 +101,7 @@ export default function ExportEverything() {
             onChange={(event) => setAgain(event.target.value)}
             error={mismatch}
             helperText={mismatch ? 'The passphrases differ.' : ' '}
-            inputProps={{ 'data-testid': 'export-passphrase-again' }}
+            inputProps={{ ...secretInputAttrs('export phrase again'), 'data-testid': 'export-passphrase-again' }}
           />
         </Box>
         <AccountActions sx={{ pt: 0 }}>

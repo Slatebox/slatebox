@@ -21,6 +21,7 @@ import { PRESET_CHOICES, PRESET_FIELDS, copyRows, redirectUriFor } from './secur
 import CopyValue from './CopyValue'
 import DomainsCard from './DomainsCard'
 import RequireSsoCard from './RequireSsoCard'
+import { plainInputAttrs, secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 const card = (theme) => ({
   bgcolor: '#fffef8', border: '1px solid #e1e3d6', borderRadius: '14px', p: { xs: 2, sm: 2.5 }, minWidth: 0, display: 'grid', gap: 2,
@@ -97,10 +98,10 @@ function ConnectionDialog({ open, onClose, editing = null, origin, act }) {
           onChange={(e) => setValues((v) => ({ ...v, label: e.target.value }))} />
         {fields.map((f) => (
           <TextField key={f.name} size="small" label={f.label} placeholder={f.placeholder} value={values[f.name] ?? ''}
-            type={f.secret ? 'password' : 'text'} autoComplete="off" multiline={Boolean(f.multiline)} minRows={f.multiline ? 4 : undefined}
+            type={f.secret ? 'password' : 'text'} multiline={Boolean(f.multiline)} minRows={f.multiline ? 4 : undefined}
             onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.value }))}
             helperText={f.secret && editing?.oidc?.secretSaved ? `A secret is saved (fingerprint ${editing.oidc.secretFingerprint}). Leave empty to keep it.` : f.help}
-            inputProps={{ 'data-field': f.name, spellCheck: false }} />
+            inputProps={{ ...(f.secret ? secretInputAttrs(`sso ${f.name}`) : plainInputAttrs(`sso ${f.name}`)), 'data-field': f.name, spellCheck: false }} />
         ))}
         {error && <Alert severity="error">{error}</Alert>}
       </DialogContent>

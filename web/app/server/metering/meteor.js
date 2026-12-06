@@ -46,6 +46,7 @@ import { meterAlert } from '../email/templates.mjs'
 import { alertMessageId, deliverAlert } from '../admin-alerts.mjs'
 import { memberSelector } from '../teams/memberships.mjs'
 import { STAFF_ALERT_STAGES, STAFF_ALERT_TEXT, isStaff, staffAlertStage, staffCapValue, staffDomainsValue, staffMonthKey } from './staff.mjs'
+import { emailsOfUser, pastedSecretProblem } from '/imports/api/common/pasted-secret.mjs'
 
 // Decided once at startup: a Cloud server without metering.enabled stops here (policy.mjs), and
 // the meter runs only on Slatebox Cloud by its signed Cloud key (cloud-lock.mjs): a self-hosted
@@ -722,6 +723,9 @@ Meteor.methods({
     const owner = await keyOwnerFor(user, input.owner, true)
     const secret = (input.key || '').trim()
     if (/[\r\n]/.test(secret) || secret.length > 400) throw new Meteor.Error('invalid-key', 'Paste the key on one line.')
+    // never a sign-in a browser filled in (2026-12-06), checked before the key is tried with the provider
+    const pasted = pastedSecretProblem(secret, { label: 'key', emails: emailsOfUser(user) })
+    if (pasted) throw new Meteor.Error('invalid-key', pasted)
     let baseUrl, model
     if (input.provider === 'openai-compatible') {
       // a person's endpoint: public https only, and its name must not resolve to a private address

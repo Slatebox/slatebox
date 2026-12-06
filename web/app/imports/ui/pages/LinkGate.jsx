@@ -13,6 +13,7 @@ import AppPage from '../common/AppPage'
 import EmptyState from '../components/EmptyState'
 import CONSTANTS from '../../api/common/constants'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
+import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 export default function LinkGate() {
   const { key } = useParams()
@@ -60,7 +61,7 @@ export default function LinkGate() {
     <AppPage title="This slate needs a password" subtitle="Enter the password the person who shared the link gave you.">
       <Box component="form" onSubmit={enter} data-link-gate="" sx={{ maxWidth: 420, display: 'grid', gap: 2 }}>
         <TextField type="password" label="Password" value={password} autoFocus onChange={(e) => setPassword(e.target.value)}
-          error={Boolean(error)} helperText={error || ' '} slotProps={{ htmlInput: { maxLength: 128, autoComplete: 'off', 'data-gate-password': '' } }} />
+          error={Boolean(error)} helperText={error || ' '} slotProps={{ htmlInput: { maxLength: 128, ...secretInputAttrs('link guard'), 'data-gate-password': '' } }} />
         <Button type="submit" variant="contained" disableElevation size="large" disabled={!password || busy}>Open slate</Button>
       </Box>
     </AppPage>

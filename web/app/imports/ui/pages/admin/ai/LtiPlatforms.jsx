@@ -6,6 +6,7 @@ import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
+import { plainInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 // Admin › Integration apps › LMSs (LTI 1.3): the learning management systems that open Slatebox
 // (Canvas, Moodle, Schoology, Blackboard Learn, D2L Brightspace, Sakai). An LMS that supports
@@ -77,7 +78,7 @@ function ManualForm({ onSaved, onCancel }) {
       {FORM_ROWS.map(([key, label, placeholder]) => (
         <TextField key={key} size="small" label={label} placeholder={placeholder} value={form[key]}
           onChange={(e) => setForm({ ...form, [key]: e.target.value })}
-          inputProps={{ spellCheck: false, autoComplete: 'off', 'data-lti-field': key }} />
+          inputProps={{ spellCheck: false, ...plainInputAttrs(`lti ${key}`), 'data-lti-field': key }} />
       ))}
       <Box sx={{ gridColumn: '1 / -1', display: 'flex', gap: 1 }}>
         <Button variant="contained" size="small" onClick={save} disabled={busy}>Save</Button>
