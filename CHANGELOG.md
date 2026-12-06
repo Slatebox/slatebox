@@ -20,6 +20,15 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.10.11] - 2026-12-06
+
+### Fixed
+
+- **learn:** a learner on a built-in version the server can no longer answer moves to the latest ([706b55d6](https://github.com/Slatebox/slatebox/commit/706b55d619445e64951a55346319aedf6bfd258b))
+- **learn:** two 390 course player findings: the claim note wraps across the stage; the certificate toast closes ([ee564bfb](https://github.com/Slatebox/slatebox/commit/ee564bfb0d694f14ef7020d2fb84243e108269cf))
+- **learn:** a wrong course answer is answered again by a move, no Try again ([bb522626](https://github.com/Slatebox/slatebox/commit/bb5226261f1bcc4f476291f96dc1f7654393686c))
+- **launch-slate:** drawing asks on a board slate go to the canvas, not the board turn ([01739256](https://github.com/Slatebox/slatebox/commit/01739256a4f079cb24b1d5ddd92dcd6054e9adf7))
+
 ## [2.10.10] - 2026-12-05
 
 ### Added
@@ -2624,7 +2633,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.10.10...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.10.11...HEAD
+[2.10.11]: https://github.com/Slatebox/slatebox/compare/v2.10.10...v2.10.11
 [2.10.10]: https://github.com/Slatebox/slatebox/compare/v2.10.9...v2.10.10
 [2.10.9]: https://github.com/Slatebox/slatebox/compare/v2.10.8...v2.10.9
 [2.10.8]: https://github.com/Slatebox/slatebox/compare/v2.10.7...v2.10.8
