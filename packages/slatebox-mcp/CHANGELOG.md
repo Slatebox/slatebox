@@ -13,6 +13,12 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.20.12] - 2026-12-06
+
+### Added
+
+- **launch:** per-network knobs for the start allowance and the course builder ([3cbcc0c5](https://github.com/Slatebox/slatebox/commit/3cbcc0c5c82e551fc6a3794b3574d08e63a25126))
+
 ## [0.20.11] - 2026-12-06
 
 ### Added
@@ -617,7 +623,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.11...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.12...HEAD
+[0.20.12]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.11...slatebox-mcp%400.20.12
 [0.20.11]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.10...slatebox-mcp%400.20.11
 [0.20.10]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.9...slatebox-mcp%400.20.10
 [0.20.9]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.8...slatebox-mcp%400.20.9
