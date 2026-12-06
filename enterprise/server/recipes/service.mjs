@@ -28,6 +28,7 @@ import { eventsFor } from '../../common/recipes/events.mjs'
 import { RECIPES_OFF, RECIPES_OFF_TEAM, STATE_WORDS, runsFor } from '../../common/recipes/words.mjs'
 import { nextDueFor, RECIPE_LIMITS } from './queue.mjs'
 import { docOf } from './store.mjs'
+import { CREDITS_REASON, CREDITS_WORDS } from './credits-pause.mjs'
 import { newSecret, ROTATION_OVERLAP_MS } from './webhooks/sign.mjs'
 import { hostOf } from './webhooks/outbound.mjs'
 import { canGiveBack, giveBack, makeMine } from './ownership.mjs'
@@ -210,7 +211,8 @@ export function createRecipeService(deps) {
     return {
       instanceId: instance._id, recipeId: instance.recipeId, projectId: instance.projectId, name: instance.name,
       agentName: manifest?.agentName || instance.recipeId, runsFor: runsFor(manifest?.agentName || instance.recipeId, first),
-      state: instance.state, stateText: STATE_WORDS[instance.state] || instance.state, pausedReason: instance.pausedReason ?? null,
+      // paused for want of agent credits: the words say so and what to do (credits-pause.mjs), for the app and agents alike
+      state: instance.state, stateText: instance.state === 'paused' && instance.pausedReason === CREDITS_REASON ? CREDITS_WORDS.paused : STATE_WORDS[instance.state] || instance.state, pausedReason: instance.pausedReason ?? null,
       applyMode: instance.applyMode, firstRunKept: Boolean(instance.firstRunKept), canAuto: Boolean(instance.firstRunKept),
       config: instance.config, triggers: instance.triggers,
       nextRunAt: instance.nextDueAt ? new Date(instance.nextDueAt).toISOString() : null,

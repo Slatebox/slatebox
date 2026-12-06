@@ -36,7 +36,12 @@ export const PAUSED_WORDS = Object.freeze({
   permissions_changed: { label: 'Paused', color: 'warning', help: 'Its integration’s permissions changed. Check them, then resume it.' },
   uninstalled: { label: 'Paused', color: 'warning', help: 'The Slatebox app was removed from its integration. Add it again, then resume it.' },
   unknown_recipe: { label: 'Paused', color: 'warning', help: 'This server no longer carries this recipe.' },
+  credits: { label: 'Out of agent credits', color: 'warning', help: 'Paused: out of agent credits. Add your own key or top up. It starts again on its own when credits are back, or choose Resume.' },
 })
+/** Paused because its person is out of agent credits (the card offers the way to add them). */
+export const creditsPaused = (instance) => instance?.state === 'paused' && instance?.pausedReason === 'credits'
+export const CREDITS_PAUSED_LINE = 'Paused: out of agent credits. Add your own key or top up.'
+export const CREDITS_ACTION = { label: 'Add credits or your own key', to: '/profile?tab=credits' }
 /** The chip for an instance: its state, or why it was paused. */
 export const instanceChip = (instance) => (instance?.state === 'paused' && PAUSED_WORDS[instance.pausedReason]) || stateChip(instance?.state)
 /** States a person can resume from (Resume runs it again; sign-in and access need fixing first). */

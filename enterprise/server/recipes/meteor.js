@@ -40,7 +40,9 @@ import { connectorSettings } from '../connector-settings.mjs'
 import { quarantine } from '../results.mjs'
 import { addCredentialUser } from '../credential-users.mjs'
 import { COLLECTIONS, createRecipeStore } from './store.mjs'
-import { createRecipeQueue, createScheduler, RECIPE_LIMITS } from './queue.mjs'
+import { createRecipeQueue, createScheduler, nextDueFor, RECIPE_LIMITS } from './queue.mjs'
+import { CREDITS_REASON, createCreditsResume } from './credits-pause.mjs'
+import { aiRefusal, userFields as meterUserFields } from '/server/metering/meteor.js'
 import { createRunner } from './runner.mjs'
 import { createSlateSaveListener } from './slate-saves.mjs'
 import { createPermissions } from './permissions.mjs'
@@ -51,7 +53,7 @@ import { createHookAuthority } from './webhooks/authority.mjs'
 import { createRecipeService } from './service.mjs'
 import { createInstallService } from './install.mjs'
 import { setInstallReturn } from './install-return.mjs'
-import { createRecipeAI, recipeRequest, withRecipeAI } from './metering.mjs'
+import { createRecipeAI, recipeFeature, recipeRequest, runsWithoutAgent, withRecipeAI } from './metering.mjs'
 import { budgetLimits, createBudget } from './budgets.mjs'
 import { createDrafter, DRAFT_LIMITS, DRAFT_SCHEMA } from './draft.mjs'
 import { contentHash } from './reconcile.mjs'
@@ -256,6 +258,14 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     const statusId = instance?.slateMap?.[STATUS_ROLE]
     const shareId = statusId && (await Slates.findOneAsync({ _id: statusId }, { fields: { shareId: 1 } }))?.shareId
     if (shareId) await Messages.insertAsync({ author: 'Slatebox', timestamp: Date.now(), slateShareId: shareId, userId: 'slatebox', text: String(message.text || '').slice(0, 1000), type: 'chat' })
+    // Out of agent credits (credits-pause.mjs): the person's own notification too (the bell), once per pause, with the
+    // way to the recipe. No email: the pause mailer has no words for it.
+    if (message.code === `recipe_${CREDITS_REASON}` && userId && instance?.projectId) {
+      await Messages.insertAsync({
+        timestamp: Date.now(), userId, text: String(message.text || '').slice(0, 1000), read: false, priority: 5,
+        type: CONSTANTS.messageTypes.system, action: { type: CONSTANTS.messageActionTypes.link, url: `/projects/${encodeURIComponent(instance.projectId)}?tab=recipes` },
+      })
+    }
   }
 
   // The email to the person a recipe runs for when it pauses itself (pause-mail.mjs): only where this
@@ -310,6 +320,18 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     onUnexpected: (error, where) => console.warn('[recipes] run failed', where.recipeId, where.runId, String(error?.stack || error).split('\n').slice(0, 6).join(' | ')),
     // Living architecture's Diagrams as code follow its slates after each of its runs (the service is made below)
     onRunDone: (instance) => (instance?.recipeId === 'github-architecture' ? service?.refreshCompanions(instance._id) : null),
+  })
+  // Recipes paused for want of agent credits (credits-pause.mjs): resumed once the meter's own precheck says their
+  // person may start the agent again (a new month or day, a top-up, Pro, their own key), as recipes.resume would.
+  const creditsResume = createCreditsResume({
+    store, clock, nextDueFor, audit,
+    emit: (event) => outbound.emit(event),
+    canRun: async (instance) => {
+      const manifest = recipeFor(instance)?.manifest || null
+      if (runsWithoutAgent(instance, manifest)) return true
+      const user = await Meteor.users.findOneAsync(instance.ownerId, meterUserFields)
+      return Boolean(user) && !(await aiRefusal(user, recipeFeature(manifest)))
+    },
   })
   // Slate saves, for the recipes that keep a slate in step with a file (slate_saved triggers).
   const slateSaves = createSlateSaveListener({ store, queue, clock })
@@ -473,6 +495,8 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     every(30000, 'scheduler', () => scheduler.tick())
     every(10000, 'queue', drain)
     every(15000, 'deliveries', () => outbound.deliverDue())
+    // recipes paused for want of agent credits start again once their person can run the agent (credits-pause.mjs)
+    every(600000, 'credits', () => creditsResume.sweep())
     every(3600000, 'sweep', async () => {
       await queue.reclaim()
       const now = new Date()

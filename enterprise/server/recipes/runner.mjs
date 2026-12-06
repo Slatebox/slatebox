@@ -28,6 +28,7 @@ import { createRecipeContext } from './context.mjs'
 import { createRecipeAI, recipeFeature } from './metering.mjs'
 import { recipePrincipal, recipeTokenId, savesDirectly } from './principal.mjs'
 import { isRetryable, logLine, RECIPE_LIMITS } from './queue.mjs'
+import { CREDITS_REASON, CREDITS_WORDS, isOutOfCredits } from './credits-pause.mjs'
 
 // A slate or board that refused what the recipe asked (409 edit_refused and the like, never a slate
 // that changed while it worked): trying again gives the same answer, so the run skips that slate,
@@ -115,7 +116,11 @@ export function createRunner(deps) {
     await store.runs.updateMany({ instanceId: instance._id, state: 'running', ...(run?._id && { _id: { $ne: run._id } }) }, { $set: { cancelRequested: true, cancelledBy: null } })
     await emitSafe({ type: 'recipe.paused', instance, run, data: { reason, by: null } })
     await audit({ action: 'recipe.paused', instance, details: { instanceId: instance._id, reason } })
-    await notify(instance.ownerId, { code: `recipe_${reason}`, instanceId: instance._id, projectId: instance.projectId, text: `${instance.name} stopped: ${reasonText(reason)}` }).catch(() => {})
+    // out of credits: one notification for the pause, never one per refused run (credits-pause.mjs)
+    if (reason !== CREDITS_REASON || moved.modifiedCount > 0) {
+      const text = reason === CREDITS_REASON ? CREDITS_WORDS.notice(instance.name) : `${instance.name} stopped: ${reasonText(reason)}`
+      await notify(instance.ownerId, { code: `recipe_${reason}`, instanceId: instance._id, projectId: instance.projectId, text }).catch(() => {})
+    }
     if (moved.modifiedCount > 0) await tellOwner(instance, reason)
   }
 
@@ -656,6 +661,16 @@ export function createRunner(deps) {
         const done = await finish({ state: 'skipped', skippedReason: error.reason, log: [...log, logLine(clock(), 'warn', error.reason, error.message)] })
         return { state: done.state }
       }
+      // The meter refused the agent for want of credits (credits-pause.mjs): trying again on the next push or schedule
+      // only fails again, so the first such failure pauses the recipe, with one notification; it resumes on its own
+      // once credits are back (next month, a top-up, its person's own key), or when the person presses Resume.
+      if (!aborted && run.mode !== 'preview' && isOutOfCredits(error)) {
+        const code = String(error.error).slice(0, 60)
+        const done = await finish({ state: 'failed', log: [...log, logLine(clock(), 'warn', 'out_of_credits', CREDITS_WORDS.paused)], error: { name: 'Error', status: 402, code }, retryable: false, changes: progress.changes })
+        await stopInstance(instance, 'paused', CREDITS_REASON, run)
+        await emitSafe({ type: 'run.failed', instance, run, data: { name: 'Error', status: 402, code } })
+        return { state: done.state, error: { name: 'Error', status: 402, code } }
+      }
       if (error instanceof InterceptFailed) {
         const done = await finish({ state: 'skipped', skippedReason: 'hook_failed', log: [...log, logLine(clock(), 'warn', 'hook_failed', error.message)] })
         return { state: done.state }
@@ -1000,5 +1015,6 @@ function reasonText(reason) {
     unknown_recipe: 'this server does not carry that recipe.',
     uninstalled: 'the app was removed from the integration.',
     permissions_changed: 'the integration\'s permissions changed.',
+    credits: 'it is out of agent credits. Add your own key or top up; it starts again on its own when credits are back.',
   }[reason] || 'it was paused.'
 }

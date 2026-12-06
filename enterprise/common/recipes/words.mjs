@@ -61,6 +61,8 @@ export const PAUSE_REASON_WORDS = Object.freeze({
   permissions_changed: 'Paused: the integration\'s permissions changed',
   grant_revoked: 'Paused: a permission it used was taken back',
   uninstalled: 'Paused: the app was removed from the integration',
+  // the person it runs for is out of agent credits (enterprise/server/recipes/credits-pause.mjs); it resumes on its own
+  credits: 'Paused: out of agent credits. Add your own key or top up.',
 })
 
 export const RECIPES_OFF = 'An admin turns recipes on in Admin › Recipes.'

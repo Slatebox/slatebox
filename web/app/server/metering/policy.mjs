@@ -8,6 +8,7 @@ import { DEFAULT_GUEST_ALLOWANCE, DEFAULT_GUEST_ALLOWANCE_PER_ADDRESS, DEFAULT_P
 import { resolveAbsorbed } from './absorbed.mjs'
 import { DEFAULT_AGENT_ALLOWANCE, agentAllowanceCheck, agentPausedWords, agentUsedUpWords, resolveAgentAllowance } from './agent-allowance.mjs'
 import { DEFAULT_EDUCATION, resolveEducation } from './education-settings.mjs'
+import { DEFAULT_STAFF, STAFF_CAP_MESSAGE, resolveStaff, staffCapCheck } from './staff.mjs'
 
 // Pro's monthly price in words, from the one place it is written (pro/prices.mjs)
 const PRO_MONTH = proPriceWords('month').label
@@ -113,6 +114,10 @@ export const DEFAULT_METERING = Object.freeze({
   agentAllowance: DEFAULT_AGENT_ALLOWANCE,
   // free Slatebox Pro for verified teachers and staff (education.mjs): null amounts are Pro's
   education: DEFAULT_EDUCATION,
+  // Slatebox staff (staff.mjs): verified primary emails at these domains are not metered like customers,
+  // within one monthly safety cap for all staff together
+  staffDomains: DEFAULT_STAFF.staffDomains,
+  staffMonthlyCapMicros: DEFAULT_STAFF.staffMonthlyCapMicros,
   marginPercent: 5,
   // cardFee: 'included' (processing folded into the price) or 'absorb' (imports/api/billing/top-up.mjs)
   topUp: Object.freeze({ minCents: 1000, firstMaxCents: 2500, maxBalanceCents: 50000, holdHours: 24, cardFee: 'included' }),
@@ -252,6 +257,9 @@ export function resolveMetering({ stored = {}, deploy = {}, ownKeys = false } = 
     absorbed: resolveAbsorbed({ deploy: deploy?.absorbed, stored: stored?.absorbed }),
     // deploy settings metering.education, then an administrator's (Admin › Education; checked the same way)
     education: resolveEducation({ deploy: deploy?.education, stored: stored?.education }),
+    // deploy settings metering.staffDomains and metering.staffMonthlyCapMicros, then an administrator's
+    // (Admin › AI control › Slatebox staff; a wrong deploy value stops the start): staff.mjs
+    ...resolveStaff({ deploy, stored }),
     // whether own AI and call keys pay here (own-keys.mjs): the vault and the administrator's switch
     // say so at each read (meteor.js), never a stored meter setting
     ownKeys: ownKeys === true,
@@ -395,6 +403,7 @@ const wordsFor = settings => (settings?.ownKeys === true ? 'own' : 'cloud')
 // `settings.ownKeys` (own keys on) words it with own keys; `who.pool` words a team pool's month.
 const POOL_MESSAGES = Object.freeze({ 'ai-month': 'poolAiMonth', 'calls-month': 'poolCallsMonth', 'video-stage': 'poolCallsMonth' })
 export const messageFor = (code, who = null, settings = null) => {
+  if (code === 'staff-cap') return STAFF_CAP_MESSAGE
   const words = wordsFor(settings)
   // a Business pool's month is the team's (pool.mjs); its day caps are the person's, in Pro's words
   if (who?.pool && POOL_MESSAGES[code]) return copyFor(settings)[POOL_MESSAGES[code]] || COPY[POOL_MESSAGES[code]]
@@ -472,6 +481,8 @@ export const isPlanPaid = input => input?.planPaid === true && (PLAN_PAID_FEATUR
  * usage.allowanceToday: { feature: uses today } (allowance.mjs allowanceUsage). allowanceTaken: the
  *   allowance's hold was refused ('used-up' | 'paused', meter-core.mjs), so the meter decides.
  * person: { id, anonymous, emailVerified, freeStopped, included?, pro?, proPastDue?, creditShare?, pool?, education? }
+ *   staff: Slatebox staff (staff.mjs isStaff): AI, image search and image generation take the staff route
+ *   (usage.staffMonthMicros: all staff's spend and holds this month), unless their own key pays.
  *   education: a verified teacher or staff member (education.mjs): settings given are already theirs
  *   (creditsForEducation), and an ok free decision carries it for the hold.
  *   pool: a Slatebox Business team's shared pool ({ id, members }, pool.mjs); settings and the month's
@@ -481,7 +492,7 @@ export const isPlanPaid = input => input?.planPaid === true && (PLAN_PAID_FEATUR
  *   budget's stages do not apply. proPastDue: Pro whose last payment failed. creditShare: the
  *   part of this month Pro covers (monthShare), when less than all of it: the month's allowances
  *   are cut to it, and an ok decision carries it for the hold (meter-core.mjs).
- * → { ok: true, route: 'plan'|'byok'|'allowance'|'free'|'balance', payer, kind, keyOwner?, fellBackToVoice?, notice?,
+ * → { ok: true, route: 'plan'|'byok'|'staff'|'allowance'|'free'|'balance', payer, kind, keyOwner?, fellBackToVoice?, notice?,
  *     guest?, draftsPerDay?, perAddressPerDay?, pro?, creditShare?, allowance? }  (guest… on the guest route: see guestRoute)
  * → { ok: false, code, message, allowance?: 'used-up', limit?: 'agent' | 'personal' }
  *   limit: which free allowance ran out: the free agent requests (agent) or a personalization allowance (personal)
@@ -506,6 +517,9 @@ export function route(input) {
   // An own key that serves this request pays for it: it never uses the allowance.
   const family = settings?.ownKeys === true ? OWN_KEY_FAMILY[kind] : null
   const ownKey = Boolean(family && (keys.personal?.[family] || (teamId && keys.team?.[family])))
+  // Slatebox staff (staff.mjs): their agent requests skip every customer allowance and cap (and count in
+  // none of them), bounded only by the staff monthly safety cap. An own key of theirs still pays first.
+  if (!ownKey && person?.staff === true && !person.anonymous && STAFF_KINDS.has(kind)) return staffRoute(input)
   // The personalization allowance (allowance.mjs): Slatebox pays, on its own binding, counted in the
   // shared budget, with no Pro needed. Past it, the meter below decides as it always has.
   const allowance = ownKey || !settings ? null : allowanceCheck({
@@ -570,6 +584,18 @@ function agentRefusal(agent, decision, settings) {
   }
   if (agent.reason === 'busy') return { ...decision, message: paused }
   return paused ? { ...decision, message: `${paused} ${decision.message}` } : decision
+}
+
+// The kinds of use a staff account's requests skip customer metering for: Slatebox's AI and its image
+// services. Calls stay on the meter's own route (Pro credits, a balance or a call key).
+export const STAFF_KINDS = new Set(['ai', 'imageSearch', 'imageGeneration'])
+
+// The staff route (staff.mjs): refused only by the staff monthly safety cap; never Pro credits, the
+// allowances, the shared budget's stages or a guest or network cap.
+function staffRoute(input) {
+  const { kind, person, settings } = input
+  if (staffCapCheck({ usage: input.usage || {}, estimateMicros: input.estimateMicros ?? 0, settings })) return refuse('staff-cap', STAFF_CAP_MESSAGE)
+  return { ok: true, route: 'staff', payer: { type: 'user', id: person.id }, kind, staff: true }
 }
 
 // The meter's own decision, without the allowance.

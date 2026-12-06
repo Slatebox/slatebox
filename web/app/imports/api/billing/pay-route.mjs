@@ -20,7 +20,8 @@ export const PAY_ACTIONS = Object.freeze(['pro', 'topup', 'card', 'manage', 'ver
 const PRO_CODES = new Set(['pro', 'pro-images', 'pro-calls', 'pro-voice'])
 // the included amount or a balance ran out, or the shared budget paused it: a top-up pays for more
 const TOP_UP_CODES = new Set(['ai-today', 'ai-month', 'ai-paused', 'calls-today', 'calls-month', 'calls-paused', 'video-stage', 'balance'])
-const HELP_CODES = new Set(['frozen', 'free-stopped'])
+// staff-cap: Slatebox staff's monthly safety cap (server/metering/staff.mjs): an administrator raises it, nobody pays
+const HELP_CODES = new Set(['frozen', 'free-stopped', 'staff-cap'])
 
 /** Every refusal code the meter gives that pay-route answers (scripts/pay-route.test.mjs reads the meter's). */
 export const PAY_CODES = Object.freeze([
