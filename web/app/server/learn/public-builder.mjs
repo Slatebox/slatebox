@@ -1643,7 +1643,7 @@ export function createPublicCourseBuilder({
   const resourceView = (doc, extra = {}) => ({
     resourceId: doc._id, kind: doc.kind, readable: true, title: doc.title, author: normalizeByline(doc.author), site: doc.site || '',
     url: doc.kind === 'url' ? doc.canonicalUrl || doc.sourceUrl || '' : hosted(doc._id), words: doc.words, truncated: Boolean(doc.truncated),
-    credit: doc.author || doc.site || '', own: Boolean(doc.own), ...extra,
+    credit: normalizeByline(doc.author) || doc.site || '', own: Boolean(doc.own), ...extra,
   })
   // whether this person may make a course from resources now (Pro on Cloud, or a free try left); throws the upgrade
   async function resourceGate(person) {
@@ -1758,6 +1758,8 @@ export function createPublicCourseBuilder({
     const own = docs.every((d) => d.kind === 'slate' && d.own)
     const drafted = {
       _id: id, userId: person.userId, guest: Boolean(person.guest), mode: 'resources', topic: normalizeText(topic, TOPIC_MAX_CHARS) || words(ordered[0].title, TOPIC_MAX_CHARS),
+      // a topic the person typed is checked as theirs (classifyMaterial typed), not as one drawn from the material
+      topicTyped: Boolean(normalizeText(topic, TOPIC_MAX_CHARS)),
       resources: ordered.map((d, i) => ({ resourceId: d._id, kind: d.kind, title: d.title, author: normalizeByline(d.author), site: d.site || '', url: d.kind === 'url' ? d.canonicalUrl || d.sourceUrl || '' : hosted(d._id), words: d.words || 0, license: d.license || '', role: i === 0 ? 'spine' : 'support' })),
       brief: wish,
       attestation: needsWord ? { at, version: ATTEST_VERSION, words: ATTEST_WORDS.confirm, credit: normalizeText(credit, 120), own, by: principal?.kind === 'agent' ? 'agent' : 'person', resources: docs.map((d) => ({ resourceId: d._id, sha256: d.sha256 })) } : { at, version: ATTEST_VERSION, own: true, by: 'own-slates', resources: docs.map((d) => ({ resourceId: d._id, sha256: d.sha256 })) },
@@ -1804,7 +1806,7 @@ export function createPublicCourseBuilder({
   async function scopeOf(principal, person, draft, { topic, angle = '', docs = null }) {
     if (draft.mode === 'resources') {
       const material = docs || await loadResources(person, list(draft.resources).map((r) => r.resourceId))
-      return classifyMaterial(topic, { angle, classifier: async () => readToolInput(await ask(person, draft, materialRequest({ topic, angle, resources: material }), principal), ['verdict']) })
+      return classifyMaterial(topic, { angle, typed: draft.topicTyped === true, classifier: async () => readToolInput(await ask(person, draft, materialRequest({ topic, angle, resources: material }), principal), ['verdict']) })
     }
     return classifyTopic(topic, { angle, classifier: async () => readToolInput(await ask(person, draft, scopeRequest({ topic, angle }), principal), ['verdict']) })
   }
