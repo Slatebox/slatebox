@@ -56,6 +56,18 @@ export async function linkedSlates(look, shareIds) {
 }
 
 /**
+ * trail.get's answer ({ trail, links }) for a look: the action's and the signed-out visitor's method
+ * (server/methods/slate-trail.js trail.visitor) answer alike. Review 2026-12-06: someone signed out on a
+ * public architecture slate was refused trail.get (it needs a session) and saw "Slate › Slate".
+ */
+export async function trailAnswer(look, { shareId, links = [] } = {}) {
+  const trail = await walkTrail(look, shareId)
+  if (!trail.length) return { trail: [], links: [] }
+  const named = (Array.isArray(links) ? links : []).filter((id) => typeof id === 'string')
+  return { trail, links: await linkedSlates(look, named) }
+}
+
+/**
  * Whether `parent` may be set as the parent of `child`: another slate, both readable, and no loop
  * (the parent's own trail does not pass through the child).
  */

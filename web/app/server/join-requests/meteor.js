@@ -17,7 +17,7 @@ import CONSTANTS from '../../imports/api/common/constants'
 import AuthManager from '../../imports/api/common/AuthManager'
 import { Messages, Organizations, Permissions, Slates } from '../../imports/api/common/models'
 import { ARCH_STEPS, cleanLabel } from '../../imports/api/common/growth.mjs'
-import { campaignOfRepo } from '../../imports/api/common/architecture-public.mjs'
+import { campaignOfRepo, viewerBarAnswer } from '../../imports/api/common/architecture-public.mjs'
 import { audit } from '../audit/recorder.mjs'
 import { membersChanged } from '../methods/business'
 import { SsoConnections } from '../sso'
@@ -137,14 +137,10 @@ Meteor.methods({
     const found = await publicArchitecture(shareId)
     if (!found) return null
     const user = this.userId ? await Meteor.users.findOneAsync(this.userId, { fields: { orgId: 1, isAnonymous: 1 } }) : null
-    const join = found.org ? await joinRequests.state(user, found.org._id) : null
-    return {
-      repo: found.found.repo,
-      team: found.org && join !== 'closed' ? { id: found.org._id, name: found.org.name } : null,
-      join,
-      // the team's own people and the project's see the bar too, without the asks
-      member: Boolean(user?.orgId && found.org && user.orgId === found.org._id),
-    }
+    // Someone signed out (or a guest) is never told whose team keeps it, nor offered to join it
+    // (viewerBarAnswer; review 2026-12-06: the bar named the owning team to anyone with the link).
+    const join = found.org && user && !user.isAnonymous ? await joinRequests.state(user, found.org._id) : null
+    return viewerBarAnswer({ repo: found.found.repo, org: found.org && { id: found.org._id, name: found.org.name }, user, join })
   },
   // A step of the growth funnel on these pages: { step: view|make|join, shareId, source?, campaign?, probe? }.
   async [CONSTANTS.methods.architecturePublic.event](input) {

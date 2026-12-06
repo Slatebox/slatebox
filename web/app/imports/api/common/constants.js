@@ -501,6 +501,8 @@ const CONSTANTS = {
       getSnapshots: 'slates.getSnapshots',
       // nested-slate navigation: the trail above a slate and its linked slates; a slate's parent
       trail: 'trail.get',
+      // the same answer for someone signed out (trail.get needs a session)
+      trailVisitor: 'trail.visitor',
       setParent: 'trail.setParent',
     },
     slateAccess: {

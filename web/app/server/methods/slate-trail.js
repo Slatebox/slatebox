@@ -13,6 +13,7 @@ import { slateOpenStores } from './slates'
 import { trash } from '../trash/meteor'
 import apiTokenService from '../api-token-auth.mjs'
 import { tokenLike } from '../actions/principal.mjs'
+import { trailAnswer, validShareId } from '../common/slate-trail.mjs'
 
 const levelOf = (v) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 40) : null)
 let origins = null
@@ -57,5 +58,19 @@ export const slateTrail = {
   setParent: (shareId, parent) => Slates.updateAsync({ shareId }, parent ? { $set: { 'options.up': { shareId: parent } } } : { $unset: { 'options.up': '' } }),
 }
 
+// Someone signed out (a public or unlisted slate opened by its link): trail.get needs a session, so the
+// canvas asks here. The walk asks the canvas's own answer for a person with no account (openSlateRole with
+// no user), so it names only slates anyone with their link opens; never for a session (trail.get is theirs).
+Meteor.methods({
+  async [CONSTANTS.methods.slates.trailVisitor](input) {
+    if (this.userId) throw new Meteor.Error('signed-in', 'Signed in: ask trail.get.')
+    if (!input || typeof input !== 'object' || !validShareId(input.shareId)) throw new Meteor.Error('invalid-argument', 'A slate is named by its share id.')
+    const links = Array.isArray(input.links) ? input.links.slice(0, 40) : []
+    return trailAnswer(lookFor(null), { shareId: input.shareId, links })
+  },
+})
+
+DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.slates.trailVisitor, connectionId: () => true }, 120, 60_000)
+DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.slates.trailVisitor, clientAddress: () => true }, 600, 3_600_000)
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.slates.trail, connectionId: () => true }, 120, 60_000)
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.slates.setParent, connectionId: () => true }, 30, 60_000)

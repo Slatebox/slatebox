@@ -59,7 +59,9 @@ export function useSlateTrail({ shareId, v2 }) {
     let answer = { trail: [], links: [] }
     try {
       // at most 40 linked slates are looked up (trail.get)
-      answer = await Meteor.callAsync(CONSTANTS.methods.slates.trail, { shareId, links: links.map((l) => l.shareId).slice(0, 40) })
+      // someone signed out asks trail.visitor (trail.get needs a session): the crumbs carry the slates' real names
+      const method = Meteor.userId() ? CONSTANTS.methods.slates.trail : CONSTANTS.methods.slates.trailVisitor
+      answer = await Meteor.callAsync(method, { shareId, links: links.map((l) => l.shareId).slice(0, 40) })
     } catch {
       /* offline or refused: the session's trail alone */
     }

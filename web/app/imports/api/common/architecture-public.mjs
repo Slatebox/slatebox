@@ -74,12 +74,35 @@ export function pageFooter({ site = SITE } = {}) {
   return `<sub>Diagrams kept by [Slatebox](${url.href}) Living architecture.</sub>`
 }
 
-/** The viewer bar's words on a slate opened this way. */
-export function viewerBarWords({ repo, teamName = null }) {
+/**
+ * The viewer bar's words on a slate opened this way. Someone signed out never sees the team's name nor an
+ * offer to join it (review 2026-12-06: the chip named the owning team to anyone with the link): only make
+ * your own, or try Slatebox.
+ */
+export function viewerBarWords({ repo, teamName = null, signedOut = false }) {
   return {
     lead: `Architecture of ${repo || 'this repository'}, kept live by Slatebox`,
     make: 'Make one for your repo (free)',
-    join: teamName ? `Request to join ${teamName}` : null,
+    join: teamName && !signedOut ? `Request to join ${teamName}` : null,
+    try: signedOut ? 'Try Slatebox free' : null,
+  }
+}
+
+/**
+ * architecturePublic.view's answer: the repository, its team and whether this person may ask to join it.
+ * Signed out or a guest: no team, no join (the team's name never reaches someone without an account).
+ *   org   { id, name } of the slate's team, or null
+ *   user  { orgId, isAnonymous } or null
+ *   join  joinRequests.state for a signed-in account, or null
+ */
+export function viewerBarAnswer({ repo, org = null, user = null, join = null }) {
+  if (!user || user.isAnonymous) return { repo, team: null, join: null, member: false }
+  return {
+    repo,
+    team: org && join && join !== 'closed' ? { id: org.id, name: org.name } : null,
+    join,
+    // the team's own people and the project's see the bar too, without the asks
+    member: Boolean(user.orgId && org && user.orgId === org.id),
   }
 }
 

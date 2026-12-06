@@ -6,7 +6,7 @@
 // namespace of their own, not slates.*: the exec description keeps every slates.* line whole and has no room left.
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
-import { walkTrail, linkedSlates, parentAllowed, validShareId } from '../common/slate-trail.mjs'
+import { trailAnswer, parentAllowed, validShareId } from '../common/slate-trail.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { slateTarget } from '../audit/action-specs.mjs'
 
@@ -55,11 +55,7 @@ export const slatesTrail = defineAction({
   tool: { name: 'get_slate_trail', title: 'Read a slate\'s trail', description: 'Read the slates above a slate (its parents, top first) and whether the slates it links to are open to you.' },
   async handler(principal, input, { deps }) {
     if (!validShareId(input.shareId)) throw problem(400, 'invalid_request', 'A slate is named by its share id.')
-    const look = lookOf(deps, principal)
-    const trail = await walkTrail(look, input.shareId)
-    if (!trail.length) return { trail: [], links: [] }
-    const links = (input.links || []).filter((id) => typeof id === 'string')
-    return { trail, links: await linkedSlates(look, links) }
+    return trailAnswer(lookOf(deps, principal), { shareId: input.shareId, links: input.links || [] })
   },
 })
 

@@ -359,7 +359,9 @@ test('join: asked only from the team\'s own public architecture slate, never by 
   assert.doesNotMatch(bar, /auto: true|requestJoin\(\{ auto/)
   assert.doesNotMatch(bar, /useEffect\([^)]*requestJoin/s)
   assert.match(bar, /joinRequests\.request, view\.team\.id, \{ shareId \}/)
-  assert.match(bar, /rememberLoginReturn\(localStorage, `\/canvas\/\$\{shareId\}\?join=1`/)
+  // signed out, the bar never offers to join (review 2026-12-06: it named the team to anyone with the link):
+  // asking needs an account first, so no sign-in-then-ask return path is offered from the bar
+  assert.doesNotMatch(bar, /archJoinLoginPath|rememberLoginReturn/)
   const w = joinWorld()
   await w.users.updateOne({ _id: 'dev' }, { $set: { 'emails.0.verified': false } })
   await w.core.request('dev', 't1')
