@@ -116,6 +116,16 @@ export function besideBoardsPlan(plan, slate, { apply, areas = keepClearAreas(sl
   const moved = new Set()
   const operations = []
   for (const [index, op] of plan.operations.entries()) {
+    // A note the plan adds and then places itself (update_nodes giving it x or y: TEST v2.12.1 run k390-3, a
+    // two-column layout written as add_nodes then one update_nodes per note) is moved by the same offset there.
+    const targets = op?.kind === 'update_nodes' && Array.isArray(op.target?.ids) ? op.target.ids : []
+    if (targets.length && targets.every((id) => moved.has(id)) && (finite(op.changes?.x) || finite(op.changes?.y))) {
+      const changes = { ...op.changes }
+      if (finite(changes.x)) changes.x = changes.x + offset.dx
+      if (finite(changes.y)) changes.y = changes.y + offset.dy
+      operations.push({ ...op, changes })
+      continue
+    }
     const ids = (op?.kind === 'add_nodes' && result.report?.operations?.[index]?.changed) || []
     if (!ids.length) { operations.push(op); continue }
     const first = at.get(ids[0])

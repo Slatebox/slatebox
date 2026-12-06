@@ -241,3 +241,66 @@ test("through slates.applyOperations: three chips in a row on the welcome page, 
     await w.close()
   }
 })
+
+// TEST v2.12.1 run k390-3 (390, welcome page): the model added the notes, then placed the SAME new notes itself with
+// one update_nodes per note giving absolute x and y (a two-column layout), over the chips. Moving only add_nodes x/y
+// left the update_nodes placing them back, the re-check failed, and the plan was kept unmoved over the chips.
+const PLACED_BY_UPDATES = {
+  message: 'Two columns',
+  operations: [
+    { kind: 'add_nodes', count: 6, ids: ['k1', 'k2', 'k3', 'k4', 'k5', 'k6'], shape: 'roundedrectangle', text: 'Idea {n}', width: 220, height: 90 },
+    ...[0, 1, 2, 3, 4, 5].map((i) => ({ kind: 'update_nodes', target: { ids: [`k${i + 1}`] }, changes: { x: 1440 + (i % 2) * 250, y: 540 + Math.floor(i / 2) * 120 } })),
+  ],
+}
+// The same shape on a board's slate: the parts placed on the launch plan's timeline by update_nodes.
+const ON_BOARD_BY_UPDATES = {
+  message: 'Two columns on the board',
+  operations: [
+    { kind: 'add_nodes', count: 4, ids: ['b1', 'b2', 'b3', 'b4'], shape: 'roundedrectangle', text: 'Part {n}', width: 220, height: 90 },
+    ...[0, 1, 2, 3].map((i) => ({ kind: 'update_nodes', target: { ids: [`b${i + 1}`] }, changes: { x: 520 + (i % 2) * 260, y: 120 + Math.floor(i / 2) * 120 } })),
+  ],
+}
+
+for (const [name, slateOf, plan, clearOf] of [
+  ['welcome page (k390-3)', welcomeSlate, PLACED_BY_UPDATES, (slate) => [...pageAreas(slate), ...chipBoxes(slate)]],
+  ['launch board', launchSlate, ON_BOARD_BY_UPDATES, (slate) => boardAreas(slate)],
+]) {
+  test(`${name}: notes the plan adds and then places with update_nodes x/y are moved as a group, layout kept`, () => {
+    const slate = slateOf()
+    const keep = clearOf(slate)
+    const drawn = newNotes(slate, plan)
+    assert.equal(drawn.length, plan.operations[0].count)
+    assert.ok(drawn.some((node) => keep.some((box) => overlaps(boxOf(node), box))), 'the failing case: as written, the drawing is on the kept-clear area')
+    const { plan: moved, changes } = besideBoardsPlan(plan, slate, { apply: apply(slate) })
+    assert.equal(changes.length, 1, 'the drawing is moved, not left where it was written')
+    const after = newNotes(slate, moved)
+    assert.equal(after.length, drawn.length)
+    for (const node of after) for (const box of keep) assert.ok(!overlaps(boxOf(node), box), `${node.options.text} is clear`)
+    const dx = after[0].options.xPos - drawn[0].options.xPos
+    const dy = after[0].options.yPos - drawn[0].options.yPos
+    after.forEach((node, i) => assert.deepEqual(boxOf(node), { ...boxOf(drawn[i]), x: drawn[i].options.xPos + dx, y: drawn[i].options.yPos + dy }))
+    assert.deepEqual(besideBoardsPlan(plan, slate, { apply: apply(slate) }).plan, moved, 'Keep replays the same placement')
+  })
+}
+
+test('through slates.applyOperations on the welcome page: the k390-3 plan previews and keeps clear of the chips', async () => {
+  const w = makeExecWorld()
+  try {
+    const slate = welcomeSlate()
+    w.slates.push(structuredClone(slate))
+    const keep = [...pageAreas(slate), ...chipBoxes(slate)]
+    const model = { kind: 'agent', userId: 'guest', tokenId: 'session:c1', tokenName: 'Slatebox conversation', scopes: ['slates:read', 'slates:write'], modelPlans: true }
+    const input = { shareId: 'welcome', expectedRevision: 0, plan: structuredClone(PLACED_BY_UPDATES), userMessage: 'Mind map: ways a dev team could use a shared canvas with agents' }
+    const preview = await w.registry.run(model, 'slates.applyOperations', { ...input, mode: 'preview' })
+    assert.ok(preview.status < 300, JSON.stringify(preview.body).slice(0, 300))
+    const kept = await w.registry.run(model, 'slates.applyOperations', { ...input, mode: 'save' })
+    assert.ok(kept.status < 300, JSON.stringify(kept.body).slice(0, 300))
+    assert.deepEqual(kept.body.operations, preview.body.operations, 'Keep saves what the preview showed')
+    const now = w.slates.find((s) => s.shareId === 'welcome')
+    const added = now.nodes.filter((n) => !/^eco-/.test(n.options.id))
+    assert.equal(added.length, 6)
+    for (const node of added) for (const box of keep) assert.ok(!overlaps(boxOf(node), box), `${node.options.text} is clear of the page and chips`)
+  } finally {
+    await w.close()
+  }
+})
