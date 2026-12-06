@@ -15,7 +15,7 @@ import { buildModel } from '../web/app/imports/api/common/architecture/model.mjs
 import { rulesSpec } from '../web/app/imports/api/common/architecture/rules.mjs'
 import { C4_LAYOUT, c4Gaps } from '../web/app/imports/api/common/architecture/layout-c4.mjs'
 import { labelBoxAt, pathOf, pointAt, PORT, runsThrough } from '../web/app/imports/api/common/architecture/routes.mjs'
-import { orthogonalPoints } from '../web/app/imports/api/common/architecture/ortho-route.mjs'
+import { orthogonalPoints, runsAlong, titleBandOf } from '../web/app/imports/api/common/architecture/ortho-route.mjs'
 import { specViews, VIEW_ROLES } from '../enterprise/recipes/github-architecture/views.mjs'
 import { specFolders } from '../enterprise/recipes/github-architecture/folders.mjs'
 import { noteId, reconcileSlate } from '../enterprise/server/recipes/reconcile.mjs'
@@ -59,6 +59,10 @@ test('every view of this repository: lines around the boxes, square, labels clea
     // the boxes the engine routes around: every note but frames, icons on their boxes and the card's rows
     const solid = slate.nodes.map((n) => n.options).filter((o) => !frameIds.has(o.id) && !iconIds.has(o.id) && !(card && o.groupId === card.groupId && o.id !== card.id))
     const boxesOnly = v.graph.nodes.map((n) => byId.get(noteId('ga', `node:${n.key}`))).filter(Boolean)
+    // the frames, each with its title's band as the engine reads it off the note (owner 2026-12-06: lines
+    // crossed "Main app service [Meteor on Node]" and ran down a frame's dashed border)
+    const frames = slate.nodes.map((n) => n.options).filter((o) => frameIds.has(o.id)).map((o) => ({ id: o.id, text: o.text, ...box(o), title: titleBandOf({ ...box(o), text: o.text, fontSize: o.fontSize, lineHeight: o.lineHeight, textXAlign: o.textXAlign, textYAlign: o.textYAlign }) }))
+    assert.ok(!frames.length || frames.some((f) => f.title), `${v.name}: its frames carry their titles`)
 
     // a box with an icon is in the icon's group: the engine then paints the lines under the box (a box
     // holding a note of another group would be taken for a frame, with the lines over it)
@@ -75,9 +79,18 @@ test('every view of this repository: lines around the boxes, square, labels clea
       const from = byId.get(fromId)
       const to = byId.get(a.childId)
       const others = solid.filter((o) => o.id !== fromId && o.id !== a.childId).map(box)
-      const path = pathOf(box(from), box(to), a.lineType, others)
+      const crossed = frames.filter((f) => f.id !== fromId && f.id !== a.childId)
+      const path = pathOf(box(from), box(to), a.lineType, [...others, ...crossed])
       lines.push({ a, from, to, path })
-      if (a.lineType === 'orthogonal') assert.ok(square(path), `${v.name}: ${from.text} → ${to.text} square`)
+      const name = `${v.name}: ${String(from.text).split('\n')[0]} → ${String(to.text).split('\n')[0]}`
+      if (a.lineType === 'orthogonal') assert.ok(square(path), `${name} square`)
+      // across no frame's title (but the title of a frame the line ends at, or one its end sits on)
+      for (const f of crossed) {
+        if (!f.title || overlap(f.title, box(from)) || overlap(f.title, box(to))) continue
+        assert.ok(!runsThrough(path, f.title), `${name} runs through the title "${String(f.text).split('\n')[0]}"`)
+      }
+      // and down no frame's border
+      if (a.lineType === 'orthogonal') for (const f of crossed) assert.ok(!runsAlong(path, f), `${name} runs along the border of "${String(f.text).split('\n')[0]}"`)
       // through no box but its ends (and not the frames it crosses)
       for (const b of boxesOnly) {
         if (b.id === from.id || b.id === to.id || overlap(box(b), box(from)) || overlap(box(b), box(to))) continue

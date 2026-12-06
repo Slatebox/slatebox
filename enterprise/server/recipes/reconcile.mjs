@@ -42,6 +42,7 @@ import { iconBox } from '/imports/api/common/architecture/roles.mjs'
 import { BADGE, DEFAULT_FONT, fixedWidth, iconSpot, noteRoom, TEXT, wordsOffset, wrapLines } from '/imports/api/common/architecture/geometry.mjs'
 import { c4Layout } from '/imports/api/common/architecture/layout-c4.mjs'
 import { lineTypeFor, placeLabels } from '/imports/api/common/architecture/routes.mjs'
+import { titleBandOf } from '/imports/api/common/architecture/ortho-route.mjs'
 
 // Where a note's words, icon and link badge go (geometry.mjs, MIT): a new note is tall enough for its
 // words, a full-size icon above them and, when it links somewhere, the engine's link badge clear of
@@ -997,14 +998,30 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
       const [ia, ib] = [idFor(line.ends[0]), idFor(line.ends[1])]
       return solid.filter(([id]) => id !== ia && id !== ib).map(([, o]) => o)
     }
+    // the frames a line crosses, as the engine routes past them (owner 2026-12-06): each frame's whole box
+    // with its title's band (titleBandOf, from the words and style the frame is drawn with), so a line goes
+    // around "Main app service [Meteor on Node]" and does not run down a frame's border
+    const frameBoxes = []
+    for (const [key, item] of items) {
+      if (!item.frame) continue
+      const id = idFor(key)
+      const b = placed.get(key) || finalAt.get(key) || moved.get(key) || onSlate.get(id)
+      if (!b) continue
+      const title = titleBandOf({ x: b.x, y: b.y, width: b.width, height: b.height, text: item.text, fontSize: FRAME_STYLE.fontSize, textXAlign: FRAME_STYLE.textXAlign, textYAlign: FRAME_STYLE.textYAlign })
+      frameBoxes.push([id, { x: b.x, y: b.y, width: b.width, height: b.height, ...(title && { title }) }])
+    }
+    const framesOf = (line) => {
+      const [ia, ib] = [idFor(line.ends[0]), idFor(line.ends[1])]
+      return frameBoxes.filter(([id]) => id !== ia && id !== ib).map(([, f]) => f)
+    }
     // a line that even routed around the boxes runs through one is drawn straight where that is clear
     for (const line of ends.values()) {
       if (line.lineType !== 'orthogonal') continue
       const [a, b] = line.ends.map(endBox)
       if (!a || !b) continue
-      line.lineType = lineTypeFor(a, b, othersOf(line))
+      line.lineType = lineTypeFor(a, b, othersOf(line), framesOf(line))
     }
-    const spots = placeLabels([...ends].map(([lineId, l]) => ({ id: lineId, from: `end:${l.ends[0]}`, to: `end:${l.ends[1]}`, label: l.label, type: l.lineType, obstacles: othersOf(l) })), new Map([...boxes, ...[...withEnds].filter(([k]) => k.startsWith('end:'))].map(([k, v]) => [k, v])))
+    const spots = placeLabels([...ends].map(([lineId, l]) => ({ id: lineId, from: `end:${l.ends[0]}`, to: `end:${l.ends[1]}`, label: l.label, type: l.lineType, obstacles: [...othersOf(l), ...framesOf(l)] })), new Map([...boxes, ...[...withEnds].filter(([k]) => k.startsWith('end:'))].map(([k, v]) => [k, v])))
     for (const [lineId, spot] of spots) {
       labelAt.set(lineId, Math.round(spot.at * 100) / 100)
       // (the words as drawn: shorter where only that fits)
