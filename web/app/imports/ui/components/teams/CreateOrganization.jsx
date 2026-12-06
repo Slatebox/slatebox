@@ -86,8 +86,10 @@ export default function CreateOrganization({ privateBetaAccess, another = false,
         orgId,
       })
 
-      // invite users (none yet when the invitations wait for a confirmed email)
-      if (currentInvites.length) {
+      // invite users (none when the invitations wait for a confirmed email: addresses left in the shared
+      // organizationInvites atom from an earlier visit are never sent, so the server's refusal cannot follow
+      // a team that was made)
+      if (!inviteLater && currentInvites.length) {
         await Meteor.callAsync(CONSTANTS.methods.users.invite, {
           orgId,
           invites: currentInvites,
