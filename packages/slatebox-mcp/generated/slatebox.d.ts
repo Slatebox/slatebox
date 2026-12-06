@@ -1563,7 +1563,7 @@ declare namespace slatebox.courses.build {
       say?: string;
       [key: string]: unknown;
     } | null;
-    /** After courses.build.improve: the improvements made (applied) and any that could not be (skipped, with why), and the course before and after in plain words (meetsBar, summary). */
+    /** After courses.build.improve: the improvements made (applied) and any that could not be (skipped, with why), kept (false: the changes left the course worse, so it is back as it was; say so), and the course before and after in plain words (meetsBar, summary). */
     improved?: Record<string, unknown>;
     /** What is left of this build's agent time, in plain words, and whether the agent can still write. */
     budget?: Record<string, unknown> | null;
@@ -1720,7 +1720,7 @@ declare namespace slatebox.courses.build {
       say?: string;
       [key: string]: unknown;
     } | null;
-    /** After courses.build.improve: the improvements made (applied) and any that could not be (skipped, with why), and the course before and after in plain words (meetsBar, summary). */
+    /** After courses.build.improve: the improvements made (applied) and any that could not be (skipped, with why), kept (false: the changes left the course worse, so it is back as it was; say so), and the course before and after in plain words (meetsBar, summary). */
     improved?: Record<string, unknown>;
     /** What is left of this build's agent time, in plain words, and whether the agent can still write. */
     budget?: Record<string, unknown> | null;
@@ -1816,7 +1816,7 @@ declare namespace slatebox.courses.build {
       say?: string;
       [key: string]: unknown;
     } | null;
-    /** After courses.build.improve: the improvements made (applied) and any that could not be (skipped, with why), and the course before and after in plain words (meetsBar, summary). */
+    /** After courses.build.improve: the improvements made (applied) and any that could not be (skipped, with why), kept (false: the changes left the course worse, so it is back as it was; say so), and the course before and after in plain words (meetsBar, summary). */
     improved?: Record<string, unknown>;
     /** What is left of this build's agent time, in plain words, and whether the agent can still write. */
     budget?: Record<string, unknown> | null;
@@ -1912,7 +1912,7 @@ declare namespace slatebox.courses.build {
       say?: string;
       [key: string]: unknown;
     } | null;
-    /** After courses.build.improve: the improvements made (applied) and any that could not be (skipped, with why), and the course before and after in plain words (meetsBar, summary). */
+    /** After courses.build.improve: the improvements made (applied) and any that could not be (skipped, with why), kept (false: the changes left the course worse, so it is back as it was; say so), and the course before and after in plain words (meetsBar, summary). */
     improved?: Record<string, unknown>;
     /** What is left of this build's agent time, in plain words, and whether the agent can still write. */
     budget?: Record<string, unknown> | null;
@@ -2008,7 +2008,7 @@ declare namespace slatebox.courses.build {
       say?: string;
       [key: string]: unknown;
     } | null;
-    /** After courses.build.improve: the improvements made (applied) and any that could not be (skipped, with why), and the course before and after in plain words (meetsBar, summary). */
+    /** After courses.build.improve: the improvements made (applied) and any that could not be (skipped, with why), kept (false: the changes left the course worse, so it is back as it was; say so), and the course before and after in plain words (meetsBar, summary). */
     improved?: Record<string, unknown>;
     /** What is left of this build's agent time, in plain words, and whether the agent can still write. */
     budget?: Record<string, unknown> | null;
@@ -2129,7 +2129,7 @@ declare namespace slatebox.courses.build {
       say?: string;
       [key: string]: unknown;
     } | null;
-    /** After courses.build.improve: the improvements made (applied) and any that could not be (skipped, with why), and the course before and after in plain words (meetsBar, summary). */
+    /** After courses.build.improve: the improvements made (applied) and any that could not be (skipped, with why), kept (false: the changes left the course worse, so it is back as it was; say so), and the course before and after in plain words (meetsBar, summary). */
     improved?: Record<string, unknown>;
     /** What is left of this build's agent time, in plain words, and whether the agent can still write. */
     budget?: Record<string, unknown> | null;
@@ -2265,7 +2265,7 @@ declare namespace slatebox.courses.build {
       say?: string;
       [key: string]: unknown;
     } | null;
-    /** After courses.build.improve: the improvements made (applied) and any that could not be (skipped, with why), and the course before and after in plain words (meetsBar, summary). */
+    /** After courses.build.improve: the improvements made (applied) and any that could not be (skipped, with why), kept (false: the changes left the course worse, so it is back as it was; say so), and the course before and after in plain words (meetsBar, summary). */
     improved?: Record<string, unknown>;
     /** What is left of this build's agent time, in plain words, and whether the agent can still write. */
     budget?: Record<string, unknown> | null;
@@ -2360,7 +2360,7 @@ declare namespace slatebox.courses.build {
         say?: string;
         [key: string]: unknown;
       } | null;
-      /** After courses.build.improve: the improvements made (applied) and any that could not be (skipped, with why), and the course before and after in plain words (meetsBar, summary). */
+      /** After courses.build.improve: the improvements made (applied) and any that could not be (skipped, with why), kept (false: the changes left the course worse, so it is back as it was; say so), and the course before and after in plain words (meetsBar, summary). */
       improved?: Record<string, unknown>;
       /** What is left of this build's agent time, in plain words, and whether the agent can still write. */
       budget?: Record<string, unknown> | null;
@@ -2458,7 +2458,7 @@ declare namespace slatebox.courses.build {
       say?: string;
       [key: string]: unknown;
     } | null;
-    /** After courses.build.improve: the improvements made (applied) and any that could not be (skipped, with why), and the course before and after in plain words (meetsBar, summary). */
+    /** After courses.build.improve: the improvements made (applied) and any that could not be (skipped, with why), kept (false: the changes left the course worse, so it is back as it was; say so), and the course before and after in plain words (meetsBar, summary). */
     improved?: Record<string, unknown>;
     /** What is left of this build's agent time, in plain words, and whether the agent can still write. */
     budget?: Record<string, unknown> | null;

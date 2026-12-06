@@ -460,3 +460,21 @@ test('a student account cannot list a course it authored as public; unlisting st
   assert.equal((await w.items.findOne({ _id: out.itemId })).course.visibility, 'unlisted')
   assert.equal((await w.publisher.setVisibility(SAM, { itemId: out.itemId, visibility: 'unlisted' })).course.visibility, 'unlisted')
 })
+
+test('a sensitive kind only the final words suggest keeps the course out of the catalog, never from its author\'s team', async () => {
+  // the builder did not mark it financial (its own policy), but the words at publish read as financial: no disclaimer
+  const money = fixtureDraft('ann')
+  money.entry.script.steps[0].body = 'Investors valued the bakery at 33 billion dollars; buy shares in the stock and the investment returns follow.'
+  const w = world({ drafts: [money] })
+  const checked = await w.publisher.check(ANN, { draftId: 'draft-ann' })
+  const out = await w.publisher.publish(ANN, { draftId: 'draft-ann' })
+  assert.equal(out.status, 'published')
+  assert.equal(checked.ready, true)
+  assert.equal(checked.meetsBar, false)
+  assert.equal(out.listing.state, 'in_review', 'a reviewer looks before it lists')
+  assert.equal(out.course.visibility, 'unlisted')
+  // marked sensitive by the builder's own policy, the disclaimer is still required to publish at all
+  const marked = fixtureDraft('ann', { _id: 'draft-ann-2', fields: { policy: { sensitive: ['financial'] } } })
+  const w2 = world({ drafts: [marked] })
+  await assert.rejects(w2.publisher.publish(ANN, { draftId: 'draft-ann-2' }), (e) => e.code === 'quality_failed' && e.details.items.some((i) => i.id === 'disclaimer' && !i.pass))
+})

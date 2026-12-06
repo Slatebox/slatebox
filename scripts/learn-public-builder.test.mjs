@@ -1513,3 +1513,37 @@ test('"yes" improves the course: the offered changes are made as revisions of th
   // nothing more to make once it is there
   await assert.rejects(w.builder.improve(ann, { draftId: draft.draftId }), (e) => e.status === 409 && e.code === 'nothing_to_improve')
 })
+
+test('coaching puts what the bar still misses first once the review is at the bar; a revision is told to keep what the bar counts', () => {
+  const sections = [{ sectionId: 'overview', kind: 'overview', status: 'kept', title: 'Overview' }, { sectionId: 's1', kind: 'section', status: 'kept', title: 'The idea' }, { sectionId: 's2', kind: 'section', status: 'kept', title: 'The method' }]
+  const rubric = { scores: { accuracy: 4, clarity: 4, depth: 3, engagement: 4, sources: 3 }, findings: [{ sectionId: 's1', text: 'Explain one-way functions in plain words first.' }] }
+  const quality = { items: [{ id: 'rubric', pass: true, severity: 'error', label: 'Quality review' }, { id: 'engagement', pass: false, severity: 'error', label: 'At least 2 polls', fix: { action: 'revise', sectionId: 's2', message: 'Add a poll or a prediction.' } }] }
+  const out = coachingOf({ rubric, quality, sections })
+  assert.deepEqual(out.suggestions.map((sug) => sug.sectionId), ['s2', 's1'], 'the engagement gap first')
+  assert.match(out.suggestions[0].text, /^In "The method": Add a poll or a prediction between its exhibits\.$/)
+  assert.match(out.suggestions[1].message, /Keep its polls, predictions and questions/)
+})
+
+test('a "yes" that leaves the course worse is not kept: the course goes back to how it was, and improved says so', async () => {
+  let revised = 0
+  const review = () => (revised ? { scores: { accuracy: 3, clarity: 3, depth: 2, engagement: 3, sources: 3 }, findings: [{ sectionId: 's1', text: 'The Sputnik section lost its dates.' }] }
+    : { scores: { accuracy: 4, clarity: 4, depth: 3, engagement: 3, sources: 3 }, findings: [{ sectionId: 's1', text: 'Go deeper on why Sputnik mattered.' }] })
+  // the reviser hands back the section as it was drafted: the bar's items are unchanged, only the review moves
+  const same = { title: 'The start of the race', steps: [
+    { kind: 'chapter', headline: 'A beeping ball', body: 'Sputnik started it.', scene: 'science-lab' },
+    exhibit('Sputnik 1', ['a4'], '1957-10'),
+    { kind: 'predict', prompt: 'Who launched the first satellite?', choices: ['The Soviet Union', 'The United States'], answer: 'The Soviet Union', reveal: 'The Soviet Union, in 1957.', citeIds: ['a4'] },
+  ], check: sputnikCheck }
+  const w = world({ draft: SHORT_DRAFT, review, revise: () => { revised += 1; return same }, tiers: { ann: 'member' } })
+  const ann = { kind: 'person', userId: 'ann' }
+  const started = await w.builder.start(ann, { topic: 'The race to the Moon' })
+  const draft = await w.builder.answer(ann, { draftId: started.draftId, audience: 'new', minutes: 10 })
+  const out = await w.builder.improve(ann, { draftId: draft.draftId })
+  assert.ok(out.improved.applied.length >= 1)
+  assert.equal(out.improved.kept, false)
+  assert.equal(out.rubric.mean, draft.rubric.mean, 'the review of the course as it was')
+  assert.deepEqual(out.sections.map((sec) => sec.title), draft.sections.map((sec) => sec.title))
+  assert.ok(out.rubric.history.some((h) => h.kept === false && h.by === 'improve'), 'the worse review is kept in its history')
+  const before = draft.coaching.suggestions.map((sug) => sug.text)
+  assert.equal(out.coaching.suggestions.some((sug) => before.includes(sug.text)), false, 'a change that did not lift it is not offered again')
+})

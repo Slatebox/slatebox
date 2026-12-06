@@ -1841,6 +1841,7 @@ export const GATE_WORDS = Object.freeze({
   exhibits: 'add another exhibit with its source',
   sections: 'give it its own exhibit, so it stands as a section',
   era_checks: 'its knowledge check needs more questions',
+  cites: 'name the source behind each fact it states',
   engagement: 'add a poll or a prediction between its exhibits',
   time: 'bring it to the length you picked',
   'interaction-variety': 'vary what learners do here: not the same kind of question each time',
@@ -1871,7 +1872,7 @@ export function isGenericAdvice(text) {
  *   sections the draft's sections ({ sectionId, kind, status, title })
  * → { meetsBar, usable, summary, suggestions: [{ id, sectionId, section, text, message }], ask, say }
  */
-export function coachingOf({ rubric = null, quality = null, sections = [] } = {}) {
+export function coachingOf({ rubric = null, quality = null, sections = [], tried = [] } = {}) {
   const bar = qualityBar(quality || { items: [] })
   const kept = list(sections).filter((s) => s.status !== 'discarded')
   const titleOf = (sectionId) => kept.find((s) => s.sectionId === sectionId)?.title || null
@@ -1880,36 +1881,54 @@ export function coachingOf({ rubric = null, quality = null, sections = [] } = {}
   const least = scored.length ? Math.min(...scored.map((key) => scores[key])) : null
   // the dimensions that hold it back most: the lowest scores, when they are under a solid 4
   const weakest = least !== null && least < 4 ? scored.filter((key) => scores[key] === least).slice(0, 2) : []
-  const candidates = []
+  const fromReview = []
+  const fromGate = []
+  let candidates = fromReview
   // what the review scored lowest, named for the agent that revises (the person reads the plain words instead)
   const lift = weakest.length ? ` This should lift the course's ${weakest.join(' and ')}.` : ''
-  const offer = (sectionId, text, message) => {
+  const offer = (sectionId, text, message, itemId = null) => {
     const said = words(text, 300)
     if (!sectionId || !titleOf(sectionId) || isGenericAdvice(said)) return
-    candidates.push({ sectionId, section: titleOf(sectionId), text: said, message: words(message || said, PUBLIC_BUILD_LIMITS.revise) })
+    candidates.push({ sectionId, section: titleOf(sectionId), text: said, message: words(message || said, PUBLIC_BUILD_LIMITS.revise), ...(itemId && { item: itemId }) })
   }
+  // a revision never takes away what the bar counts (a TEST walk's "remove the poll" cost the course its engagement item)
+  const hold = ' Keep its polls, predictions and questions, its knowledge check and its sources.'
   // the review's own findings, on the sections they name
-  for (const f of list(rubric?.findings)) offer(f?.sectionId || null, f?.text, `${f?.text || ''}${lift} Keep its knowledge check and its sources.`)
-  // then the bar's own items the builder can fix (a section's missing check, a thin section, the camera journey)
+  for (const f of list(rubric?.findings)) offer(f?.sectionId || null, f?.text, `${f?.text || ''}${lift}${hold}`)
+  // the bar's own items the builder can fix (a section's missing check, a thin section, the camera journey)
+  candidates = fromGate
   for (const item of list(quality?.items)) {
     if (item.pass || item.severity === 'warn' || item.id === 'rubric' || item.fix?.action !== 'revise') continue
     if (!isListingItem(item.id) && bar.usable) continue
     const said = GATE_WORDS[item.id] || (String(item.id).startsWith('canvas.') ? 'its stops need the camera journey back (each stop framed for what it shows)' : item.fixHint || item.label)
-    offer(item.fix.sectionId, `${said.charAt(0).toUpperCase()}${said.slice(1)}.`, item.fix.message)
+    offer(item.fix.sectionId, `${said.charAt(0).toUpperCase()}${said.slice(1)}.`, item.fix.message, item.id)
   }
   // the review's course-wide findings last, on the section with the most advice (or the first one)
   const first = kept.find((s) => s.kind === 'section')?.sectionId || null
-  for (const f of list(rubric?.findings).filter((f) => !f?.sectionId)) offer(first, f?.text, `${f?.text || ''}${lift} Keep its knowledge check and its sources.`)
+  candidates = fromReview
+  const sectionFindings = fromReview.length
+  for (const f of list(rubric?.findings).filter((f) => !f?.sectionId)) offer(first, f?.text, `${f?.text || ''}${lift}${hold}`)
+  // the order they are offered in: with the review at the bar, what the bar's own items still miss comes first;
+  // under it, the review's findings and the bar's items take turns, so neither crowds the other out
+  const reviewPasses = list(quality?.items).some((item) => item.id === 'rubric' && item.pass)
+  const course = fromReview.slice(sectionFindings)
+  const named = fromReview.slice(0, sectionFindings)
+  // (and when something outside the bar keeps it from being shared at all, that comes first of everything)
+  const order = reviewPasses || !bar.usable ? [...fromGate.sort((a, b) => Number(isListingItem(a.item)) - Number(isListingItem(b.item))), ...named, ...course]
+    : [...Array.from({ length: Math.max(named.length, fromGate.length) }, (_, i) => [named[i], fromGate[i]]).flat().filter(Boolean), ...course]
   // one suggestion per section (one revision each); what else the same section needs rides along in its revision
   const suggestions = []
-  for (const c of candidates) {
+  for (const c of order) {
     const same = suggestions.find((sug) => sug.sectionId === c.sectionId)
     if (same) {
       if (!same.message.includes(c.message)) same.message = words(`${same.message} Also: ${c.message}`, PUBLIC_BUILD_LIMITS.revise)
       continue
     }
-    if (suggestions.length >= COACH_LIMITS.suggestions) continue
-    suggestions.push({ id: `fix-${suggestions.length + 1}`, ...c, text: `In "${c.section}": ${c.text.replace(/^in\s+"[^"]*":\s*/i, '')}` })
+    const text = `In "${c.section}": ${c.text.replace(/^in\s+"[^"]*":\s*/i, '')}`
+    // a change already tried that did not lift the course is not offered again (improve put the course back)
+    if (suggestions.length >= COACH_LIMITS.suggestions || tried.includes(text)) continue
+    const { item: _item, ...rest } = c
+    suggestions.push({ id: `fix-${suggestions.length + 1}`, ...rest, text })
   }
   const why = weakest.length ? weakest.map((key) => RUBRIC_WORDS[key]).join(' and ') : !scores ? 'it has not been reviewed yet' : 'a few parts are still thin'
   const summary = !bar.usable
@@ -2002,7 +2021,7 @@ export function createPublicCourseBuilder({
   // coachingOf on a draft (the review, the checklist and the sections as they stand)
   function coachOf(draft) {
     try {
-      return coachingOf({ rubric: draft.rubric, quality: qualityOf(draft), sections: list(draft.sections).map((s) => ({ sectionId: s.sectionId, kind: s.kind, status: s.status, title: s.versions?.[s.current]?.title || '' })) })
+      return coachingOf({ rubric: draft.rubric, quality: qualityOf(draft), tried: list(draft.coachTried), sections: list(draft.sections).map((s) => ({ sectionId: s.sectionId, kind: s.kind, status: s.status, title: s.versions?.[s.current]?.title || '' })) })
     } catch {
       return null
     }
@@ -2813,8 +2832,12 @@ export function createPublicCourseBuilder({
    * section that is kept at once, then one quality review of the whole course. Every call is on the build's spending
    * limit and its revisions, like a revise; a section whose revision fails is left as it was and said so. The score
    * the course had and has now come back in plain words (coaching), with the next improvements if it is still under.
+   * The better course stays: when the changes leave it worse (more of the bar's items failing, or as many and a lower
+   * review), the course goes back to how it was and improved says so (kept false), as the self-review does; the
+   * person's yes is to a better course, not to any change. A TEST walk (2026-12-05) saw one round of three revisions
+   * drop the review from 3.6 to 3.2: the review is noisy, and a worse round must not stand.
    * → the build (view) with improved: { applied: [{ id, sectionId, section }], skipped: [{ id, sectionId, reason }],
-   *   before: { meetsBar, summary }, after: { meetsBar, summary } }
+   *   kept, before: { meetsBar, summary }, after: { meetsBar, summary } }
    */
   async function improve(principal, { draftId, suggestions: ids = null } = {}) {
     const { draft, person } = await load(principal, draftId)
@@ -2842,9 +2865,26 @@ export function createPublicCourseBuilder({
         if ([402, 429].includes(error?.status) || error?.code === 'too_many_versions') break
       }
     }
-    if (applied.length) current = await rescore(principal, person, current)
+    let kept = true
+    if (applied.length) {
+      current = await rescore(principal, person, current)
+      // worse than before: more of the bar's error items failing, or as many and a lower review (a review that could not
+      // run is not compared: the changes stand and publish reviews them)
+      const failingOf = (row) => { const q = qualityOf(row); return q ? q.items.filter((i) => !i.pass && i.severity !== 'warn').length : Infinity }
+      const scored = current.rubric && !current.rubric.stale && draft.rubric
+      if (scored) {
+        const was = failingOf(draft)
+        const now = failingOf(current)
+        if (now > was || (now === was && current.rubric.mean < draft.rubric.mean)) {
+          kept = false
+          const history = [...list(draft.rubric.history), { scores: { ...current.rubric.scores }, mean: current.rubric.mean, kept: false, by: 'improve' }]
+          const tried = [...list(draft.coachTried), ...wanted.filter((sug) => applied.some((a) => a.id === sug.id)).map((sug) => sug.text)].slice(-30)
+          current = await save(current, { sections: draft.sections, script: draft.script, path: draft.path, rubric: { ...draft.rubric, history }, coachTried: tried })
+        }
+      }
+    }
     const shown = await view(current)
-    return { ...shown, improved: { applied, skipped, before: { meetsBar: Boolean(before?.meetsBar), summary: before?.summary || '' }, after: { meetsBar: Boolean(shown.coaching?.meetsBar), summary: shown.coaching?.summary || '' } } }
+    return { ...shown, improved: { applied, skipped, kept, before: { meetsBar: Boolean(before?.meetsBar), summary: before?.summary || '' }, after: { meetsBar: Boolean(shown.coaching?.meetsBar), summary: shown.coaching?.summary || '' } } }
   }
 
   // revise's work on a loaded draft: the section's new version waits as pending → the saved draft

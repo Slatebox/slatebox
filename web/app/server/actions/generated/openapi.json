@@ -10377,7 +10377,7 @@
                     },
                     "improved": {
                       "type": "object",
-                      "description": "After courses.build.improve: the improvements made (applied) and any that could not be (skipped, with why), and the course before and after in plain words (meetsBar, summary)."
+                      "description": "After courses.build.improve: the improvements made (applied) and any that could not be (skipped, with why), kept (false: the changes left the course worse, so it is back as it was; say so), and the course before and after in plain words (meetsBar, summary)."
                     },
                     "budget": {
                       "type": [
@@ -10669,7 +10669,7 @@
                     },
                     "improved": {
                       "type": "object",
-                      "description": "After courses.build.improve: the improvements made (applied) and any that could not be (skipped, with why), and the course before and after in plain words (meetsBar, summary)."
+                      "description": "After courses.build.improve: the improvements made (applied) and any that could not be (skipped, with why), kept (false: the changes left the course worse, so it is back as it was; say so), and the course before and after in plain words (meetsBar, summary)."
                     },
                     "budget": {
                       "type": [
@@ -11012,7 +11012,7 @@
                           },
                           "improved": {
                             "type": "object",
-                            "description": "After courses.build.improve: the improvements made (applied) and any that could not be (skipped, with why), and the course before and after in plain words (meetsBar, summary)."
+                            "description": "After courses.build.improve: the improvements made (applied) and any that could not be (skipped, with why), kept (false: the changes left the course worse, so it is back as it was; say so), and the course before and after in plain words (meetsBar, summary)."
                           },
                           "budget": {
                             "type": [
@@ -11424,7 +11424,7 @@
                     },
                     "improved": {
                       "type": "object",
-                      "description": "After courses.build.improve: the improvements made (applied) and any that could not be (skipped, with why), and the course before and after in plain words (meetsBar, summary)."
+                      "description": "After courses.build.improve: the improvements made (applied) and any that could not be (skipped, with why), kept (false: the changes left the course worse, so it is back as it was; say so), and the course before and after in plain words (meetsBar, summary)."
                     },
                     "budget": {
                       "type": [
@@ -12078,7 +12078,7 @@
                     },
                     "improved": {
                       "type": "object",
-                      "description": "After courses.build.improve: the improvements made (applied) and any that could not be (skipped, with why), and the course before and after in plain words (meetsBar, summary)."
+                      "description": "After courses.build.improve: the improvements made (applied) and any that could not be (skipped, with why), kept (false: the changes left the course worse, so it is back as it was; say so), and the course before and after in plain words (meetsBar, summary)."
                     },
                     "budget": {
                       "type": [
@@ -12467,7 +12467,7 @@
                     },
                     "improved": {
                       "type": "object",
-                      "description": "After courses.build.improve: the improvements made (applied) and any that could not be (skipped, with why), and the course before and after in plain words (meetsBar, summary)."
+                      "description": "After courses.build.improve: the improvements made (applied) and any that could not be (skipped, with why), kept (false: the changes left the course worse, so it is back as it was; say so), and the course before and after in plain words (meetsBar, summary)."
                     },
                     "budget": {
                       "type": [
@@ -12857,7 +12857,7 @@
                     },
                     "improved": {
                       "type": "object",
-                      "description": "After courses.build.improve: the improvements made (applied) and any that could not be (skipped, with why), and the course before and after in plain words (meetsBar, summary)."
+                      "description": "After courses.build.improve: the improvements made (applied) and any that could not be (skipped, with why), kept (false: the changes left the course worse, so it is back as it was; say so), and the course before and after in plain words (meetsBar, summary)."
                     },
                     "budget": {
                       "type": [
@@ -13246,7 +13246,7 @@
                     },
                     "improved": {
                       "type": "object",
-                      "description": "After courses.build.improve: the improvements made (applied) and any that could not be (skipped, with why), and the course before and after in plain words (meetsBar, summary)."
+                      "description": "After courses.build.improve: the improvements made (applied) and any that could not be (skipped, with why), kept (false: the changes left the course worse, so it is back as it was; say so), and the course before and after in plain words (meetsBar, summary)."
                     },
                     "budget": {
                       "type": [
@@ -13753,7 +13753,7 @@
                     },
                     "improved": {
                       "type": "object",
-                      "description": "After courses.build.improve: the improvements made (applied) and any that could not be (skipped, with why), and the course before and after in plain words (meetsBar, summary)."
+                      "description": "After courses.build.improve: the improvements made (applied) and any that could not be (skipped, with why), kept (false: the changes left the course worse, so it is back as it was; say so), and the course before and after in plain words (meetsBar, summary)."
                     },
                     "budget": {
                       "type": [
@@ -14312,7 +14312,7 @@
                     },
                     "improved": {
                       "type": "object",
-                      "description": "After courses.build.improve: the improvements made (applied) and any that could not be (skipped, with why), and the course before and after in plain words (meetsBar, summary)."
+                      "description": "After courses.build.improve: the improvements made (applied) and any that could not be (skipped, with why), kept (false: the changes left the course worse, so it is back as it was; say so), and the course before and after in plain words (meetsBar, summary)."
                     },
                     "budget": {
                       "type": [
