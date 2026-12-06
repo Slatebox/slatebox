@@ -63,6 +63,35 @@ export function cleanCaption(text, limit = CAPTION_WORDS) {
   return `${list.slice(0, limit).join(' ').replace(/[,;:—–-]+$/, '')}…`
 }
 
+// Where a note sits, said instead of what it says (conductor 11 walk, 2026-12-06: an agent's push-in detail lines on
+// TEST were all this: "Sits beside the install target in the goals branch.", "Grouped with delays and paid-ad spend
+// pressure.", "Centre position connects the goals, risks, channels and metrics branches."). The group step before a
+// push-in already shows where its note sits, so such a line is filler: the push-in frames its note alone instead.
+// Slatebox's own lines from the slate ("Next: ...", "Under it: ...") lead with a label and quote the slate's notes.
+const OWN_LEAD = /^(?:next|then|under it):\s/i
+const SITS = /\b(?:sits?|sitting|placed|positioned|located|lies|lying|grouped|clustered|paired|nested|read|shown|appears?|found)\b/i
+const PLACE = /\b(?:beside|alongside|between|next to|adjacent to|nearby|close to|grouped with|paired with|clustered with|underneath|left of|right of|to the (?:left|right)|in the (?:centre|center|middle|corner)|at the (?:top|bottom|centre|center|middle|edge)|on the (?:left|right|edge))\b/i
+const FILLER = [
+  // "Part of Went well, after Shipped search", "After Event queue, alongside Analytics worker"
+  /^part of\b.*\b(?:after|before|alongside|beside|next to|between)\b/i,
+  /^(?:after|before)\b[^,.;]*,\s*(?:alongside|beside|next to|between)\b/i,
+  // "Centre position connects ...", "Central node of the map"
+  /\b(?:centre|center|central|middle|root|hub|corner) (?:position|node|spot|slot)\b/i,
+  // "Top left of the board", "in the bottom-right corner"
+  /(?:^|\b(?:in|at|on|from|to) the )(?:top|bottom|upper|lower)[ -]?(?:left|right)\b/i,
+  // "Leads to the next node", "the note beside it"
+  /\b(?:the )?(?:next|previous|following|preceding|neighbou?ring|adjacent|nearby|sibling) (?:node|note|box|shape|bubble)s?\b/i,
+  // "Sits beside ...", "Grouped with ...", "Located in the centre"
+  /^(?:it\s+|this(?:\s+note)?\s+)?(?:sits?|placed|positioned|located|lies|grouped|clustered|paired|nested)\b/i,
+]
+
+/** Whether a detail line only says where a note sits on the slate (its place, its neighbours), not what it says. */
+export function positionalFiller(text) {
+  const line = String(text || '').replace(/\s+/g, ' ').trim()
+  if (!line || OWN_LEAD.test(line)) return false
+  return FILLER.some((pattern) => pattern.test(line)) || (SITS.test(line) && PLACE.test(line))
+}
+
 /**
  * Whether a caption only repeats a note: it contains a note's whole text (of three words or more)
  * and that note is most of what it says. A caption that names a note inside a sentence of its own
@@ -591,9 +620,14 @@ export function normalizeDirection(raw, layout, { name = '' } = {}) {
     // A push-in frames one note; a push-in into a room drawing is no push-in (the drawing is shown whole).
     const focus = step.layout === 'focus' && named.length > 0 && !roomDrawingKey(named[0])
     if (focus) {
-      const detailLine = cleanCaption(typeof step.detailLine === 'string' ? step.detailLine : '', FOCUS_DETAIL_WORDS)
+      // a line that only says where the note sits is no detail (positionalFiller): the note is framed alone
+      const detailOf = (value) => {
+        const line = cleanCaption(typeof value === 'string' ? value : '', FOCUS_DETAIL_WORDS)
+        return positionalFiller(line) ? '' : line
+      }
+      const detailLine = detailOf(step.detailLine)
       const alternates = (Array.isArray(step.alternates) ? step.alternates : []).slice(0, 4)
-        .map((option) => ({ id: String(option?.id ?? ''), detailLine: cleanCaption(typeof option?.detailLine === 'string' ? option.detailLine : '', FOCUS_DETAIL_WORDS) }))
+        .map((option) => ({ id: String(option?.id ?? ''), detailLine: detailOf(option?.detailLine) }))
         .filter((option) => known(option.id) && option.id !== named[0] && !roomDrawingKey(option.id))
         .map((option) => (option.detailLine ? option : { id: option.id }))
       const out = { layout: 'focus', nodeIds: [named[0]], kicker: short(step.kicker, 48), caption: '', ...(detailLine ? { detailLine } : {}), ...(alternates.length ? { alternates } : {}) }

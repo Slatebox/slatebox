@@ -6,7 +6,7 @@
 //   and its detail line (a real note of the slate, placed with it, shown on that step) at PUSH_IN_FILL, so the note's
 //   words read large; a note the slate says nothing more about is framed alone, with no line made up; a deck with push-ins says so (pushIns: true), which is what the composer's other push-in rules
 //   key on (a dive's fine print only on its own deep step), so a direction without it (a course) composes as before.
-import { cleanCaption, deckRecord, localDirection, normalizeDirection, repeatsNote, slateGraph } from './presentationCompose.mjs'
+import { cleanCaption, deckRecord, localDirection, normalizeDirection, positionalFiller, repeatsNote, slateGraph } from './presentationCompose.mjs'
 import { roomDrawingKey } from '../../../api/common/rooms/layout.mjs'
 
 /** The most push-ins a deck holds; a longer deck lets its lesser notes stay in their groups. */
@@ -26,11 +26,16 @@ const restLines = (text) => String(text || '').split('\n').map((line) => line.tr
 const wordsOf = (text) => String(text || '').trim().split(/\s+/).filter(Boolean)
 const clip = (text, n = 60) => (text.length > n ? `${text.slice(0, n - 1).trimEnd()}…` : text)
 
-/** A detail line made safe: plain spacing, no all-caps placeholder runs, at most DETAIL_WORDS words; '' when it only repeats the note. */
+/**
+ * A detail line made safe: plain spacing, no all-caps placeholder runs, at most DETAIL_WORDS words; '' when it only
+ * repeats the note, or only says where the note sits ("Sits beside X", "Grouped with Y", "Centre position ...",
+ * "top left", "the next node": positionalFiller), so the push-in frames its note alone (or takes the slate's own line).
+ */
 export function cleanDetail(text, noteText = '') {
   const line = cleanCaption(typeof text === 'string' ? text : '', DETAIL_WORDS)
   if (wordsOf(line).length < 2) return ''
   if (noteText && repeatsNote(line, [noteText])) return ''
+  if (positionalFiller(line)) return ''
   return line
 }
 
