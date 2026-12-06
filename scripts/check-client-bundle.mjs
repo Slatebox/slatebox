@@ -43,11 +43,18 @@ const walk = dir => readdirSync(dir).flatMap(name => {
 })
 
 const eagerFiles = readdirSync(browser).filter(name => name.endsWith('.js')).map(name => join(browser, name))
-const dynamicFiles = existsSync(join(browser, 'dynamic')) ? walk(join(browser, 'dynamic')).filter(path => /\.[cm]?js$/.test(path)) : []
+// Meteor's bundler keeps each import() module under dynamic/ by its path; Rspack (web/app/rspack.config.js)
+// writes hashed chunks to app/build-chunks, so a chunk is known by what it holds.
+const meteorDynamic = existsSync(join(browser, 'dynamic')) ? walk(join(browser, 'dynamic')).filter(path => /\.[cm]?js$/.test(path)) : []
+const rspackChunks = existsSync(join(browser, 'app/build-chunks')) ? walk(join(browser, 'app/build-chunks')).filter(path => /\.js$/.test(path)) : []
+const dynamicFiles = [...meteorDynamic, ...rspackChunks]
+const holds = (path, ...markers) => { const text = readFileSync(path, 'utf8'); return markers.every(marker => text.includes(marker)) }
 // The engine's entries as the bundle holds them: .cjs from a linked checkout's older builds, .mjs from the packed engine
 // the ship installs (4.x: dist/boards.mjs, dist/workshop-rules.mjs). Either counts; a check for .cjs alone found no
-// boards in the ship's own image (wave3-1211 bundle gate) though they were there, dynamic.
-const engineFile = (path, entry) => [`${entry}.cjs`, `${entry}.mjs`].some(name => relative(browser, path).includes(`node_modules/slateboxjs/dist/${name}`))
+// boards in the ship's own image (wave3-1211 bundle gate) though they were there, dynamic. Under Rspack a chunk has no
+// module path, so it is known by what it holds.
+const engineFile = (path, entry) => [`${entry}.cjs`, `${entry}.mjs`].some(name => relative(browser, path).includes(`node_modules/slateboxjs/dist/${name}`)) ||
+  (rspackChunks.includes(path) && (entry === 'boards' ? holds(path, 'launchPlanKit') : holds(path, 'registerWorkshopRules', 'budgetRules')))
 const sum = files => files.reduce((total, file) => total + gz(file), 0)
 const now = {
   eager: sum(eagerFiles),
