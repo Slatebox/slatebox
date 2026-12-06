@@ -297,7 +297,7 @@ export function repairComponent(workshop, { message = '' } = {}) {
     cards = named
   }
   let lanes = workshop.lanes, behaviour = workshop.behaviour
-  let title = workshop.title
+  let { title } = workshop
   // a blank left in square brackets is said in plain words ("[Name]" → "Name to be decided"; draft-placeholders.mjs)
   const blanks = wordedOf({ ...workshop, cards }).reduce((n, text) => n + bracketBlanks(text, message).length, 0)
   if (blanks) {
