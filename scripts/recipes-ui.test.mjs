@@ -755,10 +755,13 @@ test('a recipe just turned on says its first run is under way, never "No runs ye
 })
 
 test('a recipe card\'s words stay inside the card', () => {
-  const card = ent('recipes/ProjectRecipes.jsx')
-  const article = card.slice(card.indexOf('<Box component="article" data-recipe-instance'), card.indexOf('<Box sx={{ display: \'flex\', gap: 1, alignItems: \'flex-start\' }}>'))
+  // the card's layout lives in RecipeCardParts.jsx; scripts/recipe-card-overflow.test.mjs lays the tab out in a browser
+  const parts = ent('recipes/RecipeCardParts.jsx')
+  const article = parts.slice(parts.indexOf('const CARD_SX'), parts.indexOf('// Two lines'))
+  assert.match(article, /gridTemplateColumns: 'minmax\(0, 1fr\)'/)
   assert.match(article, /minWidth: 0/)
   assert.match(article, /overflowWrap: 'anywhere'/)
-  assert.match(card, /<Typography component="dd" variant="caption" sx=\{\{ m: 0, minWidth: 0, overflowWrap: 'anywhere' \}\}>/)
-  assert.match(card, /minmax\(min\(300px, 100%\), 1fr\)/)
+  assert.match(parts, /<Typography component="dd" variant="caption" sx=\{\{ m: 0, minWidth: 0, overflowWrap: 'anywhere' \}\}>/)
+  assert.match(parts, /minmax\(min\(300px, 100%\), 1fr\)/)
+  assert.match(ent('recipes/ProjectRecipes.jsx'), /<RecipeCardFrame /)
 })

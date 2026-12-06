@@ -50,6 +50,7 @@ import SaveToLibrary from './SaveToLibrary'
 import { libraryUpdate } from '/imports/api/common/library-model.mjs'
 import { describeSpec as describeLines, specChanges } from '/imports/api/common/recipe-spec.mjs'
 import { RecipesOffSwitch } from './RecipesAdmin'
+import { AutoApplySwitch, RecipeCardFrame, RecipeCardLines, RECIPE_GRID_SX } from './RecipeCardParts'
 import {
   INTEGRATION_WORDS, CREDITS_ACTION, CREDITS_PAUSED_LINE, canPause, canResume, creditsPaused, customManifestOf, downloadName, grantsOf, instanceChip, formatTokens, groupCatalog, nextRunLine, githubReady, offersSchedule, outputsLine, recipeErrorWords, runStatusLine, runsFor, waitsOnRun, withLatestRun, scheduleOf, scheduleZoneWords, updateLine, validateConfig, validateCron, withSchedule, withoutEmptyMaps,
   writePermissionText,
@@ -356,22 +357,10 @@ function InstanceCard({ instance: listed, manifest, role, onSetUp, onOpen }) {
     if (ok) act(() => recipesApi.remove({ instanceId: instance._id }))
   }
   return (
-    <Box component="article" data-recipe-instance={instance._id} aria-label={instance.name}
-      // a grid cell's min-width is its content's: long names, repositories and links wrap inside the card instead of running into the next one
-      sx={{ border: 1, borderColor: 'divider', borderRadius: 2, p: 2, display: 'grid', gap: 1, minWidth: 0, overflow: 'hidden', overflowWrap: 'anywhere' }}>
-      <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start' }}>
-        <Box sx={{ flex: 1, minWidth: 0 }}>
-          <Typography fontWeight={700} noWrap>{instance.name}</Typography>
-          <Typography variant="body2" color="text.secondary" noWrap>{runsFor(manifest?.agentName || 'Agent', instance.ownerName)}</Typography>
-        </Box>
-        <Chip size="small" label={chip.label} color={chip.color} title={chip.help} />
-        {canEdit && <IconButton size="small" aria-label={`Options for ${instance.name}`} onClick={(e) => setMenu(e.currentTarget)}><MoreVertIcon /></IconButton>}
-      </Box>
-      {(instance.card || []).length > 0 && (
-        <Box component="dl" sx={{ m: 0, display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: 1, rowGap: 0.25 }} data-recipe-card-lines="">
-          {instance.card.map((l) => <React.Fragment key={l.key}><Typography component="dt" variant="caption" fontWeight={700}>{l.label}</Typography><Typography component="dd" variant="caption" sx={{ m: 0, minWidth: 0, overflowWrap: 'anywhere' }}>{l.text}</Typography></React.Fragment>)}
-        </Box>
-      )}
+    <RecipeCardFrame id={instance._id} name={instance.name} subtitle={runsFor(manifest?.agentName || 'Agent', instance.ownerName)}
+      chip={<Chip size="small" label={chip.label} color={chip.color} title={chip.help} />}
+      actions={canEdit && <IconButton size="small" aria-label={`Options for ${instance.name}`} onClick={(e) => setMenu(e.currentTarget)}><MoreVertIcon /></IconButton>}>
+      <RecipeCardLines lines={instance.card} />
       {newer && mine && <Button size="small" sx={{ justifySelf: 'start' }} onClick={() => setSheet('update')} data-recipe-update={instance._id}>{updateLine(newer)}</Button>}
       <Typography variant="body2" data-recipe-run-status={instance.running ? 'running' : instance.state}>{runStatusLine(instance)}</Typography>
       <Typography variant="body2" color="text.secondary">{instance.state === 'draft' ? (instance.companionOf ? COMPANION_WAITS : outputsLine(manifest)) : nextRunLine(instance)}</Typography>
@@ -399,9 +388,8 @@ function InstanceCard({ instance: listed, manifest, role, onSetUp, onOpen }) {
         {instance.state !== 'draft' && <Button size="small" onClick={() => onOpen(instance, 'runs')}>Runs</Button>}
       </Box>
       {instance.firstRunKept && mine && instance.state !== 'draft' && (
-        <FormControlLabel control={<Switch size="small" checked={instance.applyMode === 'auto'} disabled={busy}
-          onChange={(e) => act(() => recipesApi.update({ instanceId: instance._id, applyMode: e.target.checked ? 'auto' : 'suggest' }))} />}
-        label={<Typography variant="body2">Apply future updates automatically (each run stays one undo)</Typography>} />
+        <AutoApplySwitch checked={instance.applyMode === 'auto'} disabled={busy}
+          onChange={(e) => act(() => recipesApi.update({ instanceId: instance._id, applyMode: e.target.checked ? 'auto' : 'suggest' }))} />
       )}
       {note && <Typography role="status" variant="body2">{note}</Typography>}
       <Menu anchorEl={menu} open={Boolean(menu)} onClose={() => setMenu(null)}>
@@ -416,7 +404,7 @@ function InstanceCard({ instance: listed, manifest, role, onSetUp, onOpen }) {
       {sheet === 'copy' && <CopyToProject instance={instance} onClose={() => setSheet(null)} />}
       {sheet === 'save' && <SaveRecipe instance={instance} onClose={() => setSheet(null)} />}
       {sheet === 'update' && <UpdateRecipe instance={instance} newer={newer} onClose={() => setSheet(null)} />}
-    </Box>
+    </RecipeCardFrame>
   )
 }
 
@@ -453,7 +441,7 @@ export default function ProjectRecipes({ projectId, project, role }) {
     try { await recipesApi.pauseProject({ projectId, paused: next }); setPaused(next) } catch (e) { setNote(recipeErrorWords(e)) }
   }
   return (
-    <Box sx={{ display: 'grid', gap: 2, pt: 2 }} data-project-recipes={projectId}>
+    <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 2, pt: 2 }} data-project-recipes={projectId}>
       <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
         <Typography color="text.secondary" sx={{ flex: '1 1 320px' }}>
           Recipes are agents that keep this project’s slates up to date from your tools, on a schedule or as things change. Their changes show as suggestions until you trust them.
@@ -467,7 +455,7 @@ export default function ProjectRecipes({ projectId, project, role }) {
       {note && <Typography role="alert" color="error" variant="body2">{note}</Typography>}
       {!ready && <CircularProgress size={20} aria-label="Finding this project’s recipes" />}
       {ready && instances.length > 0 && (
-        <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fill, minmax(min(300px, 100%), 1fr))' }}>
+        <Box sx={RECIPE_GRID_SX}>
           {instances.map((i) => (
             <InstanceCard key={i._id} instance={i.spec ? { ...i, card: describeLines(i.spec) } : i} manifest={i.spec ? customManifestOf(i) : byId.get(i.recipeId)} role={role}
               onSetUp={(d) => recipesApi.install.start({ instanceId: d._id }).then((v) => recipesApi.install.set({ installId: v.installId, patch: { tz: browserZone() } })).then((v) => navigate(v.path), (e) => setNote(recipeErrorWords(e)))} onOpen={(inst, tab) => setOpen({ instance: inst, tab })} />
