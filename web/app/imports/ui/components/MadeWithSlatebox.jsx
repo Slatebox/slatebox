@@ -68,7 +68,7 @@ export default function MadeWithSlatebox({ surface, show = true, placement = 'bo
       root.style.removeProperty(CORNER_MARK_VAR)
     }
   }, [shown, placement])
-  if (!shown) return null
+  if (!show || enabled !== true) return null
   const dark = (tone || theme.palette.mode) === 'dark'
   const inline = placement === 'inline'
   return (
