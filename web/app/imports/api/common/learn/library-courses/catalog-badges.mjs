@@ -28,6 +28,7 @@ const SP_800_61R3 = Object.freeze({ title: 'NIST SP 800-61 Rev. 3, Incident Resp
 
 import { MICROGRAD_COPYRIGHT, NANOGPT_COPYRIGHT, NOT_ENDORSED } from './ai-code.mjs'
 import { LLMVIZ_COPYRIGHT, LLMVIZ_LICENSE, LLMVIZ_REPO, VIZ_NOT_ENDORSED } from './viz-code.mjs'
+import { MAKEMORE_COPYRIGHT, MAKEMORE_REPO, MINBPE_COPYRIGHT, MINBPE_REPO } from './lm-code.mjs'
 
 const EUR_LEX_REUSE = 'EUR-Lex reuse policy (Commission Decision 2011/833/EU)'
 const EUR_LEX_NOTICE = 'https://eur-lex.europa.eu/content/legal-notice/legal-notice.html'
@@ -56,6 +57,10 @@ const NANOGPT_LICENSE = 'https://github.com/karpathy/nanoGPT/blob/master/LICENSE
 // ai-code.mjs, in the course credits), what changed, and that the author does not endorse it
 const MICROGRAD_ATTRIBUTION = `Code adapted from micrograd (https://github.com/karpathy/micrograd), ${MICROGRAD_COPYRIGHT}, MIT License. Changes: excerpted and annotated on the slate; no line altered. ${NOT_ENDORSED}`
 const NANOGPT_ATTRIBUTION = `Code adapted from nanoGPT (https://github.com/karpathy/nanoGPT), ${NANOGPT_COPYRIGHT}, MIT License. Changes: excerpted and annotated on the slate; no line altered. ${NOT_ENDORSED}`
+const MINBPE_LICENSE = 'https://github.com/karpathy/minbpe/blob/master/LICENSE'
+const MAKEMORE_LICENSE = 'https://github.com/karpathy/makemore/blob/master/LICENSE'
+const MINBPE_ATTRIBUTION = `Code adapted from minbpe (${MINBPE_REPO}), ${MINBPE_COPYRIGHT}, MIT License. Changes: excerpted and annotated on the slate; no line altered. ${NOT_ENDORSED}`
+const MAKEMORE_ATTRIBUTION = `Code adapted from makemore (${MAKEMORE_REPO}), ${MAKEMORE_COPYRIGHT}, MIT License. Changes: excerpted and annotated on the slate; no line altered. ${NOT_ENDORSED}`
 const LLMVIZ_ATTRIBUTION = `Code adapted from LLM Visualization (${LLMVIZ_REPO}), ${LLMVIZ_COPYRIGHT}, MIT License. Changes: excerpted and annotated on the slate; no line altered. ${VIZ_NOT_ENDORSED}`
 
 export const CATALOG_COURSE_BADGES = Object.freeze({
@@ -178,6 +183,18 @@ export const CATALOG_COURSE_BADGES = Object.freeze({
     language: 'en-US',
     basedOn: Object.freeze([
       Object.freeze({ title: 'LLM Visualization (llm-viz)', author: 'Brendan Bycroft', url: LLMVIZ_REPO, license: 'MIT', licenseUrl: LLMVIZ_LICENSE }),
+    ]),
+  }),
+  'tokenizer-from-scratch': Object.freeze({
+    language: 'en-US',
+    basedOn: Object.freeze([
+      Object.freeze({ title: 'minbpe', author: 'Andrej Karpathy', url: MINBPE_REPO, license: 'MIT', licenseUrl: MINBPE_LICENSE }),
+    ]),
+  }),
+  'bigrams-to-mlp': Object.freeze({
+    language: 'en-US',
+    basedOn: Object.freeze([
+      Object.freeze({ title: 'makemore', author: 'Andrej Karpathy', url: MAKEMORE_REPO, license: 'MIT', licenseUrl: MAKEMORE_LICENSE }),
     ]),
   }),
 })
@@ -480,5 +497,71 @@ export const CATALOG_COURSE_RIGHTS = Object.freeze({
       'The live llm-viz site (bbycroft.net/llm) renders in the browser and gives the source checker no text: the course links the repository, whose files hold the same walkthrough words, instead.',
     ]),
     excluded: Object.freeze(['The llm-viz personal homepage (src/homepage/, public/me.jpeg) and its third-party fonts and font atlas, which keep their own rights', 'Walkthrough prose beyond facts and one quote of 13 words', 'Frames, screenshots or transcripts of the videos, and 3blue1brown.com lesson text', 'The authors\' names in the title or the badge name']),
+  }),
+  'tokenizer-from-scratch': Object.freeze({
+    courseLicense: CC_BY_4,
+    codeLicense: 'MIT',
+    sources: Object.freeze([
+      Object.freeze({
+        what: 'minbpe: minbpe/base.py, minbpe/basic.py and minbpe/regex.py (code cards, lines copied as published), the README and LICENSE (facts)',
+        url: MINBPE_REPO,
+        license: 'MIT',
+        licenseUrl: MINBPE_LICENSE,
+        attribution: MINBPE_ATTRIBUTION,
+        licenseReadAt: '2026-12-06',
+        readBy: 'Slatebox course build (agent), from the repository LICENSE file',
+      }),
+      Object.freeze({
+        what: 'Lecture: "Let\'s build the GPT Tokenizer" (YouTube, Andrej Karpathy)',
+        url: 'https://www.youtube.com/watch?v=zduSFxRajkE',
+        license: YOUTUBE_EMBED,
+        licenseUrl: YOUTUBE_TERMS,
+        attribution: 'Lecture by Andrej Karpathy, embedded with YouTube\'s own player (embedding allowed on its watch page, 2026-12-06); never downloaded, clipped or transcribed. Not affiliated with or endorsed by Andrej Karpathy.',
+        licenseReadAt: '2026-12-06',
+        readBy: 'Slatebox course build (agent), from the watch page (playableInEmbed) and the official description (chapter times)',
+      }),
+      Object.freeze({
+        what: 'tiktoken README, "What is BPE anyway?" (facts and one quote of 7 words)',
+        url: 'https://github.com/openai/tiktoken',
+        license: 'MIT',
+        licenseUrl: 'https://github.com/openai/tiktoken/blob/main/LICENSE',
+        attribution: 'Facts cited from the tiktoken README, Copyright (c) 2022 OpenAI, Shantanu Jain, MIT License; linked, not copied beyond one short quote.',
+        licenseReadAt: '2026-12-06',
+        readBy: 'Slatebox course build (agent), from the repository LICENSE file',
+      }),
+    ]),
+    mismatches: Object.freeze([
+      'minbpe\'s LICENSE reads "Copyright (c) 2024 Andrej", with no surname: every card and the credits copy it exactly as written, and the author is named in full in the lecture credit.',
+      'The research note asked for latent.space and other topics too: this course keeps to tokenization; an evals course is left for a later build.',
+    ]),
+    excluded: Object.freeze(['minbpe lecture.md and exercise.md text (linked at most)', 'The GPT-2 paper PDF (not fetched as text, so not cited)', 'Frames, screenshots or transcripts of the lecture', 'The author\'s name in the title or the badge name']),
+  }),
+  'bigrams-to-mlp': Object.freeze({
+    courseLicense: CC_BY_4,
+    codeLicense: 'MIT',
+    sources: Object.freeze([
+      Object.freeze({
+        what: 'makemore: makemore.py (code cards, lines copied as published), the README and names.txt (facts)',
+        url: MAKEMORE_REPO,
+        license: 'MIT',
+        licenseUrl: MAKEMORE_LICENSE,
+        attribution: MAKEMORE_ATTRIBUTION,
+        licenseReadAt: '2026-12-06',
+        readBy: 'Slatebox course build (agent), from the repository LICENSE file',
+      }),
+      Object.freeze({
+        what: 'Lectures: "The spelled-out intro to language modeling: building makemore" and "Building makemore Part 2: MLP" (YouTube, Andrej Karpathy)',
+        url: 'https://www.youtube.com/watch?v=PaCmpygFfXo',
+        license: YOUTUBE_EMBED,
+        licenseUrl: YOUTUBE_TERMS,
+        attribution: 'Lectures by Andrej Karpathy, embedded with YouTube\'s own player (embedding allowed on each watch page, 2026-12-06); never downloaded, clipped or transcribed. Not affiliated with or endorsed by Andrej Karpathy.',
+        licenseReadAt: '2026-12-06',
+        readBy: 'Slatebox course build (agent), from each watch page (playableInEmbed) and the official descriptions (chapter times)',
+      }),
+    ]),
+    mismatches: Object.freeze([
+      'makemore.py\'s generate comments sit after a "<=" that the source checker reads as the start of a tag, so the checker cannot see them: the course cites nanoGPT\'s generate (same comments, already checked) for those three facts, and the code card itself is still compared line by line with makemore.py.',
+    ]),
+    excluded: Object.freeze(['names.txt beyond its first line (no name list is copied onto a slate)', 'The papers\' text (named and linked only)', 'Frames, screenshots or transcripts of the lectures', 'The author\'s name in the title or the badge name']),
   }),
 })

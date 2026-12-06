@@ -168,7 +168,7 @@ test('production seeds the reworks TEST serves (owner flip 2026-12-06); previews
   // owner-authorized PROD course flip (2026-12-06): production seeds the reworks TEST serves (before: the walked versions)
   const prod = seededLibraryCourses('prod')
   // and since the owner's publish-everything call (2026-12-06) the catalog courses too, then catalog wave 2 and the deep AI track: nothing held
-  assert.deepEqual(prod.map((e) => e.slug), ['ai-2010-2026', 'security-awareness', 'incident-response', 'ransomware-tabletop', 'ai-literacy-at-work', 'git-for-teams', 'secure-your-startup', 'threat-modeling-as-a-team', 'personal-data-at-work', 'accessibility-for-product-teams', 'backprop-from-scratch', 'gpt-from-scratch', 'transformer-visually'])
+  assert.deepEqual(prod.map((e) => e.slug), ['ai-2010-2026', 'security-awareness', 'incident-response', 'ransomware-tabletop', 'ai-literacy-at-work', 'git-for-teams', 'secure-your-startup', 'threat-modeling-as-a-team', 'personal-data-at-work', 'accessibility-for-product-teams', 'backprop-from-scratch', 'gpt-from-scratch', 'transformer-visually', 'tokenizer-from-scratch', 'bigrams-to-mlp'])
   assert.equal(prod[1], SECURITY_AWARENESS)
   assert.equal(prod[0], AI_2010_2026)
   // the walked versions stay frozen beside them (learners on them move on their next open): the walked AI course is the

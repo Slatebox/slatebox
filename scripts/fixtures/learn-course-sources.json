@@ -484,6 +484,50 @@
     "https://raw.githubusercontent.com/bbycroft/llm-viz/main/src/llm/GptModel.ts": {
       "status": 200,
       "confirmed": true
+    },
+    "https://raw.githubusercontent.com/openai/tiktoken/main/README.md": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://raw.githubusercontent.com/karpathy/minbpe/master/README.md": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://www.rfc-editor.org/rfc/rfc3629.txt": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://raw.githubusercontent.com/karpathy/minbpe/master/minbpe/basic.py": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://raw.githubusercontent.com/karpathy/minbpe/master/minbpe/base.py": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://arxiv.org/abs/1508.07909": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://raw.githubusercontent.com/karpathy/minbpe/master/minbpe/regex.py": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://raw.githubusercontent.com/karpathy/minbpe/master/LICENSE": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://raw.githubusercontent.com/karpathy/makemore/master/README.md": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://raw.githubusercontent.com/karpathy/makemore/master/makemore.py": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://raw.githubusercontent.com/karpathy/makemore/master/names.txt": {
+      "status": 200,
+      "confirmed": true
     }
   },
   "artifacts": {
@@ -1096,6 +1140,46 @@
       "status": 200,
       "check": "this time without a bias",
       "confirmed": true
+    },
+    "https://raw.githubusercontent.com/karpathy/minbpe/master/minbpe/base.py": {
+      "status": 200,
+      "check": "def get_stats(ids, counts=None):",
+      "confirmed": true
+    },
+    "https://raw.githubusercontent.com/karpathy/minbpe/master/README.md": {
+      "status": 200,
+      "check": "Minimal, clean code for the (byte-level) Byte Pair Encoding (BPE) algorithm",
+      "confirmed": true
+    },
+    "https://arxiv.org/abs/1508.07909": {
+      "status": 200,
+      "check": "Neural Machine Translation of Rare Words with Subword Units",
+      "confirmed": true
+    },
+    "https://raw.githubusercontent.com/karpathy/minbpe/master/minbpe/basic.py": {
+      "status": 200,
+      "check": "class BasicTokenizer(Tokenizer):",
+      "confirmed": true
+    },
+    "https://raw.githubusercontent.com/openai/tiktoken/main/README.md": {
+      "status": 200,
+      "check": "What is BPE anyway?",
+      "confirmed": true
+    },
+    "https://raw.githubusercontent.com/karpathy/minbpe/master/minbpe/regex.py": {
+      "status": 200,
+      "check": "class RegexTokenizer(Tokenizer):",
+      "confirmed": true
+    },
+    "https://raw.githubusercontent.com/karpathy/makemore/master/makemore.py": {
+      "status": 200,
+      "check": "class Bigram(nn.Module):",
+      "confirmed": true
+    },
+    "https://raw.githubusercontent.com/karpathy/makemore/master/README.md": {
+      "status": 200,
+      "check": "generates more things like it",
+      "confirmed": true
     }
   },
   "quotes": {
@@ -1378,6 +1462,21 @@
       "source": "https://raw.githubusercontent.com/bbycroft/llm-viz/main/src/llm/walkthrough/Walkthrough04_SelfAttention.tsx",
       "status": 200,
       "confirmed": true
+    },
+    "x-encode-decode": {
+      "source": "https://raw.githubusercontent.com/openai/tiktoken/main/README.md",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-why-tokens-matter": {
+      "source": "https://arxiv.org/abs/1508.07909",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-one-name-per-line": {
+      "source": "https://raw.githubusercontent.com/karpathy/makemore/master/README.md",
+      "status": 200,
+      "confirmed": true
     }
   },
   "videos": {
@@ -1572,6 +1671,90 @@
       "title": "Transformers, the tech behind LLMs | Deep Learning Chapter 5",
       "publisher": "3Blue1Brown",
       "confirmed": true
+    },
+    "https://www.youtube.com/watch?v=zduSFxRajkE&t=350": {
+      "status": 200,
+      "title": "Let's build the GPT Tokenizer",
+      "publisher": "Andrej Karpathy",
+      "confirmed": true
+    },
+    "https://www.youtube.com/watch?v=zduSFxRajkE&t=896": {
+      "status": 200,
+      "title": "Let's build the GPT Tokenizer",
+      "publisher": "Andrej Karpathy",
+      "confirmed": true
+    },
+    "https://www.youtube.com/watch?v=zduSFxRajkE&t=1430": {
+      "status": 200,
+      "title": "Let's build the GPT Tokenizer",
+      "publisher": "Andrej Karpathy",
+      "confirmed": true
+    },
+    "https://www.youtube.com/watch?v=zduSFxRajkE&t=2098": {
+      "status": 200,
+      "title": "Let's build the GPT Tokenizer",
+      "publisher": "Andrej Karpathy",
+      "confirmed": true
+    },
+    "https://www.youtube.com/watch?v=zduSFxRajkE&t=2567": {
+      "status": 200,
+      "title": "Let's build the GPT Tokenizer",
+      "publisher": "Andrej Karpathy",
+      "confirmed": true
+    },
+    "https://www.youtube.com/watch?v=zduSFxRajkE&t=3456": {
+      "status": 200,
+      "title": "Let's build the GPT Tokenizer",
+      "publisher": "Andrej Karpathy",
+      "confirmed": true
+    },
+    "https://www.youtube.com/watch?v=zduSFxRajkE&t=6701": {
+      "status": 200,
+      "title": "Let's build the GPT Tokenizer",
+      "publisher": "Andrej Karpathy",
+      "confirmed": true
+    },
+    "https://www.youtube.com/watch?v=PaCmpygFfXo&t=183": {
+      "status": 200,
+      "title": "The spelled-out intro to language modeling: building makemore",
+      "publisher": "Andrej Karpathy",
+      "confirmed": true
+    },
+    "https://www.youtube.com/watch?v=PaCmpygFfXo&t=564": {
+      "status": 200,
+      "title": "The spelled-out intro to language modeling: building makemore",
+      "publisher": "Andrej Karpathy",
+      "confirmed": true
+    },
+    "https://www.youtube.com/watch?v=PaCmpygFfXo&t=1442": {
+      "status": 200,
+      "title": "The spelled-out intro to language modeling: building makemore",
+      "publisher": "Andrej Karpathy",
+      "confirmed": true
+    },
+    "https://www.youtube.com/watch?v=PaCmpygFfXo&t=3014": {
+      "status": 200,
+      "title": "The spelled-out intro to language modeling: building makemore",
+      "publisher": "Andrej Karpathy",
+      "confirmed": true
+    },
+    "https://www.youtube.com/watch?v=PaCmpygFfXo&t=3777": {
+      "status": 200,
+      "title": "The spelled-out intro to language modeling: building makemore",
+      "publisher": "Andrej Karpathy",
+      "confirmed": true
+    },
+    "https://www.youtube.com/watch?v=TCH_1BHY58I&t=108": {
+      "status": 200,
+      "title": "Building makemore Part 2: MLP",
+      "publisher": "Andrej Karpathy",
+      "confirmed": true
+    },
+    "https://www.youtube.com/watch?v=TCH_1BHY58I&t=2276": {
+      "status": 200,
+      "title": "Building makemore Part 2: MLP",
+      "publisher": "Andrej Karpathy",
+      "confirmed": true
     }
   },
   "code": {
@@ -1705,6 +1888,104 @@
       "url": "https://raw.githubusercontent.com/bbycroft/llm-viz/main/src/llm/GptModel.ts",
       "from": 966,
       "lines": 15,
+      "status": 200,
+      "confirmed": true
+    },
+    "x-text-to-tokens": {
+      "url": "https://raw.githubusercontent.com/karpathy/minbpe/master/minbpe/base.py",
+      "from": 71,
+      "lines": 16,
+      "status": 200,
+      "confirmed": true
+    },
+    "x-bytes": {
+      "url": "https://raw.githubusercontent.com/karpathy/minbpe/master/minbpe/base.py",
+      "from": 88,
+      "lines": 8,
+      "status": 200,
+      "confirmed": true
+    },
+    "x-pairs": {
+      "url": "https://raw.githubusercontent.com/karpathy/minbpe/master/minbpe/base.py",
+      "from": 13,
+      "lines": 10,
+      "status": 200,
+      "confirmed": true
+    },
+    "x-training": {
+      "url": "https://raw.githubusercontent.com/karpathy/minbpe/master/minbpe/basic.py",
+      "from": 28,
+      "lines": 15,
+      "status": 200,
+      "confirmed": true
+    },
+    "x-encode-decode": {
+      "url": "https://raw.githubusercontent.com/karpathy/minbpe/master/minbpe/basic.py",
+      "from": 57,
+      "lines": 16,
+      "status": 200,
+      "confirmed": true
+    },
+    "x-split-and-special": {
+      "url": "https://raw.githubusercontent.com/karpathy/minbpe/master/minbpe/regex.py",
+      "from": 131,
+      "lines": 16,
+      "status": 200,
+      "confirmed": true
+    },
+    "x-one-name-per-line": {
+      "url": "https://raw.githubusercontent.com/karpathy/makemore/master/makemore.py",
+      "from": 547,
+      "lines": 13,
+      "status": 200,
+      "confirmed": true
+    },
+    "x-bigrams": {
+      "url": "https://raw.githubusercontent.com/karpathy/makemore/master/makemore.py",
+      "from": 399,
+      "lines": 13,
+      "status": 200,
+      "confirmed": true
+    },
+    "x-sampling": {
+      "url": "https://raw.githubusercontent.com/karpathy/makemore/master/makemore.py",
+      "from": 440,
+      "lines": 16,
+      "status": 200,
+      "confirmed": true
+    },
+    "x-loss": {
+      "url": "https://raw.githubusercontent.com/karpathy/makemore/master/makemore.py",
+      "from": 535,
+      "lines": 9,
+      "status": 200,
+      "confirmed": true
+    },
+    "x-neural-bigram": {
+      "url": "https://raw.githubusercontent.com/karpathy/makemore/master/makemore.py",
+      "from": 674,
+      "lines": 12,
+      "status": 200,
+      "confirmed": true
+    },
+    "x-embeddings-mlp": {
+      "url": "https://raw.githubusercontent.com/karpathy/makemore/master/makemore.py",
+      "from": 359,
+      "lines": 12,
+      "status": 200,
+      "confirmed": true
+    },
+    "x-train-and-split": {
+      "url": "https://raw.githubusercontent.com/karpathy/makemore/master/makemore.py",
+      "from": 561,
+      "lines": 5,
+      "status": 200,
+      "confirmed": true
+    },
+    "x-pair-counts": {
+      "url": "https://raw.githubusercontent.com/karpathy/minbpe/master/minbpe/base.py",
+      "from": 13,
+      "lines": 10,
       "status": 200,
       "confirmed": true
     }
