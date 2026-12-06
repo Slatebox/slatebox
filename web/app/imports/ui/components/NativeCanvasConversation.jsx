@@ -30,7 +30,7 @@ import FeedbackChatCard from './feedback/FeedbackChatCard'
 import {markAgentKept} from './GuestSaveNudge'
 import {FEEDBACK_WORDS,KINDS as FEEDBACK_KINDS,feedbackDraft,isFeedbackRequest} from '../../api/common/feedback.mjs'
 import {infographicsHere} from '../../api/common/infographics/flag.mjs'
-import {DOC_QUESTIONS,goalMessage,makeRequest,startGoal} from '../../api/common/start-goals.mjs'
+import {DOC_QUESTIONS,GOAL_ANSWER_MAX,goalMessage,makeRequest,startGoal} from '../../api/common/start-goals.mjs'
 import {readAddToProjectRequest} from '../../api/common/project-items.mjs'
 import {leftOutLine,usedLookWords} from './infographics/picker-model.mjs'
 import {intentReply,matchChatIntent,needsVendors,storedIntent} from '../../api/common/chat-intents/index.mjs'
@@ -306,7 +306,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       }
       // "Make a presentation about our Q3 plan" on an empty slate (start-goals.mjs makeRequest): there is nothing to present
       // yet, so the topic is drawn first (previewed and kept as any drawing), and its Keep opens the presentation card.
-      const made=makeRequest(message,{empty})
+      // Never on a board builder's slate: there a description is the board (methodsFor, builderDescription).
+      const made=board.library?.mode==='build' ? null : makeRequest(message,{empty})
       // An action said in words ("import from Canva", "import this file"): its card, here, with no agent call.
       // Only the person's click on the card runs the action: the same registry actions as MCP, exec and the API.
       // A tool this server has not turned on (SharePoint and OneDrive while their switch is off): it says so plainly.
@@ -374,8 +375,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       // The library reads "Add a retro" and answers "what can I add?" here, with no AI call.
       const lib=await libraryModule().catch(()=>null)
       if(turn!==asked.current) return
-      const local=made ? null : lib?.libraryTurn(message)
-      if(local) {
+      const local=lib?.libraryTurn(message)
+      if(local && !made) {
         const reply=local.all?'Here is everything you can add to this slate.':'These fit what you described.'
         remember({id,message,reply,attach:{type:'catalog',entries:local.entries}})
         return replyAnswer([reply,...local.entries.map(entry=>lib.catalogEntry(entry)?.title).filter(Boolean).slice(0,8)].join(' '))
@@ -392,7 +393,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       }
       // what is drawn: the person's words, or a presentation's topic as points worth presenting
       const drawing=made ? made.draw : message
-      const via=methodsFor(drawing,board)
+      // the person's words choose the path (a builder slate's description is a board); a presentation's topic is drawn
+      const via=made ? 'canvasConversation' : methodsFor(message,board)
       // The line selected on the canvas is what “this line” means.
       const selection=via==='canvasConversation' ? (readSelection?.() ?? null) : null
       const res=await Meteor.callAsync(via+'.preview',shareId,drawing,aiHistory(),...(selection ? [selection] : []))
@@ -608,7 +610,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     voice={{surface:'voice.chat',shareId,run:voiceRun}}
     // Few of today's free agent requests left (or none): pinned above the box, never scrolled out of sight.
     notice={agentLeft && !refusal ? <Typography variant="body2" color="text.secondary" role="status" data-agent-left="">{agentLeft}</Typography> : null}
-    hold={hold} canSubmit={Boolean(text.trim())} placeholder={replying ? `Reply to ${replying.name}, or @Slatebox` : goal && firstTurn ? goal.placeholder : empty ? (board.library?.mode==='build' ? 'Describe the board, or pick a shape' : 'What are you working on?') : agents.some(a=>a.canAsk) ? `Ask anything, or @${agents.find(a=>a.canAsk).name}` : 'Ask anything'} maxLength={1200} error={error}
+    hold={hold} canSubmit={Boolean(text.trim())} placeholder={replying ? `Reply to ${replying.name}, or @Slatebox` : goal && firstTurn ? goal.placeholder : empty ? (board.library?.mode==='build' ? 'Describe the board, or pick a shape' : 'What are you working on?') : agents.some(a=>a.canAsk) ? `Ask anything, or @${agents.find(a=>a.canAsk).name}` : 'Ask anything'} maxLength={goal && firstTurn ? GOAL_ANSWER_MAX : 1200} error={error}
     extra={!hold && <>
       {/* Who the next message goes to, after "@name": × hands the conversation back to Slatebox. */}
       {replying && <Box data-replying-to={replying.name} sx={{display:'inline-flex',alignItems:'center',gap:.5,px:1,py:.25,mb:.5,borderRadius:'12px',border:'1px solid',borderColor:replying.color,typography:'caption'}}>

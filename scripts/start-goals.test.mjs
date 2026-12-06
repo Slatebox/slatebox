@@ -29,7 +29,7 @@ registerHooks({
 })
 
 const goals = await import('../web/app/imports/api/common/start-goals.mjs')
-const { START_GOALS, SHOWN_GOALS, startGoals, startGoal, goalMessage, infographicAsk, makeRequest, MAKES, listedMakes, DOC_QUESTIONS } = goals
+const { START_GOALS, SHOWN_GOALS, startGoals, startGoal, goalMessage, infographicAsk, makeRequest, MAKES, listedMakes, DOC_QUESTIONS, GOAL_ANSWER_MAX } = goals
 const { matchChatIntent, intentReply } = await import('../web/app/imports/api/common/chat-intents/index.mjs')
 const { courseBuilderLink } = await import('../web/app/imports/api/common/chat-intents/course.mjs')
 const { matchSharePresent } = await import('../web/app/imports/api/common/chat-intents/share-present.mjs')
@@ -219,10 +219,28 @@ test('the conversation wires it: the question is Slatebox\'s turn, the answer go
   assert.match(view, /infographics=\{infographicsHere\(\)\}/)
   assert.match(view, /data-goal-asked=\{goal\.id\}/)
   assert.match(view, /const said=goalMessage\(goal\.id,text\)/)
-  assert.match(view, /const made=makeRequest\(message,\{empty\}\)/)
+  assert.match(view, /const made=board\.library\?\.mode==='build' \? null : makeRequest\(message,\{empty\}\)/, 'never on a board builder slate')
+  assert.match(view, /const via=made \? 'canvasConversation' : methodsFor\(message,board\)/, 'the words a person typed choose the path')
   assert.match(view, /if\(draft\.present\) remember\(\{id:'present-'\+draft\.id[^\n]*intent:'present\.create',params:\{brief:draft\.present\},typed:true/)
   // a document: a diagram (the agent reads it), an infographic (only where on) or a presentation
   assert.match(view, /Turn a picture or document into/)
   assert.match(view, /\{infographicsHere\(\) && <Button size="small" data-from-document-goal="infographic"/)
   assert.match(view, /data-from-document-goal="presentation"/)
+})
+
+test('answers the goals invite stay whole: a topic that says "course", a pasted document, the 1,200-character turn', () => {
+  // a topic that only says the word is still a topic: it reaches the course builder, never a drawing
+  for (const answer of ['Golf courses for beginners', 'how university courses are accredited'])
+    assert.equal(matchChatIntent(goalMessage('course', answer))?.intent, 'courses.fromTopic', answer)
+  assert.equal(goalMessage('course', 'build a course on onboarding'), 'build a course on onboarding', 'an ask said whole goes as typed')
+  // the box holds the words Slatebox adds: no answer it accepts makes a turn the server refuses (over 1,200)
+  const doc = ('Our plan covers hiring on time, budget for the team, and the roadmap of the product. ').repeat(20).slice(0, GOAL_ANSWER_MAX)
+  for (const id of ['infographic', 'presentation', 'course']) assert.ok(goalMessage(id, doc).length <= 1200, id)
+  assert.ok(goalMessage('infographic', 'x'.repeat(5000)).length <= 1200)
+  // a pasted document is presented from its start, not from whatever followed its last "on" or "of"
+  const made = makeRequest(goalMessage('presentation', doc), { empty: true })
+  assert.equal(made?.kind, 'presentation')
+  assert.ok(made.brief.startsWith('Our plan covers hiring'), made.brief.slice(0, 60))
+  assert.ok(made.draw.includes('Our plan covers hiring'))
+  assert.ok(made.draw.length <= 1200, 'the drawing request is one turn')
 })
