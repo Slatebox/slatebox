@@ -236,6 +236,13 @@ const REAL_DETAIL = [
   'Under it: Goals · Risks · Channels',
   'Paid ads cost $4 per install, twice the organic rate',
   'Grows when teams invite their own people',
+  // content that also uses a placing verb or a corner (conductor 14 review): never filler
+  'Appears between 2 and 5 days after exposure',
+  'Top left quadrant: high impact, low effort',
+  'Found in most teams alongside burnout',
+  'Placed customers first in every decision',
+  'After launch, alongside the marketing push, sales doubled',
+  'The hub node routes every request',
 ]
 
 test('a detail line that only says where its note sits (beside, between, grouped with, centre, top left, the next node) is no detail', () => {

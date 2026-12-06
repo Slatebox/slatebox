@@ -69,27 +69,31 @@ export function cleanCaption(text, limit = CAPTION_WORDS) {
 // push-in already shows where its note sits, so such a line is filler: the push-in frames its note alone instead.
 // Slatebox's own lines from the slate ("Next: ...", "Under it: ...") lead with a label and quote the slate's notes.
 const OWN_LEAD = /^(?:next|then|under it):\s/i
-const SITS = /\b(?:sits?|sitting|placed|positioned|located|lies|lying|grouped|clustered|paired|nested|read|shown|appears?|found)\b/i
-const PLACE = /\b(?:beside|alongside|between|next to|adjacent to|nearby|close to|grouped with|paired with|clustered with|underneath|left of|right of|to the (?:left|right)|in the (?:centre|center|middle|corner)|at the (?:top|bottom|centre|center|middle|edge)|on the (?:left|right|edge))\b/i
+// A verb that only places a note, then where (conductor 14 review: a verb anywhere plus a place anywhere also dropped
+// real details such as "Appears between 2 and 5 days after exposure" or "Top left quadrant: high impact, low effort").
+const PLACED = /\b(?:sits?|sitting|placed|positioned|nested)\s+(?:right\s+|just\s+|directly\s+)?(?:beside|alongside|between|next to|adjacent to|under|underneath|above|below|to the (?:left|right) of|in the (?:centre|center|middle|corner)|at the (?:top|bottom|centre|center|middle|edge)|on the (?:left|right|edge))\b/i
+const GROUPED = /\b(?:grouped|clustered)\s+(?:together\s+)?with\b/i
+// verbs that also carry content ("found in most teams", "appears between 2 and 5 days") place a note only beside another
+const BESIDE = /\b(?:is\s+)?(?:read|shown|appears?|found|lies|located)\s+(?:right\s+|just\s+|directly\s+)?(?:beside|alongside|next to|adjacent to)\b/i
 const FILLER = [
-  // "Part of Went well, after Shipped search", "After Event queue, alongside Analytics worker"
-  /^part of\b.*\b(?:after|before|alongside|beside|next to|between)\b/i,
-  /^(?:after|before)\b[^,.;]*,\s*(?:alongside|beside|next to|between)\b/i,
+  PLACED, GROUPED, BESIDE,
+  // "Part of Went well, after Shipped search", "After Event queue, alongside Analytics worker" (nothing said after)
+  /^part of\b[^.]*,\s*(?:after|before|alongside|beside|next to|between)\b/i,
+  /^(?:after|before)\s[^,.;]+,\s*(?:alongside|beside|next to|between)\s[^,.;]+\.?$/i,
   // "Centre position connects ...", "Central node of the map"
-  /\b(?:centre|center|central|middle|root|hub|corner) (?:position|node|spot|slot)\b/i,
-  // "Top left of the board", "in the bottom-right corner"
-  /(?:^|\b(?:in|at|on|from|to) the )(?:top|bottom|upper|lower)[ -]?(?:left|right)\b/i,
-  // "Leads to the next node", "the note beside it"
-  /\b(?:the )?(?:next|previous|following|preceding|neighbou?ring|adjacent|nearby|sibling) (?:node|note|box|shape|bubble)s?\b/i,
-  // "Sits beside ...", "Grouped with ...", "Located in the centre"
-  /^(?:it\s+|this(?:\s+note)?\s+)?(?:sits?|placed|positioned|located|lies|grouped|clustered|paired|nested)\b/i,
+  /\b(?:centre|center|central|middle) (?:position|spot|slot)\b/i,
+  /^(?:the\s+)?(?:centre|center|central|middle|root) node\b/i,
+  // "Top left of the board", "in the bottom-right corner" (a matrix's "Top left quadrant: ..." is content)
+  /\b(?:top|bottom|upper|lower)[ -]?(?:left|right)(?:\s+corner\b|\s+of the (?:slate|board|map|canvas|page|drawing)\b)/i,
+  // "Leads to the next node"
+  /\b(?:next|previous|preceding|neighbou?ring|adjacent|nearby|sibling) (?:node|box|shape|bubble)s?\b/i,
 ]
 
 /** Whether a detail line only says where a note sits on the slate (its place, its neighbours), not what it says. */
 export function positionalFiller(text) {
   const line = String(text || '').replace(/\s+/g, ' ').trim()
   if (!line || OWN_LEAD.test(line)) return false
-  return FILLER.some((pattern) => pattern.test(line)) || (SITS.test(line) && PLACE.test(line))
+  return FILLER.some((pattern) => pattern.test(line))
 }
 
 /**
