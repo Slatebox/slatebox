@@ -22,7 +22,7 @@
 //        shareId }. Vendors and place verbs are data; no row has per-vendor code.
 //
 // Each area keeps its own file, so a unit adds rows by editing only its own: connect.mjs (connect,
-// disconnect, what's connected, invite), import.mjs, export.mjs, share-present.mjs, facilitation.mjs, courses.mjs.
+// disconnect, what's connected, invite), import.mjs, export.mjs, share-present.mjs, facilitation.mjs, courses.mjs, education.mjs, classes.mjs.
 import { cleanRequest } from './words.mjs'
 import { CONNECT_ROWS } from './connect.mjs'
 import { IMPORT_ROWS } from './import.mjs'
@@ -32,12 +32,13 @@ import { FACILITATION_ROWS } from './facilitation.mjs'
 import { COURSE_ROWS } from './course.mjs'
 import { COURSES_ROWS } from './courses.mjs'
 import { EDUCATION_ROWS } from './education.mjs'
+import { CLASSES_ROWS } from './classes.mjs'
 
 export { cleanRequest, foldName, resolveVendor, vendorNames } from './words.mjs'
 
 // Every area's rows: the one list of what Ask Slatebox can do by words (scripts/conversational-parity.test.mjs and
 // scripts/conversational-guard.test.mjs read it).
-export const INTENT_ROWS = Object.freeze([...CONNECT_ROWS, ...IMPORT_ROWS, ...EXPORT_ROWS, ...SHARE_PRESENT_ROWS, ...FACILITATION_ROWS, ...COURSE_ROWS, ...COURSES_ROWS, ...EDUCATION_ROWS])
+export const INTENT_ROWS = Object.freeze([...CONNECT_ROWS, ...IMPORT_ROWS, ...EXPORT_ROWS, ...SHARE_PRESENT_ROWS, ...FACILITATION_ROWS, ...COURSE_ROWS, ...COURSES_ROWS, ...EDUCATION_ROWS, ...CLASSES_ROWS])
 
 // The rows this file's matcher answers (connect, export). Import, share/present and facilitation rows keep their own
 // matchers, each run earlier in NativeCanvasConversation send(): import-match.mjs matchImportIntent,
@@ -46,7 +47,8 @@ export const INTENT_ROWS = Object.freeze([...CONNECT_ROWS, ...IMPORT_ROWS, ...EX
 // course: "turn my post into a course: https://..." (owner 2026-12-05), the Make it a course card
 // My courses (courses.mjs: "show my courses", "continue my course") is answered here too.
 // education: "I'm a teacher" (owner 2026-12-05), the Free for teachers card
-export const ROUTED_ROWS = Object.freeze([...CONNECT_ROWS, ...EXPORT_ROWS, ...COURSE_ROWS, ...COURSES_ROWS, ...EDUCATION_ROWS])
+// classes: "show my classes" (classes.mjs), the Classes card (classes.list), which opens the Classes page
+export const ROUTED_ROWS = Object.freeze([...CONNECT_ROWS, ...EXPORT_ROWS, ...COURSE_ROWS, ...COURSES_ROWS, ...EDUCATION_ROWS, ...CLASSES_ROWS])
 
 function rowMatch(row, text, ctx) {
   if (typeof row.match === 'function') return row.match(text, ctx) || null

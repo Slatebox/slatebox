@@ -19,6 +19,8 @@ import TeachCard from './TeachCard'
 // My courses reads the learner's courses (the Continue cards and their client): its own chunk, loaded when asked for
 // (the conversation renders cards under Suspense).
 const MyCoursesCard = lazy(() => import('./MyCoursesCard'))
+// Classes reads the teacher's classes (classes.list): its own chunk too.
+const ClassesCard = lazy(() => import('./ClassesCard'))
 
 export const CHAT_CARDS = Object.freeze({
   connect: ConnectCard,
@@ -36,6 +38,8 @@ export const CHAT_CARDS = Object.freeze({
   'my-courses': MyCoursesCard,
   // "I'm a teacher" (owner 2026-12-05): free Pro for teachers, verified by school email in Profile › Education
   teach: TeachCard,
+  // "show my classes" (classes.list): the person's classes and a button to the Classes page
+  classes: ClassesCard,
 })
 
 export const isChatCard = (kind) => typeof kind === 'string' && Object.prototype.hasOwnProperty.call(CHAT_CARDS, kind)
