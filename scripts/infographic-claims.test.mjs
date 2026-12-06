@@ -169,6 +169,40 @@ test('4: an unnumbered step wears its icon where the number would be, never an e
   assert.deepEqual(marks.map((op) => op.text), ['1', '2', '3'])
 })
 
+test('4: a numbered step with no icon keeps its words in line with the steps that have one', async () => {
+  // TEST v2.12.x (site review 2026-12-06): "How a bill becomes law", six numbered steps down the page, step 6 drew no
+  // icon and its words sat one icon-width left of steps 1 to 5
+  const { compile } = await import('../web/app/imports/api/common/infographics/compile.mjs')
+  const icons = ['search', 'pen', 'code', 'check', 'users', null]
+  const page = (withNotes, last) => ({ v: 1, title: 'How a bill becomes law', keyMessage: 'Six steps from idea to law', facts: [], sections: [
+    { id: 'bill', kind: 'process', heading: 'The steps', data: { numbered: true, steps: icons.map((icon, i) => ({
+      label: `Step ${i + 1}`, ...(withNotes ? { note: 'what happens at this step' } : {}), ...(i === 5 ? (last ? { icon: last } : {}) : { icon }),
+    })) } },
+  ] })
+  for (const frame of ['portrait', 'landscape']) {
+    for (const withNotes of [true, false]) {
+      // no icon at all, and an icon name the kit does not have
+      for (const last of [null, 'no-such-icon-anywhere']) {
+        const ops = compile(page(withNotes, last), { styleId: 'editorial', layout: 'stack', frame }).operations.filter((op) => op.kind === 'add_nodes')
+        const at = (re) => ops.filter((op) => re.test(op.ids[0])).map((op) => op.x)
+        const icon = at(/bill--icon-\d$/)
+        assert.equal(icon.length, 5, `${frame}: five steps draw an icon`)
+        const labels = at(/bill--label-\d$/)
+        assert.equal(labels.length, 6)
+        assert.equal(new Set(labels).size, 1, `${frame} notes=${withNotes} last=${last}: every step's words start at one x, got ${labels}`)
+        if (withNotes) assert.equal(new Set(at(/bill--note-\d$/)).size, 1, `${frame}: every note starts at one x`)
+        assert.ok(labels[0] > Math.max(...icon), 'the words sit after the icon column')
+      }
+    }
+  }
+  // with no icon on any step, the words still sit right after the number, as before
+  const bare = { v: 1, title: 'Bare', keyMessage: 'Steps', facts: [], sections: [{ id: 'bill', kind: 'process', heading: 'Steps', data: { numbered: true, steps: [1, 2, 3, 4, 5, 6].map((n) => ({ label: `Step ${n}` })) } }] }
+  const ops = compile(bare, { styleId: 'editorial', layout: 'stack', frame: 'portrait' }).operations.filter((op) => op.kind === 'add_nodes')
+  const badge = ops.find((op) => /bill--badge-0$/.test(op.ids[0]))
+  const label = ops.find((op) => /bill--label-0$/.test(op.ids[0]))
+  assert.ok(label.x - (badge.x + badge.width) < badge.width, 'no empty icon column when no step has an icon')
+})
+
 test('2 (review): a product fact is only as good as the source words it copies, and each product a sentence names needs its own fact', async () => {
   const { checkFacts, productClaimHolds } = await import('../web/app/server/infographics/facts.mjs')
   const brief = { id: 's1', kind: 'person', ref: 'the person who asked', title: 'Your words', text: BRIEF }

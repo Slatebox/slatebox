@@ -71,6 +71,10 @@ export default defineKind('process', {
     const wideRows = box.w >= 560 * ctx.scale
     const gap = (wideRows ? 12 : 14) * ctx.scale
     const tops = []
+    // When any numbered step wears an icon beside its number, every step's words start after that icon column, so a
+    // step with no icon (or one the kit lacks) keeps its words in line with the rest (TEST v2.12.x: a bill's step 6
+    // drew no icon and its words jumped left of the others).
+    const iconColumn = numbered && steps.some((step) => iconBadge(ctx, { icon: step.icon, x: 0, y: 0, size: D, color: ctx.accent, on: ctx.cardFill }).length > 0)
     steps.forEach((step, i) => {
       const top = y
       tops.push(top)
@@ -78,7 +82,7 @@ export default defineKind('process', {
       parts.push(...mark.parts)
       const icon = mark.iconAt ? iconBadge(ctx, { index: i, icon: step.icon, x: box.x + D + 14 * ctx.scale, y: top, size: D, color: ctx.accent, on: ctx.cardFill }) : []
       parts.push(...icon)
-      const tx = box.x + D + 18 * ctx.scale + (icon.length ? D + 14 * ctx.scale : 0)
+      const tx = box.x + D + 18 * ctx.scale + (iconColumn ? D + 14 * ctx.scale : 0)
       const w = box.w - (tx - box.x)
       let bottom
       if (wideRows && step.note) {

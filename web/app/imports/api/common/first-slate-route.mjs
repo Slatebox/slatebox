@@ -47,7 +47,8 @@ export function briefTalkWords(hash = '', { textTalk = false } = {}) {
 // The words a link carries for "Or say it in your own words" (?say=, or ?q=): an answer engine or an agent hands
 // someone a link that continues what they asked (https://app.slatebox.com/new?say=plan%20our%20team%20retro).
 // The field is only filled in, never sent: nothing is built or spent until the person presses Make it.
-// Control characters go (a line break stays), and the words are cut to the field's 1,200 characters.
+// Control characters go (a line break stays), and the words are cut to the field's 1,200 characters. A trailing
+// space or line break in the link becomes one trailing space, so the person can type straight on.
 export const LINKED_WORDS_MAX = 1200
 
 export function linkedWords(search = '') {
@@ -62,7 +63,11 @@ export function linkedWords(search = '') {
     const code = ch.codePointAt(0)
     return (code < 32 && code !== 10) || code === 127 ? ' ' : ch
   }).join('')
-  return plain.trim().slice(0, LINKED_WORDS_MAX).trim()
+  const words = plain.trimStart()
+  const cut = words.slice(0, LINKED_WORDS_MAX).trimEnd()
+  // A link that ends in a space ("Make an infographic about ") is asking to be finished: one space stays, so the
+  // person's typing starts a new word instead of running into the last one ("abouthow"). Whitespace alone is nothing.
+  return cut && words.length <= LINKED_WORDS_MAX && /\s$/.test(words) ? `${cut} ` : cut
 }
 
 
