@@ -9,7 +9,7 @@ import { DEFAULT_STAFF, staffMonthKey } from './staff.mjs'
 import { addressBucket, isProxyAddress } from './client-address.mjs'
 import { creditsForPool, poolMonthKey } from './pool.mjs'
 import { creditsForEducation } from './education.mjs'
-import { holdAllowance } from './allowance.mjs'
+import { holdAllowance, peoplePerAddressOf } from './allowance.mjs'
 import { DEFAULT_AGENT_ALLOWANCE, agentAddressKey, countAgentUse, holdAgentAllowance } from './agent-allowance.mjs'
 import { DEFAULT_ABSORBED, absorbedCapReached } from './absorbed.mjs'
 
@@ -113,7 +113,7 @@ export function createMeter({ enabled, io, settings: loadSettings, decide, crede
         // guestCloudMicrosPerDay), so guests from many networks never pass it (allowance.mjs holdAllowance).
         const guestCloud = guest ? (settings.agentAllowance || DEFAULT_AGENT_ALLOWANCE).guestCloudMicrosPerDay : null
         const hold = await holdAllowance(io, {
-          feature: decision.allowance.feature, perDay: decision.allowance.perDay, ...(guest && { perAddress: decision.allowance.perAddress, guestCloudMicrosPerDay: guestCloud }),
+          feature: decision.allowance.feature, perDay: decision.allowance.perDay, peoplePerAddress: peoplePerAddressOf(settings), ...(guest && { perAddress: decision.allowance.perAddress, guestCloudMicrosPerDay: guestCloud }),
           keys: { day: `user:${decision.payer.id}:${dayKey(at)}`, global: `global:${monthKey(at)}`, ...(place && { address: `address:${guest ? 'guest:' : ''}${place}:${dayKey(at)}` }), ...(guest && { globalDay: `global:${dayKey(at)}` }) },
           ceilingMicros: action.ceilingMicros, estimateMicros, globalCap: Math.floor(budget.monthlyMicros * budget.pauseAiAt / 100), now: at,
         })

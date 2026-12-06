@@ -37,6 +37,10 @@ export const DEFAULT_PUBLIC_COURSE_CAPS = Object.freeze({
   ownKeyBuildsPerDay: 10, ownKeyPublishesPerDay: 10, ownKeyMaxMinutes: 30, ownKeyRevisions: 50,
   // all guests behind one network address together, builds started a day (none when no address is known)
   guestBuildsPerAddressPerDay: 3,
+  // all saved accounts behind one network address together (unconfirmed, member, Pro; an own key pays its own builds
+  // and is not counted), builds Slatebox pays for started a day, on Slatebox Cloud when the address is known (launch
+  // week 2026-12-06: 10). The default is high enough that only a set value bounds it.
+  buildsPerAddressPerDay: 1000,
   // what all public course builds on Slatebox Cloud may cost a day: $40
   cloudMicrosPerDay: 40_000_000,
   // and inside it, what guests' builds may cost a day: $12, so members always keep the rest
@@ -59,7 +63,7 @@ const LIMITS = Object.freeze({
     const part = TIER_PARTS.find((p) => key.endsWith(p))
     return [key, part ? PART_LIMITS[part] : 0]
   })),
-  guestBuildsPerAddressPerDay: 100_000, cloudMicrosPerDay: 100_000_000_000, guestCloudMicrosPerDay: 100_000_000_000, reportsPerDay: 10_000,
+  guestBuildsPerAddressPerDay: 100_000, buildsPerAddressPerDay: 100_000, cloudMicrosPerDay: 100_000_000_000, guestCloudMicrosPerDay: 100_000_000_000, reportsPerDay: 10_000,
   guestResourceCourses: 1, unconfirmedResourceCourses: 1, memberResourceCourses: 1, proResourceCourses: 1, ownKeyResourceCourses: 1,
   resourceFreeTries: 100, resourcesPerBuild: 5, resourceReadsPerDay: 10_000, resourceReadsPerAddressPerDay: 10_000,
 })
@@ -193,6 +197,7 @@ export function publicCourseRefusalWords(code, { tier = 'guest', limit = null } 
     case 'busy': return COURSE_BUSY_WORDS
     case 'off': return 'Building public courses is turned off on this server.'
     case 'no-address': return 'We could not tell where this request came from, so a guest cannot start a course build. Save your work and try again.'
+    case 'network': return 'Everyone on this network has started all the course builds Slatebox pays for today. Try tomorrow, or add your own key.'
     case 'address': return 'Guests on this network have started all the course builds they can today. Try tomorrow, or save your work.'
     case 'builds': return `You have started ${limit === null ? 'all your course builds' : `today's ${times(limit, 'course build', 'course builds')}`}. More tomorrow.${saveHint}`
     case 'build-spent': return "This build's agent time is used up. You can still keep, discard and publish."

@@ -192,6 +192,14 @@ export function allowancePerDay(feature, settings, level = 0) {
 // own) are not counted (client-address.mjs isProxyAddress).
 export const PEOPLE_PER_ADDRESS = 5
 
+// The stored meter setting peoplePerAddress (SystemSettings metering peoplePerAddress, read with the rest of the
+// stored meter settings: policy.mjs resolveMetering) raises or lowers it for a while (launch week 2026-12-06..14: 25); a whole number 1-1000, anything
+// else keeps PEOPLE_PER_ADDRESS.
+export const peoplePerAddressOf = (settings) => {
+  const n = settings?.peoplePerAddress
+  return Number.isInteger(n) && n >= 1 && n <= 1000 ? n : PEOPLE_PER_ADDRESS
+}
+
 // The counter field on the person's day (MeterTotals `user:<id>:<UTC day>`): no dots, so a feature
 // such as 'personal.suggest' stays one field in Mongo.
 export const allowanceField = feature => 'allowance_' + String(feature).replace(/[^A-Za-z0-9]/g, '_')
@@ -259,11 +267,11 @@ const negate = fields => Object.fromEntries(Object.entries(fields).map(([k, v]) 
  * → { ok: true, route: 'allowance', feature, field, keys, holdMicros, leftMicros, used: false, guestShare? }
  *   | { ok: false, code: 'used-up' | 'address' | 'paused' | 'guest-cloud' }
  */
-export async function holdAllowance(io, { feature, perDay, perAddress: addressCap = null, keys, ceilingMicros, estimateMicros, globalCap, guestCloudMicrosPerDay = null, now }) {
+export async function holdAllowance(io, { feature, perDay, perAddress: addressCap = null, peoplePerAddress = PEOPLE_PER_ADDRESS, keys, ceilingMicros, estimateMicros, globalCap, guestCloudMicrosPerDay = null, now }) {
   const field = allowanceField(feature)
   const need = Math.max(1, estimateMicros)
   // the guest allowance names its own share per address; the personalization allowance's is PEOPLE_PER_ADDRESS people's worth
-  const perAddress = Number.isInteger(addressCap) && addressCap > 0 ? addressCap : perDay * PEOPLE_PER_ADDRESS
+  const perAddress = Number.isInteger(addressCap) && addressCap > 0 ? addressCap : perDay * peoplePerAddress
   // all guests' share of Cloud's day (the guest allowance only), counted with the free agent allowance's guests
   const guestShare = Boolean(keys.globalDay) && Number.isFinite(guestCloudMicrosPerDay) && guestCloudMicrosPerDay > 0
   for (let attempt = 0; attempt < 5; attempt++) {
