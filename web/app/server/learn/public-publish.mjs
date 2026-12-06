@@ -25,7 +25,15 @@
 // not indexable and auto_published (the gate passed, nobody looked yet).
 //
 // setVisibility(principal, { itemId, visibility }): the author's toggle. unlisted: link only, out of the catalog,
-// never indexable.
+// never indexable. public on a course under the quality bar: it goes to the review queue for the catalog (in review).
+//
+// The quality bar is a listing gate, never a validity gate (owner 2026-12-05: "we should make their work better in
+// conversation, but not just refuse to build it"; course-quality.mjs LISTING_ITEMS). A course that misses only the bar
+// (the quality review, the course's craft) still publishes: link only, playable and shareable with the author's team,
+// and its badge issues (the credential says the author issued it and the server attests the record, never that the
+// catalog endorses it: certificates.mjs ISSUED_ON). Asked for the catalog (visibility public), it waits in the review
+// queue as 'catalog_review' with the bar's notes; the author is told it is in review, never refused. Everything else
+// the gate checks (the format, sources and cites, policy, the knowledge checks, a copy of their own course) refuses.
 //
 // The draft (courseDrafts) as the builder leaves it:
 //   { _id, userId, entry: { title, summary, description, course: { title, summary, level, minutes, completion, badge,
@@ -33,12 +41,12 @@
 //     minutes, policy: { sensitive: [] }, rubric: { scores } | null, suggested: { topic, tags }, itemId?, publishedAt? }
 import { createHash } from 'node:crypto'
 import { BUILTIN_AUTHOR, LIBRARY_LICENSE, libraryError, slugify } from '../../imports/api/common/library-model.mjs'
-import { courseQuality, failingItems, QUALITY_LIMITS, scriptArtifacts } from '../../imports/api/common/learn/course-quality.mjs'
+import { courseQuality, failingItems, qualityBar, QUALITY_LIMITS, RUBRIC_KEYS, scriptArtifacts } from '../../imports/api/common/learn/course-quality.mjs'
 import { BUILDER_KINDS } from './public-builder.mjs'
 import { checkBadge, checkText, claimedAuthority } from '../../imports/api/common/learn/course-policy.mjs'
 import { cleanScript, validateScript } from '../../imports/api/common/learn/course-script.mjs'
 import {
-  COURSE_VERSION_BYTES, COURSE_VISIBILITY, isPublicCourse, publicCourseShape, readPublishChoices,
+  CATALOG_WORDS, COURSE_VERSION_BYTES, COURSE_VISIBILITY, isPublicCourse, publicCourseShape, readPublishChoices,
 } from '../../imports/api/common/learn/public-course-model.mjs'
 import { checkSize, contentHash } from '../library/snapshot.mjs'
 import { previewOf } from '../library/core.mjs'
@@ -239,11 +247,14 @@ export function createPublicCoursePublisher(deps) {
       rubric: draft.rubric || null, ownCourses, otherCourses, now: nowMs, producerKinds: BUILDER_KINDS,
     })
     const strict = validateScript(entry.script, null, { requireCites: true }).problems.filter((p) => p.code !== 'contrast' && p.code !== 'cite_unknown')
-    if (!quality.ok || strict.length) {
-      const failing = failingItems(quality).filter((entry) => entry.severity === 'error')
-      const words = [...failing.map((item) => item.label), ...strict.slice(0, 3).map((p) => p.message)]
+    // the bar is for the catalog only: a course under it publishes link only (and waits for review when asked for the
+    // catalog); only what keeps a course from being a course at all refuses here
+    const bar = qualityBar(quality)
+    if (!bar.usable || strict.length) {
+      const words = [...bar.blocking.map((item) => item.label), ...strict.slice(0, 3).map((p) => p.message)]
       throw fail(422, 'quality_failed', `Not ready to publish yet: ${words.slice(0, 6).join('; ')}.`, { items: failingItems(quality), problems: strict })
     }
+    const listing = listingOf({ bar, asked: choices.visibility, rubric: draft.rubric, existing, input, now: at() })
 
     // the course pack (the version record, its answers kept apart, at most 240 KB) and the course compiled to slates:
     // the only thing a learner plays (a course IS a slate). Either failing refuses the publish before a cap is used.
@@ -291,8 +302,9 @@ export function createPublicCoursePublisher(deps) {
     }
     const course = {
       topic: choices.topic, tags: choices.tags, minutes: draft.minutes ?? entry.course.minutes, audience: draft.interview?.audience || null, sensitive,
-      visibility: choices.visibility,
-      gate: { passedAt: at(), estimateMinutes: quality.estimateMinutes, ...(draft.rubric && { rubric: draft.rubric }) },
+      visibility: listing.visibility,
+      gate: { passedAt: at(), estimateMinutes: quality.estimateMinutes, meetsBar: bar.meetsBar, ...(!bar.meetsBar && { below: listing.notes }), ...(draft.rubric && { rubric: draft.rubric }) },
+      catalog: listing.catalog,
       signature: quality.signature, sourcesCheckedAt: at(), sourcesFailed: [],
       // a course made from the author's own posts, notes or slates credits them ("Based on <title> by <author>")
       ...(Array.isArray(entry.course.basedOn) && entry.course.basedOn.length && { basedOn: structuredClone(entry.course.basedOn) }),
@@ -300,7 +312,7 @@ export function createPublicCoursePublisher(deps) {
     if (!existing) {
       const slug = slugify(entry.title, id)
       const item = {
-        _id: id, kind: 'course', origin: 'user', status: 'published', reviewStatus: 'auto_published', slug,
+        _id: id, kind: 'course', origin: 'user', status: 'published', reviewStatus: listing.catalog.state === 'in_review' ? 'catalog_review' : 'auto_published', slug,
         title: entry.title, summary: entry.summary, description: entry.description || '', synonyms: [], categoryLocked: false,
         authorId: principal.userId, authorName: choices.authorName, provenance: { builtBy: 'course-builder', draftId: draft._id },
         versionCount: n, publishedVersion: n, publishedCount: 1, publishedAt: at(), firstPublishedAt: at(),
@@ -310,29 +322,33 @@ export function createPublicCoursePublisher(deps) {
       }
       await items.insertOne(item)
       await events.insertOne({ _id: newId(), itemId: id, at: at(), actor: { kind: 'author', userId: principal.userId, name: choices.authorName }, type: 'auto_published', version: n, message: 'Published through the course builder.' })
+      if (listing.catalog.state === 'in_review') await events.insertOne({ _id: newId(), itemId: id, at: at(), actor: { kind: 'author', userId: principal.userId, name: choices.authorName }, type: 'catalog_requested', version: n, message: catalogNote(listing.notes) })
       await drafts.updateOne({ _id: draft._id }, { $set: { itemId: id, publishedAt: at(), publishedVersion: n } })
       return answer(item, n)
     }
     const set = {
       title: entry.title, summary: entry.summary, description: entry.description || '', authorName: choices.authorName, updatedAt: at(),
       preview: previewOf(pack.content),
-      ...Object.fromEntries(Object.entries(course).filter(([key]) => key !== 'visibility' || input.visibility !== undefined).map(([key, value]) => [`course.${key}`, value])),
+      ...Object.fromEntries(Object.entries(course).filter(([key]) => (key !== 'visibility' && key !== 'catalog') || listing.decided).map(([key, value]) => [`course.${key}`, value])),
       ...(changed && {
         versionCount: n, publishedVersion: n, publishedAt: at(), publishedCount: (existing.publishedCount || 1) + 1,
         // a changed course goes back through the rule or an administrator before it is indexed again
-        'course.indexable': false, 'course.indexedBy': null, ...(existing.reviewStatus !== 'reported' && { reviewStatus: 'auto_published' }),
+        'course.indexable': false, 'course.indexedBy': null, ...(existing.reviewStatus !== 'reported' && { reviewStatus: listing.catalog.state === 'in_review' ? 'catalog_review' : 'auto_published' }),
       }),
+      // asked for the catalog again with nothing changed: it waits in review all the same
+      ...(!changed && listing.decided && listing.catalog.state === 'in_review' && existing.reviewStatus !== 'reported' && { reviewStatus: 'catalog_review' }),
     }
     await items.updateOne({ _id: id }, { $set: set })
     // a course hidden while it is checked stays hidden: the new version's slates are private too until it is restored
     if (changed && existing.status === 'hidden' && slates.setReadable) await slates.setReadable(id, false)
     if (changed) await events.insertOne({ _id: newId(), itemId: id, at: at(), actor: { kind: 'author', userId: principal.userId, name: choices.authorName }, type: 'auto_published', version: n, message: 'Published again through the course builder.' })
+    if (listing.decided && listing.catalog.state === 'in_review') await events.insertOne({ _id: newId(), itemId: id, at: at(), actor: { kind: 'author', userId: principal.userId, name: choices.authorName }, type: 'catalog_requested', version: n, message: catalogNote(listing.notes) })
     await drafts.updateOne({ _id: draft._id }, { $set: { publishedAt: at(), publishedVersion: n } })
     return answer(await items.findOne({ _id: id }), n, { changed })
   }
 
   function answer(item, n, { changed = true } = {}) {
-    return { itemId: item._id, slug: item.slug, url: url(item), status: item.status, reviewStatus: item.reviewStatus, version: n, changed, course: publicCourseShape(item) }
+    return { itemId: item._id, slug: item.slug, url: url(item), status: item.status, reviewStatus: item.reviewStatus, version: n, changed, course: publicCourseShape(item), listing: listingAnswer(item) }
   }
 
   async function setVisibility(principal, { itemId, visibility } = {}) {
@@ -341,13 +357,24 @@ export function createPublicCoursePublisher(deps) {
     if (!isPublicCourse(item) || item.status === 'unpublished') throw fail(404, 'not_found', 'There is no such course of yours.')
     if (!principal?.userId || item.authorId !== principal.userId) throw fail(403, 'author_required', 'Only its author can do this.')
     if (visibility === 'public') refuseStudent(await loadUser(principal.userId))
+    // a course under the quality bar asks for the catalog instead: it waits in review (link only until it is listed)
+    const belowBar = item.course?.gate?.meetsBar === false && item.course?.catalog?.state !== 'listed'
+    if (visibility === 'public' && belowBar) {
+      const notes = Array.isArray(item.course?.gate?.below) ? item.course.gate.below : []
+      if (item.course?.catalog?.state !== 'in_review') {
+        await items.updateOne({ _id: item._id }, { $set: { 'course.catalog': { state: 'in_review', requestedAt: at(), notes, ...(item.course?.gate?.rubric && { rubric: item.course.gate.rubric }) }, ...(item.reviewStatus !== 'reported' && { reviewStatus: 'catalog_review' }), updatedAt: at() } })
+        await events.insertOne({ _id: newId(), itemId: item._id, at: at(), actor: { kind: 'author', userId: principal.userId, name: item.authorName }, type: 'catalog_requested', message: catalogNote(notes) })
+      }
+      const next = await items.findOne({ _id: item._id })
+      return { itemId: next._id, slug: next.slug, url: url(next), status: next.status, course: publicCourseShape(next), listing: listingAnswer(next) }
+    }
     const set = { 'course.visibility': visibility, updatedAt: at() }
-    // unlisted: link only, never indexed (an administrator's index or staff pick goes with it)
-    if (visibility === 'unlisted') Object.assign(set, { 'course.indexable': false, 'course.indexedBy': null, 'course.staffPick': false })
+    // unlisted: link only, never indexed (an administrator's index or staff pick goes with it); a catalog request goes too
+    if (visibility === 'unlisted') Object.assign(set, { 'course.indexable': false, 'course.indexedBy': null, 'course.staffPick': false, ...(item.course?.catalog?.state === 'in_review' && { 'course.catalog.state': 'link_only', ...(item.reviewStatus === 'catalog_review' && { reviewStatus: 'auto_published' }) }) })
     await items.updateOne({ _id: item._id }, { $set: set })
     if ((item.course?.visibility || 'public') !== visibility) await events.insertOne({ _id: newId(), itemId: item._id, at: at(), actor: { kind: 'author', userId: principal.userId, name: item.authorName }, type: 'visibility', message: visibility === 'unlisted' ? 'Made link only.' : 'Listed in the catalog.' })
     const next = await items.findOne({ _id: item._id })
-    return { itemId: next._id, slug: next.slug, url: url(next), status: next.status, course: publicCourseShape(next) }
+    return { itemId: next._id, slug: next.slug, url: url(next), status: next.status, course: publicCourseShape(next), listing: listingAnswer(next) }
   }
 
   /**
@@ -400,8 +427,14 @@ export function createPublicCoursePublisher(deps) {
     }
     const strict = validateScript(entry.script, null, { requireCites: true }).problems.filter((p) => p.code !== 'contrast' && p.code !== 'cite_unknown')
     for (const problem of strict.slice(0, 10)) add(`format_${problem.code || 'problem'}`, problem.message, false, { fixHint: problemHint(problem) })
-    const ready = items.every((item) => item.pass || item.severity !== 'error')
-    return { draftId: draft._id, ready, items, choices: choices.ok ? { authorName: choices.authorName, topic: choices.topic, tags: choices.tags, visibility: choices.visibility } : null }
+    // ready: it can be published now (link only at least); meetsBar: it can be listed in the catalog straight away. Under
+    // the bar, publishing with visibility public sends it to review for the catalog (never a refusal)
+    const bar = qualityBar({ items })
+    const ready = bar.usable
+    return {
+      draftId: draft._id, ready, meetsBar: bar.meetsBar, ...(!bar.meetsBar && bar.usable && { listing: { state: 'in_review_on_publish', words: 'You can publish it now and share it by link with your team. It is under the bar for the public catalog, so asking for the catalog sends it to review.', below: bar.below.map((item) => item.label) } }),
+      items, choices: choices.ok ? { authorName: choices.authorName, topic: choices.topic, tags: choices.tags, visibility: choices.visibility } : null,
+    }
   }
 
   /** The public courses the caller published (any status), newest first: what list_my_courses answers. */
@@ -466,6 +499,39 @@ export function publishedCourseView({ viewSource, slates, presentations }) {
       },
     }
   }
+}
+
+/**
+ * Where a publish leaves the course with the public catalog (the bar is a listing gate: course-quality.mjs qualityBar).
+ *   bar       qualityBar(courseQuality(...)); asked: the visibility the author chose ('public' asks for the catalog)
+ *   existing  the published item, if any; input: what publish was sent (visibility given or not)
+ * → { visibility, catalog: { state, requestedAt?, notes?, rubric? }, notes, decided (the author chose now, or the bar moved) }
+ */
+export function listingOf({ bar, asked, rubric = null, existing = null, input = {}, now = new Date() }) {
+  const notes = catalogNotes(bar, rubric)
+  const chose = input.visibility !== undefined || !existing
+  const wasListed = existing?.course?.catalog?.state === 'listed' || (existing && !existing.course?.catalog && (existing.course?.visibility || 'public') === 'public')
+  const wants = chose ? asked : wasListed || existing?.course?.catalog?.state === 'in_review' ? 'public' : 'unlisted'
+  if (wants !== 'public') return { visibility: 'unlisted', catalog: { state: 'link_only' }, notes, decided: chose }
+  if (bar.meetsBar) return { visibility: 'public', catalog: { state: 'listed' }, notes, decided: chose || !wasListed }
+  // under the bar: link only, in review for the catalog (a reviewer's listing stands until the course changes)
+  return { visibility: 'unlisted', catalog: { state: 'in_review', requestedAt: now, notes, ...(rubric?.scores && { rubric: { scores: { ...rubric.scores }, mean: rubric.mean ?? null } }) }, notes, decided: true }
+}
+
+/** The bar's notes a reviewer reads: each item under the bar, and the quality review's own findings. */
+export function catalogNotes(bar, rubric = null) {
+  const items = (bar?.below || []).map((item) => `${item.label}${item.detail ? `: ${item.detail}` : ''}`.slice(0, 300))
+  const low = rubric?.scores ? RUBRIC_KEYS.filter((key) => Number(rubric.scores[key]) < QUALITY_LIMITS.rubricMin) : []
+  const findings = (Array.isArray(rubric?.findings) ? rubric.findings : []).map((f) => String(f?.text || '').slice(0, 300)).filter(Boolean)
+  return [...items, ...(low.length ? [`Lowest in the quality review: ${low.join(', ')}.`] : []), ...findings].slice(0, 12)
+}
+const catalogNote = (notes) => `Asked for the public catalog while under the quality bar. ${notes.slice(0, 4).join(' ')}`.slice(0, 600)
+
+/** What the author is told about the catalog after a publish or a visibility change. */
+export function listingAnswer(item) {
+  const course = item?.course || {}
+  const state = course.catalog?.state || ((course.visibility || 'public') === 'unlisted' ? 'link_only' : 'listed')
+  return { state, words: CATALOG_WORDS[state] || CATALOG_WORDS.link_only }
 }
 
 // A fix in plain words for a course-format problem (course-script.mjs validateScript, the builder's finalScript)

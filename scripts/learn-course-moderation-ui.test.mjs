@@ -138,11 +138,23 @@ test('a hidden course\'s page says it is being checked', async () => {
   assert.match(page, /checking \? <CourseChecking/)
 })
 
-test('Library review lists public courses in Reported and New courses, with their decisions', () => {
+test('Library review lists public courses in Reported, Catalog requests and New courses, with their decisions', () => {
   const review = readFileSync(new URL('../web/app/imports/ui/pages/LibraryReview.jsx', import.meta.url), 'utf8')
-  assert.match(review, /const COURSE_TABS = \['reported', 'auto_published'\]/)
+  // Catalog requests (owner 2026-12-05: the quality bar governs only the catalog; below-bar work goes to review)
+  assert.match(review, /const COURSE_TABS = \['reported', 'catalog_review', 'auto_published'\]/)
   assert.match(review, /libraryApi\.review\.feature\(\{ itemId: item\.id, action \}\)/)
   assert.match(review, /<CourseModerationBar item=\{item\}/)
   const client = readFileSync(new URL('../web/app/imports/api/client/library.js', import.meta.url), 'utf8')
   assert.match(client, /feature: \(input\) => call\('courses\.feature', input\)/)
+})
+
+test('a catalog request (a course under the quality bar its author asked to list) offers List and Keep link only, with the bar\'s notes', () => {
+  const row = { kind: 'course', status: 'published', reviewStatus: 'catalog_review', course: { visibility: 'unlisted', catalog: 'in_review' }, moderation: { openReports: 0, catalogRequest: { notes: ['Lowest in the quality review: sources.'] } } }
+  assert.deepEqual(model.queueCourseActions(row).map((a) => a.action).slice(0, 2), ['list', 'keep_link_only'])
+  assert.ok(model.queueCourseChips(row).some((chip) => chip.label === 'Asked for the catalog'))
+  assert.equal(model.queueCourseChips(row).some((chip) => chip.label === 'Link only'), false)
+  assert.match(model.FEATURE_DONE.list, /Listed in the public catalog/)
+  assert.match(model.FEATURE_DONE.keep_link_only, /still share/)
+  const plain = { kind: 'course', status: 'published', reviewStatus: 'auto_published', course: { visibility: 'public', catalog: 'listed' }, moderation: { openReports: 0 } }
+  assert.equal(model.queueCourseActions(plain).some((a) => a.action === 'list'), false, 'no catalog decision on a course nobody asked to list')
 })

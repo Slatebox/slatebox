@@ -34,11 +34,13 @@ const ORIGIN = "https://app.slatebox.test";
 
 // The public course tools the profile serves (u11): build, revise, components, check, preview, publish, manage.
 const COURSE_TOOLS = [
-  "start_course_build", "add_course_resource", "talk_course_build", "answer_course_interview", "get_course_build", "revise_course_section", "keep_course_section", "discard_course_section",
+  "start_course_build", "add_course_resource", "talk_course_build", "answer_course_interview", "get_course_build", "improve_course_build", "revise_course_section", "keep_course_section", "discard_course_section",
   "change_course_component", "check_course_build", "make_course_preview", "show_course", "publish_public_course", "list_my_courses",
   "set_course_visibility", "unpublish_course",
 ];
 // Restated (show_course, 2026-12-05): the course drawn in the conversation, after make_course_preview.
+// Restated (course-bar coaching, 2026-12-05): improve_course_build, the yes to a built course's coaching (owner: "we should
+// make their work better in conversation, but not just refuse to build it").
 // The curated slate tools, in the order tools/list answers them (G2 of the directory packs).
 const PROFILE = [
   "list_slates", "get_slate", "create_slate", "import_mermaid", "import_diagram", "export_mermaid", "edit_slate", "show_slate",

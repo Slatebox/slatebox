@@ -10,7 +10,9 @@
 //   'harmful' report the classifier confirms. A hidden course's page says "This course is being checked."
 // rate(principal, { itemId, stars })  1 to 5, a learner who started the course (not its author); a second rating
 //   replaces the first.
-// feature(principal, { itemId, action })  administrators: index, staff_pick, unindex, hide, restore.
+// feature(principal, { itemId, action })  administrators: index, staff_pick, unindex, hide, restore; and for a course its
+//   author asked to list while it is under the quality bar ('catalog_review'): list (into the catalog) or
+//   keep_link_only (it stays link only; its author still shares and plays it, badges and all).
 // runIndexRule()  the automatic rule (public-course-model.mjs indexRule): every public, not yet indexable course that
 //   passes it becomes indexable (indexedBy 'rule').
 // recheckSources()  the scheduled job: courses whose sources were last checked recheckDays ago are checked again
@@ -124,12 +126,19 @@ export function createCourseModeration(deps) {
     if (!isPublicCourse(item)) throw fail(409, 'builtin', 'This course is part of Slatebox; it is listed and indexed as it is.')
     const actor = { kind: 'reviewer', userId: principal.userId }
     const note = typeof message === 'string' && message.trim() ? message.trim().slice(0, 300) : null
+    if ((action === 'list' || action === 'keep_link_only') && item.course?.catalog?.state !== 'in_review')
+      throw fail(409, 'not_in_review', 'Its author has not asked for the catalog, or it was already decided.')
+    if (action === 'list' && item.status !== 'published') throw fail(409, 'course_checking', 'Restore it first: it is hidden while it is being checked.')
     if ((action === 'index' || action === 'staff_pick') && (isUnlisted(item) || item.status !== 'published'))
       throw fail(409, isUnlisted(item) ? 'unlisted' : 'course_checking', isUnlisted(item) ? 'Its author made it link only, so it is never indexed.' : 'Restore it first: it is hidden while it is being checked.')
     const set = { updatedAt: at() }
     if (action === 'index') Object.assign(set, { 'course.indexable': true, 'course.indexedBy': 'admin', reviewStatus: 'approved' })
     if (action === 'staff_pick') Object.assign(set, { 'course.indexable': true, 'course.indexedBy': 'admin', 'course.staffPick': true, reviewStatus: 'approved' })
     if (action === 'unindex') Object.assign(set, { 'course.indexable': false, 'course.indexedBy': null, 'course.staffPick': false })
+    // a catalog request: listed (public, in the catalog; indexing still follows the rule or an administrator), or kept
+    // link only with the reviewer's note for its author
+    if (action === 'list') Object.assign(set, { 'course.visibility': 'public', 'course.catalog.state': 'listed', 'course.catalog.decidedAt': at(), 'course.catalog.decidedBy': principal.userId, reviewStatus: 'approved' })
+    if (action === 'keep_link_only') Object.assign(set, { 'course.catalog.state': 'link_only', 'course.catalog.decidedAt': at(), 'course.catalog.decidedBy': principal.userId, ...(note && { 'course.catalog.reply': note }), reviewStatus: 'approved' })
     if (action === 'hide') {
       if (item.status === 'hidden') return shape(item)
       await hide(item, note || 'An administrator is checking it.', actor)
@@ -144,6 +153,10 @@ export function createCourseModeration(deps) {
     await items.updateOne({ _id: item._id }, { $set: set })
     if (action === 'restore' && item.status === 'hidden' && slates?.setReadable) await slates.setReadable(item._id, true)
     await log(item, `course_${action}`, actor, note ? { message: note } : {})
+    if (action === 'list' || action === 'keep_link_only') {
+      const words = action === 'list' ? 'Your course is now in the public catalog.' : `Your course stays link only for now${note ? `: ${note}` : '.'} Anyone with the link can still play it, and your team can earn its badge.`
+      await notify({ item, type: `catalog_${action}`, message: words }).catch(() => {})
+    }
     return shape(await items.findOne({ _id: item._id }))
   }
   const shape = (item) => ({ itemId: item._id, slug: item.slug, status: item.status, reviewStatus: item.reviewStatus ?? null, course: publicCourseShape(item) })

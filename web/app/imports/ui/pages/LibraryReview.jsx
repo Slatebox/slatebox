@@ -22,7 +22,7 @@ import CourseModerationBar from '../components/learn/coursePage/CourseModeration
 import { FEATURE_DONE } from '../components/learn/coursePage/courseModeration.mjs'
 
 // The tabs that list public courses (published through the course builder's gate, not sent here for review).
-const COURSE_TABS = ['reported', 'auto_published']
+const COURSE_TABS = ['reported', 'catalog_review', 'auto_published']
 
 // The review queue (administrators only: /admin/library). Everything people send to the library
 // waits here: smart components, slates, presentations and integrations. Open one to review it on a
@@ -163,7 +163,7 @@ export default function LibraryReview() {
         action={ownItem && <Button color="inherit" size="small" onClick={() => open(ownItem, { selfReview: true })} data-testid="self-review-open">Review it myself</Button>}>{problem}</Alert>}
       <Box component="ul" data-testid="queue-list" sx={{ listStyle: 'none', p: 0, m: 0, mt: SPACE.block, display: 'grid', gap: SPACE.group }}>
         {answer === null && <Typography component="li" color="text.secondary">Loading…</Typography>}
-        {answer && items.length === 0 && <Typography component="li" color="text.secondary">{courseTab ? (tab === 'reported' ? 'No course is reported.' : 'No new courses.') : 'Nothing here.'}</Typography>}
+        {answer && items.length === 0 && <Typography component="li" color="text.secondary">{courseTab ? (tab === 'reported' ? 'No course is reported.' : tab === 'catalog_review' ? 'No course is waiting for the catalog.' : 'No new courses.') : 'Nothing here.'}</Typography>}
         {items.map((item) => (
           <Box component="li" key={item.id} data-testid="queue-row"
             sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '160px 1fr' }, gap: SPACE.group, p: SPACE.text, border: 1, borderColor: 'divider', borderRadius: 1 }}>

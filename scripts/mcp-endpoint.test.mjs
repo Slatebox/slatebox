@@ -317,15 +317,17 @@ test("the server card says which list it is and how to get every tool", async (t
 // (272 with exec and describe); a tool with a view is core, so the default list is exec, describe and eleven core tools (13).
 // Restated (train c11): add_course_resource and talk_course_build (post-to-course) and the five packages.* library tools
 // (library-everywhere) are typed tools too: 277 (279 with exec and describe).
+// Restated (course-bar coaching, 2026-12-05): improve_course_build (courses.build.improve: the quality bar never refuses,
+// the course is made better in the conversation) is a typed tool too: 278 (280 with exec and describe).
 const CORE_TOOLS = ["create_presentation", "create_slate", "edit_slate", "get_slate", "import_mermaid", "list_components", "list_slates", "search_icons", "show_course", "show_slate", "start_course_build"];
-test("the app's server card comes from the action registry: 13 tools of 279, 7 prompts, as generated", async () => {
+test("the app's server card comes from the action registry: 13 tools of 280, 7 prompts, as generated", async () => {
   const tools = renderExecTool(buildClientManifest(createAppRegistry()));
   const card = buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN });
   const generated = JSON.parse(await readFile(new URL("../web/app/server/actions/generated/exec-tool.json", import.meta.url), "utf8"));
   assert.equal(card.tools.length, 13);
   assert.deepEqual(card.tools.slice(2).map((tool) => tool.name).sort(), CORE_TOOLS);
-  assert.equal(card.toolList.typedInAll, 277);
-  assert.equal(buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN, typedTools: "all" }).tools.length, 279);
+  assert.equal(card.toolList.typedInAll, 278);
+  assert.equal(buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN, typedTools: "all" }).tools.length, 280);
   assert.equal(buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN, typedTools: "off" }).tools.length, 2);
   // show_slate and show_course, the tools with an in-chat view, are core
   assert.ok(card.tools.some((tool) => tool.name === "show_slate" && tool._meta?.ui?.resourceUri));

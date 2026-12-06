@@ -31,7 +31,8 @@ export function queueCourseChips(item) {
   if (moderation.hidden) chips.push({ label: 'Hidden while checked', color: 'warning' })
   if (moderation.openReports > 0) chips.push({ label: moderation.openReports === 1 ? '1 open report' : `${moderation.openReports} open reports`, color: 'error' })
   if (moderation.sourcesFailed > 0) chips.push({ label: moderation.sourcesFailed === 1 ? '1 source to check' : `${moderation.sourcesFailed} sources to check`, color: 'warning' })
-  if (course.visibility === 'unlisted') chips.push({ label: 'Link only', color: 'default' })
+  if (moderation.catalogRequest) chips.push({ label: 'Asked for the catalog', color: 'info' })
+  else if (course.visibility === 'unlisted') chips.push({ label: 'Link only', color: 'default' })
   if (course.staffPick) chips.push({ label: 'Staff pick', color: 'success' })
   else if (course.indexable) chips.push({ label: moderation.indexedBy === 'rule' ? 'Indexed by the rule' : 'Indexed', color: 'success' })
   if (course.rating?.count > 0) chips.push({ label: `Rated ${course.rating.average} by ${course.rating.count}`, color: 'default' })
@@ -47,6 +48,8 @@ export function queueCourseActions(item) {
   const hidden = Boolean(item?.moderation?.hidden || item?.status === 'hidden')
   if (hidden) return [{ action: 'restore', label: 'Restore' }]
   const out = []
+  // asked for the catalog while under the quality bar: list it, or keep it link only (its author still shares it)
+  if (item?.moderation?.catalogRequest || course.catalog === 'in_review') out.push({ action: 'list', label: 'List in the catalog' }, { action: 'keep_link_only', label: 'Keep link only' })
   const listed = course.visibility !== 'unlisted'
   if (listed && !course.indexable) out.push({ action: 'index', label: 'Index' })
   if (listed && !course.staffPick) out.push({ action: 'staff_pick', label: 'Staff pick' })
@@ -63,4 +66,6 @@ export const FEATURE_DONE = Object.freeze({
   unindex: 'No longer indexed.',
   hide: 'Hidden. Its page says it is being checked.',
   restore: 'Back in the catalog. Its open reports are closed.',
+  list: 'Listed in the public catalog. Its author is told.',
+  keep_link_only: 'Kept link only. Its author can still share it and is told.',
 })

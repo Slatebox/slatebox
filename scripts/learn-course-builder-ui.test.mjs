@@ -232,13 +232,30 @@ test('the drafted parts arrive one by one as suggestions, each with only the but
   assert.equal(host.querySelectorAll('[data-fix]').length, 0, 'nothing failing, nothing to fix')
 })
 
-test('a failing checklist item has Fix this, which fixes it; no Publish until every item passes', async () => {
+// Changed 2026-12-05 with the owner's rule "we should make their work better in conversation, but not just refuse to
+// build it": this test asserted no Publish until every item passes. The draft here misses only the catalog's bar (its
+// exhibits), so it now publishes link only (and asking for the catalog sends it to review); Fix this still fixes it,
+// and the coaching offers its improvements in the conversation.
+test('a failing checklist item has Fix this, which fixes it; under the catalog bar Publish still shares it, and Slatebox offers to improve it', async () => {
   const w = world()
   const out = await ready(w)
   const fixes = []
-  const { host } = await render(h(CourseBuilderTurns, { draft: out, onFix: (f) => fixes.push(f), onAction() {}, onPublish() {} }))
-  assert.equal(host.querySelector('[data-builder-publish]'), null)
-  assert.match(host.textContent, /Publish opens once every item passes/)
+  let improved = 0
+  const { host } = await render(h(CourseBuilderTurns, { draft: out, onFix: (f) => fixes.push(f), onAction() {}, onPublish() {}, onImprove: () => { improved += 1 } }))
+  assert.equal(out.quality.meetsBar, false)
+  assert.ok(host.querySelector('[data-builder-publish]'), 'under the bar it can still be published, link only')
+  assert.equal(host.querySelector('[data-checklist-state]').getAttribute('data-checklist-state'), 'share')
+  assert.match(host.textContent, /share it with your team by link/)
+  assert.doesNotMatch(host.textContent, /Publish opens once every item passes/)
+  const coaching = host.querySelector('[data-builder-coaching]')
+  assert.ok(coaching, 'Slatebox says how it did')
+  assert.equal(coaching.getAttribute('data-builder-coaching'), 'below')
+  assert.doesNotMatch(coaching.textContent, /\d\.\d|\bout of 5\b|\/\s*5\b|\baverage\b|\bscored?\b/i, 'no raw scores')
+  if (out.coaching.suggestions.length) {
+    assert.equal(coaching.querySelectorAll('[data-coaching-suggestion]').length, out.coaching.suggestions.length)
+    await click(host.querySelector('[data-builder-improve]'))
+    assert.equal(improved, 1, 'a yes makes the changes')
+  }
   const fix = host.querySelector('[data-fix="exhibits"]')
   assert.ok(fix)
   assert.equal(host.querySelector('[data-fix="sections"]'), null, 'no Fix this where the builder cannot fix it')

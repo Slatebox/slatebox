@@ -8,7 +8,10 @@
 //     stats: { ratingSum, ratingCount }, reports: { open, hiddenAt } }
 // status 'published' (anyone can find and play it) or 'hidden' (reports hid it: the page says "This course is being
 // checked."); reviewStatus 'auto_published' (published by its author through the gate, not yet looked at), 'reported'
-// (reports or a failed source check wait for an administrator) or 'approved' (an administrator looked).
+// (reports or a failed source check wait for an administrator), 'catalog_review' (its author asked to list it in the
+// catalog while it is under the quality bar: it is link only until a reviewer lists it) or 'approved' (an
+// administrator looked). course.catalog: { state: 'in_review'|'listed'|'link_only', requestedAt, notes[], rubric }
+// (owner 2026-12-05: the quality bar governs only the catalog listing; below-bar work goes to review, never refused).
 import { COURSE_TOPIC_SLUGS, cleanTags, isCourseTopic } from './course-topics.mjs'
 
 export const COURSE_VISIBILITY = Object.freeze(['public', 'unlisted'])
@@ -16,9 +19,21 @@ export const REPORT_REASONS = Object.freeze(['wrong_facts', 'harmful', 'spam', '
 export const REPORT_REASON_WORDS = Object.freeze({ wrong_facts: 'Wrong facts', harmful: 'Harmful', spam: 'Spam', copyright: 'Copyright', other: 'Something else' })
 export const REPORT_NOTE_MAX = 500
 export const AUTHOR_NAME_MAX = 60
-export const COURSE_REVIEW_STATUSES = Object.freeze(['auto_published', 'reported', 'approved'])
-/** What an administrator can do to a public course from the review queue. */
-export const FEATURE_ACTIONS = Object.freeze(['index', 'staff_pick', 'unindex', 'hide', 'restore'])
+export const COURSE_REVIEW_STATUSES = Object.freeze(['auto_published', 'reported', 'catalog_review', 'approved'])
+/**
+ * What an administrator can do to a public course from the review queue. list: a course its author asked to list while
+ * it is under the quality bar goes into the catalog; keep_link_only: it stays link only (its author still shares and
+ * plays it, badges and all).
+ */
+export const FEATURE_ACTIONS = Object.freeze(['index', 'staff_pick', 'unindex', 'hide', 'restore', 'list', 'keep_link_only'])
+/** Where a course stands with the public catalog. */
+export const CATALOG_STATES = Object.freeze(['listed', 'in_review', 'link_only'])
+/** What the author is told about the catalog, in plain words (never refused: below the bar it waits for a reviewer). */
+export const CATALOG_WORDS = Object.freeze({
+  listed: 'It is in the public course catalog.',
+  in_review: 'It is in review for the public catalog. Until then anyone with the link can play it, and your team can earn its badge.',
+  link_only: 'Anyone with the link can play it, and your team can earn its badge. It is not in the public catalog.',
+})
 export const CHECKING_WORDS = 'This course is being checked.'
 /** The largest version a public course publishes (the library's 250 KB cap minus headroom). */
 export const COURSE_VERSION_BYTES = 240 * 1024
@@ -154,6 +169,8 @@ export function publicCourseShape(item) {
     visibility: course.visibility || 'public', indexable: isIndexable(item), staffPick: Boolean(course.staffPick),
     rating: { average: averageRating(course.stats), count: course.stats?.ratingCount || 0 },
     checking: item.status === 'hidden',
+    // where it stands with the public catalog (the reviewer's notes stay with the author and the queue)
+    catalog: CATALOG_STATES.includes(course.catalog?.state) ? course.catalog.state : (course.visibility || 'public') === 'unlisted' ? 'link_only' : 'listed',
     // a course made from its author's own posts, notes or slates: what it is based on, for the page and the badge
     ...(Array.isArray(course.basedOn) && course.basedOn.length && { basedOn: course.basedOn.slice(0, 5).map((b) => ({ title: String(b?.title || ''), url: String(b?.url || ''), ...(b?.author && { author: String(b.author) }) })) }),
   }

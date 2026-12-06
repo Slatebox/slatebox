@@ -353,7 +353,8 @@ export const QUEUE_WAITING = Object.freeze(['submitted', 'changes_requested'])
 export const QUEUE_STATUSES = Object.freeze(['submitted', 'in_review', 'changes_requested', 'rejected'])
 // Public courses publish through the course builder's gate, not this queue: the queue lists them by what happened since
 // (reported: reports or a failed source check wait for an administrator; auto_published: published, nobody looked yet).
-export const COURSE_QUEUE_STATUSES = Object.freeze(['reported', 'auto_published'])
+// catalog_review: its author asked for the public catalog while it is under the quality bar (link only until listed).
+export const COURSE_QUEUE_STATUSES = Object.freeze(['reported', 'catalog_review', 'auto_published'])
 
 // ---------- the name an item credits ----------
 // An item credits its author by the name on their account (firstName and lastName), never their email.

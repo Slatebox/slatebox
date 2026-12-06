@@ -9,6 +9,8 @@ export const QUEUE_TABS = Object.freeze([
   { id: 'rejected', label: 'Not accepted' },
   // public courses publish through the course builder's gate: reported ones, and new ones nobody has looked at yet
   { id: 'reported', label: 'Reported' },
+  // asked for the public catalog while under the quality bar: link only until a reviewer lists it (owner 2026-12-05)
+  { id: 'catalog_review', label: 'Catalog requests' },
   { id: 'auto_published', label: 'New courses' },
 ])
 export const KIND_FILTERS = Object.freeze([

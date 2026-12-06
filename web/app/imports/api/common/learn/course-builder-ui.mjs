@@ -30,6 +30,11 @@ export const BUILDER_WORDS = Object.freeze({
   checklist: 'Ready to publish?',
   checklistOk: 'Every item passes. You can publish.',
   checklistWait: 'Publish opens once every item passes.',
+  // the quality bar governs only the public catalog (owner 2026-12-05): under it, the course still publishes link only
+  checklistShare: 'You can publish it now and share it with your team by link; they can earn its badge. It is under the bar for the public catalog, so asking for the catalog sends it to review.',
+  improve: (n) => (n === 1 ? 'Make this change' : 'Make these changes'),
+  improving: 'Making the changes and reviewing the course again',
+  notNow: 'Not now',
   publish: 'Publish',
   topicPlaceholder: 'What should the course teach? Or paste a link to your post',
   talkPlaceholder: 'Who is it for? How long? Or say "go now"',
@@ -211,7 +216,29 @@ export function checklistView(quality, budget) {
     fix: !item.pass && item.fix && (item.fix.action === 'keep' || canGenerate(budget)) ? { ...item.fix } : null,
   }))
   const blocking = items.filter((i) => !i.pass && i.severity === 'error')
-  return { ok: Boolean(quality.ok) && blocking.length === 0, items, failing: items.filter((i) => !i.pass).length }
+  const meetsBar = Boolean(quality.ok) && blocking.length === 0
+  // usable: it can be published (link only at least) though it is under the catalog's bar; an older server without it
+  // says nothing, and publish opens only at the bar as before
+  const usable = meetsBar || quality.usable === true
+  return { ok: usable, meetsBar, usable, items, failing: items.filter((i) => !i.pass).length }
+}
+
+/**
+ * What Slatebox says about a built course in the conversation (courses.build.* coaching): its plain words, the
+ * improvements it offers (each specific), and whether the Make these changes button shows (the agent can still write).
+ * → { summary, suggestions: [{ id, text }], ask, canImprove, label } | null
+ */
+export function coachingView(coaching, budget) {
+  if (!coaching?.summary) return null
+  const suggestions = Array.isArray(coaching.suggestions) ? coaching.suggestions.map((s) => ({ id: s.id, text: s.text })) : []
+  const canImprove = suggestions.length > 0 && canGenerate(budget)
+  return { summary: coaching.summary, suggestions, ask: suggestions.length ? coaching.ask || '' : '', canImprove, label: BUILDER_WORDS.improve(suggestions.length), meetsBar: Boolean(coaching.meetsBar) }
+}
+
+/** What the published turn says: the server's words about the catalog (listing), else the visibility as before. */
+export function publishedWords(published) {
+  if (published?.listing?.words) return published.listing.words
+  return published?.visibility === 'unlisted' ? 'Published. Only people with the link can find it.' : 'Published. Anyone can find it in the course catalog and play it.'
 }
 
 /**

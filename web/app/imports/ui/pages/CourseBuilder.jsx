@@ -34,7 +34,7 @@ const CoursePreviewPlayer = lazy(() => import('../components/learn/builder/Cours
 const CourseLiveSlate = lazy(() => import('../components/learn/builder/CourseLiveSlate'))
 
 // Writes carry an idempotency key, so a retried send (a reconnect) runs once.
-const WRITES = new Set(['courses.build.start', 'courses.build.answer', 'courses.build.revise', 'courses.build.keep', 'courses.build.discard', 'courses.publish', 'courses.resources.add', 'courses.build.talk'])
+const WRITES = new Set(['courses.build.start', 'courses.build.answer', 'courses.build.revise', 'courses.build.keep', 'courses.build.discard', 'courses.publish', 'courses.resources.add', 'courses.build.talk', 'courses.build.improve'])
 // the files a person may attach to make a course from (PDF, Word and PowerPoint wait for their readers)
 const ATTACH_TYPES = '.txt,.md,.markdown,.html,.htm,.vtt,.srt'
 const readFileBase64 = (file) => new Promise((resolve, reject) => {
@@ -229,13 +229,13 @@ export default function CourseBuilder() {
           <ConversationPanel title="Ask Slatebox" onClose={() => setPanelOpen(false)} composer={composer} anchor="bottom">
             {build.notice && !build.notice.busy && <Alert severity={build.notice.tone === 'warn' ? 'warning' : 'error'} sx={{ my: 1 }} onClose={() => build.setNotice(null)} data-builder-notice="">{build.notice.text}</Alert>}
             <CourseBuilderTurns draft={draft} shown={build.shown} picks={build.picks} busy={build.busy} previewing={build.previewing} published={build.published}
-              onPick={build.pick} onSkip={build.skip} onAction={build.act} onFix={build.fix} onPublish={() => setPublishing(true)} onRetry={build.retry} onNew={build.reset} onFocusSection={setHovered}
+              onPick={build.pick} onSkip={build.skip} onAction={build.act} onFix={build.fix} onPublish={() => setPublishing(true)} onImprove={build.improve} onRetry={build.retry} onNew={build.reset} onFocusSection={setHovered}
               shared={build.shared} said={build.said} upgrade={build.upgrade} onStart={build.startShared}
               onGetPro={() => paySheet.open({ action: 'pro', reason: 'Make courses from your own posts and files.', from: 'profile', surface: 'course-builder' })} />
           </ConversationPanel>
         )}
       </Box>
-      <CoursePublishDialog open={publishing} draftId={draft?.draftId} title={draft?.title || ''} guest={guest} defaultName={accountName}
+      <CoursePublishDialog open={publishing} draftId={draft?.draftId} title={draft?.title || ''} guest={guest} defaultName={accountName} belowBar={draft?.quality?.meetsBar === false}
         onPublish={build.publish} onClose={() => setPublishing(false)} onDone={(out) => { build.done(out); setPublishing(false) }} />
     </Box>
   )

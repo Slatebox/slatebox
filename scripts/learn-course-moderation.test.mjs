@@ -19,11 +19,11 @@ const ADMIN = { kind: 'person', userId: 'admin' }
 const guest = (n) => ({ kind: 'guest', userId: `guest${n}` })
 const person = (id) => ({ kind: 'person', userId: id })
 
-async function world({ completions = 0, harmful = false, verifier = null, enrolled = () => true, caps = null, config } = {}) {
+async function world({ completions = 0, harmful = false, verifier = null, enrolled = () => true, caps = null, config, draftFields = null, publish = {} } = {}) {
   const clock = { now: FIXTURE_NOW }
   const lib = makeLibrary({ slates: libraryCollection(), saveCore: {}, users: { ann: { name: 'Ann Baker' } } })
   const secrets = libraryCollection()
-  const drafts = libraryCollection([fixtureDraft('ann')])
+  const drafts = libraryCollection([fixtureDraft('ann', draftFields ? { fields: draftFields } : {})])
   const reports = libraryCollection()
   const ratings = libraryCollection()
   let n = 0
@@ -43,8 +43,8 @@ async function world({ completions = 0, harmful = false, verifier = null, enroll
     slates: course.publisher,
     ...(config && { config }),
   })
-  const out = await publisher.publish(ANN, { draftId: 'draft-ann' })
-  return { ...lib, secrets, reports, ratings, moderation, clock, taken, course, itemId: out.itemId, slug: out.slug }
+  const out = await publisher.publish(ANN, { draftId: 'draft-ann', ...publish })
+  return { ...lib, publisher, secrets, reports, ratings, moderation, clock, taken, course, itemId: out.itemId, slug: out.slug }
 }
 
 test('a report: a reason and a short note, one open report per reporter, counted by account and address', async () => {
@@ -236,4 +236,26 @@ test('distinct reporters join reports that share an account or an address', () =
   assert.equal(distinctReporters([{ userId: 'a', addressHash: 'x' }, { userId: 'b', addressHash: 'y' }, { userId: 'c' }]), 3)
   assert.equal(reportsHide([{ userId: 'a', at: new Date(FIXTURE_NOW) }, { userId: 'b', at: new Date(FIXTURE_NOW) }], { now: FIXTURE_NOW }), false)
   assert.equal(readReport({ reason: 'other', note: '  a\u0000 note  ' }).note, 'a note')
+})
+
+// owner 2026-12-05: the quality bar governs only the catalog listing; below-bar work goes to the review queue, never refused
+test('a course its author asked to list under the quality bar waits in Catalog requests; a reviewer lists it or keeps it link only', async () => {
+  const below = { scores: { accuracy: 4, clarity: 3, depth: 3, engagement: 3, sources: 3 }, mean: 3.2, findings: [{ sectionId: 's1', text: 'Section one ends before its check explains why mills mattered.' }] }
+
+  const w = await world({ draftFields: { rubric: below } })
+  const queued = await w.library.review.queue(ADMIN, { status: 'catalog_review' })
+  assert.deepEqual(queued.items.map((i) => i.id), [w.itemId])
+  assert.ok(queued.items[0].moderation.catalogRequest.notes.some((note) => /mills mattered/.test(note)), 'the reviewer reads the bar\'s notes')
+  assert.equal((await w.library.review.queue(ADMIN, { status: 'auto_published' })).items.length, 0)
+  await assert.rejects(w.moderation.feature(ANN, { itemId: w.itemId, action: 'list' }), (e) => e.status === 403)
+  const listed = await w.moderation.feature(ADMIN, { itemId: w.itemId, action: 'list' })
+  assert.equal(listed.course.visibility, 'public')
+  assert.equal(listed.course.catalog, 'listed')
+  assert.equal(listed.reviewStatus, 'approved')
+  await assert.rejects(w.moderation.feature(ADMIN, { itemId: w.itemId, action: 'keep_link_only' }), (e) => e.status === 409 && e.code === 'not_in_review')
+  const w2 = await world({ draftFields: { rubric: below } })
+  const kept = await w2.moderation.feature(ADMIN, { itemId: w2.itemId, action: 'keep_link_only', message: 'Add sources for the timeline first.' })
+  assert.equal(kept.course.visibility, 'unlisted')
+  assert.equal(kept.course.catalog, 'link_only')
+  assert.equal(kept.status, 'published', 'still published: its author shares and plays it')
 })

@@ -11,7 +11,7 @@ import { plainChat } from '../web/app/server/agent-reach/plain-chat.mjs'
 import { DISCLAIMER_TEXT, DECLINE_COPY } from '../web/app/imports/api/common/learn/course-policy.mjs'
 import { courseQuality } from '../web/app/imports/api/common/learn/course-quality.mjs'
 import {
-  AUDIENCES, BUILDER_KINDS, PUBLIC_BUILD_LIMITS, PUBLIC_FEATURE, round2Of, round2Draft, repairToCompile, SEARCH_USES, compileDraft, createPublicCourseBuilder, lengthPlan, parseCandidates, researchRequest, reviewScript, sectionPalette, sourceCatalog, partsFromDraft, scriptFrom,
+  AUDIENCES, BUILDER_KINDS, COACH_LIMITS, PUBLIC_BUILD_LIMITS, PUBLIC_FEATURE, coachingOf, isGenericAdvice, round2Of, round2Draft, repairToCompile, SEARCH_USES, compileDraft, createPublicCourseBuilder, lengthPlan, parseCandidates, researchRequest, reviewScript, sectionPalette, sourceCatalog, partsFromDraft, scriptFrom,
 } from '../web/app/server/learn/public-builder.mjs'
 import { prompts } from '../web/app/server/ai-control/prompts/index.mjs'
 import { surface } from '../web/app/server/ai-control/catalogue.mjs'
@@ -1030,4 +1030,80 @@ test('repairToCompile: an interaction the compiler cannot draw goes, not the who
   assert.equal(again.script.steps.find((st) => st.id === 's1-check').questions.length, 2, 'only that question went')
   // a course that compiles comes back as it was
   assert.deepEqual(repairToCompile(fixed.parts, { sources }).removed, [])
+})
+
+// ---- the quality bar never refuses (owner 2026-12-05: "we should make their work better in conversation, but not
+// just refuse to build it") ----------------------------------------------------------------------------------------
+
+test('a course under the bar is built and usable: Slatebox says how it did in plain words and offers specific improvements', async () => {
+  const w = world({ draft: SHORT_DRAFT, review: reviewOf, revise: reviseOf, tiers: { ann: 'member' } })
+  const ann = { kind: 'person', userId: 'ann' }
+  const started = await w.builder.start(ann, { topic: 'The race to the Moon' })
+  const draft = await w.builder.answer(ann, { draftId: started.draftId, audience: 'new', minutes: 10 })
+  assert.equal(draft.stage, 'ready')
+  assert.equal(draft.quality.meetsBar, false)
+  assert.equal(draft.quality.usable, true, 'nothing but the catalog\'s bar fails: it can be published link only and shared')
+  const { coaching } = draft
+  assert.equal(coaching.meetsBar, false)
+  assert.equal(coaching.usable, true)
+  assert.match(coaching.summary, /ready to play/)
+  assert.match(coaching.summary, /share it with your team by link now/)
+  assert.match(coaching.summary, /not at the bar for the public catalog yet: it stays near the surface in places/, 'the lowest score in plain words')
+  assert.doesNotMatch(coaching.say, /\d/, 'no raw numbers unless asked')
+  assert.doesNotMatch(coaching.say, /\b(?:refuse|rejected|can't publish|cannot publish|declined)\b/i)
+  assert.ok(coaching.suggestions.length >= 1 && coaching.suggestions.length <= COACH_LIMITS.suggestions)
+  for (const sug of coaching.suggestions) {
+    assert.match(sug.text, /^In "[^"]+": /, 'each names the section it changes')
+    assert.equal(isGenericAdvice(sug.text.replace(/^In "[^"]+": /, '')), false, sug.text)
+    assert.ok(draft.sections.some((sec) => sec.sectionId === sug.sectionId && sec.title === sug.section))
+  }
+  assert.equal(coaching.suggestions[0].text, 'In "The start of the race": Go deeper on why Sputnik mattered.', 'the review\'s own finding first')
+  assert.match(coaching.ask, /Want me to make (?:this change|these changes) now\?/)
+  assert.match(coaching.say, /Here is what would lift it most:/)
+})
+
+test('improvement suggestions are never generic: "add more content" and its kind are left out, the review\'s specific findings kept', () => {
+  for (const generic of ['Add more content.', 'more detail', 'Needs more examples', 'Add more sources', 'This section needs more depth.', 'Provide additional information.', 'better engagement']) {
+    assert.equal(isGenericAdvice(generic), true, generic)
+  }
+  for (const specific of ['Lesson 2 has no check yet.', 'Add sources for the 1961 timeline.', 'Go deeper on why Sputnik mattered.', 'Explain what the Saturn V did differently.']) {
+    assert.equal(isGenericAdvice(specific), false, specific)
+  }
+  const sections = [{ sectionId: 'overview', kind: 'overview', status: 'kept', title: 'Overview' }, { sectionId: 's1', kind: 'section', status: 'kept', title: 'The timeline' }, { sectionId: 's2', kind: 'section', status: 'kept', title: 'Why it mattered' }]
+  const rubric = { scores: { accuracy: 4, clarity: 4, depth: 3, engagement: 4, sources: 2 }, findings: [{ sectionId: 's1', text: 'Add more content.' }, { sectionId: 's2', text: 'The 1969 landing has no source.' }, { sectionId: null, text: 'More detail.' }] }
+  const quality = { items: [{ id: 'rubric', pass: false, severity: 'error', label: 'Quality review' }, { id: 'era_checks', pass: true, severity: 'error', label: 'Checks' }] }
+  const out = coachingOf({ rubric, quality, sections })
+  assert.deepEqual(out.suggestions.map((sug) => sug.text), ['In "Why it mattered": The 1969 landing has no source.'])
+  assert.match(out.summary, /it leans on too few sources/)
+  assert.match(out.suggestions[0].message, /lift the course's sources/, 'the agent that revises is told what it lifts')
+  // at the bar: said plainly, nothing pushed
+  const good = coachingOf({ rubric: { scores: { accuracy: 4, clarity: 4, depth: 4, engagement: 4, sources: 4 }, findings: [] }, quality: { items: [{ id: 'rubric', pass: true, severity: 'error', label: 'Quality review' }] }, sections })
+  assert.equal(good.meetsBar, true)
+  assert.match(good.summary, /meets the bar for the public course catalog/)
+  assert.deepEqual(good.suggestions, [])
+})
+
+test('"yes" improves the course: the offered changes are made as revisions of their sections, kept, and the course scored again until it meets the bar', async () => {
+  const w = world({ draft: SHORT_DRAFT, review: reviewOf, revise: reviseOf, tiers: { ann: 'member' } })
+  const ann = { kind: 'person', userId: 'ann' }
+  const started = await w.builder.start(ann, { topic: 'The race to the Moon' })
+  const draft = await w.builder.answer(ann, { draftId: started.draftId, audience: 'new', minutes: 10 })
+  assert.equal(draft.rubric.mean, 2.8)
+  const reviews = () => w.ai.calls.filter((c) => c.function_call?.name === 'review_course').length
+  const revisions = () => w.ai.calls.filter((c) => c.function_call?.name !== 'review_course' && /revise/i.test(c.function_call?.name || '')).length
+  const before = { reviews: reviews(), revisions: revisions() }
+  const out = await w.builder.improve(ann, { draftId: draft.draftId })
+  assert.deepEqual(out.improved.applied.map((a) => a.sectionId), draft.coaching.suggestions.map((sug) => sug.sectionId))
+  assert.deepEqual(out.improved.skipped, [])
+  assert.equal(revisions() - before.revisions, draft.coaching.suggestions.length, 'one revision a section, only the affected parts')
+  assert.equal(reviews() - before.reviews, 1, 'one review of the whole course after the changes')
+  assert.ok(out.rubric.mean > draft.rubric.mean, `${draft.rubric.mean} -> ${out.rubric.mean}`)
+  assert.equal(out.rubric.stale, false)
+  assert.ok(out.sections.every((sec) => sec.pending === undefined), 'the changes are kept, nothing left waiting')
+  assert.equal(out.improved.before.meetsBar, false)
+  assert.equal(out.improved.after.meetsBar, true, JSON.stringify(out.quality.items.filter((i) => !i.pass)))
+  assert.equal(out.quality.ok, true)
+  assert.match(out.coaching.summary, /meets the bar/)
+  // nothing more to make once it is there
+  await assert.rejects(w.builder.improve(ann, { draftId: draft.draftId }), (e) => e.status === 409 && e.code === 'nothing_to_improve')
 })

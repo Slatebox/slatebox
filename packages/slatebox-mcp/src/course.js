@@ -28,6 +28,7 @@ export const COURSE_HELP = `Usage:
   slatebox course status [BUILD]                     one build (where it is, its sections), or your builds
   slatebox course revise BUILD SECTION "WHAT TO CHANGE"
   slatebox course keep BUILD SECTION                 keep a section (or its waiting change)
+  slatebox course improve BUILD [fix-1 fix-2...]     make the improvements Slatebox offered (all, or those named)
   slatebox course discard BUILD SECTION              undo a waiting change, or leave the section out
   slatebox course component BUILD SECTION add|swap|remove [--step ID] [--after ID] [--spec JSON | --spec @FILE]
                                                      a poll, confidence scale, prediction, question or reflection
@@ -144,6 +145,8 @@ export function courseCall(words, values) {
       return { method: "courses.build.status", input: rest[0] ? { draftId: rest[0] } : {} };
     case "revise":
       return { method: "courses.build.revise", input: { draftId: need(rest[0], "the build"), sectionId: need(rest[1], "the section"), message: need(rest.slice(2).join(" ").trim(), "what to change") } };
+    case "improve":
+      return { method: "courses.build.improve", input: { draftId: need(rest[0], "the build"), ...(rest.length > 1 && { suggestions: rest.slice(1, 4) }) } };
     case "keep":
     case "discard":
       return { method: `courses.build.${verb}`, input: { draftId: need(rest[0], "the build"), sectionId: need(rest[1], "the section") } };
@@ -200,7 +203,7 @@ export function courseCall(words, values) {
     case "catalog":
       return { method: "courses.catalog", input: { ...(values.topic && { topic: values.topic }), ...(values.q && { q: values.q }) } };
     default:
-      throw new UsageError("Choose start, resource, from, talk, answer, status, revise, keep, discard, component, check, view, preview, publish, list, visibility, unpublish, report or catalog.");
+      throw new UsageError("Choose start, resource, from, talk, answer, status, revise, improve, keep, discard, component, check, view, preview, publish, list, visibility, unpublish, report or catalog.");
   }
 }
 
@@ -212,14 +215,16 @@ export function nextLine(method, out) {
     if (draft?.stage === "interview" && draft.from === "resources") return `Build ${draft.draftId}: ${draft.talk?.reply || "Slatebox read your resources."} Answer: slatebox course talk ${draft.draftId} "for product managers", or "go now".`;
     if (draft?.stage === "interview") return `Build ${draft.draftId}: who is it for (${draft.chips.audience.map((c) => c.id).join(", ")}), how long (${draft.chips.minutes.map((c) => c.id).join(", ")} minutes), any angle? Answer: slatebox course answer ${draft.draftId} --audience new --minutes ${draft.chips.minutes[0]?.id ?? 10}, or --skip.`;
     if (draft?.stage === "working") return `Build ${draft.draftId} is working${draft.progress ? ` (${draft.progress.step} of ${draft.progress.of}: ${draft.progress.words})` : ""}. Read it again: slatebox course status ${draft.draftId}`;
-    if (draft?.stage === "ready") return `Build ${draft.draftId} is drafted: ${draft.sections.length} sections. See it: slatebox course view ${draft.draftId}. Keep, discard or revise them, then: slatebox course check ${draft.draftId}`;
+    // the quality bar never refuses (owner 2026-12-05): how it did in plain words, and the yes that improves it
+    if (draft?.stage === "ready" && draft.coaching?.suggestions?.length) return `Build ${draft.draftId} is drafted: ${draft.sections.length} sections. ${draft.coaching.summary} Improve it: slatebox course improve ${draft.draftId}. See it: slatebox course view ${draft.draftId}`;
+    if (draft?.stage === "ready") return `Build ${draft.draftId} is drafted: ${draft.sections.length} sections.${draft.coaching?.summary ? ` ${draft.coaching.summary}` : ""} See it: slatebox course view ${draft.draftId}. Keep, discard or revise them, then: slatebox course check ${draft.draftId}`;
     if (draft?.stage === "failed") return `Build ${draft.draftId} stopped: ${draft.failure?.message || "answer again to try once more"}`;
   }
   if (method === "courses.resources.add") return out?.readable ? `Read "${out.title}" (${out.words} words): ${out.resourceId}. Build from it: slatebox course from ${out.resourceId} --attest [--go]` : `Not read: ${out?.message || "it could not be read"}`;
-  if (method === "courses.build.check") return out.ready ? "Ready to publish." : `Not ready: ${out.items.filter((i) => !i.pass && i.severity === "error").map((i) => i.fixHint || i.label).slice(0, 3).join(" ")}`;
+  if (method === "courses.build.check") return out.ready ? (out.meetsBar === false ? "Ready to publish and share by link. Under the public catalog's bar: asking for the catalog sends it to review." : "Ready to publish.") : `Not ready: ${out.items.filter((i) => !i.pass && i.severity === "error").map((i) => i.fixHint || i.label).slice(0, 3).join(" ")}`;
   if (method === "courses.build.slates") return `Preview: ${out.url ?? out.shareId}`;
   if (method === "courses.view") return `${out.title || "The course"}: ${out.stops?.length ?? 0} of ${out.totalStops ?? 0} stops${out.url ? ` (${out.url})` : ""}. In an MCP host, show_course shows it inline.`;
-  if (method === "courses.publish") return `Published: ${out.url}`;
+  if (method === "courses.publish") return `Published: ${out.url}${out.listing?.words ? ` ${out.listing.words}` : ""}`;
   if (method === "courses.unpublish") return `Taken down: ${out.itemId}`;
   return null;
 }

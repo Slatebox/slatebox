@@ -262,3 +262,50 @@ test('courseDrafts, and every Mongo collection the server names, is defined once
   assert.deepEqual(twice, [])
   assert.ok(seen.has('courseDrafts'))
 })
+
+// The quality bar never refuses (owner 2026-12-05: "we should make their work better in conversation, but not just refuse
+// to build it"): over MCP the agent gets the coaching to relay, the course publishes link only and waits in review for
+// the catalog, and improve_course_build makes the offered changes and reviews the course again.
+test('over MCP, a course under the bar is coached, published link only into review (never refused), and improved on a yes', async (t) => {
+  const state = { revised: 0 }
+  const review = () => (state.revised
+    ? { scores: { accuracy: 4, clarity: 4, depth: 4, engagement: 4, sources: 4 }, findings: [] }
+    : { scores: { accuracy: 4, clarity: 4, depth: 3, engagement: 4, sources: 2 }, findings: [{ sectionId: 's1', text: 'The Sputnik exhibit rests on one source; add the 1957 launch record.' }] })
+  const revise = () => {
+    state.revised += 1
+    return { title: 'The start of the race, retold', steps: [{ kind: 'chapter', headline: 'A beeping ball, retold', scene: 'science-lab' }, { kind: 'exhibit', title: 'Sputnik 1', when: '1957-10', artifactIds: ['a4'], whatChanged: 'A satellite.', whyItMattered: 'The race began.' }] }
+  }
+  const { connect, lib } = await courseAgentWorld(t, { builder: { draft: GATE_DRAFT, review, revise } })
+  const agent = await connect()
+  const started = await call(agent, 'start_course_build', { topic: 'The race to the Moon' })
+  const drafted = await call(agent, 'answer_course_interview', { draftId: started.draftId, audience: 'new', minutes: 10 })
+  assert.equal(drafted.stage, 'ready', JSON.stringify(drafted).slice(0, 400))
+  const { coaching } = drafted
+  assert.equal(coaching.meetsBar, false)
+  assert.equal(coaching.usable, true)
+  assert.match(coaching.say, /share it with your team by link now/)
+  assert.match(coaching.say, /it leans on too few sources/)
+  assert.doesNotMatch(coaching.say, /\d\.\d|out of 5|average/i, 'no raw scores for the agent to relay')
+  assert.deepEqual(coaching.suggestions.map((s) => s.sectionId), ['s1'])
+  assert.match(coaching.suggestions[0].text, /add the 1957 launch record/)
+
+  const checked = await call(agent, 'check_course_build', { draftId: started.draftId, authorName: 'Ada Lovelace', topic: 'history' })
+  assert.equal(checked.ready, true, 'under the bar it can still be published')
+  assert.equal(checked.meetsBar, false)
+
+  const args = { draftId: started.draftId, authorName: 'Ada Lovelace', topic: 'history' }
+  const held = await call(agent, 'publish_public_course', args)
+  assert.equal(held.status, 'confirmation_required', JSON.stringify(held).slice(0, 300))
+  const published = await call(agent, 'publish_public_course', { ...args, confirm: held.confirmation.id, idempotencyKey: held.idempotencyKey })
+  assert.equal(published.status, 'published', JSON.stringify(published).slice(0, 400))
+  assert.equal(published.listing.state, 'in_review')
+  assert.equal(published.course.visibility, 'unlisted', 'link only while it waits for the catalog')
+  assert.equal((await lib.items.findOne({ _id: published.itemId })).reviewStatus, 'catalog_review')
+
+  const improved = await call(agent, 'improve_course_build', { draftId: started.draftId })
+  assert.deepEqual(improved.improved.applied.map((a) => a.sectionId), ['s1'])
+  assert.equal(state.revised, 1, 'one revision: only the section the suggestion named')
+  assert.equal(improved.improved.before.meetsBar, false)
+  assert.equal(improved.rubric.stale, false, 'reviewed again after the change')
+  assert.ok(improved.rubric.mean > drafted.rubric.mean)
+})
