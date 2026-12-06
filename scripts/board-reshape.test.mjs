@@ -40,7 +40,10 @@ test('the six reshape asks of hn-checks read as a reshape of this board; edits a
     'Make it a timeline with quarters', 'Turn this board into Now, Next, Later', 'Can you reorganize the cards by quarter?']) {
     assert.ok(asksReshape(ask), ask)
   }
-  for (const not of ['Move Build to QA', 'make this green', 'Add a card called Beta to Product', 'Make a mind map of our roadmap', 'What is a roadmap?']) {
+  for (const not of ['Move Build to QA', 'make this green', 'Add a card called Beta to Product', 'Make a mind map of our roadmap', 'What is a roadmap?',
+    // a drawing or a look named with "turn this into …" is not a new structure for the board (review of 222641d42)
+    'turn this into a mind map of the roadmap', 'turn this board into a flowchart', 'convert this into a flowchart with lanes', 'make this a timeline diagram',
+    'change the board to dark mode']) {
     assert.ok(!asksReshape(not), not)
   }
 })
@@ -83,6 +86,9 @@ test('launch plan → roadmap lanes: plain columns, what waited on what kept as 
   assert.deepEqual(next.lines.map(line => line.parentId + '>' + line.childId), ['scope>design', 'design>build', 'build>qa', 'qa>announce'])
   assert.ok(next.cards.every(card => card.duration === undefined && card.dependsOn === undefined))
   assert.deepEqual(made.left, ['task lengths', 'the launch day', 'the plan’s time rules'])
+  // new columns named like its tasks (Build, QA) never take a card's id: "@qa" names one thing on the board
+  const named = reshapeWorkshop(plan, { as: 'lanes', lanes: ['Design', 'Build', 'QA'] }).workshop
+  assert.ok(named.lanes.every(lane => !named.cards.some(card => card.id === lane.id)), named.lanes.map(lane => lane.id).join())
   assert.match(made.said, /Plain columns leave task lengths, the launch day and the plan’s time rules behind; Undo brings them back\.$/)
   // A launch plan may also stay a plan with new team lanes: its tasks keep their days and what they wait on.
   const same = reshapeWorkshop(plan, { lanes: [{ label: 'Plan', from: 'product' }, { label: 'Make', from: 'engineering' }, { label: 'Tell', from: 'marketing' }] }).workshop
@@ -184,6 +190,11 @@ test('no dead copy: a reply that proposes nothing never says to keep anything, a
   const said = 'I can’t convert this launch-plan into a roadmap by renaming it. Use a team-board component instead, with lanes for your flow. Keep the proposal if you want to rebuild it as a team-board; nothing has been changed yet.'
   assert.equal(withoutDeadKeep(said), 'I can’t convert this launch-plan into a roadmap by renaming it. Use a team-board component instead, with lanes for your flow.')
   assert.equal(withoutDeadKeep('A proposal remains private until you keep it.'), 'Nothing on the board has changed.')
+  assert.equal(withoutDeadKeep('Nothing changes until you keep it.'), 'Nothing on the board has changed.')
+  assert.equal(withoutDeadKeep('Press Keep to save the change.'), 'Nothing on the board has changed.')
+  // advice that uses the word keeps its words: only sentences about the Keep control go (review of 222641d42)
+  for (const advice of ['Doing holds 3 cards. The limit keeps it focused, so finish one before starting another.', 'To keep this simple, start with three columns.',
+    'I would keep Review as its own column. It catches bugs before they ship.']) assert.equal(withoutDeadKeep(advice), advice)
   const recommend = prepareLaneReply({ reply: said, recommend: { component: 'team-board', why: 'A kanban.' } }, launchPlan(), null)
   assert.equal(recommend.workshop, null)
   assert.doesNotMatch(recommend.reply, /\bkeep\b/i)
