@@ -3,6 +3,7 @@
 //
 // The install wizard's words and small rules (InstallWizard.jsx and its steps), pure so they are tested.
 import { INSTALL_KEY, wizardPath } from '../../../common/recipes/install-plan.mjs'
+import { permissionWords, repoSyncLine } from '../../../common/recipes/repo-sync.mjs'
 
 /** Where an admin sets up an integration app, coming back to this setup after. */
 export const adminSetupLink = (path) => `/admin/ai?tab=integration-apps&return=${encodeURIComponent(path)}`
@@ -35,6 +36,7 @@ export function stepHeading(id, recipe) {
     connect: 'Connect what it reads',
     choose: 'Choose what it reads',
     options: 'Options',
+    sync: 'Sync to GitHub',
     preview: 'What it makes',
     turnOn: `Turn on ${name}`,
   })[id] || name
@@ -68,12 +70,17 @@ export const runFinished = (run) => Boolean(run && ['done', 'partial', 'failed',
 export const setupGone = (error) => (error?.error || error?.code) === 'not_found'
 export const RESTARTED = 'That setup had ended, so this is a new one.'
 
-/** What Turn on lets Slatebox write, in words, for the settings the person just saw (or null). */
+/** What Turn on lets Slatebox write, in words, for the settings the person just saw (or null): pull request comments, and Sync to GitHub. */
 export function turnOnWrites(view) {
   const named = view?.recipe?.install?.options || []
   const said = []
   if (named.includes('prComments') && view?.options?.prComments === true) said.push('post one comment on each pull request in the repositories you picked, edited in place on each push')
-  if (named.includes('keepInRepo') && view?.options?.keepInRepo === true) said.push('open and update one pull request in each repository you picked, on the slatebox/architecture branch and only in docs/architecture/. You merge it')
+  // Sync to GitHub (every recipe): the sentence its permission says (repo-sync.mjs permissionWords), lowercased into this one
+  const sync = view?.repoSync
+  if (sync?.on && sync.repo) {
+    const words = permissionWords(sync)
+    said.push(`${words.charAt(0).toLowerCase()}${words.slice(1)}${sync.mode === 'branch' || sync.mode === 'default_branch' ? '' : '. You merge it'}`)
+  }
   return said.length ? `Turning it on lets Slatebox ${said.join(', and ')}. Take this back any time in its Settings.` : null
 }
 
@@ -82,4 +89,11 @@ export function alsoOffer(template, projectId) {
   const also = template?.also
   if (!also?.id || !INSTALL_KEY.test(also.id)) return null
   return { label: also.label, to: wizardPath(also.id, { project: projectId }) }
+}
+
+/** "Syncing to acme/web docs/roadmap/, through a pull request you merge. ..." after Turn on, for any recipe with Sync to GitHub on. */
+export function syncingLine(view) {
+  const sync = view?.repoSync
+  if (!sync?.on || !sync.repo) return null
+  return `Syncing to ${repoSyncLine(sync)}. Its first sync starts once the first build is saved; it shows in the project's Recipes tab.`
 }

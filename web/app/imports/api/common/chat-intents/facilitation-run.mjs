@@ -19,7 +19,7 @@ const TRASH_DAYS = 30
 
 // What runs as soon as it is said (no card in between): for words the person did not type, a Confirm card first.
 const RUNS_AT_ONCE = new Set(['vote.start', 'timer.set', 'vote.reveal', 'vote.summarize', 'ideas.start', 'ideas.reveal', 'ideas.cluster',
-  'comments.resolve', 'slate.copy', 'trash.restore', 'settings', 'undo', 'redo', 'recipes.pauseMine', 'recipes.run'])
+  'comments.resolve', 'slate.copy', 'trash.restore', 'settings', 'undo', 'redo', 'recipes.pauseMine', 'recipes.run', 'recipes.saveToRepo'])
 // The requests a Confirm card may run again (rerun), and the actions a Confirm card may call (action): nothing else,
 // whatever a stored card says.
 const RERUN_ON_CONFIRM = new Set([...RUNS_AT_ONCE, 'cards.sync'])
@@ -29,7 +29,7 @@ const SAID_AS = {
   'ideas.start': 'Start a private round', 'ideas.reveal': 'Reveal everyone\'s private ideas', 'ideas.cluster': 'Group the ideas into themes',
   'comments.resolve': 'Resolve the open comments', 'slate.copy': 'Make a copy of this slate', 'trash.restore': 'Restore a slate from the trash',
   settings: 'Change the slate settings', undo: 'Undo your last change', redo: 'Redo your last change',
-  'recipes.pauseMine': 'Pause or resume your recipes', 'recipes.run': 'Run a recipe now',
+  'recipes.pauseMine': 'Pause or resume your recipes', 'recipes.run': 'Run a recipe now', 'recipes.saveToRepo': 'Save to the repository now',
 }
 const writesAtOnce = (found) => RUNS_AT_ONCE.has(found.intent) && !(found.intent === 'trash.restore' && !found.params?.name)
   && !(found.intent === 'timer.set' && found.params?.action === 'start' && !found.params?.seconds)
@@ -171,6 +171,55 @@ async function recipeStatus(ctx, extra = {}) {
   const mine = await ctx.call('recipes.mine', {})
   const recipes = (await recipesInProject(ctx)).map((r) => ({ instanceId: r.instanceId, name: r.name, state: r.state, stateText: r.stateText ?? null }))
   return { kind: 'recipe-status', paused: Boolean(mine?.paused), count: mine?.count ?? recipes.length, recipes, ...extra }
+}
+
+// ── Sync to GitHub (a recipe's slates kept in a repository) ─────────────────────────────────────
+// The refusal's details (over DDP they sit under details.details: web/app/server/actions/ddp.mjs).
+const detailsOf = (error) => error?.details?.details ?? error?.details ?? {}
+
+/** "acme/web docs/roadmap/, through a pull request you merge": where a recipe's slates go, in words. */
+export function repoSyncWhere(sync) {
+  if (!sync?.repo) return 'a repository you pick'
+  const repo = sync.repo === '@read' ? 'each repository it reads' : sync.repo
+  const where = [repo, sync.folder].filter(Boolean).join(' ')
+  if (sync.mode === 'branch') return `${where}, committed to ${sync.branch || 'its branch'}`
+  if (sync.mode === 'default_branch') return `${where}, committed to ${sync.branch || 'the default branch'} (no review)`
+  return `${where}, through a pull request you merge`
+}
+
+/** The recipe the words name in this slate's project ("this recipe": the only one there). */
+async function recipeNamed(ctx, name) {
+  const recipes = (await recipesInProject(ctx)).map((r) => ({ instanceId: r.instanceId, name: r.name }))
+  const named = name ? closest(recipes, name, (r) => r.name || '') : (recipes.length === 1 ? recipes[0] : null)
+  return { recipes, named }
+}
+
+/** The repo-sync card: a form (on), a confirm (off) or what it says now (status). */
+async function repoSyncCard(ctx, mode, named, recipes, said = {}) {
+  const view = named ? await ctx.call('recipes.repoSyncStatus', { instanceId: named.instanceId }).catch(() => null) : null
+  const sync = {
+    repo: said.repo ?? (view?.repo && view.on ? view.repo : null),
+    folder: said.folder ?? view?.folder ?? null,
+    mode: view?.mode || 'pull_request',
+    branch: view?.branch ?? null,
+  }
+  const check = mode === 'form' && named && sync.repo && sync.repo !== '@read'
+    ? await ctx.call('recipes.checkRepoSync', { repo: sync.repo, writeMode: sync.mode, instanceId: named.instanceId, ...(sync.folder && { folder: sync.folder }), ...(sync.branch && { branch: sync.branch }) }).catch(() => null)
+    : null
+  return { kind: 'repo-sync', mode, instanceId: named?.instanceId ?? null, name: named?.name ?? null, recipes: named ? [] : recipes.slice(0, 20), repoSync: sync, view, check, confirm: null, problems: [], error: null }
+}
+
+/** What a refused Turn on sync says, and the card it leaves (a confirm to check, a fix to follow). */
+function repoSyncRefused(error, card) {
+  const code = codeOf(error)
+  const d = detailsOf(error)
+  if (code === 'confirm_public') return { reply: `${card.repoSync.repo} is public. Anyone on the internet will be able to read ${plural(d.count ?? 0, 'slate')}, including ones only your team can see now. Tick the box to go ahead.`, card: { ...card, confirm: { kind: 'public', count: d.count ?? 0 } } }
+  if (code === 'confirm_default_branch') return { reply: 'Changes go straight to the default branch with no review. Anyone watching it sees each update. Tick the box to go ahead, or use a pull request.', card: { ...card, confirm: { kind: 'default_branch' } } }
+  if (code === 'github_not_installed') return { reply: 'Connect GitHub first: the Slatebox GitHub App needs access to that repository.', card: { ...card, error: { code, words: 'Give the Slatebox GitHub App access to the repository.', url: d.connectUrl || null } } }
+  if (code === 'app_cannot_write') return { reply: 'Accept Slatebox\'s updated permissions on GitHub, then try again.', card: { ...card, error: { code, words: 'Accept Slatebox\'s updated permissions on GitHub.', url: d.fixUrl || null } } }
+  if (code === 'folder_taken') return { reply: `${d.by?.name ? `"${d.by.name}"` : 'Another recipe'} already syncs to that folder. Pick another folder.`, card: { ...card, error: { code, words: 'Pick another folder.' } } }
+  if (code === 'bad_repo_sync') return { reply: 'Some of it needs fixing.', card: { ...card, problems: Array.isArray(d.problems) ? d.problems.map(String).slice(0, 8) : [] } }
+  return { ...failure(error), card }
 }
 
 // The newest signed-off version of this slate, or null.
@@ -343,6 +392,37 @@ export async function startIntent(found, ctx) {
         if (!named) return { reply: recipes.length ? `There is no recipe called "${p.name}" in this slate's project. Pick one.` : 'This slate\'s project has no recipes yet. Say "make a recipe" to set one up.', card: recipes.length ? await recipeStatus(ctx) : null }
         await ctx.call('recipes.run', { instanceId: named.instanceId, reason: 'Asked in Ask Slatebox' })
         return { reply: `Running "${named.name}" now. Its changes come as suggestions to keep.`, card: await recipeStatus(ctx, { running: named.instanceId }) }
+      }
+      case 'recipes.repoSync':
+      case 'recipes.repoSyncOff':
+      case 'recipes.repoSyncStatus': {
+        const mode = found.intent === 'recipes.repoSync' ? 'form' : found.intent === 'recipes.repoSyncOff' ? 'off' : 'status'
+        if (!ctx.slate?.projectId) return { reply: 'Open a slate in a project with recipes, then ask again.', card: null }
+        const { recipes, named } = await recipeNamed(ctx, p.name)
+        if (!recipes.length) return { reply: 'This slate\'s project has no recipes yet. Say "make a recipe" to set one up.', card: null }
+        const card = await repoSyncCard(ctx, mode, named, recipes, { repo: p.repo ?? null, folder: p.folder ?? null })
+        if (!named) return { reply: p.name ? `There is no recipe called "${p.name}" in this slate's project. Pick one.` : 'Which recipe? Pick one.', card }
+        if (mode === 'off') {
+          if (!card.view?.on) return { reply: `"${named.name}" is not synced to a repository.`, card: { ...card, mode: 'status' } }
+          return { reply: `Stop syncing "${named.name}" to ${repoSyncWhere(card.view)}? The files already in the repository stay.`, card }
+        }
+        if (mode === 'status') return { reply: card.view?.on ? `"${named.name}" syncs to ${repoSyncWhere(card.view)}.` : `"${named.name}" is not synced to a repository. Say "sync ${named.name} to our repo" to set it up.`, card }
+        return { reply: `Sync "${named.name}" to a GitHub repository? Check where it goes, then press Turn on sync.`, card }
+      }
+      case 'recipes.saveToRepo': {
+        // "save this slate to the repo now": the recipe that syncs this slate
+        if (!p.name && ctx.shareId) {
+          const synced = (await ctx.call('recipes.syncedOn', { shareId: ctx.shareId }).catch(() => null))?.synced ?? []
+          const row = synced.find((s) => s.canSave !== false)
+          if (row) {
+            await ctx.call('recipes.saveNow', { instanceId: row.instanceId, shareId: ctx.shareId })
+            return { reply: `Saving this slate to ${row.repo || 'its repository'} now. It shows in the recipe's Runs.`, card: await recipeStatus(ctx) }
+          }
+        }
+        const { recipes, named } = await recipeNamed(ctx, p.name)
+        if (!named) return { reply: recipes.length ? (p.name ? `There is no recipe called "${p.name}" in this slate's project. Pick one.` : 'Which recipe? Say its name.') : 'This slate\'s project has no recipes yet.', card: recipes.length ? await recipeStatus(ctx) : null }
+        await ctx.call('recipes.saveNow', { instanceId: named.instanceId })
+        return { reply: `Saving "${named.name}" to its repository now. It shows in its Runs.`, card: await recipeStatus(ctx) }
       }
       case 'recipes.list': {
         const card = await recipeStatus(ctx)
@@ -548,6 +628,43 @@ export async function pressCard(card, press, ctx) {
           const paused = button === 'pauseAll'
           await ctx.call('recipes.pauseMine', { paused })
           return { reply: paused ? 'Paused every recipe that runs for you.' : 'Your recipes run again.', card: { ...card, paused } }
+        }
+        break
+      }
+      case 'repo-sync': {
+        if (button === 'cancel') return { reply: 'Nothing changed.', card: null, closed: true }
+        if (button === 'pick') {
+          const recipes = card.recipes ?? []
+          const named = recipes.find((r) => r.instanceId === values.instanceId)
+          if (!named) return { reply: 'Pick one of these recipes.', card }
+          return { reply: `"${named.name}": check where it goes.`, card: await repoSyncCard(ctx, card.mode, named, recipes, { repo: card.repoSync?.repo ?? null, folder: card.repoSync?.folder ?? null }) }
+        }
+        if (!card.instanceId) return { reply: 'Pick a recipe first.', card }
+        if (button === 'check') {
+          const repo = String(values.repo ?? '').trim()
+          if (!repo) return { reply: 'Say the repository, like acme/web.', card }
+          const check = await ctx.call('recipes.checkRepoSync', { repo, instanceId: card.instanceId, writeMode: values.mode || 'pull_request', ...(values.folder && { folder: values.folder }), ...(values.branch && { branch: values.branch }) })
+          return { reply: check?.fix?.words || (check?.canWrite ? `Slatebox can write to ${repo}.` : `Slatebox can't write to ${repo} yet.`), card: { ...card, repoSync: { ...card.repoSync, repo, folder: values.folder || card.repoSync?.folder || null }, check } }
+        }
+        if (button === 'turnOn') {
+          const sync = { on: true, repo: String(values.repo ?? card.repoSync?.repo ?? '').trim(), mode: values.mode || card.repoSync?.mode || 'pull_request',
+            ...((values.folder ?? card.repoSync?.folder) && { folder: values.folder ?? card.repoSync.folder }), ...((values.branch ?? card.repoSync?.branch) && { branch: values.branch ?? card.repoSync.branch }) }
+          if (!sync.repo) return { reply: 'Say the repository first, like acme/web.', card }
+          const next = { ...card, repoSync: { ...card.repoSync, ...sync }, confirm: null, problems: [], error: null }
+          try {
+            const out = await ctx.call('recipes.setRepoSync', { instanceId: card.instanceId, repoSync: sync,
+              ...(values.confirmPublic === true && { confirmPublic: true }), ...(values.confirmDefaultBranch === true && { confirmDefaultBranch: true }) })
+            const view = out?.repoSync ?? null
+            return { reply: `"${card.name}" syncs to ${repoSyncWhere(view || sync)}. Its first sync starts now.`, card: { ...next, mode: 'status', view } }
+          } catch (error) { return repoSyncRefused(error, next) }
+        }
+        if (button === 'turnOff') {
+          const out = await ctx.call('recipes.setRepoSync', { instanceId: card.instanceId, repoSync: { on: false } })
+          return { reply: `Stopped syncing "${card.name}". The files already in the repository stay.`, card: { ...card, mode: 'status', view: out?.repoSync ?? { ...(card.view || {}), on: false, state: 'off' } } }
+        }
+        if (button === 'saveNow') {
+          await ctx.call('recipes.saveNow', { instanceId: card.instanceId })
+          return { reply: `Saving "${card.name}" to its repository now.`, card }
         }
         break
       }

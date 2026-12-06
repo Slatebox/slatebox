@@ -114,8 +114,14 @@ slate), and nothing is written.
 
 ## Mermaid files in your repository
 
-To keep a repository's architecture as Mermaid files that stay in step with its slates, turn on
-**Keep Mermaid files in the repository in step** in [Living architecture: code](recipes.md#the-built-in-recipes).
-Edits go both ways through one pull request on `slatebox/architecture` that you merge. (Until
-2026-12-03 this was its own recipe, "Mermaid diagrams in your repository"; the ones added then keep
-running.)
+Any recipe can keep its slates in a GitHub repository as Mermaid files (with a page GitHub draws for
+each) through **Sync to GitHub**: its install wizard's step, its Settings, or "sync this recipe to
+our repo" in Ask Slatebox. See [Sync to a GitHub repo](recipes.md#sync-to-a-github-repo) for the
+files each kind of slate becomes, how it writes and what it never does.
+
+For a repository's architecture, [Living architecture: code](recipes.md#the-built-in-recipes) has
+Sync to GitHub on by default (it replaced **Keep Mermaid files in the repository in step**), and
+Living architecture: infrastructure can add its views under `docs/architecture/infra/` to the same
+pull request on `slatebox/architecture`, which you merge. Slates you map by hand in Diagrams as
+code go both ways. (Until 2026-12-03 this was its own recipe, "Mermaid diagrams in your
+repository"; the ones added then keep running.)

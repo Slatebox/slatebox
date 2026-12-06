@@ -28,6 +28,7 @@ import Where from './steps/Where'
 import Connect from './steps/Connect'
 import Choose from './steps/Choose'
 import Options from './steps/Options'
+import Sync from './steps/Sync'
 import Preview from './steps/Preview'
 import TurnOn from './steps/TurnOn'
 
@@ -167,7 +168,8 @@ export default function InstallWizard({ recipeKey, signedIn, Account = null, arm
             {current === 'connect' && <Connect {...stepProps} note={note} />}
             {current === 'choose' && <Choose {...stepProps} />}
             {current === 'options' && <Options {...stepProps} />}
-            {current === 'preview' && <Preview {...stepProps} preview={preview} error={error} errorAction={errorAction} onChange={() => setAsked(plan.some((s) => s.id === 'options') ? 'options' : 'choose')} />}
+            {current === 'sync' && <Sync {...stepProps} />}
+            {current === 'preview' && <Preview {...stepProps} preview={preview} error={error} errorAction={errorAction} onChange={() => setAsked(plan.some((s) => s.id === 'sync') ? 'sync' : plan.some((s) => s.id === 'options') ? 'options' : 'choose')} />}
             {current === 'turnOn' && <TurnOn {...stepProps} preview={preview} hook={hook} onSeeAgain={() => runPreview()} />}
           </>
         )}

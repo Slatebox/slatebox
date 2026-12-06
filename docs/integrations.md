@@ -389,6 +389,24 @@ Linear issue, a GitHub comment), as much as its server allows. Nothing changes w
   exists, where its server offers it (Slatebox never pushes code). Any other server: whatever change
   tools it lists.
 
+## GitHub: recipes and Sync to GitHub
+
+GitHub connects in one click: **Connect GitHub** opens the Slatebox GitHub App's install screen, you
+pick the repositories it may see, and you come back to where you were. Recipes read those
+repositories, and any recipe can keep its slates in one of them with **Sync to GitHub** (off until
+you turn it on, free everywhere): a folder of Mermaid files with pages GitHub draws, board and
+document Markdown, a `README.md` and a `manifest.json`, through one pull request you merge, or
+commits to a branch you name. See [Sync to a GitHub repo](recipes.md#sync-to-a-github-repo).
+
+- **Write access is asked for in place.** If the App is not installed on the repository you pick,
+  the same **Connect GitHub** shows beside it. If an older installation cannot write yet, Slatebox
+  says "Accept Slatebox's updated permissions on GitHub" and links to that installation's page.
+- **What it may change is exact.** The permission names the repository, the branch and the folder
+  ("Open one pull request in acme/web from slatebox/roadmap, changing only docs/roadmap/"); it is
+  listed under the recipe's **Changes outside Slatebox** with **Revoke**.
+- **On a self-hosted install** the sync uses the install's own GitHub App, which an administrator
+  sets up once in /admin/ai › Integration apps; people then connect in one click as on Cloud.
+
 ## Google
 
 Connect Google on the Integrations page, then:

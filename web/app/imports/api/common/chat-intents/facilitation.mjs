@@ -110,6 +110,54 @@ const EVIDENCE_TOOLS = String.raw`vanta|drata|sprinto|secureframe|thoropass|hype
  * The rows. match(words) returns the request's params, or null. words are commandWords(message);
  * raw is the message as typed (for what the person wrote, kept as written).
  */
+// ── Sync to GitHub: which recipe, and the repository and folder when they are said ──────────────
+/** The recipe named in some words ("the roadmap recipe", "the infrastructure diagrams"), or null for "this recipe", "it", "this slate". */
+export function recipeNameIn(words) {
+  let name = quoted(words).replace(/^(?:the|our|my|its)\s+/i, '').trim()
+  if (/^(?:this|it|this\s+recipe(?:'s|’s)?(?:\s+(?:slates?|diagrams?|boards?|files?))?|this\s+slate|these\s+slates|this\s+diagram|the\s+recipe(?:'s|’s)?(?:\s+(?:slates?|diagrams?))?)$/i.test(name)) return null
+  name = name.replace(/\s+recipe(?:'s|’s)?(?:\s+(?:slates?|diagrams?|boards?|files?))?$/i, '').replace(/\s+(?:slates?|diagrams?|boards?|files?)$/i, '').trim()
+  name = name.replace(/^recipe\s+/i, '').trim()
+  return name ? quoted(name) : null
+}
+
+const OWNER_REPO = String.raw`[A-Za-z0-9][\w.-]{0,38}\/[\w.-]{1,100}`
+const REPO_WORD = String.raw`(?:(?:the|our|my|a|its)\s+)?(?:github\s+)?(?:repo|repository|github)`
+// the folder said after the repository: "docs/roadmap", "docs folder", "the docs/roadmap folder"
+const FOLDER = String.raw`(?:(?:in\s+|under\s+)?(?:the\s+)?([\w.\/-]{1,200}?)(?:\s+folder)?)`
+
+/** A folder as said ("docs/roadmap", "docs"), ending in '/', or null for none (or just "docs": the default is under docs/ already). */
+function folderOf(said) {
+  const folder = String(said ?? '').trim().replace(/^\/+/, '')
+  if (!folder || /^docs\/?$/i.test(folder) || folder.includes('..') || /(^|\/)\./.test(folder)) return null
+  return folder.endsWith('/') ? folder : `${folder}/`
+}
+
+/**
+ * "sync the roadmap recipe to acme/web docs/roadmap", "keep the infrastructure diagrams in our repo" (on),
+ * "stop syncing the roadmap recipe to GitHub" (off) -> { name, repo, folder, on } or null.
+ */
+export function repoSyncWords(typed, on) {
+  const words = String(typed ?? '').trim()
+  if (!words || /^(?:make|create|build|set\s+up|add|draw|redraw|diagram|map|chart|sketch|show\s+me\s+how)\b/i.test(words)) return null
+  if (on) {
+    // "turn on GitHub sync for the roadmap recipe", "turn on repo sync for it"
+    const toggle = words.match(re(String.raw`(?:turn\s+on|switch\s+on|enable|start)\s+(?:github|repo|repository)\s+sync(?:ing)?\s+(?:for|on|of)\s+(.+?)`))
+    if (toggle) return { name: recipeNameIn(toggle[1]), repo: null, folder: null, on: true }
+    const m = words.match(re(String.raw`(?:sync|mirror|keep|store|copy)\s+(.+?)\s+(?:to|in|into|with)\s+(?:(${OWNER_REPO})|${REPO_WORD})(?:\s+${FOLDER})?`))
+    if (!m || /\blinear\b/i.test(m[1])) return null
+    return { name: recipeNameIn(m[1]), repo: m[2] || null, folder: folderOf(m[3]), on: true }
+  }
+  const toggle = words.match(re(String.raw`(?:turn\s+off|switch\s+off|disable|stop)\s+(?:github|repo|repository)\s+sync(?:ing)?\s+(?:for|on|of)\s+(.+?)`))
+  if (toggle) return { name: recipeNameIn(toggle[1]), repo: null, folder: null, on: false }
+  const m = words.match(re(String.raw`(?:stop|quit|don'?t\s+keep|do\s+not\s+keep)\s+(?:syncing|keeping|mirroring)\s+(.+?)(?:\s+(?:to|in|with)\s+(?:(${OWNER_REPO})|${REPO_WORD}))?(?:\s+any\s*more)?`))
+    || words.match(re(String.raw`(?:don'?t|do\s+not)\s+sync\s+(.+?)\s+(?:to|in|with)\s+(?:(${OWNER_REPO})|${REPO_WORD})(?:\s+any\s*more)?`))
+  if (!m || /\blinear\b/i.test(m[1])) return null
+  // "stop syncing X" alone names a recipe ("... recipe") or says where (to GitHub, to the repo)
+  const said = m[0].length > 0 && (m[2] || new RegExp(`\\s(?:to|in|with)\\s+${REPO_WORD}(?:\\s+any\\s*more)?$`, 'i').test(words) || /\brecipe\b/i.test(m[1]))
+  if (!said) return null
+  return { name: recipeNameIn(m[1]), repo: m[2] || null, folder: null, on: false }
+}
+
 export const FACILITATION_ROWS = [
   // ── votes and the timer ────────────────────────────────────────────────────────────────────────
   { intent: 'vote.start', actionId: 'votes.start', card: 'vote-timer', mcpTool: 'start_vote',
@@ -244,6 +292,29 @@ export const FACILITATION_ROWS = [
     } },
   { intent: 'recipes.list', actionId: 'recipes.mine', card: 'recipe-status', mcpTool: 'recipes_mine',
     match: (w) => re(String.raw`(?:list|show|see)(?:\s+(?:me|us))?\s+(?:all\s+)?(?:my|the|our)\s+recipes|what\s+(?:are\s+)?(?:my|our)\s+recipes(?:\s+doing)?|which\s+recipes\s+(?:are\s+)?running`).test(w) ? {} : null },
+
+  // ── a recipe's slates synced to a GitHub repository (Sync to GitHub, every recipe) ──────────────
+  // "Make a recipe that keeps our roadmap in acme/web docs" is a new recipe (recipes.draft), never one of these:
+  // nothing here starts with make, create, build or set up, and each pattern is anchored at both ends.
+  { intent: 'recipes.repoSync', actionId: 'recipes.setRepoSync', card: 'repo-sync', mcpTool: 'recipes_set_repo_sync',
+    match: (w, raw) => repoSyncWords(commandWords(raw ?? w), true) },
+  { intent: 'recipes.repoSyncOff', actionId: 'recipes.setRepoSync', card: 'repo-sync', mcpTool: 'recipes_set_repo_sync',
+    match: (w, raw) => repoSyncWords(commandWords(raw ?? w), false) },
+  { intent: 'recipes.saveToRepo', actionId: 'recipes.saveNow', card: 'recipe-status', mcpTool: 'recipes_save_now',
+    match: (w, raw) => {
+      const m = commandWords(raw ?? w).match(re(String.raw`(?:save|push|send|commit)\s+(.+?)\s+to\s+(?:the\s+|our\s+|my\s+|its\s+)?(?:github\s+)?(?:repo|repository|github)(?:\s+now)?`))
+      if (!m || /\b(?:a|an)\s+recipe\b/i.test(m[1])) return null
+      return { name: recipeNameIn(m[1]) }
+    } },
+  { intent: 'recipes.repoSyncStatus', actionId: 'recipes.repoSyncStatus', card: 'repo-sync', mcpTool: 'recipes_repo_sync_status',
+    match: (w, raw) => {
+      const typed = commandWords(raw ?? w)
+      const m = typed.match(re(String.raw`where\s+(?:does|do|is|are)\s+(.+?)\s+(?:sync(?:ing|ed)?|saved?|kept|going)(?:\s+to)?`))
+        || typed.match(re(String.raw`(?:is|are)\s+(.+?)\s+(?:synced|syncing|kept\s+in\s+sync)(?:\s+(?:to|with|in)\s+(?:the\s+|our\s+|a\s+)?(?:github\s+)?(?:repo|repository|github))?`))
+        || typed.match(re(String.raw`(?:show|what\s+is)\s+(?:the\s+)?(?:github|repo)\s+sync(?:\s+status)?\s+(?:of|for)\s+(.+?)`))
+      if (!m || /\b(?:board|cards?|linear|notes?)\b/i.test(m[1])) return null
+      return { name: recipeNameIn(m[1]) }
+    } },
 
   // ── the library ────────────────────────────────────────────────────────────────────────────────
   { intent: 'library.submit', actionId: 'library.submit', card: 'publish', mcpTool: 'submit_to_library',
