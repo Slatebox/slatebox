@@ -8,6 +8,8 @@ import { GuestViews, SlateAccess } from '../../imports/api/common/models'
 import collaboratorDetails, { relayParams } from '../common/collaborator-details.mjs'
 import { relayAccess } from '../common/relay-access.mjs'
 import { slateOpenStores } from './slates'
+import { personKeyFor } from '../common/person-key.mjs'
+import { growthArrive } from '../growth/meteor'
 
 // Keys a person when the collaboration relay's key pair is not set up: made once per server, so a
 // person's tabs still count once (collaborator-details.mjs).
@@ -35,26 +37,50 @@ async function accessFor(user, { id, shareId, routeKey, readOnly, projectKey } =
   })
 }
 
+// A person on the slate's canvas (not its picture: readOnly) who got into the room: the growth funnel's together
+// signal (growth/together-core.mjs) learns who is live there. Only the person's slate-scoped key goes in.
+function arrived(user, access, personKey, readOnly) {
+  if (readOnly === true || access?.code !== 'ok' || !access.slateId) return
+  growthArrive({ slateId: String(access.slateId), personKey, member: Boolean(user && !user.isAnonymous) })
+}
+
+const keySecret = () => {
+  const { publicKey, secretKey } = Meteor.settings?.slateboxAPI ?? {}
+  const set = (value) => typeof value === 'string' && value.length > 0
+  // as collaborator-details.mjs keys a person: the relay secret when the relay is set up, else this process's
+  return set(publicKey) && set(secretKey) ? secretKey : PROCESS_SECRET
+}
+
 const method = {}
 // A token is a credential: neither method logs its answer.
 method[CONSTANTS.methods.collaborators.init] = async ({ id, shareId, routeKey, readOnly, projectKey } = {}) => {
   const user = await Meteor.userAsync()
-  return collaboratorDetails({
+  const access = await accessFor(user, { id, shareId, routeKey, readOnly, projectKey })
+  const details = collaboratorDetails({
     user,
     userId: Meteor.userId(),
     id,
     shareId,
     settings: Meteor.settings,
     fallbackSecret: PROCESS_SECRET,
-    access: await accessFor(user, { id, shareId, routeKey, readOnly, projectKey }),
+    access,
   })
+  arrived(user, access, details.personKey, readOnly)
+  return details
 }
 
 // A fresh room token for the same slate, the access check run again (the engine asks before its
 // token runs out and when the relay refuses it). Only the token: no legacy credential.
 method[CONSTANTS.methods.collaborators.refresh] = async ({ id, shareId, routeKey, readOnly, projectKey } = {}) => {
-  const access = await accessFor(await Meteor.userAsync(), { id, shareId, routeKey, readOnly, projectKey })
+  const user = await Meteor.userAsync()
+  const access = await accessFor(user, { id, shareId, routeKey, readOnly, projectKey })
   const wsParams = relayParams({ settings: Meteor.settings, access, legacy: false })
+  // still on the slate: the same key collaborators.init gave this person (collaborator-details.mjs)
+  arrived(user, access, personKeyFor({
+    userId: Meteor.userId() || null,
+    visitorId: typeof id === 'string' ? id.slice(0, 64) : '',
+    slate: typeof shareId === 'string' ? shareId.slice(0, 64) : '',
+  }, keySecret()), readOnly)
   return {
     wsParams,
     relayCode: wsParams ? access.code : (access.code === 'ok' ? 'relay-off' : access.code),

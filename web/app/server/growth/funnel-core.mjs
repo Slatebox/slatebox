@@ -29,7 +29,7 @@
 //   browser asked not to be tracked is never counted by the server either).
 import {
   AGENT_STEPS, ARCH_STEPS, COURSE_STEPS, readFirstChangeKind, LIBRARY_STEPS, libraryStepKind, LIVE_STEPS, LIVE_ENTRY_STEPS, liveEntryKind, courseStepKind, readLiveStartKind, CONVERSION_OFFER, MOMENT_OFFERS, PAID_KINDS, PAY_PLANS, PAY_STEPS, PROMPT_CONVERT_DAYS, PROMPT_MOMENTS, PROMPT_STEPS, SIDE_STEPS, STARTER_STEPS, STEPS, DIRECT, EXISTING, OTHER,
-  TEAMMATE_STEPS, teammateReasonKind, automatedFromHeaders, cleanLabel, dayOf, payKind, paySurface, privacySignalFromHeaders, probeFromHeaders, promptKind, promptStep, readPromptKind, stepSource, weekOf,
+  TEAMMATE_STEPS, TOGETHER_STEPS, teammateReasonKind, togetherKind, automatedFromHeaders, cleanLabel, dayOf, payKind, paySurface, privacySignalFromHeaders, probeFromHeaders, promptKind, promptStep, readPromptKind, stepSource, weekOf,
 } from '../../imports/api/common/growth.mjs'
 import { FOUND_US_AGENTS, FOUND_US_CHOICES, FOUND_US_STEPS, foundUsStepKind } from '../../imports/api/common/found-us.mjs'
 
@@ -211,6 +211,14 @@ export function createGrowthFunnel({ events, days, people, io, on = () => false,
     if (step === 'paid' && !PAID_KINDS.includes(kind)) return false
     // the paid prompts count for every account, one from before the funnel too (a team on Cloud since before it)
     if (PROMPT_STEPS.includes(step)) return reachPrompt(person, step, kind)
+    // a slate two people were on live at once (together-core.mjs records each slate once): every slate counts, so no
+    // once-per-account mark, and an account from before the funnel too (its slates still get their second person)
+    if (TOGETHER_STEPS.includes(step)) {
+      const label = togetherKind(kind)
+      if (!label) return false
+      await bump({ step, kind: label, source: person.source, campaign: person.campaign, probe: person.probe === true })
+      return true
+    }
     // an account from before the funnel counts only what it pays
     if (person.source === EXISTING && step !== 'paid') return false
     let counted = false

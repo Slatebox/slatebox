@@ -278,7 +278,9 @@ test('growth: "starter shown" and "starter used" are side steps beside the free 
     // "Bring a teammate" on screen, with why (growth tick 53, teammate-nudge.test.mjs)
     'teammate-shown',
     // a library item's page opened and a copy made, by screen and kind (growth tick 56, library-phone.test.mjs)
-    'library-open', 'library-copy'])
+    'library-open', 'library-copy',
+    // a slate a second person joined live, once per slate (growth tick 69, together-signal.test.mjs)
+    'together'])
   for (const step of STARTER_STEPS) {
     assert.ok(!AGENT_STEPS.includes(step) && !STEPS.includes(step), step)
     assert.doesNotMatch(STARTER_STEP_LABELS[step], /\bAI\b/)

@@ -366,9 +366,18 @@ export function libraryStepKind(value) {
   return more === undefined && LIBRARY_SCREENS.includes(screen) && LIBRARY_ITEM_KINDS.includes(kind) ? `${screen}-${kind}` : null
 }
 
+// A side step too (growth tick 69): 'together', a slate a second, different person joined live (their canvas took the
+// slate's room token while the first person's was still live; server/growth/together-core.mjs). Recorded once per slate,
+// counted under the slate owner's source; its kind who made it two: 'member' (an account) or 'guest'. No ids, no names.
+export const TOGETHER_STEPS = Object.freeze(['together'])
+export const TOGETHER_KINDS = Object.freeze(['member', 'guest'])
+export const TOGETHER_STEP_LABELS = Object.freeze({ together: 'A second person joined a slate live' })
+/** A together kind as kept: one of TOGETHER_KINDS, or null. */
+export const togetherKind = (kind) => (typeof kind === 'string' && TOGETHER_KINDS.includes(kind) ? kind : null)
+
 /** Every side step beside the funnel. */
 // And "How did you hear about Slatebox?" (growth tick 44, found-us.mjs): the choice, and which agent.
-export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS, ...ARCH_STEPS, ...LIVE_STEPS, ...LIVE_ENTRY_STEPS, ...COURSE_STEPS, ...HUMAN_STEPS, ...FOUND_US_STEPS, ...TEAMMATE_STEPS, ...LIBRARY_STEPS])
+export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS, ...ARCH_STEPS, ...LIVE_STEPS, ...LIVE_ENTRY_STEPS, ...COURSE_STEPS, ...HUMAN_STEPS, ...FOUND_US_STEPS, ...TEAMMATE_STEPS, ...LIBRARY_STEPS, ...TOGETHER_STEPS])
 export const PAID_LABELS = Object.freeze({
   business: 'Slatebox Business',
   pro: 'Slatebox Pro',

@@ -14,6 +14,7 @@ import { cloudOn } from '../cloud-lock-meteor'
 import { isInstanceAdmin } from '../permissions'
 import { createDailyOnce, createGrowthFunnel, ensureGrowthIndexes, growthSummary, SUMMARY_WEEKS } from './funnel-core.mjs'
 import { FoundUsProblem, createFoundUs } from './found-us-core.mjs'
+import { createTogether, ensureTogetherIndexes } from './together-core.mjs'
 
 const GrowthEvents = new Mongo.Collection('growthEvents')
 const GrowthDays = new Mongo.Collection('growthDays')
@@ -21,6 +22,8 @@ const GrowthPeople = new Mongo.Collection('growthPeople')
 const events = GrowthEvents.rawCollection()
 const days = GrowthDays.rawCollection()
 const people = GrowthPeople.rawCollection()
+const GrowthTogether = new Mongo.Collection('growthTogether')
+const togetherRooms = GrowthTogether.rawCollection()
 const raw = (collection) => collection.rawCollection()
 const LIVE = ['active', 'trialing', 'past_due']
 
@@ -91,6 +94,21 @@ export const foundUs = createFoundUs({
 export function growthStep(userId, step, kind = null) {
   growth.step({ userId, step, kind }).catch(() => {})
   if (step === 'signup') foundUs.ask(userId).catch(() => {})
+}
+
+/**
+ * A person's canvas took a slate's room token (collaborators.init or .refresh; never a picture's read-only token): when
+ * it is the second, different person live on that slate, the funnel's 'together' step, once per slate, counted for the
+ * slate's owner (together-core.mjs). { slateId, personKey, member }. Never throws, never waits the caller.
+ */
+const together = createTogether({
+  rooms: togetherRooms,
+  on,
+  ownerOf: async (slateId) => (await raw(Slates).findOne({ _id: slateId }, { projection: { userId: 1 } }))?.userId ?? null,
+  record: ({ ownerId, kind }) => growth.step({ userId: ownerId, step: 'together', kind }),
+})
+export function growthArrive(arrival) {
+  together.arrive(arrival)
 }
 
 export const promptThrottle = createDailyOnce()
@@ -247,4 +265,5 @@ Meteor.publish(null, function foundUsAsk() {
 Meteor.startup(() => {
   if (!on()) return
   ensureGrowthIndexes({ events, days, people }).catch((error) => console.warn(`growth: indexes not made (${error.message})`))
+  ensureTogetherIndexes(togetherRooms).catch((error) => console.warn(`growth: together index not made (${error.message})`))
 })
