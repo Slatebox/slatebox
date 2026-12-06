@@ -2,9 +2,9 @@
 // never read. After a group (a cluster, a branch) the camera steps into its key notes one at a time, each with its
 // detail beside it, then pulls back to the next group. Pure and deterministic: the server runs it on the AI's art
 // direction (and on Slatebox's own when the AI could not plan) and the presenter on the deck it shows at once.
-//   A push-in is a direction step { layout: 'focus', nodeIds: [one note], detailLine }. composeDeck frames the note
+//   A push-in is a direction step { layout: 'focus', nodeIds: [one note], detailLine? }. composeDeck frames the note
 //   and its detail line (a real note of the slate, placed with it, shown on that step) at PUSH_IN_FILL, so the note's
-//   words read large; a deck with push-ins says so (pushIns: true), which is what the composer's other push-in rules
+//   words read large; a note the slate says nothing more about is framed alone, with no line made up; a deck with push-ins says so (pushIns: true), which is what the composer's other push-in rules
 //   key on (a dive's fine print only on its own deep step), so a direction without it (a course) composes as before.
 import { cleanCaption, deckRecord, localDirection, normalizeDirection, repeatsNote, slateGraph } from './presentationCompose.mjs'
 import { roomDrawingKey } from '../../../api/common/rooms/layout.mjs'
@@ -36,8 +36,9 @@ export function cleanDetail(text, noteText = '') {
 
 /**
  * A note's detail from the slate itself, when the AI gave none: the note's own further lines, else what grows from it
- * (a branch's notes, a flow's next steps), else where it sits (its group and the note before it). Specific to the
- * slate (its own words), never a placeholder. '' when the slate says nothing more about it.
+ * (a branch's notes, a flow's next steps). Specific to the slate (its own words), never a placeholder. '' when the
+ * slate says nothing more about it: where a note sits ("Part of X, after Y") is no detail (the group step before it
+ * already showed that), so such a note stays in its group and another note, or the agent's detailLine, is pushed into.
  */
 export function detailLineFor(id, graph) {
   const note = graph.notes.get(String(id))
@@ -50,19 +51,6 @@ export function detailLineFor(id, graph) {
     const lead = graph.root ? 'Under it' : flowLead
     const said = cleanDetail(`${lead}: ${kids.slice(0, 3).map((kid) => clip(kid, 48)).join(' · ')}${kids.length > 3 ? ` and ${kids.length - 3} more` : ''}`, note.text)
     if (said) return said
-  }
-  const parent = note.parent ? graph.notes.get(note.parent) : null
-  if (parent?.text) {
-    const siblings = parent.children
-    const at = siblings.indexOf(note.id)
-    const before = at > 0 ? firstLine(graph.notes.get(siblings[at - 1])?.text) : ''
-    const next = at >= 0 && at < siblings.length - 1 ? firstLine(graph.notes.get(siblings[at + 1])?.text) : ''
-    const parentText = clip(firstLine(parent.text), 48)
-    // a branch's note: its branch and the note before (or after) it; a flow's: the step before it, and one beside it
-    const around = [before && `after ${clip(before, 40)}`, !before && next && `then ${clip(next, 40)}`].find(Boolean)
-    const beside = before || next ? `, alongside ${clip(before || next, 40)}` : ''
-    const line = graph.root ? `Part of ${parentText}${around ? `, ${around}` : ''}` : `After ${parentText}${beside}`
-    return cleanDetail(line, note.text)
   }
   return ''
 }
@@ -115,8 +103,10 @@ export function withPushIns(direction, layout) {
     if (!isFocus(step)) return step
     const id = String(step.nodeIds.find(known))
     const detailLine = cleanDetail(step.detailLine, graph.notes.get(id).text) || detailLineFor(id, graph)
-    return detailLine ? { ...step, nodeIds: [id], detailLine } : null
-  }).filter(Boolean)
+    // the agent's push-in into a note the slate says nothing more about stays a push-in, with no line beside it
+    const { detailLine: _asked, ...rest } = step
+    return detailLine ? { ...step, nodeIds: [id], detailLine } : { ...rest, nodeIds: [id] }
+  })
   // Never two overviews running, and none right before the finale (keep the opening's).
   steps = steps.filter((step, i) => !(isOverview(step) && (isOverview(steps[i - 1]) || (i > 0 && i === steps.length - 1))))
   const pushed = new Set(steps.filter(isFocus).map((step) => step.nodeIds[0]))
@@ -134,28 +124,29 @@ export function withPushIns(direction, layout) {
   const existing = steps.filter(isFocus).length
   let budget = Math.max(0, Math.min(MAX_PUSH_INS - existing, MAX_DECK_STEPS - steps.length))
   // First one push-in per group (spread evenly when not every group fits), then a second where a group has three or
-  // more notes, in order, while the budget lasts.
+  // more notes, in order, while the budget lasts. A push-in goes to a key note the slate says more about (its own
+  // further lines, what grows from it); a group's first push-in may come close to a note the slate says nothing more
+  // about, with no line beside it (its own words read large); a second one always has a detail. A line that only says
+  // where a note sits ("Part of X, after Y") is never made up: the group step before it showed that already.
   const order = groups.length <= budget ? groups : Array.from({ length: budget }, (_, k) => groups[Math.floor((k * groups.length) / budget)])
   const taken = new Set()
-  // A note the slate says nothing more about is passed over; another of the group may have more.
-  const give = (group) => {
+  const give = (group, { bare = false } = {}) => {
     if (budget <= 0) return
-    group.keys.some((key) => {
-      if (taken.has(key.id)) return false
-      taken.add(key.id)
-      const detailLine = detailLineFor(key.id, graph)
-      if (!detailLine) return false
-      group.take.push({ ...key, detailLine })
-      budget -= 1
-      return true
-    })
+    const said = group.keys.filter((key) => !taken.has(key.id)).map((key) => ({ ...key, detailLine: detailLineFor(key.id, graph) }))
+    const pick = said.find((key) => key.detailLine) || (bare ? said[0] : null)
+    if (!pick) return
+    taken.add(pick.id)
+    group.take.push(pick)
+    budget -= 1
   }
-  order.forEach(give)
-  groups.filter((group) => group.take.length && group.keys.length >= 3).forEach(give)
-  // Each push-in names the group's other notes as alternates (with their details): the composer pushes into the first
-  // that has room for its detail right beside it on the styled slate.
+  order.forEach((group) => give(group, { bare: true }))
+  groups.filter((group) => group.take.length && group.keys.length >= 3).forEach((group) => give(group))
+  // Each push-in names the group's other notes as alternates (those with a detail first): the composer pushes into the
+  // first that has room for its detail right beside it on the styled slate (or, with none, that reads alone up close).
   const alternatesOf = (group, key) => group.keys.filter((other) => other.id !== key.id)
-    .map((other) => ({ id: other.id, detailLine: detailLineFor(other.id, graph) })).filter((other) => other.detailLine).slice(0, 4)
+    .map((other) => ({ id: other.id, detailLine: detailLineFor(other.id, graph) }))
+    .sort((a, b) => Number(Boolean(b.detailLine)) - Number(Boolean(a.detailLine))).slice(0, 4)
+    .map((other) => (other.detailLine ? other : { id: other.id }))
   const out = []
   steps.forEach((step, i) => {
     out.push(step)
@@ -163,7 +154,7 @@ export function withPushIns(direction, layout) {
     if (!group) return
     ;[...group.take].sort((a, b) => a.order - b.order).forEach((key) => {
       const alternates = alternatesOf(group, key)
-      out.push({ layout: 'focus', nodeIds: [key.id], kicker: '', caption: '', detailLine: key.detailLine, ...(alternates.length ? { alternates } : {}), duration: PUSH_IN_DURATION })
+      out.push({ layout: 'focus', nodeIds: [key.id], kicker: '', caption: '', ...(key.detailLine ? { detailLine: key.detailLine } : {}), ...(alternates.length ? { alternates } : {}), duration: PUSH_IN_DURATION })
     })
   })
   return { ...direction, pushIns: true, steps: out }

@@ -32,6 +32,9 @@ const FOCUS_PHONE_FILL = 0.94
 /** The smallest words a push-in frames, in CSS px on a 1440 x 900 screen (the bar is 22) and on a 390 x 844 phone (16). */
 const FOCUS_TEXT_PX = 25
 const FOCUS_PHONE_PX = 17
+/** A push-in into a note alone: its words read at about this size at 1440, framed at no less than this fill. */
+const FOCUS_ALONE_PX = 56
+const FOCUS_ALONE_MIN_FILL = 0.45
 /** A push-in's detail line, in words (presentationPushIns.mjs DETAIL_WORDS). */
 const FOCUS_DETAIL_WORDS = 18
 export const CAPTION_WORDS = 12
@@ -476,7 +479,7 @@ export function localDirection(layout, { name = '', scenes = [], style = null } 
  * caption: 900 less 134, the frame turned by a few degrees), from FOCUS_FILL up to FOCUS_MAX_FILL; null when even that
  * is too far. phone: whether a 390 x 844 phone, framing the two edge to edge, reads them at FOCUS_PHONE_PX.
  */
-function focusFit(nb, db, smallest) {
+function focusFit(nb, db, smallest, { alone = false } = {}) {
   const x = Math.min(nb.x, db.x)
   const y = Math.min(nb.y, db.y)
   const width = Math.max(nb.x + nb.width, db.x + db.width) - x
@@ -485,7 +488,10 @@ function focusFit(nb, db, smallest) {
   const turned = (wide, high) => ({ w: wide * 1.0 + high * 0.07, h: high + wide * 0.07 })
   const box = turned(width, height)
   const perFill = Math.min(1440 / Math.max(1, box.w), (900 - 134) / Math.max(1, box.h)) * smallest
-  const fill = Math.max(FOCUS_FILL, FOCUS_TEXT_PX / perFill)
+  // A note alone (nothing beside it) comes close enough to read, never so close its words turn poster-sized.
+  const fill = alone
+    ? Math.max(FOCUS_TEXT_PX / perFill, FOCUS_ALONE_MIN_FILL, Math.min(FOCUS_FILL, FOCUS_ALONE_PX / perFill))
+    : Math.max(FOCUS_FILL, FOCUS_TEXT_PX / perFill)
   if (fill > FOCUS_MAX_FILL) return null
   const phonePx = FOCUS_PHONE_FILL * Math.min(390 / Math.max(1, width), (844 - 134) / Math.max(1, height)) * smallest
   return { fill: Math.round(fill * 100) / 100, phone: phonePx >= FOCUS_PHONE_PX }
@@ -588,7 +594,8 @@ export function normalizeDirection(raw, layout, { name = '' } = {}) {
       const detailLine = cleanCaption(typeof step.detailLine === 'string' ? step.detailLine : '', FOCUS_DETAIL_WORDS)
       const alternates = (Array.isArray(step.alternates) ? step.alternates : []).slice(0, 4)
         .map((option) => ({ id: String(option?.id ?? ''), detailLine: cleanCaption(typeof option?.detailLine === 'string' ? option.detailLine : '', FOCUS_DETAIL_WORDS) }))
-        .filter((option) => known(option.id) && option.id !== named[0] && option.detailLine && !roomDrawingKey(option.id))
+        .filter((option) => known(option.id) && option.id !== named[0] && !roomDrawingKey(option.id))
+        .map((option) => (option.detailLine ? option : { id: option.id }))
       const out = { layout: 'focus', nodeIds: [named[0]], kicker: short(step.kicker, 48), caption: '', ...(detailLine ? { detailLine } : {}), ...(alternates.length ? { alternates } : {}) }
       if (Number.isFinite(Number(step.roll))) out.roll = Number(step.roll)
       if (Number.isFinite(Number(step.duration))) out.duration = Math.round(Math.min(10000, Math.max(1500, Number(step.duration))))
@@ -1060,10 +1067,15 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
     if (s.layout !== 'focus' || !Array.isArray(s.nodeIds)) return
     const options = [{ id: s.nodeIds[0], detailLine: s.detailLine }, ...(Array.isArray(s.alternates) ? s.alternates : [])]
       .map((option) => ({ id: String(option?.id ?? ''), text: typeof option?.detailLine === 'string' ? option.detailLine.trim() : '' }))
-      .filter((option) => option.text && boxes.has(option.id) && !focusShown.has(option.id))
+      .filter((option) => boxes.has(option.id) && !focusShown.has(option.id))
     const fitted = (option) => {
       const nb = boxes.get(option.id)
       const noteSize = Number(skin[option.id]?.fontSize) || U * 0.32
+      if (!option.text) {
+        // nothing more to say about it: the camera comes close to the note alone, and its own words read large
+        const fit = focusFit(nb, nb, noteSize, { alone: true })
+        return fit?.phone ? { ...option, spot: null, fill: fit.fill } : null
+      }
       const size = Math.round(Math.min(U * 0.5, Math.max(U * 0.26, noteSize * 0.8)) * 10) / 10
       const w = Math.min(U * 9, Math.max(U * 3.5, nb.width))
       const h = Math.max(size * 1.4, engineTextHeight(option.text, size, w, style.fonts.body))
@@ -1075,7 +1087,7 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
     if (!chosen) return
     focusShown.add(chosen.id)
     pushInSpots.set(index, chosen)
-    blockers.push(inflate({ x: chosen.spot.x, y: chosen.spot.y, width: chosen.spot.w, height: chosen.spot.h }, U * 0.3))
+    if (chosen.spot) blockers.push(inflate({ x: chosen.spot.x, y: chosen.spot.y, width: chosen.spot.w, height: chosen.spot.h }, U * 0.3))
   })
   const stepNotes = []
   const markAll = []
@@ -1140,12 +1152,12 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
       if (!chosen) return
       const { id, size, spot, text, fill } = chosen
       const panel = style.chrome.panel && style.chrome.panel !== 'transparent' ? { backgroundColor: style.chrome.panel } : {}
-      const detailId = add('detail', spot, textNote(text, style.fonts.body, size, style.chrome.ink, { ...panel, textXAlign: 'left' }), [at])
+      const detailId = spot ? add('detail', spot, textNote(text, style.fonts.body, size, style.chrome.ink, { ...panel, textXAlign: 'left' }), [at]) : null
       focusCount += 1
       const tilt = Math.round(rollMax * 0.25) * (focusCount % 2 ? 1 : -1)
-      const frame = [id, detailId]
-      pushStep({ layout: 'focus', nodeIds: [id], lit: frame, kicker, narrative: text, camera: { frame, roll: roll ?? tilt, fill }, phone: { frame, fill: FOCUS_PHONE_FILL }, focus: true, duration: s.duration || 3000 })
-      stepNotes.push(detailId)
+      const frame = detailId ? [id, detailId] : [id]
+      pushStep({ layout: 'focus', nodeIds: [id], lit: frame, kicker, narrative: text || graph.notes.get(id)?.text || '', camera: { frame, roll: roll ?? tilt, fill }, phone: { frame, fill: FOCUS_PHONE_FILL }, focus: true, duration: s.duration || 3000 })
+      if (detailId) stepNotes.push(detailId)
       return
     }
     if (L === 'overview') {
