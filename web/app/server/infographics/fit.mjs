@@ -22,20 +22,24 @@ export function operationsNeeded(compileVariants, content, base) {
 
 // The steps that make a page smaller, least important first: a minor section, then a callout or a legend; then the
 // last item of the longest list (down to three); then the last data section (one always stays); then lists down to two.
-function steps(content) {
+function steps(content, keep = new Map()) {
   const sections = content.sections
   const out = []
   const dataCount = sections.filter(isData).length
   const droppable = (s) => !isFrame(s) && !(isData(s) && dataCount <= 1)
   for (const test of [(s) => s.emphasis === 'minor', (s) => s.kind === 'callout' || s.kind === 'legend'])
     for (let i = sections.length - 1; i >= 0; i -= 1) if (droppable(sections[i]) && test(sections[i])) out.push({ drop: i })
+  // a list that holds a count the person asked for (keep: section id → n) is trimmed below it only when nothing else
+  // is left to give, and its section is never the one dropped
+  const kept = (s) => keep.has(s?.id)
   const lists = sections
-    .map((s, i) => ({ i, key: listKey(s), n: listKey(s) ? s.data[listKey(s)].length : 0 }))
+    .map((s, i) => ({ i, key: listKey(s), n: listKey(s) ? s.data[listKey(s)].length : 0, floor: keep.get(s.id) || 0 }))
     .filter((l) => l.key)
     .sort((a, b) => b.n - a.n || b.i - a.i)
-  for (const l of lists) if (l.n > 3) out.push({ trim: l.i, key: l.key })
-  for (let i = sections.length - 1; i >= 0; i -= 1) if (isData(sections[i]) && droppable(sections[i])) { out.push({ drop: i }); break }
-  for (const l of lists) if (l.n > 2) out.push({ trim: l.i, key: l.key })
+  for (const l of lists) if (l.n > Math.max(3, l.floor)) out.push({ trim: l.i, key: l.key })
+  for (let i = sections.length - 1; i >= 0; i -= 1) if (isData(sections[i]) && droppable(sections[i]) && !kept(sections[i])) { out.push({ drop: i }); break }
+  for (const l of lists) if (l.n > Math.max(2, l.floor)) out.push({ trim: l.i, key: l.key })
+  for (const l of lists) if (l.floor && l.n > 2) out.push({ trim: l.i, key: l.key })
   return out
 }
 
@@ -88,13 +92,13 @@ export function leftOutWords(list) {
  * compileVariants: the compiler's (compile.mjs, or a test's); base: its options; check: { checkContent, maxSections }.
  * → { content, fixed: [what was left out, in plain words], leftOut: [phrase], fits, operations }
  */
-export function fitOperations(content, compileVariants, base, { max = PLAN_OPERATIONS, checkContent, maxSections } = {}) {
+export function fitOperations(content, compileVariants, base, { max = PLAN_OPERATIONS, checkContent, maxSections, keep = new Map() } = {}) {
   let current = content
   let needed = operationsNeeded(compileVariants, current, base)
   const left = []
   while (needed > max) {
     let next = null
-    for (const step of steps(current)) {
+    for (const step of steps(current, keep)) {
       const tried = apply(current, step)
       if (contentProblems(tried.content, { checkContent, maxSections }).length) continue
       next = tried

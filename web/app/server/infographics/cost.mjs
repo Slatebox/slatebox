@@ -133,8 +133,8 @@ export function costWords(estimate, pay = null) {
  * How many characters a run reads, before anything is fetched: the brief, the text, each page at most what facts.mjs
  * keeps of one, and the notes, within facts.mjs's total. notesChars: the notes' text, counted by the caller.
  */
-export function sourceCharsOf({ brief, text, urls } = {}, notesChars = 0) {
-  const pages = (Array.isArray(urls) ? urls.length : 0) * FACT_LIMITS.sourceChars
+export function sourceCharsOf({ brief, text, urls, groundUrls } = {}, notesChars = 0) {
+  const pages = ((Array.isArray(urls) ? urls.length : 0) + (Array.isArray(groundUrls) ? groundUrls.length : 0)) * FACT_LIMITS.sourceChars
   const read = Math.min(String(text ?? '').length, FACT_LIMITS.sourceChars) + pages + Math.min(Math.max(0, notesChars), FACT_LIMITS.sourceChars)
   return Math.min(String(brief ?? '').length, FACT_LIMITS.briefChars) + Math.min(read, FACT_LIMITS.totalChars)
 }

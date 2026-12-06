@@ -158,6 +158,10 @@ export function autoHero(content, ids = new Set()) {
   return { id: ids.has('hero') ? 'auto-hero' : 'hero', kind: 'hero', auto: true, data: { mode: 'vector', concept: concept.slice(0, 200), sceneId } }
 }
 
+/** A portrait page's hero band, as a share of the page: as placed, at most after a growHero fix, and the least it gives back to. */
+// annotated: a hero its callouts point into (they need the room for their leaders), as every hero was before.
+export const HERO_SHARE = Object.freeze({ base: 0.2, grown: 0.3, floor: 0.14, annotated: Object.freeze({ base: 0.35, grown: 0.45, floor: 0.3 }) })
+
 /** The content's sections in placing order, with the title and footer made when content has none (and the hero). */
 export function sectionsOf(content, fixes = [], { hero: allowHero = true } = {}) {
   const drop = new Set(fixes.filter((f) => f.action === 'dropMinor').map((f) => f.sectionId))
@@ -423,13 +427,19 @@ function compileAt(content, options, titleScale) {
   const footerBox = { x: M, y: H - M * 0.75 - footerH, w: W - 2 * M, h: footerH }
   let bottom = footerBox.y - G
 
-  // 3. Hero: a band 35 to 45% of the page tall (portrait), or a column beside the body (wide).
+  // 3. Hero: a band of at most 20% of the page (portrait; a growHero fix takes it to 30%), or a column beside the body
+  // (wide). The page is for what it says: a picture of 35 to 45% left one or two sections under it (TEST v2.10.11
+  // assessment; owner bar, presentations-must-be-striking).
   let body = { x: M, y: top, w: W - 2 * M, h: bottom - top }
   let heroBox = null
+  let heroShare = HERO_SHARE
   if (besideBox) heroBox = besideBox
   else if (sections.hero) {
     const grow = fixOf(sections.hero.id, 'growHero').reduce((a, f) => a + (f.amount ?? 0.05), 0)
-    const share = Math.min(0.45, Math.max(0.35, 0.35 + grow))
+    // a picture its callouts point into is what the page asks the reader to look at: it keeps the room its leaders need
+    const looked = sections.callouts.some((c) => !c.data?.target || c.data.target === sections.hero.id)
+    heroShare = looked ? HERO_SHARE.annotated : HERO_SHARE
+    const share = Math.min(heroShare.grown, heroShare.base + grow)
     if (wideFrame) {
       const hw = Math.round((W - 2 * M) * 0.4)
       heroBox = { x: M, y: top, w: hw, h: bottom - top }
@@ -554,11 +564,11 @@ function compileAt(content, options, titleScale) {
     }
   }
   fit()
-  // Too tall: the hero gives back first (down to a quarter of the page in a stack, else 30%), then the numbers shrink
+  // Too tall: the hero gives back first (down to HERO_SHARE.floor of the page), then the numbers shrink
   // again; a layout of one section a row pairs narrow sections only when nothing else fits.
   const giveHero = () => {
     if (!(total > area.h && heroBox && !wideFrame && !besideBox)) return
-    const floor = Math.round(H * 0.3)
+    const floor = Math.round(H * heroShare.floor)
     const give = Math.min(total - area.h, heroBox.h - floor)
     if (give > 0) {
       heroBox.h -= give
@@ -585,11 +595,11 @@ function compileAt(content, options, titleScale) {
     }
   }
   if (total > area.h + 0.5) problems.push({ message: `${OVERFLOW}${Math.round(total)} of height and the page has ${Math.round(area.h)}: drop a minor section, shorten words, or pick a taller frame.` })
-  // Room left: the hero grows first (to 45% of the page), then the rows a little (cards sized to what they hold), then
+  // Room left: the hero grows first (to HERO_SHARE.base of the page), then the rows a little (cards sized to what they hold), then
   // the gaps open up (up to twice), then it stays below.
   let room = Math.max(0, area.h - total)
   if (room > 0 && heroBox && !wideFrame && !besideBox) {
-    const more = Math.min(room, Math.round(H * 0.45) - heroBox.h)
+    const more = Math.min(room, Math.round(H * heroShare.base) - heroBox.h)
     if (more > 0) {
       heroBox.h += more
       area.y += more
