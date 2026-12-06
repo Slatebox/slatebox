@@ -209,3 +209,63 @@ test('Present and presentations.create plan push-ins without the agent too; a co
     assert.ok(!plain.viewpoints.some((step) => step.layout === 'focus'))
   }
 })
+
+// conductor 11 walk on TEST (2026-12-06): an agent's push-ins on a real mind map all carried "where it sits" lines, which
+// cleanDetail let through. Those five lines, word for word, and the other positional filler a model writes.
+const TEST_FILLER = [
+  'Centre position connects the goals, risks, channels and metrics branches.',
+  'Sits beside the install target in the goals branch.',
+  'Grouped with delays and paid-ad spend pressure.',
+  'Sits between store featuring and the waitlist route.',
+  'Value is read beside conversion and steady-use measures.',
+]
+const OTHER_FILLER = [
+  'Top left of the board, by the goals.',
+  'In the bottom-right corner of the slate',
+  'Leads on to the next node in the flow',
+  'Part of Went well, after Shipped search two days early',
+  'After Event queue, alongside Analytics worker',
+  'Placed under the launch branch',
+  'This note is located next to Pricing',
+]
+const REAL_DETAIL = [
+  'Pilot with 40 frequent flyers in March',
+  'After launch, revenue grows 20 percent a quarter',
+  'Read the contract before anyone signs it',
+  'Next: Ship beta · Collect feedback',
+  'Under it: Goals · Risks · Channels',
+  'Paid ads cost $4 per install, twice the organic rate',
+  'Grows when teams invite their own people',
+]
+
+test('a detail line that only says where its note sits (beside, between, grouped with, centre, top left, the next node) is no detail', () => {
+  for (const line of [...TEST_FILLER, ...OTHER_FILLER]) assert.equal(cleanDetail(line, 'Some note'), '', line)
+  for (const line of REAL_DETAIL) assert.equal(cleanDetail(line, 'Some note'), line, line)
+})
+
+test('the agent\'s positional push-in lines are dropped, at planning and when a saved deck plays again: the note is framed alone', () => {
+  const { layout } = fixture('mindmap')
+  const graph = slateGraph(layout)
+  const leaves = graph.list.filter((note) => note.parent && !note.children.length && !note.words.includes('\n'))
+  assert.ok(leaves.length >= TEST_FILLER.length)
+  const group = graph.notes.get(leaves[0].parent)
+  const raw = { steps: [{ layout: 'group', nodeIds: [group.id, ...group.children] }, ...TEST_FILLER.map((line, i) => ({
+    layout: 'focus', nodeIds: [leaves[i].id], detailLine: line, alternates: [{ id: leaves[(i + 1) % leaves.length].id, detailLine: TEST_FILLER[(i + 1) % TEST_FILLER.length] }],
+  }))] }
+  // a saved deck (planned before this guard) as it is played again: normalizeDirection drops the filler, alternates too
+  const replay = normalizeDirection(raw, layout, {})
+  const replayFocus = replay.steps.filter((s) => s.layout === 'focus')
+  assert.equal(replayFocus.length, TEST_FILLER.length)
+  for (const step of replayFocus) {
+    assert.equal(step.detailLine, undefined, step.nodeIds[0])
+    for (const option of step.alternates || []) assert.equal(option.detailLine, undefined)
+  }
+  // planned now (Present, presentations.create): every push-in stays, each a leaf with no line beside it
+  const dir = withPushIns(normalizeDirection(raw, layout, {}), layout)
+  const focus = dir.steps.filter((s) => s.layout === 'focus' && TEST_FILLER.some((_, i) => s.nodeIds[0] === leaves[i].id))
+  assert.ok(focus.length >= TEST_FILLER.length)
+  for (const step of focus) assert.ok(!step.detailLine || !TEST_FILLER.includes(step.detailLine), step.detailLine)
+  const deck = composeDeck(layout, dir, { style: dir.style, bake: true })
+  const said = deck.stageNotes.filter((n) => n.kind === 'detail').map((n) => n.text)
+  for (const line of [...TEST_FILLER, ...OTHER_FILLER]) assert.ok(!said.some((text) => text.includes(line.replace(/\.$/, ''))), line)
+})
