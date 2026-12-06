@@ -30,7 +30,10 @@ import { earlierOnBoard, isGraded, isRound2, revealChanges, round2Shown, writeRu
 import { kitsFor } from './courseKits'
 import {
   answerOfChange, askedStart, claimAction, claimNotes, componentGate, courseBoardSpecs, courseSignupPath, eraPalette, finaleFill, finaleJump, gatesOf, mapNotes, mapWords, nextNotes, practiceBoard, reflectView, regroupComponents, slateShareOf, stopComponent, stopsLeft, answerCutOff,
+  teamExerciseNote, TEAM_EXERCISE_WORDS,
 } from '../../../api/common/learn/course-play.mjs'
+import libraryApi from '../../../api/client/library'
+import { forkErrorText } from '../library/gallery/galleryCopy.mjs'
 import { MOMENT_READ_SECONDS } from '../../../api/common/learn/course-model.mjs'
 import { mountPresentation } from '../presentations/liveDeckStack.mjs'
 import { rectOfNote } from '../../common/viewCull.mjs'
@@ -106,6 +109,8 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   const noteIdOf = useRef(null)
   const celebrated = useRef(false)
   const [claimSaid, setClaimSaid] = useState(null)
+  // a group exercise stop: copying the course into a project of the learner's own, where the team runs it
+  const [teamCopy, setTeamCopy] = useState({ busy: false, failure: null })
   // the docked check strip's height: the camera frames a graded stop below it
   const stripRef = useRef(STRIP_ROOM)
   const [stripHeight, setStripHeight] = useState(0)
@@ -499,6 +504,17 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       }
     }
   }, [state.next])
+  // "Run it with your team": the course copied into a project of the learner's own (as Copy this course does on the
+  // course page), opened on its Course tab, where they share it and start the exercise from the course bar.
+  const runWithTeam = useCallback(async () => {
+    setTeamCopy({ busy: true, failure: null })
+    try {
+      const made = await libraryApi.fork({ itemId })
+      window.location.assign(made?.projectId ? `/projects/${encodeURIComponent(made.projectId)}?tab=course` : '/projects')
+    } catch (err) {
+      setTeamCopy({ busy: false, failure: forkErrorText(err) })
+    }
+  }, [itemId])
   const goNext = useCallback(() => {
     if (state.next?.slug) window.location.assign(`/library/${encodeURIComponent(state.next.slug)}`)
   }, [state.next])
@@ -591,6 +607,7 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   // the keyboard answer row waits for the stop's board: never on an approach beat still framing a chapter card (K5)
   const keysShown = keysOnScreen(course.beat)
   const strip = Boolean(spec?.model && isGraded(spec.model) && taking.taking)
+  const team = recalling ? null : teamExerciseNote(stop, state.course?.path)
   const onStripHeight = useCallback((h) => {
     // kept for the next graded stop's framing; the stop on screen is not moved under the learner (a longer sentence
     // grows the strip down into the stop's own margin)
@@ -621,6 +638,12 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
           <span>{claimSaid.say}</span>
           {claimSaid.to && <Button onClick={() => goMap(claimSaid.to)} size="small" variant="outlined" data-course-claim-go="" aria-label={claimSaid.toLabel} sx={{ textTransform: 'none', color: palette.ink, borderColor: palette.accent, flexShrink: 0 }}>Go there</Button>}
           {claimSaid.signup && <Button href={courseSignupPath(state.item.slug, stop?.id)} size="small" variant="contained" disableElevation sx={{ textTransform: 'none', bgcolor: palette.accent, color: palette.bg, flexShrink: 0, '&:hover': { bgcolor: palette.accent } }}>Make a free account</Button>}
+        </Box>
+      )}
+      {team && !claimSaid && (
+        <Box role="status" data-course-team-exercise="" sx={{ position: 'absolute', top: barHeight + 12, ...CENTERED_NOTE, zIndex: 6, display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 1.5, maxWidth: 'min(720px, calc(100% - 24px))', px: 2, py: 1, borderRadius: 1.5, fontSize: 15, bgcolor: palette.bg2, color: palette.ink, border: `1px solid ${palette.accent}` }}>
+          <span>{teamCopy.failure || team.say}</span>
+          <Button onClick={runWithTeam} disabled={teamCopy.busy} size="small" variant="contained" disableElevation data-course-team-run="" sx={{ textTransform: 'none', bgcolor: palette.accent, color: palette.bg, flexShrink: 0, '&:hover': { bgcolor: palette.accent } }}>{teamCopy.busy ? TEAM_EXERCISE_WORDS.busy : team.action}</Button>
         </Box>
       )}
       {recalling && recallRound?.done && (

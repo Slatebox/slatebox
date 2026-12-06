@@ -27,6 +27,7 @@ import createSlate from '../../api/client/createSlate'
 import addMediaNote from '../../api/client/addMediaNote'
 import saveSlateLite, { rememberSaveBase } from '../../api/client/saveSlateLite'
 import { canvasProjectKey } from '../common/canvasProjectKey.mjs'
+import { useBarsClearOfLearnStrips } from '../components/learn/learnStripsClear.mjs'
 import { recalledLearning } from '../../api/client/learn'
 // Slates kept on this device: opened with no connection, edits kept until the server has them (docs/offline.md).
 import { keepWhileOffline, openKept, rememberLoaded, rememberSaved, sendKept } from '../../api/client/offlineCanvas'
@@ -1535,6 +1536,9 @@ export default function Canvas() {
   // Learn mode (?learn=<projectId>) and a knowledge check on this slate: a learner takes the check on its own board,
   // one question at a time, their chips theirs alone (on a course's check step, or when they cannot edit the slate).
   const learnMode = useLearnMode(asEmbed ? null : id)
+  // the facilitation bars go under a course strip they would cover (a phone: the exercise strip under its private round)
+  const [facilitationBars, setFacilitationBars] = React.useState(null)
+  const facilitationTop = useBarsClearOfLearnStrips(facilitationBars, 12)
   // The canvas's engine, for the check's delight effects (a ripple as a chip lands, a glow on a right answer).
   const getCheckEngine = React.useCallback(() => slate.current?.v2 ?? null, [])
   const checkTaking = useComponentTaking({ shareId: id, enabled: Boolean(workshopSlate && !asEmbed), learnStepKind: learnMode.place?.step.kind ?? null,
@@ -2097,7 +2101,7 @@ export default function Canvas() {
             {/* Dot voting and the shared timer, and a private round of ideas, at the top of the canvas while either is on
                 (everyone on the slate), one under the other: inside the canvas's own area, never over the panels beside it. */}
             {boardLoaded && !overlayKind && !asEmbed && slate.current && (
-              <Box data-facilitation-bars="" sx={{ position: 'absolute', top: 12, left: 0, right: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1, zIndex: 5, pointerEvents: 'none', '& > *': { pointerEvents: 'auto' } }}>
+              <Box ref={setFacilitationBars} data-facilitation-bars="" sx={{ position: 'absolute', top: facilitationTop, left: 0, right: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1, zIndex: 5, pointerEvents: 'none', '& > *': { pointerEvents: 'auto' } }}>
                 <VotingBar shareId={slate.current.shareId ?? id} {...voteSelection(selectionFrame, boards, slate.current)} />
                 <IdeasBar shareId={slate.current.shareId ?? id} />
               </Box>
