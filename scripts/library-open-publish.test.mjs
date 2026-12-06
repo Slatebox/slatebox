@@ -182,3 +182,14 @@ test('admin copy covers courses, presentations and infographics; the card counts
   assert.equal(canPublishAgain({ status: 'published', reviewStatus: 'auto_published', listing: {} }), true)
   assert.equal(canPublishAgain({ status: 'published', reviewStatus: 'in_review', listing: {} }), false)
 })
+
+test('the page head reads the listing, so a presentation published at once is noindex until it is indexed', () => {
+  // TEST walk 2026-12-06 (v2.13.7): the head's projection left out listing, so isIndexedItem saw a user deck with no
+  // listing and called it indexed: its page carried no robots meta at all.
+  const startup = readFileSync(new URL('../web/app/server/startup.js', import.meta.url), 'utf8')
+  const head = startup.slice(startup.indexOf('const librarySlug = librarySlugOf(pathname)'))
+  const fields = head.match(/LibraryItems\.findOneAsync\(\{ slug: librarySlug[^\n]*\n\s*\{ fields: \{([^}]*)\}/)
+  assert.ok(fields, 'the library page head reads its item')
+  assert.match(fields[1], /\blisting: 1\b/)
+  assert.equal(isIndexedItem({ origin: 'user', kind: 'presentation', status: 'published', listing: { indexable: false } }), false)
+})
