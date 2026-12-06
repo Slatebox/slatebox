@@ -33,6 +33,7 @@ export const ALLOW = [
   { file: /learn\/library-courses\/(catalog-badges|personal-data-at-work(\.script)?)\.mjs$/, word: /^Licence$/, why: "F1's ICO attribution, in the form the ICO asks for: the Open Government Licence v3.0 (a proper name)" },
   { file: /learn\/library-courses\/(catalog-badges|personal-data-at-work(\.script)?)\.mjs$/, word: /^minimisation$/, why: 'the UK GDPR principle "data minimisation", named as the ICO page title it is quoted from' },
   { file: /learn\/library-courses\/(catalog-badges|personal-data-at-work)\.mjs$/, word: /^recognised$/, why: 'the UK statutory lawful basis "recognised legitimate interest" (Data (Use and Access) Act 2025), quoted' },
+  { file: /library-decks\/p6-govuk\.mjs$/, word: /^(Licence|Minimise)$/, why: 'the GOV.UK deck\'s attribution, the Open Government Licence v3.0 (a proper name), and the principle title "Minimise environmental impact", quoted as GOV.UK names it' },
   { file: /api\/common\/security\/templates\.mjs$/, word: /^harmonised$/, why: 'the EU Cyber Resilience Act term "harmonised standards", quoted' },
   { file: /chat-intents\/facilitation\.mjs$/, word: /^grey$/, why: 'color words a person may type ("light grey") read as gray' },
 ]
