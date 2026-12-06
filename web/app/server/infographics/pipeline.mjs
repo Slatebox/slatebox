@@ -46,7 +46,17 @@ async function ask(deps, principal, request, which) {
 /** The fact sheet: one request, and one retry when the check dropped facts the agent can fix. */
 async function factSheet(deps, principal, { brief, sources, config }) {
   const request = factsRequest({ brief, sources, maxFacts: config.maxFacts, maxTokens: config.factsMaxTokens })
-  let args = toolArgs(await ask(deps, principal, request, 'plan'), 'facts')
+  const first = await ask(deps, principal, request, 'plan')
+  let args = toolArgs(first, 'facts')
+  // A fact sheet cut off at its cap has no facts at all (review of fix/infographic-keep: "Slatebox vs Miro" read the
+  // compare page, recorded every claim on it with its quote, stopped at 4,000 tokens, and the page was planned from
+  // nothing: "With no verified facts provided ..."). It is asked for once more, shorter, in the retry the run is priced for.
+  if (!args && cutOff(first, request.maxTokens)) {
+    const fewer = Math.min(config.maxFacts, FACTS_AFTER_CUT_OFF)
+    const shorter = factsRequest({ brief, sources, maxFacts: fewer, maxTokens: config.factsMaxTokens })
+    args = toolArgs(await ask(deps, principal, retryTurns(shorter, {}, [factsCutOff(fewer)], FACTS_TOOL.name), 'plan'), 'facts')
+    return checkFacts(args, sources, { maxFacts: fewer, brief })
+  }
   let sheet = checkFacts(args, sources, { maxFacts: config.maxFacts, brief })
   if (sheet.dropped.length && args) {
     args = toolArgs(await ask(deps, principal, retryTurns(request, args, sheet.problems, FACTS_TOOL.name), 'plan'), 'facts') || args
@@ -61,6 +71,9 @@ async function factSheet(deps, principal, { brief, sources, config }) {
  * section holds; a page of one data section when the fact sheet holds enough for more (TEST v2.10.11: pages were one or
  * two sections under the picture). → [advice]
  */
+// "Stage 2", "Step 3", "Phase 4": a list item that only numbers itself (review of fix/infographic-keep: "the 6 stages of a
+// startup fundraising journey" kept six by printing "Stage 2" to "Stage 5" with nothing under them)
+const PLACEHOLDER_LABEL = /^(?:stage|step|phase|milestone|event|item|point|part)\s*#?\d{1,2}[.:]?$/i
 export function planAdvice(content, { topic = '', facts = [] } = {}) {
   const advice = []
   const sections = content?.sections || []
@@ -69,8 +82,10 @@ export function planAdvice(content, { topic = '', facts = [] } = {}) {
     advice.push('They asked to compare: show it as a comparison section (one column per thing compared, one row per point, every cell citing the fact that says it), not as steps or a list.')
   for (const count of requestedCounts(topic)) {
     const held = sectionForCount(sections, count)
-    if (!held || listOf(held).length < count.n) advice.push(`They asked for ${count.n} ${count.noun}: give one ${count.kinds[0]} section exactly ${count.n} of them, one each, and make room by leaving out something else.`)
+    if (!held || listOf(held).length < count.n) advice.push(`They asked for ${count.n} ${count.noun}: give one ${count.kinds[0]} section exactly ${count.n} of them, one each, each named by what happens in it (never a numbered placeholder), and make room by leaving out something else.`)
   }
+  const placeholders = sections.flatMap((s) => (listOf(s) || []).filter((item) => PLACEHOLDER_LABEL.test(String(item?.label ?? '').trim()) && !String(item?.note ?? '').trim()))
+  if (placeholders.length) advice.push(`${placeholders.length} ${placeholders.length === 1 ? 'item says' : 'items say'} nothing (${placeholders.slice(0, 3).map((i) => `"${i.label}"`).join(', ')}): name every step, stage or event by what happens in it, from the facts or the person's words; when you cannot, show fewer and say so in the subtitle, never a numbered placeholder.`)
   if (data.length < 2 && (facts || []).length >= 4) advice.push('The page shows one data section: show two or three, each a different kind that fits its facts (stat, bar, timeline, comparison, process ...), so the page is full.')
   return advice
 }
@@ -101,6 +116,10 @@ export function settlePlan(args, facts, { topic, checkContent, maxSections }) {
   const advice = planAdvice(raw, { topic, facts })
   return { content, problems, fixed, advice }
 }
+
+// A fact sheet cut off at its cap is asked for again with at most this many facts, and told why.
+export const FACTS_AFTER_CUT_OFF = 15
+export const factsCutOff = (n) => `Your answer was cut off before the JSON closed: it was too long. Send the fact sheet again with at most ${n} facts, the ones that matter most to what the person asked for, each quote only the few words that say it.`
 
 // What the repair call is told when the plan was cut off before its JSON closed (the problems list, for retryTurns).
 export const CUT_OFF_PROBLEM = 'Your answer was cut off before the JSON closed: it was too long. Send the whole plan again, shorter: at most 6 sections, short notes, no repeated sections.'
