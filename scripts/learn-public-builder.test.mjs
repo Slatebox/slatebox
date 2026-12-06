@@ -1336,3 +1336,23 @@ test('balanceJson: a draft whose sections text left an object open, or closed on
   // a draft that still is not JSON stays text: nothing is made up
   assert.equal(typeof toolFields({ sections: '[{"title": "A" "steps": []}]' }, ['sections']).sections, 'string')
 })
+
+test('an estimate or prediction asked before its section\'s first exhibit sits in that exhibit\'s room, so the gate finds it framed with its moment (TEST qC A/B 2026-12-05: canvas.question failed on s2-2)', async () => {
+  const d = varied(DRAFT)
+  const s2 = d.sections[1].steps
+  s2.splice(1, 0, { kind: 'estimate', prompt: 'How many people walked on the Moon?', range: [0, 30], answer: 12, unit: 'number', reveal: 'Twelve people, from 1969 to 1972.', citeIds: ['a2'], teaches: 'how-much' })
+  const w = world({ draft: d, tiers: { ann: 'member' } })
+  const ann = { kind: 'person', userId: 'ann' }
+  const started = await w.builder.start(ann, { topic: 'The race to the Moon' })
+  const draft = await w.builder.answer(ann, { draftId: started.draftId, audience: 'new', minutes: 10 })
+  const stored = await w.drafts.findOne({ _id: draft.draftId })
+  const steps = stored.script.steps.filter((st) => st.era === 's2')
+  const predict = steps.find((st) => st.kind === 'estimate')
+  const exhibit = steps.find((st) => st.kind === 'exhibit')
+  assert.ok(steps.indexOf(predict) < steps.indexOf(exhibit), 'still asked before the exhibit that answers it')
+  assert.equal(predict.pathStepId, exhibit.pathStepId, 'on the reading stop of the exhibit it comes before')
+  const item = draft.quality.items.find((i) => i.id === 'canvas.question')
+  assert.equal(item.pass, true, item.detail)
+  // a question after an exhibit keeps no reading stop of its own, as before
+  assert.ok(stored.script.steps.filter((st) => st.kind === 'check' || st.kind === 'timeline').every((st) => !st.pathStepId))
+})

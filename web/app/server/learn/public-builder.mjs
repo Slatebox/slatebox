@@ -1118,6 +1118,18 @@ export function partSteps(rawSteps, ctx) {
         break
     }
   }
+  // an interaction asked before the part's first exhibit (a prediction, an estimate: asked before the moment that
+  // answers it) stands on that exhibit's reading stop, so the compiler draws it in that moment's room
+  // (course-compile.mjs layoutSection: a station that names a reading sits in the first room of it) and the camera
+  // frames it with its moment; left without one it was a loose station with no moment in its section, and the gate's
+  // canvas.question failed (TEST qC A/B, 2026-12-05: 5 of 13 builds, always the step before s2's first exhibit)
+  const first = steps.find((step) => step.kind === 'exhibit')
+  if (first?.pathStepId) {
+    for (const step of steps) {
+      if (step === first) break
+      if (step.interactionId && !step.pathStepId) step.pathStepId = first.pathStepId
+    }
+  }
   return { steps, dropped }
 }
 
