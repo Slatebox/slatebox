@@ -20,6 +20,15 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.13.2] - 2026-12-06
+
+### Fixed
+
+- **courses:** a drafted choice too long for its board is cut at a word, not the whole course refused ([06d0b274](https://github.com/Slatebox/slatebox/commit/06d0b274896bd30734927b650db59c123a604504))
+- **course-builder:** the cite row names a knowledge check once ([9da771fb](https://github.com/Slatebox/slatebox/commit/9da771fb3239f68d07f407ebb69781640b2dbd54))
+- **ask:** a phone shows the whole preview, not cut off behind the chat sheet ([6adebe82](https://github.com/Slatebox/slatebox/commit/6adebe820fba71a0ef8f50bd13eacf9e93ea24f8))
+- **infographics:** comparison cells never repeat the row's own label ([48e013de](https://github.com/Slatebox/slatebox/commit/48e013deb7ab2c2d56f112dcb8d5cdec5b3ceaae))
+
 ## [2.13.1] - 2026-12-06
 
 ### Fixed
@@ -2774,7 +2783,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.13.1...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.13.2...HEAD
+[2.13.2]: https://github.com/Slatebox/slatebox/compare/v2.13.1...v2.13.2
 [2.13.1]: https://github.com/Slatebox/slatebox/compare/v2.13.0...v2.13.1
 [2.13.0]: https://github.com/Slatebox/slatebox/compare/v2.12.3...v2.13.0
 [2.12.3]: https://github.com/Slatebox/slatebox/compare/v2.12.2...v2.12.3
