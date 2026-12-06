@@ -46,7 +46,7 @@ const inc = (map, key, n = 1) => map.set(key, (map.get(key) || 0) + n)
 const under = (file, dir) => !dir || file === dir || file.startsWith(`${dir}/`)
 
 // ─── Names in plain words ──────────────────────────────────────────────────────────────────────
-const WORDS = { ai: 'agent', api: 'API', apis: 'APIs', mcp: 'MCP', sso: 'SSO', oauth: 'OAuth', scim: 'SCIM', ui: 'UI', seo: 'SEO', db: 'database', oembed: 'oEmbed', pwa: 'PWA', ddp: 'DDP', cli: 'CLI', pr: 'PR', id: 'ID', ids: 'IDs', url: 'URL', http: 'HTTP', sdk: 'SDK', n8n: 'n8n', js: 'JS', json: 'JSON', csv: 'CSV', pdf: 'PDF', svg: 'SVG', selfhost: 'self-host', selfhosted: 'self-hosted' }
+const WORDS = { ai: 'agent', api: 'API', apis: 'APIs', mcp: 'MCP', sso: 'SSO', oauth: 'OAuth', scim: 'SCIM', ui: 'UI', seo: 'SEO', db: 'database', oembed: 'oEmbed', pwa: 'PWA', ddp: 'DDP', cli: 'CLI', pr: 'PR', id: 'ID', ids: 'IDs', url: 'URL', http: 'HTTP', sdk: 'SDK', n8n: 'n8n', js: 'JS', json: 'JSON', csv: 'CSV', pdf: 'PDF', svg: 'SVG', selfhost: 'self-host', selfhosted: 'self-hosted', casaos: 'CasaOS', truenas: 'TrueNAS' }
 /** A folder or package name in plain words: "ai-control" -> "Agent control". */
 export function humanize(name) {
   const words = String(name || '').replace(/^@[\w-]+\//, '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').split(/[\s\-_./]+/).filter(Boolean).map((w) => WORDS[w.toLowerCase()] ?? w.toLowerCase())
@@ -567,8 +567,11 @@ export function rulesSpec(model, { config = {}, context = {} } = {}) {
   const ev = model.evidence || {}
   const all = sortStr(new Set((model.modules || []).flatMap((m) => m.files)))
   const tooling = [...TOOLING, ...(config.tooling || [])]
-  const notDrawnFiles = all.filter((f) => matchAny(tooling, f))
-  const drawn = all.filter((f) => !matchAny(tooling, f))
+  // (a subpath shim that only re-exports the built output is a build file too: model.mjs buildShims;
+  // review 2026-12-05: the engine's boards/, workshops/... shims were drawn as parts named like its real ones)
+  const shims = new Set(model.buildShims || [])
+  const notDrawnFiles = all.filter((f) => matchAny(tooling, f) || shims.has(f))
+  const drawn = all.filter((f) => !matchAny(tooling, f) && !shims.has(f))
   const outEdges = new Map()
   const inEdges = new Map()
   for (const e of model.fileEdges || []) {

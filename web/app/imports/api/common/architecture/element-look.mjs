@@ -118,7 +118,8 @@ export function libraryParts(spec, model) {
 // ─── Products drawn by their own icon ──────────────────────────────────────────────────────────
 // A few products Slatebox's own diagrams show everywhere are drawn with their own icon (brand-icons.mjs,
 // Simple Icons, CC0), named by their technology, image or name: MongoDB, Docker, GitHub Actions,
-// Keycloak, Caddy (owner 2026-12-05). Anything else keeps its role's Noun Project icon.
+// Caddy (owner 2026-12-05). Anything else keeps its role's Noun Project icon, Keycloak included: its icon
+// is not CC0 (scripts/architecture-brand-icons.mjs writes none for it, so brandOf finds no icon).
 const BRANDS = [
   ['mongodb', /\bmongo(db)?\b/i],
   ['keycloak', /\bkeycloak\b/i],

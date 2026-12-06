@@ -125,6 +125,8 @@ function moduleOf(path, context, depth) {
   return { path: kept.join('/'), name: kept.slice(-1)[0] }
 }
 
+// the folders a build writes (never read: DEFAULT_EXCLUDES), at any depth
+const BUILD_OUTPUT = /(?:^|\/)(?:dist|build|out)\//
 const sortBy = (key) => (a, b) => (a[key] < b[key] ? -1 : a[key] > b[key] ? 1 : 0)
 
 /**
@@ -203,10 +205,15 @@ export function buildModel({ repo, sha = null, facts, context, config = {} }) {
   const weights = new Map()
   const fileEdges = []
   const externals = new Map()
+  // A file whose every import is the built output (boards/index.js re-exporting ../dist/boards.cjs): a
+  // published package's subpath shim, not code of its own (rules.mjs counts it with the build files).
+  const buildShims = []
   for (const file of codeFiles) {
     const lang = LANGUAGES[facts[file].lang]
     const from = moduleKeyOfPath(file)
-    for (const spec of facts[file].imports || []) {
+    const imports = facts[file].imports || []
+    if (imports.length && imports.every((spec) => /^\.\.?\//.test(spec) && BUILD_OUTPUT.test(joinPath(dirname(file), spec)))) buildShims.push(file)
+    for (const spec of imports) {
       let target = null
       try {
         target = lang.resolve(spec, file, { exists, context, dirs: dirSet, packages: javaPackages })
@@ -288,6 +295,7 @@ export function buildModel({ repo, sha = null, facts, context, config = {} }) {
     // every in-repo import, file to file (the spec's components are built from these), and what the
     // files say beyond imports (evidence.mjs): deploy units, entry points, Meteor names, env key
     // names, outside vendors
+    ...(buildShims.length && { buildShims: buildShims.sort() }),
     fileEdges: [...new Map(fileEdges.map((e) => [`${e.from}\n${e.to}`, e])).values()].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : a.to < b.to ? -1 : a.to > b.to ? 1 : 0)),
     evidence: collectEvidence(facts, context),
     modules: moduleList,
