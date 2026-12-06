@@ -183,8 +183,9 @@ test('the wizard\'s rules: a gone setup starts again; Turn on says the pull requ
   assert.equal(setupGone({ code: 'not_found' }), true)
   assert.equal(setupGone({ error: 'forbidden' }), false)
   assert.match(RESTARTED, /new one/)
-  const view = (keepInRepo) => ({ recipe: { install: installBlock(arch) }, options: { keepInRepo, labels: true } })
-  assert.match(turnOnWrites(view(true)), /open and update one pull request in each repository you picked, on the slatebox\/architecture branch and only in docs\/architecture\//)
+  // Sync to GitHub (it replaced keepInRepo's words): Turn on says the pull request its permission allows
+  const view = (on) => ({ recipe: { install: installBlock(arch) }, options: { labels: true }, repoSync: { on, repo: '@read', folder: 'docs/architecture/', mode: 'pull_request', branch: 'slatebox/architecture' } })
+  assert.match(turnOnWrites(view(true)), /open one pull request in each repository it reads from slatebox\/architecture, changing only docs\/architecture\/\. You merge it/)
   assert.equal(turnOnWrites(view(false)), null, 'switched off: nothing to say')
   assert.equal(turnOnWrites({ recipe: { install: installBlock(manifestFor('slack-digest')) }, options: {} }), null)
   assert.deepEqual(alsoOffer(recipeTemplate('github-architecture'), 'p1'), { label: 'Also map the infrastructure', to: '/recipes/install/github-infrastructure?project=p1' })

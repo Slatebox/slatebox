@@ -13,13 +13,15 @@ import Button from '@mui/material/Button'
 import Switch from '@mui/material/Switch'
 import FormControlLabel from '@mui/material/FormControlLabel'
 import Typography from '@mui/material/Typography'
-import ConfigForm from '../../ConfigForm'
+import ConfigForm, { RETIRED_SETTINGS } from '../../ConfigForm'
 import { switchOn, validateConfig } from '../../recipesModel.mjs'
 import StepActions from './StepActions'
 
 export default function Options({ view, busy, set }) {
   const recipe = view.recipe
-  const { options: named, picks, updates: updatesLabel } = recipe.install
+  const { options: listed, picks, updates: updatesLabel } = recipe.install
+  // a setting that lives elsewhere now (keeping the slates in the repo: its own Sync to GitHub step) is never asked here
+  const named = listed.filter((k) => !RETIRED_SETTINGS.includes(k))
   const props = recipe.configSchema.properties
   const [value, setValue] = useState(view.options || {})
   const [updates, setUpdates] = useState(view.updates !== false)
