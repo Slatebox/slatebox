@@ -64,9 +64,14 @@ const isFreeEnd = (a) => Boolean(a.targetPoint) || `${a.childId ?? ''}`.startsWi
 const COLOR = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/
 
 /** The slate's notes and lines as a graph: what every format is written from. */
+// A presentation's staging (presentationCompose.mjs: sb-stage-<n>-<kind> notes, a title, a caption, art) and any
+// note marked as decoration are how the slate is shown, not part of the diagram: no export writes them
+// (DOGFOOD-ARCH-6, 2026-12-05: 37 of them in a repository's docs/architecture .mmd files).
+export const isDecoration = (options) => /^sb-stage-/.test(`${options?.id ?? ''}`) || options?.decoration === true
+
 export function slateGraph(slate) {
   const warnings = []
-  const stored = (Array.isArray(slate?.nodes) ? slate.nodes : []).filter((node) => node?.options?.id !== undefined)
+  const stored = (Array.isArray(slate?.nodes) ? slate.nodes : []).filter((node) => node?.options?.id !== undefined && !isDecoration(node.options))
   const icons = iconNotes(stored)
   // Comment markers are notes about the slate, not part of the drawing; nor is a note's icon.
   const notes = stored
