@@ -51,7 +51,8 @@ export default function Round2Keys({ check }) {
   const targets = mode === 'tree' && chip ? treeTargets(drawn, chip.id) : []
   const open = () => {
     if (busy) return false
-    if (attempt?.state !== 'open') { setSaid(W.submitted); return false }
+    // a not-quite answer is answered again by a move, as a drag does (check.retry); an estimate answered once says so
+    if (attempt?.state !== 'open' && !check.retry) { setSaid(check.once ? W.once : W.submitted); return false }
     return true
   }
   const back = (index = at) => { setPicked(null); setHeld(null); focusNext.current = index }

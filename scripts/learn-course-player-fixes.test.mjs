@@ -64,7 +64,7 @@ test('a check group\'s question: the strip names it ("Question 2 of 4"), never "
   // wired: the player hands the board's group to the hook, the hook to the strip, the strip to its words
   assert.match(app('imports/ui/components/learn/CourseSlatePlayer.jsx'), /group: spec\.group \?\? null, practice: practiceBoard\(spec\)/)
   assert.match(app('imports/ui/components/learn/useComponentTaking.js'), /group: course \? from\.group \?\? null : null,/)
-  assert.match(app('imports/ui/components/learn/CheckBar.jsx'), /checkStripWords\(\{ index, count, attempt, answered, left, group, practice \}\)/)
+  assert.match(app('imports/ui/components/learn/CheckBar.jsx'), /checkStripWords\(\{ index, count, attempt, answered, left, group, practice, once \}\)/)
 })
 
 test('Next waits for the server\'s answer: a range estimate dragged but not submitted keeps Next locked', async () => {

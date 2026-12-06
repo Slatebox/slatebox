@@ -132,13 +132,14 @@ export function questionsLeftWords(left = []) {
  * attempt says whether it passed), "Passed" or "Not passed yet: try again", so a learner never wonders why Next stays
  * locked. Without `left` the open strip counts the answered questions.
  */
-export function checkStripWords({ index = 0, count = 0, attempt = null, answered = 0, left = null, group = null, practice = false } = {}) {
+export function checkStripWords({ index = 0, count = 0, attempt = null, answered = 0, left = null, group = null, practice = false, once = false } = {}) {
   const where = stripPlace({ index, count, group, practice })
   if (!attempt) return where
   if (attempt.state === 'submitted') {
     const score = `${where} · Score ${attempt.scoreText ?? `${attempt.score ?? 0} of ${attempt.max ?? 0}`}`
-    // practice counts toward nothing: there is no pass to win, so no "Passed" or "try again" (Try again is still there)
-    if (practice) return score
+    // practice counts toward nothing: there is no pass to win, so no "Passed" or "try again"; an estimate answered once
+    // (its truth on the board: component-taking.mjs answeredOnce) is not tried again, so it never says "try again"
+    if (practice || (once && attempt.correct !== true)) return score
     if (attempt.correct === true) return `${score} · Passed`
     if (attempt.correct === false) return `${score} · Not passed yet: try again`
     return score

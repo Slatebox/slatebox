@@ -289,4 +289,5 @@ export const ROUND2_KEY_WORDS = Object.freeze({
   taken: (label) => `${label} taken off the line: not placed.`,
   cancelled: (label) => `${label} put down where it was.`,
   submitted: 'You answered this one. Choose Try again to answer again.',
+  once: 'Answered: here’s the truth. An estimate is answered once.',
 })

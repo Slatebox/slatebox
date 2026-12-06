@@ -265,8 +265,8 @@ const scoreText = (r) => (r && r.max !== undefined ? `${r.score ?? 0} of ${r.max
 /**
  * The learner's attempt at a course component, in the shape the check view and the answer sync read: their saved
  * answer (learn.course components[id]) when they have one, else an open, empty one. A graded answer is shown
- * submitted (ringed right or not) until they choose Try again; an ungraded one (a poll, a scale) stays open, so they
- * may move their chip and answer again.
+ * submitted (ringed right or not) until they move a piece again (retriesOnMove); an ungraded one (a poll, a scale)
+ * stays open, so they may move their chip and answer again.
  */
 export function courseAttempt(componentId, board, saved = null) {
   const graded = isGraded(board)
@@ -281,35 +281,100 @@ export function courseAttempt(componentId, board, saved = null) {
 }
 
 /**
- * A graded course answer that was not all right, on a board of columns: the learner simply moves a chip again (owner,
- * 2026-12-05: "it should shake ... saying wrong, and then auto let the user try again"). No Try again press: the next
- * move reopens the answer where the chips are, and it is graded as learn.respond grades every new answer (the server
- * keeps the latest, with firstCorrect and changes for the reports, as it did after Try again). A round 2 board keeps
- * Try again: its truth is released with the grade and comes off the board before it is answered again.
+ * Whether a board is an estimate (an axis board in estimate mode, a point or a range): a guess whose point is the truth
+ * it reveals and the class's spread beside it.
  */
-export function retriesOnMove(attempt, board) {
-  if (attempt?.state !== 'submitted' || !board || isRound2(board) || !checkQuestions(board)) return false
+export const isEstimate = (board) => Boolean(board?.kind === 'axis' && board.axis?.mode === 'estimate')
+
+/**
+ * An estimate whose truth is on the board: answered once, by design. The reveal (the true value, how far the guess
+ * drifted, the class's spread) is the point of the stop, and a second guess with the truth in sight would only copy
+ * it, so there is nothing to try again: the strip says "Answered: here's the truth." and offers no button. An estimate
+ * whose truth is still held back (one board of a check group before the group passes) is answered again like any
+ * other board (retriesOnMove): nothing on it gives the answer away, and it never locks the group's pass.
+ */
+export function answeredOnce(attempt, board, { release = null } = {}) {
+  return Boolean(attempt?.state === 'submitted' && isEstimate(board) && isGraded(board) && release?.truth)
+}
+
+/**
+ * A graded course answer that was not all right is simply answered again by a move (owner, 2026-12-05: "it should
+ * shake ... saying wrong, and then auto let the user try again"; "Never a locked card that needs a 'Try again'
+ * button"). No Try again press: the next move reopens the answer where the learner left it, and it is graded as
+ * learn.respond grades every new answer (the server keeps the latest, with firstCorrect and changes for the reports, as
+ * it did after Try again). Every board type, per type:
+ *   a board of columns (poll, prediction, check, era check)  the chips stay where they are; moved, graded again
+ *   a timeline (one moment, or several)                      the truth's spots and drift lines come off on the next
+ *                                                            move (useComponentTaking onMove); graded again on the
+ *                                                            drop that makes it whole, or at Submit
+ *   a ranking, a tree, a flow (graded)                       the truth drawn for the last answer comes off on the
+ *                                                            next move; graded again at Submit
+ *   an estimate (a point or a range)                         answered once when its truth is shown (answeredOnce);
+ *                                                            while a check group holds its truth back, as above
+ * A right answer stays as it is. `release` is what the server released for the answer (its truth, if any).
+ */
+export function retriesOnMove(attempt, board, { release = null } = {}) {
+  if (attempt?.state !== 'submitted' || !board) return false
+  if (isRound2(board) ? !isGraded(board) || answeredOnce(attempt, board, { release }) : !checkQuestions(board)) return false
   const { score, max } = attempt
   if (Number.isFinite(score) && Number.isFinite(max) && max > 0) return score < max
   return attempt.correct === false
 }
 
-/** The answer reopened for another try: the chips stay where the learner left them, nothing graded on them yet. */
+/** A round 2 board as drawn, without the truth a grade released onto it (a ranking's, a tree's, a flow's). */
+export function withoutTruth(drawn) {
+  if (!drawn || typeof drawn !== 'object' || !('truth' in drawn)) return drawn
+  const { truth: _t, ...rest } = drawn
+  return rest
+}
+
+/**
+ * The answer reopened for another try: the chips stay where the learner left them (a round 2 board: its markers, its
+ * order, its tree, its slots, as drawn), nothing graded on them yet, and no truth drawn with them.
+ */
 export function reopenedAttempt(attempt) {
   if (!attempt) return attempt
   const { perQuestion: _p, score: _s, max: _m, scoreText: _t, correct: _c, closerThanMost: _x, group: _g, ...kept } = attempt
-  return { ...kept, state: 'open', placements: Array.isArray(attempt.placements) ? attempt.placements : [], perQuestion: null }
+  const drawn = withoutTruth(kept.drawn)
+  return { ...kept, ...(drawn && { drawn }), state: 'open', placements: Array.isArray(attempt.placements) ? attempt.placements : [], perQuestion: null }
 }
+
+// What a round 2 board's learner moves again, by its answer shape, and on a board answered on the drop that makes it
+// whole, the words for doing it again.
+const ROUND2_AGAIN = Object.freeze({
+  values: ['Move the moments', 'Drag the marker again.'],
+  ranges: ['Move your range', 'Drag your range again.'],
+  order: ['Change your order', 'Change your order again.'],
+  parents: ['Move the cards', 'Move the cards again.'],
+  // a flow's slot holds one piece: a piece changes place by way of the tray (wrongWords names it as the board does)
+  slots: ['Move a piece back to the tray to swap it', 'Move the pieces again.'],
+})
 
 /**
  * What the strip says the moment an answer comes back not quite right (said aloud, shaken once): short, in the
  * course's own voice, and what to do next. A chip answered on drop: another column. A board answered at Check or
- * Submit: move the chips, then the same button again.
+ * Submit: move the chips, then the same button again. A round 2 board: its own pieces (the moments, the range, the
+ * order, the cards; a flow's piece by way of its tray, since a slot holds one), then Check or Submit again, or (answered
+ * on the drop that makes it whole) just again.
  */
 export function wrongWords(board, { practice = false } = {}) {
+  const button = practice ? 'Check' : 'Submit'
+  if (isRound2(board)) {
+    const shape = answerShape(board)
+    const [move, again] = ROUND2_AGAIN[shape] || ROUND2_AGAIN.slots
+    if (answersWhenWhole(board)) return `Not quite. ${again}`
+    const tray = shape === 'slots' ? (board.lanes || []).find((lane) => lane.id === board.quiz?.tray)?.label : null
+    return `Not quite. ${tray ? move.replace('the tray', tray) : move}, then ${button} again.`
+  }
   if (answersOnDrop(board)) return 'Not quite. Try another column.'
-  return `Not quite. Move your chips, then ${practice ? 'Check' : 'Submit'} again.`
+  return `Not quite. Move your chips, then ${button} again.`
 }
+
+/** What the strip says on an estimate answered once, with its truth on the board (answeredOnce). */
+export const ONCE_WORDS = Object.freeze({
+  line: 'Answered: here’s the truth.',
+  moved: 'Answered: here’s the truth. An estimate is answered once.',
+})
 
 /** The attempt once learn.respond answered: graded and ringed, or (ungraded) still open on the learner's chip. */
 export function attemptAfterRespond(componentId, board, placements, result, own = {}) {

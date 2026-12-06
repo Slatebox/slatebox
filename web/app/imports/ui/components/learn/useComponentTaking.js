@@ -6,7 +6,7 @@ import { workshopNodeIds } from 'slateboxjs/workshops/model'
 import { CreativeStates } from '../../../api/client/creativeSlateStates'
 import { delightContext, delightFor, delightKindOf, dropDelight, gradedDelight, gradedInteractionDelight, rankClassOf, rankNeed, revealDelight } from '../../../api/common/delight.mjs'
 import { answeredCount, checkErrorWords, checkQuestions, checkStageView, createAnswerSync, nextQuestionIndex, placementsAfterMove, PRACTICE_WORDS, questionDone, questionsLeft, questionsLeftWords, submitWord, takesCheck } from '../../../api/common/learn/check-taking.mjs'
-import { answerShape, answersWhenWhole, applyResponse, componentErrorWords, courseAttempt, courseTransport, earlierOnBoard, isRound2, responseAnswered, responseOfBoard, reopenedAttempt, retriesOnMove, revealChanges, round2Qid, wantsTally, withTally, withTruth, writeRule, wrongWords } from '../../../api/common/learn/component-taking.mjs'
+import { answeredOnce, answerShape, answersWhenWhole, applyResponse, componentErrorWords, courseAttempt, courseTransport, earlierOnBoard, isRound2, responseAnswered, responseOfBoard, reopenedAttempt, retriesOnMove, revealChanges, round2Qid, ONCE_WORDS, wantsTally, withoutTruth, withTally, withTruth, writeRule, wrongWords } from '../../../api/common/learn/component-taking.mjs'
 // The delight kit loads the first time something celebrates, never with the page.
 const kit = () => import('../../delight')
 
@@ -94,7 +94,7 @@ export default function useComponentTaking({ source = null, shareId = null, enab
   const [wrong, setWrong] = React.useState(null)
   const wrongAt = React.useRef(0)
   const sayWrong = React.useCallback((graded) => {
-    if (!course || !retriesOnMove(graded, boardRef.current)) return
+    if (!course || !retriesOnMove(graded, boardRef.current, { release: releaseRef.current })) return
     wrongAt.current += 1
     setWrong({ text: wrongWords(boardRef.current, { practice: Boolean(fromRef.current?.practice) }), n: wrongAt.current })
   }, [course])
@@ -160,6 +160,8 @@ export default function useComponentTaking({ source = null, shareId = null, enab
   // A course answer came back: what it released, its counts, its celebration.
   const answered = React.useCallback((result, sent = null) => {
     if (result?.release) {
+      // held at once (not only at the next render): the grade that follows is read against what it released
+      releaseRef.current = result.release
       setRelease(result.release)
       handlers.current.onRelease?.(result.release, revealChanges(result.release))
     }
@@ -241,20 +243,30 @@ export default function useComponentTaking({ source = null, shareId = null, enab
   }, [qid, tally, release])
 
   // A chip moved on the canvas: the learner's placements for this question as the canvas now has them. They are
-  // theirs at once (drawn where they let go) and go to their answer in turn. False puts the chip back (a graded
-  // answer before Try again, none open yet). An answer graded not quite right on a course board of columns is simply
-  // answered again: the move reopens it where the chips are (component-taking.mjs retriesOnMove), no Try again press.
-  const onMove = React.useCallback((drawn, change = null) => {
+  // theirs at once (drawn where they let go) and go to their answer in turn. False puts the chip back (a right answer,
+  // an estimate answered once with its truth shown, none open yet). An answer graded not quite right on a course board
+  // is simply answered again: the move reopens it where the learner left it (component-taking.mjs retriesOnMove), no
+  // Try again press. On a round 2 board the truth drawn for the last answer comes off with that move (a timeline's true
+  // spots and drift lines, a ranking's, a tree's or a flow's truth), so the new answer is the learner's own.
+  const onMove = React.useCallback((seen, change = null) => {
     let now = attemptRef.current
     const whole = boardRef.current
-    if (course && qid && retriesOnMove(now, whole)) {
+    if (course && qid && retriesOnMove(now, whole, { release: releaseRef.current })) {
       now = reopenedAttempt(now)
       sync.reset(now)
       lastState.current = 'open'
+      if (isRound2(whole) && releaseRef.current?.truth) {
+        releaseRef.current = null
+        setRelease(null)
+        handlers.current.onRelease?.(null, [])
+      }
     }
+    // the board as the learner drew it, never with a truth that is no longer theirs to see (a reopened answer)
+    const drawn = releaseRef.current?.truth ? seen : withoutTruth(seen)
     setWrong(null)
     if (!now || now.state !== 'open' || !whole || !qid) {
-      if (now?.state === 'submitted') setSaid(course ? 'You answered this one. Choose Try again to answer again.' : 'This attempt is submitted. Choose Try again to answer again.')
+      if (course && answeredOnce(now, whole, { release: releaseRef.current })) setSaid(ONCE_WORDS.moved)
+      else if (now?.state === 'submitted') setSaid(course ? 'You answered this one. Choose Try again to answer again.' : 'This attempt is submitted. Choose Try again to answer again.')
       // the chip goes back where the answer has it: the board is drawn again from the learner's answer
       setVersion((n) => n + 1)
       return false
@@ -429,7 +441,9 @@ export default function useComponentTaking({ source = null, shareId = null, enab
     said,
     // an answer just graded not quite right ({ text, n }), and whether a move answers it again (no Try again needed)
     wrong,
-    retry: Boolean(course && retriesOnMove(attempt, board)),
+    retry: Boolean(course && retriesOnMove(attempt, board, { release })),
+    // an estimate answered once, its truth on the board: "Answered: here's the truth.", no Try again (answeredOnce)
+    once: Boolean(course && answeredOnce(attempt, board, { release })),
     submit,
     again,
     turn,

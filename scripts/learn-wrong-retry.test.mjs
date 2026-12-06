@@ -20,7 +20,7 @@ const several = buildQuizBoard({ title: 'Check', questions: [
 ] })
 const board = (built) => built.workshop ?? built.model ?? built.board ?? built
 
-test('a graded answer that was not all right is answered again by a move; a right one, an open one, a round 2 one are not', () => {
+test('a graded answer that was not all right is answered again by a move; a right one, an open one, an ungraded one are not', () => {
   const b = board(single)
   const wrong = { attemptId: 'x', rev: 1, state: 'submitted', placements: [{ cardId: 'a', laneId: 'c1', index: 0 }], perQuestion: [{ qid: 'q1', marks: { a: false } }], score: 0, max: 1, scoreText: '0 of 1', correct: false }
   assert.equal(retriesOnMove(wrong, b), true)
@@ -28,7 +28,7 @@ test('a graded answer that was not all right is answered again by a move; a righ
   assert.equal(retriesOnMove({ ...wrong, state: 'open' }, b), false, 'open: nothing to reopen')
   assert.equal(retriesOnMove({ ...wrong, score: undefined, max: undefined, correct: false }, b), true, 'no score: its correct says')
   assert.equal(retriesOnMove({ ...wrong, score: undefined, max: undefined, correct: null }, b), false, 'a check group board waiting for its group: no')
-  assert.equal(retriesOnMove(wrong, { kind: 'axis', axis: { mode: 'values' }, cards: [] }), false, 'a round 2 board keeps Try again (its truth comes off first)')
+  assert.equal(retriesOnMove(wrong, { kind: 'axis', axis: { mode: 'values' }, cards: [] }), false, 'an ungraded round 2 board has nothing to reopen (graded ones: learn-wrong-retry-all.test.mjs)')
   assert.equal(retriesOnMove(wrong, null), false)
 })
 
@@ -65,12 +65,12 @@ test('cut off: a question or reveal past the stage on any side', () => {
 
 test('wiring: the hook reopens on a move and says not quite; the strip hides Try again then, shakes once, says it aloud; the player reframes', () => {
   const hook = app('imports/ui/components/learn/useComponentTaking.js')
-  assert.match(hook, /if \(course && qid && retriesOnMove\(now, whole\)\) \{\s*now = reopenedAttempt\(now\)\s*sync\.reset\(now\)/)
+  assert.match(hook, /if \(course && qid && retriesOnMove\(now, whole, \{ release: releaseRef\.current \}\)\) \{\s*now = reopenedAttempt\(now\)\s*sync\.reset\(now\)/)
   assert.match(hook, /cheer\(attempt, true\)\s*sayWrong\(attempt\)/)
   assert.match(hook, /cheer\(graded, true\)\s*sayWrong\(graded\)/)
-  assert.match(hook, /retry: Boolean\(course && retriesOnMove\(attempt, board\)\)/)
+  assert.match(hook, /retry: Boolean\(course && retriesOnMove\(attempt, board, \{ release \}\)\)/)
   const strip = app('imports/ui/components/learn/CheckBar.jsx')
-  assert.match(strip, /\{submitted && !retry && <Button/)
+  assert.match(strip, /\{submitted && !retry && !once && <Button/)
   assert.match(strip, /role="status" aria-live="polite" aria-atomic="true"[^>]*data-check-wrong-said=""/)
   assert.match(strip, /'@media \(prefers-reduced-motion: reduce\)': \{ animation: 'none' \}/)
   const keys = app('imports/ui/components/learn/CheckKeys.jsx')
