@@ -181,12 +181,9 @@ function appendDefaults(sink) {
   </style>
   `
   sink.appendToHead(defaultHead)
+  // The upload area's stylesheet loads with the uploader (Confirm.jsx), never in the page head: a third-party
+  // stylesheet here held every page blank until it answered (2026-12-06 first-load fix).
   if (Meteor.settings.public.env === 'selfhost') return
-  sink.appendToHead(`  <link
-    href="https://unpkg.com/dropzone@6.0.0-beta.1/dist/dropzone.css"
-    rel="stylesheet"
-    type="text/css"
-  />`)
 
   // chatwoot load — per-env kill switch: set "public":{"chatWoot":{"enabled":false}}
   // in METEOR_SETTINGS and the widget SDK is never served (test config-off,

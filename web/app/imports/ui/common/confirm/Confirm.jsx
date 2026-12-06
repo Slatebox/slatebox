@@ -81,7 +81,8 @@ class Confirm extends Component {
     // The uploader loads when a dialog first asks for one, never with the page.
     setTimeout(async () => {
       if (this.dropZoneRef.current || !document.querySelector('#sbDropZone')) return
-      const { default: Dropzone } = await import('dropzone')
+      // its stylesheet comes with it (bundled from the dropzone package, no third-party host)
+      const [{ default: Dropzone }] = await Promise.all([import('dropzone'), import('dropzone/dist/dropzone.css')])
       if (!this.dropZoneRef.current && document.querySelector('#sbDropZone')) {
         this.dropZoneRef.current = new Dropzone('#sbDropZone', {
           url: '/sbupload/image',

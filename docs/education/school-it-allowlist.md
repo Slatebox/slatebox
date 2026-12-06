@@ -17,7 +17,6 @@ Allow these on your web filter, firewall or proxy, on port 443 (HTTPS and secure
 | `accounts.google.com` | Continue with Google |
 | `login.microsoftonline.com` | Continue with Microsoft |
 | `classroom.google.com` | Share to Classroom |
-| `unpkg.com` | A stylesheet for the file upload area |
 
 If your filter inspects TLS, exempt `app.slatebox.com` and `collab.slatebox.com` so WebSocket
 connections are not cut. A self-hosted Slatebox needs only its own address (its relay runs on the same

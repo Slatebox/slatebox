@@ -30,7 +30,7 @@ import { PPTX_MIME } from '../../../api/common/export-pptx.mjs'
 import ExportCards from './ExportCards.jsx'
 import { placeDrawer } from './placeDraw'
 import { readExportOptions, writeExportOptions } from './exportOptions.mjs'
-import InfographicExportCard from '../infographics/InfographicExportCard.jsx'
+import InfographicExportCard from '../infographics/LazyInfographicExportCard.jsx'
 import { infographicsHere } from '../../../api/common/infographics/flag.mjs'
 
 // A hosted link stores the image in the hosted service's S3 bucket (anyone with the link opens it).
