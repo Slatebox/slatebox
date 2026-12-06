@@ -1894,7 +1894,24 @@ export function readinessOf(final, sections, { now = Date.now() } = {}) {
   // ok: it meets the catalog's bar too; usable: nothing outside the bar fails, so it publishes link only and is shared
   // with the author's team (the bar governs only the public catalog listing: course-quality.mjs qualityBar)
   const bar = qualityBar({ items })
-  return { ok: items.every((item) => item.pass || item.severity !== 'error'), usable: bar.usable, meetsBar: bar.meetsBar, items }
+  // what the page shows: the detail keeps its step ids (the fixes and manualFixOf find the step by them), said names
+  // each step by its own words (a TEST walk, 2026-12-06, showed "Missing or unknown cite: s1r2-2." to the author)
+  const shown = items.map((item) => (item.detail ? { ...item, said: detailForPerson(item.detail, final.script) } : item))
+  return { ok: items.every((item) => item.pass || item.severity !== 'error'), usable: bar.usable, meetsBar: bar.meetsBar, items: shown }
+}
+
+/** An item's detail as the author reads it: each step id named by the step's own words, any other internal id left out. */
+export function detailForPerson(detail, script) {
+  const steps = Array.isArray(script?.steps) ? script.steps.filter((st) => st && typeof st.id === 'string') : []
+  const byId = new Map(steps.map((st) => [st.id, st]))
+  const named = String(detail || '').replace(/[A-Za-z0-9][A-Za-z0-9-]*/g, (token) => {
+    const step = byId.get(token)
+    if (!step) return token
+    const kind = STEP_NAMES[step.kind] || 'step'
+    const title = String(step.title || '').trim()
+    return title && !new RegExp(`^${INTERNAL_ID}$`).test(title) ? `the ${kind} "${words(title, 80)}"` : `a ${kind}`
+  })
+  return forPerson(named)
 }
 
 

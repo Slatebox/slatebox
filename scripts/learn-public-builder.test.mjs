@@ -1524,6 +1524,21 @@ test('a step publish would refuse for no cites (the overview\'s estimate) keeps 
   assert.match(offered.message, /overview-3/, 'the revision is told which step')
 })
 
+test('the checklist names a step by its own words, never by its id (TEST walk 2026-12-06: "Missing or unknown cite: s1r2-2.")', async () => {
+  const sections = [{ sectionId: 's1', kind: 'section', status: 'kept', title: 'Create and switch', steps: [{ id: 's1r2-2', kind: 'predict' }, { id: 's1-3', kind: 'check' }] }]
+  const final = { script: { steps: [{ id: 's1r2-2', kind: 'predict', title: 'What is a Git branch mainly?' }, { id: 's1-3', kind: 'check' }], eras: [] }, minutes: 10 }
+  const quality = readinessOf(final, sections)
+  const item = quality.items.find((i) => i.id === 'cites' && !i.pass)
+  assert.ok(item, 'the uncited prediction and question fail the cites item')
+  assert.match(item.detail, /s1r2-2/, 'the detail keeps the id: the fix and the manual path find the step by it')
+  assert.equal(item.fix?.sectionId, 's1')
+  assert.equal(item.said, 'Missing or unknown cite: the prediction "What is a Git branch mainly?", a quiz question.')
+  const ui = await import('../web/app/imports/api/common/learn/course-builder-ui.mjs')
+  const shown = ui.checklistView(quality, { canGenerate: true }).items.find((i) => i.id === 'cites')
+  assert.equal(shown.detail, item.said)
+  for (const row of ui.checklistView(quality, { canGenerate: true }).items) assert.doesNotMatch(row.detail, /\b(?:s\d+(?:r\d+)?-\d+|a\d+)\b/, row.id)
+})
+
 test('readiness and publish agree: any other problem publish refuses on (slates, policy, badge) blocks a share too', () => {
   const sections = [{ sectionId: 's1', kind: 'section', status: 'kept', title: 'Make it safe to speak', steps: [] }]
   const final = { script: { steps: [], eras: [] }, minutes: 10, problems: [{ code: 'slates', stepId: 's1-2', message: 's1-2: this step cannot be drawn as a slate.' }] }

@@ -219,7 +219,7 @@ export function budgetLine(budget) {
 export function checklistView(quality, budget) {
   if (!quality?.items) return null
   const items = quality.items.map((item) => ({
-    id: item.id, label: item.label, pass: Boolean(item.pass), severity: item.severity || 'error', detail: item.detail || '', hint: item.pass ? '' : item.fixHint || '',
+    id: item.id, label: item.label, pass: Boolean(item.pass), severity: item.severity || 'error', detail: item.said ?? item.detail ?? '', hint: item.pass ? '' : item.fixHint || '',
     fix: !item.pass && item.fix && (item.fix.action === 'keep' || canGenerate(budget)) ? { ...item.fix } : null,
   }))
   const blocking = items.filter((i) => !i.pass && i.severity === 'error')
