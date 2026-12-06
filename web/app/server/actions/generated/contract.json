@@ -16516,6 +16516,7 @@
               "tool.judge_course_material",
               "learn.public.research.resources",
               "learn.public.draft.resources",
+              "learn.public.draft.lean",
               "learn.public.review.resources",
               "learn.public.resources.user"
             ],
@@ -18037,6 +18038,7 @@
               "tool.judge_course_material",
               "learn.public.research.resources",
               "learn.public.draft.resources",
+              "learn.public.draft.lean",
               "learn.public.review.resources",
               "learn.public.resources.user"
             ],
@@ -18370,6 +18372,7 @@
               "tool.judge_course_material",
               "learn.public.research.resources",
               "learn.public.draft.resources",
+              "learn.public.draft.lean",
               "learn.public.review.resources",
               "learn.public.resources.user"
             ],
@@ -18732,6 +18735,7 @@
               "tool.judge_course_material",
               "learn.public.research.resources",
               "learn.public.draft.resources",
+              "learn.public.draft.lean",
               "learn.public.review.resources",
               "learn.public.resources.user"
             ],
@@ -19093,6 +19097,7 @@
               "tool.judge_course_material",
               "learn.public.research.resources",
               "learn.public.draft.resources",
+              "learn.public.draft.lean",
               "learn.public.review.resources",
               "learn.public.resources.user"
             ],
