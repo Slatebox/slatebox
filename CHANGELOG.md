@@ -20,6 +20,32 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.13.7] - 2026-12-06
+
+### Added
+
+- **growth:** the save nudge asks on phones after a Keep or the guest's own first change ([854edbbe](https://github.com/Slatebox/slatebox/commit/854edbbeff5022514c9e6bb48abc4b546407f423))
+- **learn:** AI literacy at work gets an everyday lesson in plain words ([57c67acb](https://github.com/Slatebox/slatebox/commit/57c67acbd7f3ddd5b234b41eccfe8b0b23af0716))
+- **education:** "For your classroom" strip on My slates for verified educators ([12f134cb](https://github.com/Slatebox/slatebox/commit/12f134cbcf6b308f0bba613f9d43186e852ec29e))
+- **library:** presentations and infographics publish like courses ([8f91b3b5](https://github.com/Slatebox/slatebox/commit/8f91b3b527af4f9fb13eeceacedb34b50d9af3fd))
+
+### Changed
+
+- **first-load:** brotli q11 bundles, precompressed in the build ([47c9abd5](https://github.com/Slatebox/slatebox/commit/47c9abd564dbb591aa80a0da18bc686a6156c547))
+- **first-load:** course and learn code loads when a course is in play ([5704f55e](https://github.com/Slatebox/slatebox/commit/5704f55e29fe479c297f34114b04450742d06cef))
+
+### Fixed
+
+- **present, classes, boards, courses:** audit nits: one full stop, no wrap-around, clean old-deck replay; Classes card period once; typed board changes drafted; untitled sections named; starter cards spread ([f0fea0c1](https://github.com/Slatebox/slatebox/commit/f0fea0c1a447f51c0737c8dcc279f70f0583c2c3))
+- **projects:** a project link opens its slates on the canvas, the tabletop exercise included ([4282c290](https://github.com/Slatebox/slatebox/commit/4282c29082524d54e032c402e69bddfd3ed5ade6))
+- **learn:** run a library course's group exercise with your team; bars clear the exercise strip on phones ([8c190e5d](https://github.com/Slatebox/slatebox/commit/8c190e5d39b7e586b1a8fc019e1039c9f32df5f7))
+- **projects:** a save names the link's key before the project it files a new slate in ([6cdb1bda](https://github.com/Slatebox/slatebox/commit/6cdb1bda68c572e91922a1d748cd351c95f71855))
+- **first-load:** useLearnMode imports quoted (lost in the split); the lazy test checks the hook reaches its course reads ([abd702cc](https://github.com/Slatebox/slatebox/commit/abd702ccfb21185af567d0bd25b9ece8546f19e2))
+- **recipes:** recipe cards keep their words inside the card ([2f2a4965](https://github.com/Slatebox/slatebox/commit/2f2a4965879f7f41e31260f238724928ca5e0446))
+- **infra-recipe:** name images pushed through the workflow env (How it ships) ([7f84c291](https://github.com/Slatebox/slatebox/commit/7f84c29184fb5b838479510bbe4f20c3db4a4f23))
+- **infra-recipe:** keep the drill links on the legend card (overview <-> How it ships) ([6ea8a42b](https://github.com/Slatebox/slatebox/commit/6ea8a42bee7a6317fb38d7d1f7aad6fbcee976d1))
+- **audit:** library.review.feature says what the activity log keeps (as courses.feature) ([39f31086](https://github.com/Slatebox/slatebox/commit/39f310863f0f4975acecc8bdba15aa1c85c3e0da))
+
 ## [2.13.6] - 2026-12-06
 
 ### Fixed
@@ -2843,7 +2869,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.13.6...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.13.7...HEAD
+[2.13.7]: https://github.com/Slatebox/slatebox/compare/v2.13.6...v2.13.7
 [2.13.6]: https://github.com/Slatebox/slatebox/compare/v2.13.5...v2.13.6
 [2.13.5]: https://github.com/Slatebox/slatebox/compare/v2.13.4...v2.13.5
 [2.13.4]: https://github.com/Slatebox/slatebox/compare/v2.13.3...v2.13.4
