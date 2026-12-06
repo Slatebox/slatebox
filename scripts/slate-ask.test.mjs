@@ -52,7 +52,8 @@ test('the workshop conversation draws such a request on the slate before any boa
   const page = fs.readFileSync(new URL('../web/app/imports/ui/components/workshop/WorkshopConversation.jsx', import.meta.url), 'utf8')
   // restated 2026-12-05 (growth tick 62): the same import, now with slateAskAfterRefusal beside it
   // restated 2026-12-05 (fix/hn-slate-routing): the same import, now with unaskedRename beside it
-  assert.match(page, /import \{ asksForSlateDrawing, slateAskAfterRefusal, unaskedRename \} from '\.\.\/\.\.\/\.\.\/api\/common\/slate-ask\.mjs'/)
+  // restated 2026-12-06 (fix/launch-paste-and-mcp-answer): the same import, now with asksForDrawingKind beside it
+  assert.match(page, /import \{ asksForDrawingKind, asksForSlateDrawing, slateAskAfterRefusal, unaskedRename \} from '\.\.\/\.\.\/\.\.\/api\/common\/slate-ask\.mjs'/)
   // the lane board: after the library's own turn, before the catalogue suggestion and workshops.laneChat
   const lane = page.indexOf('if (asksForSlateDrawing(message, model)) return drawOnSlate(message)\n      // The board in focus')
   assert.ok(lane > 0, 'the lane path checks it')
@@ -119,7 +120,8 @@ test('after the board turn answers in words only, a request that is not about th
 test('the workshop conversation draws a refused request on the slate, after a named board and before the words', () => {
   const page = fs.readFileSync(new URL('../web/app/imports/ui/components/workshop/WorkshopConversation.jsx', import.meta.url), 'utf8')
   // restated 2026-12-05 (fix/hn-slate-routing): the same import, now with unaskedRename beside it
-  assert.match(page, /import \{ asksForSlateDrawing, slateAskAfterRefusal, unaskedRename \} from '\.\.\/\.\.\/\.\.\/api\/common\/slate-ask\.mjs'/)
+  // restated 2026-12-06 (fix/launch-paste-and-mcp-answer): the same import, now with asksForDrawingKind beside it
+  assert.match(page, /import \{ asksForDrawingKind, asksForSlateDrawing, slateAskAfterRefusal, unaskedRename \} from '\.\.\/\.\.\/\.\.\/api\/common\/slate-ask\.mjs'/)
   const turn = page.indexOf("const answer = await viaAgent(Meteor.callAsync('workshops.laneChat', { shareId, revision, selection: context")
   const named = page.indexOf('if (named && !answer.workshop) return { reply: answer.reply, catalog: [named.id]', turn)
   const after = page.indexOf('if (answer && !answer.workshop && answer.reply && slateAskAfterRefusal(message, model)) return drawOnSlate(message)', turn)
@@ -248,4 +250,29 @@ test('a proposal that renames the board and changes anything else is not an unas
   const dated = { ...plan, launch: { day: 25 } }
   assert.equal(unaskedRename('Ship it on day 30', dated, { ...dated, title: 'Day 30 launch', launch: { day: 30 } }), false)
   assert.equal(unaskedRename('AWS architecture for an e-commerce site', dated, { ...dated, title: 'AWS architecture' }), true)
+})
+
+// HN desktop walk on PROD (2026-12-06): a pasted numbered list for a flowchart was read by the launch plan's sentences as
+// "move the card '…requests changes,' back to 'step 1'" ("go back to step 1") and refused with "There is no card called …".
+const pasted = [
+  'Make a flowchart from this:\n1. User opens a PR\n2. CI runs lint and tests\n3. If tests fail, notify the author and stop\n4. If tests pass, request review\n5. If reviewer requests changes, go back to step 1\n6. If approved, merge and deploy to staging\n7. Run smoke tests, then promote to production',
+  'Make a flowchart from this: 1. User opens a PR 2. CI runs lint and tests 3. If tests fail, notify the author and stop 4. If tests pass, request review 5. If reviewer requests changes, go back to step 1 6. If approved, merge and deploy to staging 7. Run smoke tests, then promote to production',
+]
+test('a pasted list for a flowchart asks for a drawing, not a board edit', () => {
+  for (const said of pasted) {
+    assert.equal(asksForDrawingKind(said, plan), true, said)
+    assert.equal(talksAboutBoard(said, plan), false, said)
+  }
+  // a board sentence that names a drawing word in passing is still the board's
+  for (const said of ['Move Design to Engineering', 'Rename the board to Flowchart review', 'Add a flowchart card to Product']) assert.equal(asksForDrawingKind(said, plan), false, said)
+})
+
+test('a drawing ask the board sentences refused (not "not understood") is drawn on the slate, on a lane board and a map', () => {
+  const page = fs.readFileSync(new URL('../web/app/imports/ui/components/workshop/WorkshopConversation.jsx', import.meta.url), 'utf8')
+  const helper = page.indexOf('function refusedDrawing(err, message) {\n    if (asksForDrawingKind(message, model)) return drawOnSlate(message)\n    throw err\n  }')
+  assert.ok(helper > 0, 'refusedDrawing draws a drawing ask and rethrows anything else')
+  const lane = page.indexOf("if (err.code === 'drawing') return drawOnSlate(message)\n      if (err.code !== 'not-understood') return refusedDrawing(err, message)")
+  assert.ok(lane > 0, 'the lane board: a refusal of a drawing ask goes to the slate')
+  const map = page.indexOf("proposeDirectMapEdit(model, message, context ?? undefined), revision } } catch (err) {\n        if (err.code !== 'not-understood') return refusedDrawing(err, message)")
+  assert.ok(map > 0, 'the map: the same')
 })
