@@ -35,7 +35,7 @@ export const ECOSYSTEM_SOURCES = Object.freeze([
   'slatebox.com/compare/open-source-whiteboard-with-agents',
   'slatebox.com/compare/whiteboard-mcp-server',
   'slatebox.com/compare/self-hosted-whiteboard',
-  'slatebox.com/compare/miro, figjam, mural, lucidspark, whimsical, tldraw, excalidraw, drawio, affine',
+  'slatebox.com/compare/open-source-miro-alternative, figjam, mural, lucidspark, whimsical, tldraw, excalidraw, drawio, affine',
 ])
 export const SOURCES_URL = 'https://slatebox.com/compare/'
 export const CONNECT_URL = 'https://docs.slatebox.com/mcp/'
@@ -102,16 +102,17 @@ const ROWS = Object.freeze([
 export const LANDSCAPE = Object.freeze([
   { name: 'Miro', row: 'boards', column: 'closed', fact: 'Its MCP server builds boards. Free plan: 100 calls a day' },
   { name: 'FigJam', row: 'boards', column: 'closed', fact: 'Figma’s MCP server edits FigJam. Starter: 20 calls a month' },
+  { name: 'Excalidraw+', row: 'boards', column: 'closed', fact: 'Hosted. Its MCP server, in public beta, edits scenes in a team workspace' },
   { name: 'Mural, Lucid, Whimsical, Zoom Whiteboard', row: 'boards', column: 'closed', fact: 'Each has an MCP server too', small: true },
-  { name: 'Slatebox', row: 'boards', column: 'open', fact: 'MIT, one container. Any MCP agent edits the live slate as a named cursor; you keep or discard each change', us: true },
+  { name: 'Slatebox', row: 'boards', column: 'open', fact: 'MIT (the integrations folder is source-available), one container. Any MCP agent edits the live slate as a named cursor; you keep or discard each change', us: true },
   { name: 'AFFiNE', row: 'reads', column: 'open', fact: 'MIT editor. Its MCP server reads docs and boards; writing is in development builds only' },
-  { name: 'tldraw', row: 'chat', column: 'available', fact: 'Its MCP App puts a canvas in the chat. Production use needs a license key' },
-  { name: 'Excalidraw', row: 'chat', column: 'open', fact: 'MIT. Its MCP App draws in the chat; the hosted Excalidraw+ server is in beta' },
+  { name: 'tldraw', row: 'chat', column: 'available', fact: 'Its MCP App puts a canvas in the chat. Its canvas library needs a license key for production use' },
+  { name: 'Excalidraw', row: 'chat', column: 'open', fact: 'MIT. Its open-source MCP App draws in the chat' },
   { name: 'draw.io', row: 'chat', column: 'open', fact: 'Apache 2.0. Its MCP App shows diagrams in the chat' },
 ])
 
 export const DIFFERENT = Object.freeze([
-  { icon: 'code', title: 'MIT, in one container', body: 'App, live relay and database: npx slatebox install. Single sign-on and SCIM are free when you run it.' },
+  { icon: 'code', title: 'MIT, in one container', body: 'App, live relay and database: npx slatebox install. Single sign-on and SCIM are free when you run it. The integrations folder is source-available, free in every install.' },
   { icon: 'users', title: 'Any MCP agent, as a named cursor', body: 'Claude, ChatGPT, Cursor or your own agent shows its plan on the slate. You keep or discard each change.' },
   { icon: 'shield', title: 'Boards keep their own rules', body: 'Lane limits, dependencies and deadlines hold for people and agents alike.' },
   { icon: 'refresh', title: 'Recipes keep slates current', body: 'From GitHub, Slack and Linear: a diagram that follows the repo, a decision log from a channel.' },
@@ -231,7 +232,7 @@ export function ecosystemOperations({ origin = 'https://app.slatebox.com' } = {}
       let ty = ry + cardPad
       for (const tool of tools) {
         const w = col.w - 2 * cardPad
-        const id = `tool-${tool.name.split(',')[0].toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-+$/, '')}`
+        const id = `tool-${tool.name.split(',')[0].toLowerCase().replace(/\+/g, '-plus').replace(/[^a-z0-9]+/g, '-').replace(/-+$/, '')}`
         const ch = card(id, toolParas(tool), { x: colX[c] + cardPad, y: ty, w, pad: 14, family: tool.us ? DISPLAY : TEXT, radius: tool.us ? 18 : 14, style: tool.us
           ? { backgroundColor: C.mint, elevation: 'e3', glow: { color: C.mint, radius: 30, opacity: 0.5 },
             fillGradient: { type: 'linear', angle: 135, stops: [{ offset: 0, color: C.mint }, { offset: 1, color: C.teal }] } }
@@ -265,7 +266,7 @@ export function ecosystemOperations({ origin = 'https://app.slatebox.com' } = {}
     chips.push({ id: `eco-chip-${i}`, ask })
     chipY += h + 16
   })
-  words('try-own', [{ text: 'Or type your own ask in Ask Slatebox: a diagram, a plan, a board with rules.', size: 22, color: C.muted }], { x: T.x + 26, y: chipY + 6, w: T.w - 80 })
+  words('try-own', [{ text: 'Or type your own ask in Ask Slatebox: a diagram, a plan, a board with rules.', size: 22, color: C.muted }], { x: T.x + 26, y: chipY + 6, w: T.w - 100 })
   // the MCP card: connect your own agent (opens the docs), at the foot of the column
   const mcpParas = [
     { text: 'Or connect your own agent', size: 26, color: C.ink, bold: true },
@@ -280,7 +281,7 @@ export function ecosystemOperations({ origin = 'https://app.slatebox.com' } = {}
   words('diff-title', [{ text: 'What’s different', size: 44, color: C.ink, weight: 700 }], { x: M, y: D.y, w: 800, family: DISPLAY })
   const diffGap = 18
   const diffW = (W - 2 * M - diffGap * (DIFFERENT.length - 1)) / DIFFERENT.length
-  const diffTextW = diffW - 104 - 18
+  const diffTextW = diffW - 104 - 34
   const diffSets = DIFFERENT.map((item) => setText([{ text: item.title, size: 27, color: C.ink, bold: true }, { text: '', size: 6 }, { text: item.body, size: 22, color: C.soft }], diffTextW - 14))
   const diffH = Math.max(...diffSets.map((set) => set.height)) + 40
   DIFFERENT.forEach((item, i) => {
