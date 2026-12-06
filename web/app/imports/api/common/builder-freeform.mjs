@@ -232,6 +232,29 @@ export function componentQuality(workshop, { message = '' } = {}) {
   return problems
 }
 
+// A retro's columns are kinds of card (Start, Stop, Continue; Went well, To improve), not steps a card moves through
+const RETRO_WORDS = /\bretros?\b|\bretrospectives?\b|\bwent well\b|\bto improve\b|\blessons learned\b|\bstart,?\s+stop,?\s+(?:and\s+)?continue\b/i
+const RETRO_LANES = /^(?:start(?: doing)?|stop(?: doing)?|continue(?: doing)?|keep(?: doing)?|went well|what went well|to improve|what to improve|didn'?t go well|what didn'?t go well|action items?|actions|next steps|liked|learned|lacked|longed for|mad|sad|glad|wins|challenges|kudos|puzzles|ideas)$/i
+
+/**
+ * What is wrong with where a retro's cards start, or null (PROD v2.13.1 walk, 2026-12-06: "Make a retrospective board for
+ * our last project: start, stop, continue" put all nine cards in Start): every card in one of its own columns. A tray they
+ * wait in to be sorted may hold them all. Read by the drafting's check, which asks again.
+ */
+export function retroSpreadProblem(workshop, { message = '' } = {}) {
+  const lanes = workshop?.lanes ?? []
+  const cards = workshop?.cards ?? []
+  if (lanes.length < 2 || cards.length < 3) return null
+  const retro = RETRO_WORDS.test(message) || lanes.filter((lane) => RETRO_LANES.test(String(lane.label ?? '').trim())).length >= 2
+  if (!retro) return null
+  const used = new Set(cards.map((card) => card.laneId))
+  if (used.size > 1) return null
+  const lane = lanes.find((item) => item.id === [...used][0])
+  // a tray the cards wait in to be sorted ("Ideas to sort") may hold them all; one of the retro's own columns may not
+  if (!RETRO_LANES.test(String(lane?.label ?? '').trim())) return null
+  return `This is a retro: its lanes are kinds of card, not steps. Put each card in the lane it belongs to, so every lane starts with cards; all ${cards.length} are in “${lane?.label ?? [...used][0]}”.`
+}
+
 /**
  * A drafted board's unambiguous quality slips, repaired: a card named again is left out; placeholder cards are left
  * out when at least three named cards remain (with any signal about them); and a capacity on the lane finished work

@@ -234,6 +234,10 @@ const itemsOf = text => {
   return list ? parts.map(part => part.replace(/^and\s+/i, '').slice(0, 80)) : []
 }
 
+// A roadmap they name ("A roadmap for Q1: …", "Product roadmap"), read by the roadmap plan
+const ROADMAP = /\broad[\s-]?maps?\b/i
+// a roadmap named in the heading of their list, or anywhere in words with no heading ("Plan: roadmap, hiring" is a list)
+const roadmapNamed = text => ROADMAP.test(HEADING.exec(tidy(text))?.[1] ?? tidy(text))
 // "Kanban for the launch: design, build, ship": the words before the first colon head the list after it
 const HEADING = /^([^:\n]{1,80}):\s*(\S[\s\S]*)$/
 const headingOf = text => { const found = HEADING.exec(tidy(text)); return found ? titled(found[1]) : '' }
@@ -269,7 +273,15 @@ export function resolveFirstText(input) {
   if (kind?.board === 'slate' || kind?.board === 'infographic') return { route: 'named', key: `text.named.${kind.id}`, kind: kind.id, title: titled(text), board: null }
   if (kind?.id === 'retro') return { route: 'keyword', key: 'text.lookback.team', plan: 'lookback.team', job: 'lookback', with: 'team', kind: kind.id, title: titled(text) }
   if (kind?.id === 'kanban') return { route: 'keyword', key: 'text.week.team', plan: 'week.team', job: 'week', with: 'team', kind: kind.id, title: titled(text) }
-  if (items.length > 1) return { route: 'list', key: 'text.list', title: 'Our board', board: { kind: 'preset', preset: 'team-board', lanes: FOUR_LANES, cards: cards('todo', ...items.slice(0, 12)) } }
+  // "X: a, b, c" is the kind X names with a, b and c as its items (PROD v2.13.1 walk, 2026-12-06: "A roadmap for Q1: research,
+  // design, build, launch" made the generic board, its first card "A roadmap for Q1: research"): a roadmap is the roadmap
+  // board with their items as its cards; any other heading titles the board, and is never one of its cards.
+  const headed = itemsOf(afterHeading(text))
+  if (roadmapNamed(text)) {
+    if (headingOf(text) && headed.length > 1) return { route: 'keyword', key: 'text.roadmap', plan: 'roadmap', job: 'plan', with: null, title: headingOf(text), items: headed.slice(0, 12) }
+  } else if (headingOf(text) && headed.length > 1) {
+    return { route: 'list', key: 'text.list', title: headingOf(text), board: { kind: 'preset', preset: 'team-board', lanes: FOUR_LANES, cards: cards('todo', ...headed.slice(0, 12)) } }
+  } else if (items.length > 1) return { route: 'list', key: 'text.list', title: 'Our board', board: { kind: 'preset', preset: 'team-board', lanes: FOUR_LANES, cards: cards('todo', ...items.slice(0, 12)) } }
   const found = KEYWORDS.find(([pattern]) => pattern.test(text))
   if (found) {
     const [job, withId] = KEYWORD_JOB[found[1]] ?? found[1].split('.')
@@ -297,7 +309,10 @@ export function textRoute(input) {
   if (mixedKinds(text)) return 'talk'
   const kind = namedKind(text)
   if (kind) return kind.id === 'kanban' && itemsOf(afterHeading(text)).length > 1 ? 'structured' : 'talk'
-  return itemsOf(text).length > 1 ? 'structured' : 'talk'
+  // a roadmap of their items ("A roadmap for Q1: research, design, build, launch") is built at once; a roadmap with no
+  // heading for its list is talked through, never a board of its commas
+  if (roadmapNamed(text)) return headingOf(text) && itemsOf(afterHeading(text)).length > 1 ? 'structured' : 'talk'
+  return itemsOf(text).length > 1 || (headingOf(text) && itemsOf(afterHeading(text)).length > 1) ? 'structured' : 'talk'
 }
 
 /** The note their own words make on a slate opened for a conversation: the slate's first note, a heading at the top left. */
@@ -320,6 +335,15 @@ const firstLaneOf = brief => (/\b(?:with|using)\s+(?:lanes?[: ]+)?(.+)$/i.exec(b
 export function firstTextPlan(input) {
   const read = resolveFirstText(input)
   const creationBrief = tidy(input).slice(0, FIRST_TEXT_LIMIT)
+  if (read.route === 'keyword' && read.items) {
+    // the roadmap of their items: the first is Now, the next three Next (it holds 3), the rest Later
+    const plan = clone(PLANS[read.plan])
+    const [now, ...rest] = read.items
+    plan.board.cards = [...cards('now', now), ...cards('next', ...rest.slice(0, 3)), ...cards('later', ...rest.slice(3))]
+    plan.note = ['Next holds 3, so the roadmap stays honest.', 'Drag a card to Now when its work starts, or ask Slatebox to add one.']
+    plan.starters = [edit('Add a card called your top priority to Now', 'your top priority'), ...(rest[0] ? [edit('Move ' + rest[0] + ' to Now', rest[0])] : []), ADD_TEAM]
+    return { ...plan, key: read.key, route: read.route, job: read.job, with: read.with, title: read.title, creationBrief }
+  }
   if (read.route === 'keyword') {
     return { ...clone(PLANS[read.plan]), key: read.key, route: read.route, job: read.job, with: read.with, title: read.title, creationBrief }
   }

@@ -24,6 +24,11 @@ export const NAMED_KINDS = Object.freeze([
   { id: 'timeline', label: 'timeline', board: 'slate', pattern: /\btime[\s-]?lines?\b|\bl\u00ednea(?:s)? de(?:l)? tiempo\b|\blinea de tiempo\b|\blinha do tempo\b|\bfrises? chronologiques?\b|\bzeit(?:leiste|strahl)(?:e|en|s)?\b|\blinea (?:del )?tempo(?:rale)?\b|\btijdlijn(?:en)?\b|\u30bf\u30a4\u30e0\u30e9\u30a4\u30f3|\u5e74\u8868|\u65f6\u95f4(?:\u7ebf|\u8f74)|\u6642\u9593(?:\u7dda|\u8ef8)|\ud0c0\uc784\ub77c\uc778/gi },
   { id: 'journey', label: 'journey map', board: 'slate', pattern: /\b(?:user|customer|buyer|patient|student) journey(?:\s+maps?)?\b|\bjourney maps?\b/gi },
   { id: 'presentation', label: 'presentation', board: 'slate', pattern: /\bpresentations?\b|\b(?:slide|pitch|investor|sales) ?decks?\b|\bslides\b|\bslideshows?\b|\bpr(?:\u00e9|\u00e4|e)sentation(?:s|en)?\b|\bpresentaci(?:\u00f3|o)n(?:es)?\b|\bapresenta(?:\u00e7|c)(?:\u00e3|a)o\b|\bpresentazion[ei]\b|\u30d7\u30ec\u30bc\u30f3(?:\u30c6\u30fc\u30b7\u30e7\u30f3)?|\u6f14\u793a\u6587\u7a3f|\u7c21\u5831|\ud504\ub808\uc820\ud14c\uc774\uc158/gi },
+  // An architecture they ask to see drawn ("Draw the architecture of a mobile app: iOS and Android clients, API gateway, auth
+  // service...", "an architecture diagram of our web app", "our system architecture") is a drawing, whatever list follows it
+  // (PROD v2.13.1 walk, 2026-12-06: that prompt's commas made it the generic kanban). Ask Slatebox draws it with role shapes
+  // and icons (architecture-look.mjs). Only an architecture they ask for: "our architecture review" is a topic, not a drawing.
+  { id: 'architecture', label: 'architecture diagram', board: 'slate', pattern: /\barchitecture\s+(?:diagrams?|drawings?|maps?|sketch(?:es)?|overviews?)\b|\b(?:system|software|solution|cloud|technical|tech|infrastructure|infra|application|app|platform|network|data|microservices?|backend|service|aws|azure|gcp|serverless|event[\s-]driven)\s+architectures?\b(?!\s+(?:reviews?|meetings?|decisions?|teams?|guild|docs?|backlog|tasks?|work)\b)|\barchitectures?\s+of\b|\b(?:draw|sketch|diagram|map out|show)\s+(?:me\s+|us\s+)?(?:the\s+|our\s+|my\s+|an?\s+|its\s+|their\s+)?architecture\b|\barquitecturas? de\b|\barquitetura de\b|\barchitektur (?:von|der|des)\b/gi },
   { id: 'kanban', label: 'kanban board', board: 'component', pattern: /\bkanban(?:\s+boards?)?\b|\b(?:task|scrum|sprint) boards?\b|\u30ab\u30f3\u30d0\u30f3|\uce78\ubc18/gi },
   { id: 'retro', label: 'retro', board: 'component', pattern: /\bretros?\b(?![-\s]?(?:themed|style|games?|gaming|look|vibes?|party|music|fashion))|\bretrospectives?\b|\bretrospectivas?\b|\br(?:\u00e9|e)trospectives?\b|\bretrospektiven?\b|\bretrospettiv[ae]\b|\u632f\u308a\u8fd4\u308a|\u56de\u987e\u4f1a|\u56de\u9867\u6703|\ud68c\uace0/gi },
   // An infographic (a one-pager, a poster, a fact sheet), and a comparison of named things ("Compare Excalidraw, tldraw and
@@ -134,8 +139,20 @@ const nameFor = (plan, kind) => {
 // a component brief the drafting reads as the board they named
 const COMPONENT_BRIEF = {
   kanban: (topic) => `A kanban board for ${topic}: lanes To do, Doing and Done, Doing holds 3, with a card for each piece of the work.`,
-  retro: (topic) => `A retro board for ${topic}: lanes Went well, To improve and Actions, with a few starting cards in their words.`,
+  // the columns they name ("for our last project: start, stop, continue") are the lanes, and each card sits in the lane it
+  // belongs to (PROD v2.13.1 walk, 2026-12-06: all nine cards landed in Start)
+  retro: (topic) => {
+    const found = /^([^:]{1,80}):\s*(.+)$/.exec(topic)
+    const lanes = found ? found[2].split(/\s*(?:,|;|\band\b)\s*/i).map((lane) => lane.replace(/[.!]+$/, '').trim()).filter(Boolean) : []
+    const named = lanes.length >= 2 && lanes.length <= 5 && lanes.every((lane) => lane.split(/\s+/).length <= 4)
+    const list = (items) => items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : items[0]
+    return named
+      ? `A retro board for ${found[1].trim()}: lanes ${list(lanes.map((lane) => lane.charAt(0).toUpperCase() + lane.slice(1)))}, with a few starting cards in their words, each in the lane it belongs to.`
+      : `A retro board for ${topic}: lanes Went well, To improve and Actions, with a few starting cards in their words, each in the lane it belongs to.`
+  },
 }
+// "a mind map", "an architecture diagram", "an org chart"
+const aKind = (kind) => `${/^[aeio]/i.test(kind.label) ? 'an' : 'a'} ${kind.label}`
 const mentionsKind = (text, kind) => new RegExp(BY_ID[kind.id].pattern.source, 'i').test(String(text ?? ''))
 
 /**
@@ -153,11 +170,11 @@ export function planKindProblem(plan, kind) {
     // a timeline (or a bare diagram) of facts and numbers to share is also what an infographic is for (start.talk.system, when they are on)
     if (['timeline', 'diagram'].includes(kind.id) && boards.some((board) => board.kind === 'infographic')) return null
     const slate = boards.find((board) => board.kind === 'slate')
-    if (!slate) return `They asked for a ${kind.label}: make it one board of kind slate whose brief starts with "Draw a ${kind.label}", not lanes and cards.`
-    if (!mentionsKind(slate.brief, kind)) return `They asked for a ${kind.label}: start the slate board's brief with "Draw a ${kind.label}".`
+    if (!slate) return `They asked for ${aKind(kind)}: make it one board of kind slate whose brief starts with "Draw ${aKind(kind)}", not lanes and cards.`
+    if (!mentionsKind(slate.brief, kind)) return `They asked for ${aKind(kind)}: start the slate board's brief with "Draw ${aKind(kind)}".`
     return null
   }
-  if (!boards.some((board) => board.kind === 'component')) return `They asked for a ${kind.label}: make it a board of kind component (lanes and cards).`
+  if (!boards.some((board) => board.kind === 'component')) return `They asked for ${aKind(kind)}: make it a board of kind component (lanes and cards).`
   return null
 }
 
@@ -170,7 +187,7 @@ export function fitPlanToKind(plan, kind, words) {
   if (!plan || !kind || !planKindProblem(plan, kind)) return { plan, changed: false }
   const boards = Array.isArray(plan.boards) ? plan.boards : []
   const topic = kindTopic(words, kind) || String(plan.title ?? '')
-  const why = `You asked for a ${kind.label}.`
+  const why = `You asked for ${aKind(kind)}.`
   if (kind.board === 'infographic') {
     // the infographic they asked for, alone, from their words: Ask Slatebox makes it with infographics.create
     const brief = cut(`Make ${kind.id === 'comparison' ? 'a comparison infographic' : 'an infographic'}: ${String(words ?? '').replace(/\s+/g, ' ').trim() || topic}`, MAX_BRIEF)
@@ -180,13 +197,15 @@ export function fitPlanToKind(plan, kind, words) {
     const slate = boards.find((board) => board.kind === 'slate')
     if (slate) {
       const rest = String(slate.brief).replace(/^draw\s+/i, '')
-      const brief = cut(`Draw a ${kind.label}: ${rest}`, MAX_BRIEF)
+      const brief = cut(`Draw ${aKind(kind)}: ${rest}`, MAX_BRIEF)
       return { plan: { ...plan, boards: [{ ...slate, brief }, ...boards.filter((board) => board !== slate)] }, changed: true }
     }
     // the drawing they named, alone: the boards the agent planned instead are what the topic's words suggested
-    const brief = cut(`Draw a ${kind.label} of ${topic}`, MAX_BRIEF)
+    const brief = cut(`Draw ${aKind(kind)} of ${topic}`, MAX_BRIEF)
     return { plan: { ...plan, boards: [{ kind: 'slate', name: nameFor(plan, kind), brief, why }] }, changed: true }
   }
   const make = COMPONENT_BRIEF[kind.id] ?? ((text) => `A board of lanes and cards for ${text}.`)
-  return { plan: { ...plan, boards: [{ kind: 'component', name: nameFor(plan, kind), brief: cut(make(topic), MAX_BRIEF), why }] }, changed: true }
+  // "a retrospective board for our last project": the board word is theirs for the kind, not the topic's
+  const about = topic.replace(/^boards?\s+(?:for|of|about|on)\s+/i, '')
+  return { plan: { ...plan, boards: [{ kind: 'component', name: nameFor(plan, kind), brief: cut(make(about), MAX_BRIEF), why }] }, changed: true }
 }

@@ -239,9 +239,11 @@ const ELSEWHERE = [
   ['Not as a kanban, as a mind map: goals, agenda, budget', 'mindmap'],
   ['We do not want a timeline, make an org chart of the team', 'orgchart'],
 ]
+// a roadmap with a list is the roadmap board of those items, never the generic kanban of its commas (PROD v2.13.1 walk,
+// 2026-12-06: "A roadmap for Q1: research, design, build, launch" made "Our board" with the heading as its first card)
 const NOT_A_MIND_MAP = [
-  ['Product roadmap: Q1 auth, Q2 billing, Q3 mobile', 'kanban'],
-  ['Roadmap for our mobile app: login, payments, offline mode', 'kanban'],
+  ['Product roadmap: Q1 auth, Q2 billing, Q3 mobile', 'text.roadmap'],
+  ['Roadmap for our mobile app: login, payments, offline mode', 'text.roadmap'],
   ['Site map for our marketing site: home, pricing, docs, blog', 'kanban'],
   ['Story map for checkout: browse, cart, pay, ship', 'kanban'],
 ]
