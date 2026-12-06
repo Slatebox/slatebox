@@ -14,13 +14,14 @@ import Switch from '@mui/material/Switch'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import Alert from '@mui/material/Alert'
-import { AUTHOR_MAX, COURSE_TOPICS, publishInput, refusalWords } from '../../../../api/common/learn/course-builder-ui.mjs'
+import { AUTHOR_MAX, COURSE_TOPICS, publishInput, publishListing, refusalWords } from '../../../../api/common/learn/course-builder-ui.mjs'
 
 /**
- * open, draftId, title, guest (a guest must name themselves), defaultName (a signed-in person's name),
+ * open, draftId, title, guest (a guest must name themselves), defaultName (a signed-in person's name), belowBar (under
+ * the catalog's bar), creditCheck (a course from resources: what its credits mean for the catalog, publishListing),
  * onPublish(input) → the published course ({ url, ... }) or throws; onClose(); onDone(result)
  */
-export default function CoursePublishDialog({ open, draftId, title = '', guest = false, defaultName = '', belowBar = false, onPublish, onClose, onDone }) {
+export default function CoursePublishDialog({ open, draftId, title = '', guest = false, defaultName = '', belowBar = false, creditCheck = null, onPublish, onClose, onDone }) {
   const [authorName, setAuthorName] = useState(defaultName)
   const [topic, setTopic] = useState('')
   const [tags, setTags] = useState('')
@@ -29,6 +30,7 @@ export default function CoursePublishDialog({ open, draftId, title = '', guest =
   const [refused, setRefused] = useState('')
   const [sending, setSending] = useState(false)
   useEffect(() => { if (open) { setRefused(''); setErrors({}) } }, [open])
+  const listing = publishListing({ belowBar, creditCheck, guest })
 
   const send = async (event) => {
     event?.preventDefault?.()
@@ -54,9 +56,7 @@ export default function CoursePublishDialog({ open, draftId, title = '', guest =
       <form onSubmit={send} noValidate data-publish-dialog="">
         <DialogTitle id="publish-course-title">Publish “{title}”</DialogTitle>
         <DialogContent sx={{ display: 'grid', gap: 2, pt: '8px !important' }}>
-          <Typography variant="body2" color="text.secondary" data-publish-bar={belowBar ? 'below' : 'meets'}>{belowBar
-            ? 'Anyone with the link can play it and earn its badge, so you can share it with your team now. It is under the bar for the public catalog: unless you keep it to the link, it goes to review for the catalog.'
-            : 'Your course is public: anyone can find it, play it and earn its badge.'}</Typography>
+          <Typography variant="body2" color="text.secondary" data-publish-bar={belowBar ? 'below' : 'meets'} data-publish-listing={listing.state}>{listing.text}</Typography>
           <TextField label="Your name as the author" value={authorName} onChange={(e) => setAuthorName(e.target.value)} required={guest} inputProps={{ maxLength: AUTHOR_MAX + 1, 'data-field': 'authorName' }}
             error={Boolean(errors.authorName)} helperText={errors.authorName || (guest ? 'People see this name. No email needed.' : 'People see this name.')} autoFocus />
           <TextField select label="Topic" value={topic} onChange={(e) => setTopic(e.target.value)} required error={Boolean(errors.topic)} helperText={errors.topic || 'Where it sits in the catalog.'}

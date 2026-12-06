@@ -72,7 +72,7 @@ import { QUIZ_LIMITS } from '../../imports/api/common/learn/quiz.mjs'
 import { componentsOf, gradeComponent, readComponentAnswer, releaseFor } from './component-answers.mjs'
 import { GO_PHRASES, isGoNow, sharedIn } from '../../imports/api/common/learn/course-builder-ui.mjs'
 import { ATTEST_VERSION, ATTEST_WORDS } from '../../imports/api/common/learn/public-course-caps.mjs'
-import { RESOURCE_BUILD, basedOnOf, anyProvided, normalizeByline, providedSources, readPlan, resourceDefaults, resourceMessages, talkRequest } from './resource-course.mjs'
+import { RESOURCE_BUILD, basedOnOf, creditsOutlook, anyProvided, normalizeByline, providedSources, readPlan, resourceDefaults, resourceMessages, talkRequest } from './resource-course.mjs'
 
 export const PUBLIC_FEATURE = 'course-public-build'
 export const AUDIENCES = Object.freeze(['new', 'some', 'deep'])
@@ -2468,6 +2468,9 @@ export function createPublicCourseBuilder({
         suggested: draft.suggested ? { ...draft.suggested } : null,
         attested: Boolean(draft.attestation),
         basedOn: basedOnOf(draft.resources, { credit: draft.attestation?.credit || '', own: draft.attestation?.own === true }),
+        // what its credits mean for the catalog listing, so the publish dialog never says "public" for a course that
+        // goes to review (creditsOutlook: null, always, posts or names)
+        creditCheck: creditsOutlook(draft.resources, { credit: draft.attestation?.credit || '', own: draft.attestation?.by === 'own-slates' }),
         ...(draft.supportNote && { supportNote: draft.supportNote }),
         ...(draft.build?.resourceTry && { freeTry: true }),
       }),

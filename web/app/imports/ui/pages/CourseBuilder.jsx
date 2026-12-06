@@ -237,7 +237,7 @@ export default function CourseBuilder() {
           </ConversationPanel>
         )}
       </Box>
-      <CoursePublishDialog open={publishing} draftId={draft?.draftId} title={draft?.title || ''} guest={guest} defaultName={accountName} belowBar={draft?.quality?.meetsBar === false}
+      <CoursePublishDialog open={publishing} draftId={draft?.draftId} title={draft?.title || ''} guest={guest} defaultName={accountName} belowBar={draft?.quality?.meetsBar === false} creditCheck={draft?.creditCheck || null}
         onPublish={build.publish} onClose={() => setPublishing(false)} onDone={(out) => { build.done(out); setPublishing(false) }} />
     </Box>
   )

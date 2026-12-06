@@ -257,17 +257,107 @@ export function sameName(a, b) {
   return parts.every((part) => have.has(part))
 }
 
+// Hosts many people publish on, and mail services: an address at one of them is no proof of who wrote a post there
+// (a medium.com address does not make its owner the author of every Medium post).
+const SHARED_DOMAINS = new Set([
+  'gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'live.com', 'msn.com', 'yahoo.com', 'ymail.com', 'icloud.com',
+  'me.com', 'mac.com', 'aol.com', 'proton.me', 'protonmail.com', 'pm.me', 'gmx.com', 'gmx.net', 'mail.com', 'zoho.com',
+  'yandex.com', 'fastmail.com', 'hey.com', 'qq.com', '163.com',
+  'medium.com', 'substack.com', 'github.io', 'github.com', 'gitlab.io', 'gitlab.com', 'wordpress.com', 'blogspot.com',
+  'blogger.com', 'tumblr.com', 'dev.to', 'hashnode.dev', 'hashnode.com', 'ghost.io', 'beehiiv.com', 'notion.site',
+  'notion.so', 'netlify.app', 'vercel.app', 'pages.dev', 'herokuapp.com', 'linkedin.com', 'x.com', 'twitter.com',
+  'youtube.com', 'reddit.com', 'quora.com', 'wikipedia.org', 'wikimedia.org', 'bearblog.dev', 'mataroa.blog',
+  'write.as', 'svbtle.com', 'wix.com', 'wixsite.com', 'squarespace.com', 'weebly.com', 'carrd.co', 'micro.blog',
+  'mastodon.social', 'bsky.app', 'bsky.social', 'facebook.com', 'instagram.com', 'threads.net', 'slatebox.com',
+])
+
+/** A post's host as a domain: lower case, no "www.". → string ('' when it has none) */
+export function siteDomain(url) {
+  try {
+    return new URL(String(url || '')).hostname.toLowerCase().replace(/^www\./, '').replace(/\.$/, '')
+  } catch {
+    return ''
+  }
+}
+
+/** Whether a verified email domain owns the post's site: the same domain or a subdomain of it, never a shared host. */
+export function domainOwnsSite(domain, site) {
+  const d = String(domain || '').toLowerCase().replace(/^www\./, '').trim()
+  const host = String(site || '').toLowerCase()
+  if (!d || !host || !d.includes('.') || SHARED_DOMAINS.has(d)) return false
+  return host === d || host.endsWith(`.${d}`)
+}
+
+/**
+ * Whether the publishing account is verified as a post's author: a verified account name (a sign-in provider's, not
+ * the name typed into Slatebox) that is the byline, or a verified email address at the post's own site.
+ * verified: accountVerification's { names, domains }; a guest has none. → boolean
+ */
+export function authorVerified(resource, author, verified) {
+  const names = list(verified?.names)
+  const domains = list(verified?.domains)
+  if (names.some((name) => sameName(name, author))) return true
+  const host = siteDomain(resource?.url)
+  return Boolean(host) && domains.some((domain) => domainOwnsSite(domain, host))
+}
+
+/**
+ * What a Slatebox account is verified as, for authorVerified: the names a sign-in provider (Google, GitHub, Microsoft)
+ * gave for it (GitHub's username too) and the domains of its addresses that Slatebox or such a provider verified. A
+ * guest, or an account with neither, is verified as nothing. The name typed into Slatebox's profile never counts.
+ * user: a Meteor user document ({ isAnonymous, emails, services }). → { names: string[], domains: string[] }
+ */
+export function accountVerification(user, identityOf) {
+  const names = new Set()
+  const domains = new Set()
+  if (!user || user.isAnonymous) return { names: [], domains: [] }
+  const domainOf = (address) => {
+    const at = String(address || '').lastIndexOf('@')
+    return at > 0 ? String(address).slice(at + 1).toLowerCase().trim() : ''
+  }
+  list(user.emails).filter((entry) => entry?.verified === true && domainOf(entry.address)).forEach((entry) => domains.add(domainOf(entry.address)))
+  const services = typeof identityOf === 'function' ? ['google', 'github', 'microsoft'].filter((service) => user.services?.[service]) : []
+  services.forEach((service) => {
+    const data = user.services[service]
+    const identity = identityOf(service, data)
+    const full = words(`${identity?.firstName || ''} ${identity?.lastName || ''}`, 120)
+    if (full) names.add(full)
+    if (service === 'github' && words(data.username, 60)) names.add(words(data.username, 60))
+    if (identity?.emailAuthoritative && domainOf(identity.email)) domains.add(domainOf(identity.email))
+  })
+  return { names: [...names], domains: [...domains] }
+}
+
+/**
+ * Before publishing, what the credits of a course from resources mean for its catalog listing (the publish dialog says
+ * it): null nothing to check; 'always' a post names no author, so it goes to review whatever name is given; 'posts' a
+ * post has an author, so it is listed at once only for an account verified as that author publishing under that name;
+ * 'names' only credit names, so it is listed at once only when published under the name given. → string | null
+ */
+export function creditsOutlook(resources, { credit = '', own = false } = {}) {
+  if (own) return null
+  const posts = list(resources).filter((r) => r?.kind === 'url')
+  if (posts.some((r) => !normalizeByline(words(r?.author, 120), 120))) return 'always'
+  if (posts.length) return 'posts'
+  return list(resources).some((r) => creditFor(r, credit)) ? 'names' : null
+}
+
 /**
  * The credits of a course from resources a reviewer checks before the public catalog lists it (owner 2026-12-05):
  *   post_author     a post (a page read from the web) whose author is not the publisher
+ *   post_unverified a post whose author is the name the course is published under, but the publishing account is not
+ *                   verified as that author (2026-12-06: a guest could type the post's byline and skip review). The
+ *                   name counts only with a verified account name (a sign-in provider's) or a verified email address
+ *                   at the post's site (authorVerified)
  *   post_no_author  a post that names no author (it is credited to its site), so nothing shows the publisher wrote it
  *   credit_name     a credit name for what the person pasted, attached or drew that is not the publisher's name
  * The course is still built, published and shared by link; only its catalog listing waits (the bar never refuses).
  * resources: the draft's ({ resourceId, kind, title, author, site, url }); credit: the name the person gave; publisher:
- * the author name the course is published under; own: every resource is the person's own slate (nothing to check).
+ * the author name the course is published under; own: every resource is the person's own slate (nothing to check);
+ * verified: what the publishing account is verified as (accountVerification: { names, domains }; none for a guest).
  * → [{ resourceId, kind, title, url, credited, reason }]
  */
-export function creditReview(resources, { credit = '', publisher = '', own = false } = {}) {
+export function creditReview(resources, { credit = '', publisher = '', own = false, verified = null } = {}) {
   if (own) return []
   const out = []
   for (const r of list(resources)) {
@@ -276,6 +366,7 @@ export function creditReview(resources, { credit = '', publisher = '', own = fal
       const author = normalizeByline(words(r?.author, 120), 120)
       if (!author) out.push({ ...entry, credited: words(r?.site, 120), reason: 'post_no_author' })
       else if (!sameName(author, publisher)) out.push({ ...entry, credited: author, reason: 'post_author' })
+      else if (!authorVerified(r, author, verified)) out.push({ ...entry, credited: author, reason: 'post_unverified' })
       continue
     }
     const named = creditFor(r, credit)
@@ -290,6 +381,7 @@ export function creditReviewNote(found, publisher = '') {
   const what = `"${words(found?.title, 120)}"${found?.url && found.kind === 'url' ? ` (${words(found.url, 200)})` : ''}`
   if (found?.reason === 'post_no_author') return `The post ${what} names no author${found.credited ? ` (credited to ${found.credited})` : ''}, so nothing shows ${by} wrote it.`
   if (found?.reason === 'post_author') return `The post ${what} is by ${found.credited}, not by ${by} who publishes the course.`
+  if (found?.reason === 'post_unverified') return `The post ${what} is by ${found.credited}. The course is published under that name, but the account is not verified as ${found.credited} (no signed-in name or email address at the post's site).`
   return `The ${found?.kind === 'slate' ? 'slate' : 'text'} ${what} is credited to ${found?.credited}, not to ${by} who publishes the course.`
 }
 

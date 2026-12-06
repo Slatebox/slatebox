@@ -495,10 +495,13 @@ test('publish: a course from the author\'s own post passes the same quality gate
   const publisher = createPublicCoursePublisher({
     items: lib.items, versions: lib.versions, events: lib.events, secrets: libraryCollection(), drafts: w.drafts,
     newId: () => `id${++n}`, now: () => NOW.getTime(), appOrigin: () => 'https://app.example',
-    loadUser: async (userId) => ({ _id: userId, name: 'Ann Baker', isAnonymous: false }),
+    // the account is verified at the post's site (an address at ada.example): the post's author, publishing it
+    loadUser: async (userId) => ({ _id: userId, name: 'Ann Baker', isAnonymous: false, verified: { names: [], domains: ['ada.example'] } }),
     caps: { takePublish: async () => {} }, verifier: { checkArtifact: ok, checkQuote: ok, checkVideo: ok }, slates: slateWorld.publisher,
     prepare: (principal, draftId, options = {}) => w.builder.forPublish(principal, { draftId, ...options }),
   })
+  // the builder tells the publish dialog what the credits mean for the catalog: a post with an author
+  assert.equal(done.creditCheck, 'posts')
   // the post's byline is Ada Lovelace: its author publishes it under that name (owner 2026-12-05: a post whose author
   // is not the publisher waits in the review queue before the catalog lists it; see the end of this test)
   const published = await publisher.publish(ann, { draftId: started.draftId, topic: 'history', authorName: 'Ada Lovelace' })

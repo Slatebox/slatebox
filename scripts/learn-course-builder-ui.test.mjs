@@ -296,6 +296,42 @@ test('the publish dialog: a guest names themselves, picks a topic, may keep it t
   void host
 })
 
+test('the publish dialog never says "public" for a course whose credits go to review: it says review, and that the link already works', async () => {
+  // a TEST walk (2026-12-06): a guest's course from someone's post was "public" in the dialog, then "in review" after
+  assert.equal(ui.publishListing({ creditCheck: 'posts', guest: true }).state, 'review')
+  assert.equal(ui.publishListing({ creditCheck: 'always' }).state, 'review')
+  assert.equal(ui.publishListing({ creditCheck: 'posts' }).state, 'maybe')
+  assert.equal(ui.publishListing({ creditCheck: 'names', guest: true }).state, 'maybe')
+  assert.equal(ui.publishListing({ belowBar: true, creditCheck: 'always' }).state, 'below')
+  assert.equal(ui.publishListing({}).state, 'public')
+  for (const state of ['review', 'posts', 'names']) {
+    assert.match(ui.PUBLISH_LISTING_WORDS[state], /review for the public catalog/)
+    assert.match(ui.PUBLISH_LISTING_WORDS[state], /Anyone with the link can already open it/)
+    assert.doesNotMatch(ui.PUBLISH_LISTING_WORDS[state], /is public/)
+  }
+  const cases = [
+    [{ guest: true, creditCheck: 'posts' }, 'review'],
+    [{ guest: false, defaultName: 'Ann Baker', creditCheck: 'always' }, 'review'],
+    [{ guest: false, defaultName: 'Ann Baker', creditCheck: 'posts' }, 'maybe'],
+    [{ guest: false, defaultName: 'Ann Baker' }, 'public'],
+  ]
+  for (const [props, state] of cases) {
+    const shown = await render(h(CoursePublishDialog, { open: true, draftId: 'b1', title: 'From a post', onPublish: async () => ({}), onClose() {}, ...props }))
+    const bars = document.querySelectorAll('[data-publish-listing]')
+    const bar = bars[bars.length - 1]
+    assert.equal(bar.getAttribute('data-publish-listing'), state, JSON.stringify(props))
+    if (state === 'public') assert.match(bar.textContent, /Your course is public/)
+    else {
+      assert.doesNotMatch(bar.textContent, /Your course is public/)
+      assert.match(bar.textContent, /in review for the public catalog|goes to review for the public catalog/)
+      assert.match(bar.textContent, /Anyone with the link can already open it/)
+    }
+    await shown.unmount()
+  }
+  // the builder page hands the dialog what the server's view says about the credits
+  assert.match(read('web/app/imports/ui/pages/CourseBuilder.jsx'), /<CoursePublishDialog[^>]*creditCheck=\{draft\?\.creditCheck \|\| null\}/)
+})
+
 test('the publish dialog says what stops a publish in the server\'s words, on the field it is about', async () => {
   const refusals = [
     Object.assign(new Error('x'), { error: 'author_name', reason: 'Your author name can\'t say "official". Use your own name.', details: { field: 'authorName' } }),
