@@ -216,10 +216,11 @@ export default function CoursePreviewPlayer({ preview, onTry, onLeave }) {
           {said}
         </Box>
       )}
-      {/* below sm the player's Back and Next sit at the stage's foot, so the note goes under the course bar there (TEST
-          2026-12-06 at 390: the note lay over Back and Next); it never takes a tap, and gives way to what the course says */}
+      {/* below sm the stage is short and Back and Next fill its foot: the note lay over them there, and under the course
+          bar over each stop's title (TEST 2026-12-06 at 390), so a phone goes without it (the bar's close says "Leave the
+          preview"); it never takes a tap */}
       <Box data-preview-note="" sx={{ position: 'absolute', left: 12, bottom: 12, zIndex: 5, px: 1.25, py: 0.5, borderRadius: 1, fontSize: 12.5, bgcolor: palette.bg2, color: palette.muted || palette.ink, opacity: 0.92, pointerEvents: 'none',
-        [PHONE_NOTE]: { top: barHeight + 8, bottom: 'auto', right: 12, fontSize: 12, display: said ? 'none' : 'block' } }}>
+        [PHONE_NOTE]: { display: 'none' } }}>
         {BUILDER_WORDS.previewNote}
       </Box>
       {failed && (
