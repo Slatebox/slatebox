@@ -24,15 +24,16 @@ export function ContinueCards({ entries, surface, heading = 'Continue where you 
   if (!entries.length) return null
   const headingId = `continue-${surface}`
   return (
-    <Box component="section" aria-labelledby={headingId} data-continue-courses={surface} sx={{ mb: compact ? 0 : 3 }}>
-      {!compact && (
+    <Box component="section" {...(heading !== null && { 'aria-labelledby': headingId })} data-continue-courses={surface} sx={{ mb: compact ? 0 : 3 }}>
+      {/* heading null: the page's own section heads the cards (My courses), so no second heading */}
+      {!compact && heading !== null && (
         <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 2, mb: 1, flexWrap: 'wrap' }}>
           <Typography id={headingId} component="h2" variant="h6">{heading}</Typography>
           {/* the home page shows two: the rest are on My courses */}
           {seeAll && <Typography component={Link} to={MY_COURSES_PATH} data-continue-see-all="" variant="body2" sx={{ color: 'primary.main', fontWeight: 600 }}>{SEE_ALL_LABEL}</Typography>}
         </Box>
       )}
-      {compact && <Typography id={headingId} component="h2" sx={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{heading}</Typography>}
+      {compact && heading !== null && <Typography id={headingId} component="h2" sx={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{heading}</Typography>}
       <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', sm: 'repeat(auto-fill, minmax(min(360px, 100%), 1fr))' } }}>
         {entries.map((e) => {
           const p = { ...FALLBACK, ...(e.palette || {}) }
