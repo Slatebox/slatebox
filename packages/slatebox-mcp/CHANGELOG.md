@@ -13,6 +13,17 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.20.11] - 2026-12-06
+
+### Added
+
+- **boards:** reshape a board in place by chat, every card kept ([abd2958a](https://github.com/Slatebox/slatebox/commit/abd2958a258be44e46749f53c9422dac4d7b7e9d))
+
+### Fixed
+
+- **course-builder:** a blocker is never a dead end: always offered, with a fix-it-myself path ([b7ef1413](https://github.com/Slatebox/slatebox/commit/b7ef14133052308dc0789ff87ad4a947cef3fad0))
+- **course-builder:** review of the fix-it-myself path: leave it out never breaks the course, a fix is never lost ([7a3ff29a](https://github.com/Slatebox/slatebox/commit/7a3ff29af43cdb329cc87d964ff6a2ebe966ab72))
+
 ## [0.20.10] - 2026-12-06
 
 ### Added
@@ -606,7 +617,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.10...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.11...HEAD
+[0.20.11]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.10...slatebox-mcp%400.20.11
 [0.20.10]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.9...slatebox-mcp%400.20.10
 [0.20.9]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.8...slatebox-mcp%400.20.9
 [0.20.8]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.7...slatebox-mcp%400.20.8
