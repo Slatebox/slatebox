@@ -26,6 +26,8 @@ import { dailyCall } from '../components/huddle/daily-call.mjs'
 import createSlate from '../../api/client/createSlate'
 import addMediaNote from '../../api/client/addMediaNote'
 import saveSlateLite, { rememberSaveBase } from '../../api/client/saveSlateLite'
+import { canvasProjectKey } from '../common/canvasProjectKey.mjs'
+import { recalledLearning } from '../../api/client/learn'
 // Slates kept on this device: opened with no connection, edits kept until the server has them (docs/offline.md).
 import { keepWhileOffline, openKept, rememberLoaded, rememberSaved, sendKept } from '../../api/client/offlineCanvas'
 import { setWaitingCheck } from '../../api/client/connectionWatch'
@@ -223,6 +225,11 @@ export default function Canvas() {
   const history = useNavigate()
   const { id, asEmbed } = useParams()
   const [searchparams, setSearchParams] = useSearchParams()
+  // A drive link's key (?p=<key>, or the shared course this tab is taking): slates.open, the relay's
+  // room token and saves send it, so a slate in a project shared by its link opens for the link's holder.
+  const projectKeyRef = React.useRef(null)
+  projectKeyRef.current = canvasProjectKey(searchparams, recalledLearning())
+  const withProjectKey = (input) => (projectKeyRef.current ? { ...input, projectKey: projectKeyRef.current } : input)
   const [possibleInitialPrompt, setPossibleInitialPrompt] = React.useState(() =>
     searchparams.get('prompt')
   )
@@ -659,6 +666,7 @@ export default function Canvas() {
             !Meteor.userId() && accessLevel.current.isEditable && id !== slateBase.shareId && id !== slateBase.options.url_name
             ? editProof(true) : null
           const result = await saveSlateLite({
+            projectKey: projectKeyRef.current,
             keepProof: proof,
             hasLocalEdit: Boolean(edit),
             routeKey: id,
@@ -725,6 +733,7 @@ export default function Canvas() {
               }
               slate.current.options.staticImage = urlDetails.slateImageUrl
               await saveSlateLite({
+                projectKey: projectKeyRef.current,
                 routeKey: id,
                 type: null,
                 slate: slate.current,
@@ -798,11 +807,11 @@ export default function Canvas() {
         try {
           collaboratorDetails = await Meteor.callAsync(
             CONSTANTS.methods.collaborators.init,
-            {
+            withProjectKey({
               id: idx,
               shareId: slateBase.shareId,
               routeKey: id,
-            }
+            })
           )
         } catch (error) {
           // eslint-disable-next-line no-console
@@ -881,9 +890,9 @@ export default function Canvas() {
           // A new room token for this slate, the access check run again: the engine asks before
           // its token runs out and when the relay refuses it. Resolves { token, exp } or null.
           refreshWebsocketParams: async () => {
-            const fresh = await Meteor.callAsync(CONSTANTS.methods.collaborators.refresh, {
+            const fresh = await Meteor.callAsync(CONSTANTS.methods.collaborators.refresh, withProjectKey({
               id: idx, shareId: slateBase.shareId, routeKey: id,
-            })
+            }))
             return fresh?.wsParams ?? null
           },
           ...collaborator.current,
@@ -1232,9 +1241,9 @@ export default function Canvas() {
     async function prep() {
       let isNew = false
       let slateBase = null
-      let getSlate = await Meteor.callAsync(CONSTANTS.methods.slates.open, {
+      let getSlate = await Meteor.callAsync(CONSTANTS.methods.slates.open, withProjectKey({
         shareId: id,
-      })
+      }))
       if (!active) return
       // Edits made here while offline and not saved yet are saved first, as this person's changes on the
       // slate as it is stored now (others' work made meanwhile stays), then the slate is read again.
@@ -1242,7 +1251,7 @@ export default function Canvas() {
         const kept = await sendKept(id, getSlate.slateBase.nativeConversationRevision)
         if (!active) return
         if (kept.sent) {
-          getSlate = await Meteor.callAsync(CONSTANTS.methods.slates.open, { shareId: id })
+          getSlate = await Meteor.callAsync(CONSTANTS.methods.slates.open, withProjectKey({ shareId: id }))
           if (!active) return
         } else if (kept.refused) {
           setGlobalMessage({ visible: true, severity: 'warning', autoHide: 15000,
@@ -1619,7 +1628,7 @@ export default function Canvas() {
     let active = true
     const timer = setTimeout(async () => {
       let found
-      try { found = await Meteor.callAsync(CONSTANTS.methods.slates.open, { shareId: id }) } catch { return }
+      try { found = await Meteor.callAsync(CONSTANTS.methods.slates.open, withProjectKey({ shareId: id })) } catch { return }
       if (active && !found?.slateBase) leaveWithoutAccess()
     }, 600)
     return () => { active = false; clearTimeout(timer) }
