@@ -20,6 +20,34 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.13.0] - 2026-12-06
+
+### Added
+
+- **learn:** PROD course flip: production and self-host serve the versions TEST serves ([86dd744b](https://github.com/Slatebox/slatebox/commit/86dd744b3f9bc5cd51ec4b71269b51ca56b5e387))
+- **boards:** reshape a board in place by chat, every card kept ([abd2958a](https://github.com/Slatebox/slatebox/commit/abd2958a258be44e46749f53c9422dac4d7b7e9d))
+- **library:** release the 8 built-in infographics ([504f8a89](https://github.com/Slatebox/slatebox/commit/504f8a89f45875caf5a1c968acb35379ff32fda7))
+
+### Changed
+
+- **learn:** keep the 10-minute plan as it was; the depth-first plan lost its A/B ([d65486bd](https://github.com/Slatebox/slatebox/commit/d65486bdef6c69b65fe3938622086af4f3ddf81f))
+
+### Fixed
+
+- **learn:** course notes sit above Back and Next, never over them ([5835835e](https://github.com/Slatebox/slatebox/commit/5835835eb5814d074b59d642d5319af04c939631))
+- **boards:** a plain board reshaped "as lanes" keeps its kept columns' rules ([bcf714e4](https://github.com/Slatebox/slatebox/commit/bcf714e43e2ac0b3f30f657fc68c35d73aad8803))
+- **boards:** reshape review: advice keeps its words, drawings keep their routing, column ids never a card's ([fec300e3](https://github.com/Slatebox/slatebox/commit/fec300e3a22af481e9a47056f3cb17ed56d46d1e))
+- **learn:** course research keeps two pages a site and searches again for what is short; a 10-minute plan spends its overrun on a fourth exhibit ([6a3f816c](https://github.com/Slatebox/slatebox/commit/6a3f816c1a49b55113e4b03138d282bb40943846))
+- **learn:** the per-site source cap never turns a course that could build into few_sources ([1d0df3af](https://github.com/Slatebox/slatebox/commit/1d0df3af0a5757322af4c09a83ab9013bcbf5145))
+- **infographics:** Keep in Ask Slatebox saves the notes and the record as one edit (every Keep was refused) ([9ef56fc4](https://github.com/Slatebox/slatebox/commit/9ef56fc449d23d75411c917833fda7c0a5c0fb6a))
+- **start:** an infographic, one-pager, poster, fact sheet or comparison asked for on /new goes to the infographics agent ([d7fe30e1](https://github.com/Slatebox/slatebox/commit/d7fe30e1e2f0b4c09af912333740d62e3da8d402))
+- **infographics:** product claims only from the fact sheet, comparisons from slatebox.com/compare, fuller pages ([2416453b](https://github.com/Slatebox/slatebox/commit/2416453b2bfd079a7b26432ab744b4e1ed33bb0d))
+- **infographics:** review fixes: product facts must copy their source words, each named product needs its own fact; /new keeps board and drawing asks whose topic is a poster or fact sheet ([cfda0dab](https://github.com/Slatebox/slatebox/commit/cfda0dab4b98a21b048972f023e940476da0d3fa))
+- **infographics:** a fact sheet cut off at its cap is asked again shorter; numbered placeholder steps are sent back to be named ([b70b1b34](https://github.com/Slatebox/slatebox/commit/b70b1b3426b6f8a8f94ad0fd00ead21f8fed1659))
+- **course-builder:** a blocker is never a dead end: always offered, with a fix-it-myself path ([b7ef1413](https://github.com/Slatebox/slatebox/commit/b7ef14133052308dc0789ff87ad4a947cef3fad0))
+- **course-builder:** review of the fix-it-myself path: leave it out never breaks the course, a fix is never lost ([7a3ff29a](https://github.com/Slatebox/slatebox/commit/7a3ff29af43cdb329cc87d964ff6a2ebe966ab72))
+- **drawings:** spread a big drawing within the 50-operation plan cap ([9001344d](https://github.com/Slatebox/slatebox/commit/9001344db01c56846aee2629992c8f34be0fa8c2))
+
 ## [2.12.3] - 2026-12-06
 
 ### Fixed
@@ -2733,7 +2761,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.12.3...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.13.0...HEAD
+[2.13.0]: https://github.com/Slatebox/slatebox/compare/v2.12.3...v2.13.0
 [2.12.3]: https://github.com/Slatebox/slatebox/compare/v2.12.2...v2.12.3
 [2.12.2]: https://github.com/Slatebox/slatebox/compare/v2.12.1...v2.12.2
 [2.12.1]: https://github.com/Slatebox/slatebox/compare/v2.12.0...v2.12.1
