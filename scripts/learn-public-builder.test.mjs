@@ -1376,3 +1376,64 @@ test('frameQuestions: a question asked without its moment in view (canvas.questi
   const fine = partsFromDraft(structuredClone(DRAFT), { sources }).parts
   assert.deepEqual(frameQuestions(fine, { sources, minutes: 10 }), { parts: fine, cleared: [] })
 })
+
+// the mend (2026-12-05, launch verify): a section check the gate reads as short (era_checks, often a question the
+// compiler could not draw) gets only that section's check written again, not the whole course
+import { mendPlan, shortCheckSections } from '../web/app/server/learn/public-builder.mjs'
+
+test('shortCheckSections and mendPlan: the sections whose check is under the gate\'s count, each told why and how a question stays drawable', () => {
+  const script = { steps: [
+    { era: 's1', kind: 'exhibit' }, { era: 's1', kind: 'eraCheck', questions: [{}, {}, {}] },
+    { era: 's2', kind: 'exhibit' }, { era: 's2', kind: 'eraCheck', questions: [{}, {}] },
+    { era: 's3', kind: 'exhibit' },
+    { era: 's4', kind: 'chapter' },
+  ] }
+  const sections = ['s1', 's2', 's3', 's4'].map((sectionId) => ({ sectionId, kind: 'section' })).concat([{ sectionId: 's5', kind: 'section', status: 'discarded' }])
+  assert.deepEqual(shortCheckSections(script, sections), ['s2', 's3'])
+  const rubric = { scores: { accuracy: 4, clarity: 3, depth: 3, engagement: 4, sources: 4 }, findings: [{ sectionId: 's2', text: 'Name the year.' }, { sectionId: 's1', text: 'Split it.' }] }
+  const plan = mendPlan(rubric, sections, ['s2', 's3'])
+  assert.deepEqual(plan.targets, ['s2', 's3'], 'only the short sections, never the ones the review alone named')
+  assert.match(plan.findings.get('s2')[0], /fewer than 3 usable questions/)
+  assert.match(plan.findings.get('s2')[0], /60 characters or fewer/)
+  assert.deepEqual(plan.findings.get('s2').slice(1), ['Name the year.'], 'with the review\'s own findings for it')
+  assert.deepEqual(plan.below.map((b) => b.dimension), ['clarity', 'depth'])
+  // the shape the mended section keeps asks for the gate's count, never the short one it has
+  assert.deepEqual(polishKeep([{ kind: 'exhibit' }, { kind: 'eraCheck', questions: [{ type: 'single' }, { type: 'rank' }] }], { checkAtLeast: 3 }), { steps: ['exhibit'], checkQuestions: 3 })
+  assert.deepEqual(polishKeep([{ kind: 'exhibit' }], { checkAtLeast: 3 }), { steps: ['exhibit'], checkQuestions: 3 })
+})
+
+test('round2Of: a tree whose cards Muse Ember sent as its answer (TEST 2026-12-05) is read; any other answer is not', () => {
+  const raw = { root: 'Alliances', parents: ['Entente', 'Alliance'], answer: [{ label: 'France', under: 'Entente' }, { label: 'Russia', under: 'Entente' }, { label: 'Germany', under: 'Alliance' }] }
+  const tree = round2Of('tree', raw, { graded: true })
+  assert.deepEqual(tree.cards.map((c) => [c.label, c.under]), [['France', 'p1'], ['Russia', 'p1'], ['Germany', 'p2']])
+  assert.equal(round2Of('tree', { ...raw, answer: ['France', 'Russia', 'Germany'] }, { graded: true }), null)
+  // cards, when given, are what is read
+  assert.equal(round2Of('tree', { ...raw, cards: [{ label: 'Italy', under: 'Alliance' }, { label: 'Spain', under: 'Entente' }, { label: 'Japan', under: 'Entente' }] }, { graded: true }).cards[0].label, 'Italy')
+})
+
+test('the mend: a course whose only gap is a short section check gets that section\'s check written again, not the whole course', async () => {
+  const short = structuredClone(DEEP_DRAFT)
+  short.sections[1].check = { ...short.sections[1].check, questions: short.sections[1].check.questions.slice(0, 2) }
+  const passing = () => ({ scores: { accuracy: 4, clarity: 4, depth: 3, engagement: 4, sources: 3 }, findings: [] })
+  const mended = (options) => { const raw = structuredClone(DEEP_DRAFT.sections[sectionOfAsk(options) - 1]); return { title: raw.title, steps: raw.steps, check: raw.check } }
+  const w = world({ draft: short, review: passing, revise: mended, tiers: { ann: 'member' } })
+  const ann = { kind: 'person', userId: 'ann' }
+  const started = await w.builder.start(ann, { topic: 'The race to the Moon' })
+  const draft = await w.builder.answer(ann, { draftId: started.draftId, audience: 'new', minutes: 10 })
+  const named = (name) => w.ai.calls.filter((c) => c.function_call?.name === name)
+  assert.equal(named('draft_course_script').length, 1, 'no whole-course rewrite')
+  assert.equal(named('revise_course_section').length, 1, 'only the short section')
+  assert.equal(sectionOfAsk(named('revise_course_section')[0]), 2)
+  const asked = promptTextOf(named('revise_course_section')[0])
+  assert.match(asked, /fewer than 3 usable questions/)
+  assert.match(asked, /checkQuestions\\+":3/)
+  assert.equal(itemOf(draft, 'era_checks').pass, true)
+  assert.equal(draft.quality.ok, true, JSON.stringify(draft.quality.items.filter((i) => !i.pass)))
+
+  // a mend that leaves the check short is not kept: the course stands as it was, with its own review
+  const v = world({ draft: short, review: passing, revise: () => ({ title: short.sections[1].title, steps: short.sections[1].steps, check: short.sections[1].check }), tiers: { ann: 'member' } })
+  const s = await v.builder.start(ann, { topic: 'The race to the Moon' })
+  const kept = await v.builder.answer(ann, { draftId: s.draftId, audience: 'new', minutes: 10 })
+  assert.equal(itemOf(kept, 'era_checks').pass, false)
+  assert.ok(!kept.rubric.history.some((h) => h.kept !== false && h.by === 'mend' && !h.failed), 'never kept')
+})

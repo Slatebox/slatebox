@@ -582,14 +582,44 @@ export function polishPlan(rubric, sections, { lines = rubricLines() } = {}) {
 }
 
 /** What a polished section keeps: each step's kind in order (the section check's question count with it). Pure. */
-export function polishKeep(steps) {
+export function polishKeep(steps, { checkAtLeast = 0 } = {}) {
   const shown = list(steps).filter((s) => s.id !== 'overview-disclaimer')
   const check = shown.find((s) => s.kind === 'eraCheck')
+  const count = Math.max(list(check?.questions).length, checkAtLeast)
   return {
     steps: shown.filter((s) => s.kind !== 'eraCheck').map((s) => s.kind),
-    ...(check && { checkQuestions: list(check.questions).length, checkTypes: list(check.questions).map((q) => q.type) }),
+    ...((check || checkAtLeast) && { checkQuestions: count, ...(list(check?.questions).length >= count && { checkTypes: list(check.questions).map((q) => q.type) }) }),
   }
 }
+
+/**
+ * The sections the gate's era_checks item reads as missing or short (course-quality.mjs: a section with an exhibit
+ * needs a check of QUALITY_LIMITS.eraCheckQuestions or more questions), as live section ids in course order. Pure.
+ */
+export function shortCheckSections(script, sections) {
+  const steps = list(script?.steps)
+  const live = list(sections).filter((s) => s.status !== 'discarded' && s.kind === 'section').map((s) => s.sectionId)
+  return live.filter((id) => steps.some((st) => st.era === id && st.kind === 'exhibit')
+    && !steps.some((st) => st.era === id && st.kind === 'eraCheck' && list(st.questions).length >= QUALITY_LIMITS.eraCheckQuestions))
+}
+
+/**
+ * What the mend works on: the sections whose check is missing or short (shortCheckSections), each with a finding
+ * that says so and how a question stays drawable, plus the review's own findings and dimensions under POLISH_AIM
+ * (polishPlan), at most POLISH_LIMITS.sections. Pure. → polishPlan's shape
+ */
+export function mendPlan(rubric, sections, mend, { lines = rubricLines() } = {}) {
+  const plan = polishPlan(rubric, sections, { lines })
+  const need = QUALITY_LIMITS.eraCheckQuestions
+  const findings = new Map(plan.findings)
+  for (const id of mend) {
+    const text = `This section's knowledge check reached the course with fewer than ${need} usable questions, and the course cannot publish without ${need} or more in every section. Write its check with ${need} or ${need + 1} questions, each on a different fact this section teaches, never the items of an earlier interaction. A question that cannot be drawn is dropped: keep every choice ${CHECK_CHOICE_CHARS} characters or fewer, give a tree its cards (each with label and under) and a rank its items and answer.`
+    findings.set(id, [text, ...(findings.get(id) || [])])
+  }
+  return { ...plan, findings, targets: mend.slice(0, POLISH_LIMITS.sections) }
+}
+// the longest choice a section check's board draws (the draft tool's choices: 60 characters or fewer)
+const CHECK_CHOICE_CHARS = 60
 
 /**
  * The course as the quality review reads it: every step a learner meets, each section's check with its questions, and
@@ -873,7 +903,9 @@ export function round2Of(kind, raw, { graded = false } = {}) {
       if (!root || parents.length < R2.parents[0]) return null
       const taken = new Set([root, ...parents].map((n) => n.toLowerCase()))
       const cards = []
-      for (const c of list(raw.cards).filter(plain)) {
+      // Muse Ember (TEST 2026-12-05) sometimes sends a check's tree cards as its answer: the same { label, under } list
+      const given = list(raw.cards).length ? raw.cards : list(raw.answer).filter(plain).every((c) => c.under !== undefined) ? raw.answer : []
+      for (const c of list(given).filter(plain)) {
         const label = words(c.label, R2.label)
         const at = parents.findIndex((p) => p.toLowerCase() === words(String(c.under ?? ''), R2.label).toLowerCase())
         if (!label || at < 0 || taken.has(label.toLowerCase()) || cards.length >= R2.cards[1]) continue
@@ -2446,14 +2478,15 @@ export function createPublicCourseBuilder({
   // The gate's own items a rewrite can fix (the course's shape, its interactions, its time), as the findings it hands
   // the agent: each failing one's label and what it says (course-quality.mjs courseQuality, as the builder serves it)
   const SHAPE_ITEMS = new Set(['steps', 'exhibits', 'sections', 'era_checks', 'engagement', 'finale', 'exhibit_sources', 'cites', 'time', 'interaction-variety', 'interaction-runs', 'column-share', 'interaction-fit'])
-  const gapsOf = (draft) => {
+  const shapeItems = (draft) => {
     try {
       const { items } = courseQuality({ script: draft.script, minutes: draft.interview?.minutes, sensitive: draft.policy?.sensitive || [], producerKinds: BUILDER_KINDS, now: now().getTime() })
-      return items.filter((item) => !item.pass && item.severity === 'error' && SHAPE_ITEMS.has(item.id)).map((item) => `${item.label}: not yet. ${item.detail || ''} ${item.fixHint || ''}`.replace(/\s+/g, ' ').trim())
+      return items.filter((item) => !item.pass && item.severity === 'error' && SHAPE_ITEMS.has(item.id))
     } catch {
       return []
     }
   }
+  const gapsOf = (draft) => shapeItems(draft).map((item) => `${item.label}: not yet. ${item.detail || ''} ${item.fixHint || ''}`.replace(/\s+/g, ' ').trim())
 
   /**
    * The self-review: while the quality review scores the draft below the gate's bar, the agent writes the whole course
@@ -2476,10 +2509,15 @@ export function createPublicCourseBuilder({
       // a course whose shape passes and whose review alone holds it under the bar is polished (the sections the review
       // names written again, driven by its per-dimension feedback, the rest kept); a shape item failing still gets
       // the whole course written again, as the shape is the course's, not a section's
-      const by = !bestGaps.length && !rubricPasses(best.rubric) ? 'polish' : 'rewrite'
+      // a course whose only shape gap is a section check the gate reads as missing or short (era_checks: often a
+      // question the compiler could not draw, dropped) is mended the same way: those sections' checks written again,
+      // with the review's feedback too; kept only when the course then fails fewer of the gate's items
+      const failingIds = shapeItems(best).map((item) => item.id)
+      const mend = failingIds.length && failingIds.every((id) => id === 'era_checks') ? shortCheckSections(best.script, best.sections) : []
+      const by = mend.length ? 'mend' : !bestGaps.length && !rubricPasses(best.rubric) ? 'polish' : 'rewrite'
       try {
-        if (by === 'polish') {
-          const polished = await polishing(principal, person, best)
+        if (by === 'polish' || by === 'mend') {
+          const polished = await polishing(principal, person, best, by === 'mend' ? { mend, gaps: bestGaps.length } : {})
           if (polished) tried = { draft: polished.draft, input: bestInput }
           else failed = { code: 'polish_unchanged' }
         } else {
@@ -2516,8 +2554,8 @@ export function createPublicCourseBuilder({
    * it was, so a better-reviewed polish is never thrown out over a shape it changed. One review of the result.
    * → { draft (reviewed), revised: [sectionId] } | null (nothing usable came back)
    */
-  async function polishing(principal, person, best) {
-    const plan = polishPlan(best.rubric, best.sections)
+  async function polishing(principal, person, best, { mend = [], gaps: startGaps = 0 } = {}) {
+    const plan = mend.length ? mendPlan(best.rubric, best.sections, mend) : polishPlan(best.rubric, best.sections)
     const sensitive = best.policy?.sensitive || []
     const minutes = best.interview?.minutes
     const revised = new Map()
@@ -2529,7 +2567,8 @@ export function createPublicCourseBuilder({
       const shown = { sectionId, kind: section.kind, title: base.title, steps: base.steps.filter((s) => s.id !== 'overview-disclaimer').map((s) => sourceIdsOf(s, best.sources)) }
       const feedback = { scores: { ...best.rubric.scores }, mean: best.rubric.mean, below: plan.below, findings: plan.findings.get(sectionId) || [], course: plan.course }
       try {
-        const response = await ask(person, best, polishRequest({ section: shown, feedback, keep: polishKeep(base.steps), sources: best.sources }), principal)
+        const keep = polishKeep(base.steps, { checkAtLeast: mend.includes(sectionId) ? PUBLIC_BUILD_LIMITS.eraQuestions[0] : 0 })
+        const response = await ask(person, best, polishRequest({ section: shown, feedback, keep, sources: best.sources }), principal)
         revised.set(sectionId, revisedSteps(best, section, sectionId, base, readToolInput(response, ['steps', 'check', 'headline'])))
       } catch (error) {
         // the spending limit ran out: what came back so far is used; any other failure leaves that section as it was
@@ -2561,7 +2600,7 @@ export function createPublicCourseBuilder({
     let tried = shaped(ids)
     // the polish runs only on a course whose shape passes: a section whose rewrite breaks it goes back, the one whose
     // return mends the most first, until nothing fails (or nothing polished is left)
-    while (ids.size && (!tried || tried.gaps > 0)) {
+    while (ids.size && (!tried || tried.gaps > 0) && !(startGaps && tried && tried.gaps < startGaps)) {
       let pick = null
       for (const id of ids) {
         const fewer = new Set([...ids].filter((x) => x !== id))
