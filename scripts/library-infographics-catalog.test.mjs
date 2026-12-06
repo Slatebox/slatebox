@@ -18,7 +18,7 @@ import { infographicsPath } from '../web/app/imports/ui/components/library/galle
 import { KIND_WORDS, PACKAGE_UI_KINDS } from '../web/app/imports/ui/components/library/packages/packageCopy.mjs'
 import { infographicHead, infographicsIndexHead, libraryItemHead } from '../web/app/server/library/item-meta.mjs'
 import { PACKAGE_KINDS, buildPackage, canonicalDigest } from '../web/app/server/library/package.mjs'
-import { createInfographicOg, ogPage, INFOGRAPHIC_OG } from '../web/app/server/library/infographic-og.mjs'
+import { createInfographicOg, infographicOgSvg, ogCard } from '../web/app/server/library/infographic-og.mjs'
 import { mountCourseRoutes } from '../web/app/server/learn/course-og.mjs'
 import { LIBRARY_INFOGRAPHICS, HELD_LIBRARY_INFOGRAPHICS, seededLibraryInfographics } from '../web/app/imports/api/common/library-infographics/index.mjs'
 import { INFOGRAPHIC_SHOWCASE_PREFIX, infographicShowcaseContent, seedInfographicShowcase } from '../web/app/server/library/infographic-showcase.mjs'
@@ -138,20 +138,31 @@ test('an infographic item page: its share picture, CreativeWork structured data 
   assert.ok(!infographicHead({ ...item, title: '</script><script>x()' }, { appOrigin: 'https://x' }).includes('</script><script>x()'))
 })
 
-test('the share picture: the published frame drawn whole on a 1200 by 630 page, once per version, none where the library has no infographics', async () => {
-  const svg = ogPage('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1350" width="1080" height="1350"><rect width="1080" height="1350"/></svg>', { width: 1080, height: 1350 }, '#112233')
+test('the share picture: the infographic\'s cover in its theme\'s colors with its hero scene, title and sources, once per version, none where the library has no infographics', async () => {
+  const rec = record()
+  const card = ogCard({ title: 'State of Remote Work', authorName: 'Ada', origin: 'user' }, { options: { infographic: rec } })
+  assert.equal(card.title, 'State of Remote Work')
+  assert.equal(card.kicker, REMOTE_WORK.kicker.toUpperCase())
+  assert.equal(card.scene, 'remote-desk', 'the hero section\'s scene, or the one its words pick')
+  const cited = publicSources(rec).length
+  assert.equal(card.line, `${cited} source${cited === 1 ? '' : 's'} cited · by Ada`)
+  assert.deepEqual(Object.keys(card.palette), ['bg', 'bg2', 'ink', 'muted', 'accent', 'accent2'])
+  assert.equal(ogCard({ title: 'x' }, { options: {} }), null, 'a slate that is not an infographic has no cover')
+  const mcp = infographicShowcaseContent(LIBRARY_INFOGRAPHICS.find((entry) => entry.slug === 'how-mcp-works'), applyPlanToJSON)
+  const builtin = ogCard({ title: 'How MCP works', origin: 'builtin' }, mcp.slate)
+  assert.deepEqual([builtin.scene, builtin.line], ['data-cloud', '4 sources cited · by Slatebox'])
+  const svg = infographicOgSvg(builtin, { faces: {} })
   assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="1200" height="630"/)
-  const placed = svg.match(/<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 1080 1350" x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)">/)
-  assert.ok(placed, svg.slice(0, 400))
-  assert.ok(Math.abs(Number(placed[4]) - (INFOGRAPHIC_OG.height - 2 * INFOGRAPHIC_OG.margin)) < 0.2, 'as tall as the page allows')
-  const items = libraryCollection([{ _id: 'i1', slug: 'remote-i1', kind: 'infographic', status: 'published', publishedVersion: 1 }, { _id: 's1', slug: 'plain-s1', kind: 'slate', status: 'published', publishedVersion: 1 }])
-  const frameNote = { options: { id: 'frame', sbRole: 'frame', xPos: 0, yPos: 0, width: 1080, height: 1350 } }
-  const versions = libraryCollection([{ _id: 'i1:1', itemId: 'i1', n: 1, content: { kind: 'infographic', slate: { options: { infographic: record(), containerStyle: { backgroundColor: '#fbf7ef' } }, nodes: [frameNote] } } }])
+  assert.ok(svg.includes('How MCP works') && svg.includes('AGENTS, EXPLAINED'), 'without faces the words are plain text')
+  assert.ok(!/<script|foreignObject|href="http/i.test(svg))
+
+  const items = libraryCollection([{ _id: 'i1', slug: 'remote-i1', kind: 'infographic', status: 'published', publishedVersion: 1, title: 'Remote', origin: 'user', authorName: 'Ada' }, { _id: 's1', slug: 'plain-s1', kind: 'slate', status: 'published', publishedVersion: 1 }])
+  const versions = libraryCollection([{ _id: 'i1:1', itemId: 'i1', n: 1, content: { kind: 'infographic', slate: { options: { infographic: rec }, nodes: [] } } }])
   let draws = 0
   let on = true
-  const og = createInfographicOg({ items, versions, draw: () => { draws += 1; return '<svg viewBox="0 0 1080 1350"></svg>' }, render: async (page) => Buffer.from(page), on: () => on })
+  const og = createInfographicOg({ items, versions, faces: {}, render: async (page) => { draws += 1; return Buffer.from(page) }, on: () => on })
   const first = await og.picture('remote-i1')
-  assert.match(String(first.png), /fill="#fbf7ef"/)
+  assert.match(String(first.png), /width="1200" height="630"/)
   assert.match(first.etag, /^"ig-[0-9a-f]{24}"$/)
   await og.picture('remote-i1')
   assert.equal(draws, 1, 'kept per published version')
