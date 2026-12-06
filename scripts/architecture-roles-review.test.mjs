@@ -163,6 +163,25 @@ test('icons: an earlier run\'s short note keeps its words clear (no icon on two 
   assert.ok(i2 && i2.yPos + i2.height <= m2.yPos + m2.height - (2 * 20 * 1.2 + 6))
 })
 
+test('icons: every role\'s icon shows against its own note: a filled box (System) draws its icon in its words\' color', () => {
+  // review 2026-12-06: the Overview's Slatebox box (the System look, filled and bordered dark blue) showed no
+  // icon: its globe was drawn in the border color, the same as the fill
+  const roles = Object.keys(ROLE_LOOKS)
+  const drawn = apply({ nodes: [] }, run(map(roles.map((r, i) => part(`p${i}`, r, `Part ${i}`))), { nodes: [] }).plans)
+  const lower = (c) => String(c || '').toLowerCase()
+  let checked = 0
+  roles.forEach((role, i) => {
+    const box = note(drawn, ID(`node:p${i}`))
+    const icon = note(drawn, ID(`icon:p${i}`))
+    if (!box || !icon || icon.image) return
+    checked += 1
+    assert.notEqual(lower(icon.backgroundColor), lower(box.backgroundColor), `${role}: its icon is not the color of its fill`)
+  })
+  assert.ok(checked >= 5, `icons checked: ${checked}`)
+  const sys = roles.indexOf('system')
+  assert.equal(lower(note(drawn, ID(`icon:p${sys}`)).backgroundColor), lower(ROLE_LOOKS.system.colors.foregroundColor), 'the System box\'s globe in its words\' color')
+})
+
 test('icons: an icon an earlier run put over two lines of a short note goes, and the words go back to the middle', () => {
   // as the first release of the role looks left a short two-line note: its icon on it, words at the bottom
   const desired = { ...map([part('mod', 'module', 'payments\npackages/payments')]), notes: [{ key: 'icons', text: 'Icons from Noun Project (public domain): code by BlockSurvey.' }] }

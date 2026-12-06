@@ -44,6 +44,7 @@ import { architectureSlateUrl } from '/imports/api/common/architecture-public.mj
 import { repoIsPrivate } from './public-view.mjs'
 import { createRepoSync } from './repo-sync.mjs'
 import { normalFolder, repoSyncBlock, repoSyncLine } from '../../common/recipes/repo-sync.mjs'
+import { recipePrincipal } from './principal.mjs'
 import { ARCHITECTURE, COMPANION_BRANCH, COMPANION_FOLDER, DIAGRAMS_AS_CODE, MAX_SLATES, companionBranch, companionId, companionReady, companionRepos, companionScope, companionFiles, documentsFor, followedFor, pageHide, pagesFor } from './companions.mjs'
 import { pastedSecretProblem, SECRET_FORMATS } from '/imports/api/common/pasted-secret.mjs'
 import { infraProvider } from '../../common/recipes/infra-providers.mjs'
@@ -1369,7 +1370,40 @@ export function createRecipeService(deps) {
     return out
   }
 
+  /**
+   * A Diagrams as code going away (Keep the diagrams in the repo turned off, its repository dropped, the
+   * recipe deleted) takes its "Synced with <repo> <file>" lines, conflicts and held notes off the slates
+   * with it: they said the slate is kept in step with a file, which is no longer so (review 2026-12-06:
+   * "Synced with" notes stayed on public slates after the sync was off). The slates' drawing stays.
+   */
+  async function clearSyncNotes(instance) {
+    const slates = deps.slates
+    if (!instance || instance.recipeId !== DIAGRAMS_AS_CODE || !slates?.read || !slates?.apply) return
+    const manifest = recipeFor(instance)?.manifest
+    if (!manifest) return
+    const rows = await notes.find({ instanceId: instance._id, kind: 'note' }).toArray()
+    const bySlate = new Map()
+    for (const row of rows) {
+      // its own lines only: a note a person changed is theirs (ownership.mjs), and stays
+      if (row.gone || row.owner === 'person' || !String(row.key || '').startsWith('note:')) continue
+      bySlate.set(row.slateId, [...(bySlate.get(row.slateId) || []), row.noteId])
+    }
+    const principal = recipePrincipal(instance, `clear:${instance._id}:${clock()}`, manifest, { direct: true })
+    for (const [slateId, noteIds] of bySlate) {
+      try {
+        const read = await slates.read(slateId)
+        const there = new Set((read?.slate?.nodes || []).map((n) => n?.options?.id).filter(Boolean))
+        const ids = noteIds.filter((id) => there.has(id)).slice(0, 50)
+        if (!ids.length) continue
+        await slates.apply(principal, slateId, { message: 'No longer kept in step with a file in the repository', operations: [{ kind: 'delete_nodes', target: { ids } }] }, read.revision)
+      } catch {
+        // a slate gone or changed meanwhile keeps its line until a person removes it: the recipe still goes
+      }
+    }
+  }
+
   async function purge(instanceId) {
+    await clearSyncNotes(await instances.findOne({ _id: instanceId }))
     await runs.updateMany({ instanceId, state: 'queued' }, { $set: { state: 'cancelled', finishedAt: new Date(clock()) } })
     const hookRows = await hooks.find({ 'scope.instanceId': instanceId }).toArray()
     for (const hook of hookRows) await deliveries.deleteMany({ hookId: hook._id })
