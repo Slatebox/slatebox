@@ -298,7 +298,7 @@ export default definePrompts([
     kind: 'system',
     slot: 'publicDraftLean',
     title: 'Public course builder: drafting again, leaner, after an answer with no course in it',
-    body: 'Your last answer held no course this builder could read. Answer with the draft_course_script tool and nothing else, its sections as a list (never as text). Keep this answer lean: {{sections}} sections, each a chapter, its exhibits, the interactions the plan asks for and its check; short steps in plain words. When the person\'s material comes with this message, it is cut to its opening this time: teach what it says and use the other confirmed sources for the rest.',
+    body: 'Your last answer held no course this builder could read. Answer with the draft_course_script tool and nothing else, its sections as a list (never as text). Keep this answer lean: {{sections}} sections, each a chapter, its exhibits, the interactions the plan asks for and its check; short steps in plain words, every choice of a check or a prediction 60 characters or fewer. When the person\'s material comes with this message, it is cut to its opening this time: teach what it says and use the other confirmed sources for the rest.',
     variables: { sections: server('integer') },
   },
   {

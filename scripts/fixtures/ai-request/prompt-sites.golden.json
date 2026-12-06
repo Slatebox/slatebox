@@ -10170,7 +10170,7 @@
                         "items": {
                           "type": "string"
                         },
-                        "description": "poll: 2 to 6 options."
+                        "description": "poll: 2 to 6 options, each 80 characters or fewer."
                       },
                       "labels": {
                         "type": "array",
@@ -10184,7 +10184,7 @@
                         "items": {
                           "type": "string"
                         },
-                        "description": "predict: 2 to 4 choices, each 60 characters or fewer."
+                        "description": "predict: 2 to 4 choices, each 60 characters or fewer, never the same words twice."
                       },
                       "answer": {
                         "description": "predict: the choice that happened. estimate: the true number. rank: every item first to last, when a source gives the order (leave it out for an opinion ranking)."
@@ -10306,7 +10306,7 @@
                             "items": {
                               "type": "string"
                             },
-                            "description": "single or multi: 2 to 4 choices, each 60 characters or fewer."
+                            "description": "single or multi: 2 to 4 choices, each 60 characters or fewer (a few words), told apart in their first words."
                           },
                           "answer": {
                             "description": "single: the right choice; multi: the right choices; truefalse: true or false."
@@ -10588,7 +10588,7 @@
                           "items": {
                             "type": "string"
                           },
-                          "description": "poll: 2 to 6 options."
+                          "description": "poll: 2 to 6 options, each 80 characters or fewer."
                         },
                         "labels": {
                           "type": "array",
@@ -10602,7 +10602,7 @@
                           "items": {
                             "type": "string"
                           },
-                          "description": "predict: 2 to 4 choices, each 60 characters or fewer."
+                          "description": "predict: 2 to 4 choices, each 60 characters or fewer, never the same words twice."
                         },
                         "answer": {
                           "description": "predict: the choice that happened. estimate: the true number. rank: every item first to last, when a source gives the order (leave it out for an opinion ranking)."
@@ -10724,7 +10724,7 @@
                               "items": {
                                 "type": "string"
                               },
-                              "description": "single or multi: 2 to 4 choices, each 60 characters or fewer."
+                              "description": "single or multi: 2 to 4 choices, each 60 characters or fewer (a few words), told apart in their first words."
                             },
                             "answer": {
                               "description": "single: the right choice; multi: the right choices; truefalse: true or false."
@@ -10874,7 +10874,7 @@
                               "items": {
                                 "type": "string"
                               },
-                              "description": "single or multi: 2 to 4 choices, each 60 characters or fewer."
+                              "description": "single or multi: 2 to 4 choices, each 60 characters or fewer (a few words), told apart in their first words."
                             },
                             "answer": {
                               "description": "single: the right choice; multi: the right choices; truefalse: true or false; estimate: the true number; rank: every item, first to last."
@@ -11186,7 +11186,7 @@
                     "items": {
                       "type": "string"
                     },
-                    "description": "poll: 2 to 6 options."
+                    "description": "poll: 2 to 6 options, each 80 characters or fewer."
                   },
                   "labels": {
                     "type": "array",
@@ -11200,7 +11200,7 @@
                     "items": {
                       "type": "string"
                     },
-                    "description": "predict: 2 to 4 choices, each 60 characters or fewer."
+                    "description": "predict: 2 to 4 choices, each 60 characters or fewer, never the same words twice."
                   },
                   "answer": {
                     "description": "predict: the choice that happened. estimate: the true number. rank: every item first to last, when a source gives the order (leave it out for an opinion ranking)."
@@ -11322,7 +11322,7 @@
                         "items": {
                           "type": "string"
                         },
-                        "description": "single or multi: 2 to 4 choices, each 60 characters or fewer."
+                        "description": "single or multi: 2 to 4 choices, each 60 characters or fewer (a few words), told apart in their first words."
                       },
                       "answer": {
                         "description": "single: the right choice; multi: the right choices; truefalse: true or false."
@@ -11472,7 +11472,7 @@
                         "items": {
                           "type": "string"
                         },
-                        "description": "single or multi: 2 to 4 choices, each 60 characters or fewer."
+                        "description": "single or multi: 2 to 4 choices, each 60 characters or fewer (a few words), told apart in their first words."
                       },
                       "answer": {
                         "description": "single: the right choice; multi: the right choices; truefalse: true or false; estimate: the true number; rank: every item, first to last."
@@ -11863,7 +11863,7 @@
                         "items": {
                           "type": "string"
                         },
-                        "description": "poll: 2 to 6 options."
+                        "description": "poll: 2 to 6 options, each 80 characters or fewer."
                       },
                       "labels": {
                         "type": "array",
@@ -11877,7 +11877,7 @@
                         "items": {
                           "type": "string"
                         },
-                        "description": "predict: 2 to 4 choices, each 60 characters or fewer."
+                        "description": "predict: 2 to 4 choices, each 60 characters or fewer, never the same words twice."
                       },
                       "answer": {
                         "description": "predict: the choice that happened. estimate: the true number. rank: every item first to last, when a source gives the order (leave it out for an opinion ranking)."
@@ -11999,7 +11999,7 @@
                             "items": {
                               "type": "string"
                             },
-                            "description": "single or multi: 2 to 4 choices, each 60 characters or fewer."
+                            "description": "single or multi: 2 to 4 choices, each 60 characters or fewer (a few words), told apart in their first words."
                           },
                           "answer": {
                             "description": "single: the right choice; multi: the right choices; truefalse: true or false."
@@ -12281,7 +12281,7 @@
                           "items": {
                             "type": "string"
                           },
-                          "description": "poll: 2 to 6 options."
+                          "description": "poll: 2 to 6 options, each 80 characters or fewer."
                         },
                         "labels": {
                           "type": "array",
@@ -12295,7 +12295,7 @@
                           "items": {
                             "type": "string"
                           },
-                          "description": "predict: 2 to 4 choices, each 60 characters or fewer."
+                          "description": "predict: 2 to 4 choices, each 60 characters or fewer, never the same words twice."
                         },
                         "answer": {
                           "description": "predict: the choice that happened. estimate: the true number. rank: every item first to last, when a source gives the order (leave it out for an opinion ranking)."
@@ -12417,7 +12417,7 @@
                               "items": {
                                 "type": "string"
                               },
-                              "description": "single or multi: 2 to 4 choices, each 60 characters or fewer."
+                              "description": "single or multi: 2 to 4 choices, each 60 characters or fewer (a few words), told apart in their first words."
                             },
                             "answer": {
                               "description": "single: the right choice; multi: the right choices; truefalse: true or false."
@@ -12567,7 +12567,7 @@
                               "items": {
                                 "type": "string"
                               },
-                              "description": "single or multi: 2 to 4 choices, each 60 characters or fewer."
+                              "description": "single or multi: 2 to 4 choices, each 60 characters or fewer (a few words), told apart in their first words."
                             },
                             "answer": {
                               "description": "single: the right choice; multi: the right choices; truefalse: true or false; estimate: the true number; rank: every item, first to last."
@@ -12978,7 +12978,7 @@
                         "items": {
                           "type": "string"
                         },
-                        "description": "poll: 2 to 6 options."
+                        "description": "poll: 2 to 6 options, each 80 characters or fewer."
                       },
                       "labels": {
                         "type": "array",
@@ -12992,7 +12992,7 @@
                         "items": {
                           "type": "string"
                         },
-                        "description": "predict: 2 to 4 choices, each 60 characters or fewer."
+                        "description": "predict: 2 to 4 choices, each 60 characters or fewer, never the same words twice."
                       },
                       "answer": {
                         "description": "predict: the choice that happened. estimate: the true number. rank: every item first to last, when a source gives the order (leave it out for an opinion ranking)."
@@ -13114,7 +13114,7 @@
                             "items": {
                               "type": "string"
                             },
-                            "description": "single or multi: 2 to 4 choices, each 60 characters or fewer."
+                            "description": "single or multi: 2 to 4 choices, each 60 characters or fewer (a few words), told apart in their first words."
                           },
                           "answer": {
                             "description": "single: the right choice; multi: the right choices; truefalse: true or false."
@@ -13396,7 +13396,7 @@
                           "items": {
                             "type": "string"
                           },
-                          "description": "poll: 2 to 6 options."
+                          "description": "poll: 2 to 6 options, each 80 characters or fewer."
                         },
                         "labels": {
                           "type": "array",
@@ -13410,7 +13410,7 @@
                           "items": {
                             "type": "string"
                           },
-                          "description": "predict: 2 to 4 choices, each 60 characters or fewer."
+                          "description": "predict: 2 to 4 choices, each 60 characters or fewer, never the same words twice."
                         },
                         "answer": {
                           "description": "predict: the choice that happened. estimate: the true number. rank: every item first to last, when a source gives the order (leave it out for an opinion ranking)."
@@ -13532,7 +13532,7 @@
                               "items": {
                                 "type": "string"
                               },
-                              "description": "single or multi: 2 to 4 choices, each 60 characters or fewer."
+                              "description": "single or multi: 2 to 4 choices, each 60 characters or fewer (a few words), told apart in their first words."
                             },
                             "answer": {
                               "description": "single: the right choice; multi: the right choices; truefalse: true or false."
@@ -13682,7 +13682,7 @@
                               "items": {
                                 "type": "string"
                               },
-                              "description": "single or multi: 2 to 4 choices, each 60 characters or fewer."
+                              "description": "single or multi: 2 to 4 choices, each 60 characters or fewer (a few words), told apart in their first words."
                             },
                             "answer": {
                               "description": "single: the right choice; multi: the right choices; truefalse: true or false; estimate: the true number; rank: every item, first to last."
@@ -13967,7 +13967,7 @@
     }
   },
   "learn.public:draftLean": {
-    "systemLast": "Your last answer held no course this builder could read. Answer with the draft_course_script tool and nothing else, its sections as a list (never as text). Keep this answer lean: 4 sections, each a chapter, its exhibits, the interactions the plan asks for and its check; short steps in plain words. When the person's material comes with this message, it is cut to its opening this time: teach what it says and use the other confirmed sources for the rest.",
+    "systemLast": "Your last answer held no course this builder could read. Answer with the draft_course_script tool and nothing else, its sections as a list (never as text). Keep this answer lean: 4 sections, each a chapter, its exhibits, the interactions the plan asks for and its check; short steps in plain words, every choice of a check or a prediction 60 characters or fewer. When the person's material comes with this message, it is cut to its opening this time: teach what it says and use the other confirmed sources for the rest.",
     "prompts": [
       {
         "role": "user",
@@ -14209,7 +14209,7 @@
                     "items": {
                       "type": "string"
                     },
-                    "description": "poll: 2 to 6 options."
+                    "description": "poll: 2 to 6 options, each 80 characters or fewer."
                   },
                   "labels": {
                     "type": "array",
@@ -14223,7 +14223,7 @@
                     "items": {
                       "type": "string"
                     },
-                    "description": "predict: 2 to 4 choices, each 60 characters or fewer."
+                    "description": "predict: 2 to 4 choices, each 60 characters or fewer, never the same words twice."
                   },
                   "answer": {
                     "description": "predict: the choice that happened. estimate: the true number. rank: every item first to last, when a source gives the order (leave it out for an opinion ranking)."
@@ -14345,7 +14345,7 @@
                         "items": {
                           "type": "string"
                         },
-                        "description": "single or multi: 2 to 4 choices, each 60 characters or fewer."
+                        "description": "single or multi: 2 to 4 choices, each 60 characters or fewer (a few words), told apart in their first words."
                       },
                       "answer": {
                         "description": "single: the right choice; multi: the right choices; truefalse: true or false."
@@ -14495,7 +14495,7 @@
                         "items": {
                           "type": "string"
                         },
-                        "description": "single or multi: 2 to 4 choices, each 60 characters or fewer."
+                        "description": "single or multi: 2 to 4 choices, each 60 characters or fewer (a few words), told apart in their first words."
                       },
                       "answer": {
                         "description": "single: the right choice; multi: the right choices; truefalse: true or false; estimate: the true number; rank: every item, first to last."

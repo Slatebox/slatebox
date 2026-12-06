@@ -1017,9 +1017,17 @@ test('repairToCompile: an interaction the compiler cannot draw goes, not the who
   await w.builder.answer({ kind: 'person', userId: 'ann' }, { draftId: started.draftId, audience: 'new', minutes: 15 })
   const { sources } = await w.drafts.findOne({ _id: started.draftId })
   const draft = varied(DRAFT)
-  // a section question whose choice is longer than a board's 60 characters: the compiler refuses the whole course
-  draft.sections[0].check.questions[0] = q('Who launched it?', ['a4'], { choices: ['The Soviet Union, with a rocket built from a missile design of the time', 'NASA'], answer: 'NASA' })
+  // a section question whose choice is longer than a board's 60 characters: the draft's reading now cuts it at a word
+  // (fix/course-choice-length), so it reaches repairToCompile only when it got past that reading; put it back there
+  const long = 'The Soviet Union, with a rocket built from a missile design of the time'
+  draft.sections[0].check.questions[0] = q('Who launched it?', ['a4'], { choices: [long, 'NASA'], answer: 'NASA' })
   const { parts } = partsFromDraft(draft, { sources })
+  const asRead = scriptFrom(parts, { sources })
+  assert.equal(compileDraft(asRead.script, asRead.path).ok, true, 'the draft as read compiles')
+  const check = parts.find((p) => p.sectionId === 's1').steps.find((st) => st.kind === 'eraCheck')
+  assert.equal(check.questions[0].prompt, 'Who launched it?')
+  assert.ok(check.questions[0].choices[0].length <= 60)
+  check.questions[0] = { ...check.questions[0], choices: [long, 'NASA'], answer: 'NASA' }
   const made = scriptFrom(parts, { sources })
   assert.equal(compileDraft(made.script, made.path).ok, false)
   const fixed = repairToCompile(parts, { sources })

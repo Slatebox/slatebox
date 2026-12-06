@@ -1,3 +1,7 @@
+// Course choice length (fix/course-choice-length, 2026-12-06): the draft tool says a poll option is 80 characters or
+// fewer and a choice is told apart in its first words, and the lean draft keeps every choice to 60, so the six
+// learn.public sites that carry the draft tool (draft, draftResources, draftLean, improve, revise, polish) were captured
+// again; every other site kept its bytes.
 // Post-to-course fixes (ptc2, 2026-12-06): learn.public:material reads what the person typed beside their post (asked) and
 // names a chore like cleaning a garage; two sites recorded new (materialAsked, and draftLean: the draft asked again,
 // leaner, after an answer with no course in it). Every other site kept its bytes.
