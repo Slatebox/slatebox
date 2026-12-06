@@ -132,8 +132,11 @@ export const manifest = Object.freeze({
   cost: Object.freeze({ class: 'high', tokensPerRun: [0, 64000], vendorCallsPerRun: [2, 200] }),
   // the architect's requests are charged as 'architecture': the free agent allowance first (metering.mjs recipeFeature)
   aiFeature: 'architecture',
+  // out of agent allowance or credits, it still draws from the code alone (labels off) and the run ends partial
+  // (enterprise/server/recipes/metering.mjs withRecipeAI)
+  fallback: 'code',
   // The install wizard (enterprise/common/recipes/install-plan.mjs): what it picks and asks, and its defaults.
-  install: { projectName: 'Living architecture: code', picks: ['repos'], options: ['prComments', 'keepInRepo', 'labels'], defaults: { keepInRepo: true, prComments: true }, pickDefaults: { repos: 'all-if-at-most-max' }, access: 'Reads code structure, READMEs and pull requests; sends names, never code, to the agent. It comments on a pull request and writes Mermaid files to one branch only when you allow it.', updates: 'Update on every push and nightly' },
+  install: { projectName: 'Living architecture: code', picks: ['repos'], options: ['prComments', 'keepInRepo', 'labels'], defaults: { keepInRepo: true, prComments: true }, access: 'Reads code structure, READMEs and pull requests; sends names, never code, to the agent. It comments on a pull request and writes Mermaid files to one branch only when you allow it.', updates: 'Update on every push and nightly' },
   // settings an earlier version had, dropped from a saved config before it is checked (the views no
   // longer draw module graphs)
   // (v2: the service map moved to Living architecture: infrastructure)

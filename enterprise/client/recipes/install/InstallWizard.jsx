@@ -64,6 +64,8 @@ export default function InstallWizard({ recipeKey, signedIn, Account = null, arm
   const [hook, setHook] = useState(null)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
+  // what helps with the error (a refusal's details.action: credits, github-access)
+  const [errorAction, setErrorAction] = useState(null)
   const [note] = useState(() => returnNote(new URLSearchParams(location.search)))
   const [restarted, setRestarted] = useState(false)
   // a click here (or signing in here, or a vendor's return to this setup) lets the preview run on its own
@@ -89,13 +91,14 @@ export default function InstallWizard({ recipeKey, signedIn, Account = null, arm
   }, [])
   const act = useCallback(async (what, fn, { keepAsked = false, user = true } = {}) => {
     if (user) setArmed(true)
-    setBusy(what); setError('')
+    setBusy(what); setError(''); setErrorAction(null)
     try {
       const next = take(await fn())
       if (!keepAsked) setAsked(null)
       return next
     } catch (e) {
       setError(recipeErrorWords(e))
+      setErrorAction(typeof e?.details?.action === 'string' ? e.details.action : null)
       return null
     } finally { setBusy('') }
   }, [take])
@@ -162,7 +165,7 @@ export default function InstallWizard({ recipeKey, signedIn, Account = null, arm
             {current === 'connect' && <Connect {...stepProps} note={note} />}
             {current === 'choose' && <Choose {...stepProps} />}
             {current === 'options' && <Options {...stepProps} />}
-            {current === 'preview' && <Preview {...stepProps} preview={preview} error={error} onChange={() => setAsked(plan.some((s) => s.id === 'options') ? 'options' : 'choose')} />}
+            {current === 'preview' && <Preview {...stepProps} preview={preview} error={error} errorAction={errorAction} onChange={() => setAsked(plan.some((s) => s.id === 'options') ? 'options' : 'choose')} />}
             {current === 'turnOn' && <TurnOn {...stepProps} preview={preview} hook={hook} onSeeAgain={() => runPreview()} />}
           </>
         )}

@@ -12,6 +12,7 @@
 // Ledger rows: facts:<repo>, model:<repo>, live:<provider> (the last answer). Cursor: shas, the drift
 // keys last seen (drift_found/drift_cleared), the clusters drawn (their slates go when they go), deploy stamps.
 import { shortSha } from '../_github-code/look.mjs'
+import { noneReadable, unreadableRepo, unreadableWords } from '../_github-code/unreadable.mjs'
 import { infraFactsAt } from './scan.mjs'
 import { buildInfraModel } from './model.mjs'
 import { findDrift } from './drift.mjs'
@@ -101,28 +102,38 @@ export default async function run(ctx) {
   const github = ctx.vendor.github
   const stats = { repos: 0, full: 0, incremental: 0, same: 0 }
 
-  for (const repo of reposOf(trigger, config)) {
-    const head = await github.head(repo)
-    const stored = (await ctx.ledger.get(`facts:${repo}`)) ?? null
-    const scan = await infraFactsAt(github, repo, head.sha, { config, stored })
-    stats.repos += 1
-    stats[scan.mode] += 1
-    if (scan.mode === 'same' && (await ctx.ledger.get(`model:${repo}`))) {
-      ctx.log('info', 'unchanged', `${repo} is at ${shortSha(head.sha)} as before`)
-      continue
+  // one repository the GitHub App cannot read is skipped with a note naming it; the others are drawn
+  const touched = reposOf(trigger, config)
+  const unreadable = []
+  for (const repo of touched) {
+    try {
+      const head = await github.head(repo)
+      const stored = (await ctx.ledger.get(`facts:${repo}`)) ?? null
+      const scan = await infraFactsAt(github, repo, head.sha, { config, stored })
+      stats.repos += 1
+      stats[scan.mode] += 1
+      if (scan.mode === 'same' && (await ctx.ledger.get(`model:${repo}`))) {
+        ctx.log('info', 'unchanged', `${repo} is at ${shortSha(head.sha)} as before`)
+        continue
+      }
+      const before = (await ctx.ledger.get(`model:${repo}`)) ?? null
+      const model = { ...buildInfraModel({ repo, sha: head.sha, facts: scan.facts }), branch: head.defaultBranch, at: now }
+      await ctx.ledger.upsert([
+        { key: `facts:${repo}`, kind: 'facts', data: { sha: scan.sha, configKey: scan.configKey, facts: scan.facts } },
+        { key: `model:${repo}`, kind: 'model', data: model },
+      ])
+      if (scan.skipped?.length) ctx.log('warn', 'files_skipped', `${scan.skipped.length} files over 1 MB in ${repo} were not read`)
+      ctx.log('info', `scan_${scan.mode}`, `${repo} @ ${shortSha(head.sha)}: ${model.resources.length} resources, ${model.clusters.length} clusters, ${model.deploys.length} deploy workflows`)
+      if (!before || resourceKeys(before) !== resourceKeys(model) || (before.deploys || []).length !== model.deploys.length)
+        ctx.emit('infrastructure.updated', { repo, sha: head.sha, resources: model.resources.length, clusters: model.clusters.length, workflows: model.deploys.length })
+      cursor.repos[repo] = { sha: head.sha, at: now }
+    } catch (error) {
+      if (!unreadableRepo(error)) throw error
+      ctx.log('warn', 'repo_unreadable', unreadableWords(repo))
+      unreadable.push(repo)
     }
-    const before = (await ctx.ledger.get(`model:${repo}`)) ?? null
-    const model = { ...buildInfraModel({ repo, sha: head.sha, facts: scan.facts }), branch: head.defaultBranch, at: now }
-    await ctx.ledger.upsert([
-      { key: `facts:${repo}`, kind: 'facts', data: { sha: scan.sha, configKey: scan.configKey, facts: scan.facts } },
-      { key: `model:${repo}`, kind: 'model', data: model },
-    ])
-    if (scan.skipped?.length) ctx.log('warn', 'files_skipped', `${scan.skipped.length} files over 1 MB in ${repo} were not read`)
-    ctx.log('info', `scan_${scan.mode}`, `${repo} @ ${shortSha(head.sha)}: ${model.resources.length} resources, ${model.clusters.length} clusters, ${model.deploys.length} deploy workflows`)
-    if (!before || resourceKeys(before) !== resourceKeys(model) || (before.deploys || []).length !== model.deploys.length)
-      ctx.emit('infrastructure.updated', { repo, sha: head.sha, resources: model.resources.length, clusters: model.clusters.length, workflows: model.deploys.length })
-    cursor.repos[repo] = { sha: head.sha, at: now }
   }
+  if (unreadable.length && unreadable.length === touched.length && touched.length === (config.repos || []).length) throw noneReadable(unreadable)
   if (trigger.kind === 'inbound' && trigger.input?.env && trigger.input?.version) {
     cursor.deploys[trigger.input.env] = { version: trigger.input.version, service: trigger.input.service ?? null, at: now }
   }
@@ -171,5 +182,5 @@ export default async function run(ctx) {
   const summary = models.length
     ? `${models.map((m) => `${m.repo} @ ${shortSha(m.sha)}`).join(', ')}: ${total} resources, ${clusters.length} cluster${clusters.length === 1 ? '' : 's'}${drift ? `, ${drift.items.length} drift item${drift.items.length === 1 ? '' : 's'}` : ''}.`
     : 'No repository read yet.'
-  return { desired: { slates, drop }, writes: [], summary, stats }
+  return { desired: { slates, drop, ...(unreadable.length && { partial: 'unreadable' }) }, writes: [], summary, stats }
 }

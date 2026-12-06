@@ -98,7 +98,6 @@ export const manifest = Object.freeze({
     // the repositories, then the clouds to compare them with (none is fine: Connect on each, right there)
     picks: ['repos', 'live'],
     options: [],
-    pickDefaults: { repos: 'all-if-at-most-max' },
     access: 'Reads infrastructure files (Terraform, Kubernetes, Helm, compose, GitHub Actions, Dockerfiles). Clouds you connect are only listed and described, never changed.',
     updates: 'Update on every push and every 6 hours',
   },

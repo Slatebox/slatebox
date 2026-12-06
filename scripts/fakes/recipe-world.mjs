@@ -18,7 +18,8 @@ import { createMemoryDb } from './mongo-memory.mjs'
 import { createFakeProjectsApi } from './projects-api.mjs'
 import { createFakeSlates } from './recipe-slates.mjs'
 
-export function createRecipeWorld({ recipes = [], now = Date.UTC(2026, 10, 27, 12), via = 'cloud', vendors = {}, realVendors = {}, ai = [], saveLimits } = {}) {
+// withAI: the metered action a run's agent work is wrapped in (metering.mjs withRecipeAI over a fake meter), else none
+export function createRecipeWorld({ recipes = [], now = Date.UTC(2026, 10, 27, 12), via = 'cloud', vendors = {}, realVendors = {}, ai = [], saveLimits, withAI } = {}) {
   const db = createMemoryDb()
   const store = createRecipeStore((name) => db[name])
   let at = now
@@ -96,6 +97,7 @@ export function createRecipeWorld({ recipes = [], now = Date.UTC(2026, 10, 27, 1
       store, queue, clock, recipeFor, projects: projects.api, switches, vendors: vendorPlugins, slates: slates.adapter, permissions, outbound, intercepts, complete,
       audit, notify: async (u, m) => { notices.push({ to: u, ...m }) }, onPaused, firstName: async (id) => (id === 'ana' ? 'Ana' : null), origin: () => 'https://app.test',
       onRunDone: (instance) => (instance?.recipeId === 'github-architecture' ? service?.refreshCompanions(instance._id) : null),
+      ...(withAI && { withAI }),
     })
     const slateSaves = createSlateSaveListener({ store, queue, clock, ...(saveLimits && { limits: saveLimits }) })
     service = createRecipeService({

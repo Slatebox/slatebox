@@ -26,6 +26,7 @@ import { recipeTemplate } from '/imports/api/common/recipe-templates.mjs'
 import { APPLY_AUTO_HELP, APPLY_AUTO_LABEL, alsoOffer, runFinished, runLine, turnOnWrites } from '../wizardModel.mjs'
 import PreviewShown from './PreviewShown'
 import StepActions from './StepActions'
+import RunNote from './RunNote'
 
 function Progress({ view, refresh }) {
   const { run } = useTracker(() => {
@@ -40,6 +41,7 @@ function Progress({ view, refresh }) {
   return (
     <Box aria-live="polite" sx={{ display: 'grid', gap: 1 }} data-install-progress={run?.state || 'waiting'}>
       <Typography role="status" fontWeight={done ? 700 : 400} sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>{!done && <CircularProgress size={18} />}{runLine(run)}</Typography>
+      {done && run?.note?.action && <RunNote action={run.note.action} githubUrl={(view.connect || []).find((c) => c.vendor === 'github')?.url || null} />}
       {done && (view.slates || []).length > 0 && (
         <Box component="ul" sx={{ m: 0, pl: 2.5 }} data-install-ready="">
           {view.slates.map((s) => <li key={s.shareId}><RouterLink to={`/canvas/${s.shareId}`}>{s.name}</RouterLink></li>)}
@@ -80,7 +82,7 @@ export default function TurnOn({ view, busy, set, act, refresh, installId, previ
   return (
     <Box sx={{ display: 'grid', gap: 2 }}>
       <Box aria-live="polite">
-        {preview ? <PreviewShown preview={preview} /> : <Button size="small" onClick={onSeeAgain} disabled={Boolean(busy)}>See the preview again</Button>}
+        {preview ? <PreviewShown preview={preview} githubUrl={(view.connect || []).find((c) => c.vendor === 'github')?.url || null} /> : <Button size="small" onClick={onSeeAgain} disabled={Boolean(busy)}>See the preview again</Button>}
       </Box>
       {turnOnWrites(view) && <Typography fontWeight={600} data-install-writes="">{turnOnWrites(view)}</Typography>}
       <Box>

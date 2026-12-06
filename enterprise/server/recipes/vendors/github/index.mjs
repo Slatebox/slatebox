@@ -83,6 +83,21 @@ export function createVendor(deps) {
     })
   }
 
+  // The repositories an installation can read now (installation token, paged), or null when GitHub did not answer.
+  async function installationRepos(installationId) {
+    const repos = []
+    for (let page = 1; page <= 10; page += 1) {
+      const res = await fetch(`${await apiBase()}/installation/repositories?per_page=100&page=${page}`, {
+        headers: { authorization: `Bearer ${await tokens.token(installationId)}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'Slatebox-Recipes' },
+      })
+      if (!res.ok) return page === 1 ? null : repos
+      const data = await res.json()
+      repos.push(...(data.repositories || []).map((r) => r.full_name))
+      if ((data.repositories || []).length < 100) break
+    }
+    return repos
+  }
+
   async function installationFor(instance) {
     const installationId = instance?.match?.github?.installationId
     if (!installationId) throw signInNeeded('Install Slatebox on GitHub and pick the repositories for this recipe.')
@@ -117,17 +132,7 @@ export function createVendor(deps) {
         apiBase,
         async installationInfo(installationId) {
           const info = await tokens.installation(installationId)
-          // The repositories the installation holds (installation token, paged).
-          const repos = []
-          for (let page = 1; page <= 10; page += 1) {
-            const res = await fetch(`${await apiBase()}/installation/repositories?per_page=100&page=${page}`, {
-              headers: { authorization: `Bearer ${await tokens.token(installationId)}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'Slatebox-Recipes' },
-            })
-            if (!res.ok) break
-            const data = await res.json()
-            repos.push(...(data.repositories || []).map((r) => r.full_name))
-            if ((data.repositories || []).length < 100) break
-          }
+          const repos = (await installationRepos(installationId)) || []
           return { account: info.account?.login ?? null, accountType: info.account?.type ?? null, suspended: Boolean(info.suspended_at), allRepos: info.repository_selection === 'all', repos }
         },
         later,
@@ -177,6 +182,25 @@ export function createVendor(deps) {
       const holds = seen.find((doc) => doc.allRepos || repos.every((r) => (doc.repos || []).includes(r)))
       if (!holds) throw Object.assign(new Error(`Install Slatebox on GitHub for ${repos.join(', ')} first.`), { status: 409, code: 'github_not_installed' })
       return { ...match, github: { ...match.github, installationId: String(holds._id ?? holds.installationId) } }
+    },
+    /**
+     * The repository picker's choices for a person: each repository the Slatebox App's installations they can
+     * see hold, checked against what each installation can read now (GitHub's list, read live). One it cannot
+     * read (renamed, deleted, taken out of the App's access) stays listed, marked unreadable with how to fix it,
+     * and the picker never ticks it (DOGFOOD-ARCH-3, 2026-12-05). When GitHub does not answer, the kept list.
+     * → [{ value, label, unreadable?, hint? }]
+     */
+    async repoOptions(userId) {
+      const out = []
+      for (const i of await stores.installations.forUser(userId)) {
+        const readable = await installationRepos(i.installationId).catch(() => null)
+        const label = (repo) => (i.account ? `${repo} (${i.account})` : repo)
+        for (const repo of i.repos) {
+          if (readable && !readable.includes(repo)) out.push({ value: repo, label: `${label(repo)}: Slatebox can't read it`, unreadable: true, hint: `Slatebox can't read ${repo}: give the Slatebox GitHub App access to it on GitHub, or leave it out.` })
+          else out.push({ value: repo, label: label(repo) })
+        }
+      }
+      return out
     },
     /** Where "Install Slatebox on GitHub" goes: GitHub's install screen, with Slatebox's signed state. */
     async installUrl(userId, target = null) {
