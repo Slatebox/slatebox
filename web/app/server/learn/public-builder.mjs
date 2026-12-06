@@ -1938,6 +1938,10 @@ export function manualFixOf({ itemId, detail = '', sectionId, section, sections 
         text: `Or pick the source behind ${name} in "${section}" yourself.` }
     }
   }
+  // leaving it out only where the course keeps its shape: one of several sections, never the overview, the finale or the
+  // last section (any of those gone, publish refuses the course: a dead end of its own)
+  const others = list(sections).filter((s) => s.kind === 'section' && s.sectionId !== sectionId && s.status !== 'discarded')
+  if (part.kind !== 'section' || !others.length) return null
   return { action: 'discard', sectionId, label: 'Leave it out', text: `Or leave "${section}" out of the course: what keeps it from being shared goes with it.` }
 }
 
@@ -3230,6 +3234,10 @@ export function createPublicCourseBuilder({
    * once, so a fixed course can be shared straight away. → the saved draft
    */
   async function authorFix(draft, index, section, { action, stepId, spec, citeIds }) {
+    // a section left out is not changed by hand (that would bring it back unseen); a change waiting on it would, kept
+    // later, silently replace the author's fix (keep takes the pending version, built before it)
+    if (section.status === 'discarded') throw problem(409, 'section_left_out', 'This section is left out of the course. Bring it back first, then fix it.')
+    if (section.pending !== null && section.pending !== undefined) throw problem(409, 'pending_change', 'A change to this section is waiting. Keep it or discard it first, then fix it yourself.')
     if (section.versions.length >= PUBLIC_BUILD_LIMITS.versions) throw problem(409, 'too_many_versions', 'This section has been changed as often as it can be. Keep or discard it.')
     const base = section.versions[section.current]
     const steps = structuredClone(base.steps)

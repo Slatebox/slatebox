@@ -1816,7 +1816,9 @@ test('coaching keeps what publish refuses offered whatever was tried; a source m
   assert.deepEqual({ action: other.manual.action, sectionId: other.manual.sectionId }, { action: 'discard', sectionId: 's2' })
   for (const sug of stuck.suggestions) assert.doesNotMatch(`${sug.text} ${sug.manual.text}`, ID_WORDS)
   // the agent out of time: the blockers carry the manual path before anything was tried
-  assert.ok(coachingOf({ rubric, quality, sections, agent: false }).suggestions.every((s) => s.manual))
+  assert.ok(coachingOf({ rubric, quality, sections, agent: false, sources: [{ id: 'a1', title: 'Pro Git' }] }).suggestions.every((s) => s.manual))
+  // with no source to cite, the overview's blocker has no way by hand: leaving the overview out would break the course
+  assert.deepEqual(coachingOf({ rubric, quality, sections, agent: false }).suggestions.map((s) => [s.sectionId, s.manual?.action || null]), [['s1', 'discard'], ['overview', null], ['s2', 'discard']])
   // a craft suggestion tried and put back is not offered again
   const craft = coachingOf({ rubric, quality: { items: [{ id: 'rubric', pass: false, severity: 'error', label: 'Quality review' }, { id: 'engagement', pass: false, severity: 'error', label: 'At least 2 polls', fix: { action: 'revise', sectionId: 's2', message: 'Add a poll.' } }] }, sections })
   assert.equal(craft.suggestions.length, 1)
@@ -1864,4 +1866,29 @@ test('a kept improve round that leaves the blocker in place offers the manual pa
   assert.equal(out.coaching.usable, false, 'but the check is still short')
   assert.equal(blockerOf(out.coaching)?.text, SHORT_CHECK)
   assert.equal(blockerOf(out.coaching).manual?.action, 'question')
+})
+
+test('the author\'s own fix never lands where it would be lost or bring a section back unseen; leaving it out never breaks the course', async () => {
+  const w = world()
+  const d = await ready(w)
+  // markup in the author's question is refused, never drawn
+  await assert.rejects(w.builder.component(guest, { draftId: d.draftId, sectionId: 's1', action: 'question', component: { kind: 'check', question: q('<img src=x onerror=alert(1)> what?', ['a4'], { choices: ['<script>alert(1)</script>', 'b'], answer: 'b' }) } }), (e) => e.status === 422)
+  // a change waiting on the section: keep would take that version (built before the fix) and drop the author's fix
+  await w.builder.revise(guest, { draftId: d.draftId, sectionId: 's1', message: 'Shorter please' })
+  await assert.rejects(w.builder.component(guest, { draftId: d.draftId, sectionId: 's1', action: 'question', component: myQuestion }), (e) => e.status === 409 && e.code === 'pending_change')
+  // a section left out stays out: fixing it by hand does not bring it back
+  await w.builder.discard(guest, { draftId: d.draftId, sectionId: 's2' })
+  await assert.rejects(w.builder.component(guest, { draftId: d.draftId, sectionId: 's2', action: 'question', component: myQuestion }), (e) => e.status === 409 && e.code === 'section_left_out')
+  assert.equal((await w.drafts.findOne({ _id: d.draftId })).sections.find((s) => s.sectionId === 's2').status, 'discarded')
+  // someone else's build: not found
+  await assert.rejects(w.builder.component({ kind: 'person', userId: 'mallory' }, { draftId: d.draftId, sectionId: 's1', action: 'cite', stepId: 'x', citeIds: ['a4'] }), (e) => e.status === 404)
+  // leave it out: only one of several sections, never the overview, the finale or the last section
+  const shape = [
+    { sectionId: 'overview', kind: 'overview', status: 'kept', title: 'Overview', steps: [] },
+    { sectionId: 's1', kind: 'section', status: 'kept', title: 'Only', steps: [] },
+    { sectionId: 's2', kind: 'section', status: 'discarded', title: 'Gone', steps: [] },
+    { sectionId: 'finale', kind: 'finale', status: 'kept', title: 'Wrap', steps: [] },
+  ]
+  for (const sectionId of ['overview', 's1', 'finale']) assert.equal(manualFixOf({ itemId: 'publish_ready', sectionId, section: 'X', sections: shape }), null, sectionId)
+  assert.equal(manualFixOf({ itemId: 'publish_ready', sectionId: 's1', section: 'X', sections: shape.map((s) => (s.sectionId === 's2' ? { ...s, status: 'kept' } : s)) })?.action, 'discard')
 })
