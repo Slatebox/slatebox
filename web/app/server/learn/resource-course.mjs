@@ -69,12 +69,30 @@ export function textShares(lengths, total = RESOURCE_BUILD.chars) {
 const TYPE_OF = Object.freeze({ url: 'article', text: 'page', upload: 'page', slate: 'page' })
 
 /**
+ * A byline as a name: one space between words and none inside a handle or a domain a page split with markup or a
+ * stray space ("swyx .ai" is swyx.ai, "@ jane" is @jane), none before a comma or a colon, and no "By" in front or
+ * separator left at either end. → string
+ */
+export function normalizeByline(value, max = 120) {
+  return String(value ?? '')
+    .replace(/[\u0000-\u001f\u007f\u200b-\u200f\u2060\ufeff]+/g, ' ') // eslint-disable-line no-control-regex
+    .replace(/\s+/g, ' ')
+    .replace(/(?<=[\p{L}\p{N}_])\s+(?=\.[\p{L}\p{N}])/gu, '')
+    .replace(/(^|\s)@\s+(?=[\p{L}\p{N}_])/gu, '$1@')
+    .replace(/\s+(?=[,;:!?])/g, '')
+    .replace(/^\s*(?:written\s+)?by\s+/i, '')
+    .replace(/^[\s,;:|·•—–-]+|[\s,;:|·•—–-]+$/g, '')
+    .trim()
+    .slice(0, max)
+}
+
+/**
  * Who a resource is credited to: its own author; for a page read from the web with none named, its site (never the
  * person who shared it: "Based on <their post> by <me>" would put their name on someone else's work); for what the
  * person pasted, attached or drew, the name they gave. → string ('' when none)
  */
 export function creditFor(resource, credit = '', max = 120) {
-  const own = words(resource?.author, max)
+  const own = normalizeByline(words(resource?.author, max), max)
   if (own) return own
   if (resource?.kind === 'url') return words(resource?.site, max)
   return words(credit, max)
@@ -166,7 +184,7 @@ export const TALK_TOOL = Object.freeze({
  */
 export function talkRequest({ resources, brief = '', message = '', lengths = [], turn = 0 }) {
   const summary = list(resources).map((r, i) => ({
-    id: `r${i + 1}`, kind: r.kind, title: words(r.title, 200), by: words(r.author || r.site, 120), words: r.words || 0,
+    id: `r${i + 1}`, kind: r.kind, title: words(r.title, 200), by: normalizeByline(r.author) || words(r.site, 120), words: r.words || 0,
     opening: String(r.text || '').slice(0, RESOURCE_BUILD.talkCharsEach),
   }))
   return {
