@@ -30,6 +30,11 @@ ui ux qa pm faq usa us uk eu nyc sf la mvp b2b b2c saas crm erp pdf csv sql html
 list outline summarize summary walk set setup organize run manage get want need like let lets think brainstorm
 idea ideas hi hello hey thanks okay ok yes`.split(/\s+/).filter(Boolean))
 
+// Places everyone knows, named as where something happens, not as the person's own brand to look up (PH phone walk on
+// PROD, 2026-12-06: "A launch plan for our Product Hunt launch next Tuesday" was answered "did you mean hunt.com …, or
+// hunt.io (Threat Hunting Platform)?"). Their words are left out before names are found; a site named outright is still read.
+const KNOWN_PLACES = /\b(?:product\s+hunt|hacker\s+news|show\s+hn|ask\s+hn|y\s+combinator|indie\s+hackers|app\s+store|play\s+store|google\s+play|chrome\s+web\s+store|kickstarter|indiegogo|reddit|twitter|linkedin|facebook|instagram|tiktok|youtube|threads|bluesky|mastodon|discord|slack|zoom|google\s+meet|microsoft\s+teams)\b/gi
+
 const ORDINAL_OR_UNIT = /^(?:\d+(?:st|nd|rd|th|s|x|k|m|b|d|h|am|pm|px|gb|mb|kb|tb|ms|hz|mm|cm|km|kg|lb|lbs|ft|in|yr|yrs)|[qhv]\d{1,2}|\d+)$/i
 
 /** A token as a domain label ("k12", "acme-labs"), or null. */
@@ -46,7 +51,7 @@ export function nameLabel(raw) {
  * caller reads that site); hyphenated K-12 is a phrase, not a name.
  */
 export function nameCandidates(words, max = GUESS_LIMITS.names) {
-  const text = String(words ?? '').slice(0, 1200)
+  const text = String(words ?? '').slice(0, 1200).replace(KNOWN_PLACES, (place) => ' '.repeat(place.length))
   const found = []
   for (const match of text.matchAll(/(^|[\s(,;:"“‘'])([A-Za-z0-9][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*)(?=$|[\s),;:!?."”’']|’s|'s)/g)) {
     const token = match[2]

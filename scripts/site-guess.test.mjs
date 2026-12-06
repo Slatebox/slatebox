@@ -22,6 +22,16 @@ test('candidates: short distinctive tokens and names, never common words, at mos
   assert.equal(nameCandidates('a b c x1y2 Foo1 Bar2 Baz3').length, GUESS_LIMITS.names)
 })
 
+// PH phone walk on PROD (2026-12-06): "A launch plan for our Product Hunt launch next Tuesday" asked "did you mean hunt.com …,
+// or hunt.io (Threat Hunting Platform)?". A place everyone knows, named as where something happens, is not a brand to look up.
+test('candidates: Product Hunt, Hacker News and other well-known places are never guessed', () => {
+  assert.deepEqual(nameCandidates('A launch plan for our Product Hunt launch next Tuesday'), [])
+  assert.deepEqual(nameCandidates('Launch plan for our Show HN post on Hacker News'), [])
+  assert.deepEqual(nameCandidates('A launch checklist for Product Hunt, Reddit and LinkedIn'), [])
+  assert.deepEqual(nameCandidates('Plan the Acmely launch on Product Hunt'), ['acmely'])
+  assert.deepEqual(nameCandidates('Compare Stripe and Adyen and Braintree for our checkout'), ['stripe', 'adyen'])
+})
+
 test('hosts: .com, .io, .ai, .app, .dev; software words put .io first', () => {
   assert.equal(techWords('explanation for k12 architecture'), true)
   assert.equal(techWords('plan the k12 bake sale'), false)
