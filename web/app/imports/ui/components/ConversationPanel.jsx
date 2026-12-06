@@ -14,6 +14,12 @@ const VoiceControl = lazy(() => import('../voice/VoiceControl'))
 
 // A short screen: a phone held sideways.
 const short = '@media (max-height:500px)'
+// Under the canvas (a phone, a narrow window): the conversation keeps room for its first turns and the message box
+// scrolls instead. The PH phone walk on PROD (2026-12-05, hn-journey/phone/out/28-ph-launch-ask.png) found the starters,
+// Add to this slate and the message box taking the whole panel, the history about 10px tall and the "Welcome,
+// Product Hunt" line hidden under them (arrival-friction-2).
+const under = '@media (max-width:999.98px)'
+export const UNDER_CANVAS_HISTORY_MIN = 'min(132px, 28dvh)'
 
 // A page that reloads to show what was kept asks the message box to take focus when it is back.
 const focusKey = 'slatebox:conversation-focus'
@@ -94,10 +100,11 @@ export default function ConversationPanel({ onClose, children, composer, anchor 
     {/* On a short screen the message box and its Keep and Discard come first; the conversation has what is left. */}
     {/* A column, so a short conversation can sit at its foot (an auto top margin, which never hides what overflows). */}
     <Box ref={history} data-conversation-history={anchor} sx={{flex:'1 1 auto',minHeight:0,overflowY:'auto',overscrollBehavior:'contain',px:2.5,
-      display:'flex',flexDirection:'column',[short]:{flexBasis:0}}}>
+      display:'flex',flexDirection:'column',[under]:inline ? {} : {minHeight:UNDER_CANVAS_HISTORY_MIN},[short]:{flexBasis:0,minHeight:0}}}>
       <Box sx={{ mt: anchor === 'bottom' ? 'auto' : 0, flex: 'none', minWidth: 0 }}>{children}</Box>
     </Box>
-    {composer && <Box sx={{flex:'none',borderTop:1,borderColor:'divider',px:2.5,pt:1.5,pb:'max(12px, env(safe-area-inset-bottom))',[wide]:{pb:2},
+    {composer && <Box data-conversation-composer="" sx={{flex:'none',borderTop:1,borderColor:'divider',px:2.5,pt:1.5,pb:'max(12px, env(safe-area-inset-bottom))',[wide]:{pb:2},
+      [under]:inline ? {} : {flex:'0 1 auto',minHeight:0,overflowY:'auto',overscrollBehavior:'contain'},
       // On a short screen (a phone held sideways) the message box scrolls rather than push the panel past its height.
       [short]:{flex:'0 1 auto',minHeight:0,overflowY:'auto',pt:1,pb:'max(8px, env(safe-area-inset-bottom))'}}}>{composer}</Box>}
   </Paper>

@@ -154,6 +154,8 @@ input[type='range']:active::-moz-range-thumb {
 @media(max-width:599.98px){.sb-board-toolbar:has([data-build-bar]){gap:4px}.sb-board-toolbar:has([data-build-bar]) .sb-board-title>svg{display:none}.sb-board-toolbar:has([data-build-bar]) .MuiButton-root{padding-inline:9px;min-width:0}}
 .sb-board-divider{width:1px;height:28px;flex:none;background:var(--sb-border)}
 .sb-board-toolbar .MuiButton-root{flex:none;white-space:nowrap;text-transform:none;font-weight:700;border-radius:18px;min-height:36px}
+/* a phone: the header's buttons are a finger's size too, 44px (muiThemes.js PHONE_TAP; arrival-friction-2) */
+@media (pointer:coarse) and (max-width:599.95px){.sb-board-toolbar .MuiButton-root,.sb-board-toolbar .MuiIconButton-root,.sb-board-toolbar .MuiButtonBase-root{min-height:44px}.sb-board-toolbar .MuiIconButton-root{min-width:44px}}
 .sb-board-toolbar .MuiButtonGroup-root{flex:none}
 .sb-board-toolbar .MuiButtonGroup-grouped:first-of-type{border-radius:18px 0 0 18px}.sb-board-toolbar .MuiButtonGroup-grouped:last-of-type:not(:first-of-type){border-radius:0 18px 18px 0;min-width:34px;padding-inline:4px}
 .sb-board-toolbar .MuiButton-outlined{border-color:var(--sb-border)}

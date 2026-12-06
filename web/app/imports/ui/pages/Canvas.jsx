@@ -155,7 +155,7 @@ import SlateWelcome from '../components/SlateWelcome'
 import SlateLoading from '../components/SlateLoading'
 import useMinimapWhenNeeded from '../common/useMinimapWhenNeeded'
 import usePhoneView from '../common/usePhoneView'
-import { PHONE_CANVAS_EDIT_WELCOME, PHONE_CANVAS_WELCOME, PHONE_NOTE_LIMITS, phoneBannerSlate, phoneCanvasMode, readPhoneEditing, writePhoneEditing } from '../common/phoneView.mjs'
+import { PHONE_CANVAS_EDIT_WELCOME, PHONE_CANVAS_WELCOME, PHONE_NOTE_LIMITS, phoneBannerSlate, phoneCanvasMode, phoneOpensWelcome, phoneStartsEditing, readPhoneEditing, writePhoneEditing } from '../common/phoneView.mjs'
 import PhoneModeButton from '../components/PhoneModeButton'
 import addNote from '../components/node/addNote'
 import { useNoteOnDoubleClick } from '../common/newNote.mjs'
@@ -1048,7 +1048,9 @@ export default function Canvas() {
     // A phone's view mode opens clean: Ask Slatebox waits under the canvas until it is asked for. Editing on a phone,
     // it opens by itself only for a slate that starts as a conversation (a start talk, the agent building from
     // someone's words); a slate that is already built gets the screen (2026-12-03).
-    const phoneOpensConversation = Boolean(sBase.options?.startTalk?.state === 'talk' || sBase.options?.creationBrief)
+    // A launch-day welcome (Show HN, Product Hunt) opens it too, on its first arrival, so the hello is seen on a phone
+    // (phoneOpensWelcome, arrival-friction-2).
+    const phoneOpensConversation = Boolean(sBase.options?.startTalk?.state === 'talk' || sBase.options?.creationBrief || phoneOpensWelcome(sBase))
     const openConversationNow = openConversation && !phoneViewRef.current && (!onPhoneRef.current || phoneOpensConversation)
     pendingConversationFit.current = openConversationNow && !sBase.creative ? slate.current : null
     setNativeChatOpen(openConversationNow)
@@ -1267,6 +1269,9 @@ export default function Canvas() {
       } else if (getSlate?.accessLevel) {
         slateBase = getSlate.slateBase
         slateOrgId.current = getSlate.slateBase.orgId
+        // Your own slate opens editing on a phone too, unless Done was tapped on it in this tab (phoneStartsEditing).
+        if (onPhoneRef.current && slateBase?.userId && slateBase.userId === Meteor.userId() &&
+          phoneStartsEditing({ storage: sessionStore(), shareId: id, owner: true })) { setPhoneEditing(true); phoneViewRef.current = false }
         accessLevel.current = {
           isReadOnly:
             getSlate.accessLevel === CONSTANTS.slateAccessPermissions.read.id,

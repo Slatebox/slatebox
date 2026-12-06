@@ -209,16 +209,44 @@ export function readPhoneEditing(storage, shareId) {
   return editingSlates(storage).includes(shareId)
 }
 
+// Done tapped on a slate in this tab: an own slate then opens in view mode again until Edit (phoneStartsEditing).
+export const PHONE_DONE_KEY = 'slatebox:phone-done'
+
+function doneSlates(storage) {
+  try {
+    const list = JSON.parse(storage?.getItem?.(PHONE_DONE_KEY) ?? '[]')
+    return Array.isArray(list) ? list.filter((id) => typeof id === 'string') : []
+  } catch {
+    return []
+  }
+}
+
 /** Remembers Edit (on) or Done (off) for this slate. Blocked storage keeps it for this page only. */
 export function writePhoneEditing(storage, shareId, on) {
   if (!shareId) return
   const rest = editingSlates(storage).filter((id) => id !== shareId)
   const next = on ? [...rest, shareId].slice(-50) : rest
+  const restDone = doneSlates(storage).filter((id) => id !== shareId)
+  const done = on ? restDone : [...restDone, shareId].slice(-50)
   try {
     storage?.setItem?.(PHONE_EDIT_KEY, JSON.stringify(next))
+    storage?.setItem?.(PHONE_DONE_KEY, JSON.stringify(done))
   } catch {
     /* blocked storage: this page only */
   }
+}
+
+/**
+ * Whether a phone opens this slate editing (arrival-friction-2, LAUNCH-CRITICAL). The PH phone walk on PROD (2026-12-05,
+ * hn-journey/phone 09-reload.png): the slate a visitor had just made reopened in view mode ("Slates open in view mode
+ * here. Tap Edit…", no Add). Your own slate is yours to change: it opens editing on a phone, unless Done was tapped on
+ * it in this tab. Someone else's slate still opens in view mode until Edit.
+ *   owner: the slate is this account's (slateBase.userId)
+ */
+export function phoneStartsEditing({ storage, shareId, owner = false }) {
+  if (!shareId) return false
+  if (readPhoneEditing(storage, shareId)) return true
+  return Boolean(owner) && !doneSlates(storage).includes(shareId)
 }
 
 /** A slate this tab just made opens editing on a phone (on a computer nothing reads it). */
@@ -238,4 +266,15 @@ export function phoneCanvasMode({ phone, editing, readOnly }) {
   const mayEdit = !readOnly
   const on = Boolean(editing && mayEdit)
   return { locked: !on, offerEdit: mayEdit && !on, offerDone: on }
+}
+
+/**
+ * Whether Ask Slatebox opens by itself on a phone for a launch-day welcome's slate (options.firstRun.welcome, Show HN or
+ * Product Hunt). The PH phone walk on PROD (2026-12-05): at 390 the "Welcome, Product Hunt" line never showed, because a
+ * phone opens the conversation only for a start talk; after 45 s there were still no messages in sight. Only on its first
+ * arrival: nothing kept or said on it yet (no board revision, no conversation turn).
+ */
+export function phoneOpensWelcome(slateBase) {
+  if (!slateBase?.options?.firstRun?.welcome) return false
+  return !(slateBase.creative?.revision > 0) && !(slateBase.nativeConversationRevision > 0)
 }

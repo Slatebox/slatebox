@@ -449,10 +449,12 @@ test('the canvas wires Edit and Done into the bar under it, through the engine\'
   // View mode opens clean: Ask Slatebox is under the canvas, not opened by itself.
   assert.match(canvas, /const openConversationNow = openConversation && !phoneViewRef\.current && \(!onPhoneRef\.current \|\| phoneOpensConversation\)\n/)
   // Editing on a phone, it opens by itself only for a slate that starts as a conversation.
-  assert.match(canvas, /const phoneOpensConversation = Boolean\(sBase\.options\?\.startTalk\?\.state === 'talk' \|\| sBase\.options\?\.creationBrief\)/)
+  // (and a launch-day welcome's first arrival, so its hello is seen: arrival-phone-launch.test.mjs)
+  assert.match(canvas, /const phoneOpensConversation = Boolean\(sBase\.options\?\.startTalk\?\.state === 'talk' \|\| sBase\.options\?\.creationBrief \|\| phoneOpensWelcome\(sBase\)\)/)
   assert.match(canvas, /setNativeChatOpen\(openConversationNow\)/)
   // No parallel lock: view mode reaches the engine only through isReadOnly.
-  assert.equal(canvas.match(/phoneViewRef\.current/g).length, 7)
+  // (8: an own slate opening editing sets it as a slate made here does: arrival-phone-launch.test.mjs)
+  assert.equal(canvas.match(/phoneViewRef\.current/g).length, 8)
   const bar = ui('components/CanvasBottomBar.jsx')
   assert.match(bar, /export default function CanvasBottomBar\(\{ conversation, huddle, add = null, mode = null, comment = null \}\)/)
   assert.match(bar, /\{huddle && <HuddleUp variant="bar" \/>\}\n\s*\{mode\}/)
