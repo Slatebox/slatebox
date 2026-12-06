@@ -13,6 +13,12 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.20.13] - 2026-12-06
+
+### Added
+
+- **library:** presentations and infographics publish like courses ([8f91b3b5](https://github.com/Slatebox/slatebox/commit/8f91b3b527af4f9fb13eeceacedb34b50d9af3fd))
+
 ## [0.20.12] - 2026-12-06
 
 ### Added
@@ -623,7 +629,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.12...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.13...HEAD
+[0.20.13]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.12...slatebox-mcp%400.20.13
 [0.20.12]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.11...slatebox-mcp%400.20.12
 [0.20.11]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.10...slatebox-mcp%400.20.11
 [0.20.10]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.9...slatebox-mcp%400.20.10
