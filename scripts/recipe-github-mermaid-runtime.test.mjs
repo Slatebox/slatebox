@@ -698,6 +698,18 @@ test('Living architecture, kept in the repo too: a Diagrams as code per reposito
   assert.ok(modulesFile && /flowchart/.test(modulesFile), 'the kept Containers view is a file on slatebox/architecture')
   assert.match(branchFile('docs/architecture/SPEC.md') || '', /^# Platform architecture\n/, 'SPEC.md goes in the same pull request')
   assert.doesNotMatch(modulesFile, /Synced from/, 'Living architecture\'s legend is about the diagram, not in it')
+  // (2026-12-06 dogfood, Slatebox/slatebox#86) the legend card (title, As of, Not drawn, icon credits,
+  // Up) is no node: its words are comments after the header, without its navigation; no › drill marker
+  const nodeLines = modulesFile.split('\n').filter((line) => /^\s+\w+[\[({>]/.test(line))
+  assert.ok(nodeLines.length >= 2, modulesFile)
+  for (const line of nodeLines) assert.doesNotMatch(line, /As of |Icons from|Up: |›/, `a caption or drill marker as a node: ${line}`)
+  for (const line of nodeLines) assert.ok(!/^\s+(\w+)\["\1"\]/.test(line), `a node that is only its id: ${line}`)
+  const [header, ...after] = modulesFile.split('\n')
+  assert.match(header, /^%% slatebox:/)
+  const comments = after.slice(0, after.findIndex((line) => !line.startsWith('%%')))
+  assert.ok(comments.some((line) => /^%% As of acme\/platform @ [0-9a-f]{7}$/.test(line)), `the As of line is a comment: ${comments.join(' | ')}`)
+  assert.ok(comments.every((line) => !/^%% (Up|Path): |›/.test(line)), 'no navigation in the comments')
+  assert.doesNotMatch(modulesFile, /›/)
   const keptEntry = (await w.store.instances.findOne({ _id: companion._id })).cursor.files['docs/architecture/c4/containers/platform.mmd']
   assert.ok(keptEntry?.proposed?.length && !('base' in keptEntry) && !('sent' in keptEntry), 'the cursor keeps hashes; the graphs live in the ledger (a repository\'s diagrams are far over 64 KB)')
   assert.equal(branchFile('docs/architecture/c4/context/platform.mmd'), null, 'a slate with nothing kept on it yet is never written')

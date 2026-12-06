@@ -221,11 +221,18 @@ test('end to end: the pull request carries a page per view; every link resolves 
     if (mmd) assert.equal(blocksOf(text)[0], pageMermaid(mmd, { hide: page.hide }), `${page.file} and ${page.diagram} agree`)
     // the slate's title and legend card stay on the slate: the page says the same in words
     assert.deepEqual(page.hide, pageHide(G1.manifest.idPrefix))
-    // (one note since 2026-12-02: a node of its own, no longer a subgraph of rows)
-    if (mmd && new RegExp(`^\\s*${page.hide[0]}[\\[({>]`, 'm').test(mmd)) carded += 1
+    // (2026-12-06, Slatebox/slatebox#86: the card is no node of the .mmd file either: its words are
+    // comment lines after the header, without its "Up" navigation, and the page says them under its diagram)
+    if (mmd) {
+      assert.doesNotMatch(mmd, new RegExp(`^\\s*${page.hide[0]}[\\[({>]`, 'm'), `${page.diagram}: the legend card is no node`)
+      const comments = mmd.split('\n').slice(1).filter((line, k, all) => all.slice(0, k + 1).every((l) => l.startsWith('%%')))
+      if (comments.some((line) => /^%% As of /.test(line))) carded += 1
+      assert.ok(!comments.some((line) => /^%% (Up|Path): |›/.test(line)), `${page.diagram}: no navigation in its comments`)
+      for (const line of comments.slice(1)) assert.ok(text.includes(line.slice(3).replace(/([\\`*_[\]<>|#])/g, '\\$1')), `${page.file} says "${line}"`)
+    }
     assert.ok(!text.includes(page.hide[0]), `${page.file} leaves it out`)
   }
-  assert.ok(carded >= 3, 'the .mmd files keep the legend card the pages leave out')
+  assert.ok(carded >= 3, 'the .mmd files carry the legend card\'s words as comments, as the pages say them')
   assert.ok(blocksOf(files.get(`${DIR}README.md`)).length === 1, 'README.md draws the System context')
   assert.match([...repo().pulls.values()][0].body, /Browse them on GitHub from `docs\/architecture\/README\.md`/)
 })

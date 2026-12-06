@@ -69,6 +69,27 @@ function drawingOf(slate, kind, exclude) {
   }
 }
 
+/**
+ * The words of the legend card another recipe keeps on a slate (Living architecture's: the view's
+ * title, the commit it is as of, what is not drawn, the icons' credits), as the file's comment lines.
+ * Its navigation ("Up: System context ›", a trail) opens slates on the canvas and is left out; a line's
+ * drill marker (›) goes.
+ */
+export function captionLines(slate, ids) {
+  const want = new Set((ids || []).map(String))
+  if (!want.size) return []
+  const out = []
+  for (const node of slate?.nodes || []) {
+    if (!want.has(`${node?.options?.id}`)) continue
+    for (const line of `${node.options.text ?? ''}`.split('\n')) {
+      const text = line.trim()
+      if (!text || /^(Up|Path):\s/.test(text)) continue
+      out.push(text.replace(/\s*›\s*$/, ''))
+    }
+  }
+  return out
+}
+
 const slug = (name) => `${name ?? ''}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'diagram'
 
 /** The file's Mermaid (a .md file holds it in a ```mermaid block). */
@@ -143,6 +164,7 @@ export default async function run(ctx) {
     }
     const { slate, revision, slateId } = got
     const exclude = got.metaNoteIds || []
+    const comments = map.role ? captionLines(slate, got.captionNoteIds) : []
     const ext = EXTENSION[config.format] || 'mmd'
     let path = map.file || `${folder}${slug(slate.options?.name)}.${ext}`
     if (usedPaths.has(path)) {
@@ -266,7 +288,7 @@ export default async function run(ctx) {
     }
 
     // Slate → repo.
-    const made = slateToMermaid(after, { canonical: true, direction: config.direction, shareId: map.shareId, revision, exclude })
+    const made = slateToMermaid(after, { canonical: true, direction: config.direction, shareId: map.shareId, revision, exclude, comments })
     // The body the last proposal carried goes out with that proposal's header: the slate's revision
     // moves with every note a recipe keeps on it (this one's "Synced with" too), and a header that
     // only names a newer revision would be a commit that changes nothing (Run now on an open pull

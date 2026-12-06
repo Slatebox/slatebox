@@ -239,7 +239,7 @@ export function pageMermaid(mermaid, { hide = [] } = {}) {
   const lines = String(mermaid ?? '')
     .replace(/\r\n?/g, '\n')
     .split('\n')
-    .filter((line) => !/^%%\s*slatebox:/.test(line) && !/^\s*click\s/.test(line))
+    .filter((line) => !/^\s*%%/.test(line) && !/^\s*click\s/.test(line))
   // a hidden subgraph goes with everything in it, and any line to what was in it
   const kept = []
   const gone = new Set()
@@ -308,10 +308,27 @@ function listOf(body) {
     .join('\n')
 }
 
+/**
+ * The comment lines a .mmd file carries after its header (canonical.mjs commentLines: the legend
+ * card's words), as the page says them: the card's first line is its title, which the page's own
+ * heading says already.
+ */
+export function captionOf(mermaid) {
+  const lines = String(mermaid ?? '').replace(/\r\n?/g, '\n').split('\n')
+  const out = []
+  for (const line of lines.slice(/^%%\s*slatebox:/.test(lines[0] || '') ? 1 : 0)) {
+    const m = /^%%\s?(.*)$/.exec(line)
+    if (!m) break
+    if (m[1].trim()) out.push(m[1].trim())
+  }
+  return out.slice(1)
+}
+
 /** A planned page with its diagram: the slate's Mermaid in a ```mermaid block, or a line saying it waits. */
 export function renderPage(page, mermaid) {
   const body = pageMermaid(mermaid, { hide: page.hide || [] })
-  const block = body ? `\`\`\`mermaid\n${body}\n\`\`\`` : '_This view has no notes yet; its diagram appears here once it has._'
+  const caption = body ? captionOf(mermaid).map((line) => sentence(line)).join('\n\n') : ''
+  const block = body ? `\`\`\`mermaid\n${body}\n\`\`\`${caption ? `\n\n${caption}` : ''}` : '_This view has no notes yet; its diagram appears here once it has._'
   const list = body ? listOf(body) : ''
   return page.text
     .replace(DIAGRAM_LINE, () => block)

@@ -233,7 +233,16 @@ function containersOf(model, drawn, outEdges, inEdges) {
     else if (s.build) known.builds.push(joinBuild(s))
   }
   const codeServer = list.find((c) => c.side === 'server') || list.find((c) => c.kind === 'code' && !c.tags.includes('shipped'))
+  const own = ownImage(model.repo)
   for (const s of [...svcs.values()].sort((a, b) => (a.name < b.name ? -1 : 1))) {
+    // A service that runs the image this repository publishes (ghcr.io/<owner>/<repo>: an app store's
+    // manifest, a one-click install) is this repository's own program, already drawn from its code:
+    // not another container (2026-12-06 dogfood: "Slatebox service" and "Web service", both
+    // ghcr.io/slatebox/slatebox from the CasaOS and Umbrel manifests, beside the Main app service).
+    if (own && imageRepo(s.image) === own && (codeServer || list.some((c) => c.kind === 'code'))) {
+      if (codeServer && !codeServer.service) Object.assign(codeServer, { service: s.name, envKeys: s.envKeys, refs: s.refs, ports: s.ports })
+      continue
+    }
     // a service built from this repository's code is that code's container
     const built = s.builds.map((b) => list.find((c) => c.kind === 'code' && c.dir && (under(c.dir, b) || under(b, c.dir)) && c.side !== 'client')).find(Boolean)
     const named = !built && !s.image?.includes('/') && /^(app|web|server|api|backend)$/.test(s.name) && codeServer && !codeServer.service ? codeServer : null
@@ -261,6 +270,18 @@ function containersOf(model, drawn, outEdges, inEdges) {
       for (const [re, look] of BUNDLED) if (re.test(st.image || '') && !list.some((c) => c.name === look.name)) list.push({ ...look, files: [], kind: 'infra', tags: ['bundled'], dockerfile: d.file })
   return list
 }
+/** An image's repository, lowercase, without registry, tag or digest ("ghcr.io/slatebox/slatebox:2.9.1@sha256:..." → "slatebox/slatebox"); '' for none or a variable. */
+export function imageRepo(image) {
+  const text = String(image || '').trim().toLowerCase()
+  if (!text || text.includes('$')) return ''
+  const path = text.split('@')[0].split('/')
+  if (path.length > 1 && /[.:]|^localhost$/.test(path[0])) path.shift()
+  const last = path.length ? path[path.length - 1].split(':')[0] : ''
+  return [...path.slice(0, -1), last].filter(Boolean).join('/')
+}
+/** The image repository a GitHub repository publishes under its own name ("Slatebox/slatebox" → "slatebox/slatebox"), or ''. */
+const ownImage = (repo) => (/^[^/\s]+\/[^/\s]+$/.test(String(repo || '')) ? String(repo).toLowerCase() : '')
+
 const joinBuild = (s) => {
   const base = dirname(s.file)
   const b = String(s.build || '').replace(/^\.\/?/, '')
