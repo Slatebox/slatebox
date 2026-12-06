@@ -31,7 +31,7 @@ import { ANSWER, previewAnswer, replyAnswer } from '../../../api/common/voice-an
 import { reloadPage } from '../../voice/voiceReload'
 import useAgentLeft from '../billing/useAgentLeft'
 import { exampleFailed, examplePreview } from '../AgentStarters'
-import { STARTER_COPY, applyExampleFallback, runExample } from '../../../api/common/agent-starters.mjs'
+import { STARTER_COPY, applyExampleFallback, changeRetryRequest, runExample, wordsOnlyChange } from '../../../api/common/agent-starters.mjs'
 import { useAtom, useSetAtom } from 'jotai'
 import { agentStarterRun, exampleDecision, feedbackOpenAtom } from '../../jotai/atoms'
 import { FEEDBACK_WORDS, KINDS as FEEDBACK_KINDS, feedbackDraft, isFeedbackRequest } from '../../../api/common/feedback.mjs'
@@ -448,6 +448,13 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       let proposal
       if (byExample) proposal = await exampleRun(byExample, ask, onSlate ? said : message, target)
       else proposal = onSlate ? await drawOnSlate(said) : await propose(message, target)
+      // A change the person typed that the board's agent answered in words only (audit t60: the reorg sandbox's "add two
+      // made-up people, each under their manager" was explained, not drafted) is asked once more, plainly; its words stand
+      // only when that try proposes nothing either. A question keeps its words (agent-starters.mjs wordsOnlyChange).
+      if (!byExample && !onSlate && mounted.current && turn === asked.current && wordsOnlyChange(message, proposal, { agent: askedAgent.current, model: target.model })) {
+        const again = await propose(changeRetryRequest(message), target).catch(() => null)
+        if (again && (again.workshop || again.drawing) && !wordsOnlyChange(message, again, { agent: true, model: target.model })) proposal = again
+      }
       if (!mounted.current || turn !== asked.current) return undefined
       if (askedAgent.current) checkAgentLeft()
       setRequest('')

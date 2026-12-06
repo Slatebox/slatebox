@@ -167,6 +167,37 @@ const RETRY_WORDS = 'This is an example to show how the board works, so make up 
 /** The request asked once more after a refusal, no change or an error: the board's own request, then RETRY_WORDS. */
 export const exampleRetryRequest = (text) => `${String(text ?? '').trim().replace(/[.\s]+$/, '')}. ${RETRY_WORDS}`
 
+// A request the person typed that asks for a change (audit t60, 2026-12-06: on the reorg sandbox "Make this an example for a
+// team of twelve: add two made-up people, each under the manager they report to" came back once as words only, "Adding
+// these two brings the 10 named people to twelve, each under a manager …", an explanation where a draft was asked for).
+// Such a request, answered by the board's agent in words with no change, is asked once more (changeRetryRequest) before
+// the words are shown. A question ("what …?", "how would I …", "should we …") is never asked again: words are its answer.
+const CHANGE_VERB = /^(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+(?:please\s+)?)?(?:add|put|move|place|make|create|draft|fill|give|rename|retitle|change|swap|set|turn|build|sandbox|reorg(?:anise|anize)?|restructure|split|merge|insert|assign|reassign|nest|regroup|reorder|sort|rank|score|schedule|write|populate|seed|show\s+(?:me\s+)?(?:an?\s+)?example)\b/i
+const QUESTION = /^(?:what|why|how|which|who|whom|whose|when|where|is|are|was|were|do|does|did|should|shall|may|might|must|have|has|had)\b/i
+/** Whether a typed message asks the board for a change (an imperative, not a question). */
+export function asksForChange(message) {
+  const words = String(message ?? '').trim().replace(/^["'“‘]+/, '')
+  if (!words || words.length > 1200) return false
+  // "Can you add …" asks for a change; a sentence ending with a question mark that is not one ("what if we …?") does not
+  if (QUESTION.test(words)) return false
+  if (/\?\s*$/.test(words) && !/^(?:please\s+)?(?:can|could|would|will)\s+you\b/i.test(words)) return false
+  return CHANGE_VERB.test(words)
+}
+const CHANGE_RETRY_WORDS = 'Draft this as a change to the board now, with the board’s own commands, rather than describing it. ' +
+  'Where the request asks for made-up people or content, make up believable ones yourself, and do not ask questions. ' +
+  'Keep within the board’s rules.'
+/** A typed change request asked once more after the agent answered it in words only (asksForChange). */
+export const changeRetryRequest = (text) => `${String(text ?? '').trim().replace(/[.\s]+$/, '')}. ${CHANGE_RETRY_WORDS}`
+/**
+ * Whether a board's answer to a typed request is words only, worth asking again: the agent answered (not the board's own
+ * sentences), nothing is proposed (no board, no drawing, no cards, catalog or moves), and the request asked for a change.
+ */
+export function wordsOnlyChange(message, proposal, { agent = false, model = null } = {}) {
+  if (!agent || !asksForChange(message) || !proposal || typeof proposal !== 'object') return false
+  if (proposal.moves || proposal.catalog || proposal.opens || proposal.adds || proposal.action || proposal.recommend) return false
+  return exampleOutcome(proposal, model) !== 'preview'
+}
+
 // The board's ready-made example, previewed when the agent's two tries both fail: the case its request names, written
 // in the board's own sentences (lane-conversation.mjs, nest-chat.mjs, board-chat.mjs; a map's map-direct-edits.mjs), so
 // the board's rules decide it as they decide a drag (scripts/example-reliable.test.mjs applies each one).

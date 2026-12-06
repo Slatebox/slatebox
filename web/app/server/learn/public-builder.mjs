@@ -66,6 +66,7 @@ import {
 import { DOMAIN_ALLOWLIST, ENGAGEMENT_KINDS, FIT, QUALITY_LIMITS, RUBRIC_KEYS, RUN_MAX, STEP_SECONDS, TEACHES, courseQuality, courseText, estimateMinutes, fitPromptText, interactionKindOf, isListingItem, lengthBudget, qualityBar, questionKindOf, registrableDomain } from '../../imports/api/common/learn/course-quality.mjs'
 import { METER_CEILINGS } from '../ai-control/catalogue.mjs'
 import { compileCourse, forClient } from '../../imports/api/common/learn/course-compile.mjs'
+import { sectionTitleFrom } from '../../imports/api/common/learn/section-title.mjs'
 import { JOURNEY_LIMITS, JOURNEY_PRESETS, journeyPromptText } from '../../imports/api/common/learn/course-journey.mjs'
 import { SCENES } from '../../imports/api/common/infographics/kit/scenes.mjs'
 import { QUIZ_LIMITS } from '../../imports/api/common/learn/quiz.mjs'
@@ -1535,7 +1536,9 @@ export function partsFromDraft(input, { sources, sensitive = [] }) {
     const check = eraCheckStep(raw.check, { ...ctx, before: made.steps.map((step) => interactionKindOf(step)).filter(Boolean) })
     // the section's title and span are drawn on its slates (the door, every kicker): bare web names cut there too
     const hosts = sourceHosts(sources)
-    const title = words(scrubBareHosts(words(raw.title, SCRIPT_LIMITS.title), hosts), SCRIPT_LIMITS.title) || `Part ${i + 1}`
+    // a section the agent left untitled is named from its own content (its first chapter's headline), never "Part 2"
+    const title = words(scrubBareHosts(words(raw.title, SCRIPT_LIMITS.title), hosts), SCRIPT_LIMITS.title) ||
+      words(scrubBareHosts(sectionTitleFrom(made.steps, i + 1, { max: SCRIPT_LIMITS.title }), hosts), SCRIPT_LIMITS.title) || `Part ${i + 1}`
     parts.push({ sectionId, kind: 'section', title, era: { id: sectionId, title, span: words(scrubBareHosts(words(raw.span, 60), hosts), 60), palette: sectionPalette(raw.palette, raw.colors, i) }, steps: [...made.steps, ...(check ? [check] : [])] })
   })
   const headline = words(input?.finale?.headline, SCRIPT_LIMITS.title) || 'What you now know'

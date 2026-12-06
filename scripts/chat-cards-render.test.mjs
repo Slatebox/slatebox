@@ -99,14 +99,16 @@ test('the Classes card ("show my classes") lists the classes from classes.list a
   calls.length = 0
   answers = { 'classes.list': { classes: [
     { classId: 'c1', name: 'Biology', period: 'Period 2', studentCount: 24, teacher: true },
+    // as classes.create names it (classProjectName): the period is in the name, so it is not said again
+    { classId: 'c4', name: 'Physics · P3', period: '3', studentCount: 18, teacher: true },
     { classId: 'c2', name: 'Chemistry', studentCount: 1, teacher: true, lastTerm: true },
     { classId: 'c3', name: 'Old club', archived: true },
   ] } }
   const intent = { intent: 'classes.mine', actionId: 'classes.list', card: 'classes', args: {}, confirm: false, personOnly: false, mcpTool: 'list_classes' }
   const { host, done } = await mount(card(intent))
   assert.deepEqual(calls.map((c) => c.name), ['classes.list'])
-  assert.match(host.textContent, /Here are your 2 classes\./)
-  assert.deepEqual([...host.querySelectorAll('[data-classes-card-class]')].map((li) => li.textContent), ['Biology · Period 2 · 24 students', 'Chemistry · 1 student · Last term'])
+  assert.match(host.textContent, /Here are your 3 classes\./)
+  assert.deepEqual([...host.querySelectorAll('[data-classes-card-class]')].map((li) => li.textContent), ['Biology · Period 2 · 24 students', 'Physics · P3 · 18 students', 'Chemistry · 1 student · Last term'])
   assert.equal(host.querySelector('[data-classes-card-open]').getAttribute('href'), '/classes')
   await done()
   answers = { 'classes.list': { classes: [] } }

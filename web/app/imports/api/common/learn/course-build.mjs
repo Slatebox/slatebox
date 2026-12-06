@@ -18,6 +18,7 @@ import { STEP_KINDS, DRILL_PARENT_KINDS, RECERT_MONTHS, checkCourse, childrenOf 
 import { cleanAlignment, cleanBasedOn, cleanLanguage } from './badge-standards.mjs'
 import { QUIZ_TYPES } from './quiz.mjs'
 import { EXERCISE_TEMPLATE_IDS } from './exercises.mjs'
+import { sectionTitleFrom } from './section-title.mjs'
 
 export const BUILD_LIMITS = Object.freeze({
   topic: 300,
@@ -160,7 +161,8 @@ export function cleanOutline(raw, { minutes = 0, audience = '' } = {}) {
       byRef.set(ref, step)
       total += 1
     }
-    if (steps.length) modules.push({ title: words(rawModule.title, BUILD_LIMITS.title) || `Part ${m + 1}`, steps })
+    // a module the agent left untitled is named from its own steps (its first reading step's title), never "Part 2"
+    if (steps.length) modules.push({ title: words(rawModule.title, BUILD_LIMITS.title) || sectionTitleFrom(steps, m + 1, { max: BUILD_LIMITS.title }), steps })
   }
   // drill-ins: one level under a read or present step that came before them; any other parent is dropped (the step
   // stays, at the top level)

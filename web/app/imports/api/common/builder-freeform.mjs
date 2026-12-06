@@ -328,7 +328,9 @@ export function statedLimit(message) {
 const lang = (text, table) => table[Object.keys(table).find((key) => key !== 'default' && new RegExp(key).test(text))] ?? table.default
 const KITS = [
   { test: /\bretros?\b|\bretrospectives?\b|\bwent well\b|\bto improve\b|\blessons learned\b|\bpost-?mortems?\b/, lanes: ['Went well', 'To improve', 'Action items'], limits: { 2: 3 }, ordered: false,
-    cards: () => ['Fast code reviews', 'Flaky tests', 'Unclear priorities', 'Great pairing', 'Smooth release', 'Too many meetings'] },
+    cards: () => ['Fast code reviews', 'Flaky tests', 'Unclear priorities', 'Great pairing', 'Smooth release', 'Too many meetings', 'Fix the flaky tests first'],
+    // a retro's lanes are its answers, not a queue: each card starts in the lane it belongs to (audit 2026-12-06)
+    at: { 'Fast code reviews': 0, 'Great pairing': 0, 'Smooth release': 0, 'Flaky tests': 1, 'Unclear priorities': 1, 'Too many meetings': 1, 'Fix the flaky tests first': 2 } },
   { test: /\bevent ?storming\b|\bdomain events?\b/, lanes: ['Event pile', 'Timeline', 'Hot spots'], limits: {}, ordered: false,
     cards: () => ['Cart updated', 'Coupon applied', 'Order placed', 'Payment authorized', 'Payment declined', 'Order shipped', 'Refund issued'] },
   { test: /\bonboard(?:ing)?\b|\bnew (?:hires?|starters?|employees?)\b|\bfirst (?:day|week)\b/, lanes: ['To do', 'This week', 'Done'], limits: { 1: 4 }, ordered: true,
@@ -530,6 +532,40 @@ const uniqueIds = (labels, prefix) => {
 }
 
 /**
+ * Where each starter card starts (audit 2026-12-06: every card sat in the first lane, a retro's "Went well" included, so
+ * the board looked unused and showed nothing of how it works). A kit that says where its own cards go (`at`, a retro's
+ * answers in their lanes) places them there while its lanes and cards are its own. Else most cards wait in the first
+ * lane, and each later working lane (never the lane finished work goes to) starts with one card, the last ones listed
+ * that may go there (`allowed`), while at least half stay in the first. A limited lane always holds one (every limit is
+ * one or more). → a lane index per card.
+ */
+function startingLanes({ kit, lanes, cards, kitLanes, kitCards, allowed, ordered }) {
+  const at = cards.map(() => 0)
+  const same = (a, b) => a.length === b.length && a.every((item, index) => item === b[index])
+  if (kit?.at && same(lanes, kitLanes) && same(cards, kitCards)) {
+    cards.forEach((label, index) => {
+      const lane = kit.at[label]
+      if (Number.isInteger(lane) && lane >= 0 && lane < lanes.length) at[index] = lane
+    })
+    return at
+  }
+  let waiting = cards.length
+  for (let lane = 1; lane < lanes.length; lane++) {
+    if (finishedLane(lanes[lane], lane, lanes.length, ordered)) continue
+    if ((waiting - 1) * 2 < cards.length) break
+    for (let index = cards.length - 1; index >= 0; index--) {
+      if (at[index] !== 0) continue
+      const may = allowed[cards[index]]
+      if (may && !may.includes(lane)) continue
+      at[index] = lane
+      waiting -= 1
+      break
+    }
+  }
+  return at
+}
+
+/**
  * The starter board for a description, when no agent drafts it, built deterministically from its words: the kind of
  * component its nouns name (a kit: a band setlist is songs in sets, Spanish flashcards are word cards moving from
  * Learning to Known, printable pieces, a seating chart …, cards named with the description's own word for a piece),
@@ -551,6 +587,8 @@ export function componentStarter(message, { now = new Date(), by = 'Slatebox' } 
   const placesListed = listed.length >= 2 && listed.length <= 4 && (into || (!stages && (LANE_WORDS.test(text) || kit?.list === 'categories')))
   let lanes = kit?.lanes ?? ['To sort', 'In use', 'Done']
   let cards = kit?.cards({ noun, text }) ?? []
+  const kitLanes = lanes
+  const kitCards = cards
   let limits = { ...(kit?.limits ?? { 1: 4 }) }
   let ordered = kit?.ordered ?? true
   const stated = statedLimit(message)
@@ -589,11 +627,13 @@ export function componentStarter(message, { now = new Date(), by = 'Slatebox' } 
   const laneIds = uniqueIds(lanes, 'lane')
   const cardIds = uniqueIds(cards, noun || 'piece')
   const set = { by, at: new Date(now).toISOString(), via: 'preset' }
-  // A limit fits the cards that start in its lane (all start in the first), and never sits on a finished lane (finishedLane).
+  // A limit fits the cards that start in its lane (most start in the first, at most one in a limited lane: startingLanes),
+  // and never sits on a finished lane (finishedLane).
   const rules = Object.entries(limits).filter(([index, max]) => Number(index) > 0 && Number(index) < lanes.length && max >= 1 && !finishedLane(lanes[index], Number(index), lanes.length, ordered))
     .map(([index, max]) => ({ id: `${laneIds[index]}-holds`.slice(0, 60), kind: 'capacity', where: laneIds[index], max: Math.min(24, max), on: true, severity: 'refuse', set }))
   if (ordered && lanes.length >= 3) rules.push({ id: 'one-step', kind: 'path', from: 'any', noSkip: true, on: true, severity: 'refuse', set })
   const allowed = kit && !flow.length && !stages && !placesListed ? kit.allowed ?? {} : {}
+  const laneOf = startingLanes({ kit, lanes, cards, kitLanes, kitCards, allowed, ordered })
   // A board cards are sorted on, with no limit: once sorted, a card moves between the sorted lanes, never back to wait.
   if (!rules.length && !ordered && lanes.length >= 3) {
     for (let index = 1; index < lanes.length; index++) rules.push({ id: `path-${laneIds[index]}`.slice(0, 60), kind: 'path', from: laneIds[index], to: laneIds.filter((id, other) => other > 0 && other !== index), on: true, severity: 'refuse', set })
@@ -602,7 +642,7 @@ export function componentStarter(message, { now = new Date(), by = 'Slatebox' } 
     version: 1,
     title: builderTitle(message),
     lanes: lanes.map((label, index) => ({ id: laneIds[index], label: label.slice(0, 80) })),
-    cards: cards.map((label, index) => ({ id: cardIds[index], label: label.slice(0, 80), laneId: laneIds[0],
+    cards: cards.map((label, index) => ({ id: cardIds[index], label: label.slice(0, 80), laneId: laneIds[laneOf[index]],
       ...(allowed[label] && { allowedLaneIds: allowed[label].filter((i) => i < lanes.length).map((i) => laneIds[i]) }) })),
     behaviour: { version: 1, rev: 1, rules: rules.length ? rules : [{ id: 'one-step', kind: 'path', from: 'any', noSkip: true, on: true, severity: 'refuse', set }] },
   }

@@ -27,7 +27,8 @@ test('"show my classes" and close variants answer with the Classes card (classes
     assert.equal(found.mcpTool, 'list_classes', said)
     assert.equal(found.confirm, false)
   }
-  assert.equal(intentReply(matchChatIntent('show my classes')), 'Here are your classes.')
+  // the card counts the classes ("Here is your class."); the chat line above it never does, so the two never disagree
+  assert.equal(intentReply(matchChatIntent('show my classes')), 'Here is what is on your Classes page.')
   assert.ok(ROUTED_ROWS.some((r) => r.intent === 'classes.mine') && INTENT_ROWS.some((r) => r.intent === 'classes.mine'))
 })
 
@@ -60,4 +61,15 @@ test('the Classes card reads classes.list and opens the Classes page, the route 
   assert.equal(classesReply({ classes: [], student: true }), 'You are not in a class yet.')
   assert.equal(classesReply({ classes: [{ classId: 'a', name: 'Period 1' }] }), 'Here is your class.')
   assert.equal(classesReply({ classes: [{ classId: 'a', name: 'P1' }, { classId: 'b', name: 'P2' }, { classId: 'c', name: 'Old', archived: true }] }), 'Here are your 2 classes.')
+})
+
+test('a class line on the card says its period once: a name that carries it (classProjectName) is not followed by it again', async () => {
+  const { classCardLine } = await import('../web/app/imports/api/common/chat-intents/classes.mjs')
+  assert.equal(classCardLine({ name: 'Biology · P3', period: '3', studentCount: 24, teacher: true }), 'Biology · P3 · 24 students')
+  assert.equal(classCardLine({ name: 'Biology · Period 2', period: 'Period 2', studentCount: 1, teacher: true }), 'Biology · Period 2 · 1 student')
+  assert.equal(classCardLine({ name: 'Biology · 3rd period', period: '3rd period', teacher: false, studentCount: 30 }), 'Biology · 3rd period')
+  assert.equal(classCardLine({ name: 'Biology', period: 'Period 2', studentCount: 24, teacher: true }), 'Biology · Period 2 · 24 students')
+  assert.equal(classCardLine({ name: 'Chemistry · P1 · Fall 2026', period: '1', lastTerm: true }), 'Chemistry · P1 · Fall 2026 · Last term')
+  // a period "1" is not "said" by a name with 11 in it
+  assert.equal(classCardLine({ name: 'Grade 11 English', period: '1' }), 'Grade 11 English · 1')
 })

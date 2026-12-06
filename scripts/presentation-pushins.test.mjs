@@ -276,3 +276,21 @@ test('the agent\'s positional push-in lines are dropped, at planning and when a 
   const said = deck.stageNotes.filter((n) => n.kind === 'detail').map((n) => n.text)
   for (const line of [...TEST_FILLER, ...OTHER_FILLER]) assert.ok(!said.some((text) => text.includes(line.replace(/\.$/, ''))), line)
 })
+
+test('a saved planVersion-5 deck replays clean: Present composes its saved direction as it was kept (no normalizeDirection), and a line that only says where a note sits is still never shown', () => {
+  const { layout } = fixture('mindmap')
+  const graph = slateGraph(layout)
+  const leaves = graph.list.filter((note) => note.parent && !note.children.length && !note.words.includes('\n'))
+  const group = graph.notes.get(leaves[0].parent)
+  // as a deck planned before the positional guard was saved (pushIns, planVersion 5): its raw steps, filler lines in it
+  const saved = { pushIns: true, planVersion: 5, title: 'Saved before the guard', steps: [{ layout: 'group', nodeIds: [group.id, ...group.children] }, ...TEST_FILLER.map((line, i) => ({
+    layout: 'focus', nodeIds: [leaves[i].id], detailLine: line, alternates: [{ id: leaves[(i + 1) % leaves.length].id, detailLine: TEST_FILLER[(i + 1) % TEST_FILLER.length] }],
+  }))] }
+  for (const bake of [false, true]) {
+    const deck = composeDeck(layout, saved, { bake })
+    const said = deck.stageNotes.filter((n) => n.kind === 'detail').map((n) => n.text)
+    for (const line of TEST_FILLER) assert.ok(!said.some((text) => text.includes(line.replace(/\.$/, ''))), `${bake ? 'baked' : 'live'}: ${line}`)
+    // and every push-in still plays: the camera comes close to its note alone
+    assert.ok(deck.steps.length >= TEST_FILLER.length)
+  }
+})

@@ -56,7 +56,10 @@ test("with no agent, the owner's description starts a native board from its word
   assert.deepEqual(starter.lanes.map((lane) => lane.label), ["Pieces", "Compose", "Ready to print"]);
   // Printable pieces, named with the description's own word for them: never "Piece A" to "Piece D".
   assert.deepEqual(starter.cards.map((card) => card.label), ["Square piece", "Triangle piece", "Hexagon piece", "Half-width strip", "Title banner", "Text box", "Image frame", "Page margins"]);
-  assert.ok(starter.cards.every((card) => card.laneId === "pieces"));
+  // Most pieces wait in Pieces; Compose starts with one (the board shows how it works), and nothing starts finished
+  // (audit 2026-12-06: every card sat in the first lane).
+  assert.deepEqual(starter.cards.filter((card) => card.laneId !== "pieces").map((card) => [card.label, card.laneId]), [["Page margins", "compose"]]);
+  assert.ok(!starter.cards.some((card) => card.laneId === "ready-to-print"), "nothing starts in Ready to print");
   assert.deepEqual(starter.behaviour.rules.map((rule) => [rule.kind, rule.where ?? rule.from, rule.max ?? rule.noSkip]), [["capacity", "compose", 6], ["path", "any", true]]);
   assert.deepEqual(starter.behaviour.rules[0].set, { by: "Slatebox", at: "2026-11-25T23:18:01.000Z", via: "preset" });
   assert.deepEqual(componentQuality(starter, { message: OWNER }), []);
