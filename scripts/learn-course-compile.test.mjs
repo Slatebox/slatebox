@@ -842,3 +842,17 @@ test('live courses: nothing the server keeps reaches the client, and each fits t
     for (const [limit, max] of Object.entries(COURSE_BUDGET)) assert.ok(row[limit] <= max, `${c.name} ${limit}: ${row[limit]} of ${max}`)
   }
 })
+
+test('markLabel: a mark label that fits is drawn as before; a long one is set smaller, then cut at a word, never past 5000', async () => {
+  const { markLabel, MARK_MAX } = await import('../web/app/imports/api/common/learn/course-compile.mjs')
+  assert.equal(MARK_MAX, 5000)
+  assert.deepEqual(markLabel('1969'), { label: '1969', size: 340 })
+  assert.deepEqual(markLabel('Four chambers, valves, and sides'), { label: 'Four chambers, valves, and sides', size: 240 })
+  const heart = markLabel('Electrical timing, the lub-DUB, and pulse')
+  assert.equal(heart.label, 'Electrical timing, the lub-DUB, and pulse', 'the words kept, the type smaller')
+  assert.ok(heart.size < 240 && heart.label.length * heart.size * 0.62 + 200 <= MARK_MAX)
+  const long = markLabel('A very long span that runs on and on past where any mark could hold it')
+  assert.match(long.label, /^A very long span that runs on and on past where…$|…$/)
+  assert.ok(!/\s…$/.test(long.label))
+  assert.ok(long.label.length * long.size * 0.62 + 200 <= MARK_MAX, JSON.stringify(long))
+})

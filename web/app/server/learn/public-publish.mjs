@@ -57,6 +57,14 @@ import { answerableRecord } from './component-answers.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
 
 const fail = libraryError
+// a course the engine refuses to draw as slates (its plan checks: "Operation 32 width must be a number from 20 to
+// 5000", TEST 2026-12-06) is said in the person's words; the engine's own words stay in the server log
+export const DRAW_REFUSED = 'Slatebox could not draw this course as slates, so nothing was published. Try again in a moment; if it happens again, revise or discard the section you changed last.'
+export function drawRefusal(error, where = 'publish') {
+  if (error?.status) return error
+  console.log(`[course-draw] ${where} refused: ${String(error?.message || error).slice(0, 300)}`) // eslint-disable-line no-console
+  return fail(422, 'course_not_drawable', DRAW_REFUSED)
+}
 const DRAFT_ID = /^[A-Za-z0-9_-]{1,64}$/
 const ms = (value) => (value instanceof Date ? value.getTime() : Date.parse(value))
 
@@ -297,7 +305,12 @@ export function createPublicCoursePublisher(deps) {
       await secrets.updateOne({ _id: `${id}:${n}` }, { $set: { itemId: id, n, ...structuredClone(pack.secrets), releases: structuredClone(compiled.releases || {}), compiled: answerable.secrets, sources, entry: cleanEntry(entry), updatedAt: at() } }, { upsert: true })
       // then its slates: real slate documents the author owns (only they edit them; anyone holding the address reads)
       // a course hidden while it is checked: the new version's slates are made private, never readable for a moment
-      const published = await slates.publish({ compiled, itemId: id, version: n, owner: { userId: principal.userId }, name: entry.title, readable: existing?.status !== 'hidden' })
+      let published
+      try {
+        published = await slates.publish({ compiled, itemId: id, version: n, owner: { userId: principal.userId }, name: entry.title, readable: existing?.status !== 'hidden' })
+      } catch (error) {
+        throw drawRefusal(error)
+      }
       await versions.insertOne({
         _id: `${id}:${n}`, itemId: id, n, source: 'course-builder', createdAt: at(), createdBy: principal.userId, meta, content, contentHash: hash, sizeBytes,
         compiled: compiledRecord(compiled, published),

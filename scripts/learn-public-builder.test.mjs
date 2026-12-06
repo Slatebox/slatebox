@@ -1623,3 +1623,53 @@ test('a "yes" that leaves the course worse is not kept: the course goes back to 
   const before = draft.coaching.suggestions.map((sug) => sug.text)
   assert.equal(out.coaching.suggestions.some((sug) => before.includes(sug.text)), false, 'a change that did not lift it is not offered again')
 })
+
+// ---- builder turn-on gate (fix/builder-gate-1206, TEST walk 2026-12-06) ----------------------------------------------
+import { courseSlateDoc } from '../web/app/server/learn/course-publish.mjs'
+import { applyPlanToJSON } from 'slateboxjs/operations'
+
+test('coaching never shows a revised or changed step id (s1r2-2), a step, quote, video or resource id; ordinary words stay', () => {
+  const said = {
+    'Split the dense s1r2-2 exhibit into two shorter steps.': 'Split the dense exhibit into two shorter steps.',
+    'Move the poll s2c3-1 after the chapter.': 'Move the poll after the chapter.',
+    'The s1-3 reveal and s1-check repeat what s1-read-2 says.': 'The reveal and repeat what says.',
+    'Cite q2 and v1 beside the r1 notes in overviewr2-1.': 'Cite and beside the notes in.',
+    'Drop the fact s2-4-f1 (overview-2).': 'Drop the fact.',
+    'Open the Overview with a Q1 sales figure from the S3 bucket.': 'Open the Overview with a Q1 sales figure from the S3 bucket.',
+    'Keep the overview short and the step-by-step v-shape clear.': 'Keep the overview short and the step-by-step v-shape clear.',
+  }
+  for (const [finding, plainWords] of Object.entries(said)) assert.equal(forPerson(finding), plainWords, finding)
+  // through coaching: the person reads plain words, the agent that revises still gets the id
+  const sections = [{ sectionId: 's1', kind: 'section', status: 'kept', title: 'RSA and the trapdoor' }]
+  const finding = 'Split the dense s1r2-2 exhibit into two shorter steps so prime selection and decryption are not packed together.'
+  const out = coachingOf({ rubric: { scores: { accuracy: 4, clarity: 3, depth: 3, engagement: 4, sources: 4 }, findings: [{ sectionId: 's1', text: finding }] }, quality: { items: [{ id: 'rubric', pass: false, severity: 'error', label: 'Quality review' }] }, sections })
+  assert.ok(out.suggestions.length >= 1)
+  for (const s of out.suggestions) assert.doesNotMatch(s.text, /\b(?:[as]\d+(?:[rc]\d+)?(?:-\w+)*|[qvr]\d+)\b/, s.text)
+  assert.match(out.suggestions[0].message, /s1r2-2/, 'the revising agent keeps the id')
+  assert.doesNotMatch(out.say || '', /s1r2-2/)
+})
+
+test('a one-moment section with a long span publishes: its mark is never wider than the engine draws (TEST heart course)', async () => {
+  const w = world({ tiers: { ann: 'member' } })
+  const started = await w.builder.start({ kind: 'person', userId: 'ann' }, { topic: 'The race to the Moon' })
+  await w.builder.answer({ kind: 'person', userId: 'ann' }, { draftId: started.draftId, audience: 'new', minutes: 15 })
+  const { sources } = await w.drafts.findOne({ _id: started.draftId })
+  for (const span of ['Electrical timing, the lub-DUB, and pulse', 'A very long span that runs on and on past where any mark could hold it']) {
+    const draft = varied(DRAFT)
+    // an undated lesson road: the one-exhibit section shows its span on the spine
+    const one = draft.sections.findIndex((s) => s.steps.filter((st) => st.kind === 'exhibit').length === 1)
+    assert.ok(one >= 0)
+    draft.sections[one].span = span
+    for (const st of draft.sections[one].steps) delete st.when
+    const { parts } = partsFromDraft(draft, { sources })
+    const made = scriptFrom(repairToCompile(parts, { sources }).parts, { sources })
+    const result = compileDraft(made.script, made.path)
+    assert.equal(result.ok, true, JSON.stringify(result.problems))
+    const marks = result.compiled.slates.flatMap((s) => (s.nodes || []).filter((n) => /__mark$/.test(n.id)))
+    assert.ok(marks.length)
+    for (const m of marks) assert.ok(m.width >= 20 && m.width <= 5000, `${m.id} ${m.width}`)
+    for (const [i, slate] of result.compiled.slates.entries()) {
+      assert.doesNotThrow(() => courseSlateDoc(slate, { ids: { slateId: `s${i}`, shareId: `h${i}` }, itemId: 'x', version: 1, now: new Date(0), applyPlan: applyPlanToJSON }))
+    }
+  }
+})
