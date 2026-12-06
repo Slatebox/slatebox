@@ -180,7 +180,11 @@ test('components: only the native kinds, never the finale or a closing check; a 
   assert.equal(built.service.counters.rows.get(`course-public-build:build:${id}`)?.revisions ?? 0, 0, 'components use no revision')
 })
 
-test('a changed course is reviewed again when kept; when that review cannot run, publish reviews it first and nothing is published until it does', async (t) => {
+// Restated with the owner's rule (2026-12-05, "we should make their work better in conversation, but not just refuse to
+// build it"): a review that cannot run at publish no longer refuses the course (a build whose agent time is spent could
+// never publish at all). The review stays stale, and publish keeps the course link only with the catalog waiting for a
+// reviewer (learn-public-publish.test.mjs), so it is still never listed on old scores.
+test('a changed course is reviewed again when kept; when that review cannot run, publish tries it first and the review stays stale, never refused', async (t) => {
   const { built } = await courseAgentWorld(t)
   const p = { kind: 'agent', userId: 'owner' }
   const started = await built.builder.start(p, { topic: 'The race to the Moon' })
@@ -196,7 +200,7 @@ test('a changed course is reviewed again when kept; when that review cannot run,
   assert.equal(reviews(), first + 1)
   assert.equal((await built.drafts.findOne({ _id: started.draftId })).rubric.stale, false)
   // a review that answers no scores (on keeping the next change) leaves it stale: check (review: false) never calls
-  // the agent, and publish reviews it again; refused while the review can't answer, never published on old scores
+  // the agent, and publish reviews it again; while the review can't answer it stays stale (publish lists nothing on it)
   const request = built.ai.request
   built.ai.request = async (options, principal) => (options.function_call?.name === 'review_course'
     ? { json: { content: [{ type: 'tool_use', name: 'review_course', input: { findings: [] } }] } }
@@ -207,7 +211,12 @@ test('a changed course is reviewed again when kept; when that review cannot run,
   const before = reviews()
   await built.builder.forPublish(p, { draftId: started.draftId })
   assert.equal(reviews(), before)
-  await assert.rejects(built.builder.forPublish(p, { draftId: started.draftId, review: true }), { code: 'agent_unavailable' })
+  await built.builder.forPublish(p, { draftId: started.draftId, review: true })
+  assert.equal((await built.drafts.findOne({ _id: started.draftId })).rubric.stale, true, 'still stale: no scores came back')
+  // an agent that fails outright (the build's agent time spent) does not refuse it either
+  built.ai.request = async () => { throw Object.assign(new Error('spent'), { status: 402, code: 'build_spent' }) }
+  await built.builder.forPublish(p, { draftId: started.draftId, review: true })
+  assert.equal((await built.drafts.findOne({ _id: started.draftId })).rubric.stale, true)
   built.ai.request = request
   await built.builder.forPublish(p, { draftId: started.draftId, review: true })
   assert.equal((await built.drafts.findOne({ _id: started.draftId })).rubric.stale, false)

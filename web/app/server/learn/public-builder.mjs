@@ -2574,8 +2574,10 @@ export function createPublicCourseBuilder({
     if (review) {
       const { draft, person } = await load(principal, draftId)
       if (draft.stage === 'ready' && (!draft.rubric || draft.rubric.stale)) {
-        const reviewed = await reviewing(principal, person, draft)
-        if (!reviewed.rubric || reviewed.rubric.stale) throw problem(503, 'agent_unavailable', 'The quality review could not look at your changes just now, so the course was not published. Try again in a minute.')
+        // a review that cannot run (the build's agent time is spent, the agent is down) never blocks the publish (owner
+        // 2026-12-05: the quality bar never refuses): the review stays stale and publish keeps the course link only, the
+        // catalog waiting for a reviewer (public-publish.mjs), so nothing is ever listed on an older course's scores
+        await reviewing(principal, person, draft).catch(() => null)
       }
     }
     const final = await finalScript(principal, { draftId })

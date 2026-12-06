@@ -249,12 +249,14 @@ export function createPublicCoursePublisher(deps) {
     const strict = validateScript(entry.script, null, { requireCites: true }).problems.filter((p) => p.code !== 'contrast' && p.code !== 'cite_unknown')
     // the bar is for the catalog only: a course under it publishes link only (and waits for review when asked for the
     // catalog); only what keeps a course from being a course at all refuses here
+    // a quality review that could not see the latest changes (the build's agent time ran out, the agent was down) is
+    // never a refusal: the course publishes link only and the catalog waits for a reviewer, never listed on old scores
+    if (!draft.rubric || draft.rubric.stale) quality.items = [...quality.items, { id: 'rubric_current', label: 'The quality review has seen the latest changes', pass: false, severity: 'error', detail: 'The quality review could not run on the latest changes, so a reviewer looks before the catalog lists it.' }]
     const bar = qualityBar(quality, { alsoListing: inferredSensitive(draft, verdict) })
     if (!bar.usable || strict.length) {
       const words = [...bar.blocking.map((item) => item.label), ...strict.slice(0, 3).map((p) => p.message)]
       throw fail(422, 'quality_failed', `Not ready to publish yet: ${words.slice(0, 6).join('; ')}.`, { items: failingItems(quality), problems: strict })
     }
-    const listing = listingOf({ bar, asked: choices.visibility, rubric: draft.rubric, existing, input, now: at() })
 
     // the course pack (the version record, its answers kept apart, at most 240 KB) and the course compiled to slates:
     // the only thing a learner plays (a course IS a slate). Either failing refuses the publish before a cap is used.
@@ -285,6 +287,7 @@ export function createPublicCoursePublisher(deps) {
     const meta = { title: entry.title, summary: entry.summary, description: entry.description || '', synonyms: [] }
     const current = existing?.publishedVersion ? await versions.findOne({ itemId: existing._id, n: existing.publishedVersion }) : null
     const changed = !current || current.contentHash !== hash
+    const listing = listingOf({ bar, asked: choices.visibility, rubric: draft.rubric, existing, input, changed, now: at() })
     const id = existing?._id || newId()
     const n = changed ? (existing?.versionCount || 0) + 1 : existing.publishedVersion
     const sources = scriptSources(entry.script).map(({ kind, stepId, value }) => ({ kind, stepId, ...value }))
@@ -517,16 +520,18 @@ export function inferredSensitive(draft, verdict) {
 /**
  * Where a publish leaves the course with the public catalog (the bar is a listing gate: course-quality.mjs qualityBar).
  *   bar       qualityBar(courseQuality(...)); asked: the visibility the author chose ('public' asks for the catalog)
- *   existing  the published item, if any; input: what publish was sent (visibility given or not)
+ *   existing  the published item, if any; input: what publish was sent (visibility given or not); changed: a new version
  * → { visibility, catalog: { state, requestedAt?, notes?, rubric? }, notes, decided (the author chose now, or the bar moved) }
  */
-export function listingOf({ bar, asked, rubric = null, existing = null, input = {}, now = new Date() }) {
+export function listingOf({ bar, asked, rubric = null, existing = null, input = {}, changed = true, now = new Date() }) {
   const notes = catalogNotes(bar, rubric)
   const chose = input.visibility !== undefined || !existing
   const wasListed = existing?.course?.catalog?.state === 'listed' || (existing && !existing.course?.catalog && (existing.course?.visibility || 'public') === 'public')
   const wants = chose ? asked : wasListed || existing?.course?.catalog?.state === 'in_review' ? 'public' : 'unlisted'
   if (wants !== 'public') return { visibility: 'unlisted', catalog: { state: 'link_only' }, notes, decided: chose }
   if (bar.meetsBar) return { visibility: 'public', catalog: { state: 'listed' }, notes, decided: chose || !wasListed }
+  // a reviewer listed it and the course is the same: their listing stands (publishing it again unchanged never de-lists it)
+  if (!changed && existing?.course?.catalog?.state === 'listed' && existing.course.catalog.decidedBy) return { visibility: 'public', catalog: { ...existing.course.catalog }, notes, decided: false }
   // under the bar: link only, in review for the catalog (a reviewer's listing stands until the course changes)
   return { visibility: 'unlisted', catalog: { state: 'in_review', requestedAt: now, notes, ...(rubric?.scores && { rubric: { scores: { ...rubric.scores }, mean: rubric.mean ?? null } }) }, notes, decided: true }
 }
