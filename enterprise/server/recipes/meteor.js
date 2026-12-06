@@ -287,7 +287,9 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
   const intercepts = createIntercepts({ store, clock, fetch: hookFetch, sealer, hookAllowed, log: (level, code, msg) => log({ kind: 'intercept', level, code, msg }) })
   const vendors = new Map()
   const trigger = async (selector, event, { debounceMs = 0 } = {}) => {
-    const matched = await store.instances.find({ state: 'active', ...selector }, { limit: 200 }).toArray()
+    // a recipe paused for want of agent credits is matched too: queue.trigger keeps its events for when it starts again,
+    // and a lost sign-in or access is its state from then on (not a credits pause the sweep would resume into a failure)
+    const matched = await store.instances.find({ $and: [{ $or: [{ state: 'active' }, { state: 'paused', pausedReason: CREDITS_REASON }] }, selector] }, { limit: 200 }).toArray()
     for (const instance of matched) {
       const spec = instance.triggers?.find((t) => t.kind === 'vendor' && t.event === event.event)
       // a trigger a setting turns on (Living architecture: code's pull request comments) queues nothing while it is off
@@ -562,7 +564,9 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
 
   // A vendor says its instances lost their sign-in or access (an uninstalled App, a removed repository).
   const pause = async (selector, state = 'needs_sign_in') => {
-    const matched = await store.instances.find({ state: 'active', ...selector }, { limit: 200 }).toArray()
+    // a recipe paused for want of agent credits is matched too: queue.trigger keeps its events for when it starts again,
+    // and a lost sign-in or access is its state from then on (not a credits pause the sweep would resume into a failure)
+    const matched = await store.instances.find({ $and: [{ $or: [{ state: 'active' }, { state: 'paused', pausedReason: CREDITS_REASON }] }, selector] }, { limit: 200 }).toArray()
     for (const instance of matched) await runner.stopInstance(instance, state, state === 'blocked_access' ? 'access' : 'sign_in')
     return matched.length
   }
