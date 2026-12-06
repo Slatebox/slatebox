@@ -1,0 +1,82 @@
+// What a first visit to a slate waits for, and what it need not (2026-12-06 first-load fix for the launch).
+// /new, its aliases and /canvas/<id> end on a slate: there the chunks the slate asks for one after another are
+// fetched together at start (client/canvas-prefetch.js), and code no first slate needs (the enterprise chunk,
+// client/enterprise.js) waits until the slate has drawn, so it never shares a slow link with the canvas.
+
+// Pages that open a slate: /new (and /start, /canvas/new, which lead there) and /canvas/<id>.
+export const SLATE_PATH = /^\/(new|start|canvas)(\/|$)/
+export const opensSlate = (pathname = '') => SLATE_PATH.test(pathname)
+
+// The chunks a first slate asks for, in four rounds, after it opens: Ask Slatebox, a board's conversation and
+// its chat grammar, the live-editing link (yjs, y-websocket), the boards and their rules, Undo/Redo and the
+// board controls, and the library. Paths are relative to client/canvas-prefetch.js.
+export const SLATE_CHUNKS = Object.freeze([
+  '../imports/ui/components/NativeCanvasConversation',
+  '../imports/ui/components/workshop/WorkshopConversation',
+  '../imports/api/common/board-chat.mjs',
+  '../imports/ui/components/UndoRedoControls',
+  '../imports/ui/components/library/LibraryView',
+  'yjs',
+  'y-websocket',
+  'slateboxjs/boards',
+  'slateboxjs/workshops/behaviour',
+  'slateboxjs/workshops/controls',
+])
+
+/**
+ * Downloads and installs the slate's chunks without running them (Meteor's module.prefetch): nothing changes for
+ * the page until it imports one, and then it is already here. One request for all, made in the same tick.
+ * @param {{ prefetch?: (id: string) => Promise<unknown> }} mod the calling file's Meteor `module`
+ * @returns {Promise<number>} how many were fetched or already here
+ */
+export function prefetchSlateChunks(mod, chunks = SLATE_CHUNKS) {
+  if (typeof mod?.prefetch !== 'function') return Promise.resolve(0)
+  return Promise.all(chunks.map((id) => {
+    try { return mod.prefetch(id).then(() => 1, () => 0) } catch { return 0 }
+  })).then((done) => done.reduce((a, b) => a + b, 0))
+}
+
+/**
+ * Runs `run` once: at once on a page that opens no slate; on one that does, when the browser is next idle after
+ * the slate has drawn its notes (or after `wait` ms without one), or at the person's first key or pointer press, whichever
+ * comes first.
+ * @param {Window} win
+ * @param {() => void} run
+ */
+export function afterFirstSlate(win, run, { wait = 15000, every = 250, idleTimeout = 3000, notes = 50, settle = 6000 } = {}) {
+  let done = false
+  let timer = null
+  const presses = ['keydown', 'pointerdown']
+  const early = () => go()
+  const cleanup = () => {
+    if (timer !== null) win.clearTimeout(timer)
+    for (const type of presses) win.removeEventListener?.(type, early, true)
+  }
+  function go() {
+    if (done) return
+    done = true
+    cleanup()
+    run()
+  }
+  if (!opensSlate(win.location?.pathname)) { go(); return }
+  const idle = () => (typeof win.requestIdleCallback === 'function' ? win.requestIdleCallback(go, { timeout: idleTimeout }) : win.setTimeout(go, 200))
+  // Drawn: the slate's SVG holds its notes (an empty <svg> comes first, before the board's chunks have arrived), or
+  // the SVG has stood for `settle` ms (a slate with few notes).
+  const svg = () => win.document?.querySelector?.('#slateCanvas svg')
+  let svgSince = null
+  const drawn = () => {
+    const el = svg()
+    if (!el) { svgSince = null; return false }
+    svgSince ??= Date.now()
+    return (el.querySelectorAll?.('*').length ?? 0) > notes || Date.now() - svgSince >= settle
+  }
+  const started = Date.now()
+  const poll = () => {
+    timer = null
+    if (done) return
+    if (drawn() || Date.now() - started >= wait) idle()
+    else timer = win.setTimeout(poll, every)
+  }
+  for (const type of presses) win.addEventListener?.(type, early, true)
+  poll()
+}

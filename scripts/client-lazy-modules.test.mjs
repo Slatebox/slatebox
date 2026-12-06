@@ -78,3 +78,16 @@ test("Daily loads with the first huddle, never with the page; presence and the h
   const presence = readFileSync(join(app, "imports/ui/components/CollaborationUsers.jsx"), "utf8");
   assert.match(presence, /import\(['"]\.\/huddle\/HuddleIsland['"]\)/);
 });
+
+// The presenter and the infographic compiler (with its icon and scene art) load when first used: a first slate
+// neither presents nor holds an infographic (2026-12-06 first-load fix, about 120 KB gzip of the first load).
+test("the presenter and the infographic compiler load when first used, never with the page", () => {
+  for (const heavy of ["imports/ui/components/PresentSlate.jsx", "imports/ui/components/infographics/infographicSections.js",
+    "imports/ui/components/infographics/InfographicExportCard.jsx", "imports/api/common/infographics/compile.mjs",
+    "imports/api/common/infographics/kit/icons.mjs", "imports/api/common/infographics/kit/scenes.mjs"]) {
+    assert.ok(existsSync(join(app, heavy)), heavy + " exists");
+    assert.ok(!own(heavy), heavy + " is in the first load");
+  }
+  for (const wrapper of ["imports/ui/components/LazyPresentSlate.jsx", "imports/ui/components/infographics/useInfographicSections.js",
+    "imports/ui/components/infographics/LazyInfographicExportCard.jsx"]) assert.ok(own(wrapper), wrapper + " is what the page carries");
+});

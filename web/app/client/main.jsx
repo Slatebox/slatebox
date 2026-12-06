@@ -43,6 +43,8 @@ import '../imports/api/client/signOut'
 // Loads the enterprise/ browser chunk after start where the server says it runs (Cloud, and every
 // self-hosted install whose build carries it); elsewhere nothing loads.
 import './enterprise'
+// On /new and /canvas/<id>: the slate's chunks are fetched at start, together (imports/api/client/first-load.mjs).
+import './canvas-prefetch'
 
 // Pages a first visit to a slate never opens: each loads when its route is first opened.
 const Present = lazy(() => import('../imports/ui/pages/Present'))
@@ -116,6 +118,9 @@ function CreationEntry({ alias = false }) {
 function AppWrapper() {
   const [message, setGlobalMessage] = useAtom(globalMessage)
   const { mode, setMode } = useColorScheme()
+  // The page's boot splash (client/main.html #sb-boot) hides itself by CSS once #react-target holds anything;
+  // drawn at mount, it goes. A route still loading (Suspense) keeps it on screen until its page draws.
+  useEffect(() => { if (document.getElementById('react-target')?.childNodes.length) document.getElementById('sb-boot')?.remove() }, [])
   useEffect(() => {
     const handleKeyPress = (e) => {
       if (e.metaKey && e.key === 'j') {

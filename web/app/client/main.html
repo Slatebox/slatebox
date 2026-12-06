@@ -17,8 +17,69 @@
     name="viewport"
     content="width=device-width, initial-scale=1.0, viewport-fit=cover"
   />
+  <!-- The boot splash (#sb-boot below): painted from this page before any script, so a slow link sees the
+       Slatebox mark and a line at once instead of a white page while the app downloads. It hides itself
+       as soon as the app has drawn anything (the :not(:empty) rule), and main.jsx removes it on mount. -->
+  <style>
+    #sb-boot { position: fixed; inset: 0; z-index: 1; display: flex; flex-direction: column; align-items: center;
+      justify-content: center; gap: 24px; padding: 24px; box-sizing: border-box; text-align: center;
+      background: #f8f7ef; color: #53685b; font: 500 16px/1.5 Manrope, system-ui, sans-serif; letter-spacing: .01em; }
+    #sb-boot.sb-dark { background: #17251f; color: #bdcdbd; }
+    #react-target:not(:empty) ~ #sb-boot { display: none; }
+    #sb-boot svg { display: block; overflow: visible; }
+    #sb-boot rect { fill: #fbcc88; stroke: currentColor; stroke-width: .9; stroke-opacity: .6; vector-effect: non-scaling-stroke;
+      fill-opacity: 0; animation: sb-settle 2.4s infinite ease-in-out; }
+    #sb-boot rect:nth-child(1) { animation-delay: -.55s; }
+    #sb-boot rect:nth-child(2) { animation-delay: -.37s; }
+    #sb-boot rect:nth-child(3) { animation-delay: -.19s; }
+    #sb-boot rect:nth-child(4) { animation-delay: -.01s; }
+    #sb-boot rect:nth-child(5) { animation-delay: .17s; }
+    #sb-boot p { margin: 0; max-width: 32em; animation: sb-breathe 2.4s ease-in-out infinite; }
+    @keyframes sb-settle { 0%, 8% { fill-opacity: 0 } 22%, 78% { fill-opacity: 1 } 92%, 100% { fill-opacity: 0 } }
+    @keyframes sb-breathe { 0%, 100% { opacity: .65 } 50% { opacity: 1 } }
+    @media (prefers-reduced-motion: reduce) { #sb-boot rect, #sb-boot p { animation: none; fill-opacity: 1; } }
+  </style>
 </head>
 
 <body>
   <div id="react-target"></div>
+  <div id="sb-boot" role="status" aria-live="polite">
+    <svg viewBox="-34 -42 84 70" width="96" height="80" aria-hidden="true" focusable="false">
+      <rect x="1.596" y="15.372" width="14.893" height="7.447" rx="1.2" />
+      <rect x="-16.489" y="-18.032" width="14.893" height="7.447" rx="1.2" />
+      <rect x="1.596" y="-2.606" width="14.893" height="14.893" rx="1.2" />
+      <rect x="-25" y="-7.394" width="23.404" height="21.277" rx="1.2" />
+      <rect x="1.596" y="-22.819" width="23.404" height="17.021" rx="1.2" />
+    </svg>
+    <p id="sb-boot-line">Opening Slatebox…</p>
+  </div>
+  <!-- The splash's words, before the app loads: a launch-day welcome on /new (the same refs and hosts, and the same
+       conditions, as launchWelcome in imports/api/common/first-slate-route.mjs; scripts/first-load.test.mjs keeps them equal),
+       "Opening your slate…" where a slate opens, and the dark colours for someone who chose dark mode. -->
+  <script>
+    (function () {
+      var boot = document.getElementById('sb-boot'), line = document.getElementById('sb-boot-line')
+      if (!boot || !line) return
+      try { if (localStorage.getItem('mui-mode') === 'dark') boot.className = 'sb-dark' } catch (e) {}
+      var path = location.pathname, search = new URLSearchParams(location.search)
+      var opening = /^\/(new|start|canvas)(\/|$)/.test(path)
+      if (opening) line.textContent = 'Opening your slate…'
+      if (!/^\/(new|start|canvas\/new)\/?$/.test(path) || search.get('say') || search.get('q')) return
+      try { if (sessionStorage.getItem('slatebox.welcomed') === '1') return } catch (e) {}
+      var WELCOMES = {
+        'Hacker News': { refs: ['hn', 'show-hn', 'showhn', 'hackernews', 'hacker-news'], hosts: ['news.ycombinator.com'] },
+        'Product Hunt': { refs: ['producthunt', 'product-hunt', 'ph'], hosts: ['producthunt.com', 'www.producthunt.com'] }
+      }
+      var host = ''
+      try { host = new URL(document.referrer).hostname.toLowerCase() } catch (e) {}
+      var tag = (search.get('ref') || '').trim().toLowerCase() || host
+      for (var name in WELCOMES) {
+        var w = WELCOMES[name]
+        if (w.refs.indexOf(tag) !== -1 || w.hosts.indexOf(tag) !== -1 || w.hosts.indexOf('www.' + tag) !== -1) {
+          line.textContent = 'Welcome, ' + name + '. Opening your slate, no sign-up…'
+          return
+        }
+      }
+    })()
+  </script>
 </body>
