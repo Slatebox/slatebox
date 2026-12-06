@@ -53,7 +53,7 @@ export function markGuestEdit(shareId, type) {
  * A guest's own slate asks once to keep it: a small card at the bottom left, over the canvas, right after the guest's
  * own first change on it (once they pause), when the slate reaches 5 notes, or about 3 minutes after a slate that
  * opened with something on it (a first-run board, an example or library copy, a board) opens. Once per slate (this
- * browser), never on a phone, never over the conversation (under the canvas below 1000px wide) or the Listening UI. Save your work
+ * browser); on a phone only after a Keep or the guest's own first change (guest-save.mjs PHONE_RULES); never over the conversation (under the canvas below 1000px wide) or the Listening UI. Save your work
  * opens the registration dialog; Not now and × put it away. Shown and Save your work are counted in the growth funnel
  * by the rule that showed it (nudgeMoment: save-after-keep, save-after-edit, save-nudge).
  */
@@ -164,7 +164,7 @@ export default function GuestSaveNudge() {
 
   const [away, setAway] = useState(null)
   // Out of the way while the conversation or the Listening UI takes its place (back when they go).
-  if (!shown || !guest || !loaded || phone || covered || away === shareId) return null
+  if (!shown || !guest || !loaded || covered || away === shareId) return null
   const afterKeep = why?.shareId === shareId
   const counted = moment?.shareId === shareId ? moment : null
   const words = afterKeep ? keptWords(why.allowance) : nudgeWords(returningGuest(read(NUDGE_FIRST_DAY_KEY), today()), Boolean(counted?.edit))
