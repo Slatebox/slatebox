@@ -1,0 +1,227 @@
+{
+ "note": "A real deck the presentation planner made on TEST (2026-12-05, flowchart): the slate as the planner reads it and the agent's art direction (picture links dropped).",
+ "name": "First Week Flight",
+ "style": {
+  "id": "journey"
+ },
+ "layout": {
+  "nodes": [
+   {
+    "nodeId": "A",
+    "description": "Sign up with work email",
+    "metrics": {
+     "rotation": 0,
+     "bbox": {
+      "x": 209,
+      "y": 0,
+      "width": 309,
+      "height": 76
+     }
+    },
+    "childrenNodes": [
+     {
+      "nodeId": "B",
+      "description": "Email confirmed?",
+      "metrics": {
+       "rotation": 0,
+       "bbox": {
+        "x": 189,
+        "y": 166,
+        "width": 348,
+        "height": 122
+       }
+      },
+      "childrenNodes": [
+       {
+        "nodeId": "C",
+        "description": "Pick a starter template",
+        "metrics": {
+         "rotation": 0,
+         "bbox": {
+          "x": 0,
+          "y": 378,
+          "width": 309,
+          "height": 76
+         }
+        },
+        "childrenNodes": [
+         {
+          "nodeId": "E",
+          "description": "Invite two teammates",
+          "metrics": {
+           "rotation": 0,
+           "bbox": {
+            "x": 17,
+            "y": 544,
+            "width": 276,
+            "height": 76
+           }
+          },
+          "childrenNodes": [
+           {
+            "nodeId": "F",
+            "description": "First shared slate",
+            "metrics": {
+             "rotation": 0,
+             "bbox": {
+              "x": 28,
+              "y": 710,
+              "width": 254,
+              "height": 76
+             }
+            },
+            "childrenNodes": [
+             {
+              "nodeId": "G",
+              "description": "Week one check-in call",
+              "metrics": {
+               "rotation": 0,
+               "bbox": {
+                "x": 6,
+                "y": 876,
+                "width": 298,
+                "height": 76
+               }
+              },
+              "childrenNodes": []
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "nodeId": "D",
+        "description": "Resend the code",
+        "metrics": {
+         "rotation": 0,
+         "bbox": {
+          "x": 357,
+          "y": 378,
+          "width": 221,
+          "height": 76
+         }
+        },
+        "childrenNodes": []
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "direction": {
+  "version": 4,
+  "style": {
+   "id": "journey"
+  },
+  "title": "From Sign-Up to Shared Slate",
+  "kicker": "Your first week",
+  "subtitle": "Confirm, choose, invite — then create together.",
+  "cta": "Start your slate",
+  "closing": "Email confirmed, team invited, first slate shared, check in soon.",
+  "cover": {
+   "query": "team onboarding path",
+   "prompt": "A friendly road map path with pins leading toward a shared workspace.",
+   "why": "Sets the journey from sign-up to shared creation at the start of week one.",
+   "role": "hero",
+   "mask": "wobbly",
+   "art": false
+  },
+  "steps": [
+   {
+    "layout": "overview",
+    "nodeIds": [
+     "A",
+     "B",
+     "C",
+     "D",
+     "E",
+     "F",
+     "G"
+    ],
+    "kicker": "01 · The whole journey",
+    "caption": "From sign-up to week one, one clear path.",
+    "roll": 0,
+    "duration": 4000
+   },
+   {
+    "layout": "dive",
+    "nodeIds": [
+     "A",
+     "B",
+     "D"
+    ],
+    "kicker": "02 · Get verified",
+    "caption": "Start with a work email and confirm it, resending if needed.",
+    "headline": "Confirm your work email",
+    "detail": {
+     "label": "CODE",
+     "fine": "Resend the code",
+     "caption": "Resend if needed."
+    },
+    "image": {
+     "query": "work email inbox",
+     "prompt": "A bright inbox with a verified envelope on a desk.",
+     "why": "Shows confirming a work email as the entry point to the journey.",
+     "role": "hero",
+     "mask": "blob",
+     "art": false
+    },
+    "roll": -4,
+    "duration": 3500
+   },
+   {
+    "layout": "sweep",
+    "nodeIds": [
+     "C",
+     "E"
+    ],
+    "kicker": "03 · Set up together",
+    "caption": "Choose a starting point, then bring in two teammates.",
+    "headline": "Start together, not alone",
+    "images": [
+     {
+      "query": "starter template layout",
+      "prompt": "A blank presentation template being chosen from a grid.",
+      "why": "Shows picking a template as the shared starting point.",
+      "role": "hero",
+      "mask": "rect",
+      "art": false
+     },
+     {
+      "query": "teammates joining workspace",
+      "prompt": "Two colleagues joining a shared workspace around a table.",
+      "why": "Shows inviting teammates to build on the slate together.",
+      "role": "hero",
+      "mask": "circle",
+      "art": false
+     }
+    ],
+    "roll": 3,
+    "duration": 3500
+   },
+   {
+    "layout": "split",
+    "nodeIds": [
+     "F",
+     "G"
+    ],
+    "kicker": "04 · First win",
+    "caption": "Create your first shared slate, then check in after week one.",
+    "headline": "Your slate, together",
+    "image": {
+     "query": "team reviewing shared slate",
+     "prompt": "A small team reviewing a shared digital slate together.",
+     "why": "Shows the first shared slate becoming a real collaboration.",
+     "role": "hero",
+     "mask": "pin",
+     "art": false
+    },
+    "roll": -3,
+    "duration": 3500
+   }
+  ]
+ }
+}

@@ -1,0 +1,339 @@
+{
+ "note": "A real deck the presentation planner made on TEST (2026-12-05, launch): the slate as the planner reads it and the agent's art direction (picture links dropped).",
+ "name": "Spring Into Orbit",
+ "style": {
+  "id": "voyage"
+ },
+ "layout": {
+  "nodes": [
+   {
+    "nodeId": "idea1",
+    "description": "Spring launch plan",
+    "metrics": {
+     "rotation": 0,
+     "bbox": {
+      "x": 684,
+      "y": 226,
+      "width": 254,
+      "height": 76
+     }
+    },
+    "childrenNodes": [
+     {
+      "nodeId": "idea2",
+      "description": "Audience",
+      "metrics": {
+       "rotation": 0,
+       "bbox": {
+        "x": 1048,
+        "y": 108,
+        "width": 150,
+        "height": 76
+       }
+      },
+      "childrenNodes": [
+       {
+        "nodeId": "idea3",
+        "description": "Small design teams",
+        "metrics": {
+         "rotation": 0,
+         "bbox": {
+          "x": 1262,
+          "y": 60,
+          "width": 254,
+          "height": 76
+         }
+        },
+        "childrenNodes": []
+       },
+       {
+        "nodeId": "idea4",
+        "description": "Teachers running workshops",
+        "metrics": {
+         "rotation": 0,
+         "bbox": {
+          "x": 1262,
+          "y": 156,
+          "width": 342,
+          "height": 76
+         }
+        },
+        "childrenNodes": []
+       }
+      ]
+     },
+     {
+      "nodeId": "idea5",
+      "description": "Message",
+      "metrics": {
+       "rotation": 0,
+       "bbox": {
+        "x": 1048,
+        "y": 332,
+        "width": 150,
+        "height": 76
+       }
+      },
+      "childrenNodes": [
+       {
+        "nodeId": "idea6",
+        "description": "One canvas for people and agents",
+        "metrics": {
+         "rotation": 0,
+         "bbox": {
+          "x": 1262,
+          "y": 272,
+          "width": 360,
+          "height": 100
+         }
+        },
+        "childrenNodes": []
+       },
+       {
+        "nodeId": "idea7",
+        "description": "Free and open source",
+        "metrics": {
+         "rotation": 0,
+         "bbox": {
+          "x": 1262,
+          "y": 392,
+          "width": 276,
+          "height": 76
+         }
+        },
+        "childrenNodes": []
+       }
+      ]
+     },
+     {
+      "nodeId": "idea8",
+      "description": "Channels",
+      "metrics": {
+       "rotation": 0,
+       "bbox": {
+        "x": 424,
+        "y": 356,
+        "width": 150,
+        "height": 76
+       }
+      },
+      "childrenNodes": [
+       {
+        "nodeId": "idea9",
+        "description": "Show HN on day one",
+        "metrics": {
+         "rotation": 0,
+         "bbox": {
+          "x": 106,
+          "y": 260,
+          "width": 254,
+          "height": 76
+         }
+        },
+        "childrenNodes": []
+       },
+       {
+        "nodeId": "idea10",
+        "description": "Product Hunt on day two",
+        "metrics": {
+         "rotation": 0,
+         "bbox": {
+          "x": 51,
+          "y": 356,
+          "width": 309,
+          "height": 76
+         }
+        },
+        "childrenNodes": []
+       },
+       {
+        "nodeId": "idea11",
+        "description": "Newsletter to 4,000 readers",
+        "metrics": {
+         "rotation": 0,
+         "bbox": {
+          "x": 7,
+          "y": 452,
+          "width": 353,
+          "height": 76
+         }
+        },
+        "childrenNodes": []
+       }
+      ]
+     },
+     {
+      "nodeId": "idea12",
+      "description": "Risks",
+      "metrics": {
+       "rotation": 0,
+       "bbox": {
+        "x": 424,
+        "y": 72,
+        "width": 150,
+        "height": 76
+       }
+      },
+      "childrenNodes": [
+       {
+        "nodeId": "idea13",
+        "description": "Servers overloaded on launch day",
+        "metrics": {
+         "rotation": 0,
+         "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 360,
+          "height": 100
+         }
+        },
+        "childrenNodes": []
+       },
+       {
+        "nodeId": "idea14",
+        "description": "Pricing questions we cannot answer yet",
+        "metrics": {
+         "rotation": 0,
+         "bbox": {
+          "x": 0,
+          "y": 120,
+          "width": 360,
+          "height": 100
+         }
+        },
+        "childrenNodes": []
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "direction": {
+  "version": 4,
+  "style": {
+   "id": "voyage"
+  },
+  "title": "Launching One Canvas Together",
+  "kicker": "Spring launch story",
+  "subtitle": "Audience, message, channels and risks for spring",
+  "cta": "Join the launch",
+  "closing": "One canvas for people and agents, launched openly to the teams who…",
+  "steps": [
+   {
+    "layout": "overview",
+    "nodeIds": [
+     "idea1",
+     "idea2",
+     "idea5",
+     "idea8",
+     "idea12"
+    ],
+    "kicker": "01 · Overview",
+    "caption": "The launch plan branches into audience, message, channels, and risks.",
+    "headline": "Spring launch, mapped",
+    "roll": 0,
+    "duration": 4000
+   },
+   {
+    "layout": "treeBuild",
+    "nodeIds": [
+     "idea2",
+     "idea3",
+     "idea4"
+    ],
+    "kicker": "02 · Audience",
+    "caption": "Our first users are small teams and workshop teachers who need this.",
+    "headline": "Who we serve first",
+    "roll": -4,
+    "duration": 3000
+   },
+   {
+    "layout": "dive",
+    "nodeIds": [
+     "idea5",
+     "idea6",
+     "idea7"
+    ],
+    "kicker": "03 · Message",
+    "caption": "One shared canvas for humans and agents, free and open to all.",
+    "headline": "One canvas, open",
+    "detail": {
+     "label": "$0",
+     "fine": "Free and open source",
+     "caption": "Look closer at Message."
+    },
+    "image": {
+     "query": "open source canvas workshop",
+     "prompt": "People and AI agents sketching together on one glowing open canvas in a bright workshop.",
+     "why": "Shows people and agents sharing one canvas, the heart of the message.",
+     "role": "hero",
+     "mask": "blob",
+     "art": false
+    },
+    "roll": 3,
+    "duration": 3400
+   },
+   {
+    "layout": "sweep",
+    "nodeIds": [
+     "idea8",
+     "idea9",
+     "idea10",
+     "idea11"
+    ],
+    "kicker": "04 · Channels",
+    "caption": "We launch loudly on day one, then bring readers along by newsletter.",
+    "headline": "Meet them where they are",
+    "images": [
+     {
+      "query": "startup launch day celebration",
+      "prompt": "A small product launching live on a stage with confetti and cheering early users.",
+      "why": "Visualises the day-one buzz from Show HN and Product Hunt.",
+      "role": "hero",
+      "mask": "hexagon",
+      "art": false
+     },
+     {
+      "query": "newsletter inbox reading morning",
+      "prompt": "Cozy morning readers opening a newsletter on tablets at a kitchen table.",
+      "why": "Shows the readers we reach directly by newsletter.",
+      "role": "hero",
+      "mask": "circle",
+      "art": false
+     }
+    ],
+    "roll": -5,
+    "duration": 3800
+   },
+   {
+    "layout": "bigNumber",
+    "nodeIds": [
+     "idea8",
+     "idea11"
+    ],
+    "kicker": "05 · Reach",
+    "caption": "A ready audience of 4,000 readers anchors our first channel push.",
+    "headline": "Readers ready to hear",
+    "number": "4,000",
+    "numberLabel": "Newsletter readers",
+    "roll": 2,
+    "duration": 2800
+   },
+   {
+    "layout": "quote",
+    "nodeIds": [
+     "idea12",
+     "idea13",
+     "idea14"
+    ],
+    "kicker": "06 · Risks",
+    "caption": "Two honest risks loom: capacity on launch day and unanswered pricing questions.",
+    "headline": "What could go wrong",
+    "quote": "Servers overloaded on launch day",
+    "roll": -3,
+    "duration": 3200
+   }
+  ]
+ }
+}

@@ -736,6 +736,8 @@ export function wearStyle(slateJSON, styleRef, { direction = null, name = '', am
       narrative: step.narrative || '',
       nodeIds: step.nodeIds,
       ...(pictures.length ? { credits: pictures } : {}),
+      // A push-in names what a phone frames (presentationCamera.mjs stepForScreen): its note and detail, edge to edge.
+      ...(step.phone?.frame?.length ? { phone: { box: shift(frameBox(composed, { camera: { frame: step.phone.frame.map(String) } })), fill: step.phone.fill } } : {}),
     }
   })
   return {

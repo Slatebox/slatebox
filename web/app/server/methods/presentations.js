@@ -32,6 +32,7 @@ import {
 } from './presentationDeck.mjs'
 import { carryImages, composeDeck, normalizeDirection, pendingImages } from '../../imports/ui/components/presentations/presentationCompose.mjs'
 import { cleanStyleRef } from '../../imports/ui/components/presentations/presentationStyles.mjs'
+import { pushInDeckRecord } from '../../imports/ui/components/presentations/presentationPushIns.mjs'
 import { storedSlateLayout } from './presentationLayout.mjs'
 import { promptsKey } from '../ai-control/prompts/index.mjs'
 import { audit } from '../audit/recorder.mjs'
@@ -616,7 +617,7 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
   // slate's SVG: their plan is kept as planned, with no style.
   const styled = !scenes.length && !isTrivialLayout(layout)
   let record = styled
-    ? deckRecord({ layout, direction: automatic ? null : plan.direction, name: slate.name, scenes })
+    ? pushInDeckRecord({ layout, direction: automatic ? null : plan.direction, name: slate.name, scenes })
     : { viewpoints: plan.viewpoints, direction: null, style: null }
   // Pictures for every styled deck a signed-in person makes, the AI's or Slatebox's own: the
   // pictures this person's last deck found are reused; the rest are found within the time left.

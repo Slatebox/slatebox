@@ -1,0 +1,183 @@
+// Node push-ins (owner, 2026-12-05: "these are not zooming into indiv nodes nearly enough ... so details are given
+// often"). On three real decks the planner made on TEST (a mind map, a roadmap, a flowchart: scripts/fixtures/
+// presentation-pushins, the agent's own art direction), the deck as Present plays it (worn: composeDeck bake, and the
+// engine's camera sums, presentationCamera.settledView) comes close to single notes often, in rhythm, legibly, and
+// shows each one's detail; a direction without push-ins (a course's tour, a library deck) composes as before.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { composeDeck, deckRecord, frameBox, normalizeDirection, slateGraph } from '../web/app/imports/ui/components/presentations/presentationCompose.mjs'
+import { MAX_DECK_STEPS, MAX_PUSH_INS, cleanDetail, detailLineFor, pushInDeckRecord, withPushIns } from '../web/app/imports/ui/components/presentations/presentationPushIns.mjs'
+import { settledView, stepForScreen } from '../web/app/imports/ui/components/presentations/presentationCamera.mjs'
+
+const fixture = (name) => JSON.parse(readFileSync(new URL(`./fixtures/presentation-pushins/${name}.json`, import.meta.url), 'utf8'))
+const FIXTURES = ['mindmap', 'roadmap', 'flowchart']
+const PLACEHOLDER = /\b[A-Z][A-Z0-9'’]{1,}(?:\s+[A-Z][A-Z0-9'’]{1,})+\b/
+
+// The deck Present plays for a fixture: the agent's direction, with push-ins, worn (baked) in its style.
+function played(name, { pushIns = true } = {}) {
+  const { layout, direction, style } = fixture(name)
+  let dir = normalizeDirection(direction, layout, {})
+  if (pushIns) dir = withPushIns(dir, layout)
+  return { layout, dir, deck: composeDeck(layout, dir, { style: style || dir.style, bake: true }) }
+}
+
+const boxOf = (deck, id) => {
+  const skin = deck.skin[id]
+  if (skin) return { x: skin.x, y: skin.y, width: skin.width, height: skin.height }
+  const note = deck.stageNotes.find((n) => n.id === id)
+  return note ? { x: note.x, y: note.y, width: note.w, height: note.h } : null
+}
+const fontOf = (deck, id) => Number(deck.skin[id]?.fontSize ?? deck.stageNotes.find((n) => n.id === id)?.fontSize)
+const detailOf = (deck, step) => step.lit.filter((id) => typeof id === 'string' && deck.stageNotes.some((n) => n.id === id && n.kind === 'detail'))
+const stops = (deck) => deck.steps.filter((step) => !['title', 'cover', 'finale'].includes(step.layout) && !step.deep)
+
+// The step at rest on a screen of w x h: CSS px per canvas unit, and the part of the slate on screen.
+function onScreen(deck, step, w, h) {
+  const box = frameBox(deck, step)
+  const phone = step.phone?.frame?.length ? { box: frameBox(deck, { camera: { frame: step.phone.frame } }), fill: step.phone.fill } : null
+  const view = settledView(stepForScreen({ ...step, box, ...(phone ? { phone } : {}) }, { w, h }), { aspect: w / h, height: h })
+  return { scale: h / view.height, view }
+}
+
+test('each deck comes close to single notes, roughly every second or third stop', () => {
+  for (const name of FIXTURES) {
+    const before = played(name, { pushIns: false }).deck
+    const { deck } = played(name)
+    const singles = (d) => stops(d).filter((step) => step.nodeIds.filter((id) => d.skin[id]).length === 1).length
+    const focus = stops(deck).filter((step) => step.layout === 'focus')
+    assert.ok(focus.length >= 2, `${name}: ${focus.length} push-ins`)
+    assert.ok(singles(deck) > singles(before), `${name}: more single-note stops than before`)
+    assert.ok(singles(deck) / stops(deck).length >= 0.28, `${name}: ${singles(deck)} of ${stops(deck).length} stops on one note`)
+    // the rhythm: never more than three stops in a row without a push-in, once the push-ins begin; never three push-ins running
+    const layouts = stops(deck).map((step) => step.layout)
+    const first = layouts.indexOf('focus')
+    const last = layouts.lastIndexOf('focus')
+    let gap = 0
+    let run = 0
+    for (const layout of layouts.slice(first, last + 1)) {
+      gap = layout === 'focus' ? 0 : gap + 1
+      run = layout === 'focus' ? run + 1 : 0
+      assert.ok(gap <= 3, `${name}: ${layouts.join(' ')}`)
+      assert.ok(run <= 2, `${name}: ${layouts.join(' ')}`)
+    }
+    // a push-in follows a group of the notes it comes close to (or another push-in into that group)
+    deck.steps.forEach((step, i) => {
+      if (step.layout !== 'focus') return
+      const group = deck.steps.slice(0, i).reverse().find((s) => s.layout !== 'focus' && !s.deep)
+      assert.ok(group.nodeIds.includes(step.nodeIds[0]), `${name}: step ${i} pushes into a note of the group before it`)
+    })
+  }
+})
+
+test('a push-in reads: its note and detail at 22 px or more at 1440, 16 or more on a phone, filling a sensible share of the screen', () => {
+  for (const name of FIXTURES) {
+    const { deck } = played(name)
+    for (const step of deck.steps.filter((s) => s.layout === 'focus')) {
+      const ids = [step.nodeIds[0], ...detailOf(deck, step)]
+      const wide = onScreen(deck, step, 1440, 900)
+      const phone = onScreen(deck, step, 390, 844)
+      for (const id of ids) {
+        assert.ok(fontOf(deck, id) * wide.scale >= 22, `${name} ${id}: ${(fontOf(deck, id) * wide.scale).toFixed(1)} px at 1440`)
+        assert.ok(fontOf(deck, id) * phone.scale >= 16, `${name} ${id}: ${(fontOf(deck, id) * phone.scale).toFixed(1)} px at 390`)
+      }
+      const shown = ids.map((id) => boxOf(deck, id))
+      const x0 = Math.min(...shown.map((b) => b.x)); const x1 = Math.max(...shown.map((b) => b.x + b.width))
+      const y0 = Math.min(...shown.map((b) => b.y)); const y1 = Math.max(...shown.map((b) => b.y + b.height))
+      const share = Math.max((x1 - x0) / wide.view.width, (y1 - y0) / wide.view.height)
+      assert.ok(share >= 0.4 && share <= 0.75, `${name}: the note and its detail fill ${share.toFixed(2)} of the screen`)
+    }
+  }
+})
+
+test('every push-in shows its detail: a real note of the slate, beside it, on that step only, in words of its own', () => {
+  for (const name of FIXTURES) {
+    const { layout, deck } = played(name)
+    const graph = slateGraph(layout)
+    deck.steps.forEach((step, i) => {
+      if (step.layout !== 'focus') return
+      const [detailId] = detailOf(deck, step)
+      assert.ok(detailId, `${name} step ${i} has a detail`)
+      const note = deck.stageNotes.find((n) => n.id === detailId)
+      assert.deepEqual(note.steps, [i], 'shown on its own step only (no tiny words in the overview)')
+      assert.ok(note.text.trim().split(/\s+/).length >= 2)
+      assert.ok(!PLACEHOLDER.test(note.text), note.text)
+      assert.notEqual(note.text.toLowerCase(), graph.notes.get(step.nodeIds[0]).text.toLowerCase())
+      assert.deepEqual(step.camera.frame, [step.nodeIds[0], detailId], 'the camera frames the note and its detail')
+      // beside it: within two of the slate's typical note sizes
+      const a = boxOf(deck, step.nodeIds[0])
+      const gap = Math.max(0, Math.max(a.x, note.x) - Math.min(a.x + a.width, note.x + note.w), Math.max(a.y, note.y) - Math.min(a.y + a.height, note.y + note.h))
+      assert.ok(gap <= graph.unit * 3.5, `${name}: detail ${gap.toFixed(0)} units off its note`)
+    })
+  }
+})
+
+test('overviews are never back to back, and the wide shot is not repeated right before the finale', () => {
+  for (const name of FIXTURES) {
+    const { dir } = played(name)
+    dir.steps.forEach((step, i) => {
+      if (i > 0 && step.layout === 'overview') assert.notEqual(dir.steps[i - 1].layout, 'overview', name)
+    })
+    assert.notEqual(dir.steps.at(-1).layout, 'overview', name)
+  }
+  const { layout } = fixture('roadmap')
+  const all = slateGraph(layout).list.map((note) => note.id)
+  const doubled = { steps: [{ layout: 'overview', nodeIds: all }, { layout: 'overview', nodeIds: all }, { layout: 'group', nodeIds: all.slice(1, 4) }, { layout: 'overview', nodeIds: all }] }
+  assert.deepEqual(withPushIns(normalizeDirection(doubled, layout, {}), layout).steps.filter((s) => s.layout === 'overview').length, 1)
+})
+
+test("a dive's fine print shows only on the deep step that flies into it, never as tiny words at the overview", () => {
+  const { deck } = played('roadmap')
+  const fine = deck.stageNotes.filter((note) => note.kind === 'fine-print')
+  assert.ok(fine.length)
+  for (const note of fine) {
+    assert.equal(note.steps.length, 1)
+    assert.ok(deck.steps[note.steps[0]].deep)
+  }
+})
+
+test('the agent\'s own push-ins keep its detail; a placeholder or a repeat of the note is replaced by the slate\'s own', () => {
+  const { layout } = fixture('roadmap')
+  const graph = slateGraph(layout)
+  const leaf = graph.list.find((note) => note.parent && !note.children.length)
+  const group = graph.notes.get(leaf.parent)
+  const ids = [group.id, ...group.children]
+  const dir = withPushIns(normalizeDirection({ steps: [
+    { layout: 'group', nodeIds: ids },
+    { layout: 'focus', nodeIds: [leaf.id], detailLine: 'Pilot with 40 frequent flyers in March' },
+    { layout: 'group', nodeIds: ids },
+    { layout: 'focus', nodeIds: [group.id], detailLine: 'YOUR DETAIL HERE' },
+    { layout: 'focus', nodeIds: [group.children[0]], detailLine: graph.notes.get(group.children[0]).text },
+  ] }, layout, {}), layout)
+  const focus = dir.steps.filter((s) => s.layout === 'focus')
+  assert.equal(focus[0].detailLine, 'Pilot with 40 frequent flyers in March')
+  assert.equal(focus[1].detailLine, detailLineFor(group.id, graph))
+  assert.equal(focus[2].detailLine, detailLineFor(group.children[0], graph))
+  for (const step of focus) assert.ok(step.detailLine && !PLACEHOLDER.test(step.detailLine))
+  assert.equal(cleanDetail('YOUR DETAIL HERE'), '')
+})
+
+test('a long deck stays a sensible length: at most 20 steps between title and finale, 10 of them push-ins', () => {
+  const { layout } = fixture('mindmap')
+  const ids = slateGraph(layout).list.map((note) => note.id)
+  const steps = [{ layout: 'overview', nodeIds: ids }]
+  for (let i = 0; i < 18; i += 1) steps.push({ layout: 'group', nodeIds: [ids[(i * 2) % ids.length], ids[(i * 2 + 1) % ids.length], ids[(i * 2 + 2) % ids.length]] })
+  const dir = normalizeDirection(withPushIns(normalizeDirection({ steps }, layout, {}), layout), layout, {})
+  assert.ok(dir.steps.length <= MAX_DECK_STEPS)
+  assert.ok(dir.steps.filter((s) => s.layout === 'focus').length <= MAX_PUSH_INS)
+  assert.ok(dir.steps.filter((s) => s.layout === 'focus').length >= 6)
+})
+
+test('Present and presentations.create plan push-ins without the agent too; a course or library deck composes as before', () => {
+  for (const name of FIXTURES) {
+    const { layout, direction } = fixture(name)
+    // Slatebox's own direction (the agent could not plan)
+    const local = pushInDeckRecord({ layout, name: '' })
+    assert.ok(local.direction.pushIns)
+    assert.ok(local.viewpoints.some((step) => step.layout === 'focus'), `${name}: the local deck pushes in`)
+    // a direction without push-ins: no focus step, fine print on every step as it always was
+    const plain = deckRecord({ layout, direction })
+    assert.ok(!plain.direction.pushIns)
+    assert.ok(!plain.viewpoints.some((step) => step.layout === 'focus'))
+  }
+})

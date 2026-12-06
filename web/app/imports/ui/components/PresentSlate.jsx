@@ -56,7 +56,8 @@ import {
 } from './presentations/presentationRuntime.mjs'
 import { completeDeck, isTrivialLayout, planFailureReason } from './presentations/presentationPlan.mjs'
 import { planArrival } from './presentations/presentationSteps.mjs'
-import { carryImages, composeDeck, deckRecord, pictureSlots, remixDirection } from './presentations/presentationCompose.mjs'
+import { carryImages, composeDeck, pictureSlots, remixDirection } from './presentations/presentationCompose.mjs'
+import { pushInDeckRecord } from './presentations/presentationPushIns.mjs'
 import { hasStyleOriginal, isBakedDeck, ownNotesOf, playsLook, revertToOriginal, revertedPresentation, wearStyle } from './presentations/presentationBake.mjs'
 import { layoutOfNodes } from '../../api/common/slate-layout-core.mjs'
 import { missingNotes, sameOrient, stageCopy, whenDrawn } from './presentations/stageCopy.mjs'
@@ -356,7 +357,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         // An infographic plays section by section over its own notes (presentationInfographic.mjs).
         // Only where infographics are turned on (infographics/flag.mjs): off, it plays as any slate does.
         const graphic = infographicsHere() ? infographicDeck(slate) : null
-        const local = !graphic && styledOK ? deckRecord({ layout: preziData, name: slate.options.name, scenes }) : null
+        const local = !graphic && styledOK ? pushInDeckRecord({ layout: preziData, name: slate.options.name, scenes }) : null
         const localLook = graphic ? { deck: graphic, direction: null, style: graphic.style } : local ? { direction: local.direction, style: local.style } : null
         // A kept deck plays in its kept style, boards or not: a style the slate wears is on the
         // slate itself, so its deck is the camera over the slate's notes, lanes and cards included.

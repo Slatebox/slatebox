@@ -1,0 +1,346 @@
+{
+ "note": "A real deck the presentation planner made on TEST (2026-12-05, roadmap): the slate as the planner reads it and the agent's art direction (picture links dropped).",
+ "name": "Roadmap 2027 in Flight",
+ "style": {
+  "id": "journey"
+ },
+ "layout": {
+  "nodes": [
+   {
+    "nodeId": "idea1",
+    "description": "2027 roadmap",
+    "metrics": {
+     "rotation": 0,
+     "bbox": {
+      "x": 832,
+      "y": 190,
+      "width": 188,
+      "height": 76
+     }
+    },
+    "childrenNodes": [
+     {
+      "nodeId": "idea2",
+      "description": "Bet 1: Offline maps",
+      "metrics": {
+       "rotation": 0,
+       "bbox": {
+        "x": 1130,
+        "y": 60,
+        "width": 265,
+        "height": 76
+       }
+      },
+      "childrenNodes": [
+       {
+        "nodeId": "idea3",
+        "description": "Q1: maps that work on a plane",
+        "metrics": {
+         "rotation": 0,
+         "bbox": {
+          "x": 1459,
+          "y": 0,
+          "width": 360,
+          "height": 100
+         }
+        },
+        "childrenNodes": []
+       },
+       {
+        "nodeId": "idea4",
+        "description": "Q2: routes saved for 30 days",
+        "metrics": {
+         "rotation": 0,
+         "bbox": {
+          "x": 1459,
+          "y": 120,
+          "width": 360,
+          "height": 76
+         }
+        },
+        "childrenNodes": []
+       }
+      ]
+     },
+     {
+      "nodeId": "idea5",
+      "description": "Bet 2: Group trips",
+      "metrics": {
+       "rotation": 0,
+       "bbox": {
+        "x": 1130,
+        "y": 308,
+        "width": 254,
+        "height": 76
+       }
+      },
+      "childrenNodes": [
+       {
+        "nodeId": "idea6",
+        "description": "Q2: one plan for the whole group",
+        "metrics": {
+         "rotation": 0,
+         "bbox": {
+          "x": 1459,
+          "y": 236,
+          "width": 360,
+          "height": 100
+         }
+        },
+        "childrenNodes": []
+       },
+       {
+        "nodeId": "idea7",
+        "description": "Q3: split the costs in the app",
+        "metrics": {
+         "rotation": 0,
+         "bbox": {
+          "x": 1459,
+          "y": 356,
+          "width": 360,
+          "height": 100
+         }
+        },
+        "childrenNodes": []
+       }
+      ]
+     },
+     {
+      "nodeId": "idea8",
+      "description": "Bet 3: Carbon receipts",
+      "metrics": {
+       "rotation": 0,
+       "bbox": {
+        "x": 424,
+        "y": 296,
+        "width": 298,
+        "height": 76
+       }
+      },
+      "childrenNodes": [
+       {
+        "nodeId": "idea9",
+        "description": "Q3: the footprint of every booking",
+        "metrics": {
+         "rotation": 0,
+         "bbox": {
+          "x": 0,
+          "y": 224,
+          "width": 360,
+          "height": 100
+         }
+        },
+        "childrenNodes": []
+       },
+       {
+        "nodeId": "idea10",
+        "description": "Q4: the greener route by default",
+        "metrics": {
+         "rotation": 0,
+         "bbox": {
+          "x": 0,
+          "y": 344,
+          "width": 360,
+          "height": 100
+         }
+        },
+        "childrenNodes": []
+       }
+      ]
+     },
+     {
+      "nodeId": "idea11",
+      "description": "Not this year",
+      "metrics": {
+       "rotation": 0,
+       "bbox": {
+        "x": 523,
+        "y": 60,
+        "width": 199,
+        "height": 76
+       }
+      },
+      "childrenNodes": [
+       {
+        "nodeId": "idea12",
+        "description": "Hotel bookings",
+        "metrics": {
+         "rotation": 0,
+         "bbox": {
+          "x": 150,
+          "y": 12,
+          "width": 210,
+          "height": 76
+         }
+        },
+        "childrenNodes": []
+       },
+       {
+        "nodeId": "idea13",
+        "description": "A desktop app",
+        "metrics": {
+         "rotation": 0,
+         "bbox": {
+          "x": 161,
+          "y": 108,
+          "width": 199,
+          "height": 76
+         }
+        },
+        "childrenNodes": []
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "direction": {
+  "version": 4,
+  "style": {
+   "id": "journey"
+  },
+  "title": "Three Bets for the Road Ahead",
+  "kicker": "2027 roadmap preview",
+  "subtitle": "Offline maps, group trips, and carbon receipts, quarter by quarter.",
+  "cta": "Start the journey",
+  "closing": "Three focused bets for 2027, delivered quarter by quarter, with distractions parked…",
+  "cover": {
+   "query": "road map planning desk",
+   "prompt": "A top-down road map with pins, flags and a dotted path across a planning desk.",
+   "why": "Sets the journey tone for a roadmap built quarter by quarter",
+   "role": "hero",
+   "mask": "ticket",
+   "art": false
+  },
+  "steps": [
+   {
+    "layout": "overview",
+    "nodeIds": [
+     "idea1",
+     "idea2",
+     "idea5",
+     "idea8",
+     "idea11"
+    ],
+    "kicker": "01 · The big picture",
+    "caption": "One roadmap, three bets, and one deliberate decision to wait",
+    "headline": "Three bets, one no",
+    "roll": 0,
+    "duration": 3500
+   },
+   {
+    "layout": "bigNumber",
+    "nodeIds": [
+     "idea1"
+    ],
+    "kicker": "02 · The horizon",
+    "caption": "2027 sets the horizon for every bet that follows",
+    "headline": "One year to prove it",
+    "number": "2027",
+    "numberLabel": "the year of this roadmap",
+    "roll": -6,
+    "duration": 2500
+   },
+   {
+    "layout": "dive",
+    "nodeIds": [
+     "idea2",
+     "idea3",
+     "idea4"
+    ],
+    "kicker": "03 · Bet 1",
+    "caption": "Offline maps keep working long after you leave coverage",
+    "headline": "Maps that work anywhere",
+    "detail": {
+     "label": "30d",
+     "fine": "routes saved for 30 days",
+     "caption": "Thirty days of routes"
+    },
+    "image": {
+     "query": "offline map phone travel",
+     "prompt": "A traveller holding a phone showing an offline map on a plane journey, warm road-map style illustration.",
+     "why": "Shows maps working without signal, the heart of the offline bet",
+     "role": "hero",
+     "mask": "blob",
+     "art": false
+    },
+    "roll": 5,
+    "duration": 4000
+   },
+   {
+    "layout": "hero",
+    "nodeIds": [
+     "idea5",
+     "idea6",
+     "idea7"
+    ],
+    "kicker": "04 · Bet 2",
+    "caption": "Group trips become one shared plan with costs split in-app",
+    "headline": "One plan, shared costs",
+    "image": {
+     "query": "friends group trip planning",
+     "prompt": "A joyful group of friends planning a trip together around a table with a large shared map.",
+     "why": "Shows one shared plan for the whole group, not separate itineraries",
+     "role": "hero",
+     "mask": "circle",
+     "art": false
+    },
+    "roll": -5,
+    "duration": 4000
+   },
+   {
+    "layout": "split",
+    "nodeIds": [
+     "idea8",
+     "idea9",
+     "idea10"
+    ],
+    "kicker": "05 · Bet 3",
+    "caption": "Carbon receipts make every booking footprint visible and greener",
+    "headline": "Every booking, accounted for",
+    "image": {
+     "query": "green travel route map",
+     "prompt": "A winding green route on a map with leaf markers and a small carbon receipt beside it.",
+     "why": "Links footprint receipts to choosing the greener route by default",
+     "role": "hero",
+     "mask": "slant",
+     "art": false
+    },
+    "roll": 3,
+    "duration": 4000
+   },
+   {
+    "layout": "compare",
+    "nodeIds": [
+     "idea11",
+     "idea12",
+     "idea13"
+    ],
+    "kicker": "06 · The deliberate no",
+    "caption": "Two ideas are deliberately parked outside this year",
+    "headline": "Parked for now",
+    "headlines": [
+     "Hotel bookings",
+     "A desktop app"
+    ],
+    "roll": -3,
+    "duration": 3500
+   },
+   {
+    "layout": "trace",
+    "nodeIds": [
+     "idea1",
+     "idea2",
+     "idea5",
+     "idea8"
+    ],
+    "kicker": "07 · The throughline",
+    "caption": "All three bets trace back to one 2027 roadmap",
+    "headline": "Back to the centre",
+    "roll": 0,
+    "duration": 3500
+   }
+  ]
+ }
+}

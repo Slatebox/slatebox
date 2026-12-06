@@ -12,6 +12,7 @@ import { STEP_LAYOUTS, normalizeDirection, CAPTION_WORDS } from '../../imports/u
 import { STYLES, STYLE_IDS } from '../../imports/ui/components/presentations/presentationStyles.mjs'
 import { MASK_NAMES } from '../../imports/ui/components/presentations/presentationPaths.mjs'
 import { codePromptText, promptRef, promptText } from '../ai-control/prompts/index.mjs'
+import { DETAIL_WORDS } from '../../imports/ui/components/presentations/presentationPushIns.mjs'
 
 /** The most notes a slate may have for the AI to plan it. A larger slate gets the automatic plan. */
 export const MAX_PLAN_NOTES = 300
@@ -119,7 +120,7 @@ const STYLE_GUIDE = STYLE_IDS.map((id) => `${id} (${STYLES[id].blurb})`).join(';
 // places everything in free canvas space (the AI never does geometry).
 /** The code's values for the two parts of the planning instructions (for test runs, AI control). */
 export const PLAN_PART_VALUES = Object.freeze({
-  segments: Object.freeze({ narrativeWords: NARRATIVE_WORDS }),
+  segments: Object.freeze({ narrativeWords: NARRATIVE_WORDS, detailWords: DETAIL_WORDS }),
   art: Object.freeze({ styleGuide: STYLE_GUIDE, stepLayouts: STEP_LAYOUTS.join(', '), captionWords: CAPTION_WORDS, masks: MASK_NAMES.join(', ') }),
 })
 const systemParts = () => ({
@@ -198,6 +199,7 @@ export function planFunctions(text = promptText) {
               number: { type: 'string', description: 'bigNumber: the number, as written on the slate' },
               numberLabel: { type: 'string', description: 'bigNumber: what the number counts' },
               quote: { type: 'string', description: 'quote: a note\'s own words' },
+              detailLine: { type: 'string', description: `focus: the detail the camera reveals beside its one note, ${DETAIL_WORDS} words or less` },
               detail: {
                 type: 'object',
                 description: 'dive: a tiny sticker the camera zooms deep into',
