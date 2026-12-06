@@ -54,9 +54,12 @@ const validKey = value => typeof value === 'string' && /^[A-Za-z0-9]{1,40}$/.tes
 const readBoardId = value => value === undefined || value === null ? MAIN_BOARD : typeof value === 'string' && boardIdPattern.test(value) ? value : null
 const edit = CONSTANTS.slateAccessPermissions.edit.id
 
-export async function resolvePresentationSlate(shareId, userId, includeNative = true) {
+// projectKey: a drive link's key the canvas was opened with (?p=<key>): a slate of a project shared by its
+// link opens for the link's holder at the link's role (server/common/slate-open-role.mjs).
+export async function resolvePresentationSlate(shareId, userId, includeNative = true, projectKey = null) {
   const user = userId && await Meteor.users.findOneAsync(userId, { fields: { orgId: 1, isMasterUser: 1 } })
-  const access = await getSlatesForUser({ shareId }, user)
+  const key = typeof projectKey === 'string' && projectKey.length <= 128 ? projectKey : null
+  const access = await getSlatesForUser({ shareId, ...(key && { projectKey: key }) }, user)
   if (!access?.slateBase || (!includeNative && !access.slateBase.creative) || !access.accessLevel) return null
   const canEdit = Boolean(user && access.accessLevel === edit && await canEditNativeSlate({
     access: SlateAccess.rawCollection(),
@@ -64,7 +67,7 @@ export async function resolvePresentationSlate(shareId, userId, includeNative = 
     projectRoleOf: slateProjectRoleOf,
     inArchive: slateInArchive,
     isLinkUnlocked,
-  }, user, access.slateBase, undefined, shareId))
+  }, user, access.slateBase, undefined, shareId, { projectKey: key }))
   let canJoin = false
   if (!userId && access.accessLevel === edit) {
     const board = access.slateBase
@@ -373,11 +376,12 @@ async function storeModel(slate, config, model, revision, userId, drawing = null
 
 export { boardRecordId, boardsCounterRecordId }
 
-async function publishPresentationState(shareId, native) {
+async function publishPresentationState(shareId, native, opts = null) {
   const collection = native ? 'nativePresentationStates' : 'creativeSlateStates'
+  const projectKey = typeof opts?.projectKey === 'string' ? opts.projectKey : null
   const resolve = async () => {
     // Every slate drawn on the canvas, a workshop slate included, can be presented live.
-    return resolvePresentationSlate(shareId, this.userId, native)
+    return resolvePresentationSlate(shareId, this.userId, native, projectKey)
   }
   if (!validKey(shareId)) { this.ready(); return }
   const userId = this.userId
@@ -458,5 +462,6 @@ async function publishPresentationState(shareId, native) {
   } catch { if (!stopped) this.error(unavailable()) }
 }
 
-Meteor.publish('creativeSlates.state', function (shareId) { return publishPresentationState.call(this, shareId, false) })
+// opts.projectKey: the drive link the canvas was opened with (?p=<key>), so a project link's holder reads its boards
+Meteor.publish('creativeSlates.state', function (shareId, opts) { return publishPresentationState.call(this, shareId, false, opts) })
 Meteor.publish('slates.presentationState', function (shareId) { return publishPresentationState.call(this, shareId, true) })

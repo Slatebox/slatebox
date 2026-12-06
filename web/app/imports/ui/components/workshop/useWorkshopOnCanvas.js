@@ -13,6 +13,8 @@ import { ensureBoardChromeStyles } from './boardChromeStyles'
 import { KIT_KINDS } from './boardRender'
 import { moverName } from '../../../api/common/mover-name.mjs'
 import { withTallyViewer } from '../../../api/common/learn/tally-viewer.mjs'
+import { canvasProjectKey } from '../../common/canvasProjectKey.mjs'
+import { recalledLearning } from '../../../api/client/learn'
 
 // The boards whose cards are numbers worked out from where they are: a move made anyway works them out again.
 const NUMBER_BOARDS = new Set(['pipeline', 'budget', 'launch-plan', 'hiring-plan'])
@@ -81,7 +83,9 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
   const { state, subscribed, connected } = useTracker(() => {
     if (!enabled || !shareId || !boardId) return { state: null, subscribed: false, connected: true }
     // The first board's subscription brings every board's record (one per board).
-    const subscription = main ? Meteor.subscribe('creativeSlates.state', shareId) : null
+    // A slate of a project shared by its link: the link's key (?p=<key>) lets its holder read the boards.
+    const projectKey = main ? canvasProjectKey(new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search), recalledLearning()) : null
+    const subscription = main ? Meteor.subscribe('creativeSlates.state', shareId, ...(projectKey ? [{ projectKey }] : [])) : null
     const record = CreativeStates.findOne(main ? shareId : shareId + ':' + boardId) ?? null
     // The slate's counter for all its boards is a record of its own (one board's change resends that board
     // and the counter): the first board follows it, a further board reads it with its own record.

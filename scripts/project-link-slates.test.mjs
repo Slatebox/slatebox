@@ -170,3 +170,61 @@ test('a project shared by its link: projects.get says so, and its slates do not 
   assert.match(source('imports/ui/pages/Project.jsx'), /projectSharedByLink=\{Boolean\(drive\.sharedByLink\)\}/)
   assert.match(source('imports/ui/components/DisplaySlates.jsx'), /projectSharedByLink: type === 'project' && projectSharedByLink/)
 })
+
+// Catalog walk 2026-12-05: someone who reached a course through its project's link got "This slate is not
+// accessible" on the course's tabletop exercise. The server opens a drive's slates at the link's role when
+// the canvas names the link (projectKey), but the canvas never sent it: slates.open, the relay's room token
+// and saves went out with the share id alone, so every private slate of the drive turned the holder away.
+test('the canvas reads the link\'s key from its address, or from the shared course this tab is taking', async () => {
+  const { canvasProjectKey, cleanProjectKey } = await import('../web/app/imports/ui/common/canvasProjectKey.mjs')
+  const at = (query) => new URLSearchParams(query)
+  const key = 'link'.repeat(5)
+  assert.equal(canvasProjectKey(at(`p=${key}`)), key)
+  assert.equal(canvasProjectKey(at(`learn=proj1&p=${key}`), { projectId: 'other', linkKey: 'Zz'.repeat(10) }), key, 'the address wins')
+  // a course step opened without ?p= (a drill-in, an older address): the course kept for this tab, same project only
+  assert.equal(canvasProjectKey(at('learn=proj1'), { projectId: 'proj1', linkKey: key }), key)
+  assert.equal(canvasProjectKey(at('learn=proj2'), { projectId: 'proj1', linkKey: key }), null)
+  assert.equal(canvasProjectKey(at(''), { projectId: 'proj1', linkKey: key }), null, 'not in learn mode: no remembered key')
+  // never anything that is not a link key's shape
+  for (const bad of ['short', 'has space in it here', '../../etc/passwd/xx', 'x'.repeat(65), '{"$ne":null}']) {
+    assert.equal(cleanProjectKey(bad), null, bad)
+    assert.equal(canvasProjectKey(at(`p=${encodeURIComponent(bad)}`)), null, bad)
+  }
+  assert.equal(cleanProjectKey({ $ne: null }), null)
+})
+
+test('the canvas sends the link\'s key to every door: slates.open, the room token and saves', () => {
+  const canvas = source('imports/ui/pages/Canvas.jsx')
+  assert.match(canvas, /projectKeyRef\.current = canvasProjectKey\(searchparams, recalledLearning\(\)\)/)
+  assert.match(canvas, /Meteor\.callAsync\(CONSTANTS\.methods\.slates\.open, withProjectKey\(\{\s*shareId: id,\s*\}\)\)/)
+  assert.match(between(canvas, 'CONSTANTS.methods.collaborators.init,', 'catch (error)'), /withProjectKey\(\{/)
+  assert.match(canvas, /CONSTANTS\.methods\.collaborators\.refresh, withProjectKey\(\{/)
+  // the two saves of an open slate (an edit, its picture) name the link too
+  assert.equal((canvas.match(/projectKey: projectKeyRef\.current,/g) || []).length, 2)
+  const save = source('imports/api/client/saveSlateLite.js')
+  assert.match(save, /\.\.\.\(projectKey && \{ projectKey \}\)/)
+})
+
+test('a course\'s exercise slate opens for the project link\'s holder with the key, and not without it', async () => {
+  const { w, drive, key } = await linkWorld('viewer')
+  await w.slate('tabletop', 'ana', drive.projectId)
+  const stores = {
+    findSlate: (query) => w.slates.findOne(query),
+    findGrant: async () => null,
+    listGrants: async () => [],
+    isTeamAdmin: async () => false,
+    projectRoleOf: (board, user, { projectKey = null } = {}) => w.access.slateProjectRole(board, user, { linkKey: projectKey }),
+  }
+  assert.equal(await openSlateRole(stores, 's-tabletop', fay), null, 'the share id alone: turned away (the bug)')
+  assert.equal((await openSlateRole(stores, 's-tabletop', fay, { projectKey: key }))?.accessLevel, 'READ')
+})
+
+test('a board on a project link\'s slate (a course check, an exercise board) is read with the link\'s key too', () => {
+  const server = source('server/methods/creative-slates.js')
+  assert.match(server, /resolvePresentationSlate\(shareId, userId, includeNative = true, projectKey = null\)/)
+  assert.match(server, /getSlatesForUser\(\{ shareId, \.\.\.\(key && \{ projectKey: key \}\) \}, user\)/)
+  assert.match(server, /undefined, shareId, \{ projectKey: key \}\)\)/)
+  assert.match(server, /Meteor\.publish\('creativeSlates\.state', function \(shareId, opts\) \{ return publishPresentationState\.call\(this, shareId, false, opts\) \}\)/)
+  const hook = source('imports/ui/components/workshop/useWorkshopOnCanvas.js')
+  assert.match(hook, /Meteor\.subscribe\('creativeSlates\.state', shareId, \.\.\.\(projectKey \? \[\{ projectKey \}\] : \[\]\)\)/)
+})
