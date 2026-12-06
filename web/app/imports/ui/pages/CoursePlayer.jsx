@@ -11,11 +11,11 @@ import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
 import Button from '@mui/material/Button'
 import CircularProgress from '@mui/material/CircularProgress'
-import Snackbar from '@mui/material/Snackbar'
 import learnApi from '../../api/client/learn'
 import { coursePlayable } from '../../api/common/learn/course-play.mjs'
 import CourseSlatePlayer from '../components/learn/CourseSlatePlayer'
 import CertificateToast from '../components/learn/CertificateToast'
+import CourseUpdatedNote from '../components/learn/CourseUpdatedNote'
 
 const UNAVAILABLE = 'This course can’t be opened just now. Try again in a moment.'
 
@@ -76,8 +76,7 @@ export default function CoursePlayer() {
     <>
       <CourseSlatePlayer state={state} asked={recall ? null : asked} recall={recall} onClose={onClose} onEarned={setEarned} onPlace={onPlace} />
       {earned && <CertificateToast credential={earned} title={state.item.title} onClose={() => setEarned(null)} />}
-      <Snackbar open={updated} autoHideDuration={8000} onClose={() => setUpdated(false)} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-        message="This course was updated since you started. Your place came along." />
+      <CourseUpdatedNote open={updated} onClose={() => setUpdated(false)} />
     </>
   )
 }
