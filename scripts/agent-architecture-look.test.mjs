@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { architecturePlan, cloudServiceOf, dressPlan, iconIdFor, iconOperations, providerNamed, roleOfLabel } from "../web/app/imports/api/common/architecture-look.mjs";
 import { roleShape } from "../web/app/imports/api/common/architecture/roles.mjs";
 import { CREDIT_NOTE_ID } from "../web/app/imports/api/common/vendor-icons/legend.mjs";
+import { DEFAULT_FONT, intersects, textArea, textBox } from "../web/app/imports/api/common/architecture/geometry.mjs";
 
 const AWS_REQUEST = "Draw an AWS architecture with API Gateway, Lambda, DynamoDB and S3";
 const note = (id, text, extra = {}) => ({ kind: "add_nodes", count: 1, ids: [id], text, shape: "rectangle", ...extra });
@@ -56,7 +57,7 @@ test("an AWS architecture's notes take their role shapes, colors and the AWS ico
   for (const op of ops) {
     assert.notEqual(op.shape, "rectangle");
     assert.equal(op.style.borderWidth, 2);
-    assert.equal(op.style.textYAlign, "bottom", "words under the icon");
+    assert.equal(op.style.textYAlign, "middle", "words centred, under the icon's own band (textOffset once the icon is placed)");
     assert.equal(op.style.groupId, op.ids[0], "grouped with its icon");
     assert.ok(op.width > 0 && op.height > 0, "a note with no size takes its role's");
   }
@@ -140,4 +141,38 @@ test("architecturePlan adds the icons where the applier puts the notes, and the 
   // Within the engine's 50 operations a plan.
   const big = planOf(...Array.from({ length: 30 }, (_, i) => (i % 2 ? `Lambda ${i}` : `S3 ${i}`)));
   assert.ok(architecturePlan(big, { request: AWS_REQUEST, apply: placesOf }).plan.operations.length <= 50);
+});
+
+// c19 walk (PROD v2.13.6, 2026-12-06): "Draw the architecture of a mobile app with a backend: ..." drew the padlock
+// on "Auth service" and the gateway arrow on "API gateway": the words sat at the bottom of the shape's text box and
+// the icon was placed as if they sat at the note's bottom. Now each icon has a band of its own above its centred
+// words, in the shape's own text box, and the note is made big enough for both.
+test("no icon sits on its note's words: the mobile app architecture from /new, whatever size the model gave", () => {
+  const MOBILE = "Draw the architecture of a mobile app with a backend: iOS and Android clients, API gateway, auth service, payments service, database and push notifications";
+  const texts = [
+    "iOS client\n(user client)", "Android client\n(user client)", "API gateway\n(service — single entry point for client requests)",
+    "Auth service\n(service — sign-in and token verification)", "Payments service\n(service — payment processing)",
+    "Database\n(data store — app data and user accounts)", "Push notifications\n(service — sends alerts to devices)",
+  ];
+  for (const sized of [{}, { width: 200, height: 90 }, { width: 160, height: 120 }]) {
+    const plan = { message: "Drew it.", operations: texts.map((t, i) => note(`n${i}`, t, { x: (i % 4) * 400, y: Math.floor(i / 4) * 400, ...sized })) };
+    const out = architecturePlan(plan, { request: MOBILE, nodes: [], apply: placesOf });
+    const notes = new Map(out.plan.operations.filter((op) => /^n\d$/.test(op.ids?.[0] ?? "")).map((op) => [op.ids[0], op]));
+    const icons = out.plan.operations.filter((op) => /-icon$/.test(op.ids?.[0] ?? ""));
+    for (const icon of icons) {
+      const op = notes.get(icon.style.groupId);
+      const box = { x: op.x, y: op.y, width: op.width, height: op.height };
+      const fontSize = Number(op.style.fontSize) || DEFAULT_FONT;
+      const words = textBox(box, op.text, fontSize, op.style.textYAlign || "middle", op.shape, "center", op.style.textOffset?.y || 0);
+      const { place } = textArea(box, op.shape);
+      const spot = { x: icon.x, y: icon.y, width: icon.width, height: icon.height };
+      assert.ok(!intersects(spot, words), `${JSON.stringify(sized)} ${op.text.split("\n")[0]}: icon ${JSON.stringify(spot)} on words ${JSON.stringify(words)}`);
+      assert.ok(spot.y >= box.y && spot.y + spot.height <= words.y, `${op.text.split("\n")[0]}: the icon is above the words`);
+      assert.ok(words.y >= place.y && words.y + words.height <= place.y + place.height + 0.01, `${op.text.split("\n")[0]}: the words fit the shape's text box`);
+      assert.ok(spot.width >= 20 && spot.height >= 20, "a readable icon");
+    }
+    // every part it reads a role for gets its icon, its note made big enough ("Push notifications" names no role)
+    assert.equal(icons.length, texts.length - 1, `every dressed part gets its icon (${icons.length})`);
+    assert.equal(notes.get("n6").style?.groupId, undefined);
+  }
 });

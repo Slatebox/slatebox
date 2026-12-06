@@ -13,7 +13,8 @@
 // (the caller applies the plan to a copy of the slate to learn them), grouped with its note so the
 // two move as one. The in-app conversation's plans (server/actions/slate-operations.mjs, for the
 // session's model plans) go through both, on the direct path and the agent's path alike.
-import { iconBox, ROLE_LOOKS, roleIcon, roleOf, roleShape } from './architecture/roles.mjs'
+import { ROLE_LOOKS, roleIcon, roleOf, roleShape } from './architecture/roles.mjs'
+import { fixedWidth, iconSpot, noteRoom, wordsOffset } from './architecture/geometry.mjs'
 import { VENDOR_SERVICES } from './vendor-icons/services.mjs'
 import { vendorIcon, vendorPhoto } from './vendor-icons/index.mjs'
 import { creditLegend, creditOperations } from './vendor-icons/legend.mjs'
@@ -126,45 +127,31 @@ export function dressPlan(plan, { request = '' } = {}) {
     const role = ROLE_LOOKS[look.role] ? look.role : 'service'
     const own = ROLE_LOOKS[role]
     const id = op.ids[0]
-    const hasIcon = Boolean(look.vendor || roleIcon(role))
+    const outline = look.vendor ? null : roleIcon(role)
+    const aspect = look.vendor ? look.vendor.aspect || 1 : outline?.aspect || 1
+    const hasIcon = Boolean(look.vendor || outline)
+    const shape = roleShape(role)
+    const fontSize = Number(op.style?.fontSize) || DEFAULT_FONT
+    // The words are centred and the icon has a band of its own above them, inside the shape's own text
+    // box (architecture/geometry.mjs, as the living architecture draws its boxes): the note is made wide
+    // and tall enough for both, so the icon never sits on the words (c19 walk 2026-12-06: the padlock on
+    // "Auth service", the gateway arrow on "API gateway", words at the bottom of an octagon's text box).
+    const { textYAlign: _bottom, textOffset: _offset, ...kept } = op.style || {}
     const style = {
-      ...(op.style || {}),
+      ...kept,
       ...own.colors,
       borderWidth: 2,
       ...(own.dashed && { borderStyle: 'dashed' }),
-      ...(hasIcon && { textYAlign: 'bottom', groupId: id }),
+      textYAlign: 'middle',
+      ...(hasIcon && { groupId: id }),
     }
-    // A note with no size of its own takes its role's (an icon above its words).
-    const sized = op.width === undefined && op.height === undefined ? { width: own.size.width, height: own.size.height } : {}
-    dressed.push({ id, role, vendor: look.vendor?.id ?? null, fontSize: Number(style.fontSize) || DEFAULT_FONT })
-    return { ...op, shape: roleShape(role), ...sized, style }
+    const minSize = { width: Number(op.width) || own.size.width, height: Number(op.height) || own.size.height }
+    const width = Math.max(minSize.width, fixedWidth({ minSize, shape, text: op.text, fontSize }))
+    const size = noteRoom({ text: op.text, minSize, width, icon: hasIcon, fontSize, role, shape, aspect })
+    dressed.push({ id, role, vendor: look.vendor?.id ?? null, fontSize })
+    return { ...op, shape, width: size.width, height: size.height, style }
   })
   return { plan: { ...plan, operations }, dressed, provider }
-}
-
-const MIN_ICON = 20
-function wordsHeight(text, width, fontSize) {
-  const perLine = Math.max(4, Math.floor((width - 16) / (fontSize * 0.55)))
-  const lines = String(text || '').split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(line.length / perLine)), 0)
-  return lines * fontSize * 1.2 + 6
-}
-
-/**
- * Where a role's icon goes on a note, clear of its words at the bottom: the role's own place and
- * size, else smaller in the room above the words; null when no icon of at least 20 fits.
- */
-export function iconPlace(role, note, text, aspect = 1, fontSize = DEFAULT_FONT) {
-  if (!note || !(note.width > 0) || !(note.height > 0)) return null
-  const top = note.y + note.height - wordsHeight(text, note.width, fontSize) - 2
-  const spot = iconBox(role, note, aspect)
-  if (spot.y >= note.y && spot.y + spot.height <= top) return spot
-  const room = Math.min(top - (note.y + 6), Math.max(spot.width, spot.height))
-  if (room < MIN_ICON) return null
-  const width = Math.round(aspect >= 1 ? room : room * aspect)
-  const height = Math.round(aspect >= 1 ? room / aspect : room)
-  if (width < MIN_ICON / 2 || height < MIN_ICON / 2) return null
-  const at = (ROLE_LOOKS[role] || ROLE_LOOKS.service).iconAt || { x: 0.5 }
-  return { x: Math.round(note.x + note.width * at.x - width / 2), y: Math.round(note.y + 6 + (top - note.y - 6 - height) / 2), width, height }
 }
 
 /** A dressed note's icon note id (within the engine's 64 characters). */
@@ -174,12 +161,15 @@ export const iconIdFor = (id) => `${id.slice(0, 59)}-icon`
  * The operations that put each dressed note's icon on it: a vendor icon as a photo note (the
  * vendor's picture, unchanged, no fill or border of ours), a role icon as its Noun Project outline
  * in the role's border color; each in its note's group. notes: id → { x, y, width, height, text }
- * where the plan puts them. room: how many operations may still be added. → { operations, packs }
- * (packs: the vendor icon sets shown, for the slate's icon credit legend).
+ * where the plan puts them. room: how many operations may still be added. → { operations, packs,
+ * offsets } (packs: the vendor icon sets shown, for the slate's icon credit legend; offsets: id → how
+ * far that note's centred words move down below its icon, its textOffset.y). Each icon goes in a band
+ * of its own above the words (architecture/geometry.mjs iconSpot), never on them.
  */
 export function iconOperations(dressed, notes, { room = Infinity } = {}) {
   const operations = []
   const packs = new Set()
+  const offsets = new Map()
   for (const d of dressed) {
     if (operations.length >= room) break
     const note = notes.get(d.id)
@@ -187,8 +177,9 @@ export function iconOperations(dressed, notes, { room = Infinity } = {}) {
     const vendor = d.vendor ? vendorIcon(d.vendor) : null
     const outline = vendor ? null : roleIcon(d.role)
     if (!vendor && !outline) continue
-    const spot = iconPlace(d.role, note, note.text, vendor ? vendor.aspect : outline.aspect, d.fontSize)
+    const spot = iconSpot(d.role, note, note.text, vendor ? vendor.aspect : outline.aspect, d.fontSize)
     if (!spot) continue
+    offsets.set(d.id, wordsOffset(spot.height))
     const at = { x: spot.x, y: spot.y, width: spot.width, height: spot.height }
     if (vendor) {
       packs.add(vendor.pack)
@@ -202,7 +193,7 @@ export function iconOperations(dressed, notes, { room = Infinity } = {}) {
       })
     }
   }
-  return { operations, packs: [...packs] }
+  return { operations, packs: [...packs], offsets }
 }
 
 /**
@@ -231,13 +222,18 @@ export function architecturePlan(plan, { request = '', nodes = [], apply, record
     if (typeof o.id === 'string') places.set(o.id, { x: Number(o.xPos) || 0, y: Number(o.yPos) || 0, width: Number(o.width) || 0, height: Number(o.height) || 0, text: String(o.text ?? '') })
   }
   // One operation is kept back for the legend.
-  const { operations, packs } = iconOperations(notes, places, { room: Math.max(0, limit - dressed.operations.length - 1) })
+  const { operations, packs, offsets } = iconOperations(notes, places, { room: Math.max(0, limit - dressed.operations.length - 1) })
+  // each note with an icon moves its centred words down by half the icon's band (the icon sits just above them)
+  const notesOps = dressed.operations.map((op) => {
+    const down = op?.kind === 'add_nodes' ? offsets.get(op.ids?.[0]) : undefined
+    return down ? { ...op, style: { ...op.style, textOffset: { x: 0, y: down } } } : op
+  })
   const legend = credits && packs.length
     ? creditLegend({ nodes: [...nodes, ...[...places.values()].map((p) => ({ x: p.x, y: p.y, width: p.width, height: p.height }))], record, add: packs })
     : null
   const legendOps = legend ? creditOperations(legend) : []
   return {
-    plan: { ...dressed, operations: [...dressed.operations, ...operations, ...legendOps] },
+    plan: { ...dressed, operations: [...notesOps, ...operations, ...legendOps] },
     record: legend && legend.kind !== 'none' ? legend.record : null,
   }
 }
