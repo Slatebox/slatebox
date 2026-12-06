@@ -134,9 +134,13 @@ export const pathOf = (a, b, type = 'orthogonal', others = []) => (type === 'ort
  * The type a c4 line is drawn with: orthogonal, unless even routed around the other boxes it runs
  * through one (no way around) and a straight line would not, → 'orthogonal' | 'straight'.
  */
-export function lineTypeFor(a, b, others) {
-  const through = (path) => others.some((o) => runsThrough(path, o))
-  if (!through(routeOf(a, b, others))) return 'orthogonal'
+export function lineTypeFor(a, b, others, frames = []) {
+  // frames: the frames the line crosses (each with its title, ortho-route.mjs titleBandOf); a line goes
+  // around a frame's title as around a box, and the router keeps it off a frame's edge
+  const touches = (r, e) => r.x < e.x + e.width && e.x < r.x + r.width && r.y < e.y + e.height && e.y < r.y + r.height
+  const titles = frames.map((f) => f.title).filter((t) => t && !touches(t, a) && !touches(t, b))
+  const through = (path) => others.some((o) => runsThrough(path, o)) || titles.some((t) => runsThrough(path, t))
+  if (!through(routeOf(a, b, [...others, ...frames]))) return 'orthogonal'
   return through(straightOf(a, b)) ? 'orthogonal' : 'straight'
 }
 
