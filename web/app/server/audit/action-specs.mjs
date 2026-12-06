@@ -103,6 +103,7 @@ export const ACTION_AUDIT = Object.freeze({
   'courses.report': { off: 'a report of a public course, kept with the course (courseReports) for the review queue; reporters are counted, not logged as team activity' },
   'courses.rate': { off: "a learner's own rating of a course" },
   'courses.feature': { action: 'library.published', target: (input) => ({ type: 'library', id: input.itemId }), details: (input) => ({ change: input.action }) },
+  'library.review.feature': { action: 'library.published', target: (input) => ({ type: 'library', id: input.itemId }), details: (input) => ({ change: input.action }) },
   'library.review.refine': { off: "a reviewer's draft change to a submission, kept in the library's own events" },
   'library.review.update': { off: "a reviewer's change to a submission's listing, kept in the library's own events" },
   'library.review.requestChanges': { off: "the reviewer's answer to the submitter, kept in the library's own events" },
