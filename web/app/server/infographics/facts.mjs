@@ -10,6 +10,7 @@
 // Pure: no Meteor, no model. pipeline.mjs sends the request; the tests read this file directly.
 import { promptText } from '../ai-control/prompts/index.mjs'
 import { CONFIG_DEFAULTS } from '../../imports/api/common/infographics/contract.mjs'
+import { claimWords, holdsHalf, namesIn, productsIn } from './compare.mjs'
 
 export const FACT_LIMITS = Object.freeze({
   sources: 8,
@@ -41,7 +42,7 @@ export const FACTS_TOOL = Object.freeze({
             unit: { type: 'string', description: '%, $, people, days ...' },
             display: { type: 'string', description: 'Exactly what is printed: 62%, $4.2M, 1 in 4.' },
             source: { type: 'string', description: 'The id of the source that says it, or computed, or none.' },
-            quote: { type: 'string', description: 'The exact words of that source that hold the number.' },
+            quote: { type: 'string', description: 'The exact words of that source that hold the number, or that say what it says about a named product.' },
             from: { type: 'array', items: { type: 'string' }, description: 'computed: the fact ids it is worked out from.' },
             method: { type: 'string', enum: [...METHODS], description: 'computed: how.' },
           },
@@ -176,6 +177,25 @@ const clean = (value, max) => (typeof value === 'string' ? value.replace(/[\u000
 const hasNumber = (fact) => typeof fact.value === 'number' || /\d/.test(fact.display)
 
 /**
+ * Whether a word fact that names Slatebox or a product it is compared with is where it says: its quote is in the source
+ * word for word, each product it names is named by the quote or by the source itself (a slatebox.com compare page is
+ * about its product), and the quote holds at least half of what the fact says about them. A fact that names no such
+ * product is not read here. infographic content prints a sentence about a product only when such a fact backs it
+ * (content.mjs claimBacked), so this is what keeps those sentences to what a source says.
+ */
+export function productClaimHolds(fact, quote, source) {
+  const products = productsIn()
+  const named = namesIn(products, fact?.text)
+  if (!named.length) return true
+  const q = loose(quote)
+  if (q.length < 2 || !loose(source?.text).includes(q)) return false
+  const about = `${quote} ${source?.title ?? ''} ${source?.ref ?? ''}`
+  const page = String(source?.ref ?? '').toLowerCase()
+  if (!named.every((p) => namesIn([p], about).length || (p.slug && page.includes(`slatebox.com/compare/${p.slug}`)))) return false
+  return holdsHalf(claimWords(products, fact.text), quote)
+}
+
+/**
  * The agent's record_facts answer, checked against the sources. → {
  *   facts:    FACT_SCHEMA rows (status sourced, computed or unsourced; never approved),
  *   checks:   { [factId]: why it is unsourced, in plain words },
@@ -226,6 +246,11 @@ export function checkFacts(raw, sources, { maxFacts = 40, brief = '' } = {}) {
         fact.source = { kind: 'none', title: `Not found in ${source.title}`.slice(0, 200) }
         fact.status = 'unsourced'
         checks[id] = `The number was not found in ${source.title}.`
+      } else if (!hasNumber(fact) && !productClaimHolds(fact, clean(item.quote, FACT_LIMITS.quoteChars), source)) {
+        // a sentence about a named product is only as good as the source words it copies (TEST v2.10.11: "Excalidraw and
+        // tldraw grant complete self-hosting freedom" was recorded against the person's own brief, which says no such thing)
+        dropped.push({ id, why: `What it says about ${namesIn(productsIn(), text).map((p) => p.label).join(' and ')} is not in ${source.title}: copy the source's exact words into quote, or leave it out.` })
+        continue
       } else fact.status = 'sourced'
     }
     facts.push(fact)
