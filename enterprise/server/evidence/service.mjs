@@ -46,6 +46,7 @@ import { randomBytes } from 'node:crypto'
 import { DestinationRefused, refuse, vendorWords } from './http.mjs'
 import { EvidenceRefused, evidenceBundleFor, evidenceBundlesReady } from '/server/evidence/bundles.mjs'
 import { safeVendorLinks } from '/imports/api/common/vendor-links.mjs'
+import { pastedSecretProblem } from '/imports/api/common/pasted-secret.mjs'
 
 export const EVIDENCE_LIMITS = Object.freeze({ timeoutMs: 30000, uploadTimeoutMs: 90000, targets: 500, sentRows: 50 })
 const ID = /^[a-z][a-z0-9-]{1,30}$/
@@ -93,6 +94,7 @@ export function createEvidenceDestinations({
   enabled = async () => true,
   signIn = null,
   apps = async () => ({}),
+  emailsOf = async () => [],
   audit = () => {},
   now = Date.now,
   log = console,
@@ -329,6 +331,11 @@ export function createEvidenceDestinations({
       }
       if (value.length > 2000 || /[\r\n]/.test(value)) refuse(400, 'invalid_request', `${f.label} doesn't look right.`)
       if (f.options && !f.options.some((o) => o.id === value)) refuse(400, 'invalid_request', `Pick ${f.label.toLowerCase()}.`)
+      // never a sign-in a browser filled in (2026-12-06): checked before the key is sent to the tool
+      if (f.secret) {
+        const problem = pastedSecretProblem(value, { label: f.label, emails: await Promise.resolve(emailsOf(principal.userId)).catch(() => []) })
+        if (problem) refuse(400, 'invalid_key', problem)
+      }
       if (f.secret) secrets[f.id] = value
       else plain[f.id] = value
     }

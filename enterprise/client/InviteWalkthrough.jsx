@@ -70,6 +70,7 @@ import { cardState, connectedAction, STATUS_WORDS } from '../common/integration-
 import { followSignIn, openSignInWindow } from './signin'
 import { connectSlack, SLACK_ADMIN_NOTE } from './slack'
 import SuggestIntegration from './SuggestIntegration'
+import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 // The walkthrough's look, light and dark (the app's palette: greens on warm neutrals, sticky
 // yellow only for the "Try" suggestion). Text on every surface here meets WCAG AA.
@@ -843,8 +844,8 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
                     )}
                     {showKey && (
                       <Box component="form" onSubmit={useKey} sx={{ display: 'flex', gap: 1, alignItems: 'flex-start' }}>
-                        <TextField size="small" fullWidth type="password" autoComplete="off" label={`Key or token for ${found.host}`} value={key} onChange={(e) => setKey(e.target.value)}
-                          helperText="Stored encrypted, never shown to anyone on the slate." inputProps={{ maxLength: 4096, 'data-invite-key': '' }} />
+                        <TextField size="small" fullWidth type="password" label={`Key or token for ${found.host}`} value={key} onChange={(e) => setKey(e.target.value)}
+                          helperText="Stored encrypted, never shown to anyone on the slate." inputProps={{ maxLength: 4096, ...secretInputAttrs('agent key'), 'data-invite-key': '' }} />
                         <Button type="submit" variant={plan.method === 'key' ? 'contained' : 'outlined'} disabled={!key.trim()} data-invite-use-key="" sx={{ flexShrink: 0, px: 2 }}>Use key</Button>
                       </Box>
                     )}

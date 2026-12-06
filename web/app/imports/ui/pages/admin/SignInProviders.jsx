@@ -19,6 +19,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import AppPage from '../../common/AppPage'
 import CONSTANTS from '../../../api/common/constants'
+import { plainInputAttrs, secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 const M = CONSTANTS.methods.signInProviders
 const mono = { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '0.8rem', wordBreak: 'break-all' }
@@ -100,8 +101,8 @@ function Provider({ provider, canStoreSecrets, onChanged }) {
         </Typography>
       )}
       <Box component="form" onSubmit={save} sx={{ display: 'grid', gap: 1.5, maxWidth: 640 }}>
-        <TextField size="small" label="Client id" value={clientId} onChange={(e) => setClientId(e.target.value)} autoComplete="off" inputProps={{ spellCheck: false }} disabled={!canStoreSecrets || busy} />
-        <TextField size="small" label="Client secret" type="password" value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="new-password"
+        <TextField size="small" label="Client id" value={clientId} onChange={(e) => setClientId(e.target.value)} slotProps={{ htmlInput: { spellCheck: false, ...plainInputAttrs('sign-in provider client id') } }} disabled={!canStoreSecrets || busy} />
+        <TextField size="small" label="Client secret" type="password" value={secret} onChange={(e) => setSecret(e.target.value)} slotProps={{ htmlInput: secretInputAttrs('provider client secret') }}
           helperText={provider.source === 'admin' && provider.secretFingerprint ? `Saved: ${provider.secretFingerprint}. Leave empty to keep it.` : 'Stored encrypted; never shown again.'}
           disabled={!canStoreSecrets || busy} />
         <TextField select size="small" label="Sign-in window" value={loginStyle} onChange={(e) => setLoginStyle(e.target.value)} disabled={!canStoreSecrets || busy}>

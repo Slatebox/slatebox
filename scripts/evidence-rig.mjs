@@ -33,7 +33,7 @@ export function readMultipart(init) {
  * handler(url, init) → a Response (the faked tool). Everything else is in memory.
  * settings: settings.connectors.evidence; apps: integration apps.
  */
-export function rig(connectors, handler, { settings = {}, apps = {}, bundle = {}, ready = true, now = () => Date.UTC(2026, 10, 30, 12) } = {}) {
+export function rig(connectors, handler, { settings = {}, apps = {}, bundle = {}, ready = true, now = () => Date.UTC(2026, 10, 30, 12), emailsOf } = {}) {
   const calls = []
   const sealed = new Map()
   const accounts = new Map()
@@ -89,6 +89,7 @@ export function rig(connectors, handler, { settings = {}, apps = {}, bundle = {}
     settings: () => settings,
     signIn,
     apps: async () => apps,
+    ...(emailsOf && { emailsOf }),
     audit: (entry) => audits.push(entry),
     now,
     log: { warn: (line) => logs.push(line) },

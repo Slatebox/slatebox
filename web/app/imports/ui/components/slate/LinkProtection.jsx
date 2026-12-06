@@ -5,6 +5,7 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
+import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 // A local date (yyyy-mm-dd) for a date field, and the end of that day as the moment a link stops working.
 const dateField = (when) => {
@@ -47,7 +48,7 @@ export default function LinkProtection({ shareId, grant, busy }) {
     <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
       <TextField size="small" type="password" label={guard?.password ? 'New password' : 'Password'} value={password}
         onChange={event => setPassword(event.target.value)} helperText="At least 6 characters"
-        slotProps={{ htmlInput: { minLength: 6, maxLength: 128, autoComplete: 'new-password', 'data-link-password': '' } }} />
+        slotProps={{ htmlInput: { minLength: 6, maxLength: 128, ...secretInputAttrs('link guard'), 'data-link-password': '' } }} />
       <Button variant="outlined" disabled={off || password.length < 6} onClick={async () => {
         if (await save({ password }, 'Password set. People with the link enter it first.')) setPassword('')
       }}>Set password</Button>

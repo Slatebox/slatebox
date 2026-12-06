@@ -43,6 +43,8 @@ import { renderSpecMd } from '/imports/api/common/architecture/spec-md.mjs'
 import { architectureSlateUrl } from '/imports/api/common/architecture-public.mjs'
 import { repoIsPrivate } from './public-view.mjs'
 import { ARCHITECTURE, COMPANION_BRANCH, COMPANION_FOLDER, DIAGRAMS_AS_CODE, MAX_SLATES, companionBranch, companionId, companionReady, companionRepos, companionScope, companionFiles, documentsFor, followedFor, pageHide, pagesFor } from './companions.mjs'
+import { pastedSecretProblem, SECRET_FORMATS } from '/imports/api/common/pasted-secret.mjs'
+import { infraProvider } from '../../common/recipes/infra-providers.mjs'
 
 export const ROLE_RANK = Object.freeze({ none: 0, viewer: 1, commenter: 2, editor: 3, manager: 4, owner: 5 })
 export const HOOK_LIMITS = Object.freeze({ perScope: 10, urlChars: 2000 })
@@ -995,6 +997,10 @@ export function createRecipeService(deps) {
     async cloudsConnect(principal, { provider, ...given }) {
       if (principal?.kind !== 'person' || !principal.userId) refuse(403, 'session_required', 'Only you, signed in to Slatebox, can connect a cloud.')
       if (!deps.clouds) refuse(409, 'recipes_off', RECIPES_OFF)
+      // a browser's autofilled sign-in (2026-12-06: the owner's Slatebox password in Hetzner's token box) is
+      // refused here, before it is sent to the cloud to be checked
+      const problem = await cloudKeyProblem(principal.userId, provider, given)
+      if (problem) refuse(400, 'invalid_key', problem)
       const out = await deps.clouds.connectKey(principal.userId, provider, given).catch((error) => refuse(error?.status || 400, error?.code || 'invalid_request', error?.message || 'That key was not kept.'))
       // AWS's first step only names the stack to create: connected is audited when it is
       if (out?.connected !== false) await audit({ action: 'recipe.cloud_connected', details: { provider } }).catch?.(() => {})
@@ -1033,6 +1039,21 @@ export function createRecipeService(deps) {
     },
   }
   return api
+
+  /** Why the fields pasted to connect a cloud are refused (pasted-secret.mjs), or null. */
+  async function cloudKeyProblem(userId, provider, given = {}) {
+    const p = infraProvider(provider)
+    if (!p) return null
+    const emails = deps.emailsOf ? await Promise.resolve(deps.emailsOf(userId)).catch(() => []) : []
+    for (const f of p.fields || []) {
+      const value = given?.[f.key]
+      if (typeof value !== 'string' || !value.trim()) continue
+      const format = SECRET_FORMATS[`${p.id}.${f.key}`] ? `${p.id}.${f.key}` : null
+      const problem = pastedSecretProblem(value, { label: f.label, emails, format })
+      if (problem) return problem
+    }
+    return null
+  }
 
   /** What a new draft still needs before it turns on: its slots to pick, the integrations to connect (with where Connect goes). */
   async function setupNeeds(principal, instance, entry) {

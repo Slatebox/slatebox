@@ -12,6 +12,7 @@ import FormControlLabel from '@mui/material/FormControlLabel'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { AccountActions, AccountNote, AccountPanel, AccountSection, COLUMN_WIDTH, FinePrint, SPACE } from '../../common/AccountLayout'
+import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 // The passphrase travels as base64url of its UTF-8 bytes: a header cannot carry text that is not
 // ASCII, and a plain header loses white space at its ends (server/team-export/routes.mjs).
@@ -260,10 +261,9 @@ export default function TeamImports() {
           <TextField
             type="password"
             label="Passphrase"
-            autoComplete="off"
             value={passphrase}
             onChange={(event) => setPassphrase(event.target.value)}
-            inputProps={{ 'data-testid': 'import-passphrase' }}
+            inputProps={{ ...secretInputAttrs('import phrase'), 'data-testid': 'import-passphrase' }}
             sx={{ width: '100%' }}
           />
         </Box>

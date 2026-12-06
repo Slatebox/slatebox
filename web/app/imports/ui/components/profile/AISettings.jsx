@@ -24,6 +24,7 @@ import { showChoosers } from './agent-status.mjs'
 import ModelsInUse, { LIST } from './ModelsInUse'
 import VendorLinks from '../VendorLinks'
 import { modelKeyLinks } from '../../../api/common/vendor-links.mjs'
+import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 // The model each feature uses: the person's own connections (a provider with their key, or any
 // OpenAI-compatible endpoint), their team's, and otherwise this server's model, which an
@@ -116,8 +117,8 @@ function ConnectionDialog({ open, level, initial, onClose, onSaved, hosted }) {
         )}
         <TextField fullWidth margin="dense" label="Model" helperText={form.type === 'deepinfra' ? 'Leave empty to follow each feature\'s default model.' : 'The model name the endpoint serves. Test connection lists them where it can.'}
           value={form.model} onChange={set('model')} />
-        <TextField fullWidth margin="dense" type="password" autoComplete="off" label={initial?.hasKey ? 'Key (leave empty to keep the saved one)' : form.type === 'openai-compatible' ? 'Key (if your endpoint needs one)' : 'Key'}
-          value={form.apiKey} disabled={form.clearKey} onChange={set('apiKey')} />
+        <TextField fullWidth margin="dense" type="password" label={initial?.hasKey ? 'Key (leave empty to keep the saved one)' : form.type === 'openai-compatible' ? 'Key (if your endpoint needs one)' : 'Key'}
+          value={form.apiKey} disabled={form.clearKey} onChange={set('apiKey')} slotProps={{ htmlInput: secretInputAttrs('model key') }} />
         <VendorLinks links={modelKeyLinks(form.type)} vendor={form.type} />
         {initial?.hasKey && (
           <FormControlLabel control={<Checkbox checked={form.clearKey} onChange={set('clearKey')} />} label="Remove the saved key" />

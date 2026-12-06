@@ -16,6 +16,7 @@ import Typography from '@mui/material/Typography'
 import { createCardSession, openCard, pendingInviteCard, press, ROLE_LABELS, ROOM_ASK_KINDS, runOpening } from '../../../api/common/chat-intents/share-present-cards.mjs'
 import { qrSvg } from '../../../api/common/qr-svg.mjs'
 import { reportLive } from '../../../api/client/live-growth'
+import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 const CARD_SX = { p: 1.5, mt: 1, borderRadius: 2, display: 'grid', gap: 1, maxWidth: 420 }
 
@@ -61,7 +62,8 @@ export function ChatActionCardView({ card, values, setValues, busy, onPress, slo
       onChange={(e) => set({ email: e.target.value })} disabled={busy} inputProps={{ 'data-chat-card-email': '' }} />}
     {!card.done && !card.confirming && kind === 'share' && card.fields?.role && !card.data?.link && <RolePicker value={values.role} onChange={(role) => set({ role })} disabled={busy} />}
     {!card.done && !card.confirming && kind === 'share' && card.data?.protect && <>
-      <TextField size="small" type="password" label="Password (8 or more characters)" value={values.password ?? ''} onChange={(e) => set({ password: e.target.value })} disabled={busy} />
+      <TextField size="small" type="password" label="Password (8 or more characters)" value={values.password ?? ''} onChange={(e) => set({ password: e.target.value })} disabled={busy}
+        slotProps={{ htmlInput: secretInputAttrs('link guard') }} />
       <TextField size="small" type="date" label="Stops working on" InputLabelProps={{ shrink: true }} value={values.expiresAt ?? ''} onChange={(e) => set({ expiresAt: e.target.value })} disabled={busy} />
     </>}
     {kind === 'present' && card.data?.steps?.length > 0 && <Box component="ol" sx={{ m: 0, pl: 2.5, typography: 'body2' }} aria-label="Steps" data-chat-card-steps="">

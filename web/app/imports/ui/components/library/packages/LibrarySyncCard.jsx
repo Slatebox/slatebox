@@ -7,6 +7,7 @@ import Switch from '@mui/material/Switch'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import libraryApi from '../../../../api/client/library'
+import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 /**
  * Admin › Library: "Get more from the Slatebox library", the one switch for everything the library fetches from
@@ -62,7 +63,7 @@ export default function LibrarySyncCard() {
         )}
         {!account.set && (
           <Box component="form" onSubmit={(event) => { event.preventDefault(); if (token.trim()) keepAccount(token.trim()) }} sx={{ display: 'flex', gap: 1, mt: 1, maxWidth: 520 }}>
-            <TextField size="small" fullWidth type="password" autoComplete="off" label="Slatebox Cloud API token" value={token} onChange={(event) => setToken(event.target.value)} disabled={account.canSave === false} inputProps={{ 'data-library-cloud-token': '' }} />
+            <TextField size="small" fullWidth type="password" label="Slatebox Cloud API token" value={token} onChange={(event) => setToken(event.target.value)} disabled={account.canSave === false} slotProps={{ htmlInput: { ...secretInputAttrs('cloud api token'), 'data-library-cloud-token': '' } }} />
             <Button type="submit" variant="outlined" disabled={!token.trim() || account.canSave === false}>Sign in</Button>
           </Box>
         )}

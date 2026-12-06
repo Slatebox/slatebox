@@ -15,6 +15,7 @@ import GithubAppCard from './GithubAppCard'
 import LtiPlatforms from './LtiPlatforms'
 import { clientIdProblem, normalizeClientId, sameClientId } from '/imports/api/common/integration-client-ids.mjs'
 import { ALL_CLASSROOM_SCOPES } from '../../../../api/common/google-classroom.mjs'
+import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 // Admin › AI control › Integration apps: the OAuth app this server signs people in to outside tools
 // with, for each vendor that offers no automatic registration (Slack, Asana, HubSpot, ...). An
@@ -200,12 +201,12 @@ function AppRow({ app, secretsAvailable, onChanged }) {
             helperText={clientIdHint(app)} />
           <TextField size="small" type="password" label="Client secret" placeholder={app.hasSecret && !app.secretUnreadable ? SAVED_PLACEHOLDER : ''} InputLabelProps={{ shrink: true }} value={secret} onChange={(e) => { setSecret(e.target.value); setReplacing(false) }}
             disabled={!secretsAvailable}
-            inputProps={{ spellCheck: false, autoComplete: 'new-password', 'data-integration-app-secret': app.provider }}
+            inputProps={{ ...secretInputAttrs(`${app.provider} client secret`), 'data-integration-app-secret': app.provider }}
             helperText={secretsAvailable ? secretText : 'Set SLATEBOX_KEY_ENCRYPTION_KEY on this server to store client secrets.'} />
           {app.signing && (
             <TextField size="small" type="password" label={signingName(app.provider)} placeholder={app.signing.hasSecret && !app.signing.secretUnreadable ? SAVED_PLACEHOLDER : ''} InputLabelProps={{ shrink: true }} value={signing} onChange={(e) => setSigning(e.target.value)}
               disabled={!secretsAvailable}
-              inputProps={{ spellCheck: false, autoComplete: 'new-password', 'data-integration-app-signing-secret': app.provider }}
+              inputProps={{ ...secretInputAttrs(`${app.provider} signing secret`), 'data-integration-app-signing-secret': app.provider }}
               helperText={secretsAvailable ? signingTextOf(app.signing, app.provider) : 'Set SLATEBOX_KEY_ENCRYPTION_KEY on this server to store secrets.'} />
           )}
         </Box>

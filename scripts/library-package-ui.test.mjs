@@ -59,6 +59,8 @@ test("a course people made on Slatebox Cloud: the row says 'Sign in to Slatebox 
   assert.match(more, /disabled=\{!signedIn \|\| Boolean\(busy\) \|\| Boolean\(needsCloud\)\}/);
   const card = read("components/library/packages/LibrarySyncCard.jsx");
   assert.match(card, /libraryApi\.setSync\(\{ cloudToken \}\)/);
-  assert.match(card, /type="password" autoComplete="off"/, "the token is never shown as typed");
+  assert.match(card, /type="password" label="Slatebox Cloud API token"/, "the token is never shown as typed");
+  // autoComplete="off" is ignored on password fields: the token takes the secret-field attributes (2026-12-06)
+  assert.match(card, /secretInputAttrs\('cloud api token'\)/, "a saved sign-in is never autofilled into the token");
   assert.match(card, /data-library-cloud-account=/);
 });

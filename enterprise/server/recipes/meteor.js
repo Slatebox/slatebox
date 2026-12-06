@@ -70,6 +70,7 @@ import { setLibraryRecipes } from '/server/library/recipe-hooks.mjs'
 import { setChatRecipes } from '/server/recipes-chat-hooks.mjs'
 import { seedLibraryRecipes } from '/server/library/meteor.js'
 import { addRemovalHooks } from '/server/removal-hooks.mjs'
+import { emailsOfUser } from '/imports/api/common/pasted-secret.mjs'
 
 const collections = Object.fromEntries(Object.values(COLLECTIONS).map((name) => [name, new Mongo.Collection(name)]))
 const store = createRecipeStore((name) => collections[name].rawCollection())
@@ -395,6 +396,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     pickerOptions: (userId, _manifest, picker) => pickerOptionsFor(userId, picker),
     // Living architecture: infrastructure's clouds: a pasted read-only key (Hetzner, Linode, Scaleway) or AWS's
     // role, kept sealed, never shown again
+    emailsOf: async (userId) => emailsOfUser(await Meteor.users.findOneAsync(userId, { fields: { emails: 1 } })),
     clouds: { connectKey: (userId, provider, given) => vendors.get('clouds').connectKey(userId, provider, given), disconnect: (userId, provider) => vendors.get('clouds').disconnect(userId, provider) },
     // recipes.draft: one metered call of recipes.draft for the person (their allowance or own key; an install's agent keys on self-host)
     drafter: createDrafter({
