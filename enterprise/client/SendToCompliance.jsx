@@ -7,7 +7,8 @@
 // in that tool: a list where the tool has one (a pasted id or link works there too: lists are
 // capped), else paste its id or link. Sends the version's PDF
 // report (or the full bundle as a ZIP where the tool takes it) and lists where it already went.
-// With no tool connected it links to Integrations; with none offered here it renders nothing.
+// With no tool connected it links to Integrations; with none offered here it renders nothing. Also
+// beside a training report or after-action report (Compliance evidence), sent with learn.evidence.send.
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import Autocomplete from '@mui/material/Autocomplete'
@@ -19,6 +20,9 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { VendorName } from '/imports/ui/components/VendorLogo.jsx'
 import { errorText, useComplianceTools } from './ComplianceTools'
+
+// A training report (trn_…) or after-action report (aar_…) from Compliance evidence (TrainingEvidence.jsx).
+const REPORT_ID = /^(trn|aar)_[A-Za-z0-9]{16,40}$/
 
 const when = (iso) => {
   try {
@@ -77,7 +81,10 @@ export default function SendToCompliance({ attestationId }) {
   const send = () => {
     setBusy(true)
     setNote('')
-    Meteor.callAsync('evidence.send', { destination: tool.id, attestationId, target: target.trim(), ...(tool.formats.length > 1 && { format }) }).then((r) => {
+    const fields = { destination: tool.id, target: target.trim(), ...(tool.formats.length > 1 && { format }) }
+    // a training report or after-action report goes through learn.evidence.send (its activity log entry keeps the hash)
+    const call = REPORT_ID.test(String(attestationId)) ? Meteor.callAsync('learn.evidence.send', { reportId: attestationId, ...fields }) : Meteor.callAsync('evidence.send', { attestationId, ...fields })
+    call.then((r) => {
       setNote(`Sent to ${r.destinationName}. Check it there.`)
       setSent((rows) => [{ destination: r.destination, destinationName: r.destinationName, target: r.target, url: r.url, fileName: r.fileName, format: r.format, sentAt: r.sentAt }, ...rows])
       clearTarget()
