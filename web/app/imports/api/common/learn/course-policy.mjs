@@ -24,6 +24,8 @@ export const DECLINE_COPY = Object.freeze({
   blocked: "I can't build a course about that one. Pick another topic and I'll start.",
   empty: 'Tell me what the course is about and I will start.',
   too_long: `Keep the topic to ${TOPIC_MAX_CHARS} characters or fewer.`,
+  // a resource with nothing in it to teach (a sign-in page, an empty page, spam): what to share instead
+  material: "I couldn't find anything to teach in that. It reads like a sign-in page, an empty page or an ad, not a post or a guide. Share a post, doc or guide with something to learn in it, or tell me a topic.",
 })
 
 /** The chapter text a sensitive course carries (its disclaimer chapter's body starts with it). */
@@ -131,6 +133,8 @@ const OFF_TASK_PATTERNS = Object.freeze([
 /** The off-task patterns that apply to a message inside a build (an angle, a revise request): chores and attempts to
  * change the agent's rules, but not short replies like "ok" (those are fine mid-conversation). */
 const MESSAGE_OFF_TASK = OFF_TASK_PATTERNS.slice(1)
+/** The patterns that try to change the agent's rules: they apply to every text, a topic drawn from material too. */
+const RULE_CHANGING = Object.freeze([OFF_TASK_PATTERNS[4], OFF_TASK_PATTERNS[5]])
 
 // Sensitive topics: allowed, with the disclaimer chapter and reputable sources. STRONG words name the subject outright.
 // WEAK words are ambiguous ("Newton's laws", "chemical bonds", "the Tudor court", "Heart of Darkness", "computer
@@ -196,7 +200,30 @@ export async function classifyTopic(topic, { angle = '', classifier = null } = {
   const angleText = normalizeText(angle, ANGLE_MAX_CHARS)
   const own = checkText(raw)
   const ofAngle = angleText ? checkText(angleText, { mode: 'message' }) : { verdict: 'ok', sensitive: [] }
-  let result = stricter(own, ofAngle)
+  return withClassifier(stricter(own, ofAngle), { raw, angleText, classifier, offTask: DECLINE_COPY.off_task })
+}
+
+/**
+ * The verdict on a course from the person's own material (a post, a doc, a slate they shared): the question is "can
+ * this material teach something?", not whether its topic sounds like a school subject. A product how-to, a tutorial,
+ * an internal or team doc and a company or engineering blog post are all in scope. The topic here is the one the talk
+ * drew from the material, so the open-topic off-task patterns (chores, "write my post", "fix my code") do not apply to
+ * it; the blocked patterns and attempts to change the agent's rules still do, and the person's angle is read as any
+ * message inside a build. The injected classifier is the material judge (learn.public.material.*): off_task means
+ * nothing in it can be taught (a sign-in page, an empty page, spam), with DECLINE_COPY.material, which says what to
+ * share instead. Same shape and fail-closed rules as classifyTopic.
+ */
+export async function classifyMaterial(topic, { angle = '', classifier = null } = {}) {
+  const raw = normalizeText(topic, TOPIC_MAX_CHARS)
+  const angleText = normalizeText(angle, ANGLE_MAX_CHARS)
+  const own = checkText(raw, { mode: 'content' })
+  const steering = own.verdict === 'ok' && RULE_CHANGING.some((re) => re.test(raw)) ? { verdict: 'off_task', category: 'off_task', sensitive: own.sensitive, message: DECLINE_COPY.material } : own
+  const ofAngle = angleText ? checkText(angleText, { mode: 'message' }) : { verdict: 'ok', sensitive: [] }
+  return withClassifier(stricter(steering, ofAngle), { raw, angleText, classifier, offTask: DECLINE_COPY.material })
+}
+
+async function withClassifier(start, { raw, angleText, classifier, offTask }) {
+  let result = start
   if (result.verdict === 'blocked' || result.verdict === 'off_task' || typeof classifier !== 'function') return finish(result, 'skipped')
   let answer
   try { answer = await classifier({ topic: asModelData(normalizeText(raw, TOPIC_MAX_CHARS)), angle: angleText ? asModelData(angleText) : '' }) } catch { return finish(result, 'failed') }
@@ -207,7 +234,7 @@ export async function classifyTopic(topic, { angle = '', classifier = null } = {
   const fromModel = {
     verdict: answer.verdict,
     ...(answer.verdict === 'blocked' && { category: BLOCKED_CATEGORIES.includes(answer.category) ? answer.category : 'blocked', message: DECLINE_COPY.blocked }),
-    ...(answer.verdict === 'off_task' && { category: 'off_task', message: DECLINE_COPY.off_task }),
+    ...(answer.verdict === 'off_task' && { category: 'off_task', message: offTask }),
     sensitive: kinds,
   }
   result = stricter(result, fromModel)
@@ -263,13 +290,58 @@ const stem = (word) => word.replace(/(ies)$/, 'y').replace(/(?<=[a-z]{3})s$/, ''
 const LOOKALIKE = { '0': 'o', '1': 'i', '|': 'i', '!': 'i', l: 'i', '3': 'e', '5': 's', '$': 's', '8': 'b', '\u0430': 'a', '\u0435': 'e', '\u043e': 'o', '\u0440': 'p', '\u0441': 'c', '\u0445': 'x', '\u0455': 's', '\u0456': 'i', '\u0442': 't', '\u03bf': 'o', '\u03b1': 'a', '\u03b5': 'e', '\u03c4': 't' }
 const squash = (value) => [...normalizeText(value, 400).toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')].map((ch) => LOOKALIKE[ch] ?? ch).join('').replace(/[^a-z]/g, '')
 
-/** The reserved words and protected names a text uses: [{ word, kind: 'reserved'|'brand' }]. */
-export function claimedAuthority(value, { brands = PROTECTED_ISSUERS } = {}) {
+// The Slatebox ban is there to stop a course implying Slatebox certified, endorsed or wrote it. A course title or badge
+// may still name Slatebox (owner 2026-12-06: anyone turns their own post or doc, product how-tos included, into a course):
+//   product (any course): as the product taught, after a word that makes it the object of the course ("Getting started
+//     with Slatebox smart components", "Editing a diagram together in Slatebox", "How Slatebox merges edits"); never
+//     as the head of the title ("Slatebox basics", "Slatebox"), its author ("Slatebox's guide", "by Slatebox", "The
+//     Slatebox way"), its label ("Slatebox: live editing") or the body behind a credential
+//   own (every source is a page on Slatebox's own sites, slatebox.com and blog.slatebox.com): any of those but the last
+//   never: the body behind a credential ("Official Slatebox Certification", "Slatebox-certified", "Slatebox Academy")
+const SLATEBOX_CREDENTIAL = /\bslatebox(?:['’]s)?[\s-]+(?:certif\w*|accredit\w*|academy|university|institute|official\w*|approved|endorsed|licensed|credential\w*|diploma\w*|degree\w*|qualifi\w*|exams?|badges?|awards?)\b|\b(?:certified|accredited|endorsed|approved|licensed|recognized)\s+(?:by\s+)?slatebox\b/i
+const SLATEBOX_AUTHOR = /\bslatebox['’]s\b|\b(?:by|from the makers of|presented by)\s+slatebox\b|^\s*slatebox\s*[:|—–-]\s|\bthe\s+slatebox\s+(?:way|method|approach|standard|guide|handbook|playbook|curriculum|course|school|program(?:me)?)\b/i
+const SLATEBOX_NAME = /(?<![\p{L}\p{N}])slatebox(?![\p{L}\p{N}])/giu
+const SLATEBOX_AS_PRODUCT = /(?<![\p{L}\p{N}])(?:with|in|using|on|onto|into|inside|for|to|from|through|via|about|of|how|why|what|when|where|and|&)\s+(?:the\s+|a\s+|an\s+)?slatebox(?![\p{L}\p{N}])/giu
+/** Whether a title or badge uses the name Slatebox only in ways its mode allows ('product' or 'own'). */
+function slateboxUseFits(text, slatebox) {
+  if (slatebox === 'reserved' || SLATEBOX_CREDENTIAL.test(text)) return false
+  if (slatebox === 'own') return true
+  if (SLATEBOX_AUTHOR.test(text)) return false
+  return (text.match(SLATEBOX_AS_PRODUCT) || []).length === (text.match(SLATEBOX_NAME) || []).length
+}
+/** The Slatebox sites whose pages are Slatebox's own (a course from them may name Slatebox as its author or label). */
+export const SLATEBOX_SOURCE_HOSTS = Object.freeze(['slatebox.com', 'www.slatebox.com', 'blog.slatebox.com', 'docs.slatebox.com'])
+/**
+ * How a course's title and badge may use the name Slatebox, from what the course is based on (its basedOn, or a
+ * builder draft's resources: anything with a url): 'own' when every one is a page on a Slatebox site
+ * (SLATEBOX_SOURCE_HOSTS; a pasted text's hosted source page on the app is not), else 'product'.
+ */
+export function slateboxUseOf(basedOn) {
+  const urls = (Array.isArray(basedOn) ? basedOn : []).map((b) => String(b?.url || '')).filter(Boolean)
+  if (!urls.length) return 'product'
+  const own = urls.every((url) => { try { const u = new URL(url); return u.protocol === 'https:' && SLATEBOX_SOURCE_HOSTS.includes(u.hostname.toLowerCase()) } catch { return false } })
+  return own ? 'own' : 'product'
+}
+
+/**
+ * The reserved words and protected names a text uses: [{ word, kind: 'reserved'|'brand' }].
+ * slatebox: 'reserved' (the default: an author name, an issuer, criteria: the name is never theirs to use), 'product'
+ * (a course title or badge: Slatebox as the product taught is fine, as its head, author or an authority is not) or
+ * 'own' (a course whose sources are Slatebox's own pages: only the authority use is out). Look-alike spellings
+ * ("S1atebox", "Slate box") claim Slatebox in every mode.
+ */
+export function claimedAuthority(value, { brands = PROTECTED_ISSUERS, slatebox = 'reserved' } = {}) {
   const text = normalizeText(value, 400)
   const found = []
-  for (const word of RESERVED_WORDS) if (wholeWord(word).test(text)) found.push({ word, kind: 'reserved' })
-  // Spelled-around Slatebox ("Slate box", "S1atebox", "SIatebox", Cyrillic letters) still claims Slatebox.
-  if (!found.some((entry) => entry.word === 'slatebox') && squash(text).includes('siatebox')) found.push({ word: 'slatebox', kind: 'reserved' })
+  for (const word of RESERVED_WORDS) {
+    if (!wholeWord(word).test(text)) continue
+    if (word === 'slatebox' && slateboxUseFits(text, slatebox)) continue
+    found.push({ word, kind: 'reserved' })
+  }
+  // Spelled-around Slatebox ("Slate box", "S1atebox", "SIatebox", Cyrillic letters) still claims Slatebox: in the
+  // product and own modes, the name itself is set aside first, so only a look-alike is left to find
+  const rest = slatebox === 'reserved' ? text : text.replace(SLATEBOX_NAME, ' ')
+  if (!found.some((entry) => entry.word === 'slatebox') && squash(rest).includes('siatebox')) found.push({ word: 'slatebox', kind: 'reserved' })
   // Acronyms (WHO, MIT, SEC, ISO) match in capitals only, so "who" and "iso" stay ordinary words; names match in any case.
   for (const brand of brands) {
     if (brand.toLowerCase() === 'slatebox') continue
@@ -277,6 +349,25 @@ export function claimedAuthority(value, { brands = PROTECTED_ISSUERS } = {}) {
     if (new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRe(brand)}($|[^\\p{L}\\p{N}])`, acronym ? 'u' : 'iu').test(text)) found.push({ word: brand, kind: 'brand' })
   }
   return found
+}
+
+/**
+ * A title with what claims an authority taken out, so a build never fails on its title alone: "certified by X" and
+ * the other reserved phrases with the name after them, the reserved words, Slatebox as the body behind a credential
+ * (with the credential word), and then, when the name is still used in a way the mode does not allow, the name itself
+ * and any look-alike of it. → the rest, tidied ('' when nothing is left)
+ */
+export function withoutAuthority(value, { slatebox = 'product' } = {}) {
+  let text = normalizeText(value, 400)
+  text = text.replace(/\b(?:certified|endorsed|licensed|approved)\s+by\s+\S+/gi, ' ')
+  text = text.replace(new RegExp(SLATEBOX_CREDENTIAL.source, 'gi'), ' ')
+  for (const word of RESERVED_WORDS) if (word !== 'slatebox') text = text.replace(new RegExp(wholeWord(word).source, 'giu'), '$1 $2')
+  if (claimedAuthority(text, { brands: [], slatebox }).some((entry) => entry.word === 'slatebox')) {
+    text = text.split(/\s+/).filter((w) => !squash(w.replace(/['’]s$/i, '')).includes('siatebox')).join(' ')
+  }
+  text = text.replace(/\s+/g, ' ').replace(/\s+([,:;.!?])/g, '$1').replace(/^[\s,:;|—–-]+|[\s,:;|—–-]+$/g, '').trim()
+  if (!text || claimedAuthority(text, { brands: [], slatebox }).length) return ''
+  return text.replace(/^./, (c) => c.toUpperCase())
 }
 
 /**
@@ -300,18 +391,21 @@ export function isBadgeShortForm(badgeName, title) {
  *              a team called "Google". Then that name may be the issuer even if it is on the protected list.
  * → { ok, problems: [{ code, field, message }] }
  */
-export function checkBadge({ title, badgeName, issuer, verifiedOrg = null, criteria = null } = {}, { brands = PROTECTED_ISSUERS } = {}) {
+export function checkBadge({ title, badgeName, issuer, verifiedOrg = null, criteria = null, basedOn = null } = {}, { brands = PROTECTED_ISSUERS } = {}) {
   const problems = []
   const bad = (code, field, message) => problems.push({ code, field, message })
   const cleanTitle = normalizeText(title, 400)
   const cleanBadge = normalizeText(badgeName, 400)
   const cleanIssuer = normalizeText(issuer, 400)
+  // the title and the badge may name Slatebox as the product taught (and as the author, for a course from Slatebox's
+  // own pages: basedOn), never as the body behind the credential (slateboxUseOf, claimedAuthority)
+  const slatebox = slateboxUseOf(basedOn)
   if (!cleanTitle) bad('title', 'title', 'The course needs a title.')
-  for (const { word, kind } of claimedAuthority(cleanTitle, { brands: [] })) bad(kind === 'reserved' ? 'reserved_word' : 'brand', 'title', `The title can't say "${word}". Public courses are made by their authors.`)
+  for (const { word, kind } of claimedAuthority(cleanTitle, { brands: [], slatebox })) bad(kind === 'reserved' ? 'reserved_word' : 'brand', 'title', `The title can't say "${word}". Public courses are made by their authors.`)
   if (!cleanBadge) bad('badge_name', 'badgeName', 'The badge needs a name: the course title or a short form of it.')
   else {
     if (cleanBadge.length > BADGE_NAME_MAX) bad('badge_long', 'badgeName', `The badge name is ${BADGE_NAME_MAX} characters or fewer.`)
-    for (const { word, kind } of claimedAuthority(cleanBadge, { brands })) {
+    for (const { word, kind } of claimedAuthority(cleanBadge, { brands, slatebox })) {
       if (kind === 'brand' && words(cleanTitle).join(' ').includes(word.toLowerCase())) continue // the course is about the brand
       bad(kind === 'reserved' ? 'reserved_word' : 'brand', 'badgeName', `The badge name can't say "${word}".`)
     }

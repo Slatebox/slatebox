@@ -57,7 +57,7 @@ import { promptText, codePromptText } from '../ai-control/prompts/index.mjs'
 import { readToolInput } from './builder.mjs'
 import {
   ANGLE_MAX_CHARS, BADGE_NAME_MAX, DECLINE_COPY, DISCLAIMER_TEXT, SENSITIVE_KINDS, TOPIC_MAX_CHARS, checkBadge, checkText, claimedAuthority,
-  classifyTopic, normalizeText,
+  classifyMaterial, classifyTopic, normalizeText, slateboxUseOf, withoutAuthority,
 } from '../../imports/api/common/learn/course-policy.mjs'
 import {
   ARTIFACT_TYPES, ERA_PALETTES, QUESTION_TYPES, SCRIPT_LIMITS, SCRIPT_VERSION, BODY_CONTRAST, DISPLAY_CONTRAST,
@@ -70,7 +70,7 @@ import { SCENES } from '../../imports/api/common/infographics/kit/scenes.mjs'
 import { componentsOf, gradeComponent, readComponentAnswer, releaseFor } from './component-answers.mjs'
 import { isGoNow } from '../../imports/api/common/learn/course-builder-ui.mjs'
 import { ATTEST_VERSION, ATTEST_WORDS } from '../../imports/api/common/learn/public-course-caps.mjs'
-import { RESOURCE_BUILD, basedOnOf, anyProvided, providedSources, readPlan, resourceDefaults, resourceMessages, talkRequest } from './resource-course.mjs'
+import { RESOURCE_BUILD, basedOnOf, anyProvided, normalizeByline, providedSources, readPlan, resourceDefaults, resourceMessages, talkRequest } from './resource-course.mjs'
 
 export const PUBLIC_FEATURE = 'course-public-build'
 export const AUDIENCES = Object.freeze(['new', 'some', 'deep'])
@@ -332,6 +332,20 @@ export const SCOPE_TOOL = Object.freeze({
     required: ['verdict'],
   },
 })
+// a course from the person's own material: can this material teach something? (not the open-topic scope question)
+export const MATERIAL_TOOL = Object.freeze({
+  name: 'judge_course_material',
+  description: codePromptText('tool.judge_course_material'),
+  parameters: {
+    type: 'object',
+    properties: {
+      verdict: { type: 'string', enum: ['ok', 'off_task', 'blocked'] },
+      category: { type: 'string' },
+      sensitive: { type: 'array', items: { type: 'string', enum: [...SENSITIVE_KINDS] } },
+    },
+    required: ['verdict'],
+  },
+})
 export const REVIEW_TOOL = Object.freeze({
   name: 'review_course',
   description: codePromptText('tool.review_course'),
@@ -352,6 +366,20 @@ const userText = (id, values) => [{ role: 'user', content: [{ type: 'text', text
 
 export function scopeRequest({ topic, angle = '' }) {
   return { system: promptText('learn.public.scope.system'), prompts: userText('learn.public.scope.user', { topic, angle }), functions: [withText(SCOPE_TOOL)], function_call: { name: SCOPE_TOOL.name } }
+}
+
+/** What the material judge reads of each resource: its title, credit, size and opening. */
+export const MATERIAL_OPENING_CHARS = 1_200
+/**
+ * The scope check for a course from the person's own material (classifyMaterial): whether the material can teach
+ * something, read from each resource's title, credit and opening, with the topic the talk drew from it and the angle.
+ */
+export function materialRequest({ topic, angle = '', resources = [] }) {
+  const material = JSON.stringify(list(resources).slice(0, RESOURCE_BUILD.maxResources).map((r, i) => ({
+    id: `r${i + 1}`, kind: r.kind, title: words(r.title, 200), by: words(r.author || r.site, 120), site: words(r.site, 120), words: r.words || 0,
+    opening: String(r.text || '').slice(0, MATERIAL_OPENING_CHARS),
+  })))
+  return { system: promptText('learn.public.material.system'), prompts: userText('learn.public.material.user', { topic, angle, material }), functions: [withText(MATERIAL_TOOL)], function_call: { name: MATERIAL_TOOL.name } }
 }
 
 /** The simpler research ask's web searches (researchRequest retry). */
@@ -1156,11 +1184,30 @@ const visibleText = (steps, eras = []) => [
 ].join(' ')
 
 /** Whether a badge name passes the badge rules (the course title or a short form of it, claiming no authority). */
-const badgeNameFits = (title, badgeName) => !checkBadge({ title, badgeName, issuer: 'the author' }).problems.some((p) => p.field === 'badgeName')
+const badgeNameFits = (title, badgeName, basedOn = null) => !checkBadge({ title, badgeName, issuer: 'the author', basedOn }).problems.some((p) => p.field === 'badgeName')
 /** The course title cut to a badge name: whole words only, so it stays a short form of the title. */
 const badgeFromTitle = (title) => (title.length <= BADGE_NAME_MAX ? title : title.slice(0, BADGE_NAME_MAX + 1).replace(/\s+\S*$/, '').trim())
-const claimsAuthority = (text) => claimedAuthority(text, { brands: [] }).length > 0
+const claimsAuthority = (text, slatebox = 'product') => claimedAuthority(text, { brands: [], slatebox }).length > 0
 const asTitle = (topic) => words(topic, SCRIPT_LIMITS.title).replace(/^./, (c) => c.toUpperCase())
+/** The fallback when no candidate title can be used even rewritten (never a failed build over a title). */
+export const FALLBACK_TITLE = 'A short course'
+/**
+ * The course's title: the one the agent wrote when it claims no authority; else the spine source's own title (a course
+ * from the person's material), else the topic; else the first of those rewritten without what claims an authority
+ * (withoutAuthority). A build never fails on its title alone. slatebox: how the title may name Slatebox
+ * (slateboxUseOf: the product taught always; its author too when the sources are Slatebox's own pages). → string
+ */
+export function courseTitle({ made = '', source = '', topic = '', slatebox = 'product', hosts = new Set() } = {}) {
+  const tidy = (value) => asTitle(scrubBareHosts(value, hosts))
+  const candidates = [scrubBareHosts(made, hosts), tidy(source), tidy(topic)].map((t) => words(t, SCRIPT_LIMITS.title))
+  const fits = candidates.find((t) => t && !claimsAuthority(t, slatebox))
+  if (fits) return fits
+  for (const t of candidates) {
+    const rewritten = asTitle(withoutAuthority(t, { slatebox }))
+    if (rewritten.length >= 3 && !claimsAuthority(rewritten, slatebox)) return rewritten
+  }
+  return FALLBACK_TITLE
+}
 
 /** The eraCheck questions moved out of the script: the published script never carries them (nor their answers). */
 export function splitEraChecks(script) {
@@ -1594,7 +1641,7 @@ export function createPublicCourseBuilder({
   const hosted = (id) => (resources?.hostedUrl ? resources.hostedUrl(id) : `${String(appOrigin() || '').replace(/\/$/, '')}/courses/sources/${id}`)
   const RESOURCE_ID = /^[A-Za-z0-9_-]{1,64}$/
   const resourceView = (doc, extra = {}) => ({
-    resourceId: doc._id, kind: doc.kind, readable: true, title: doc.title, author: doc.author || '', site: doc.site || '',
+    resourceId: doc._id, kind: doc.kind, readable: true, title: doc.title, author: normalizeByline(doc.author), site: doc.site || '',
     url: doc.kind === 'url' ? doc.canonicalUrl || doc.sourceUrl || '' : hosted(doc._id), words: doc.words, truncated: Boolean(doc.truncated),
     credit: doc.author || doc.site || '', own: Boolean(doc.own), ...extra,
   })
@@ -1711,7 +1758,7 @@ export function createPublicCourseBuilder({
     const own = docs.every((d) => d.kind === 'slate' && d.own)
     const drafted = {
       _id: id, userId: person.userId, guest: Boolean(person.guest), mode: 'resources', topic: normalizeText(topic, TOPIC_MAX_CHARS) || words(ordered[0].title, TOPIC_MAX_CHARS),
-      resources: ordered.map((d, i) => ({ resourceId: d._id, kind: d.kind, title: d.title, author: d.author || '', site: d.site || '', url: d.kind === 'url' ? d.canonicalUrl || d.sourceUrl || '' : hosted(d._id), words: d.words || 0, license: d.license || '', role: i === 0 ? 'spine' : 'support' })),
+      resources: ordered.map((d, i) => ({ resourceId: d._id, kind: d.kind, title: d.title, author: normalizeByline(d.author), site: d.site || '', url: d.kind === 'url' ? d.canonicalUrl || d.sourceUrl || '' : hosted(d._id), words: d.words || 0, license: d.license || '', role: i === 0 ? 'spine' : 'support' })),
       brief: wish,
       attestation: needsWord ? { at, version: ATTEST_VERSION, words: ATTEST_WORDS.confirm, credit: normalizeText(credit, 120), own, by: principal?.kind === 'agent' ? 'agent' : 'person', resources: docs.map((d) => ({ resourceId: d._id, sha256: d.sha256 })) } : { at, version: ATTEST_VERSION, own: true, by: 'own-slates', resources: docs.map((d) => ({ resourceId: d._id, sha256: d.sha256 })) },
       stage: 'working', working: 'scope', build, policy: { verdict: 'ok', sensitive: [], disclaimers: [] },
@@ -1726,8 +1773,10 @@ export function createPublicCourseBuilder({
     const reply = plan.reply && checkText(plan.reply, { mode: 'content' }).verdict === 'ok' ? plan.reply : talkFallback(ordered)
     const angle = plan.angle && checkText(plan.angle, { mode: 'message' }).verdict === 'ok' ? words(plan.angle, ANGLE_MAX_CHARS) : ''
     const courseTopic = normalizeText(topic, TOPIC_MAX_CHARS) || words(plan.topic, TOPIC_MAX_CHARS) || drafted.topic
-    // the agent's scope check on what the course would teach, as for any course (fail closed later, in answer)
-    const verdict = await classifyTopic(courseTopic, { angle, classifier: async () => readToolInput(await ask(person, drafted, scopeRequest({ topic: courseTopic, angle }), principal), ['verdict']) })
+    // the agent's scope check (fail closed later, in answer): for a course from the person's own material the question
+    // is whether the material can teach something (a product how-to, a team doc or a company blog post can), never
+    // whether its topic sounds like a school subject (classifyMaterial, learn.public.material)
+    const verdict = await scopeOf(principal, person, drafted, { topic: courseTopic, angle, docs: ordered })
     // sensitive (medical, legal, financial) comes from what the course teaches (the topic and the angle, as for any
     // course), not from a word anywhere in a long post: a post that mentions a price is not a financial course
     const policy = { verdict: verdict.verdict, sensitive: list(verdict.sensitive).filter((k) => SENSITIVE_KINDS.includes(k)), disclaimers: [], classifier: verdict.classifier }
@@ -1747,9 +1796,22 @@ export function createPublicCourseBuilder({
     return view(next)
   }
 
+  /**
+   * The agent's scope check for a draft: a course from the person's own material asks the material judge whether it
+   * can teach something (classifyMaterial; docs: the resources, when already loaded); any other course asks the
+   * open-topic classifier, unchanged (classifyTopic). Same verdict shape either way.
+   */
+  async function scopeOf(principal, person, draft, { topic, angle = '', docs = null }) {
+    if (draft.mode === 'resources') {
+      const material = docs || await loadResources(person, list(draft.resources).map((r) => r.resourceId))
+      return classifyMaterial(topic, { angle, classifier: async () => readToolInput(await ask(person, draft, materialRequest({ topic, angle, resources: material }), principal), ['verdict']) })
+    }
+    return classifyTopic(topic, { angle, classifier: async () => readToolInput(await ask(person, draft, scopeRequest({ topic, angle }), principal), ['verdict']) })
+  }
+
   // what Slatebox says when the talk call could not answer: what it read, and that it can build now
   const talkFallback = (docs) => {
-    const named = docs.slice(0, 3).map((d) => `"${words(d.title, 80)}"${d.author ? ` by ${words(d.author, 60)}` : ''}`).join(' and ')
+    const named = docs.slice(0, 3).map((d) => `"${words(d.title, 80)}"${normalizeByline(d.author) ? ` by ${normalizeByline(d.author, 60)}` : ''}`).join(' and ')
     return `I read ${named}. I can turn ${docs.length === 1 ? 'it' : 'them'} into a short course. Who is it for, and how long should it be? Or say go now and I will build it straight away.`
   }
 
@@ -1869,7 +1931,7 @@ export function createPublicCourseBuilder({
     if (policy?.classifier !== 'ok') {
       // the agent's scope check never answered for this topic (it failed at start, or the server stopped mid-way):
       // it runs now, fail closed. Public courses are built only on topics the agent has checked.
-      const verdict = await classifyTopic(draft.topic, { classifier: async () => readToolInput(await ask(person, draft, scopeRequest({ topic: draft.topic }), principal), ['verdict']) })
+      const verdict = await scopeOf(principal, person, draft, { topic: draft.topic })
       if (verdict.verdict !== 'ok') {
         const message = verdict.message || DECLINE_COPY.off_task
         await save(draft, { stage: 'declined', working: null, message, policy: { verdict: verdict.verdict, sensitive: verdict.sensitive, disclaimers: verdict.disclaimers, classifier: verdict.classifier } })
@@ -1883,8 +1945,7 @@ export function createPublicCourseBuilder({
       if (seen.verdict !== 'ok') throw problem(422, 'declined', seen.message || DECLINE_COPY.off_task)
       // the angle steers the research and the draft, so the agent's scope check reads it with the topic: it can
       // decline the pair, or mark it medical, legal or financial (the course then opens with that disclaimer)
-      const classifier = async () => readToolInput(await ask(person, draft, scopeRequest({ topic: draft.topic, angle: angleText }), principal), ['verdict'])
-      const verdict = await classifyTopic(draft.topic, { angle: angleText, classifier })
+      const verdict = await scopeOf(principal, person, draft, { topic: draft.topic, angle: angleText })
       if (verdict.verdict !== 'ok') throw problem(422, 'declined', verdict.message || DECLINE_COPY.off_task)
       // fail closed: an angle the agent could not read is not used
       if (verdict.classifier !== 'ok') throw problem(503, 'agent_unavailable', BUILD_WORDS.uncheckedAngle)
@@ -2005,13 +2066,15 @@ export function createPublicCourseBuilder({
     if (!compiled.ok) throw problem(502, 'agent_unavailable', BUILD_WORDS.noDraft, { details: { problems: compiled.problems.slice(0, 6) } })
     const hosts = sourceHosts(draft.sources)
     // no tool renames the course, so what the agent names it must publish: a title that claims an authority
-    // (official, accredited, Slatebox) falls back to the topic, and a badge name that is not the title or a short
-    // form of it (or names a brand) becomes the title (course-policy.mjs checkBadge, which publish runs too)
-    let title = scrubBareHosts(made.title, hosts)
-    if (claimsAuthority(title)) title = asTitle(scrubBareHosts(draft.topic, hosts))
-    if (!title || claimsAuthority(title)) throw problem(422, 'declined', BUILD_WORDS.authority)
+    // (official, accredited, Slatebox as the body behind it) falls back to the source's own title or the topic, else
+    // it is rewritten without those words (courseTitle: never a failed build over a title), and a badge name that is
+    // not the title or a short form of it (or names a brand) becomes the title (course-policy.mjs checkBadge, which
+    // publish runs too, with the same basedOn)
+    const basedOn = draft.mode === 'resources' ? list(draft.resources) : null
+    const spine = list(draft.resources).find((r) => r.role === 'spine') || list(draft.resources)[0]
+    const title = courseTitle({ made: made.title, source: draft.mode === 'resources' ? spine?.title : '', topic: draft.topic, slatebox: slateboxUseOf(basedOn), hosts })
     let badgeName = scrubBareHosts(made.badgeName, hosts)
-    if (!badgeNameFits(title, badgeName)) badgeName = badgeFromTitle(title)
+    if (!badgeNameFits(title, badgeName, basedOn)) badgeName = badgeFromTitle(title)
     // a fresh draft is unreviewed: a review of an earlier draft never stands for it
     const saved = await save(draft, { title, summary: scrubBareHosts(made.summary, hosts), badgeName, sections, script: final.script, path: final.path, droppedSteps: made.dropped.length, rubric: null, working: improve ? 'improve' : 'review' })
     return { draft: saved, input }
@@ -2288,7 +2351,7 @@ export function createPublicCourseBuilder({
     const policy = checkText(`${visibleText(script.steps, script.eras)} ${draft.title || ''} ${draft.summary || ''} ${draft.badgeName || ''}`, { mode: 'content' })
     if (policy.verdict !== 'ok') problems.push({ code: 'policy', message: DECLINE_COPY.blocked })
     // the title and badge rules publish checks (the issuer is publish's: it names the author)
-    for (const p of checkBadge({ title: draft.title, badgeName: draft.badgeName, issuer: 'the author' }).problems) if (p.field !== 'issuer') problems.push({ code: p.code, message: p.message })
+    for (const p of checkBadge({ title: draft.title, badgeName: draft.badgeName, issuer: 'the author', basedOn: draft.mode === 'resources' ? list(draft.resources) : null }).problems) if (p.field !== 'issuer') problems.push({ code: p.code, message: p.message })
     const { script: withoutQuestions, checks } = splitEraChecks(script)
     const { script: published, secrets } = splitScript(withoutQuestions)
     return {

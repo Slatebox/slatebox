@@ -77,12 +77,14 @@ export const DRAFT = {
 
 // review and revise may be answers or functions of the request (a stand-in that reads the course it is shown)
 export const TALK = { topic: 'LLM evals in practice', audience: 'some', minutes: 10, reply: 'I read "LLM evals in practice" by Jane Doe. I would make a 10-minute course for people who ship models. Who is it for? Or say go now.', questions: ['Who is it for?', 'How long?', 'What should it stress?'], go: false }
-export function model({ scope = { verdict: 'ok', sensitive: [] }, draft = DRAFT, revise = null, review = null, cost = 50_000, talk = TALK, searchText = null } = {}) {
+export function model({ scope = { verdict: 'ok', sensitive: [] }, material = { verdict: 'ok', sensitive: [] }, draft = DRAFT, revise = null, review = null, cost = 50_000, talk = TALK, searchText = null } = {}) {
   const calls = []
   const state = { action: null }
   const answerFor = (options) => {
     const name = options.function_call?.name
-    if (name === 'classify_course_topic') return scope
+    if (name === 'classify_course_topic') return typeof scope === 'function' ? scope(options) : scope
+    // a course from the person's own material: the material judge (can it teach something?)
+    if (name === 'judge_course_material') return typeof material === 'function' ? material(options) : material
     if (name === 'plan_resource_course') return typeof talk === 'function' ? talk(options) : talk
     // a function reads the request (the self-review's rewrite carries the first draft and its review)
     if (name === 'draft_course_script') return typeof draft === 'function' ? draft(options) : draft
@@ -194,10 +196,10 @@ export function capsService({ caps, tierOf, state, now }) {
   return service
 }
 
-export function world({ caps = resolvePublicCourseCaps(), scope, draft, revise, review, cost, talk, searchText, tiers = {}, drafts: draftStore = null, builderDeps = {} } = {}) {
+export function world({ caps = resolvePublicCourseCaps(), scope, material, draft, revise, review, cost, talk, searchText, tiers = {}, drafts: draftStore = null, builderDeps = {} } = {}) {
   const clock = { at: NOW }
   const now = () => clock.at
-  const ai = model({ scope, draft, revise, review, cost, talk, searchText })
+  const ai = model({ scope, material, draft, revise, review, cost, talk, searchText })
   const drafts = draftStore || memoryMongo()
   const service = capsService({ caps, tierOf: (userId) => tiers[userId] || 'guest', state: ai.state, now })
   let n = 0
