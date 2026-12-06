@@ -3,7 +3,7 @@
 import { strict as assert } from 'node:assert'
 import fs from 'node:fs'
 import test from 'node:test'
-import { asksForSlateDrawing, slateAskAfterRefusal } from '../web/app/imports/api/common/slate-ask.mjs'
+import { asksForDrawingKind, asksForSlateDrawing, slateAskAfterRefusal, talksAboutBoard, unaskedRename } from '../web/app/imports/api/common/slate-ask.mjs'
 
 // The launch plan a ?ref=hn visitor opens on (server/first-slate-board.mjs), as far as this reads it.
 const plan = {
@@ -51,7 +51,8 @@ test('edits of the board itself stay with the board', () => {
 test('the workshop conversation draws such a request on the slate before any board turn', () => {
   const page = fs.readFileSync(new URL('../web/app/imports/ui/components/workshop/WorkshopConversation.jsx', import.meta.url), 'utf8')
   // restated 2026-12-05 (growth tick 62): the same import, now with slateAskAfterRefusal beside it
-  assert.match(page, /import \{ asksForSlateDrawing, slateAskAfterRefusal \} from '\.\.\/\.\.\/\.\.\/api\/common\/slate-ask\.mjs'/)
+  // restated 2026-12-05 (fix/hn-slate-routing): the same import, now with unaskedRename beside it
+  assert.match(page, /import \{ asksForSlateDrawing, slateAskAfterRefusal, unaskedRename \} from '\.\.\/\.\.\/\.\.\/api\/common\/slate-ask\.mjs'/)
   // the lane board: after the library's own turn, before the catalogue suggestion and workshops.laneChat
   const lane = page.indexOf('if (asksForSlateDrawing(message, model)) return drawOnSlate(message)\n      // The board in focus')
   assert.ok(lane > 0, 'the lane path checks it')
@@ -117,11 +118,103 @@ test('after the board turn answers in words only, a request that is not about th
 
 test('the workshop conversation draws a refused request on the slate, after a named board and before the words', () => {
   const page = fs.readFileSync(new URL('../web/app/imports/ui/components/workshop/WorkshopConversation.jsx', import.meta.url), 'utf8')
-  assert.match(page, /import \{ asksForSlateDrawing, slateAskAfterRefusal \} from '\.\.\/\.\.\/\.\.\/api\/common\/slate-ask\.mjs'/)
+  // restated 2026-12-05 (fix/hn-slate-routing): the same import, now with unaskedRename beside it
+  assert.match(page, /import \{ asksForSlateDrawing, slateAskAfterRefusal, unaskedRename \} from '\.\.\/\.\.\/\.\.\/api\/common\/slate-ask\.mjs'/)
   const turn = page.indexOf("const answer = await viaAgent(Meteor.callAsync('workshops.laneChat', { shareId, revision, selection: context")
   const named = page.indexOf('if (named && !answer.workshop) return { reply: answer.reply, catalog: [named.id]', turn)
   const after = page.indexOf('if (answer && !answer.workshop && answer.reply && slateAskAfterRefusal(message, model)) return drawOnSlate(message)', turn)
   assert.ok(turn > 0 && named > turn, 'the board turn, then a board it names')
   assert.ok(after > named, 'then the slate, for a refusal in words')
   assert.ok(after < page.indexOf('return answer', after) && page.indexOf('return answer', after) > 0, 'before the words are shown')
+})
+
+// Canvas effort A/B on TEST (2026-12-05, 60 fresh guests on /new?ref=hn): 12 asks drew nothing. They reached the launch plan's
+// own turn, which refused ("does not fit that kind of board", "use a lane workshop instead") or proposed renaming the board
+// to the ask. Each run, by its tag. Every one of these failed on base (v2.10.10).
+const refused = [
+  ['m1-mm1', 'Mind map of launch ideas for our product on Hacker News'],
+  ['m1-cp4', 'Build vs buy for our analytics dashboard'],
+  ['m1-ar5', 'AWS architecture for an e-commerce site'],
+  ['h1-ar3', 'Architecture of a real-time chat app with websockets, Redis and Postgres'],
+  ['h1-ar5', 'AWS architecture for an e-commerce site'],
+  ['h1-ar6', 'Data pipeline architecture: ingest events from Kafka, process with Spark, store in a warehouse, dashboards'],
+  ['h1-mm1', 'Mind map of launch ideas for our product on Hacker News'],
+  ['h1-cp4', 'Build vs buy for our analytics dashboard'],
+  ['m2-ar3', 'Architecture of a real-time chat app with websockets, Redis and Postgres'],
+  ['m2-ar6', 'Data pipeline architecture: ingest events from Kafka, process with Spark, store in a warehouse, dashboards'],
+  ['m2-mm1', 'Mind map of launch ideas for our product on Hacker News'],
+  ['m2-cp4', 'Build vs buy for our analytics dashboard'],
+]
+// The person clearly talking about the board itself: these stay with the board.
+const boardAsks = [
+  'Rename this board to Q1 launch',
+  'Rename the board to Architecture review',
+  'Add a column for Security review',
+  'Add another lane for Sales',
+  'Move my card Design to Engineering',
+  'Move Announce to Product',
+  'Make Build 8 days',
+  'Push the launch a week',
+  'Remove the QA card',
+  'Add a card to Marketing for the launch blog post',
+  'Swap Design and Scope',
+  'Why is Build on the critical path?',
+]
+
+test('the asks the launch plan refused in the A/B are drawn on the slate, before any board turn', () => {
+  for (const [tag, said] of refused) {
+    assert.equal(asksForDrawingKind(said, plan), true, tag + ': ' + said)
+    assert.equal(asksForSlateDrawing(said, plan), true, tag + ': ' + said)
+  }
+})
+
+test('every launch-style drawing ask goes to the slate: architecture, flowchart, mind map, comparison, a plan', () => {
+  for (const said of [
+    'Architecture diagram of our SaaS: web app, API, database, queue, workers',
+    'Draw the system architecture for a mobile banking app',
+    'Diagram our microservices: auth, billing, orders, notifications behind an API gateway',
+    'Architecture diagram for an LLM-powered support bot with RAG',
+    'Draw our CI/CD pipeline and deployment architecture on Kubernetes',
+    'Flowchart of our customer onboarding process',
+    'Flowchart: user signup with email verification and password reset',
+    'Mind map of risks for migrating to the cloud',
+    'Mind map for planning a team offsite',
+    'Postgres vs Mongo for our app',
+    'Compare React, Vue and Svelte for our new frontend',
+    'AWS vs GCP vs Azure for a small startup',
+    'Make a plan for our Q1 hiring',
+    'Roadmap for our mobile app',
+    'A comparison of Stripe and Paddle',
+    'Draw a mind map of the Engineering hiring plan beside the board',
+  ]) assert.equal(asksForSlateDrawing(said, plan), true, said)
+})
+
+test('asks about the board itself stay with the board, drawing words or not', () => {
+  for (const said of boardAsks) {
+    assert.equal(talksAboutBoard(said, plan), true, said)
+    assert.equal(asksForSlateDrawing(said, plan), false, said)
+    assert.equal(slateAskAfterRefusal(said, plan), false, said)
+  }
+  // a lane or card named in passing is not talk about the board; two named, a lane, the plan itself, or a question is
+  assert.equal(talksAboutBoard('Mind map of launch ideas for our product on Hacker News', plan), false)
+  assert.equal(talksAboutBoard('Build vs buy for our analytics dashboard', plan), false)
+  assert.equal(talksAboutBoard('Draw a flowchart beside the board', plan), false)
+  assert.equal(asksForDrawingKind('Add a flowchart column', plan), false)
+  assert.equal(asksForDrawingKind('Compare Design and Build', plan), false)
+  assert.equal(asksForDrawingKind('', plan), false)
+})
+
+test('a rename the person did not ask for is not the answer to a drawing ask', () => {
+  const renamed = { ...plan, title: 'AWS architecture for an e-commerce site' }
+  assert.equal(unaskedRename('AWS architecture for an e-commerce site', plan, renamed), true)
+  assert.equal(unaskedRename('Rename the board to AWS architecture', plan, renamed), false)
+  assert.equal(unaskedRename('Call it AWS architecture', plan, renamed), false)
+  assert.equal(unaskedRename('AWS architecture for an e-commerce site', plan, plan), false)
+  assert.equal(unaskedRename('AWS architecture for an e-commerce site', plan, { ...renamed, cards: [...plan.cards, { label: 'AWS' }] }), false)
+  assert.equal(unaskedRename('x', null, renamed), false)
+  const page = fs.readFileSync(new URL('../web/app/imports/ui/components/workshop/WorkshopConversation.jsx', import.meta.url), 'utf8')
+  const turn = page.indexOf("const answer = await viaAgent(Meteor.callAsync('workshops.laneChat', { shareId, revision, selection: context")
+  const rename = page.indexOf('if (answer?.workshop && unaskedRename(message, model, answer.workshop) && slateAskAfterRefusal(message, model)) return drawOnSlate(message)', turn)
+  assert.ok(turn > 0 && rename > turn, 'after the board turn')
+  assert.equal(page.indexOf('return answer', turn) > rename, true, 'before the proposal is shown')
 })

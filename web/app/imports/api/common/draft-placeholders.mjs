@@ -47,7 +47,7 @@ const wordless = (options = {}) => Boolean(options.image || options.photo || opt
 /**
  * The drafted notes of a drawing (the nodes it adds, as the save holds them), judged: null when they say something,
  * else { notes, junk, examples } when at least MIN_NOTES were drawn and two thirds or more of them are empty, generic
- * placeholders, or one text repeated (three times or more) across most of them (TEST sample 2026-12-05: a title over
+ * placeholders, or texts each repeated three times or more (TEST sample 2026-12-05: a title over
  * five empty boxes, 2 of 10 asks). Pictures, videos, ink and icons are not judged. `message`: the person's request.
  */
 export const MIN_NOTES = 3
@@ -63,8 +63,11 @@ export function placeholderDrawing(nodes, { message = '' } = {}) {
     const said = normalized(note.text)
     if (said) counts.set(said, (counts.get(said) ?? 0) + 1)
   })
-  const [repeated, times] = [...counts.entries()].sort((a, b) => b[1] - a[1])[0] ?? ['', 0]
-  const junk = notes.filter((note) => placeholderText(note.text, asked) || (times >= 3 && normalized(note.text) === repeated))
+  // Every text repeated three times or more counts, not only the most repeated one (canvas effort A/B 2026-12-05,
+  // h1-mm3: 19 notes that were "Goals & Outcomes" x9 and "What success looks like" x9 under a title passed, since 9 of
+  // 19 is under two thirds).
+  const repeated = (note) => (counts.get(normalized(note.text)) ?? 0) >= 3
+  const junk = notes.filter((note) => placeholderText(note.text, asked) || repeated(note))
   if (junk.length * 3 < notes.length * 2) return null
   const examples = [...new Set(junk.map((note) => plain(note.text).replace(/\s+/g, ' ').trim() || '(empty)'))].slice(0, 3)
   return { notes: notes.length, junk: junk.length, examples }

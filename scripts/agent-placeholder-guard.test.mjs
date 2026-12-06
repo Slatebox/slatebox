@@ -52,6 +52,22 @@ test("a drawing is judged on most of its new notes, and a real one passes", () =
   assert.equal(placeholderDrawing(null), null);
 });
 
+// canvas effort A/B 2026-12-05 (h1-mm3, "Mind map for planning a team offsite"): a title over two texts stacked nine times
+// each passed, because only the most repeated text was counted (9 of 19 is under two thirds). Failed before the fix.
+test("every text repeated three times or more counts, not only the most repeated one", () => {
+  const offsite = nodes("Team Offsite Planning", ...Array(9).fill("Goals & Outcomes"), ...Array(9).fill("What success looks like"));
+  const verdict = placeholderDrawing(offsite, { message: "Mind map for planning a team offsite" });
+  assert.equal(verdict?.notes, 19);
+  assert.equal(verdict?.junk, 18);
+  assert.deepEqual(verdict?.examples, ["Goals & Outcomes", "What success looks like"]);
+  // three texts stacked three times each under a title
+  assert.ok(placeholderDrawing(nodes("Plan", "A b", "A b", "A b", "C d", "C d", "C d", "E f", "E f", "E f")));
+  // a real drawing with a few repeats still passes: yes/no branches of a flowchart, three workers
+  assert.equal(placeholderDrawing(nodes("Signup", "Enter email", "Valid?", "Yes", "No", "Verify email", "Verified?", "Yes", "No",
+    "Reset password?", "Yes", "No", "Send reset link", "Set new password", "Done")), null);
+  assert.equal(placeholderDrawing(nodes("Load balancer", "Worker", "Worker", "Worker", "API", "Postgres", "Queue")), null);
+});
+
 test("the failure the person reads says what happened and what to try", () => {
   const words = chatUnavailableWords({ reason: "placeholder" });
   assert.match(words, /only placeholder notes/);

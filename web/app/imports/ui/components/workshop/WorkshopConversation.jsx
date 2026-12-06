@@ -18,7 +18,7 @@ import GuestSaveTurn, { useRerunWhenSaved } from '../GuestSaveTurn'
 import { isGuestRefusal } from '../../../api/common/guest-save.mjs'
 import { isAgentLimitRefusal } from '../../../api/billing/next-step.mjs'
 import { nativeRequestKind } from '../../../api/common/native-canvas-conversation.mjs'
-import { asksForSlateDrawing, slateAskAfterRefusal } from '../../../api/common/slate-ask.mjs'
+import { asksForSlateDrawing, slateAskAfterRefusal, unaskedRename } from '../../../api/common/slate-ask.mjs'
 import AddStrip, { AddShort } from '../library/AddStrip'
 import ChatTurn, { ChatThinking } from '../ChatTurn'
 import { loadLibrary } from '../library/libraryBus'
@@ -313,6 +313,9 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       // The board's turn changed nothing and named no board that would ("This needs a different kind of board"): a request
       // that is not about this board is drawn beside it by the slate's conversation, so it never ends in a refusal.
       if (answer && !answer.workshop && answer.reply && slateAskAfterRefusal(message, model)) return drawOnSlate(message)
+      // The board's turn proposed only a new name for the board, which the person did not ask for ("AWS architecture for an
+      // e-commerce site" came back as a rename of the launch plan, canvas effort A/B 2026-12-05): drawn on the slate instead.
+      if (answer?.workshop && unaskedRename(message, model, answer.workshop) && slateAskAfterRefusal(message, model)) return drawOnSlate(message)
       return answer
     }
   }

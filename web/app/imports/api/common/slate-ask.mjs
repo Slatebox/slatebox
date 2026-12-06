@@ -32,6 +32,57 @@ function namesBoardPart(message, board) {
   return labels.some(label => new RegExp('(?:^|[^\\w])' + escape(label) + '(?:$|[^\\w])', 'i').test(message))
 }
 
+// Canvas effort A/B on the ?ref=hn launch slate (2026-12-05, 12 of 60 asks drew nothing): "Architecture of a real-time
+// chat app …", "AWS architecture for an e-commerce site" and "Data pipeline architecture: …" named no drawing kind the
+// lines above knew, "Mind map of launch ideas for our product …" names the plan's Product lane in passing, and "Build vs
+// buy for our analytics dashboard" its Build card. They reached the plan's own turn, which refused ("does not fit that
+// kind of board", "use a lane workshop instead") or proposed renaming the board to the ask. A drawing asked for is now
+// the slate's unless the message is clearly about the board itself.
+const moreKinds = /\b(?:architectures?|comparisons?|roadmaps?|timelines?|swot|matrix|matrices|journey\s+maps?|user\s+flows?|plans?|charts?|graphs?|outlines?)\b/i
+// "The plan", "this plan", "the launch plan": the board on the launch slate, not a plan to draw.
+const boardPlan = /\b(?:(?:this|the|that|my|our)\s+(?:launch\s+)?plan|launch\s+plan)\b/i
+const kindNamed = (words) => drawingKinds.test(words) || (moreKinds.test(words) && moreKinds.test(words.replace(boardPlan, ' ')))
+// Where the board itself is named as the place of a new drawing ("beside the board", "next to the plan"): not about the board.
+const besideBoard = /\b(?:beside|next\s+to|alongside|outside|near|by|separate\s+from|apart\s+from)\s+(?:(?:this|the|that|my|our)\s+)?(?:launch\s+)?(?:board|plan|lanes?)\b/gi
+// The board's own parts and words: its lanes, columns, cards, the board or plan itself, its critical path and launch line.
+const boardWords = /\b(?:lanes?|swim\s*lanes?|columns?|cards?|(?:this|the|that|my|our)\s+(?:board|workshop)|critical\s+path|red\s+line|launch\s+(?:day|line|date))\b/i
+// Opens with a change to what is already there: rename, move, remove, a duration or a date.
+const boardVerb = /^(?:(?:hey|ok(?:ay)?|so|now)[,\s]+)?(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:rename|retitle|re-?name|call\s+(?:it|this|the\s+board)|title\s+(?:it|this)|move|drag|remove|delete|swap|shift|push|pull|slip|delay|reorder|sort|assign|reassign|mark|undo|redo|archive|unarchive|resize|recolou?r|colou?r|extend|shorten|lengthen|split|merge|finish|complete|check\s+off|tick\s+off|un-?block|block)\b/i
+// Asks to add a part of the board: "add a column", "add another lane", "add a card to …".
+const addPart = /\b(?:add|insert|create|make|put)\s+(?:(?:a|an|another|one\s+more|new|\d+|two|three|four|five)\s+)*(?:new\s+)?(?:lanes?|swim\s*lanes?|columns?|cards?|rows?|milestones?|rules?|limits?|tasks?)\b/i
+/** How many of the board's lanes and cards the message names. */
+function boardPartsNamed(message, board) {
+  const labels = [...new Set([...(board?.lanes || []), ...(board?.cards || [])].map(item => String(item?.label || '').trim().toLowerCase()).filter(label => label.length >= 3))]
+  return labels.filter(label => new RegExp(`(?:^|[^\\w])${escape(label)}(?:$|[^\\w])`, 'i').test(message)).length
+}
+
+/**
+ * Whether the person is clearly talking about the board itself: a question about it, "turn this into …", a change of
+ * what is on it (rename, move, remove, a duration), a new lane, column or card, its own words (this board, the
+ * critical path), two of its lanes and cards named, or one with no drawing asked for. One lane or card named in passing
+ * in a drawing ask ("Mind map of launch ideas for our product") is not.
+ */
+export function talksAboutBoard(message, board) {
+  const words = String(message ?? '').trim()
+  if (!words) return false
+  if (convert.test(words) || asksAboutBoard(words) || boardVerb.test(words) || addPart.test(words)) return true
+  if (boardWords.test(words.replace(besideBoard, ' '))) return true
+  // Two of its lanes and cards, or one with no drawing asked for ("Make Build 8 days").
+  const named = boardPartsNamed(words, board)
+  return named >= 2 || (named === 1 && !kindNamed(words) && !comparison.test(words))
+}
+
+/**
+ * A drawing the person asked for by its kind (diagram, flowchart, mind map, architecture, comparison, roadmap, a plan for
+ * something …) or as two things weighed against each other, that is not about the board itself.
+ */
+export function asksForDrawingKind(message, board) {
+  const words = String(message ?? '').trim()
+  if (!words || words.length > 1200) return false
+  if (!(kindNamed(words) || comparison.test(words))) return false
+  return !talksAboutBoard(words, board)
+}
+
 /**
  * Whether a message the board could not read asks for a new drawing or notes on the slate, beside the
  * board: a drawing of another kind (mind map, flowchart, diagram …), a brainstorm, or notes that are not
@@ -41,6 +92,7 @@ export function asksForSlateDrawing(message, board) {
   const words = String(message ?? '').trim()
   if (!words || words.length > 1200 || convert.test(words)) return false
   if (brainstorm.test(words)) return true
+  if (asksForDrawingKind(words, board)) return true
   // Asked the way people type a prompt, with no verb (launch rehearsal, growth tick 62: "Architecture diagram of our
   // SaaS: web app, API, database, queue, workers" and "Compare Postgres vs Mongo for our app" were refused by the
   // launch plan's turn after about 30 s): a drawing kind among the first words, or a comparison, about something
@@ -62,6 +114,19 @@ export function asksForSlateDrawing(message, board) {
 export function slateAskAfterRefusal(message, board) {
   const words = String(message ?? '').trim()
   if (!words || words.length > 1200 || convert.test(words) || asksAboutBoard(words)) return false
-  if (namesBoardPart(words, board)) return false
+  if (namesBoardPart(words, board) || talksAboutBoard(words, board)) return false
   return words.split(/\s+/).length >= 3
+}
+
+/**
+ * The board's turn proposed only a new name for the board, and the person did not ask for one (A/B 2026-12-05: "AWS
+ * architecture for an e-commerce site" came back as "Proposed renaming the board to 'AWS architecture for an e-commerce
+ * site'"). `before` and `after` are the workshop model before and as proposed.
+ */
+const asksToName = /\b(?:re-?name|retitle|title|call(?:ed)?|name(?:d)?)\b/i
+export function unaskedRename(message, before, after) {
+  if (!before || !after || asksToName.test(String(message ?? ''))) return false
+  if (String(after.title ?? '') === String(before.title ?? '')) return false
+  const parts = (model) => JSON.stringify([model.lanes ?? [], model.cards ?? [], model.behaviour ?? null])
+  return parts(after) === parts(before)
 }
