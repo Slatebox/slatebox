@@ -13,6 +13,13 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.20.14] - 2026-12-06
+
+### Added
+
+- **learn:** two more deep AI courses, Build a tokenizer from scratch (minbpe) and Bigrams to an MLP (makemore), published ([4c5c01fd](https://github.com/Slatebox/slatebox/commit/4c5c01fd1865fc43a4efbe351bc489523e12c38b))
+- **learn:** a third AI course, Evals: how to tell if an LLM app works, in our own words, published ([d6f63676](https://github.com/Slatebox/slatebox/commit/d6f63676bf24571299f682cd8937d7d46b86aa4f))
+
 ## [0.20.13] - 2026-12-06
 
 ### Added
@@ -629,7 +636,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.13...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.14...HEAD
+[0.20.14]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.13...slatebox-mcp%400.20.14
 [0.20.13]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.12...slatebox-mcp%400.20.13
 [0.20.12]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.11...slatebox-mcp%400.20.12
 [0.20.11]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.10...slatebox-mcp%400.20.11
