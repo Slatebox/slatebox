@@ -52,11 +52,13 @@ export { LIBRARY_COURSE_PRE_READS } from './pre-reads.mjs'
 // OKs them.
 export const HELD_LIBRARY_COURSES = Object.freeze(new Set(['incident-response', 'ransomware-tabletop', 'ai-literacy-at-work', 'git-for-teams']))
 /**
- * A course whose newest version waits for its own full walk on TEST: production and self-hosted servers keep seeding
- * the version that walked (frozen beside it), previews seed the newest. Both round 2 reworks are held here (the AI
- * course's spectrums, estimates, timelines and pipelines; Security awareness's first guided script, with an estimate,
- * pipelines and a tree) until each walks to a claimed badge on TEST, answered in the course player by drag and by
- * keyboard; then drop its entry (and its .walked file once no test reads it).
+ * The versions production and self-hosted servers seeded before the owner flipped them to the newest (owner,
+ * 2026-12-06: AI from 2010 to 2026 and Security awareness serve the versions TEST serves, no callouts, camera journeys,
+ * phone layout, the axis tray triangle, after a fresh full TEST walk and the quality gate). No server seeds them now
+ * (seededLibraryCourses); they stay frozen beside the newest because learners enrolled on them keep their history:
+ * the course source finds their version (course-import.mjs), compileCourse draws them with their callouts as they
+ * walked, and an enrollment on one moves to the newest version on its next open, its place carried along
+ * (enrollments.mjs stale). The classic fixture (scripts/fixtures/classic-courses) still reads them.
  */
 export const WALKED_LIBRARY_VERSIONS = Object.freeze({ 'ai-2010-2026': AI_2010_2026_WALKED, 'security-awareness': SECURITY_AWARENESS_WALKED })
 /** The servers that seed held courses too: previews, never production or a self-hosted server. */
@@ -65,19 +67,20 @@ export const PREVIEW_ENVS = Object.freeze(new Set(['dev', 'test', 'stage']))
  * Whether the course player answers round 2 boards (timelines, estimates, spectrums, rankings, trees, pipelines and
  * check groups): it sends their answers, shows the truth the server releases, and passes class tallies and an earlier
  * spectrum answer. It does (the player unit, 2026-12-04: both reworks walk to a claimed badge in the player harness),
- * so previews (TEST among them) seed the reworks. Production and self-hosted servers still seed the walked versions
- * (WALKED_LIBRARY_VERSIONS) until the owner says so: this switch never reaches them.
+ * so previews (TEST among them) seed the reworks. Production and self-hosted servers seed the newest versions too since
+ * the owner's flip (2026-12-06); this switch never reaches them.
  */
 export const ROUND2_PLAYER_READY = true
 /**
  * The courses a server seeds, by its settings.public.env: every course at its newest on a preview (once the player
- * answers round 2 boards); elsewhere the unheld ones, each at its walked version when its newest still waits for a walk.
+ * answers round 2 boards); elsewhere the unheld ones at their newest (owner flip 2026-12-06: production no longer keeps
+ * the walked versions).
  */
 export function seededLibraryCourses(env, { round2Player = ROUND2_PLAYER_READY } = {}) {
   // with the switch off a preview seeds only what the classic player can answer: the walked versions (a course with no
   // walked version, built on round 2 boards from the start, waits for the switch)
   if (PREVIEW_ENVS.has(env)) return Object.freeze(round2Player ? [...LIBRARY_COURSES] : LIBRARY_COURSES.filter((entry) => WALKED_LIBRARY_VERSIONS[entry.slug]).map((entry) => WALKED_LIBRARY_VERSIONS[entry.slug]))
-  return Object.freeze(LIBRARY_COURSES.filter((entry) => !HELD_LIBRARY_COURSES.has(entry.slug)).map((entry) => WALKED_LIBRARY_VERSIONS[entry.slug] ?? entry))
+  return Object.freeze(LIBRARY_COURSES.filter((entry) => !HELD_LIBRARY_COURSES.has(entry.slug)))
 }
 /** What production seeds. */
 export const SEEDED_LIBRARY_COURSES = seededLibraryCourses('prod')

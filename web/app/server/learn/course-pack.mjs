@@ -249,7 +249,7 @@ function versionHash(content, secrets, compiled = null) {
  * (scriptFromCourse), the same script the version plays. Every course plays as slates; there is no other player.
  */
 export const compiledCourse = (entry) => compileCourse(entry.script || scriptFromCourse(entry), { path: entry.steps, ...(WALKED.has(entry) && { callouts: true }) })
-/** The walked library versions (what production seeds): compiled as they walked, callouts and all, byte for byte. */
+/** The walked library versions (what production seeded until the 2026-12-06 flip): compiled as they walked, callouts and all, byte for byte. */
 const WALKED = new Set(Object.values(WALKED_LIBRARY_VERSIONS))
 
 /** What a version records of its published slates (no answer): which slate each key is, its root, its tour. */

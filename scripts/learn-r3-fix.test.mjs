@@ -334,8 +334,12 @@ test('(3) both courses teach every fact before any step asks it (a guess-then-se
   assert.ok(ids.indexOf('q-timeline-era-2') > ids.indexOf('x-anthropic'), 'era 2\'s timeline comes after "Anthropic is founded" is taught')
   assert.equal(AI_TEST.script.steps.find((s) => s.id === 'q-timeline-era-2').pathStepId, 'anthropic')
   assert.deepEqual(validateScript(AI_TEST.script, coursePackContent(AI_TEST).content.course).problems, [])
-  // production keeps the walked versions
-  for (const entry of seededLibraryCourses('prod')) assert.equal(entry, WALKED_LIBRARY_VERSIONS[entry.slug] ?? entry, entry.slug)
+  // production seeds the newest, the versions TEST serves (owner-authorized PROD course flip, 2026-12-06; until then
+  // production kept the walked versions)
+  for (const entry of seededLibraryCourses('prod')) {
+    assert.equal(entry, entryOf('test', entry.slug), entry.slug)
+    assert.ok(!Object.values(WALKED_LIBRARY_VERSIONS).includes(entry), entry.slug)
+  }
 })
 
 // ---- (4) a ranking's board says the question's direction ------------------------------------------------------------

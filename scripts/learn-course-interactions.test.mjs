@@ -163,16 +163,18 @@ test('copy: plain words, no all-caps placeholder, agent not AI in Security, noth
   for (const course of COURSES) assert.ok(!/(colour|organis|favour|behaviour|centre)/.test(said(course)), `${course.slug}: US spelling`)
 })
 
-test('production keeps seeding the courses that walked; previews (TEST) seed the reworks now the player answers them', () => {
+test('production seeds the reworks TEST serves (owner flip 2026-12-06); previews seed them now the player answers them', () => {
   assert.deepEqual(Object.keys(WALKED_LIBRARY_VERSIONS), ['ai-2010-2026', 'security-awareness'])
+  // owner-authorized PROD course flip (2026-12-06): production seeds the reworks TEST serves (before: the walked versions)
   const prod = seededLibraryCourses('prod')
   assert.deepEqual(prod.map((e) => e.slug), ['ai-2010-2026', 'security-awareness'])
-  assert.equal(prod[1], SECURITY_AWARENESS_WALKED)
-  assert.equal(prod[1].script, undefined)
-  assert.equal(prod[0], AI_2010_2026_WALKED)
-  // the walked AI course is the classic one: no round 2 step anywhere
-  assert.ok(prod[0].script.steps.every((s) => !['timeline', 'estimate', 'spectrum', 'rank', 'tree', 'pipeline'].includes(s.kind)))
-  assert.deepEqual([...new Set(prod[0].steps.filter((s) => s.kind === 'check').flatMap((s) => s.questions.map((q) => q.type)))].sort(), ['match', 'multi', 'order', 'single', 'truefalse'])
+  assert.equal(prod[1], SECURITY_AWARENESS)
+  assert.equal(prod[0], AI_2010_2026)
+  // the walked versions stay frozen beside them (learners on them move on their next open): the walked AI course is the
+  // classic one, no round 2 step anywhere; the walked Security course has no guided script
+  assert.equal(SECURITY_AWARENESS_WALKED.script, undefined)
+  assert.ok(AI_2010_2026_WALKED.script.steps.every((s) => !['timeline', 'estimate', 'spectrum', 'rank', 'tree', 'pipeline'].includes(s.kind)))
+  assert.deepEqual([...new Set(AI_2010_2026_WALKED.steps.filter((s) => s.kind === 'check').flatMap((s) => s.questions.map((q) => q.type)))].sort(), ['match', 'multi', 'order', 'single', 'truefalse'])
   // previews seed the reworks now the course player answers their boards (ROUND2_PLAYER_READY, flipped by the player
   // unit); with the switch off they would seed the walked versions, so a TEST walk never stops at a board it can't answer
   assert.equal(ROUND2_PLAYER_READY, true, 'the player answers round 2 boards: previews seed the reworks')
@@ -182,10 +184,11 @@ test('production keeps seeding the courses that walked; previews (TEST) seed the
   // the catalog courses (2026-12-05) have no older version and are built on round 2 boards from the start: with the
   // switch off a preview seeds only the walked versions, and they wait for the switch (catalog/ai-git's seed rule)
   for (const env of ['dev', 'test', 'stage']) assert.deepEqual(seededLibraryCourses(env, { round2Player: false }), [AI_2010_2026_WALKED, SECURITY_AWARENESS_WALKED], env)
-  // the owner's hold stays: production and a self-hosted server keep the walked versions whatever the switch says
+  // production and a self-hosted server seed the newest unheld courses whatever the switch says (the owner's flip,
+  // 2026-12-06; the held catalog courses stay out)
   for (const env of ['prod', 'selfhost', undefined]) {
-    assert.deepEqual(seededLibraryCourses(env), [AI_2010_2026_WALKED, SECURITY_AWARENESS_WALKED], String(env))
-    assert.deepEqual(seededLibraryCourses(env, { round2Player: true }), [AI_2010_2026_WALKED, SECURITY_AWARENESS_WALKED], String(env))
+    assert.deepEqual(seededLibraryCourses(env), [AI_2010_2026, SECURITY_AWARENESS], String(env))
+    assert.deepEqual(seededLibraryCourses(env, { round2Player: false }), [AI_2010_2026, SECURITY_AWARENESS], String(env))
   }
   // the walked copy is the course as it walked: the same slug and badge, its classic checks
   assert.equal(SECURITY_AWARENESS_WALKED.slug, SECURITY_AWARENESS.slug)
