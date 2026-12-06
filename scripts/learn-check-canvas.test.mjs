@@ -106,7 +106,9 @@ test('the wiring: the canvas draws the learner\'s view, their moves go to learn.
   assert.match(canvas, /const checkTaking = useComponentTaking\(\{ shareId: id, enabled: Boolean\(workshopSlate && !asEmbed\), learnStepKind: learnMode\.place\?\.step\.kind \?\? null,\s*engine: getCheckEngine, passMark: learnMode\.place\?\.step\.passMark \?\? null \}\)/)
   assert.match(canvas, /check: checkTaking\.check,/)
   assert.match(canvas, /<LearnBar shareId=\{slate\.current\.shareId \?\? id\} mode=\{learnMode\} check=\{checkTaking\}/)
-  assert.match(canvas, /!learnMode\.place && \(\s*<CheckBar check=\{checkTaking\}/)
+  // Restated (first load, 2026-12-06): the strip loads when a check is taken (CheckBar is null until then), still
+  // outside a course step only.
+  assert.match(canvas, /!learnMode\.place && checkTaking\?\.taking && \(\s*<React\.Suspense fallback=\{null\}><CheckBar check=\{checkTaking\}/)
   const bar = ui('components/learn/LearnBar.jsx')
   assert.match(bar, /kind === 'check' && <CheckBar check=\{check\}/)
   assert.match(bar, /if \(graded\.credential\?\.verifyUrl\) setEarned\(graded\.credential\)/)

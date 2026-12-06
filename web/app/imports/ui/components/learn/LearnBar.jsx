@@ -15,41 +15,20 @@ import Box from '@mui/material/Box'
 import ButtonBase from '@mui/material/ButtonBase'
 import CheckCircleIcon from '@mui/icons-material/CheckCircle'
 import CloseIcon from '@mui/icons-material/Close'
-import { useNavigate, useSearchParams } from '../../router'
-import learnApi, { learnPath, recalledLearning, rememberLearning } from '../../../api/client/learn'
+import { useNavigate } from '../../router'
+import learnApi, { learnPath, rememberLearning } from '../../../api/client/learn'
 import { READ_DWELL_SECONDS, STEP_KIND_WORDS } from '../../../api/common/learn/course-model.mjs'
-import { isLastSlide, learnPlace } from '../projects/courseModel.mjs'
+import { isLastSlide } from '../projects/courseModel.mjs'
 import { isPresentOpen } from '../../jotai/atoms'
 import CertificateToast from './CertificateToast'
 import ExerciseBar from './ExerciseBar'
 import CheckBar from './CheckBar'
+import useLearnMode from './useLearnMode'
 
 export const PRESENT_VIEW_EVENT = 'slatebox:present-view'
 
-/** The course this slate was opened from, and where the slate sits in it; null outside learn mode. */
-export function useLearnMode(shareId) {
-  const [params] = useSearchParams()
-  const fromAddress = params.get('learn')
-  const linkFromAddress = params.get('p')
-  const [answer, setAnswer] = React.useState(null)
-  const remembered = React.useMemo(() => recalledLearning(), [shareId, fromAddress])
-  const projectId = fromAddress || remembered?.projectId || null
-  const linkKey = fromAddress ? (linkFromAddress || (remembered?.projectId === fromAddress ? remembered.linkKey : null)) : remembered?.linkKey || null
-
-  React.useEffect(() => {
-    if (!projectId || !shareId) return undefined
-    let live = true
-    learnApi.progress({ projectId, ...(linkKey && { linkKey }) }).then((a) => { if (live) setAnswer(a) }, () => { if (live) setAnswer(null) })
-    return () => { live = false }
-  }, [projectId, linkKey, shareId])
-
-  const place = answer?.course?.projectId === projectId ? learnPlace(answer.course, shareId, remembered?.stepId) : null
-  React.useEffect(() => {
-    if (fromAddress && place) rememberLearning({ projectId, linkKey, stepId: place.step.stepId })
-  }, [fromAddress, projectId, place?.step.stepId])
-  const leave = () => { rememberLearning(null); setAnswer(null) }
-  return { projectId, linkKey, answer, setAnswer, place, leave }
-}
+// useLearnMode lives in its own small module, so the canvas reads it without loading the bar (first load).
+export { useLearnMode }
 
 /**
  * `mode`: the page's own useLearnMode (the canvas reads it too, to take a check step's knowledge check); left out, the

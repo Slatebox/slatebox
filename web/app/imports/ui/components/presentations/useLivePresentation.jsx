@@ -1,13 +1,18 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { useAtomValue } from 'jotai'
 import PresentSlate from '../LazyPresentSlate'
 import PresenterFrame from './PresenterFrame'
-import FollowPresentation from './FollowPresentation'
+import SlateLoading from '../SlateLoading'
 import { NativePresentationStates, livePresentationTicket } from '../../../api/client/creativeSlateStates'
 import { currentPresentation, slateBackgroundColorAtom } from '../../jotai/atoms'
 import { stepOf } from './presentationSteps.mjs'
+
+// Following someone who presents loads the presenter when it starts, like presenting does (LazyPresentSlate): a first
+// visit never follows a deck, and the presenter, its deck styles and the course player behind it are a large part of
+// the app (first load, 2026-12-06).
+const FollowPresentation = lazy(() => import('./FollowPresentation'))
 
 // The step everyone is on, counted as the presenter counts it (see presentationSteps).
 const where = (view, viewpoints) => {
@@ -208,7 +213,7 @@ export function useLivePresentation({ enabled = true, shareId, title, workshop, 
     view = <PresenterFrame open keepOutOfFullScreen label="Live presentation" title={title} background={background} error={error}
       status={!connected ? 'Reconnecting…' : 'Following the presenter · ' + where(session.step, deck.viewpoints)}
       exitLabel="Leave presentation" onExit={leave}>
-      <FollowPresentation slate={window.slate} deck={deck} step={session.step} workshop={workshop} />
+      <Suspense fallback={<SlateLoading label="Opening the presentation…" fill={false} />}><FollowPresentation slate={window.slate} deck={deck} step={session.step} workshop={workshop} /></Suspense>
     </PresenterFrame>
   } else if (notice || error) view = <>
     {notice && <p className="sb-live-notice" role="status">{notice}</p>}

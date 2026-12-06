@@ -94,8 +94,11 @@ import CreativeSlate from '../components/CreativeSlate'
 import useWorkshopOnCanvas from '../components/workshop/useWorkshopOnCanvas'
 import MoveAnywayDialog from '../components/workshop/MoveAnywayDialog'
 import SlateTrail, { SlateLinkSheet, useSlateTrail, pulseNote, reducedMotion } from '../components/SlateTrail'
-import LearnBar, { useLearnMode } from '../components/learn/LearnBar'
-import CheckBar from '../components/learn/CheckBar'
+import useLearnMode from '../components/learn/useLearnMode'
+// The course bar and a knowledge check's strip load when a slate is opened from a course or a check is taken, not with
+// every canvas (first load, 2026-12-06): most slates are neither.
+const LearnBar = React.lazy(() => import('../components/learn/LearnBar'))
+const CheckBar = React.lazy(() => import('../components/learn/CheckBar'))
 import useComponentTaking from '../components/learn/useComponentTaking'
 import { SHEET_SETTLE_MS, drillHint, linkOrigins, slateLinkOf, stackFor, trailFocusAllows, trailKey, trailLabel } from '../../api/common/slate-links.mjs'
 import { askOfLink } from '../../api/common/ask-links.mjs'
@@ -2085,12 +2088,12 @@ export default function Canvas() {
                 canvas={canvasRef.current} onMenu={slateTrail.refreshLinks} open={(shareId, opts) => openSlateRef.current?.(shareId, opts)} />
             )}
             {/* Learn mode (?learn=<projectId>): the course bar, "Step 4 of 18", Back and Next, under the trail when it shows. */}
-            {boardLoaded && !asEmbed && !overlayKind && slate.current && (
-              <LearnBar shareId={slate.current.shareId ?? id} mode={learnMode} check={checkTaking} top={trailOn && (slateTrail.trail.length > 1 || slateTrail.links.length > 0) ? 52 : 12} />
+            {boardLoaded && !asEmbed && !overlayKind && slate.current && learnMode.projectId && (
+              <React.Suspense fallback={null}><LearnBar shareId={slate.current.shareId ?? id} mode={learnMode} check={checkTaking} top={trailOn && (slateTrail.trail.length > 1 || slateTrail.links.length > 0) ? 52 : 12} /></React.Suspense>
             )}
             {/* A knowledge check opened outside a course (by someone who cannot edit it): its strip, where the course bar would be. */}
-            {boardLoaded && !asEmbed && !overlayKind && slate.current && !learnMode.place && (
-              <CheckBar check={checkTaking} top={trailOn && (slateTrail.trail.length > 1 || slateTrail.links.length > 0) ? 52 : 12} />
+            {boardLoaded && !asEmbed && !overlayKind && slate.current && !learnMode.place && checkTaking?.taking && (
+              <React.Suspense fallback={null}><CheckBar check={checkTaking} top={trailOn && (slateTrail.trail.length > 1 || slateTrail.links.length > 0) ? 52 : 12} /></React.Suspense>
             )}
             {trailOn && !phone && <DrillHint canvas={canvasRef.current} v2={slate.current.v2} status={slateTrail.status} origins={slateTrail.origins} />}
             {trailOn && <SlateLinkSheet target={linkSheet} status={slateTrail.status} onClose={() => { if (Date.now() - linkSheetAt.current >= SHEET_SETTLE_MS) setLinkSheet(null) }}

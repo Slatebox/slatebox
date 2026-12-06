@@ -91,3 +91,29 @@ test("the presenter and the infographic compiler load when first used, never wit
   for (const wrapper of ["imports/ui/components/LazyPresentSlate.jsx", "imports/ui/components/infographics/useInfographicSections.js",
     "imports/ui/components/infographics/LazyInfographicExportCard.jsx"]) assert.ok(own(wrapper), wrapper + " is what the page carries");
 });
+
+// Course and learn code loads when a course is in play (first load, 2026-12-06): the course bar (a slate opened from a
+// course), a knowledge check's strip (a check being taken), the courses left part way on My Slates, and a followed
+// deck, whose presenter carries the course player (livePresenter, course-journey). The canvas keeps only learn mode's
+// small hook (useLearnMode) and the check-taking hook its boards share.
+test("the course bar, a check's strip, courses left part way and a followed deck load when first shown", () => {
+  for (const heavy of ["imports/ui/components/learn/LearnBar.jsx", "imports/ui/components/learn/CheckBar.jsx",
+    "imports/ui/components/learn/ContinueCourses.jsx", "imports/api/common/learn/recall.mjs", "imports/api/common/learn/course-script.mjs",
+    "imports/api/common/learn/course-journey.mjs", "imports/api/common/learn/my-courses.mjs", "imports/api/common/learn/course-model.mjs",
+    "imports/api/common/learn/badge-standards.mjs", "imports/ui/components/learn/Round2Keys.jsx", "imports/ui/components/learn/CertificateToast.jsx",
+    "imports/ui/components/presentations/FollowPresentation.jsx", "imports/ui/components/presentations/BasePresent.jsx",
+    "imports/ui/components/presentations/livePresenter.mjs", "imports/ui/components/presentations/learnMode.mjs"]) {
+    assert.ok(existsSync(join(app, heavy)), heavy + " exists")
+    assert.ok(!own(heavy), heavy + " is in the first load")
+  }
+  assert.ok(own("imports/ui/components/learn/useLearnMode.js"), "the canvas reads learn mode")
+  assert.ok(own("imports/api/common/learn/minutes-text.mjs"), "library cards say a course's length")
+  const canvas = readFileSync(join(app, "imports/ui/pages/Canvas.jsx"), "utf8")
+  assert.match(canvas, /const LearnBar = React\.lazy\(\(\) => import\('\.\.\/components\/learn\/LearnBar'\)\)/)
+  assert.match(canvas, /const CheckBar = React\.lazy\(\(\) => import\('\.\.\/components\/learn\/CheckBar'\)\)/)
+  // drawn only when it shows something: LearnBar is null outside learn mode, CheckBar while no check is taken
+  assert.match(canvas, /slate\.current && learnMode\.projectId && \(\s*<React\.Suspense fallback=\{null\}><LearnBar /)
+  assert.match(canvas, /!learnMode\.place && checkTaking\?\.taking && \(\s*<React\.Suspense fallback=\{null\}><CheckBar /)
+  assert.match(readFileSync(join(app, "imports/ui/components/learn/CheckBar.jsx"), "utf8"), /if \(!check\?\.taking\) return null/)
+  assert.match(readFileSync(join(app, "imports/ui/components/learn/LearnBar.jsx"), "utf8"), /if \(!place\) return earned \?/)
+})
