@@ -8,6 +8,7 @@ import Box from '@mui/material/Box'
 import { useTheme } from '@mui/material/styles'
 import CONSTANTS from '../../api/common/constants'
 import { MADE_WITH_LABEL, MADE_WITH_TEXT, madeWithHref } from '../../api/common/made-with.mjs'
+import { CORNER_MARK_VAR } from '../../api/common/corner-model.mjs'
 
 let asked = null
 /** Whether this server shows the mark: asked once per page load (forget() after an admin change). */
@@ -44,12 +45,36 @@ const CORNERS = {
 export default function MadeWithSlatebox({ surface, show = true, placement = 'bottom-left', tone = null, zIndex = 5 }) {
   const enabled = useMadeWithEnabled()
   const theme = useTheme()
-  if (!show || enabled !== true) return null
+  const mark = React.useRef(null)
+  const shown = Boolean(show && enabled === true)
+  // In the bottom-left corner it keeps where it ends (--sb-made-with-end), so the presence pill
+  // (CornerPresence, corner-model.mjs cornerPlace) starts right of it instead of covering it.
+  React.useLayoutEffect(() => {
+    const node = mark.current
+    if (!shown || placement !== 'bottom-left' || !node || typeof document === 'undefined') return undefined
+    const root = document.documentElement
+    const place = () => {
+      const box = node.getBoundingClientRect()
+      if (box.width > 0) root.style.setProperty(CORNER_MARK_VAR, `${Math.round(box.right)}px`)
+      else root.style.removeProperty(CORNER_MARK_VAR)
+    }
+    place()
+    const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null
+    watch?.observe(node)
+    window.addEventListener('resize', place)
+    return () => {
+      watch?.disconnect()
+      window.removeEventListener('resize', place)
+      root.style.removeProperty(CORNER_MARK_VAR)
+    }
+  }, [shown, placement])
+  if (!shown) return null
   const dark = (tone || theme.palette.mode) === 'dark'
   const inline = placement === 'inline'
   return (
     <Box
       component="a"
+      ref={mark}
       href={madeWithHref(surface)}
       target="_blank"
       rel="noopener"

@@ -42,7 +42,7 @@ function useShortRoom(off) {
     const root = document.documentElement
     const measure = () => {
       const css = getComputedStyle(root)
-      const start = (parseFloat(css.getPropertyValue('--sb-undo-redo-end')) || 8) + 8
+      const start = Math.max(parseFloat(css.getPropertyValue('--sb-undo-redo-end')) || 8, parseFloat(css.getPropertyValue('--sb-made-with-end')) || 0) + 8
       const zoom = document.querySelector('.slatebox-zoom-slider')
       const box = zoom?.getBoundingClientRect()
       const end = box && box.width ? box.left : window.innerWidth - (parseFloat(css.getPropertyValue('--sb-canvas-right')) || 0) - 260
@@ -143,7 +143,7 @@ export default function CornerPresence({ slate, localCollaborator = null, canEdi
       <Box ref={setPill} role="group" aria-label="On this slate" data-corner-presence="" data-canvas-chrome="" data-presence-only={presenceOnly ? '' : undefined}
         sx={{
           position: 'fixed', zIndex: 1200, ...place, display: hiddenNow ? 'none' : 'inline-flex', alignItems: 'center',
-          boxSizing: 'border-box', height: 38, px: '4px', borderRadius: '19px', maxWidth: 'calc(100vw - var(--sb-undo-redo-end, 8px) - 24px)',
+          boxSizing: 'border-box', height: 38, px: '4px', borderRadius: '19px', maxWidth: 'calc(100vw - max(var(--sb-undo-redo-end, 8px), var(--sb-made-with-end, 0px)) - 24px)',
           bgcolor: colors.surface, color: colors.ink, border: `1px solid ${colors.border}`, boxShadow: colors.shadow,
         }}>
         {presenceOnly ? (

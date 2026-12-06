@@ -113,10 +113,14 @@ export function cornerModel({
  * pill also rises by their height (--sb-board-footer, kept by the canvas page; 0 with none) and never
  * covers them. On a phone it follows the zoom control up past a cookie notice (--slatebox-zoom-offset).
  */
+// A slate opened view-only by someone outside its team has no Undo and Redo there, but the "Made with
+// Slatebox" mark (MadeWithSlatebox.jsx) in that corner: the pill starts right of whichever ends further
+// right (--sb-made-with-end), never over the mark (DOGFOOD 2026-12-06).
+export const CORNER_MARK_VAR = '--sb-made-with-end'
 export function cornerPlace(narrow) {
   return narrow
-    ? { left: 'calc(var(--sb-undo-redo-end, 4px) + 8px)', bottom: 'calc(var(--sb-canvas-bottom, 0px) + var(--sb-board-footer, 0px) + var(--slatebox-zoom-offset, 0px) + 12px)' }
-    : { left: 'calc(var(--sb-undo-redo-end, 8px) + 8px)', bottom: 'calc(var(--sb-canvas-bottom, 0px) + var(--sb-board-footer, 0px) + 21px)' }
+    ? { left: 'calc(max(var(--sb-undo-redo-end, 4px), var(--sb-made-with-end, 0px)) + 8px)', bottom: 'calc(var(--sb-canvas-bottom, 0px) + var(--sb-board-footer, 0px) + var(--slatebox-zoom-offset, 0px) + 12px)' }
+    : { left: 'calc(max(var(--sb-undo-redo-end, 8px), var(--sb-made-with-end, 0px)) + 8px)', bottom: 'calc(var(--sb-canvas-bottom, 0px) + var(--sb-board-footer, 0px) + 21px)' }
 }
 
 /** "Google Drive joined" / "Google Drive left", for the polite announcement as agents come and go. */
