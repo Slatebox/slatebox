@@ -1765,3 +1765,195 @@ test('research: the per-site cap never refuses a course that could build (only o
   const row = await w.drafts.findOne({ _id: built.draftId })
   assert.equal(row.sources.artifacts.length, 3, 'every confirmed page, so the course builds')
 })
+
+// ---- a blocker is never a dead end (fix/builder-coach-blocker, TEST walk t2-b-builder-2 2026-12-06) --------------------
+// The walk: a course below the bar on a section's knowledge check (publish refuses it); "Make these changes" made the
+// course worse, so improve put it back, and the one suggestion that fixed the check was never offered again: the author
+// could not share it and had no way forward. What publish refuses stays offered until it is fixed, and once the agent
+// has tried and failed (or can't try) the author gets the exact step to fix themselves.
+import { MANUAL_WORDS, manualFixOf } from '../web/app/server/learn/public-builder.mjs'
+
+const ID_WORDS = /\b(?:[as]\d+(?:[rc]\d+)?(?:-\w+)*|[qvr]\d+|overview-\w+)\b/
+// a built course whose first section's knowledge check is one question short: the one thing publish refuses
+async function blockedBuild({ review = reviewOf, revise = reviseOf } = {}) {
+  const w = world({ draft: SHORT_DRAFT, review, revise, tiers: { ann: 'member' } })
+  const ann = { kind: 'person', userId: 'ann' }
+  const started = await w.builder.start(ann, { topic: 'The race to the Moon' })
+  await w.builder.answer(ann, { draftId: started.draftId, audience: 'new', minutes: 10 })
+  const row = await w.drafts.findOne({ _id: started.draftId })
+  const sections = structuredClone(row.sections)
+  const s1 = sections.find((s) => s.sectionId === 's1')
+  const check = s1.versions[s1.current].steps.find((st) => st.kind === 'eraCheck')
+  check.questions = check.questions.slice(0, 2)
+  await w.drafts.updateOne({ _id: started.draftId }, { $set: { sections } })
+  const draft = (await w.builder.status(ann, { draftId: started.draftId })).drafts[0]
+  return { w, ann, draft }
+}
+const SHORT_CHECK = 'In "The start of the race": Its knowledge check needs more questions.'
+const blockerOf = (coaching) => coaching.suggestions.find((sug) => sug.blocking || sug.text === SHORT_CHECK)
+// the stand-in reviewer scores the course lower after any revision; the reviser hands s1 back still one question short
+function worseRound() {
+  let revised = 0
+  const review = () => (revised ? { scores: { accuracy: 3, clarity: 3, depth: 2, engagement: 3, sources: 3 }, findings: [{ sectionId: 's1', text: 'The Sputnik section lost its dates.' }] }
+    : { scores: { accuracy: 4, clarity: 4, depth: 3, engagement: 3, sources: 3 }, findings: [{ sectionId: 's1', text: 'Go deeper on why Sputnik mattered.' }] })
+  const revise = () => {
+    revised += 1
+    return { title: 'The start of the race', steps: [
+      { kind: 'chapter', headline: 'A beeping ball', body: 'Sputnik started it.', scene: 'science-lab' },
+      exhibit('Sputnik 1', ['a4'], '1957-10'),
+      { kind: 'predict', prompt: 'Who launched the first satellite?', choices: ['The Soviet Union', 'The United States'], answer: 'The Soviet Union', reveal: 'The Soviet Union, in 1957.', citeIds: ['a4'] },
+    ], check: { questions: sputnikCheck.questions.slice(0, 2) } }
+  }
+  return { review, revise }
+}
+const myQuestion = { kind: 'check', question: q('What did Sputnik start?', ['a4'], { choices: ['The space race', 'The internet'], answer: 'The space race', explain: 'Sputnik started the space race.' }) }
+
+test('a blocker stays offered after a reverted improve round, with the exact step to fix by hand; craft suggestions tried are not offered again', async () => {
+  const { w, ann, draft } = await blockedBuild(worseRound())
+  assert.equal(draft.quality.usable, false, 'publish refuses a section check of two questions')
+  assert.equal(draft.coaching.usable, false)
+  const first = blockerOf(draft.coaching)
+  assert.equal(first?.text, SHORT_CHECK, 'the blocker is offered first')
+  assert.equal(first.manual, undefined, 'the agent has not tried yet and has time: no manual path needed yet')
+  const out = await w.builder.improve(ann, { draftId: draft.draftId })
+  assert.equal(out.improved.kept, false, 'the round made the course worse and was put back')
+  assert.equal(out.coaching.usable, false)
+  const again = blockerOf(out.coaching)
+  assert.ok(again, `the blocker is offered again: ${JSON.stringify(out.coaching.suggestions.map((s) => s.text))}`)
+  assert.equal(again.text, SHORT_CHECK)
+  assert.equal(again.id, 'fix-1', 'and still first')
+  assert.equal(again.manual?.action, 'question', 'the agent tried and failed: the author can fix it by hand')
+  assert.equal(again.manual.sectionId, 's1')
+  assert.match(again.manual.stepId || '', /-check$/, 'it names the exact step: the section\'s knowledge check')
+  assert.equal(again.manual.label, MANUAL_WORDS.label)
+  assert.match(again.manual.text, /knowledge check at the end of "The start of the race" yourself: it has 2 and needs 3\./)
+  for (const sug of out.coaching.suggestions) {
+    assert.doesNotMatch(sug.text, ID_WORDS, sug.text)
+    if (sug.manual) assert.doesNotMatch(sug.manual.text, ID_WORDS, sug.manual.text)
+  }
+  assert.doesNotMatch(out.coaching.say, ID_WORDS)
+  assert.match(out.coaching.say, /yourself/)
+  // a craft change that did not lift it is still not offered again (only the blocker comes back)
+  const tried = (await w.drafts.findOne({ _id: draft.draftId })).coachTried
+  for (const sug of out.coaching.suggestions.filter((s) => !s.blocking)) assert.equal(tried.includes(sug.text), false, sug.text)
+})
+
+test('the manual path unblocks: the author adds the missing question, the checklist is read again at once and the course can be shared', async () => {
+  const { w, ann, draft } = await blockedBuild(worseRound())
+  const out = await w.builder.improve(ann, { draftId: draft.draftId })
+  const { manual } = blockerOf(out.coaching)
+  assert.equal(manual?.action, 'question')
+  const calls = w.ai.calls.length
+  // an answer without a source is not taken: the course's own sources are listed to pick from
+  await assert.rejects(w.builder.component(ann, { draftId: draft.draftId, sectionId: manual.sectionId, action: manual.action, stepId: manual.stepId, component: { kind: 'check', question: { ...myQuestion.question, citeIds: [] } } }),
+    (e) => e.status === 400 && e.code === 'cites_required' && e.details.sources.some((src) => src.id === 'a4'))
+  const fixed = await w.builder.component(ann, { draftId: draft.draftId, sectionId: manual.sectionId, action: manual.action, stepId: manual.stepId, component: myQuestion })
+  assert.equal(w.ai.calls.length, calls, 'no agent call: it works when the agent can\'t')
+  const s1 = fixed.sections.find((s) => s.sectionId === 's1')
+  assert.equal(s1.questions, 3)
+  assert.equal(s1.pending, undefined, 'the author\'s own fix is kept at once')
+  assert.equal(fixed.quality.usable, true, JSON.stringify(fixed.quality.items.filter((i) => !i.pass && i.severity === 'error')))
+  assert.equal(fixed.coaching.usable, true)
+  assert.match(fixed.coaching.summary, /share it with your team by link now|You can share it with your team now/)
+  assert.equal(fixed.coaching.suggestions.some((sug) => sug.blocking), false)
+  // and publish takes it: nothing it refuses is left
+  const { final } = await w.builder.forPublish(ann, { draftId: draft.draftId })
+  assert.deepEqual(final.problems, [])
+})
+
+test('a build out of agent time still offers the blocker, with the manual path, and the manual path works with no agent call', async () => {
+  const { w, ann, draft } = await blockedBuild()
+  const real = w.service.buildStatus
+  w.service.buildStatus = async (input) => ({ ...(await real(input)), leftMicros: 2 * IMPROVE_CALL_MICROS - 1 })
+  const spent = (await w.builder.status(ann, { draftId: draft.draftId })).drafts[0]
+  const blocker = blockerOf(spent.coaching)
+  assert.equal(blocker?.text, SHORT_CHECK, 'still offered when the agent can\'t make it')
+  assert.equal(blocker.manual?.action, 'question', 'with the author\'s own way through')
+  assert.equal(spent.coaching.ask, MANUAL_WORDS.ask, 'the ask is the one the author can act on')
+  assert.doesNotMatch(spent.coaching.say, ID_WORDS)
+  const calls = w.ai.calls.length
+  const held = await w.builder.improve(ann, { draftId: draft.draftId })
+  assert.ok(held.improved.skipped.every((sk) => sk.reason === 'build_spent'))
+  assert.equal(blockerOf(held.coaching)?.manual?.action, 'question', 'after a yes that could not run, the manual path is still there')
+  const fixed = await w.builder.component(ann, { draftId: draft.draftId, sectionId: 's1', action: 'question', stepId: blocker.manual.stepId, component: myQuestion })
+  assert.equal(w.ai.calls.length, calls, 'no agent call at all')
+  assert.equal(fixed.quality.usable, true)
+  assert.equal(fixed.coaching.usable, true)
+  w.service.buildStatus = real
+})
+
+test('coaching keeps what publish refuses offered whatever was tried; a source missing on a step points at that step, anything else at leaving the section out', () => {
+  const sections = [
+    { sectionId: 'overview', kind: 'overview', status: 'kept', title: 'Overview', steps: [{ id: 'overview-3', kind: 'estimate', title: 'How many satellites are up there?' }] },
+    { sectionId: 's1', kind: 'section', status: 'kept', title: 'Making and merging branches', steps: [{ id: 's1r2-1', kind: 'exhibit', title: 'A branch' }, { id: 's1r2-check', kind: 'eraCheck', title: 'Check what you learned', questions: 1 }] },
+    { sectionId: 's2', kind: 'section', status: 'kept', title: 'Rebasing', steps: [] },
+  ]
+  const quality = { items: [
+    { id: 'rubric', pass: false, severity: 'error', label: 'Quality review' },
+    { id: 'era_checks', pass: false, severity: 'error', label: 'A knowledge check of 3 or more questions in each section', detail: 'Missing or short in: Making and merging branches.', fix: { action: 'revise', sectionId: 's1', message: 'End each section with a knowledge check of at least 3 questions.' } },
+    { id: 'cites', pass: false, severity: 'error', label: 'Every step that states facts cites a source in the course', detail: 'overview-3: a public course\'s estimate cites the artifacts it rests on (cites).', fix: { action: 'revise', sectionId: 'overview', message: 'Point overview-3 at its source.' } },
+    { id: 'publish_ready', pass: false, severity: 'error', label: 'The course holds together for publishing', detail: 's2-1: this step cannot be drawn as a slate.', fixHint: 'Revise or discard the section named here, then check again.' },
+  ] }
+  const rubric = { scores: { accuracy: 4, clarity: 3, depth: 3, engagement: 4, sources: 4 }, findings: [] }
+  const fresh = coachingOf({ rubric, quality, sections })
+  assert.deepEqual(fresh.suggestions.map((s) => [s.sectionId, Boolean(s.blocking), Boolean(s.manual)]), [['s1', true, false], ['overview', true, false], ['s2', true, false]], 'every blocker, a fix named or not')
+  const all = fresh.suggestions.map((s) => s.text)
+  const stuck = coachingOf({ rubric, quality, sections, tried: all, sources: [{ id: 'a1', title: 'Pro Git' }] })
+  assert.deepEqual(stuck.suggestions.map((s) => s.text), all, 'tried and put back, they are all still offered')
+  const [check, cite, other] = stuck.suggestions
+  assert.deepEqual({ action: check.manual.action, sectionId: check.manual.sectionId, stepId: check.manual.stepId, has: check.manual.has, need: check.manual.need }, { action: 'question', sectionId: 's1', stepId: 's1r2-check', has: 1, need: 3 })
+  assert.equal(check.manual.text, 'Or add 2 questions to the knowledge check at the end of "Making and merging branches" yourself: it has 1 and needs 3.')
+  assert.deepEqual({ action: cite.manual.action, stepId: cite.manual.stepId, sources: cite.manual.sources }, { action: 'cite', stepId: 'overview-3', sources: [{ id: 'a1', title: 'Pro Git' }] })
+  assert.equal(cite.manual.text, 'Or pick the source behind the estimate "How many satellites are up there?" in "Overview" yourself.')
+  assert.deepEqual({ action: other.manual.action, sectionId: other.manual.sectionId }, { action: 'discard', sectionId: 's2' })
+  for (const sug of stuck.suggestions) assert.doesNotMatch(`${sug.text} ${sug.manual.text}`, ID_WORDS)
+  // the agent out of time: the blockers carry the manual path before anything was tried
+  assert.ok(coachingOf({ rubric, quality, sections, agent: false }).suggestions.every((s) => s.manual))
+  // a craft suggestion tried and put back is not offered again
+  const craft = coachingOf({ rubric, quality: { items: [{ id: 'rubric', pass: false, severity: 'error', label: 'Quality review' }, { id: 'engagement', pass: false, severity: 'error', label: 'At least 2 polls', fix: { action: 'revise', sectionId: 's2', message: 'Add a poll.' } }] }, sections })
+  assert.equal(craft.suggestions.length, 1)
+  assert.equal(coachingOf({ rubric, quality: { items: [{ id: 'engagement', pass: false, severity: 'error', label: 'At least 2 polls', fix: { action: 'revise', sectionId: 's2', message: 'Add a poll.' } }] }, sections, tried: [craft.suggestions[0].text] }).suggestions.length, 0)
+  assert.equal(manualFixOf({ itemId: 'era_checks', sectionId: 'nope', section: 'x', sections }), null)
+})
+
+test('the author can name the source behind a step by hand (cite): only a source the course shows, no agent call, kept at once', async () => {
+  const w = world({ draft: SHORT_DRAFT, review: reviewOf, revise: reviseOf, tiers: { ann: 'member' } })
+  const ann = { kind: 'person', userId: 'ann' }
+  const started = await w.builder.start(ann, { topic: 'The race to the Moon' })
+  const draft = await w.builder.answer(ann, { draftId: started.draftId, audience: 'new', minutes: 10 })
+  const s1 = draft.sections.find((s) => s.sectionId === 's1')
+  const predict = s1.steps.find((st) => st.kind === 'predict')
+  assert.ok(predict)
+  const calls = w.ai.calls.length
+  await assert.rejects(w.builder.component(ann, { draftId: draft.draftId, sectionId: 's1', action: 'cite', stepId: predict.id, citeIds: ['nope'] }), (e) => e.status === 400 && e.code === 'cites_required')
+  await assert.rejects(w.builder.component(ann, { draftId: draft.draftId, sectionId: 's1', action: 'cite', stepId: 'missing', citeIds: ['a4'] }), (e) => e.status === 404)
+  const out = await w.builder.component(ann, { draftId: draft.draftId, sectionId: 's1', action: 'cite', stepId: predict.id, citeIds: ['a1'] })
+  assert.equal(w.ai.calls.length, calls)
+  const row = await w.drafts.findOne({ _id: draft.draftId })
+  const sec = row.sections.find((s) => s.sectionId === 's1')
+  const step = sec.versions[sec.current].steps.find((st) => st.id === predict.id)
+  assert.deepEqual(step.cites, [row.sources.artifacts.find((a) => a.id === 'a1').url])
+  assert.equal(sec.versions[sec.current].by, 'author')
+  assert.equal(out.sections.find((s) => s.sectionId === 's1').pending, undefined)
+  assert.equal(out.rubric.stale, true, 'publish reviews it again')
+})
+
+test('a kept improve round that leaves the blocker in place offers the manual path too: the agent tried and could not fix it', async () => {
+  let revised = 0
+  const review = () => (revised ? { scores: { accuracy: 4, clarity: 4, depth: 4, engagement: 4, sources: 4 }, findings: [] } : { scores: { accuracy: 3, clarity: 3, depth: 2, engagement: 3, sources: 3 }, findings: [{ sectionId: 's1', text: 'Go deeper on why Sputnik mattered.' }] })
+  const revise = () => {
+    revised += 1
+    return { title: 'The start of the race', steps: [
+      { kind: 'chapter', headline: 'A beeping ball, in depth', body: 'Why Sputnik frightened a nation.', scene: 'science-lab' },
+      exhibit('Sputnik 1', ['a4'], '1957-10'),
+      { kind: 'predict', prompt: 'Who launched the first satellite?', choices: ['The Soviet Union', 'The United States'], answer: 'The Soviet Union', reveal: 'The Soviet Union, in 1957.', citeIds: ['a4'] },
+    ], check: { questions: sputnikCheck.questions.slice(0, 2) } }
+  }
+  const { w, ann, draft } = await blockedBuild({ review, revise })
+  assert.equal(blockerOf(draft.coaching)?.manual, undefined)
+  const out = await w.builder.improve(ann, { draftId: draft.draftId })
+  assert.notEqual(out.improved.kept, false, 'the round lifted the review, so it stands')
+  assert.equal(out.coaching.usable, false, 'but the check is still short')
+  assert.equal(blockerOf(out.coaching)?.text, SHORT_CHECK)
+  assert.equal(blockerOf(out.coaching).manual?.action, 'question')
+})
