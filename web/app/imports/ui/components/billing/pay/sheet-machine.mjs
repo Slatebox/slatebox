@@ -10,6 +10,8 @@
 // Manage (lane D): ready ─manage-run→ confirming ─notice/error→ ready · ─bank→ confirming (the bank's
 //   window) · ─done→ welcome (switch or card, check only, already confirmed)
 //   card setup: finalizing ─needs-action→ Manage with the bank step waiting · ─card-declined→ card pane again
+// Unconfirmed email: preparing ─refused 'unverified'→ blocked (the sheet shows the verify panel, not the blocked pane)
+//   ─verified→ preparing at once under a new attempt, with the same choice (no reopening the sheet)
 
 export const STAGES = Object.freeze(['closed', 'preparing', 'retry', 'blocked', 'ready', 'confirming', 'finalizing', 'welcome'])
 
@@ -61,6 +63,13 @@ export const initialSheet = Object.freeze({
   quick: false, // preparing: ask for the session at once (an open, Try again, a renewal), else after the change-of-mind debounce
   retrying: false, // preparing after Try again: the spinner is on that button
 })
+
+/**
+ * A payment the server refused only because the email is not confirmed yet (business.checkout, a top-up: 'unverified',
+ * teams/team-verify.mjs). The sheet shows the verify panel (Resend, I've verified) for it, and goes on to the payment
+ * once the email is confirmed; every other refusal keeps the blocked pane.
+ */
+export const awaitsVerification = state => state?.stage === 'blocked' && state.blocked?.code === 'unverified' && SESSION_ACTIONS.includes(state.request?.action)
 
 /** Whether close, Esc, the backdrop and a swipe may close the sheet. */
 export const canClose = state => state.stage !== 'confirming'
@@ -150,6 +159,10 @@ export function sheetReducer(state = initialSheet, event = {}) {
       // Try again: a new attempt (the failed one is never reused), asked for at once
       if (state.stage !== 'retry' || !state.request) return state
       return fresh(state, { stage: 'preparing', attemptId: event.attemptId || state.attemptId, quick: true, retrying: true })
+    case 'verified':
+      // the email is confirmed now: the same payment, asked for again at once under a new attempt
+      if (!awaitsVerification(state) || !event.attemptId) return state
+      return fresh(state, { stage: state.hosted ? 'ready' : 'preparing', quick: true, retrying: false, attemptId: event.attemptId, session: state.hosted ? state.session : null, blocked: null, renewed: false })
     case 'change':
       if (!['ready', 'preparing', 'retry', 'blocked'].includes(state.stage) || !state.request) return state
       return fresh(state, { quick: false, retrying: false, stage: state.hosted ? 'ready' : 'preparing', choice: event.choice, attemptId: event.attemptId, session: state.hosted ? state.session : null, blocked: null, renewed: false })

@@ -9,7 +9,7 @@ import useMediaQuery from '@mui/material/useMediaQuery'
 import { useTheme } from '@mui/material/styles'
 import CONSTANTS from '../../../../api/common/constants'
 import { allowance } from '../../../jotai/atoms'
-import { canClose } from './sheet-machine.mjs'
+import { awaitsVerification, canClose } from './sheet-machine.mjs'
 import { sheetHeader, welcomeCopy } from './pay-copy.mjs'
 import { makeSession, newAttempt, payUi } from './pay-env'
 import { SheetHeader, visuallyHidden } from './SheetParts'
@@ -20,6 +20,7 @@ import CardPane from './CardPane'
 import ManagePane from './ManagePane'
 import BlockedPane from './BlockedPane'
 import TeamStep from './TeamStep'
+import VerifyStep from './VerifyStep'
 import Welcome from './Welcome'
 import ClaimStep from './ClaimStep'
 
@@ -106,6 +107,8 @@ export default function PaySheet({ state, dispatch }) {
   const choose = choice => dispatch({ type: 'change', choice, attemptId: newAttempt() })
   // the Business pane's team step made the team: the same choice again, with a new session for the team
   const teamMade = () => dispatch({ type: 'change', choice: state.choice || { interval: 'month' }, attemptId: newAttempt() })
+  // the email is confirmed now: the payment the server refused for it, asked for again in this sheet
+  const verified = () => { dispatch({ type: 'verified', attemptId: newAttempt() }); announce('Opening payment') }
   // Your Pro: open another pane (Get Pro, the card, Business for a team), and read meter.summary again after a change
   const paneChoice = action => {
     if (action === 'pro') return { interval: 'month' }
@@ -188,6 +191,8 @@ export default function PaySheet({ state, dispatch }) {
     let body = null
     // a person without a team asked for Business: they name one here (the checkout said business-no-team)
     if (s.stage === 'blocked' && s.request?.action === 'business' && s.blocked?.code === 'business-no-team') body = <TeamStep onMade={teamMade} onClose={close} />
+    // refused only for an unconfirmed email: Resend and I've verified, then on to the payment (never the blocked pane's dead end)
+    else if (awaitsVerification(s) && !guest) body = <VerifyStep action={s.request.action} onVerified={verified} onClose={close} />
     else if (s.stage === 'blocked') body = <BlockedPane blocked={s.blocked} onClose={close} />
     else if (s.request?.action === 'pro') body = <ProPane state={s} summary={summary} onChoose={choose} pay={pay} guest={guest} />
     else if (s.request?.action === 'business') body = <BusinessPane state={s} summary={summary} onChoose={choose} onTeam={teamMade} onClose={close} pay={pay} />

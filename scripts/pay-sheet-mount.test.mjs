@@ -33,10 +33,12 @@ async function until(check, label, ms = 4000) {
 
 // The world the stand-ins read: the server's answers, the account, and the counted SDK.
 const world = {
-  counts: null, sessions: 0, summaryMs: 0, accountReady: true, watchers: new Set(), failNext: 0,
+  counts: null, sessions: 0, summaryMs: 0, accountReady: true, watchers: new Set(), failNext: 0, verified: true, refuse: null,
   reset() {
     this.sessions = 0
     this.failNext = 0
+    this.verified = true
+    this.refuse = null
     this.counts = { loadStripe: 0, init: 0, initSecrets: [], paymentCreated: 0, paymentDestroyed: 0, expressCreated: 0, changeAppearance: 0, checkoutCalls: [] }
   },
 }
@@ -62,7 +64,7 @@ globalThis.__paySheetTest = {
   settings: { public: { stripe: { inApp: true, publishableKey: 'pk_test_sheet' }, payments: { cloud: true }, baseUrl: 'http://localhost' } },
   userId: () => 'u1',
   // a member whose email is confirmed: Business is paid only by one (teams/team-verify.mjs, arrival-team-verify.test.mjs)
-  user: () => ({ _id: 'u1', isAnonymous: false, emails: [{ address: 'u1@example.com', verified: true }] }),
+  user: () => ({ _id: 'u1', isAnonymous: false, emails: [{ address: 'u1@example.com', verified: world.verified }] }),
   subscribe: () => ({ ready: () => world.accountReady }),
   watch(f) { world.watchers.add(f); return () => world.watchers.delete(f) },
   async call(name, args) {
@@ -70,6 +72,9 @@ globalThis.__paySheetTest = {
       world.counts.checkoutCalls.push(args)
       // a failure with no reason from the server (the network, a processor hiccup): a plain Error, no code
       if (world.failNext > 0) { world.failNext -= 1; await wait(10); throw new Error('socket hang up') }
+      // a refusal with the server's code and reason (a Meteor.Error), as business.checkout and wallet top-ups refuse
+      const refusal = typeof world.refuse === 'function' ? world.refuse(name) : world.refuse
+      if (refusal) { await wait(10); throw Object.assign(new Error(refusal.reason), refusal) }
       world.sessions += 1
       const n = world.sessions
       await wait(30)
@@ -318,4 +323,91 @@ test('a session that could not be made says so in plain words, keeps the pane, a
   assert.equal(document.querySelector('[role="alert"]'), null, 'the error goes with the new session')
   assert.equal(world.counts.paymentCreated, 1)
   app.unmount()
+})
+
+// TEST walk on v2.12.0 (still open on v2.13.0): an unconfirmed email on Cloud, "Get Business monthly" (or the team step,
+// then Make the team). business.checkout refuses 'unverified' (teams/team-verify.mjs) and the sheet showed the blocked
+// pane (the server's reason, Send the confirmation email again, Close), a dead end. Now: the verify panel, and I've
+// verified goes straight on to the payment in the same sheet.
+const UNVERIFIED_BUSINESS = { error: 'unverified', reason: 'Confirm your email address before you pay for Slatebox Business. Your team is ready meanwhile.' }
+const businessOffer = () => ({ onSale: true, manager: true, members: 1, prices: [{ interval: 'month', unitAmount: 725, currency: 'usd' }, { interval: 'year', unitAmount: 7250, currency: 'usd' }], pricingUrl: 'https://slatebox.com/plans/', contactUrl: 'https://slatebox.com/contact/?topic=business' })
+
+test('an unconfirmed email asking for Business gets the verify panel, and I\'ve verified opens the payment in the same sheet', async () => {
+  world.reset(); world.summaryMs = 0; phone = false
+  world.offer = businessOffer()
+  world.verified = false
+  world.refuse = name => (name.endsWith('business.checkout') && !world.verified ? UNVERIFIED_BUSINESS : null)
+  const app = await mountApp({ path: '/team' })
+  try {
+    openSheet({ action: 'business', choice: { interval: 'month' } })
+    await until(() => stage() === 'blocked', 'the refusal')
+    await wait(50)
+    assert.equal(world.counts.checkoutCalls.length, 1)
+    const sheet = document.querySelector('[data-pay-stage]')
+    assert.equal(Boolean(sheet.querySelector('[data-pay-blocked]')), false, 'not the blocked pane')
+    assert.ok(sheet.querySelector('[data-pay-verify] [data-verify-email-panel]'), 'the verify panel, in the sheet')
+    assert.ok(sheet.querySelector('[data-verify-resend]'), 'Resend')
+    const recheck = sheet.querySelector('[data-verify-recheck]')
+    assert.equal(recheck?.textContent, "I've verified")
+    assert.doesNotMatch(sheet.textContent, /Send the confirmation email again/)
+    assert.match(sheet.textContent, /the payment opens right here with the plan you picked/)
+    // not yet confirmed: I've verified says so and stays
+    recheck.click()
+    await until(() => /Not confirmed yet/.test(sheet.textContent), 'not confirmed yet')
+    assert.equal(world.counts.checkoutCalls.length, 1, 'nothing asked of the processor before the confirmation')
+    // the link opened in another tab; I've verified goes on to the payment, the same plan, a new attempt
+    world.verified = true
+    document.querySelector('[data-verify-recheck]').click()
+    await until(paymentReady, 'the Payment Element')
+    assert.equal(world.counts.checkoutCalls.length, 2)
+    assert.equal(world.counts.checkoutCalls[1].interval, 'month', 'the plan they picked')
+    assert.notEqual(world.counts.checkoutCalls[0].attemptId, world.counts.checkoutCalls[1].attemptId)
+    assert.equal(world.counts.paymentCreated, 1)
+    assert.equal(document.querySelectorAll('[data-pay-stage]').length, 1, 'the same sheet, never reopened')
+    assert.match(document.body.textContent, /Get Slatebox Business for your team/)
+  } finally {
+    app.unmount()
+    phone = false
+  }
+})
+
+test('a confirmation that lands while the verify panel shows (another tab) goes on by itself, on a phone too', async () => {
+  world.reset(); world.summaryMs = 0; phone = true
+  world.offer = businessOffer()
+  world.verified = false
+  world.refuse = name => (name.endsWith('business.checkout') && !world.verified ? UNVERIFIED_BUSINESS : null)
+  const app = await mountApp({ path: '/team' })
+  try {
+    openSheet({ action: 'business', choice: { interval: 'year' } })
+    await until(() => stage() === 'blocked' && document.querySelector('[data-pay-verify] [data-verify-email-panel]'), 'the verify panel')
+    assert.ok(document.querySelector('.MuiDrawer-root'), 'the bottom drawer')
+    world.verified = true
+    rerunTrackers()
+    await until(paymentReady, 'the Payment Element')
+    assert.deepEqual(world.counts.checkoutCalls.map(c => c.interval), ['year', 'year'])
+    await wait(100)
+    rerunTrackers()
+    await wait(100)
+    assert.equal(world.counts.checkoutCalls.length, 2, 'once')
+  } finally {
+    app.unmount()
+    phone = false
+  }
+})
+
+test('every other refusal keeps the blocked pane with the server\'s reason', async () => {
+  world.reset(); world.summaryMs = 0; phone = false
+  world.offer = businessOffer()
+  world.refuse = { error: 'team-admin', reason: 'Only a team admin can buy Slatebox Business for the team.' }
+  const app = await mountApp({ path: '/team' })
+  try {
+    openSheet({ action: 'business', choice: { interval: 'month' } })
+    await until(() => stage() === 'blocked' && document.querySelector('[data-pay-blocked]'), 'the blocked pane')
+    assert.match(document.querySelector('[data-pay-blocked]').textContent, /Only a team admin can buy Slatebox Business/)
+    assert.equal(Boolean(document.querySelector('[data-pay-verify]')), false)
+    assert.equal(Boolean(document.querySelector('[data-verify-email-panel]')), false)
+  } finally {
+    app.unmount()
+    phone = false
+  }
 })
