@@ -141,6 +141,7 @@ Edition: `cloud|enterprise`. 102 tools.
 |---|---|---|---|
 | `recipes_activate` | `recipes.activate` | Turn a recipe on | write |
 | `recipes_catalog` | `recipes.catalog` | Recipe catalog | read |
+| `recipes_check_repo_sync` | `recipes.checkRepoSync` | Check a repository for Sync to GitHub | write |
 | `recipes_copy_to` | `recipes.copyTo` | Copy a recipe to another project | write |
 | `recipes_create` | `recipes.create` | Add a recipe to a project | write |
 | `recipes_decide_write` | `recipes.decideWrite` | Approve or decline a change outside Slatebox | write |
@@ -165,11 +166,13 @@ Edition: `cloud|enterprise`. 102 tools.
 | `recipes_pause_project` | `recipes.pauseProject` | Pause the recipes in a project | write |
 | `recipes_picker_options` | `recipes.pickerOptions` | Choices for a recipe setting | read |
 | `recipes_preview` | `recipes.preview` | Preview a recipe | write |
+| `recipes_repo_sync_status` | `recipes.repoSyncStatus` | Where a recipe syncs to | read |
 | `recipes_resume` | `recipes.resume` | Resume a recipe | write |
 | `recipes_revoke` | `recipes.revoke` | Take back a recipe's permission | write |
 | `recipes_run` | `recipes.run` | Run a recipe now | write |
 | `recipes_runs` | `recipes.runs` | A recipe's runs | read |
 | `recipes_save_now` | `recipes.saveNow` | Save a synced slate to its repository now | write |
+| `recipes_set_repo_sync` | `recipes.setRepoSync` | Sync a recipe to a GitHub repo | write |
 | `recipes_synced_on` | `recipes.syncedOn` | Repositories a slate is synced with | read |
 | `recipes_team_get` | `recipes.team.get` | Recipes in a team | read |
 | `recipes_transfer` | `recipes.transfer` | Take a recipe over | write |

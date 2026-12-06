@@ -17,7 +17,7 @@
 // person pastes in the app). recipes.pauseMine and recipes.team.get (whether your team allows recipes) reach agents.
 // Literal routes come before /recipes/{instanceId} (Express matches in order).
 import { defineAction } from '/server/actions/registry.mjs'
-import { cardIdInput, draftOutput, empty, grantIdInput, hookIdInput, hookOutput, instanceIdInput, obj, open, projectIdInput, recipeOutput, runIdInput, runOutput, setupOutput, shareIdInput, specInput, triggerInput } from './schemas.mjs'
+import { cardIdInput, draftOutput, repoCheckOutput, repoSyncInput, repoSyncViewOutput, empty, grantIdInput, hookIdInput, hookOutput, instanceIdInput, obj, open, projectIdInput, recipeOutput, runIdInput, runOutput, setupOutput, shareIdInput, specInput, triggerInput } from './schemas.mjs'
 
 const SERVICE = 'the recipes service records it (enterprise/server/recipes/service.mjs)'
 const RUNS = 'each run is recorded by the runner as recipe.run, coalesced per recipe per hour'
@@ -26,6 +26,10 @@ const write = { kind: 'write', idempotency: 'optional', changesNoSlate: true }
 const people = { toolset: 'recipes', principals: ['person'], mounts: { ddp: true } }
 // What reaches outside Slatebox, when an agent asks: the handler checks it for those inputs (service.mjs mayReachOutside).
 const OUTSIDE = 'recipes:grant'
+// An action whose service method is not there yet answers 501 (never a half-made change).
+const notYet = () => {
+  throw Object.assign(new Error('Sync to GitHub is not available on this server yet.'), { status: 501, code: 'not_available' })
+}
 
 /** The actions, over a getter for the running recipes service (set at server start). */
 export function recipeActions(service) {
@@ -207,10 +211,10 @@ export function recipeActions(service) {
       scope: 'recipes:write',
       mounts: { ddp: true, http: { method: 'POST', path: '/projects/{projectId}/recipes', operationId: 'createProjectRecipe' } },
       tool: { name: 'recipes_create', title: 'Add a recipe', description: 'Add a recipe to one of your projects, to keep slates up to date for you. It starts as a draft until you turn it on.' },
-      input: obj({ projectId: projectIdInput, recipeId: { type: 'string', pattern: '^[a-z][a-z0-9-]{2,40}$' }, spec: specInput, config: { type: 'object' }, triggers: { type: 'array', maxItems: 8, items: triggerInput }, name: { type: 'string', maxLength: 120 } }, ['projectId', 'recipeId']),
+      input: obj({ projectId: projectIdInput, recipeId: { type: 'string', pattern: '^[a-z][a-z0-9-]{2,40}$' }, spec: specInput, config: { type: 'object' }, triggers: { type: 'array', maxItems: 8, items: triggerInput }, name: { type: 'string', maxLength: 120 }, repoSync: { ...repoSyncInput, description: 'Sync to GitHub, set as recipes.setRepoSync does (off when left out).' } }, ['projectId', 'recipeId']),
       output: open({ recipe: recipeOutput, ...setupOutput }),
       audit: { inside: SERVICE },
-      handler: call((s, p, i) => s.create(p, i.projectId, { recipeId: i.recipeId, spec: i.spec ?? null, config: i.config, triggers: i.triggers, name: i.name })),
+      handler: call((s, p, i) => s.create(p, i.projectId, { recipeId: i.recipeId, spec: i.spec ?? null, config: i.config, triggers: i.triggers, name: i.name, repoSync: i.repoSync ?? null })),
     }),
     defineAction({
       ...recipesBase,
@@ -235,7 +239,7 @@ export function recipeActions(service) {
       alsoScopes: [OUTSIDE],
       mounts: { ddp: true, http: { method: 'PATCH', path: '/recipes/{instanceId}', operationId: 'updateRecipe' } },
       tool: { name: 'recipes_update', title: 'Change a recipe', description: 'Change a recipe that runs for you: what it reads, when it runs, its name, or whether its updates apply without asking.' },
-      input: obj({ instanceId: instanceIdInput, spec: specInput, config: { type: 'object' }, triggers: { type: 'array', maxItems: 8, items: triggerInput }, name: { type: 'string', maxLength: 120 }, applyMode: { type: 'string', enum: ['suggest', 'auto'] }, libraryVersion: { type: 'integer', minimum: 1, description: 'With spec: the library version that spec is (an update taken from the library item it was added from).' } }, ['instanceId']),
+      input: obj({ instanceId: instanceIdInput, spec: specInput, config: { type: 'object' }, triggers: { type: 'array', maxItems: 8, items: triggerInput }, name: { type: 'string', maxLength: 120 }, applyMode: { type: 'string', enum: ['suggest', 'auto'] }, libraryVersion: { type: 'integer', minimum: 1, description: 'With spec: the library version that spec is (an update taken from the library item it was added from).' }, repoSync: { ...repoSyncInput, description: 'Sync to GitHub, set as recipes.setRepoSync does.' } }, ['instanceId']),
       output: open({ recipe: recipeOutput }),
       audit: { inside: SERVICE },
       handler: call((s, p, i) => s.update(p, i.instanceId, i)),
@@ -304,6 +308,65 @@ export function recipeActions(service) {
       output: open({ runId: { type: 'string' }, state: { type: 'string' } }),
       audit: { inside: RUNS },
       handler: call((s, p, i) => s.drillArchitecture(p, i.instanceId, { component: i.component, reason: i.reason })),
+    }),
+    defineAction({
+      ...recipesBase,
+      ...write,
+      id: 'recipes.setRepoSync',
+      title: 'Sync a recipe to a GitHub repo',
+      description: 'Turn on, change or turn off "Sync to GitHub" on a recipe that runs for you: its slates kept in a folder of a GitHub repository (Mermaid files with a page GitHub draws, board and document Markdown, a README and manifest.json). mode pull_request (default) keeps one pull request you merge from a slatebox/ branch; branch commits to a branch you name; default_branch commits straight to the default branch with no review (confirmDefaultBranch). Turning it on gives the permission it needs in the same call (recipes:grant for an agent). A public repository with slates only your team can see needs confirmPublic. { on: false } turns it off and keeps the files. Free everywhere.',
+      scope: 'recipes:write',
+      alsoScopes: [OUTSIDE],
+      openWorld: true,
+      mounts: { ddp: true, http: { method: 'PUT', path: '/recipes/{instanceId}/repo-sync', operationId: 'setRecipeRepoSync' } },
+      tool: { name: 'recipes_set_repo_sync', title: 'Sync a recipe to a GitHub repo', description: 'Keep a recipe\'s slates in a GitHub repository folder, through a pull request you merge or commits to a branch; or stop syncing.' },
+      input: obj({
+        instanceId: instanceIdInput,
+        repoSync: repoSyncInput,
+        confirmPublic: { type: 'boolean', description: 'The person agreed that a public repository may hold slates only their team can see now. Without it such a call answers 409 confirm_public with the words to show them; an agent sends it only once its person said yes.' },
+        confirmDefaultBranch: { type: 'boolean', description: 'The person agreed to commits straight to the default branch, with no review (else 409 confirm_default_branch with the words to show them).' },
+        allowHeld: { type: 'array', maxItems: 40, items: { type: 'string', maxLength: 300 }, description: 'Files held because they look like they hold a secret, to sync anyway (recorded).' },
+      }, ['instanceId', 'repoSync']),
+      output: open({ recipe: recipeOutput, repoSync: repoSyncViewOutput }),
+      audit: { inside: SERVICE },
+      handler: call((s, p, i) => (s.setRepoSync ? s.setRepoSync(p, i.instanceId, i) : notYet())),
+    }),
+    defineAction({
+      ...recipesBase,
+      // POST (it reads GitHub on your behalf; nothing is changed): a write that changes nothing, as recipes.draft
+      kind: 'write',
+      idempotency: 'optional',
+      readOnly: true,
+      changesNoSlate: true,
+      id: 'recipes.checkRepoSync',
+      title: 'Check a repository for Sync to GitHub',
+      description: 'Before turning on Sync to GitHub: whether the Slatebox GitHub App is installed on the repository and may write there, whether it is private, its default branch, whether the branch exists or is protected, whether another recipe keeps that folder, which recipes would share the pull request, and the fix when something is missing (with where it goes).',
+      scope: 'recipes:read',
+      mounts: { ddp: true, http: { method: 'POST', path: '/recipes/repo-sync/check', operationId: 'checkRecipeRepoSync' } },
+      tool: { name: 'recipes_check_repo_sync', title: 'Check a repository for Sync to GitHub', description: 'Check whether a recipe can sync to a GitHub repository, and what to fix first.' },
+      input: obj({
+        repo: { type: 'string', minLength: 3, maxLength: 201 },
+        writeMode: { type: 'string', enum: ['pull_request', 'branch', 'default_branch'], description: 'How it would write (repoSync.mode): pull_request by default.' },
+        branch: { type: 'string', maxLength: 120 },
+        folder: { type: 'string', maxLength: 200 },
+        instanceId: instanceIdInput,
+        projectId: projectIdInput,
+      }, ['repo']),
+      output: repoCheckOutput,
+      handler: call((s, p, i) => (s.checkRepoSync ? s.checkRepoSync(p, i) : notYet())),
+    }),
+    defineAction({
+      ...recipesBase,
+      kind: 'read',
+      id: 'recipes.repoSyncStatus',
+      title: 'Where a recipe syncs to',
+      description: 'A recipe\'s Sync to GitHub: where it writes, how, its state (off, waiting, syncing, ok, held, failing, paused), its last sync (pull request or commit, files written, held, waiting for permission, what was not carried over), the recipes it shares a pull request with and the permissions it holds.',
+      scope: 'recipes:read',
+      mounts: { ddp: true, http: { method: 'GET', path: '/recipes/{instanceId}/repo-sync', operationId: 'recipeRepoSyncStatus' } },
+      tool: { name: 'recipes_repo_sync_status', title: 'Where a recipe syncs to', description: 'See where a recipe keeps its slates on GitHub and how its last sync went.' },
+      input: obj({ instanceId: instanceIdInput }, ['instanceId']),
+      output: repoSyncViewOutput,
+      handler: call((s, p, i) => (s.repoSyncStatus ? s.repoSyncStatus(p, i.instanceId) : notYet())),
     }),
     defineAction({
       ...recipesBase,
@@ -485,7 +548,7 @@ export function recipeActions(service) {
       openWorld: true,
       mounts: { ddp: true, http: { method: 'POST', path: '/recipes/{instanceId}/permissions', operationId: 'grantRecipePermission' } },
       tool: { name: 'recipes_grant', title: 'Let a recipe change something outside Slatebox', description: 'Let a recipe that runs for you make one kind of change outside Slatebox, such as a Slack post or a pull request, within a scope, without asking each time.', annotations: { destructiveHint: true } },
-      input: obj({ instanceId: instanceIdInput, kind: { type: 'string', enum: ['github.check_run', 'github.pr_comment', 'github.pull_request', 'slack.post', 'google.write_sheet'] }, scope: { type: 'object' }, expiresAt: { type: 'string', maxLength: 40 } }, ['instanceId', 'kind', 'scope']),
+      input: obj({ instanceId: instanceIdInput, kind: { type: 'string', enum: ['github.check_run', 'github.pr_comment', 'github.pull_request', 'github.commit', 'slack.post', 'google.write_sheet'] }, scope: { type: 'object' }, expiresAt: { type: 'string', maxLength: 40 } }, ['instanceId', 'kind', 'scope']),
       output: open({ grantId: { type: 'string' }, kind: { type: 'string' }, describe: { type: 'string' } }),
       audit: { inside: SERVICE },
       handler: call((s, p, i) => s.grant(p, i.instanceId, i)),

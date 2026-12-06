@@ -32,6 +32,10 @@ export const COMMON_EVENTS = Object.freeze({
   'writeback.declined': obj({ kind: { type: 'string', maxLength: 40 }, target: { type: 'string', maxLength: 200 }, reason: { type: 'string', maxLength: 60 } }, ['kind']),
   'recipe.paused': obj({ reason: { type: 'string', maxLength: 60 }, by: { type: ['string', 'null'], maxLength: 80 } }),
   'recipe.resumed': obj({ by: { type: ['string', 'null'], maxLength: 80 } }),
+  // Sync to GitHub (enterprise/common/recipes/repo-sync.mjs): sent by each recipe that syncs, after its keeper writes
+  'repo.synced': obj({ repo: { type: 'string', maxLength: 201 }, branch: { type: 'string', maxLength: 120 }, mode: { type: 'string', maxLength: 20 }, pr: { type: ['integer', 'null'] }, commit: { type: ['string', 'null'], maxLength: 64 }, written: count, removed: count, held: count, waiting: count }, ['repo']),
+  'repo.sync_held': obj({ repo: { type: 'string', maxLength: 201 }, reason: { type: 'string', maxLength: 60 }, held: count }, ['repo', 'reason']),
+  'repo.sync_failed': obj({ repo: { type: 'string', maxLength: 201 }, code: { type: 'string', maxLength: 60 } }, ['repo', 'code']),
   // A signed test send (recipes.hooks.test).
   ping: obj({ hookId: id }),
 })

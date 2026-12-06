@@ -137,7 +137,7 @@ export const manifest = Object.freeze({
   // (enterprise/server/recipes/metering.mjs withRecipeAI)
   fallback: 'code',
   // The install wizard (enterprise/common/recipes/install-plan.mjs): what it picks and asks, and its defaults.
-  install: { projectName: 'Living architecture: code', picks: ['repos'], options: ['prComments', 'keepInRepo', 'labels'], defaults: { keepInRepo: true, prComments: false }, access: 'Reads code structure, READMEs and pull requests; sends names, never code, to the agent. It comments on a pull request and writes Mermaid files to one branch only when you allow it.', updates: 'Update on every push and nightly' },
+  install: { projectName: 'Living architecture: code', picks: ['repos'], options: ['prComments', 'labels'], defaults: { keepInRepo: true, prComments: false }, access: 'Reads code structure, READMEs and pull requests; sends names, never code, to the agent. It comments on a pull request and writes Mermaid files to one branch only when you allow it.', updates: 'Update on every push and nightly' },
   // settings an earlier version had, dropped from a saved config before it is checked (the views no
   // longer draw module graphs)
   // (v2: the service map moved to Living architecture: infrastructure)
@@ -147,6 +147,10 @@ export const manifest = Object.freeze({
   // empty (owner 2026-12-01: greenfield, no archive)
   // (v2: the service map, now infrastructure's Runtime map)
   retiredRoles: Object.freeze(['modules', 'drill', 'service-map']),
+  // Sync to GitHub (enterprise/common/recipes/repo-sync.mjs): each repository it reads gets docs/architecture/, C4 layout,
+  // on one slatebox/architecture pull request it shares with Living architecture: infrastructure. The wizard starts it
+  // on (install.defaults.keepInRepo: true maps to repoSync { on: true, repo: '@read' }); the old keepInRepo setting is read, never shown.
+  repoSync: Object.freeze({ folder: 'docs/architecture/', branch: 'slatebox/architecture', perRepo: true, layout: 'c4', share: 'architecture', status: false }),
   idPrefix: 'ga',
 })
 

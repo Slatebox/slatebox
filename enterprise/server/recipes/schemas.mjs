@@ -40,12 +40,14 @@ export const recipeOutput = open({
   spec: { type: 'object', description: 'A recipe built from words: its own copy of the spec (slatebox.recipe/1).' },
   specHash: { type: 'string' }, configSchema: { type: 'object', description: 'A recipe built from words: the settings its slots make (each person picks their own).' }, card: { type: 'array', items: { type: 'object' }, description: 'Its card: When, Reads, Keeps and Posts, from the spec.' },
   libraryItemId: { type: 'string', description: 'The library item it was added from.' }, libraryVersion: { type: ['integer', 'null'] },
+  repoSync: { type: ['object', 'null'], description: 'Sync to GitHub (recipes.repoSyncStatus answers the same).' },
 })
 
 // A recipe built from words (slatebox.recipe/1, web/app/imports/api/common/recipe-spec.mjs): a plain
 // object, checked on the server (validateSpec). Make one with recipes.draft.
 export const specInput = { type: 'object', maxProperties: 14, description: 'A recipe\'s spec, as recipes.draft answered it (schema slatebox.recipe/1). Checked on the server; it never holds a channel, team or file id: those are config, picked by the person.' }
 export const draftOutput = open({
+  repoSync: { type: ['object', 'null'], description: 'Sync to GitHub when the words ask for a repository: on, repo (when named), folder and mode. Pass it to recipes.create or the wizard.' },
   spec: { type: ['object', 'null'] }, lines: { type: 'array', items: open({ key: { type: 'string' }, label: { type: 'string' }, text: { type: 'string' }, slots: { type: 'array', items: { type: 'string' } } }) },
   slots: { type: 'array', items: open({ slot: { type: 'string' }, picker: { type: 'string' }, label: { type: 'string' }, optional: { type: 'boolean' }, picked: { type: 'array', items: { type: 'string' } } }) },
   missing: { type: 'array', items: open({ integration: { type: 'string' }, connectUrl: { type: 'string' } }) },
@@ -70,6 +72,24 @@ export const hookOutput = open({
   events: { type: ['array', 'null'], items: { type: 'string' } }, point: { type: ['string', 'null'] }, failMode: { type: 'string' }, state: { type: 'string', enum: ['active', 'disabled'] },
   failures: { type: 'integer' }, disabledReason: { type: 'string', enum: ['failures', 'gone'], description: 'Why a turned-off hook is off: it failed 8 times in a row, or its receiver answered 410 Gone (it no longer wants the events).' }, scope: { type: 'object' }, secrets: { type: 'array', items: { type: 'object' }, description: 'When each secret was made and when an old one stops signing; never the secret.' },
   lastDelivery: { type: ['object', 'null'] }, created: { type: 'string' },
+})
+
+// Sync to GitHub (enterprise/common/recipes/repo-sync.mjs: REPO_SYNC_SCHEMA is the input form)
+export { REPO_SYNC_SCHEMA as repoSyncInput } from '../../common/recipes/repo-sync.mjs'
+const problemOutput = open({ code: { type: 'string' }, words: { type: 'string' }, fix: { type: 'string' }, url: { type: 'string' } })
+const peerOutput = open({ instanceId: { type: 'string' }, name: { type: 'string' } })
+export const repoSyncViewOutput = open({
+  on: { type: 'boolean' }, repo: { type: ['string', 'null'] }, folder: { type: ['string', 'null'] }, mode: { type: 'string', enum: ['pull_request', 'branch', 'default_branch'] },
+  branch: { type: ['string', 'null'] }, include: { type: 'object' }, diagramFormat: { type: 'string' }, pages: { type: 'boolean' }, reviewers: { type: 'array', items: { type: 'string' } },
+  keeperId: { type: ['string', 'null'] }, state: { type: 'string', enum: ['off', 'waiting', 'syncing', 'ok', 'held', 'failing', 'paused'] },
+  last: { type: ['object', 'null'], properties: { at: { type: 'string' }, pr: { type: ['object', 'null'] }, commit: { type: ['object', 'null'] }, written: { type: 'integer' }, held: { type: 'array', items: open({ path: { type: 'string' }, why: { type: 'string' } }) }, waiting: { type: 'array', items: { type: 'string' } }, warnings: { type: 'array', items: { type: 'string' } }, error: { type: ['object', 'null'] } } },
+  sharesWith: { type: 'array', items: peerOutput }, grants: { type: 'array', items: open({ grantId: { type: 'string' }, kind: { type: 'string' }, describe: { type: 'string' } }) },
+  line: { type: 'string', description: 'In words: "acme/api docs/roadmap/, through a pull request you merge".' },
+})
+export const repoCheckOutput = open({
+  repo: { type: 'string' }, installed: { type: 'boolean' }, canRead: { type: 'boolean' }, canWrite: { type: 'boolean' }, private: { type: 'boolean' }, defaultBranch: { type: ['string', 'null'] },
+  branchExists: { type: 'boolean' }, branchProtected: { type: 'boolean' }, folderTaken: { type: ['object', 'null'], properties: { instanceId: { type: 'string' }, name: { type: 'string' } } },
+  sharesWith: { type: 'array', items: peerOutput }, publicWarning: { type: ['object', 'null'], properties: { privateSlates: { type: 'integer' } } }, fix: { ...problemOutput, type: ['object', 'null'] },
 })
 
 export const empty = obj({})

@@ -101,6 +101,9 @@ export const manifest = Object.freeze({
     access: 'Reads infrastructure files (Terraform, Kubernetes, Helm, compose, GitHub Actions, Dockerfiles). Clouds you connect are only listed and described, never changed.',
     updates: 'Update on every push and every 6 hours',
   },
+  // Sync to GitHub: its views of the repository's own infrastructure files go to docs/architecture/infra/, on the same
+  // slatebox/architecture pull request as Living architecture: code. Live cloud connections stay read-only.
+  repoSync: Object.freeze({ folder: 'docs/architecture/infra/', branch: 'slatebox/architecture', perRepo: true, layout: 'infra', share: 'architecture', status: false }),
   idPrefix: 'gi',
 })
 
