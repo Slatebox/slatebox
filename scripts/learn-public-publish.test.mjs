@@ -351,6 +351,32 @@ test('a link-only course under the bar asks for the catalog later: setVisibility
   assert.equal(back.listing.state, 'link_only')
 })
 
+test('a quality review that could not see the latest changes: it publishes link only and waits for review, never listed on old scores', async () => {
+  const stale = fixtureDraft('ann')
+  stale.rubric = { ...stale.rubric, stale: true }
+  const w = world({ drafts: [stale] })
+  const out = await w.publisher.publish(ANN, { draftId: 'draft-ann' })
+  assert.equal(out.status, 'published', 'never refused')
+  assert.equal(out.course.visibility, 'unlisted')
+  assert.equal(out.listing.state, 'in_review')
+  const item = await w.items.findOne({ _id: out.itemId })
+  assert.equal(item.course.gate.meetsBar, false)
+  assert.ok(item.course.catalog.notes.some((note) => /latest changes/.test(note)), 'the reviewer is told why')
+})
+
+test('a course a reviewer listed stays listed when its author publishes it again unchanged', async () => {
+  const w = world({ drafts: [fixtureDraft('ann', { fields: { rubric: BELOW_BAR } })] })
+  const out = await w.publisher.publish(ANN, { draftId: 'draft-ann' })
+  assert.equal(out.listing.state, 'in_review')
+  // the reviewer lists it (course-moderation.mjs feature 'list')
+  await w.items.updateOne({ _id: out.itemId }, { $set: { 'course.visibility': 'public', 'course.catalog.state': 'listed', 'course.catalog.decidedBy': 'admin1', reviewStatus: 'approved' } })
+  const again = await w.publisher.publish(ANN, { draftId: 'draft-ann', visibility: 'public' })
+  assert.equal(again.changed, false)
+  assert.equal(again.course.visibility, 'public')
+  assert.equal(again.listing.state, 'listed')
+  assert.equal((await w.items.findOne({ _id: out.itemId })).reviewStatus, 'approved')
+})
+
 test('check says a course under the bar is ready to publish and share, and that the catalog would review it', async () => {
   const w = world({ drafts: [fixtureDraft('ann', { fields: { rubric: BELOW_BAR } })] })
   const checked = await w.publisher.check(ANN, { draftId: 'draft-ann' })
