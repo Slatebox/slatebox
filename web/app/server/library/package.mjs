@@ -26,7 +26,7 @@ export const PACKAGE_FILE_SUFFIX = '.slatebox.json'
 export const PACKAGE_MEDIA_TYPE = 'application/vnd.slatebox.library-package+json'
 // What a package may hold: integrations keep their own pull (enterprise/server/cloud-library.mjs), recipes need the
 // enterprise hooks, and infographics stay where they are turned on.
-export const PACKAGE_KINDS = Object.freeze(['component', 'slate', 'presentation', 'course'])
+export const PACKAGE_KINDS = Object.freeze(['component', 'slate', 'presentation', 'infographic', 'course'])
 export const PACKAGE_LIMITS = Object.freeze({ assetBytes: 2 * 1024 * 1024, packageBytes: 8 * 1024 * 1024, assets: 64, chain: 16, credits: 64 })
 // Only raster pictures travel: an SVG can carry script, and fonts and art are already in every image.
 export const ASSET_TYPES = Object.freeze(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
@@ -99,7 +99,7 @@ export async function rehostAssets(content, assets = {}, { store }) {
  *   assets    inlineAssets' assets; content  the content with its pictures inlined (else version.content)
  */
 export function buildPackage({ item, version, origin, did = null, course = null, assets = {}, content = null }) {
-  if (!PACKAGE_KINDS.includes(item?.kind)) throw fail(400, 'not_packaged', 'Only smart components, slates, presentations and courses travel as library packages.')
+  if (!PACKAGE_KINDS.includes(item?.kind)) throw fail(400, 'not_packaged', 'Only smart components, slates, presentations, infographics and courses travel as library packages.')
   const base = String(origin || '').replace(/\/+$/, '')
   const license = licenseOf(item.license)
   const author = plain(item.authorName, 80) || BUILTIN_AUTHOR
@@ -188,7 +188,7 @@ export async function verifyPackage(input, { didDocumentFor = async () => null, 
   if (pkg.format !== PACKAGE_FORMAT) throw bad('This file is not a Slatebox library package.')
   if (!Number.isInteger(pkg.version)) throw bad('This package has no format version.')
   if (pkg.version > PACKAGE_VERSION) throw fail(422, 'unsupported_version', 'This package was made by a newer Slatebox. Update this server to bring it in.')
-  if (!PACKAGE_KINDS.includes(pkg.item?.kind)) throw bad('Only smart components, slates, presentations and courses come in as library packages.', { field: 'item.kind' })
+  if (!PACKAGE_KINDS.includes(pkg.item?.kind)) throw bad('Only smart components, slates, presentations, infographics and courses come in as library packages.', { field: 'item.kind' })
   if (pkg.content?.kind !== pkg.item.kind) throw bad('This package\'s content does not match its kind.', { field: 'content.kind' })
   if (!isLibraryLicense(pkg.license?.id)) throw bad('This package names no license this server knows (CC BY 4.0, CC BY-SA 4.0 or CC0).', { field: 'license' })
   if (typeof pkg.item.title !== 'string' || !pkg.item.title.trim()) throw bad('This package\'s item has no title.', { field: 'item.title' })

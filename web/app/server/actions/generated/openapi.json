@@ -24586,7 +24586,7 @@
       "get": {
         "operationId": "listLibrary",
         "summary": "Library",
-        "description": "Published items of the shared library: smart components (boards that keep their rules: the ones built into Slatebox and the ones people built), slates and presentations anyone can copy, infographics (kind infographic, where they are turned on: a copy stays an infographic, its facts and sources kept), and recipes (agents that keep a project's slates up to date: kind recipe, where recipes run), plus the items your team shared with you (audience team). Filter by kind, category (plan, decide, meetings, track, map, make, learn), origin (builtin or user), audience (public or team) or words (q); sort new or popular. A slate or infographic published with its presentation says so (preview.presentation). 24 per page by default (at most 48); pass next as cursor for more. Open to anyone.",
+        "description": "Published items of the shared library: smart components (boards that keep their rules: the ones built into Slatebox and the ones people built), slates and presentations anyone can copy, infographics (kind infographic, on Cloud and self-hosted servers alike: a copy stays an editable infographic, its facts and sources kept), and recipes (agents that keep a project's slates up to date: kind recipe, where recipes run), plus the items your team shared with you (audience team). Filter by kind, category (plan, decide, meetings, track, map, make, learn), origin (builtin or user), audience (public or team) or words (q); sort new or popular. A slate or infographic published with its presentation says so (preview.presentation). 24 per page by default (at most 48); pass next as cursor for more. Open to anyone.",
         "x-required-scope": "slates:read",
         "security": [
           {},
@@ -24978,6 +24978,7 @@
                 "component",
                 "slate",
                 "presentation",
+                "infographic",
                 "course"
               ]
             }
@@ -25930,6 +25931,7 @@
                 "component",
                 "slate",
                 "presentation",
+                "infographic",
                 "course"
               ]
             }
@@ -27964,7 +27966,7 @@
       "get": {
         "operationId": "getLibraryStats",
         "summary": "Library counts",
-        "description": "How many published items the shared library holds: smart components (built in and from the community, and the total), slates, presentations, infographics (where they are turned on), recipes (where recipes run), and items per category. Open to anyone.",
+        "description": "How many published items the shared library holds: smart components (built in and from the community, and the total), slates, presentations, infographics (unless this server turned them off), recipes (where recipes run), and items per category. Open to anyone.",
         "x-required-scope": "slates:read",
         "security": [
           {},
@@ -28024,7 +28026,7 @@
                     },
                     "infographics": {
                       "type": "integer",
-                      "description": "Only where infographics are turned on."
+                      "description": "Only where the library holds infographics (on unless this server turned them off)."
                     },
                     "recipes": {
                       "type": "integer",
@@ -28058,7 +28060,7 @@
       "post": {
         "operationId": "submitToLibrary",
         "summary": "Submit to the library",
-        "description": "Send something of yours for review, to be published in the shared library: a smart component or a recipe you saved (itemId; recipes: 3 a day), a slate you own or administer (shareId; kind presentation sends its deck too; a slate or infographic sends its presentation along only when it is already published, or when withPresentation is true; an unpublished deck is never sent by default; kind infographic, where infographics are turned on, takes a slate that holds an infographic, else 409 not_infographic), or a custom MCP server you connected (kind integration, integrationId: approved, it is offered to everyone in Connect an integration; its address and words become public, never your sign-in). Once approved anyone can find, use and change it, shared under CC BY 4.0. Sending a published item again proposes an update; the published version stays until the update is approved. Up to 10 a day. A guest must sign up first (403 sign_in_to_publish). The person agrees first.",
+        "description": "Send something of yours for review, to be published in the shared library: a smart component or a recipe you saved (itemId; recipes: 3 a day), a slate you own or administer (shareId; kind presentation sends its deck too; a slate or infographic sends its presentation along only when it is already published, or when withPresentation is true; an unpublished deck is never sent by default; kind infographic takes a slate that holds an infographic, else 409 not_infographic), or a custom MCP server you connected (kind integration, integrationId: approved, it is offered to everyone in Connect an integration; its address and words become public, never your sign-in). Once approved anyone can find, use and change it, shared under CC BY 4.0. Sending a published item again proposes an update; the published version stays until the update is approved. Up to 10 a day. A guest must sign up first (403 sign_in_to_publish). The person agrees first.",
         "x-required-scope": "slates:share",
         "x-slatebox": {
           "action": "library.submit",

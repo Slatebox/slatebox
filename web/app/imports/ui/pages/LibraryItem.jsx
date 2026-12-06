@@ -16,6 +16,11 @@ import CallSplitIcon from '@mui/icons-material/CallSplit'
 import PlayArrowIcon from '@mui/icons-material/PlayArrow'
 import LinkIcon from '@mui/icons-material/Link'
 import MailOutlineIcon from '@mui/icons-material/MailOutline'
+import OpenInFullIcon from '@mui/icons-material/OpenInFull'
+import Dialog from '@mui/material/Dialog'
+import DialogContent from '@mui/material/DialogContent'
+import DialogTitle from '@mui/material/DialogTitle'
+import { publicSources } from '../../api/common/infographics/public-sources.mjs'
 import libraryApi from '../../api/client/library'
 import { categoryLabel } from '../../api/common/library-model.mjs'
 import LibraryStill, { rememberContent } from '../components/library/gallery/LibraryStill'
@@ -80,6 +85,8 @@ export default function LibraryItem() {
   // off and Add to project stay on larger screens; one calm line says so, beside Copy link and Email me the link.
   const phoneView = usePhoneView()
   const [linkCopied, setLinkCopied] = useState(false)
+  // An infographic's full-size view (the whole frame, as large as the window allows).
+  const [fullSize, setFullSize] = useState(false)
 
   // The item's title is the tab's while the page is open; leaving (to a copy, say) gives the tab its title back.
   useEffect(() => {
@@ -184,6 +191,9 @@ export default function LibraryItem() {
   }
 
   const from = item && provenanceLine(item)
+  // An infographic's sources (its facts' web addresses and documents), listed under it: what sets it apart from a slide.
+  const sources = item?.kind === 'infographic' ? publicSources(content?.slate?.options?.infographic) : []
+  const backTo = item?.kind === 'infographic' ? { to: '/infographics', label: 'Infographics' } : { to: '/library', label: 'Library' }
   const uses = item && usesLine(item)
   // A slate or infographic published with its presentation: say so, and Play it as published (no copy made).
   const deck = item && presentationBadge(item)
@@ -203,7 +213,7 @@ export default function LibraryItem() {
     <AppPage
       titleId="item-title"
       title={item ? item.title : <Skeleton width="40%" />}
-      eyebrow={<Button component={RouterLink} to="/library" startIcon={<ArrowBackIcon />} size="small" sx={{ mb: 1 }}>Library</Button>}
+      eyebrow={<Button component={RouterLink} to={backTo.to} startIcon={<ArrowBackIcon />} size="small" sx={{ mb: 1 }}>{backTo.label}</Button>}
     >
       <Box sx={{ display: 'grid', gap: { xs: 2, md: 4 }, rowGap: { md: 2 }, gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 3fr) minmax(280px, 2fr)' }, alignItems: 'start' }}>
         <Box sx={{ gridColumn: { md: 1 }, gridRow: { md: 1 } }}>
@@ -215,8 +225,29 @@ export default function LibraryItem() {
               </Box>
             </Box>
           )}
-          {item && item.kind !== 'recipe' && <LibraryStill itemId={item.id} content={content} title={item.title} label={previewLabel(item)} height={{ xs: 260, sm: 380, md: 480 }} eager fitShape />}
+          {item && item.kind !== 'recipe' && item.kind !== 'infographic' && <LibraryStill itemId={item.id} content={content} title={item.title} label={previewLabel(item)} height={{ xs: 260, sm: 380, md: 480 }} eager fitShape />}
+          {/* an infographic is usually a tall page: shown tall, whole */}
+          {item?.kind === 'infographic' && <LibraryStill itemId={item.id} content={content} title={item.title} label={previewLabel(item)} height={{ xs: 460, sm: 600, md: 720 }} eager />}
           {!item && <Skeleton variant="rounded" height={420} />}
+          {item?.kind === 'infographic' && (
+            <Box sx={{ mt: 1 }}>
+              <Button size="small" variant="outlined" startIcon={<OpenInFullIcon aria-hidden />} onClick={() => setFullSize(true)} data-infographic-full-size="">View full size</Button>
+            </Box>
+          )}
+          {item?.kind === 'infographic' && sources.length > 0 && (
+            <Box component="section" aria-labelledby="sources-heading" sx={{ mt: 2.5 }} data-infographic-sources="">
+              <Typography id="sources-heading" variant="h6" component="h2" sx={{ fontSize: '1rem', mb: 0.75 }}>Sources</Typography>
+              <Box component="ol" sx={{ m: 0, pl: 2.5, typography: 'body2', '& li': { mb: 0.5 } }}>
+                {sources.map((source) => (
+                  <li key={source.url || source.title}>
+                    {source.url
+                      ? <Link href={source.url} target="_blank" rel="noopener noreferrer nofollow">{source.title}</Link>
+                      : <span>{source.title}</span>}
+                  </li>
+                ))}
+              </Box>
+            </Box>
+          )}
           {item?.kind === 'presentation' && (
             <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
               {content?.deck?.viewpoints?.length ? `${content.deck.viewpoints.length} ${content.deck.viewpoints.length === 1 ? 'step' : 'steps'}. ` : ''}Open a copy to play it, change it and present it as your own.
@@ -315,6 +346,17 @@ export default function LibraryItem() {
       </Box>
       {/* "Made with Slatebox" (made-with.mjs): a published item is open to everyone. */}
       {item && <Box sx={{ display: 'flex' }}><MadeWithSlatebox surface="library" placement="inline" /></Box>}
+      {item?.kind === 'infographic' && (
+        <Dialog open={fullSize} onClose={() => setFullSize(false)} fullWidth maxWidth="lg" aria-labelledby="full-size-title">
+          <DialogTitle id="full-size-title" sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2 }}>
+            {item.title}
+            <Button onClick={() => setFullSize(false)}>Close</Button>
+          </DialogTitle>
+          <DialogContent>
+            {fullSize && <LibraryStill itemId={item.id} content={content} title={item.title} label={previewLabel(item)} height={{ xs: '70vh', md: '82vh' }} eager />}
+          </DialogContent>
+        </Dialog>
+      )}
       {item && <AddToSlateDialog open={picking} title={item.title} busy={busy} onPick={use} onClose={() => setPicking(false)} />}
       {item && canAddToProject(item.kind) && drives?.length > 0 && (
         <AddToProjectDialog open={addingToProject} item={item} drives={drives} onClose={() => setAddingToProject(false)}

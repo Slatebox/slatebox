@@ -7357,7 +7357,7 @@ declare namespace slatebox.library {
 }
 
 declare namespace slatebox.library {
-  /** Library. Published items of the shared library: smart components (boards that keep their rules: the ones built into Slatebox and the ones people built), slates and presentations anyone can copy, infographics (kind infographic, where they are turned on: a copy stays an infographic, its facts and sources kept), and recipes (agents that keep a project's slates up to date: kind recipe, where recipes run), plus the items your team shared with you (audience team). Filter by kind, category (plan, decide, meetings, track, map, make, learn), origin (builtin or user), audience (public or team) or words (q); sort new or popular. A slate or infographic published with its presentation says so (preview.presentation). 24 per page by default (at most 48); pass next as cursor for more. Open to anyone. @scope slates:read */
+  /** Library. Published items of the shared library: smart components (boards that keep their rules: the ones built into Slatebox and the ones people built), slates and presentations anyone can copy, infographics (kind infographic, on Cloud and self-hosted servers alike: a copy stays an editable infographic, its facts and sources kept), and recipes (agents that keep a project's slates up to date: kind recipe, where recipes run), plus the items your team shared with you (audience team). Filter by kind, category (plan, decide, meetings, track, map, make, learn), origin (builtin or user), audience (public or team) or words (q); sort new or popular. A slate or infographic published with its presentation says so (preview.presentation). 24 per page by default (at most 48); pass next as cursor for more. Open to anyone. @scope slates:read */
   function list(input: {
     kind?: "component" | "slate" | "presentation" | "integration" | "recipe" | "course" | "infographic";
     /** One of the categories plan, decide, meetings, track, map, make, learn. An integration takes work, workspace, dev, design, business, research or web. */
@@ -7733,7 +7733,7 @@ declare namespace slatebox.library {
 }
 
 declare namespace slatebox.library {
-  /** Library counts. How many published items the shared library holds: smart components (built in and from the community, and the total), slates, presentations, infographics (where they are turned on), recipes (where recipes run), and items per category. Open to anyone. @scope slates:read */
+  /** Library counts. How many published items the shared library holds: smart components (built in and from the community, and the total), slates, presentations, infographics (unless this server turned them off), recipes (where recipes run), and items per category. Open to anyone. @scope slates:read */
   function stats(input: Record<string, unknown>): Promise<{
     components: {
       builtin?: number;
@@ -7745,7 +7745,7 @@ declare namespace slatebox.library {
     presentations: number;
     categories: Record<string, unknown>;
     updatedAt?: string;
-    /** Only where infographics are turned on. */
+    /** Only where the library holds infographics (on unless this server turned them off). */
     infographics?: number;
     /** Only where recipes run. */
     recipes?: number;
@@ -7754,7 +7754,7 @@ declare namespace slatebox.library {
 }
 
 declare namespace slatebox.library {
-  /** Submit to the library. Send something of yours for review, to be published in the shared library: a smart component or a recipe you saved (itemId; recipes: 3 a day), a slate you own or administer (shareId; kind presentation sends its deck too; a slate or infographic sends its presentation along only when it is already published, or when withPresentation is true; an unpublished deck is never sent by default; kind infographic, where infographics are turned on, takes a slate that holds an infographic, else 409 not_infographic), or a custom MCP server you connected (kind integration, integrationId: approved, it is offered to everyone in Connect an integration; its address and words become public, never your sign-in). Once approved anyone can find, use and change it, shared under CC BY 4.0. Sending a published item again proposes an update; the published version stays until the update is approved. Up to 10 a day. A guest must sign up first (403 sign_in_to_publish). The person agrees first. @scope slates:share @confirm */
+  /** Submit to the library. Send something of yours for review, to be published in the shared library: a smart component or a recipe you saved (itemId; recipes: 3 a day), a slate you own or administer (shareId; kind presentation sends its deck too; a slate or infographic sends its presentation along only when it is already published, or when withPresentation is true; an unpublished deck is never sent by default; kind infographic takes a slate that holds an infographic, else 409 not_infographic), or a custom MCP server you connected (kind integration, integrationId: approved, it is offered to everyone in Connect an integration; its address and words become public, never your sign-in). Once approved anyone can find, use and change it, shared under CC BY 4.0. Sending a published item again proposes an update; the published version stays until the update is approved. Up to 10 a day. A guest must sign up first (403 sign_in_to_publish). The person agrees first. @scope slates:share @confirm */
   function submit(input: {
     kind: "component" | "slate" | "presentation" | "integration" | "recipe" | "course" | "infographic";
     /** The item: its id or its slug (library.list items[].id or .slug). (1–120 characters) */
@@ -7958,7 +7958,7 @@ declare namespace slatebox.media {
 declare namespace slatebox.packages {
   /** Library catalog. What this server shares in its library, lightly, for other installs to browse: each published smart component, slate, presentation and course with its author, license, version and the address of its package. Never its content or a course's answers. 50 per page, oldest first; pass next as cursor for more. Open to anyone. @scope slates:read */
   function catalog(input: {
-    kind?: "component" | "slate" | "presentation" | "course";
+    kind?: "component" | "slate" | "presentation" | "infographic" | "course";
     /** (1–100 characters) */
     q?: string;
     /** (at most 12 characters) */
@@ -8045,7 +8045,7 @@ declare namespace slatebox.packages {
 declare namespace slatebox.packages {
   /** The Slatebox library. The Slatebox library as this server reaches it: Slatebox Cloud's live catalog while getting more from the Slatebox library is on, else (off, or Cloud unreachable) the copy this server carries. Each entry says when a copy is already here, and whether this one is newer. source says which answered (cloud, cache or snapshot). @scope slates:read */
   function remote(input: {
-    kind?: "component" | "slate" | "presentation" | "course";
+    kind?: "component" | "slate" | "presentation" | "infographic" | "course";
     /** (1–100 characters) */
     q?: string;
     /** (at most 12 characters) */

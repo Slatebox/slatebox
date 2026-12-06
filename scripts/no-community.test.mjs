@@ -53,8 +53,8 @@ test("what replaces them is wired: the review queue, My library, publishing from
   assert.match(read("imports/ui/pages/LibraryReview.jsx"), /libraryApi\.review\.queue/);
   assert.match(read("imports/ui/pages/MyLibrary.jsx"), /libraryApi\.mine\(\)/);
   assert.match(read("imports/ui/components/library/review/ReviewPanel.jsx"), /libraryApi\.review\.refine/);
-  // Share publishes a slate (an infographic as one where infographics are on: publishKindFor gives 'slate' otherwise).
-  assert.match(read("imports/ui/components/slate/SlateSharing.jsx"), /const libraryKind = publishKindFor\(ownSlate, infographicsHere\(\)\)[\s\S]*<PublishStatus kind=\{libraryKind\}/);
+  // Share publishes a slate (an infographic as one where the library holds infographics: publishKindFor gives 'slate' otherwise).
+  assert.match(read("imports/ui/components/slate/SlateSharing.jsx"), /const libraryKind = publishKindFor\(ownSlate, libraryInfographicsHere\(\)\)[\s\S]*<PublishStatus kind=\{libraryKind\}/);
   assert.match(read("imports/ui/components/PresentSlate.jsx"), /<PublishStatus kind="presentation"/);
   assert.match(read("imports/ui/components/library/PublishDialog.jsx"), /libraryApi\.submit\(/);
   assert.match(read("imports/ui/pages/AdminTools.jsx"), /<LibraryQueueCard \/>/);

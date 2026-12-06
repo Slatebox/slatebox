@@ -231,7 +231,7 @@ export function mountCourseRoutes(app, { og, addressOf = () => 'unknown', allowe
     if (!allowed(addressOf(req), 5, 240)) return res.status(429).type('text/plain').send('Too many requests. Try again in a minute.')
     try {
       const found = await og.picture(slug)
-      if (!found) return res.status(404).type('text/plain').send('There is no public course at that address.')
+      if (!found) return res.status(404).type('text/plain').send('There is no public course or infographic at that address.')
       res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400')
       res.setHeader('ETag', found.etag)
       if (req.headers['if-none-match'] === found.etag) return res.status(304).end()
@@ -241,11 +241,14 @@ export function mountCourseRoutes(app, { og, addressOf = () => 'unknown', allowe
       return res.status(error?.code === 'busy' ? 503 : 500).type('text/plain').send('The picture could not be made. Try again shortly.')
     }
   })
-  app.get('/c/:slug', (req, res) => {
+  // /c/<slug> (a course) and /i/<slug> (an infographic): short share links to the item's page
+  const shortLink = (req, res) => {
     const slug = String(req.params.slug || '')
     if (!/^[a-z0-9][a-z0-9-]{0,119}$/.test(slug)) return res.status(404).type('text/plain').send('Not found.')
     const query = req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?')) : ''
     res.setHeader('Cache-Control', 'public, max-age=86400')
     return res.redirect(301, `/library/${slug}${query}`)
-  })
+  }
+  app.get('/c/:slug', shortLink)
+  app.get('/i/:slug', shortLink)
 }

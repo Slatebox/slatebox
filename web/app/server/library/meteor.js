@@ -13,13 +13,14 @@ import { createLibraryCore } from './core.mjs'
 import { seedBuiltins, seedRecipeBuiltins } from './builtins.mjs'
 import { seedShowcase } from './showcase.mjs'
 import { seedCatalogDecks } from './catalog-decks.mjs'
+import { seedInfographicShowcase } from './infographic-showcase.mjs'
 import { seedSecurityTemplates } from './security-pack.mjs'
 import { seedLibrarySlates } from './slate-pack.mjs'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { LibraryCounters } from './counters'
 import { migrateCommunity, retireReplacedTemplates } from './migrate.mjs'
 import { createRefineAI } from './refine-ai.mjs'
-import { infographicsHere } from '../../imports/api/common/infographics/flag.mjs'
+import { libraryInfographicsHere, libraryInfographicsOn } from '../../imports/api/common/infographics/flag.mjs'
 import { createLibraryNotifier } from './notify.mjs'
 import { libraryIntegrations } from './integration-hooks.mjs'
 import { libraryRecipes } from './recipe-hooks.mjs'
@@ -33,6 +34,10 @@ import { emailLogoUrl } from '../email/setup'
 import { firstNameOf } from '../email/templates.mjs'
 
 const raw = (collection) => collection.rawCollection()
+
+// The library's infographics switch (flag.mjs libraryInfographicsOn), published so the page and the server agree.
+Meteor.settings.public = Meteor.settings.public || {}
+Meteor.settings.public.libraryInfographics = { on: libraryInfographicsOn(process.env, Meteor.settings) }
 
 /** A server administrator (the uberMensch claim): who reviews library submissions. */
 export const isLibraryReviewer = async (userId) =>
@@ -108,8 +113,9 @@ export function createAppLibrary(shared) {
     recipes: libraryRecipes,
     // Courses: filled by the learn code at start (course-hooks.mjs).
     courses: libraryCourses,
-    // Infographics: listed, published and opened only where the operator turned them on (SLATEBOX_INFOGRAPHICS).
-    infographics: infographicsHere,
+    // Infographics: listed, published, opened, copied and brought in everywhere, Cloud and self-host alike, unless the
+    // operator turns the library's side off (SLATEBOX_LIBRARY_INFOGRAPHICS=0); making one still needs SLATEBOX_INFOGRAPHICS.
+    infographics: libraryInfographicsHere,
     // Library packages: signing, course sources, pictures and the Slatebox library (package-meteor.js, learn/meteor.js).
     packages: libraryPackageHooks,
     agentsPaused: async (slateId) => Boolean(shared.suggestions && (await shared.suggestions.controlsOf(slateId))?.paused),
@@ -159,6 +165,14 @@ export function seedLibraryShowcase() {
  */
 export function seedLibraryCatalogDecks() {
   return seedCatalogDecks({ items: raw(LibraryItems), versions: raw(LibraryVersions), events: raw(LibraryEvents), newId: () => Random.id(), apply: applyPlanToJSON, env: Meteor.settings.public?.env })
+}
+
+/**
+ * The built-in infographics (library-infographics/) as library infographics, refreshed at every start, where the library
+ * holds infographics. Held ones are seeded on previews (dev, test, stage) only; production and self-hosted servers unpublish them.
+ */
+export function seedLibraryInfographics() {
+  return seedInfographicShowcase({ items: raw(LibraryItems), versions: raw(LibraryVersions), events: raw(LibraryEvents), newId: () => Random.id(), apply: applyPlanToJSON, env: Meteor.settings.public?.env, on: libraryInfographicsHere })
 }
 
 /** The product-security templates (threat model, CRA Annex VII, FDA views) as published library slates, refreshed at every start. */

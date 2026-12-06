@@ -8,17 +8,18 @@ import { onPageLoad } from 'meteor/server-render'
 import app from './expressApp'
 import { presentationMeta } from './common/presentationMeta.mjs'
 import { slateShareImage, slateShareText } from './common/share-image.mjs'
-import { coursesAppHead, libraryItemHead, librarySlugOf } from './library/item-meta.mjs'
-import { infographicsHere } from '../imports/api/common/infographics/flag.mjs'
+import { coursesAppHead, infographicsIndexHead, libraryItemHead, librarySlugOf } from './library/item-meta.mjs'
+import { publicSources } from '../imports/api/common/infographics/public-sources.mjs'
+import { libraryInfographicsHere } from '../imports/api/common/infographics/flag.mjs'
 import { publicCatalog } from './learn/public-catalog-meteor'
 import { marketingCanonicalHead } from './seo/marketing-redirects.mjs'
 import { deckSlateFields, oembed } from './oembed/meteor'
 import { publishedDeckOf } from './methods/presentations'
-import { LibraryItems } from '../imports/api/common/models'
+import { LibraryItems, LibraryVersions } from '../imports/api/common/models'
 import setup from './email/setup'
 import { storedFileBase } from './common/fileStore'
 import { onCreateUser } from './common/accounts'
-import { ensureLibraryIndexes, migrateCommunitySlates, retireLibraryReplaced, seedLibraryBuiltins, seedLibraryCatalogDecks, seedLibrarySecurity, seedLibraryShowcase, seedLibrarySlatePack } from './library/meteor'
+import { ensureLibraryIndexes, migrateCommunitySlates, retireLibraryReplaced, seedLibraryBuiltins, seedLibraryCatalogDecks, seedLibraryInfographics, seedLibrarySecurity, seedLibraryShowcase, seedLibrarySlatePack } from './library/meteor'
 import { SlateEvents, slateSaveCore } from './slate-save'
 import { projectAccess } from './projects/access-meteor'
 import { wearStyledDecks } from './migrations/slate-style-001.mjs'
@@ -241,6 +242,13 @@ onPageLoad(async (sink) => {
     return
   }
 
+  // /infographics: the library's Infographics tab (the page sends it there); its words for a share preview.
+  if (pathname === '/infographics' && libraryInfographicsHere()) {
+    appendDefaults(sink)
+    sink.appendToHead(infographicsIndexHead({ appOrigin: Meteor.settings.public.baseUrl || Meteor.absoluteUrl().replace(/\/$/, '') }))
+    return
+  }
+
   // A library item's page: its title, summary and author for share previews, and the marketing site's copy as the
   // canonical page (server/library/item-meta.mjs). Unpublished or unknown items are noindex.
   const librarySlug = librarySlugOf(pathname)
@@ -248,12 +256,17 @@ onPageLoad(async (sink) => {
     appendDefaults(sink)
     try {
       const item = await LibraryItems.findOneAsync({ slug: librarySlug, status: 'published' },
-        { fields: { slug: 1, status: 1, kind: 1, origin: 1, title: 1, summary: 1, authorName: 1, publishedAt: 1, publishedVersion: 1, course: 1 } })
+        { fields: { slug: 1, status: 1, kind: 1, origin: 1, title: 1, summary: 1, authorName: 1, publishedAt: 1, publishedVersion: 1, course: 1, license: 1 } })
       const appOrigin = Meteor.settings.public.baseUrl || Meteor.absoluteUrl().replace(/\/$/, '')
       const siteOrigin = Meteor.settings.public.env === 'selfhost' ? null : (Meteor.settings.public.marketingOrigin || 'https://slatebox.com')
       // a course's page also carries its Course JSON-LD when indexable (courses.page, the same answer the site renders)
       const coursePage = item?.kind === 'course' ? await publicCatalog.page(null, { slug: librarySlug }).catch(() => null) : null
-      sink.appendToHead(libraryItemHead(item, { appOrigin, siteOrigin, infographicsOn: infographicsHere(), coursePage }))
+      // an infographic's page names the sources its facts cite (its CreativeWork citation), read from the published version
+      const sources = item?.kind === 'infographic' && item.publishedVersion
+        ? await LibraryVersions.findOneAsync({ itemId: item._id, n: item.publishedVersion }, { fields: { 'content.slate.options.infographic.content.facts': 1 } })
+          .then((row) => publicSources(row?.content?.slate?.options?.infographic)).catch(() => [])
+        : []
+      sink.appendToHead(libraryItemHead(item, { appOrigin, siteOrigin, infographicsOn: libraryInfographicsHere(), coursePage, sources }))
     } catch {
       sink.appendToHead('<meta name="robots" content="noindex">')
     }
@@ -482,6 +495,14 @@ Meteor.startup(async () => {
         console.log('[library] catalog decks', JSON.stringify({ created: decks.created.length, updated: decks.updated.length, unpublished: decks.unpublished.length, skipped: decks.skipped }))
     } catch (error) {
       console.error('[library] catalog decks', error?.message)
+    }
+    // The built-in infographics (library-infographics/): previews only until the owner says so. Its own guard too.
+    try {
+      const graphics = await seedLibraryInfographics()
+      if (graphics.created.length || graphics.updated.length || graphics.unpublished.length || graphics.skipped.length)
+        console.log('[library] infographics', JSON.stringify({ created: graphics.created.length, updated: graphics.updated.length, unpublished: graphics.unpublished.length, skipped: graphics.skipped }))
+    } catch (error) {
+      console.error('[library] infographics', error?.message)
     }
     // The product-security templates, typed notes and all. Its own guard too.
     try {

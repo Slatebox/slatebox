@@ -30,11 +30,12 @@ const APP_CANONICAL = new Set(['infographic'])
  * The tags for an item page. `item` is the published row or null; `appOrigin` the app's address; `siteOrigin` the
  * marketing site's (null on a self-hosted install).
  */
-export function libraryItemHead(item, { appOrigin, siteOrigin, infographicsOn = false, coursePage = null }) {
+export function libraryItemHead(item, { appOrigin, siteOrigin, infographicsOn = false, coursePage = null, sources = [] }) {
   if (!item || item.status !== 'published') return '<meta name="robots" content="noindex">'
   if (item.kind === 'course') return courseHead(item, { appOrigin, siteOrigin, coursePage })
-  // Where infographics are off, an infographic item is not there at all.
+  // Where the library holds no infographics (flag.mjs libraryInfographicsOn), an infographic item is not there at all.
   if (item.kind === 'infographic' && !infographicsOn) return '<meta name="robots" content="noindex">'
+  if (item.kind === 'infographic') return infographicHead(item, { appOrigin, siteOrigin, sources })
   const app = String(appOrigin || '').replace(/\/$/, '')
   const author = item.origin === 'builtin' ? 'Slatebox' : item.authorName || 'A Slatebox user'
   const title = `${item.title} · ${KIND_NAME[item.kind] ?? 'Library'} · Slatebox library`
@@ -53,6 +54,72 @@ export function libraryItemHead(item, { appOrigin, siteOrigin, infographicsOn = 
 }
 
 const NOINDEX = '<meta name="robots" content="noindex">'
+
+const LICENSE_URLS = Object.freeze({
+  'CC-BY-4.0': 'https://creativecommons.org/licenses/by/4.0/',
+  'CC-BY-SA-4.0': 'https://creativecommons.org/licenses/by-sa/4.0/',
+  'CC0-1.0': 'https://creativecommons.org/publicdomain/zero/1.0/',
+})
+
+/**
+ * An infographic's head (owner 2026-12-06: /infographics, public and searchable): its share picture
+ * (/library/<slug>/og.png, drawn from the published version) for chats, posts and search, and CreativeWork JSON-LD
+ * naming its author, license and the sources its facts cite (public-sources.mjs: web addresses and document titles).
+ * Canonical: its own page here until the site keeps a copy of each (APP_CANONICAL).
+ */
+export function infographicHead(item, { appOrigin, siteOrigin, sources = [] }) {
+  const app = String(appOrigin || '').replace(/\/$/, '')
+  const slug = item.slug
+  const author = item.origin === 'builtin' ? 'Slatebox' : item.authorName || 'A Slatebox user'
+  const description = item.summary || ''
+  const page = `${app}/library/${slug}`
+  const image = `${app}/library/${slug}/og.png${item.publishedVersion ? `?v=${item.publishedVersion}` : ''}`
+  const canonical = siteOrigin && !APP_CANONICAL.has(item.kind) ? `${String(siteOrigin).replace(/\/$/, '')}/gallery/${slug}/` : page
+  const license = LICENSE_URLS[item.license?.id || item.license] || LICENSE_URLS['CC-BY-4.0']
+  const cited = (Array.isArray(sources) ? sources : []).slice(0, 20)
+  const jsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'CreativeWork',
+    additionalType: 'https://schema.org/ImageObject',
+    genre: 'Infographic',
+    name: item.title,
+    ...(description && { description }),
+    url: page,
+    image,
+    license,
+    isAccessibleForFree: true,
+    author: item.origin === 'builtin' ? { '@type': 'Organization', name: 'Slatebox', url: 'https://slatebox.com' } : { '@type': 'Person', name: author },
+    publisher: { '@type': 'Organization', name: 'Slatebox' },
+    ...(item.publishedAt && { datePublished: new Date(item.publishedAt).toISOString() }),
+    ...(cited.length && { citation: cited.map((source) => (source.url ? { '@type': 'CreativeWork', name: source.title, url: source.url } : source.title)) }),
+  }
+  return [
+    presentationMeta({ description, author, 'twitter:card': 'summary_large_image', 'twitter:image': image, 'twitter:title': item.title }, 'name'),
+    presentationMeta({
+      'og:title': `${item.title} · Infographic · Slatebox`, 'og:description': description, 'og:type': 'article', 'og:url': page,
+      'og:site_name': 'Slatebox', 'og:locale': 'en_US', 'og:image': image, 'og:image:width': '1200', 'og:image:height': '630',
+      'og:image:alt': `${item.title}, an infographic on Slatebox`,
+      ...(item.publishedAt && { 'article:published_time': new Date(item.publishedAt).toISOString() }),
+    }),
+    `<link rel="canonical" href="${attr(canonical)}">`,
+    `<script type="application/ld+json">${jsonLdText(jsonLd)}</script>`,
+  ].join('\n')
+}
+
+/**
+ * /infographics (the library's Infographics tab): a title and words for a share preview. Its own address is canonical
+ * (Cloud and self-host alike) until the site's /infographics/ page is live.
+ */
+export function infographicsIndexHead({ appOrigin }) {
+  const app = String(appOrigin || '').replace(/\/$/, '')
+  const description = 'Free infographics you can copy and edit: every number with its source, on a real Slatebox slate. Search by topic, open one, make it yours.'
+  const canonical = `${app}/infographics`
+  return [
+    presentationMeta({ description }, 'name'),
+    presentationMeta({ 'og:title': 'Infographics · Slatebox library', 'og:description': description, 'og:type': 'website', 'og:url': `${app}/infographics`, 'og:site_name': 'Slatebox' }),
+    `<link rel="canonical" href="${attr(canonical)}">`,
+  ].join('\n')
+}
 const attr = (value) => String(value ?? '').replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;')
 
 /**

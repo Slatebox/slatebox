@@ -227,3 +227,10 @@ export function forkErrorText(error) {
   if (code === 'forbidden') return 'You can view that slate but not add to it. Pick another, or a new slate.'
   return error?.reason || error?.message || 'That didn’t work. Try again in a moment.'
 }
+
+/** /infographics → the library's Infographics tab, keeping a search or topic from the address (?q=, ?category=, ?sort=). */
+export function infographicsPath(search = '') {
+  const params = new URLSearchParams(search)
+  params.set('kind', 'infographic')
+  return `/library?${params.toString()}`
+}

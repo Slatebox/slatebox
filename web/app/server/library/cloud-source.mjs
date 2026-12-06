@@ -24,7 +24,7 @@ import { libraryError } from '../../imports/api/common/library-model.mjs'
 export const CLOUD_LIBRARY_ORIGIN = 'https://app.slatebox.com'
 export const CLOUD_SOURCE_LIMITS = Object.freeze({ listBytes: 2 * 1024 * 1024, packageBytes: 8 * 1024 * 1024, timeoutMs: 15000, maxAgeMs: 7 * 24 * 3600 * 1000, retryAfterMs: 60 * 1000, memoryLists: 64, keptPages: 40 })
 export const CLOUD_SIGN_IN_WORDS = 'Sign in to Slatebox Cloud to copy this course.'
-const BROWSE_KINDS = new Set(['component', 'slate', 'presentation', 'course'])
+const BROWSE_KINDS = new Set(['component', 'slate', 'presentation', 'infographic', 'course'])
 export const SYNC_SETTING_ID = 'library-sync'
 const ITEM_ID = /^[A-Za-z0-9_-]{1,120}$/
 const LIST_KEYS = ['kind', 'q', 'cursor']

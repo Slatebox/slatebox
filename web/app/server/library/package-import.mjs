@@ -11,7 +11,9 @@
 // administrator of this server asks for it, published to everyone here. Its upstream (where it came from, which
 // version, its author and license) is kept on it and on every copy made from it. Copy makes the person's own copy at
 // once, through library.fork (a course: Start course, a project of their own).
-import { BUILTIN_AUTHOR, LIBRARY_LIMITS, LISTED_KINDS, libraryError, licenseOnCopy, readMeta, slugify } from '../../imports/api/common/library-model.mjs'
+import { BUILTIN_AUTHOR, LIBRARY_LIMITS, libraryError, licenseOnCopy, listedKinds, readMeta, slugify } from '../../imports/api/common/library-model.mjs'
+import { checkRecord, readRecord } from '../../imports/api/common/infographics/model.mjs'
+import { sanitizeArtwork } from 'slateboxjs/operations'
 import { isIndexable, isPublicCourse } from '../../imports/api/common/learn/public-course-model.mjs'
 import { PACKAGE_KINDS, buildPackage, inlineAssets, rehostAssets, signPackage, verifyPackage, licenseOf } from './package.mjs'
 import { checkSize, contentHash, snapshotDeck, snapshotSlate, snapshotWorkshop } from './snapshot.mjs'
@@ -46,7 +48,9 @@ const cleanLink = (link) => ({
  */
 export function createLibraryPackages(deps) {
   const { items, versions, events, counters = null, newId, now = Date.now, appOrigin = () => '', loadUser = async () => null, isReviewer = async () => false,
-    fork, previewOf = () => ({}), hooks = () => ({}) } = deps
+    fork, previewOf = () => ({}), hooks = () => ({}), infographicsOn = () => false } = deps
+  // Infographics travel only where the library holds them (flag.mjs libraryInfographicsOn; on by default).
+  const kindHere = (kind) => kind !== 'infographic' || Boolean(infographicsOn())
   const at = () => new Date(now())
   const origin = () => String(appOrigin() || '').replace(/\/+$/, '')
 
@@ -64,7 +68,8 @@ export function createLibraryPackages(deps) {
   // ---------- library.catalog ----------
   /** What this server shares with everyone, lightly: no content, never an answer. 50 a page, oldest first. */
   async function catalog(_principal, input = {}) {
-    const kinds = input.kind ? (PACKAGE_KINDS.includes(input.kind) ? [input.kind] : []) : PACKAGE_KINDS.filter((kind) => LISTED_KINDS.includes(kind))
+    const listed = listedKinds({ infographicsOn: Boolean(infographicsOn()) })
+    const kinds = input.kind ? (PACKAGE_KINDS.includes(input.kind) && listed.includes(input.kind) ? [input.kind] : []) : PACKAGE_KINDS.filter((kind) => listed.includes(kind))
     if (!kinds.length) return { items: [] }
     const selector = {
       status: 'published', kind: { $in: kinds },
@@ -123,7 +128,7 @@ export function createLibraryPackages(deps) {
   async function packageOf(principal, input = {}) {
     const ref = String(input.itemId || '')
     const item = (await items.findOne({ _id: ref })) || (await items.findOne({ slug: ref.toLowerCase() }))
-    if (!item || !PACKAGE_KINDS.includes(item.kind)) throw fail(404, 'not_found', 'There is no such item in the library.')
+    if (!item || !PACKAGE_KINDS.includes(item.kind) || !kindHere(item.kind)) throw fail(404, 'not_found', 'There is no such item in the library.')
     if (WITHDRAWN.has(item.status)) throw fail(410, 'withdrawn', 'This item was taken out of the library. Copies people made stay theirs.')
     // a draft, an item in review, a hidden course or one its author made link only: not public, so not here
     if (item.status !== 'published' || item.course?.visibility === 'unlisted' || !sharedCourse(item) || !(await catalogAuthor(item))) throw fail(404, 'not_found', 'There is no such item in the library.')
@@ -184,7 +189,26 @@ export function createLibraryPackages(deps) {
     const slate = snapshotSlate(content.slate)
     const deck = content.deck ? snapshotDeck(content.deck) : null
     if (kind === 'presentation' && !deck) throw fail(400, 'invalid_package', 'This presentation package holds no presentation.')
+    if (kind === 'infographic') cleanInfographic(slate)
     return { kind, slate, ...(deck && { deck }) }
+  }
+
+  // An infographic package: its slate must hold a record that checks (model.mjs), and every artwork note's SVG is written
+  // again by the engine's sanitizer (a package is untrusted; infographics lean on inline art). Art that does not pass
+  // is dropped from its note (the note stays, as a plain shape); nothing else of the slate changes.
+  function cleanInfographic(slate) {
+    const record = readRecord(slate)
+    if (!record || !checkRecord(record).ok) throw fail(400, 'invalid_package', 'This infographic package holds no infographic that checks.')
+    for (const node of Array.isArray(slate.nodes) ? slate.nodes : []) {
+      const options = node?.options
+      if (!options || options.svgContent === undefined || options.svgContent === null || options.svgContent === '') continue
+      const clean = options.artwork && typeof options.artwork === 'object' ? sanitizeArtwork(String(options.svgContent)) : null
+      if (clean?.ok) options.svgContent = clean.svg
+      else {
+        delete options.svgContent
+        delete options.artwork
+      }
+    }
   }
 
   async function bringIn(principal, input) {
@@ -204,6 +228,7 @@ export function createLibraryPackages(deps) {
     if (!raw) throw fail(400, 'invalid_request', 'Send the package (package), or name an item of the Slatebox library (remote.itemId).', { field: 'package' })
     const { pkg, signature } = await verifyPackage(raw, { didDocumentFor: h.didDocumentFor || (async () => null) })
     const kind = pkg.item.kind
+    if (!kindHere(kind)) throw fail(409, 'infographics_off', 'Infographics are not in the library on this server.')
     if (kind === 'course' && !h.importCourse) throw fail(409, 'course_unavailable', 'Courses can’t be brought into this server just now. Try again in a moment.')
     const reviewer = await isReviewer(principal.userId)
     const publish = input.publish === true
