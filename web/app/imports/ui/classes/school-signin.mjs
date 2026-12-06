@@ -51,7 +51,7 @@ export function itNote({ origin = 'https://app.slatebox.com' } = {}) {
     'Hello! I would like to use Slatebox with my classes.',
     'Slatebox connects to school rosters through ClassLink, or any OneRoster 1.1 or 1.2 feed (PowerSchool, Infinite Campus, Skyward, Aeries, Ed-Fi), and through a OneRoster CSV export.',
     'It asks for the roster core only: never demographics, parents or guardians. Students under 13 use Slatebox only through accounts the school authorizes.',
-    `ClassLink: add Slatebox from the ClassLink app library. OneRoster: sign in at ${origin}/classes and choose Connect your school.`,
+    `ClassLink: add Slatebox from the ClassLink app library. OneRoster: a school admin signs in at ${origin}/classes with their school address, verifies it, and chooses Connect your school.`,
     'Slatebox signs a data protection agreement based on the SDPC National DPA. Ask for it at info@slatebox.com.',
   ].join('\n')
 }

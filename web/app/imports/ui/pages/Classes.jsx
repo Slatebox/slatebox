@@ -187,13 +187,13 @@ function ConnectSchoolDialog({ open, onClose, onDone }) {
         <Typography variant="body2" color="text.secondary">A OneRoster CSV zip exported from your student information system. Parents, guardians and demographics are never read.</Typography>
         <RadioGroup row value={scope} onChange={(e) => setScope(e.target.value)}>
           <FormControlLabel value="teacher" control={<Radio size="small" />} label="My classes" />
-          <FormControlLabel value="district" control={<Radio size="small" />} label="My whole school or district (I am an admin)" />
+          <FormControlLabel value="district" control={<Radio size="small" />} label="My whole school or district (verified school admins)" />
         </RadioGroup>
         <Button component="label" variant="outlined" size="small" disabled={busy === 'csv'}>
           {busy === 'csv' ? 'Reading the file…' : 'Choose the zip'}
           <input hidden type="file" accept=".zip,application/zip" onChange={(e) => upload(e.target.files?.[0])} />
         </Button>
-        <Typography variant="subtitle2" sx={{ mt: 3 }}>Or connect a OneRoster feed (district admins)</Typography>
+        <Typography variant="subtitle2" sx={{ mt: 3 }}>Or connect a OneRoster feed (verified school admins)</Typography>
         <Typography variant="body2" color="text.secondary">PowerSchool, Infinite Campus, Skyward, Aeries, Ed-Fi or any OneRoster 1.1 or 1.2 server. Slatebox asks for the roster core only and syncs every day.</Typography>
         <TextField label="Server address (https://…)" value={form.baseUrl} onChange={set('baseUrl')} fullWidth size="small" sx={{ mt: 1 }} />
         <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>

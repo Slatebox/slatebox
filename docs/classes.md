@@ -8,9 +8,11 @@ Slatebox Classes brings a teacher's classes into Slatebox. Each teacher has thei
 |---|---|---|
 | A picture of the roster | A teacher | Nothing. The agent reads the names once; the picture is not kept. The teacher reviews the list before anything is saved. |
 | Typed or pasted names | A teacher | Nothing |
-| OneRoster CSV zip (1.1 or 1.2) | A teacher (their own classes) or a district admin (the whole district) | An export from the student information system |
-| OneRoster REST feed | A district admin | The feed's address, client ID and secret (PowerSchool, Infinite Campus, Skyward, Aeries, Ed-Fi) |
+| OneRoster CSV zip (1.1 or 1.2) | A teacher (their own classes) or a verified school admin (the whole district) | An export from the student information system |
+| OneRoster REST feed | A verified school admin | The feed's address, client ID and secret (PowerSchool, Infinite Campus, Skyward, Aeries, Ed-Fi) |
 | ClassLink | The district adds Slatebox in ClassLink | The ClassLink app in Admin › AI control › Integration apps |
+
+**Who may connect a whole school or district** (`rosters.connectOneRoster`, `rosters.importCsv` with scope `district`, a later upload or Sync now of that roster): a verified school admin. That is a person who owns a team or holds its admin claim AND has a verified school address (Settings › Education: a school email link, or school Google or Microsoft sign-in) or is a school admin that ClassLink names; or this server's administrator (on a self-hosted server, where school address checks are off, the administrator). Everyone else is refused with 403 `school_admin_only`, on every surface (the Classes page, API, MCP and CLI tokens), because a district roster makes staff accounts for the addresses it lists. A teacher's own roster (scope `teacher`, typed names, a picture) never needs it: it keeps only the students of the teacher's own classes. A ClassLink district is connected by the district in ClassLink itself.
 
 Until the ClassLink app is entered, no ClassLink button shows anywhere and its sign-in address says "not set up yet".
 
@@ -42,7 +44,7 @@ No payments, upgrades, Slatebox Live or pricing, anywhere:
 
 ## Syncs
 
-A full sync when a roster connects, then daily, plus Sync now. The same roster twice changes nothing. A sync that cannot read the roster archives nothing. A student who leaves loses access at once; their work waits 30 days and comes back if they return. A district admin may delete one student now, and the next sync never makes them again. When a term ends, the class turns into a read-only archive with a "Last term" badge: nobody edits, comments on, adds to, renames or shares it, its teacher included, on any surface (the canvas, the save, the live room, API and MCP tokens). Its teacher may still open it, copy their own slates out of it, and delete it.
+A full sync when a roster connects, then daily, plus Sync now. The same roster twice changes nothing. A sync that cannot read the roster archives nothing. A student who leaves loses access at once; their work waits 30 days and comes back if they return. A district admin may delete one student now, and the next sync never makes them again. When a term ends, the class turns into a read-only archive with a "Last term" badge: nobody edits, comments on, adds to, renames or shares it, its teacher included, on any surface (the canvas, the save, the live room, API and MCP tokens). Its teacher may still open it, copy their own slates out of it, and delete it. It takes no new students by any path: typed names (`classes.addStudents`), the class code, a roster sync or file upload, and an archived class a sync does not bring back. Adding names is refused with 403 `read_only`: "This class is from a past term. Copy it forward to add students." A sync still takes people out of it.
 
 **Copy forward:** on Classes, a past term's class shows Copy forward when the teacher has a current class to copy into. It copies the teacher's and co-teachers' slates, with their folders, into the class they pick (`classes.copyForward`, tool `copy_class_forward`). Students' work and the hidden "Left the class" folder are never copied, and last term's class stays as it was. Only the class's teacher copies it, and a class is copied into the same class once.
 

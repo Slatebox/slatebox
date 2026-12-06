@@ -7,7 +7,8 @@
 // sweep; and nothing a roster must never carry is written anywhere.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createRosterService, ATTESTATION_TEXT } from '../web/app/server/roster/service.mjs'
+import { createRosterService, ATTESTATION_TEXT, PAST_TERM_REFUSAL, PAST_TERM_JOIN_REFUSAL, SCHOOL_ADMIN_REFUSAL } from '../web/app/server/roster/service.mjs'
+import { classesAddStudents, rostersConnectOneRoster, rostersImportCsv } from '../web/app/server/actions/rosters.mjs'
 import { readOneRosterZip } from '../web/app/server/roster/oneroster-csv.mjs'
 import { NEVER_STORED, RosterError } from '../web/app/server/roster/model.mjs'
 import { createProjectAccess } from '../web/app/server/projects/project-access.mjs'
@@ -23,6 +24,8 @@ function world({ start = Date.parse('2026-09-01T12:00:00Z') } = {}) {
   const audit = []
   const ended = []
   const deleted = { accounts: [], projects: [] }
+  const feed = []
+  const serverAdmins = []
   const io = {
     newId: () => `id${(ids += 1)}`,
     now: () => clock,
@@ -38,7 +41,13 @@ function world({ start = Date.parse('2026-09-01T12:00:00Z') } = {}) {
       await stores.users.insertOne({ _id, profile: { firstName: first, lastName: last }, emails: email ? [{ address: email, verified: false }] : [], ...(classroom && { classroom }), createdByRoster: true })
       return _id
     },
-    readers: { csv: (bytes) => readOneRosterZip(bytes) },
+    readers: {
+      csv: (bytes) => readOneRosterZip(bytes),
+      // a OneRoster feed: each read answers the next roster queued in feed; with none queued it cannot be reached
+      oneroster: () => ({ probe: async () => '1.2', read: async () => { if (!feed.length) throw new Error('unreachable'); return feed.shift() } }),
+    },
+    // this server's administrators (self-host): none unless a test names one
+    isServerAdmin: async (userId) => serverAdmins.includes(userId),
     readPhoto: async () => ({ className: 'Room 4', period: '', people: [{ first: 'Maya', last: 'R' }] }),
     deleteAccount: async (userId) => {
       deleted.accounts.push(userId)
@@ -58,19 +67,25 @@ function world({ start = Date.parse('2026-09-01T12:00:00Z') } = {}) {
   }
   const service = createRosterService({ stores, io })
   const access = createProjectAccess({ projects: stores.projects, projectAccess: stores.projectAccess, users: stores.users, isTeamAdmin: async (userId) => Boolean(await stores.permissions.findOne({ userId, claimId: 'admin-claim' })) })
-  return { stores, io, service, access, audit, ended, deleted, tick: (ms) => { clock += ms }, at: () => clock }
+  return { stores, io, service, access, audit, ended, deleted, feed, serverAdmins, tick: (ms) => { clock += ms }, at: () => clock }
 }
 
 const admin = { kind: 'person', userId: 'district-admin' }
 async function seedPerson(w, _id, extra = {}) {
   await w.stores.users.insertOne({ _id, profile: { firstName: 'Pat', lastName: 'Morgan' }, emails: [{ address: `${_id}@example.test`, verified: true }], ...extra })
 }
+// a verified school admin: owns a team, and a verified school address (Settings › Education), renewed through 2030
+const VERIFIED = Object.freeze({ status: 'verified', track: 'k12', domain: 'mvsd.example', source: 'email-link', verifiedAt: Date.parse('2026-08-01T00:00:00Z'), expiresAt: Date.parse('2030-08-01T00:00:00Z') })
+async function seedSchoolAdmin(w, _id = admin.userId, extra = {}) {
+  await w.stores.organizations.insertOne({ _id: `${_id}-team`, name: 'District office', createdByUserId: _id })
+  await seedPerson(w, _id, { orgId: `${_id}-team`, isOrgOwner: true, teams: [{ orgId: `${_id}-team`, owner: true, via: 'create' }], education: { ...VERIFIED }, ...extra })
+}
 const identity = (w, externalId) => w.stores.identities.findOne({ externalId })
 const classRow = (w, externalId) => w.stores.classes.findOne({ externalId })
 
 test('a district upload: one team per teacher, classes as projects, students as narrow members with learner grants', async () => {
   const w = world()
-  await seedPerson(w, admin.userId)
+  await seedSchoolAdmin(w)
   const out = await w.service.importCsv(admin, { bytes: sampleZip({ version: '1.2' }), scope: 'district', name: 'Maple Valley' })
   assert.equal(out.ok, true)
   const teacher = await identity(w, 't1')
@@ -105,7 +120,7 @@ test('a district upload: one team per teacher, classes as projects, students as 
 
 test('a student is never reached by the teacher team\'s team-wide grants, and is never its admin', async () => {
   const w = world()
-  await seedPerson(w, admin.userId)
+  await seedSchoolAdmin(w)
   await w.service.importCsv(admin, { bytes: sampleZip(), scope: 'district' })
   const bio = await classRow(w, 'k-bio-3')
   const teacherId = (await identity(w, 't1')).userId
@@ -124,7 +139,7 @@ test('a student is never reached by the teacher team\'s team-wide grants, and is
 
 test('the same upload twice changes nothing', async () => {
   const w = world()
-  await seedPerson(w, admin.userId)
+  await seedSchoolAdmin(w)
   const first = await w.service.importCsv(admin, { bytes: sampleZip(), scope: 'district' })
   const before = JSON.stringify([w.stores.projects.all(), w.stores.projectAccess.all(), w.stores.users.all().map(({ _id, teams }) => ({ _id, teams }))])
   const again = await w.service.importCsv(admin, { bytes: sampleZip(), connectionId: first.connectionId })
@@ -134,7 +149,7 @@ test('the same upload twice changes nothing', async () => {
 
 test('a leaver loses access at once, comes back with their work; a tombstone blocks; a failed run archives nothing', async () => {
   const w = world()
-  await seedPerson(w, admin.userId)
+  await seedSchoolAdmin(w)
   const { connectionId } = await w.service.importCsv(admin, { bytes: sampleZip(), scope: 'district' })
   const bio = await classRow(w, 'k-bio-3')
   const noah = (await identity(w, 'u2')).userId
@@ -243,7 +258,7 @@ test('a 13-and-over class: a student picks their name once with the class code; 
 
 test('disconnect: students lose access at once; 30 days later the sweep deletes them and their classes, keeps teachers', async () => {
   const w = world()
-  await seedPerson(w, admin.userId)
+  await seedSchoolAdmin(w)
   const { connectionId } = await w.service.importCsv(admin, { bytes: sampleZip(), scope: 'district' })
   const bio = await classRow(w, 'k-bio-3')
   const maya = (await identity(w, 'u1')).userId
@@ -268,7 +283,7 @@ test('disconnect: students lose access at once; 30 days later the sweep deletes 
 
 test('rollover: an ended term turns the class read-only for co-teachers', async () => {
   const w = world()
-  await seedPerson(w, admin.userId)
+  await seedSchoolAdmin(w)
   await w.service.importCsv(admin, { bytes: sampleZip(), scope: 'district' })
   w.tick(Date.parse('2027-01-17T00:00:00Z') - w.at())
   const out = await w.service.sweep()
@@ -294,7 +309,7 @@ test('a teacher\'s own upload: they teach every class in it; no other teacher\'s
 
 test('nothing a roster must never carry is written to any store', async () => {
   const w = world()
-  await seedPerson(w, admin.userId)
+  await seedSchoolAdmin(w)
   await w.service.importCsv(admin, { bytes: sampleZip({ version: '1.2' }), scope: 'district' })
   const everything = JSON.stringify(Object.fromEntries(Object.entries(w.stores).map(([name, store]) => [name, store.all()])))
   for (const field of NEVER_STORED) assert.ok(!everything.includes(`"${field}"`), field)
@@ -303,7 +318,7 @@ test('nothing a roster must never carry is written to any store', async () => {
 
 test('connections: only the people who oversee one see it; status shows counts and error codes only', async () => {
   const w = world()
-  await seedPerson(w, admin.userId)
+  await seedSchoolAdmin(w)
   await seedPerson(w, 'stranger')
   const { connectionId } = await w.service.importCsv(admin, { bytes: sampleZip(), scope: 'district' })
   const status = await w.service.status(admin)
@@ -322,7 +337,7 @@ test('connections: only the people who oversee one see it; status shows counts a
 
 test('Clever or ClassLink sign-in: a rostered teacher gets their waiting classes; an unknown student is refused', async () => {
   const w = world()
-  await seedPerson(w, admin.userId)
+  await seedSchoolAdmin(w)
   // Jordan already has an account with the roster address: the roster never takes it over by the address
   await seedPerson(w, 'jordan-own', { emails: [{ address: 'jlee@mvsd.example', verified: true }] })
   await w.service.importCsv(admin, { bytes: sampleZip(), scope: 'district' })
@@ -347,7 +362,7 @@ test('Clever or ClassLink sign-in: a rostered teacher gets their waiting classes
 
 test('rollover: last term\'s class is a read-only archive for everyone, its teacher included', async () => {
   const w = world()
-  await seedPerson(w, admin.userId)
+  await seedSchoolAdmin(w)
   await w.service.importCsv(admin, { bytes: sampleZip(), scope: 'district' })
   const bio = await classRow(w, 'k-bio-3')
   const teacher = (await identity(w, 't1')).userId
@@ -370,7 +385,7 @@ test('rollover: last term\'s class is a read-only archive for everyone, its teac
 
 test('copy forward: the teacher\'s slates and folders into this term\'s class, never students\' work; once; teacher only', async () => {
   const w = world()
-  await seedPerson(w, admin.userId)
+  await seedSchoolAdmin(w)
   await w.service.importCsv(admin, { bytes: sampleZip(), scope: 'district' })
   const bio = await classRow(w, 'k-bio-3')
   const teacher = (await identity(w, 't1')).userId
@@ -416,7 +431,7 @@ test('copy forward: the teacher\'s slates and folders into this term\'s class, n
 
 test('the district lets students 13 and over link Google or Microsoft sign-in; a teacher\'s own roster never does', async () => {
   const w = world()
-  await seedPerson(w, admin.userId)
+  await seedSchoolAdmin(w)
   const { connectionId } = await w.service.importCsv(admin, { bytes: sampleZip(), scope: 'district' })
   const maya = (await identity(w, 'u1')).userId
   assert.equal((await w.stores.users.findOne({ _id: maya })).classroom.signIn, false, 'off until the district turns it on')
@@ -445,7 +460,7 @@ test('a class from a past term takes no new students by any path: typed names, t
   assert.ok(refusedAdd, 'adding names to a past-term class is refused')
   assert.equal(refusedAdd.status, 403)
   assert.equal(refusedAdd.code, 'read_only')
-  assert.match(refusedAdd.message, /past term and is read-only/)
+  assert.equal(refusedAdd.message, PAST_TERM_REFUSAL)
   assert.equal((await w.stores.classes.findOne({ _id: past.classId })).studentIds.length, 1, 'nobody was added')
   // the class code: a student cannot take a seat in last term's class either
   const looked = await w.service.lookupCode(past.code)
@@ -453,6 +468,7 @@ test('a class from a past term takes no new students by any path: typed names, t
   const refusedSeat = await w.service.claimSeat({ code: past.code, secret, studentId: looked.names[0].studentId }).then(() => null, (e) => e)
   assert.equal(refusedSeat?.status, 403)
   assert.equal(refusedSeat?.code, 'read_only')
+  assert.equal(refusedSeat?.message, PAST_TERM_JOIN_REFUSAL, 'a student is told to ask for this term\'s code')
   // this term's class still seats a student by its code
   const nowLooked = await w.service.lookupCode(now.code)
   const joined = await w.service.claimSeat({ code: now.code, secret: now.link.split('#k=')[1], studentId: nowLooked.names[0].studentId })
@@ -460,7 +476,7 @@ test('a class from a past term takes no new students by any path: typed names, t
 
   // a district roster: after the rollover, a sync that adds a student to last term's class does not put them in it
   const v = world()
-  await seedPerson(v, admin.userId)
+  await seedSchoolAdmin(v)
   const without = ENROLLMENTS.split('\r\n').filter((line) => !line.startsWith('e4,')).join('\r\n')
   const { connectionId } = await v.service.importCsv(admin, { bytes: sampleZip({ overrides: { 'enrollments.csv': without } }), scope: 'district' })
   assert.ok(!(await classRow(v, 'k-bio-3')).studentIds.includes('u2'))
@@ -472,4 +488,146 @@ test('a class from a past term takes no new students by any path: typed names, t
   assert.ok(!bio.studentIds.includes('u2'), 'no new student in last term\'s class')
   const u2 = (await identity(v, 'u2'))?.userId
   if (u2) assert.equal(await v.access.roleFor({ _id: u2 }, bio.projectId), null, 'and no access to it')
+})
+
+test('past term, every other way in: a teacher\'s own roster file, a OneRoster delta into an archived class, and an agent\'s token', async () => {
+  // a teacher's own file uploaded again after the rollover adds nobody to last term's class
+  const w = world()
+  await seedPerson(w, 'teacher')
+  const me = { kind: 'person', userId: 'teacher' }
+  const without = ENROLLMENTS.split('\r\n').filter((line) => !line.startsWith('e4,')).join('\r\n')
+  const { connectionId } = await w.service.importCsv(me, { bytes: sampleZip({ overrides: { 'enrollments.csv': without } }), scope: 'teacher' })
+  assert.ok(!(await classRow(w, 'k-bio-3')).studentIds.includes('u2'))
+  await w.stores.classes.updateOne({ externalId: 'k-bio-3' }, { $set: { readOnly: true } })
+  await w.service.importCsv(me, { bytes: sampleZip(), connectionId })
+  const bio = await classRow(w, 'k-bio-3')
+  assert.ok(!bio.studentIds.includes('u2'), 'the teacher\'s own file adds nobody to last term\'s class')
+  const u2 = (await identity(w, 'u2'))?.userId
+  if (u2) assert.equal(await w.access.roleFor({ _id: u2 }, bio.projectId), null)
+
+  // a OneRoster feed: the district drops Biology (archived), then a delta enrolls a student in it without listing it
+  const v = world()
+  await seedSchoolAdmin(v)
+  v.feed.push({ ...readOneRosterZip(sampleZip({ overrides: { 'enrollments.csv': without } })).roster })
+  const feedOut = await v.service.connectOneRoster(admin, { baseUrl: 'https://sis.example.test', clientId: 'a', clientSecret: 'b' })
+  assert.equal(feedOut.ok, true)
+  const full = readOneRosterZip(sampleZip({ overrides: { 'enrollments.csv': without } })).roster
+  v.feed.push({ ...full, classes: full.classes.filter((c) => c.externalId !== 'k-bio-3'), enrollments: full.enrollments.filter((e) => e.classId !== 'k-bio-3') })
+  v.tick(8 * DAY)
+  await v.service.syncNow(admin, feedOut.connectionId)
+  const archived = await classRow(v, 'k-bio-3')
+  assert.ok(archived.archivedAt, 'Biology is archived')
+  v.feed.push({ ...full, mode: 'delta', orgs: [], terms: [], courses: [], classes: [], users: [], enrollments: [{ externalId: 'e4', classId: 'k-bio-3', userId: 'u2', role: 'student', primary: false, status: 'active' }] })
+  v.tick(DAY)
+  const delta = await v.service.syncNow(admin, feedOut.connectionId)
+  assert.equal(delta.ok, true)
+  const after = await classRow(v, 'k-bio-3')
+  assert.ok(!after.studentIds.includes('u2'), 'a delta puts nobody in a class the district archived')
+  assert.ok(after.archivedAt, 'and it stays archived')
+  const noah = (await identity(v, 'u2'))?.userId
+  if (noah && after.projectId) assert.equal(await v.access.roleFor({ _id: noah }, after.projectId), null)
+
+  // the API, MCP and CLI run the same action: an agent's token is refused the same way
+  const t = world()
+  await seedPerson(t, 'teacher')
+  const past = await t.service.createClass({ kind: 'person', userId: 'teacher' }, { name: 'Chem', namesText: 'Lee Park', ages: '13+' })
+  await t.stores.classes.updateOne({ _id: past.classId }, { $set: { readOnly: true } })
+  const agent = { kind: 'agent', userId: 'teacher', tokenId: 'tok1' }
+  const viaToken = await classesAddStudents.handler(agent, { classId: past.classId, namesText: 'New Kid' }, { deps: { rosters: t.service } }).then(() => null, (e) => e)
+  assert.equal(viaToken?.status, 403)
+  assert.equal(viaToken?.code, 'read_only')
+  assert.equal(viaToken?.message, PAST_TERM_REFUSAL)
+  assert.equal((await t.stores.classes.findOne({ _id: past.classId })).studentIds.length, 1)
+})
+
+test('a district roster is connected only by a verified school admin; a teacher still brings in their own class roster', async () => {
+  const w = world()
+  const refused = (e) => e.status === 403 && e.code === 'school_admin_only' && e.message === SCHOOL_ADMIN_REFUSAL
+  const feedInput = { baseUrl: 'https://sis.example.test', clientId: 'a', clientSecret: 'b' }
+  // anyone signed in: no district file, no feed, and no staff account is made from the file
+  await seedPerson(w, 'anyone')
+  const anyone = { kind: 'person', userId: 'anyone' }
+  const usersBefore = await w.stores.users.countDocuments({})
+  await assert.rejects(w.service.importCsv(anyone, { bytes: sampleZip(), scope: 'district' }), refused)
+  w.feed.push(readOneRosterZip(sampleZip()).roster)
+  await assert.rejects(w.service.connectOneRoster(anyone, feedInput), refused)
+  w.feed.length = 0
+  assert.equal(await w.stores.users.countDocuments({}), usersBefore, 'no account was made for the addresses in the file')
+  assert.equal(await w.stores.users.countDocuments({ 'emails.address': 'jlee@mvsd.example' }), 0)
+  assert.equal(await w.stores.connections.countDocuments({}), 0)
+  // a team owner without a verified school address, and a verified teacher who is no team's admin: both refused
+  await w.stores.organizations.insertOne({ _id: 'own-team', name: 'Mine', createdByUserId: 'owner-only' })
+  await seedPerson(w, 'owner-only', { orgId: 'own-team', isOrgOwner: true, teams: [{ orgId: 'own-team', owner: true, via: 'create' }] })
+  await assert.rejects(w.service.importCsv({ kind: 'person', userId: 'owner-only' }, { bytes: sampleZip(), scope: 'district' }), refused)
+  await seedPerson(w, 'verified-teacher', { education: { ...VERIFIED } })
+  await assert.rejects(w.service.importCsv({ kind: 'person', userId: 'verified-teacher' }, { bytes: sampleZip(), scope: 'district' }), refused)
+  // a lapsed verification no longer counts
+  await w.stores.organizations.insertOne({ _id: 'lapsed-team', name: 'Lapsed', createdByUserId: 'lapsed' })
+  await seedPerson(w, 'lapsed', { orgId: 'lapsed-team', isOrgOwner: true, education: { ...VERIFIED, expiresAt: Date.parse('2026-01-01T00:00:00Z') } })
+  await assert.rejects(w.service.connectOneRoster({ kind: 'person', userId: 'lapsed' }, feedInput), refused)
+  assert.equal(await w.stores.connections.countDocuments({}), 0)
+
+  // a teacher's own class roster needs none of it (it keeps only their own students)
+  const own = await w.service.importCsv(anyone, { bytes: sampleZip(), scope: 'teacher' })
+  assert.equal(own.ok, true)
+  assert.equal(await w.stores.users.countDocuments({ 'emails.address': 'jlee@mvsd.example' }), 0, 'no staff account from a teacher\'s file')
+  const typed = await w.service.createClass(anyone, { name: 'Art', namesText: 'Ann B', ages: '13+' })
+  assert.ok(typed.classId)
+
+  // a verified school admin (team owner + verified school address) connects the district, by file and by feed
+  await seedSchoolAdmin(w)
+  const district = await w.service.importCsv(admin, { bytes: sampleZip(), scope: 'district' })
+  assert.equal(district.ok, true)
+  w.feed.push(readOneRosterZip(sampleZip()).roster)
+  assert.equal((await w.service.connectOneRoster(admin, feedInput)).ok, true)
+
+  // a team admin (the claim) that ClassLink names a school admin
+  const v = world()
+  await v.stores.connections.insertOne({ _id: 'cl', source: 'classlink', districtId: 'tenant-1', scope: 'district', status: 'active', ownerUserId: null, adminUserIds: [] })
+  await v.stores.identities.insertOne({ _id: 'cl-admin', connectionId: 'cl', source: 'classlink', districtId: 'tenant-1', externalId: 'adm1', role: 'admin', userId: 'cl-person' })
+  await seedPerson(v, 'cl-person', { orgId: 'cl-team' })
+  await v.stores.permissions.insertOne({ _id: 'p1', userId: 'cl-person', orgId: 'cl-team', claimId: 'admin-claim' })
+  assert.equal((await v.service.importCsv({ kind: 'person', userId: 'cl-person' }, { bytes: sampleZip(), scope: 'district' })).ok, true)
+  // a roster admin the file itself lists does not count: only a vendor's sign-in says who an admin is
+  await v.stores.identities.insertOne({ _id: 'csv-admin', connectionId: 'x', source: 'csv', districtId: 'csv:x', externalId: 'adm2', role: 'admin', userId: 'file-admin' })
+  await seedPerson(v, 'file-admin', { orgId: 'f-team' })
+  await v.stores.permissions.insertOne({ _id: 'p2', userId: 'file-admin', orgId: 'f-team', claimId: 'admin-claim' })
+  await assert.rejects(v.service.importCsv({ kind: 'person', userId: 'file-admin' }, { bytes: sampleZip(), scope: 'district' }), refused)
+
+  // this server's administrator (self-host, where school address checks are off)
+  const s = world()
+  await seedPerson(s, 'server-admin')
+  s.serverAdmins.push('server-admin')
+  assert.equal((await s.service.importCsv({ kind: 'person', userId: 'server-admin' }, { bytes: sampleZip(), scope: 'district' })).ok, true)
+})
+
+test('district roster rights hold after connecting and on every surface: a later upload or Sync now, and an agent\'s token', async () => {
+  const w = world()
+  await seedSchoolAdmin(w)
+  const { connectionId } = await w.service.importCsv(admin, { bytes: sampleZip(), scope: 'district' })
+  w.feed.push(readOneRosterZip(sampleZip()).roster)
+  const feedConn = await w.service.connectOneRoster(admin, { baseUrl: 'https://sis.example.test', clientId: 'a', clientSecret: 'b' })
+  // the admin's school address verification lapses: they still see and disconnect the roster, but re-read it no more
+  await w.stores.users.updateOne({ _id: admin.userId }, { $set: { education: { ...VERIFIED, expiresAt: Date.parse('2026-01-01T00:00:00Z') } } })
+  await assert.rejects(w.service.importCsv(admin, { bytes: sampleZip(), connectionId }), (e) => e.code === 'school_admin_only')
+  w.feed.push(readOneRosterZip(sampleZip()).roster)
+  await assert.rejects(w.service.syncNow(admin, feedConn.connectionId), (e) => e.code === 'school_admin_only')
+  assert.equal((await w.service.status(admin)).connections.length, 2)
+
+  // through the actions an API, MCP or CLI token runs: a non-admin's agent is refused, a teacher's agent imports their own roster
+  const t = world()
+  await seedPerson(t, 'teacher')
+  const agent = { kind: 'agent', userId: 'teacher', tokenId: 'tok1' }
+  const deps = { deps: { rosters: t.service } }
+  const data = Buffer.from(sampleZip()).toString('base64')
+  await assert.rejects(rostersImportCsv.handler(agent, { data, scope: 'district' }, deps), (e) => e.status === 403 && e.code === 'school_admin_only')
+  t.feed.push(readOneRosterZip(sampleZip()).roster)
+  await assert.rejects(rostersConnectOneRoster.handler(agent, { baseUrl: 'https://sis.example.test', clientId: 'a', clientSecret: 'b' }, deps), (e) => e.status === 403 && e.code === 'school_admin_only')
+  assert.equal(await t.stores.users.countDocuments({ 'emails.address': 'jlee@mvsd.example' }), 0)
+  assert.equal((await rostersImportCsv.handler(agent, { data, scope: 'teacher' }, deps)).ok, true)
+  // a verified school admin's agent connects the district
+  await seedSchoolAdmin(t)
+  const adminAgent = { kind: 'agent', userId: admin.userId, tokenId: 'tok2' }
+  const out = await rostersImportCsv.handler(adminAgent, { data, scope: 'district' }, deps)
+  assert.equal(out.ok, true)
 })

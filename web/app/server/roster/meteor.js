@@ -34,6 +34,7 @@ import { membersChanged } from '../methods/business'
 import { takeLease } from '../sso/lease.mjs'
 import { openState, sealState, bindingFor } from '../sso/oidc.mjs'
 import { createTicketStore, mongoTicketStorage } from '../sso/tickets.mjs'
+import { isInstanceAdmin } from '../permissions'
 import { createRosterService } from './service.mjs'
 import { readOneRosterZip } from './oneroster-csv.mjs'
 import { createOneRosterClient } from './oneroster-client.mjs'
@@ -157,6 +158,8 @@ export const rosters = createRosterService({
     endSessions: (userId) => Meteor.users.updateAsync({ _id: userId }, { $set: { 'services.resume.loginTokens': [] } }),
     createAccount,
     adminClaim: CONSTANTS.claims.admin._id,
+    // a district roster is connected by a verified school admin or this server's administrator (service.mjs schoolAdmin)
+    isServerAdmin: (userId) => isInstanceAdmin(userId),
     codeKey,
     seal: master ? (owner, text) => sealSecret({ master, owner, plaintext: text }) : null,
     open: master ? (owner, cipher) => openSecret({ master, owner, cipher }) : null,

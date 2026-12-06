@@ -29,7 +29,10 @@ import { classLink, cardLink, hashOf, newClassCode, newSecret, normalizeCode, sa
 import { treatedAsUnder13 } from './age-band.mjs'
 import { peopleFromText, cleanPeople } from './photo.mjs'
 import { MAX_TEAMS, TEAM_LIMIT_MESSAGE, activeMemberships, joinUpdate, membershipDisabledUpdate, membershipsOf } from '../teams/memberships.mjs'
+import { educationActive } from '../../imports/api/education/entitlement.mjs'
 
+export const PAST_TERM_REFUSAL = 'This class is from a past term. Copy it forward to add students.'
+export const PAST_TERM_JOIN_REFUSAL = 'This class is from a past term. Ask your teacher for this term\'s class code.'
 export const ATTESTATION_VERSION = '2026-12-03'
 export const ATTESTATION_TEXT = 'My school has authorized using Slatebox for my class.'
 export const NOT_SET_UP = Object.freeze({
@@ -37,6 +40,10 @@ export const NOT_SET_UP = Object.freeze({
   classlink: 'ClassLink is not set up on this server yet. An admin adds it in Admin › AI control › Integration apps.',
 })
 const LEFT_KEY = 'roster:left-the-class'
+// a district roster makes staff accounts from whatever the roster lists, so only a verified school admin connects one
+export const SCHOOL_ADMIN_REFUSAL = 'Connecting a whole school or district roster is for verified school admins: a team owner or admin with a verified school address, or a school admin who signs in through ClassLink. On a self-hosted server, its administrator. To add your own classes, choose My classes or type the names.'
+// the rostering vendors that say who a school admin is (their sign-in carries the role)
+const VENDOR_SOURCES = Object.freeze(['clever', 'classlink'])
 
 const refuse = (status, code, message) => {
   throw new RosterError(status, code, message)
@@ -65,13 +72,38 @@ export function createRosterService({ stores, io }) {
 
   async function person(principal) {
     if (!principal?.userId) refuse(401, 'unauthorized', 'Sign in first.')
-    const user = await users.findOne({ _id: principal.userId }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1, isAnonymous: 1, classroom: 1, profile: 1, emails: 1 } })
+    const user = await users.findOne({ _id: principal.userId }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1, isAnonymous: 1, classroom: 1, profile: 1, emails: 1, education: 1 } })
     if (!user || user.isAnonymous) refuse(403, 'forbidden', 'Save your account first.')
     return user
   }
 
   /** Whether the person oversees this connection: its owner (who connected it) or a roster admin of it. */
   const oversees = (connection, userId) => Boolean(connection) && (connection.ownerUserId === userId || (connection.adminUserIds || []).includes(userId))
+
+  /**
+   * A verified school admin, who may connect a district roster: this server's administrator (self-host), or a person who
+   *   (1) owns a team or holds its admin claim, and
+   *   (2) is a verified educator (a school address proven by link, Google or Microsoft sign-in; educationActive) or a
+   *       school admin a rostering vendor names (a ClassLink or Clever admin identity linked to the account).
+   * A teacher's own class roster (scope teacher, typed names) never needs it.
+   */
+  async function schoolAdmin(user) {
+    if (io.isServerAdmin && (await io.isServerAdmin(user._id))) return true
+    const teamAdmin = (Boolean(user.orgId) && user.isOrgOwner === true)
+      || Boolean(permissions && (await permissions.findOne({ userId: user._id, claimId: io.adminClaim })))
+    if (!teamAdmin) return false
+    if (educationActive(user.education, now())) return true
+    const mine = await identities.find({ userId: user._id, role: 'admin' }).toArray()
+    for (const row of mine) {
+      if (!VENDOR_SOURCES.includes(row.source) || row.archivedAt || row.tombstone) continue
+      const connection = await connections.findOne({ _id: row.connectionId })
+      if (connection && connection.status !== 'disconnected') return true
+    }
+    return false
+  }
+  async function requireSchoolAdmin(user) {
+    if (!(await schoolAdmin(user))) refuse(403, 'school_admin_only', SCHOOL_ADMIN_REFUSAL)
+  }
 
   async function connectionFor(principal, connectionId) {
     if (!isId(connectionId)) refuse(400, 'invalid_request', 'Name a school connection.')
@@ -302,6 +334,7 @@ export function createRosterService({ stores, io }) {
   }
 
   async function applyClasses(connection, plan, runAt) {
+    const restoring = new Set(plan.classes.restore)
     for (const cls of plan.classes.create) {
       const row = {
         _id: io.newId(), connectionId: connection._id, source: connection.source, externalId: cls.externalId,
@@ -319,14 +352,17 @@ export function createRosterService({ stores, io }) {
       let change = planned
       let row = await classes.findOne({ connectionId: connection._id, externalId: change.externalId })
       if (!row) continue
-      // last term's class is a read-only archive: a later sync may take people out of it, never put new students in
-      if (row.readOnly === true) change = { ...change, students: { ...change.students, add: [] } }
+      // last term's class is a read-only archive, and an archived class this sync does not bring back (a delta's enrollment
+      // in a class no longer listed) is closed: a sync may take people out of either, never put new students in
+      const closed = row.readOnly === true || (Boolean(row.archivedAt) && !restoring.has(row.externalId))
+      if (closed) change = { ...change, students: { ...change.students, add: [] } }
       const studentIds = [...(row.studentIds || []).filter((id) => !change.students.remove.includes(id)), ...change.students.add.filter((id) => !(row.studentIds || []).includes(id))]
       const coTeacherIds = [...(row.coTeacherIds || []).filter((id) => !change.coteachers.remove.includes(id)), ...change.coteachers.add.filter((id) => !(row.coTeacherIds || []).includes(id))]
       await classes.updateOne({ _id: row._id }, { $set: { ...change.set, studentIds, coTeacherIds } })
       if (change.set.name && row.projectId) await projects.updateOne({ _id: row.projectId }, { $set: { name: change.set.name } })
       row = await classes.findOne({ _id: row._id })
       if (!row.projectId) {
+        if (closed && row.archivedAt) continue
         if (await materializeClass(connection, row)) {
           row = await classes.findOne({ _id: row._id })
           await seatPeople(connection, row, { students: { add: row.studentIds, remove: [] }, coteachers: { add: row.coTeacherIds, remove: [] } })
@@ -422,6 +458,7 @@ export function createRosterService({ stores, io }) {
   async function connectOneRoster(principal, { baseUrl, clientId, clientSecret, tokenUrl = null, auth = 'oauth2', name = '' }) {
     const user = await person(principal)
     if (user.classroom?.student) refuse(403, 'forbidden', 'Student accounts cannot connect a school.')
+    await requireSchoolAdmin(user)
     if (!io.seal) refuse(503, 'unavailable', 'Set SLATEBOX_KEY_ENCRYPTION_KEY on this server to store school connection secrets.')
     if (!['oauth2', 'oauth1'].includes(auth)) refuse(400, 'invalid_request', 'auth is oauth2 or oauth1.')
     const probe = io.readers.oneroster({ credentials: { baseUrl, clientId, tokenUrl, auth } }, clientSecret)
@@ -454,8 +491,10 @@ export function createRosterService({ stores, io }) {
     if (connectionId) {
       connection = await connectionFor(principal, connectionId)
       if (connection.source !== 'csv') refuse(400, 'invalid_request', 'That connection is not a file upload.')
+      if ((connection.scope || 'district') !== 'teacher') await requireSchoolAdmin(user)
     } else {
       if (!['district', 'teacher'].includes(scope)) refuse(400, 'invalid_request', 'scope is district or teacher.')
+      if (scope === 'district') await requireSchoolAdmin(user)
       const _id = io.newId()
       connection = {
         _id, source: 'csv', districtId: `csv:${_id}`, name: titleOf(name) || (scope === 'teacher' ? 'My roster file' : 'School roster file'), scope, status: 'active',
@@ -478,6 +517,8 @@ export function createRosterService({ stores, io }) {
   /** Sync now (a person who oversees the connection). */
   async function syncNow(principal, connectionId) {
     const connection = await connectionFor(principal, connectionId)
+    // a feed a person connected re-reads the district (and makes staff accounts): still a verified school admin's
+    if (connection.source === 'oneroster' && (connection.scope || 'district') !== 'teacher') await requireSchoolAdmin(await person(principal))
     return run(connection, { trigger: 'now', actor: { kind: 'person', userId: principal.userId } })
   }
 
@@ -666,11 +707,10 @@ export function createRosterService({ stores, io }) {
     return io.readPhoto(principal, bytes)
   }
 
-  // last term's class (the rollover sweep set readOnly) or an archived one takes no new students, by any path: the same
-  // 403 and words as a share refused on its project (projects/core.mjs ARCHIVE_REFUSAL)
-  const PAST_TERM_REFUSAL = 'This class is from a past term and is read-only. Copy it forward from Classes to keep working on it.'
-  const refuseIfPastTerm = (row) => {
-    if (row.readOnly === true || row.archivedAt) refuse(403, 'read_only', PAST_TERM_REFUSAL)
+  // last term's class (the rollover sweep set readOnly) or an archived one takes no new students, by any path (typed
+  // names, the class code, a roster sync or file): 403 read_only, in the teacher's words or the student's
+  const refuseIfPastTerm = (row, words = PAST_TERM_REFUSAL) => {
+    if (row.readOnly === true || row.archivedAt) refuse(403, 'read_only', words)
   }
 
   async function classOf(principal, classId, { manage = true } = {}) {
@@ -903,7 +943,7 @@ export function createRosterService({ stores, io }) {
     if (!found) refuse(404, 'not_found', 'That class code does not work. Check it with your teacher.')
     const { row } = found
     if (secret && !(validSecret(secret) && sameHash(row.qrHash, hashOf(io.codeKey, 'qr', `${found.code}:${secret}`)))) refuse(404, 'not_found', 'That class link does not work. Ask your teacher for the new one.')
-    refuseIfPastTerm(row)
+    refuseIfPastTerm(row, PAST_TERM_JOIN_REFUSAL)
     if (treatedAsUnder13(row.ageBand)) refuse(403, 'card_needed', 'Use the sign-in card your teacher gave you.')
     if (!(row.studentIds || []).includes(studentId)) refuse(404, 'not_found', 'Pick your name from the list.')
     const connection = await connections.findOne({ _id: row.connectionId })
