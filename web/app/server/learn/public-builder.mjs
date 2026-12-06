@@ -64,6 +64,7 @@ import {
   artifactUrls, cleanScript, contrastRatio, holdsTruth, splitScript, urlKey, validateScript, wordCount,
 } from '../../imports/api/common/learn/course-script.mjs'
 import { ENGAGEMENT_KINDS, FIT, QUALITY_LIMITS, RUBRIC_KEYS, STEP_SECONDS, TEACHES, courseQuality, courseText, estimateMinutes, fitPromptText, interactionKindOf, isListingItem, lengthBudget, qualityBar, questionKindOf, registrableDomain } from '../../imports/api/common/learn/course-quality.mjs'
+import { METER_CEILINGS } from '../ai-control/catalogue.mjs'
 import { compileCourse, forClient } from '../../imports/api/common/learn/course-compile.mjs'
 import { JOURNEY_LIMITS, JOURNEY_PRESETS, journeyPromptText } from '../../imports/api/common/learn/course-journey.mjs'
 import { SCENES } from '../../imports/api/common/infographics/kit/scenes.mjs'
@@ -1411,6 +1412,19 @@ export function readinessOf(final, sections, { now = Date.now() } = {}) {
     const shown = item.id === 'rubric' && final.rubric?.stale ? { ...item, detail: `${item.detail ? `${item.detail} ` : ''}Scored before your latest change.` } : item
     return fix ? { ...shown, fix } : { ...shown }
   })
+  // publish refuses on every step that rests on facts and names no source (validateScript requireCites: an estimate
+  // or a chapter, not only the questions courseQuality's cites item reads). A TEST walk (2026-12-06) told the person
+  // "share it by link now" while publish refused on the overview's estimate: the checklist carries them too.
+  const uncited = list(final.problems).filter((p) => p.code === 'cites_required' || p.code === 'cites')
+  if (uncited.length && !items.some((item) => item.id === 'cites' && !item.pass)) {
+    const item = { id: 'cites', pass: false, severity: 'error', label: 'Every step that states facts cites a source in the course', detail: uncited.slice(0, 3).map((p) => p.message).join(' '), fixHint: 'Point each step named here at the source it rests on (one of the course\'s artifacts).' }
+    const fix = revise(named(item), item, `${item.fixHint} ${item.detail}`)
+    items.push(fix ? { ...item, fix } : item)
+  }
+  // and anything else publish would refuse on (forPublish: the slates, the policy, the title and badge rules): the
+  // checklist and the coaching never say "share it by link now" for a course publish would turn down
+  const other = list(final.problems).filter((p) => p.code !== 'cites_required' && p.code !== 'cites' && p.code !== 'contrast' && p.code !== 'cite_unknown')
+  if (other.length) items.push({ id: 'publish_ready', pass: false, severity: 'error', label: 'The course holds together for publishing', detail: other.slice(0, 3).map((p) => p.message).join(' '), fixHint: 'Revise or discard the section named here, then check again.' })
   // ok: it meets the catalog's bar too; usable: nothing outside the bar fails, so it publishes link only and is shared
   // with the author's team (the bar governs only the public catalog listing: course-quality.mjs qualityBar)
   const bar = qualityBar({ items })
@@ -1446,8 +1460,20 @@ export const GATE_WORDS = Object.freeze({
 })
 /** At most this many improvements are offered (and applied by one "yes"): one revision of each named section. */
 export const COACH_LIMITS = Object.freeze({ suggestions: 3, minWords: 4 })
+// what one agent call of a build may spend at most (the meter's ceiling): improve starts a call only while the build
+// has this much left, so its rounds never run past the build's spending limit (a TEST walk overran a guest's cap)
+export const IMPROVE_CALL_MICROS = METER_CEILINGS['course-public-build'] ?? 120_000
 // a suggestion that names nothing the person could point at ("add more content") is never offered
 const GENERIC = /^(?:(?:please\s+)?(?:add|include|provide|use|give|needs?|consider adding|could use|more)\b)?\s*(?:some\s+|more\s+|additional\s+|extra\s+|better\s+)*(?:content|detail|details|information|info|depth|examples?|engagement|interactivity|sources?|context|substance|material|clarity)(?:\s+(?:here|overall|throughout|in general))?\.?$/i
+// the review names sources and sections by their ids (a1, s2) for the agent that revises; the person never reads them
+const SOURCE_MOVE = /\s*\bfrom\s+a\d{1,3}\s+to\s+a\d{1,3}\b/g
+const TO_SOURCE = /\s+(?:to|from)\s+(?:source\s+)?a\d{1,3}\b(?=\s+(?:because|since|so|as|for|instead)\b|[.,;:]|$)/g
+const BARE_ID = /\s*\(?\b(?:source\s+|section\s+)?[as]\d{1,3}\b\)?/g
+/** A review finding in the person's words: internal source and section ids taken out, the sentence kept. */
+export function forPerson(text) {
+  return String(text || '').replace(SOURCE_MOVE, '').replace(TO_SOURCE, '').replace(BARE_ID, '')
+    .replace(/\s+([.,;:])/g, '$1').replace(/\s{2,}/g, ' ').trim()
+}
 /** Whether a suggestion's words are too generic to offer (they name no step, fact, source or gap). */
 export function isGenericAdvice(text) {
   const plainText = String(text || '').replace(/\s+/g, ' ').trim()
@@ -1481,12 +1507,12 @@ export function coachingOf({ rubric = null, quality = null, sections = [], tried
   // what the review scored lowest, named for the agent that revises (the person reads the plain words instead)
   const lift = weakest.length ? ` This should lift the course's ${weakest.join(' and ')}.` : ''
   const offer = (sectionId, text, message, itemId = null) => {
-    const said = words(text, 300)
+    const said = words(forPerson(text), 300)
     if (!sectionId || !titleOf(sectionId) || isGenericAdvice(said)) return
     candidates.push({ sectionId, section: titleOf(sectionId), text: said, message: words(message || said, PUBLIC_BUILD_LIMITS.revise), ...(itemId && { item: itemId }) })
   }
   // a revision never takes away what the bar counts (a TEST walk's "remove the poll" cost the course its engagement item)
-  const hold = ' Keep its polls, predictions and questions, its knowledge check and its sources.'
+  const hold = ' Keep its polls, predictions and questions, its knowledge check, its sources and every step\'s cites.'
   // the review's own findings, on the sections they name
   for (const f of list(rubric?.findings)) offer(f?.sectionId || null, f?.text, `${f?.text || ''}${lift}${hold}`)
   // the bar's own items the builder can fix (a section's missing check, a thin section, the camera journey)
@@ -2319,7 +2345,17 @@ export function createPublicCourseBuilder({
     let current = draft
     const applied = []
     const skipped = []
+    // room for one more call on the build's spending limit (null: not metered here, or its own key)
+    const room = async (calls) => {
+      const left = (await budgetOf(current))?.leftMicros
+      return !Number.isFinite(left) || left >= calls * IMPROVE_CALL_MICROS
+    }
     for (const sug of wanted) {
+      // each revision keeps room for the review that follows it
+      if (!(await room(2))) {
+        skipped.push(...wanted.slice(wanted.indexOf(sug)).map((rest) => ({ id: rest.id, sectionId: rest.sectionId, reason: 'build_spent', message: 'There is not enough agent time left on this build for that change.' })))
+        break
+      }
       try {
         const pending = await revising(principal, person, current, sug.sectionId, sug.message)
         const { index, section } = sectionOf(pending, sug.sectionId)
@@ -2337,7 +2373,8 @@ export function createPublicCourseBuilder({
     }
     let kept = true
     if (applied.length) {
-      current = await rescore(principal, person, current)
+      // the review runs only with room for it; else it stays stale and publish keeps the course link only for review
+      if (await room(1)) current = await rescore(principal, person, current)
       // worse than before: more of the bar's error items failing, or as many and a lower review (a review that could not
       // run is not compared: the changes stand and publish reviews them)
       const failingOf = (row) => { const q = qualityOf(row); return q ? q.items.filter((i) => !i.pass && i.severity !== 'warn').length : Infinity }
