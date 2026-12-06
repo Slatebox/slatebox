@@ -12,7 +12,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { gradeQuiz, readPlacements } from 'slateboxjs/workshops/model'
-import { seededLibraryCourses } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
+import { WALKED_LIBRARY_VERSIONS } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
 import { compileCourse } from '../web/app/imports/api/common/learn/course-compile.mjs'
 import { scriptFromCourse } from '../web/app/imports/api/common/learn/course-script.mjs'
 import { seedCoursePack } from '../web/app/server/learn/course-pack.mjs'
@@ -28,9 +28,11 @@ import {
 } from '../web/app/imports/api/common/learn/check-taking.mjs'
 import { libraryCollection } from './library-test-stores.mjs'
 
-// the courses production seeds, where the owner met the bug: the walked versions while the round 2 reworks wait for
-// their TEST walk (a rework's era checks are check groups, one question a stop)
-const entry = (slug) => seededLibraryCourses('prod').find((e) => e.slug === slug)
+// the walked versions, where the owner met the bug (classic era checks: a quiz board of several questions). Production
+// seeded them until the owner flipped it to the newest (2026-12-06, owner-authorized PROD course flip); learners still
+// on them answer these boards until their next open moves them, so the walked versions stay the ones tested here (a
+// rework's era checks are check groups, one question a stop)
+const entry = (slug) => WALKED_LIBRARY_VERSIONS[slug]
 const COURSES = { 'security-awareness': entry('security-awareness'), 'ai-2010-2026': entry('ai-2010-2026') }
 const ITEM = (slug) => `builtin-course-${slug}`
 const grade = { read: readPlacements, quiz: gradeQuiz }
