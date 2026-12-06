@@ -1,10 +1,10 @@
-%% slatebox:4c933eec89 rev:2 hash:c9184d63b1b223c4
+%% slatebox:4c933eec89 rev:5 hash:45bdac13d78cec5a
 flowchart LR
   ga_53ynn4ypeisi["Modules: Metering and audit<br>As of Slatebox/slatebox @ 655f45b<br>Metering and audit: Tracks usage and metering allowances, records the audit chain and events, and guards links against abuse. Each box is one area of its code, with what it holds, and links to its folder on GitHub.<br>Icons from Noun Project (public domain): code by BlockSurvey, hierarchy by Stephen Copinger.<br>Up: Components: Main application server ›"]
   subgraph ga_p76a2oaedxry["Metering and audit"]
-    ga_ohxouwevymqf["Link protection<br>data: slateLinkSecrets, slateLinkUnlocks"]
-    ga_qnwsmntwfrsf[/"Metering<br>methods: keys.*, meter.*"/]
-    ga_vlbz4c2ijvxu["Audit<br>data: auditChains, auditCheckpoints +4"]
+    ga_ohxouwevymqf["Link protection<br>Guards links against abuse"]
+    ga_qnwsmntwfrsf[/"Metering<br>Tracks usage and metering allowances"/]
+    ga_vlbz4c2ijvxu["Audit<br>Records audit chain and events"]
   end
   ga_vlbz4c2ijvxu <-->|"calls / reads and writes"| ga_qnwsmntwfrsf
   click ga_53ynn4ypeisi "https://app.slatebox.com/canvas/99be7c66e1" _blank

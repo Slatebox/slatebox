@@ -1,15 +1,15 @@
-%% slatebox:072ebefcee rev:2 hash:71f75414edd95942
+%% slatebox:072ebefcee rev:6 hash:2f3da97c792f9712
 flowchart LR
   ga_53ynn4ypeisi["Modules: Accounts and sign-in<br>As of Slatebox/slatebox @ 655f45b<br>Accounts and sign-in: Handles sign-in, single sign-on, OAuth and social login, LTI and SCIM provisioning, profiles, registration, and self-hosted setup. Each box is one area of its code, with what it holds, and links to its folder on GitHub.<br>Icons from Noun Project (public domain): Server by YOSHA, code by BlockSurvey, hierarchy by Stephen Copinger.<br>Up: Components: Main application server ›"]
   subgraph ga_ehix34o6o7cy["Accounts and sign-in"]
-    ga_3e7powbo45sj["OAuth<br>data: oauthClients, oauthCodes +5"]
-    ga_b5v6kzfp7pgl["Installs<br>data: installRegistrations, installStats"]
-    ga_gyxog5u2pv2r[/"SCIM<br>routes: /Groups, /Groups/:id +7"/]
-    ga_iswnv6wji4o2["Social signin<br>data: accountConfirmations +2"]
-    ga_l7jd6oba74a5("Self-host setup")
-    ga_n757ijzdpqcb("Profile")
-    ga_sqhzgnglfgzt["SSO<br>data: ssoConnections, ssoDomainClaims +3"]
-    ga_tknzopqozntl["Lti<br>data: ltiClasses, ltiGradeLinks +6"]
+    ga_3e7powbo45sj["OAuth<br>OAuth clients, codes, grants, and…"]
+    ga_b5v6kzfp7pgl["Install Registration<br>Self-host installation registration and…"]
+    ga_gyxog5u2pv2r[/"SCIM<br>User and group provisioning API routes"/]
+    ga_iswnv6wji4o2["Social signin<br>Social provider sign-in and account…"]
+    ga_l7jd6oba74a5("Self-host setup<br>Self-hosted setup guard and state")
+    ga_n757ijzdpqcb("Profile<br>Profile storage, imports, and integration…")
+    ga_sqhzgnglfgzt["SSO<br>Single sign-on connections, claims, and…"]
+    ga_tknzopqozntl["LTI Launch Provisioning<br>Launches, registrations, grade links and…"]
   end
   ga_gyxog5u2pv2r -->|"reads and writes"| ga_sqhzgnglfgzt
   ga_iswnv6wji4o2 -->|"uses"| ga_n757ijzdpqcb
