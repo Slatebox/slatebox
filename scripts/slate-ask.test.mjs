@@ -267,6 +267,21 @@ test('a pasted list for a flowchart asks for a drawing, not a board edit', () =>
   for (const said of ['Move Design to Engineering', 'Rename the board to Flowchart review', 'Add a flowchart card to Product']) assert.equal(asksForDrawingKind(said, plan), false, said)
 })
 
+// The launch-day welcome slate (growth/hn-welcome-ecosystem: ?ref=hn and ?ref=producthunt open "Where Slatebox fits"
+// instead of the launch plan) holds no board, so Ask Slatebox there is the canvas conversation: the same pasted list goes
+// to the canvas agent and is drawn (no chat card takes it), and "how do I connect my agent over MCP" is answered by the
+// agent-connect route, before any agent call (train c11 combo: the paste and MCP fixes on the slate HN visitors now see).
+test('on the HN/PH welcome slate (no board): a pasted list is drawn, the MCP question answered', async () => {
+  const { welcomeSlateContent } = await import('../web/app/server/first-slate-board.mjs')
+  const { routeChatIntent } = await import('../web/app/imports/api/common/chat-intents/route.mjs')
+  for (const welcome of ['hn', 'producthunt']) {
+    const content = welcomeSlateContent({ welcome, origin: 'https://app.slatebox.com/' })
+    assert.equal(content.nodes.filter((node) => node.options?.workshop || node.workshop).length, 0, `${welcome}: no board on the welcome slate`)
+  }
+  for (const said of pasted) assert.equal(routeChatIntent(said, { origin: 'https://app.slatebox.com/' }), null, said)
+  assert.equal(routeChatIntent('how do I connect my agent over MCP', { origin: 'https://app.slatebox.com/' })?.kind, 'agentConnect')
+})
+
 test('a drawing ask the board sentences refused (not "not understood") is drawn on the slate, on a lane board and a map', () => {
   const page = fs.readFileSync(new URL('../web/app/imports/ui/components/workshop/WorkshopConversation.jsx', import.meta.url), 'utf8')
   const helper = page.indexOf('function refusedDrawing(err, message) {\n    if (asksForDrawingKind(message, model)) return drawOnSlate(message)\n    throw err\n  }')
