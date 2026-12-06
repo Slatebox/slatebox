@@ -22,9 +22,19 @@ confuse with a published one. To try local engine changes, build
 
 ## Meteor 3.6
 
-- `web/app/package.json` sets `meteor.modern: false`. Meteor 3.6 turns the modern build stack on
-  (SWC transpiler, `@swc/helpers` imports) when it is unset; 3.5 left it off. Turning it on is a
-  separate change with its own client checks (the app's Babel plugin is not applied by SWC).
+- Modern build stack: `web/app/package.json` sets `meteor.modern: true` (SWC transpiler and
+  minifier) and `.meteor/packages` has `rspack`: Rspack builds the app code from the two
+  `mainModule` entries (client/main.jsx, server/main.js), Meteor builds the Atmosphere packages.
+  Settings are in `web/app/rspack.config.js`. What that means in practice:
+  - App code must be standard ESM: no imports nested in blocks (use `import()` or move them up).
+  - `import()` chunks are plain files under `/build-chunks/<id>.<hash>.js` (public/build-chunks,
+    written by the build, git-ignored), not Meteor's `/__meteor__/dynamic-import` fetch. sw.js keeps
+    them as static files; server/launch/static-cache.mjs serves them immutable.
+  - Never put `"sideEffects": false` in web/app/package.json: Rspack drops the whole app (the
+    entry imports client/main.jsx for its side effects).
+  - One Rspack client build (ES2015) serves both web.browser and web.browser.legacy; only the
+    Meteor packages still differ per arch.
+  - Build before/after sizes: `meteor build` then compare web.browser/*.js plus app/build-chunks.
 - Live updates: `packages.mongo.reactivity` is `["changeStreams","polling"]`. With
   `MONGO_OPLOG_URL` set, Meteor still opens an oplog tail per server whatever the order says.
 - `settings.metrics.methodTiming: true` logs one `[method-timing]` line per 5-minute window

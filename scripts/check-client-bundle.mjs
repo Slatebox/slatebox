@@ -39,8 +39,14 @@ const walk = dir => readdirSync(dir).flatMap(name => {
 })
 
 const eagerFiles = readdirSync(browser).filter(name => name.endsWith('.js')).map(name => join(browser, name))
-const dynamicFiles = existsSync(join(browser, 'dynamic')) ? walk(join(browser, 'dynamic')).filter(path => /\.[cm]?js$/.test(path)) : []
-const engineFile = (path, entry) => relative(browser, path).includes(`node_modules/slateboxjs/dist/${entry}`)
+// Meteor's bundler keeps each import() module under dynamic/ by its path; Rspack (web/app/rspack.config.js)
+// writes hashed chunks to app/build-chunks, so a chunk is known by what it holds.
+const meteorDynamic = existsSync(join(browser, 'dynamic')) ? walk(join(browser, 'dynamic')).filter(path => /\.[cm]?js$/.test(path)) : []
+const rspackChunks = existsSync(join(browser, 'app/build-chunks')) ? walk(join(browser, 'app/build-chunks')).filter(path => /\.js$/.test(path)) : []
+const dynamicFiles = [...meteorDynamic, ...rspackChunks]
+const holds = (path, ...markers) => { const text = readFileSync(path, 'utf8'); return markers.every(marker => text.includes(marker)) }
+const engineFile = (path, entry) => relative(browser, path).includes(`node_modules/slateboxjs/dist/${entry}`) ||
+  (rspackChunks.includes(path) && (entry === 'boards.cjs' ? holds(path, 'launchPlanKit') : holds(path, 'registerWorkshopRules', 'budgetRules')))
 const sum = files => files.reduce((total, file) => total + gz(file), 0)
 const now = {
   eager: sum(eagerFiles),

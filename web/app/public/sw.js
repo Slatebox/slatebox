@@ -27,7 +27,8 @@ const NEVER = [
   /^\/export(s)?(\/|$)/, /^\/webhooks?(\/|$)/, /^\/hooks(\/|$)/, /^\/llms/, /^\/openapi/, /^\/cdn-cgi\//, /^\/sw\.js$/,
   /^\/_oauth\//, /^\/attestations?(\/|$)/, /^\/installs?(\/|$)/, /^\/setup(\/|$)/, /^\/upload/, /^\/files?(\/|$)/,
 ]
-const STATIC = /^\/(fonts|brand|images|packages|integration-logos)\//
+// build-chunks: the app code Rspack splits off for later import() (file names carry a content hash).
+const STATIC = /^\/(fonts|brand|images|packages|integration-logos|build-chunks)\//
 
 /** How a request is answered here: 'page', 'bundle', 'static', or null (the network alone). */
 function strategyFor(request, origin) {

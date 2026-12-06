@@ -86,6 +86,7 @@ test('what the worker answers: pages, the app\'s code and files; never the API, 
   assert.equal(strategy('/0123abcd.js?meteor_js_resource=true'), 'bundle')
   assert.equal(strategy('/0123abcd.css?meteor_css_resource=true'), 'bundle')
   assert.equal(strategy('/fonts/fonts.css'), 'static')
+  assert.equal(strategy('/build-chunks/8648.7ed8944622879fc9.js'), 'static')
   assert.equal(strategy('/images/app/icon-192.png'), 'static')
   assert.equal(strategy('/manifest.webmanifest'), 'static')
   for (const path of ['/api/v1/slates', '/mcp', '/oauth/authorize', '/oauth/consent', '/sockjs/info', '/websocket', '/__meteor__/dynamic-import/fetch',

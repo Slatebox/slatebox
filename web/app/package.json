@@ -2,7 +2,6 @@
   "name": "slatebox-web",
   "private": false,
   "license": "MIT",
-  "sideEffects": false,
   "scripts": {
     "prestart": "node ../../scripts/enterprise-stage.mjs link",
     "start": "concurrently \"testim connect\" \"stripe listen --forward-to http://localhost:3000/stripehooks\" \"meteor run --settings ./settings.dev.json\"",
@@ -74,6 +73,7 @@
     "@simplewebauthn/server": "^14.1.0",
     "@stripe/react-stripe-js": "7.0.1",
     "@stripe/stripe-js": "10.2.1",
+    "@swc/helpers": "^0.5.23",
     "@use-gesture/react": "^10.3.1",
     "@zoom/appssdk": "^0.16.43",
     "ai": "7.0.184",
@@ -160,7 +160,7 @@
       "client": "client/main.jsx",
       "server": "server/main.js"
     },
-    "modern": false
+    "modern": true
   },
   "browser": {
     "./imports/ui/router.js": "./imports/ui/router.browser.js"
@@ -182,6 +182,13 @@
   "devDependencies": {
     "@babel/core": "^7.29.16",
     "@babel/plugin-transform-private-methods": "^7.25.9",
+    "@meteorjs/rspack": "^3.0.0",
+    "@rsdoctor/rspack-plugin": "^1.6.4",
+    "@rspack/cli": "^2.2.7",
+    "@rspack/core": "^2.2.7",
+    "@rspack/dev-server": "^2.2.1",
+    "@rspack/plugin-react-refresh": "^2.0.2",
+    "@swc/core": "^1.16.2",
     "concurrently": "^10.0.7",
     "eslint": "^8.56.0",
     "eslint-config-airbnb": "^19.0.4",
@@ -191,6 +198,7 @@
     "eslint-plugin-react": "^7.37.1",
     "eslint-plugin-react-hooks": "^4.6.0",
     "jsdom": "20.0.3",
-    "mermaid": "12.4.0"
+    "mermaid": "12.4.0",
+    "react-refresh": "^0.19.0"
   }
 }
