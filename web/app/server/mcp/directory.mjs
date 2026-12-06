@@ -142,6 +142,11 @@ export const DIRECTORY_TOOLS = Object.freeze([
     name: 'get_course_build',
     description: 'Read a course build: where it is (and, while the agent works, which step), its sections with their steps, the confirmed sources it may cite, the quality review and the agent time left. Without a build id, lists the person\'s recent builds.',
   },
+  // The quality bar never refuses (owner 2026-12-05): a built course comes with coaching, and a yes makes it better
+  {
+    name: 'improve_course_build',
+    description: 'Make the improvements a built course\'s coaching offers (the person\'s yes first): each one changes the section it names and is kept, then the course is reviewed again and its coaching says how it does now. Give the ids the person picked, or none for all of them. Counts toward the build\'s agent time and its revisions.',
+  },
   {
     name: 'revise_course_section',
     description: 'Change one section of a drafted course the way the person asks, in plain words. The change waits as a suggestion: show it with show_course (draftId and sectionId), then keep_course_section takes it and discard_course_section undoes it, as the person decides. Counts toward the build\'s agent time and its revisions.',
@@ -172,7 +177,7 @@ export const DIRECTORY_TOOLS = Object.freeze([
   },
   {
     name: 'publish_public_course',
-    description: 'Publish a drafted course to slatebox.com/courses under the author name the person gives: public on the open web at once and playable by anyone, after its sources are checked again and it passes the quality checks (a refusal lists what to fix). A course changed since its quality review is reviewed again first, using some of the build\'s agent time. Unlisted keeps it to people with the link. Publishing again from the same build adds a version that replaces the one learners play. Held for the person to agree first.',
+    description: 'Publish a drafted course to slatebox.com/courses under the author name the person gives: public on the open web at once and playable by anyone, after its sources are checked again. A course under the catalog\'s quality bar still publishes, link only, and waits in review for the catalog. A course changed since its quality review is reviewed again first, using some of the build\'s agent time. Unlisted keeps it to people with the link. Publishing again from the same build adds a version that replaces the one learners play. Held for the person to agree first.',
   },
   {
     name: 'list_my_courses',

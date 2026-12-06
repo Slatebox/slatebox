@@ -1095,7 +1095,7 @@ export function createLibraryCore(deps) {
     else if (status === 'all') selector.reviewStatus = { $in: ['submitted', 'in_review', 'changes_requested'] }
     else if (status === 'published') selector.status = 'published'
     else if (QUEUE_STATUSES.includes(status)) selector.reviewStatus = status
-    // public courses: reported (hidden or not) and auto_published, newest first
+    // public courses: reported (hidden or not), catalog_review (asked for the catalog under the bar) and auto_published, newest first
     else if (COURSE_QUEUE_STATUSES.includes(status)) Object.assign(selector, { kind: 'course', reviewStatus: status })
     if (input.kind) selector.kind = COURSE_QUEUE_STATUSES.includes(status) ? 'course' : input.kind
     // Where infographics are off, the queue holds none either (they cannot be opened or approved here).
@@ -1116,6 +1116,8 @@ export function createLibraryCore(deps) {
           moderation: {
             openReports: item.course?.reports?.open || 0, hidden: item.status === 'hidden', indexedBy: item.course?.indexedBy || null,
             sourcesFailed: (item.course?.sourcesFailed || []).length, ...(item.course?.reports?.hiddenAt && { hiddenAt: new Date(item.course.reports.hiddenAt).toISOString() }),
+            // its author asked for the catalog while it is under the quality bar: the bar's notes for the reviewer
+            ...(item.course?.catalog?.state === 'in_review' && { catalogRequest: { requestedAt: item.course.catalog.requestedAt ? new Date(item.course.catalog.requestedAt).toISOString() : null, notes: (item.course.catalog.notes || []).slice(0, 12), ...(item.course.catalog.rubric && { rubric: item.course.catalog.rubric }) } }),
           },
         }),
       })),

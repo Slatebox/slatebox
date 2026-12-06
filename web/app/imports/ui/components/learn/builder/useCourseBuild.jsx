@@ -234,6 +234,18 @@ export default function useCourseBuild({ call, ensureUser = async () => {}, init
     return out
   }, [choose, run, heard, setTouched])
 
+  /**
+   * The person's yes to the coaching (owner 2026-12-05: the quality bar never refuses; Slatebox makes the course better
+   * in the conversation): the improvements offered are made, kept, and the course reviewed again.
+   */
+  const improve = useCallback(async () => {
+    const now = draftRef.current
+    if (!now?.draftId) return null
+    const out = await run(() => callRef.current('courses.build.improve', { draftId: now.draftId }))
+    if (out) { (out.improved?.applied || []).forEach((a) => setTouched(a.sectionId)); heard(out) }
+    return out
+  }, [run, heard, setTouched])
+
   /** The preview's answer to one component: checked against the draft's keys, saved nowhere. */
   const tryAnswer = useCallback((input) => callRef.current('courses.build.try', { draftId: draftRef.current.draftId, ...(previewing && { sectionId: previewing }), ...input }), [previewing])
 
@@ -251,7 +263,7 @@ export default function useCourseBuild({ call, ensureUser = async () => {}, init
 
   return {
     draft, value, setValue, target, setTarget, picks, pick: (name, v) => setPicks((had) => ({ ...had, [name]: v })), busy, notice, setNotice, shown,
-    preview, previewing, published, touched, mode, send, skip, retry, act, fix, tryAnswer, publish, done, reset, loadPreview,
+    preview, previewing, published, touched, mode, send, skip, retry, act, fix, improve, tryAnswer, publish, done, reset, loadPreview,
     shared, setShared, share, startShared, attachments, attach, unattach, upgrade, setUpgrade, said, slate, setSlate,
   }
 }

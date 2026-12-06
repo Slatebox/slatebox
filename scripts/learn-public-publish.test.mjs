@@ -276,15 +276,90 @@ test('the policy reads the final text: blocked content and a badge that claims a
   assert.doesNotMatch(learnerText(fixtureDraft('ann').entry), /check phrase|arxiv\.org/)
 })
 
-test('the quality gate refuses a course that is not ready, every failing item listed, and takes no publish', async () => {
-  const thin = fixtureDraft('ann', { fields: { rubric: null } })
-  const w = world({ drafts: [thin] })
-  await assert.rejects(w.publisher.publish(ANN, { draftId: 'draft-ann' }), (e) => e.status === 422 && e.code === 'quality_failed' && e.details.items.some((i) => i.id === 'rubric') && /Quality review/.test(e.message))
+// Changed 2026-12-05 with the owner's rule "we should make their work better in conversation, but not just refuse to
+// build it": this test asserted that a course under the quality review's bar is refused. The bar now governs only the
+// public catalog listing (course-quality.mjs LISTING_ITEMS); the refusal below stays for what keeps a course from being
+// a course at all (an uncited question). The below-bar path is covered by the tests that follow.
+test('the quality gate refuses a course that is not a course yet (an uncited question), every failing item listed, and takes no publish', async () => {
   const uncited = fixtureDraft('ann')
   delete uncited.entry.script.steps.find((s) => s.id === 'c2').cites
   const w2 = world({ drafts: [uncited] })
   await assert.rejects(w2.publisher.publish(ANN, { draftId: 'draft-ann' }), (e) => e.code === 'quality_failed' && e.details.items.some((i) => i.id === 'cites'))
-  assert.deepEqual([...w.taken, ...w2.taken], [])
+  assert.deepEqual(w2.taken, [])
+})
+
+const BELOW_BAR = { scores: { accuracy: 4, clarity: 4, depth: 3, engagement: 4, sources: 2 }, mean: 3.4, findings: [{ sectionId: 's1', text: 'The timeline has no source for the 1961 date.' }] }
+
+test('a course under the quality bar still publishes: link only, playable and shareable with the team, never refused', async () => {
+  const w = world({ drafts: [fixtureDraft('ann', { fields: { rubric: BELOW_BAR } })] })
+  const out = await w.publisher.publish(ANN, { draftId: 'draft-ann', visibility: 'unlisted' })
+  assert.equal(out.status, 'published')
+  assert.equal(out.course.visibility, 'unlisted')
+  assert.equal(out.course.catalog, 'link_only')
+  assert.equal(out.listing.state, 'link_only')
+  assert.match(out.listing.words, /Anyone with the link can play it, and your team can earn its badge/)
+  assert.deepEqual(w.taken, ['ann'], 'it is a real publish')
+  const item = await w.items.findOne({ _id: out.itemId })
+  assert.equal(item.course.gate.meetsBar, false)
+  assert.ok(item.course.gate.below.some((note) => /Quality review/.test(note)), 'the bar\'s notes stay with the course')
+  // playable by anyone holding the link: real slates, read by address, out of the catalog
+  const version = await w.versions.findOne({ itemId: out.itemId, n: 1 })
+  const root = w.course.slates.docs.find((doc) => doc._id === version.compiled.rootSlateId)
+  assert.ok(root, 'its slates are real slate documents')
+  assert.equal(root.options.isUnlisted, true)
+  assert.equal(courseSlateCap(root, { _id: 'guest1' }, 'EDIT'), 'READ', 'a teammate with the link plays it')
+  const listed = await w.library.list({ kind: 'visitor' }, { kind: 'course' })
+  assert.equal(listed.items.some((i) => i.id === out.itemId), false, 'not in the catalog')
+  const read = await w.library.get({ kind: 'visitor' }, { itemId: out.slug })
+  assert.equal(read.item.id ?? read.item._id ?? out.itemId, out.itemId, 'its page opens for anyone with the link')
+})
+
+test('asked for the catalog under the bar: it publishes link only and waits in the review queue with the bar\'s notes (in review, not refused)', async () => {
+  const w = world({ drafts: [fixtureDraft('ann', { fields: { rubric: BELOW_BAR } })] })
+  const out = await w.publisher.publish(ANN, { draftId: 'draft-ann' })
+  assert.equal(out.status, 'published')
+  assert.equal(out.reviewStatus, 'catalog_review')
+  assert.equal(out.course.visibility, 'unlisted', 'link only until a reviewer lists it')
+  assert.equal(out.listing.state, 'in_review')
+  assert.match(out.listing.words, /in review for the public catalog/)
+  const item = await w.items.findOne({ _id: out.itemId })
+  assert.equal(item.course.catalog.state, 'in_review')
+  assert.ok(item.course.catalog.notes.some((note) => /sources/.test(note)), 'the lowest score, named for the reviewer')
+  assert.ok(item.course.catalog.notes.some((note) => /1961/.test(note)), 'and the review\'s own findings')
+  assert.deepEqual(item.course.catalog.rubric.scores, BELOW_BAR.scores)
+  assert.ok(await w.events.findOne({ itemId: out.itemId, type: 'catalog_requested' }))
+  const listed = await w.library.list({ kind: 'visitor' }, { kind: 'course' })
+  assert.equal(listed.items.some((i) => i.id === out.itemId), false, 'not listed while it waits')
+  // a course at the bar lists at once, as before
+  const w2 = world({ drafts: [fixtureDraft('ann')] })
+  const good = await w2.publisher.publish(ANN, { draftId: 'draft-ann' })
+  assert.equal(good.course.visibility, 'public')
+  assert.equal(good.listing.state, 'listed')
+  assert.equal(good.reviewStatus, 'auto_published')
+})
+
+test('a link-only course under the bar asks for the catalog later: setVisibility public sends it to review, not into the catalog', async () => {
+  const w = world({ drafts: [fixtureDraft('ann', { fields: { rubric: BELOW_BAR } })] })
+  const out = await w.publisher.publish(ANN, { draftId: 'draft-ann', visibility: 'unlisted' })
+  const asked = await w.publisher.setVisibility(ANN, { itemId: out.itemId, visibility: 'public' })
+  assert.equal(asked.course.visibility, 'unlisted')
+  assert.equal(asked.listing.state, 'in_review')
+  const item = await w.items.findOne({ _id: out.itemId })
+  assert.equal(item.reviewStatus, 'catalog_review')
+  // and back to link only withdraws the request
+  const back = await w.publisher.setVisibility(ANN, { itemId: out.itemId, visibility: 'unlisted' })
+  assert.equal(back.listing.state, 'link_only')
+})
+
+test('check says a course under the bar is ready to publish and share, and that the catalog would review it', async () => {
+  const w = world({ drafts: [fixtureDraft('ann', { fields: { rubric: BELOW_BAR } })] })
+  const checked = await w.publisher.check(ANN, { draftId: 'draft-ann' })
+  assert.equal(checked.ready, true)
+  assert.equal(checked.meetsBar, false)
+  assert.ok(checked.listing.below.some((label) => /Quality review/.test(label)))
+  const w2 = world({ drafts: [fixtureDraft('ann')] })
+  const good = await w2.publisher.check(ANN, { draftId: 'draft-ann' })
+  assert.deepEqual([good.ready, good.meetsBar, good.listing], [true, true, undefined])
 })
 
 test('the author\'s own near copy is refused ("update your existing course instead")', async () => {

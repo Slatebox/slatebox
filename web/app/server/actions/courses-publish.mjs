@@ -6,7 +6,8 @@
 //   courses.setVisibility  public (in the catalog) or unlisted (link only, never indexed)
 //   courses.report         wrong facts, harmful, spam, copyright or other; guests too, counted by account and address
 //   courses.rate           1 to 5, a learner who started the course
-//   courses.feature        administrators, from Library review: index, staff pick, unindex, hide, restore
+//   courses.feature        administrators, from Library review: index, staff pick, unindex, hide, restore; and list or
+//                          keep_link_only for a course its author asked to list while under the quality bar
 //   courses.mine           the courses you published, any status (u11)
 //   courses.unpublish      take your course down: off the catalog, its page and its slates closed (u11)
 import { defineAction } from './registry.mjs'
@@ -35,15 +36,17 @@ export const courseShape = {
     staffPick: { type: 'boolean' },
     rating: { type: 'object', properties: { average: { type: ['number', 'null'] }, count: { type: 'integer' } } },
     checking: { type: 'boolean', description: 'Reports hid it while an administrator checks it ("This course is being checked.").' },
+    catalog: { type: 'string', enum: ['listed', 'in_review', 'link_only'], description: 'Where it stands with the public catalog: listed, in_review (its author asked to list it while it is under the quality bar; link only until a reviewer lists it) or link_only.' },
   },
 }
+const listingShape = { type: 'object', description: 'Where the course stands with the public catalog (state listed, in_review or link_only) and what to tell the person (words).', properties: { state: { type: 'string' }, words: { type: 'string' } } }
 
 export const coursesPublish = defineAction({
   ...write,
   id: 'courses.publish',
   title: 'Publish a course',
   description:
-    'Publish a course you built with the course builder (draftId). It is public at once: in the course catalog under New, on its own page, and playable by anyone, but search engines and agents do not index it until an administrator does or learners finish and rate it well. Before publishing, every source checked more than 24 hours ago is checked again, a course changed since its quality review is reviewed again (one agent call on the build; 503 agent_unavailable when that review cannot run), and the course passes the quality gate and the content rules (422 quality_failed lists each item to fix; 422 sources_unconfirmed names the sources that could not be confirmed). authorName: the name people see as the author (a guest must give one; no email is asked; it can\'t say Slatebox, "official" or a brand). topic: one of the catalog\'s topics (the agent\'s pick by default). tags: up to 5. visibility unlisted keeps it out of the catalog (link only). Publishing again from the same draft adds a version only when the course changed. Publishes a day are capped by account (429). The person agrees first.',
+    'Publish a course you built with the course builder (draftId). It is public at once: in the course catalog under New, on its own page, and playable by anyone, but search engines and agents do not index it until an administrator does or learners finish and rate it well. Before publishing, every source checked more than 24 hours ago is checked again, a course changed since its quality review is reviewed again (one agent call on the build; 503 agent_unavailable when that review cannot run), and the course passes the quality gate and the content rules (422 quality_failed lists each item to fix; 422 sources_unconfirmed names the sources that could not be confirmed). authorName: the name people see as the author (a guest must give one; no email is asked; it can\'t say Slatebox, "official" or a brand). topic: one of the catalog\'s topics (the agent\'s pick by default). tags: up to 5. visibility unlisted keeps it out of the catalog (link only). The quality bar governs only the catalog listing: a course under it still publishes, link only (anyone with the link plays it, a team earns its badge), and with visibility public it waits in review for the catalog (listing.state in_review; tell the person it is in review, never that it was refused). Publishing again from the same draft adds a version only when the course changed. Publishes a day are capped by account (429). The person agrees first.',
   scope: 'slates:share',
   principals: ['person', 'guest', 'agent'],
   confirm: true,
@@ -60,7 +63,7 @@ export const coursesPublish = defineAction({
     properties: {
       itemId: { type: 'string' }, slug: { type: 'string' }, url: { type: 'string', description: 'The course page.' }, status: { type: 'string' },
       reviewStatus: { type: ['string', 'null'] }, version: { type: 'integer' }, changed: { type: 'boolean', description: 'false: published again with nothing changed (no new version).' },
-      course: courseShape,
+      course: courseShape, listing: listingShape,
     },
     required: ['itemId', 'slug', 'url', 'status', 'version', 'course'],
   },
@@ -76,14 +79,14 @@ export const coursesSetVisibility = defineAction({
   ...write,
   id: 'courses.setVisibility',
   title: 'Set who finds a course',
-  description: 'For a course\'s author: public (listed in the course catalog) or unlisted (only people with the link; never indexed by search engines or agents). Making it unlisted also takes back an administrator\'s index or staff pick.',
+  description: 'For a course\'s author: public (listed in the course catalog) or unlisted (only people with the link; never indexed by search engines or agents). Making it unlisted also takes back an administrator\'s index or staff pick. public on a course under the quality bar sends it to review for the catalog (listing.state in_review) instead of listing it.',
   scope: 'slates:share',
   principals: ['person', 'guest', 'agent'],
   idempotent: true,
   replay: 'rerun',
   mounts: { ddp: true, http: { method: 'POST', path: '/courses/{itemId}/visibility', operationId: 'setCourseVisibility' } },
   input: object({ itemId: courseRef, visibility: { type: 'string', enum: [...COURSE_VISIBILITY] } }, ['itemId', 'visibility']),
-  output: { type: 'object', properties: { itemId: { type: 'string' }, slug: { type: 'string' }, url: { type: 'string' }, status: { type: 'string' }, course: courseShape }, required: ['itemId', 'status', 'course'] },
+  output: { type: 'object', properties: { itemId: { type: 'string' }, slug: { type: 'string' }, url: { type: 'string' }, status: { type: 'string' }, course: courseShape, listing: listingShape }, required: ['itemId', 'status', 'course'] },
   // Hints (OpenAI plugin review rescan, 2026-12-04): openWorldHint true, because public lists the course in the open
   // web catalog for anyone to find. destructiveHint true, because unlisted takes it out of the catalog for everyone and
   // takes back an administrator's index or staff pick, which the author cannot restore.
@@ -131,7 +134,7 @@ export const reviewFeature = defineAction({
   ...write,
   id: 'courses.feature',
   title: 'Index or feature a course',
-  description: 'For administrators: a public course in the review queue. index: search engines and agents may index it; staff_pick: index it and show it under Staff picks; unindex: take both back; hide: take it out of sight while you check it (its page says "This course is being checked."); restore: show it again, its open reports answered. An unlisted course is never indexed (409 unlisted).',
+  description: 'For administrators: a public course in the review queue. index: search engines and agents may index it; staff_pick: index it and show it under Staff picks; unindex: take both back; hide: take it out of sight while you check it (its page says "This course is being checked."); restore: show it again, its open reports answered; list: a course its author asked to list while under the quality bar (Catalog requests) goes into the catalog; keep_link_only: it stays link only, still shared by its author (409 not_in_review when nobody asked). An unlisted course is never indexed (409 unlisted).',
   toolset: 'learning',
   scope: 'library:review',
   principals: ['person', 'agent'],

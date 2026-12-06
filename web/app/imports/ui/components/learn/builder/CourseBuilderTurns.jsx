@@ -11,7 +11,7 @@ import Chip from '@mui/material/Chip'
 import Typography from '@mui/material/Typography'
 import ChatTurn, { ChatThinking } from '../../ChatTurn'
 import {
-  ACTION_LABELS, BUILDER_WORDS, RESOURCE_WORDS, STATUS_WORDS, budgetLine, checklistView, resourceChip, revealed, sectionActions, sectionSummary, workingWords,
+  ACTION_LABELS, BUILDER_WORDS, RESOURCE_WORDS, STATUS_WORDS, budgetLine, checklistView, coachingView, publishedWords, resourceChip, revealed, sectionActions, sectionSummary, workingWords,
 } from '../../../../api/common/learn/course-builder-ui.mjs'
 
 // The resources Slatebox read, one line each (title, who wrote it, how long), and any it could not read, with why.
@@ -129,6 +129,30 @@ function SectionCard({ section, budget, busy, previewing, onAction, onFocus }) {
   )
 }
 
+// What Slatebox says once the course is built (owner 2026-12-05: the quality bar never refuses): how it did in plain
+// words, the improvements worth most, and a yes that makes them (courses.build.improve)
+function Coaching({ coaching, budget, busy, onImprove }) {
+  const view = coachingView(coaching, budget)
+  if (!view) return null
+  return (
+    <Box data-builder-coaching={view.meetsBar ? 'meets' : 'below'}>
+      <Typography variant="body2" sx={{ lineHeight: 1.5 }}>{view.summary}</Typography>
+      {view.suggestions.length > 0 && (
+        <>
+          <Typography variant="body2" sx={{ mt: 1, fontWeight: 600 }}>Here is what would lift it most:</Typography>
+          <Box component="ul" sx={{ m: 0, mt: 0.5, pl: 2.5 }}>
+            {view.suggestions.map((s) => <Typography component="li" variant="body2" key={s.id} data-coaching-suggestion={s.id}>{s.text}</Typography>)}
+          </Box>
+          {view.ask && <Typography variant="body2" sx={{ mt: 1 }}>{view.ask}</Typography>}
+          {view.canImprove && onImprove && (
+            <Button size="small" variant="contained" disableElevation disabled={busy} onClick={onImprove} data-builder-improve="" sx={{ mt: 1, textTransform: 'none' }}>{view.label}</Button>
+          )}
+        </>
+      )}
+    </Box>
+  )
+}
+
 function Checklist({ quality, budget, busy, onFix, onPublish }) {
   const view = checklistView(quality, budget)
   if (!view) return null
@@ -152,7 +176,7 @@ function Checklist({ quality, budget, busy, onFix, onPublish }) {
           </Box>
         ))}
       </Box>
-      <Typography variant="body2" sx={{ mt: 1.25 }} color={view.ok ? 'success.main' : 'text.secondary'}>{view.ok ? BUILDER_WORDS.checklistOk : BUILDER_WORDS.checklistWait}</Typography>
+      <Typography variant="body2" sx={{ mt: 1.25 }} color={view.meetsBar ? 'success.main' : 'text.secondary'} data-checklist-state={view.meetsBar ? 'meets' : view.usable ? 'share' : 'wait'}>{view.meetsBar ? BUILDER_WORDS.checklistOk : view.usable ? BUILDER_WORDS.checklistShare : BUILDER_WORDS.checklistWait}</Typography>
       {view.ok && <Button variant="contained" disableElevation disabled={busy} onClick={onPublish} data-builder-publish="" sx={{ mt: 1, textTransform: 'none' }}>{BUILDER_WORDS.publish}</Button>}
     </Box>
   )
@@ -167,7 +191,7 @@ function Checklist({ quality, budget, busy, onFix, onPublish }) {
  * published    the published course ({ url, title, visibility }), or null
  * onFocusSection(sectionId | null)  the author points at or tabs into a part's card (the live slate flies there)
  */
-export default function CourseBuilderTurns({ draft, shown = Infinity, picks = {}, busy = false, previewing = null, published = null, onPick, onSkip, onAction, onFix, onPublish, onRetry, onNew, onFocusSection = null, shared = null, said = [], upgrade = null, onStart = null, onGetPro = null }) {
+export default function CourseBuilderTurns({ draft, shown = Infinity, picks = {}, busy = false, previewing = null, published = null, onPick, onSkip, onAction, onFix, onPublish, onRetry, onNew, onFocusSection = null, shared = null, said = [], upgrade = null, onStart = null, onGetPro = null, onImprove = null }) {
   const fromResources = draft?.from === 'resources'
   const budget = draft?.budget || null
   const money = draft?.stage === 'ready' ? budgetLine(budget) : null
@@ -236,6 +260,14 @@ export default function CourseBuilderTurns({ draft, shown = Infinity, picks = {}
         </ChatTurn>
       ))}
       {allIn && money && <ChatTurn who="slatebox" data-builder-budget={money.tone}>{money.text}</ChatTurn>}
+      {allIn && !published && draft.coaching && (
+        <ChatTurn who="slatebox">
+          <Coaching coaching={draft.coaching} budget={budget} busy={busy} onImprove={onImprove} />
+        </ChatTurn>
+      )}
+      {allIn && draft.improved && (
+        <ChatTurn who="slatebox" data-builder-improved="">{`${draft.improved.applied.length ? `I made ${draft.improved.applied.length === 1 ? 'that change' : `${draft.improved.applied.length} changes`} and reviewed the course again.` : 'I could not make those changes just now.'}${draft.improved.skipped.length ? ` ${draft.improved.skipped.length === 1 ? 'One' : draft.improved.skipped.length} could not be made: ${draft.improved.skipped.map((s) => s.message || s.reason).join(' ')}` : ''}`}</ChatTurn>
+      )}
       {allIn && !published && (
         <ChatTurn who="slatebox">
           <Checklist quality={draft.quality} budget={budget} busy={busy} onFix={onFix} onPublish={onPublish} />
@@ -243,7 +275,7 @@ export default function CourseBuilderTurns({ draft, shown = Infinity, picks = {}
       )}
       {published && (
         <ChatTurn who="slatebox" data-builder-published="">
-          <Typography variant="body2">{published.visibility === 'unlisted' ? 'Published. Only people with the link can find it.' : 'Published. Anyone can find it in the course catalog and play it.'}</Typography>
+          <Typography variant="body2">{publishedWords(published)}</Typography>
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1 }}>
             <Button size="small" variant="contained" disableElevation href={published.url} sx={{ textTransform: 'none' }}>Open the course page</Button>
             <Button size="small" variant="outlined" onClick={onNew} sx={{ textTransform: 'none' }}>{BUILDER_WORDS.newCourse}</Button>

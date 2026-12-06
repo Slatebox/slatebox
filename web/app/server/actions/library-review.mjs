@@ -20,11 +20,11 @@ export const reviewQueue = defineAction({
   id: 'library.review.queue',
   title: 'Review queue',
   description:
-    'For administrators: library items to review, oldest first: waiting (submitted and changes requested, the default), in_review, changes_requested, rejected, published or all. Each with its author, kind, the version waiting, whether it updates a published item, how long it has waited and the last message. source migration lists the slates moved from Community slates. Public courses publish through the course builder and are listed newest first: reported (people reported it, or a source no longer checks out; moderation says how many reports are open and whether it is hidden) and auto_published (published, not looked at yet); courses.feature indexes, features, hides or restores one.',
+    'For administrators: library items to review, oldest first: waiting (submitted and changes requested, the default), in_review, changes_requested, rejected, published or all. Each with its author, kind, the version waiting, whether it updates a published item, how long it has waited and the last message. source migration lists the slates moved from Community slates. Public courses publish through the course builder and are listed newest first: reported (people reported it, or a source no longer checks out; moderation says how many reports are open and whether it is hidden), catalog_review (its author asked to list it in the catalog while it is under the quality bar; moderation.catalogRequest holds the notes on what it misses) and auto_published (published, not looked at yet); courses.feature indexes, features, hides, restores, lists or keeps one link only.',
   kind: 'read',
   mounts: { ddp: true, http: { method: 'GET', path: '/library/review', operationId: 'listLibraryQueue' } },
   input: object({
-    status: { type: 'string', enum: ['waiting', 'submitted', 'in_review', 'changes_requested', 'rejected', 'published', 'all', 'reported', 'auto_published'], default: 'waiting' },
+    status: { type: 'string', enum: ['waiting', 'submitted', 'in_review', 'changes_requested', 'rejected', 'published', 'all', 'reported', 'catalog_review', 'auto_published'], default: 'waiting' },
     kind: kindInput,
     source: { type: 'string', enum: ['migration'] },
     cursor: cursorInput,

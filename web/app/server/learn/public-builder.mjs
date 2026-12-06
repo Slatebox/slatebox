@@ -63,7 +63,7 @@ import {
   ARTIFACT_TYPES, ERA_PALETTES, QUESTION_TYPES, SCRIPT_LIMITS, SCRIPT_VERSION, BODY_CONTRAST, DISPLAY_CONTRAST,
   artifactUrls, cleanScript, contrastRatio, holdsTruth, splitScript, urlKey, validateScript, wordCount,
 } from '../../imports/api/common/learn/course-script.mjs'
-import { ENGAGEMENT_KINDS, FIT, QUALITY_LIMITS, RUBRIC_KEYS, RUN_MAX, STEP_SECONDS, TEACHES, courseQuality, courseText, estimateMinutes, fitPromptText, interactionKindOf, lengthBudget, questionKindOf, registrableDomain } from '../../imports/api/common/learn/course-quality.mjs'
+import { ENGAGEMENT_KINDS, FIT, QUALITY_LIMITS, RUBRIC_KEYS, RUN_MAX, STEP_SECONDS, TEACHES, courseQuality, courseText, estimateMinutes, fitPromptText, interactionKindOf, isListingItem, lengthBudget, qualityBar, questionKindOf, registrableDomain } from '../../imports/api/common/learn/course-quality.mjs'
 import { compileCourse, forClient } from '../../imports/api/common/learn/course-compile.mjs'
 import { JOURNEY_LIMITS, JOURNEY_PRESETS, journeyPromptText } from '../../imports/api/common/learn/course-journey.mjs'
 import { SCENES } from '../../imports/api/common/infographics/kit/scenes.mjs'
@@ -1755,7 +1755,7 @@ function sectionNamed(detail, sections) {
  * long ago, a copy of another course, the size) carry no fix: publish says what to do. Publish also compares the
  * course with other public courses, which this list does not.
  *   final     finalScript's output; sections: the draft's sections (sectionId, kind, status, title, advice, step ids)
- * → { ok, items: [{ id, label, pass, severity, detail?, fixHint?, fix?: { action: 'revise'|'keep', sectionId, message? } }] }
+ * → { ok, usable, meetsBar, items: [{ id, label, pass, severity, detail?, fixHint?, fix?: { action: 'revise'|'keep', sectionId, message? } }] }
  */
 export function readinessOf(final, sections, { now = Date.now() } = {}) {
   const result = courseQuality({
@@ -1817,9 +1817,110 @@ export function readinessOf(final, sections, { now = Date.now() } = {}) {
     const shown = item.id === 'rubric' && final.rubric?.stale ? { ...item, detail: `${item.detail ? `${item.detail} ` : ''}Scored before your latest change.` } : item
     return fix ? { ...shown, fix } : { ...shown }
   })
-  return { ok: items.every((item) => item.pass || item.severity !== 'error'), items }
+  // ok: it meets the catalog's bar too; usable: nothing outside the bar fails, so it publishes link only and is shared
+  // with the author's team (the bar governs only the public catalog listing: course-quality.mjs qualityBar)
+  const bar = qualityBar({ items })
+  return { ok: items.every((item) => item.pass || item.severity !== 'error'), usable: bar.usable, meetsBar: bar.meetsBar, items }
 }
 
+
+// ---- coaching: the quality bar never refuses (owner 2026-12-05) -------------------------------------------------------
+/**
+ * The quality review's dimensions in plain words: what a low score means for the person, never the number.
+ */
+export const RUBRIC_WORDS = Object.freeze({
+  accuracy: 'some facts need firmer support',
+  clarity: 'some parts could be clearer',
+  depth: 'it stays near the surface in places',
+  engagement: 'learners need more to do',
+  sources: 'it leans on too few sources',
+})
+/** The catalog bar's own items as a person reads them, on the section they name (the item's numbers stay in the checklist). */
+export const GATE_WORDS = Object.freeze({
+  steps: 'it is short for the length you picked: add an exhibit or a question',
+  exhibits: 'add another exhibit with its source',
+  sections: 'give it its own exhibit, so it stands as a section',
+  era_checks: 'its knowledge check needs more questions',
+  engagement: 'add a poll or a prediction between its exhibits',
+  time: 'bring it to the length you picked',
+  'interaction-variety': 'vary what learners do here: not the same kind of question each time',
+  'interaction-runs': 'break up the run of the same kind of question',
+  'column-share': 'swap a sorting question for a different kind',
+  'interaction-fit': 'match each question to what it teaches',
+  'interaction-useful': 'give learners something to keep from it',
+})
+/** At most this many improvements are offered (and applied by one "yes"): one revision of each named section. */
+export const COACH_LIMITS = Object.freeze({ suggestions: 3, minWords: 4 })
+// a suggestion that names nothing the person could point at ("add more content") is never offered
+const GENERIC = /^(?:(?:please\s+)?(?:add|include|provide|use|give|needs?|consider adding|could use|more)\b)?\s*(?:some\s+|more\s+|additional\s+|extra\s+|better\s+)*(?:content|detail|details|information|info|depth|examples?|engagement|interactivity|sources?|context|substance|material|clarity)(?:\s+(?:here|overall|throughout|in general))?\.?$/i
+/** Whether a suggestion's words are too generic to offer (they name no step, fact, source or gap). */
+export function isGenericAdvice(text) {
+  const plainText = String(text || '').replace(/\s+/g, ' ').trim()
+  if (!plainText) return true
+  if (plainText.split(' ').length < COACH_LIMITS.minWords) return true
+  return GENERIC.test(plainText.replace(/^(?:this section|the course|it)\s+(?:needs|could use|should have)\s+/i, ''))
+}
+
+/**
+ * What Slatebox says once a course is built (the conversation; every surface): how it scored in plain words (no raw
+ * numbers), whether it can be shared now, and the 2 or 3 improvements worth most, from the quality review's own
+ * findings first (on the sections they name), then the bar's own items the builder can fix, each specific (it names
+ * the section and what is missing) and each one revision of its section. Pure.
+ *   rubric   the draft's quality review ({ scores, findings: [{ sectionId, text }], stale })
+ *   quality  readinessOf's checklist (items with fix: { action: 'revise', sectionId, message })
+ *   sections the draft's sections ({ sectionId, kind, status, title })
+ * → { meetsBar, usable, summary, suggestions: [{ id, sectionId, section, text, message }], ask, say }
+ */
+export function coachingOf({ rubric = null, quality = null, sections = [] } = {}) {
+  const bar = qualityBar(quality || { items: [] })
+  const kept = list(sections).filter((s) => s.status !== 'discarded')
+  const titleOf = (sectionId) => kept.find((s) => s.sectionId === sectionId)?.title || null
+  const scores = rubric?.scores && typeof rubric.scores === 'object' ? rubric.scores : null
+  const scored = scores ? RUBRIC_KEYS.filter((key) => Number.isFinite(scores[key])) : []
+  const least = scored.length ? Math.min(...scored.map((key) => scores[key])) : null
+  // the dimensions that hold it back most: the lowest scores, when they are under a solid 4
+  const weakest = least !== null && least < 4 ? scored.filter((key) => scores[key] === least).slice(0, 2) : []
+  const candidates = []
+  // what the review scored lowest, named for the agent that revises (the person reads the plain words instead)
+  const lift = weakest.length ? ` This should lift the course's ${weakest.join(' and ')}.` : ''
+  const offer = (sectionId, text, message) => {
+    const said = words(text, 300)
+    if (!sectionId || !titleOf(sectionId) || isGenericAdvice(said)) return
+    candidates.push({ sectionId, section: titleOf(sectionId), text: said, message: words(message || said, PUBLIC_BUILD_LIMITS.revise) })
+  }
+  // the review's own findings, on the sections they name
+  for (const f of list(rubric?.findings)) offer(f?.sectionId || null, f?.text, `${f?.text || ''}${lift} Keep its knowledge check and its sources.`)
+  // then the bar's own items the builder can fix (a section's missing check, a thin section, the camera journey)
+  for (const item of list(quality?.items)) {
+    if (item.pass || item.severity === 'warn' || item.id === 'rubric' || item.fix?.action !== 'revise') continue
+    if (!isListingItem(item.id) && bar.usable) continue
+    const said = GATE_WORDS[item.id] || (String(item.id).startsWith('canvas.') ? 'its stops need the camera journey back (each stop framed for what it shows)' : item.fixHint || item.label)
+    offer(item.fix.sectionId, `${said.charAt(0).toUpperCase()}${said.slice(1)}.`, item.fix.message)
+  }
+  // the review's course-wide findings last, on the section with the most advice (or the first one)
+  const first = kept.find((s) => s.kind === 'section')?.sectionId || null
+  for (const f of list(rubric?.findings).filter((f) => !f?.sectionId)) offer(first, f?.text, `${f?.text || ''}${lift} Keep its knowledge check and its sources.`)
+  // one suggestion per section (one revision each); what else the same section needs rides along in its revision
+  const suggestions = []
+  for (const c of candidates) {
+    const same = suggestions.find((sug) => sug.sectionId === c.sectionId)
+    if (same) {
+      if (!same.message.includes(c.message)) same.message = words(`${same.message} Also: ${c.message}`, PUBLIC_BUILD_LIMITS.revise)
+      continue
+    }
+    if (suggestions.length >= COACH_LIMITS.suggestions) continue
+    suggestions.push({ id: `fix-${suggestions.length + 1}`, ...c, text: `In "${c.section}": ${c.text.replace(/^in\s+"[^"]*":\s*/i, '')}` })
+  }
+  const why = weakest.length ? weakest.map((key) => RUBRIC_WORDS[key]).join(' and ') : !scores ? 'it has not been reviewed yet' : 'a few parts are still thin'
+  const summary = !bar.usable
+    ? `Your course is built and you can play it here. Before you can share it: ${bar.blocking.slice(0, 2).map((item) => item.label.replace(/\.$/, '')).join('; ')}.`
+    : bar.meetsBar
+      ? 'Your course is ready. You can share it with your team now, and it meets the bar for the public course catalog.'
+      : `Your course is built and ready to play. You can share it with your team by link now, and they can earn its badge. It is not at the bar for the public catalog yet: ${why}.`
+  const ask = suggestions.length ? (suggestions.length === 1 ? 'Want me to make this change now?' : 'Want me to make these changes now?') : ''
+  const say = [summary, ...(suggestions.length ? ['Here is what would lift it most:', ...suggestions.map((sug) => `- ${sug.text}`), ask] : [])].join('\n')
+  return { meetsBar: bar.meetsBar, usable: bar.usable, summary, ...(weakest.length && { weakest }), suggestions, ask, say }
+}
 
 /**
  * A component's board as an agent answers it (courses.build.try without an answer): a reflection's room for words, or
@@ -1898,6 +1999,15 @@ export function createPublicCourseBuilder({
     }
   }
 
+  // coachingOf on a draft (the review, the checklist and the sections as they stand)
+  function coachOf(draft) {
+    try {
+      return coachingOf({ rubric: draft.rubric, quality: qualityOf(draft), sections: list(draft.sections).map((s) => ({ sectionId: s.sectionId, kind: s.kind, status: s.status, title: s.versions?.[s.current]?.title || '' })) })
+    } catch {
+      return null
+    }
+  }
+
   // the checklist (readinessOf) on the draft as it would publish now; a draft that cannot be assembled has none
   function qualityOf(draft) {
     try {
@@ -1938,6 +2048,8 @@ export function createPublicCourseBuilder({
       rubric: draft.rubric ? { ...draft.rubric, scores: { ...draft.rubric.scores } } : null,
       slates: draft.script ? slatesSummary(compileDraft(draft.script, draft.path, { courseId: previewId(draft._id) })) : null,
       quality: draft.stage === 'ready' && draft.script ? qualityOf(draft) : null,
+      // what Slatebox says about the course once it is built: how it did in plain words, and what would lift it
+      ...(draft.stage === 'ready' && draft.script && { coaching: coachOf(draft) }),
       budget: budget ? await budgetOf(draft) : null,
       createdAt: new Date(draft.createdAt).toISOString(),
       expiresAt: new Date(draft.expiresAt).toISOString(),
@@ -2692,6 +2804,51 @@ export function createPublicCourseBuilder({
   /** Revise a section in the author's words: one agent call, one of the build's revisions; the result is pending. */
   async function revise(principal, { draftId, sectionId, message = '' } = {}) {
     const { draft, person } = await load(principal, draftId)
+    return view(await revising(principal, person, draft, sectionId, message))
+  }
+
+  /**
+   * Improve the course with the person (owner 2026-12-05: the quality bar never refuses; Slatebox makes the work better
+   * in the conversation): the improvements coaching offered (all of them, or the ones named), each one revision of its
+   * section that is kept at once, then one quality review of the whole course. Every call is on the build's spending
+   * limit and its revisions, like a revise; a section whose revision fails is left as it was and said so. The score
+   * the course had and has now come back in plain words (coaching), with the next improvements if it is still under.
+   * → the build (view) with improved: { applied: [{ id, sectionId, section }], skipped: [{ id, sectionId, reason }],
+   *   before: { meetsBar, summary }, after: { meetsBar, summary } }
+   */
+  async function improve(principal, { draftId, suggestions: ids = null } = {}) {
+    const { draft, person } = await load(principal, draftId)
+    if (draft.stage !== 'ready') throw problem(409, 'not_ready', BUILD_WORDS.notReady)
+    const before = coachOf(draft)
+    const offered = list(before?.suggestions)
+    const wanted = Array.isArray(ids) && ids.length ? offered.filter((sug) => ids.includes(sug.id) || ids.includes(sug.sectionId)) : offered
+    if (!wanted.length) throw problem(409, 'nothing_to_improve', offered.length ? 'Name the improvements by their ids (fix-1, fix-2...), or leave them out to make all of them.' : 'There is nothing specific left to improve here. Revise a section in your own words instead.')
+    let current = draft
+    const applied = []
+    const skipped = []
+    for (const sug of wanted) {
+      try {
+        const pending = await revising(principal, person, current, sug.sectionId, sug.message)
+        const { index, section } = sectionOf(pending, sug.sectionId)
+        section.current = section.pending
+        section.pending = null
+        section.status = 'kept'
+        current = await changed(pending, index, section, { stale: true })
+        applied.push({ id: sug.id, sectionId: sug.sectionId, section: sug.section })
+      } catch (error) {
+        skipped.push({ id: sug.id, sectionId: sug.sectionId, reason: typeof error?.code === 'string' ? error.code : 'failed', ...(error?.message && { message: String(error.message).slice(0, 200) }) })
+        current = (await drafts.findOne({ _id: draft._id })) || current
+        // out of agent time or revisions: the rest would fail the same way
+        if ([402, 429].includes(error?.status) || error?.code === 'too_many_versions') break
+      }
+    }
+    if (applied.length) current = await rescore(principal, person, current)
+    const shown = await view(current)
+    return { ...shown, improved: { applied, skipped, before: { meetsBar: Boolean(before?.meetsBar), summary: before?.summary || '' }, after: { meetsBar: Boolean(shown.coaching?.meetsBar), summary: shown.coaching?.summary || '' } } }
+  }
+
+  // revise's work on a loaded draft: the section's new version waits as pending → the saved draft
+  async function revising(principal, person, draft, sectionId, message) {
     const { index, section } = sectionOf(draft, sectionId)
     const wish = normalizeText(message, PUBLIC_BUILD_LIMITS.revise + 1)
     if (!wish) throw problem(400, 'invalid_request', BUILD_WORDS.revise)
@@ -2729,7 +2886,7 @@ export function createPublicCourseBuilder({
     section.versions.push({ title, steps, by: 'revise', message: wish, ...(fitted && { fitted }), at: now().toISOString() })
     section.pending = section.versions.length - 1
     // the draft (and its script) still holds the version in force; the revision waits for keep or discard
-    return view(await save(draft, { sections: draft.sections.map((s, i) => (i === index ? section : s)) }))
+    return save(draft, { sections: draft.sections.map((s, i) => (i === index ? section : s)) })
   }
 
   /**
@@ -3014,7 +3171,7 @@ export function createPublicCourseBuilder({
     }
   }
 
-  return Object.freeze({ start, answer, talk, addResource, settled, revise, keep, discard, component, status, preview, previewSlates, finalScript, forPublish, view, tryAnswer })
+  return Object.freeze({ start, answer, talk, addResource, settled, revise, improve, keep, discard, component, status, preview, previewSlates, finalScript, forPublish, view, tryAnswer })
 }
 
 /** Where a working build is, for the author: which of the four steps, in plain words. */

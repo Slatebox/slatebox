@@ -858,3 +858,31 @@ export function courseQuality(input = {}) {
 
 /** The checklist's failing items, errors first: what the builder shows under "Before you publish". */
 export const failingItems = (result) => (result?.items || []).filter((entry) => !entry.pass).sort((a, b) => (a.severity === b.severity ? 0 : a.severity === 'error' ? -1 : 1))
+
+/**
+ * The quality bar is a listing gate, never a validity gate (owner 2026-12-05: "we should make their work better in
+ * conversation, but not just refuse to build it"). The items here are the catalog's bar: the quality review and the
+ * course's craft (its length, shape, interactions and camera journey). A course that misses only these still
+ * publishes for its author: link only, playable and shareable with their team, badges and all; it lists in the public
+ * catalog once it meets the bar or a reviewer lists it. Every other error item (the format, sources and cites, links,
+ * contrast, the knowledge checks a badge rests on, the disclaimer and reputable sources of a sensitive topic, a copy of
+ * the author's own course, the size) keeps a course from publishing at all.
+ */
+export const LISTING_ITEMS = Object.freeze([
+  'rubric', 'rubric_current', 'length', 'steps', 'exhibits', 'sections', 'engagement', 'finale', 'time',
+  'interaction-variety', 'interaction-runs', 'column-share', 'interaction-fit', 'interaction-useful',
+])
+/** Whether a checklist item is part of the catalog's bar (LISTING_ITEMS, and every canvas.* journey item). */
+export const isListingItem = (id) => LISTING_ITEMS.includes(id) || String(id || '').startsWith('canvas.')
+
+/**
+ * A checklist (courseQuality's, or the builder's and publish check's with the same item shape) split by the bar.
+ * → { usable: nothing outside the bar fails (it can be published link only and shared), meetsBar: nothing fails at
+ *     all (it can be listed), blocking: [failing error items outside the bar], below: [failing error items of the bar] }
+ */
+export function qualityBar(result) {
+  const failing = (result?.items || []).filter((entry) => !entry.pass && entry.severity !== 'warn')
+  const blocking = failing.filter((entry) => !isListingItem(entry.id))
+  const below = failing.filter((entry) => isListingItem(entry.id))
+  return { usable: blocking.length === 0, meetsBar: failing.length === 0, blocking, below }
+}
