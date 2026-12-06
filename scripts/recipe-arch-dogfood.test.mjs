@@ -240,3 +240,26 @@ test('2c. a library\'s Containers view is one band of parts (at most two stagger
   const height = Math.max(...xs.map((p) => p.y + p.height)) - Math.min(...xs.map((p) => p.y))
   assert.ok(width >= height, `${width} x ${height}`)
 })
+
+// ---- 4: the recipe card follows its run to the end, without a refresh ----------------------------
+test('4. a card saying "Its first run is under way…" moves on when the run ends, from the run itself', async () => {
+  const { runStatusLine, waitsOnRun, withLatestRun } = await import('../enterprise/client/recipes/recipesModel.mjs')
+  const NOW = Date.parse('2026-12-06T13:30:00Z')
+  const card = { _id: 'i1', state: 'active', running: true, lastRun: null }
+  assert.equal(runStatusLine(card, NOW), 'Its first run is under way…')
+  assert.equal(waitsOnRun(card), true)
+  assert.equal(waitsOnRun({ state: 'active', lastRun: null }), true, 'turned on, first run not started yet')
+  assert.equal(waitsOnRun({ state: 'active', lastRun: { at: NOW } }), false, 'nothing to watch')
+  // the run is still going: nothing changes
+  assert.equal(withLatestRun(card, { _id: 'r1', state: 'running', finishedAt: null }), card)
+  // the run ended (the instance list has not said so yet): the card says how it went
+  const done = withLatestRun(card, { _id: 'r1', state: 'done', finishedAt: new Date(NOW - 60000), stats: { added: 324, updated: 0, removed: 0 } })
+  assert.equal(done.running, false)
+  assert.equal(runStatusLine(done, NOW), '1 min ago · 324 notes changed')
+  // an older run the instance already counts says nothing about a run under way now
+  const second = { ...card, lastRun: { at: new Date(NOW - 60000), outcome: 'done', changed: 3 } }
+  assert.equal(withLatestRun(second, { _id: 'r1', state: 'done', finishedAt: new Date(NOW - 60000) }), second)
+  const src = read('enterprise/client/recipes/ProjectRecipes.jsx')
+  assert.match(src, /Meteor\.subscribe\('recipes\.runsFor', listed\._id, 1\)/)
+  assert.match(src, /const instance = withLatestRun\(listed, latest\)/)
+})
