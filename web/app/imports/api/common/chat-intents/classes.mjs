@@ -33,6 +33,24 @@ export function classesReply(view) {
   return classes.length === 1 ? 'Here is your class.' : `Here are your ${classes.length} classes.`
 }
 
+/**
+ * A class's line on the card: its name, its period only when the name does not already carry it (a class's name is
+ * classProjectName's "Biology · P3" or "Biology · Period 3", so "Biology · P3 · 3" said the period twice), its students
+ * for a teacher, and Last term.
+ */
+export function classCardLine(c) {
+  const name = String(c?.name || c?.title || 'Class').trim()
+  const period = String(c?.period ?? '').trim()
+  const key = (text) => ` ${String(text).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `
+  const said = period && [period, /^\d+$/.test(period) ? `P${period}` : null, /^\d+$/.test(period) ? `Period ${period}` : null]
+    .filter(Boolean).some((form) => key(name).includes(key(form)))
+  const parts = [name]
+  if (period && !said) parts.push(period)
+  if (c?.teacher !== false && Number.isInteger(c?.studentCount)) parts.push(`${c.studentCount} ${c.studentCount === 1 ? 'student' : 'students'}`)
+  if (c?.lastTerm) parts.push('Last term')
+  return parts.join(' · ')
+}
+
 export const CLASSES_ROWS = Object.freeze([
   Object.freeze({
     intent: 'classes.mine',
@@ -40,6 +58,7 @@ export const CLASSES_ROWS = Object.freeze([
     actionId: 'classes.list',
     card: 'classes',
     mcpTool: 'list_classes',
-    reply: () => 'Here are your classes.',
+    // the card says how many ("Here is your class." / "Here are your 3 classes."), so the chat line never counts
+    reply: () => 'Here is what is on your Classes page.',
   }),
 ])

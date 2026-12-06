@@ -6,7 +6,7 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import { Link } from '../../router'
-import { CLASSES_PATH, classesReply } from '../../../api/common/chat-intents/classes.mjs'
+import { CLASSES_PATH, classCardLine, classesReply } from '../../../api/common/chat-intents/classes.mjs'
 import { callAction, sayError } from './connect-shared'
 
 const SHOWN = 5
@@ -32,7 +32,7 @@ export default function ClassesCard() {
       {classes.length > 0 && <Box component="ul" sx={{ listStyle: 'none', p: 0, m: 0, display: 'grid', gap: 0.25 }}>
         {classes.slice(0, SHOWN).map((c) => <Box component="li" key={c.classId} data-classes-card-class={c.classId}>
           <Typography variant="body2">
-            {`${c.name}${c.period ? ` · ${c.period}` : ''}${c.teacher !== false && Number.isInteger(c.studentCount) ? ` · ${c.studentCount} ${c.studentCount === 1 ? 'student' : 'students'}` : ''}${c.lastTerm ? ' · Last term' : ''}`}
+            {classCardLine(c)}
           </Typography>
         </Box>)}
         {classes.length > SHOWN && <Typography component="li" variant="body2" color="text.secondary">{`and ${classes.length - SHOWN} more`}</Typography>}

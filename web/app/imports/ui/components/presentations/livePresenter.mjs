@@ -318,7 +318,9 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     if (!step) return
     const lit = step.lit === 'all' ? [] : step.lit
     const said = [...new Set(lit.map((id) => textOf.get(id)).filter(Boolean))].slice(0, 12)
-    spoken.textContent = [`Step ${index + 1} of ${deck.steps.length}.`, said.length ? `On screen: ${said.join('; ')}.` : ''].filter(Boolean).join(' ')
+    // each note's words end without their own full stop, so the sentence ends with one ("two doses.", never "doses..")
+    const told = said.map((words) => words.replace(/\s+/g, ' ').trim().replace(/[.;:,]+$/, '')).filter(Boolean)
+    spoken.textContent = [`Step ${index + 1} of ${deck.steps.length}.`, told.length ? `On screen: ${told.join('; ')}.` : ''].filter(Boolean).join(' ')
   }
   function showCredit(index) {
     const names = deck.steps[index]?.credits || []

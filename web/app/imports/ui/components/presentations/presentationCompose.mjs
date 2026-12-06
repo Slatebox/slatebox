@@ -1104,7 +1104,9 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
   direction.steps.forEach((s, index) => {
     if (s.layout !== 'focus' || !Array.isArray(s.nodeIds)) return
     const options = [{ id: s.nodeIds[0], detailLine: s.detailLine }, ...(Array.isArray(s.alternates) ? s.alternates : [])]
-      .map((option) => ({ id: String(option?.id ?? ''), text: typeof option?.detailLine === 'string' ? option.detailLine.trim() : '' }))
+      // a deck saved before the play-time check (an old planVersion-5 save, a published row) may carry a line that only
+      // says where its note sits: it is dropped here too, so the note is framed alone (as normalizeDirection does)
+      .map((option) => ({ id: String(option?.id ?? ''), text: typeof option?.detailLine === 'string' && !positionalFiller(option.detailLine) ? option.detailLine.trim() : '' }))
       .filter((option) => boxes.has(option.id) && !focusShown.has(option.id))
     const fitted = (option) => {
       const nb = boxes.get(option.id)

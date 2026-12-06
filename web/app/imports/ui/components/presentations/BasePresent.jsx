@@ -212,12 +212,8 @@ const BasePresent = forwardRef(
         targetView = curPresentation.currentView + 1
       } else if (direction === 'prev' && curPresentation.currentView > 0) {
         targetView = curPresentation.currentView - 1
-      } else if (
-        direction === 'next' &&
-        targetView === curPresentation.viewpoints.length - 1
-      ) {
-        setTransform(initialTransform)
-        handleRestart()
+      } else if (direction === 'next') {
+        // Next on the last step stays there (no wrap-around to the start): Restart is its own button
         return
       }
 
