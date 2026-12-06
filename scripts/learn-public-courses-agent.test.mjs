@@ -276,8 +276,11 @@ test('courseDrafts, and every Mongo collection the server names, is defined once
 // to build it"): over MCP the agent gets the coaching to relay, the course publishes link only and waits in review for
 // the catalog, and improve_course_build makes the offered changes and reviews the course again.
 test('over MCP, a course under the bar is coached, published link only into review (never refused), and improved on a yes', async (t) => {
-  const state = { revised: 0 }
-  const review = () => (state.revised
+  // Restated (train c11 next 2, with fix/course-builder-launch): the builder now polishes the sections a weak review
+  // names while it drafts (rubric in the loop), so this course stays under the bar through that polish and only meets
+  // it after the revision improve_course_build asks for; improve still makes exactly one revision.
+  const state = { revised: 0, improving: false, base: 0 }
+  const review = () => (state.improving && state.revised > state.base
     ? { scores: { accuracy: 4, clarity: 4, depth: 4, engagement: 4, sources: 4 }, findings: [] }
     : { scores: { accuracy: 4, clarity: 4, depth: 3, engagement: 4, sources: 2 }, findings: [{ sectionId: 's1', text: 'The Sputnik exhibit rests on one source; add the 1957 launch record.' }] })
   const revise = () => {
@@ -311,9 +314,11 @@ test('over MCP, a course under the bar is coached, published link only into revi
   assert.equal(published.course.visibility, 'unlisted', 'link only while it waits for the catalog')
   assert.equal((await lib.items.findOne({ _id: published.itemId })).reviewStatus, 'catalog_review')
 
+  Object.assign(state, { improving: true, base: state.revised })
+  assert.ok(state.base >= 1, "the builder polished the named section while it drafted")
   const improved = await call(agent, 'improve_course_build', { draftId: started.draftId })
   assert.deepEqual(improved.improved.applied.map((a) => a.sectionId), ['s1'])
-  assert.equal(state.revised, 1, 'one revision: only the section the suggestion named')
+  assert.equal(state.revised, state.base + 1, 'one revision: only the section the suggestion named')
   assert.equal(improved.improved.before.meetsBar, false)
   assert.equal(improved.rubric.stale, false, 'reviewed again after the change')
   assert.ok(improved.rubric.mean > drafted.rubric.mean)

@@ -1130,6 +1130,8 @@ return slatebox.library.saveDraft({ shareId, title: "Probe triage", summary: "So
     "courses.build.slates({ draftId: \"b1\" })",
     // u07 (the builder page): trying a component of the preview
     "courses.build.try({ draftId: \"b1\", componentId: \"c1\", answer: { text: \"hi\" } })",
+    // course-bar coaching (2026-12-05): improving a build is the builder's work too
+    "courses.build.improve({ draftId: \"b1\" })",
   ]) {
     const noCourseBuilder = await exec(`return slatebox.${call}`);
     assert.deepEqual([noCourseBuilder.error?.status, noCourseBuilder.error?.code], [501, "not_available"], `${call}: ${JSON.stringify(noCourseBuilder).slice(0, 300)}`);
