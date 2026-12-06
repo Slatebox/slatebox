@@ -7,6 +7,7 @@
 // never a run. Pure and browser-safe: the catalog the UI reads is these manifests.
 import { isValidCron, shortestGapMinutes } from './cron.mjs'
 import { COMMON_EVENT_NAMES, EVENT_NAME } from './events.mjs'
+import { repoSyncManifestProblem } from './repo-sync.mjs'
 
 export const RECIPE_ID = /^[a-z][a-z0-9-]{2,40}$/
 // clouds: the clouds a person connects for Living architecture: infrastructure (read-only: DigitalOcean,
@@ -23,7 +24,7 @@ export const MAX_RECIPE_HOPS = 3
 export const OUTPUT_KINDS = Object.freeze(['diagram', 'board', 'index', 'presentation'])
 // Changes outside Slatebox a recipe may propose. Each needs a standing permission per recipe
 // (enterprise/server/recipes/permissions.mjs) or a person's approval on an action card.
-export const WRITE_KINDS = Object.freeze(['github.check_run', 'github.pr_comment', 'github.pull_request', 'slack.post', 'google.write_sheet', 'linear.update_item', 'linear.update_project', 'linear.comment'])
+export const WRITE_KINDS = Object.freeze(['github.check_run', 'github.pr_comment', 'github.pull_request', 'github.commit', 'slack.post', 'google.write_sheet', 'linear.update_item', 'linear.update_project', 'linear.comment'])
 export const INTERCEPT_POINTS = Object.freeze(['graph.ready', 'output.ready', 'writeback.proposed'])
 export const COST_CLASSES = Object.freeze(['low', 'medium', 'high'])
 export const MIN_SCHEDULE_MINUTES = 15
@@ -123,6 +124,8 @@ export function validateManifest(m, { data = false } = {}) {
   for (const point of m.intercepts || []) if (!INTERCEPT_POINTS.includes(point)) return `intercept ${point} is one of ${INTERCEPT_POINTS.join(', ')}`
   if (!m.cost || !COST_CLASSES.includes(m.cost.class) || !isRange(m.cost.tokensPerRun) || !isRange(m.cost.vendorCallsPerRun)) return 'cost is { class, tokensPerRun: [min, max], vendorCallsPerRun: [min, max] }'
   if (typeof m.idPrefix !== 'string' || !/^[a-z]{2,4}$/.test(m.idPrefix)) return 'idPrefix is 2 to 4 lowercase letters'
+  const sync = repoSyncManifestProblem(m.repoSync)
+  if (sync) return sync
   return installProblem(m)
 }
 

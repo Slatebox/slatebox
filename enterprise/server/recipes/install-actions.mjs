@@ -5,13 +5,14 @@
 // app only: never a token, a script or MCP (no HTTP mount, so never bound into the exec client). Each
 // refuses with recipes_off where recipes are off. Agents add recipes with recipes.create as before.
 import { defineAction } from '/server/actions/registry.mjs'
-import { obj, open } from './schemas.mjs'
+import { obj, open, repoSyncInput } from './schemas.mjs'
 
 const INSTALL_ID = { type: 'string', pattern: '^[A-Za-z0-9_-]{22,64}$' }
 const people = { toolset: 'recipes', principals: ['person'], mounts: { ddp: true } }
 const write = { kind: 'write', idempotency: 'optional', changesNoSlate: true }
 const STORED = 'the recipes service records the draft it makes and its turning on (recipe.created, recipe.updated, recipe.enabled: enterprise/server/recipes/service.mjs); the setup itself is the person\'s own record, gone 7 days after its last change'
-const view = open({ installId: { type: 'string' }, plan: { type: 'array', items: { type: 'object' } }, step: { type: ['string', 'null'] } })
+// repoSync and syncSeen: the Sync to GitHub step (patch.repoSync, patch.syncSeen on recipes.install.set)
+const view = open({ installId: { type: 'string' }, plan: { type: 'array', items: { type: 'object' } }, step: { type: ['string', 'null'] }, repoSync: { type: ['object', 'null'] }, syncSeen: { type: 'boolean' } })
 
 /** The actions, over a getter for the running install service (set at server start). */
 export function installActions(install) {
@@ -31,6 +32,7 @@ export function installActions(install) {
         spec: { type: 'object' },
         config: { type: 'object' },
         instanceId: { type: 'string', minLength: 1, maxLength: 80 },
+        repoSync: repoSyncInput,
       }),
       output: view,
       audit: { inside: STORED },
