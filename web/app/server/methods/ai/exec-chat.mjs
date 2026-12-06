@@ -169,8 +169,9 @@ export function plainReply(text) {
 // spending an attempt. Every model call is charged to the one request the caller opened.
 // judge(writes) -> null, or why a drawing that ran says nothing (its notes placeholders: draft-placeholders.mjs).
 //   Such a drawing is sent back once (redrafts) with what to write instead; when the next one says nothing too, there
-//   is no preview but the usual failure (reason 'placeholder').
-export async function execChat({ model, manifest, tool, shareId, board, message, history, selection = null, view = null, run, attempts = 3, looks = 1, judge = null, redrafts = 1 }) {
+//   is no preview but the usual failure (reason 'placeholder'), unless repair(writes) -> writes the judge passes (the
+//   bracketed blanks rewritten in plain words: draft-placeholders.mjs unbracketText), which are previewed instead.
+export async function execChat({ model, manifest, tool, shareId, board, message, history, selection = null, view = null, run, attempts = 3, looks = 1, judge = null, redrafts = 1, repair = null }) {
   const system = chatSystemPrompt(manifest, shareId)
   let prompts = chatPrompts({ board, shareId, message, history, selection, view })
   let last
@@ -217,7 +218,11 @@ export async function execChat({ model, manifest, tool, shareId, board, message,
       const final = redrafted >= redrafts
       // counted on the call's own record as an answer that failed its check (aiAudit invalid_response, placeholderDraft)
       try { await turn.rejected?.('placeholderDraft', final) } catch { /* the count never fails the turn */ }
-      if (final) throw new ChatUnavailable('Its drawing held only placeholder notes.', 'placeholder')
+      if (final) {
+        const repaired = repair ? repair(writes) : null
+        if (repaired && !judge(repaired)) return { result: last, writes: repaired }
+        throw new ChatUnavailable('Its drawing held only placeholder notes.', 'placeholder')
+      }
       redrafted += 1
       prompts = [
         ...prompts,

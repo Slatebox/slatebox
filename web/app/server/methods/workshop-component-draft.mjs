@@ -5,7 +5,7 @@
 // one with no behavior at all, is asked again, naming what is wrong.
 import { validateWorkshop } from 'slateboxjs/workshops/model'
 import { codePromptText, promptText } from '../ai-control/prompts/index.mjs'
-import { componentQuality, repairComponent, retroSpreadProblem } from '../../imports/api/common/builder-freeform.mjs'
+import { bracketProblem, componentQuality, repairComponent, retroSpreadProblem } from '../../imports/api/common/builder-freeform.mjs'
 import { authorTool, normalizeLaneDraft } from './workshop-lane-draft.mjs'
 
 const identifier = { type: 'string', pattern: '^[a-z][a-z0-9-]*$' }
@@ -96,9 +96,12 @@ export function componentDraftCheck(toolCall, { tool = componentTool(), message 
     if (!args || typeof args !== 'object' || Array.isArray(args) || Object.values(args).every((value) => value === undefined)) throw new Error(`The ${tool.name} call came with no board: send the whole board in its arguments.`)
     const workshop = parseComponentDraft(toolCall.arguments)
     if (workshop.kind || workshop.experience || workshop.lanes.some((lane) => lane.station)) throw new Error('Draft a board of plain lanes: no kind, experience or stations.')
+    // bracketed blanks are read on the draft as written (parseComponentDraft's repair says them in plain words, the
+    // last resort when the agent leaves them again)
+    const blanks = bracketProblem(args, { message })
     const { workshop: repaired } = repairComponent(workshop, { message })
     const spread = retroSpreadProblem(repaired, { message })
-    const quality = [...componentQuality(repaired, { message }), ...(spread ? [spread] : [])]
+    const quality = [...(blanks ? [blanks] : []), ...componentQuality(repaired, { message }), ...(spread ? [spread] : [])]
     if (!quality.length) return null
     problem = quality.join(' ')
     return { code: 'weakComponentDraft', retryPrompt: promptText('workshop.draft.retry', { problem }) }
