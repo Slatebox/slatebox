@@ -146,17 +146,21 @@ function AppWrapper() {
   return (
     <>
       <Snackbar
-        anchorOrigin={{
+        // place 'course': a course being played keeps its title and bar along the top, so the toast sits bottom left
+        // (above Back and Next on a phone) instead of over them (guestRegistration.mjs afterSavePlace)
+        anchorOrigin={message.place === 'course' ? { vertical: 'bottom', horizontal: 'left' } : {
           vertical: 'top',
           horizontal: 'center',
         }}
         open={message.visible}
         onClose={handleClose}
         id="sbGlobalMessage"
+        data-place={message.place || undefined}
         autoHideDuration={message.autoHide || 10000}
         sx={{
           position: 'fixed',
           zIndex: 10000,
+          ...(message.place === 'course' && { bottom: { xs: 80, sm: 24 }, maxWidth: { sm: 520 } }),
         }}
       >
         {/* message.action: one way on, e.g. a refusal's "Top up" (PayNotice.jsx usePayAction) */}

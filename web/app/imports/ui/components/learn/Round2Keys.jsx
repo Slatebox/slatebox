@@ -12,13 +12,16 @@ import { rovingIndex } from '../../../api/common/learn/check-keyboard.mjs'
 import {
   ROUND2_KEY_WORDS as W, axisDrawnAfter, axisKeyMove, axisKeyStage, axisPickUp, drawnOf, heldWords, round2KeyMode, treeDrawnAfter, treeKeyStage, treeTargets,
 } from '../../../api/common/learn/round2-keyboard.mjs'
+import { sliderName } from '../../../api/common/learn/key-focus.mjs'
 
 // Hidden from sight (never from a screen reader) until something inside has focus.
 const tucked = { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', clipPath: 'inset(50%)', whiteSpace: 'nowrap' }
 const item = (on) => ({
   font: 'inherit', fontSize: 13, lineHeight: '20px', px: 1, py: 0.25, borderRadius: 1, cursor: 'pointer',
   border: '1px solid', borderColor: on ? 'primary.main' : 'rgba(0,0,0,0.23)', bgcolor: on ? 'rgba(45,108,223,0.10)' : '#fff', color: 'text.primary',
-  '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 1 },
+  // the ring stands out 3:1 against the ground it is drawn on: the era's panel sets its color (key-focus.mjs
+  // focusRingColor, the --sb-focus-ring property), else the theme's own (a white strip)
+  '&:focus-visible': { outline: '3px solid', outlineColor: (theme) => `var(--sb-focus-ring, ${theme.palette.primary.main})`, outlineOffset: 2 },
 })
 const PARTS = [['move', 'Whole range'], ['lo', 'Low end'], ['hi', 'High end']]
 
@@ -152,7 +155,7 @@ export default function Round2Keys({ check }) {
     const words = part === 'lo' ? heldWords(drawn, { at: held.range[0] }) : part === 'hi' ? heldWords(drawn, { at: held.range[1] }) : heldWords(drawn, held)
     return (
       <Box component="button" type="button" role="slider" key={part} ref={(el) => { refs.current[index] = el }}
-        aria-label={`${chip.label}: ${label}`} aria-valuemin={axis.min} aria-valuemax={axis.max} aria-valuenow={value} aria-valuetext={words}
+        aria-label={sliderName(chip.label, stage.range ? label : null)} aria-valuemin={axis.min} aria-valuemax={axis.max} aria-valuenow={value} aria-valuetext={words}
         aria-describedby="round2-keys-hint" aria-disabled={busy || undefined} data-round2-key-slider={part} sx={item(true)}
         onKeyDown={(event) => onSliderKey(event, part, index)}>
         {stage.range ? `${label}: ${words}` : `${chip.label}: ${words}`}
@@ -165,7 +168,7 @@ export default function Round2Keys({ check }) {
       <Box component="span" id="round2-keys-hint" sx={{ fontSize: 12, color: 'text.secondary', flexBasis: '100%' }}>{hint}</Box>
       {chip && mode === 'axis' && held ? (
         <Box role="group" aria-label={`Move ${chip.label} along the line, from ${stage.ends[0]} to ${stage.ends[1]}`} sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-          {stage.range ? PARTS.map(([part, label], index) => slider(part, label, index)) : slider('move', chip.label, 0)}
+          {stage.range ? PARTS.map(([part, label], index) => slider(part, label, index)) : slider('move', null, 0)}
         </Box>
       ) : chip && mode === 'tree' ? (
         <Box role="toolbar" aria-label={`Where ${chip.label} goes`} aria-describedby="round2-keys-hint" sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>

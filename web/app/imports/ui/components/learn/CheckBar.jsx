@@ -25,6 +25,17 @@ import { ONCE_WORDS } from '../../../api/common/learn/component-taking.mjs'
 import CheckKeys from './CheckKeys'
 import Round2Keys from './Round2Keys'
 import { round2KeyMode } from '../../../api/common/learn/round2-keyboard.mjs'
+import { FOCUS_RING_VAR, focusRingColor } from '../../../api/common/learn/key-focus.mjs'
+
+// A focused control on the strip (Submit, Try again, the question turns, the sounds switch) wears a solid ring, 3px,
+// that stands out 3:1 against the strip: the era's ring color (key-focus.mjs focusRingColor, set on the strip as
+// --sb-focus-ring), else the theme's own on the white strip. MUI's own focus is only a faint ripple (TEST keyboard walk
+// K1, 2026-12-06: Submit looked the same focused and not).
+export const FOCUS_RING = {
+  '&.Mui-focusVisible, &:focus-visible': {
+    outline: '3px solid', outlineColor: (theme) => `var(${FOCUS_RING_VAR}, ${theme.palette.primary.main})`, outlineOffset: 2,
+  },
+}
 
 // Sounds for the check (and every component that celebrates): off until the person turns them on, one setting for all.
 function SoundsToggle() {
@@ -33,7 +44,7 @@ function SoundsToggle() {
   const label = on ? 'Turn sounds off' : 'Turn sounds on'
   return (
     <Tooltip title={label}>
-      <IconButton size="small" aria-label={label} aria-pressed={on} data-check-sounds={on ? 'on' : 'off'} onClick={() => setSoundsOn(!on)} sx={{ p: 0.5 }}>
+      <IconButton size="small" aria-label={label} aria-pressed={on} data-check-sounds={on ? 'on' : 'off'} onClick={() => setSoundsOn(!on)} sx={{ p: 0.5, ...FOCUS_RING }}>
         {on ? <VolumeUpIcon fontSize="small" /> : <VolumeOffIcon fontSize="small" />}
       </IconButton>
     </Tooltip>
@@ -42,6 +53,7 @@ function SoundsToggle() {
 
 // The era's colors on the strip: its second ground, its ink, its accent for the edge and the buttons.
 const worn = (p) => ({
+  [FOCUS_RING_VAR]: focusRingColor(p) || undefined,
   bgcolor: p.bg2, color: p.ink, borderColor: p.accent, boxShadow: '0 2px 10px rgba(0,0,0,0.35)',
   '& .MuiButton-root': { color: p.ink }, '& .MuiButton-contained': { bgcolor: p.accent, color: p.bg }, '& .MuiButton-outlined': { borderColor: p.accent },
   '& .MuiIconButton-root': { color: p.ink }, '& [data-check-said]': { color: p.ink }, '& [data-check-wait]': { color: p.ink, opacity: 0.8 },
@@ -75,7 +87,8 @@ export function onceLine(graded = '') {
   return rest ? `${ONCE_WORDS.line} ${rest.charAt(0).toUpperCase()}${rest.slice(1)}` : ONCE_WORDS.line
 }
 
-export default function CheckBar({ check, top = 12, palette = null, docked = false, onHeight = null }) {
+// keys: the keyboard answer row may show (false while the camera is still on an approach beat, before the board).
+export default function CheckBar({ check, top = 12, palette = null, docked = false, onHeight = null, keys = true }) {
   const self = React.useRef(null)
   React.useEffect(() => {
     if (!onHeight || !self.current) return undefined
@@ -116,9 +129,9 @@ export default function CheckBar({ check, top = 12, palette = null, docked = fal
   // a course stop (the docked strip) at any width: its board says how to answer right under the question, so the strip
   // keeps the how-to line for a screen reader only and never shows the instruction twice
   const howTo = hintOnly && !wrong ? (docked ? HIDDEN : phoneLine) : null
-  const control = { size: 'small', disabled: busy || !attempt, sx: { minWidth: 0, px: 1, height: 28, textTransform: 'none' } }
+  const control = { size: 'small', disabled: busy || !attempt, sx: { minWidth: 0, px: 1, height: 28, textTransform: 'none', ...FOCUS_RING } }
   // the question controls: large, labeled in words, reached by Tab like any button
-  const turnSx = { minWidth: 0, px: 1.5, height: docked ? 36 : 30, fontSize: docked ? 15 : 13, fontWeight: 600, textTransform: 'none', whiteSpace: 'nowrap' }
+  const turnSx = { minWidth: 0, px: 1.5, height: docked ? 36 : 30, fontSize: docked ? 15 : 13, fontWeight: 600, textTransform: 'none', whiteSpace: 'nowrap', ...FOCUS_RING }
   // the way on is the strong button: Next question while this one is answered and others are left, else Submit
   const nextLeads = several && open && !last && !ready && (done || answered > 0)
   const place = docked
@@ -151,7 +164,7 @@ export default function CheckBar({ check, top = 12, palette = null, docked = fal
       {!attempt && !said && <Box component="span" sx={{ fontSize: 13, color: 'text.secondary' }} data-check-wait="">Opening your attempt…</Box>}
       {/* answering by keyboard: shows itself while it has focus (CheckKeys.jsx; a timeline, an estimate, a spectrum or a
           tree: Round2Keys.jsx, its markers along the line or its cards under the card they belong to) */}
-      {round2KeyMode(check.board) ? <Round2Keys check={check} /> : <CheckKeys check={check} />}
+      {keys && (round2KeyMode(check.board) ? <Round2Keys check={check} /> : <CheckKeys check={check} />)}
     </Box>
   )
 }

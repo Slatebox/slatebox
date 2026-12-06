@@ -44,12 +44,13 @@ export default function useCourseBar({ tour, eras, title, start = NO_START, isMe
   }
 
   /** The presenter's onStep: the bar lights the target at once; a settled stop is visited and saved. */
-  const onStep = useCallback(({ index, flying, beat = 0, beats = 1, beatId = null }) => {
+  const onStep = useCallback(({ index, flying, beat = 0, beats = 1, beatId = null, rest = 0 }) => {
     const now = hooks.current.tour
     if (!now?.steps?.[index]) return
-    const on = { beat, beats, id: beatId }
+    // rest: the stop's rest beat (its board on screen from there on: the keyboard answer row waits for it)
+    const on = { beat, beats, id: beatId, rest }
     beatRef.current = on
-    setBeatOn((had) => (had.beat === beat && had.beats === beats && had.id === beatId ? had : on))
+    setBeatOn((had) => (had.beat === beat && had.beats === beats && had.id === beatId && had.rest === rest ? had : on))
     if (flying) {
       setState((had) => (had.index === index ? had : { ...had, index }))
       return

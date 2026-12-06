@@ -12,7 +12,9 @@ const tucked = { position: 'absolute', width: 1, height: 1, overflow: 'hidden', 
 const item = (on) => ({
   font: 'inherit', fontSize: 13, lineHeight: '20px', px: 1, py: 0.25, borderRadius: 1, cursor: 'pointer',
   border: '1px solid', borderColor: on ? 'primary.main' : 'rgba(0,0,0,0.23)', bgcolor: on ? 'rgba(45,108,223,0.10)' : '#fff', color: 'text.primary',
-  '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 1 },
+  // the ring stands out 3:1 against the ground it is drawn on: the era's panel sets its color (key-focus.mjs
+  // focusRingColor, the --sb-focus-ring property), else the theme's own (a white strip)
+  '&:focus-visible': { outline: '3px solid', outlineColor: (theme) => `var(--sb-focus-ring, ${theme.palette.primary.main})`, outlineOffset: 2 },
 })
 
 export default function CheckKeys({ check }) {

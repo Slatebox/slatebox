@@ -24,6 +24,7 @@ import Button from '@mui/material/Button'
 import learnApi from '../../../api/client/learn'
 import { courseSaver } from '../../../api/common/learn/course-bar.mjs'
 import { checkStageView } from '../../../api/common/learn/check-taking.mjs'
+import { keyAnswerable, keysOnScreen } from '../../../api/common/learn/key-focus.mjs'
 import { isMember } from '../../../api/common/account-kind.mjs'
 import { earlierOnBoard, isGraded, isRound2, revealChanges, round2Shown, writeRule } from '../../../api/common/learn/component-taking.mjs'
 import { kitsFor } from './courseKits'
@@ -390,6 +391,8 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
           attach: model.attachWorkshop,
           // by the board's own kind (model.kind): the presenter asks only for the kinds that draw with a kit
           kitFor: (kind) => (kitFor.current ? kitFor.current(kind) : null),
+          // a board answered from the keyboard row (above the stop): its own notes leave the tab order
+          keyAnswered: (board) => keyAnswerable(board?.model),
           onAnswer: (id, next, change) => onAnswer(id, next, change),
           // Next follows the learner's answers as the server has them (gatesOf, setGate), never a chip let go on the board
           // alone: a range estimate or a timeline of several moments waits for Submit, as every graded question does
@@ -585,6 +588,8 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   }, [])
 
   const palette = eraPalette(script, stop)
+  // the keyboard answer row waits for the stop's board: never on an approach beat still framing a chapter card (K5)
+  const keysShown = keysOnScreen(course.beat)
   const strip = Boolean(spec?.model && isGraded(spec.model) && taking.taking)
   const onStripHeight = useCallback((h) => {
     // kept for the next graded stop's framing; the stop on screen is not moved under the learner (a longer sentence
@@ -602,11 +607,10 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       '& [data-course-stage] g[tabindex="-1"]:focus': { outline: 'none' },
       '& [data-course-stage] g[tabindex="0"]:focus-visible': { outline: `3px solid ${palette.accent}`, outlineOffset: 4 },
     }}>
-      <div ref={hostRef} data-course-stage="" style={{ position: 'absolute', inset: 0, overflow: 'clip' }} />
       <CourseBar bar={course.bar} type={script.type} onGo={course.go} onClose={course.close} onHeight={setBarHeight} />
-      {strip && <CheckBar check={taking} top={Math.max(0, barHeight - STRIP_TUCK)} palette={palette} docked onHeight={onStripHeight} />}
+      {strip && <CheckBar check={taking} top={Math.max(0, barHeight - STRIP_TUCK)} palette={palette} docked onHeight={onStripHeight} keys={keysShown} />}
       {/* an ungraded board (a spectrum, a ranking, a poll) has no strip: its keyboard row stands alone, out of sight until Tab reaches it */}
-      {!strip && spec?.model && taking.taking && <BoardKeys check={taking} top={barHeight + 12} palette={palette} />}
+      {!strip && spec?.model && taking.taking && <BoardKeys check={taking} top={barHeight + 12} palette={palette} keys={keysShown} />}
       {!strip && taking.said && (
         <Box role="status" data-course-said="" sx={{ position: 'absolute', top: barHeight + 12, left: 12, zIndex: 6, px: 1.5, py: 0.75, borderRadius: 1.5, fontSize: 14, bgcolor: palette.bg2, color: palette.ink, border: `1px solid ${palette.accent}` }}>
           {taking.said}
@@ -630,6 +634,10 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
           This course could not be drawn just now. Close it and open it again; your place is kept.
         </Box>
       )}
+      {/* the stage comes last in the page's order, so Tab goes top to bottom: the course bar (Close, the steps), the
+          check strip and the keyboard row, then the stop and its Back and Next (K6: Tab went Back, Next, then Close).
+          Its own layer (zIndex 0) keeps it under the chrome drawn before it. */}
+      <div ref={hostRef} data-course-stage="" style={{ position: 'absolute', inset: 0, overflow: 'clip', zIndex: 0 }} />
     </Box>
   )
 }

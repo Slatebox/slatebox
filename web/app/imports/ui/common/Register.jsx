@@ -34,6 +34,7 @@ import {
   AFTER_SAVE_WORDS,
   REGISTRATION_MODES,
   afterGuestSave,
+  afterSavePlace,
   buildRegistrationForm,
   emailCheckDue,
   getRegistrationMode,
@@ -305,11 +306,14 @@ export default function Register({ user = null }) {
         // sheet): back to it now that there is an account. Already there (a recipe setup): stay.
         const back = getRegistrationDetails.returnAfterSave ? getRegistrationDetails.loginReturn : null
         if (back && back !== `${window.location.pathname}${window.location.search}`) history(back)
+        // on a course being played the toast keeps clear of the course's title (afterSavePlace)
+        const place = afterSavePlace(back || window.location.pathname)
         setGlobalMessage({
           visible: true,
           text: after.text,
           severity: 'info',
           autoHide: 60000,
+          ...(place && { place }),
           ...(after.resend && { action: { label: AFTER_SAVE_WORDS.resend, run: () => resendVerification(email) } }),
         })
       }

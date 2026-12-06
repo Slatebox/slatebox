@@ -230,6 +230,10 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   const slate = facade.v2 || facade
   // The engine behind the stage, for checks that read the notes as drawn (never enumerable).
   Object.defineProperty(root, 'sbpSlate', { value: slate, configurable: true })
+  // Learn mode: the engine's own live region says editor words ("Node added: DeepMind again" as a stop's board draws,
+  // "Node selected: …" on a card), which a learner should never hear (TEST keyboard walk K3, 2026-12-06). The player
+  // says its own: the stop as it settles, the keyboard row's moves, the check strip's grade.
+  if (learning && typeof slate.announce === 'function') slate.announce = () => {}
   // Every note drawn in its own face from the start, as the canvas draws it (slateFaces.mjs), so
   // the player wraps each note's words exactly as the canvas does.
   await loadSlateFaces(presented, { doc })
@@ -349,7 +353,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     const pace = motion.pace || 1
     const landedHere = () => current === index && beatAt === b
     // learn mode tells the host the beat too (present mode's events are as they always were)
-    const said = () => (learner ? { beat: b, beatId: B?.id || 'rest', beats: list.length } : {})
+    const said = () => (learner ? { beat: b, beatId: B?.id || 'rest', beats: list.length, rest: restIndex(list) } : {})
     onStep?.({ index, step, ...said(), flying: true })
     showCredit(index)
     const override = learner ? learner.litFor(index, b) : null
@@ -548,7 +552,7 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
   const steps = deck.steps
   const count = steps.length
   const win = doc.defaultView || null
-  const { boards: specs = [], attach = null, kitFor = null, onAnswer = null, isMet = null, onExplore = null, paletteOf = null, go = null, topFor = null } = options
+  const { boards: specs = [], attach = null, kitFor = null, onAnswer = null, isMet = null, onExplore = null, paletteOf = null, go = null, topFor = null, keyAnswered = null } = options
   // Where Next, Back and the pill move: this presenter, or the host's own move (a stack of slates, liveDeckStack.mjs,
   // moves between slates, so a Next at a door drills into the next slate)
   const move = typeof go === 'function' ? go : goTo
@@ -660,6 +664,13 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
     await Promise.all([...boards.values()].map((board) => board.whenDrawn?.()).filter(Boolean))
   }
   let active = new Set()
+  // Boards the player answers from its keyboard row (keyAnswered(spec), key-focus.mjs keyAnswerable): their own notes
+  // leave the tab order (a link a note holds stays). Enter on such a note only selected it ("Node selected: …") and
+  // never answered (TEST keyboard walk K3, 2026-12-06); the row above the stop is the keyboard's way to answer.
+  const keyedBy = (spec) => {
+    try { return Boolean(spec?.id) && boards.has(String(spec.id)) && Boolean(keyAnswered(spec)) } catch { return false /* the board keeps its notes in reach */ }
+  }
+  const keyed = new Set(typeof keyAnswered === 'function' ? specs.filter(keyedBy).map((spec) => String(spec.id)) : [])
 
   // A learner's move or words on a board: only the current stop's board takes them (the rest are view-only anyway).
   async function answer(id, model, change) {
@@ -708,11 +719,11 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
     const cy = note.y + (note.height || 0) / 2
     return cx >= box.x && cx <= box.x + box.width && cy >= box.y && cy <= box.y + box.height
   }
-  const ownBoardLink = (link) => {
+  const ownBoardLink = (link, passOver = null) => {
     // a board's link between two of its slots ('slot-a>slot-b') is the board's whose slot it joins
     const from = String(link).split('>')[0]
     for (const id of active) {
-      const prefix = scopes.get(id)
+      const prefix = passOver?.has(id) ? null : scopes.get(id)
       if (prefix && canvas.querySelector(`g[data-node-id="${prefix}lane-${from.replace(/["\\]/g, '')}"]`)) return true
     }
     return false
@@ -725,10 +736,11 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
     if (g) {
       const nodeId = String(g.getAttribute('data-node-id') || '')
       const owner = boardOf(nodeId)
-      return owner ? active.has(owner) : inStop(nodeId) && isControl(el, g)
+      if (owner) return active.has(owner) && (!keyed.has(owner) || el !== g)
+      return inStop(nodeId) && isControl(el, g)
     }
     const link = el.getAttribute?.('data-board-link')
-    return link ? ownBoardLink(link) : false
+    return link ? ownBoardLink(link, keyed) : false
   }
   function tabOrder(index = current()) {
     reachIndex = index
@@ -787,7 +799,12 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
     const index = current()
     if (index < 0) return
     const met = nextFor(index)
-    backButton.setAttribute('aria-disabled', String(index <= 0 && beat() === 0 && !paused))
+    // nothing before the first stop's first beat: Back says so (aria-disabled) and leaves the tab order (K6), so Tab
+    // from the stop goes straight to Next
+    const first = index <= 0 && beat() === 0 && !paused
+    backButton.setAttribute('aria-disabled', String(first))
+    if (first) backButton.setAttribute('tabindex', '-1')
+    else backButton.removeAttribute('tabindex')
     where.textContent = `${index + 1} / ${count}`
     if (met || !gateNote.dataset.shown) gateNote.hidden = true
     pill.hidden = !paused
