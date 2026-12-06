@@ -1547,6 +1547,27 @@ test('the checklist names a step by its own words, never by its id (TEST walk 20
   for (const row of ui.checklistView(quality, { canGenerate: true }).items) assert.doesNotMatch(row.detail, /\b(?:s\d+(?:r\d+)?-\d+|a\d+)\b/, row.id)
 })
 
+test('the checklist names a knowledge check once, whatever number of its questions lack a source (TEST v2.13.1 walk: the cite row read the check\'s name again after a save)', async () => {
+  const { uncitedQuestionProblems } = await import('../web/app/server/learn/public-builder.mjs')
+  assert.equal(typeof uncitedQuestionProblems, 'function', 'assemble reads the uncited questions one check at a time')
+  const check = { id: 's1r2-check', kind: 'eraCheck', era: 's1', title: 'Check what you learned', questions: [{ prompt: 'one' }, { prompt: 'two', cites: ['https://git-scm.com/docs/git-merge'] }, { prompt: 'three', cites: [] }] }
+  const problems = uncitedQuestionProblems([{ id: 's1r2-1', kind: 'exhibit' }, check, { id: 's2-check', kind: 'eraCheck', title: 'Rebasing basics', questions: [{ prompt: 'x' }] }, { id: 's3-check', kind: 'eraCheck', questions: [{ prompt: 'y', cites: ['https://a.example'] }] }])
+  assert.deepEqual(problems, [
+    { code: 'cites_required', stepId: 's1r2-check', message: 's1r2-check: questions 1 and 3 each cite the source they rest on.' },
+    { code: 'cites_required', stepId: 's2-check', message: 's2-check: question 1 cites the source it rests on.' },
+  ], 'one problem per check, a fully cited check none')
+  const sections = [{ sectionId: 's1', kind: 'section', status: 'kept', title: 'Making and merging branches', steps: [{ id: 's1r2-1', kind: 'exhibit', title: 'A branch' }, { id: 's1r2-check', kind: 'eraCheck', title: 'Check what you learned', questions: 3 }] }]
+  const final = { script: { steps: [{ id: 's1r2-1', kind: 'exhibit', era: 's1', title: 'A branch' }, check], eras: [] }, minutes: 10, problems: uncitedQuestionProblems([check]) }
+  const item = readinessOf(final, sections).items.find((i) => i.id === 'cites' && !i.pass)
+  assert.ok(item, 'the uncited questions fail the cites item')
+  assert.equal(item.said, 'the knowledge check "Check what you learned": questions 1 and 3 each cite the source they rest on.')
+  assert.equal(item.said.split('Check what you learned').length - 1, 1, 'the check is named once')
+  assert.equal(item.fix?.sectionId, 's1')
+  const ui = await import('../web/app/imports/api/common/learn/course-builder-ui.mjs')
+  const row = ui.checklistView({ items: [item] }, { canGenerate: true }).items[0]
+  assert.equal(`${row.detail} ${row.hint}`.split('Check what you learned').length - 1, 1, 'and the row shows it once')
+})
+
 test('readiness and publish agree: any other problem publish refuses on (slates, policy, badge) blocks a share too', () => {
   const sections = [{ sectionId: 's1', kind: 'section', status: 'kept', title: 'Make it safe to speak', steps: [] }]
   const final = { script: { steps: [], eras: [] }, minutes: 10, problems: [{ code: 'slates', stepId: 's1-2', message: 's1-2: this step cannot be drawn as a slate.' }] }

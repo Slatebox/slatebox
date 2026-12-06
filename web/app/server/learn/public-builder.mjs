@@ -2095,6 +2095,22 @@ export function readinessOf(final, sections, { now = Date.now() } = {}) {
   return { ok: items.every((item) => item.pass || item.severity !== 'error'), usable: bar.usable, meetsBar: bar.meetsBar, items: shown }
 }
 
+/**
+ * A knowledge check's questions that name no source, as publish refuses them: ONE problem per check, its questions
+ * listed in it, so the checklist names the check once (a TEST walk, 2026-12-06, read the check's name again for every
+ * question, and one check's questions filled all three of the item's lines).
+ */
+export function uncitedQuestionProblems(steps) {
+  const problems = []
+  for (const step of list(steps).filter((s) => s && s.kind === 'eraCheck')) {
+    const nums = list(step.questions).map((q, i) => (Array.isArray(q?.cites) && q.cites.length ? 0 : i + 1)).filter(Boolean)
+    if (!nums.length) continue
+    const which = nums.length === 1 ? `question ${nums[0]} cites the source it rests on` : `questions ${nums.slice(0, -1).join(', ')} and ${nums.at(-1)} each cite the source they rest on`
+    problems.push({ code: 'cites_required', stepId: step.id, message: `${step.id}: ${which}.` })
+  }
+  return problems
+}
+
 /** An item's detail as the author reads it: each step id named by the step's own words, any other internal id left out. */
 export function detailForPerson(detail, script) {
   const steps = Array.isArray(script?.steps) ? script.steps.filter((st) => st && typeof st.id === 'string') : []
@@ -3494,9 +3510,7 @@ export function createPublicCourseBuilder({
   function assemble(draft) {
     const { script, path } = scriptFrom(draft.sections.filter((s) => s.status !== 'discarded').map(partOf), { sources: draft.sources, sensitive: draft.policy?.sensitive || [] })
     const problems = validateScript(script, { path }, { requireCites: true }).problems
-    for (const step of script.steps.filter((s) => s.kind === 'eraCheck')) {
-      for (const [i, q] of (step.questions || []).entries()) if (!Array.isArray(q.cites) || !q.cites.length) problems.push({ code: 'cites_required', stepId: step.id, message: `${step.id}: question ${i + 1} cites the source it rests on.` })
-    }
+    problems.push(...uncitedQuestionProblems(script.steps))
     const compiled = compileDraft(script, path)
     if (!compiled.ok) problems.push(...compiled.problems.map((p) => ({ code: 'slates', ...(p.stepId && { stepId: p.stepId }), message: p.message })))
     const policy = checkText(`${visibleText(script.steps, script.eras)} ${draft.title || ''} ${draft.summary || ''} ${draft.badgeName || ''}`, { mode: 'content' })
