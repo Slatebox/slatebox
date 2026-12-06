@@ -111,6 +111,9 @@ test('card preservation: a full column and an unknown place send cards to Unsort
   assert.throws(() => reshapeWorkshop(board, { lanes: ['Q1', 'Q2'], placements: [{ card: 'c0', lane: 'Q9' }] }), /is not one of the new columns/)
   // commands after a reshape may not take a card away either
   assert.throws(() => reshapeBoard(board, { lanes: ['Q1', 'Q2'] }, ['Remove card Prep the demo']), /lose a card/)
+  // a board of plain columns asked for "as lanes" is plain columns already: its kept column keeps its rules
+  const asLanes = reshapeWorkshop(board, { as: 'lanes', lanes: [{ label: 'Doing', from: 'doing' }, { label: 'Later' }] }).workshop
+  assert.ok(asLanes.behaviour.rules.some(rule => rule.kind === 'capacity' && rule.where === 'doing'))
   // a map, a release plan or a startup experience keeps its shape
   assert.ok(workshopReshapes(board) && workshopReshapes(launchPlan()))
 })

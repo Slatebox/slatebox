@@ -114,7 +114,8 @@ export function reshapeWorkshop(input, asked) {
   if (!workshopReshapes(board)) fail('This board keeps its shape. Ask for a new board beside it instead.')
   const business = businessKind(board)
   const spec = readReshape(asked, board)
-  const same = spec.as === 'same'
+  // a board of plain columns is plain columns either way: its rules and limits on kept columns stay
+  const same = spec.as === 'same' || !board.kind
   if (same && !SAME_KIND.has(board.kind)) fail('A ' + business.replace('-', ' ') + ' keeps its own columns. It can become plain columns instead.')
   const plain = !same || !board.kind
   if (!plain && spec.lanes.some(lane => lane.capacity)) fail('A launch plan’s lanes hold any number of tasks.')
