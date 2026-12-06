@@ -40,7 +40,7 @@ export const opensFilled = ({ firstRun = false, board = false, openNotes = 0 } =
 
 /**
  * Which rule makes the nudge show now, or null (nudgeDue: whether any does).
- *   guest: the person is a guest; own: the slate is theirs; phone: a phone-sized screen;
+ *   guest: the person is a guest; own: the slate is theirs; phone: a phone-sized screen (only 'kept' and 'edit' ask there);
  *   covered: the conversation panel (under the canvas) or the Listening UI is in the nudge's place;
  *   seen: this slate's nudge was shown before; notes: notes on the slate now; openNotes: notes when it opened
  *   (a slate that opens with 5 or more shows it once the guest adds one, never on opening);
@@ -56,14 +56,22 @@ export const opensFilled = ({ firstRun = false, board = false, openNotes = 0 } =
  *   'notes': the slate reached 5 notes; 'time': a slate that opened with something on it has been open about 3 minutes.
  */
 export function nudgeReason({ guest, own, phone = false, covered = false, seen = false, notes = 0, openNotes = 0, firstRun = false, board = false, openedMs = 0, kept = false, edited = false }) {
-  if (!guest || !own || phone || covered || seen) return null
+  if (!guest || !own || covered || seen) return null
   // the guest just kept an agent change on this slate: the moment it became theirs (agentKeptKey)
   if (kept) return 'kept'
   // the guest's own first change: a note added, moved, linked, written in or taken away (EDIT_EVENTS)
   if (edited) return 'edit'
+  // On a phone only those two ask (PHONE_RULES): a phone opens slates in view mode, so the notes and time rules would
+  // ask people who are only looking.
+  if (phone) return null
   if (notes >= NUDGE_NOTES && notes > openNotes) return 'notes'
   return opensFilled({ firstRun, board, openNotes }) && openedMs >= NUDGE_FIRST_RUN_MS ? 'time' : null
 }
+
+// Phones ask too, on the two rules where the guest made the slate theirs (growth-dirs, 2026-12-06). Phones can create
+// and edit slates since 2026-12-03, but the nudge still skipped every phone. Prod, 3 days to 2026-12-06: 15 guest slates,
+// 5 first inputs, 1 save nudge shown, 0 sign-ups, with the Show HN audience about to arrive, much of it on phones.
+export const PHONE_RULES = Object.freeze(['kept', 'edit'])
 
 /** Whether the nudge shows now (nudgeReason, any rule). */
 export function nudgeDue(state) {

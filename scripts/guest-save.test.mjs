@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import {
   AGENT_KEPT_EVENT, SAVE_AFTER_KEEP_MOMENT, agentKeptKey, keptWords,
   EDIT_BODY, EDIT_EVENTS, EDIT_PAUSE_MS, EDIT_SETTLE_MS, GUEST_EDIT_EVENT, SAVE_AFTER_EDIT_MOMENT, SAVE_NUDGE_MOMENT, editCounts, isPersonEdit,
-  nudgeMoment, nudgeReason,
+  PHONE_RULES, nudgeMoment, nudgeReason,
   GUEST_AGENT_REASON, NUDGE_COPY, NUDGE_FIRST_RUN_MS, NUDGE_NOTES, SAVE_TO_ASK_MESSAGE, isGuestRefusal, nudgeDue, nudgeSeenKey, opensFilled,
   nudgeWords, returningGuest, savedSince, slateNoteCount,
 } from '../web/app/imports/api/common/guest-save.mjs'
@@ -162,15 +162,18 @@ test('the nudge counts the slate\'s notes (comments left out) and is mounted onc
 
 // Growth tick 24 (2026-12-01): every guest who reached the agent on prod in 24h did so on a library board (its example run
 // by itself) and none saved. The nudge now also asks the moment a guest presses Keep changes on an agent change.
-test('the nudge after a Keep: right away, once per slate, never for a member, someone else\'s slate, a phone or over the conversation', () => {
+test('the nudge after a Keep: right away, once per slate, a phone too, never for a member, someone else\'s slate or over the conversation', () => {
   const base = { guest: true, own: true, notes: 0, openNotes: 0, openedMs: 0 }
   // a blank slate or a board just opened: no wait once the guest kept a change
   assert.equal(nudgeDue({ ...base }), false)
   assert.equal(nudgeDue({ ...base, kept: true }), true)
   assert.equal(nudgeDue({ ...base, board: true, kept: true }), true)
-  for (const off of [{ guest: false }, { own: false }, { phone: true }, { covered: true }, { seen: true }]) {
+  for (const off of [{ guest: false }, { own: false }, { covered: true }, { seen: true }]) {
     assert.equal(nudgeDue({ ...base, kept: true, ...off }), false, JSON.stringify(off))
   }
+  // a phone asks after a Keep too (PHONE_RULES), still never over the conversation
+  assert.equal(nudgeReason({ ...base, kept: true, phone: true }), 'kept')
+  assert.equal(nudgeDue({ ...base, kept: true, phone: true, covered: true }), false)
   assert.equal(agentKeptKey('abc'), 'slatebox:agent-kept:abc')
   assert.equal(AGENT_KEPT_EVENT, 'slatebox:agent-kept')
   assert.equal(SAVE_AFTER_KEEP_MOMENT, 'save-after-keep')
@@ -222,7 +225,7 @@ test('the nudge after a Keep: both conversations mark it, the nudge asks with th
 // Growth tick 41 (2026-12-04): prod guests made in 7 days: 126; 96 made a slate; 93 of their 98 slates were never changed
 // after they were made, and the 5 that were changed were never asked (a blank slate waited for 5 notes, a filled one for
 // about 3 minutes). Only the nudge after a Keep was counted, so no other showing could be seen in the funnel.
-test('the nudge after the guest\'s own first change: once it settles, once per slate, never for a member, a phone or over the conversation', () => {
+test('the nudge after the guest\'s own first change: once it settles, once per slate, a phone too, never for a member or over the conversation', () => {
   const base = { guest: true, own: true, notes: 1, openNotes: 0, openedMs: 10_000 }
   // a blank slate with one note added: the notes rule alone waits for 5
   assert.equal(nudgeReason({ ...base }), null)
@@ -231,7 +234,10 @@ test('the nudge after the guest\'s own first change: once it settles, once per s
   // a library copy or a board, changed right away: no 3-minute wait
   assert.equal(nudgeReason({ ...base, notes: 41, openNotes: 41, edited: true }), 'edit')
   assert.equal(nudgeReason({ ...base, board: true, edited: true }), 'edit')
-  for (const off of [{ guest: false }, { own: false }, { phone: true }, { covered: true }, { seen: true }]) {
+  // a phone asks after the guest's own change too (PHONE_RULES); still never over the conversation
+  assert.equal(nudgeReason({ ...base, edited: true, phone: true }), 'edit')
+  assert.equal(nudgeReason({ ...base, edited: true, phone: true, covered: true }), null)
+  for (const off of [{ guest: false }, { own: false }, { covered: true }, { seen: true }]) {
     assert.equal(nudgeReason({ ...base, edited: true, ...off }), null, JSON.stringify(off))
     assert.equal(nudgeDue({ ...base, edited: true, ...off }), false, JSON.stringify(off))
   }
@@ -295,4 +301,24 @@ test('every showing of the nudge is counted by the rule that showed it, and its 
   assert.match(canvas, /if \(pkg\.type && !viewEvents\.has\(pkg\.type\)\) pendingEdit = pkg\n(\s*\/\/[^\n]*\n)?\s*markGuestEdit\(id, pkg\.type\)/)
   // still never blocks
   assert.doesNotMatch(nudge, /<Dialog|Backdrop|Modal/)
+})
+
+// growth-dirs 2026-12-06: phones ask on the two rules where the guest made the slate theirs, never on the notes or time
+// rules (a phone opens slates in view mode, so those would ask people who are only looking), and the card renders there.
+test('on a phone: the nudge asks after a Keep or the guest\'s own change, never on notes or time alone', () => {
+  assert.deepEqual([...PHONE_RULES], ['kept', 'edit'])
+  const base = { guest: true, own: true, phone: true, notes: 0, openNotes: 0, openedMs: 0 }
+  assert.equal(nudgeReason({ ...base, kept: true }), 'kept')
+  assert.equal(nudgeReason({ ...base, notes: 1, edited: true }), 'edit')
+  assert.equal(nudgeReason({ ...base, notes: 6 }), null)
+  assert.equal(nudgeReason({ ...base, notes: 41, openNotes: 41, openedMs: NUDGE_FIRST_RUN_MS }), null)
+  assert.equal(nudgeReason({ ...base, board: true, openedMs: NUDGE_FIRST_RUN_MS }), null)
+  for (const off of [{ guest: false }, { own: false }, { covered: true }, { seen: true }]) {
+    assert.equal(nudgeReason({ ...base, kept: true, ...off }), null, JSON.stringify(off))
+    assert.equal(nudgeReason({ ...base, edited: true, ...off }), null, JSON.stringify(off))
+  }
+  const nudge = read('web/app/imports/ui/components/GuestSaveNudge.jsx')
+  // the card itself no longer hides on a phone (the rule decides), and it fits a phone's width
+  assert.match(nudge, /if \(!shown \|\| !guest \|\| !loaded \|\| covered \|\| away === shareId\) return null/)
+  assert.match(nudge, /maxWidth: 'min\(100%, calc\(100vw - 32px\)\)'/)
 })
