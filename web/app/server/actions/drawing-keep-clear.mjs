@@ -176,8 +176,9 @@ const tagOf = (value) => {
 }
 
 /**
- * The plan with its new notes spread so none overlaps another. Each note that moves is placed by an update_nodes
- * at the end of the plan; an add_nodes that names no ids is given ids (from the plan's own words, so the preview
+ * The plan with its new notes spread so none overlaps another. Each note that moves is placed where its own
+ * add_nodes puts it, when that operation made it alone at a given x and y, else by an update_nodes at the end of the
+ * plan; an add_nodes that names no ids is given ids (from the plan's own words, so the preview
  * and Keep give the same ones). `changes` says what was done.
  */
 export function deOverlapPlan(plan, slate, { apply } = {}) {
@@ -212,6 +213,23 @@ export function deOverlapPlan(plan, slate, { apply } = {}) {
   })
   if (operations.includes(null)) return same
   const name = (id) => renamed.get(id) ?? id
+  // A note an add_nodes made on its own, at an x and y the plan gives, is moved in that operation; the others by an
+  // update_nodes at the end. A big drawing the model writes one note per operation would otherwise go past the
+  // engine's 50 operations a plan (TEST v2.12.3 kc3 walk, 2026-12-06: an 18-note mind map, 36 operations + 16
+  // moves, was refused and kept as drawn, its notes over each other).
+  // A note a later operation of the plan moves or arranges again is placed by an update_nodes, which comes last.
+  const placedAgain = new Set(plan.operations.flatMap((op, index) => {
+    if (op?.kind === 'add_nodes' || op?.kind === 'connect_nodes') return []
+    const report = result.report?.operations?.[index] || {}
+    return [...(report.matched || []), ...(report.changed || []), ...(Array.isArray(op?.target?.ids) ? op.target.ids : [])]
+  }))
+  const alone = new Map()
+  plan.operations.forEach((op, index) => {
+    const changed = result.report?.operations?.[index]?.changed
+    if (op?.kind === 'add_nodes' && op.ink === undefined && Array.isArray(changed) && changed.length === 1 && !placedAgain.has(changed[0]) &&
+      Number.isFinite(Number(op.x)) && Number.isFinite(Number(op.y)))
+      alone.set(changed[0], index)
+  })
   const moves = []
   for (const note of made) {
     const host = on.get(note.id) ?? note.id
@@ -219,7 +237,9 @@ export function deOverlapPlan(plan, slate, { apply } = {}) {
     if (!to) continue
     const hostBox = made.find((n) => n.id === host).box
     const dx = to.x - hostBox.x, dy = to.y - hostBox.y
-    moves.push({ kind: 'update_nodes', target: { ids: [name(note.id)] }, changes: { x: note.box.x + dx, y: note.box.y + dy } })
+    const index = alone.get(note.id)
+    if (index !== undefined) operations[index] = { ...operations[index], x: Number(operations[index].x) + dx, y: Number(operations[index].y) + dy }
+    else moves.push({ kind: 'update_nodes', target: { ids: [name(note.id)] }, changes: { x: note.box.x + dx, y: note.box.y + dy } })
   }
   const next = { ...plan, operations: [...operations, ...moves] }
   // What the spread plan draws has no two of its notes over each other, the same notes: else it is left as drawn.

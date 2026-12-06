@@ -222,3 +222,50 @@ test("the welcome page's notes are protected: the model's changes to them are ta
     await w.close()
   }
 })
+
+// TEST v2.12.3 kc3 walk, 2026-12-06 (run k390-3, chip 2): the model wrote an 18-note mind map one note per add_nodes,
+// branches and their children interleaved in two columns, plus 18 lines = 36 operations. Spreading it with one
+// update_nodes per moved note made 52 operations, past the engine's 50, so it was kept as drawn, 8 pairs overlapping.
+const BIG_MIND_MAP = (() => {
+  const operations = []
+  const branch = (b, x, y) => operations.push({ kind: 'add_nodes', count: 1, ids: [`mm-b${b}`], shape: 'roundedrectangle', text: `Branch ${b}`, x, y, width: 200, height: 64, placement: { arrangement: 'row', gap: 48 } })
+  const child = (b, c, x, y) => operations.push({ kind: 'add_nodes', count: 1, ids: [`mm-b${b}c${c}`], shape: 'rectangle', text: `Branch ${b} use ${c}`, x, y, width: 200, height: 56, placement: { arrangement: 'row', gap: 48 } })
+  for (const [b, x, y] of [[1, 3986, 0], [2, 3986, 130], [3, 3986, 260], [4, 4774, 0], [5, 4774, 130], [6, 4774, 260]]) branch(b, x, y)
+  for (const b of [1, 2, 3, 4, 5, 6]) for (const c of [1, 2]) child(b, c, b <= 3 ? 3986 : 4774, 76 + ((b - 1) % 3) * 130 + (c - 1) * 66)
+  for (const b of [1, 2, 3, 4, 5, 6]) operations.push({ kind: 'connect_nodes', from: { ids: ['eco-chip-2'] }, to: { ids: [`mm-b${b}`] }, ids: [`mm-link-b${b}`] })
+  for (const b of [1, 2, 3, 4, 5, 6]) for (const c of [1, 2]) operations.push({ kind: 'connect_nodes', from: { ids: [`mm-b${b}`] }, to: { ids: [`mm-b${b}c${c}`] }, ids: [`mm-link-b${b}c${c}`] })
+  return { message: 'Mind map', operations }
+})()
+
+test('a big drawing written one note per operation is spread within the 50 operations a plan may hold', async () => {
+  const slate = welcomeSlate()
+  const ids = new Set(slate.nodes.map((n) => n.options.id))
+  const newOf = (plan) => apply(slate)(plan).slate.nodes.filter((n) => !ids.has(n.options.id))
+  const clashing = (nodes) => nodes.flatMap((a, i) => nodes.slice(i + 1).filter((b) => overlaps(boxOf(a), boxOf(b))).map((b) => [a.options.text, b.options.text]))
+  assert.equal(BIG_MIND_MAP.operations.length, 36)
+  assert.ok(clashing(newOf(BIG_MIND_MAP)).length >= 8, 'the failing case: as written, the notes overlap')
+  const { plan, changes } = deOverlapPlan(BIG_MIND_MAP, slate, { apply: apply(slate) })
+  assert.equal(changes.length, 1)
+  assert.ok(plan.operations.length <= 50, `${plan.operations.length} operations`)
+  const after = newOf(plan)
+  assert.equal(after.length, 18)
+  assert.deepEqual(clashing(after), [], 'no two notes of the drawing overlap')
+  assert.deepEqual(deOverlapPlan(BIG_MIND_MAP, slate, { apply: apply(slate) }).plan, plan, 'the same input gives the same plan')
+  // A note the plan places again later is moved after that, by an update_nodes at the end.
+  const later = { ...BIG_MIND_MAP, operations: [...BIG_MIND_MAP.operations.slice(0, 18), { kind: 'update_nodes', target: { ids: ['mm-b1c2'] }, changes: { x: 3986, y: 142 } }] }
+  const spread = deOverlapPlan(later, slate, { apply: apply(slate) })
+  assert.equal(spread.changes.length, 1)
+  assert.deepEqual(clashing(newOf(spread.plan)), [])
+  assert.ok(spread.plan.operations.some((op, i) => i > 18 && op.kind === 'update_nodes' && op.target.ids[0] === 'mm-b1c2'))
+
+  const w = makeExecWorld()
+  try {
+    w.slates.push(welcomeSlate())
+    const { added, now } = await previewAndKeep(w, 'welcome', BIG_MIND_MAP, 'Draw a mind map of where Slatebox fits')
+    assert.equal(added.length, 18)
+    assert.deepEqual(clashing(added), [], 'kept with no two notes over each other')
+    for (const a of added) for (const page of now.nodes.filter((n) => n.options.id.startsWith('eco-'))) assert.ok(!overlaps(boxOf(a), boxOf(page)), `${a.options.text} is clear of ${page.options.id}`)
+  } finally {
+    await w.close()
+  }
+})
