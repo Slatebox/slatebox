@@ -170,6 +170,20 @@ input[type='range']:active::-moz-range-thumb {
 @media(max-width:1179.98px){.sb-board-brand{display:none}.sb-follow-long,.sb-save-long{display:none}.sb-follow-short,.sb-save-short{display:inline}.sb-board-toolbar{gap:8px}}
 @media(max-width:999.98px){.sb-board-toolbar{gap:6px;padding:0 10px 0 4px}.sb-board-name{min-width:0}.sb-board-title{padding:2px 4px}.sb-board-name strong{font-size:19px}.sb-board-toolbar .MuiButton-root{padding-inline:12px}}
 @media(max-width:374.98px){.sb-board-toolbar .MuiButton-root{padding-inline:9px}.sb-board-name strong{font-size:17px}}
+/* A phone (not a builder slate, whose bar fits the row itself): the slate's name is read, never cut to its first letter
+   ("W…" at 390px). Present shows as its icon (its name kept for a screen reader), Send feedback leaves the row (it stays
+   in ≡ > Help and support and in Ask Slatebox), the gaps tighten, and the name may take two lines before it is cut. */
+.sb-present-narrow .MuiButton-startIcon{display:none}
+@media(max-width:599.95px){
+.sb-board-toolbar:not(:has([data-build-bar])){gap:4px}
+.sb-board-toolbar:not(:has([data-build-bar])) [data-feedback-button]{display:none}
+.sb-board-toolbar:not(:has([data-build-bar])) .sb-present-narrow{min-width:44px;padding-inline:0}
+.sb-board-toolbar:not(:has([data-build-bar])) .sb-present-narrow .sb-btn-text{display:none}
+.sb-board-toolbar:not(:has([data-build-bar])) .sb-present-narrow .MuiButton-startIcon{display:inherit;margin:0}
+.sb-board-toolbar:not(:has([data-build-bar])) .sb-board-title{padding:2px}
+.sb-board-toolbar:not(:has([data-build-bar])) .sb-board-name strong{font-size:17px;line-height:1.1;white-space:normal;overflow-wrap:break-word;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2}
+}
+@media(max-width:374.98px){.sb-board-toolbar:not(:has([data-build-bar])) .sb-board-name strong{font-size:16px}}
 /* Phones: the minimap would cover notes on a canvas this small. */
 @media(max-width:700px){body:has(.sb-board-toolbar) .slateboxjs-birdseye{display:none}}
 /* A workshop slate: no minimap while the whole slate is on screen (it would only sit over a lane), and on a phone the canvas, the strip under it and the conversation end above a cookie notice not yet answered, so the notice covers none of them. */
