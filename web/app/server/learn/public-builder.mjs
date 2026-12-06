@@ -63,7 +63,7 @@ import {
   ARTIFACT_TYPES, ERA_PALETTES, QUESTION_TYPES, SCRIPT_LIMITS, SCRIPT_VERSION, BODY_CONTRAST, DISPLAY_CONTRAST,
   artifactUrls, cleanScript, contrastRatio, holdsTruth, splitScript, urlKey, validateScript, wordCount,
 } from '../../imports/api/common/learn/course-script.mjs'
-import { ENGAGEMENT_KINDS, FIT, QUALITY_LIMITS, RUBRIC_KEYS, RUN_MAX, STEP_SECONDS, TEACHES, courseQuality, courseText, estimateMinutes, fitPromptText, interactionKindOf, lengthBudget, questionKindOf, registrableDomain } from '../../imports/api/common/learn/course-quality.mjs'
+import { DOMAIN_ALLOWLIST, ENGAGEMENT_KINDS, FIT, QUALITY_LIMITS, RUBRIC_KEYS, RUN_MAX, STEP_SECONDS, TEACHES, courseQuality, courseText, estimateMinutes, fitPromptText, interactionKindOf, lengthBudget, questionKindOf, registrableDomain } from '../../imports/api/common/learn/course-quality.mjs'
 import { compileCourse, forClient } from '../../imports/api/common/learn/course-compile.mjs'
 import { JOURNEY_LIMITS, JOURNEY_PRESETS, journeyPromptText } from '../../imports/api/common/learn/course-journey.mjs'
 import { SCENES } from '../../imports/api/common/infographics/kit/scenes.mjs'
@@ -125,6 +125,10 @@ export const PUBLIC_BUILD_LIMITS = Object.freeze({
   // review call, and only while the build keeps improveReserve of its spending limit for the author (and at least
   // improveMinMicros), so the author can still revise
   improveRounds: 2, improveReserve: 0.3, improveMinMicros: 150_000,
+  // the research: at most this many rounds (the first, a simpler one, a last one), the confirmed sources a build aims
+  // for after the per-site cap (a round past the second runs only while it is short of them), and the share of the
+  // build's spending limit a further round leaves for drafting and the review
+  researchRounds: 3, researchTarget: 4, researchReserve: 0.4,
   // what the draft, a revision and the review read of each source's page (excerpt), all sources together and one each
   pageChars: 36_000, pageCharsEach: 3_600,
 })
@@ -375,10 +379,10 @@ export const RESEARCH_RETRY_USES = 4
  * model was still thinking, or no list at all): the same rules, fewer items and searches, and the list first
  * (learn.public.research.retry). → { system, user, maxUses }
  */
-export function researchRequest({ topic, audience, minutes, angle = '', source = null, sensitive = [], retry = false, resources = false }) {
+export function researchRequest({ topic, audience, minutes, angle = '', source = null, sensitive = [], retry = false, resources = false, avoid = '' }) {
   const count = retry ? PUBLIC_BUILD_LIMITS.minArtifacts * 2 : Math.max(PUBLIC_BUILD_LIMITS.minArtifacts * 2, Math.round(minutes / 2) + 4)
   const user = [
-    promptText('learn.public.research.user', { minutes, audience: AUDIENCE_WORDS[audience] || AUDIENCE_WORDS.new, sensitive: sensitive.length ? sensitive.join(', ') : 'none', topic, angle }),
+    promptText('learn.public.research.user', { minutes, audience: AUDIENCE_WORDS[audience] || AUDIENCE_WORDS.new, sensitive: sensitive.length ? sensitive.join(', ') : 'none', topic, angle, avoid: avoid || 'none' }),
     ...(source?.text ? [promptText('learn.public.research.source', { address: source.address || 'none', source: source.text })] : []),
   ].join('\n\n')
   const system = [promptText('learn.public.research.system', { count, quoteWords: SCRIPT_LIMITS.quoteWords }), ...(resources ? [promptText('learn.public.research.resources')] : [])].join('\n\n')
@@ -407,6 +411,10 @@ export function sourceCatalog(sources) {
  * The length the draft must fit, in the words the draft reads: the least and most minutes the time check allows, what
  * each kind of step costs a learner (course-quality.mjs STEP_SECONDS, the same table the check uses), what the length
  * needs at least, and one plan that fits. Pure. → string ('' for a length the gate does not know)
+ * Depth first: when even the plan nearest the length runs a minute or more past it (10 minutes: three exhibits and
+ * two interactions play in 11.8), the minutes over go to teaching, not asking: the plan with the most exhibits that
+ * still fits, keeping an interaction in every section but one (the overview's poll is the other engagement step).
+ * TEST 2026-12-05: depth scored 3 in every 10-minute build, the review asking for split exhibits and worked examples.
  */
 // what one interaction between the exhibits costs in a plan: the mix of round 2 kinds and predictions averages this
 const ASK_SECONDS = 50
@@ -416,26 +424,35 @@ export function lengthPlan(minutes) {
   const q = budget.eraCheckQuestions
   const sec = STEP_SECONDS
   const fixed = sec.chapter + sec.poll + sec.finale // the overview's chapter and poll, and the finale
-  let best = null
-  // sections, exhibits, answer steps (predictions and checks) and reflections: the plan nearest the length asked for
-  for (let sections = budget.sections; sections <= Math.min(PUBLIC_BUILD_LIMITS.sections[1], budget.sections + 1); sections += 1) {
-    for (let exhibits = Math.max(budget.exhibits, sections); exhibits <= sections * 3; exhibits += 1) {
-      for (let asks = sections; asks <= sections * 3; asks += 1) {
-        for (let reflects = 0; reflects <= 1; reflects += 1) {
-          const seconds = fixed + sections * (sec.chapter + q * 30) + exhibits * sec.exhibit + asks * ASK_SECONDS + reflects * sec.reflect
-          const steps = 3 + sections * 2 + exhibits + asks + reflects
-          const mins = seconds / 60
-          if (steps < budget.steps || mins < budget.least || mins > budget.most - 0.5) continue
-          const score = Math.abs(mins - minutes) - exhibits * 0.01
-          if (!best || score < best.score) best = { sections, exhibits, asks, reflects, mins, score }
+  // sections, exhibits, answer steps (predictions and checks) and reflections: the plan nearest the length asked for,
+  // or with depthFirst the one with the most exhibits (then nearest the length)
+  const search = ({ fewestAsks, depthFirst }) => {
+    let best = null
+    for (let sections = budget.sections; sections <= Math.min(PUBLIC_BUILD_LIMITS.sections[1], budget.sections + 1); sections += 1) {
+      for (let exhibits = Math.max(budget.exhibits, sections); exhibits <= sections * 3; exhibits += 1) {
+        for (let asks = Math.max(1, fewestAsks(sections)); asks <= sections * 3; asks += 1) {
+          for (let reflects = 0; reflects <= 1; reflects += 1) {
+            const seconds = fixed + sections * (sec.chapter + q * 30) + exhibits * sec.exhibit + asks * ASK_SECONDS + reflects * sec.reflect
+            const steps = 3 + sections * 2 + exhibits + asks + reflects
+            const mins = seconds / 60
+            if (steps < budget.steps || mins < budget.least || mins > budget.most - 0.5) continue
+            const score = depthFirst ? Math.abs(mins - minutes) - exhibits * 100 : Math.abs(mins - minutes) - exhibits * 0.01
+            if (!best || score < best.score) best = { sections, exhibits, asks, reflects, mins, score }
+          }
         }
       }
     }
+    return best
+  }
+  let best = search({ fewestAsks: (sections) => sections, depthFirst: false })
+  if (best && best.mins - minutes >= 1) {
+    const deeper = search({ fewestAsks: (sections) => Math.max(budget.engagement - 1, sections - 1), depthFirst: true })
+    if (deeper && deeper.exhibits > best.exhibits) best = deeper
   }
   const table = `chapter ${sec.chapter} s, exhibit ${sec.exhibit} s (15 s more for each extra source), artifact ${sec.artifact} s, video its length, poll ${sec.poll} s, confidence ${sec.confidence} s, predict ${sec.predict} s, check ${sec.check} s, reflect ${sec.reflect} s, timeline ${sec.timeline} s, estimate ${sec.estimate} s, spectrum ${sec.spectrum} s, rank ${sec.rank} s, tree ${sec.tree} s, pipeline ${sec.pipeline} s, each section-check question 30 s whatever its type, finale ${sec.finale} s`
   const needs = `at least ${budget.steps} steps, ${budget.exhibits} exhibits, ${budget.sections} sections with an exhibit each, ${budget.engagement} polls, confidence checks or predictions, and a check of ${q} questions closing every section`
   const plan = best
-    ? ` A plan that fits: the overview's chapter and a poll; ${best.sections} sections, each a chapter, its exhibits (${best.exhibits} in all, spread over the sections), interactions between them (${best.asks} in all: timelines, estimates, rankings, pipelines, trees, spectrums or predictions, each picked for what it teaches) and its ${q}-question check;${best.reflects ? ' one reflection;' : ''} the finale. That plays in about ${Math.round(best.mins)} minutes. Put depth into the words of each step, not into more steps.`
+    ? ` A plan that fits: the overview's chapter and a poll; ${best.sections} sections, each a chapter, its exhibits (${best.exhibits} in all, spread over the sections), interactions between them (${best.asks} in all: timelines, estimates, rankings, pipelines, trees, spectrums or predictions, each picked for what it teaches) and its ${q}-question check;${best.reflects ? ' one reflection;' : ''} the finale. That plays in about ${Math.round(best.mins)} minutes, so it is full: a step past it runs over the length and is cut. Spend the exhibits on depth: one idea each, so an idea that needs a second exhibit gets one instead of crowding another, and when the topic has a process or a calculation, one exhibit is a worked example (one small case from the pages, followed stage by stage with its numbers). Put depth into the words of each step, not into more steps.`
     : ''
   return `The course must play in ${budget.least} to ${budget.most} minutes; aim for ${minutes}. What each step costs a learner: ${table}. It needs ${needs}.${plan}`
 }
@@ -794,6 +811,56 @@ export function confirmedSources(verified) {
   const videos = list(verified?.videos).filter((v) => v?.url && v.title && v.publisher)
     .map((v, i) => ({ id: `v${i + 1}`, url: v.url, title: v.title, publisher: v.publisher, credit: v.publisher, verifiedAt: v.verifiedAt }))
   return { artifacts, quotes, videos }
+}
+
+/**
+ * The confirmed sources with at most QUALITY_LIMITS.perDomain artifacts from any one site (its registrable domain),
+ * the same limit the gate's 'links' item keeps, so a draft can never lean on one site past it (TEST 2026-12-05: three
+ * atlassian.com pages failed a course). The gate's archives and reference sets (DOMAIN_ALLOWLIST) are not capped. The
+ * first found are kept; ids are numbered again, and a quote follows its page or goes with it. Pure.
+ * → { sources, capped: [site] (the sites that lost a page), full: [site] (the sites at the limit) }
+ */
+export function capPerSite(sources, { limit = QUALITY_LIMITS.perDomain, allowlist = DOMAIN_ALLOWLIST } = {}) {
+  const counts = new Map()
+  const capped = new Set()
+  const idMap = new Map()
+  const artifacts = []
+  const open = (site) => allowlist.some((entry) => site === entry || site.endsWith('.' + entry))
+  for (const a of list(sources?.artifacts)) {
+    const site = siteKey(a.url)
+    if (!open(site) && (counts.get(site) || 0) >= limit) { capped.add(site); continue }
+    counts.set(site, (counts.get(site) || 0) + 1)
+    const id = `a${artifacts.length + 1}`
+    idMap.set(a.id, id)
+    artifacts.push({ ...a, id })
+  }
+  const quotes = list(sources?.quotes).filter((q) => idMap.has(q.artifactId)).map((q, i) => ({ ...q, id: `q${i + 1}`, artifactId: idMap.get(q.artifactId) }))
+  const full = [...counts].filter(([site, n]) => n >= limit && !open(site)).map(([site]) => site)
+  return { sources: { ...sources, artifacts, quotes, videos: list(sources?.videos) }, capped: [...capped], full }
+}
+
+const DROP_WORDS = Object.freeze({ page_unavailable: 'would not open', check_missing: 'did not hold its check phrase', check_short: 'its check phrase was too short', redirected_off_site: 'sent the checker to another site' })
+/**
+ * What a further research round is told to leave alone, in plain words: the sites the course already uses as often
+ * as it may, the sites whose pages would not open for the checker, and the pages that did not hold up (with why).
+ * Pure. → string ('' when there is nothing to avoid)
+ */
+export function avoidText({ full = [], dropped = [] } = {}, maxChars = 1500) {
+  const unavailable = new Set()
+  const pages = []
+  for (const d of list(dropped)) {
+    const url = d?.candidate?.artifact?.url || d?.candidate?.media?.url || ''
+    if (!url) continue
+    if (d.reason === 'page_unavailable') unavailable.add(siteKey(url))
+    pages.push(`${url} (${DROP_WORDS[d.reason] || String(d.reason || 'not confirmed').replace(/_/g, ' ')})`)
+  }
+  const parts = [
+    full.length && `These sites are used as often as a course may use one site, so find pages on other sites: ${full.join(', ')}.`,
+    unavailable.size && `Pages on these sites would not open for the checker, so prefer other sites: ${[...unavailable].join(', ')}.`,
+    pages.length && `These pages could not be confirmed, so do not list them again: ${pages.join('; ')}.`,
+  ].filter(Boolean)
+  const text = parts.join(' ')
+  return text.length > maxChars ? `${text.slice(0, maxChars).replace(/[;,]?\s+\S*$/, '')}...` : text
 }
 
 // ---- the script from the agent's draft (pure) ----------------------------------------------------------------------
@@ -2306,10 +2373,10 @@ export function createPublicCourseBuilder({
     const base = { topic: draft.topic, audience, minutes, angle, source, sensitive: draft.policy?.sensitive || [] }
     // what each research call did (kept on the draft, never shown): a list cut off or missing is seen in the data
     const attempts = []
-    const researchOnce = async (retry) => {
-      const answered = await charged(person, draft, () => search(researchRequest({ ...base, retry }), principal))
+    const researchOnce = async (retry, avoid = '') => {
+      const answered = await charged(person, draft, () => search(researchRequest({ ...base, retry, avoid }), principal))
       const candidates = parseCandidates(answered?.text)
-      attempts.push({ retry, candidates: candidates.length, incomplete: Boolean(answered?.incomplete), chars: String(answered?.text ?? '').length, ...(answered?.usage && { usage: answered.usage }) })
+      attempts.push({ retry, ...(avoid && { avoid: true }), candidates: candidates.length, incomplete: Boolean(answered?.incomplete), chars: String(answered?.text ?? '').length, ...(answered?.usage && { usage: answered.usage }) })
       return { answered, candidates }
     }
     let { answered, candidates } = await researchOnce(false)
@@ -2321,25 +2388,36 @@ export function createPublicCourseBuilder({
       retried = true
     }
     let checked = await verifier.verifySources(candidates)
-    let sources = confirmedSources(checked)
-    // too few held up (pages that would not open, a paywall, a check phrase the page does not hold, no date): asked
-    // once more, simpler, on the same spending limit; only addresses not checked already are checked, and what the
-    // checker confirms of them joins what it confirmed before. Never when the model searched nothing (no_web_search).
-    if (sources.artifacts.length < PUBLIC_BUILD_LIMITS.minArtifacts && !retried && answered?.webSearch !== false) {
-      const again = await researchOnce(true).catch((error) => {
-        // the build's spending limit has nothing left for it: the build says the topic is thin, as it would have
+    // at most two pages from any one site (capPerSite, the gate's per-site limit), so no site carries the course
+    let capped = capPerSite(confirmedSources(checked))
+    let sources = capped.sources
+    // one more round, simpler, on the same spending limit, told what to leave alone (the sites already used as often
+    // as they may be, the sites whose pages would not open, the pages that did not hold up: avoidText); only addresses
+    // not checked already are checked, and what the checker confirms of them joins what it confirmed before
+    const another = async () => {
+      const again = await researchOnce(true, avoidText({ full: capped.full, dropped: checked.dropped })).catch((error) => {
+        // the build's spending limit has nothing left for it: the build goes on with what it has, as it would have
         if (error?.status === 402) return null
         throw error
       })
       const seen = new Set(candidates.map(candidateUrl).filter(Boolean))
       const fresh = list(again?.candidates).filter((c) => !seen.has(candidateUrl(c)))
-      if (fresh.length) {
-        const more = await verifier.verifySources(fresh)
-        checked = { artifacts: [...list(checked.artifacts), ...list(more.artifacts)], quotes: [...list(checked.quotes), ...list(more.quotes)], videos: [...list(checked.videos), ...list(more.videos)], dropped: [...list(checked.dropped), ...list(more.dropped)] }
-        candidates = [...candidates, ...fresh]
-        sources = confirmedSources(checked)
-      }
+      if (!fresh.length) return
+      const more = await verifier.verifySources(fresh)
+      checked = { artifacts: [...list(checked.artifacts), ...list(more.artifacts)], quotes: [...list(checked.quotes), ...list(more.quotes)], videos: [...list(checked.videos), ...list(more.videos)], dropped: [...list(checked.dropped), ...list(more.dropped)] }
+      candidates = [...candidates, ...fresh]
+      capped = capPerSite(confirmedSources(checked))
+      sources = capped.sources
     }
+    const searched = answered?.webSearch !== false
+    // too few held up (pages that would not open, a paywall, a check phrase the page does not hold, no date): asked
+    // once more. Never when the model searched nothing (no_web_search).
+    if (sources.artifacts.length < PUBLIC_BUILD_LIMITS.minArtifacts && !retried && searched) await another()
+    // still short of what a course needs, or the per-site cap left it short of the build's aim: one last round, only
+    // while the build keeps its reserve for drafting and the review (canResearchMore)
+    const short = sources.artifacts.length < PUBLIC_BUILD_LIMITS.minArtifacts || (capped.capped.length > 0 && sources.artifacts.length < PUBLIC_BUILD_LIMITS.researchTarget)
+    // (never after answers that held no candidate at all: a model that keeps stopping short is not asked a third time)
+    if (short && searched && candidates.length > 0 && attempts.length < PUBLIC_BUILD_LIMITS.researchRounds && await canResearchMore(draft)) await another()
     const droppedSources = candidates.length - sources.artifacts.length - sources.videos.length
     if (sources.artifacts.length < PUBLIC_BUILD_LIMITS.minArtifacts) {
       await save(draft, { sources, droppedSources, research: attempts })
@@ -2403,6 +2481,13 @@ export function createPublicCourseBuilder({
   }
 
   // A self-review round may run: the build keeps improveReserve of its spending limit (and improveMinMicros) after it
+  // a research round past the second: only while the build keeps researchReserve of its spending limit for the draft
+  async function canResearchMore(draft) {
+    const status = await caps.buildStatus({ build: draft.build }).catch(() => null)
+    if (!status || status.left === 'none' || status.busy) return false
+    if (draft.build?.buildMicros === null || draft.build?.buildMicros === undefined || status.leftMicros === null || status.leftMicros === undefined) return true
+    return status.leftMicros >= Math.max(PUBLIC_BUILD_LIMITS.improveMinMicros, PUBLIC_BUILD_LIMITS.researchReserve * draft.build.buildMicros)
+  }
   async function canImprove(draft) {
     const status = await caps.buildStatus({ build: draft.build }).catch(() => null)
     if (!status || status.left === 'none' || status.busy) return false

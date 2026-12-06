@@ -1437,3 +1437,95 @@ test('the mend: a course whose only gap is a short section check gets that secti
   assert.equal(itemOf(kept, 'era_checks').pass, false)
   assert.ok(!kept.rubric.history.some((h) => h.kept !== false && h.by === 'mend' && !h.failed), 'never kept')
 })
+
+// ---- research breadth and depth (fix/course-builder-depth, TEST 2026-12-05: three atlassian.com pages failed a course's
+// links item, photosynthesis failed few_sources after two rounds, and depth scored 3 in every 10-minute build) --------
+
+const ONE_SITE = {
+  'https://www.atlassian.com/git/tutorials/branches': `A branch in Git is a movable pointer to one of the commits in the history. ${filler}`,
+  'https://www.atlassian.com/git/tutorials/merging': `Merging joins two branches of work back together into a single history line. ${filler}`,
+  'https://www.atlassian.com/git/tutorials/rebasing': `Rebasing moves a whole branch so that it starts on a newer commit instead. ${filler}`,
+}
+const oneSite = (url, title, check) => ({ kind: 'artifact', artifact: { type: 'page', title, org: 'Atlassian', date: '2024', url, check } })
+const ATLASSIAN = [
+  oneSite('https://www.atlassian.com/git/tutorials/branches', 'Branches', 'a movable pointer to one of the commits'),
+  oneSite('https://www.atlassian.com/git/tutorials/merging', 'Merging', 'joins two branches of work back together'),
+  oneSite('https://www.atlassian.com/git/tutorials/rebasing', 'Rebasing', 'moves a whole branch so that it starts'),
+]
+const researchWorld = (answers) => {
+  const w = world({ tiers: { ann: 'member' } })
+  const asked = []
+  w.ai.search = async (options) => {
+    asked.push(options)
+    w.ai.calls.push({ search: options })
+    return { text: JSON.stringify({ candidates: answers[Math.min(asked.length, answers.length) - 1] }), webSearch: true }
+  }
+  const fetchUrl = async (url) => (ONE_SITE[url] ? { status: 200, text: `<html><body><p>${ONE_SITE[url]}</p></body></html>`, url } : webFetch(url))
+  const builder = createPublicCourseBuilder({ drafts: w.drafts, caller: async (p) => ({ userId: p.userId, guest: false }), caps: w.service, request: w.ai.request, search: w.ai.search, verifier: createSourceVerifier({ fetchUrl, sleep: async () => {} }), newId: () => 'breadth1', now: () => NOW })
+  return { w, asked, builder, ann: { kind: 'person', userId: 'ann' } }
+}
+
+test('capPerSite: at most two confirmed pages from one site (the gate\'s per-site limit), archives open, ids and quotes renumbered', async () => {
+  const { capPerSite, avoidText } = await import('../web/app/server/learn/public-builder.mjs')
+  const { QUALITY_LIMITS } = await import('../web/app/imports/api/common/learn/course-quality.mjs')
+  const a = (id, url) => ({ id, url, title: id, org: 'o', date: '2024', check: 'c' })
+  const sources = {
+    artifacts: [a('a1', 'https://www.atlassian.com/x'), a('a2', 'https://en.wikipedia.org/wiki/A'), a('a3', 'https://atlassian.com/y'), a('a4', 'https://support.atlassian.com/z'), a('a5', 'https://git-scm.com/book'), a('a6', 'https://de.wikipedia.org/wiki/B'), a('a7', 'https://fr.wikipedia.org/wiki/C')],
+    quotes: [{ id: 'q1', artifactId: 'a4', text: 'gone with its page' }, { id: 'q2', artifactId: 'a5', text: 'kept' }],
+    videos: [{ id: 'v1', url: 'https://www.youtube.com/watch?v=x' }],
+  }
+  const out = capPerSite(sources)
+  assert.equal(QUALITY_LIMITS.perDomain, 2)
+  assert.deepEqual(out.sources.artifacts.map((x) => x.url), ['https://www.atlassian.com/x', 'https://en.wikipedia.org/wiki/A', 'https://atlassian.com/y', 'https://git-scm.com/book', 'https://de.wikipedia.org/wiki/B', 'https://fr.wikipedia.org/wiki/C'])
+  assert.deepEqual(out.sources.artifacts.map((x) => x.id), ['a1', 'a2', 'a3', 'a4', 'a5', 'a6'])
+  assert.deepEqual(out.sources.quotes, [{ id: 'q1', artifactId: 'a4', text: 'kept' }])
+  assert.equal(out.sources.videos.length, 1)
+  assert.deepEqual(out.capped, ['atlassian.com'])
+  assert.deepEqual(out.full, ['atlassian.com'], 'wikipedia.org is an archive the gate lets a course cite more often')
+  // the next round is told to leave the full site, the sites that would not open and the pages that did not hold up
+  const said = avoidText({ full: out.full, dropped: [{ reason: 'page_unavailable', candidate: { artifact: { url: 'https://www.britannica.com/plant' } } }, { reason: 'check_missing', candidate: { artifact: { url: 'https://example.org/x' } } }, { reason: 'quote_missing', candidate: { kind: 'quote', quote: {} } }] })
+  assert.match(said, /other sites: atlassian\.com\./)
+  assert.match(said, /would not open for the checker, so prefer other sites: britannica\.com\./)
+  assert.match(said, /https:\/\/example\.org\/x \(did not hold its check phrase\)/)
+  assert.equal(avoidText({}), '')
+  assert.ok(avoidText({ dropped: Array.from({ length: 80 }, (_, i) => ({ reason: 'check_missing', candidate: { artifact: { url: `https://example.org/page-${i}` } } })) }).length <= 1503)
+})
+
+test('research: three pages from one site keep two, and one more round, told to leave that site, finds the next source', async () => {
+  const { w, asked, builder, ann } = researchWorld([[...ATLASSIAN, CANDIDATES[2]], [CANDIDATES[3], ATLASSIAN[2]]])
+  const started = await builder.start(ann, { topic: 'How Git branches work' })
+  const built = await builder.answer(ann, { draftId: started.draftId, audience: 'new', minutes: 10 })
+  assert.equal(built.stage, 'ready')
+  assert.equal(asked.length, 2, 'one replacement round')
+  assert.match(asked[1].user, /<data name="avoid">[^<]*other sites: atlassian\.com/, 'the site already used twice, as data')
+  assert.match(asked[0].user, /<data name="avoid">none<\/data>/, 'the first round leaves nothing alone')
+  const row = await w.drafts.findOne({ _id: built.draftId })
+  const urls = row.sources.artifacts.map((a) => a.url)
+  assert.equal(urls.filter((u) => u.includes('atlassian.com')).length, 2, 'no more than two from one site, even when it is offered again')
+  assert.ok(urls.includes(CANDIDATES[3].artifact.url), 'the replacement joined')
+  assert.deepEqual(row.research.map((r) => Boolean(r.avoid)), [false, true])
+  // what the gate sees: no site past its limit
+  const quality = courseQuality({ script: row.script, minutes: 10, now: NOW.getTime() })
+  assert.ok(!/Too many sources from one site/.test(quality.items.find((i) => i.id === 'links').detail || ''))
+})
+
+test('research: still short after two rounds, a third round (told which pages failed) finds enough to build', async () => {
+  const { asked, builder, ann } = researchWorld([[CANDIDATES[0], CANDIDATES[4], CANDIDATES[5]], [CANDIDATES[0], CANDIDATES[1]], [CANDIDATES[3]]])
+  const started = await builder.start(ann, { topic: 'The race to the Moon' })
+  const built = await builder.answer(ann, { draftId: started.draftId, audience: 'new', minutes: 10 })
+  assert.equal(built.stage, 'ready')
+  assert.equal(asked.length, 3)
+  assert.match(asked[2].user, /made-up\.example\.com\/moon-paper \(would not open\)/)
+  assert.match(asked[2].user, /example\.org\/space-blog \(did not hold its check phrase\)/)
+  assert.ok(asked[2].system.endsWith(promptBody('learn.public.research.retry')), 'the simpler ask')
+})
+
+test('lengthPlan: a 10-minute course spends its minutes over the length on a fourth exhibit, and asks for a worked example', () => {
+  const plan = lengthPlan(10)
+  const m = /its exhibits \((\d+) in all.*?interactions between them \((\d+) in all/.exec(plan)
+  assert.equal(Number(m[1]), 4, plan)
+  assert.equal(Number(m[2]), 1, 'the overview poll is the other engagement step')
+  assert.match(plan, /one exhibit is a worked example/)
+  // the longer lengths, already near their length, keep their interactions
+  assert.ok(Number(/interactions between them \((\d+) in all/.exec(lengthPlan(30))[1]) >= 4)
+})
