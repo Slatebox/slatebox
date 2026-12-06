@@ -11,7 +11,7 @@ schemas come from the server that runs them.
 Integration work is conversational: ask for a connect link and the person approves. Sign-in, consent and
 outward writes are always the person's click on a card. See [Do everything by conversation](conversation.md).
 
-Edition: `cloud|enterprise`. 102 tools.
+Edition: `cloud|enterprise`. 105 tools.
 
 ## Living architecture
 
