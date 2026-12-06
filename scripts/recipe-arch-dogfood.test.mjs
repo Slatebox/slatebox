@@ -263,3 +263,43 @@ test('4. a card saying "Its first run is under way…" moves on when the run end
   assert.match(src, /Meteor\.subscribe\('recipes\.runsFor', listed\._id, 1\)/)
   assert.match(src, /const instance = withLatestRun\(listed, latest\)/)
 })
+
+// ---- 7: the guest's "Welcome to Slatebox!" title reads in dark mode -------------------------------
+// (TEST 2026-12-06, a signed-out visitor on an unlisted slate, dark scheme: title rgb(57, 96, 76) on paper rgb(35, 54, 45))
+const luminance = (hex) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+const contrast = (a, b) => { const [x, y] = [luminance(a), luminance(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05) }
+
+test('7. the confirm dialog\'s title takes the scheme\'s own secondary, which reads on that scheme\'s paper', () => {
+  const src = read('web/app/imports/ui/common/confirm/Confirm.jsx')
+  assert.doesNotMatch(src, /DialogTitle style=\{\{ color: theme\?\.palette\?\.secondary\?\.main \}\}/, 'never the light value read off the theme object')
+  assert.match(src, /<DialogTitle data-confirm-title="" sx=\{\{ color: 'secondary\.main' \}\}>/)
+  const themes = read('web/app/imports/ui/common/muiThemes.js')
+  const scheme = (name) => themes.slice(themes.indexOf(`${name}: {`), themes.indexOf('},\n    },', themes.indexOf(`${name}: {`)))
+  for (const name of ['light', 'dark']) {
+    const block = scheme(name)
+    const secondary = block.match(/secondary: \{ main: '(#[0-9a-f]{6})'/)[1]
+    const paper = block.match(/paper: '(#[0-9a-f]{6})'/)[1]
+    assert.ok(contrast(secondary, paper) >= 4.5, `${name}: ${secondary} on ${paper} is ${contrast(secondary, paper).toFixed(2)}:1`)
+  }
+  // what the guest saw: the light secondary on the dark paper
+  assert.ok(contrast('#39604c', '#23362d') < 3, 'the old pairing was unreadable')
+})
+
+// ---- 8: the presence chip never covers the "Made with Slatebox" mark ------------------------------
+// (TEST 2026-12-06, visitor on an unlisted slate at 1280: mark x 12..295, y 725..752; chip x 21..79, y 709..739)
+test('8. the presence pill starts right of the Made with Slatebox mark, which says where it ends', async () => {
+  const { cornerPlace, CORNER_MARK_VAR } = await import('../web/app/imports/api/common/corner-model.mjs')
+  assert.equal(CORNER_MARK_VAR, '--sb-made-with-end')
+  for (const narrow of [true, false]) {
+    const { left } = cornerPlace(narrow)
+    assert.match(left, /max\(var\(--sb-undo-redo-end, \d+px\), var\(--sb-made-with-end, 0px\)\)/, left)
+  }
+  const mark = read('web/app/imports/ui/components/MadeWithSlatebox.jsx')
+  assert.match(mark, /root\.style\.setProperty\(CORNER_MARK_VAR, `\$\{Math\.round\(box\.right\)\}px`\)/)
+  assert.match(mark, /placement !== 'bottom-left'/)
+  assert.match(mark, /root\.style\.removeProperty\(CORNER_MARK_VAR\)/)
+  assert.match(read('web/app/imports/ui/components/presence/CornerPresence.jsx'), /--sb-made-with-end/)
+})

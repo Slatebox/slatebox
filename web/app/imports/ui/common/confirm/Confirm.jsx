@@ -319,7 +319,10 @@ class Confirm extends Component {
               fullWidth
               maxWidth="sm"
             >
-              <DialogTitle style={{ color: theme?.palette?.secondary?.main }}>
+              {/* the scheme's own secondary (a CSS variable), never the light scheme's value read off the theme
+                  object: in dark mode that was dark green on the dark green paper (DOGFOOD 2026-12-06, the
+                  guest's "Welcome to Slatebox!") */}
+              <DialogTitle data-confirm-title="" sx={{ color: 'secondary.main' }}>
                 {title}
               </DialogTitle>
               {errorMessage && (
