@@ -22,6 +22,7 @@ import { stepForScreen, stepTarget } from './presentationCamera.mjs'
 import { litWithGround, slateNoteBoxes } from './presentationDim.mjs'
 import { LEARN_WORDS, backMove, beatWords, exploreLimits, matteRect, gateOpen, stopBox, gateWords, isDrag, keyAction, nextHeld, nextMove, skipBackMove, skipMove, stopBoards, stopWords, tapSide, visibleBox } from './learnMode.mjs'
 import { MOVE_FILL, beatDuration, beatIndex, playedBeats, restIndex } from '../../../api/common/learn/course-journey.mjs'
+import { cullView, pinView } from '../../common/viewCull.mjs'
 
 const LOCKED = { allowDrag: false, allowMenu: false, allowContext: false, allowResize: false, showMenu: false }
 const CALM_MOTION = { arc: 'prezi', pace: 1, reveal: 'fade', rollMax: 0 }
@@ -334,6 +335,9 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     const same = from === index
     current = index
     beatAt = b
+    // Learn mode: the stop's notes stay laid out under the view cull wherever the learner looks (the player measures
+    // its question and reveal on screen once an answer comes back: viewCull.mjs).
+    if (learning && !same) pinView(slate, deck.steps[index]?.box)
     rested = null // in flight: no view to keep until the camera lands (view() answers null)
     const step = deck.steps[index]
     const B = list[b]
@@ -498,6 +502,11 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
       if (current >= 0 && !learner.paused()) Promise.resolve(camera.flyTo(learner.targetFor(current, beatAt), { arc: 'cut' })).then(rest, () => {})
     },
   }) : null
+
+  // The view cull (viewCull.mjs): on a big slate the notes far outside the view leave layout and paint, so flights, pans
+  // and zooms cost what the view shows. Last of all: the fonts are ready and every note's words were centred and fitted
+  // above (a note set aside measures as nothing), and the boards are drawn. Not awaited: the cull is fetched on first use.
+  cullView(slate)
 
   const controller = { goTo, index: () => current, resize, setInset, view, look, destroy, slate, reduced: calm }
   return learner ? { ...controller, beat: () => beatAt, ...learner.api, mode: 'learn' } : controller

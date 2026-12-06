@@ -13,6 +13,7 @@ import useCanvasTheme from '../common/useCanvasTheme'
 import { stillPicture } from './stillPicture.mjs'
 import { shownContainerStyle } from '../../api/common/slateBackground.mjs'
 import teamSlateStyle from '../../api/client/teamSlateStyle'
+import { cullView } from '../common/viewCull.mjs'
 
 /** Whether a saved slate holds a board (its first in creative, any further in boards). */
 const holdsBoards = (ss) => ss?.creative?.model?.kind === 'workshop' || Object.values(ss?.boards ?? {}).some((b) => b?.model?.kind === 'workshop')
@@ -142,6 +143,9 @@ export default function SnapSlate({
         } else {
           setVisible(true)
         }
+        // A preview is only looked at: a big slate leaves the notes far outside its view out of layout and paint, once
+        // it is drawn, its boards too (viewCull.mjs).
+        cullView(snap.v2 ?? snap)
       })
     }, 0 * index || 1)
 
