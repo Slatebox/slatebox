@@ -67,7 +67,7 @@ export const playPath = (item) => `/library/${encodeURIComponent(item?.slug ?? '
  */
 export function emptyTabText(filters = {}, { making = true } = {}) {
   if (filters.q) return `Nothing matches “${filters.q}”.`
-  if (filters.kind === 'infographic') return making ? 'Make an infographic in Ask Slatebox, then publish it here.' : 'Bring infographics in from More from the Slatebox library, or publish one you copied.'
+  if (filters.kind === 'infographic') return making ? 'Make an infographic in Ask Slatebox, then publish it here.' : 'Get infographics from the Slatebox library, or publish one you copied.'
   return 'Nothing has been published in this part of the library yet.'
 }
 const VENDOR_NAMES = Object.freeze({ github: 'GitHub', linear: 'Linear', slack: 'Slack', google: 'Google' })
