@@ -8,6 +8,7 @@
 // icon packs may be read (enterprise/recipes/_github-code/look.mjs elementLook): this core imports
 // only itself and the Mermaid core.
 import { ROLE_LOOKS } from './roles.mjs'
+import { BRAND_ICONS } from './brand-icons.mjs'
 
 // An element whose role is not one the views draw takes its kind's.
 const KIND_ROLES = Object.freeze({ person: 'actor', system: 'system', external: 'external', store: 'store', container: 'server', component: 'service' })
@@ -113,3 +114,23 @@ export function libraryParts(spec, model) {
     elements: spec.elements.map((e) => (code.has(e.key) || (e.kind === 'component' && code.has(e.parent)) ? { ...e, drawAs: libraryRole(e) } : e)),
   }
 }
+
+// ─── Products drawn by their own icon ──────────────────────────────────────────────────────────
+// A few products Slatebox's own diagrams show everywhere are drawn with their own icon (brand-icons.mjs,
+// Simple Icons, CC0), named by their technology, image or name: MongoDB, Docker, GitHub Actions,
+// Keycloak, Caddy (owner 2026-12-05). Anything else keeps its role's Noun Project icon.
+const BRANDS = [
+  ['mongodb', /\bmongo(db)?\b/i],
+  ['keycloak', /\bkeycloak\b/i],
+  ['caddy', /\bcaddy\b/i],
+  ['githubactions', /\bgithub actions\b/i],
+  ['docker', /\bdocker\b/i],
+]
+/** The brand icon key a product's words name ("mongo:7", "Keycloak SSO", "caddy"), or null. */
+export function brandOf(...words) {
+  const text = words.filter(Boolean).join(' ').replace(/[/:@_-]+/g, ' ')
+  const hit = BRANDS.find(([, re]) => re.test(text))?.[0]
+  return hit && BRAND_ICONS[hit] ? hit : null
+}
+/** The brand icon an element is drawn with: a container, store or outside system whose technology or name names one. */
+export const elementBrand = (element) => (['container', 'store', 'external'].includes(element?.kind) ? brandOf(element.tech, element.name) : null)

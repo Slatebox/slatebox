@@ -7,6 +7,11 @@
 //               split into its browser app and its server by what each main module imports (shared
 //               code goes to the side that imports it most, tagged shared), and shipped packages
 //               (an MCP server, command-line tools, connectors, libraries), alike ones together.
+//               A repository that is one library (rootLibrary) is drawn as the library's parts,
+//               folders joined by imports, with the imports between them. A repository with no code
+//               to draw is drawn from what it is: a docs site's sections and the links between
+//               them, a plugin's manifests, skills, commands and the MCP servers it connects to
+//               (contentParts), never an empty slate.
 //               Tooling (scripts, test support, build files, assets) is not drawn, only counted.
 //   components  a code container's folders, split from the top until there are enough, then the
 //               smallest joined to the one it imports most with, until there are 5 to 12; named
@@ -14,13 +19,16 @@
 //   externals   outside vendors (vendor-catalog.mjs) with an SDK, an env key or two hosts as
 //               evidence, by category, at most five boxes.
 //   flows       only with evidence: imports between components, compose references, a Meteor
-//               app's methods (DDP), vendor SDKs, env keys and hosts, entry points.
+//               app's methods (DDP), vendor SDKs, env keys and hosts, entry points, links between
+//               docs pages, plugin manifests.
+//   system      named by the root README's title when it names the repository or its package
+//               (SlateboxJS), else a library's package name, else the repository's name in words.
 // Same model in any order: the same spec, byte for byte.
 import { matchAny } from './glob.mjs'
 import { roleOf } from './roles.mjs'
 import { vendorById, vendorFor, VENDOR_CATEGORIES, vendorDrawing } from './vendor-catalog.mjs'
-import { dirname } from './extract/paths.mjs'
-import { keys, slug, SPEC_LIMITS, SPEC_VERSION } from './spec.mjs'
+import { basename, dirname, joinPath } from './extract/paths.mjs'
+import { fileLike, keys, slug, SPEC_LIMITS, SPEC_VERSION } from './spec.mjs'
 
 /** Code that is not drawn: tooling, test support, build files and assets (counted in notDrawn). */
 export const TOOLING = Object.freeze([
@@ -51,6 +59,8 @@ export function humanize(name) {
 }
 const withWord = (name, word) => (name.toLowerCase().split(/\s+/).includes(word.toLowerCase()) ? name : `${name} ${word}`.split(/\s+/).slice(-SPEC_LIMITS.nameWords).join(' '))
 const wordCount = (s) => s.split(/\s+/).filter(Boolean).length
+// "Proxy proxy": a word said twice in a row
+const wordRepeat = (s) => s.toLowerCase().split(/\s+/).some((w, i, all) => i > 0 && all[i - 1] === w)
 
 // ─── Ownership globs ───────────────────────────────────────────────────────────────────────────
 /** The fewest globs that name exactly these files among all: dir/** where a folder is all theirs, else paths. */
@@ -187,10 +197,31 @@ function containersOf(model, drawn, outEdges, inEdges) {
     const look = PKG[kind]
     list.push({ name: g.length === 1 ? look.one(g[0]) : look.many, role: look.role, tech: sortStr(g.map((p) => p.name || p.dir)).join(', ').slice(0, 80), purpose: look.purpose, files: g.flatMap((p) => p.files), kind: 'code', tags: ['shipped', kind], packages: g.map((p) => ({ name: p.name, dir: p.dir, entries: p.entries })) })
   }
+  // A repository that is one library (rootLibrary): its code in parts, folders joined by the imports
+  // between them (componentGroups), not one box per top folder (2026-12-05 dogfood: the engine's
+  // Containers view was 15 unconnected folder boxes). Each part's imports to the others are its lines.
+  // (a small library keeps a part per top folder, below)
+  const library = Boolean(rootLibrary(model))
+  if (library) {
+    const files = drawn.filter((f) => !claimed.has(f))
+    if (files.length >= MIN_COMPONENT_FILES) {
+      const weightOf = couplingOf(outEdges, inEdges)
+      const groups = componentGroups(files, weightOf)
+      const sizes = new Map()
+      for (const g of groups) for (const d of g.dirs) sizes.set(d, g.files.filter((f) => under(f, d)).length)
+      const taken = new Set()
+      for (const g of [...groups].sort((a, b) => b.files.length - a.files.length || (a.dirs[0] < b.dirs[0] ? -1 : 1))) {
+        // the part holding the source entry (src/index.ts) is the library's public API
+        const entry = g.files.some((f) => /^(src\/|lib\/)?index\.[cm]?[jt]sx?$/.test(f)) && g.files.length < files.length / 2
+        const name = entry && !taken.has('public api') ? (taken.add('public api'), 'Public API') : nameGroup(g, sizes, taken, 'Library')
+        list.push({ name, role: 'service', tech: '', purpose: `Code in ${listWords(sortStr(g.dirs).slice(0, 2).map((d) => d || 'the root'))}${g.dirs.length > 2 ? ' and more' : ''}.`, files: take(g.files), kind: 'code', tags: ['library-part'], dir: commonDir(g.files) })
+      }
+    }
+  }
   // code in no package and no Meteor app: one container per top folder
   const loose = new Map()
   for (const f of drawn) if (!claimed.has(f)) (loose.get(f.split('/')[0]) || loose.set(f.split('/')[0], []).get(f.split('/')[0])).push(f)
-  for (const [top, files] of [...loose].sort((a, b) => (a[0] < b[0] ? -1 : 1))) list.push({ name: humanize(top.includes('.') ? 'Root code' : top), role: 'service', tech: '', purpose: `Code in ${top}.`, files: take(files), kind: 'code', tags: [], dir: top })
+  for (const [top, files] of [...loose].sort((a, b) => (a[0] < b[0] ? -1 : 1))) list.push({ name: humanize(top.includes('.') ? 'Root code' : top), role: 'service', tech: '', purpose: `Code in ${top}.`, files: take(files), kind: 'code', tags: library ? ['library-part'] : [], dir: top })
 
   // Deploy units: compose services by name (the file with the most services first)
   const files = new Map()
@@ -234,6 +265,169 @@ const joinBuild = (s) => {
   const base = dirname(s.file)
   const b = String(s.build || '').replace(/^\.\/?/, '')
   return [base, b].filter(Boolean).join('/').replace(/\/$/, '')
+}
+
+// ─── What the repository is ─────────────────────────────────────────────────────────────────────
+/**
+ * Whether a repository is one library (or command-line tool) for other code: its package.json at the
+ * root exports code (exports, types, module, bin, or a main with no start script), it has no
+ * workspaces, no Meteor app, no deploy unit and no endpoint. → { name, description, cli, private } or null
+ */
+export function rootLibrary(model) {
+  const ev = model?.evidence || {}
+  const root = (ev.packages || []).find((p) => p.dir === '')
+  if (!root || (ev.workspaces || []).length) return null
+  if ((model.endpoints || []).length || (model.services || []).length || (ev.services || []).length) return null
+  if ((ev.packages || []).some((p) => p.entries.some((e) => e.kind === 'meteor-server' || e.kind === 'meteor-client'))) return null
+  const has = (kind) => root.entries.some((e) => e.kind === kind)
+  if (!(root.exports || has('module') || has('bin') || (has('main') && !has('start')))) return null
+  return { name: root.name || null, description: root.description || null, cli: has('bin') && !root.exports && !has('module'), private: Boolean(root.private) }
+}
+
+const squash = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '')
+const near = (a, b) => Boolean(squash(a) && squash(b) && (squash(a).includes(squash(b)) || squash(b).includes(squash(a))))
+/**
+ * The system's name: the root README's title when it names the repository or its package ("SlateboxJS"
+ * for slateboxjs), else a library's package name as people install it, else the repository's name in words.
+ */
+export function productName(repo, ev = {}, lib = null) {
+  const repoName = String(repo).split('/').pop()
+  const pkgName = (ev.packages || []).find((p) => p.dir === '')?.name?.replace(/^@[\w-]+\//, '') || null
+  const title = String((ev.pages || []).find((p) => /^readme\.mdx?$/i.test(p.path))?.title || (ev.readmes || {})['']?.title || '').trim()
+  if (title && wordCount(title) <= SPEC_LIMITS.nameWords && !fileLike(title) && (near(title, repoName) || near(title, pkgName))) return title
+  // the package's name as its description spells it ("SlateboxJS: the MIT-licensed..."), else as installed
+  if (lib?.name && !fileLike(pkgName)) {
+    const spelled = String(lib.description || '').match(new RegExp(`\\b${pkgName.replace(/[^\w-]/g, '')}\\b`, 'i'))?.[0]
+    return spelled || pkgName
+  }
+  return humanize(repoName)
+}
+
+// Pages every repository has (community files at its root): not a docs section.
+const COMMUNITY = /^(readme|license|licence|changelog|changes|history|contributing|code_of_conduct|code-of-conduct|security|support|style|governance|notice|authors|maintainers|submission|claude|agents|todo)(\.[\w-]+)?\.mdx?$/i
+const PLUGIN_LOOKS = { claude: 'Claude plugin', codex: 'Codex plugin', gemini: 'Gemini extension' }
+const BUNDLES = [
+  { id: 'skills', re: /(?:^|\/)skills\/([^/]+)\/SKILL\.md$/i, name: 'Skills', role: 'agent', word: 'skill', verb: 'bundles' },
+  { id: 'commands', re: /(?:^|\/)commands\/([^/]+)\.md$/i, name: 'Slash commands', role: 'interaction', word: 'command', verb: 'bundles' },
+  { id: 'agents', re: /(?:^|\/)agents\/([^/]+)\.md$/i, name: 'Subagents', role: 'agent', word: 'subagent', verb: 'bundles' },
+]
+export const CONTENT_LIMITS = Object.freeze({ sections: 11, splitShare: 0.6 })
+
+/**
+ * What a repository with no program is drawn as (never an empty slate): an agent plugin's manifests, the
+ * skills, commands and subagents it bundles and the MCP servers it connects to; or a docs site (its
+ * generator, a section per folder of pages, the links between sections). room: how many boxes are left.
+ * → { containers: [{ id, name, role, tech, purpose, owns, kind: 'content' }], externals, people, flows: [{ from, to, intent, protocol, evidence }] } (from/to: ids)
+ */
+export function contentParts(ev = {}, { hasCode = false, room = SPEC_LIMITS.containers } = {}) {
+  const out = { containers: [], externals: [], people: [], flows: [] }
+  const pages = (ev.pages || []).filter((p) => !/^\.github\//.test(p.path))
+  const plugins = ev.plugins || []
+  const manifests = plugins.filter((p) => PLUGIN_LOOKS[p.kind]).sort((a, b) => (a.file < b.file ? -1 : 1))
+  if (manifests.length) {
+    const baseOf = (m) => (m.kind === 'gemini' ? dirname(m.file) : dirname(dirname(m.file)))
+    for (const m of manifests) {
+      out.containers.push({ id: `plugin:${m.kind}:${m.file}`, name: PLUGIN_LOOKS[m.kind], role: 'plugin', tech: m.name || '', purpose: firstSentence(m.description) || `The ${PLUGIN_LOOKS[m.kind]}'s manifest.`, owns: [m.file], base: baseOf(m) })
+    }
+    for (const b of BUNDLES) {
+      const list = pages.filter((p) => b.re.test(p.path))
+      if (!list.length) continue
+      const names = sortStr(list.map((p) => humanize(p.path.match(b.re)[1])))
+      const dir = commonDir(list.map((p) => p.path))
+      const at = dir.split('/').lastIndexOf(b.id)
+      const folder = at >= 0 ? dir.split('/').slice(0, at + 1).join('/') : dir
+      out.containers.push({ id: `bundle:${b.id}`, name: b.name, role: b.role, tech: '', purpose: `${list.length} ${b.word}${list.length === 1 ? '' : 's'}: ${listWords(names.slice(0, 4))}${names.length > 4 ? ' and more' : ''}.`.slice(0, SPEC_LIMITS.purposeChars), owns: [`${folder}/**`] })
+      for (const m of manifests) if (under(folder, baseOf(m))) out.flows.push({ from: `plugin:${m.kind}:${m.file}`, to: `bundle:${b.id}`, intent: b.verb, protocol: 'files', evidence: [{ kind: 'manifest', ref: m.file }] })
+    }
+    // the MCP servers it connects to (their addresses, never a key)
+    const servers = new Map()
+    for (const p of plugins) for (const sv of p.servers || []) if (sv.name && !servers.has(sv.url || sv.name)) servers.set(sv.url || sv.name, { ...sv, file: p.file })
+    for (const sv of [...servers.values()].sort((a, b) => (a.name < b.name ? -1 : 1)).slice(0, 3)) {
+      const id = `mcp ${sv.name}`
+      out.externals.push({ id, name: `${humanize(sv.name)} MCP server`.split(/\s+/).slice(-SPEC_LIMITS.nameWords).join(' '), purpose: sv.url ? `Answers the plugin's tools at ${sv.url}.` : `Started on the person's computer with ${sv.command || 'a command'}.` })
+      for (const m of manifests) if (under(sv.file, baseOf(m)) || dirname(sv.file) === '') out.flows.push({ from: `plugin:${m.kind}:${m.file}`, to: id, intent: 'calls tools', protocol: 'MCP', evidence: [{ kind: 'manifest', ref: sv.file }] })
+    }
+    const market = plugins.find((p) => p.kind === 'marketplace')
+    out.people.push({ id: 'agent users', name: 'Agent users', purpose: 'People who add it to Claude, Codex or another agent.' })
+    for (const m of manifests) out.flows.push({ from: 'agent users', to: `plugin:${m.kind}:${m.file}`, intent: 'installs', protocol: 'plugin', evidence: [{ kind: 'manifest', ref: market?.file || m.file }] })
+    return out
+  }
+  const site = (ev.sites || []).sort((a, b) => a.file.split('/').length - b.file.split('/').length || (a.file < b.file ? -1 : 1))[0]
+  const root = site ? dirname(site.file) : ''
+  const content = pages.filter((p) => under(p.path, root) && !(dirname(p.path) === root && COMMUNITY.test(basename(p.path))))
+  if (!site && (hasCode || content.length < 3)) return out
+  if (!content.length) return out
+  const rel = (path) => (root ? path.slice(root.length + 1) : path)
+  // a section per folder below the site's root; one folder holding most pages goes one level deeper
+  let depthOf = () => 1
+  const top = new Map()
+  for (const p of content) inc(top, rel(p.path).split('/').length > 1 ? rel(p.path).split('/')[0] : '')
+  const [bigDir, bigCount] = [...top].sort((a, b) => b[1] - a[1])[0]
+  if (bigDir && bigCount > content.length * CONTENT_LIMITS.splitShare && content.some((p) => rel(p.path).startsWith(`${bigDir}/`) && rel(p.path).split('/').length > 2)) depthOf = (parts) => (parts[0] === bigDir && parts.length > 2 ? 2 : 1)
+  const sectionOf = (p) => {
+    const parts = rel(p.path).split('/')
+    return parts.length > 1 ? parts.slice(0, depthOf(parts)).join('/') : ''
+  }
+  const bySection = new Map()
+  for (const p of content) (bySection.get(sectionOf(p)) || bySection.set(sectionOf(p), []).get(sectionOf(p))).push(p)
+  const hub = site ? 1 : 0
+  const cap = Math.max(1, Math.min(CONTENT_LIMITS.sections, room - hub))
+  let sections = [...bySection].map(([dir, list]) => ({ dir, list })).sort((a, b) => b.list.length - a.list.length || (a.dir < b.dir ? -1 : 1))
+  // a folder of one page is no box of its own beside three bigger sections (the site's box counts it)
+  if (sections.filter((x) => x.list.length > 1).length >= 3) sections = sections.filter((x) => x.list.length > 1)
+  if (sections.length > cap) {
+    const rest = sections.slice(cap - 1)
+    sections = [...sections.slice(0, cap - 1), { dir: null, list: rest.flatMap((x) => x.list) }]
+  }
+  const idOf = new Map()
+  for (const sct of sections) {
+    const id = `docs:${sct.dir ?? '(other)'}`
+    for (const p of sct.list) idOf.set(p.path.replace(/\.mdx?$/i, '').toLowerCase(), id)
+    const titles = sct.list.map((p) => p.title).filter(Boolean).filter((t) => !COMMUNITY.test(`${t}.md`))
+    const name = sct.dir === null ? 'Other pages' : sct.dir === '' ? 'Home pages' : folderWords(sct.dir.split('/').pop())
+    const owns = sct.dir ? [`${joinPath(root, sct.dir)}/**`] : sortStr(sct.list.map((p) => p.path)).slice(0, 20)
+    out.containers.push({ id, name, role: 'docs', tech: '', purpose: `${sct.list.length} page${sct.list.length === 1 ? '' : 's'}${titles.length ? `, among them ${listWords(titles.slice(0, 3))}` : ''}.`.slice(0, SPEC_LIMITS.purposeChars), owns })
+  }
+  const target = (link) => {
+    const k = link.toLowerCase()
+    for (const c of [k, `${joinPath(root, k)}`, `${k}/readme`, `${k}/index`, `${joinPath(root, k)}/readme`, `${joinPath(root, k)}/index`]) if (idOf.has(c)) return idOf.get(c)
+    return null
+  }
+  const links = new Map()
+  for (const p of content) {
+    const from = idOf.get(p.path.replace(/\.mdx?$/i, '').toLowerCase())
+    for (const l of p.links || []) {
+      const to = target(l)
+      if (!from || !to || from === to) continue
+      const k = `${from}\n${to}`
+      const at = links.get(k) || links.set(k, { n: 0, ref: `${p.path} -> ${l}` }).get(k)
+      at.n += 1
+      if (`${p.path} -> ${l}` < at.ref) at.ref = `${p.path} -> ${l}`
+    }
+  }
+  for (const [k, at] of [...links].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+    const [from, to] = k.split('\n')
+    out.flows.push({ from, to, intent: 'links to', protocol: 'link', evidence: Object.assign([{ kind: 'link', ref: at.ref }], { weight: at.n }) })
+  }
+  const biggest = out.containers[0].id
+  if (site) {
+    out.containers.unshift({ id: 'docs:site', name: 'Docs site', role: 'web-app', tech: site.generator, purpose: `Builds its ${content.length} pages into a website with ${site.generator}.`, owns: [site.file] })
+    for (const c of out.containers.slice(1)) out.flows.push({ from: 'docs:site', to: c.id, intent: 'publishes', protocol: site.generator, evidence: [{ kind: 'entry', ref: site.file }] })
+  }
+  out.people.push({ id: 'readers', name: 'Readers', purpose: 'People who read the docs.' })
+  out.flows.push({ from: 'readers', to: site ? 'docs:site' : biggest, intent: 'reads', protocol: 'HTTPS', evidence: [{ kind: 'entry', ref: site ? site.file : out.containers.find((c) => c.id === biggest).owns[0] }] })
+  return out
+}
+// a docs folder's name as its author wrote it ("Using-Slatebox" -> "Using Slatebox"), else in plain words
+const folderWords = (dir) => (/[A-Z]/.test(dir.slice(1)) ? dir.split(/[\s\-_.]+/).filter(Boolean).slice(0, SPEC_LIMITS.nameWords).join(' ').replace(/^./, (c) => c.toUpperCase()) : humanize(dir))
+const couplingOf = (outEdges, inEdges) => (a, b) => {
+  const bs = new Set(b)
+  let w = 0
+  for (const f of a) {
+    for (const t of outEdges.get(f) || []) if (bs.has(t)) w += 1
+    for (const t of inEdges.get(f) || []) if (bs.has(t)) w += 1
+  }
+  return w
 }
 
 // ─── Components ────────────────────────────────────────────────────────────────────────────────
@@ -396,10 +590,39 @@ export function rulesSpec(model, { config = {}, context = {} } = {}) {
     b.dir = null
     containers.splice(containers.indexOf(a), 1)
   }
+  // a repository with no program (a docs site, an agent plugin): drawn from what it is
+  const content = contentParts(ev, { hasCode: containers.some((c) => c.kind === 'code'), room: SPEC_LIMITS.containers - containers.length })
+  for (const c of content.containers) containers.push({ ...c, files: [], kind: 'content', tags: [] })
+  // two boxes never share a name (two proxies, a docs folder named like a code folder): the later one
+  // says which ("Caddy proxy", "Assets pages")
+  const named = new Set()
+  for (const c of [...containers]) {
+    // the same deploy unit in two compose files (a proxy in the main file and in a kit): one box
+    const twin = c.kind === 'infra' && containers.find((o) => o !== c && o.kind === 'infra' && o.name === c.name && o.role === c.role && containers.indexOf(o) < containers.indexOf(c))
+    if (twin) {
+      twin.aliases = [...(twin.aliases || []), c.service].filter(Boolean)
+      twin.refs = [...new Set([...(twin.refs || []), ...(c.refs || [])])]
+      twin.tech = twin.tech || c.tech
+      containers.splice(containers.indexOf(c), 1)
+      continue
+    }
+    if (named.has(c.name.toLowerCase())) {
+      const tries = c.kind === 'content' ? [`${c.name} pages`] : [c.service, c.tech, c.dir].filter(Boolean).map((w) => `${humanize(w)} ${lowerFirst(c.name)}`)
+      c.name = tries.find((by) => wordCount(by) <= SPEC_LIMITS.nameWords && !named.has(by.toLowerCase()) && !wordRepeat(by)) || `${c.name} ${named.size + 1}`
+    }
+    named.add(c.name.toLowerCase())
+  }
   const sys = keys.system(repo)
   const rootReadme = (ev.readmes || {})['']
-  const product = humanize(String(repo).split('/').pop())
-  const elements = [{ key: sys, kind: 'system', name: product, purpose: firstSentence(rootReadme?.excerpt) || `What ${repo} builds.`, tech: '', role: 'service', parent: null, owns: [], files: drawn.length, tags: [] }]
+  const lib = rootLibrary(model)
+  const rootPkg = (ev.packages || []).find((p) => p.dir === '')
+  const product = productName(repo, ev, lib)
+  const pluginSays = (ev.plugins || []).find((p) => PLUGIN_LOOKS[p.kind] && p.description)?.description
+  // what it is for: a plugin's manifest, a library's package description, the README, a published package's description
+  const site = (ev.sites || [])[0]
+  const docsSays = site && content.containers.length ? `Documentation built into a website with ${site.generator}.` : null
+  const purpose = firstSentence(pluginSays) || (lib && firstSentence(lib.description)) || firstSentence(rootReadme?.excerpt) || (rootPkg && !rootPkg.private && firstSentence(rootPkg.description)) || docsSays || `What ${repo} builds.`
+  const elements = [{ key: sys, kind: 'system', name: product, purpose, tech: '', role: 'service', parent: null, owns: [], files: drawn.length, tags: [...(lib ? [lib.cli ? 'cli' : 'library'] : [])] }]
   const flows = []
   const flow = (from, to, intent, protocol, evidence) => {
     if (!from || !to || from === to || !evidence?.length) return
@@ -413,7 +636,7 @@ export function rulesSpec(model, { config = {}, context = {} } = {}) {
     const key = c.kind === 'store' ? keys.store(repo, c.name) : keys.container(repo, c.name)
     ctrKey.set(c, key)
     for (const f of c.files) fileOwner.set(f, key)
-    elements.push({ key, kind: c.kind === 'store' ? 'store' : 'container', name: c.name, purpose: c.purpose, tech: c.tech || '', role: c.role, parent: sys, owns: c.files.length ? globsFor(c.files, all) : [], files: c.files.length, tags: sortStr(new Set([...(c.tags || []), ...(c.shared?.length ? ['has-shared'] : [])])), ...(c.service && { service: c.service }) })
+    elements.push({ key, kind: c.kind === 'store' ? 'store' : 'container', name: c.name, purpose: c.purpose, tech: c.tech || '', role: c.role, parent: sys, owns: c.files.length ? globsFor(c.files, all) : c.owns || [], files: c.files.length, tags: sortStr(new Set([...(c.tags || []), ...(c.shared?.length ? ['has-shared'] : [])])), ...(c.service && { service: c.service }) })
   }
   // components (L3) for code containers big enough
   const components = {}
@@ -525,6 +748,22 @@ export function rulesSpec(model, { config = {}, context = {} } = {}) {
   if (browser || proxy) people.push({ key: keys.person('users'), name: 'Users', purpose: 'People who use it in the browser.' })
   if (mcp || Object.keys(ev.meteor?.http || {}).some((h) => /^\/api\b/.test(h))) people.push({ key: keys.person('outside agents'), name: 'Outside agents', purpose: 'Agents and tools that use it through MCP or its API.' })
   if (cli) people.push({ key: keys.person('admins'), name: 'Admins', purpose: 'People who install and run it.' })
+  // a library's developers, who import it (its way in: the part holding its source entry, else the most used part)
+  const parts = containers.filter((c) => c.tags?.includes('library-part'))
+  if (lib && parts.length) {
+    const entryFile = all.find((f) => /^(src\/|lib\/)?index\.[cm]?[jt]sx?$/.test(f) && parts.some((c) => c.files.includes(f)))
+    const usedBy = (c) => (model.fileEdges || []).filter((e) => c.files.includes(e.to) && !c.files.includes(e.from)).length
+    const entryPart = (entryFile && parts.find((c) => c.files.includes(entryFile))) || [...parts].sort((a, b) => usedBy(b) - usedBy(a) || (a.name < b.name ? -1 : 1))[0]
+    people.push({ key: keys.person('developers'), name: 'Developers', purpose: lib.cli ? 'People who install and run it.' : 'People who build on it from their own code.' })
+    flow(keys.person('developers'), ctrKey.get(entryPart), lib.cli ? 'runs it' : 'import it', lib.private ? 'import' : 'npm', [{ kind: 'entry', ref: `package.json ${entryFile || (rootPkg.entries[0]?.path ?? rootPkg.name)}` }])
+  }
+  // a docs site's readers, a plugin's users, and the lines between its parts
+  const contentKey = new Map(containers.filter((c) => c.kind === 'content').map((c) => [c.id, ctrKey.get(c)]))
+  for (const p of content.people) {
+    const key = keys.person(p.name)
+    contentKey.set(p.id, key)
+    people.push({ key, name: p.name, purpose: p.purpose })
+  }
   for (const p of people) elements.push({ ...p, kind: 'person', tech: '', role: 'actor', parent: null, owns: [], files: 0, tags: [] })
   const entry = proxy || browser || server
   if (people[0]?.key === keys.person('users') && entry) flow(keys.person('users'), ctrKey.get(entry), 'works in the browser', 'HTTPS', proxy ? [{ kind: 'compose', ref: `${proxy.service} ports ${(proxy.ports || []).join(', ') || 'open'}` }] : [{ kind: 'entry', ref: browser ? 'meteor client main module' : 'server' }])
@@ -538,7 +777,7 @@ export function rulesSpec(model, { config = {}, context = {} } = {}) {
     if (named) flow(ctrKey.get(browser), ctrKey.get(server), 'calls methods and subscribes', 'DDP', [{ kind: 'route', ref: `${Object.keys(ev.meteor.methods).length} method areas, ${Object.keys(ev.meteor.publications || {}).length} publication areas` }])
   }
   // compose references between deploy units
-  const bySvc = new Map(containers.filter((c) => c.service).map((c) => [c.service, c]))
+  const bySvc = new Map(containers.filter((c) => c.service).flatMap((c) => [c.service, ...(c.aliases || [])].map((n) => [n, c])))
   for (const c of containers) {
     for (const r of c.refs || []) {
       const t = bySvc.get(r)
@@ -604,6 +843,15 @@ export function rulesSpec(model, { config = {}, context = {} } = {}) {
       if (v && externalOf.has(v.id)) flow(ctrKey.get(c), externalOf.get(v.id), INTENTS[v.category] || 'uses', 'HTTPS', [{ kind: 'env', ref: k }])
     }
   }
+
+  // the MCP servers a plugin connects to, and the lines between a docs site's or a plugin's parts
+  for (const x of content.externals) {
+    const key = keys.external(x.id)
+    contentKey.set(x.id, key)
+    elements.push({ key, kind: 'external', name: x.name, purpose: x.purpose, tech: 'MCP', role: 'external', parent: null, owns: [], files: 0, tags: ['mcp'] })
+    extList.push(key)
+  }
+  for (const f of content.flows) flow(contentKey.get(f.from), contentKey.get(f.to), f.intent, f.protocol, f.evidence)
 
   // names and purposes the agent (or a person) gave, by key: the keys stay
   for (const e of elements) {

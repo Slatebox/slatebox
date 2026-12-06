@@ -8,7 +8,8 @@
 import { isTool, ROLE_LOOKS, roleIcon, roleOf, roleShape } from '/imports/api/common/architecture/roles.mjs'
 import { serviceNamed, vendorIconFor } from '/imports/api/common/vendor-icons/services.mjs'
 import { vendorIcon, vendorPackInfo, vendorPhoto } from '/imports/api/common/vendor-icons/index.mjs'
-import { elementRole, viewRoleOfService } from '/imports/api/common/architecture/element-look.mjs'
+import { elementBrand, elementRole, viewRoleOfService } from '/imports/api/common/architecture/element-look.mjs'
+import { BRAND_ICONS } from '/imports/api/common/architecture/brand-icons.mjs'
 import { vendorById, vendorDrawing } from '/imports/api/common/architecture/vendor-catalog.mjs'
 
 export { isTool, roleOf }
@@ -57,16 +58,18 @@ export function ownerColors(owners) {
  * resource, a Kubernetes workload: vendor-icons/services.mjs), the icon is the vendor's own picture
  * (a photo note: the official art, unchanged) instead of the role's outline.
  */
-export function roleLook(role, { colors, service, vendorIconId } = {}) {
+export function roleLook(role, { colors, service, vendorIconId, brand } = {}) {
   const look = ROLE_LOOKS[role] || ROLE_LOOKS.service
   const vendor = vendorIconId ? vendorIcon(vendorIconId) : service ? vendorIcon(vendorIconFor(service, role)) : null
-  const icon = vendor ? null : roleIcon(role)
+  // a product drawn by its own icon (brand-icons.mjs: MongoDB, Docker, GitHub Actions, Keycloak, Caddy)
+  const own = !vendor && brand && BRAND_ICONS[brand] ? BRAND_ICONS[brand] : null
+  const icon = vendor ? null : own ? { name: own.name, d: own.d, fillRule: own.fillRule, aspect: own.aspect, brand } : roleIcon(role)
   return {
     role: ROLE_LOOKS[role] ? role : 'service',
     shape: roleShape(role),
     colors: { ...look.colors, ...colors, borderWidth: 2, ...(look.dashed && { borderStyle: 'dashed' }), ...((icon || vendor) && { textYAlign: 'middle' }) },
     minSize: { ...look.size },
-    ...(icon && { icon: { name: icon.name, d: icon.d, fillRule: icon.fillRule, aspect: icon.aspect } }),
+    ...(icon && { icon: { name: icon.name, d: icon.d, fillRule: icon.fillRule, aspect: icon.aspect, ...(icon.brand && { brand: icon.brand }) } }),
     ...(vendor && { icon: { name: vendor.name, photo: vendorPhoto(vendor), aspect: vendor.aspect, vendor: vendor.id } }),
   }
 }
@@ -79,22 +82,29 @@ export function roleLook(role, { colors, service, vendorIconId } = {}) {
 export function iconCredits(nodes) {
   const seen = new Map()
   const vendors = new Set()
+  const brands = new Set()
   for (const n of nodes) {
     if (n.icon?.vendor) {
       vendors.add(n.icon.vendor.replace(/^pack:/, '').split('/')[0])
       continue
     }
+    if (n.icon?.brand && BRAND_ICONS[n.icon.brand]) {
+      brands.add(n.icon.brand)
+      continue
+    }
     const icon = n.role && roleIcon(n.role)
     if (n.icon && icon && !seen.has(icon.key)) seen.set(icon.key, icon.credit.text.replace(/ from Noun Project$/, ''))
   }
-  if (!seen.size && !vendors.size) return null
+  if (!seen.size && !vendors.size && !brands.size) return null
   const lines = []
   if (seen.size) lines.push(`Icons from Noun Project (public domain): ${[...seen.values()].sort().join(', ')}.`)
+  // each product's own icon: Simple Icons (CC0); the names and logos stay their owners' trademarks
+  if (brands.size) lines.push(`${[...brands].sort().map((b) => BRAND_ICONS[b].name).join(', ')} icons from Simple Icons (CC0 1.0); each is its owner's trademark.`)
   for (const pack of [...vendors].sort()) {
     const info = vendorPackInfo(pack)
     if (info) lines.push(`${info.credit} (${info.licenseUrl}). ${(/^(.*?\.)\s+[A-Z]/.exec(info.trademark)?.[1] ?? info.trademark)}`)
   }
-  return { key: 'icons', text: lines.join('\n'), link: { url: seen.size ? 'https://thenounproject.com' : vendorPackInfo([...vendors].sort()[0]).sourceUrl }, anchor: 'legend' }
+  return { key: 'icons', text: lines.join('\n'), link: { url: seen.size ? 'https://thenounproject.com' : vendors.size ? vendorPackInfo([...vendors].sort()[0]).sourceUrl : 'https://simpleicons.org' }, anchor: 'legend' }
 }
 
 export const shortSha = (sha) => `${sha ?? ''}`.slice(0, 7)
@@ -141,5 +151,5 @@ export function elementServiceRole(element) {
  */
 export function elementLook(element, { colors } = {}) {
   const role = elementServiceRole(element) || elementRole(element)
-  return roleLook(role, { colors, vendorIconId: elementVendorIcon(element, role) })
+  return roleLook(role, { colors, vendorIconId: elementVendorIcon(element, role), brand: elementBrand(element) })
 }

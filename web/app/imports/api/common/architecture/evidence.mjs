@@ -5,11 +5,12 @@
 // stages and start commands), packages and where they start (main, bin, start, Meteor main modules),
 // Meteor methods (by prefix), publications and collections, environment key names, outside vendors
 // (vendor-catalog.mjs: from SDK packages, env key stems and hosts, each with the names that show it)
-// and READMEs' first words (only when readDocs is on). Deterministic: sorted, capped, no values.
+// and READMEs' first words (only when readDocs is on), docs pages (titles and the pages they link to),
+// docs-site configs and agent plugin manifests. Deterministic: sorted, capped, no values.
 import { vendorById, vendorFor } from './vendor-catalog.mjs'
 import { dirname } from './extract/paths.mjs'
 
-export const EVIDENCE_LIMITS = Object.freeze({ filesPerName: 40, refsPerVendor: 12, usesPerVendor: 200 })
+export const EVIDENCE_LIMITS = Object.freeze({ filesPerName: 40, refsPerVendor: 12, usesPerVendor: 200, pages: 2000 })
 
 const sorted = (list) => [...list].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
 const add = (map, key, value) => (map.get(key) || map.set(key, new Set()).get(key)).add(value)
@@ -31,6 +32,9 @@ export function collectEvidence(facts, context = {}) {
   const vendorRefs = new Map()
   const vendorFiles = new Map()
   const readmes = {}
+  const pages = []
+  const sites = []
+  const plugins = []
   const cite = (vendor, kind, ref, file) => {
     if (!vendor) return
     add(vendorRefs, vendor.id, `${kind}:${ref}`)
@@ -67,6 +71,10 @@ export function collectEvidence(facts, context = {}) {
       cite(vendorFor({ pkg }), 'sdk', pkg, p)
     }
     if (f.readme) readmes[dirname(p)] = f.readme
+    // docs pages (title, links), docs-site configs and plugin manifests (extract/pages.mjs, manifests.mjs)
+    if (f.page && pages.length < EVIDENCE_LIMITS.pages) pages.push({ path: p, ...f.page })
+    if (f.site) sites.push({ file: p, ...f.site })
+    if (f.plugin) plugins.push({ file: p, ...f.plugin })
   }
   const counted = (map) => Object.fromEntries(sorted(map.keys()).map((k) => [k, { files: capped(map.get(k)), count: map.get(k).size }]))
   const vendors = sorted(vendorRefs.keys()).map((id) => {
@@ -94,5 +102,8 @@ export function collectEvidence(facts, context = {}) {
     env: Object.fromEntries(sorted(env.keys()).map((k) => [k, capped(env.get(k))])),
     vendors,
     readmes,
+    pages,
+    sites,
+    plugins,
   }
 }

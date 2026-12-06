@@ -105,6 +105,7 @@ export const manifest = Object.freeze({
     },
   }),
   outputs: Object.freeze([
+    { role: 'arch-overview', name: 'Overview — {owner}', kind: 'diagram', on: 'two or more repositories' },
     { role: 'arch-context', name: 'System context — {product}', kind: 'diagram', per: 'repo', folder: ['{repo}'] },
     { role: 'arch-containers', name: 'Containers — {product}', kind: 'diagram', per: 'repo', folder: ['{repo}'] },
     { role: 'arch-components', name: 'Components — {product} › {container}', kind: 'diagram', per: 'container', folder: ['{repo}', '{container}'] },
