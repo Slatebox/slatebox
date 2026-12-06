@@ -19,6 +19,12 @@ export const DEFAULT_PUBLIC_VIEW = 'public-repos'
 
 /** The slates of one repository's architecture (by output role); the status, What changed and the service map never open this way. */
 export const PUBLIC_ROLES = Object.freeze(['arch-context', 'arch-containers', 'arch-components', 'arch-data', 'arch-modules', 'api'])
+/**
+ * Living architecture: infrastructure's slates of one repository, which open the same way under the same
+ * setting (owner 2026-12-06: match the code recipe): its overview, each cluster and How it ships. Its
+ * status slate, the runtime map across repositories and the Drift board never open this way.
+ */
+export const INFRA_PUBLIC_ROLES = Object.freeze(['infra-overview', 'infra-cluster', 'infra-deploys'])
 
 /** The setting as stored, or the default. */
 export function publicViewMode(config) {

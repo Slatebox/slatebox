@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Slatebox LLC. Licensed under the Slatebox Enterprise License (enterprise/LICENSE).
 // Not MIT: see enterprise/README.md.
 //
-// Living architecture open to anyone with the link (owner 2026-12-02): a developer on GitHub clicks
+// Living architecture open to anyone with the link (owner 2026-12-02; Living architecture: infrastructure
+// too, with the same setting, owner 2026-12-06: INFRA_PUBLIC_ROLES): a developer on GitHub clicks
 // "Open in Slatebox ›" on a page of docs/architecture/ and the view opens read-only, signed in or not,
 // with its Up and Drill links working. Only for:
 //   - a slate the recipe keeps for one repository's architecture (PUBLIC_ROLES: System context,
@@ -18,9 +19,14 @@
 // slateProjectRole, through recipes-hooks.mjs publicView): the answer is a viewer's role at most, so
 // nobody edits, comments or runs an agent on the team's slates this way.
 // Pure, apart from the instances store handed in.
-import { PUBLIC_ROLES, publicViewMode, repoOpensByLink } from '/imports/api/common/architecture-public.mjs'
+import { INFRA_PUBLIC_ROLES, PUBLIC_ROLES, publicViewMode, repoOpensByLink } from '/imports/api/common/architecture-public.mjs'
 
 export const ARCHITECTURE_RECIPE = 'github-architecture'
+// Living architecture: infrastructure has the same setting, on its own per-repository slates (owner 2026-12-06)
+export const INFRASTRUCTURE_RECIPE = 'github-infrastructure'
+/** The recipes whose slates may open by link, each with the slate roles that may. */
+export const LINK_ROLES = Object.freeze({ [ARCHITECTURE_RECIPE]: PUBLIC_ROLES, [INFRASTRUCTURE_RECIPE]: INFRA_PUBLIC_ROLES })
+const ALL_LINK_ROLES = Object.freeze([...PUBLIC_ROLES, ...INFRA_PUBLIC_ROLES])
 const OPEN_STATES = new Set(['active', 'paused'])
 /** How long what GitHub said of a repository's visibility holds (the nightly run reads it each day). */
 export const VISIBILITY_MAX_AGE_MS = 36 * 3600 * 1000
@@ -35,9 +41,10 @@ export function roleKeyParts(roleKey) {
 /** The repository a role key draws (owner/name), or null. */
 export function repoOfRoleKey(roleKey) {
   const { role, key } = roleKeyParts(roleKey)
-  if (!PUBLIC_ROLES.includes(role) || !key) return null
-  // a part's key names its repository: ctr:<repo>:<name>, cmp:<repo>:<container>:<name>
-  const repo = /^(?:ctr|cmp|store|sys):/.test(key) ? key.split(':')[1] : key
+  if (!ALL_LINK_ROLES.includes(role) || !key) return null
+  // a part's key names its repository: ctr:<repo>:<name>, cmp:<repo>:<container>:<name>; an
+  // infrastructure cluster's cl:<repo>:<name>
+  const repo = /^(?:ctr|cmp|store|sys|cl):/.test(key) ? key.split(':')[1] : key
   return /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/.test(repo || '') ? repo : null
 }
 
@@ -59,10 +66,11 @@ export function repoIsPrivate(instance, repo, now = Date.now()) {
  * → { repo, role, instanceId, ownerId, indexable } or null.
  */
 export function publicViewOf(instance, slateId, now = Date.now()) {
-  if (!instance || instance.recipeId !== ARCHITECTURE_RECIPE || !OPEN_STATES.has(instance.state)) return null
+  const roles = LINK_ROLES[instance?.recipeId]
+  if (!instance || !roles || !OPEN_STATES.has(instance.state)) return null
   if (typeof slateId !== 'string' || !slateId) return null
   const entry = Object.entries(instance.slateMap || {}).find(([, id]) => id === slateId)
-  if (!entry) return null
+  if (!entry || !roles.includes(roleKeyParts(entry[0]).role)) return null
   const repo = repoOfRoleKey(entry[0])
   if (!repo || !(instance.config?.repos || []).includes(repo)) return null
   if (!repoOpensByLink(publicViewMode(instance.config), repoIsPrivate(instance, repo, now))) return null
@@ -85,7 +93,7 @@ export function createPublicView({ instances, now = () => Date.now() }) {
     if (!board?._id || !board.projectId) return null
     const projectIds = [...new Set([drive?._id, board.projectId].filter((id) => typeof id === 'string' && id))]
     const rows = await instances.find(
-      { projectId: { $in: projectIds }, recipeId: ARCHITECTURE_RECIPE, state: { $in: [...OPEN_STATES] } },
+      { projectId: { $in: projectIds }, recipeId: { $in: Object.keys(LINK_ROLES) }, state: { $in: [...OPEN_STATES] } },
       { projection: { _id: 1, recipeId: 1, state: 1, ownerId: 1, slateMap: 1, config: 1, 'cursor.repos': 1 }, limit: 20 },
     ).toArray()
     for (const row of rows) {
@@ -109,13 +117,14 @@ export function createPublicView({ instances, now = () => Date.now() }) {
  * existed are set on their next run.
  */
 export function linkSharingPlan(instance, now = Date.now()) {
-  if (!instance || instance.recipeId !== ARCHITECTURE_RECIPE) return []
+  const roles = LINK_ROLES[instance?.recipeId]
+  if (!instance || !roles) return []
   const opened = instance.linkOpened && typeof instance.linkOpened === 'object' ? instance.linkOpened : {}
   const plan = []
   const seen = new Set()
   for (const [roleKey, slateId] of Object.entries(instance.slateMap || {})) {
     if (typeof slateId !== 'string' || !slateId || seen.has(slateId)) continue
-    if (!PUBLIC_ROLES.includes(roleKeyParts(roleKey).role)) continue
+    if (!roles.includes(roleKeyParts(roleKey).role)) continue
     seen.add(slateId)
     const open = Boolean(publicViewOf(instance, slateId, now))
     if (open) plan.push({ slateId, open: true })
