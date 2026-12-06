@@ -227,8 +227,16 @@ test('Ask Slatebox: "show my courses" and "continue my course" answer with the M
   for (const said of ['show my classes', 'my classes', 'what classes am I taking']) {
     assert.equal(matchChatIntent(said)?.intent?.startsWith('courses.') ? said : null, null, said)
   }
-  for (const said of ['draw a mind map of my courses at school', 'make a course about tides', 'continue the flowchart', 'add a note about courses']) {
+  for (const said of ['draw a mind map of my courses at school', 'continue the flowchart', 'add a note about courses']) {
     assert.equal(matchChatIntent(said)?.intent?.startsWith('courses.') ? said : null, null, said)
+  }
+  // Restated (start-pane goals, feat/ask-start-goals, 2026-12-06): "make a course about ..." now has its own intent,
+  // courses.fromTopic, whose card opens the course builder; building still goes to the builder, never to My courses.
+  for (const said of ['make a course about tides', 'Make a course about tides', 'build a course about the moon']) {
+    const found = matchChatIntent(said)
+    assert.equal(found?.intent, 'courses.fromTopic', said)
+    assert.equal(found.actionId, 'courses.build.start', said)
+    assert.notEqual(found.card, 'my-courses', said)
   }
   assert.ok(ROUTED_ROWS.some((r) => r.intent === 'courses.mine') && INTENT_ROWS.some((r) => r.intent === 'courses.continue'))
   assert.equal(intentReply(matchChatIntent('show my courses')), 'Here are your courses.')
