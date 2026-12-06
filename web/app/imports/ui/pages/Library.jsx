@@ -23,6 +23,7 @@ import AddToProjectDialog, { useEditableProjects } from '../components/projects/
 import { canAddToProject } from '../../api/common/project-items.mjs'
 import ForYou from '../components/personal/ForYou'
 import usePhoneView from '../common/usePhoneView'
+import { infographicsHere } from '../../api/common/infographics/flag.mjs'
 import { categoryChipsFor, chipAriaLabel, countLine, emptyCategory, emptyTabText, facetScope, galleryQuery, kindTabsFor, listInput, readGalleryQuery, SORTS, tabsShown } from '../components/library/gallery/galleryCopy.mjs'
 import ContinueCourses from '../components/learn/ContinueCourses'
 
@@ -161,7 +162,7 @@ export default function Library() {
         <Box sx={{ py: 6, textAlign: 'center' }} data-library-empty>
           <Typography variant="h6">Nothing here yet</Typography>
           <Typography color="text.secondary" sx={{ mb: 2 }}>
-            {emptyTabText(filters)}
+            {emptyTabText(filters, { making: infographicsHere() })}
           </Typography>
           {filters.kind === 'infographic' && !filters.q
             ? <Button component={RouterLink} to="/new" variant="outlined">Open Ask Slatebox</Button>

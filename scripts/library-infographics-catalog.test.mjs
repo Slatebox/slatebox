@@ -14,7 +14,7 @@ import { API_TOKEN_SCOPES } from '../web/app/server/api-token-core.mjs'
 import { REMOTE_WORK } from './infographic-compile-fixtures.mjs'
 import { libraryInfographicsOn, infographicsOn } from '../web/app/imports/api/common/infographics/flag.mjs'
 import { publicSources, webAddress } from '../web/app/imports/api/common/infographics/public-sources.mjs'
-import { infographicsPath } from '../web/app/imports/ui/components/library/gallery/galleryCopy.mjs'
+import { emptyTabText, infographicsPath } from '../web/app/imports/ui/components/library/gallery/galleryCopy.mjs'
 import { KIND_WORDS, PACKAGE_UI_KINDS } from '../web/app/imports/ui/components/library/packages/packageCopy.mjs'
 import { infographicHead, infographicsIndexHead, libraryItemHead } from '../web/app/server/library/item-meta.mjs'
 import { PACKAGE_KINDS, buildPackage, canonicalDigest } from '../web/app/server/library/package.mjs'
@@ -83,6 +83,10 @@ test('/infographics is the library\'s Infographics tab, keeping a search or topi
   assert.equal(infographicsPath(''), '/library?kind=infographic')
   assert.equal(infographicsPath('q=okr&category=track'), '/library?q=okr&category=track&kind=infographic')
   assert.equal(infographicsPath('?kind=slate&q=mcp'), '/library?kind=infographic&q=mcp', 'the tab is always Infographics')
+  // an empty tab where infographics are only held (a self-hosted server with making off) says where to get them
+  assert.equal(emptyTabText({ kind: 'infographic' }, { making: false }), 'Bring infographics in from More from the Slatebox library, or publish one you copied.')
+  assert.equal(emptyTabText({ kind: 'infographic' }), 'Make an infographic in Ask Slatebox, then publish it here.')
+  assert.match(app('imports/ui/pages/Library.jsx'), /emptyTabText\(filters, \{ making: infographicsHere\(\) \}\)/)
   const routes = app('imports/ui/SBRoutes.jsx')
   assert.match(routes, /<Route path="\/infographics" element={<InfographicsCatalog \/>} \/>/)
   assert.match(routes, /<Route path="\/i\/:slug" element={<CourseShortLink \/>} \/>/)
