@@ -8,7 +8,7 @@
 //     when a person keeps it (Discard saves nothing): the record (update_slate infographic) always; the background
 //     only for a person's propose (a suggesting agent's background change is left out; the frame note carries it).
 // Pure: the actions pass in ctx (deps, mode, now ...) and the canvas paths of slate-operations.mjs.
-import { applyToCanvas, canvasEdit, suggestToCanvas } from '../actions/slate-operations.mjs'
+import { applyToCanvas, canvasEdit, canvasEditRoute, suggestToCanvas } from '../actions/slate-operations.mjs'
 import { applyAll, createImportedSlate } from '../actions/slate-import-core.mjs'
 import { problem } from '../actions/errors.mjs'
 
@@ -69,31 +69,26 @@ export async function landOnSlate(principal, slate, operations, ctx, { message, 
   if (principal.kind === 'agent' && suggestOnly) {
     if (!suggests) throw problem(403, 'needs_person', 'Only the person says yes to numbers with no source: ask them to make it.')
     noted = await suggestToCanvas(principal, { ...plan(notes), settings: held }, base, await ctx.deps.presence.identify(principal, slate))
-  } else if (principal.kind === 'agent') noted = await canvasEdit(principal, { ...plan(notes), settings: held }, base)
-  else {
+  } else if (principal.kind === 'agent') {
+    // An agent that saves (the person's own session keeping a preview in Ask Slatebox, an agent a person lets edit
+    // directly) saves the notes and the settings as ONE edit: one revision, one run receipt under the call's
+    // Idempotency-Key, one undo. (Saved as two edits, the second found the first's receipt under the same key and was
+    // refused, so every Keep of an infographic in the conversation failed with its notes already saved: TEST v2.10.11.)
+    const route = await canvasEditRoute(principal, base)
+    noted = route.kind === 'suggest'
+      ? await canvasEdit(principal, { ...plan(notes), settings: held }, base, route)
+      : await canvasEdit(principal, plan(operations), base, route)
+  } else {
     const agent = infographicAgent(principal)
     const who = await ctx.deps.presence.identify(agent, slate)
     noted = await suggestToCanvas(agent, { ...plan(notes), settings: held }, base, who)
   }
   const suggested = noted.status === 202 || noted.body.outcome === 'suggested' || Boolean(noted.body.suggestion)
-  const revision = suggested ? slate.revision ?? 0 : noted.body.revision
-  // an agent a person lets edit directly saved its notes: its settings are saved with them
-  const keep = suggested ? [] : settings
-  let finalRevision = revision
-  if (keep.length) {
-    try {
-      const saved = await applyToCanvas(principal, { plan: { message, operations: keep }, userMessage: message, expectedRevision: revision }, base)
-      finalRevision = saved.body.revision
-    } catch (error) {
-      if (error?.status === 409) throw problem(409, 'slate_changed', 'The slate changed while the infographic was being placed. Retry.')
-      throw error
-    }
-  }
   return {
     status: suggested ? 202 : 201,
     body: {
       shareId: slate.shareId,
-      revision: finalRevision,
+      revision: suggested ? slate.revision ?? 0 : noted.body.revision,
       outcome: suggested ? 'suggested' : 'saved',
       ...(noted.body.suggestion && { suggestions: [noted.body.suggestion] }),
     },

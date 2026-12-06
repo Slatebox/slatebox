@@ -464,6 +464,24 @@ export default defineAction({
   },
 })
 
+/**
+ * How canvasEdit lands this caller's edit, decided before anything is applied (a caller with slate settings to save
+ * beside the notes saves them in the same edit when it saves, and holds them with the suggestion when it suggests):
+ * { kind: 'save' } as it stands (a person, a preview, the Slatebox agent on an approved task, ...),
+ * { kind: 'direct', who } saved and filed as the agent's one undoable action, or { kind: 'suggest', who }.
+ */
+export async function canvasEditRoute(principal, { deps, mode, resource: slate }) {
+  const store = deps.suggestions
+  // Slatebox's own phone app (principal.firstParty 'viewer') adds the person's own photos: their edit, not an agent's.
+  if (!store || principal.kind !== 'agent' || (principal.builtin === 'slatebox' && principal.suggest !== true) || principal.firstParty === 'viewer' || mode !== 'save' || !deps.presence?.identify)
+    return { kind: 'save', who: null }
+  const who = await deps.presence.identify(principal, slate)
+  // An agent whose answers are shown only to the person who asked (principal.onlyOwnerSees: Slack)
+  // always suggests: saving directly would show another service's private text to everyone.
+  const direct = principal.onlyOwnerSees !== true && ((principal.builtin === 'recipe' && principal.direct === true) || (await store.modeOf(slate._id, who.agentId, Boolean(deps.agentOptions?.editDirectly?.()))) === 'direct')
+  return { kind: direct ? 'direct' : 'suggest', who }
+}
+
 // A canvas plan. An agent's save is a suggestion (ghosts everyone on the slate sees, for a person
 // to keep), unless a person let that agent edit directly; then it saves, filed as one undoable
 // action. The Slatebox agent works on tasks a person assigned and approved, and saves, except on a
@@ -471,17 +489,12 @@ export default defineAction({
 // own edits and every preview are unchanged. A recipe's run (principal.builtin 'recipe', built by
 // the recipes runtime) saves directly only when it says so (principal.direct): on a slate the recipe
 // made, once its owner chose "Apply future updates automatically"; otherwise it suggests too.
-export async function canvasEdit(principal, input, ctx) {
-  const { deps, mode, resource: slate } = ctx
+export async function canvasEdit(principal, input, ctx, route = null) {
+  const { kind, who } = route ?? (await canvasEditRoute(principal, ctx))
+  if (kind === 'save') return applyToCanvas(principal, input, ctx)
+  if (kind === 'suggest') return suggestToCanvas(principal, input, ctx, who)
+  const { deps, resource: slate } = ctx
   const store = deps.suggestions
-  // Slatebox's own phone app (principal.firstParty 'viewer') adds the person's own photos: their edit, not an agent's.
-  if (!store || principal.kind !== 'agent' || (principal.builtin === 'slatebox' && principal.suggest !== true) || principal.firstParty === 'viewer' || mode !== 'save' || !deps.presence?.identify)
-    return applyToCanvas(principal, input, ctx)
-  const who = await deps.presence.identify(principal, slate)
-  // An agent whose answers are shown only to the person who asked (principal.onlyOwnerSees: Slack)
-  // always suggests: saving directly would show another service's private text to everyone.
-  const direct = principal.onlyOwnerSees !== true && ((principal.builtin === 'recipe' && principal.direct === true) || (await store.modeOf(slate._id, who.agentId, Boolean(deps.agentOptions?.editDirectly?.()))) === 'direct')
-  if (!direct) return suggestToCanvas(principal, input, ctx, who)
   const result = await applyToCanvas(principal, input, {
     ...ctx,
     onApplied: ({ before, after, revision }) =>

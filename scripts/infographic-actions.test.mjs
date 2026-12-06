@@ -46,9 +46,13 @@ function applier(slate, plan) {
   return { slate: next, materializedPlan: { message: plan.message, operations: plan.operations }, report: { notesAdded: plan.operations.filter((o) => o.kind === 'add_nodes').length } }
 }
 
-function world({ answers = [], suggestions = false, slateOptions = {}, nodes = [], priced = null } = {}) {
+// strict: the stores as the server keeps them (a save names the revision it was made on and is refused on any other;
+// a run receipt is unique per token and key), and the registry's own idempotency record.
+function world({ answers = [], suggestions = false, slateOptions = {}, nodes = [], priced = null, strict = false, direct = false } = {}) {
   const slate = { _id: 'slate-1', shareId: 'board', userId: ANA, revision: 3, options: { name: 'Board', ...slateOptions }, nodes }
   const saves = []
+  const runs = []
+  const applied = []
   const made = []
   const suggested = []
   const kept = new Map()
@@ -87,7 +91,8 @@ function world({ answers = [], suggestions = false, slateOptions = {}, nodes = [
     saveCore: {
       create: async ({ row, source }) => { made.push({ row, source }); return { revision: 1 } },
       check: () => {},
-      save: async ({ build }) => {
+      save: async ({ build, expectedRevision }) => {
+        if (strict && expectedRevision !== slate.revision) throw Object.assign(new Error('The slate changed.'), { code: 'slate_changed' })
         const { set } = build(structuredClone(slate))
         saves.push(set)
         slate.revision += 1
@@ -96,17 +101,32 @@ function world({ answers = [], suggestions = false, slateOptions = {}, nodes = [
         return { revision: slate.revision }
       },
     },
-    operationRuns: { insertAsync: async () => {}, findOneAsync: async () => null },
+    operationRuns: strict
+      ? { insertAsync: async (row) => { runs.push(row) }, findOneAsync: async ({ tokenId, idempotencyKey }) => runs.find((row) => row.tokenId === tokenId && row.idempotencyKey === idempotencyKey) ?? null }
+      : { insertAsync: async () => {}, findOneAsync: async () => null },
     ...(suggestions && {
       suggestions: {
         list: async () => [],
-        modeOf: async () => 'suggest',
+        modeOf: async () => (direct ? 'direct' : 'suggest'),
+        applied: async (principal, _slate, { revision, message }) => { applied.push({ principal, revision, message }) },
         suggest: async (principal, _slate, { message, after, settings }) => { suggested.push({ principal, message, after, settings }); return { action: { id: `a${suggested.length}`, summary: message, items: [] } } },
       },
       presence: { identify: async (principal) => ({ agentId: principal.tokenId, name: principal.tokenName }), saved: async () => {} },
     }),
   }
-  return { registry: createAppRegistry({ deps, infographics: true }), slate, saves, made, suggested, model, compiler, metered, estimates, kept }
+  const records = new Map()
+  const idempotency = strict && {
+    reserve: async ({ subject, key, action, fingerprint }) => {
+      const id = `${subject}:${key}`
+      if (records.has(id)) return { state: 'exists', record: records.get(id) }
+      records.set(id, { state: 'pending', action, fingerprint })
+      return { state: 'reserved' }
+    },
+    get: async (subject, key) => records.get(`${subject}:${key}`) ?? null,
+    complete: async (subject, key, response) => { Object.assign(records.get(`${subject}:${key}`), { state: 'done', response }) },
+    release: async (subject, key) => { records.delete(`${subject}:${key}`) },
+  }
+  return { registry: createAppRegistry({ deps, infographics: true, ...(idempotency && { idempotency }) }), slate, saves, runs, applied, made, suggested, model, compiler, metered, estimates, kept }
 }
 
 test('plan: the fact sheet, the numbers to ask about, three looks; kept for create', async () => {
@@ -390,4 +410,42 @@ test('create from a plan fit left parts out of: the answer and its message say w
   assert.ok(out.body.message.endsWith(said), out.body.message)
   const picker = infographicPicker([{ method: 'infographics.create', input: { shareId: 'board' }, body: { ...out.body, looks: [{ variantId: 'v1' }, { variantId: 'v2' }] } }], 'board')
   assert.equal(picker.leftOut, said)
+})
+
+// TEST v2.10.11 (2026-12-05): every Keep of an infographic made in Ask Slatebox was refused ("The drawing changed.
+// Preview the request again.") while its notes were saved anyway. The conversation keeps as the person's session
+// (an agent of their own account, saving directly): the notes were saved as one edit, then the infographic's record
+// as a second edit under the same Idempotency-Key, which the first edit's run receipt already held (409). Keep is
+// one edit now: the notes and the record together, one receipt, one undo.
+test('Keep in the conversation (the session agent saves directly): the notes and the record land as one edit, never refused', async () => {
+  const w = world({ answers: [sheetAnswer, planAnswer(false)], strict: true })
+  const session = { kind: 'agent', userId: ANA, tokenId: 'session:conn1', tokenName: 'Slatebox conversation', scopes: ['slates:read', 'slates:write'], modelPlans: true }
+  const preview = await w.registry.run(session, 'infographics.create', { shareId: 'board', brief: 'Remote work', text: SURVEY, mode: 'preview' })
+  assert.equal(preview.body.outcome, 'preview')
+  assert.equal(w.saves.length, 0)
+  const keepInput = { shareId: 'board', planId: preview.body.planId, variant: 'v1', mode: 'save' }
+  const kept = await w.registry.run({ ...session, runId: 'exec1' }, 'infographics.create', keepInput, { idempotencyKey: 'keep-exec1-1' })
+  assert.equal(kept.status, 201)
+  assert.equal(kept.body.outcome, 'saved')
+  assert.equal(w.saves.length, 1, 'one edit: the notes and the record together')
+  assert.ok(w.slate.nodes.length > 0)
+  assert.equal(w.slate.options.infographic?.content?.title, 'Remote work in 2026', 'the record is saved with the notes')
+  assert.equal(kept.body.revision, w.slate.revision)
+  assert.equal(w.runs.length, 1, 'one run receipt')
+  // a second click replays the saved Keep instead of saving again
+  const again = await w.registry.run({ ...session, runId: 'exec1' }, 'infographics.create', keepInput, { idempotencyKey: 'keep-exec1-1' })
+  assert.equal(again.body.outcome, 'saved')
+  assert.equal(w.saves.length, 1)
+})
+
+test('Keep by an agent a person lets edit directly: the notes and every setting land as one edit, filed as its one action', async () => {
+  const w = world({ answers: [sheetAnswer, planAnswer(false)], strict: true, suggestions: true, direct: true })
+  const preview = await w.registry.run(agent, 'infographics.create', { shareId: 'board', brief: 'Remote work', text: SURVEY, mode: 'preview' })
+  const kept = await w.registry.run(agent, 'infographics.create', { shareId: 'board', planId: preview.body.planId, variant: 'v1' }, { idempotencyKey: 'direct-1' })
+  assert.equal(kept.body.outcome, 'saved')
+  assert.equal(w.suggested.length, 0)
+  assert.equal(w.saves.length, 1, 'one edit')
+  assert.ok(w.saves[0].nodes.length > 0 && w.saves[0]['options.infographic'], 'the notes and the record in the same save')
+  assert.equal(w.applied.length, 1, 'one action to undo')
+  assert.equal(w.applied[0].revision, w.slate.revision)
 })
