@@ -59,6 +59,8 @@ export function staffRecord({ track = 'k12', now = Date.now(), renewDays = EDUCA
  */
 export function staffModeChange(user, { on, track = null } = {}, now = Date.now()) {
   if (!user) return { ok: false, code: 'sign-in', message: STAFF_WORDS.signIn }
+  // off is always allowed for the account's own staff record: someone no longer eligible can still put theirs back
+  if (on === false && isStaffMode(user.education)) return staffModeOff(user)
   if (!staffModeEligible(user)) return { ok: false, code: 'forbidden', message: STAFF_WORDS.forbidden }
   if (track !== null && track !== undefined && !EDUCATION_TRACKS.includes(track)) return { ok: false, code: 'invalid', message: STAFF_WORDS.track }
   const current = user.education ?? null
@@ -72,13 +74,29 @@ export function staffModeChange(user, { on, track = null } = {}, now = Date.now(
   }
   if (on === false) {
     if (!isStaffMode(current)) return { ok: true, changed: false, on: false, track: null, unset: { educationStaffPrev: '' } }
-    const prev = user.educationStaffPrev?.record ?? null
-    return prev
-      ? { ok: true, changed: true, on: false, track: null, set: { education: prev }, unset: { educationStaffPrev: '' } }
-      : { ok: true, changed: true, on: false, track: null, unset: { education: '', educationStaffPrev: '' } }
+    return staffModeOff(user)
   }
   return { ok: false, code: 'invalid', message: STAFF_WORDS.onOff }
 }
+
+/** Off: the saved record put back exactly, or the education record cleared when there was none. */
+function staffModeOff(user) {
+  const prev = user.educationStaffPrev?.record ?? null
+  return prev
+    ? { ok: true, changed: true, on: false, track: null, set: { education: prev }, unset: { educationStaffPrev: '' } }
+    : { ok: true, changed: true, on: false, track: null, unset: { education: '', educationStaffPrev: '' } }
+}
+
+/**
+ * Whether this account holds the staff record without being eligible for it any more: its primary address
+ * changed, is no longer verified or no longer @slatebox.com, or the account was turned off or became a student.
+ * The server turns educator mode off for such an account (server/education/meteor.js revertLapsedStaffMode)
+ * and, until it has, the record grants nothing (metering educatorNow).
+ */
+export const staffModeLapsed = (user) => isStaffMode(user?.education) && !staffModeEligible(user)
+
+/** The write that turns a lapsed staff record off (as off does), or null when there is nothing to undo. */
+export const staffModeRevert = (user) => (staffModeLapsed(user) ? staffModeOff(user) : null)
 
 // The words (US spelling; plain).
 export const STAFF_WORDS = Object.freeze({

@@ -17,6 +17,7 @@ import { COPY, HOLDS, allowanceSummary, budgetLevel, creditsForShare, dayKey, fu
 import { proActive, proCreditShare, proExempt, proIncluded, proOnSale, proPastDue, proSummary } from '../pro-billing.mjs'
 import { creditsForEducation, educationOn, educatorFlags } from './education.mjs'
 import { planSource } from '../../imports/api/education/entitlement.mjs'
+import { staffModeLapsed } from '../../imports/api/education/staff-mode.mjs'
 import { ESTIMATES, callCostMicros, configurePrices } from './prices.mjs'
 import { recordUsage } from './record.mjs'
 import { absorbedAlerts } from './absorbed.mjs'
@@ -221,7 +222,10 @@ export const educationRenewsBy = (user) => {
 }
 // A verified teacher or staff member, now, with no paid Pro (paid Pro wins; the two never add up):
 // free Slatebox Pro for education (entitlement.mjs planSource), where the education plan is on.
+// Staff educator mode counts only while the account still has its verified @slatebox.com primary address
+// (staff-mode.mjs staffModeLapsed; checked here, at use, as well as turned off by server/education/meteor.js).
 export const educatorNow = (user, settings, now = Date.now()) => Boolean(user) && educationOn(settings)
+  && !staffModeLapsed(user)
   && planSource(user, now, { proActive, graceDays: settings?.education?.graceDays }) === 'education'
 
 // included: the month's amount is theirs (Slatebox Pro where Pro is needed, everyone where it is

@@ -15,6 +15,7 @@
 // users.educationStaffPrev  { record }: the record there was before Slatebox staff turned on educator mode
 //                           (staff-mode.mjs), put back exactly when they turn it off. Never published.
 import { Meteor } from 'meteor/meteor'
+import { Accounts } from 'meteor/accounts-base'
 import { Mongo } from 'meteor/mongo'
 import { check, Match } from 'meteor/check'
 import { Email } from 'meteor/email'
@@ -31,7 +32,7 @@ import k12Districts from './data/k12-districts.json'
 import { educationLinkMail, educationDecisionMail, educationReminderMail } from './mail.mjs'
 import { DAY_MS, EDUCATION_TRACKS, educationActive, educatorSummary } from '../../imports/api/education/entitlement.mjs'
 import { classesNavShown, classroomReason } from '../../imports/api/education/classroom-scope.mjs'
-import { STAFF_SOURCE, staffModeChange } from '../../imports/api/education/staff-mode.mjs'
+import { STAFF_SOURCE, isStaffMode, staffModeChange, staffModeRevert } from '../../imports/api/education/staff-mode.mjs'
 import { EDUCATION_METHODS } from '../../imports/api/education/methods.mjs'
 
 // the school-domain data files (scripts/build-academic-domains.mjs), bundled through Meteor's JSON import
@@ -277,7 +278,8 @@ export async function classroomHint(userId, slateId = null, now = Date.now()) {
   const askTeam = member && !educator && !schoolEmail && Boolean(user.orgId)
   const classesTeam = askTeam && Boolean(await db.collection('organizations').findOne({ _id: user.orgId, 'classroom.teacherId': { $exists: true } }, { projection: { _id: 1 } }))
   const owner = askTeam && !classesTeam
-    ? await Meteor.users.findOneAsync({ orgId: user.orgId, isOrgOwner: true, 'education.status': 'verified' }, { fields: { education: 1 } })
+    // a staffer's educator mode is their own preview: it never makes their teammates a class team
+    ? await Meteor.users.findOneAsync({ orgId: user.orgId, isOrgOwner: true, 'education.status': 'verified', 'education.source': { $ne: STAFF_SOURCE } }, { fields: { education: 1 } })
     : null
   const classTeam = classesTeam || (Boolean(owner) && active(owner.education))
   const student = user.classroom?.student === true && !user.classroom?.archivedAt
@@ -301,21 +303,48 @@ export async function educationStaffMode(userId, { on, track = null } = {}, now 
   const user = userId && await Meteor.users.findOneAsync(userId, { fields: { emails: 1, isAnonymous: 1, isDisabled: 1, classroom: 1, education: 1, educationStaffPrev: 1 } })
   const answer = staffModeChange(user || null, { on, track }, now)
   if (!answer.ok) fail(answer)
-  const modifier = { ...(answer.set && { $set: answer.set }), ...(answer.unset && { $unset: answer.unset }) }
-  if (Object.keys(modifier).length) {
-    try {
-      await Meteor.users.updateAsync({ _id: user._id }, modifier)
-    } catch (error) {
-      // the record put back holds a school address another account verified meanwhile: none, rather than two
-      if (error?.code !== 11000) throw error
-      await Meteor.users.updateAsync({ _id: user._id }, { $unset: { education: '', educationStaffPrev: '' } })
-    }
-  }
+  await applyStaffChange(user._id, answer)
   if (answer.changed) {
     await audit.record({ scope: 'server', action: 'education.staffToggle', target: { type: 'person', id: user._id }, details: { mode: answer.on ? 'on' : 'off', source: STAFF_SOURCE, ...(answer.track && { kind: answer.track }) } })
   }
   return { ...(await educationStatus(user._id, now)), staffMode: answer.on }
 }
+
+// Writes a staff-mode change. A turn-off only lands while the record is still the staff one (selector), so a
+// real verification made meanwhile is never overwritten.
+async function applyStaffChange(userId, answer) {
+  const modifier = { ...(answer.set && { $set: answer.set }), ...(answer.unset && { $unset: answer.unset }) }
+  if (!Object.keys(modifier).length) return 0
+  const selector = answer.on ? { _id: userId } : { _id: userId, 'education.source': STAFF_SOURCE }
+  try {
+    return await Meteor.users.updateAsync(selector, modifier)
+  } catch (error) {
+    // the record put back holds a school address another account verified meanwhile: none, rather than two
+    if (error?.code !== 11000) throw error
+    return Meteor.users.updateAsync(selector, { $unset: { education: '', educationStaffPrev: '' } })
+  }
+}
+
+// Educator mode lasts only while the account is eligible (staff-mode.mjs staffModeLapsed): once its primary
+// address is no longer a verified @slatebox.com one (changed, unverified, removed by a team admin or SCIM), or
+// the account is turned off or becomes a student, the server turns it off, putting back the record there was.
+// Watched on every server (a handful of staff accounts), checked again at sign-in; metering also refuses a
+// lapsed staff record at use (metering/meteor.js educatorNow).
+const STAFF_WATCH_FIELDS = { emails: 1, isAnonymous: 1, isDisabled: 1, classroom: 1, education: 1, educationStaffPrev: 1 }
+export async function revertLapsedStaffMode(userId) {
+  const user = typeof userId === 'string' && await Meteor.users.findOneAsync(userId, { fields: STAFF_WATCH_FIELDS })
+  const answer = user && staffModeRevert(user)
+  if (!answer) return false
+  const done = await applyStaffChange(user._id, answer)
+  if (done) {
+    await audit.record({ scope: 'server', action: 'education.staffToggle', target: { type: 'person', id: user._id }, actor: { kind: 'system' }, via: 'system', details: { mode: 'off', source: STAFF_SOURCE, reason: 'not-eligible' } })
+  }
+  return Boolean(done)
+}
+const revertQuietly = (userId) => { revertLapsedStaffMode(userId).catch((error) => console.warn('[education] staff mode revert', error?.message)) } // eslint-disable-line no-console
+Accounts.onLogin(({ user }) => {
+  if (user?._id && isStaffMode(user.education)) revertQuietly(user._id)
+})
 
 Meteor.methods({
   async [M.staffMode](input) {
@@ -485,7 +514,14 @@ Meteor.startup(async () => {
   // one school address verifies one account
   await users.createIndex({ 'education.emailHash': 1 }, { unique: true, partialFilterExpression: { 'education.status': 'verified', 'education.emailHash': { $type: 'string' } }, name: 'education_one_address' }).catch(() => {})
   await users.createIndex({ 'education.status': 1, 'education.expiresAt': 1 }).catch(() => {})
+  // the few staff accounts in educator mode, for the watch below
+  await users.createIndex({ 'education.source': 1 }, { partialFilterExpression: { 'education.source': STAFF_SOURCE }, name: 'education_staff_mode' }).catch(() => {})
   if (!educationHere()) return
+  // staff educator mode: turned off the moment an account stops being eligible (revertLapsedStaffMode); the
+  // first pass (added) covers what changed while this server was down
+  await Meteor.users.find({ 'education.source': STAFF_SOURCE }, { fields: STAFF_WATCH_FIELDS })
+    .observeChangesAsync({ added: revertQuietly, changed: revertQuietly })
+    .catch((error) => console.warn('[education] staff mode watch', error?.message)) // eslint-disable-line no-console
   // once an hour; the first run a few minutes after start
   Meteor.setTimeout(() => yearlySweep().catch(() => {}), 5 * 60_000)
   Meteor.setInterval(() => yearlySweep().catch(() => {}), 3600_000)
