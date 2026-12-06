@@ -22,6 +22,8 @@ export { askLink, askOfLink } from './ask-links.mjs'
 export const ECOSYSTEM_VERSION = 1
 export const ECOSYSTEM_KEY = 'welcome.ecosystem'
 export const ECOSYSTEM_TITLE = 'Where Slatebox fits'
+/** The page note under everything (it holds the chips): drawings keep clear of it (server/actions/beside-boards.mjs). */
+export const ECOSYSTEM_PAGE_ID = 'eco-page'
 
 /** The three first moves: each chip on the page and each starter in Ask Slatebox sends one of these. All draw. */
 export const ECOSYSTEM_ASKS = Object.freeze([

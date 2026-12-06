@@ -10,7 +10,9 @@ import { createRequire } from 'node:module'
 import 'slateboxjs/workshops/behaviour'
 import { firstSlatePlan } from '../web/app/imports/api/common/first-slate.mjs'
 import { firstSlateContent } from '../web/app/server/first-slate-board.mjs'
-import { boardAreas, besideBoardsOffset, besideBoardsPlan } from '../web/app/server/actions/beside-boards.mjs'
+import { boardAreas, besideBoardsOffset, besideBoardsPlan, keepClearAreas, pageAreas } from '../web/app/server/actions/beside-boards.mjs'
+import { welcomeSlateContent } from '../web/app/server/first-slate-board.mjs'
+import { ECOSYSTEM_PAGE_ID } from '../web/app/imports/api/common/welcome-ecosystem.mjs'
 import { makeExecWorld } from './exec-test-world.mjs'
 
 const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
@@ -136,6 +138,105 @@ test("through slates.applyOperations: the conversation's preview and Keep both d
     // Keep sends the preview's input again, in save mode.
     const kept = await placed('save')
     assert.deepEqual(kept.map(boxOf), preview.map(boxOf), 'Keep saves the drawing where the preview showed it')
+  } finally {
+    await w.close()
+  }
+})
+
+// The launch welcome page ("Where Slatebox fits", /new?ref=hn) keeps its chip column clear the same way (TEST v2.12.0,
+// 2026-12-06): the model placed the first chip's drawing over the next chips (1440: 6 kept notes over eco-chip-2; 390:
+// over chips 1 and 2), so the next click landed on a kept note and that chip did not draw.
+const welcomeSlate = () => ({ _id: 'slate-welcome', shareId: 'welcome', userId: 'guest', lastSaved: 1000, revision: 0, ...structuredClone(welcomeSlateContent()) })
+const chipBoxes = (slate) => slate.nodes.filter((node) => /^eco-chip-\d+$/.test(node.options.id)).map(boxOf)
+// What the model wrote for "Draw the architecture of a URL shortener" in the failing runs: parts at x and y, over the
+// chip column on the right of the page.
+const ON_CHIPS = {
+  message: 'URL shortener architecture',
+  operations: [
+    { kind: 'add_nodes', count: 1, ids: ['client'], shape: 'roundedrectangle', text: 'Client', x: 1440, y: 600, width: 200, height: 80 },
+    { kind: 'add_nodes', count: 1, ids: ['api'], shape: 'roundedrectangle', text: 'API', x: 1700, y: 600, width: 200, height: 80 },
+    { kind: 'add_nodes', count: 3, ids: ['cache', 'db', 'stats'], shape: 'roundedrectangle', text: 'Store {n}', x: 1440, y: 760, width: 200, height: 90, placement: { arrangement: 'row', gap: 30 } },
+  ],
+}
+// The same at phone width (NARROW_SCREEN: one column), over chips 1 and 2.
+const NARROW = {
+  message: 'Flowchart',
+  operations: [{ kind: 'add_nodes', count: 4, shape: 'roundedrectangle', text: 'Step {n}', x: 1450, y: 560, width: 300, height: 90, placement: { arrangement: 'column', gap: 24 } }],
+}
+
+test('the welcome page is a keep-clear area that holds every chip', () => {
+  const slate = welcomeSlate()
+  const [page, ...more] = pageAreas(slate)
+  assert.equal(more.length, 0)
+  assert.equal(page.id, ECOSYSTEM_PAGE_ID)
+  const chips = chipBoxes(slate)
+  assert.equal(chips.length, 3)
+  for (const chip of chips) assert.ok(chip.x >= page.x && chip.y >= page.y && chip.x + chip.width <= page.x + page.width && chip.y + chip.height <= page.y + page.height, 'the chip is on the page')
+  assert.deepEqual(keepClearAreas(slate), [page], 'no boards: the page is the only area')
+  assert.deepEqual(pageAreas(launchSlate()), [], 'other slates have no page')
+})
+
+for (const [name, plan] of [['at 1440, a drawing written over the chip column', ON_CHIPS], ['at 390, a one-column drawing over chips 1 and 2', NARROW]]) {
+  test(`welcome page, ${name}: moved right of the page, every chip stays clickable`, () => {
+    const slate = welcomeSlate()
+    const chips = chipBoxes(slate)
+    const drawn = newNotes(slate, plan)
+    assert.ok(drawn.some((node) => chips.some((chip) => overlaps(boxOf(node), chip))), 'the failing case: as written, the drawing covers a chip')
+    const { plan: moved, changes } = besideBoardsPlan(plan, slate, { apply: apply(slate) })
+    assert.equal(changes.length, 1)
+    assert.match(changes[0], /beside the slate's page/)
+    const after = newNotes(slate, moved)
+    assert.equal(after.length, drawn.length)
+    const [page] = pageAreas(slate)
+    for (const node of after) {
+      assert.ok(!overlaps(boxOf(node), page), `${node.options.text} is clear of the page`)
+      for (const chip of chips) assert.ok(!overlaps(boxOf(node), chip), `${node.options.text} is clear of the chips`)
+    }
+    assert.ok(Math.min(...after.map((n) => n.options.xPos)) >= page.x + page.width, 'right of the page')
+    const dx = after[0].options.xPos - drawn[0].options.xPos
+    const dy = after[0].options.yPos - drawn[0].options.yPos
+    after.forEach((node, i) => assert.deepEqual(boxOf(node), { ...boxOf(drawn[i]), x: drawn[i].options.xPos + dx, y: drawn[i].options.yPos + dy }))
+    assert.deepEqual(besideBoardsPlan(plan, slate, { apply: apply(slate) }).plan, moved, 'Keep replays the same placement')
+  })
+}
+
+test('welcome page: a drawing already right of the page is left where the model drew it', () => {
+  const slate = welcomeSlate()
+  const [page] = pageAreas(slate)
+  const clear = { message: 'Beside', operations: [{ kind: 'add_nodes', count: 2, shape: 'roundedrectangle', text: 'Part {n}', x: page.x + page.width + 120, y: 100, width: 200, height: 90 }] }
+  assert.equal(besideBoardsPlan(clear, slate, { apply: apply(slate) }).plan, clear)
+})
+
+test("through slates.applyOperations: three chips in a row on the welcome page, each preview and Keep clear of the chips", async () => {
+  const w = makeExecWorld()
+  try {
+    let slate = welcomeSlate()
+    w.slates.push(structuredClone(slate))
+    const chips = chipBoxes(slate)
+    const [page] = pageAreas(slate)
+    const model = { kind: 'agent', userId: 'guest', tokenId: 'session:c1', tokenName: 'Slatebox conversation', scopes: ['slates:read', 'slates:write'], modelPlans: true }
+    // Every chip's drawing is written over the chips, as the failing runs were; each is kept before the next.
+    const MIND_MAP = { message: 'Mind map', operations: [{ kind: 'add_nodes', count: 5, shape: 'ellipse', text: 'Use {n}', x: 1430, y: 520, width: 240, height: 100, placement: { arrangement: 'grid', gap: 20 } }] }
+    for (const [i, plan] of [ON_CHIPS, NARROW, MIND_MAP].entries()) {
+      const stored = w.slates.find((s) => s.shareId === 'welcome')
+      const input = { shareId: 'welcome', expectedRevision: stored.revision ?? 0, plan: structuredClone(plan), userMessage: `chip ${i}` }
+      const preview = await w.registry.run(model, 'slates.applyOperations', { ...input, mode: 'preview' })
+      assert.ok(preview.status < 300, JSON.stringify(preview.body).slice(0, 300))
+      const kept = await w.registry.run(model, 'slates.applyOperations', { ...input, mode: 'save' })
+      assert.ok(kept.status < 300, JSON.stringify(kept.body).slice(0, 300))
+      const placeOf = (ops) => ops.map(({ ids, ...op }) => op) // ids a plan leaves out are made fresh each run
+      assert.deepEqual(placeOf(kept.body.operations), placeOf(preview.body.operations), 'Keep saves what the preview showed')
+      const now = w.slates.find((s) => s.shareId === 'welcome')
+      const added = now.nodes.filter((node) => !slate.nodes.some((old) => old.options.id === node.options.id))
+      assert.ok(added.length > 0, `chip ${i} drew`)
+      for (const node of now.nodes.filter((n) => !/^eco-/.test(n.options.id))) {
+        assert.ok(!overlaps(boxOf(node), page), `${node.options.text} (chip ${i}) is clear of the page`)
+        for (const chip of chips) assert.ok(!overlaps(boxOf(node), chip), `${node.options.text} is clear of the chips`)
+      }
+      const drawings = now.nodes.filter((n) => !/^eco-/.test(n.options.id))
+      for (const a of added) for (const b of drawings) if (a !== b && !added.includes(b)) assert.ok(!overlaps(boxOf(a), boxOf(b)), `chip ${i}'s drawing passes the drawings before it`)
+      slate = structuredClone(now)
+    }
   } finally {
     await w.close()
   }
