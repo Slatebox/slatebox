@@ -138,7 +138,8 @@ test('the agent names the concepts: good names drawn with their summary, paths a
         return { concepts: [
           { key: first.key, name: 'Sign-in and sessions', summary: 'Checks who people are.' },
           { key: second.key, name: 'web/app/server/foo.js', summary: 'A path is not a name.' },
-          ...rest.map((c, i) => ({ key: c.key, name: `Area ${i + 1}`, summary: `Does thing ${i + 1}` })),
+          // a name as the agent may slip: UK spelling, "AI", title case (drawn as Slatebox writes: label-words.mjs)
+          ...rest.map((c, i) => (i === 0 ? { key: c.key, name: 'Brand Colours and AI', summary: 'Brand kit preview, colours, logos' } : { key: c.key, name: `Area ${i + 1}`, summary: `Does thing ${i + 1}` })),
         ] }
       },
     },
@@ -154,6 +155,8 @@ test('the agent names the concepts: good names drawn with their summary, paths a
     assertPlainNames(view)
     const box = view.graph.nodes.find((n) => n.key === `mod:${part.key}:${keys[0]}`)
     assert.equal(box.text, 'Sign-in and sessions\nChecks who people are')
+    if (keys.length >= 2) assert.deepEqual(named[keys[1]], { name: 'Brand colors and agents', summary: 'Brand kit preview, colors, logos' })
+    assert.ok(!view.graph.nodes.some((n) => /colour|\bAI\b/i.test(n.text)), 'no UK spelling or "AI" on the Modules view')
   }
   // the same concepts: no call; labels off: none either, and the rules' names
   const second = await nameConcepts(ctx, { parts, files, facts: snap.facts, vendors, stored: first.state })

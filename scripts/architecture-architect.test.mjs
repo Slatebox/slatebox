@@ -66,7 +66,8 @@ test('a valid answer is used: names from the agent, parts it chose, every flow s
   const spec = made.spec
   assert.equal(spec.source, 'agent')
   assert.deepEqual(validateSpec(spec, { files: all }), [], 'every file owned once, every flow with evidence, every cap')
-  assert.equal(el(spec, APP).name, 'Better App server')
+  // (generated names are in sentence case: label-words.mjs)
+  assert.equal(el(spec, APP).name, 'Better app server')
   assert.deepEqual(spec.views.components[APP].map((k) => el(spec, k).name), rules.views.components[APP].map((_, i) => `Part ${i + 1}`))
   // the parts own what the rules parts owned, so they keep their keys (60% overlap or more)
   assert.deepEqual(spec.views.components[APP], rules.views.components[APP])
@@ -143,6 +144,34 @@ test('a person\'s name wins and is given to the agent as fixed; it is read from 
   const slates = { read: async (role, key) => (role === 'arch-containers' && key === rules.repo ? { slate: { nodes } } : null), noteId: (key) => noteId('ga', key) }
   const found = await readOverrides({ slates }, [{ role: 'arch-containers', key: rules.repo, keys: [APP, comp] }], drawn)
   assert.deepEqual(found, { [APP]: 'Core server' }, 'the drawn name is not a person\'s')
+})
+
+test('generated names read as Slatebox writes: US spelling, agents for AI, sentence case with list commas; a person\'s name stays as typed', async () => {
+  const comp = rules.views.components[APP][0]
+  const other = rules.views.components[APP][1]
+  const outside = rules.elements.find((e) => e.kind === 'external' && e.key !== APP)
+  assert.ok(outside, 'the fixture has an outside system')
+  const NAMES = { [APP]: 'Accounts Teams and Billing', [outside.key]: 'AI services' }
+  const agent = goodAgent({
+    rename: (n) => n,
+    container: (request, ctr) => ({ components: rules.views.components[ctr].map((k, i) => ({ name: ['Project Organisation', 'AI and Agents', 'Brand Colours', 'Server Actions and APIs'][i] || `Part ${i + 1}`, purpose: i === 0 ? 'Project organisation, colours and the AI settings.' : `The part ${i + 1}.`, globs: el(rules, k).owns })) }),
+  })
+  const named = (request) => (request.purpose === 'architecture_system' ? { elements: request.prompt.elements.map((e) => ({ key: e.key, name: NAMES[e.key] || e.name, purpose: `What ${e.name} does.` })) } : agent(request))
+  const made = await architectSpec(fakeCtx(named).ctx, { model, context })
+  assert.equal(el(made.spec, APP).name, 'Accounts, teams and billing')
+  assert.equal(el(made.spec, outside.key).name, 'Model providers', 'a group of model APIs, as the vendor catalog names it')
+  const parts = made.spec.views.components[APP].map((k) => el(made.spec, k))
+  assert.deepEqual(parts.slice(0, 4).map((p) => p.name), ['Project organization', 'Agents', 'Brand colors', 'Server actions and APIs'])
+  assert.equal(parts[0].purpose, 'Project organization, colors and the agent settings.')
+  for (const e of made.spec.elements) {
+    assert.doesNotMatch(`${e.name} ${e.purpose || ''}`, /\bAI\b|organis|colour/i, e.key)
+  }
+  // the names drawn are what the next run tells a person's own from (readOverrides): the tidied ones
+  assert.ok(made.state.drawn[APP].includes('Accounts, teams and billing'))
+  // a name a person typed on the slate is theirs, as they wrote it
+  const own = await architectSpec(fakeCtx(named).ctx, { model, context, overrides: { names: { [comp]: 'Billing Colours AI' } } })
+  assert.equal(el(own.spec, comp).name, 'Billing Colours AI')
+  assert.equal(el(own.spec, other).name, 'Agents')
 })
 
 test('with no agent requests left (the allowance and credits used, no own key): no call, the rules spec, a line in the legend', async () => {
