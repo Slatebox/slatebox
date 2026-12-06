@@ -1,0 +1,28 @@
+%% slatebox:d80170435a rev:2 hash:f3fe338ddd719ad5
+%% Modules: Roster and lti
+%% As of Slatebox/slatebox @ 0f7dd2e
+%% Roster and lti: Methods for classes. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
+%% Icons from Noun Project (public domain): Server by YOSHA, code by BlockSurvey, hierarchy by Stephen Copinger.
+flowchart LR
+  subgraph ga_kptgnirxlsbq["Roster and lti"]
+    ga_5wbfp4vylu7j[/"SCIM<br>routes: /Groups, /Groups/:id +7"/]
+    ga_5yvopjukbcwg["SSO<br>data: ssoConnections, ssoDomainClaims +3"]
+    ga_bhuxrx2g46au("Teams")
+    ga_jk26tznwun7y("Self-host setup")
+    ga_kqtwf6qonqhq[/"Roster<br>methods: classes.*"/]
+    ga_q7pgyy4v6jfg["Lti<br>data: ltiClasses, ltiGradeLinks +6"]
+  end
+  ga_5wbfp4vylu7j -->|"reads and writes"| ga_5yvopjukbcwg
+  ga_5wbfp4vylu7j -->|"uses"| ga_bhuxrx2g46au
+  ga_5yvopjukbcwg -->|"uses"| ga_bhuxrx2g46au
+  ga_jk26tznwun7y <-->|"reads and writes / uses"| ga_5yvopjukbcwg
+  ga_kqtwf6qonqhq -->|"reads and writes"| ga_5yvopjukbcwg
+  ga_kqtwf6qonqhq -->|"uses"| ga_bhuxrx2g46au
+  ga_q7pgyy4v6jfg -->|"reads and writes"| ga_5yvopjukbcwg
+  ga_q7pgyy4v6jfg -->|"uses"| ga_bhuxrx2g46au
+  click ga_5wbfp4vylu7j "https://github.com/Slatebox/slatebox/tree/main/web/app/server/scim" _blank
+  click ga_5yvopjukbcwg "https://github.com/Slatebox/slatebox/tree/main/web/app/server/sso" _blank
+  click ga_bhuxrx2g46au "https://github.com/Slatebox/slatebox/tree/main/web/app/server/teams" _blank
+  click ga_jk26tznwun7y "https://github.com/Slatebox/slatebox/tree/main/web/app/server/self-host-setup" _blank
+  click ga_kqtwf6qonqhq "https://github.com/Slatebox/slatebox/tree/main/web/app/server/roster" _blank
+  click ga_q7pgyy4v6jfg "https://github.com/Slatebox/slatebox/tree/main/web/app/server/lti" _blank

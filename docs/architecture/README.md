@@ -8,16 +8,18 @@ What Slatebox/slatebox builds.
 
 ```mermaid
 flowchart LR
-  ga_346fqiazr2tn["Administrators"]
+  ga_346fqiazr2tn["Admins"]
   ga_b7zmjkul2w3n["Cloud services"]
   ga_bloi6wd4ll5s["Users"]
   ga_dt4nsc42i5oy["Work tools"]
   ga_eqresjlaffil["Model providers"]
+  ga_fq5strccolt5["Outside agents"]
   ga_qkdv433onqxk["Video calls"]
   ga_sdgyot4mqbhf["Other services"]
-  ga_w4efu2jxei73("Slatebox<br>11 containers")
+  ga_w4efu2jxei73("Slatebox<br>10 containers")
   ga_346fqiazr2tn -->|"installs and upgrades [shell]"| ga_w4efu2jxei73
   ga_bloi6wd4ll5s -->|"works in the browser [HTTPS]"| ga_w4efu2jxei73
+  ga_fq5strccolt5 -->|"calls tools [MCP]"| ga_w4efu2jxei73
   ga_w4efu2jxei73 -->|"stores files and serves assets [HTTPS]"| ga_b7zmjkul2w3n
   ga_w4efu2jxei73 -->|"syncs work items [HTTPS]"| ga_dt4nsc42i5oy
   ga_w4efu2jxei73 -->|"runs agent features [HTTPS]"| ga_eqresjlaffil
@@ -25,7 +27,7 @@ flowchart LR
   ga_w4efu2jxei73 -->|"reads code [HTTPS]"| ga_sdgyot4mqbhf
 ```
 
-As of Slatebox/slatebox @ 655f45b.
+As of Slatebox/slatebox @ 0f7dd2e.
 
 Slatebox: What Slatebox/slatebox builds.
 
@@ -34,7 +36,8 @@ Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Globe by Judith
 ## Parts
 
 - **Users**: People who use it in the browser.
-- **Administrators**: People who install and run it.
+- **Outside agents**: Agents and tools that use it through MCP or its API.
+- **Admins**: People who install and run it.
 - **Work tools**: Google Workspace, Slack, Linear and Microsoft 365.
 - **Model providers**: Anthropic, OpenAI, Cohere, Google Gemini and Meta models.
 - **Video calls**: Daily.co and Zoom.
@@ -49,6 +52,6 @@ Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Globe by Judith
 
 ## About these files
 
-Each page draws one view of the architecture as a Mermaid diagram, kept by Slatebox's Living architecture from Slatebox/slatebox as of 655f45b. The same diagrams are in `.mmd` files beside these pages, for tools.
+Each page draws one view of the architecture as a Mermaid diagram, kept by Slatebox's Living architecture from Slatebox/slatebox as of 0f7dd2e. The same diagrams are in `.mmd` files beside these pages, for tools.
 
 The architecture in words: [SPEC.md](SPEC.md).

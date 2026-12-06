@@ -1,0 +1,16 @@
+%% slatebox:c794ac1e0b rev:2 hash:579ebf81b0585fbe
+%% Modules: Billing and teams
+%% As of Slatebox/slatebox @ 0f7dd2e
+%% Billing and teams: Code in web/app/imports/api/business and web/app/imports/api/pro and more. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
+%% Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Server by YOSHA.
+flowchart LR
+  subgraph ga_sxffpaoknaq7["Billing and teams"]
+    ga_4hscnkeugayz("Business")
+    ga_bye5w5mfaq2t("Pro")
+    ga_xqipcb445mp6["Interface<br>calls Google Workspace, Stripe"]
+  end
+  ga_xqipcb445mp6 -->|"uses"| ga_4hscnkeugayz
+  ga_xqipcb445mp6 -->|"uses"| ga_bye5w5mfaq2t
+  click ga_4hscnkeugayz "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/business" _blank
+  click ga_bye5w5mfaq2t "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/pro" _blank
+  click ga_xqipcb445mp6 "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/ui" _blank

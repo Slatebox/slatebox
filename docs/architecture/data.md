@@ -10,33 +10,35 @@ Where the system keeps its data, and who reads and writes it.
 
 ```mermaid
 flowchart LR
-  subgraph ga_eublbgxc7fo2["Main database [mongo]"]
-    ga_6drq7xkgmuhm["Chat and collaboration<br>3 collections"]
-    ga_6xlloewmsklr["Visual boards and diagrams<br>3 collections"]
-    ga_fcfrjdl4o7vp["Metering and audit<br>8 collections"]
-    ga_flr6gjth64gi["Enterprise Integrations<br>41 collections"]
-    ga_g7greccrwcgz["Accounts and sign-in<br>25 collections"]
-    ga_j6hfhqnwgyf5["Learning and classrooms<br>26 collections"]
-    ga_ofibqfyywczt["Live rooms and voice<br>2 collections"]
-    ga_pu2qklffeqbd["Core server and methods<br>106 collections"]
-    ga_r2qgvupcxefb["Rooms and projects<br>11 collections"]
-    ga_wkffgunmrhu3["AI agents and usage<br>8 collections"]
-    ga_xguhr4i4s3kq["Shared client API<br>4 collections"]
-    ga_zkyghb36e5jy["Enterprise and Integrations<br>3 collections"]
+  subgraph ga_eublbgxc7fo2["MongoDB [mongo]"]
+    ga_2xfm36voztfk["Roster and lti<br>13 collections"]
+    ga_5a4ggdspxcnw["Learn and credentials<br>24 collections"]
+    ga_6ofbzqpdi253["Actions and diagram import<br>25 collections"]
+    ga_bcegdyomynh4["Library and team export<br>5 collections"]
+    ga_ddvyrip4dfwv["Web server and OAuth<br>23 collections"]
+    ga_i2zav4tcqil7["Metering and voice<br>6 collections"]
+    ga_imopr7cbt6fn["Shared code and rooms<br>80 collections"]
+    ga_kimlnywnefdr["Enterprise client and places<br>3 collections"]
+    ga_ntvdw4vsfueo["Client and projects<br>3 collections"]
+    ga_s4nie3j6gogc["+3 more parts<br>5 collections"]
+    ga_wifoin3k7uwp["Enterprise server and live<br>40 collections"]
+    ga_zmhwxzgwxfg6["Methods and projects<br>13 collections"]
   end
 
-  ga_6drq7xkgmuhm ~~~ ga_6xlloewmsklr ~~~ ga_fcfrjdl4o7vp
-  ga_flr6gjth64gi ~~~ ga_g7greccrwcgz ~~~ ga_j6hfhqnwgyf5
-  ga_ofibqfyywczt ~~~ ga_pu2qklffeqbd ~~~ ga_r2qgvupcxefb
-  ga_wkffgunmrhu3 ~~~ ga_xguhr4i4s3kq ~~~ ga_zkyghb36e5jy
+  ga_2xfm36voztfk ~~~ ga_5a4ggdspxcnw ~~~ ga_6ofbzqpdi253
+  ga_bcegdyomynh4 ~~~ ga_ddvyrip4dfwv ~~~ ga_i2zav4tcqil7
+  ga_imopr7cbt6fn ~~~ ga_kimlnywnefdr ~~~ ga_ntvdw4vsfueo
+  ga_s4nie3j6gogc ~~~ ga_wifoin3k7uwp ~~~ ga_zmhwxzgwxfg6
 ```
 
-As of Slatebox/slatebox @ 655f45b.
+As of Slatebox/slatebox @ 0f7dd2e.
 
 Collections by the part of the code that keeps them; each box links to that part's container.
+
+MongoDB: 3 smaller groups of collections are shown together.
 
 Icons from Noun Project (public domain): bucket by OCHA Visual.
 
 ## Parts
 
-- **Main database** (mongo): Keeps the data.
+- **MongoDB** (mongo): Keeps the data.

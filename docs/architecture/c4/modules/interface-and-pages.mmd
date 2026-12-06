@@ -1,0 +1,16 @@
+%% slatebox:fb34de82f6 rev:2 hash:756586f364707c54
+%% Modules: Interface and pages
+%% As of Slatebox/slatebox @ 0f7dd2e
+%% Interface and pages: Code in web/app/client and web/app/imports/api/education and more. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
+%% Icons from Noun Project (public domain): Server by YOSHA, hierarchy by Stephen Copinger, website by Selot Lo.
+flowchart LR
+  subgraph ga_zi3sdisnk46i["Interface and pages"]
+    ga_5wtgsdrjruip("Education")
+    ga_gc7dt5ozhcyh["Client"]
+    ga_hvlhdalpme5g["Interface<br>data: slateIdeaViews, slateVoteViews"]
+  end
+  ga_gc7dt5ozhcyh -->|"reads and writes"| ga_hvlhdalpme5g
+  ga_hvlhdalpme5g -->|"uses"| ga_5wtgsdrjruip
+  click ga_5wtgsdrjruip "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/education" _blank
+  click ga_gc7dt5ozhcyh "https://github.com/Slatebox/slatebox/tree/main/web/app/client" _blank
+  click ga_hvlhdalpme5g "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/ui" _blank

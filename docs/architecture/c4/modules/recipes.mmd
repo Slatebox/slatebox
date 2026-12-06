@@ -1,0 +1,45 @@
+%% slatebox:10af323deb rev:2 hash:9323e6170018dd0d
+%% Modules: Recipes
+%% As of Slatebox/slatebox @ 0f7dd2e
+%% Recipes: Code in enterprise/recipes. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
+%% 10 smaller folders are shown together as one box.
+%% Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Package by zahrotul fuadah, Server by YOSHA.
+flowchart LR
+  subgraph ga_2oj4gvzpuac5["Recipes"]
+    ga_4435qmy7t7q3["GitHub mermaid sync<br>calls GitHub"]
+    ga_4xrhmqse6sbu("Custom")
+    ga_5t4456s56bbr["GitHub code<br>calls GitHub"]
+    ga_5tatc2i4db4z("GitHub infrastructure")
+    ga_cfaad4zrywlt("Linear cycle board")
+    ga_jqsjxlozyu2z("GitHub PR impact")
+    ga_mbocpxfuydej["GitHub architecture<br>calls GitHub"]
+    ga_mnjf5t6peiio("Google design doc")
+    ga_mnk6tv3qbopd("Slack ledger")
+    ga_pwfisukohft4("Google sheet board")
+    ga_sdeorclnfcer("Shared")
+    ga_twn5fxkecnnt["+10 more folders"]
+  end
+  ga_4xrhmqse6sbu -->|"uses"| ga_mnk6tv3qbopd
+  ga_4xrhmqse6sbu -->|"uses"| ga_sdeorclnfcer
+  ga_5tatc2i4db4z -->|"uses"| ga_5t4456s56bbr
+  ga_cfaad4zrywlt -->|"uses"| ga_sdeorclnfcer
+  ga_cfaad4zrywlt -->|"uses"| ga_twn5fxkecnnt
+  ga_jqsjxlozyu2z -->|"uses"| ga_5t4456s56bbr
+  ga_mbocpxfuydej -->|"uses"| ga_5t4456s56bbr
+  ga_mnjf5t6peiio -->|"uses"| ga_sdeorclnfcer
+  ga_mnk6tv3qbopd -->|"uses"| ga_sdeorclnfcer
+  ga_pwfisukohft4 -->|"uses"| ga_sdeorclnfcer
+  ga_twn5fxkecnnt -->|"uses"| ga_mnk6tv3qbopd
+  ga_twn5fxkecnnt -->|"uses"| ga_sdeorclnfcer
+  click ga_4435qmy7t7q3 "https://github.com/Slatebox/slatebox/tree/main/enterprise/recipes/github-mermaid-sync" _blank
+  click ga_4xrhmqse6sbu "https://github.com/Slatebox/slatebox/tree/main/enterprise/recipes/custom" _blank
+  click ga_5t4456s56bbr "https://github.com/Slatebox/slatebox/tree/main/enterprise/recipes/_github-code" _blank
+  click ga_5tatc2i4db4z "https://github.com/Slatebox/slatebox/tree/main/enterprise/recipes/github-infrastructure" _blank
+  click ga_cfaad4zrywlt "https://github.com/Slatebox/slatebox/tree/main/enterprise/recipes/linear-cycle-board" _blank
+  click ga_jqsjxlozyu2z "https://github.com/Slatebox/slatebox/tree/main/enterprise/recipes/github-pr-impact" _blank
+  click ga_mbocpxfuydej "https://github.com/Slatebox/slatebox/tree/main/enterprise/recipes/github-architecture" _blank
+  click ga_mnjf5t6peiio "https://github.com/Slatebox/slatebox/tree/main/enterprise/recipes/google-design-doc" _blank
+  click ga_mnk6tv3qbopd "https://github.com/Slatebox/slatebox/tree/main/enterprise/recipes/_slack-ledger" _blank
+  click ga_pwfisukohft4 "https://github.com/Slatebox/slatebox/tree/main/enterprise/recipes/google-sheet-board" _blank
+  click ga_sdeorclnfcer "https://github.com/Slatebox/slatebox/tree/main/enterprise/recipes/_shared" _blank
+  click ga_twn5fxkecnnt "https://github.com/Slatebox/slatebox/tree/main/enterprise/recipes" _blank

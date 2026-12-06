@@ -1,0 +1,48 @@
+%% slatebox:31e4ea9980 rev:2 hash:2d72f1a7eb800ace
+%% Modules: Enterprise server and live
+%% As of Slatebox/slatebox @ 0f7dd2e
+%% Enterprise server and live: Code in enterprise/common and enterprise/infra-agent/kubernetes and more. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
+%% 12 smaller folders are shown together as one box.
+%% Not drawn: more imports between these folders.
+%% Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Package by zahrotul fuadah, Server by YOSHA, hierarchy by Stephen Copinger.
+flowchart LR
+  subgraph ga_aw3gqxaffjcg["Enterprise server and live"]
+    ga_4scjtwbgdg3a["Live<br>calls Zoom"]
+    ga_5hz7m6m6kqmh["+12 more folders"]
+    ga_63jig43ca2ut("Connect hub")
+    ga_alsbj4n3wsp2["Server<br>data: canvaAccounts +26"]
+    ga_b7fnnzetsu5l("Evidence")
+    ga_dke6s5shfej5["Recipes<br>calls AWS, GitHub, Google Workspace +3"]
+    ga_grpllf4eixdb("Enterprise live")
+    ga_k2rlcrint62q["Common recipes<br>calls GitHub, Linear, Slack"]
+    ga_rdliqti55h36["Shared code<br>calls Datadog, GitHub, GitLab +8"]
+    ga_w6hyxnfetcqn["Infra<br>calls Google Cloud, Google Workspace +2"]
+    ga_xqrjdbpcx6ih["Team addresses<br>data: teamAddressAudit +6"]
+    ga_y3eoj6qp6a26["Learn<br>data: learnEvidenceReports +3"]
+  end
+  ga_4scjtwbgdg3a -->|"uses"| ga_5hz7m6m6kqmh
+  ga_4scjtwbgdg3a -->|"reads and writes"| ga_alsbj4n3wsp2
+  ga_4scjtwbgdg3a -->|"uses"| ga_grpllf4eixdb
+  ga_5hz7m6m6kqmh -->|"uses"| ga_dke6s5shfej5
+  ga_5hz7m6m6kqmh -->|"uses"| ga_rdliqti55h36
+  ga_5hz7m6m6kqmh -->|"uses"| ga_w6hyxnfetcqn
+  ga_63jig43ca2ut -->|"reads and writes"| ga_alsbj4n3wsp2
+  ga_alsbj4n3wsp2 <-->|"uses / reads and writes"| ga_5hz7m6m6kqmh
+  ga_alsbj4n3wsp2 -->|"uses"| ga_b7fnnzetsu5l
+  ga_alsbj4n3wsp2 <-->|"uses / reads and writes"| ga_dke6s5shfej5
+  ga_alsbj4n3wsp2 -->|"uses"| ga_rdliqti55h36
+  ga_dke6s5shfej5 -->|"uses"| ga_k2rlcrint62q
+  ga_dke6s5shfej5 -->|"uses"| ga_w6hyxnfetcqn
+  ga_w6hyxnfetcqn -->|"reads and writes"| ga_alsbj4n3wsp2
+  click ga_4scjtwbgdg3a "https://github.com/Slatebox/slatebox/tree/main/enterprise/server/live" _blank
+  click ga_5hz7m6m6kqmh "https://github.com/Slatebox/slatebox/tree/main/enterprise" _blank
+  click ga_63jig43ca2ut "https://github.com/Slatebox/slatebox/tree/main/enterprise/server/connect-hub" _blank
+  click ga_alsbj4n3wsp2 "https://github.com/Slatebox/slatebox/tree/main/enterprise/server" _blank
+  click ga_b7fnnzetsu5l "https://github.com/Slatebox/slatebox/tree/main/enterprise/server/evidence" _blank
+  click ga_dke6s5shfej5 "https://github.com/Slatebox/slatebox/tree/main/enterprise/server/recipes" _blank
+  click ga_grpllf4eixdb "https://github.com/Slatebox/slatebox/tree/main/enterprise/live" _blank
+  click ga_k2rlcrint62q "https://github.com/Slatebox/slatebox/tree/main/enterprise/common/recipes" _blank
+  click ga_rdliqti55h36 "https://github.com/Slatebox/slatebox/tree/main/enterprise/common" _blank
+  click ga_w6hyxnfetcqn "https://github.com/Slatebox/slatebox/tree/main/enterprise/server/infra" _blank
+  click ga_xqrjdbpcx6ih "https://github.com/Slatebox/slatebox/tree/main/enterprise/team-addresses" _blank
+  click ga_y3eoj6qp6a26 "https://github.com/Slatebox/slatebox/tree/main/enterprise/server/learn" _blank

@@ -12,65 +12,70 @@ What people use in the browser.
 
 ```mermaid
 flowchart LR
-  ga_7raef7lcg7iv["Main application server<br>[Meteor on Node]<br>10 components"]
+  ga_7raef7lcg7iv["App server<br>[Meteor on Node]<br>12 components"]
   ga_dt4nsc42i5oy["Work tools"]
   subgraph ga_nimkdlxuwktn["Browser app [Meteor client]"]
-    ga_45446wo7p36p[/"Shared client API<br>4 modules"/]
-    ga_5t25kcoebx54["Recipes and installs"]
-    ga_g2fbyw3bk2jg["Chat and collaboration"]
-    ga_klrfylazh7fe["Library and Projects"]
-    ga_knjar5ml6aab["Enterprise and Integrations<br>5 modules"]
-    ga_n2gnetnukxdz["App Shell and Pages"]
-    ga_pm2aeqk72b2q["Learning and courses<br>3 modules"]
-    ga_pvnss36n7vpk["Accounts and Sign-in"]
-    ga_qkcylk3l3ha5["Accounts Teams and Billing<br>4 modules"]
-    ga_qxqs4inl4cb3["AI and Agents"]
-    ga_tvurdsofoaw2["Administration and Audit"]
-    ga_ya3zelho4ilu["Boards and Canvas"]
+    ga_45446wo7p36p["Shared code and slate<br>5 modules"]
+    ga_56p6lovtnima["Interface and pages<br>3 modules"]
+    ga_5fs7fv2g47y2["Recipes"]
+    ga_cb7mmchcws2j["Client and projects"]
+    ga_co2tyizdsqlk["Shared code and profile<br>4 modules"]
+    ga_g2fbyw3bk2jg["Chat cards"]
+    ga_goj2qf5yjocf["Enterprise client and places"]
+    ga_mskrg7rer7t4["Billing and teams<br>3 modules"]
+    ga_oyqeed6j4maz["Interface parts and presentations"]
+    ga_pm2aeqk72b2q["Learn"]
+    ga_vupanntxrqzu["Live"]
+    ga_yg62k5hhii2m["Admin"]
   end
   ga_qkdv433onqxk["Video calls"]
   ga_sdgyot4mqbhf["Other services"]
-  ga_klrfylazh7fe -->|"uses"| ga_45446wo7p36p
-  ga_n2gnetnukxdz <-->|"uses"| ga_45446wo7p36p
-  ga_n2gnetnukxdz -->|"uses"| ga_klrfylazh7fe
-  ga_n2gnetnukxdz -->|"uses"| ga_pm2aeqk72b2q
-  ga_n2gnetnukxdz -->|"reads code [HTTPS]"| ga_sdgyot4mqbhf
+  ga_56p6lovtnima -->|"uses"| ga_45446wo7p36p
+  ga_56p6lovtnima -->|"uses"| ga_cb7mmchcws2j
+  ga_56p6lovtnima -->|"uses"| ga_co2tyizdsqlk
+  ga_56p6lovtnima -->|"uses"| ga_oyqeed6j4maz
+  ga_7raef7lcg7iv -->|"uses"| ga_45446wo7p36p
+  ga_goj2qf5yjocf -->|"reads code [HTTPS]"| ga_sdgyot4mqbhf
+  ga_mskrg7rer7t4 -->|"uses"| ga_45446wo7p36p
+  ga_mskrg7rer7t4 -->|"syncs work items [HTTPS]"| ga_dt4nsc42i5oy
+  ga_mskrg7rer7t4 -->|"charges and meters [HTTPS]"| ga_sdgyot4mqbhf
   ga_nimkdlxuwktn -->|"calls methods and subscribes [DDP]"| ga_7raef7lcg7iv
-  ga_qkcylk3l3ha5 -->|"uses"| ga_45446wo7p36p
-  ga_qkcylk3l3ha5 -->|"syncs work items [HTTPS]"| ga_dt4nsc42i5oy
-  ga_qkcylk3l3ha5 -->|"charges and meters [HTTPS]"| ga_sdgyot4mqbhf
-  ga_qxqs4inl4cb3 -->|"hosts calls [HTTPS]"| ga_qkdv433onqxk
-  ga_tvurdsofoaw2 -->|"uses"| ga_n2gnetnukxdz
-  ga_ya3zelho4ilu -->|"uses"| ga_45446wo7p36p
-  ga_ya3zelho4ilu -->|"uses"| ga_n2gnetnukxdz
+  ga_oyqeed6j4maz <-->|"uses"| ga_45446wo7p36p
+  ga_oyqeed6j4maz -->|"uses"| ga_7raef7lcg7iv
+  ga_oyqeed6j4maz -->|"uses"| ga_cb7mmchcws2j
+  ga_oyqeed6j4maz -->|"uses"| ga_co2tyizdsqlk
+  ga_oyqeed6j4maz -->|"hosts calls [HTTPS]"| ga_qkdv433onqxk
+
+  ga_5fs7fv2g47y2 ~~~ ga_g2fbyw3bk2jg ~~~ ga_pm2aeqk72b2q ~~~ ga_vupanntxrqzu
 ```
 
-As of Slatebox/slatebox @ 655f45b.
+As of Slatebox/slatebox @ 0f7dd2e.
 
 Browser app: What people use in the browser. A part with modules opens them; the others link to their folder on GitHub.
 
 Not drawn: more links between these parts; single-import links.
 
-Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Gear by Max Hancock, Lightning Bolt by Robin Locksley, Server by YOSHA, Speedometer by Rizalwale, code by BlockSurvey, padlock by HideMaru, website by Selot Lo.
+Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Gear by Max Hancock, Lightning Bolt by Robin Locksley, Server by YOSHA, Speedometer by Rizalwale, padlock by HideMaru, website by Selot Lo.
 
 ## Parts
 
-- **Boards and Canvas** (Meteor client): Editing tools and presentation views for drawing, styling and arranging nodes on boards.
-- **Learning and courses** (Meteor client): Course catalogues, course pages, builders and classroom tools for making and taking courses.
-- **Chat and collaboration** (Meteor client): Chat cards, presence, rooms, voting and other features for people working together in real time.
-- **AI and Agents** (Meteor client): AI settings, agent starters and voice controls for starting and talking with AI agents.
-- **Accounts Teams and Billing** (Meteor client): Plans, payments, pricing and team and organisation management for businesses.
-- **Accounts and Sign-in** (Meteor client): Profiles, passkeys, social and school sign-in, phones and security settings for accounts.
-- **Library and Projects** (Meteor client): A browsable library and project tools for saving, reviewing, importing and organising boards.
-- **Enterprise and Integrations** (Meteor client): Enterprise-only client screens, live listening, saved places and third-party integrations.
-- **Recipes and installs** (Meteor client): Ready-made recipes and the wizard for installing and configuring them on a slate.
-- **Administration and Audit** (Meteor client): Admin pages for AI control, updates and audit logs to manage the whole service.
-- **App Shell and Pages** (Meteor client): Top-level routing, pages, shared layout and app state that hold the browser experience together.
-- **Shared client API** (Meteor client): Common API definitions, client calls and reusable components shared across the app.
+- **Shared code and slate** (Meteor client): Code in web/app/imports/api/billing and web/app/imports/api/common and more.
+- **Interface parts and presentations** (Meteor client): Code in web/app/imports/api/common/infographics and web/app/imports/ui/components and more.
+- **Interface and pages** (Meteor client): Code in web/app/client and web/app/imports/api/education and more.
+- **Billing and teams** (Meteor client): Code in web/app/imports/api/business and web/app/imports/api/pro and more.
+- **Client and projects** (Meteor client): Code in web/app/imports/api/client and web/app/imports/ui/components/projects.
+- **Shared code and profile** (Meteor client): Code in web/app/imports/ui/common and web/app/imports/ui/components/phones and more.
+- **Learn** (Meteor client): Code in web/app/imports/api/common/learn and web/app/imports/ui/components/learn and more.
+- **Admin** (Meteor client): Code in web/app/imports/ui/pages/admin.
+- **Enterprise client and places** (Meteor client): Code in enterprise/client and enterprise/client/places.
+- **Chat cards** (Meteor client): Code in web/app/imports/api/common/chat-intents and web/app/imports/ui/components/chat-cards.
+- **Recipes** (Meteor client): Code in enterprise/client/recipes.
+- **Live** (Meteor client): Code in enterprise/client/live and enterprise/common.
 
 ## Drill into
 
-- [Learning and courses modules](../modules/learning-and-courses.md): Course catalogues, course pages, builders and classroom tools for making and taking courses.
-- [Accounts Teams and Billing modules](../modules/accounts-teams-and-billing.md): Plans, payments, pricing and team and organisation management for businesses.
-- [Enterprise and Integrations modules](../modules/enterprise-and-integrations.md): Enterprise-only client screens, live listening, saved places and third-party integrations.
-- [Shared client API modules](../modules/shared-client-api.md): Common API definitions, client calls and reusable components shared across the app.
+- [Shared code and slate modules](../modules/shared-code-and-slate.md): Code in web/app/imports/api/billing and web/app/imports/api/common and more.
+- [Interface and pages modules](../modules/interface-and-pages.md): Code in web/app/client and web/app/imports/api/education and more.
+- [Billing and teams modules](../modules/billing-and-teams.md): Code in web/app/imports/api/business and web/app/imports/api/pro and more.
+- [Shared code and profile modules](../modules/shared-code-and-profile.md): Code in web/app/imports/ui/common and web/app/imports/ui/components/phones and more.
+- [Learn modules](../modules/learn.md): Code in web/app/imports/api/common/learn and web/app/imports/ui/components/learn and more.

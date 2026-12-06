@@ -1,27 +1,28 @@
-%% slatebox:204abf792b rev:8 hash:71fbe88395af75d7
+%% slatebox:204abf792b rev:9 hash:e0f6865abd559571
 %% Containers: Slatebox
-%% As of Slatebox/slatebox @ 655f45b
+%% As of Slatebox/slatebox @ 0f7dd2e
+%% Drawn from the code's structure alone: the agent could not answer this time.
 %% Outside services: Work tools, Model providers, Video calls, Cloud services, Other services (each drawn on System context).
 %% Not drawn: tooling, tests and build files; services seen only once; more links between these parts.
-%% Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Package by zahrotul fuadah, Server by YOSHA, broadcast by Consumer Financial Protection Bureau, group by Icons8, padlock by HideMaru, website by Selot Lo.
+%% Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Package by zahrotul fuadah, Server by YOSHA, broadcast by Consumer Financial Protection Bureau, code by BlockSurvey, group by Icons8, padlock by HideMaru, website by Selot Lo.
 %% Caddy, MongoDB icons from Simple Icons (CC0 1.0); each is its owner's trademark.
 flowchart LR
-  ga_346fqiazr2tn["Administrators"]
+  ga_346fqiazr2tn["Admins"]
   ga_bloi6wd4ll5s["Users"]
+  ga_fq5strccolt5["Outside agents"]
   subgraph ga_htrbpsfwbblc["Shipped to developers"]
-    ga_m7oufy5n25kc["Command line tools<br>[create-slatebox, slatebox]<br>7 components"]
-    ga_wzafgueqy2b7["Extra integrations<br>[n8n-nodes-slatebox, zapier-slatebox]<br>6 components"]
+    ga_fqdnwzaceawh[/"MCP server<br>[slatebox-mcp]"/]
+    ga_kl7cqwgxwwzy["Automation connectors<br>[n8n-nodes-slatebox, zapier-slatebox]<br>5 components"]
+    ga_m7oufy5n25kc["Command-line tools<br>[create-slatebox, slatebox]<br>5 components"]
   end
   ga_t5qgodsapgam["Outside services<br>5 on System context"]
   subgraph ga_yz3ig45h6su7["Slatebox"]
-    ga_2bvxn4gkzayh["Real time sync"]
-    ga_3xpww4fulkp3["Company sign in<br>[Keycloak]"]
-    ga_7raef7lcg7iv["Main application server<br>[Meteor on Node]<br>10 components"]
-    ga_grdjte5oa7ao["Request router<br>[caddy]"]
-    ga_jhxn5tqfruyx["Main database<br>[mongo]<br>Collections"]
-    ga_mylzce5ilnka["Slatebox service<br>[slatebox]"]
+    ga_2bvxn4gkzayh["Collab relay"]
+    ga_3xpww4fulkp3["Keycloak SSO<br>[Keycloak]"]
+    ga_7raef7lcg7iv["App server<br>[Meteor on Node]<br>12 components"]
+    ga_grdjte5oa7ao["Proxy<br>[caddy]"]
+    ga_jhxn5tqfruyx["MongoDB<br>[mongo]<br>Collections"]
     ga_rhv4wnbz5f5f["Browser app<br>[Meteor client]<br>12 components"]
-    ga_vajt3fksazws["Web service<br>[slatebox]"]
     ga_zpvpufbcnhai("Database setup<br>[mongo]")
   end
   ga_2bvxn4gkzayh -->|"reads and writes [MongoDB]"| ga_jhxn5tqfruyx
@@ -30,13 +31,16 @@ flowchart LR
   ga_7raef7lcg7iv -->|"reads and writes [MongoDB]"| ga_jhxn5tqfruyx
   ga_7raef7lcg7iv -->|"uses 5 outside services"| ga_t5qgodsapgam
   ga_bloi6wd4ll5s -->|"works in the browser [HTTPS]"| ga_grdjte5oa7ao
+  ga_fq5strccolt5 -->|"calls tools [MCP]"| ga_fqdnwzaceawh
   ga_grdjte5oa7ao -->|"routes requests to [HTTPS]"| ga_7raef7lcg7iv
+  ga_kl7cqwgxwwzy -->|"calls the API [HTTPS]"| ga_7raef7lcg7iv
+  ga_rhv4wnbz5f5f -->|"calls methods and subscribes [DDP]"| ga_7raef7lcg7iv
   ga_rhv4wnbz5f5f -->|"reads code [HTTPS]"| ga_t5qgodsapgam
-  ga_wzafgueqy2b7 -->|"calls the API [HTTPS]"| ga_7raef7lcg7iv
   ga_zpvpufbcnhai -->|"sets up [MongoDB]"| ga_jhxn5tqfruyx
   click ga_7raef7lcg7iv "https://app.slatebox.com/canvas/99be7c66e1" _blank
+  click ga_fqdnwzaceawh "https://github.com/Slatebox/slatebox/tree/main/packages/slatebox-mcp" _blank
   click ga_jhxn5tqfruyx "https://app.slatebox.com/canvas/fcd159a3a1" _blank
+  click ga_kl7cqwgxwwzy "https://app.slatebox.com/canvas/7a633ea682" _blank
   click ga_m7oufy5n25kc "https://app.slatebox.com/canvas/11580cb428" _blank
   click ga_rhv4wnbz5f5f "https://app.slatebox.com/canvas/8fb5c81406" _blank
   click ga_t5qgodsapgam "https://app.slatebox.com/canvas/f3445563f1" _blank
-  click ga_wzafgueqy2b7 "https://app.slatebox.com/canvas/f7b9375a11" _blank
