@@ -115,7 +115,13 @@ function fakeWindow(pathname) {
     location: { pathname },
     drawn: false,
     svgOnly: false,
-    document: { querySelector: (sel) => (sel === '#slateCanvas svg' && (win.drawn || win.svgOnly) ? { querySelectorAll: () => ({ length: win.drawn ? 200 : 3 }) } : null) },
+    picker: false,
+    document: {
+      querySelector: (sel) => {
+        if (sel === '[data-start-talk]') return win.picker ? {} : null
+        return sel === '#slateCanvas svg' && (win.drawn || win.svgOnly) ? { querySelectorAll: () => ({ length: win.drawn ? 200 : 3 }) } : null
+      },
+    },
     setTimeout: (fn, ms) => { timers.set(++id, { fn, at: now + ms }); return id },
     clearTimeout: (t) => timers.delete(t),
     requestIdleCallback: (fn) => win.setTimeout(fn, 1),
@@ -176,6 +182,19 @@ test('an empty slate SVG is not a drawn slate; one that stands without notes cou
   assert.equal(runs, 1, 'a slate with few notes: after it has stood 6 s')
 })
 
+test('the start page job picker on /new is not kept waiting: its enterprise card arrives with the page, not 15 s later', () => {
+  const win = fakeWindow('/new')
+  let runs = 0
+  afterFirstSlate(win, () => runs++)
+  win.advance(1000)
+  assert.equal(runs, 0, 'nothing drawn yet')
+  win.picker = true
+  win.advance(300)
+  win.restore()
+  assert.equal(runs, 1)
+  assert.equal(win.listening(), 0)
+})
+
 test('a key or a click before the slate draws loads it at once; without a slate it loads after the wait', () => {
   const pressed = fakeWindow('/canvas/abc')
   let runs = 0
@@ -224,4 +243,24 @@ test('the lazy infographic listener: nothing loads for a slate without a record;
   await new Promise((r) => setTimeout(r, 5))
   assert.equal(loads, 1)
   assert.deepEqual(followed, [1, 2, 3])
+})
+
+test('the lazy infographic listener hands its own recompile echoes to the real listener (which drops them), never queues them as edits', async () => {
+  const { lazyInfographicSections } = await import('../web/app/imports/ui/components/infographics/useInfographicSections.js')
+  const { SLATE_KEY } = await import('../web/app/imports/api/common/infographics/contract.mjs')
+  const slate = { options: { [SLATE_KEY]: { v: 1 } } }
+  const calls = []
+  let outer
+  const real = { onPackage: async (pkg) => {
+    calls.push(pkg.n)
+    // applying the recompile for edit 1 echoes its notes back through the canvas
+    if (pkg.n === 1) outer.onPackage({ type: 'onNodeTextChanged', n: 'echo' })
+    await null
+  } }
+  outer = lazyInfographicSections({ getSlate: () => slate, load: async () => ({ createInfographicSections: () => real }) })
+  const first = outer.onPackage({ type: 'onNodeTextChanged', n: 1 })
+  outer.onPackage({ type: 'onNodesMove', n: 2 })
+  await first
+  await new Promise((r) => setTimeout(r, 5))
+  assert.deepEqual(calls, [1, 'echo', 2], 'the echo reaches the listener while it is applying edit 1')
 })
