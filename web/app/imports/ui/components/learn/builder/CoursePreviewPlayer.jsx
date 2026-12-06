@@ -27,6 +27,9 @@ const NO_SAVE = () => {}
  * `preview` { draftId, sectionId, title, course: { slates, tour }, eras }; `onTry(input)` answers one component
  * (courses.build.try with the draft and section); `onLeave()` closes the preview.
  */
+// below MUI's sm breakpoint (a phone): the player's Back and Next fill the stage's foot
+export const PHONE_NOTE = '@media (max-width:599.98px)'
+
 export default function CoursePreviewPlayer({ preview, onTry, onLeave }) {
   const course = preview.course
   const tour = course.tour
@@ -213,7 +216,10 @@ export default function CoursePreviewPlayer({ preview, onTry, onLeave }) {
           {said}
         </Box>
       )}
-      <Box data-preview-note="" sx={{ position: 'absolute', left: 12, bottom: 12, zIndex: 5, px: 1.25, py: 0.5, borderRadius: 1, fontSize: 12.5, bgcolor: palette.bg2, color: palette.muted || palette.ink, opacity: 0.92 }}>
+      {/* below sm the player's Back and Next sit at the stage's foot, so the note goes under the course bar there (TEST
+          2026-12-06 at 390: the note lay over Back and Next); it never takes a tap, and gives way to what the course says */}
+      <Box data-preview-note="" sx={{ position: 'absolute', left: 12, bottom: 12, zIndex: 5, px: 1.25, py: 0.5, borderRadius: 1, fontSize: 12.5, bgcolor: palette.bg2, color: palette.muted || palette.ink, opacity: 0.92, pointerEvents: 'none',
+        [PHONE_NOTE]: { top: barHeight + 8, bottom: 'auto', right: 12, fontSize: 12, display: said ? 'none' : 'block' } }}>
         {BUILDER_WORDS.previewNote}
       </Box>
       {failed && (

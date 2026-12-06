@@ -572,3 +572,13 @@ test('a blocker the agent could not fix shows Fix this myself: it opens the exac
   await click(host.querySelector('[data-builder-fix-myself="discard"]'))
   assert.deepEqual(sent[1], ['discard', null], 'leave it out goes straight to discard')
 })
+
+test('the preview note never lies over the player\'s Back and Next on a phone (TEST v2.13.2 walk at 390)', () => {
+  const src = readFileSync(new URL('../web/app/imports/ui/components/learn/builder/CoursePreviewPlayer.jsx', import.meta.url), 'utf8')
+  assert.match(src, /export const PHONE_NOTE = '@media \(max-width:599\.98px\)'/)
+  const note = src.slice(src.indexOf('data-preview-note'), src.indexOf('BUILDER_WORDS.previewNote'))
+  assert.match(note, /bottom: 12/, 'desktop keeps the note at the foot')
+  assert.match(note, /pointerEvents: 'none'/, 'the note never takes a tap')
+  assert.match(note, /\[PHONE_NOTE\]: \{ top: barHeight \+ 8, bottom: 'auto'/, 'below sm it moves under the course bar')
+  assert.match(note, /display: said \? 'none' : 'block'/, 'and gives way to what the course says there')
+})
