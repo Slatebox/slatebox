@@ -1,0 +1,156 @@
+// What a person can make with Ask Slatebox, said once (owner 2026-12-06: "i have no notion of an infographic here? if i
+// wanted to build an infographic...? seems it should be in the same conversation pane"). One list feeds three places:
+//   - the empty slate's first turn (library/LibraryView.jsx FirstTurn): its goal chips, a few behind More…
+//   - Ask Slatebox's words: an ask goal opens the conversation with its question, and the answer is sent as the goal's
+//     message (goalMessage); free text that names a kind ("a poster about…", "slides on…", "a course about…") reaches
+//     the same flow (makeRequest, and infographicAsk on the server)
+//   - agents: describe's index lists the same kinds (MAKES, as `makes`), each with the methods it uses, so "what can you
+//     make?" has one answer for people and agents (conversational parity)
+// A kind a server has turned off (infographics without SLATEBOX_INFOGRAPHICS) is shown nowhere: not as a chip, not in
+// describe. Pure: no Meteor, no React.
+
+/**
+ * The first turn's goals, in the order they show. kind:
+ *   browse  opens the library at a group          open   opens a library entry
+ *   say     fills the message box with `text`       build  opens the board builder
+ *   ask     Slatebox asks `question`; the answer is sent as goalMessage(goal, answer) (nothing is made before it)
+ * needs: 'infographics' shows only where infographics are on.
+ */
+export const START_GOALS = Object.freeze([
+  Object.freeze({ id: 'plan', label: 'Plan work', kind: 'browse', group: 'plan' }),
+  Object.freeze({ id: 'retro', label: 'Run a retro', kind: 'open', entry: 'retro' }),
+  Object.freeze({
+    id: 'infographic', label: 'Make an infographic', kind: 'ask', needs: 'infographics',
+    question: 'What\'s it about? Paste facts, a link or a doc, or just name the topic.',
+    placeholder: 'A topic, facts or a link',
+  }),
+  Object.freeze({
+    id: 'presentation', label: 'Make a presentation', kind: 'ask',
+    question: 'What\'s it about? Name the topic or paste your notes. I\'ll lay it out on the slate, then turn it into a presentation.',
+    placeholder: 'A topic or your notes',
+  }),
+  Object.freeze({ id: 'flow', label: 'Draw a flow', kind: 'say', text: 'Intake → Review → Send a reply' }),
+  Object.freeze({
+    id: 'course', label: 'Build a course', kind: 'ask',
+    question: 'What should people learn? Name the topic, or paste a link to your post or doc.',
+    placeholder: 'A topic or a link',
+  }),
+  Object.freeze({ id: 'decide', label: 'Weigh a decision', kind: 'browse', group: 'decide' }),
+  Object.freeze({ id: 'own', label: 'Build a board of my own', kind: 'build' }),
+])
+
+/** How many goals show before More… (the rest wrap behind it; a lone extra shows rather than hide behind More…). */
+export const SHOWN_GOALS = 6
+
+/**
+ * The goals here, split: { shown, more }. on: { infographics } (infographics/flag.mjs infographicsHere()).
+ * The same order everywhere, so a chip never moves between visits.
+ */
+export function startGoals(on = {}) {
+  const here = START_GOALS.filter((goal) => goal.needs !== 'infographics' || on.infographics === true)
+  if (here.length <= SHOWN_GOALS + 1) return { shown: here, more: [] }
+  return { shown: here.slice(0, SHOWN_GOALS), more: here.slice(SHOWN_GOALS) }
+}
+
+/** A goal by id (ask goals only reach the conversation this way). */
+export const startGoal = (id) => START_GOALS.find((goal) => goal.id === id) ?? null
+
+// "a doc" in the infographic question: the second way in, from "From a document or picture" (doc: true), asks for the
+// document's words, which the infographic reads as its facts.
+export const DOC_QUESTIONS = Object.freeze({
+  infographic: 'Paste the document\'s text or a link to it, and I\'ll make an infographic from its facts.',
+  presentation: 'Paste the document\'s text, and I\'ll lay it out on the slate, then turn it into a presentation.',
+})
+
+const URL_ONLY = /^https:\/\/\S+$/i
+const tidy = (value) => String(value ?? '').replace(/\r\n?/g, '\n').trim()
+
+/**
+ * The message an answer to an ask goal is sent as, in words Ask Slatebox already routes: an infographic ask
+ * (server/methods/ai/exec-chat.mjs makes it with infographics.create), a presentation of a topic (makeRequest: drawn,
+ * then presented), a course (chat-intents/course.mjs: the course builder's card). An answer that already says what it
+ * wants ("an infographic comparing…") goes as typed. → '' for an empty answer.
+ */
+export function goalMessage(goal, answer) {
+  const words = tidy(answer)
+  if (!words) return ''
+  const id = typeof goal === 'string' ? goal : goal?.id
+  if (id === 'infographic') {
+    if (infographicAsk(words)) return words
+    return URL_ONLY.test(words) ? `Make an infographic from ${words}` : `Make an infographic about ${words}`
+  }
+  if (id === 'presentation') {
+    if (/^(?:make|create|build)\s+(?:an?\s+)?(?:presentation|deck|slides)\b/i.test(words)) return words
+    return `Make a presentation about ${words}`
+  }
+  if (id === 'course') {
+    if (/\bcourses?\b/i.test(words)) return words
+    return /https:\/\//i.test(words) ? `Turn this into a course: ${words}` : `Make a course about ${words}`
+  }
+  return words
+}
+
+// ---- infographics in free text ------------------------------------------------------------------------------------
+// An explicit ask for a new infographic ("make an infographic on ...", "a comparison infographic", "... as an
+// infographic", "make a one-pager about ...", "a poster for ...", "a fact sheet on ..."): the conversation makes it
+// with infographics.create itself, never leaving it to the model to choose (G1 run 2: the model drew "Make a comparison
+// infographic: Miro vs Slatebox" as a table of notes). A change to the infographic on the slate ("make the
+// infographic's title shorter") is the model's, with infographics.update. A one-pager, poster or fact sheet is an
+// infographic only when it is asked to be made: "show the fact sheet" and "the poster on the wall" are not.
+const NEW_INFOGRAPHIC = [
+  /\b(?:an?|new|another|one)\s+(?:[\w'-]+\s+){0,3}infographics?\b/i,
+  /\binfographics?\s+(?:on|about|of|for|from|comparing|showing|explaining|that)\b/i,
+  /\b(?:make|create|build|design|draft|generate|turn\s+(?:this|it|these|that)\s+into|as)\s+(?:me\s+|us\s+)?(?:an?\s+|one\s+)?(?:[\w'-]+\s+){0,2}(?:one[-\s]?pagers?|posters?|fact\s?sheets?)\b/i,
+]
+const CHANGE_INFOGRAPHIC = /\b(?:change|update|edit|fix|rename|recolou?r|restyle|move|remove|delete|shorten|redo)\b[^.?!\n]{0,40}\bthe\s+(?:infographic|one[-\s]?pager|poster|fact\s?sheet)/i
+/** Whether a message asks for a new infographic (an infographic, one-pager, poster or fact sheet). */
+export const infographicAsk = (message) => !CHANGE_INFOGRAPHIC.test(String(message ?? '')) && NEW_INFOGRAPHIC.some((re) => re.test(String(message ?? '')))
+
+// ---- what a free-text ask makes -------------------------------------------------------------------------------------
+const PRESENTATION = /^(?:(?:please|can you|could you|i(?:'|’)?d like(?: you)? to|i want(?: you)? to|let(?:'|’)?s)\s+)?(?:make|create|build|generate|draft|put together|write)\s+(?:me\s+|us\s+)?(?:an?\s+|the\s+|some\s+)?(?:new\s+|short\s+|quick\s+)?(?:presentation|deck|slide ?deck|slide ?show|slides|pitch deck)\b(?!.*\b(?:gamma|google)\b)/i
+const ABOUT = /\b(?:about|on|for|covering|explaining|introducing|of)\s+(.{2,400})$/is
+const OF_THIS = /^(?:this|the|my|our)\s+(?:slate|board|drawing|diagram|canvas|map)\b|^(?:this|it)$/i
+
+/**
+ * What a free-text message asks Ask Slatebox to make, where the usual routes need help: a presentation of a TOPIC on an
+ * empty slate (presentations.create needs notes to present, so the topic is drawn first and presented after Keep).
+ * → { kind: 'presentation', brief, draw } or null. Everything else routes as before (infographicAsk on the server,
+ * chat-intents for courses, the present card on a slate with notes).
+ *   empty: the slate holds no notes
+ */
+export function makeRequest(message, { empty = false } = {}) {
+  const words = tidy(message).replace(/\s+/g, ' ')
+  if (!words || words.length > 1200 || !empty) return null
+  if (!PRESENTATION.test(words)) return null
+  const about = words.match(ABOUT)
+  const brief = about ? about[1].trim().replace(/[.!?]+$/, '') : ''
+  if (!brief || OF_THIS.test(brief)) return null
+  return { kind: 'presentation', brief: brief.slice(0, 400), draw: presentationDraw(brief) }
+}
+
+/** What the drawing step of a presentation asks for: points worth presenting, grouped so each group is a step. */
+export function presentationDraw(brief) {
+  const topic = tidy(brief).slice(0, 1000)
+  return `Draw a slate to present about ${topic}: a title note, then four to six sections, each a short heading with two or three key points beside it, connected in the order they would be presented.`
+}
+
+// ---- for agents: describe's `makes` ------------------------------------------------------------------------------
+/**
+ * What Slatebox makes, as describe's index lists it (server/actions/client-render.mjs describeIndex, and the package's
+ * port): each with the words a person says in Ask Slatebox and the methods an agent calls. A kind whose methods this
+ * server does not list (infographics while they are off) is left out there.
+ */
+export const MAKES = Object.freeze([
+  Object.freeze({ id: 'diagram', label: 'Draw a diagram, flow or mind map', say: 'Draw our onboarding flow', methods: Object.freeze(['slates.create', 'slates.applyOperations']) }),
+  Object.freeze({ id: 'board', label: 'Run a board (retro, plan, decision)', say: 'Add a retro', methods: Object.freeze(['components.list', 'slates.applyOperations']) }),
+  Object.freeze({ id: 'infographic', label: 'Make an infographic (one-pager, poster, fact sheet)', say: 'Make an infographic about remote work', methods: Object.freeze(['infographics.create']) }),
+  Object.freeze({ id: 'presentation', label: 'Make a presentation (slides, deck)', say: 'Make a presentation about our Q3 plan', methods: Object.freeze(['slates.applyOperations', 'presentations.create']) }),
+  Object.freeze({ id: 'course', label: 'Build a course', say: 'Make a course about photosynthesis', methods: Object.freeze(['courses.build.start']) }),
+])
+
+/** MAKES as a server lists them: only kinds whose every method it has. methods: the method names it lists. */
+export function listedMakes(makes, methods) {
+  const have = new Set(methods)
+  return (Array.isArray(makes) ? makes : []).filter((make) => Array.isArray(make?.methods) && make.methods.every((name) => have.has(name)))
+    .map((make) => ({ id: make.id, label: make.label, say: make.say, methods: [...make.methods] }))
+}

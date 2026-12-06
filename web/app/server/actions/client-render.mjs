@@ -5,6 +5,7 @@
 // (guest-client.js). An action appears here because exec-binding.mjs binds it; nothing below
 // names an action.
 import { CONTRACT_VERSION } from './registry.mjs'
+import { MAKES, listedMakes } from '../../imports/api/common/start-goals.mjs'
 import { httpLayout, modeDescription } from './openapi.mjs'
 import { inlineRefs, resolveRef } from './schema.mjs'
 import { checkBinding } from './exec-binding.mjs'
@@ -470,6 +471,8 @@ export function buildClientManifest(registry) {
     errors: ERRORS,
     limits: publicLimits(),
     recipes: RECIPES,
+    // What Slatebox makes (start-goals.mjs MAKES: the same kinds the empty slate's first turn offers), for describe's index.
+    makes: MAKES,
     // Each area's one-line purpose (AREA_PURPOSES), for the describe index; only the areas a method is in.
     areas: Object.fromEntries([...new Set(methods.map((method) => areaOf(method.name)))].sort().map((area) => [area, AREA_PURPOSES[area] ?? null])),
     types: Object.fromEntries([...named.entries()].sort(([a], [b]) => a.localeCompare(b))),
@@ -680,6 +683,8 @@ function describeIndex(manifest) {
     limits: manifest.limits,
     areas: [...areas.values()],
     recipes: manifest.recipes,
+    // "what can you make?": the kinds whose methods this server lists (infographics only where they are on)
+    ...(Array.isArray(manifest.makes) && { makes: listedMakes(manifest.makes, manifest.methods.map((method) => method.name)) }),
     next: DESCRIBE_NEXT,
   }
 }

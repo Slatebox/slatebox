@@ -140,6 +140,51 @@
       "code": "const shareId = \"workshop\";\nconst { workshop } = await slatebox.slates.get({ shareId });\nconst card = workshop.cards[0];\nconst lane = workshop.lanes.find((l) => l.id !== card.laneId);\ntry {\n  const saved = await slatebox.slates.applyOperations({\n    shareId,\n    plan: {\n      message: `Moved ${card.label} to ${lane.label}.`,\n      operations: [{ kind: \"move_workshop_card\", cardId: card.id, laneId: lane.id, expectedRevision: workshop.revision }],\n    },\n  });\n  return { moved: card.id, revision: saved.workshop.revision };\n} catch (e) {\n  if (e.code !== \"move_refused\") throw e;\n  return { refused: e.message, legalLaneIds: e.details.legalLaneIds };\n}"
     }
   ],
+  "makes": [
+    {
+      "id": "diagram",
+      "label": "Draw a diagram, flow or mind map",
+      "say": "Draw our onboarding flow",
+      "methods": [
+        "slates.create",
+        "slates.applyOperations"
+      ]
+    },
+    {
+      "id": "board",
+      "label": "Run a board (retro, plan, decision)",
+      "say": "Add a retro",
+      "methods": [
+        "components.list",
+        "slates.applyOperations"
+      ]
+    },
+    {
+      "id": "infographic",
+      "label": "Make an infographic (one-pager, poster, fact sheet)",
+      "say": "Make an infographic about remote work",
+      "methods": [
+        "infographics.create"
+      ]
+    },
+    {
+      "id": "presentation",
+      "label": "Make a presentation (slides, deck)",
+      "say": "Make a presentation about our Q3 plan",
+      "methods": [
+        "slates.applyOperations",
+        "presentations.create"
+      ]
+    },
+    {
+      "id": "course",
+      "label": "Build a course",
+      "say": "Make a course about photosynthesis",
+      "methods": [
+        "courses.build.start"
+      ]
+    }
+  ],
   "areas": {
     "account": "Your account, allowance and links",
     "agentTasks": "Tasks people hand to agents",
