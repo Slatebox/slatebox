@@ -202,6 +202,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+// Presentations and infographics publish like courses (2026-12-06) added library.review.feature to the client, so the exec
+// tool's generated method index lists it (library.review.{approve, feature, ...}): exec:first, :fix and :noChange were
+// recorded again, no prompt text changed, every other site kept its bytes.
 import { CODE_PROMPTS, CODE_SLOTS, PROMPT_IDS, prompts, promptRef, promptText } from '../web/app/server/ai-control/prompts/index.mjs'
 import { promptFor } from '../web/app/server/ai-control/resolve.mjs'
 import { buildSnapshot, emptySnapshot } from '../web/app/server/ai-control/snapshot.mjs'
