@@ -17,7 +17,8 @@ export const RECIPE_TEMPLATES = Object.freeze([
     spec: builtin('github-architecture', { name: 'Living architecture: code', summary: 'Services, modules, APIs and how they connect, from a repository: redrawn on every push, with pull request comments and Mermaid files kept in step.', agentName: 'GitHub architect', category: 'map' }),
   },
   {
-    id: 'github-infrastructure', page: null,
+    // (slatebox.com/recipes/architecture-diagram-from-infrastructure/, 2026-12-05; the clouds' own pages are /integrations/<cloud>/)
+    id: 'github-infrastructure', page: 'architecture-diagram-from-infrastructure',
     spec: builtin('github-infrastructure', { name: 'Living architecture: infrastructure', summary: 'What runs where, from your repository\'s infrastructure files and the clouds you connect, with drift marked.', agentName: 'Infrastructure mapper', category: 'map' }),
   },
   {

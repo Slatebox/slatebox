@@ -227,14 +227,18 @@ it reads (named "Diagrams as code · acme/api", running for you) and keeps its l
 
 | Slate | File |
 |---|---|
-| Modules — acme/api | `docs/architecture/modules.mmd` |
+| System context — acme | `docs/architecture/c4/context/<repo>.mmd` |
+| Containers — acme | `docs/architecture/c4/containers/<repo>.mmd` |
+| Components — acme › api (each container's, at any depth) | `docs/architecture/c4/components/<part>.mmd` |
+| Modules — acme › billing (a larger part, one level deeper) | `docs/architecture/c4/modules/<part>.mmd` |
+| Data — acme | `docs/architecture/c4/data/<repo>.mmd` |
 | API surface — acme/api | `docs/architecture/api.mmd` |
-| Modules — acme/api › billing (each module's own slate) | `docs/architecture/modules/billing.mmd` |
 
-A module's slate that appears later is added after the run that made it. Each repository keeps at
-most 40 slates as files (one run reads each file once, and a pull request carries at most 40 files):
-Modules and the API surface first, then the module slates of the modules with the most
-files. Turning it on yourself, signed in, gives each one the permission its words name: pull requests
+Beside them: a Markdown page per view that GitHub draws (`README.md` first) and `SPEC.md`, the
+architecture in words (enterprise/server/recipes/companions.mjs). A slate that appears later is added
+after the run that made it. Each repository keeps at most 40 slates as files (one run reads each file
+once, and a pull request carries at most 40 files): System context, Containers and Data first, then
+each part's Components, the API surface, then deeper levels. Turning it on yourself, signed in, gives each one the permission its words name: pull requests
 from `slatebox/architecture` only, changing only `docs/architecture/**`, so Slatebox opens and
 updates that pull request on its own; take it back in the Diagrams as code's Settings and each update
 waits as an approval card instead. Turned on with `recipes.activate`, a resume or a take-over, no
