@@ -227,7 +227,7 @@ test('the strip shows labeled question controls and the hook turns, gates Submit
   assert.match(bar, />‹ Previous question<\/Button>/)
   assert.match(bar, />Next question ›<\/Button>/)
   assert.match(bar, /aria-label="Next question"/)
-  assert.match(bar, /checkStripWords\(\{ index, count, attempt, answered, left, group, practice \}\)/)
+  assert.match(bar, /checkStripWords\(\{ index, count, attempt, answered, left, group, practice, once \}\)/)
   const hook = read('useComponentTaking.js')
   // a done question turns to the next by itself, said in the strip
   assert.match(hook, /questionDone\(whole, next, qid\) && !questionDone\(whole, now\.placements, qid\)/)
