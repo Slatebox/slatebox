@@ -197,6 +197,8 @@ export const CATALOG_COURSE_BADGES = Object.freeze({
       Object.freeze({ title: 'makemore', author: 'Andrej Karpathy', url: MAKEMORE_REPO, license: 'MIT', licenseUrl: MAKEMORE_LICENSE }),
     ]),
   }),
+  // the evals course adapts nothing (it cites posts and papers in its own words): its language only, no basedOn
+  'evals-for-llm-apps': Object.freeze({ language: 'en-US' }),
 })
 
 export const CATALOG_COURSE_RIGHTS = Object.freeze({
@@ -563,5 +565,39 @@ export const CATALOG_COURSE_RIGHTS = Object.freeze({
       'makemore.py\'s generate comments sit after a "<=" that the source checker reads as the start of a tag, so the checker cannot see them: the course cites nanoGPT\'s generate (same comments, already checked) for those three facts, and the code card itself is still compared line by line with makemore.py.',
     ]),
     excluded: Object.freeze(['names.txt beyond its first line (no name list is copied onto a slate)', 'The papers\' text (named and linked only)', 'Frames, screenshots or transcripts of the lectures', 'The author\'s name in the title or the badge name']),
+  }),
+  'evals-for-llm-apps': Object.freeze({
+    courseLicense: CC_BY_4,
+    sources: Object.freeze([
+      Object.freeze({
+        what: 'Hamel Husain, "Your AI Product Needs Evals" (2024-03-29) and "Using LLM-as-a-Judge For Evaluation: A Complete Guide" (2024-10-29): facts in our own words and short named quotes',
+        url: 'https://hamel.dev/blog/posts/evals/',
+        license: 'Cited, not copied (no license grants reuse)',
+        attribution: 'Cited and linked; quotes of 15 words or fewer, each named. Not affiliated with or endorsed by Hamel Husain.',
+        licenseReadAt: '2026-12-06',
+        readBy: 'Slatebox course build (agent), from each post as published',
+      }),
+      Object.freeze({
+        what: 'Latent Space: AI News "Evals-based AI Engineering" (2024-03-29), "Creating a LLM-as-a-Judge" (2024-10-30) and the "Benchmarks 201" episode page (2024-07-12): facts in our own words and one short named quote',
+        url: 'https://latent.space/p/ainews-legacy-24-03-29-ainews-evals-based-ai-engineering/',
+        license: 'Cited, not copied (no license grants reuse)',
+        attribution: 'Cited and linked; quotes short and named. Not affiliated with or endorsed by Latent Space.',
+        licenseReadAt: '2026-12-06',
+        readBy: 'Slatebox course build (agent), from each page as published',
+      }),
+      Object.freeze({
+        what: 'arXiv abstracts: Zheng et al., "Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena" (2306.05685); Shankar et al., "Who Validates the Validators?" (2404.12272): facts and short named quotes',
+        url: 'https://arxiv.org/abs/2306.05685',
+        license: 'Cited, not copied',
+        attribution: 'Cited and linked from their arXiv abstract pages; quotes of 15 words or fewer, each named.',
+        licenseReadAt: '2026-12-06',
+        readBy: 'Slatebox course build (agent), from the abstract pages',
+      }),
+    ]),
+    mismatches: Object.freeze([
+      'The Benchmarks 201 page spells its guest\'s surname differently from her own profiles: the course names no one from that page, it cites the page\'s own heading only.',
+      'The judge guide\'s figures (agreement rates) come from one balanced dataset; the course says agreement fit there because the data was roughly balanced, and asks learners to measure their own.',
+    ]),
+    excluded: Object.freeze(['Any figure, diagram, screenshot or long passage from the posts or papers', 'Podcast audio and transcripts', 'The authors\' or Latent Space\'s names in the title or the badge name']),
   }),
 })

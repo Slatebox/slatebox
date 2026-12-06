@@ -1,7 +1,7 @@
 {
   "format": "slatebox-library-snapshot",
   "version": 1,
-  "builtAt": "2026-12-06T20:59:52.918Z",
+  "builtAt": "2026-12-06T21:06:02.530Z",
   "origin": "https://app.slatebox.com",
   "items": [
     {
@@ -126,6 +126,21 @@
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/bigrams-to-mlp",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-bigrams-to-mlp?version=1"
+    },
+    {
+      "id": "builtin-course-evals-for-llm-apps",
+      "slug": "evals-for-llm-apps",
+      "kind": "course",
+      "origin": "builtin",
+      "title": "Evals: how to tell if an LLM app works",
+      "summary": "A course: beyond vibe checks, fast assertions, reading traces, pass/fail with critiques, LLM judges and their biases, criteria drift, three levels.",
+      "author": "Slatebox",
+      "license": "CC-BY-4.0",
+      "version": 1,
+      "contentHash": "b3e00c3c5b9737ad87938090450b447552bbe282f5245d797746aab3000a7c4b",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "url": "https://app.slatebox.com/library/evals-for-llm-apps",
+      "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-evals-for-llm-apps?version=1"
     },
     {
       "id": "builtin-course-git-for-teams",
