@@ -12,7 +12,8 @@
 // container). Pure: JSON in, JSON out.
 import { matchAny } from './glob.mjs'
 
-export const SPEC_VERSION = 1
+// 2: a library's flat parts split into components (rules.mjs fileClusters): kept specs are rebuilt once
+export const SPEC_VERSION = 2
 export const KINDS = Object.freeze(['person', 'system', 'external', 'container', 'component', 'store'])
 export const EVIDENCE_KINDS = Object.freeze(['import', 'compose', 'route', 'collection', 'sdk', 'env', 'host', 'endpoint', 'entry', 'dockerfile', 'link', 'manifest'])
 // containers: the parts on Containers (L2); its outside systems are one "Outside services" box there
@@ -48,7 +49,7 @@ export function ownsFile(element, file) {
  */
 export function validateSpec(spec, { files = null } = {}) {
   const errors = []
-  if (!spec || spec.version !== SPEC_VERSION) return ['The spec has no version 1.']
+  if (!spec || spec.version !== SPEC_VERSION) return [`The spec has no version ${SPEC_VERSION}.`]
   const byKey = new Map()
   for (const e of spec.elements || []) {
     if (byKey.has(e.key)) errors.push(`Two elements have the key ${e.key}.`)
