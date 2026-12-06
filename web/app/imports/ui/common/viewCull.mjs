@@ -1,0 +1,63 @@
+// Viewport culling for slates that are only looked at (owner LAUNCH-NICE, perf-panzoom 2026-12-05): the engine's
+// slate.viewCull leaves the notes far outside the view out of style, layout and paint, so a camera flight, a pan or a
+// zoom over a big slate costs what the view shows, not what the slate holds (the AI course, 1,275 notes: 7-8 fps at 4x
+// CPU throttling without it). Which slates: a course or deck played by the live presenter, and a view-only canvas (a
+// view-only link, the public architecture viewer, a phone in view mode, the library's preview) of CULL_MIN_NOTES notes
+// or more. Never an editor: dragging would need the index refreshed, and every note must stay reachable by keyboard.
+//
+// What it changes for a host, and what the hosts here do about it:
+// - A note set aside is display:none, so it measures as nothing (getBBox, getBoundingClientRect, text fits). Hosts turn
+//   the cull on only after they measured (fonts ready, every note's words centred); a host that measures later either
+//   pins what it measures (`pinBox`, the course player's current stop) or measures through `slate.viewCull.measure(fn)`.
+//   The engine lays a set-aside note out for its own text fit (Node.fitTextToNode / fitHeightToText).
+// - Notes set aside leave the accessibility tree and find-in-page, as on a map that draws what it shows; what is on
+//   screen reads as before. A Tab pressed in the canvas turns the cull off for good (every note can take focus again).
+// - Looks the same at rest: everything in the view, plus a margin, is always laid out.
+
+/** Below this many notes a slate is cheap enough as it is: the cull stays off (and is not fetched). */
+export const CULL_MIN_NOTES = 150
+
+/** How far around a pinned box (a share of its longer side) is kept laid out too. */
+export const PIN_PAD = 0.25
+
+/** The notes a slate holds now. */
+export const noteCount = (slate) => slate?.nodes?.allNodes?.length || 0
+
+/**
+ * Turn the cull on for `slate` (the engine, `facade.v2`) once it holds `minNotes` notes or more. Resolves true when it
+ * runs. Never throws: a slate that cannot cull is drawn whole, as before.
+ */
+export async function cullView(slate, { minNotes = CULL_MIN_NOTES, count = true } = {}) {
+  const cull = slate?.viewCull
+  if (!cull || typeof cull.enable !== 'function') return false
+  if (count && noteCount(slate) < minNotes) return false
+  try {
+    await cull.enable({ minNotes })
+    return Boolean(cull.enabled?.())
+  } catch {
+    return false
+  }
+}
+
+/** Turn the cull off: every note laid out again. */
+export function uncullView(slate) {
+  try { slate?.viewCull?.disable?.() } catch { /* gone */ }
+}
+
+/** The box (slate units) to keep laid out around `box`: the box grown by PIN_PAD of its longer side, or null. */
+export function pinBox(box, pad = PIN_PAD) {
+  if (!box || ![box.x, box.y, box.width, box.height].every(Number.isFinite) || !(box.width > 0) || !(box.height > 0)) return null
+  const p = Math.max(box.width, box.height) * pad
+  return { x: box.x - p, y: box.y - p, width: box.width + 2 * p, height: box.height + 2 * p }
+}
+
+/** Keep `box` laid out (a course stop the player measures on screen), or let go with null. */
+export function pinView(slate, box) {
+  try { slate?.viewCull?.pin?.(pinBox(box)) } catch { /* gone */ }
+}
+
+/** Run `measure` with every note laid out (a host measuring notes while the cull is on), else just run it. */
+export function measureView(slate, measure) {
+  const cull = slate?.viewCull
+  return cull && typeof cull.measure === 'function' ? cull.measure(measure) : measure()
+}

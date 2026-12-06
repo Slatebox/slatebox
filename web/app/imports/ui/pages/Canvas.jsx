@@ -166,6 +166,7 @@ import MadeWithSlatebox from '../components/MadeWithSlatebox'
 import { canvasSurface, showMadeWith } from '../../api/common/made-with.mjs'
 import useInfographicSections from '../components/infographics/useInfographicSections'
 import { infographicsHere } from '../../api/common/infographics/flag.mjs'
+import { cullView, uncullView } from '../common/viewCull.mjs'
 
 // With no connection after this long, a slate kept on this device opens from its copy (at once when the
 // browser knows it is offline).
@@ -1604,6 +1605,16 @@ export default function Canvas() {
   useConversationPreview(boardLoaded ? slate.current?.v2 : null, drawingPreview ?? workshopPreview, { plainCards })
   // Viewing only: on a phone in view mode (whatever the sharing grants), or with read access.
   const viewOnly = phoneView || Boolean(accessLevel.current.isReadOnly)
+  // A slate only looked at (a view-only link, the public architecture viewer, a phone in view mode): once it holds 150
+  // notes or more, the notes far outside the view leave layout and paint, so panning and zooming a big slate stay smooth
+  // (viewCull.mjs; the engine counts the notes as they come, so it is asked whatever the count now). Off the moment the
+  // person may edit: an editor keeps every note laid out.
+  const cullEngine = boardLoaded ? slate.current?.v2 : null
+  React.useEffect(() => {
+    if (!cullEngine || !viewOnly) return undefined
+    cullView(cullEngine, { count: false })
+    return () => uncullView(cullEngine)
+  }, [cullEngine, viewOnly])
   const commentOnly = !phoneView && Boolean(accessLevel.current.isCommentOnly)
   // Edit (view mode) or Done (editing) under a phone's canvas, for anyone the sharing lets comment or edit.
   // A visitor on a board's edit link is read-only until they join, and they join from the board's strip, which a

@@ -1,0 +1,91 @@
+// The view cull's wiring in the app (web/app/imports/ui/common/viewCull.mjs): the engine's slate.viewCull turned on for
+// slates only looked at (the live presenter's courses and decks, view-only canvases, the library's preview), after
+// whatever measures notes, the course stop pinned for the player's answer guard, and never in the editor. The browser
+// side (looks the same at rest, measuring after it is on, keyboard, a phone following) is learn-view-cull.spec.mjs.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync, existsSync } from 'node:fs'
+import { CULL_MIN_NOTES, PIN_PAD, cullView, measureView, noteCount, pinBox, pinView, uncullView } from '../web/app/imports/ui/common/viewCull.mjs'
+
+const read = (p) => readFileSync(new URL(`../web/app/${p}`, import.meta.url), 'utf8')
+
+function fakeSlate(n, { fails = false } = {}) {
+  const calls = []
+  let on = false
+  return {
+    calls,
+    nodes: { allNodes: Array.from({ length: n }, (_, i) => ({ options: { id: `n${i}` } })) },
+    viewCull: {
+      async enable(o) { calls.push(['enable', o]); if (fails) throw new Error('no chunk'); on = true },
+      disable() { calls.push(['disable']); on = false },
+      enabled: () => on,
+      pin(b) { calls.push(['pin', b]) },
+      measure(fn) { calls.push(['measure']); return fn() },
+    },
+  }
+}
+
+test('cullView turns the cull on at CULL_MIN_NOTES notes and more, never throws, and says whether it runs', async () => {
+  assert.equal(CULL_MIN_NOTES, 150)
+  const small = fakeSlate(149)
+  assert.equal(await cullView(small), false)
+  assert.deepEqual(small.calls, [], 'a small slate does not even fetch the cull')
+  const big = fakeSlate(1275)
+  assert.equal(await cullView(big), true)
+  assert.deepEqual(big.calls, [['enable', { minNotes: 150 }]])
+  // a canvas whose notes are still coming: asked whatever the count (the engine counts them as they come)
+  const loading = fakeSlate(3)
+  assert.equal(await cullView(loading, { count: false }), true)
+  assert.equal(await cullView(fakeSlate(400, { fails: true })), false)
+  assert.equal(await cullView({ nodes: { allNodes: [] } }), false, 'an engine without the cull draws everything, as before')
+  assert.equal(await cullView(null), false)
+  assert.equal(noteCount(big), 1275)
+  uncullView(big)
+  assert.deepEqual(big.calls.at(-1), ['disable'])
+  uncullView(null)
+})
+
+test('pinBox keeps a course stop and a margin around it; pinView and measureView reach the engine or step aside', () => {
+  assert.equal(PIN_PAD, 0.25)
+  assert.deepEqual(pinBox({ x: 100, y: 200, width: 1800, height: 658 }), { x: -350, y: -250, width: 2700, height: 1558 })
+  assert.equal(pinBox(null), null)
+  assert.equal(pinBox({ x: 0, y: 0, width: 0, height: 10 }), null)
+  assert.equal(pinBox({ x: NaN, y: 0, width: 10, height: 10 }), null)
+  const s = fakeSlate(200)
+  pinView(s, { x: 0, y: 0, width: 100, height: 40 })
+  assert.deepEqual(s.calls, [['pin', { x: -25, y: -25, width: 150, height: 90 }]])
+  assert.equal(measureView(s, () => 42), 42)
+  assert.deepEqual(s.calls.at(-1), ['measure'])
+  assert.equal(measureView({}, () => 7), 7)
+  pinView(null, null)
+})
+
+test('the live presenter turns the cull on last: after the fonts, the words centred and the boards; pins the learn stop', () => {
+  const src = read('imports/ui/components/presentations/livePresenter.mjs')
+  const fonts = src.indexOf('await doc.fonts?.ready')
+  const centred = src.indexOf('node.centerText?.()')
+  const learner = src.indexOf('const learner = learning ? await mountLearner(')
+  const on = src.indexOf('  cullView(slate)\n')
+  assert.ok(fonts > 0 && centred > fonts && learner > centred, 'fonts, words, boards: in that order')
+  assert.ok(on > learner, 'the cull comes after everything that measures notes')
+  assert.match(src, /if \(learning && !same\) pinView\(slate, deck\.steps\[index\]\?\.box\)/)
+})
+
+test('view-only canvases and previews cull; the editor never does', () => {
+  const canvas = read('imports/ui/pages/Canvas.jsx')
+  assert.match(canvas, /const viewOnly = phoneView \|\| Boolean\(accessLevel\.current\.isReadOnly\)/)
+  assert.match(canvas, /if \(!cullEngine \|\| !viewOnly\) return undefined\n\s+cullView\(cullEngine, \{ count: false \}\)\n\s+return \(\) => uncullView\(cullEngine\)/)
+  assert.match(canvas, /\}, \[cullEngine, viewOnly\]\)/)
+  const snap = read('imports/ui/components/SnapSlate.jsx')
+  const load = snap.indexOf('snap.loadJSON(JSON.stringify(ss))')
+  const boards = snap.indexOf('await drawSlateBoards(')
+  const on = snap.indexOf('cullView(snap.v2 ?? snap)')
+  assert.ok(load > 0 && boards > load && on > boards, 'a preview culls once it and its boards are drawn')
+})
+
+test('the engine the app is built with carries what the app calls (pin, measure), when it has the cull', () => {
+  const dts = new URL('../web/app/node_modules/slateboxjs/dist/core/viewCullHandle.d.ts', import.meta.url)
+  if (!existsSync(dts)) return
+  const types = readFileSync(dts, 'utf8')
+  for (const name of ['enable(', 'disable(', 'pin(', 'measure<', 'stats(']) assert.ok(types.includes(name), name)
+})
