@@ -82,16 +82,19 @@ export function createRosterService({ stores, io }) {
 
   /**
    * A verified school admin, who may connect a district roster: this server's administrator (self-host), or a person who
-   *   (1) owns a team or holds its admin claim, and
+   *   (1) owns a team or holds its admin claim, never counting the classes team Slatebox makes for a teacher's own
+   *       classes (teacherTeam: every teacher who types a class owns one, which says nothing about running a school), and
    *   (2) is a verified educator (a school address proven by link, Google or Microsoft sign-in; educationActive) or a
    *       school admin a rostering vendor names (a ClassLink or Clever admin identity linked to the account).
    * A teacher's own class roster (scope teacher, typed names) never needs it.
    */
   async function schoolAdmin(user) {
     if (io.isServerAdmin && (await io.isServerAdmin(user._id))) return true
-    const teamAdmin = (Boolean(user.orgId) && user.isOrgOwner === true)
-      || Boolean(permissions && (await permissions.findOne({ userId: user._id, claimId: io.adminClaim })))
-    if (!teamAdmin) return false
+    const ledTeams = new Set(activeMemberships(user).filter((m) => m.owner).map((m) => m.orgId))
+    if (permissions) for (const row of await permissions.find({ userId: user._id, claimId: io.adminClaim }).toArray()) if (row.orgId) ledTeams.add(row.orgId)
+    if (!ledTeams.size) return false
+    const classesTeams = await organizations.find({ _id: { $in: [...ledTeams] }, 'classroom.teacherId': { $exists: true } }).toArray()
+    if (classesTeams.length >= ledTeams.size) return false
     if (educationActive(user.education, now())) return true
     const mine = await identities.find({ userId: user._id, role: 'admin' }).toArray()
     for (const row of mine) {
@@ -362,7 +365,8 @@ export function createRosterService({ stores, io }) {
       if (change.set.name && row.projectId) await projects.updateOne({ _id: row.projectId }, { $set: { name: change.set.name } })
       row = await classes.findOne({ _id: row._id })
       if (!row.projectId) {
-        if (closed && row.archivedAt) continue
+        // a closed class never opened (its teacher had not signed in before the term ended) stays unopened: no project, nobody seated
+        if (closed) continue
         if (await materializeClass(connection, row)) {
           row = await classes.findOne({ _id: row._id })
           await seatPeople(connection, row, { students: { add: row.studentIds, remove: [] }, coteachers: { add: row.coTeacherIds, remove: [] } })
@@ -994,7 +998,8 @@ export function createRosterService({ stores, io }) {
     }
     if (!identity.claimedAt) await identities.updateOne({ _id: identity._id }, { $set: { claimedAt: at() } })
     // a teacher's waiting classes are made now
-    for (const row of await classes.find({ connectionId: connection._id, primaryTeacherId: identity.externalId, projectId: null, archivedAt: null }).toArray()) {
+    // (never last term's: a class the rollover closed before its teacher came stays unopened)
+    for (const row of await classes.find({ connectionId: connection._id, primaryTeacherId: identity.externalId, projectId: null, archivedAt: null, readOnly: { $ne: true } }).toArray()) {
       if (await materializeClass(connection, row)) {
         const made = await classes.findOne({ _id: row._id })
         await seatPeople(connection, made, { students: { add: made.studentIds || [], remove: [] }, coteachers: { add: made.coTeacherIds || [], remove: [] } })

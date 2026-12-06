@@ -631,3 +631,44 @@ test('district roster rights hold after connecting and on every surface: a later
   const out = await rostersImportCsv.handler(adminAgent, { data, scope: 'district' }, deps)
   assert.equal(out.ok, true)
 })
+
+test('the team Slatebox makes for a teacher\'s own classes does not make them a school admin', async () => {
+  // a verified teacher (free Pro for educators) who types one class gets their own classes team, as its owner with the
+  // admin claim; that is not running a school, so a district roster is still refused, by file and by feed
+  const w = world()
+  await seedPerson(w, 'verified-teacher', { education: { ...VERIFIED } })
+  const teacher = { kind: 'person', userId: 'verified-teacher' }
+  await w.service.createClass(teacher, { name: 'Art', namesText: 'Ann B', ages: '13+' })
+  const me = await w.stores.users.findOne({ _id: 'verified-teacher' })
+  assert.ok(me.orgId, 'they own their classes team')
+  await assert.rejects(w.service.importCsv(teacher, { bytes: sampleZip(), scope: 'district' }), (e) => e.status === 403 && e.code === 'school_admin_only')
+  w.feed.push(readOneRosterZip(sampleZip()).roster)
+  await assert.rejects(w.service.connectOneRoster(teacher, { baseUrl: 'https://sis.example.test', clientId: 'a', clientSecret: 'b' }), (e) => e.code === 'school_admin_only')
+  w.feed.length = 0
+  assert.equal(await w.stores.connections.countDocuments({ scope: 'district' }), 0)
+  assert.equal(await w.stores.users.countDocuments({ 'emails.address': 'jlee@mvsd.example' }), 0)
+  // a team they run themselves (not the classes team Slatebox made) still counts, with the verified school address
+  await w.stores.organizations.insertOne({ _id: 'school-office', name: 'School office', createdByUserId: 'verified-teacher' })
+  await w.stores.permissions.insertOne({ _id: 'p-office', userId: 'verified-teacher', orgId: 'school-office', claimId: 'admin-claim' })
+  assert.equal((await w.service.importCsv(teacher, { bytes: sampleZip(), scope: 'district' })).ok, true)
+})
+
+test('a past-term class whose teacher never signed in is not opened later: no project, nobody seated', async () => {
+  const w = world()
+  await seedSchoolAdmin(w)
+  await seedPerson(w, 'jordan-own', { emails: [{ address: 'jlee@mvsd.example', verified: true }] })
+  const { connectionId } = await w.service.importCsv(admin, { bytes: sampleZip(), scope: 'district' })
+  assert.equal((await classRow(w, 'k-bio-3')).projectId, null)
+  // the term ends before the teacher ever signs in
+  await w.stores.classes.updateOne({ externalId: 'k-bio-3' }, { $set: { readOnly: true } })
+  // a later upload of the same file does not open it
+  await w.service.importCsv(admin, { bytes: sampleZip(), connectionId })
+  assert.equal((await classRow(w, 'k-bio-3')).projectId, null, 'a sync makes no project for last term\'s class')
+  // nor does the teacher signing in next term
+  const conn = await w.stores.connections.findOne({ _id: connectionId })
+  await w.service.linkAccount({ kind: 'person', userId: 'jordan-own' }, { source: 'csv', districtId: conn.districtId, externalId: 't1', types: ['teacher'] })
+  assert.equal((await classRow(w, 'k-bio-3')).projectId, null, 'signing in makes no project for last term\'s class')
+  const bio = await classRow(w, 'k-bio-3')
+  assert.equal(await w.stores.projects.countDocuments({ 'roster.classId': bio._id }), 0, 'no project, so no student was given a past-term class')
+  assert.equal((await identity(w, 't1')).userId, 'jordan-own', 'the teacher still signs in and links')
+})
