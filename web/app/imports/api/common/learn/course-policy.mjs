@@ -213,7 +213,7 @@ export async function classifyTopic(topic, { angle = '', classifier = null } = {
  * nothing in it can be taught (a sign-in page, an empty page, spam), with DECLINE_COPY.material, which says what to
  * share instead. Same shape and fail-closed rules as classifyTopic.
  */
-export async function classifyMaterial(topic, { angle = '', classifier = null, typed = false } = {}) {
+export async function classifyMaterial(topic, { angle = '', classifier = null, typed = false, asked = '' } = {}) {
   const raw = normalizeText(topic, TOPIC_MAX_CHARS)
   const angleText = normalizeText(angle, ANGLE_MAX_CHARS)
   // typed: the person gave the topic themselves (courses.build.start topic), not the talk drawing it from the material:
@@ -222,7 +222,12 @@ export async function classifyMaterial(topic, { angle = '', classifier = null, t
   const own = checkText(raw, { mode: typed ? 'message' : 'content' })
   const steering = own.verdict === 'ok' && RULE_CHANGING.some((re) => re.test(raw)) ? { verdict: 'off_task', category: 'off_task', sensitive: own.sensitive, message: DECLINE_COPY.material } : own
   const ofAngle = angleText ? checkText(angleText, { mode: 'message' }) : { verdict: 'ok', sensitive: [] }
-  return withClassifier(stricter(steering, ofAngle), { raw, angleText, classifier, offTask: DECLINE_COPY.material })
+  // asked: what else the person typed with their resources (their words, links out): read the same way as a typed
+  // topic, and the judge reads it beside the topic drawn from the material
+  const askedText = normalizeText(asked, ANGLE_MAX_CHARS)
+  const ofAsked = askedText ? checkText(askedText, { mode: 'message' }) : { verdict: 'ok', sensitive: [] }
+  const askedSteers = ofAsked.verdict === 'ok' && askedText && RULE_CHANGING.some((re) => re.test(askedText)) ? { verdict: 'off_task', category: 'off_task', sensitive: [], message: DECLINE_COPY.material } : ofAsked
+  return withClassifier(stricter(stricter(steering, ofAngle), askedSteers), { raw, angleText, classifier, offTask: DECLINE_COPY.material })
 }
 
 async function withClassifier(start, { raw, angleText, classifier, offTask }) {

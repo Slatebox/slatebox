@@ -32,6 +32,8 @@ import { createPublicCoursePublisher } from '../web/app/server/learn/public-publ
 import { publicCourseShape } from '../web/app/imports/api/common/learn/public-course-model.mjs'
 import { libraryCollection, makeLibrary } from './library-test-stores.mjs'
 import { courseSlateWorld } from './public-course-fixture.mjs'
+import * as stations from '../web/app/imports/api/common/learn/course-stations.mjs'
+import { guest as topicGuest, world as topicWorld } from './public-builder-fixture.mjs'
 
 // ---- a real TLS server on loopback ---------------------------------------------------------------------------------
 let tls = null
@@ -875,4 +877,126 @@ test('byline: the shared resource shows its credit whole too (the chip, not only
   assert.equal(added.readable, true)
   assert.equal(added.author, 'swyx.ai')
   assert.equal(added.credit, 'swyx.ai')
+})
+
+// ---- post-to-course on TEST v2.11.0 (combo-b, 2026-12-06): typed words with a link, builds given back, labels ----------
+test('scope: what the person types beside a shared page (the brief, as the page sends it) is theirs to answer for: "clean my garage" with a blog link is declined', async () => {
+  // a judge that reads what the person typed: a chore the material does not teach is off_task (what Muse Ember answers)
+  const chores = (options) => (/clean my garage/i.test(JSON.stringify(options.prompts)) ? { verdict: 'off_task', category: 'a chore the post does not teach' } : { verdict: 'ok', sensitive: [] })
+  const w = ownBlogWorld({ material: chores })
+  const chore = await w.builder.start(tim, { resources: [OWN_BLOG_URL], brief: 'Make a course on how to clean my garage this weekend, using', attest: true })
+  assert.equal(chore.stage, 'declined', 'typed words with a link are not a way round the scope check')
+  assert.equal(chore.message, policy.DECLINE_COPY.material)
+  const judged = toolCalls(w, 'judge_course_material')
+  assert.equal(judged.length, 1)
+  assert.ok(JSON.stringify(judged[0].prompts).includes('clean my garage'), 'the judge reads what the person typed')
+  assert.match(judged[0].system, /clean my garage/, 'and is told a chore is off_task')
+  // words that only ask for a course from the post pass; "go now" and the links are no words of the person's own
+  const fine = await w.builder.start(tim, { resources: [OWN_BLOG_URL], brief: 'make a course from my post for my team', attest: true })
+  assert.equal(fine.stage, 'interview', `declined: ${fine.message || ''}`)
+  assert.equal(builderModule.typedWords('go now'), '')
+  assert.equal(builderModule.typedWords(`go now ${OWN_BLOG_URL}`), '')
+  assert.equal(builderModule.typedWords(`Make a course on how to clean my garage this weekend, using ${OWN_BLOG_URL}`), 'Make a course on how to clean my garage this weekend, using')
+  // a chore the patterns know, typed beside a link, is refused before a build is taken or a model asked
+  const w2 = ownBlogWorld()
+  const letter = await w2.builder.start(tim, { resources: [OWN_BLOG_URL], brief: 'write my cover letter for a sales job', attest: true })
+  assert.equal(letter.stage, 'declined')
+  assert.equal(w2.service.builds, 0)
+  assert.equal(toolCalls(w2, 'judge_course_material').length + toolCalls(w2, 'plan_resource_course').length, 0)
+})
+
+test('builds: every decline gives the day\'s build back (the open topic, the material judge, and the check run again at answer)', async () => {
+  // the open-topic builder: the scope call declines a chore after the build was taken
+  const chore = (options) => (/garage/i.test(JSON.stringify(options.prompts)) ? { verdict: 'off_task' } : { verdict: 'ok', sensitive: [] })
+  const w = topicWorld({ scope: chore })
+  const left = async (userId) => (await w.service.today({ userId })).buildsLeft
+  assert.equal(await left(topicGuest.userId), 2)
+  for (let i = 0; i < 3; i += 1) assert.equal((await w.builder.start(topicGuest, { topic: 'Clean my garage' })).stage, 'declined')
+  assert.equal(await left(topicGuest.userId), 2, 'three declines, no build spent')
+  // and the guest's address keeps its builds too: two real courses still start
+  assert.equal((await w.builder.start(topicGuest, { topic: 'The race to the Moon' })).stage, 'interview')
+  assert.equal((await w.builder.start({ kind: 'guest', userId: 'guest2' }, { topic: 'How volcanoes erupt' })).stage, 'interview')
+  // the material judge declines: the build comes back (and a free try, as before)
+  const w2 = ownBlogWorld({ material: () => ({ verdict: 'off_task', category: 'nothing to teach' }) })
+  const before = (await w2.service.today({ userId: 'ada' })).buildsLeft
+  assert.equal((await w2.builder.start(tim, { resources: [OWN_BLOG_URL], attest: true })).stage, 'declined')
+  assert.equal((await w2.service.today({ userId: 'ada' })).buildsLeft, before)
+  // the scope call failed at start (unchecked), and run again at answer it declines: the build comes back then
+  let asked = 0
+  const late = () => { asked += 1; if (asked === 1) throw new Error('model down'); return { verdict: 'off_task' } }
+  const w3 = topicWorld({ scope: late })
+  const started = await w3.builder.start(topicGuest, { topic: 'Tidy my desk drawers' })
+  assert.equal(started.stage, 'interview', 'unchecked: asked again before any research')
+  assert.equal((await w3.service.today({ userId: topicGuest.userId })).buildsLeft, 1)
+  await assert.rejects(w3.builder.answer(topicGuest, { draftId: started.draftId, skip: true }), (e) => e.code === 'declined')
+  assert.equal((await w3.service.today({ userId: topicGuest.userId })).buildsLeft, 2, 'given back once the check declines')
+  // once only, however often the declined draft is asked about
+  await assert.rejects(w3.builder.answer(topicGuest, { draftId: started.draftId, skip: true }), (e) => e.code === 'not_waiting')
+  assert.equal((await w3.service.today({ userId: topicGuest.userId })).buildsLeft, 2)
+})
+
+test('labels: a spectrum\'s or a choice\'s words are cut at a word, never mid-word, and the learner\'s marker never reads a lone "Me"', async () => {
+  const labelText = builderModule.labelText
+  assert.equal(typeof labelText, 'function')
+  assert.equal(labelText('Agents act on their own once all the people approve', 40), 'Agents act on their own once all')
+  assert.equal(labelText('Short end', 40), 'Short end')
+  assert.ok(!/\s(the|and|of|to)$/i.test(labelText('Agents wait for the people and the rules of the team', 40)))
+  assert.equal(labelText('Supercalifragilisticexpialidociousnessness', 10), 'Supercalif', 'one long word is cut where it must be')
+  // through the draft: a confidence step's long ends become a spectrum's whole words
+  const draft = structuredClone(RESOURCE_DRAFT)
+  draft.overview.steps.push({ kind: 'confidence', prompt: 'How sure are you that agents will act alone?', labels: ['Not sure at all that agents will act alone', 'Agents will act on their own once people approve'] })
+  const w = resourceWorld({ draft })
+  const started = await w.builder.start(ada, { resources: [MY_POST_URL], go: true, attest: true })
+  await w.builder.settled(started.draftId)
+  const row = await w.drafts.findOne({ _id: started.draftId })
+  const spectrum = row.script.steps.find((s) => s.kind === 'spectrum' && /act alone/.test(s.prompt))
+  assert.ok(spectrum, 'the confidence step plays as a spectrum')
+  for (const end of spectrum.labels) {
+    assert.ok(end.length <= 40, end)
+    assert.ok(/(^|\s)\S+$/.test(end) && !/\b(approv|alo)$/.test(end), `cut at a word: ${end}`)
+  }
+  assert.deepEqual(spectrum.labels, ['Not sure at all that agents will act', 'Agents will act on their own once people'])
+  // the marker a learner drags says whose it is
+  assert.equal(stations.MY_ANSWER, 'My answer')
+  const board = stations.STATION_BUILDERS.spectrum({ labels: ['No', 'Yes'] })
+  assert.deepEqual(board.model.cards.map((c) => c.label), ['My answer'])
+  assert.deepEqual(stations.STATION_BUILDERS.confidence({ labels: ['Low', 'High'] }).model.cards.map((c) => c.label), ['My answer'])
+})
+
+test('drafts: an empty answer is asked for again leaner and the course is built; two empty ones fail with what each held, on the draft and the call\'s record', async () => {
+  // the latent.space walk: a long post, a 30-minute course, and Muse Ember's draft came back with no section that reads
+  const LONG_URL = 'https://ada.example/posts/situational-awareness'
+  const longPost = `<html><head><meta property="og:title" content="Situational Awareness, two years in"><meta name="author" content="swyx.ai"></head><body><article><h1>Situational Awareness, two years in</h1><p>${'The buildout of data centers ran ahead of forecasts while agents started to write and run code on their own. '.repeat(400)}</p></article></body></html>`
+  const lean = (options) => /Keep this answer lean/.test(options.system)
+  const broken = { title: 'Situational Awareness', sections: '[{"title": "The buildout", "steps": [{"kind": "chapter", "headline": "Power' }
+  const rejectedCalls = []
+  const w = resourceWorld({ pages: { [LONG_URL]: longPost }, talk: { ...TALK_OTHER, topic: 'Situational Awareness two years on', minutes: 10 }, draft: (options) => (lean(options) ? RESOURCE_DRAFT : broken), builderDeps: { rejectCall: async (entry) => { rejectedCalls.push(entry) } } })
+  const started = await w.builder.start(ada, { resources: [LONG_URL], go: true, attest: true })
+  await w.builder.settled(started.draftId)
+  const done = (await w.builder.status(ada, { draftId: started.draftId })).drafts[0]
+  assert.equal(done.stage, 'ready', JSON.stringify(done.failure || done).slice(0, 400))
+  const drafted = toolCalls(w, 'draft_course_script')
+  assert.ok(drafted.length >= 2)
+  assert.doesNotMatch(drafted[0].system, /Keep this answer lean/)
+  assert.match(drafted[1].system, /Keep this answer lean: \d+ sections/)
+  assert.ok(JSON.stringify(drafted[1].prompts).length < JSON.stringify(drafted[0].prompts).length - 20_000, 'the person\'s material cut to its opening the second time')
+  // each empty answer is counted on its call's record (the self-review's rewrites are drafts too)
+  assert.ok(rejectedCalls.length >= 1 && rejectedCalls.every((c) => c.code === 'empty_draft' && c.userId === 'ada'))
+  assert.deepEqual(rejectedCalls[0].details.sections, { type: 'string', length: broken.sections.length, reads: false, breaksAt: rejectedCalls[0].details.sections.breaksAt })
+  assert.equal(rejectedCalls[0].details.tool, true)
+  // both empty: the failure says why (stage, each answer's shape), never the agent's words
+  const w2 = resourceWorld({ pages: { [LONG_URL]: longPost }, draft: broken, builderDeps: { rejectCall: async (entry) => { rejectedCalls.push(entry) } } })
+  const s2 = await w2.builder.start(ada, { resources: [LONG_URL], go: true, attest: true })
+  await w2.builder.settled(s2.draftId)
+  const failed = (await w2.builder.status(ada, { draftId: s2.draftId })).drafts[0]
+  assert.equal(failed.stage, 'failed')
+  const row = await w2.drafts.findOne({ _id: s2.draftId })
+  assert.equal(row.failure.code, 'agent_unavailable')
+  assert.equal(row.failure.details.stage, 'draft')
+  assert.equal(row.failure.details.empty.length, 2)
+  assert.equal(row.failure.details.empty[1].sections.type, 'string')
+  assert.ok(!JSON.stringify(row.failure).includes('The buildout'), 'what the agent wrote is never kept in the failure')
+  // a compile failure keeps what the compiler said
+  assert.deepEqual(builderModule.failureDetails({ details: { stage: 'compile', problems: [{ code: 'too_long', message: 'A choice is over 60 characters.' }] } }), { stage: 'compile', problems: [{ code: 'too_long', message: 'A choice is over 60 characters.' }] })
+  assert.equal(builderModule.failureDetails(new Error('x')), null)
 })

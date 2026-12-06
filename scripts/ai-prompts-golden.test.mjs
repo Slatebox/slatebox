@@ -1,3 +1,6 @@
+// Post-to-course fixes (ptc2, 2026-12-06): learn.public:material reads what the person typed beside their post (asked) and
+// names a chore like cleaning a garage; two sites recorded new (materialAsked, and draftLean: the draft asked again,
+// leaner, after an answer with no course in it). Every other site kept its bytes.
 // Conversational parity u5 (2026-12-04): slates.updateSettings gained the view settings (grid, snap, mind map, auto-size,
 // follow me, background, line color), so the exec sites' method index line reads uploadedFiles?,… ; no prompt text changed.
 // The extraction contract (spec 5.2, slice S5): moving the prompts of custom shapes, board chat and

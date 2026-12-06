@@ -99,6 +99,9 @@ const unordered = (list, words, salt, answer = null) => {
 
 // ---- the classic boards ------------------------------------------------------------------------------------------
 
+// the learner's own marker on a confidence, rating or spectrum board: words a learner reads as theirs, never a lone
+// "Me" (ptc2 2026-12-06: it read as a label cut short)
+export const MY_ANSWER = 'My answer'
 const choiceLanes = (tray, labels) => [{ id: 'tray', label: tray }, ...labels.map((label, i) => ({ id: 'c' + (i + 1), label }))]
 export function oneQuestion({ title, tray, labels, chips, mode, rules }) {
   const lanes = choiceLanes(tray, labels)
@@ -179,7 +182,7 @@ function confidence(step) {
   const [low, high] = step.labels || ['Not at all', 'Very well']
   const labels = Array.from({ length: scale }, (_, i) => (i === 0 ? `1 · ${low}` : i === scale - 1 ? `${scale} · ${high}` : String(i + 1)))
   return {
-    model: oneQuestion({ title: 'Drag your chip to how sure you are', tray: 'You', labels, chips: [{ id: 'me', label: 'Me' }], mode: 'practice', rules: [rule('rule-1', 'tally', { show: 'after-answer' })] }),
+    model: oneQuestion({ title: 'Drag your chip to how sure you are', tray: 'You', labels, chips: [{ id: 'me', label: MY_ANSWER }], mode: 'practice', rules: [rule('rule-1', 'tally', { show: 'after-answer' })] }),
     keys: null, release: null,
   }
 }
@@ -218,7 +221,7 @@ function check(step) {
 
 function rating() {
   return {
-    model: oneQuestion({ title: 'Drag your chip to your answer', tray: 'You', labels: RATING_WORDS.map((w, i) => `${i + 1} · ${w}`), chips: [{ id: 'me', label: 'Me' }], mode: 'practice', rules: [] }),
+    model: oneQuestion({ title: 'Drag your chip to your answer', tray: 'You', labels: RATING_WORDS.map((w, i) => `${i + 1} · ${w}`), chips: [{ id: 'me', label: MY_ANSWER }], mode: 'practice', rules: [] }),
     keys: null, release: null,
   }
 }
@@ -350,7 +353,7 @@ function spectrum(step) {
   const model = {
     version: 1, kind: 'axis', title: 'Drag your marker to where you stand',
     axis: { scale: 'linear', min: 0, max: 100, unit: 'number', tick: 10, mode: 'spectrum', labels: step.labels.map(text) },
-    lanes: axisLanes('Your answer', 'Your marker'), cards: [{ id: 'me', label: 'Me', laneId: 'tray' }],
+    lanes: axisLanes('Your answer', 'Your marker'), cards: [{ id: 'me', label: MY_ANSWER, laneId: 'tray' }],
     behaviour: { version: 1, rev: 0, rules: [rule('rule-1', 'axisSnap', { step: 5, severity: 'refuse' }), rule('rule-2', 'tally', { show: 'after-answer', as: 'distribution' })] },
   }
   return { model, keys: null, release: null, size: axisSize(model) }

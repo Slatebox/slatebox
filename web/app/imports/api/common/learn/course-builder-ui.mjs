@@ -78,7 +78,7 @@ export const RESOURCE_WORDS = Object.freeze({
  * negations ("don't go yet", "not now") left alone, shared by the page and the server (which also asks the talk call
  * for paraphrases). Pure.
  */
-const GO_PHRASES = /\b(go now|go ahead|go for it|just build( it)?|build it( now)?|build now|make it now|do it( now)?|just do it|just make it|skip the questions|no questions|start building|ship it|let'?s go|go go)\b/i
+export const GO_PHRASES = /\b(go now|go ahead|go for it|just build( it)?|build it( now)?|build now|make it now|do it( now)?|just do it|just make it|skip the questions|no questions|start building|ship it|let'?s go|go go)\b/i
 const NOT_GO = /\b(don'?t|do not|not yet|wait|hold on|hold off|not now|no,? (don'?t|wait)|before you)\b/i
 export function isGoNow(text) {
   const words = String(text ?? '').replace(/\s+/g, ' ').trim()

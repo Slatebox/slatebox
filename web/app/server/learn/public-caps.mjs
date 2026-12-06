@@ -121,6 +121,24 @@ export function createPublicCourseLedger({ counters, quota, limiter = null, now 
     },
 
     /**
+     * A build given back: the course was declined (the scope check refused the topic or the material) before anything
+     * was researched or drafted, so the person's build today (and a guest's address's) is theirs again, and Cloud's
+     * day counts it no more. The scope call's own spend stays spent. A free try is given back on its own
+     * (giveBackResourceTry). { caps, build (startBuild's), userId, addressBucket } → true
+     */
+    async giveBackBuild({ caps, build, userId, addressBucket = null }) {
+      if (!userId || !build) return false
+      const at = now()
+      await quota.giveBack(`${LEDGER}:builds:${userId}`, DAY_SECONDS)
+      const guest = build.tier === 'guest'
+      if (guest && addressBucket) await quota.giveBack(`${LEDGER}:guest-builds:${addressBucket}`, DAY_SECONDS)
+      if (caps?.metered !== false && build.buildMicros !== null && build.buildMicros !== undefined) {
+        await counters.add('counters', cloudDayKey(at), { builds: -1, ...(guest && { guestBuilds: -1 }) }, at)
+      }
+      return true
+    },
+
+    /**
      * Before an agent call of a build: sets aside its share of what the build and Cloud's day have left.
      * { caps, build (startBuild's), estimateMicros, ceilingMicros } →
      *   { ok: true, sponsored, hold } (sponsored false: the person's own key pays, or no meter; nothing held)
