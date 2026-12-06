@@ -36,6 +36,7 @@ import { sha1Hex } from '/imports/api/common/mermaid/canonical.mjs'
 import { DIAGRAM_LABEL, slateToDiagram } from '/imports/api/common/diagram-export/index.mjs'
 import { graphChanges, mergeGraphs } from './merge.mjs'
 import { renderPage } from './pages.mjs'
+import { nestedSiblings, publicHoldFor, runSources, siblingSection, sourceDiagramMaps, sourcesOf } from './sources.mjs'
 
 const KEEP_PROPOSED = 5
 // A page's first line says Slatebox keeps it (pages.mjs HEAD; the vendor's OURS_MARK)
@@ -150,10 +151,21 @@ export default async function run(ctx) {
   // page can show it with its file (its slate is exported now, or its file already says the same)
   const pageDiagram = new Map()
   cursor.removed = { ...(cursor.removed || {}) }
+  // Sync to GitHub (sources.mjs): a public repository with slates only a team can see waits for the
+  // person's yes, at every run (a repository made public after they said yes while it was private too)
+  const sources = sourcesOf(config)
+  let publicHold = false
+  if (sources.length) {
+    const info = await github.head(config.repo)
+    if (!ref) ref = info.sha
+    // (confirmedPublic is kept only when the person said yes to a public repository: one that was private then is held now)
+    publicHold = publicHoldFor(config, info.private)
+    if (publicHold) ctx.log('warn', 'confirm_public', `${config.repo} is public. Confirm to keep syncing: anyone on the internet would be able to read these slates, including ones only your team can see now. Nothing was written.`)
+  }
 
   // The slates mapped by hand, then those it follows by role (Living architecture's, when its "Keep the
   // diagrams in the repo too" is on: each with its file already named, docs/architecture/modules.mmd).
-  for (const map of [...(config.maps || []), ...(config.followed || [])]) {
+  for (const map of [...(config.maps || []), ...(config.followed || []), ...(publicHold ? [] : sourceDiagramMaps(config))]) {
     // One slate, one file: a slate named twice, or two slates on one file, would write over each other.
     if (seen.has(map.shareId)) continue
     seen.add(map.shareId)
@@ -366,7 +378,9 @@ export default async function run(ctx) {
   // Markdown page GitHub draws, with the same Mermaid as its .mmd file, and links up and down
   for (const page of config.pages || []) {
     if (!pageDiagram.has(page.diagram) || usedPaths.has(page.file)) continue
-    const text = renderPage(page, pageDiagram.get(page.diagram))
+    // a recipe that syncs inside this folder (Living architecture: infrastructure's infra/) is linked from its README
+    const siblings = page.file === `${folder}README.md` && !publicHold ? nestedSiblings(config, folder) : []
+    const text = siblingSection(renderPage(page, pageDiagram.get(page.diagram)), siblings, page.file)
     const hash = textHash(text)
     if (cursor.docs[page.file] === hash) continue
     // A page Slatebox has not written yet is never put over a person's file (a README.md of their
@@ -404,9 +418,13 @@ export default async function run(ctx) {
     delete cursor.files[file]
     delete cursor.docs[file]
   }
+  // Sync to GitHub's one-way files, pages, READMEs and manifest.json (sources.mjs)
+  const synced = publicHold ? { held: [], warnings: [], publicHold: true } : await runSources({ ctx, config, cursor, github, files, lines, usedPaths, pageDiagram, only, origin: config.origin || '' })
+  cursor.lastSync = { held: synced.held.slice(0, 40), warnings: synced.warnings.slice(0, 40), publicHold, files: files.length }
   ctx.setCursor(cursor)
 
   const writes = []
+  const mode = ['branch', 'default_branch'].includes(config.mode) && sources.length ? config.mode : 'pull_request'
   if (files.length) {
     const body = [
       ...((config.maps || []).length ? ['Slatebox keeps these diagrams in step with their slates. Merge this pull request to bring the files up to date; edit the files in any pull request and the slates follow once it merges.'] : []),
@@ -416,19 +434,25 @@ export default async function run(ctx) {
       '',
       ...lines,
       ...(allConflicts.length ? ['', 'Changed in both places (the canvas version is kept):', ...allConflicts.map((c) => `- \`${c.file}\`: ${c.kind} ${c.id}`)] : []),
+      ...(sources.length && !(config.followed || []).length ? [`Slatebox keeps ${sources.map((src) => src.name || src.recipeId).join(', ')} here. Edit the slates in Slatebox, not these files: the next sync replaces them.`] : []),
+      ...(synced.warnings.length ? ['', 'Not carried over:', ...synced.warnings.slice(0, 40).map((w) => `- ${w}`)] : []),
+      ...(synced.held.length ? ['', 'Held: looks like it contains a secret (fix the slate, or choose Sync it anyway in the recipe\'s Settings):', ...synced.held.map((h) => `- \`${h.path}\``)] : []),
     ].join('\n')
-    writes.push({
-      kind: 'github.pull_request',
-      target: { repo: config.repo, branch: `refs/heads/${config.branch}` },
-      body: { files, title: 'Update architecture diagrams', message: 'Update architecture diagrams', body, trailer: `Slatebox-Recipe-Run: ${ctx.run.id}`, reviewers: config.reviewers },
-      key: `mermaid-sync:${config.repo}`,
-      events: { opened: 'mermaid.sync.pr_opened', updated: 'mermaid.sync.pr_updated' },
-    })
+    // only Living architecture's or hand-mapped slates: the title it always had (the dogfood pull requests do not churn)
+    const title = sources.length && !(config.followed || []).length && !(config.maps || []).length ? 'Update files kept by Slatebox' : 'Update architecture diagrams'
+    // at most 40 files a commit: more go as further commits in the same run, each with the run's trailer
+    for (let at = 0, part = 0; at < files.length; at += 40, part += 1) {
+      const chunk = files.slice(at, at + 40)
+      const write = mode === 'pull_request'
+        ? { kind: 'github.pull_request', target: { repo: config.repo, branch: `refs/heads/${config.branch}` }, body: { files: chunk, title, message: title, body, trailer: `Slatebox-Recipe-Run: ${ctx.run.id}`, reviewers: config.reviewers, ...(sources.length && { sync: true }) } }
+        : { kind: 'github.commit', target: { repo: config.repo, branch: `refs/heads/${mode === 'default_branch' ? config.defaultBranch || config.branch : config.branch}`, ...(mode === 'default_branch' && { targetsDefaultBranch: true }) }, body: { files: chunk, message: title, trailer: `Slatebox-Recipe-Run: ${ctx.run.id}`, sync: true } }
+      writes.push({ ...write, key: part ? `mermaid-sync:${config.repo}:${part}` : `mermaid-sync:${config.repo}`, events: { opened: 'mermaid.sync.pr_opened', updated: 'mermaid.sync.pr_updated' } })
+    }
   }
   return {
     desired: { slates },
     writes,
-    summary: files.length ? `${files.length} diagram file${files.length === 1 ? '' : 's'} to update in ${config.repo}.` : 'The diagrams and their files agree.',
+    summary: publicHold ? `${config.repo} is public: confirm to keep syncing. Nothing was written.` : files.length ? `${files.length} diagram file${files.length === 1 ? '' : 's'} to update in ${config.repo}.` : 'The diagrams and their files agree.',
   }
 }
 

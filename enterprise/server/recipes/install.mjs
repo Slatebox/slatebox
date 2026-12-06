@@ -12,6 +12,7 @@
 // signed state (vendors/github/routes.mjs), Slack and Linear carry the wizard's address on their
 // sign-in flow (signin.mjs returnTo); backFor / returnTo answer that address only for the install's
 // own person.
+import { defaultRepoSync, normalizeRepoSync, repoSyncBlock } from '../../common/recipes/repo-sync.mjs'
 import { randomBytes } from 'node:crypto'
 import { RECIPES_OFF } from '../../common/recipes/words.mjs'
 import { isValidTimeZone } from '../../common/recipes/cron.mjs'
@@ -128,9 +129,9 @@ export function createInstallService(deps) {
     return { ...made, ...defaultOptions(manifest) }
   }
 
-  async function connectionsOf(userId, manifest, config) {
+  async function connectionsOf(userId, manifest, config, repoSync = null) {
     const out = {}
-    for (const vendor of vendorsFor(manifest, config)) out[vendor] = Boolean(await Promise.resolve(connected(userId, vendor)).catch(() => false))
+    for (const vendor of vendorsFor(manifest, config, repoSync)) out[vendor] = Boolean(await Promise.resolve(connected(userId, vendor)).catch(() => false))
     return out
   }
 
@@ -138,7 +139,7 @@ export function createInstallService(deps) {
   async function view(principal, doc) {
     const manifest = manifestOf(doc)
     let config = configOf(doc)
-    const links = manifest ? await connectionsOf(principal.userId, manifest, config) : {}
+    const links = manifest ? await connectionsOf(principal.userId, manifest, config, syncOf(doc, manifest)) : {}
     const updates = {}
     if (manifest && Object.values(links).some((c) => !c) && !doc.connectSeen) updates.connectSeen = true
     // the picks a connection offers, ticked by the recipe's rules (all repositories up to its limit, the one channel)
@@ -157,9 +158,10 @@ export function createInstallService(deps) {
     }
     if (Object.keys(updates).length) await save(doc, updates)
     config = configOf(doc)
+    const sync = manifest ? syncOf(doc, manifest) : null
     const plan = installPlan(manifest, {
       key: doc.key, signedIn: true, connected: links, connectSeen: Boolean(doc.connectSeen), whereProjectId: doc.projectId || doc.where?.projectId || null,
-      optionsSeen: Boolean(doc.optionsSeen), config, previewed: Boolean(doc.previewedAt), on: Boolean(doc.onAt),
+      optionsSeen: Boolean(doc.optionsSeen), config, previewed: Boolean(doc.previewedAt), on: Boolean(doc.onAt), repoSync: sync, syncSeen: Boolean(doc.syncSeen),
     })
     const connect = []
     for (const [vendor, isConnected] of Object.entries(links)) {
@@ -182,6 +184,8 @@ export function createInstallService(deps) {
       where: { projectId: whereId, projectName: whereId ? await Promise.resolve(projectName(whereId)).catch(() => null) : null, newName: doc.where?.newName || block?.projectName || null, locked: Boolean(doc.projectId) },
       picks: doc.picks || {}, options: doc.options || {}, updates: doc.updates !== false, applyAuto: doc.applyAuto !== false,
       connect, plan, step: currentStep(plan),
+      // Sync to GitHub (the sync step): off by default; Living architecture: code starts it on, each repository it reads
+      repoSync: sync, syncSeen: Boolean(doc.syncSeen), ...(doc.repoSyncError && { repoSyncError: doc.repoSyncError }),
       projectId: doc.projectId || null, instanceId: doc.instanceId || null, previewed: Boolean(doc.previewedAt), on: Boolean(doc.onAt), runId: doc.runId || null,
       ...(doc.onAt && doc.instanceId && { slates: await Promise.resolve(slatesOf(doc.instanceId)).catch(() => []) }),
     }
@@ -196,6 +200,23 @@ export function createInstallService(deps) {
     })
   }
 
+  // The setup's Sync to GitHub: what the person chose, else the recipe's start (Living architecture: code's
+  // keepInRepo default maps to on, each repository it reads); null for the keeper itself.
+  function syncOf(doc, manifest) {
+    if (!repoSyncBlock(manifest).offered) return null
+    if (doc.repoSync) return doc.repoSync
+    const start = defaultRepoSync(manifest, { name: doc.draftSpec?.name || doc.title || manifest.label })
+    const keep = manifest.install?.defaults?.keepInRepo === true && doc.options?.keepInRepo !== false
+    return keep ? { ...start, on: true, repo: '@read' } : start
+  }
+  function checkedSync(manifest, given, doc) {
+    const { value, problems } = normalizeRepoSync(given, manifest, { name: doc.draftSpec?.name || doc.title || manifest.label, current: doc.repoSync || null })
+    // in the wizard a repository may still be missing while sync is on: Turn on asks for it
+    const real = problems.filter((p) => p !== 'Pick a repository.')
+    if (real.length) refuse(400, 'bad_repo_sync', real[0], { problems: real })
+    return value
+  }
+
   const api = {
     /**
      * Starts a setup. key: a built-in's id, a library item's id, new (words or a drafted spec) or pick;
@@ -203,7 +224,7 @@ export function createInstallService(deps) {
      * (Finish setting up: its own install, made once); config: what a drafted spec already picked (only
      * its picks are kept). → the view
      */
-    async start(principal, { key, projectId = null, words = null, spec = null, config = null, instanceId = null } = {}) {
+    async start(principal, { key, projectId = null, words = null, spec = null, config = null, instanceId = null, repoSync = null } = {}) {
       await requireOn()
       await person(principal)
       if (spec !== null && spec !== undefined && size(spec) > MAX_SPEC) refuse(400, 'bad_spec', 'That recipe is too long. Describe it again, more briefly.')
@@ -229,6 +250,8 @@ export function createInstallService(deps) {
       }
       const manifest = manifestOf(doc)
       if (manifest) doc.options = startingOptions(manifest, doc.recipeId, resolved.preset)
+      // a drafted recipe's Sync to GitHub (recipes.draft's repoSync) comes along, checked
+      if (manifest && repoSync && typeof repoSync === 'object') doc.repoSync = checkedSync(manifest, repoSync, doc)
       await installs.insertOne(doc)
       return view(principal, doc)
     },
@@ -310,6 +333,15 @@ export function createInstallService(deps) {
       if (patch.options !== undefined || patch.updates !== undefined) set.optionsSeen = true
       if (patch.tz !== undefined) set.tz = typeof patch.tz === 'string' && isValidTimeZone(patch.tz) ? patch.tz : 'UTC'
       if (patch.applyAuto !== undefined) set.applyAuto = Boolean(patch.applyAuto)
+      // the sync step: its choice (checked), seen once; the person's yes to a public repository or the default branch
+      if (patch.repoSync !== undefined) {
+        if (!manifest) refuse(400, 'invalid_request', 'Pick or describe the recipe first.')
+        set.repoSync = patch.repoSync === null ? null : checkedSync(manifest, patch.repoSync, doc)
+        set.syncSeen = true
+      }
+      if (patch.syncSeen !== undefined) set.syncSeen = Boolean(patch.syncSeen) || Boolean(set.syncSeen)
+      if (patch.confirmPublic !== undefined) set.confirmPublic = patch.confirmPublic === true
+      if (patch.confirmDefaultBranch !== undefined) set.confirmDefaultBranch = patch.confirmDefaultBranch === true
       if (set.picks || set.options || set.updates !== undefined || set.where) set.previewedAt = null
       if (Object.keys(set).length) await save(doc, set)
       return view(principal, doc)
@@ -371,6 +403,16 @@ export function createInstallService(deps) {
       if (!manifest || !doc.instanceId || !doc.previewedAt) refuse(409, 'preview_first', 'See the preview first: it shows what it makes before anything is saved.')
       await saveSettings(principal, doc, manifest, doc.instanceId, { grant: false })
       const on = await service.turnOnInstalled(principal, doc.instanceId, { applyAuto: doc.applyAuto !== false })
+      // Sync to GitHub, as the sync step said, once it is on (its permission given by this Turn on). A refusal
+      // (a public repository not confirmed, the App not on that repository) leaves the recipe on and says why.
+      const sync = syncOf(doc, manifest)
+      if (sync?.on && service.setRepoSync) {
+        try {
+          await service.setRepoSync(principal, doc.instanceId, { repoSync: sync, confirmPublic: doc.confirmPublic === true, confirmDefaultBranch: doc.confirmDefaultBranch === true })
+        } catch (error) {
+          await save(doc, { repoSyncError: { code: String(error?.code || 'failed').slice(0, 60), words: String(error?.message || 'Sync to GitHub did not turn on.').slice(0, 300) } })
+        }
+      }
       const inbound = doc.recipeId === 'custom' ? doc.draftSpec?.when?.kind === 'inbound' : triggersFor(manifest, doc.updates !== false).some((t) => t.kind === 'inbound')
       const hook = inbound ? await service.hooksAdd(principal, { instanceId: doc.instanceId, direction: 'inbound' }).catch(() => null) : null
       await save(doc, { onAt: now(), runId: on?.runId || null })

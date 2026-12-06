@@ -52,21 +52,22 @@ test('Living architecture: Connect, then its options (keeping the diagrams in th
   assert.deepEqual(defaultPicks(arch, { repos: [{ value: 'acme/gone', unreadable: true }] }), {}, 'never one the App cannot read')
   assert.deepEqual(defaultPicks(arch, { repos }, { repos: ['acme/r1'] }), {}, 'a pick made stays')
   const signedOut = installPlan(arch, { key: 'github-architecture', signedIn: false })
-  assert.deepEqual(ids(signedOut), ['account', 'where', 'connect', 'choose', 'options', 'preview', 'turnOn'])
+  assert.deepEqual(ids(signedOut), ['account', 'where', 'connect', 'choose', 'options', 'sync', 'preview', 'turnOn'])
   assert.equal(currentStep(signedOut), 'account')
   const fresh = installPlan(arch, { key: 'github-architecture', connected: { github: false } })
-  assert.deepEqual(ids(fresh), ['where', 'connect', 'choose', 'options', 'preview', 'turnOn'])
+  assert.deepEqual(ids(fresh), ['where', 'connect', 'choose', 'options', 'sync', 'preview', 'turnOn'])
   assert.equal(currentStep(fresh), 'connect')
   const back = installPlan(arch, { key: 'github-architecture', connected: { github: true }, connectSeen: true, config: { repos: ['acme/api'], keepInRepo: true, labels: true } })
-  assert.deepEqual(ids(back), ['where', 'connect', 'choose', 'options', 'preview', 'turnOn'], 'Connect stays, done')
+  assert.deepEqual(ids(back), ['where', 'connect', 'choose', 'options', 'sync', 'preview', 'turnOn'], 'Connect stays, done')
   assert.equal(currentStep(back), 'options', 'Connect, then its options: the pull request it may open is seen before the preview makes anything')
   assert.equal(back.find((s) => s.id === 'options').done, false)
   const seen = installPlan(arch, { key: 'github-architecture', connected: { github: true }, connectSeen: true, optionsSeen: true, config: { repos: ['acme/api'], keepInRepo: true, labels: true } })
-  assert.equal(currentStep(seen), 'preview', 'options seen once: on to the preview')
+  assert.equal(currentStep(seen), 'sync', 'options seen once: on to Sync to GitHub (2026-12-06)')
+  assert.equal(currentStep(installPlan(arch, { key: 'github-architecture', connected: { github: true }, connectSeen: true, optionsSeen: true, syncSeen: true, config: { repos: ['acme/api'] } })), 'preview', 'Sync to GitHub seen once: on to the preview')
   assert.deepEqual(back.filter((s) => s.auto).map((s) => s.id), ['where'], 'a new project named after it happens on its own: the stepper leaves it out')
   const already = installPlan(arch, { key: 'github-architecture', connected: { github: true }, config: { repos: ['acme/api'] } })
-  assert.deepEqual(ids(already), ['where', 'choose', 'options', 'preview', 'turnOn'], 'connected before: no Connect step at all')
-  assert.equal(currentStep(installPlan(arch, { connected: { github: true }, config: { repos: ['a/b'] }, optionsSeen: true, previewed: true })), 'turnOn')
+  assert.deepEqual(ids(already), ['where', 'choose', 'options', 'sync', 'preview', 'turnOn'], 'connected before: no Connect step at all')
+  assert.equal(currentStep(installPlan(arch, { connected: { github: true }, config: { repos: ['a/b'] }, optionsSeen: true, syncSeen: true, previewed: true })), 'turnOn')
   assert.equal(currentStep(back, 'options'), 'options', 'a step asked for by name')
   assert.equal(currentStep(back, 'describe'), 'options', 'not one in its plan')
   // the switch maps to its triggers: on, a push, pull requests (queued only while their switch is on) and nightly (and Run now); off, Run now only
@@ -77,13 +78,14 @@ test('Living architecture: Connect, then its options (keeping the diagrams in th
 
 test('each built-in\'s steps, not connected', () => {
   const expect = {
-    'github-pr-impact': ['where', 'connect', 'choose', 'options', 'preview', 'turnOn'],
-    'linear-roadmap': ['where', 'connect', 'choose', 'options', 'preview', 'turnOn'],
-    'slack-timeline': ['where', 'connect', 'choose', 'options', 'preview', 'turnOn'],
-    'slack-digest': ['where', 'connect', 'choose', 'options', 'preview', 'turnOn'],
-    'google-sheet-board': ['where', 'connect', 'choose', 'preview', 'turnOn'],
-    'webhook-render': ['where', 'options', 'preview', 'turnOn'],
-    'project-index': ['where', 'preview', 'turnOn'],
+    // (2026-12-06: Sync to GitHub, a step every recipe has, off by default)
+    'github-pr-impact': ['where', 'connect', 'choose', 'options', 'sync', 'preview', 'turnOn'],
+    'linear-roadmap': ['where', 'connect', 'choose', 'options', 'sync', 'preview', 'turnOn'],
+    'slack-timeline': ['where', 'connect', 'choose', 'options', 'sync', 'preview', 'turnOn'],
+    'slack-digest': ['where', 'connect', 'choose', 'options', 'sync', 'preview', 'turnOn'],
+    'google-sheet-board': ['where', 'connect', 'choose', 'sync', 'preview', 'turnOn'],
+    'webhook-render': ['where', 'options', 'sync', 'preview', 'turnOn'],
+    'project-index': ['where', 'sync', 'preview', 'turnOn'],
   }
   for (const [id, steps] of Object.entries(expect)) assert.deepEqual(ids(installPlan(manifestFor(id), { key: id })), steps, id)
 })
@@ -94,7 +96,8 @@ test('Project index asks which project first (no new, empty one to index); the r
   const ask = installPlan(index, { key: 'project-index' })
   assert.deepEqual(ask.find((s) => s.id === 'where'), { id: 'where', label: 'Where it lives', done: false })
   assert.equal(currentStep(ask), 'where')
-  assert.equal(currentStep(installPlan(index, { key: 'project-index', whereProjectId: 'p1' })), 'preview')
+  assert.equal(currentStep(installPlan(index, { key: 'project-index', whereProjectId: 'p1' })), 'sync')
+  assert.equal(currentStep(installPlan(index, { key: 'project-index', whereProjectId: 'p1', syncSeen: true })), 'preview')
   assert.equal(installBlock(arch).where, 'new')
   assert.match(validateManifest({ ...index, install: { ...index.install, where: 'somewhere' } }), /install\.where is new or existing/)
 })
@@ -142,7 +145,7 @@ test('built from words and pick: describe or pick first, then a recipe built fro
   assert.deepEqual(block.picks, ['channel', 'post_to'], 'its slots; what Slatebox fills in itself is not asked')
   assert.deepEqual(block.options, [])
   assert.equal(block.updates, null)
-  assert.deepEqual(ids(installPlan(words, { key: 'new', connected: { slack: true } })), ['describe', 'where', 'choose', 'preview', 'turnOn'])
+  assert.deepEqual(ids(installPlan(words, { key: 'new', connected: { slack: true } })), ['describe', 'where', 'choose', 'sync', 'preview', 'turnOn'])
 })
 
 test('the wizard\'s address: its key, and only the shapes it takes', () => {
@@ -190,4 +193,18 @@ test('the wizard\'s rules: a gone setup starts again; Turn on says the pull requ
   assert.deepEqual(alsoOffer(recipeTemplate('linear-roadmap'), null), { label: 'Also map releases from GitHub', to: '/recipes/install/linear-release-map' })
   assert.equal(alsoOffer(recipeTemplate('slack-digest'), 'p1'), null)
   assert.equal(alsoOffer({ also: { id: '../evil', label: 'x' } }, 'p1'), null)
+})
+
+test('Sync to GitHub: a step for every catalog recipe but the keeper, off by default; GitHub is needed only while it is on', () => {
+  for (const m of CATALOG) {
+    const plan = installPlan(m, { key: m.id, connected: Object.fromEntries(vendorsFor(m).map((v) => [v, true])) })
+    if (m.id === 'github-mermaid-sync') assert.ok(!plan.some((s) => s.id === 'sync'), 'the keeper has no option of its own')
+    else assert.deepEqual(plan.find((s) => s.id === 'sync'), { id: 'sync', label: 'Sync to GitHub', done: false }, m.id)
+  }
+  const digest = manifestFor('slack-digest')
+  assert.deepEqual(vendorsFor(digest, {}, null), ['slack'])
+  assert.deepEqual(vendorsFor(digest, {}, { on: false, repo: 'acme/api' }), ['slack'], 'off: no GitHub')
+  assert.deepEqual(vendorsFor(digest, {}, { on: true, repo: 'acme/api' }), ['slack', 'github'], 'on: Connect asks for GitHub too')
+  const plan = installPlan(digest, { connected: { slack: true, github: false }, repoSync: { on: true, repo: 'acme/api' } })
+  assert.equal(plan.find((s) => s.id === 'connect').done, false)
 })

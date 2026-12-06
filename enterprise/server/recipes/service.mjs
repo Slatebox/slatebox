@@ -42,11 +42,15 @@ import { describeSpec, specBranch, specHash, specIntegrations, stripRecipe } fro
 import { renderSpecMd } from '/imports/api/common/architecture/spec-md.mjs'
 import { architectureSlateUrl } from '/imports/api/common/architecture-public.mjs'
 import { repoIsPrivate } from './public-view.mjs'
+import { createRepoSync } from './repo-sync.mjs'
+import { normalFolder, repoSyncBlock, repoSyncLine } from '../../common/recipes/repo-sync.mjs'
 import { ARCHITECTURE, COMPANION_BRANCH, COMPANION_FOLDER, DIAGRAMS_AS_CODE, MAX_SLATES, companionBranch, companionId, companionReady, companionRepos, companionScope, companionFiles, documentsFor, followedFor, pageHide, pagesFor } from './companions.mjs'
 
 export const ROLE_RANK = Object.freeze({ none: 0, viewer: 1, commenter: 2, editor: 3, manager: 4, owner: 5 })
 export const HOOK_LIMITS = Object.freeze({ perScope: 10, urlChars: 2000 })
 const PALETTE = 6
+// Living architecture: code's Mermaid files: its Sync to GitHub once it has one, else the keepInRepo switch it had
+const keepsInRepo = (arch) => (arch?.repoSync ? arch.repoSync.on === true : arch?.config?.keepInRepo === true)
 
 export class RecipeRefused extends Error {
   constructor(status, code, message, details) {
@@ -129,7 +133,9 @@ export function zonedTriggers(triggers, config) {
  * without such triggers. */
 export function watchSlatesFor(manifest, config) {
   if (!(manifest?.triggers || []).some((t) => t.kind === 'slate_saved' || t.kind === 'recipe_event')) return []
-  return [...new Set([...(config?.maps || []), ...(config?.followed || [])].map((m) => m?.shareId).filter((id) => typeof id === 'string'))].slice(0, 100)
+  // (a Sync to GitHub keeper also watches the slates of the recipes that sync through it: config.sources)
+  const sourced = (Array.isArray(config?.sources) ? config.sources : []).flatMap((src) => src?.files || [])
+  return [...new Set([...(config?.maps || []), ...(config?.followed || []), ...sourced].map((m) => m?.shareId).filter((id) => typeof id === 'string'))].slice(0, 100)
 }
 
 /**
@@ -226,6 +232,7 @@ export function createRecipeService(deps) {
       ...(instance.companionOf && { companionOf: instance.companionOf }),
       ...(instance.spec && { spec: instance.spec, specHash: instance.specHash || specHash(instance.spec), card: describeSpec(instance.spec), ...(manifest && { configSchema: manifest.configSchema }) }),
       ...(instance.libraryItemId && { libraryItemId: instance.libraryItemId, libraryVersion: instance.libraryVersion ?? null }),
+      ...(instance.repoSync && { repoSync: syncShown(instance) }),
     }
   }
 
@@ -262,9 +269,47 @@ export function createRecipeService(deps) {
     if (other) refuse(409, 'branch_taken', `${other.name} already keeps files in ${config.repo} on ${branch}. Pick another branch for this one.`, { pointer: '/branch' })
   }
 
+  // Sync to GitHub on every recipe (repo-sync.mjs): free everywhere, no plan check
+  const repoSync = createRepoSync({
+    instances, runs, store, permissions, recipeFor, projects, queue, clock, record, refuse, purge, syncMapChanged, resolveMatch, matchFor, nextDueFor,
+    repoCheck: deps.repoCheck || null, connectUrl, origin, refreshCompanions, mayReachOutside, watchSlatesFor,
+  })
+  // the stored choice as a recipe shows it (the full view, with its keeper, is recipes.repoSyncStatus)
+  const syncShown = (instance) => (instance.repoSync ? { on: Boolean(instance.repoSync.on), repo: instance.repoSync.repo ?? null, folder: instance.repoSync.folder ?? null, mode: instance.repoSync.mode || 'pull_request', branch: instance.repoSync.branch ?? null, keeperId: instance.repoSync.keeperId ?? null, line: repoSyncLine(instance.repoSync) } : null)
+
   const api = {
     /** After a run of Living architecture (runner.mjs onRunDone) or a Keep: its Diagrams as code follow its slates. */
     refreshCompanions: (archId, options) => refreshCompanions(archId, options),
+    /** After any recipe's run (runner.mjs onRunDone): the keepers it syncs through follow its slates. */
+    refreshKeepers: (sourceId, options) => repoSync.refreshKeepers(sourceId, options),
+    /** A keeper's permission taken back (permissions.mjs onRevoked): that recipe's sync turns off. */
+    onKeeperGrantRevoked: (keeper, grant) => repoSync.onKeeperGrantRevoked(keeper, grant),
+
+    /** recipes.setRepoSync: Sync to GitHub on, changed or off. Turning it on reaches outside Slatebox (recipes:grant for an agent). */
+    async setRepoSync(principal, instanceId, { repoSync: given, confirmPublic = false, confirmDefaultBranch = false, allowHeld = null } = {}) {
+      const { instance } = await instanceFor(principal, instanceId, 'editor', 'change where its slates sync')
+      const turningOn = given?.on === true || (given?.on === undefined && instance.repoSync?.on === true)
+      if (turningOn) {
+        needOutside(principal, 'let a recipe write to GitHub')
+        ownerOnly(principal, instance, 'sync it to GitHub')
+        await requireOn(instance.orgId)
+      }
+      const after = await repoSync.setRepoSync(principal, instance, { repoSync: given || {}, confirmPublic: confirmPublic === true, confirmDefaultBranch: confirmDefaultBranch === true, allowHeld })
+      return { recipe: await publicInstance(after, principal.userId), repoSync: await repoSync.repoSyncStatus(after) }
+    },
+
+    /** recipes.checkRepoSync: whether a repository is ready for Sync to GitHub, and what to fix first. */
+    async checkRepoSync(principal, { repo, writeMode = 'pull_request', branch = null, folder = null, instanceId = null, projectId = null } = {}) {
+      if (projectId) await needRole(principal, projectId, 'viewer', 'see its recipes')
+      const instance = instanceId ? (await instanceFor(principal, instanceId)).instance : null
+      return repoSync.checkRepoSync(principal, { repo, writeMode, branch, folder: folder ? normalFolder(folder) : null, instance })
+    },
+
+    /** recipes.repoSyncStatus: where a recipe syncs to, how, and its last sync. */
+    async repoSyncStatus(principal, instanceId) {
+      const { instance } = await instanceFor(principal, instanceId)
+      return repoSync.repoSyncStatus(instance)
+    },
 
     async catalog(principal) {
       const out = []
@@ -300,14 +345,17 @@ export function createRecipeService(deps) {
     async get(principal, instanceId) {
       const { instance, role } = await instanceFor(principal, instanceId)
       const managing = rank(role) >= rank('manager')
-      const [live, hookRows, waiting] = await Promise.all([
+      const [own, hookRows, waiting, viaSync] = await Promise.all([
         permissions.liveGrants(instance._id),
         hooks.find({ 'scope.instanceId': instance._id }).toArray(),
         cards.find({ instanceId: instance._id, state: 'waiting' }, { limit: 20 }).toArray(),
+        // Sync to GitHub: the grants its keepers hold for it ("Changes outside Slatebox" lists them, via repoSync)
+        repoSync.keeperGrantsFor(instance).catch(() => []),
       ])
+      const live = [...own, ...viaSync]
       return {
-        recipe: await publicInstance(instance, principal.userId),
-        permissions: live.map((g) => ({ grantId: g._id, kind: g.kind, scope: g.scope, describe: g.describe, grantedAt: new Date(g.grantedAt).toISOString(), expiresAt: g.expiresAt ? new Date(g.expiresAt).toISOString() : null })),
+        recipe: { ...(await publicInstance(instance, principal.userId)), ...(repoSyncBlock(manifestFor(instance)).offered && { repoSync: await repoSync.repoSyncStatus(instance).catch(() => null) }) },
+        permissions: live.map((g) => ({ grantId: g._id, kind: g.kind, scope: g.scope, describe: g.describe, grantedAt: new Date(g.grantedAt).toISOString(), expiresAt: g.expiresAt ? new Date(g.expiresAt).toISOString() : null, ...(g.via && { via: g.via }) })),
         hooks: hookRows.map((row) => publicHook(row, { full: managing || row.ownerId === principal.userId })),
         // A waiting pull request carries its files (Mermaid the project's readers can already see),
         // so they can be downloaded without the permission.
@@ -324,7 +372,7 @@ export function createRecipeService(deps) {
      * recipe built from words: checked, kept as the instance's own copy, so later edits to where it came
      * from never change it). partial: picks may be missing (a library install or a copy waits for them).
      */
-    async create(principal, projectId, { recipeId, config, triggers, name, spec = null, libraryItemId = null, libraryVersion = null, partial = false } = {}) {
+    async create(principal, projectId, { recipeId, config, triggers, name, spec = null, libraryItemId = null, libraryVersion = null, partial = false, repoSync: syncInput = null } = {}) {
       const own = recipeId === 'custom' ? stripRecipe(spec) : null
       if (recipeId === 'custom' && !own) refuse(400, 'bad_spec', 'Describe the recipe first (recipes.draft makes its spec).')
       if (recipeId !== 'custom' && spec) refuse(400, 'invalid_request', 'Only a recipe built from words (recipeId custom) takes a spec.')
@@ -354,16 +402,26 @@ export function createRecipeService(deps) {
       await instances.insertOne(doc)
       if (watchSlates.length) syncMapChanged(watchSlates)
       await record('recipe.created', doc)
-      if (doc.recipeId === ARCHITECTURE && doc.config?.keepInRepo) await refreshCompanions(doc._id, { principal, grant: true })
+      if (doc.recipeId === ARCHITECTURE && keepsInRepo(doc)) await refreshCompanions(doc._id, { principal, grant: true })
       if (doc.recipeId === ARCHITECTURE && doc.config?.prComments === true) await grantPrComments(principal, doc)
-      return { recipe: await publicInstance(doc, principal.userId), ...(await setupNeeds(principal, doc, entry)) }
+      // Sync to GitHub, set as recipes.setRepoSync does (off when left out)
+      let made = doc
+      if (syncInput && typeof syncInput === 'object' && repoSyncBlock(manifest).offered) {
+        if (syncInput.on) needOutside(principal, 'let a recipe write to GitHub')
+        made = await repoSync.setRepoSync(principal, doc, { repoSync: syncInput })
+      }
+      return { recipe: await publicInstance(made, principal.userId), ...(await setupNeeds(principal, made, entry)) }
     },
 
     // grant false (the install wizard's Preview): a switch turned on here gives no permission yet; the
     // wizard's Turn on gives it (turnOnInstalled), once its person saw what it lets Slatebox write
-    async update(principal, instanceId, { config, triggers, name, applyMode, spec, libraryVersion, grant = true } = {}) {
+    async update(principal, instanceId, { config, triggers, name, applyMode, spec, libraryVersion, grant = true, repoSync: syncInput = null } = {}) {
       const { instance } = await instanceFor(principal, instanceId)
       ownerOnly(principal, instance, 'change it')
+      // Sync to GitHub alone (recipes.update { repoSync }): as recipes.setRepoSync does
+      if (syncInput && typeof syncInput === 'object' && config === undefined && triggers === undefined && name === undefined && applyMode === undefined && spec === undefined) {
+        return { recipe: (await api.setRepoSync(principal, instanceId, { repoSync: syncInput })).recipe }
+      }
       const set = {}
       let cancelGrants = false
       let entry = recipeFor(instance)
@@ -436,6 +494,12 @@ export function createRecipeService(deps) {
       // Living architecture's "Keep the diagrams in the repo too": its Diagrams as code, one per repository.
       // Turned on just now by the person it runs for: they get the permission the switch names.
       const switchedOn = grant !== false && set.config?.keepInRepo === true && instance.config?.keepInRepo !== true
+      // the old switch, still sent by a form that shows it: it is Sync to GitHub's on now (each repository it reads)
+      if (instance.recipeId === ARCHITECTURE && instance.repoSync && set.config && typeof set.config.keepInRepo === 'boolean' && set.config.keepInRepo !== instance.config?.keepInRepo) {
+        const mirrored = { ...instance.repoSync, on: set.config.keepInRepo, ...(set.config.keepInRepo && !instance.repoSync.repo && { repo: '@read' }), updated: new Date(clock()), updatedBy: principal.userId }
+        await instances.updateOne({ _id: instance._id }, { $set: { repoSync: mirrored } })
+        await record('recipe.repo_sync_changed', instance, { on: mirrored.on, outcome: 'keepInRepo' })
+      }
       if (instance.recipeId === ARCHITECTURE && (set.config || set.applyMode || set.firstRunKept)) await refreshCompanions(instance._id, { principal, grant: switchedOn })
       // "Comment on pull requests" turned on just now, or its repositories changed while on: the permission follows
       const commentsOn = grant !== false && set.config?.prComments === true && (instance.config?.prComments !== true || JSON.stringify(set.config.repos || []) !== JSON.stringify(instance.config?.repos || []))
@@ -449,6 +513,9 @@ export function createRecipeService(deps) {
           await record('recipe.permission_revoked', instance, { kind: 'github.pr_comment', outcome: 'switched_off' })
         }
       }
+      if (syncInput && typeof syncInput === 'object') return { recipe: (await api.setRepoSync(principal, instanceId, { repoSync: syncInput })).recipe, ...(cancelled && { permissionsCancelled: cancelled }) }
+      // its name or slates changed: the keepers it syncs through follow
+      if (instance.recipeId !== ARCHITECTURE && instance.repoSync?.on) await repoSync.refreshKeepers(instance._id)
       return { recipe: await publicInstance({ ...instance, ...set }, principal.userId), ...(cancelled && { permissionsCancelled: cancelled }) }
     },
 
@@ -554,7 +621,7 @@ export function createRecipeService(deps) {
       const how = { applyMode: auto ? 'auto' : 'suggest', firstRun: auto ? 'save' : 'suggest', autoAsked: true, ...(auto && { firstRunKept: true }) }
       const on = await activateWith(principal, instanceId, how)
       await record('recipe.updated', instance, { outcome: `applyMode=${how.applyMode}` })
-      if (instance.recipeId === ARCHITECTURE && instance.config?.keepInRepo) await grantCompanions(principal, instance._id)
+      if (instance.recipeId === ARCHITECTURE && keepsInRepo(instance)) await grantCompanions(principal, instance._id)
       if (instance.recipeId === ARCHITECTURE && instance.config?.prComments === true) await grantPrComments(principal, instance)
       return on
     },
@@ -597,6 +664,13 @@ export function createRecipeService(deps) {
       const { instance } = await instanceFor(principal, instanceId, 'editor', 'save its slates to the repository')
       await requireOn(instance.orgId)
       if (instance.state !== 'active') refuse(409, 'recipe_not_on', 'Turn this recipe on first.')
+      // a recipe that syncs to GitHub (not a keeper itself): its keepers' runs
+      if (instance.recipeId !== DIAGRAMS_AS_CODE && (instance.repoSync?.on || (await repoSync.keepersOf(instance._id)).length)) {
+        const lastHour = await runs.countDocuments({ instanceId: instance._id, 'trigger.kind': { $in: ['manual', 'inbound'] }, created: { $gt: new Date(clock() - 3600e3) } })
+        if (lastHour >= RECIPE_LIMITS.manualPerHourPerInstance) refuse(429, 'rate_limited', `A recipe runs on request at most ${RECIPE_LIMITS.manualPerHourPerInstance} times an hour.`)
+        const run = await repoSync.saveNowFor(instance, principal.userId, shareId)
+        return { runId: run._id, state: run.state }
+      }
       if (!(instance.watchSlates || []).length) refuse(400, 'not_synced', 'This recipe keeps no slates in a repository.')
       if (shareId !== null && !(instance.watchSlates || []).includes(shareId)) refuse(404, 'not_synced', 'This slate is not synced by that recipe.')
       const lastHour = await runs.countDocuments({ instanceId: instance._id, 'trigger.kind': { $in: ['manual', 'inbound'] }, created: { $gt: new Date(clock() - 3600e3) } })
@@ -669,6 +743,8 @@ export function createRecipeService(deps) {
       // a Diagrams as code Living architecture kept, deleted by a person: not made again for that
       // repository until the switch is turned off and on
       if (instance.companionOf && instance.config?.repo) await instances.updateOne({ _id: instance.companionOf }, { $addToSet: { companionSkip: instance.config.repo } })
+      // the keepers it synced through let it go (its files stay in the repository)
+      for (const keeper of await repoSync.keepersOf(instance._id)) if (!keeper.companionOf) await repoSync.detach(keeper, instance._id)
       // its Diagrams as code go with it (their pull request stays on GitHub, for a person to merge or close)
       for (const companion of await instances.find({ companionOf: instance._id }).toArray()) {
         await purge(companion._id)
@@ -1075,7 +1151,9 @@ export function createRecipeService(deps) {
     const active = { ...instance, ...how, state: 'active', nextDueAt }
     const run = await queue.enqueue(active, { kind: 'manual', by: principal.userId, reason: instance.lastRun ? 'resumed' : 'first run' })
     await record(instance.state === 'draft' ? 'recipe.enabled' : 'recipe.resumed', instance)
-    if (instance.recipeId === ARCHITECTURE && instance.config?.keepInRepo) await refreshCompanions(instance._id)
+    if (instance.recipeId === ARCHITECTURE && keepsInRepo(instance)) await refreshCompanions(instance._id)
+    // Sync to GitHub: its keepers turn on with it
+    else if (instance.repoSync?.on) await repoSync.refreshKeepers(instance._id, { run: true })
     if (instance.state !== 'draft') await outbound.emit({ type: 'recipe.resumed', instance: active, data: { by: principal.userId } }).catch(() => {})
     return { recipe: await publicInstance(active, principal.userId), runId: run._id }
   }

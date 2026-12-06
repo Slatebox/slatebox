@@ -63,6 +63,7 @@ import { BOARD_TEXT, boardText } from '../../common/recipes/board-text.mjs'
 import { STATUS_ROLE } from './status-slate.mjs'
 import { triggerOn } from '../../common/recipes/manifest.mjs'
 import { runFoldOnce } from './migrations/fold-github-2026-12.mjs'
+import { runRepoSyncOnce } from './migrations/repo-sync-2026-12.mjs'
 import { createPauseMailer } from './pause-mail.mjs'
 import { usableIntegrationQuery } from './connected.mjs'
 import { libraryRecipeHooks } from './library.mjs'
@@ -316,7 +317,11 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     store, clock, audit, manifestFor: (instance) => recipeFor(instance)?.manifest || null,
     vendorOf: (kind) => vendors.get(String(kind).split('.')[0]) || null,
     emit: (event) => outbound.emit(event),
-    onRevoked: (instance) => runner.stopInstance(instance, 'paused', 'grant_revoked'),
+    // a Sync to GitHub keeper's grant for one recipe (grantedFor): that recipe's sync turns off, the keeper keeps the others
+    onRevoked: async (instance, grant) => {
+      if (grant?.grantedFor && service && (await service.onKeeperGrantRevoked(instance, grant))) return
+      return runner.stopInstance(instance, 'paused', 'grant_revoked')
+    },
   })
   // the install wizard (made below): where a vendor's sign-in sends its person back
   let install = null
@@ -334,7 +339,8 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     budgetOverrides: () => Meteor.settings.selfHosted?.recipes?.budgets || null,
     onUnexpected: (error, where) => console.warn('[recipes] run failed', where.recipeId, where.runId, String(error?.stack || error).split('\n').slice(0, 6).join(' | ')),
     // Living architecture's Diagrams as code follow its slates after each of its runs (the service is made below)
-    onRunDone: (instance) => (instance?.recipeId === 'github-architecture' ? service?.refreshCompanions(instance._id) : null),
+    // and any recipe's Sync to GitHub keepers follow its slates (repo-sync.mjs)
+    onRunDone: (instance) => (instance?.recipeId === 'github-architecture' ? service?.refreshCompanions(instance._id) : instance?.repoSync?.on ? service?.refreshKeepers(instance._id) : null),
   })
   // Recipes paused for want of agent credits (credits-pause.mjs): resumed once the meter's own precheck says their
   // person may start the agent again (a new month or day, a top-up, Pro, their own key), as recipes.resume would.
@@ -393,6 +399,8 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     firstName,
     // a config picker's choices: the repositories the Slatebox GitHub App shows the person
     pickerOptions: (userId, _manifest, picker) => pickerOptionsFor(userId, picker),
+    // Sync to GitHub's check of one repository (the Slatebox GitHub App's installations the person sees)
+    repoCheck: async (userId, repo, options) => (vendors.get('github')?.repoCheck ? vendors.get('github').repoCheck(userId, repo, options) : null),
     // Living architecture: infrastructure's clouds: a pasted read-only key (Hetzner, Linode, Scaleway) or AWS's
     // role, kept sealed, never shown again
     clouds: { connectKey: (userId, provider, given) => vendors.get('clouds').connectKey(userId, provider, given), disconnect: (userId, provider) => vendors.get('clouds').disconnect(userId, provider) },
@@ -574,6 +582,15 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
       .then((out) => out && log({ kind: 'migration', level: 'info', code: 'fold_github_done', msg: `folded ${out.folded.length}, kept ${out.kept.length}, updated ${out.updated}` }))
       .catch((error) => console.warn('[recipes] fold-github migration failed', error?.message))
   }, 20000)
+  // Sync to GitHub on every recipe (2026-12-06): Living architecture's keepInRepo becomes its repoSync, its
+  // companions name it as their source (their branch, cursor and pull request go on); after the fold above
+  Meteor.setTimeout(() => {
+    const db = MongoInternals.defaultRemoteCollectionDriver().mongo.db
+    store.instances.createIndex({ sourceIds: 1 }, { sparse: true }).catch(() => {})
+    runRepoSyncOnce({ migrations: db.collection('recipeMigrations'), backups: db.collection('recipeMigrationBackups'), instances: store.instances, grants: store.grants, clock, log })
+      .then((out) => out && log({ kind: 'migration', level: 'info', code: 'repo_sync_done', msg: `architectures ${out.architectures}, companions ${out.companions}, grants ${out.grants}` }))
+      .catch((error) => console.warn('[recipes] repo-sync migration failed', error?.message))
+  }, 40000)
 
   // A vendor says its instances lost their sign-in or access (an uninstalled App, a removed repository).
   const pause = async (selector, state = 'needs_sign_in') => {

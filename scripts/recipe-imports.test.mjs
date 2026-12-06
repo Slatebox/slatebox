@@ -36,6 +36,8 @@ export function recipeMayImport(file, specifier) {
   if (/^\/imports\/api\/common\/diagram-export\/[\w-]+\.mjs$/.test(specifier)) return true
   // The vendor icon packs (Azure, Kubernetes: MIT code, pure data, no I/O): Living architecture's vendor icons.
   if (/^\/imports\/api\/common\/vendor-icons\/[\w-]+\.mjs$/.test(specifier)) return true
+  // The Markdown writers (board and outline Markdown; MIT, pure, no I/O): Sync to GitHub's one-way files (2026-12-06).
+  if (/^\/imports\/api\/common\/markdown\/[\w-]+\.mjs$/.test(specifier)) return true
   // The spec format a recipe built from words is written in (MIT, pure): enterprise/recipes/custom reads it.
   if (specifier === '/imports/api/common/recipe-spec.mjs') return true
   if (!specifier.startsWith('.')) return false
@@ -46,6 +48,7 @@ export function recipeMayImport(file, specifier) {
   if (rel.startsWith('web/app/imports/api/common/architecture/')) return true
   if (rel.startsWith('web/app/imports/api/common/diagram-export/')) return true
   if (rel.startsWith('web/app/imports/api/common/vendor-icons/')) return true
+  if (rel.startsWith('web/app/imports/api/common/markdown/')) return true
   const own = relative(root, file).split('/').slice(0, 3).join('/') // enterprise/recipes/<id>
   return rel.startsWith(own + '/') || /^enterprise\/recipes\/_[a-z0-9-]+\//.test(rel)
 }
