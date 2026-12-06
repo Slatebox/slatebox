@@ -28,8 +28,8 @@ const saveSlateLiteOnce = async ({
   routeKey,
   hasLocalEdit,
   keepProof,
-  projectId,
   projectKey,
+  projectId,
 }) => {
   // A note and a card trading places is shown at once but is real only once the server has
   // taken it (creativeSlates.play saves its board and drawing together). Until then the drawing
@@ -78,11 +78,11 @@ const saveSlateLiteOnce = async ({
     ...(routeKey && { routeKey }),
     ...(hasLocalEdit && { hasLocalEdit: true }),
     ...(keepProof && { keepProof }),
+    // A drive link's key the canvas was opened with (?p=<key>): an editor by the project's link saves through it.
+    ...(projectKey && { projectKey }),
     // "Add a slate" in a project: a new slate's first save files it there (createSlate.js; the
     // server places it only when it makes the slate, server/methods/native-slate-save.mjs)
     ...(projectId && { projectId }),
-    // A drive link's key the canvas was opened with (?p=<key>): an editor by the project's link saves through it.
-    ...(projectKey && { projectKey }),
   })
   rememberSaveBase(slate, exportedSlate)
   // The slate as this save stored it: the copy kept on this device follows it (offlineCanvas.js).
