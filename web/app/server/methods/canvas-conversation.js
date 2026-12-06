@@ -5,7 +5,7 @@
 // The AI path runs only for an account that may draft (anyone signed in on Cloud, where the
 // meter decides who pays; selfHosted.workshopAI on a self-hosted instance), inside one metered
 // request (runAIAction: own key, included amount (Pro credits) or balance, with its holds and ceiling), under the
-// draft burst and then the one-draft-a-minute lock (canvas-draft-slot.mjs), for a request that reads as prose. Every model call the exec turn
+// draft burst (three a minute, per person, shared with workshops.draft's lock: canvas-draft-slot.mjs), for a request that reads as prose. Every model call the exec turn
 // makes (execChat's retries included) is charged to that request; req() refuses any call made
 // outside one. Everything else takes the direct path, with no model, no code and no runner.
 import { Meteor } from 'meteor/meteor'
@@ -165,9 +165,9 @@ Meteor.methods({
     try {
       const turn = async () => {
         if (useAI) {
-          // A burst of three drafts, then the one-draft-a-minute lock workshops.draft takes (canvas-draft-slot.mjs):
+          // Up to three drafts a minute, per person, holding the lock workshops.draft takes (canvas-draft-slot.mjs):
           // the welcome slate's three chips clicked in a row all draw. Past it, how long to wait, which the
-          // conversation counts down and then asks again (NativeCanvasConversation).
+          // conversation counts down and then asks again, a few times at most (NativeCanvasConversation).
           const slot = await takeCanvasDraftSlot(Meteor.users, this.userId)
           if (!slot.ok) throw new Meteor.Error('busy', draftWaitWords(slot.retryAfterMs), { retryAfterMs: slot.retryAfterMs })
         }

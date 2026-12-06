@@ -137,3 +137,10 @@ export function draftWaitWords(ms) {
   const s = Math.max(1, Math.ceil((Number(ms) || 0) / 1000))
   return `One moment: I can start the next drawing in ${s} ${plural(s, 'second')}.`
 }
+
+// How many times in a row the conversation waits out the draft burst and asks again by itself before it stops and
+// offers Try again (another tab or device of the same person taking each freed slot never loops it forever).
+export const DRAFT_WAIT_TRIES = 3
+
+// A drawing that was waiting for the burst to free up, given way to a newer request (it is not sent by itself then).
+export const DRAFT_WAIT_GAVE_WAY = 'I didn\'t start this drawing: your newer request went first. Try again when you want it.'

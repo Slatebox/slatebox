@@ -1,7 +1,8 @@
-// Ask Slatebox drawing drafts (canvasConversation.preview): a short burst, then the one-draft-a-minute lock.
-// A visitor who clicks the welcome slate's three chips in a row gets three drawings, not a refusal on the second;
-// a fourth inside the minute waits for it. workshops.draft takes the same lock (workshopDraftAvailableAt), so a
-// board draft and a drawing never run past it together. The meter (runAIAction: spend caps, the per-guest and
+// Ask Slatebox drawing drafts (canvasConversation.preview): up to three a minute, per person (their user document,
+// shared by every tab, device and app replica). A visitor who clicks the welcome slate's three chips in a row gets
+// three drawings, not a refusal on the second; a fourth inside the minute waits for the minute to end, when the next
+// three may start (so at most three a minute, never more). The minute also holds the one-draft-a-minute lock
+// workshops.draft takes (workshopDraftAvailableAt): a board draft waits out a burst, and a burst a board draft. The meter (runAIAction: spend caps, the per-guest and
 // per-network allowances) decides before this, as it always has. Pure but for the collection it is handed.
 export const DRAFT_BURST = Object.freeze({ count: 3, windowMs: 60000 })
 

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { DRAFT_BURST, takeCanvasDraftSlot } from '../web/app/server/methods/canvas-draft-slot.mjs'
-import { draftWaitWords, keptReply } from '../web/app/imports/api/common/chat-words.mjs'
+import { DRAFT_WAIT_GAVE_WAY, DRAFT_WAIT_TRIES, draftWaitWords, keptReply } from '../web/app/imports/api/common/chat-words.mjs'
 import { ECOSYSTEM_ASKS } from '../web/app/imports/api/common/welcome-ecosystem.mjs'
 import { nativeCanvasDraft } from '../web/app/imports/api/common/native-canvas-conversation.mjs'
 import { nativeBriefPaths, nativeFlowchartFromBrief } from '../web/app/imports/api/common/native-diagram-brief.mjs'
@@ -78,9 +78,31 @@ test('past the burst the person reads a countdown, and the method says how long 
   assert.match(method, /const result = useAI \? await runAIAction\(\{ feature: 'workshop' \}, turn\) : await turn\(\)/)
   const chat = read('imports/ui/components/NativeCanvasConversation.jsx')
   assert.match(chat, /const wait=e\?\.error==='busy' \? Math\.min\(60000,Math\.floor\(Number\(e\.details\?\.retryAfterMs\)\|\|0\)\) : 0/)
-  assert.match(chat, /setDraftWait\(\{id,message,turn,outside,until:Date\.now\(\)\+wait\}\)/)
+  assert.match(chat, /setDraftWait\(\{id,message,turn,outside,waits:waits\+1,until:Date\.now\(\)\+wait\}\)/)
   assert.match(chat, /if\(asked\.current!==draftWait\.turn\) \{setDraftWait\(null\);return\}/)
-  assert.match(chat, /ask\(draftWait\.message,\{replace:draftWait\.id,outside:draftWait\.outside\}\)/)
+  assert.match(chat, /ask\(draftWait\.message,\{replace:draftWait\.id,outside:draftWait\.outside,waits:draftWait\.waits\}\)/)
+})
+
+test('the auto-retry stops: a few waits in a row at most, and a newer request leaves no countdown frozen', async () => {
+  assert.equal(DRAFT_WAIT_TRIES, 3)
+  const chat = read('imports/ui/components/NativeCanvasConversation.jsx')
+  // each automatic ask carries how many waits came before it; past DRAFT_WAIT_TRIES the turn fails with Try again
+  assert.match(chat, /async function ask\(message,\{[^}]*waits=0\}=\{\}\)/)
+  assert.match(chat, /if\(wait>0 && waits<DRAFT_WAIT_TRIES\) \{/)
+  assert.match(chat, /setDraftWait\(\{id,message,turn,outside,waits:waits\+1,until:Date\.now\(\)\+wait\}\)/)
+  // a waiting turn another request supersedes says so, with Try again (never sent by itself afterwards)
+  assert.match(chat, /historyNow\.current\.filter\(row=>row\.waiting && row\.id!==id\)\.forEach\(waiting=>remember\(\{id:waiting\.id,message:waiting\.message,reply:DRAFT_WAIT_GAVE_WAY,failed:true,next:\{kind:'retry'\}\}\)\)/)
+  assert.doesNotMatch(DRAFT_WAIT_GAVE_WAY, /[A-Z]{4,}/)
+  // the slot never hands out a fourth inside the minute, however many asks come (other tabs, replicas): three a minute
+  const users = usersOf({ _id: 'ana' })
+  const t = 9_000_000
+  const taken = []
+  for (let at = t; at < t + 60000; at += 1000) taken.push((await takeCanvasDraftSlot(users, 'ana', at)).ok)
+  assert.equal(taken.filter(Boolean).length, 3)
+  // each refusal says the time left in the minute, never less than a second
+  for (const at of [t + 3000, t + 30000, t + 59999]) {
+    assert.deepEqual(await takeCanvasDraftSlot(users, 'ana', at), { ok: false, retryAfterMs: Math.max(1000, t + 60000 - at) })
+  }
 })
 
 test('the flowchart chip draws its steps: "Drew sign up → …", never "Drew Draw a flowchart: sign up"', () => {
@@ -96,6 +118,11 @@ test('the flowchart chip draws its steps: "Drew sign up → …", never "Drew Dr
   // a title of the drawing's own still names it; the words alone are kept as they are
   assert.equal(nativeFlowchartFromBrief('Signup flow: Visit site -> Sign up').options.name, 'Signup flow')
   assert.deepEqual(nativeBriefPaths('Draw a flowchart:'), [['Draw a flowchart:']])
+  // a step that starts with an asking word is a step: only a lead ending in a colon is the ask
+  assert.deepEqual(nativeBriefPaths('Draw wireframes -> Review -> Ship'), [['Draw wireframes', 'Review', 'Ship']])
+  assert.deepEqual(nativeBriefPaths('Map the process -> Agree owners'), [['Map the process', 'Agree owners']])
+  assert.deepEqual(nativeBriefPaths('Plan -> Draw a flowchart: v2 -> Ship'), [['Plan', 'Draw a flowchart: v2', 'Ship']])
+  assert.deepEqual(nativeBriefPaths('Intake -> Triage\nDraw a flowchart: Review -> Close'), [['Intake', 'Triage'], ['Draw a flowchart: Review', 'Close']])
 })
 
 test('a chip acts as a button: the click asks, and the chip is not left selected under the style bar', () => {
