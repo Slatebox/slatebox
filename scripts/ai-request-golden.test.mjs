@@ -6,6 +6,8 @@
 // reaches the conversation choice, and every meter feature is unchanged. The per-call provider,
 // model and fallback were taken out of the goldens when the built-in model table went (2026-11-24):
 // which model answers is chosen in Admin → AI control, never at the call site.
+// Lane chat's system text and tool were captured again for the board reshape in place (2026-12-05): it reshapes this
+// same board (tool property reshape) and never says to keep a proposal it has not made; nothing else changed.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'

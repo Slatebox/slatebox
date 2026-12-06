@@ -20,6 +20,7 @@ import { readWorkshop } from './workshop-read.mjs'
 import { WORKSHOP_OPERATION_KINDS } from '../imports/api/common/slate-operation-runs.mjs'
 import { MAIN_BOARD, boardIdPattern, boardPaths, chooseBoard, counterWrite, slateAsBoard } from '../imports/api/common/slate-boards.mjs'
 import { runExpiry } from '../imports/api/common/slate-operation-runs.mjs'
+import { reshapeBoard, workshopReshapes } from '../imports/api/common/board-reshape.mjs'
 
 export class WorkshopOperationError extends Error {
   constructor(status, code, message, details) {
@@ -54,8 +55,10 @@ function stale(slate) {
 function supportedOperations(board) {
   const kinds = ['workshop_edits', 'undo_workshop_edit', 'move_workshop_card', 'set_presentation_order']
   if (isMap(board)) return [...kinds, 'add_map_branch', 'update_map_outcome']
+  // A board that takes a new structure in place, every card kept (board-reshape.mjs).
+  const reshapes = workshopReshapes(board) ? [...kinds, 'reshape_workshop'] : kinds
   // A board of plain lanes joins its cards to notes and to each other with lines.
-  return workshopTakesLines(board) ? [...kinds, 'connect_workshop_card', 'disconnect_workshop_card'] : kinds
+  return workshopTakesLines(board) ? [...reshapes, 'connect_workshop_card', 'disconnect_workshop_card'] : reshapes
 }
 
 /** The edits (workshop_edits) this board takes: the engine's own table, read for this board. */
@@ -104,6 +107,7 @@ const operationFields = new Map([
   ['update_map_outcome', ['stationId', 'outcome']],
   ['connect_workshop_card', ['cardId', 'toId']],
   ['disconnect_workshop_card', ['cardId', 'toId']],
+  ['reshape_workshop', ['reshape']],
 ])
 
 export const isWorkshopOperation = (kind) => operationFields.has(kind)
@@ -131,6 +135,8 @@ function parseOperation(plan, supported) {
           op.edits.length < 1 ||
           op.edits.length > WORKSHOP_EDIT_LIMIT ||
           op.edits.some((edit) => !edit || typeof edit !== 'object' || Array.isArray(edit) || typeof edit.kind !== 'string')
+        : field === 'reshape'
+        ? !op.reshape || typeof op.reshape !== 'object' || Array.isArray(op.reshape)
         : field === 'receiptId'
         ? typeof op.receiptId !== 'string' || !/^workshop-[0-9a-f]{64}$/.test(op.receiptId)
         : field === 'laneIds'
@@ -145,13 +151,18 @@ function parseOperation(plan, supported) {
     (op.boardId !== undefined && (typeof op.boardId !== 'string' || !boardIdPattern.test(op.boardId))) ||
     // `override` (a move the rules refuse, made anyway once the person agreed): a card move's only.
     (op.override !== undefined && (op.kind !== 'move_workshop_card' || typeof op.override !== 'boolean')) ||
+    // `commands` (a reshape's limits and rules for its new columns, in the board's own sentences): a reshape's only.
+    (op.commands !== undefined && (op.kind !== 'reshape_workshop' || !Array.isArray(op.commands) || op.commands.length < 1 || op.commands.length > 12 ||
+      op.commands.some((command) => typeof command !== 'string' || !command.trim() || command.length > 1000))) ||
     Object.keys(op).some(
-      (key) => !['kind', ...fields, 'expectedRevision', 'boardId', 'override'].includes(key)
+      (key) => !['kind', ...fields, 'expectedRevision', 'boardId', 'override', 'commands'].includes(key)
     )
   )
     throw invalid(
       op.kind === 'workshop_edits'
         ? 'Provide edits (1 to ' + WORKSHOP_EDIT_LIMIT + ' edits, each with its kind) and expectedRevision.'
+        : op.kind === 'reshape_workshop'
+        ? 'Provide reshape ({ as, title, lanes, placements }), optional commands (1 to 12 sentences) and expectedRevision.'
         : op.kind === 'undo_workshop_edit'
         ? 'Provide receiptId (the receiptId a saved workshop edit answered with) and expectedRevision.'
         : 'Provide ' + fields.join(', ') + ' and expectedRevision.'
@@ -164,6 +175,7 @@ function parseOperation(plan, supported) {
     ...Object.fromEntries(fields.map((field) => [field, op[field]])),
     expectedRevision: op.expectedRevision,
     ...(op.override === true && { override: true }),
+    ...(op.commands !== undefined && { commands: op.commands }),
   }
 }
 
@@ -193,6 +205,8 @@ function applyWorkshopEdit(board, operation, slate, actor) {
     case 'connect_workshop_card':
     case 'disconnect_workshop_card':
       return applyCardLine(board, operation, slate)
+    case 'reshape_workshop':
+      return applyReshape(board, operation, slate, actor)
     case 'set_presentation_order': {
       try {
         const next = validateWorkshop({
@@ -429,6 +443,27 @@ function refusedEdit(board, slate, revision, refused, edit) {
   })
 }
 
+// THIS board in a new structure, every card kept (board-reshape.mjs): the reshape a person keeps from the board's chat
+// (creativeSlates.reshape), made by the same reading. What it takes away (columns, what waited on what) is reported as
+// any removal is; the cards never are.
+function applyReshape(board, operation, slate, actor) {
+  let made
+  try {
+    made = reshapeBoard(board, operation.reshape, operation.commands ?? [], actor)
+  } catch (error) {
+    throw refusedEdit(board, slate, operation.expectedRevision, { reason: String(error?.message || 'That reshape could not be made.').slice(0, 300), code: 'refused', index: 0, kind: 'reshape_workshop', laneId: null })
+  }
+  return {
+    next: made.workshop,
+    report: {
+      reshaped: { lanes: made.workshop.lanes.map((lane) => lane.label), kind: made.workshop.kind ?? 'lanes', unsorted: made.unsorted, leftBehind: made.left, said: made.said },
+      movedCards: made.moved.map((item) => item.card),
+      ...removedBetween(board, made.workshop),
+      targets: made.workshop.lanes.map((lane) => 'lane-' + lane.id),
+    },
+  }
+}
+
 function applyEdits(board, operation, slate, actor) {
   const result = applyWorkshopEdits(board, operation.edits, { actor })
   if (result.refused)
@@ -519,7 +554,9 @@ export function createWorkshopOperations({
       let next, report
       if (receipt) {
         if (receipt.afterRevision !== slate.creative.revision) throw stale(slate)
-        const refusal = checkWorkshopReplacement(board, receipt.before)
+        // A reshape's board before it is another structure (or kind) that no edit makes: it is put back as it was.
+        const reshaped = receipt.plan?.operations?.[0]?.kind === 'reshape_workshop'
+        const refusal = reshaped ? null : checkWorkshopReplacement(board, receipt.before)
         if (refusal) throw refusedEdit(board, slate, operation.expectedRevision, { reason: refusal, code: 'refused', index: 0, kind: 'undo_workshop_edit', laneId: null })
         next = validateWorkshop(receipt.before)
         // Undoing an edit that added cards takes them away again: reported (and held) as any removal is.

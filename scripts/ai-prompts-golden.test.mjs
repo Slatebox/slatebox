@@ -8,6 +8,9 @@
 // and its exec sites when the engine's slate keys gained style and its fonts the slate styles' faces (the exec client's
 // typings are generated from the engine contract; no prompt text changed), and again when the plan's operations gained
 // descriptions of every field (count required on add_nodes, the fields by kind: smart-component-freeform; declarations only).
+// Board reshape in place (feat/board-reshape-in-place, 2026-12-05): lane chat's instructions say to reshape this same board
+// (and never to keep a proposal it has not made), its tool gained reshape, and exec's plan types name reshape_workshop,
+// so laneChat and exec:first, exec:fix and exec:noChange were captured again; no other site changed a byte.
 // Pros and cons weigh (library-clean, 2026-12-02): the engine's edit table gained set_weighing (and lane chat its
 // phrases), so laneChat and the two library review sites were captured again; no other site changed a byte.
 // Infographics on the canvas-polish/agent-places/multi-team main (2026-12-03): six sites born in the registry

@@ -21,6 +21,8 @@ import { readQuizKey } from 'slateboxjs/workshops/model'
 import { learn } from '../learn/meteor'
 import { storeTradePictures, storeWorkshopPictures } from './workshop-pictures.mjs'
 import { recordedUndo, replaceWorkshop } from './workshop-replace.mjs'
+import { reshapeBoard } from '../../imports/api/common/board-reshape.mjs'
+import { HOW_NOTE_ID, howItWorksText, rebuiltNoteLines } from '../first-slate-board.mjs'
 import { moverName } from '../../imports/api/common/mover-name.mjs'
 import { storeFile } from '../common/fileStore'
 import { MAIN_BOARD, boardIdPattern, boardRecordId, boardSaveWrite, boardRecords, boardsCounter, boardsCounterRecordId, slateAsBoard, slateBoards } from '../../imports/api/common/slate-boards.mjs'
@@ -189,11 +191,19 @@ Meteor.methods({
         throw new Meteor.Error('refused', reason, { revision: slate.creative.revision, model: slate.creative.model, ...(laneId && { laneId }), ...(limits && { limits }) })
       }
       model = { ...model, workshop: replaced.workshop }
-      undo = replaced.undone ? null : recordedUndo(before, revision + 1, this.userId)
+      // An Undo of a reshape (another structure or kind, creativeSlates.reshape) records the reshaped board in turn, so Redo
+      // puts it back the same way: a whole save could not make it (the board keeps its kind and its lanes otherwise).
+      undo = replaced.undone ? (reshapedBetween(before, replaced.workshop) ? { revision: revision + 1, by: this.userId, workshop: before } : null)
+        : recordedUndo(before, revision + 1, this.userId)
     }
     if (!await storeModel(slate, config, model, revision, this.userId, null, null, undo, access.slateBase)) throw stale()
     await rememberInvitedEdit(this.userId, slate, shareId)
     return revision + 1
+  },
+
+  // The board reshaped in place, kept from its chat's preview (reshapeSave).
+  'creativeSlates.reshape'(shareId, revision, input, boardId) {
+    return reshapeSave({ userId: this.userId, shareId, boardId, revision, input })
   },
 
   // A workshop played on its canvas: moves and renames, made here on the workshop as it stands
@@ -289,6 +299,53 @@ async function ruleSetter(userId) {
 }
 
 const stale = () => new Meteor.Error('stale', 'A teammate changed this slate. Try your change on the latest version.')
+
+// Two boards of different structure: another kind, or other lanes (a reshape and its Undo).
+const reshapedBetween = (a, b) => (a?.kind ?? null) !== (b?.kind ?? null) || (a?.lanes ?? []).map(lane => lane.id).join() !== (b?.lanes ?? []).map(lane => lane.id).join()
+
+/**
+ * A board reshaped in place (board-reshape.mjs): the board's chat proposed new columns for THIS board with every card
+ * moved into them, and the person kept it (or their agent asked for it: smartComponents.reshape and refine). It is made
+ * again here from what was asked (`input`: { spec, commands }) on the board as stored, so the page never sends a board:
+ * every card is kept, and the rules of the columns that stay hold. Another structure or kind is not a change a whole save
+ * makes, so it is stored as it is, with the board before it recorded as this person's Undo (and Redo: see save). A
+ * first-run board's "How this board works" note is written again for the new board. → { revision, model, note? }
+ */
+export async function reshapeSave({ userId, shareId, boardId, revision, input }) {
+  const boardKey = readBoardId(boardId)
+  if (!userId || !validKey(shareId) || !Number.isSafeInteger(revision) || revision < 0 || !boardKey) throw unavailable()
+  const commands = input?.commands ?? []
+  if (!input || typeof input !== 'object' || !input.spec || !Array.isArray(commands) || commands.length > 12 ||
+      commands.some(command => typeof command !== 'string' || !command.trim() || command.length > 1000)) throw new Meteor.Error('invalid-model', 'That change could not be saved.')
+  const access = await resolveCreativeSlate(shareId, userId)
+  if (!access?.canEdit) throw unavailable()
+  const slate = slateAsBoard(access.slateBase, boardKey)
+  if (!slate || slate.creative?.model?.kind !== 'workshop') throw unavailable()
+  if (slate.creative.revision !== revision) throw stale()
+  const before = slate.creative.model.workshop
+  const account = await Meteor.users.findOneAsync(userId, { fields: { 'profile.name': 1, username: 1, isAnonymous: 1 } })
+  let made
+  try { made = reshapeBoard(before, input.spec, commands, { by: moverName(account) }) } catch (error) {
+    throw new Meteor.Error('refused', String(error?.message || 'That change could not be saved.').slice(0, 300))
+  }
+  const config = creativeSlates.get('workshop')
+  let model
+  try { model = config.normalize({ kind: 'workshop', version: 1, workshop: made.workshop }) } catch { throw new Meteor.Error('invalid-model', 'That change could not be saved.') }
+  // The first board's "How this board works" note named the old board's tasks: it says the new board's words.
+  let drawing = null, note = null
+  if (boardKey === MAIN_BOARD) {
+    const drawn = await Slates.findOneAsync({ _id: slate._id }, { fields: { nodes: 1, lastSaved: 1 } })
+    const how = (drawn?.nodes ?? []).find(node => node?.options?.id === HOW_NOTE_ID)
+    if (how) {
+      note = { id: HOW_NOTE_ID, text: howItWorksText(rebuiltNoteLines(model.workshop)).text }
+      if (how.options.text !== note.text) drawing = { nodes: drawn.nodes.map(node => node === how ? { ...node, options: { ...node.options, text: note.text } } : node), lastSaved: drawn.lastSaved ?? null }
+    }
+  }
+  const undo = { revision: revision + 1, by: userId, workshop: before }
+  if (!await storeModel(slate, config, model, revision, userId, drawing, null, undo, access.slateBase)) throw stale()
+  await rememberInvitedEdit(userId, slate, shareId)
+  return { revision: revision + 1, model, said: made.said, ...(note && { note }) }
+}
 
 // Store a model on the revision it was made on, through the save core. False when the slate has
 // moved on, or the person's access has changed since it was read. `slate` is the slate as the board

@@ -19,6 +19,7 @@ import { isGuestRefusal } from '../../../api/common/guest-save.mjs'
 import { isAgentLimitRefusal } from '../../../api/billing/next-step.mjs'
 import { nativeRequestKind } from '../../../api/common/native-canvas-conversation.mjs'
 import { asksForDrawingKind, asksForSlateDrawing, slateAskAfterRefusal, unaskedRename } from '../../../api/common/slate-ask.mjs'
+import { asksReshape } from '../../../api/common/board-reshape.mjs'
 import AddStrip, { AddShort } from '../library/AddStrip'
 import ChatTurn, { ChatThinking } from '../ChatTurn'
 import { loadLibrary } from '../library/libraryBus'
@@ -104,7 +105,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   const [picked, setPicked] = useState(null)
   const board = boards.find(item => item.preview) ?? boards.find(item => item.focus) ?? boards.find(item => item.selection)
     ?? boards.find(item => item.boardId === picked) ?? shown
-  const { model, revision, preview, setPreview, selection, save, toCanvas } = board
+  const { model, revision, preview, setPreview, selection, save, toCanvas, reshape: saveReshape } = board
   const full = boards.length >= MAX_BOARDS
   const map = Boolean(model.lanes[0].station)
   const storageKey = (map ? 'slatebox-map-studio:' : 'slatebox-workshop-studio:') + Meteor.userId() + ':' + shareId
@@ -314,7 +315,9 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       // The board in focus can't do it (no rule or edit of its own reads it): another component that
       // does is recommended, from the catalogue only, never forced. Then the AI turn, which may name one too.
       const better = focus && lib?.catalogSuggest(message, model)
-      if (better) { const turn = lib.recommendTurn(model, better); return { reply: turn.content, catalog: turn.catalog, adds: turn.adds } }
+      // A reshape of this board ("make this a roadmap", "a timeline by quarter") is this board's own turn: it changes
+      // this board in place, so no other component is suggested for it (board-reshape.mjs).
+      if (better && !asksReshape(message)) { const turn = lib.recommendTurn(model, better); return { reply: turn.content, catalog: turn.catalog, adds: turn.adds } }
       if (!access) return drawOnSlate(message)
       const answer = await viaAgent(Meteor.callAsync('workshops.laneChat', { shareId, revision, selection: context, message, history: spoken(history), ...boardOf(board) }))
       const named = answer?.recommend && lib?.catalogEntry(answer.recommend.component)
@@ -468,6 +471,8 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       // The preview is the target board's: focus stays on it until Keep or Discard.
       if (proposal.workshop) target.setPreview({ workshop: proposal.workshop, revision: proposal.revision ?? target.revision, summary: proposal.reply,
         ...(proposal.toCanvas ? { toCanvas: proposal.toCanvas } : {}), ...(proposal.diff ? { diff: proposal.diff } : {}), ...(example ? { example } : {}),
+        // the board reshaped in place: Keep saves it again from what was asked (creativeSlates.reshape)
+        ...(proposal.reshape ? { reshape: proposal.reshape } : {}),
         // the board's ready-made example, previewed when the agent's two tries failed (its note says so)
         ...(example && proposal.fallback ? { fallback: true } : {}),
         // A move the rules refuse, made only if the person says so: "Move anyway" or "Cancel", with the rule (move-anyway.mjs).
@@ -520,7 +525,8 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
         setPreview(null)
         return replyAnswer('It is a note on the canvas now.')
       }
-      const saved = await save(preview.workshop, preview.revision)
+      const reshaped = preview.reshape && saveReshape ? await saveReshape(preview.workshop, preview.revision, preview.reshape) : null
+      const saved = reshaped ? reshaped.ok : await save(preview.workshop, preview.revision)
       if (!mounted.current) return undefined
       if (!saved) {
         const why = map ? 'Could not save. Check the latest map and try again.' : 'Could not save. Check the latest workshop and try again.'
@@ -530,7 +536,10 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       // a guest's first Keep on this slate is when the save nudge asks (GuestSaveNudge, once per slate)
       markAgentKept(shareId)
       const said = preview.override ? 'Moved ' + preview.override.card + ' to ' + preview.override.lane + ' anyway. The card shows who moved it and when; ' + undoWordsHere() + ' puts it back.'
+        : reshaped ? 'Reshaped the board. Every card is on it; ' + undoWordsHere() + ' puts the board back as it was.'
         : map ? 'Saved to the map.' : 'Saved to the board.'
+      // a first-run board's "How this board works" note says the reshaped board's words (the server wrote them too)
+      if (reshaped?.note) onKept?.({ note: reshaped.note })
       append({ role: 'assistant', content: said })
       examplePreview(shareId, preview.example, 'kept')
       setPreview(null)
