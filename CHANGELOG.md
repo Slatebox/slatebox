@@ -20,6 +20,14 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.13.6] - 2026-12-06
+
+### Fixed
+
+- **new:** "X: a, b, c" is the kind X names; architecture is drawn; retro cards spread ([454ce6c2](https://github.com/Slatebox/slatebox/commit/454ce6c2527d671cfb351a53246b6b22430d6085))
+- **courses:** keyboard focus and order on the course player (TEST walk K1-K6) ([92c6ea66](https://github.com/Slatebox/slatebox/commit/92c6ea66c0bf23d29bc8cd123befc2a41e7dacd2))
+- **courses:** post-to-course review gaps: a typed byline needs a verified author account; the publish dialog says review ([febfa574](https://github.com/Slatebox/slatebox/commit/febfa5745649e1ead3ba1e33745f33a69b9aa1c0))
+
 ## [2.13.5] - 2026-12-06
 
 ### Added
@@ -2835,7 +2843,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.13.5...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.13.6...HEAD
+[2.13.6]: https://github.com/Slatebox/slatebox/compare/v2.13.5...v2.13.6
 [2.13.5]: https://github.com/Slatebox/slatebox/compare/v2.13.4...v2.13.5
 [2.13.4]: https://github.com/Slatebox/slatebox/compare/v2.13.3...v2.13.4
 [2.13.3]: https://github.com/Slatebox/slatebox/compare/v2.13.2...v2.13.3
