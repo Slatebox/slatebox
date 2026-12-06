@@ -403,7 +403,7 @@ test('a link that says what they want (?say=) opens the first run with their wor
   assert.equal((page.match(/\bsaid\b/g) || []).length, 3, 'said is only read into the field and its focus')
 })
 
-test('launch-day welcome: Show HN and Product Hunt arrivals go straight to the live launch plan', async () => {
+test('launch-day welcome: Show HN and Product Hunt arrivals go straight to the live ecosystem slate', async () => {
   const { creationRoute, launchWelcome, WELCOME_KEYS } = await import('../web/app/imports/api/common/first-slate-route.mjs')
   const { firstRunGreeting, FIRST_RUN_GREETING } = await import('../web/app/imports/api/common/first-slate-starters.mjs')
   // our own tags, any case, and the sites as referrers
@@ -414,11 +414,12 @@ test('launch-day welcome: Show HN and Product Hunt arrivals go straight to the l
   // the site passes a visit from HN on as ref=news.ycombinator.com
   assert.equal(launchWelcome({ search: '?ref=news.ycombinator.com&utm_campaign=site-home' })?.key, 'hn')
   assert.equal(launchWelcome({ search: '?ref=producthunt.com' })?.key, 'producthunt')
-  // the welcome is the team launch plan, a one-click job (no agent call), with its line while it opens
+  // the welcome is "Where Slatebox fits" (welcome-ecosystem.mjs, no agent call), with its line while it opens
   const hn = launchWelcome({ search: '?ref=hn' })
-  assert.deepEqual([hn.job, hn.with], ['ship', 'team'])
-  assert.equal(firstSlatePlan({ job: hn.job, with: hn.with }).key, 'ship.team')
-  assert.equal(hn.loading, 'Welcome, Hacker News. Opening a live launch plan, no sign-up…')
+  assert.equal(hn.slate, 'ecosystem')
+  assert.equal(hn.job, undefined)
+  assert.equal(hn.loading, 'Welcome, Hacker News. Opening a live slate, no sign-up…')
+  assert.equal(launchWelcome({ search: '?ref=producthunt' }).slate, 'ecosystem')
   // nobody else: other tags, other referrers, a tag that is not ours beats the referrer, members, a tab already welcomed
   assert.equal(launchWelcome({}), null)
   assert.equal(launchWelcome({ search: '?ref=github' }), null)
@@ -458,6 +459,9 @@ test('launch-day welcome: the server keeps only the welcome key on the first-run
   const method = fs.readFileSync(new URL('../web/app/server/methods/first-slate.js', import.meta.url), 'utf8')
   assert.match(method, /welcome: Match\.Optional\(Match\.OneOf\(null, \.\.\.WELCOME_KEYS\)\)/)
   assert.match(method, /content\.options\.firstRun\.welcome = answer\.welcome/)
+  // a welcome builds its own slate, whatever job it names; every other answer its plan, as before
+  assert.match(method, /const plan = answer\.welcome \? null : planOfAnswer\(answer\)/)
+  assert.match(method, /welcomeSlateContent\(\{ welcome: answer\.welcome, origin: Meteor\.absoluteUrl\(\) \}\)/)
   const content = firstSlateContent(firstSlatePlan({ job: 'ship', with: 'team' }))
   assert.ok(content.options.firstRun, 'the launch plan carries options.firstRun for the greeting')
   const page = fs.readFileSync(new URL('../web/app/imports/ui/components/workshop/WorkshopConversation.jsx', import.meta.url), 'utf8')

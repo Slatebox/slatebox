@@ -11,6 +11,7 @@ import {builderDescription} from '../../api/common/builder-freeform.mjs'
 import {agentLabel,firstNameOf} from '../../api/common/agent-label.mjs'
 import AddStrip,{AddShort} from './library/AddStrip'
 import ChatTurn,{ChatThinking} from './ChatTurn'
+import {firstRunGreeting} from '../../api/common/first-slate-starters.mjs'
 import {keptReply} from '../../api/common/chat-words.mjs'
 import {loadLibrary} from './library/libraryBus'
 import BoardRules from './workshop/BoardRules'
@@ -603,6 +604,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   </ConversationPanel>
   return <ConversationPanel anchor={firstTurn ? 'top' : 'bottom'} onClose={onClose} composer={composer}>
     {about}
+    {/* A launch-day welcome's slate (Show HN, Product Hunt) says hello first, until the first message. */}
+    {!history.length && board.options?.firstRun?.welcome && <ChatTurn who="slatebox" as="div">{firstRunGreeting(board.options.firstRun)}</ChatTurn>}
     {/* A save into this person's own Canva or Google that an agent asked for (MCP, exec, the API): it waits here for them. */}
     <EnterpriseSlot name="chat.pendingPlaces" shareId={shareId} />
     {brief && <Box aria-label="Opening message" sx={{my:1}}>

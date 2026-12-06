@@ -95,6 +95,7 @@ import LearnBar, { useLearnMode } from '../components/learn/LearnBar'
 import CheckBar from '../components/learn/CheckBar'
 import useComponentTaking from '../components/learn/useComponentTaking'
 import { SHEET_SETTLE_MS, drillHint, linkOrigins, slateLinkOf, stackFor, trailFocusAllows, trailKey, trailLabel } from '../../api/common/slate-links.mjs'
+import { askOfLink } from '../../api/common/ask-links.mjs'
 import { drillDirection, noteIdsOf, screenBoxIn, screenBoxOf, solidColor } from '../../api/common/drill-zoom.mjs'
 import { backgroundOf, cameraOf, drillMemory, lowerVeil, raiseVeil, rememberDrill, saveCamera, noteBackFrom } from '../common/drillVeil'
 import DrillHint from '../components/DrillHint'
@@ -239,6 +240,10 @@ export default function Canvas() {
   // A start conversation's plan just built (StartTalkPanel's Build it, then a reload): its drawing is asked of Ask Slatebox
   // once, as a starter is, so the person sees the preview and keeps it or not.
   const setStartDraw = useSetAtom(agentStarterRun)
+  // An ask chip's click (onFollowLink below): sent to Ask Slatebox as a starter is, once it is open. Null where this person
+  // may not ask here (a viewer, an embed), so the chip opens its address instead.
+  const askChipRef = React.useRef(null)
+  const askChipClick = link => Boolean(askChipRef.current) && Boolean(askOfLink(link, linkOrigins(window.location.origin)))
   React.useEffect(() => {
     if (nativeBoard?.options?.startTalk?.state !== 'built' || !id) return
     // the panel kept it under the slate's share id; the conversation is keyed by the route's id (the same for a new slate)
@@ -254,6 +259,14 @@ export default function Canvas() {
   // ?card=<id>: a card an agent left for this person (signoffs.request, evidence.request) waits in Ask Slatebox: open it.
   React.useEffect(() => { if (searchparams.get('card')) setNativeChatOpen(true) }, [searchparams.get('card')])
   const [chatMinimised,setChatMinimised] = useAtom(conversationMinimised)
+  React.useEffect(() => {
+    askChipRef.current = nativeBoard?.canConverse && id ? (text) => {
+      setNativeChatOpen(true)
+      setChatMinimised(false)
+      setStartDraw({ shareId: id, text, nonce: Date.now() })
+      return true
+    } : null
+  }, [nativeBoard?.canConverse, id])
   // The + menu's "Boards and starters" row asks for the library: Ask Slatebox opens on it (or sends the add message).
   const [libraryRequest,setLibraryRequest] = React.useState(null)
   useEffect(() => {
@@ -957,6 +970,10 @@ export default function Canvas() {
       isCommentOnly: () => !phoneViewRef.current && Boolean(accessLevel.current.isCommentOnly),
       // A note's link to another slate opens it here, in this tab (SlateTrail.jsx); web links as before.
       onFollowLink: (link, event, node) => {
+        // A chip that asks (welcome-ecosystem.mjs askLink: /new?say=…&ask=1): its words go to Ask Slatebox here, as a
+        // starter does, and the conversation opens to show the preview. Where nobody may edit, it opens as a link.
+        const asked = askOfLink(link, linkOrigins(window.location.origin))
+        if (asked && askChipRef.current) return askChipRef.current(asked)
         const to = slateLinkOf(link, linkOrigins(window.location.origin))
         if (!to || !openSlateRef.current || !trailOnRef.current) return false
         openSlateRef.current(to.shareId, { event, noteId: node?.options?.id ?? null, fromEngine: true })
@@ -964,6 +981,8 @@ export default function Canvas() {
       },
       linkGlyph: link => (slateLinkOf(link, linkOrigins(window.location.origin)) ? '⧉' : null),
       linkLabel: (link) => {
+        const asked = askOfLink(link, linkOrigins(window.location.origin))
+        if (asked) return `Ask Slatebox: ${asked}`
         const to = slateLinkOf(link, linkOrigins(window.location.origin))
         if (!to) return 'Open link'
         const name = slateNamesRef.current.get(to.shareId)
@@ -989,9 +1008,10 @@ export default function Canvas() {
       },
       // A click on such a note that drills to another slate here opens it (a part's "10 containers ›"), as
       // the nested-slate trail does; Shift or Cmd/Ctrl still select it (drill-links.mjs opensOnClick).
-      followLinkOnClick: (node, link) => Boolean(trailOnRef.current) && opensOnClick({
+      // An ask chip answers one click too (Shift or Cmd/Ctrl still select it to move or restyle it).
+      followLinkOnClick: (node, link) => askChipClick(link) || (Boolean(trailOnRef.current) && opensOnClick({
         text: node?.options?.text, link, kept: maintainedRef.current.has(node?.options?.id ?? node?.id), origin: window.location.origin,
-      }),
+      })),
     }
 
     // Destroy any prior slate before creating a new one (a canvas switch that re-runs
@@ -1023,7 +1043,7 @@ export default function Canvas() {
     // authored through the conversation.
     const authored = sBase.creative?.model?.kind === 'workshop' ? sBase.creative.model.workshop : null
     const openConversation = authored ? window.innerWidth >= 1000 || Boolean(authored.lanes?.[0]?.station && !sBase.creative.revision) || Boolean(sBase.options?.firstRun && !sBase.creative.revision)
-      : !sBase.creative && Boolean(isNew || sBase.options?.creationBrief || sBase.nativeConversationRevision || !(sBase.nodes||[]).length)
+      : !sBase.creative && Boolean(isNew || sBase.options?.creationBrief || sBase.nativeConversationRevision || !(sBase.nodes||[]).length || sBase.options?.firstRun?.welcome)
     // (a start conversation's slate, firstSlate.open, carries creationBrief: Ask Slatebox opens beside it at every width)
     // A phone's view mode opens clean: Ask Slatebox waits under the canvas until it is asked for. Editing on a phone,
     // it opens by itself only for a slate that starts as a conversation (a start talk, the agent building from

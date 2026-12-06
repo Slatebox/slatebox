@@ -68,19 +68,22 @@ export function linkedWords(search = '') {
 
 // A launch-day welcome (Show HN, Product Hunt): someone arriving from one of them, by our own ?ref= tag or by the
 // site's address as the referrer, who is not a member and has not had one in this tab, gets one friendly line and goes
-// straight to a live example: the team launch plan, built like any first-run job (no agent call, nothing metered).
+// straight to a live slate: "Where Slatebox fits" (welcome-ecosystem.mjs), drawn by the server like any first-run board
+// (no agent call, nothing metered). Owner 2026-12-06: the team launch plan it opened before told an HN reader nothing
+// about Slatebox; this page shows where Slatebox sits among the canvases and their agents.
 export const WELCOMED_KEY = 'slatebox.welcomed'
 export const LAUNCH_WELCOMES = Object.freeze({
   hn: { name: 'Hacker News', refs: ['hn', 'show-hn', 'showhn', 'hackernews', 'hacker-news'], hosts: ['news.ycombinator.com'] },
   producthunt: { name: 'Product Hunt', refs: ['producthunt', 'product-hunt', 'ph'], hosts: ['producthunt.com', 'www.producthunt.com'] },
 })
 export const WELCOME_KEYS = Object.freeze(Object.keys(LAUNCH_WELCOMES))
-const WELCOME_JOB = Object.freeze({ job: 'ship', with: 'team' })
+/** The slate a launch-day welcome opens (server/first-slate-board.mjs welcomeSlateContent). */
+export const WELCOME_SLATE = 'ecosystem'
 
 const hostOf = (referrer) => { try { return new URL(referrer).hostname.toLowerCase() } catch { return '' } }
 
 /**
- * The welcome for this arrival, or null: { key, name, job, with, loading }. welcomed: this tab already had one
+ * The welcome for this arrival, or null: { key, name, slate, loading }. welcomed: this tab already had one
  * (sessionStorage WELCOMED_KEY), so a later "Create slate" in the same visit opens the first run as usual.
  */
 export function launchWelcome({ search = '', referrer = '', member = false, welcomed = false } = {}) {
@@ -94,7 +97,7 @@ export function launchWelcome({ search = '', referrer = '', member = false, welc
   const key = WELCOME_KEYS.find(k => named(k, ref || host))
   if (!key) return null
   const { name } = LAUNCH_WELCOMES[key]
-  return { key, name, ...WELCOME_JOB, loading: `Welcome, ${name}. Opening a live launch plan, no sign-up…` }
+  return { key, name, slate: WELCOME_SLATE, loading: `Welcome, ${name}. Opening a live slate, no sign-up…` }
 }
 
 export function creationRoute({ hash = '', search = '', profileStart = null, member = false, stored = null, tiles = 0, referrer = '', welcomed = false, wide = false, startSave = false }) {

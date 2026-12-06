@@ -50,5 +50,7 @@ const WELCOME_NAMES = { hn: 'Hacker News', producthunt: 'Product Hunt' }
 /** The first line on a first-run slate: with a launch-day welcome (options.firstRun.welcome), it says hello first. */
 export function firstRunGreeting(firstRun) {
   const name = WELCOME_NAMES[firstRun?.welcome]
+  // the launch-day page, "Where Slatebox fits" (welcome-ecosystem.mjs): its chips and these starters draw beside it
+  if (name && firstRun?.key === 'welcome.ecosystem') return `Welcome, ${name}. This slate is live and yours, no sign-up needed. Click a chip on the page or a starter here, and the agent draws it beside the page.`
   return name ? `Welcome, ${name}. This slate is live and yours, no sign-up needed. Try a starter, or just say what to change.` : FIRST_RUN_GREETING
 }
