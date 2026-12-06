@@ -168,8 +168,13 @@ export const READABLE_ZOOM = 0.6
  * out only as far as it needs, never below READABLE_ZOOM (and never in, for someone already further
  * out). If it still does not fit, the view shows its start, the caption and first steps, and the
  * rest is a pan away.
+ *
+ * `sheetUnder`: Ask Slatebox sits under the canvas (narrower than 1000px), leaving the canvas a short strip. There,
+ * someone already zoomed out past READABLE_ZOOM (a phone opens the welcome page at about 19%) reads nothing at their
+ * zoom anyway, so a preview that does not fit at it is zoomed out until it does: shown whole, not cut off at the
+ * strip's foot, behind the sheet (kc3/kc4 walks at 390, 2026-12-06). Beside the canvas nothing changes.
  */
-export function previewView(box, view, { margin = 24, readable = READABLE_ZOOM } = {}) {
+export function previewView(box, view, { margin = 24, readable = READABLE_ZOOM, sheetUnder = false } = {}) {
   if (!box || !view || !(view.width > 0) || !(view.height > 0) || !(view.zoom > 0)) return null
   const needW = box.width + margin * 2, needH = box.height + margin * 2
   if (needW <= view.width && needH <= view.height) {
@@ -180,7 +185,7 @@ export function previewView(box, view, { margin = 24, readable = READABLE_ZOOM }
   }
   const pxW = view.width * view.zoom, pxH = view.height * view.zoom
   const fit = Math.min(pxW / needW, pxH / needH)
-  const zoom = Math.min(view.zoom, Math.max(readable, fit))
+  const zoom = sheetUnder && view.zoom < readable ? Math.min(view.zoom, fit) : Math.min(view.zoom, Math.max(readable, fit))
   const width = pxW / zoom, height = pxH / zoom
   const x = needW <= width ? box.x + box.width / 2 - width / 2 : box.x - margin
   const y = needH <= height ? box.y + box.height / 2 - height / 2 : box.y - margin

@@ -20,6 +20,11 @@ const short = '@media (max-height:500px)'
 // Product Hunt" line hidden under them (arrival-friction-2).
 const under = '@media (max-width:999.98px)'
 export const UNDER_CANVAS_HISTORY_MIN = 'min(132px, 28dvh)'
+// How much of the screen the panel may take under the canvas: 57% while talking; 38% while a preview is drawn on the
+// canvas (`previewRoom`), so what the agent made has room above the sheet (at 390x844 the canvas strip was 243px and a
+// big drawing placed below the welcome page was framed behind the sheet; the kc3/kc4 walks, 2026-12-06).
+export const UNDER_CANVAS_SHARE = '57dvh'
+export const UNDER_CANVAS_PREVIEW_SHARE = '38dvh'
 
 // A page that reloads to show what was kept asks the message box to take focus when it is back.
 const focusKey = 'slatebox:conversation-focus'
@@ -51,7 +56,7 @@ function takeFocusAfterReload(shareId) {
  * puts its name under the page's own heading (h3 inside a section); inline, the name can take focus
  * (data-conversation-title), so the talk can be announced the moment it opens.
  */
-export default function ConversationPanel({ onClose, children, composer, anchor = 'bottom', title = 'Ask Slatebox', inline = false, returnFocus = '[data-conversation-toggle]', headingLevel = 'h2' }) {
+export default function ConversationPanel({ onClose, children, composer, anchor = 'bottom', title = 'Ask Slatebox', inline = false, returnFocus = '[data-conversation-toggle]', headingLevel = 'h2', previewRoom = false }) {
   const history = useRef(null)
   const grown = useRef(0)
   // In sight: a conversation the slate opened by itself is here now (its button closes it after a moment).
@@ -83,14 +88,15 @@ export default function ConversationPanel({ onClose, children, composer, anchor 
   }
   // In a page's column: as wide as the column, a bordered card of its own height, under nothing.
   const placed = inline ? {zIndex:'auto',width:'100%',height:'min(70dvh, 640px)',maxHeight:'none',border:1,borderColor:'divider',borderRadius:2,[wide]:{width:'100%'}} : {}
-  return <Paper component="aside" square={!inline} elevation={inline ? 0 : 3} aria-label={title} sx={{position:'relative',zIndex:1200,flexShrink:0,boxSizing:'border-box',
+  const underHeight = `min(${previewRoom ? UNDER_CANVAS_PREVIEW_SHARE : UNDER_CANVAS_SHARE}, max(130px, calc(100dvh - 250px - var(--sb-cookie-room, 0px))))`
+  return <Paper component="aside" square={!inline} elevation={inline ? 0 : 3} aria-label={title} data-preview-room={previewRoom ? '' : undefined} sx={{position:'relative',zIndex:1200,flexShrink:0,boxSizing:'border-box',
     display:'flex',flexDirection:'column',minHeight:0,width:'auto',borderTop:1,borderColor:'divider',
     // Under the canvas, it leaves the canvas at least 130px (after the header, the bar under it and an
     // unanswered cookie notice), so what a preview draws can be seen before it is kept; but it keeps
-    // 130px itself, for the reason and Keep and Discard.
-    maxHeight:'min(57dvh, max(130px, calc(100dvh - 250px - var(--sb-cookie-room, 0px))))',
+    // 130px itself, for the reason and Keep and Discard. A preview on the canvas gets more of the screen (previewRoom).
+    maxHeight:underHeight,
     // Held sideways, it takes all of that, and the conversation gets what the message box leaves.
-    '@media (max-height:500px) and (max-width:999.98px)':{height:'min(57dvh, max(130px, calc(100dvh - 250px - var(--sb-cookie-room, 0px))))'},
+    '@media (max-height:500px) and (max-width:999.98px)':{height:underHeight},
     [wide]:{width:344,maxHeight:'none',borderTop:0},...placed}}>
     <Box sx={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:1,flex:'none',px:2.5,pt:1.5,pb:.5,[wide]:{pt:2.5},[short]:{pt:.5,pb:0}}}>
       <Typography component={headingLevel} variant="h6" tabIndex={inline ? -1 : undefined} data-conversation-title={inline ? '' : undefined} sx={inline ? {outline:'none'} : undefined}>{title}</Typography>

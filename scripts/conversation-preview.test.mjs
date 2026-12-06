@@ -3,6 +3,7 @@
 // line to a preview note.
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { readFileSync } from 'node:fs'
 import { nativeCanvasDraft } from '../web/app/imports/api/common/native-canvas-conversation.mjs'
 import { nativeSlateFromBrief } from '../web/app/imports/api/common/native-diagram-brief.mjs'
 import { canvasOfWrites } from '../web/app/server/exec/conversation.mjs'
@@ -230,4 +231,47 @@ test('cards a proposal adds past its board\'s frame are brought into view with i
 
 test('READABLE_ZOOM keeps a preview note\'s text legible', () => {
   assert.ok(READABLE_ZOOM >= 0.5 && READABLE_ZOOM < 1)
+})
+
+// 390 walks (kc3 x390-2, kc4 a390-1, 2026-12-06): on a phone Ask Slatebox sits under the canvas, which keeps a strip
+// 243px tall at 390x844, and the welcome page opens at about 19%. A big drawing placed below the page (3060x2400) was
+// framed by its top-left at 19%, so most of it lay past the strip's foot, behind the sheet: 2 of 13 notes in sight.
+test('under the canvas, a preview too big for a zoomed-out phone is zoomed out until it is whole, never cut off behind the sheet', () => {
+  const zoom = 390 / 2100
+  const phone = view(-50, 1470, 2100, 243 / zoom, zoom)
+  for (const box of [{ x: 0, y: 2270, width: 3060, height: 2455 }, { x: 2160, y: -52, width: 2581, height: 1647 }]) {
+    const next = previewView(box, phone, { sheetUnder: true })
+    assert.ok(next && inside(box, next), JSON.stringify({ box, next }))
+    assert.ok(390 / next.width <= zoom + 1e-9, 'never zoomed in')
+    assert.equal(Math.round(next.width / next.height * 100), Math.round(phone.width / phone.height * 100), 'the canvas keeps its shape')
+  }
+  // What fits at the person's zoom is only panned to, as before.
+  const small = { x: 0, y: 2400, width: 340, height: 472 }
+  const panned = previewView(small, phone, { sheetUnder: true })
+  assert.equal(panned.width, phone.width)
+  assert.ok(inside(small, panned))
+})
+
+test('beside the canvas (a desktop) and at a readable zoom, a preview is framed exactly as before', () => {
+  const big = { x: 0, y: 2270, width: 3060, height: 2455 }
+  const desk = view(0, 0, 1096 / 0.19, 756 / 0.19, 0.19)
+  assert.deepEqual(previewView(big, desk), previewView(big, desk, { sheetUnder: false }))
+  // Beside the canvas, someone zoomed out past readable keeps their zoom; the preview's start is shown.
+  assert.equal(previewView(big, desk).width, desk.width)
+  // A phone at a readable zoom still shows the start of a long preview at READABLE_ZOOM, not specks.
+  const box = { x: 40, y: -12, width: 24 * 260, height: 140 }
+  assert.deepEqual(previewView(box, view(0, 0, 390, 380, 1), { sheetUnder: true }), previewView(box, view(0, 0, 390, 380, 1)))
+})
+
+test('the phone gives a canvas preview room: the sheet shrinks while it is shown, and the camera knows the sheet is under the canvas', () => {
+  const read = (path) => readFileSync(new URL('../web/app/imports/ui/components/' + path, import.meta.url), 'utf8')
+  const panel = read('ConversationPanel.jsx'), native = read('NativeCanvasConversation.jsx'), hook = read('useConversationPreview.js')
+  assert.match(panel, /export const UNDER_CANVAS_SHARE = '57dvh'/)
+  assert.match(panel, /export const UNDER_CANVAS_PREVIEW_SHARE = '38dvh'/)
+  assert.match(panel, /previewRoom \? UNDER_CANVAS_PREVIEW_SHARE : UNDER_CANVAS_SHARE/)
+  // Beside the canvas (1000px and wider) the panel is not capped at all: the desktop is unchanged.
+  assert.match(panel, /\[wide\]:\{width:344,maxHeight:'none',borderTop:0\}/)
+  assert.match(native, /<ConversationPanel [^>]*previewRoom=\{Boolean\(draft\?\.canvas && !stale\)\}/)
+  assert.match(hook, /matchMedia\?\.\('\(max-width:999\.98px\)'\)/)
+  assert.equal((hook.match(/previewView\([^\n]*\{ sheetUnder: sheetUnderCanvas\(\) \}\)/g) || []).length, 2, 'a drawing and a board draft both')
 })
