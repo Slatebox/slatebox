@@ -32,6 +32,7 @@ import {
 } from '../../../api/common/learn/course-play.mjs'
 import { MOMENT_READ_SECONDS } from '../../../api/common/learn/course-model.mjs'
 import { mountPresentation } from '../presentations/liveDeckStack.mjs'
+import { rectOfNote } from '../../common/viewCull.mjs'
 import { phoneSlate, phoneStep, playsPhone } from '../../../api/common/learn/course-phone-play.mjs'
 import { nextCourseWords, recallTour } from '../../../api/common/learn/recall.mjs'
 import { delightFor, finaleDelightEvent, recallDelight } from '../../../api/common/delight.mjs'
@@ -208,8 +209,10 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
     const b = specs.current.get(id)
     const host = hostRef.current
     if (!p?.paused?.() || !b || !host) return
+    // A note the view cull set aside (outside the stop's pinned box) is laid out for its measure: display:none would
+    // read as nothing, never as cut off (viewCull.mjs rectOfNote).
     const rects = [b.prompt, b.reveal?.note].filter(Boolean)
-      .map((note) => host.querySelector(`g[data-node-id="${String(note).replace(/["\\]/g, '')}"]`)?.getBoundingClientRect())
+      .map((note) => rectOfNote(host.querySelector(`g[data-node-id="${String(note).replace(/["\\]/g, '')}"]`)))
       .filter(Boolean)
     if (answerCutOff(rects, host.getBoundingClientRect())) p.resume?.()
   }
