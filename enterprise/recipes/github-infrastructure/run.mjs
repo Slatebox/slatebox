@@ -108,6 +108,11 @@ export default async function run(ctx) {
   for (const repo of touched) {
     try {
       const head = await github.head(repo)
+      // whether GitHub says the repository is private, and when, kept on every run as the code recipe does:
+      // "Anyone with the link can view the architecture" opens a public repository's slates and closes
+      // them once it is made private or not read again lately (server/recipes/public-view.mjs)
+      const visibility = typeof head.private === 'boolean' ? { private: head.private, visibilityAt: now } : {}
+      cursor.repos[repo] = { ...(cursor.repos[repo] || {}), ...visibility }
       const stored = (await ctx.ledger.get(`facts:${repo}`)) ?? null
       const scan = await infraFactsAt(github, repo, head.sha, { config, stored })
       stats.repos += 1
@@ -126,7 +131,7 @@ export default async function run(ctx) {
       ctx.log('info', `scan_${scan.mode}`, `${repo} @ ${shortSha(head.sha)}: ${model.resources.length} resources, ${model.clusters.length} clusters, ${model.deploys.length} deploy workflows`)
       if (!before || resourceKeys(before) !== resourceKeys(model) || (before.deploys || []).length !== model.deploys.length)
         ctx.emit('infrastructure.updated', { repo, sha: head.sha, resources: model.resources.length, clusters: model.clusters.length, workflows: model.deploys.length })
-      cursor.repos[repo] = { sha: head.sha, at: now }
+      cursor.repos[repo] = { ...cursor.repos[repo], sha: head.sha, at: now }
     } catch (error) {
       if (!unreadableRepo(error)) throw error
       ctx.log('warn', 'repo_unreadable', unreadableWords(repo))

@@ -1,0 +1,157 @@
+// Living architecture: infrastructure gets the code recipe's "Anyone with the link can view the
+// architecture" (owner decision 2026-12-06: match the code recipe): same words, same choices, same default
+// (on for public repositories, off for private ones), applied on every run to the slates it keeps for a
+// repository (overview, each cluster, How it ships) through the same mechanism as the code recipe since
+// v2.13.5 (public-view.mjs linkSharingPlan + runner shareByLink). Its status slate, the runtime map and
+// the Drift board stay with the team.
+// Run: node --import ./scripts/enterprise-resolve.mjs --test scripts/recipe-infra-public-view.test.mjs
+import assert from 'node:assert/strict'
+import { generateKeyPairSync, randomBytes } from 'node:crypto'
+import { test } from 'node:test'
+import INFRA from '../enterprise/recipes/github-infrastructure/index.mjs'
+import { manifest as infraManifest } from '../enterprise/recipes/github-infrastructure/manifest.mjs'
+import { manifest as codeManifest } from '../enterprise/recipes/github-architecture/manifest.mjs'
+import { memoryCollection } from '../enterprise/server/recipes/vendors/github/store.mjs'
+import { createVendor } from '../enterprise/server/recipes/vendors/github/index.mjs'
+import { createPublicView, INFRASTRUCTURE_RECIPE, linkSharingPlan, publicViewOf, repoOfRoleKey } from '../enterprise/server/recipes/public-view.mjs'
+import { configFields, selectValue } from '../enterprise/client/recipes/recipesModel.mjs'
+import { INFRA_PUBLIC_ROLES } from '../web/app/imports/api/common/architecture-public.mjs'
+import { loadMasterKey } from '../web/app/server/metering/vault.mjs'
+import { createFakeGithub } from './fakes/github-api.mjs'
+import { createRecipeWorld } from './fakes/recipe-world.mjs'
+
+const NOW = Date.UTC(2026, 11, 6, 12)
+const REPO = 'acme/ops'
+
+test('the setting: the code recipe\'s, word for word, with its default', () => {
+  const infra = infraManifest.configSchema.properties.publicView
+  const code = codeManifest.configSchema.properties.publicView
+  for (const k of ['type', 'enum', 'default', 'title', 'x-slatebox-labels']) assert.deepEqual(infra[k], code[k], k)
+  assert.equal(infra.default, 'public-repos')
+  assert.equal(infra['x-slatebox-labels']['public-repos'], 'On for public repositories, off for private ones')
+  const field = configFields(infraManifest.configSchema).find((f) => f.key === 'publicView')
+  assert.equal(field.kind, 'select')
+  assert.equal(selectValue(field, undefined), 'public-repos', 'the select shows the default while nothing is set')
+})
+
+const instanceOf = ({ isPrivate = false, mode, state = 'active', visibilityAt = NOW } = {}) => ({
+  _id: 'gi1', recipeId: INFRASTRUCTURE_RECIPE, state, ownerId: 'ana', projectId: 'p1',
+  config: { repos: [REPO], ...(mode && { publicView: mode }) },
+  cursor: { repos: { [REPO]: { private: isPrivate, visibilityAt, sha: 'abc' } } },
+  slateMap: {
+    'recipe-status': 's-status',
+    [`infra-overview/${REPO}`]: 's-overview',
+    [`infra-cluster/cl:${REPO}:prod-cluster`]: 's-cluster',
+    [`infra-deploys/${REPO}`]: 's-deploys',
+    'infra-runtime/runtime': 's-runtime',
+    'infra-drift/drift': 's-drift',
+  },
+})
+
+test('which slates open: a public repository\'s overview, clusters and How it ships; never status, runtime map or Drift', () => {
+  assert.deepEqual([...INFRA_PUBLIC_ROLES], ['infra-overview', 'infra-cluster', 'infra-deploys'])
+  assert.equal(repoOfRoleKey(`infra-cluster/cl:${REPO}:prod-cluster`), REPO)
+  assert.equal(repoOfRoleKey(`infra-overview/${REPO}`), REPO)
+  assert.equal(repoOfRoleKey('infra-runtime/runtime'), null)
+  const open = instanceOf()
+  for (const id of ['s-overview', 's-cluster', 's-deploys']) assert.deepEqual(publicViewOf(open, id, NOW)?.repo, REPO, id)
+  for (const id of ['s-status', 's-runtime', 's-drift']) assert.equal(publicViewOf(open, id, NOW), null, id)
+  assert.equal(publicViewOf(open, 's-overview', NOW).indexable, false, 'search engines are asked not to list it')
+})
+
+test('the default follows GitHub: a private repository stays with the team; "all" opens it; "none" keeps everything', () => {
+  assert.equal(publicViewOf(instanceOf({ isPrivate: true }), 's-overview', NOW), null)
+  assert.ok(publicViewOf(instanceOf({ isPrivate: true, mode: 'all' }), 's-overview', NOW))
+  assert.equal(publicViewOf(instanceOf({ mode: 'none' }), 's-overview', NOW), null)
+  assert.equal(publicViewOf(instanceOf({ visibilityAt: NOW - 3 * 24 * 3600 * 1000 }), 's-overview', NOW), null, 'not read lately: private')
+  assert.equal(publicViewOf(instanceOf({ state: 'draft' }), 's-overview', NOW), null)
+})
+
+test('linkSharingPlan: the same plan the code recipe gets, for the infrastructure\'s own slates', () => {
+  assert.deepEqual(linkSharingPlan(instanceOf(), NOW), [{ slateId: 's-overview', open: true }, { slateId: 's-cluster', open: true }, { slateId: 's-deploys', open: true }])
+  const closed = { ...instanceOf({ mode: 'none' }), linkOpened: { 's-overview': true } }
+  assert.deepEqual(linkSharingPlan(closed, NOW), [{ slateId: 's-overview', open: false }], 'only a link the recipe opened closes')
+})
+
+test('the app\'s hook finds the infrastructure recipe too', async () => {
+  const asked = []
+  const instances = { find: (query) => { asked.push(query); return { toArray: async () => [instanceOf()] } } }
+  const view = createPublicView({ instances, now: () => NOW })
+  assert.ok(await view({ _id: 's-overview', projectId: 'p1' }))
+  assert.ok(asked[0].recipeId.$in.includes(INFRASTRUCTURE_RECIPE))
+  assert.ok(asked[0].recipeId.$in.includes('github-architecture'))
+  assert.equal(await view({ _id: 's-drift', projectId: 'p1' }), null)
+})
+
+const FILES = Object.freeze({
+  'k8s/app.yaml': 'apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: api\n  namespace: shop\nspec:\n  template:\n    spec:\n      containers:\n        - name: api\n          image: ghcr.io/acme/api:1.2.3\n---\napiVersion: v1\nkind: Service\nmetadata:\n  name: api\n  namespace: shop\nspec:\n  selector:\n    app: api\n',
+  'Dockerfile': 'FROM node:22-alpine\nEXPOSE 3000\nCMD ["node", "server.js"]\n',
+  '.github/workflows/deploy.yml': 'name: Deploy\non:\n  push:\n    branches: [main]\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: docker/build-push-action@v6\n        with:\n          push: true\n          tags: ghcr.io/acme/api:latest\n  deploy:\n    needs: build\n    environment: production\n    runs-on: ubuntu-latest\n    steps:\n      - run: kubectl apply -f k8s/\n',
+})
+
+async function setup({ isPrivate = false } = {}) {
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  const github = createFakeGithub({ now: () => NOW })
+  github.addRepo(REPO, { files: FILES, isPrivate })
+  const collections = { installations: memoryCollection(), deliveries: memoryCollection(), appSettings: memoryCollection(), flows: memoryCollection() }
+  const settings = { appId: '123', slug: 'slatebox', clientId: 'Iv1.abc', clientSecret: 'cs_test', privateKey: privateKey.export({ type: 'pkcs1', format: 'pem' }), webhookSecret: 'whsec_github_app_test' }
+  const vendor = createVendor({
+    collections, master: loadMasterKey({ SLATEBOX_KEY_ENCRYPTION_KEY: randomBytes(32).toString('base64') }), settings: () => settings,
+    fetch: github.fetch, now: () => NOW, origin: () => 'https://app.test', later: () => {},
+  })
+  const w = createRecipeWorld({ recipes: [INFRA], realVendors: { github: vendor }, now: NOW })
+  const drive = w.projects.addDrive({ ownerId: 'ana', name: 'Infrastructure' })
+  await vendor.stores.installations.upsert('42', { account: 'acme', repos: [REPO], allRepos: false, suspended: false })
+  await vendor.stores.installations.linkUser('42', 'ana')
+  return { w, drive, ana: w.person('ana') }
+}
+
+const why = (x) => JSON.stringify({ state: x?.state, error: x?.run?.error || x?.error || null, log: (x?.run?.log || x?.log || []).map((l) => `${l.code}: ${l.msg}`) })
+const sharingOf = (w, instance) => Object.fromEntries(Object.entries(instance.slateMap).map(([k, id]) => [k, w.projects.slates.get(id)?.sharing || 'private']))
+const opens = (roleKey) => INFRA_PUBLIC_ROLES.includes(roleKey.split('/')[0])
+
+async function firstRun(config, { isPrivate = false } = {}) {
+  const { w, drive, ana } = await setup({ isPrivate })
+  const { recipe } = await w.service.create(ana, drive, { recipeId: 'github-infrastructure', config: { repos: [REPO], ...config } })
+  await w.service.activate(ana, recipe.instanceId)
+  const [first] = await w.drain()
+  assert.ok(['done', 'partial'].includes(first.state), why(first))
+  return { w, ana, instance: await w.store.instances.findOne({ _id: recipe.instanceId }) }
+}
+
+test('a run records what GitHub says of each repository\'s visibility, as the code recipe does', async () => {
+  const { instance } = await firstRun({})
+  assert.equal(instance.cursor.repos[REPO].private, false)
+  assert.equal(instance.cursor.repos[REPO].visibilityAt, NOW)
+  assert.ok(instance.cursor.repos[REPO].sha, 'the scan\'s own sha is kept beside it')
+})
+
+test('by default (nothing set) a public repository\'s slates open by link; the status slate stays with the team', async () => {
+  const { w, instance } = await firstRun({})
+  const sharing = sharingOf(w, instance)
+  const opened = Object.entries(sharing).filter(([k]) => opens(k))
+  assert.ok(opened.length >= 2, JSON.stringify(sharing))
+  for (const [k, s] of opened) assert.equal(s, 'unlisted', `${k} opens to anyone with the link`)
+  const kept = Object.entries(sharing).filter(([k]) => !opens(k))
+  assert.ok(kept.length >= 1, 'the status slate is there')
+  for (const [k, s] of kept) assert.equal(s, 'private', `${k} stays with the team`)
+  assert.equal(Object.keys(instance.linkOpened || {}).length, opened.length)
+})
+
+test('a private repository, or the setting off, keeps every slate with the team', async () => {
+  for (const [config, isPrivate] of [[{}, true], [{ publicView: 'none' }, false]]) {
+    const { w, instance } = await firstRun(config, { isPrivate })
+    for (const [k, s] of Object.entries(sharingOf(w, instance))) assert.equal(s, 'private', `${JSON.stringify(config)} ${isPrivate}: ${k}`)
+  }
+})
+
+test('turned off later: the next run closes the links the recipe opened', async () => {
+  const { w, ana, instance } = await firstRun({ publicView: 'public-repos' })
+  await w.service.update(ana, instance._id, { config: { ...instance.config, publicView: 'none' } })
+  await w.service.runNow(ana, instance._id)
+  const [second] = await w.drain()
+  assert.ok(['done', 'partial', 'skipped'].includes(second.state), why(second))
+  const after = await w.store.instances.findOne({ _id: instance._id })
+  for (const [k, s] of Object.entries(sharingOf(w, after))) assert.equal(s, 'private', k)
+  assert.deepEqual(after.linkOpened, {})
+})

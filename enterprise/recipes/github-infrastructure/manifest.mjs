@@ -10,8 +10,10 @@
 // Cloud and Azure through a read-only sign-in, Kubernetes through a read-only reporter in the cluster:
 // the provider registry, enterprise/server/infra), which add what is actually running and
 // mark drift. Read-only by design: it lists and describes, never changes anything; it writes nothing
-// outside Slatebox, and its slates open only for the people the project is shared with (never by
-// link alone, unlike the code recipe's). Browser-safe: data only (catalog.mjs reads it for the recipe picker).
+// outside Slatebox. Like the code recipe (owner 2026-12-06), "Anyone with the link can view the
+// architecture" opens each repository's slates read-only by link, by default only for a repository
+// GitHub says is public; its status slate, the runtime map and Drift stay with the team.
+// Browser-safe: data only (catalog.mjs reads it for the recipe picker).
 import { INFRA_PROVIDER_IDS } from '../../common/recipes/infra-providers.mjs'
 
 const REPO = { type: 'string', pattern: '^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$' }
@@ -69,6 +71,16 @@ export const manifest = Object.freeze({
           deploys: { type: 'boolean', default: true, title: 'How it ships (GitHub Actions deploy workflows)' },
           runtimeMap: { type: 'boolean', default: true, title: 'Runtime map across repositories' },
         },
+      },
+      // who opens the infrastructure's slates by their link (server/recipes/public-view.mjs), the code
+      // recipe's setting in the same words; the default follows each repository's visibility on GitHub
+      publicView: {
+        type: 'string',
+        enum: ['public-repos', 'all', 'none'],
+        default: 'public-repos',
+        title: 'Anyone with the link can view the architecture',
+        description: 'Read-only, signed in or not: they can click through, drill in and present, never edit. The status slate, the runtime map and Drift stay with your team.',
+        'x-slatebox-labels': { 'public-repos': 'On for public repositories, off for private ones', all: 'On for every repository, private ones too', none: 'Off: only people the project is shared with' },
       },
     },
   }),

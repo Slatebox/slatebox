@@ -192,10 +192,18 @@ test('two GitHub recipes are offered under Map; the folded ones stay for older i
   assert.deepEqual(groups.find((g) => g.integration === 'github').recipes.map((r) => r.id).filter((id) => id.startsWith('github-')).sort(), ['github-architecture', 'github-infrastructure'], 'the picker hides what is not listed')
   assert.ok(RECIPE_MODULES.some((m) => m.manifest.id === 'github-infrastructure'))
   assert.ok(VENDOR_FACTORIES.some((f) => f.name === 'cloudsVendorFactory'))
-  // infrastructure: read-only, no agent tokens, private (no public view), the clouds only when asked for
+  // infrastructure: read-only, no agent tokens, the clouds only when asked for
   assert.deepEqual(infraM.writes, [])
   assert.deepEqual(infraM.cost.tokensPerRun, [0, 0])
-  assert.equal(infraM.configSchema.properties.publicView, undefined)
+  // DELIBERATE CHANGE (owner decision 2026-12-06): this used to assert no public view. The owner wants
+  // infrastructure to match the code recipe: the same "Anyone with the link can view the architecture"
+  // setting, same words, same choices, same default (on for public repositories, off for private ones).
+  const infraView = infraM.configSchema.properties.publicView
+  const codeView = code.configSchema.properties.publicView
+  assert.ok(infraView, 'infrastructure has the link setting')
+  assert.deepEqual([infraView.type, infraView.enum, infraView.default, infraView.title, infraView['x-slatebox-labels']], [codeView.type, codeView.enum, codeView.default, codeView.title, codeView['x-slatebox-labels']])
+  assert.equal(infraView.default, 'public-repos')
+  assert.match(infraView.description, /status slate, the runtime map and Drift stay with your team/)
   assert.deepEqual(infraM.optional, { clouds: { scopes: ['read'], when: 'live' } })
   assert.deepEqual(infraM.configSchema.properties.live.items.properties.provider.enum, ['digitalocean', 'ovhcloud', 'vultr', 'hetzner', 'aws', 'gcp', 'azure', 'linode', 'scaleway', 'kubernetes'])
   assert.deepEqual(INFRA_PROVIDER_IDS, infraM.configSchema.properties.live.items.properties.provider.enum, 'every cloud may be named; whether Connect is on is the server\'s to say (recipe-infra-providers-wired.test.mjs)')
