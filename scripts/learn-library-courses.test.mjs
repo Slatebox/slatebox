@@ -346,12 +346,12 @@ test('a learner passes a knowledge check of a started course, and the course cou
   assert.ok(!JSON.stringify(await t.w.slates.find({ projectId: made.projectId }).toArray()).includes('a reporter asks'))
 })
 
-test("both starter courses ship with the course player; a course still held would be unpublished, never deleted (owner, 2026-12-04)", async () => {
+test("every library course ships with the course player; a course held later would be unpublished, never deleted (owner, 2026-12-04 and 2026-12-06)", async () => {
   const { SEEDED_LIBRARY_COURSES, HELD_LIBRARY_COURSES } = await import("../web/app/imports/api/common/learn/library-courses/index.mjs")
   assert.ok(!HELD_LIBRARY_COURSES.has(AI) && !HELD_LIBRARY_COURSES.has(SECURITY))
-  // the catalog's first two (2026-12-05) are TEST/preview entries only until the owner says so: production never seeds them
-  assert.deepEqual([...HELD_LIBRARY_COURSES].sort(), [AI_LITERACY, GIT, IR, RW].sort())
-  assert.deepEqual(SEEDED_LIBRARY_COURSES.map((entry) => entry.slug), [AI, SECURITY])
+  // the catalog courses (2026-12-05) played on TEST first; the owner published everything on TEST (2026-12-06): nothing held
+  assert.deepEqual([...HELD_LIBRARY_COURSES], [])
+  assert.deepEqual(SEEDED_LIBRARY_COURSES.map((entry) => entry.slug), [AI, SECURITY, IR, RW, AI_LITERACY, GIT])
   const learnMeteor = readFileSync(new URL("../web/app/server/learn/meteor.js", import.meta.url), "utf8")
   assert.match(learnMeteor, /courses: SEEDED_LIBRARY_COURSES/)
   // a held course already published is unpublished by the next start, never deleted
@@ -361,8 +361,8 @@ test("both starter courses ship with the course player; a course still held woul
   await seedCoursePack({ ...stores, newId })
   // the unpublish path stays: a seed that leaves a published course out unpublishes it (here, Security awareness)
   const held = await seedCoursePack({ ...stores, newId, courses: SEEDED_LIBRARY_COURSES.filter((entry) => entry.slug !== SECURITY) })
-  assert.deepEqual(held.unpublished, [SECURITY, IR, RW, AI_LITERACY, GIT].map((slug) => COURSE_PACK_PREFIX + slug))
-  for (const slug of [IR, RW, AI_LITERACY, GIT]) assert.equal(stores.items.docs.find((item) => item.slug === slug).status, 'unpublished', slug)
+  assert.deepEqual(held.unpublished, [COURSE_PACK_PREFIX + SECURITY])
+  for (const slug of [IR, RW, AI_LITERACY, GIT]) assert.equal(stores.items.docs.find((item) => item.slug === slug).status, 'published', slug)
   assert.equal(stores.items.docs.find((item) => item.slug === SECURITY).status, "unpublished")
   assert.equal(stores.items.docs.find((item) => item.slug === AI).status, "published")
 })

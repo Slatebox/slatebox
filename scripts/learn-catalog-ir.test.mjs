@@ -26,10 +26,10 @@ const checkKinds = (e) => Object.fromEntries(e.steps.filter((s) => s.kind === 'c
 const factsOf = (e) => e.steps.flatMap((s) => s.facts || [])
 const NIST_HOSTS = ['csrc.nist.gov', 'nvlpubs.nist.gov']
 
-test('held: previews seed both, production and a self-hosted server never do', () => {
-  assert.ok(HELD_LIBRARY_COURSES.has(IR) && HELD_LIBRARY_COURSES.has(RW))
+test('published (owner, 2026-12-06): previews, production and a self-hosted server all seed both', () => {
+  assert.ok(!HELD_LIBRARY_COURSES.has(IR) && !HELD_LIBRARY_COURSES.has(RW))
   for (const env of ['dev', 'test', 'stage']) for (const slug of [IR, RW]) assert.ok(seededLibraryCourses(env).some((e) => e.slug === slug), `${env} ${slug}`)
-  for (const env of ['prod', 'selfhost', undefined]) for (const slug of [IR, RW]) assert.ok(!seededLibraryCourses(env).some((e) => e.slug === slug), `${env} ${slug}`)
+  for (const env of ['prod', 'selfhost', undefined]) for (const slug of [IR, RW]) assert.ok(seededLibraryCourses(env).some((e) => e.slug === slug), `${env} ${slug}`)
   for (const slug of [IR, RW]) assert.ok(isCourseTopic(LIBRARY_COURSE_CATALOG[slug].topic), slug)
 })
 

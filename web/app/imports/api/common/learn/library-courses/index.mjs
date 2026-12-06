@@ -40,17 +40,15 @@ export const LIBRARY_COURSE_CATALOG = Object.freeze({
 // What to take before a course: pre-reads.mjs (data only, for the course page)
 export { LIBRARY_COURSE_PRE_READS } from './pre-reads.mjs'
 
-// Held back from the PUBLIC library on production (and on a self-hosted server) until the owner says so (owner,
-// 2026-12-04: both courses ship as course slates; each passed a full walk to a claimed badge on TEST): the first two are not held. The startup seed there leaves these out, so a held course already
-// published is unpublished (course-pack.mjs, never deleted). A preview server (dev, test, stage) seeds every course,
-// so both play end to end as course slates before they reach anyone else. The course itself stays here and in the
-// tests; drop its slug from HELD_LIBRARY_COURSES to publish it on production too.
-// Held (2026-12-05, catalog C1 and C2): Incident response for teams and Ransomware tabletop are TEST/preview entries
-// only until the owner walks them and says so.
-// The first catalog courses (catalog plan 2026-12-05: E1 AI literacy at work, C-A1 Git for teams) are TEST and preview
-// only: built on the camera 2 journeys, walked to a badge in the player harness, held from production until the owner
-// OKs them.
-export const HELD_LIBRARY_COURSES = Object.freeze(new Set(['incident-response', 'ransomware-tabletop', 'ai-literacy-at-work', 'git-for-teams']))
+// Held back from the PUBLIC library on production (and on a self-hosted server) until the owner says so. The startup
+// seed there leaves a held course out, so a held course already published is unpublished (course-pack.mjs, never
+// deleted). A preview server (dev, test, stage) seeds every course, so each plays end to end as a course slate before it
+// reaches anyone else. The course itself stays here and in the tests; add its slug to HELD_LIBRARY_COURSES to hold it,
+// drop it to publish it on production too.
+// Nothing is held (owner, 2026-12-06: publish everything on TEST): AI from 2010 to 2026 and Security awareness
+// (2026-12-04), then the first catalog courses that played on TEST: Incident response for teams and Ransomware tabletop
+// (catalog C1 and C2), AI literacy at work (E1) and Git for teams (C-A1).
+export const HELD_LIBRARY_COURSES = Object.freeze(new Set([]))
 /**
  * The versions production and self-hosted servers seeded before the owner flipped them to the newest (owner,
  * 2026-12-06: AI from 2010 to 2026 and Security awareness serve the versions TEST serves, no callouts, camera journeys,
