@@ -7,10 +7,13 @@ import { syncModelPlans } from './sync.mjs'
 import { boardOfChart } from './boards.mjs'
 import { BOARD_KINDS, DRAWN_KINDS } from './kinds.mjs'
 import { STICKY_PAPER, DARK_TEXT, cardEdge, cardStyle, stickyStyle } from '../note-look.mjs'
+import { roleShape } from '../architecture/roles.mjs'
 
 export const OPERATIONS_PER_PLAN = 50
 
-// Mermaid shapes as the slate's own shapes. Where Mermaid has no counterpart the note is a rectangle.
+// Mermaid shapes as the slate's own shapes. Where Mermaid has no counterpart the note is a rectangle. (A
+// cylinder, [(db)], is the database outline Living architecture draws: slateShapeOf below; the synced file's
+// canonical text compares it as a rectangle.)
 export const SHAPE_TO_SLATE = {
   square: 'rectangle',
   round: 'roundedrectangle',
@@ -28,6 +31,10 @@ export const SHAPE_TO_SLATE = {
   inv_trapezoid: 'trapezium',
   triangle: 'triangle',
 }
+// The note shape an imported Mermaid shape is drawn as: a cylinder is the database outline (roles.mjs, the one
+// export writes back as [(db)]; DOGFOOD-ARCH-6, 2026-12-05: it came in as a rectangle).
+const slateShapeOf = (shape) => (shape === 'cylinder' ? roleShape('database') : SHAPE_TO_SLATE[shape])
+
 const MIND_TO_SLATE = {
   default: 'rectangle',
   square: 'rectangle',
@@ -198,8 +205,8 @@ export function drawingOf(model, base = NOTE_STYLE, { dress = base === NOTE_STYL
   if (model.type === 'flowchart' || DRAWN_KINDS.includes(model.type) || model.asFrames) {
     const notes = model.nodes.map((node, k) => {
       // A diagram read from another tool (server/diagram-import) or another kind names the slate's own shape and look.
-      const shape = node.slateShape || SHAPE_TO_SLATE[node.shape] || 'rectangle'
-      const fits = noteSize(node.text, shape)
+      const shape = node.slateShape || slateShapeOf(node.shape) || 'rectangle'
+      const fits = noteSize(node.text, typeof shape === 'string' ? shape : 'rectangle')
       const size = node.size ?? (node.minSize ? { width: Math.max(fits.width, node.minSize.width), height: Math.max(fits.height, node.minSize.height) } : fits)
       return {
         name: node.id,
