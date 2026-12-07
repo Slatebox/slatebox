@@ -20,6 +20,27 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.15.0] - 2026-12-07
+
+### Added
+
+- **infographics:** native-slate interface (v2 provenance, cite, library format, facts and relayout actions) ([0419b121](https://github.com/Slatebox/slatebox/commit/0419b1215390df91d095ce91908efe953745f597))
+- **infographics:** compile native slates (v2): unlocked backdrop, real connectors, cite, linked citations and credit, inert provenance ([c1583c82](https://github.com/Slatebox/slatebox/commit/c1583c824a58fffaadc0426e24a354fa9a72254c))
+- **infographics:** server for native slates: facts and relayout actions, update as a suggestion, generic export, og from the pin ([0c6ea509](https://github.com/Slatebox/slatebox/commit/0c6ea509dc751d259d158042810d16d3e7f24ca6))
+- **library:** infographics are slates in the infographic format; tests and the self-host snapshot to the native contract ([421508f3](https://github.com/Slatebox/slatebox/commit/421508f35d56b32e4fe683ca8f964930eb0efea5))
+- **library:** infographics as native slates, browser side (live read-only slate, full view, copy flow, Facts and sources) ([9dc065de](https://github.com/Slatebox/slatebox/commit/9dc065dea2b6da7c2477b2ae1fe8e1b5f6e1e357))
+- **ask:** change a fact or its source, and re-lay out from facts, by words (conversational parity) ([6d2cff6c](https://github.com/Slatebox/slatebox/commit/6d2cff6c38b138e4976e33df0f82c341cf70b208))
+
+### Fixed
+
+- **projects:** an infographic is a slate in a project too; tests restated for the three new tools; contract regenerated ([93f4f607](https://github.com/Slatebox/slatebox/commit/93f4f607a7fd90892e4bbbc9bf0be8c14bf1f092))
+- **canvas:** read the notes facts from the v2 engine ([430a084b](https://github.com/Slatebox/slatebox/commit/430a084b27f5b211e38c693a9d0cb03984d3f2f5))
+- **library:** the full view sits over the app bar; the walk reads v2 note positions ([76120934](https://github.com/Slatebox/slatebox/commit/7612093426874f69d42ad00fe95b823a8fe65d51))
+- **infographics:** the native-slate review, applied (facts, connectors, footer, page, versions, hide switch) ([42a10564](https://github.com/Slatebox/slatebox/commit/42a10564b8764f42105c831100c33b6b377597a5))
+- **infographics:** the page hold moves to the engine (E1); the copy's address and the course pages keep main's navigation; snapshot rebuilt against E1 ([f04d9ab2](https://github.com/Slatebox/slatebox/commit/f04d9ab26938e0fa32397a1f304784fc5b54f9d9))
+- **infographics:** a linked credit is left aligned after the engine's badge room (walk: right-aligned words ran under the badge) ([2ac2a6d4](https://github.com/Slatebox/slatebox/commit/2ac2a6d4505babb47b6fa51b4105742ef3da32fa))
+- **canvas:** the Facts panel reads the slate's revision from infographics.facts.get (Save was refused: expectedRevision is required) ([6f18db8b](https://github.com/Slatebox/slatebox/commit/6f18db8bd6823f1af7916e2b4c5c27bfecd89cc0))
+
 ## [2.14.3] - 2026-12-07
 
 ### Fixed
@@ -2989,7 +3010,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.14.3...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.15.0...HEAD
+[2.15.0]: https://github.com/Slatebox/slatebox/compare/v2.14.3...v2.15.0
 [2.14.3]: https://github.com/Slatebox/slatebox/compare/v2.14.2...v2.14.3
 [2.14.2]: https://github.com/Slatebox/slatebox/compare/v2.14.1...v2.14.2
 [2.14.1]: https://github.com/Slatebox/slatebox/compare/v2.14.0...v2.14.1
