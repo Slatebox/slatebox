@@ -17,13 +17,11 @@ import PlayArrowIcon from '@mui/icons-material/PlayArrow'
 import LinkIcon from '@mui/icons-material/Link'
 import MailOutlineIcon from '@mui/icons-material/MailOutline'
 import OpenInFullIcon from '@mui/icons-material/OpenInFull'
-import Dialog from '@mui/material/Dialog'
-import DialogContent from '@mui/material/DialogContent'
-import DialogTitle from '@mui/material/DialogTitle'
-import { publicSources } from '../../api/common/infographics/public-sources.mjs'
 import libraryApi from '../../api/client/library'
 import { categoryLabel } from '../../api/common/library-model.mjs'
 import LibraryStill, { rememberContent } from '../components/library/gallery/LibraryStill'
+import LibraryLiveSlate from '../components/library/LibraryLiveSlate'
+import { LIVE_SLATE_WORDS, copyDestination, copyNoteFor, formatChip, fullViewPath, itemSources, kindNameOf, showsLiveSlate } from '../components/library/librarySlateModel.mjs'
 import AddToSlateDialog from '../components/library/gallery/AddToSlateDialog'
 import CoursePage from '../components/learn/coursePage/CoursePage'
 import CourseChecking from '../components/learn/coursePage/CourseChecking'
@@ -53,8 +51,9 @@ async function sayItLikeThis(workshop) {
 }
 
 /**
- * One library item (library spec §7.1), open to everyone: a large read-only picture drawn by the one renderer, what
- * it is and who made it, where it came from, its license, and what to do with it. A slate or presentation opens as a
+ * One library item (library spec §7.1), open to everyone: a slate, presentation or infographic slate as its slate, live
+ * on the canvas, read-only, to move around and zoom (LibraryLiveSlate; Open full view is the item's own canvas address,
+ * /library/<slug>/slate), anything else as a picture drawn by the one renderer; what it is and who made it, where it came from, its license, and what to do with it. A slate or presentation opens as a
  * private copy; a component is added to a new slate or one of the person's slates, or branched off into a builder
  * slate. A visitor who acts becomes a guest first (libraryApi). slatebox.com links here with ?copy=1, which runs
  * "Open a copy" (a component: on a new slate) once and takes the flag out of the URL. A recipe shows its card (When, Reads,
@@ -85,8 +84,6 @@ export default function LibraryItem() {
   // off and Add to project stay on larger screens; one calm line says so, beside Copy link and Email me the link.
   const phoneView = usePhoneView()
   const [linkCopied, setLinkCopied] = useState(false)
-  // An infographic's full-size view (the whole frame, as large as the window allows).
-  const [fullSize, setFullSize] = useState(false)
 
   // The item's title is the tab's while the page is open; leaving (to a copy, say) gives the tab its title back.
   useEffect(() => {
@@ -135,8 +132,9 @@ export default function LibraryItem() {
       reportLibraryStep('copy', item, { phone: phoneView })
       setPicking(false)
       if (made.shareId) openMadeSlateEditing(made.shareId)
-      // a copied course is a project of the person's own, as its author: its Course tab, where they change it
-      navigate(made.projectId ? `/projects/${made.projectId}` : teamCanvasPath(made.shareId, teamAsked.current))
+      // a copied course is a project of the person's own, as its author: its Course tab, where they change it; a slate's
+      // copy is the person's own slate, at its own address (library.fork's url), listed under My slates
+      navigate(made.projectId || !teamAsked.current ? copyDestination(made) : teamCanvasPath(made.shareId, true))
     } catch (err) {
       setFailure(forkErrorText(err))
       setBusy(false)
@@ -191,9 +189,11 @@ export default function LibraryItem() {
   }
 
   const from = item && provenanceLine(item)
-  // An infographic's sources (its facts' web addresses and documents), listed under it: what sets it apart from a slide.
-  const sources = item?.kind === 'infographic' ? publicSources(content?.slate?.options?.infographic) : []
-  const backTo = item?.kind === 'infographic' ? { to: '/infographics', label: 'Infographics' } : { to: '/library', label: 'Library' }
+  // A slate's sources (an infographic slate's facts' web addresses and documents), listed under it: every number keeps its source.
+  const sources = item && showsLiveSlate(item) ? itemSources(content) : []
+  const live = item && showsLiveSlate(item)
+  const chip = formatChip(item)
+  const backTo = { to: '/library', label: 'Library' }
   const uses = item && usesLine(item)
   // A slate or infographic published with its presentation: say so, and Play it as published (no copy made).
   const deck = item && presentationBadge(item)
@@ -225,17 +225,18 @@ export default function LibraryItem() {
               </Box>
             </Box>
           )}
-          {item && item.kind !== 'recipe' && item.kind !== 'infographic' && <LibraryStill itemId={item.id} content={content} title={item.title} label={previewLabel(item)} height={{ xs: 260, sm: 380, md: 480 }} eager fitShape />}
-          {/* an infographic is usually a tall page: shown tall, whole */}
-          {item?.kind === 'infographic' && <LibraryStill itemId={item.id} content={content} title={item.title} label={previewLabel(item)} height={{ xs: 460, sm: 600, md: 720 }} eager />}
+          {item && item.kind !== 'recipe' && !live && <LibraryStill itemId={item.id} content={content} title={item.title} label={previewLabel(item)} height={{ xs: 260, sm: 380, md: 480 }} eager fitShape />}
+          {/* a slate, presentation or infographic slate: the slate itself, live and read-only (an infographic is usually a tall page: shown taller) */}
+          {live && content && <LibraryLiveSlate itemId={item.id} content={content} title={item.title} label={previewLabel(item)} height={chip ? { xs: 460, sm: 600, md: 720 } : { xs: 300, sm: 420, md: 520 }} />}
           {!item && <Skeleton variant="rounded" height={420} />}
-          {item?.kind === 'infographic' && (
-            <Box sx={{ mt: 1 }}>
-              <Button size="small" variant="outlined" startIcon={<OpenInFullIcon aria-hidden />} onClick={() => setFullSize(true)} data-infographic-full-size="">View full size</Button>
+          {live && (
+            <Box sx={{ mt: 1, display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
+              <Button size="small" variant="outlined" component={RouterLink} to={fullViewPath(item)} startIcon={<OpenInFullIcon aria-hidden />} data-library-full-view="">{LIVE_SLATE_WORDS.openFull}</Button>
+              <Typography variant="caption" color="text.secondary">{LIVE_SLATE_WORDS.readOnly}</Typography>
             </Box>
           )}
-          {item?.kind === 'infographic' && sources.length > 0 && (
-            <Box component="section" aria-labelledby="sources-heading" sx={{ mt: 2.5 }} data-infographic-sources="">
+          {live && sources.length > 0 && (
+            <Box component="section" aria-labelledby="sources-heading" sx={{ mt: 2.5 }} data-infographic-sources="" data-library-sources="">
               <Typography id="sources-heading" variant="h6" component="h2" sx={{ fontSize: '1rem', mb: 0.75 }}>Sources</Typography>
               <Box component="ol" sx={{ m: 0, pl: 2.5, typography: 'body2', '& li': { mb: 0.5 } }}>
                 {sources.map((source) => (
@@ -265,7 +266,8 @@ export default function LibraryItem() {
           {item ? (
             <>
               <Stack direction="row" spacing={0.75} sx={{ mb: 1, flexWrap: 'wrap', rowGap: 0.5 }}>
-                <Chip size="small" label={KIND_NAMES[item.kind]} />
+                <Chip size="small" label={kindNameOf(item, KIND_NAMES)} />
+                {chip && <Chip size="small" variant="outlined" label={chip} data-library-format="" />}
                 {item.category && <Chip size="small" variant="outlined" label={categoryLabel(item.category)} component={RouterLink} to={`/library?category=${item.category}`} clickable />}
               </Stack>
               <Typography>{item.summary}</Typography>
@@ -297,8 +299,8 @@ export default function LibraryItem() {
                   ? 'You pick where it goes and connect your own; nothing of its author\'s comes along. You see what it makes before anything is saved.'
                   : item.kind === 'component'
                     ? 'Branch off to change how it works by chatting with Slatebox, then share your version with the library.'
-                    : item.kind === 'infographic'
-                      ? 'Your copy is an infographic you can edit: its look, sections and facts with their sources come along. It is private to you until you share it.'
+                    : item.kind === 'slate' || item.kind === 'infographic'
+                      ? copyNoteFor(item)
                       : 'Your copy is private to you until you share it.')}
               </Typography>
               {phonePlan?.later && (
@@ -318,7 +320,7 @@ export default function LibraryItem() {
               {item.description && <Typography sx={{ mt: 3, whiteSpace: 'pre-line' }}>{item.description}</Typography>}
 
               <Box component="dl" sx={{ mt: 3, display: 'grid', gridTemplateColumns: 'max-content 1fr', columnGap: 2, rowGap: 0.5, typography: 'body2', '& dt': { color: 'text.secondary' }, '& dd': { m: 0 } }}>
-                <dt>Kind</dt><dd>{KIND_NAMES[item.kind]}</dd>
+                <dt>Kind</dt><dd>{kindNameOf(item, KIND_NAMES)}{chip ? ` (${chip.toLowerCase()})` : ''}</dd>
                 {item.category && <><dt>Category</dt><dd>{categoryLabel(item.category)}</dd></>}
                 <dt>Version</dt><dd>{versionLine(item, version) || '—'}</dd>
                 <dt>License</dt><dd data-library-license>{licenseLine(item)}</dd>
@@ -346,17 +348,6 @@ export default function LibraryItem() {
       </Box>
       {/* "Made with Slatebox" (made-with.mjs): a published item is open to everyone. */}
       {item && <Box sx={{ display: 'flex' }}><MadeWithSlatebox surface="library" placement="inline" /></Box>}
-      {item?.kind === 'infographic' && (
-        <Dialog open={fullSize} onClose={() => setFullSize(false)} fullWidth maxWidth="lg" aria-labelledby="full-size-title">
-          <DialogTitle id="full-size-title" sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2 }}>
-            {item.title}
-            <Button onClick={() => setFullSize(false)}>Close</Button>
-          </DialogTitle>
-          <DialogContent>
-            {fullSize && <LibraryStill itemId={item.id} content={content} title={item.title} label={previewLabel(item)} height={{ xs: '70vh', md: '82vh' }} eager />}
-          </DialogContent>
-        </Dialog>
-      )}
       {item && <AddToSlateDialog open={picking} title={item.title} busy={busy} onPick={use} onClose={() => setPicking(false)} />}
       {item && canAddToProject(item.kind) && drives?.length > 0 && (
         <AddToProjectDialog open={addingToProject} item={item} drives={drives} onClose={() => setAddingToProject(false)}
