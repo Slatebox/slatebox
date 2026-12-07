@@ -29,8 +29,14 @@ function stripHooks(hooks) {
   return out;
 }
 
-export function claudeHandlers({ node, hook }) {
-  const h = (event, extra) => ({ type: "command", command: node, args: [hook, EVENT_ARG[event], "--harness", "claude", MARKER], ...extra });
+/** A shell command that runs this person's own runtime, and does nothing where there is none. */
+export const portableCommand = (event, harness) =>
+  `f="\${XDG_CONFIG_HOME:-$HOME/.config}/slatebox/roundtrip/current/hook.mjs"; [ -f "$f" ] && exec node "$f" ${event} --harness ${harness} ${MARKER}; true`;
+
+export function claudeHandlers({ node, hook, portable = false }) {
+  const h = (event, extra) => portable
+    ? { type: "command", command: portableCommand(EVENT_ARG[event], "claude"), ...extra }
+    : { type: "command", command: node, args: [hook, EVENT_ARG[event], "--harness", "claude", MARKER], ...extra };
   return {
     SessionStart: h("SessionStart", { timeout: 5 }),
     UserPromptSubmit: h("UserPromptSubmit", { timeout: 5 }),
@@ -40,8 +46,8 @@ export function claudeHandlers({ node, hook }) {
   };
 }
 
-export function codexHandlers({ node, hook }) {
-  const cmd = (event) => [shq(node), shq(hook), EVENT_ARG[event], "--harness", "codex", MARKER].join(" ");
+export function codexHandlers({ node, hook, portable = false }) {
+  const cmd = (event) => portable ? portableCommand(EVENT_ARG[event], "codex") : [shq(node), shq(hook), EVENT_ARG[event], "--harness", "codex", MARKER].join(" ");
   return {
     SessionStart: { type: "command", command: cmd("SessionStart"), timeout: 5 },
     UserPromptSubmit: { type: "command", command: cmd("UserPromptSubmit"), timeout: 5, additionalContextLimit: 2000 },
