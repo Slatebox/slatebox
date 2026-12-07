@@ -13244,13 +13244,32 @@ interface CanvasPlan {
         /** Colors for the markup's token slots (data-sb-token-fill, -stroke, -stop), by token name. */
         tokens?: Record<string, string>;
       } | null;
-      role?: "title" | "subtitle" | "kicker" | "body" | "stat" | "label" | "callout" | "badge" | "icon" | "art" | "hero" | "chart-mark" | "legend" | "divider" | "source" | "footer" | "card" | "frame" | "background" | null;
+      role?: "title" | "subtitle" | "kicker" | "body" | "stat" | "label" | "callout" | "badge" | "icon" | "art" | "hero" | "chart-mark" | "legend" | "divider" | "source" | "footer" | "card" | "frame" | "background" | "backdrop" | null;
       part?: {
         section: string;
         slot: string;
         /** (0 to 999) */
         index?: number;
         manual?: boolean;
+      } | null;
+      cite?: {
+        /** (1–12 items) */
+        facts: Array<{
+          id: string;
+          /** (1–80 characters) */
+          display: string;
+          status: "sourced" | "unsourced" | "changed";
+          /** (at most 300 characters) */
+          text?: string;
+          value?: number;
+          source?: {
+            kind: "url" | "doc";
+            /** (at most 2000 characters) */
+            ref?: string;
+            /** (at most 200 characters) */
+            title?: string;
+          };
+        }>;
       } | null;
       /** (at most 500 characters) */
       label?: string;
@@ -13461,7 +13480,7 @@ interface CanvasPlan {
         tokens?: Record<string, string>;
       } | null;
       /** What the note is in an infographic (title, stat, chart-mark, icon, art, source and so on). Kept in exports so design tools and screen readers can find it. null for none. */
-      role?: "title" | "subtitle" | "kicker" | "body" | "stat" | "label" | "callout" | "badge" | "icon" | "art" | "hero" | "chart-mark" | "legend" | "divider" | "source" | "footer" | "card" | "frame" | "background" | null;
+      role?: "title" | "subtitle" | "kicker" | "body" | "stat" | "label" | "callout" | "badge" | "icon" | "art" | "hero" | "chart-mark" | "legend" | "divider" | "source" | "footer" | "card" | "frame" | "background" | "backdrop" | null;
       /** Which section of an infographic component the note belongs to, and its slot there: {section, slot, index?, manual?}. manual: a person placed it by hand, so a reflow keeps it. null for none. */
       part?: {
         section: string;
@@ -13469,6 +13488,26 @@ interface CanvasPlan {
         /** (0 to 999) */
         index?: number;
         manual?: boolean;
+      } | null;
+      /** The facts the note shows and where each comes from: {facts: [{id, display, status (sourced, unsourced or changed), text?, value?, source? {kind url or doc, ref?, title?}}]}, 1 to 12 facts. Kept, copied and exported with the note; the engine never reads it. null for none. */
+      cite?: {
+        /** (1–12 items) */
+        facts: Array<{
+          id: string;
+          /** (1–80 characters) */
+          display: string;
+          status: "sourced" | "unsourced" | "changed";
+          /** (at most 300 characters) */
+          text?: string;
+          value?: number;
+          source?: {
+            kind: "url" | "doc";
+            /** (at most 2000 characters) */
+            ref?: string;
+            /** (at most 200 characters) */
+            title?: string;
+          };
+        }>;
       } | null;
       order?: "front" | "back";
       /** (at most 500 characters) */
@@ -13808,6 +13847,8 @@ interface SlateRead {
     role?: unknown;
     /** Which section of an infographic component the note belongs to, and its slot there: {section, slot, index?, manual?}. manual: a person placed it by hand, so a reflow keeps it. null for none. */
     part?: unknown;
+    /** The facts the note shows and where each comes from: {facts: [{id, display, status (sourced, unsourced or changed), text?, value?, source? {kind url or doc, ref?, title?}}]}, 1 to 12 facts. Kept, copied and exported with the note; the engine never reads it. null for none. */
+    cite?: unknown;
     image?: string | null;
     comments?: {
       count: number;
