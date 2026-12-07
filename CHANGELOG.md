@@ -20,6 +20,14 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.15.2] - 2026-12-07
+
+### Fixed
+
+- **library:** Play on infographic slates plays the slate's own presentation ([7a7aa1f1](https://github.com/Slatebox/slatebox/commit/7a7aa1f1234d9a05ec9f7e1759f94ae903f01bf4))
+- **infographics:** agent build quality (title in the reply, no access line, on-topic hero, every stage kept) ([a15f5e4c](https://github.com/Slatebox/slatebox/commit/a15f5e4cf4f258a757ad8a93b1387a623a9ab9aa))
+- **infographics:** a subtitle keeps clear of a hero beside the title ([4e451c90](https://github.com/Slatebox/slatebox/commit/4e451c906b3860127638011b19b3014cb97cab65))
+
 ## [2.15.1] - 2026-12-07
 
 ### Fixed
@@ -3016,7 +3024,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.15.1...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.15.2...HEAD
+[2.15.2]: https://github.com/Slatebox/slatebox/compare/v2.15.1...v2.15.2
 [2.15.1]: https://github.com/Slatebox/slatebox/compare/v2.15.0...v2.15.1
 [2.15.0]: https://github.com/Slatebox/slatebox/compare/v2.14.3...v2.15.0
 [2.14.3]: https://github.com/Slatebox/slatebox/compare/v2.14.2...v2.14.3
