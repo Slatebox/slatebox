@@ -132,6 +132,8 @@ test("open-slate: every key a write accepts reads back equal through the route",
     fontWeight: 800, fontStyle: "italic", letterSpacing: 0.12, lineHeight: 1.1, textTransform: "uppercase", numeric: "tabular",
     artwork: { svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 20"><rect width="40" height="20" data-sb-token-fill="bg"/></svg>`, fit: "slice", align: "xMinYMid", tokens: { bg: "#336699" } },
     role: "stat", part: { section: "kpis", slot: "value", index: 1 },
+    // infographics as native slates (E1, 2026-12-07): the facts a note shows and their sources.
+    cite: { facts: [{ id: "f1", display: "207 days", status: "sourced", value: 207, source: { kind: "url", ref: "https://example.com/report", title: "A report" } }] },
   };
   // Only the keys the engine in node_modules has (the infographic keys arrive with feat/infographics-engine), so the
   // test pins whichever engine the app is built with; the deepEqual below still fails on any key left out.
