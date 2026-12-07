@@ -6,8 +6,8 @@
 // error; parts reconcile with their total (the kinds' checks); a fact with no source is kept only
 // once the person says yes (approved), and is flagged until then. Display strings are printed
 // exactly as written: nothing here reformats a person's or a source's words.
-import { RECORD_MAX_CHARS, RECORD_VERSION } from './contract.mjs'
-import { CONTENT_SCHEMA, KIND_DATA_SCHEMAS, RECORD_SCHEMA } from './schema.mjs'
+import { CITE_KEY, CITE_MAX_FACTS, LEGACY_RECORD_VERSION, RECORD_MAX_CHARS, RECORD_VERSION, SLATE_KEY } from './contract.mjs'
+import { CITE_SCHEMA, CONTENT_SCHEMA, KIND_DATA_SCHEMAS, LEGACY_RECORD_SCHEMA, RECORD_SCHEMA } from './schema.mjs'
 import { KINDS } from './components/index.mjs'
 
 // ─── a small JSON Schema reader (the subset schema.mjs uses) ─────────
@@ -195,18 +195,160 @@ function closeEnough(shown, value, display) {
 
 // ─── the record ──────────────────────────────────────────────────────
 
-/** The slate's record, or null (slate.options.infographic, version RECORD_VERSION). */
-export function readRecord(slate) {
-  const record = slate?.options?.infographic
-  return record && record.v === RECORD_VERSION ? record : null
+/** A short stable hash of any JSON value (FNV-1a, base 36): the content hash provenance keeps. */
+export function hashOf(value) {
+  const text = JSON.stringify(value ?? null)
+  let h = 2166136261
+  for (let i = 0; i < text.length; i += 1) h = Math.imul(h ^ text.charCodeAt(i), 16777619)
+  return `fnv1a-${(h >>> 0).toString(36)}-${text.length.toString(36)}`
 }
 
-/** Checks a record (RECORD_SCHEMA, its content, its size). → { ok, errors } */
+/**
+ * The slate's provenance record (slate.options.infographic, v2), or null. Inert: nothing draws or lays out a slate
+ * from it. A v1 record (a locked page and a live write-back, before native slates) reads as null here: only the
+ * migration reads it (readLegacyRecord).
+ */
+export function readRecord(slate) {
+  const record = slate?.options?.[SLATE_KEY]
+  return record && record.v === RECORD_VERSION && record.provenance && typeof record.provenance === 'object' ? record : null
+}
+
+/** A v1 record, or null (the migration's input). */
+export function readLegacyRecord(slate) {
+  const record = slate?.options?.[SLATE_KEY]
+  return record && record.v === LEGACY_RECORD_VERSION && record.content ? record : null
+}
+
+/** The provenance of a slate (v2), or null. */
+export const provenanceOf = (slate) => readRecord(slate)?.provenance ?? null
+
+/**
+ * A v2 record. look: { styleId, layout, frame, seed?, box?, prefix? }; from: { itemId, version? } for a library copy;
+ * builtAt: an ISO time (left out when not given, so a built-in's content hash is the same on every start).
+ */
+export function provenanceRecord({ content, look, builtAt, from, hero, prompts }) {
+  const provenance = { contentHash: hashOf(content), look: { ...look }, content }
+  if (builtAt) provenance.builtAt = String(builtAt).slice(0, 40)
+  if (from?.itemId) provenance.from = { itemId: String(from.itemId), ...(Number.isInteger(from.version) && from.version >= 1 ? { version: from.version } : {}) }
+  if (hero) provenance.hero = hero
+  if (Array.isArray(prompts) && prompts.length) provenance.prompts = prompts.slice(0, 8)
+  return { v: RECORD_VERSION, provenance }
+}
+
+/**
+ * The layout a re-layout from facts starts from: { content, styleId, layout, seed, frame: { preset, box }, prefix,
+ * hero?, prompts? } from v2 provenance (or a v1 record, for the migration), or null.
+ */
+export function recordView(slate) {
+  const record = readRecord(slate)
+  if (record) {
+    const p = record.provenance
+    const look = p.look || {}
+    return {
+      v: RECORD_VERSION, content: p.content, styleId: look.styleId, layout: look.layout, seed: look.seed ?? 1,
+      frame: { preset: look.frame, box: look.box || null }, prefix: look.prefix || null,
+      ...(p.hero && { hero: p.hero }), ...(p.prompts && { prompts: p.prompts }), ...(p.from && { from: p.from }),
+    }
+  }
+  const legacy = readLegacyRecord(slate)
+  if (!legacy) return null
+  return {
+    v: LEGACY_RECORD_VERSION, content: legacy.content, styleId: legacy.styleId, layout: legacy.layout, seed: legacy.seed ?? 1,
+    frame: { preset: legacy.frame?.preset, box: legacy.frame?.box || null }, prefix: String(legacy.frame?.noteId || '').replace(/-frame$/, '') || null,
+    ...(legacy.hero && { hero: legacy.hero }), ...(legacy.prompts && { prompts: legacy.prompts }),
+  }
+}
+
+/** Checks a record (RECORD_SCHEMA v2 or LEGACY_RECORD_SCHEMA v1, its content, its size). → { ok, errors } */
 export function checkRecord(record) {
-  const errors = validate(RECORD_SCHEMA, record)
-  if (record?.content) errors.push(...checkContent(record.content).errors.map((e) => ({ path: `content.${e.path}`, message: e.message })))
+  const legacy = record?.v === LEGACY_RECORD_VERSION
+  const errors = validate(legacy ? LEGACY_RECORD_SCHEMA : RECORD_SCHEMA, record)
+  const content = legacy ? record?.content : record?.provenance?.content
+  if (content) errors.push(...checkContent(content).errors.map((e) => ({ path: `${legacy ? '' : 'provenance.'}content.${e.path}`, message: e.message })))
   if (JSON.stringify(record ?? null).length > RECORD_MAX_CHARS) errors.push({ path: '(root)', message: `is longer than ${RECORD_MAX_CHARS} characters` })
   return { ok: errors.length === 0, errors }
+}
+
+// ─── facts on the notes (cite) ───────────────────────────────────────
+
+/** A fact sheet source as a cite source: an address (url), else words naming a document, slate or person (doc). */
+export function citeSource(source) {
+  if (!source || source.kind === 'none' || source.kind === 'computed') return null
+  const ref = String(source.ref || '').slice(0, 2000)
+  const title = String(source.title || '').slice(0, 200)
+  if (source.kind === 'url' && /^https?:\/\//.test(ref)) return { kind: 'url', ref, ...(title && { title }) }
+  if (!ref && !title) return null
+  return { kind: 'doc', ...(ref && { ref }), ...(title && { title }) }
+}
+
+/** A fact of the fact sheet as a cited fact on a note. */
+export function citeFact(fact, facts = new Map()) {
+  let source = citeSource(fact.source)
+  // a computed fact cites what it was worked out from
+  if (!source && fact.status === 'computed') {
+    const first = (fact.source?.from || []).map((id) => facts.get(id)).find((f) => citeSource(f?.source))
+    if (first) source = citeSource(first.source)
+  }
+  const status = fact.status === 'unsourced' || !source ? 'unsourced' : 'sourced'
+  return {
+    id: fact.id, text: String(fact.text || fact.display || fact.id).slice(0, 300), display: String(fact.display ?? '').slice(0, 80) || String(fact.value ?? ''),
+    ...(Number.isFinite(fact.value) ? { value: fact.value } : {}), status, ...(source ? { source } : {}),
+  }
+}
+
+/** A note's cite value for fact ids (null when it cites none). */
+export function citeFor(ids, content) {
+  const facts = factMap(content)
+  const list = [...new Set(ids)].map((id) => facts.get(id)).filter(Boolean).slice(0, CITE_MAX_FACTS).map((f) => citeFact(f, facts))
+  return list.length ? { facts: list } : null
+}
+
+/** Checks a cite value against CITE_SCHEMA. → [{ path, message }] */
+export const checkCite = (cite) => validate(CITE_SCHEMA, cite, CITE_KEY)
+
+/** A stored note's cite (engine stores it on options.cite), or null. */
+export function citeOfNode(node) {
+  const o = node?.options || node || {}
+  const cite = o[CITE_KEY] ?? o.sbCite ?? null
+  return cite && Array.isArray(cite.facts) ? cite : null
+}
+
+/**
+ * Every fact a slate's notes cite, gathered: [{ id, text, display, value?, status, source, noteIds }] in the order
+ * first met. Where a note carries no cite (an engine before E1 stores none), a slate with provenance falls back to
+ * its fact sheet and the note's part (section, slot, index): the note shows that fact when its text shows its display.
+ */
+export function citesOf(slate) {
+  const out = new Map()
+  const add = (fact, noteId) => {
+    const have = out.get(fact.id)
+    if (have) {
+      if (noteId && !have.noteIds.includes(noteId)) have.noteIds.push(noteId)
+      return
+    }
+    out.set(fact.id, { ...fact, noteIds: noteId ? [noteId] : [] })
+  }
+  const nodes = slate?.nodes || []
+  let cited = false
+  for (const node of nodes) {
+    const cite = citeOfNode(node)
+    if (!cite) continue
+    cited = true
+    for (const fact of cite.facts) if (fact?.id) add(fact, node.options?.id)
+  }
+  if (cited) return [...out.values()]
+  const record = recordView(slate)
+  if (!record?.content?.facts) return []
+  const facts = factMap(record.content)
+  for (const node of nodes) {
+    const o = node?.options || {}
+    const text = String(o.text ?? '')
+    if (!text || !o.sbPart?.section) continue
+    for (const fact of record.content.facts) {
+      if (fact?.display && text.includes(String(fact.display))) add(citeFact(fact, facts), o.id)
+    }
+  }
+  return [...out.values()]
 }
 
 // ─── notes and their binding ─────────────────────────────────────────

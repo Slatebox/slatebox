@@ -452,3 +452,59 @@ fact-check the Miro piece before any public use.
   both; a plan cut off at its cap is repaired once, then `plan_incomplete` ("The plan came back incomplete"); a
   comparison cell no fact backs prints as a dash; icon words are settled to the kit's icons and the architecture
   roles' Noun Project icons; Ask Slatebox makes an explicit infographic ask with infographics.create.
+- 2026-12-07 native slates (feat/infographic-native-slate, workstream A): §12 replaces the record (§2.3), the
+  write-back and the locked page. RECORD_VERSION is 2; the v1 record is read only by the migration.
+
+## 12. Native slates (v2): every infographic is an ordinary slate
+
+An infographic is a slate. Its notes move, resize, restyle and delete as any note does: there is no locked page, no
+listener that writes edits back, and no reflow that puts back a deleted note or resets a restyle.
+
+### I1. The slate (v2)
+- **Notes.** `{ groupId: '<prefix>-<sectionId>', part: { section, slot, index? }, role, cite? }`. No infographic note
+  is `locked`. A page backdrop (the theme's paper, gradient and card) is an ordinary unlocked rectangle at the lowest
+  order with role `backdrop` (role `background` with `part.slot` `backdrop` until the engine's NOTE_ROLES has
+  `backdrop`, engine E1).
+- **Connectors.** Process steps and timeline events are joined by real connectors (`connect_nodes`, kept in
+  `associations`), in the theme's line color; the drawn chevrons, spines and rails are gone.
+- **Background.** A new slate made from an infographic takes the theme's paper and glows as its slate `background`.
+- **Facts on the notes.** `cite = { facts: [{ id, text, display, value?, status: 'sourced'|'unsourced'|'changed',
+  source?: { kind: 'url'|'doc', ref?, title? } }] }` on every note that shows a fact (`CITE_SCHEMA`; engine E1 key
+  `keys/cite.ts`, left out while the engine lacks it: `degraded` names it). The footer prints numbered citation
+  notes (`[1] Title`), each linked to its source address.
+- **Credit.** The footer's "Made as a slate in Slatebox" links to `<origin>/library/<slug>` on a built-in, and to the
+  copy's own `<origin>/canvas/<shareId>` on a copy or a made slate (land.mjs and library.fork rewrite it).
+- **Provenance.** `options.infographic = { v: 2, provenance: { contentHash, look: { styleId, layout, frame, seed?,
+  box?, prefix? }, content, builtAt?, from?: { itemId, version? }, hero?, prompts? } }` (`RECORD_SCHEMA`). Inert:
+  nothing draws, listens to or lays out a slate from it. An agent may re-lay out from its facts (I3), always as a
+  suggestion.
+- **Present.** Library content and copies carry `deck` (one framing per section group, made at compile time).
+
+### I2. Library content
+- Item: `kind: 'slate'`, `format: 'infographic'` (display and search hint only), `synonyms`/tags include
+  `infographic`, `pinnedVersion` (the version served when none is asked for: posters and `og.png` keep it until the
+  pin is bumped).
+- Version content: `{ kind: 'slate', slate, deck?, sources: [{ title, url? }] }`.
+- `SLATEBOX_INFOGRAPHICS` (flag.mjs) gates only the paid generation pipeline; it never hides or changes a slate.
+
+### I3. Methods
+- `library.get({ itemId | slug, version? })`: unchanged; serves `pinnedVersion` when no version is given.
+- `library.fork({ itemId })` → `{ shareId, url: '<origin>/canvas/<shareId>', title }`.
+- `infographics.facts.get({ shareId })` → `{ facts: [{ id, text, display, status, source, noteIds: [] }] }`, gathered
+  from the notes' `cite` (model.mjs `citesOf`).
+- `infographics.facts.update({ shareId, factId, display?, source?, expectedRevision })` → `{ revision }`: one ordinary
+  edit to the cite of every note citing the fact, and to the text of each such note that shows the number. A new
+  number with no new source is `changed`. No reflow.
+- `infographics.relayout({ shareId, sectionIds? })` → `{ outcome: 'suggested', suggestions }`: the page (or the named
+  sections) laid out again from the cited facts, always a Keep/Discard suggestion.
+
+### I4. Routes
+- Workstream B owns the client route `/library/:slugOrId/slate`. `/library/<slug>/og.png` stays, drawn from the
+  pinned version's slate.
+
+### Migration (server/migrations/infographic-native.mjs)
+One-shot and idempotent for slates with a v1 record: the locked page and glows become an unlocked backdrop (glows go
+to the slate background); every fact-bearing note gets its `cite`; the footer credit gets its link; the record becomes
+v2 provenance; the slate is stamped `options.infographicMigrated = <contentHash>` and skipped once stamped. It never
+moves or restyles a person's notes and never adds connectors to an existing copy. Library items of kind
+`infographic` become `kind: 'slate'`, `format: 'infographic'`.
