@@ -34,7 +34,7 @@ import defaultShapes from '../node/defaultShapes'
 import {
   SIZES, sizeChoice, sizePackage, selectionStyle, barControls, moreRows, panelsStillShown, fillPackages, borderPackages,
   textColourPackage, alignPackage, shapePackage, customShapePackage, fontPackage, boldPackage, effectPackage, animationPackage,
-  imagePackage, linkPackage, lockPackage, orderPackage, copyStyleOf, pasteStylePackages, recentColoursAfter,
+  imagePackage, picturePackages, linkPackage, lockPackage, orderPackage, copyStyleOf, pasteStylePackages, recentColoursAfter,
   MIN_SIZE, MAX_SIZE, DEFAULT_SWATCHES,
 } from '../../../api/common/note-style.mjs'
 import { recentColoursBySlate, copiedNoteStyle, globalMessage, registrationDetails, agentStarterRun, conversationOpen } from '../../jotai/atoms'
@@ -314,7 +314,7 @@ export default function NoteBar({
   // its own proportions (never cropped or stretched), the art unchanged.
   // The slate's icon credit legend comes with it (iconCredits.js): made once, kept up to date.
   const packPicture = (e) => {
-    send([imagePackage({ link: e.src, image: { width: Math.round(e.width * 10), height: Math.round(e.height * 10) } })])
+    forEach((o) => picturePackages({ link: e.src, image: { width: Math.round(e.width * 10), height: Math.round(e.height * 10) } }, o))
     noteIconCredit(slate, e.pack).catch(() => {})
   }
   const describeShape = () => {
@@ -378,7 +378,7 @@ export default function NoteBar({
       <Back onBack={() => { moreOpened.current = true; setMoreView(null) }} title={rows.find((r) => r.key === moreView)?.label ?? ''} />
       {moreView === 'font' && <FontPanel style={style} onFont={(k) => send([fontPackage(k)])} onBold={(on) => send([boldPackage(on)])} />}
       {moreView === 'picture' && <PicturePanel hasPicture={Boolean(options[0].image)} onRegister={() => register()}
-        onPick={(item) => { send([imagePackage(item)]); close(false) }} onRemove={() => send([imagePackage(null)])} />}
+        onPick={(item) => { forEach((o) => picturePackages(item, o)); close(false) }} onRemove={() => send([imagePackage(null)])} />}
       {moreView === 'effects' && <EffectsPanel available={effects} animations={animations}
         current={{ vect: several ? null : options[0].filters?.vect, text: several ? null : options[0].filters?.text, animVect: several ? null : options[0].animations?.vect, animText: several ? null : options[0].animations?.text }}
         onEffect={(target, id) => send([effectPackage(target, id)])} onAnimation={(target, id) => send([animationPackage(target, id)])} />}

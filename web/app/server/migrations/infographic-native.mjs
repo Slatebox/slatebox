@@ -87,6 +87,20 @@ export function nativeLibraryContent(content) {
 }
 
 /**
+ * The slate options the migration changed, as their own paths (options.infographic, options.infographicMigrated,
+ * options.containerStyle ...), never options as a whole: the save core writes options.searchText beside a save of the
+ * notes, and MongoDB refuses one update that sets both options and a path inside it ("Updating the path
+ * 'options.searchText' would create a conflict at 'options'": every v1 slate failed the boot migration on TEST v2.15.0).
+ */
+export function changedOptions(before = {}, after = {}) {
+  const set = {}
+  for (const [key, value] of Object.entries(after || {})) {
+    if (JSON.stringify(value) !== JSON.stringify(before?.[key])) set[`options.${key}`] = value
+  }
+  return set
+}
+
+/**
  * deps: slates, items and versions (raw collections), saveCore (the slate save core), origin (the app's address), log.
  * contentHashOf: the library's content hash (library/snapshot.mjs contentHash), kept true on a rewritten version.
  * → { slates: [ids], skipped: [ids], items: [ids], versions: [ids] }
@@ -99,7 +113,7 @@ export async function migrateInfographicSlates({ slates, items = null, versions 
       let done = null
       const build = (current) => {
         done = nativeSlate(current, { origin })
-        return done ? { set: { nodes: done.slate.nodes, options: done.slate.options } } : null
+        return done ? { set: { nodes: done.slate.nodes, ...changedOptions(current.options, done.slate.options) } } : null
       }
       if (saveCore?.save) await saveCore.save({ slateId: row._id, actor: MIGRATION_ACTOR, source: 'migration', build })
       else {

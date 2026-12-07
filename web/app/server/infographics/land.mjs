@@ -12,6 +12,7 @@ import { applyToCanvas, canvasEdit, canvasEditRoute, suggestToCanvas } from '../
 import { applyAll, createImportedSlate } from '../actions/slate-import-core.mjs'
 import { problem } from '../actions/errors.mjs'
 import { isCreditNote, linkCredit } from '../../imports/api/common/infographics/model.mjs'
+import { plansOf } from '../../imports/api/common/infographics/compile.mjs'
 
 export { isCreditNote, linkCredit }
 
@@ -31,6 +32,49 @@ export const infographicAgent = (principal) => ({
   builtin: 'slatebox',
 })
 
+/** The engine's operationsPerPlan: a plan holds at most this many operations. */
+export const PLAN_OPERATIONS = 50
+
+/**
+ * The engine's applier (deps.applySlateOperationPlanToJSON) taking a plan of any length: one of more than `per`
+ * operations is applied as consecutive plans of at most `per` (in order, each on what the last made) to the same copy,
+ * and answers as the one plan it was: its message, every operation, one report. An infographic laid out again (a delete
+ * and one add per note: 66 to 115 operations on the 14 built-ins) is still ONE edit: one save (one revision, one undo)
+ * or one suggestion (one Keep or Discard). A plan within the limit goes to the engine as it is.
+ */
+export function chunkedApply(apply, per = PLAN_OPERATIONS) {
+  return (target, plan, options) => {
+    const operations = plan?.operations
+    if (!Array.isArray(operations) || operations.length <= per) return apply(target, plan, options)
+    let slate = target
+    const materialized = []
+    let report = null
+    for (const part of plansOf(operations, plan.message, per)) {
+      const result = apply(slate, part, options)
+      slate = result.slate
+      materialized.push(...(result.materializedPlan?.operations || []))
+      report = mergeReports(report, result.report)
+    }
+    return { slate, materializedPlan: { message: plan.message, operations: materialized }, report }
+  }
+}
+
+/** Two applies' reports as one: lists joined, counts added, anything else the last one's. */
+function mergeReports(a, b) {
+  if (!a) return b
+  if (!b) return a
+  const out = { ...a }
+  for (const [key, value] of Object.entries(b)) {
+    if (Array.isArray(value) && Array.isArray(a[key])) out[key] = [...a[key], ...value]
+    else if (typeof value === 'number' && typeof a[key] === 'number') out[key] = a[key] + value
+    else out[key] = value
+  }
+  return out
+}
+
+/** ctx with the chunking applier (chunkedApply) in its deps. */
+const chunked = (ctx) => ({ ...ctx, deps: { ...ctx.deps, applySlateOperationPlanToJSON: chunkedApply(ctx.deps.applySlateOperationPlanToJSON) } })
+
 export const notesIn = (operations) => operations.reduce((n, op) => n + (op.kind === 'add_nodes' ? op.count || op.nodes?.length || 0 : 0), 0)
 const settingsOf = (operations) => operations.filter((op) => op.kind === 'update_slate')
 const notesOf = (operations) => operations.filter((op) => op.kind !== 'update_slate')
@@ -43,6 +87,7 @@ const recordOnly = (settings) => settings.map((op) => ({ ...op, changes: Object.
  * user: the caller's account (loadUser); name: the slate's name.
  */
 export async function landOnNewSlate(principal, user, operations, ctx, { name, message, projectId }) {
+  ctx = chunked(ctx)
   const start = { options: { name: String(name || 'Infographic').slice(0, 200), description: '' }, nodes: [] }
   const { slate } = applyAll(ctx.deps, start, [{ message, operations }], message)
   if (ctx.mode === 'preview') return { status: 200, body: { shareId: null, url: null, revision: 0, outcome: 'preview' } }
@@ -56,6 +101,8 @@ export async function landOnNewSlate(principal, user, operations, ctx, { name, m
  * → { status, body: { shareId, revision, outcome: 'saved' | 'suggested' | 'preview', suggestions? } }
  */
 export async function landOnSlate(principal, slate, operations, ctx, { message, propose = false, suggestOnly = false }) {
+  // a page of more operations than one engine plan holds lands as one edit all the same (chunkedApply)
+  ctx = chunked(ctx)
   // propose is a save filed as a suggestion: the canvas paths below save or suggest, never preview, for it
   const base = { ...ctx, mode: ctx.mode === 'propose' ? 'save' : ctx.mode, resource: slate, recordWrite: true }
   const plan = (ops) => ({ plan: { message, operations: ops }, userMessage: message, expectedRevision: slate.revision ?? 0 })

@@ -2,7 +2,8 @@
 // callers make: findOne (selectors on dotted paths, null matching a missing field, $ne, $in, $lt,
 // $gt, and a top-level $or),
 // insertOne (duplicate _id answers code 11000), updateOne ($set, $unset, $inc on dotted paths;
-// $push with $each and $slice) and find().toArray().
+// $push with $each and $slice) and find().toArray(). Like MongoDB, an update that names a path and
+// a path inside it (options and options.searchText) is refused (code 40), before anything changes.
 
 const get = (doc, path) => path.split(".").reduce((value, key) => (value == null ? undefined : value[key]), doc);
 
@@ -35,9 +36,22 @@ function matches(doc, selector = {}) {
   });
 }
 
+// MongoDB's own refusal: "Updating the path 'a.b' would create a conflict at 'a'".
+function checkPaths(update) {
+  const paths = ["$set", "$unset", "$inc", "$push"].flatMap((op) => Object.keys(update[op] || {}));
+  for (const [i, a] of paths.entries()) {
+    for (const b of paths.slice(i + 1)) {
+      const [inner, outer] = a.length >= b.length ? [a, b] : [b, a];
+      if (inner === outer || inner.startsWith(outer + "."))
+        throw Object.assign(new Error(`Updating the path '${inner}' would create a conflict at '${outer}'`), { code: 40 });
+    }
+  }
+}
+
 export function memoryMongo() {
   const rows = new Map();
   const apply = (doc, update) => {
+    checkPaths(update);
     for (const [path, value] of Object.entries(update.$set || {})) put(doc, path, structuredClone(value));
     for (const path of Object.keys(update.$unset || {})) put(doc, path, undefined);
     for (const [path, value] of Object.entries(update.$inc || {})) put(doc, path, (get(doc, path) || 0) + value);

@@ -313,6 +313,19 @@ export function imagePackage(item) {
   return { type: 'onNodeImageChanged', data: { img: item.link, w: item.image?.width, h: item.image?.height } }
 }
 
+/**
+ * A picture picked for one note (options: the note's). A note that carries artwork (options.artwork: an infographic's
+ * hero art, a drawn illustration) is drawn as its artwork whenever it has one, over any picture, so picking a picture
+ * takes the artwork off first (onNodeArtworkChanged with none, the engine's own way to take it off, saved and shared
+ * like every edit; Undo puts it back): the note then shows the picture, also after a reload. Removing a picture leaves
+ * the artwork alone. (TEST v2.15.0 walk: More > Picture on ig-1-hero--art-0 set options.image, the art stayed.)
+ */
+export function picturePackages(item, options = {}) {
+  const picture = imagePackage(item)
+  if (!item?.link || !options?.artwork) return [picture]
+  return [{ type: 'onNodeArtworkChanged', data: { svgContent: null, artwork: null } }, picture]
+}
+
 /** The picture a generation answered with, or null for an error answer or none at all. */
 export function imageFromGeneration(res) {
   const first = Array.isArray(res) ? res[0] : null

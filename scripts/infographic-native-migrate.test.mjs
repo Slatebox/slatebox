@@ -10,6 +10,8 @@ import { MIGRATED_KEY, RECORD_VERSION } from '../web/app/imports/api/common/info
 import { readLegacyRecord, readRecord } from '../web/app/imports/api/common/infographics/model.mjs'
 import { migrateInfographicSlates, nativeSlate } from '../web/app/server/migrations/infographic-native.mjs'
 import { libraryCollection } from './library-test-stores.mjs'
+import { memoryMongo } from './memory-mongo.mjs'
+import { createSlateSaveCore } from '../web/app/server/slate-save-core.mjs'
 import { BILL } from './infographic-compile-fixtures.mjs'
 
 const ORIGIN = 'https://app.slatebox.test'
@@ -96,4 +98,33 @@ test('the migration is idempotent: a stamped or native slate is skipped; library
   const second = await migrateInfographicSlates({ slates, items, origin: ORIGIN, log: {} })
   assert.deepEqual([second.slates, second.items], [[], []], 'nothing again')
   assert.deepEqual(await slates.findOne({ _id: 'slate-1' }), stored)
+})
+
+// TEST v2.15.0 (c21-t21): the one v1 infographic slate there failed the boot migration on every pod, "Updating the path
+// 'options.searchText' would create a conflict at 'options'": the migration set options whole while the save core
+// writes options.searchText beside the notes. Through the real save core (as the boot runs it), over a collection that
+// refuses conflicting paths as MongoDB does, a self-hosted install's old slate migrates: once, its own options kept.
+test('a v1 slate as a self-hosted install stored it migrates through the save core (no options/options.searchText conflict)', async () => {
+  const slates = memoryMongo()
+  const events = memoryMongo()
+  const saveCore = createSlateSaveCore({ slates, events, now: () => 1000 })
+  const v1 = legacySlate()
+  await slates.insertOne({ ...v1, userId: 'owner', revision: 7, options: { ...v1.options, id: 'slate-1', isPrivate: true, searchName: 'How how a', searchText: 'old words' } })
+  const errors = []
+  const report = await migrateInfographicSlates({ slates, saveCore, origin: ORIGIN, log: { error: (m) => errors.push(m) } })
+  assert.deepEqual(errors, [])
+  assert.deepEqual([report.slates, report.skipped], [['slate-1'], []])
+  const stored = await slates.findOne({ _id: 'slate-1' })
+  assert.equal(stored.revision, 8, 'one save')
+  assert.equal(stored.options.infographic.v, RECORD_VERSION)
+  assert.ok(stored.options[MIGRATED_KEY])
+  assert.equal(readLegacyRecord(stored), null)
+  // the slate's own options kept, its search words written from its notes
+  assert.deepEqual([stored.options.name, stored.options.id, stored.options.isPrivate, stored.options.searchName], ['How a bill becomes law', 'slate-1', true, 'How how a'])
+  assert.notEqual(stored.options.searchText, 'old words')
+  // the glows went on the slate background
+  assert.ok(stored.options.containerStyle, 'the theme background')
+  const again = await migrateInfographicSlates({ slates, saveCore, origin: ORIGIN, log: { error: (m) => errors.push(m) } })
+  assert.deepEqual([again.slates, errors], [[], []], 'nothing again')
+  assert.equal((await slates.findOne({ _id: 'slate-1' })).revision, 8)
 })

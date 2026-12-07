@@ -12,6 +12,11 @@ import { provenanceRecord } from '../web/app/imports/api/common/infographics/mod
 import { infographicsConfig } from '../web/app/server/infographics/config.mjs'
 import { infographicPicker } from '../web/app/server/exec/conversation.mjs'
 import { useLookInput } from '../web/app/imports/ui/components/infographics/picker-model.mjs'
+import { applyPlanToJSON } from 'slateboxjs/operations'
+import { relayout as realRelayout } from '../web/app/imports/api/common/infographics/compile.mjs'
+import { LIBRARY_INFOGRAPHICS } from '../web/app/imports/api/common/library-infographics/index.mjs'
+import { infographicShowcaseContent } from '../web/app/server/library/infographic-showcase.mjs'
+import { chunkedApply } from '../web/app/server/infographics/land.mjs'
 
 const ANA = 'anaUserIdAAAAAAAA'
 const ana = { kind: 'person', userId: ANA, scopes: ['slates:read', 'slates:write'] }
@@ -50,7 +55,8 @@ function applier(slate, plan) {
 
 // strict: the stores as the server keeps them (a save names the revision it was made on and is refused on any other;
 // a run receipt is unique per token and key), and the registry's own idempotency record.
-function world({ answers = [], suggestions = false, slateOptions = {}, nodes = [], priced = null, strict = false, direct = false } = {}) {
+// apply: the engine's applier to use (default the stand-in above); relayout: the compiler's re-layout to use.
+function world({ answers = [], suggestions = false, slateOptions = {}, nodes = [], priced = null, strict = false, direct = false, apply = applier, relayout = null } = {}) {
   const slate = { _id: 'slate-1', shareId: 'board', userId: ANA, revision: 3, options: { name: 'Board', ...slateOptions }, nodes }
   const saves = []
   const runs = []
@@ -78,12 +84,13 @@ function world({ answers = [], suggestions = false, slateOptions = {}, nodes = [
     newId: (() => { let n = 0; return () => `hid${++n}` })(),
     themeById: (id) => ({ id, name: id === 'bold-navy' ? 'Bold Navy' : undefined }),
     ...compiler,
+    ...(relayout && { relayout }),
     checkContent: () => { throw new Error('infographics: checkContent is not built yet (AppA)') },
   }
   const deps = {
     infographics: service,
     loadUser: async (id) => ({ _id: id, orgId: 'org', ...(id.startsWith('guest') && { isAnonymous: true }) }),
-    applySlateOperationPlanToJSON: applier,
+    applySlateOperationPlanToJSON: apply,
     generateShareId: async () => 'newshare',
     newId: () => 'slateid',
     appOrigin: () => 'https://app.example',
@@ -286,6 +293,56 @@ test('relayout: the page or named sections laid out again from the cited facts, 
   assert.equal(w.suggested.length, 1)
   await assert.rejects(w.registry.run(ana, 'infographics.relayout', { shareId: 'board', sectionIds: ['nope'] }), (e) => e.status === 400)
   await assert.rejects(world({ suggestions: true }).registry.run(ana, 'infographics.relayout', { shareId: 'board' }), (e) => e.status === 404 && e.code === 'no_infographic')
+})
+
+// TEST v2.15.0 walk (c21-t21): "tidy the infographic layout" on the 68-note NIST copy answered "A plan cannot contain
+// more than 50 operations." A re-layout is a delete and one add per note (66 to 115 operations on the built-ins), so it
+// lands through the engine's own applier in plans of at most 50, and is still ONE suggestion (one Keep or Discard).
+test('relayout on every built-in infographic, through the engine\'s own applier: one suggestion, never past the 50-operation plan', async () => {
+  assert.equal(LIBRARY_INFOGRAPHICS.length, 14)
+  const largest = []
+  for (const entry of LIBRARY_INFOGRAPHICS) {
+    const copy = infographicShowcaseContent(entry, applyPlanToJSON).slate
+    const expected = realRelayout(copy, {}).operations
+    largest.push(expected.length)
+    for (const who of [ana, agent]) {
+      const w = world({ slateOptions: copy.options, nodes: structuredClone(copy.nodes), suggestions: true, apply: applyPlanToJSON, relayout: realRelayout })
+      const out = await w.registry.run(who, 'infographics.relayout', { shareId: 'board' })
+      assert.equal(out.body.outcome, 'suggested', `${entry.slug} (${who.kind}): ${out.body.message}`)
+      assert.equal(w.saves.length, 0, `${entry.slug}: nothing saved until a person keeps it`)
+      assert.equal(w.suggested.length, 1, `${entry.slug} (${who.kind}): one suggestion, one Keep or Discard`)
+      const after = w.suggested[0].after.nodes
+      const drawn = expected.filter((op) => op.kind === 'add_nodes').length
+      assert.equal(after.length, copy.nodes.length - expected[0].target.ids.length + drawn, `${entry.slug}: the page drawn again in full`)
+      assert.equal(new Set(after.map((n) => n.options.id)).size, after.length, `${entry.slug}: no note twice`)
+    }
+  }
+  assert.ok(Math.min(...largest) > 50, 'every built-in re-layout is more than one engine plan')
+  // a preview shows the whole page, as one plan's answer
+  const nist = infographicShowcaseContent(LIBRARY_INFOGRAPHICS.find((e) => e.slug === 'incident-response-life-cycle-nist'), applyPlanToJSON).slate
+  const p = world({ slateOptions: nist.options, nodes: structuredClone(nist.nodes), suggestions: true, apply: applyPlanToJSON, relayout: realRelayout })
+  const preview = await p.registry.run(ana, 'infographics.relayout', { shareId: 'board', mode: 'preview' })
+  assert.equal(preview.body.outcome, 'preview')
+  assert.equal(preview.body.operations.length, realRelayout(nist, {}).operations.length)
+  assert.equal(p.saves.length + p.suggested.length, 0)
+})
+
+test('chunkedApply: a plan within the limit goes to the engine as it is; a longer one as consecutive plans, answering as one', () => {
+  const seen = []
+  const fake = (slate, plan) => { seen.push(plan); return { slate: { n: slate.n + plan.operations.length }, materializedPlan: { message: plan.message, operations: plan.operations }, report: { created: plan.operations.map((o) => o.i), count: plan.operations.length, last: plan.message } } }
+  const ops = (n) => Array.from({ length: n }, (_, i) => ({ kind: 'add_nodes', i }))
+  const small = { message: 'm', operations: ops(50) }
+  chunkedApply(fake)({ n: 0 }, small, {})
+  assert.equal(seen.length, 1)
+  assert.equal(seen[0], small)
+  seen.length = 0
+  const out = chunkedApply(fake)({ n: 0 }, { message: 'Laid out', operations: ops(115) }, {})
+  assert.deepEqual(seen.map((p) => p.operations.length), [50, 50, 15])
+  assert.deepEqual(out.slate, { n: 115 })
+  assert.equal(out.materializedPlan.message, 'Laid out')
+  assert.deepEqual(out.materializedPlan.operations.map((o) => o.i), ops(115).map((o) => o.i))
+  assert.equal(out.report.count, 115)
+  assert.equal(out.report.created.length, 115)
 })
 
 test('facts: read from the notes\' cite; one fact changed is one ordinary edit, a new number without a source flagged changed', async () => {

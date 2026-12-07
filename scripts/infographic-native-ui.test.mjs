@@ -262,3 +262,40 @@ test('exports crop to the section groups and backdrop as they are now, a note ad
   const v1 = { options: { infographic: { v: 1, content: {}, frame: { box: { x: 10, y: 10, width: 500, height: 700 } } } }, nodes: [note('ig-frame', 10, 10, 500, 700, { sbRole: 'frame', locked: true, groupId: 'ig-page' })] }
   assert.deepEqual(frameOf(v1), { x: 10, y: 10, width: 500, height: 700 })
 })
+
+// ---------- More > Picture on a note that carries artwork (TEST v2.15.0 walk, c21-t21 FAIL 1) ----------
+// The engine draws a note's artwork whenever it has one (Node.ts: svgContent and artwork draw the artwork; the picture
+// is the shape's fill, under it), so on the copy's hero art (ig-1-hero--art-0) the picked picture was set and never
+// seen, also after a reload. The pick takes the artwork off first (onNodeArtworkChanged with none: Artwork.ts deletes
+// svgContent and artwork and removes the drawing), then sets the picture. In a browser on engine 290dfa0e (Playwright,
+// canvas entry): image alone leaves the art drawn over the picture, also redrawn from what is stored; artwork off, then
+// the image, draws the picture, also redrawn from what is stored.
+test('picking a picture on a note that carries artwork shows the picture: the artwork is taken off first; elsewhere only the picture', async () => {
+  const { picturePackages, imagePackage } = await import('../web/app/imports/api/common/note-style.mjs')
+  const { infographicShowcaseContent } = await import('../web/app/server/library/infographic-showcase.mjs')
+  const { LIBRARY_INFOGRAPHICS } = await import('../web/app/imports/api/common/library-infographics/index.mjs')
+  const { applyPlanToJSON } = await import('slateboxjs/operations')
+  const nist = infographicShowcaseContent(LIBRARY_INFOGRAPHICS.find((e) => e.slug === 'incident-response-life-cycle-nist'), applyPlanToJSON).slate
+  const hero = nist.nodes.map((n) => n.options).find((o) => /hero--art-0$/.test(o.id))
+  assert.ok(hero?.artwork && hero.svgContent, 'the hero art note carries artwork')
+  const item = { link: 'https://example.com/shield.png', image: { width: 800, height: 600 } }
+  const packages = picturePackages(item, hero)
+  assert.deepEqual(packages, [{ type: 'onNodeArtworkChanged', data: { svgContent: null, artwork: null } }, imagePackage(item)])
+  // the note as stored after the packages, as the engine applies them (Artwork.ts applyArtworkPackage, Images.set)
+  const note = structuredClone(hero)
+  for (const pkg of packages) {
+    if (pkg.type === 'onNodeArtworkChanged' && pkg.data.artwork == null) { delete note.svgContent; delete note.artwork }
+    if (pkg.type === 'onNodeImageChanged') Object.assign(note, { image: pkg.data.img, imageOrigWidth: pkg.data.w, imageOrigHeight: pkg.data.h })
+  }
+  const drawsArtwork = (o) => Boolean(o.svgContent && o.artwork)
+  assert.equal(drawsArtwork(note), false, 'the picture is what the note shows')
+  assert.equal(note.image, item.link)
+  // a note with no artwork: only the picture; removing a picture never takes artwork off
+  assert.deepEqual(picturePackages(item, { id: 'plain', text: 'x' }), [imagePackage(item)])
+  assert.deepEqual(picturePackages(null, hero), [imagePackage(null)])
+  // the style bar's picture search and the vendor icons pick through it, per note
+  const bar = read('imports/ui/components/stylebar/NoteBar.jsx')
+  assert.match(bar, /onPick=\{\(item\) => \{ forEach\(\(o\) => picturePackages\(item, o\)\)/)
+  assert.match(bar, /forEach\(\(o\) => picturePackages\(\{ link: e\.src/)
+  assert.doesNotMatch(bar, /send\(\[imagePackage\(item\)\]\)/)
+})
