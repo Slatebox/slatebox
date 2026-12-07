@@ -78,8 +78,14 @@ test('the slate panel: Sync to GitHub is a sub-line of the recipe it belongs to,
   assert.equal(rows[0].meta, '2 notes · last run 40 min ago · runs for Tim')
   assert.deepEqual(rows[0].children, [{
     instanceId: KEEP.instanceId, title: 'Sync to GitHub', line: 'Sync to GitHub: Slatebox/slatebox · Paused', meta: '1 note · last run 4 h ago', noteIds: ['s1'],
-    openPath: '/projects/P1?tab=recipes&recipe=64bwjq2rtdFiiy59u-dac-cno0zp',
+    openPath: '/projects/P1?tab=recipes&recipe=64bwjq2rtdFiiy59u-dac-cno0zp', pullRequest: null,
   }])
+  // the keeper's own pull request (ready to merge) still shows once it sits under its recipe
+  const open = { number: 86, repo: 'Slatebox/slatebox', state: 'open', url: 'https://github.com/Slatebox/slatebox/pull/86' }
+  const withPr = maintainedRows([ARCH, { ...KEEP, pullRequest: open }], NOW)
+  assert.equal(withPr[0].children[0].pullRequest?.kind, 'waiting')
+  assert.equal(withPr[0].children[0].pullRequest?.number, 86)
+  assert.match(read('enterprise/client/recipes/MaintainedNotes.jsx'), /c\.pullRequest && <PullRequestCall call=\{c\.pullRequest\}/)
   assert.equal(maintainedPill([ARCH, KEEP]), 'Kept up to date by GitHub architect')
   // its recipe keeps no notes here: a row of its own, named for that recipe
   const alone = maintainedRows([{ ...ARCH, noteIds: [] }, KEEP], NOW)

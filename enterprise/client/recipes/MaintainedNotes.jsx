@@ -79,6 +79,7 @@ export default function MaintainedNotes({ slate }) {
                   <Box key={c.instanceId} data-maintained-sync={c.instanceId} sx={{ gridColumn: 2, mt: 0.75, pl: 1.25, borderLeft: 2, borderColor: 'divider', display: 'grid', rowGap: 0.25 }}>
                     <Typography variant="body2" fontWeight={600}>{c.line}</Typography>
                     <Typography variant="caption" color="text.secondary">{c.meta}</Typography>
+                    {c.pullRequest && <PullRequestCall call={c.pullRequest} id={c.instanceId} />}
                     <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mt: 0.25 }}>
                       <Button size="small" variant="outlined" onClick={() => showNotes(c.noteIds)} aria-label={`Show the notes ${r.title}'s ${c.title} keeps`}>Show notes</Button>
                       {c.openPath && <Button size="small" component={Link} to={c.openPath} aria-label={`Open ${r.title}'s ${c.title} in its project`}>Open recipe</Button>}

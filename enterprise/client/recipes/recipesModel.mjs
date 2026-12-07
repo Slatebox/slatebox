@@ -763,6 +763,8 @@ export function maintainedRows(instances, now = Date.now()) {
     meta: [plural(i.noteIds.length, 'note'), i.lastRunAt ? `last run ${ago(i.lastRunAt, now)}` : 'no runs yet'].join(' · '),
     noteIds: i.noteIds,
     openPath: openPath(i),
+    // the keeper's own Sync to GitHub pull request, now that it sits under its recipe
+    pullRequest: pullRequestCall(i.pullRequest),
   })
   return list.filter((i) => !under(i)).map((i) => {
     const meta = [plural(i.noteIds.length, 'note'), i.lastRunAt ? `last run ${ago(i.lastRunAt, now)}` : 'no runs yet', pausedWords(i), firstName(i.ownerName) && `runs for ${firstName(i.ownerName)}`].filter(Boolean)
