@@ -151,6 +151,12 @@ export const highlight = 'M3,12 C25,4 70,2 97,8 C100,20 99,40 96,52 C70,58 30,60
 export const brace = 'M0,0 C12,0 14,4 14,14 V40 C14,46 18,50 24,50 C18,50 14,54 14,60 V86 C14,96 12,100 0,100 L0,97 C8,97 10,94 10,86 V60 C10,54 13,51 17,50 C13,49 10,46 10,40 V14 C10,6 8,3 0,3 Z'
 /** Blueprint dimension line: ticks at both ends. */
 export const dimension = 'M0,0 H2 V20 H0 Z M98,0 H100 V20 H98 Z M2,9 H98 V11 H2 Z'
+/**
+ * Blueprint dimension line as a label's mount (the title card's kicker): the line runs along the
+ * bottom with its ticks rising from it, and the words sit in the space above, clear of the line.
+ * The plain dimension line runs through its middle, so words centred on it read as struck out.
+ */
+export const dimensionUnder = inset('M0,8 H2 V20 H0 Z M98,8 H100 V20 H98 Z M2,18 H98 V20 H2 Z', { left: 0.04, right: 0.04, top: 0, bottom: 0.2 })
 
 /**
  * An open path in canvas coordinates, padded so the engine's fitted box keeps it where it is drawn

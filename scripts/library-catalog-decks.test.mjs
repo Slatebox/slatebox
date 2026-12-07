@@ -17,6 +17,7 @@
 // Top 10 for LLM Applications 2025, CC BY-SA 4.0), running a blameless postmortem (NIST SP 800-61 Rev. 3) and zero trust
 // (NIST SP 800-207, CISA Zero Trust Maturity Model 2.0). A CC BY 4.0 source is adapted with attribution; the deck stays
 // CC BY 4.0. Never an NC or ND source.
+import { showcasePresentations } from '../web/app/server/library/showcase/presentations.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { applyPlanToJSON } from 'slateboxjs/operations'
@@ -268,7 +269,7 @@ test('the showcase seed and the catalog decks leave each other alone', async () 
   for (const e of CATALOG_DECKS) assert.equal((await w.items.findOne({ _id: CATALOG_DECK_PREFIX + e.slug })).status, 'published')
   const decks = await seedCatalogDecks({ ...w, env: 'test' })
   assert.deepEqual(decks.unpublished, [])
-  assert.equal((await w.items.find({ origin: 'builtin', kind: 'presentation', status: 'published' }).toArray()).filter((i) => i._id.startsWith(SHOWCASE_PREFIX)).length, 6)
+  assert.equal((await w.items.find({ origin: 'builtin', kind: 'presentation', status: 'published' }).toArray()).filter((i) => i._id.startsWith(SHOWCASE_PREFIX)).length, showcasePresentations.length)
 })
 
 test('the library content is the published presentation shape: the deck plays the slate it is stored with', () => {

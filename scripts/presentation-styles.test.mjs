@@ -405,6 +405,49 @@ test('a kicker never reads like the step counter ("3 / 8"), in any style', () =>
   }
 })
 
+// The title card's kicker sits on a shape of the style's own (a pill, a chevron, a flag, a dimension line). When the words
+// are drawn in the shape's own ink, no part of the shape may lie behind them: a line through the middle of a label reads
+// as struck out (Blueprint's "Incident review · 14 March" on the site and in the library, 2026-12-07).
+// Each closed piece of a path as its box (the bars of a dimension line are rectangles), in the path's own units.
+const piecesOf = (d) => d.split(/(?=M)/).map((piece) => {
+  const n = (piece.match(/-?\d*\.?\d+/g) || []).map(Number)
+  const xs = n.filter((_, i) => i % 2 === 0), ys = n.filter((_, i) => i % 2 === 1)
+  return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) }
+}).filter((r) => Number.isFinite(r.x0) && Number.isFinite(r.y0))
+test('a kicker drawn in its shape\'s own ink never has the shape behind its words (no struck-out label)', () => {
+  let checked = 0
+  for (const style of STYLE_IDS) {
+    const kit = STYLES[style].kit.kicker
+    if (!kit?.path || String(kit.fill).toLowerCase() !== String(kit.color).toLowerCase()) continue
+    const direction = normalizeDirection({ style, title: 'The 41-minute checkout outage', kicker: 'Incident review · 14 March', steps: [{ layout: 'overview', nodeIds: ['n0'] }] }, whatIsSlatebox(), { name: NAME })
+    const deck = composeDeck(whatIsSlatebox(), direction, { style })
+    const note = deck.stageNotes.find((n) => n.kind === 'kicker')
+    assert.ok(note && note.vectorPath && note.text, `${style}: a kicker on its shape`)
+    // Only bars and ticks (a path of straight pieces) can be read as boxes; a curved outline is not a line through words.
+    assert.doesNotMatch(note.vectorPath, /[CcQqSsTtAa]/, `${style}: the kicker's shape is made of bars this test can read`)
+    const pieces = piecesOf(note.vectorPath)
+    assert.ok(pieces.length, `${style}: the kicker's shape has pieces`)
+    const X0 = Math.min(...pieces.map((r) => r.x0)), X1 = Math.max(...pieces.map((r) => r.x1))
+    const Y0 = Math.min(...pieces.map((r) => r.y0)), Y1 = Math.max(...pieces.map((r) => r.y1))
+    // The words' box: the shape's text box (0..1 of the note), else its text inset, else the whole note.
+    const inset = { left: 0, right: 0, top: 0, bottom: 0, ...(note.textInset || {}) }
+    const tb = note.textBox || { x: inset.left, y: inset.top, w: 1 - inset.left - inset.right, h: 1 - inset.top - inset.bottom }
+    for (const [w, h, size] of [[note.w, note.h, note.fontSize], [note.p.w, note.p.h, note.p.fontSize ?? note.fontSize]]) {
+      // One line of the note's font, centred in its text box, as wide as the text box.
+      const top = h * tb.y, bottom = h * (tb.y + tb.h), mid = (top + bottom) / 2, half = Number(size) * 0.6
+      assert.ok(half * 2 <= bottom - top + 0.01, `${style}: the words fit their box`)
+      const words = { x0: w * tb.x, x1: w * (tb.x + tb.w), y0: mid - half, y1: mid + half }
+      for (const r of pieces) {
+        const bar = { x0: ((r.x0 - X0) / (X1 - X0)) * w, x1: ((r.x1 - X0) / (X1 - X0)) * w, y0: ((r.y0 - Y0) / (Y1 - Y0)) * h, y1: ((r.y1 - Y0) / (Y1 - Y0)) * h }
+        const crosses = bar.x0 < words.x1 && bar.x1 > words.x0 && bar.y0 < words.y1 && bar.y1 > words.y0
+        assert.ok(!crosses, `${style}: a piece of the kicker's shape (${Math.round(bar.y0)}-${Math.round(bar.y1)} of ${Math.round(h)}) runs through its words (${Math.round(words.y0)}-${Math.round(words.y1)})`)
+      }
+    }
+    checked += 1
+  }
+  assert.ok(checked >= 1, 'Blueprint draws its kicker in the line\'s own ink')
+})
+
 test('on a phone a dive\'s or split\'s picture is the biggest thing in its frame: at least 60% of its width', () => {
   for (const style of STYLE_IDS) {
     const { deck } = deckFor(whatIsSlatebox(), { name: NAME, style })

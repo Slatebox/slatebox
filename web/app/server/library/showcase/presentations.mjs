@@ -1,4 +1,5 @@
-// The six presentations Slatebox built for the Presentations page, as library items (server/library/showcase.mjs).
+// The presentations Slatebox built for the site (the Presentations page's six, then the decks the other pages play),
+// as library items (server/library/showcase.mjs).
 // Written by the site's scripts/make-present-decks.mjs (--app): change them there, not here.
 export const showcasePresentations = [
  {
@@ -3130,6 +3131,1756 @@ export const showcasePresentations = [
     ],
     "closing": "Tick a stop off on the slate as you pass it.",
     "cta": "Open the route"
+   }
+  }
+ },
+ {
+  "slug": "night-shift",
+  "title": "What night nurses told us",
+  "summary": "Forty interviews with night nurses, sorted into piles and the pilots they led to, in Sketchbook. An example built by Slatebox.",
+  "slate": {
+   "options": {
+    "name": "What night nurses told us",
+    "containerStyle": {
+     "backgroundColor": "#f3f1e4"
+    }
+   },
+   "nodes": [
+    {
+     "options": {
+      "id": "study",
+      "text": "Night-shift handover:\n40 interviews",
+      "xPos": 0,
+      "yPos": 205,
+      "width": 300,
+      "height": 160,
+      "backgroundColor": "#f2d27c",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 30,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": [
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "study-paper",
+        "parentId": "study",
+        "childId": "paper"
+       },
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "study-alarms",
+        "parentId": "study",
+        "childId": "alarms"
+       },
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "study-long",
+        "parentId": "study",
+        "childId": "long"
+       },
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "study-pilot",
+        "parentId": "study",
+        "childId": "pilot"
+       }
+      ]
+     }
+    },
+    {
+     "options": {
+      "id": "paper",
+      "text": "Notes live\non paper",
+      "xPos": 480,
+      "yPos": 0,
+      "width": 250,
+      "height": 110,
+      "backgroundColor": "#cfe3d6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 24,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": [
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "paper-paperq",
+        "parentId": "paper",
+        "childId": "paperq"
+       }
+      ]
+     }
+    },
+    {
+     "options": {
+      "id": "paperq",
+      "text": "“I chart at 3 a.m., one-handed.”",
+      "xPos": 800,
+      "yPos": 5,
+      "width": 260,
+      "height": 100,
+      "backgroundColor": "#eef0e6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 20,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": [
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "paperq-papern",
+        "parentId": "paperq",
+        "childId": "papern"
+       }
+      ]
+     }
+    },
+    {
+     "options": {
+      "id": "papern",
+      "text": "27 of 40",
+      "xPos": 1120,
+      "yPos": 5,
+      "width": 260,
+      "height": 100,
+      "backgroundColor": "#eef0e6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 20,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": []
+     }
+    },
+    {
+     "options": {
+      "id": "alarms",
+      "text": "Alarms drown\nthe signal",
+      "xPos": 480,
+      "yPos": 150,
+      "width": 250,
+      "height": 110,
+      "backgroundColor": "#cfe3d6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 24,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": [
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "alarms-alarmq",
+        "parentId": "alarms",
+        "childId": "alarmq"
+       }
+      ]
+     }
+    },
+    {
+     "options": {
+      "id": "alarmq",
+      "text": "“Half the beeps mean nothing.”",
+      "xPos": 800,
+      "yPos": 155,
+      "width": 260,
+      "height": 100,
+      "backgroundColor": "#eef0e6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 20,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": [
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "alarmq-alarmn",
+        "parentId": "alarmq",
+        "childId": "alarmn"
+       }
+      ]
+     }
+    },
+    {
+     "options": {
+      "id": "alarmn",
+      "text": "31 of 40",
+      "xPos": 1120,
+      "yPos": 155,
+      "width": 260,
+      "height": 100,
+      "backgroundColor": "#eef0e6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 20,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": []
+     }
+    },
+    {
+     "options": {
+      "id": "long",
+      "text": "Handover\nruns long",
+      "xPos": 480,
+      "yPos": 300,
+      "width": 250,
+      "height": 110,
+      "backgroundColor": "#cfe3d6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 24,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": [
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "long-longq",
+        "parentId": "long",
+        "childId": "longq"
+       }
+      ]
+     }
+    },
+    {
+     "options": {
+      "id": "longq",
+      "text": "“Day shift waits on us.”",
+      "xPos": 800,
+      "yPos": 305,
+      "width": 260,
+      "height": 100,
+      "backgroundColor": "#eef0e6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 20,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": [
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "longq-longn",
+        "parentId": "longq",
+        "childId": "longn"
+       }
+      ]
+     }
+    },
+    {
+     "options": {
+      "id": "longn",
+      "text": "22 minutes\non average",
+      "xPos": 1120,
+      "yPos": 305,
+      "width": 260,
+      "height": 100,
+      "backgroundColor": "#eef0e6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 20,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": []
+     }
+    },
+    {
+     "options": {
+      "id": "pilot",
+      "text": "What we pilot",
+      "xPos": 480,
+      "yPos": 450,
+      "width": 250,
+      "height": 110,
+      "backgroundColor": "#cfe3d6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 24,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": [
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "pilot-voice",
+        "parentId": "pilot",
+        "childId": "voice"
+       }
+      ]
+     }
+    },
+    {
+     "options": {
+      "id": "voice",
+      "text": "Voice notes at\nthe bedside",
+      "xPos": 800,
+      "yPos": 455,
+      "width": 260,
+      "height": 100,
+      "backgroundColor": "#eef0e6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 20,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": [
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "voice-quiet",
+        "parentId": "voice",
+        "childId": "quiet"
+       }
+      ]
+     }
+    },
+    {
+     "options": {
+      "id": "quiet",
+      "text": "Quiet hours for\nlow alarms",
+      "xPos": 1120,
+      "yPos": 455,
+      "width": 260,
+      "height": 100,
+      "backgroundColor": "#eef0e6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 20,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": []
+     }
+    }
+   ]
+  },
+  "look": {
+   "style": "sketch",
+   "direction": {
+    "title": "What night nurses told us",
+    "kicker": "Ward research",
+    "subtitle": "40 interviews about the 7am handover.",
+    "steps": [
+     {
+      "layout": "overview",
+      "nodeIds": [
+       "study",
+       "paper",
+       "paperq",
+       "papern",
+       "alarms",
+       "alarmq",
+       "alarmn",
+       "long",
+       "longq",
+       "longn",
+       "pilot",
+       "voice",
+       "quiet"
+      ],
+      "kicker": "The whole page",
+      "caption": "Forty interviews in four piles."
+     },
+     {
+      "layout": "quote",
+      "nodeIds": [
+       "paper",
+       "paperq",
+       "papern"
+      ],
+      "quote": "I chart at 3 a.m., one-handed.",
+      "kicker": "Pile one · 27",
+      "caption": "Most notes still start on paper."
+     },
+     {
+      "layout": "bigNumber",
+      "nodeIds": [
+       "alarms",
+       "alarmn"
+      ],
+      "number": "31",
+      "numberLabel": "of 40 said alarms drown the signal",
+      "kicker": "Pile two",
+      "caption": "The loudest pile, literally."
+     },
+     {
+      "layout": "quote",
+      "nodeIds": [
+       "long",
+       "longq",
+       "longn"
+      ],
+      "quote": "Day shift waits on us.",
+      "kicker": "Pile three",
+      "caption": "Twenty-two minutes, every morning."
+     },
+     {
+      "layout": "treeBuild",
+      "nodeIds": [
+       "pilot",
+       "voice",
+       "quiet"
+      ],
+      "headline": "What we pilot",
+      "kicker": "Next",
+      "caption": "Two pilots on Ward 6 from June."
+     }
+    ],
+    "closing": "Every quote stays on the slate, in its pile.",
+    "cta": "Open the piles"
+   }
+  }
+ },
+ {
+  "slug": "trail-crew",
+  "title": "Trail crew season",
+  "summary": "A volunteer trail crew’s season: six weeks, four camps, one trail, in Journey. An example built by Slatebox.",
+  "slate": {
+   "options": {
+    "name": "Trail crew season",
+    "containerStyle": {
+     "backgroundColor": "#f3f1e4"
+    }
+   },
+   "nodes": [
+    {
+     "options": {
+      "id": "season",
+      "text": "Trail crew:\nsix weeks, four camps",
+      "xPos": 0,
+      "yPos": 205,
+      "width": 300,
+      "height": 160,
+      "backgroundColor": "#f2d27c",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 30,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": [
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "season-camp1",
+        "parentId": "season",
+        "childId": "camp1"
+       },
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "season-camp2",
+        "parentId": "season",
+        "childId": "camp2"
+       },
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "season-camp3",
+        "parentId": "season",
+        "childId": "camp3"
+       },
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "season-camp4",
+        "parentId": "season",
+        "childId": "camp4"
+       }
+      ]
+     }
+    },
+    {
+     "options": {
+      "id": "camp1",
+      "text": "Camp 1:\nRidge Creek",
+      "xPos": 480,
+      "yPos": 0,
+      "width": 250,
+      "height": 110,
+      "backgroundColor": "#cfe3d6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 24,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": [
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "camp1-tools",
+        "parentId": "camp1",
+        "childId": "tools"
+       }
+      ]
+     }
+    },
+    {
+     "options": {
+      "id": "tools",
+      "text": "Learn the tools",
+      "xPos": 800,
+      "yPos": 5,
+      "width": 260,
+      "height": 100,
+      "backgroundColor": "#eef0e6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 20,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": [
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "tools-deadfall",
+        "parentId": "tools",
+        "childId": "deadfall"
+       }
+      ]
+     }
+    },
+    {
+     "options": {
+      "id": "deadfall",
+      "text": "Clear 3 miles\nof deadfall",
+      "xPos": 1120,
+      "yPos": 5,
+      "width": 260,
+      "height": 100,
+      "backgroundColor": "#eef0e6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 20,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": []
+     }
+    },
+    {
+     "options": {
+      "id": "camp2",
+      "text": "Camp 2:\nSwitchback Hill",
+      "xPos": 480,
+      "yPos": 150,
+      "width": 250,
+      "height": 110,
+      "backgroundColor": "#cfe3d6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 24,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": [
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "camp2-steps",
+        "parentId": "camp2",
+        "childId": "steps"
+       }
+      ]
+     }
+    },
+    {
+     "options": {
+      "id": "steps",
+      "text": "Rebuild 40\nstone steps",
+      "xPos": 800,
+      "yPos": 155,
+      "width": 260,
+      "height": 100,
+      "backgroundColor": "#eef0e6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 20,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": [
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "steps-meadow",
+        "parentId": "steps",
+        "childId": "meadow"
+       }
+      ]
+     }
+    },
+    {
+     "options": {
+      "id": "meadow",
+      "text": "Drain the\nwet meadow",
+      "xPos": 1120,
+      "yPos": 155,
+      "width": 260,
+      "height": 100,
+      "backgroundColor": "#eef0e6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 20,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": []
+     }
+    },
+    {
+     "options": {
+      "id": "camp3",
+      "text": "Camp 3:\nLake Basin",
+      "xPos": 480,
+      "yPos": 300,
+      "width": 250,
+      "height": 110,
+      "backgroundColor": "#cfe3d6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 24,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": [
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "camp3-bridge",
+        "parentId": "camp3",
+        "childId": "bridge"
+       }
+      ]
+     }
+    },
+    {
+     "options": {
+      "id": "bridge",
+      "text": "Bridge the\noutlet stream",
+      "xPos": 800,
+      "yPos": 305,
+      "width": 260,
+      "height": 100,
+      "backgroundColor": "#eef0e6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 20,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": [
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "bridge-trace",
+        "parentId": "bridge",
+        "childId": "trace"
+       }
+      ]
+     }
+    },
+    {
+     "options": {
+      "id": "trace",
+      "text": "Leave-no-trace\ncheck",
+      "xPos": 1120,
+      "yPos": 305,
+      "width": 260,
+      "height": 100,
+      "backgroundColor": "#eef0e6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 20,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": []
+     }
+    },
+    {
+     "options": {
+      "id": "camp4",
+      "text": "Camp 4:\nSummit Hut",
+      "xPos": 480,
+      "yPos": 450,
+      "width": 250,
+      "height": 110,
+      "backgroundColor": "#cfe3d6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 24,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": [
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "camp4-restock",
+        "parentId": "camp4",
+        "childId": "restock"
+       }
+      ]
+     }
+    },
+    {
+     "options": {
+      "id": "restock",
+      "text": "Restock\nthe hut",
+      "xPos": 800,
+      "yPos": 455,
+      "width": 260,
+      "height": 100,
+      "backgroundColor": "#eef0e6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 20,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": [
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "restock-fire",
+        "parentId": "restock",
+        "childId": "fire"
+       }
+      ]
+     }
+    },
+    {
+     "options": {
+      "id": "fire",
+      "text": "Last-night\ncampfire",
+      "xPos": 1120,
+      "yPos": 455,
+      "width": 260,
+      "height": 100,
+      "backgroundColor": "#eef0e6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 20,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": []
+     }
+    }
+   ]
+  },
+  "look": {
+   "style": "journey",
+   "direction": {
+    "title": "Trail crew season",
+    "kicker": "Volunteer handbook",
+    "subtitle": "Six weeks, four camps, one trail.",
+    "steps": [
+     {
+      "layout": "overview",
+      "nodeIds": [
+       "season",
+       "camp1",
+       "tools",
+       "deadfall",
+       "camp2",
+       "steps",
+       "meadow",
+       "camp3",
+       "bridge",
+       "trace",
+       "camp4",
+       "restock",
+       "fire"
+      ],
+      "kicker": "The route",
+      "caption": "Four camps along one trail."
+     },
+     {
+      "layout": "hero",
+      "nodeIds": [
+       "camp1",
+       "tools",
+       "deadfall"
+      ],
+      "headline": "Ridge Creek",
+      "kicker": "Camp one",
+      "caption": "Tools first, then three miles of deadfall."
+     },
+     {
+      "layout": "group",
+      "nodeIds": [
+       "camp2",
+       "steps",
+       "meadow"
+      ],
+      "headline": "Switchback Hill",
+      "kicker": "Camp two",
+      "caption": "Forty stone steps and a dry meadow."
+     },
+     {
+      "layout": "hero",
+      "nodeIds": [
+       "camp3",
+       "bridge",
+       "trace"
+      ],
+      "headline": "Lake Basin",
+      "kicker": "Camp three",
+      "caption": "A bridge over the outlet stream."
+     },
+     {
+      "layout": "group",
+      "nodeIds": [
+       "camp4",
+       "restock",
+       "fire"
+      ],
+      "headline": "Summit Hut",
+      "kicker": "Camp four",
+      "caption": "Restock the hut, then the last campfire."
+     }
+    ],
+    "closing": "Tick off a camp on the slate as you pass it.",
+    "cta": "Open the route"
+   }
+  }
+ },
+ {
+  "slug": "self-host",
+  "title": "Your own Slatebox",
+  "summary": "Your own Slatebox: one command, one container, on your own server, in Neon. An example built by Slatebox.",
+  "slate": {
+   "options": {
+    "name": "Your own Slatebox",
+    "containerStyle": {
+     "backgroundColor": "#f3f1e4"
+    }
+   },
+   "nodes": [
+    {
+     "options": {
+      "id": "own",
+      "text": "Your own\nSlatebox",
+      "xPos": 0,
+      "yPos": 355,
+      "width": 300,
+      "height": 160,
+      "backgroundColor": "#f2d27c",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 30,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": [
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "own-install",
+        "parentId": "own",
+        "childId": "install"
+       },
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "own-address",
+        "parentId": "own",
+        "childId": "address"
+       },
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "own-route",
+        "parentId": "own",
+        "childId": "route"
+       },
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "own-container",
+        "parentId": "own",
+        "childId": "container"
+       },
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "own-team",
+        "parentId": "own",
+        "childId": "team"
+       },
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "own-care",
+        "parentId": "own",
+        "childId": "care"
+       }
+      ]
+     }
+    },
+    {
+     "options": {
+      "id": "install",
+      "text": "1 command",
+      "xPos": 640,
+      "yPos": 0,
+      "width": 250,
+      "height": 110,
+      "backgroundColor": "#cfe3d6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 24,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": [
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "install-docker",
+        "parentId": "install",
+        "childId": "docker"
+       }
+      ]
+     }
+    },
+    {
+     "options": {
+      "id": "docker",
+      "text": "Docker ✓",
+      "xPos": 960,
+      "yPos": 5,
+      "width": 260,
+      "height": 100,
+      "backgroundColor": "#eef0e6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 20,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": [
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "docker-cpu",
+        "parentId": "docker",
+        "childId": "cpu"
+       }
+      ]
+     }
+    },
+    {
+     "options": {
+      "id": "cpu",
+      "text": "Processor ✓",
+      "xPos": 1280,
+      "yPos": 5,
+      "width": 260,
+      "height": 100,
+      "backgroundColor": "#eef0e6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 20,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": [
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "cpu-node",
+        "parentId": "cpu",
+        "childId": "node"
+       }
+      ]
+     }
+    },
+    {
+     "options": {
+      "id": "node",
+      "text": "Node 22 ✓",
+      "xPos": 1600,
+      "yPos": 5,
+      "width": 260,
+      "height": 100,
+      "backgroundColor": "#eef0e6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 20,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": []
+     }
+    },
+    {
+     "options": {
+      "id": "address",
+      "text": "Your address",
+      "xPos": 640,
+      "yPos": 150,
+      "width": 250,
+      "height": 110,
+      "backgroundColor": "#cfe3d6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 24,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": [
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "address-acme",
+        "parentId": "address",
+        "childId": "acme"
+       }
+      ]
+     }
+    },
+    {
+     "options": {
+      "id": "acme",
+      "text": "Name it\nacme",
+      "xPos": 960,
+      "yPos": 155,
+      "width": 260,
+      "height": 100,
+      "backgroundColor": "#eef0e6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 20,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": [
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "acme-code",
+        "parentId": "acme",
+        "childId": "code"
+       }
+      ]
+     }
+    },
+    {
+     "options": {
+      "id": "code",
+      "text": "Approve a\nshort code",
+      "xPos": 1280,
+      "yPos": 155,
+      "width": 260,
+      "height": 100,
+      "backgroundColor": "#eef0e6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 20,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": []
+     }
+    },
+    {
+     "options": {
+      "id": "route",
+      "text": "Your browser",
+      "xPos": 640,
+      "yPos": 300,
+      "width": 250,
+      "height": 110,
+      "backgroundColor": "#cfe3d6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 24,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": [
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "route-url",
+        "parentId": "route",
+        "childId": "url"
+       }
+      ]
+     }
+    },
+    {
+     "options": {
+      "id": "url",
+      "text": "Team\naddress",
+      "xPos": 960,
+      "yPos": 305,
+      "width": 260,
+      "height": 100,
+      "backgroundColor": "#eef0e6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 20,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": [
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "url-tunnel",
+        "parentId": "url",
+        "childId": "tunnel"
+       }
+      ]
+     }
+    },
+    {
+     "options": {
+      "id": "tunnel",
+      "text": "Secure tunnel",
+      "xPos": 1280,
+      "yPos": 305,
+      "width": 260,
+      "height": 100,
+      "backgroundColor": "#eef0e6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 20,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": [
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "tunnel-box",
+        "parentId": "tunnel",
+        "childId": "box"
+       }
+      ]
+     }
+    },
+    {
+     "options": {
+      "id": "box",
+      "text": "Your server",
+      "xPos": 1600,
+      "yPos": 305,
+      "width": 260,
+      "height": 100,
+      "backgroundColor": "#eef0e6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 20,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": []
+     }
+    },
+    {
+     "options": {
+      "id": "container",
+      "text": "One container",
+      "xPos": 640,
+      "yPos": 450,
+      "width": 250,
+      "height": 110,
+      "backgroundColor": "#cfe3d6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 24,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": [
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "container-app",
+        "parentId": "container",
+        "childId": "app"
+       }
+      ]
+     }
+    },
+    {
+     "options": {
+      "id": "app",
+      "text": "The app",
+      "xPos": 960,
+      "yPos": 455,
+      "width": 260,
+      "height": 100,
+      "backgroundColor": "#eef0e6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 20,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": [
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "app-live",
+        "parentId": "app",
+        "childId": "live"
+       }
+      ]
+     }
+    },
+    {
+     "options": {
+      "id": "live",
+      "text": "Live editing",
+      "xPos": 1280,
+      "yPos": 455,
+      "width": 260,
+      "height": 100,
+      "backgroundColor": "#eef0e6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 20,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": [
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "live-db",
+        "parentId": "live",
+        "childId": "db"
+       }
+      ]
+     }
+    },
+    {
+     "options": {
+      "id": "db",
+      "text": "The database",
+      "xPos": 1600,
+      "yPos": 455,
+      "width": 260,
+      "height": 100,
+      "backgroundColor": "#eef0e6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 20,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": []
+     }
+    },
+    {
+     "options": {
+      "id": "team",
+      "text": "Your team",
+      "xPos": 640,
+      "yPos": 600,
+      "width": 250,
+      "height": 110,
+      "backgroundColor": "#cfe3d6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 24,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": [
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "team-said",
+        "parentId": "team",
+        "childId": "said"
+       }
+      ]
+     }
+    },
+    {
+     "options": {
+      "id": "said",
+      "text": "“I saw Ines move it the same second.”",
+      "xPos": 960,
+      "yPos": 605,
+      "width": 260,
+      "height": 100,
+      "backgroundColor": "#eef0e6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 20,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": []
+     }
+    },
+    {
+     "options": {
+      "id": "care",
+      "text": "Looks after itself",
+      "xPos": 640,
+      "yPos": 750,
+      "width": 250,
+      "height": 110,
+      "backgroundColor": "#cfe3d6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 24,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": [
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "care-keep",
+        "parentId": "care",
+        "childId": "keep"
+       }
+      ]
+     }
+    },
+    {
+     "options": {
+      "id": "keep",
+      "text": "14 backups\nkept",
+      "xPos": 960,
+      "yPos": 755,
+      "width": 260,
+      "height": 100,
+      "backgroundColor": "#eef0e6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 20,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": [
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "keep-backup",
+        "parentId": "keep",
+        "childId": "backup"
+       }
+      ]
+     }
+    },
+    {
+     "options": {
+      "id": "backup",
+      "text": "A backup\nevery night",
+      "xPos": 1280,
+      "yPos": 755,
+      "width": 260,
+      "height": 100,
+      "backgroundColor": "#eef0e6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 20,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": [
+       {
+        "lineType": "straight",
+        "lineColor": "#5d6b64",
+        "lineWidth": 3,
+        "showChildArrow": true,
+        "id": "backup-rollback",
+        "parentId": "backup",
+        "childId": "rollback"
+       }
+      ]
+     }
+    },
+    {
+     "options": {
+      "id": "rollback",
+      "text": "Rolls back\non failure",
+      "xPos": 1600,
+      "yPos": 755,
+      "width": 260,
+      "height": 100,
+      "backgroundColor": "#eef0e6",
+      "foregroundColor": "#22302a",
+      "borderColor": "#7d8a82",
+      "fontFamily": "Arial, sans-serif",
+      "fontSize": 20,
+      "textXAlign": "center",
+      "shapeHint": "roundedRectangle",
+      "borderWidth": 1
+     },
+     "relationships": {
+      "associations": []
+     }
+    }
+   ]
+  },
+  "look": {
+   "style": "neon",
+   "direction": {
+    "title": "Your own Slatebox",
+    "kicker": "Self-host · 100% free",
+    "subtitle": "One command. Your servers. Your team, live.",
+    "steps": [
+     {
+      "layout": "overview",
+      "nodeIds": [
+       "own",
+       "install",
+       "address",
+       "route",
+       "container",
+       "team",
+       "care"
+      ],
+      "kicker": "The whole setup",
+      "caption": "From one command to your team, live."
+     },
+     {
+      "layout": "bigNumber",
+      "nodeIds": [
+       "install"
+      ],
+      "number": "1",
+      "numberLabel": "command: npx slatebox install",
+      "kicker": "Install",
+      "caption": "Type one line. Nothing else to set up."
+     },
+     {
+      "layout": "treeBuild",
+      "nodeIds": [
+       "install",
+       "docker",
+       "cpu",
+       "node"
+      ],
+      "headline": "It checks first",
+      "kicker": "Before it starts",
+      "caption": "Your machine is checked before anything changes."
+     },
+     {
+      "layout": "hero",
+      "nodeIds": [
+       "address",
+       "acme",
+       "code"
+      ],
+      "headline": "Yours, with HTTPS",
+      "kicker": "Your address",
+      "caption": "Pick a name, approve a code in your browser."
+     },
+     {
+      "layout": "treeBuild",
+      "nodeIds": [
+       "route",
+       "url",
+       "tunnel",
+       "box"
+      ],
+      "headline": "No DNS. No ports.",
+      "kicker": "A secure tunnel",
+      "caption": "The tunnel opens from inside. Nothing opens on your router."
+     },
+     {
+      "layout": "group",
+      "nodeIds": [
+       "container",
+       "app",
+       "live",
+       "db"
+      ],
+      "headline": "One container",
+      "kicker": "What runs",
+      "caption": "The app, live editing and the database, together."
+     },
+     {
+      "layout": "quote",
+      "nodeIds": [
+       "team",
+       "said"
+      ],
+      "quote": "I saw Ines move it the same second.",
+      "kicker": "Your team joins",
+      "caption": "Tomas opens the same address from anywhere."
+     },
+     {
+      "layout": "bigNumber",
+      "nodeIds": [
+       "care",
+       "keep",
+       "backup",
+       "rollback"
+      ],
+      "number": "14",
+      "numberLabel": "nightly backups kept, always",
+      "kicker": "Looks after itself",
+      "caption": "A new version backs up first and rolls back on failure."
+     }
+    ],
+    "closing": "100% free. MIT licensed. Yours to run.",
+    "cta": "npx slatebox install"
    }
   }
  }

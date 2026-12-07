@@ -261,7 +261,7 @@ export const STYLES = {
     line: () => ({ lineColor: '#7fd3ff', lineWidth: 2, lineType: 'straight', showChildArrow: true }),
     kit: {
       title: { font: 'Space Grotesk', weight: 'bold', color: '#ffffff', size: 2.2 },
-      kicker: { path: P.dimension, fill: '#ffd166', color: '#ffd166', font: 'IBM Plex Mono' },
+      kicker: { path: P.dimensionUnder, fill: '#ffd166', color: '#ffd166', font: 'IBM Plex Mono' },
       underline: { path: P.dimension, fill: '#7fd3ff' },
       headline: { font: 'Space Grotesk', weight: 'bold', color: '#ffffff' },
       sticker: { path: P.hexagon, fill: '#ffd166', color: '#0b3b8c', font: 'Space Grotesk' },
