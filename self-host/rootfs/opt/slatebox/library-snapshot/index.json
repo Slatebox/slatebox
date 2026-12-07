@@ -1,7 +1,7 @@
 {
   "format": "slatebox-library-snapshot",
   "version": 1,
-  "builtAt": "2026-12-07T15:30:33.796Z",
+  "builtAt": "2026-12-07T16:23:41.051Z",
   "origin": "https://app.slatebox.com",
   "items": [
     {
@@ -107,7 +107,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "67872f436ded586e2b5d2e3afb5171975e65c49ba42ae73779de43736998c0d2",
+      "contentHash": "10c8995b0b8f87ec887b3176fa6a09a8120c83d01ba472ce2cbb0285df321982",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/backprop-from-scratch",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-backprop-from-scratch?version=1"
@@ -122,7 +122,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "2fa9c780e8b17e0bc88c4a9170ec9c857a919cea572920b57d82a88f310a629b",
+      "contentHash": "8ca6b15bfc6998b964b59250132d5c414d752fd4befd816de2fed1851997642c",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/bigrams-to-mlp",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-bigrams-to-mlp?version=1"
@@ -167,7 +167,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "09f3f40bab4c1101454fcf15ee7e7bdf1f540f3e73cf44677ccbd9d16aa237f1",
+      "contentHash": "4870ef767fba15d36e9aadc602a8182c0d84da011ef2388e34931f076365d3da",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/gpt-from-scratch",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-gpt-from-scratch?version=1"
@@ -272,7 +272,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "cb4ef1e6ccf8721beb2e0db47a30fa671eed9b5f6a973dd682c8968c6abbea8a",
+      "contentHash": "c0d6fa001acd02503fe0b9fe3fe9f6e6ea08c102f3ff738ef9368c00beeea3ff",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/tokenizer-from-scratch",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-tokenizer-from-scratch?version=1"
@@ -287,7 +287,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "659a6e50abdd2872f3d183f5a8a230720b5bc836bfed689a8c98e86a6c956ed7",
+      "contentHash": "836e8c7ba313b93630b73fd712895f8155668ae66da9f862151fbc9a22be6f9a",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/transformer-visually",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-transformer-visually?version=1"
