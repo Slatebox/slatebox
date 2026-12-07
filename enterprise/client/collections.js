@@ -11,6 +11,8 @@ export const McpConnections = new Mongo.Collection('mcpConnections')
 // recipe instances; recipes.runsFor(instanceId, limit) its latest runs, with their log lines.
 export const RecipeInstances = new Mongo.Collection('recipeInstances')
 export const RecipeRuns = new Mongo.Collection('recipeRuns')
+// recipes.liveProjects(driveIds): one small row per recipe that is on in those drives (the live dot beside a project).
+export const RecipeLive = new Mongo.Collection('recipeLive')
 
 // Slatebox Live (enterprise/server/live/meteor.js): live.listening(shareId) publishes the slate's
 // listening sessions for the Listening badge (enterprise/live/listening.mjs: no transcript).

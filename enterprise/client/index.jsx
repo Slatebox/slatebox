@@ -19,6 +19,7 @@ import { registerSaveToNames } from '/imports/api/common/chat-intents/export.mjs
 import TeamAddressesAdmin from './TeamAddressesAdmin'
 import SendToCompliance from './SendToCompliance'
 import ProjectRecipes, { AddRecipeButton, RecipesTab } from './recipes/ProjectRecipes'
+import ProjectsLive from './recipes/ProjectsLive'
 import RecipesAdmin from './recipes/RecipesAdmin'
 import TeamRecipes from './recipes/TeamRecipes'
 import ProfileRecipes from './recipes/ProfileRecipes'
@@ -85,6 +86,8 @@ export function register(api, context) {
   api.fill('project.recipesTab', RecipesTab)
   api.fill('project.recipes', ProjectRecipes)
   api.fill('project.addRecipe', AddRecipeButton)
+  // the live dot beside each project in the sidebar and on /projects: which keep themselves up to date
+  api.fill('projects.live', ProjectsLive)
   api.fill('canvas.recipes', CanvasRecipes)
   api.fill('note.recipes', SelectionRecipeNotice)
   api.fill('admin.recipes', RecipesAdmin)

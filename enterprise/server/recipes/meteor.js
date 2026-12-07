@@ -63,6 +63,7 @@ import { contentHash } from './reconcile.mjs'
 import { BOARD_TEXT, boardText } from '../../common/recipes/board-text.mjs'
 import { STATUS_ROLE } from './status-slate.mjs'
 import { triggerOn } from '../../common/recipes/manifest.mjs'
+import { liveDriveIds, liveRow } from '../../common/recipes/live-projects.mjs'
 import { runFoldOnce } from './migrations/fold-github-2026-12.mjs'
 import { runRepoSyncOnce } from './migrations/repo-sync-2026-12.mjs'
 import { migrateSyncName } from './migrations/sync-name-2026-12.mjs'
@@ -609,6 +610,29 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
       added: (id, fields) => this.added('recipeInstances', id, named(id, fields)),
       changed: (id, fields) => this.changed('recipeInstances', id, named(id, fields)),
       removed: (id) => this.removed('recipeInstances', id),
+    })
+    this.onStop(() => handle.stop())
+    this.ready()
+  })
+  // The live dot beside each project in the sidebar and on /projects (owner 2026-12-07): one subscription for
+  // the drives a person lists, each recipe that is on in them or their folders as a small row (which drive,
+  // runs by itself, last run, running now; enterprise/common/recipes/live-projects.mjs). Read rights as
+  // recipes.forProject; the folders are read once, when it starts.
+  Meteor.publish('recipes.liveProjects', async function liveProjects(driveIds) {
+    const asked = liveDriveIds(driveIds)
+    if (!asked.length || !this.userId || !isUnlocked() || !(await on())) return this.ready()
+    const driveOf = new Map()
+    await Promise.all(asked.map(async (driveId) => {
+      if (!(await projects.roleFor(this.userId, driveId).catch(() => null))) return
+      driveOf.set(driveId, driveId)
+      for (const folder of await projects.folders(driveId).catch(() => [])) driveOf.set(folder._id, driveId)
+    }))
+    if (!driveOf.size) return this.ready()
+    const cursor = collections.recipeInstances.find({ projectId: { $in: [...driveOf.keys()] }, state: 'active' }, { fields: { projectId: 1, triggers: 1, 'lastRun.at': 1, 'lock.runId': 1 } })
+    const handle = await cursor.observeChangesAsync({
+      added: (id, fields) => this.added('recipeLive', id, liveRow({ lastRun: null, lock: null, ...fields }, driveOf)),
+      changed: (id, fields) => this.changed('recipeLive', id, liveRow(fields, driveOf)),
+      removed: (id) => this.removed('recipeLive', id),
     })
     this.onStop(() => handle.stop())
     this.ready()

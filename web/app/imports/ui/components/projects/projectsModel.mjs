@@ -686,3 +686,35 @@ export function stripTargets({ drive, folders, recent = [], max = 8 }) {
   }
   return out.slice(0, max)
 }
+
+// The live dot (owner 2026-12-07): a project whose recipes keep it up to date by themselves (on a schedule
+// or on events) pulses beside its name; one whose recipes are paused never does. live is the enterprise
+// slot's answer for the drive ({ running, lastRunAt }), absent where no recipe runs by itself.
+const LIVE_MINUTE = 60e3
+const LIVE_HOUR = 60 * LIVE_MINUTE
+const LIVE_DAY = 24 * LIVE_HOUR
+
+export function liveAgo(at, now = Date.now()) {
+  const t = typeof at === 'string' || typeof at === 'number' ? new Date(at).getTime() : at instanceof Date ? at.getTime() : NaN
+  if (!Number.isFinite(t)) return ''
+  const d = Math.max(0, now - t)
+  if (d < LIVE_MINUTE) return 'just now'
+  if (d < LIVE_HOUR) return `${Math.floor(d / LIVE_MINUTE)} min ago`
+  if (d < LIVE_DAY) return `${Math.floor(d / LIVE_HOUR)} h ago`
+  if (d < 2 * LIVE_DAY) return 'yesterday'
+  return `${Math.floor(d / LIVE_DAY)} days ago`
+}
+
+/** Whether a drive shows the live dot, and how: null (static color dot), 'live' or 'running'. */
+export function liveState(drive, live) {
+  if (!drive || drive.recipesPaused || !live) return null
+  return live.running ? 'running' : 'live'
+}
+
+/** The dot's tooltip and screen-reader words: "Updates automatically · last run 5 min ago". */
+export function liveDotLabel(live, now = Date.now()) {
+  if (!live) return ''
+  if (live.running) return 'Updates automatically · updating now'
+  const when = liveAgo(live.lastRunAt, now)
+  return when ? `Updates automatically · last run ${when}` : 'Updates automatically'
+}

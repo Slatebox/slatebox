@@ -14,17 +14,21 @@ import usePhoneView from '../common/usePhoneView'
 import useProjects, { useProjectsChanged } from '../components/projects/useProjects'
 import NewProjectDialog from '../components/projects/NewProjectDialog'
 import MyLearning from '../components/projects/MyLearning'
-import { PROJECT_COLORS, ROLE_WORDS, githubReturnNote, projectPath, sortDrives } from '../components/projects/projectsModel.mjs'
+import ProjectsLive from '../components/projects/ProjectsLive'
+import ProjectDot, { LiveWords } from '../components/projects/ProjectDot'
+import { PROJECT_COLORS, ROLE_WORDS, githubReturnNote, liveState, projectPath, sortDrives } from '../components/projects/projectsModel.mjs'
 import { Meteor } from 'meteor/meteor'
 
-function DriveCard({ drive, shared }) {
+function DriveCard({ drive, shared, live = null }) {
+  const state = liveState(drive, live)
   return (
     <Box component={Link} to={projectPath(drive._id)} data-project-card={drive._id}
       sx={{ display: 'grid', gap: 0.5, p: 2, border: 1, borderColor: 'divider', borderRadius: 2, color: 'text.primary', textDecoration: 'none',
         '&:hover': { borderColor: 'primary.main' }, '&:focus-visible': { outline: '3px solid', outlineColor: 'primary.main' } }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-        <Box aria-hidden="true" sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: PROJECT_COLORS[drive.color] || 'text.disabled', flex: 'none' }} />
+        <ProjectDot size={10} color={PROJECT_COLORS[drive.color] || 'text.disabled'} state={state} live={live} />
         <Typography fontWeight={700} noWrap>{drive.name}</Typography>
+        <LiveWords state={state} live={live} />
       </Box>
       {drive.description && <Typography variant="body2" color="text.secondary" sx={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{drive.description}</Typography>}
       <Typography variant="caption" color="text.secondary">
@@ -60,18 +64,24 @@ export default function Projects() {
       )}
       {/* Courses this person has started (Slatebox Learn): only when there are some. */}
       <MyLearning grid={grid} />
-      {owned.length > 0 && (
-        <Box component="section" aria-labelledby="own-projects">
-          <Typography id="own-projects" component="h2" variant="h6" sx={{ mb: 1 }}>Your projects</Typography>
-          <Box sx={grid}>{owned.map((d) => <DriveCard key={d._id} drive={d} />)}</Box>
-        </Box>
-      )}
-      {shared.length > 0 && (
-        <Box component="section" aria-labelledby="shared-projects">
-          <Typography id="shared-projects" component="h2" variant="h6" sx={{ mb: 1 }}>Shared with you</Typography>
-          <Box sx={grid}>{shared.map((d) => <DriveCard key={d._id} drive={d} shared />)}</Box>
-        </Box>
-      )}
+      <ProjectsLive drives={[...owned, ...shared]}>
+        {(live) => (
+          <>
+            {owned.length > 0 && (
+              <Box component="section" aria-labelledby="own-projects">
+                <Typography id="own-projects" component="h2" variant="h6" sx={{ mb: 1 }}>Your projects</Typography>
+                <Box sx={grid}>{owned.map((d) => <DriveCard key={d._id} drive={d} live={live.get(d._id)} />)}</Box>
+              </Box>
+            )}
+            {shared.length > 0 && (
+              <Box component="section" aria-labelledby="shared-projects">
+                <Typography id="shared-projects" component="h2" variant="h6" sx={{ mb: 1 }}>Shared with you</Typography>
+                <Box sx={grid}>{shared.map((d) => <DriveCard key={d._id} drive={d} shared live={live.get(d._id)} />)}</Box>
+              </Box>
+            )}
+          </>
+        )}
+      </ProjectsLive>
       {!phone && <NewProjectDialog open={making} onClose={() => setMaking(false)} onCreated={(p) => { setMaking(false); changed(); history(projectPath(p._id)) }} />}
     </AppPage>
   )
