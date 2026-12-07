@@ -61,7 +61,7 @@ async function setup(t, { library = {} } = {}) {
 // Restated (owner 2026-12-06): an infographic is published at once (link only in review when it misses a check, then an
 // administrator approves it into the library).
 async function publishRemote(env) {
-  const sent = await env.run(env.person('owner'), 'library.submit', { kind: 'infographic', shareId: 'remote', summary: 'Most knowledge workers are hybrid now', category: 'make' })
+  const sent = await env.run(env.person('owner'), 'library.submit', { kind: 'slate', shareId: 'remote', summary: 'Most knowledge workers are hybrid now', category: 'make' })
   const { itemId } = sent
   if (sent.listing?.state === 'in_review') {
     await env.run(env.person('admin'), 'library.review.open', { itemId })
@@ -132,8 +132,8 @@ test('an infographic\'s public sources: web addresses and document titles, once 
   assert.match(page, /\{ to: '\/infographics', label: 'Infographics' \}/)
 })
 
-test('an infographic item page: its share picture, CreativeWork structured data citing its sources, and noindex where the library has none', () => {
-  const item = { _id: 'i1', slug: 'state-of-remote-work-i1', kind: 'infographic', status: 'published', origin: 'user', title: 'State of Remote Work', summary: 'Most are hybrid', authorName: 'Ada', publishedAt: new Date('2026-12-05T00:00:00Z'), publishedVersion: 2, license: 'CC-BY-SA-4.0' }
+test('an infographic slate\'s item page: its share picture, CreativeWork structured data citing its sources, whatever the generation switch says', () => {
+  const item = { _id: 'i1', slug: 'state-of-remote-work-i1', kind: 'slate', format: 'infographic', status: 'published', origin: 'user', title: 'State of Remote Work', summary: 'Most are hybrid', authorName: 'Ada', publishedAt: new Date('2026-12-05T00:00:00Z'), publishedVersion: 2, license: 'CC-BY-SA-4.0' }
   const sources = publicSources({ content: { facts: FACTS } })
   const head = libraryItemHead(item, { appOrigin: 'https://app.slatebox.com', siteOrigin: 'https://slatebox.com', infographicsOn: true, sources })
   assert.match(head, /<meta property="og:image" content="https:\/\/app\.slatebox\.com\/library\/state-of-remote-work-i1\/og\.png\?v=2">/)
@@ -145,7 +145,7 @@ test('an infographic item page: its share picture, CreativeWork structured data 
   assert.deepEqual(ld.author, { '@type': 'Person', name: 'Ada' })
   assert.deepEqual(ld.citation, [{ '@type': 'CreativeWork', name: 'Example report', url: 'https://example.org/report' }, 'A Field Guide', 'Team numbers'])
   assert.ok(!head.includes('Jane Private'), 'a person source is never in the page head')
-  assert.equal(libraryItemHead(item, { appOrigin: 'https://app.slatebox.com', siteOrigin: null, infographicsOn: false }), '<meta name="robots" content="noindex">')
+  assert.match(libraryItemHead(item, { appOrigin: 'https://app.slatebox.com', siteOrigin: null, infographicsOn: false, sources }), /og\.png/, 'the switch never hides a slate')
   // a built-in one is Slatebox's
   assert.deepEqual(JSON.parse(infographicHead({ ...item, origin: 'builtin' }, { appOrigin: 'https://x' }).match(/ld\+json">(.*)<\/script>/)[1]).author.name, 'Slatebox')
   // a title cannot break out of the structured data
@@ -170,13 +170,19 @@ test('the share picture: the infographic\'s cover in its theme\'s colors with it
   assert.ok(svg.includes('How MCP works') && svg.includes('AGENTS, EXPLAINED'), 'without faces the words are plain text')
   assert.ok(!/<script|foreignObject|href="http/i.test(svg))
 
-  const items = libraryCollection([{ _id: 'i1', slug: 'remote-i1', kind: 'infographic', status: 'published', publishedVersion: 1, title: 'Remote', origin: 'user', authorName: 'Ada' }, { _id: 's1', slug: 'plain-s1', kind: 'slate', status: 'published', publishedVersion: 1 }])
-  const versions = libraryCollection([{ _id: 'i1:1', itemId: 'i1', n: 1, content: { kind: 'infographic', slate: { options: { infographic: rec }, nodes: [] } } }])
+  // the picture is drawn from the version the item is pinned at (what the posters show), not the latest
+  const items = libraryCollection([{ _id: 'i1', slug: 'remote-i1', kind: 'slate', format: 'infographic', status: 'published', publishedVersion: 2, pinnedVersion: 1, title: 'Remote', origin: 'user', authorName: 'Ada' }, { _id: 's1', slug: 'plain-s1', kind: 'slate', status: 'published', publishedVersion: 1 }])
+  const later = { ...rec, provenance: { ...rec.provenance, look: { ...rec.provenance.look, styleId: 'bold-navy' } } }
+  const versions = libraryCollection([
+    { _id: 'i1:1', itemId: 'i1', n: 1, content: { kind: 'slate', slate: { options: { infographic: rec }, nodes: [] } } },
+    { _id: 'i1:2', itemId: 'i1', n: 2, content: { kind: 'slate', slate: { options: { infographic: later }, nodes: [] } } },
+  ])
   let draws = 0
   let on = true
   const og = createInfographicOg({ items, versions, faces: {}, render: async (page) => { draws += 1; return Buffer.from(page) }, on: () => on })
   const first = await og.picture('remote-i1')
   assert.match(String(first.png), /width="1200" height="630"/)
+  assert.equal(String(first.png), infographicOgSvg(ogCard({ title: 'Remote', authorName: 'Ada', origin: 'user' }, { options: { infographic: rec } }), { faces: {} }), 'drawn from the pinned version')
   assert.match(first.etag, /^"ig-[0-9a-f]{24}"$/)
   await og.picture('remote-i1')
   assert.equal(draws, 1, 'kept per published version')
@@ -191,48 +197,41 @@ test('the test record is one the compiler writes', () => {
   assert.ok(checkRecord(record()).ok, JSON.stringify(checkRecord(record()).errors).slice(0, 300))
 })
 
-test('an infographic travels as a library package: listed in the catalog, fetched, brought into a self-hosted server and copied there, its facts and sources kept', async (t) => {
-  assert.ok(PACKAGE_KINDS.includes('infographic'))
-  assert.ok(PACKAGE_UI_KINDS.includes('infographic'))
-  assert.equal(KIND_WORDS.infographic, 'Infographic')
+test('an infographic slate travels as a library package: listed in the catalog, fetched, brought into a self-hosted server and copied there, its format, facts and sources kept', async (t) => {
+  assert.equal(PACKAGE_KINDS.includes('infographic'), false, 'a slate package, in the infographic format')
   const cloud = await setup(t)
   const itemId = await publishRemote(cloud)
-  const catalog = await cloud.run(visitor, 'packages.catalog', { kind: 'infographic' })
-  assert.deepEqual(catalog.items.map((entry) => [entry.id, entry.kind]), [[itemId, 'infographic']])
-  assert.ok((await cloud.run(visitor, 'packages.catalog', {})).items.some((entry) => entry.id === itemId), 'a plain browse lists it too')
+  const catalog = await cloud.run(visitor, 'packages.catalog', { kind: 'slate' })
+  assert.deepEqual(catalog.items.filter((entry) => entry.id === itemId).map((entry) => [entry.kind, entry.format]), [['slate', 'infographic']])
   const pkg = await cloud.run(visitor, 'packages.get', { itemId })
-  assert.equal(pkg.item.kind, 'infographic')
-  assert.deepEqual(pkg.content.slate.options.infographic.content.facts, REMOTE_WORK.facts)
+  assert.deepEqual([pkg.item.kind, pkg.item.format], ['slate', 'infographic'])
+  assert.deepEqual(pkg.content.slate.options.infographic.provenance.content.facts, REMOTE_WORK.facts)
 
-  // a self-hosted server (the generation switch off, the library's on by default)
-  const here = await setup(t, { library: { infographics: () => libraryInfographicsOn({}, {}) } })
+  // a self-hosted server (the generation switch off)
+  const here = await setup(t, { library: { infographics: () => false } })
   const made = await here.run(here.person('ana'), 'packages.import', { package: structuredClone(pkg), copy: true })
-  assert.deepEqual([made.kind, made.status], ['infographic', 'draft'])
+  assert.deepEqual([made.kind, made.status], ['slate', 'draft'])
   const copy = here.world.slate(made.copy.shareId)
   assert.equal(copy.userId, 'ana')
-  assert.ok(readRecord(copy), 'the copy is an infographic still')
-  assert.deepEqual(copy.options.infographic.content.facts, REMOTE_WORK.facts)
+  assert.ok(readRecord(copy), 'the copy keeps its provenance')
+  assert.deepEqual(copy.options.infographic.provenance.content.facts, REMOTE_WORK.facts)
   assert.equal(copy.nodes.find((node) => node.options.id === 'ig-art').options.svgContent, sanitizeArtwork(ART).svg, 'its art as the engine\'s sanitizer writes it')
-  // an administrator there publishes one to everyone; then it is listed and searchable there
+  // an administrator there publishes one to everyone; then it is listed and searchable there, by its format
   const published = await here.run(here.person('admin'), 'packages.import', { package: structuredClone(pkg), publish: true })
   assert.equal(published.status, 'published')
-  const found = await here.run(visitor, 'library.list', { kind: 'infographic', q: 'remote' })
+  const found = await here.run(visitor, 'library.list', { format: 'infographic', q: 'remote' })
   assert.deepEqual(found.items.map((item) => item.id), [published.itemId])
-
-  // the operator turned the library's infographics off: none comes in or goes out
-  const closed = await setup(t, { library: { infographics: () => false } })
-  await assert.rejects(closed.run(closed.person('ana'), 'packages.import', { package: structuredClone(pkg) }), { status: 409, code: 'infographics_off' })
 })
 
 test('an infographic package is checked: it must hold a record that checks, and its art is cleaned or dropped', async (t) => {
   const here = await setup(t)
-  const item = { _id: 'up1', kind: 'infographic', slug: 'x-up1', title: 'Remote', summary: 'Remote work', authorName: 'Ben', license: 'CC-BY-4.0' }
+  const item = { _id: 'up1', kind: 'slate', format: 'infographic', slug: 'x-up1', title: 'Remote', summary: 'Remote work', authorName: 'Ben', license: 'CC-BY-4.0' }
   const slate = { options: { name: 'Remote', infographic: record() }, nodes: [
     { options: { id: 'a', svgContent: EVIL, artwork: { fit: 'contain' } } },
     { options: { id: 'b', svgContent: ART, artwork: { fit: 'contain' } } },
     { options: { id: 'c', svgContent: '<svg><foreignObject/></svg>' } },
   ] }
-  const pkg = buildPackage({ item, version: { n: 1, content: { kind: 'infographic', slate } }, origin: 'https://cloud.example' })
+  const pkg = buildPackage({ item, version: { n: 1, content: { kind: 'slate', slate } }, origin: 'https://cloud.example' })
   const made = await here.run(here.person('ana'), 'packages.import', { package: pkg, copy: true })
   const nodes = here.world.slate(made.copy.shareId).nodes
   const byId = (id) => nodes.find((node) => node.options.id === id).options
@@ -240,16 +239,16 @@ test('an infographic package is checked: it must hold a record that checks, and 
   assert.equal(byId('b').svgContent, sanitizeArtwork(ART).svg)
   assert.equal(byId('c').svgContent, undefined, 'markup that is not artwork never comes in')
   // no record, or one that does not check: refused
-  const bare = buildPackage({ item: { ...item, _id: 'up2' }, version: { n: 1, content: { kind: 'infographic', slate: { options: { name: 'x' }, nodes: [] } } }, origin: 'https://cloud.example' })
+  const bare = buildPackage({ item: { ...item, _id: 'up2' }, version: { n: 1, content: { kind: 'slate', slate: { options: { name: 'x' }, nodes: [] } } }, origin: 'https://cloud.example' })
   await assert.rejects(here.run(here.person('ana'), 'packages.import', { package: bare }), { status: 400, code: 'invalid_package' })
   const broken = structuredClone(pkg)
   broken.source.itemId = 'up3'
-  broken.content.slate.options.infographic.content.sections = 'nope'
+  broken.content.slate.options.infographic.provenance.content.sections = 'nope'
   broken.digest = canonicalDigest(broken)
   await assert.rejects(here.run(here.person('ana'), 'packages.import', { package: broken }), { status: 400, code: 'invalid_package' })
 })
 
-test('a guest copies a public infographic and gets an editable one of their own; anyone finds it by words', async (t) => {
+test('a guest copies a public infographic slate and gets an ordinary slate of their own; anyone finds it by words', async (t) => {
   const env = await setup(t)
   const itemId = await publishRemote(env)
   const guest = env.person('guest1')
@@ -259,19 +258,15 @@ test('a guest copies a public infographic and gets an editable one of their own;
   assert.equal(copy.userId, 'guest1')
   assert.ok(readRecord(copy))
   assert.equal((await env.run(visitor, 'library.list', { q: 'hybrid' })).items[0]?.id, itemId, 'its summary is searched')
-  assert.equal((await env.run(visitor, 'library.list', { kind: 'infographic', category: 'make' })).total, 1, 'and filtered by topic')
+  assert.equal((await env.run(visitor, 'library.list', { format: 'infographic', category: 'make' })).total, 1, 'and filtered by topic')
 })
 
-test('agents: every library read and package tool names infographics, and kind infographic is accepted by each', () => {
+test('agents: the library reads name infographic slates and the format filter; the package tools take slates', () => {
   const read = app('server/actions/library-read.mjs')
-  for (const name of ['get_library_stats', 'list_my_library', 'get_library_item']) {
-    const line = read.split('\n').find((row) => row.includes(`name: '${name}'`))
-    assert.match(line, /infographic/, name)
-  }
-  assert.match(read, /infographics \(kind infographic, on Cloud and self-hosted servers alike/)
+  assert.match(read, /format: \{ \.\.\.formatInput/)
   const pack = app('server/actions/library-package.mjs')
-  assert.match(pack, /enum: \['component', 'slate', 'presentation', 'infographic', 'course'\]/)
-  assert.match(pack, /\(components, slates, presentations, infographics, courses\)/)
+  assert.match(pack, /enum: \['component', 'slate', 'presentation', 'course'\]/)
+  assert.match(pack, /slates \(infographic slates among them\)/)
 })
 
 test('Slatebox\'s own infographics: every number sourced, every one compiles with no problem, seeded on previews and held from production', async () => {
@@ -303,15 +298,16 @@ test('Slatebox\'s own infographics: every number sourced, every one compiles wit
   const made = await seedInfographicShowcase({ ...deps, env: 'test' })
   assert.equal(made.created.length, LIBRARY_INFOGRAPHICS.length)
   const one = await items.findOne({ _id: INFOGRAPHIC_SHOWCASE_PREFIX + 'how-mcp-works' })
-  assert.deepEqual([one.kind, one.origin, one.status, one.license, one.authorName], ['infographic', 'builtin', 'published', 'CC-BY-4.0', 'Slatebox'])
+  assert.deepEqual([one.kind, one.format, one.origin, one.status, one.license, one.authorName, one.pinnedVersion], ['slate', 'infographic', 'builtin', 'published', 'CC-BY-4.0', 'Slatebox', 1])
+  assert.ok(one.synonyms.includes('infographic'), 'search still finds "infographic"')
   assert.ok(one.attribution.sources.some((source) => source.url?.startsWith('https://modelcontextprotocol.io/')))
   const again = await seedInfographicShowcase({ ...deps, env: 'test' })
   assert.equal(again.unchanged.length, LIBRARY_INFOGRAPHICS.length, 'idempotent')
   // production holds them back: one published on a preview build is unpublished there, never deleted
   const held = await seedInfographicShowcase({ ...deps, env: 'production' })
   assert.equal(held.unpublished.length, HELD_LIBRARY_INFOGRAPHICS.size)
-  assert.equal(await items.countDocuments({ kind: 'infographic', status: 'published' }), LIBRARY_INFOGRAPHICS.length - HELD_LIBRARY_INFOGRAPHICS.size)
-  assert.equal(await items.countDocuments({ kind: 'infographic' }), LIBRARY_INFOGRAPHICS.length)
+  assert.equal(await items.countDocuments({ format: 'infographic', status: 'published' }), LIBRARY_INFOGRAPHICS.length - HELD_LIBRARY_INFOGRAPHICS.size)
+  assert.equal(await items.countDocuments({ format: 'infographic' }), LIBRARY_INFOGRAPHICS.length)
   // where the library holds none, none is seeded
   const off = await seedInfographicShowcase({ items: libraryCollection(), versions: libraryCollection(), events: libraryCollection(), newId: () => 'x', apply: applyPlanToJSON, env: 'test', on: () => false })
   assert.equal(off.created.length, 0)
@@ -342,7 +338,7 @@ test('Slatebox\'s own infographics read as Slatebox writes (agent, not AI), and 
   const counts = {}
   for (const entry of LIBRARY_INFOGRAPHICS) {
     const record = readRecord(infographicShowcaseContent(entry, applyPlanToJSON).slate)
-    const scene = hero(entry) || record?.content?.sections?.find((section) => section.kind === 'hero')?.data?.sceneId || ogCard({ title: entry.title, origin: 'builtin' }, infographicShowcaseContent(entry, applyPlanToJSON).slate).scene
+    const scene = hero(entry) || record?.provenance?.content?.sections?.find((section) => section.kind === 'hero')?.data?.sceneId || ogCard({ title: entry.title, origin: 'builtin' }, infographicShowcaseContent(entry, applyPlanToJSON).slate).scene
     counts[scene] = (counts[scene] || 0) + 1
   }
   for (const [scene, count] of Object.entries(counts)) assert.ok(count <= 2, `${scene} heads ${count} built-in infographics`)

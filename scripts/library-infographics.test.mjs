@@ -1,7 +1,8 @@
-// Infographics in the shared library (owner request 2026-12-03): an infographic is published, reviewed, listed and
-// copied as a slate is, under its own kind and tab, only where infographics are turned on (SLATEBOX_INFOGRAPHICS);
-// a copy stays an infographic (its look, sections and facts with their sources); a slate or infographic sent with its
-// presentation says "Has a presentation" on its card and plays it; with the flag off nothing changes anywhere.
+// Infographics in the shared library (native slates, docs/infographics-contract.md §12): an infographic is a slate,
+// published, reviewed, listed and copied as a slate is, in the infographic format (tag infographic, so search finds
+// it); a copy is an ordinary slate under My slates (its notes cite their facts, its credit links to the copy); a slate
+// sent with its presentation says "Has a presentation" on its card and plays it; the generation switch
+// (SLATEBOX_INFOGRAPHICS) never hides one.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -15,10 +16,11 @@ import { snapshotDeck, snapshotSlate } from '../web/app/server/library/snapshot.
 import { countLine, emptyTabText, kindTabsFor, playPath, presentationBadge, previewLabel, readGalleryQuery, tabsShown } from '../web/app/imports/ui/components/library/gallery/galleryCopy.mjs'
 import { kindFiltersFor, offersPresentation, presentationChoice, publishDefaults, publishInput, publishKindFor } from '../web/app/imports/ui/components/library/libraryCopy.mjs'
 import { libraryItemHead } from '../web/app/server/library/item-meta.mjs'
+import { provenanceRecord } from '../web/app/imports/api/common/infographics/model.mjs'
 
 const visitor = { kind: 'visitor', userId: null, scopes: [] }
 const app = (path) => readFileSync(new URL('../web/app/' + path, import.meta.url), 'utf8')
-const record = () => ({ v: 1, content: structuredClone(REMOTE_WORK), look: { theme: 'editorial', layout: 'stack', frame: 'portrait' }, sections: { model: { groupId: 'ig-model' } } })
+const record = () => provenanceRecord({ content: structuredClone(REMOTE_WORK), look: { styleId: 'editorial', layout: 'stack', frame: 'portrait' } })
 const DECK = { _id: 'deck1', userId: 'owner', name: 'Remote work, in five steps', viewpoints: [{ nodeIds: ['a'] }, { nodeIds: ['b'] }], direction: { steps: [{}, {}, {}] }, showNarrative: false, isPublished: true, isPublic: true }
 
 async function setup(t, { on = true, decks = new Map() } = {}) {
@@ -36,7 +38,10 @@ async function setup(t, { on = true, decks = new Map() } = {}) {
   await world.libraryReady
   // Ada's infographic slate, and a plain slate of hers.
   world.slates.push({ _id: 'slate-ig', shareId: 'remote', userId: 'owner', lastSaved: 1000, options: { name: 'State of Remote Work', description: '', containerStyle: { backgroundColor: '#fbf7ef' }, infographic: record() },
-    nodes: [{ options: { id: 'ig-model--stat-0', text: '62%', xPos: 0, yPos: 0, width: 200, height: 120 }, relationships: { associations: [] } }] })
+    nodes: [
+      { options: { id: 'ig-model--stat-0', text: '62%', xPos: 0, yPos: 0, width: 200, height: 120 }, relationships: { associations: [] } },
+      { options: { id: 'ig-footer--credit-0', text: 'Made as a slate in Slatebox', xPos: 0, yPos: 200, width: 200, height: 30, sbPart: { section: 'footer', slot: 'credit', index: 0 }, link: { show: true, type: 'url', data: 'https://app.slatebox.com/library/remote' } }, relationships: { associations: [] } },
+    ] })
   world.users.docs.push({ _id: 'guest1', isAnonymous: true })
   const person = (userId) => principalFromUser(world.users.docs.find((user) => user._id === userId), API_TOKEN_SCOPES)
   const run = (principal, id, input, options) => world.registry.run(principal, id, input, { confirmed: true, ...options }).then((result) => result.body)
@@ -53,73 +58,66 @@ async function publish(env, input) {
     await env.run(env.person('admin'), 'library.review.open', { itemId })
     await env.run(env.person('admin'), 'library.review.approve', { itemId })
   }
-  if (input.kind === 'infographic' || input.kind === 'presentation') await env.run(env.person('admin'), 'library.review.feature', { itemId, action: 'index' })
+  if (input.shareId === 'remote' || input.kind === 'presentation') await env.run(env.person('admin'), 'library.review.feature', { itemId, action: 'index' })
   return itemId
 }
 
-test('an infographic is its own kind: listed under its tab, counted, read and exported by kind over exec and HTTP', async (t) => {
+test('an infographic is a slate in the infographic format: listed as a slate, filtered by format, counted, read and exported over exec and HTTP', async (t) => {
   const env = await setup(t)
-  assert.ok(LIBRARY_KINDS.includes('infographic'))
+  assert.equal(LIBRARY_KINDS.includes('infographic'), false, 'no kind of its own')
   const before = await env.run(visitor, 'library.stats', {})
-  assert.equal(before.infographics, 0)
-  const itemId = await publish(env, { kind: 'infographic', shareId: 'remote' })
+  assert.equal(before.infographics, undefined, 'said once there is one')
+  const itemId = await publish(env, { kind: 'slate', shareId: 'remote' })
   const slateId = await publish(env, { kind: 'slate', shareId: 'demo' })
   const stats = await env.run(visitor, 'library.stats', {})
-  assert.deepEqual([stats.infographics, stats.slates], [1, 1])
-  assert.match(countLine(stats), /, 1 infographic$/)
-  // By kind: the infographic only; All lists it beside the slate.
-  const only = await env.run(visitor, 'library.list', { kind: 'infographic' })
-  assert.deepEqual(only.items.map((item) => [item.id, item.kind]), [[itemId, 'infographic']])
+  assert.deepEqual([stats.infographics, stats.slates], [1, 2])
+  // the format filter (/infographics): the infographic slate only; the slate tab lists both
+  const only = await env.run(visitor, 'library.list', { format: 'infographic' })
+  assert.deepEqual(only.items.map((item) => [item.id, item.kind, item.format]), [[itemId, 'slate', 'infographic']])
   assert.equal(only.total, 1)
-  const all = await env.run(visitor, 'library.list', {})
-  assert.ok(all.items.some((item) => item.id === itemId) && all.items.some((item) => item.id === slateId))
-  assert.ok(!(await env.run(visitor, 'library.list', { kind: 'slate' })).items.some((item) => item.id === itemId), 'a slate tab never lists it')
-  // Its record travels with the published version, sources and all.
+  const slates = await env.run(visitor, 'library.list', { kind: 'slate' })
+  assert.ok(slates.items.some((item) => item.id === itemId) && slates.items.some((item) => item.id === slateId))
+  // search still finds "infographic"
+  assert.ok((await env.run(visitor, 'library.list', { q: 'infographic' })).items.some((item) => item.id === itemId))
+  // its provenance travels with the published version
   const got = await env.run(visitor, 'library.get', { itemId })
-  assert.equal(got.item.kind, 'infographic')
-  assert.equal(got.version.content.kind, 'infographic')
-  assert.deepEqual(got.version.content.slate.options.infographic.content.facts, REMOTE_WORK.facts)
-  // Over HTTP (the API and MCP read the same action): the kind filter and the export by kind.
+  assert.deepEqual([got.item.kind, got.item.format], ['slate', 'infographic'])
+  assert.equal(got.version.content.kind, 'slate')
+  assert.deepEqual(got.version.content.slate.options.infographic.provenance.content.facts, REMOTE_WORK.facts)
+  // over HTTP (the API and MCP read the same action): the format filter and the export
   const call = await env.world.serve(t)
-  const listed = await call('/api/v1/library?kind=infographic')
+  const listed = await call('/api/v1/library?format=infographic')
   assert.deepEqual([listed.status, listed.body.items.map((item) => item.id)], [200, [itemId]])
-  const exported = await call('/api/v1/library/export?kind=infographic')
-  assert.deepEqual(exported.body.items.map((item) => [item.id, item.version.content.kind]), [[itemId, 'infographic']])
   assert.equal((await call('/api/v1/library/stats')).body.infographics, 1)
 })
 
 // Restated (owner 2026-12-06): an infographic is published at once, as a public course is; it is in the queue's New tab
 // (or, missing a check, link only in Catalog requests, where an administrator opens its review copy first).
-test('publishing takes only an infographic slate, published at once and in the queue; a copy is an editable infographic still', async (t) => {
+test('an infographic slate publishes as a slate, at once and in the queue; a copy is an ordinary slate of the copier\'s, its credit linking to it', async (t) => {
   const env = await setup(t)
   const ada = env.person('owner')
-  await assert.rejects(env.run(ada, 'library.submit', { kind: 'infographic', shareId: 'demo', summary: 'Not one' }), { status: 409, code: 'not_infographic' })
-  const sent = await env.run(ada, 'library.submit', { kind: 'infographic', shareId: 'remote', summary: 'Most knowledge workers are hybrid now', category: 'make' })
+  await assert.rejects(env.run(ada, 'library.submit', { kind: 'infographic', shareId: 'remote', summary: 'No such kind' }), { status: 400 })
+  const sent = await env.run(ada, 'library.submit', { kind: 'slate', shareId: 'remote', summary: 'Most knowledge workers are hybrid now', category: 'make' })
   assert.equal(sent.status, 'published')
   const tab = sent.listing.state === 'listed' ? 'auto_published' : 'catalog_review'
-  const queue = await env.run(env.person('admin'), 'library.review.queue', { status: tab, kind: 'infographic' })
-  assert.deepEqual([queue.items.map((item) => item.id), queue.infographics], [[sent.itemId], true])
+  const queue = await env.run(env.person('admin'), 'library.review.queue', { status: tab, kind: 'slate' })
+  assert.deepEqual(queue.items.map((item) => [item.id, item.format]), [[sent.itemId, 'infographic']])
   if (sent.listing.state === 'in_review') {
-    const { reviewShareId } = await env.run(env.person('admin'), 'library.review.open', { itemId: sent.itemId })
-    assert.deepEqual(env.world.slate(reviewShareId).options.infographic, record(), 'the review copy is the infographic')
+    await env.run(env.person('admin'), 'library.review.open', { itemId: sent.itemId })
     await env.run(env.person('admin'), 'library.review.approve', { itemId: sent.itemId })
   }
-  // Someone else opens a copy: a private slate of theirs, still an infographic, its facts and sources kept.
+  // someone else opens a copy: a private slate of theirs, its facts and sources kept, its credit linking to the copy
   const fork = await env.run(env.person('other'), 'library.fork', { itemId: sent.itemId })
+  assert.match(fork.url, new RegExp(`/canvas/${fork.shareId}$`))
+  assert.equal(fork.title, 'State of Remote Work')
   const copy = env.world.slate(fork.shareId)
   assert.equal(copy.userId, 'other')
-  assert.deepEqual(copy.options.infographic, record())
-  assert.equal(copy.options.infographic.content.facts.find((fact) => fact.id === 'f-hybrid').source.title, 'Design test sample data')
-  assert.equal(copy.libraryOrigin.kind, 'infographic')
+  assert.equal(copy.options.infographic.v, 2)
+  assert.equal(copy.options.infographic.provenance.content.facts.find((fact) => fact.id === 'f-hybrid').source.title, 'Design test sample data')
+  assert.deepEqual(copy.options.infographic.provenance.from, { itemId: sent.itemId, version: 1 })
+  assert.equal(copy.libraryOrigin.kind, 'slate')
   assert.equal(copy.nodes[0].options.text, '62%')
-})
-
-test('a review copy that lost its infographic is not published as one', async (t) => {
-  const env = await setup(t)
-  const { itemId } = await env.run(env.person('owner'), 'library.submit', { kind: 'infographic', shareId: 'remote', summary: 'Hybrid work' })
-  const { reviewShareId } = await env.run(env.person('admin'), 'library.review.open', { itemId })
-  delete env.world.slates.find((slate) => slate.shareId === reviewShareId).options.infographic
-  await assert.rejects(env.run(env.person('admin'), 'library.review.approve', { itemId }), { status: 409, code: 'not_infographic' })
+  assert.match(copy.nodes.find((n) => n.options.id === 'ig-footer--credit-0').options.link.data, new RegExp(`/canvas/${fork.shareId}$`))
 })
 
 test('a slate or infographic sent with its presentation says so, plays it, and a copy brings it along; leaving it out is a choice', async (t) => {
@@ -127,12 +125,12 @@ test('a slate or infographic sent with its presentation says so, plays it, and a
   // published deck goes without withPresentation).
   const decks = new Map([['remote:owner', DECK], ['remote:published', DECK], ['demo:owner', { ...DECK, _id: 'deck2', name: 'Welcome' }]])
   const env = await setup(t, { decks })
-  const itemId = await publish(env, { kind: 'infographic', shareId: 'remote' })
-  const listed = (await env.run(visitor, 'library.list', { kind: 'infographic' })).items[0]
+  const itemId = await publish(env, { kind: 'slate', shareId: 'remote' })
+  const listed = (await env.run(visitor, 'library.list', { format: 'infographic' })).items[0]
   assert.deepEqual([listed.preview.presentation, listed.preview.steps], [true, 3])
   assert.equal(hasPresentation(listed), true)
   const badge = presentationBadge(listed)
-  assert.deepEqual([badge.label, badge.ariaLabel, badge.play], [PRESENTATION_BADGE, 'This infographic has a presentation of 3 steps', `/library/${listed.slug}/play`])
+  assert.deepEqual([badge.label, badge.ariaLabel, badge.play], [PRESENTATION_BADGE, 'This slate has a presentation of 3 steps', `/library/${listed.slug}/play`])
   assert.match(badge.playLabel, /^Play the presentation of State of Remote Work$/)
   // The deck as published: what the player needs, nothing of its owner.
   const deck = (await env.run(visitor, 'library.get', { itemId })).version.content.deck
@@ -163,44 +161,24 @@ test('the badge is for slates and infographics only: a presentation item keeps i
   assert.deepEqual(snapshotDeck({ userId: 'x', deck: { version: 5, steps: [1] } }).deck, { version: 5, steps: [1] })
 })
 
-test('with infographics off nothing changes: no kind, tab, count, listing, item, export, publish or review', async (t) => {
+test('the generation switch never hides an infographic slate: listed, counted, read, copied and published with it off', async (t) => {
   const env = await setup(t)
-  const makeBefore = (await env.run(visitor, 'library.stats', {})).categories.make
-  const itemId = await publish(env, { kind: 'infographic', shareId: 'remote' })
-  assert.equal((await env.run(visitor, 'library.stats', {})).categories.make, makeBefore + 1)
   env.flag.on = false
-  const stats = await env.run(visitor, 'library.stats', {})
-  assert.equal('infographics' in stats, false)
-  assert.equal(stats.categories.make, makeBefore, 'no category counts it')
-  // the catalog's 25 entries and round 2's six smart components
-  assert.equal(countLine(stats), '31 smart components, 0 slates, 0 presentations')
-  assert.deepEqual(kindTabsFor(tabsShown(stats)).map((tab) => tab.id), [null, 'component', 'slate', 'presentation', 'course'])
-  assert.deepEqual(await env.run(visitor, 'library.list', { kind: 'infographic' }), { items: [], total: 0 })
-  assert.ok(!(await env.run(visitor, 'library.list', {})).items.some((item) => item.id === itemId))
-  await assert.rejects(env.run(visitor, 'library.get', { itemId }), { status: 404, code: 'not_found' })
-  await assert.rejects(env.run(env.person('other'), 'library.fork', { itemId }), { status: 404 })
-  assert.deepEqual(await env.run(visitor, 'library.export', { kind: 'infographic' }), { items: [] })
-  await assert.rejects(env.run(env.person('owner'), 'library.submit', { kind: 'infographic', shareId: 'remote', summary: 'x' }), { status: 404, code: 'infographics_off' })
-  assert.ok(!(await env.run(env.person('owner'), 'library.mine', {})).items.some((item) => item.id === itemId))
-  const queue = await env.run(env.person('admin'), 'library.review.queue', { status: 'published' })
-  assert.equal(queue.infographics, false)
-  assert.ok(!queue.items.some((item) => item.id === itemId), 'the review queue lists no infographic')
-  assert.deepEqual((await env.run(env.person('admin'), 'library.review.queue', { status: 'published', kind: 'infographic' })).items, [])
-  await assert.rejects(env.run(env.person('admin'), 'library.review.unpublish', { itemId, message: 'x' }), { status: 404, code: 'infographics_off' })
-  // An infographic slate published from Share goes as a slate while the flag is off.
-  assert.equal(publishKindFor({ options: { infographic: { v: 1 } } }, false), 'slate')
-  assert.equal(publishKindFor({ options: { infographic: { v: 1 } } }, true), 'infographic')
-  assert.equal(publishKindFor({ options: {} }, true), 'slate')
-  // On again: back as it was.
-  env.flag.on = true
+  const itemId = await publish(env, { kind: 'slate', shareId: 'remote' })
   assert.equal((await env.run(visitor, 'library.stats', {})).infographics, 1)
+  assert.deepEqual((await env.run(visitor, 'library.list', { format: 'infographic' })).items.map((item) => item.id), [itemId])
+  assert.equal((await env.run(visitor, 'library.get', { itemId })).item.format, 'infographic')
+  const fork = await env.run(env.person('other'), 'library.fork', { itemId })
+  assert.ok(fork.shareId)
+  assert.ok((await env.run(env.person('owner'), 'library.mine', {})).items.some((item) => item.id === itemId))
 })
 
 test('the gallery words: the Infographics tab sits between Presentations and Recipes; an empty tab says how to add one', () => {
   assert.deepEqual(kindTabsFor({ recipes: true, infographics: true }).map((tab) => tab.label), ['All', 'Smart components', 'Slates', 'Presentations', 'Courses', 'Infographics', 'Recipes'])
   assert.deepEqual(kindTabsFor({ infographics: true }).map((tab) => tab.id).slice(-1), ['infographic'])
   assert.deepEqual(tabsShown({ infographics: 0 }), { recipes: false, infographics: true })
-  assert.deepEqual(listedKinds({ infographicsOn: true, recipesOn: true }), ['component', 'slate', 'presentation', 'course', 'infographic', 'recipe'])
+  // an infographic is a slate: never a listed kind of its own (the gallery filters slates by format)
+  assert.deepEqual(listedKinds({ infographicsOn: true, recipesOn: true }), ['component', 'slate', 'presentation', 'course', 'recipe'])
   assert.deepEqual(listedKinds(), ['component', 'slate', 'presentation', 'course'])
   assert.equal(countLine({ components: { total: 20 }, slates: 13, presentations: 6, infographics: 2 }), '20 smart components, 13 slates, 6 presentations, 2 infographics')
   assert.equal(emptyTabText({ kind: 'infographic' }), 'Make an infographic in Ask Slatebox, then publish it here.')
@@ -222,34 +200,39 @@ const UNPUBLISHED = { ...DECK, _id: 'deck-draft', name: 'Draft deck', isPublishe
 
 test('privacy: a slate or infographic goes with its presentation only when that deck is published, or when asked', async (t) => {
   const sentDeck = async (env, input) => {
-    const { itemId } = await env.run(env.person('owner'), 'library.submit', { summary: 'Hybrid work', category: 'make', ...input })
-    const { reviewShareId } = await env.run(env.person('admin'), 'library.review.open', { itemId })
-    await env.run(env.person('admin'), 'library.review.approve', { itemId })
+    const sent = await env.run(env.person('owner'), 'library.submit', { summary: 'Hybrid work', category: 'make', ...input })
+    const { itemId } = sent
+    // an infographic slate is published at once (in review only when it misses a check), as the publish helper takes it
+    let reviewShareId = null
+    if (sent.status !== 'published' || sent.listing?.state === 'in_review') {
+      ;({ reviewShareId } = await env.run(env.person('admin'), 'library.review.open', { itemId }))
+      await env.run(env.person('admin'), 'library.review.approve', { itemId })
+    }
     return { itemId, reviewShareId, deck: (await env.run(visitor, 'library.get', { itemId })).version.content.deck }
   }
   // Unpublished deck, no flag: not sent.
   {
     const env = await setup(t, { decks: new Map([['remote:owner', UNPUBLISHED]]) })
-    const { deck } = await sentDeck(env, { kind: 'infographic', shareId: 'remote' })
+    const { deck } = await sentDeck(env, { kind: 'slate', shareId: 'remote' })
     assert.equal(deck, undefined, 'an unpublished deck is never sent by default')
   }
   // Published deck, no flag: sent.
   {
     const env = await setup(t, { decks: new Map([['remote:owner', UNPUBLISHED], ['remote:published', DECK]]) })
-    const { deck } = await sentDeck(env, { kind: 'infographic', shareId: 'remote' })
+    const { deck } = await sentDeck(env, { kind: 'slate', shareId: 'remote' })
     assert.equal(deck?.name, 'Remote work, in five steps', 'the published deck goes by default')
   }
   // Unpublished deck, explicit true: sent (the author's own latest deck).
   {
     const env = await setup(t, { decks: new Map([['remote:owner', UNPUBLISHED]]) })
-    const { deck } = await sentDeck(env, { kind: 'infographic', shareId: 'remote', withPresentation: true })
+    const { deck } = await sentDeck(env, { kind: 'slate', shareId: 'remote', withPresentation: true })
     assert.equal(deck?.name, 'Draft deck')
     assert.equal(deck?.isPublished, undefined, 'nothing of its owner goes with it')
   }
   // Published deck, explicit false: not sent.
   {
     const env = await setup(t, { decks: new Map([['remote:owner', DECK], ['remote:published', DECK]]) })
-    const { deck } = await sentDeck(env, { kind: 'infographic', shareId: 'remote', withPresentation: false })
+    const { deck } = await sentDeck(env, { kind: 'slate', shareId: 'remote', withPresentation: false })
     assert.equal(deck, undefined)
   }
 })
@@ -265,9 +248,12 @@ test('privacy: an agent (exec / MCP) submitting without the flag never sends an 
   assert.equal((await env.run(env.person('owner'), 'library.mine', { shareId: 'demo' })).presentation, null)
   assert.equal('presentation' in (await env.run(env.person('owner'), 'library.mine', {})), false, 'without shareId, mine is as before')
   // As submit_to_library sends it: no withPresentation, so no deck.
-  const { itemId } = await env.run(agent, 'library.submit', { kind: 'infographic', shareId: 'remote', summary: 'Hybrid work', category: 'make' })
-  await env.run(env.person('admin'), 'library.review.open', { itemId })
-  await env.run(env.person('admin'), 'library.review.approve', { itemId })
+  const sent = await env.run(agent, 'library.submit', { kind: 'slate', shareId: 'remote', summary: 'Hybrid work', category: 'make' })
+  const { itemId } = sent
+  if (sent.status !== 'published' || sent.listing?.state === 'in_review') {
+    await env.run(env.person('admin'), 'library.review.open', { itemId })
+    await env.run(env.person('admin'), 'library.review.approve', { itemId })
+  }
   assert.equal((await env.run(visitor, 'library.get', { itemId })).version.content.deck, undefined)
   // The declaration tells agents so.
   assert.match(app('server/actions/library-author.mjs'), /an unpublished deck is never sent unless you pass true/)
@@ -284,19 +270,19 @@ test('the publish dialog: an unpublished presentation is offered unticked, a pub
   assert.match(dialog, /offersPresentation\(kind\) && deckChoice && \(/, 'no checkbox when there is no presentation')
 })
 
-test('an infographic item page names its kind and is its own canonical page; where the library holds none it says nothing', () => {
-  const item = { slug: 'remote-work-ab12', status: 'published', kind: 'infographic', origin: 'user', title: 'Remote work', summary: 'Hybrid now', authorName: 'Ada' }
+test('an infographic slate\'s item page names it and is its own canonical page, whatever the generation switch says', () => {
+  const item = { slug: 'remote-work-ab12', status: 'published', kind: 'slate', format: 'infographic', origin: 'user', title: 'Remote work', summary: 'Hybrid now', authorName: 'Ada' }
   const where = { appOrigin: 'https://app.slatebox.test', siteOrigin: 'https://slatebox.test' }
   const head = libraryItemHead(item, { ...where, infographicsOn: true })
   // its share title, picture and structured data (library-infographics-catalog.test.mjs reads them in full)
   assert.match(head, /<meta property="og:title" content="Remote work · Infographic · Slatebox">/)
   assert.match(head, /<meta property="og:image" content="https:\/\/app\.slatebox\.test\/library\/remote-work-ab12\/og\.png">/)
   assert.match(head, /<link rel="canonical" href="https:\/\/app\.slatebox\.test\/library\/remote-work-ab12">/)
-  assert.equal(libraryItemHead(item, where), '<meta name="robots" content="noindex">')
+  assert.equal(libraryItemHead(item, where), head, 'the switch never hides a slate')
   // Restated (owner 2026-12-06): a person's slate has no page on the site, so its own page is canonical; Slatebox's own
   // slates keep the marketing copy.
-  assert.match(libraryItemHead({ ...item, kind: 'slate' }, where), /href="https:\/\/app\.slatebox\.test\/library\/remote-work-ab12"/, 'a person\'s slate is its own canonical page')
-  assert.match(libraryItemHead({ ...item, kind: 'slate', origin: 'builtin' }, where), /href="https:\/\/slatebox\.test\/gallery\/remote-work-ab12\/"/, 'a Slatebox slate keeps the marketing copy as canonical')
+  assert.match(libraryItemHead({ ...item, format: undefined }, where), /href="https:\/\/app\.slatebox\.test\/library\/remote-work-ab12"/, 'a person\'s slate is its own canonical page')
+  assert.match(libraryItemHead({ ...item, format: undefined, origin: 'builtin' }, where), /href="https:\/\/slatebox\.test\/gallery\/remote-work-ab12\/"/, 'a Slatebox slate keeps the marketing copy as canonical')
 })
 
 test('the pages: the card shows the badge and Play outside its link; Play opens the deck full screen; Share publishes an infographic as one', () => {
@@ -316,17 +302,17 @@ test('the pages: the card shows the badge and Play outside its link; Play opens 
 
 test("a published infographic never names its author's slates: a fact drawn from a slate keeps its title, not its shareId", () => {
   const ig = record()
-  ig.content.facts.push(
+  ig.provenance.content.facts.push(
     { id: 'f-own', text: 'Notes on the team slate', display: '12', source: { kind: 'slate', ref: 'privateShareId1', title: 'Team plan' }, status: 'sourced' },
     { id: 'f-untitled', text: 'Selected notes', display: '3', source: { kind: 'slate', ref: 'privateShareId2' }, status: 'sourced' },
   )
   const row = { _id: 's1', shareId: 'remote', userId: 'owner', options: { name: 'State of Remote Work', infographic: ig }, nodes: [] }
   const snap = snapshotSlate(row)
-  const facts = Object.fromEntries(snap.options.infographic.content.facts.map((fact) => [fact.id, fact]))
+  const facts = Object.fromEntries(snap.options.infographic.provenance.content.facts.map((fact) => [fact.id, fact]))
   assert.deepEqual(facts['f-own'].source, { kind: 'slate', title: 'Team plan' })
   assert.deepEqual(facts['f-untitled'].source, { kind: 'slate', title: 'A slate' })
   assert.ok(!JSON.stringify(snap).includes('privateShareId'))
   // Other sources are kept as they are, and the author's own slate is not changed.
   assert.deepEqual(facts['f-hybrid'].source, REMOTE_WORK.facts.find((fact) => fact.id === 'f-hybrid').source)
-  assert.equal(row.options.infographic.content.facts.find((fact) => fact.id === 'f-own').source.ref, 'privateShareId1')
+  assert.equal(row.options.infographic.provenance.content.facts.find((fact) => fact.id === 'f-own').source.ref, 'privateShareId1')
 })

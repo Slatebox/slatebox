@@ -321,6 +321,8 @@ export function citeSource(source) {
   const ref = String(source.ref || '').slice(0, 2000)
   const title = String(source.title || '').slice(0, 200)
   if (source.kind === 'url' && /^https?:\/\//.test(ref)) return { kind: 'url', ref, ...(title && { title }) }
+  // a slate is named by its title, never its shareId (the author's own, often private, slate)
+  if (source.kind === 'slate') return { kind: 'doc', title: title || 'A slate' }
   if (!ref && !title) return null
   return { kind: 'doc', ...(ref && { ref }), ...(title && { title }) }
 }

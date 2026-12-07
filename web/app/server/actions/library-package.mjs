@@ -6,7 +6,7 @@ import { defineAction } from './registry.mjs'
 import { categoryInput, itemRef, kindInput, object, requireReviewer, versionInput } from './library-schemas.mjs'
 import { problem } from './errors.mjs'
 
-const PACKAGE_KIND = { type: 'string', enum: ['component', 'slate', 'presentation', 'infographic', 'course'] }
+const PACKAGE_KIND = { type: 'string', enum: ['component', 'slate', 'presentation', 'course'], description: 'An infographic is a slate (its format infographic).' }
 const catalogEntry = {
   type: 'object',
   properties: {
@@ -43,7 +43,7 @@ export const libraryCatalog = defineAction({
   publicCache: { maxAge: 3600, browserMaxAge: 300 },
   input: object({ kind: PACKAGE_KIND, q: { type: 'string', minLength: 1, maxLength: 100 }, cursor: { type: 'string', maxLength: 12, pattern: '^[0-9]+$' } }),
   output: { type: 'object', properties: { items: { type: 'array', items: catalogEntry }, next: { type: 'string' } }, required: ['items'] },
-  tool: { name: 'get_library_catalog', title: 'Browse the library catalog', description: 'List what this Slatebox server shares in its library (components, slates, presentations, infographics, courses), with license and package address, for copying into another install.' },
+  tool: { name: 'get_library_catalog', title: 'Browse the library catalog', description: 'List what this Slatebox server shares in its library (components, slates (infographic slates among them), presentations, courses), with license and package address, for copying into another install.' },
   handler: (principal, input, { deps }) => deps.library.catalog(principal, input),
 })
 
