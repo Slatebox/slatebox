@@ -137,7 +137,7 @@ export function wrapTitle(fonts, title, { sizes = [68, 60, 52], width = TEXT_WID
 }
 
 // The scene's markup sized into a box (slice: it fills the box), its own <title> left out (the picture is one image).
-function sceneIn(id, palette, box) {
+export function sceneIn(id, palette, box) {
   const scene = SCENES[id] || SCENES['road-ahead']
   const painted = paintTokens(scene.svg, sceneTokens(palette)).replace(/<title>[\s\S]*?<\/title>/, '')
   return painted.replace(/^<svg\b([^>]*)>/, (_m, attrs) => `<svg${attrs.replace(/\s(?:x|y|width|height|preserveAspectRatio)="[^"]*"/g, '')} x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" preserveAspectRatio="xMidYMid slice">`)

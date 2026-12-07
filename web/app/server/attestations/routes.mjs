@@ -43,7 +43,8 @@ const newNonce = () => randomBytes(18).toString('base64').replace(/[^A-Za-z0-9]/
  * deps: attestations (core.mjs createAttestations), addressOf(req), budget? (createBudget),
  * nonce?(), log?(message, detail), certificates? ({ publicRecord(id) → record | null, credentialFor(id) →
  * { record, credential } | null, forPicture(id) → { record, name } | null }: server/learn/certificates.mjs),
- * badgePng?(svg) → Buffer (render-svg), sharePng?(svg) → Buffer (the share card's renderer), faces? (course-og.mjs
+ * badgePng?(svg) → Buffer (render-svg), sharePng?(svg) → Buffer (the share card's renderer), coverFor?(record) → the
+ * course's catalog card or null (the share card's cover art), faces? (course-og.mjs
  * loadFaces: loaded on the first card when not given)
  */
 export function mountAttestationRoutes(app, deps) {
@@ -54,7 +55,7 @@ export function mountAttestationRoutes(app, deps) {
   const visitor = (req) => principalFromVisitor(addressOf(req))
   const certificateOf = async (id) => (deps.certificates ? deps.certificates.publicRecord(id) : null)
   const badgeOf = (record) => badgeSvg({ name: record.badge?.name || record.course?.title, color: record.badge?.color, issuer: record.issuer, expired: record.expired })
-  const cards = deps.certificates?.forPicture && deps.sharePng ? createShareCards({ pictures: deps.certificates, render: deps.sharePng, faces: deps.faces ?? null }) : null
+  const cards = deps.certificates?.forPicture && deps.sharePng ? createShareCards({ pictures: deps.certificates, render: deps.sharePng, coverFor: deps.coverFor, faces: deps.faces ?? null }) : null
   // the live README badges, read again after a minute (a README shown often asks often: the record is read once a minute)
   const live = new Map()
   const LIVE_MS = 60_000
