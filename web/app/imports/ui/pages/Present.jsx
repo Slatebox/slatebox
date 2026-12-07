@@ -7,6 +7,7 @@ import { createTheme, ThemeProvider } from '@mui/material/styles'
 import NotFound from './NotFound'
 import PresentPublishedSlate from '../components/PresentPublishedSlate'
 import libraryApi from '../../api/client/library'
+import { libraryPlayRow } from '../components/presentations/libraryPlay.mjs'
 
 const palette = {
   primary: {
@@ -91,12 +92,13 @@ const theme = createTheme({
 
 /**
  * A library item's presentation, as it was published (/library/<slug>/play): the deck in its published version, played
- * as a published presentation is, with no copy made. → the presentations.forPlayer shape the player reads, or null.
+ * as a published presentation is, with no copy made; a slate sent with its presentation (an infographic slate too)
+ * plays as Present plays it in a copy (libraryPlayRow). → the presentations.forPlayer shape the player reads, or null.
  */
 async function libraryDeck(slug) {
   const answer = await libraryApi.get({ itemId: slug })
-  const deck = answer?.version?.content?.deck
-  return deck ? { presentation: { ...deck, isPublic: true, isEmbedded: false } } : null
+  const presentation = libraryPlayRow(answer?.version?.content)
+  return presentation ? { presentation } : null
 }
 
 export default function Present() {

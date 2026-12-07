@@ -20,21 +20,7 @@ import BasePresent from './presentations/BasePresent'
 import MadeWithSlatebox from './MadeWithSlatebox'
 import CONSTANTS from '../../api/common/constants'
 import { currentPresentation, isMobileOrTouchDevice } from '../jotai/atoms'
-import { isBakedDeck, playableDeck } from './presentations/presentationBake.mjs'
-
-// A published deck with a look plays on a live canvas: the camera over the slate copy it was
-// published with. A worn style is on that slate (deck version 5); an older look plays the slate as
-// drawn (the player draws nothing of its own). → { deck, background } or null.
-function publishedLook(row) {
-  if (!row?.slateJSON || !(isBakedDeck(row.deck) || row.direction?.steps)) return null
-  try {
-    const deck = playableDeck({ deck: row.deck, viewpoints: row.viewpoints, slateJSON: row.slateJSON })
-    const slate = typeof row.slateJSON === 'string' ? JSON.parse(row.slateJSON) : row.slateJSON
-    return deck ? { deck, background: slate?.options?.containerStyle?.backgroundColor || null } : null
-  } catch {
-    return null
-  }
-}
+import { playerCanPlay, publishedLook } from './presentations/libraryPlay.mjs'
 
 // load: where the deck comes from (default: the slate's published presentation); a library item's Play hands in its own.
 const publishedDeck = (slateShareId) => Meteor.callAsync(CONSTANTS.methods.presentations.forPlayer, { slateShareId, asPublished: true })
@@ -68,7 +54,7 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
       const pinnedPrezi = pinned?.presentation
       // Only a deck (its viewpoints and the drawing or the slate they frame) can be played.
       const styled = publishedLook(pinnedPrezi)
-      if (!Array.isArray(pinnedPrezi?.viewpoints) || (!pinnedPrezi.svg && !styled)) { setUnavailable(true); return }
+      if (!playerCanPlay(pinnedPrezi)) { setUnavailable(true); return }
       // set the background color of the Container to match the background color of the slate
       let bg = pinnedPrezi.background || '#19241e'
       if (mobileOrTouch && bg.match(/linear-|radial-/)) {
