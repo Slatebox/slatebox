@@ -1,7 +1,7 @@
 // The library's reads: public (published items, for anyone, cached) and the caller's own items.
 import { defineAction } from './registry.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
-import { categoryInput, cursorInput, formatInput, itemDetail, itemRef, itemSummary, kindInput, object, versionInput, versionOutput } from './library-schemas.mjs'
+import { categoryInput, cursorInput, formatInput, itemDetail, itemRef, itemSummary, kindInput, kindOrInfographicInput, object, versionInput, versionOutput } from './library-schemas.mjs'
 import { LIBRARY_CATEGORIES, LIBRARY_STATUSES } from '../../imports/api/common/library-model.mjs'
 
 const everyone = ['person', 'guest', 'agent', 'visitor']
@@ -86,7 +86,7 @@ export const libraryList = defineAction({
   // What is taken out of the library leaves shared caches within a minute.
   publicCache: { maxAge: 60 },
   input: object({
-    kind: kindInput,
+    kind: kindOrInfographicInput,
     format: { ...formatInput, description: 'infographic: only slates made as infographics (the /infographics gallery).' },
     category: categoryInput,
     q: { type: 'string', minLength: 1, maxLength: 100 },

@@ -37,6 +37,7 @@ import { CHECKING_WORDS, isPublicCourse, publicCourseShape } from '../../imports
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
 import { recipeRepeat } from '../../imports/api/common/recipe-spec.mjs'
 import { INFOGRAPHICS_HIDDEN } from '../../imports/api/common/infographics/flag.mjs'
+import { nativeLibraryContent } from '../migrations/infographic-native.mjs'
 import { LIBRARY_FORMAT, LIBRARY_TAG } from '../../imports/api/common/infographics/contract.mjs'
 import { linkCredit, readRecord } from '../../imports/api/common/infographics/model.mjs'
 import { checkSize, contentHash, snapshotDeck, snapshotRecipe, snapshotSlate, snapshotWorkshop } from './snapshot.mjs'
@@ -187,7 +188,7 @@ export function createLibraryCore(deps) {
   // they are coming back. Keyed on the format, so converting an item to a slate never un-hides it.
   const infographicsHiddenNow = () => Boolean(infographicsHidden())
   const isInfographicItem = (item) => item?.kind === 'infographic' || item?.format === LIBRARY_FORMAT
-  const HIDDEN_INFOGRAPHICS = { $nor: [{ kind: 'infographic' }, { format: LIBRARY_FORMAT }] }
+  const HIDDEN_INFOGRAPHICS = { $and: [{ kind: { $ne: 'infographic' } }, { format: { $ne: LIBRARY_FORMAT } }] }
   const withoutHidden = (selector) => (infographicsHiddenNow() ? { $and: [selector, HIDDEN_INFOGRAPHICS] } : selector)
   const recipeHooks = () => {
     const hooks = recipes()
@@ -273,6 +274,9 @@ export function createLibraryCore(deps) {
   // The version a caller sees: the public see the published one; the item's team also the one shared
   // with it (never anyone outside that team: it was never reviewed); the author and reviewers may name
   // any, and by default see the one waiting for review (or the author's draft when nothing was submitted).
+  // With no version asked for, a published item is served at its pin (what its posters and share picture show), and
+  // the same version is what Open a copy, Add to project and a branch take: the page and the copy never differ.
+  const pinnedOf = (item, input) => (input?.version === undefined && item.status === 'published' && Number.isInteger(item.pinnedVersion) && item.pinnedVersion !== item.publishedVersion ? item.pinnedVersion : undefined)
   async function visibleVersion(item, privileged, n, teamMember = false) {
     const teamVersion = teamMember ? item.team?.version : undefined
     if (n !== undefined && n !== null) {
@@ -405,6 +409,11 @@ export function createLibraryCore(deps) {
     // An integration is listed only when asked for by name, and only where integrations run; a recipe only where recipes run.
     if (input.kind === 'integration' && !integrations()) return { items: [], total: 0 }
     if (input.kind === 'recipe' && !recipes()) return { items: [], total: 0 }
+    // kind infographic (callers from before infographics were slates): the slates in the infographic format
+    if (input.kind === 'infographic' || input.format === LIBRARY_FORMAT) {
+      if (infographicsHiddenNow()) return { items: [], total: 0 }
+      if (input.kind === 'infographic') input = { ...input, kind: undefined, format: LIBRARY_FORMAT }
+    }
     // Public (published) items, and the ones shared with the caller's team. audience narrows to one.
     const orgId = await orgOf(principal)
     const team = orgId ? { 'team.orgId': orgId, 'team.version': { $exists: true }, status: { $in: [...TEAM_STATUSES] } } : null
@@ -442,9 +451,7 @@ export function createLibraryCore(deps) {
 
   async function get(principal, input) {
     const { item, privileged, reviewer, teamMember } = await readableItem(principal, input.itemId)
-    // with no version asked for, a published item is served at its pin (what its posters and share picture show)
-    const pinned = input.version === undefined && item.status === 'published' && Number.isInteger(item.pinnedVersion) && item.pinnedVersion !== item.publishedVersion ? item.pinnedVersion : undefined
-    const version = await visibleVersion(item, privileged, input.version ?? pinned, teamMember)
+    const version = await visibleVersion(item, privileged, input.version ?? pinnedOf(item, input), teamMember)
     // Its author and reviewers also read the review thread (the review panel and My library show it).
     const thread = privileged && item.origin !== 'builtin'
       ? threadFor((await events.find({ itemId: item._id }, { sort: { at: -1, _id: -1 }, limit: 100 }).toArray()).reverse(), reviewer)
@@ -525,8 +532,10 @@ export function createLibraryCore(deps) {
     if (!user) throw fail(404, 'not_found', 'Your account could not be found.')
     const shareId = await generateShareId()
     const id = newId()
-    const row = content.slate
-      ? copyDocument(content.slate, { id, shareId, user, now: now(), name, libraryOrigin, placement })
+    // a version stored before infographics were slates (the boot migration converts them) is copied as one now
+    const slate = content.slate ? nativeLibraryContent({ kind: 'slate', slate: content.slate })?.slate || content.slate : null
+    const row = slate
+      ? copyDocument(slate, { id, shareId, user, now: now(), name, libraryOrigin, placement })
       : privateSlateDocument({ content: { ...content.row, ...(libraryOrigin && { libraryOrigin }) }, id, user, shareId, now: now() })
     if (!content.slate && placement?.projectId) {
       row.projectId = placement.projectId
@@ -559,7 +568,7 @@ export function createLibraryCore(deps) {
   async function fork(principal, input, { mode = 'save' } = {}) {
     const { item, privileged, teamMember } = await readableItem(principal, input.itemId)
     if (item.kind === 'integration') throw fail(400, 'invalid_request', 'An integration is connected from Connect an integration, not copied.', { field: 'itemId' })
-    const version = await visibleVersion(item, privileged, input.version, teamMember)
+    const version = await visibleVersion(item, privileged, input.version ?? pinnedOf(item, input), teamMember)
     if (item.kind === 'recipe') return installRecipe(principal, item, version, input, mode)
     if (item.kind === 'course') return startCourse(principal, item, version, input, mode)
     // Kept on the copy and every later copy: the credit its licence asks for (whose it is, and where from).
@@ -644,7 +653,7 @@ export function createLibraryCore(deps) {
         ? 'A recipe is not copied into a project. Add it from its page, and it keeps the project up to date.'
         : 'An integration is connected from Connect an integration, not added to a project.', { field: 'itemId' })
     }
-    const version = await visibleVersion(item, privileged, input.version, teamMember)
+    const version = await visibleVersion(item, privileged, input.version ?? pinnedOf(item, input), teamMember)
     // A version only the item's team reads (shared with the team, never reviewed) goes into that team's projects only:
     // a project may have people from outside the team. Its author and reviewers may put theirs anywhere they edit.
     if (!privileged && version.n !== item.publishedVersion && (placement.orgId || null) !== (item.team?.orgId || null))
@@ -941,6 +950,9 @@ export function createLibraryCore(deps) {
   }
 
   async function submit(principal, input) {
+    // kind infographic (callers from before infographics were slates): published as the slate it is, in the infographic
+    // format when the slate was made as one
+    if (input?.kind === 'infographic') input = { ...input, kind: 'slate' }
     if (principal.kind === 'guest') throw fail(403, 'sign_in_to_publish', 'Sign up to publish to the library (/signup). Your slates come with you.')
     if (!LIBRARY_KINDS.includes(input.kind)) throw fail(400, 'invalid_request', 'kind is component, slate, presentation, recipe or integration. An infographic is published as a slate.', { field: 'kind' })
     // A person's own course is published through the course builder's quality gate (courses.publish,
@@ -1017,9 +1029,11 @@ export function createLibraryCore(deps) {
       const slate = found.slate
       if (!(await ownsOrAdmins(principal, slate))) throw fail(403, 'owner_required', 'Only the slate’s owner, or an admin of its team, can publish it to the library.')
       if (slate.library?.mode) throw fail(409, 'not_publishable', 'A builder or review slate is published from its own panel.')
-      content = { kind: input.kind, slate: snapshotSlate(slate) }
-      // a slate made as an infographic is published in the infographic format (a display and search hint)
-      if (input.kind === 'slate' && readRecord(slate)) format = LIBRARY_FORMAT
+      // a slate made as an infographic before they were slates (a v1 record not yet migrated) is published as the native
+      // slate it becomes (nativeLibraryContent), in the infographic format (a display and search hint) like any other
+      const native = input.kind === 'slate' ? nativeLibraryContent({ kind: 'slate', slate })?.slate : null
+      content = { kind: input.kind, slate: snapshotSlate(native ? { ...native, shareId: slate.shareId } : slate) }
+      if (input.kind === 'slate' && readRecord(native || slate)) format = LIBRARY_FORMAT
       const published = await publishedPresentation(slate.shareId)
       const deck = published || (await latestPresentation(slate.shareId, principal.userId))
       if (input.kind === 'presentation') {

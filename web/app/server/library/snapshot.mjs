@@ -52,7 +52,23 @@ export function snapshotSlate(row) {
   }
   if (copy.boardsRevision !== undefined) copy.boardsRevision = 0
   withoutSlateSourceRefs(copy.options.infographic)
+  withoutOwnCanvasLinks(copy, row.shareId)
   return scrubSecrets(copy)
+}
+
+// The slate's own address is its author's, often private: a library version keeps no link to it (an infographic's
+// credit links to the slate it is on, and any note may), and an infographic credit links to no canvas at all. A copy's
+// credit is linked to the copy's own canvas when it is made (core.mjs newSlate); a built-in's to its library page.
+function withoutOwnCanvasLinks(copy, shareId) {
+  const own = shareId ? `/canvas/${shareId}` : null
+  const isCredit = (o) => o?.sbPart?.slot === 'credit' || /--credit-\d+$/.test(String(o?.id || ''))
+  copy.nodes = copy.nodes.map((node) => {
+    const o = node?.options
+    const data = String(o?.link?.data ?? '')
+    if (!o?.link || !((own && (data.endsWith(own) || data.includes(`${own}?`) || data.includes(`${own}#`) || data.includes(`${own}/`))) || (isCredit(o) && /\/canvas\//.test(data)))) return node
+    const { link: _link, ...rest } = o
+    return { ...node, options: rest }
+  })
 }
 
 // An infographic fact drawn from a slate names that slate by its shareId (infographics/sources.mjs): the author's own,

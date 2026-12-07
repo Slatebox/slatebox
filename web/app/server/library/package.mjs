@@ -19,6 +19,7 @@ import { createHash, createPublicKey, verify as edVerify } from 'node:crypto'
 import { canonicalJson, mapStrings, scrubSecrets } from '../team-export/format.mjs'
 import { BUILTIN_AUTHOR, LIBRARY_FORMATS, LIBRARY_LICENSE, LIBRARY_LICENSES, isLibraryLicense, libraryError } from '../../imports/api/common/library-model.mjs'
 import { publicKeyBytes } from '../credentials/keys.mjs'
+import { nativeLibraryContent } from '../migrations/infographic-native.mjs'
 
 export const PACKAGE_FORMAT = 'slatebox-library-package'
 export const PACKAGE_VERSION = 1
@@ -123,7 +124,8 @@ export function buildPackage({ item, version, origin, did = null, course = null,
     source: { origin: base, itemId: item._id, version: version.n, url: `${base}/library/${item.slug}`, ...(did && { did }) },
     license,
     attribution: { author, chain, credits },
-    content: scrubSecrets(structuredClone(content || version.content)),
+    // a version stored before infographics were slates travels as the slate it is now (nativeLibraryContent)
+    content: scrubSecrets(structuredClone(nativeLibraryContent(content || version.content) || content || version.content)),
     ...(course && { course: { entry: structuredClone(course.entry), compilerVersion: course.compilerVersion, ...(course.badge && { badge: course.badge }) } }),
     assets,
   }
@@ -177,6 +179,16 @@ export function checkSignature(pkg, didDocument) {
  * → { pkg, signature: 'verified' | 'unsigned' | 'unknown_signer' }. Throws 400 invalid_package, 413 too_large,
  * 422 unsupported_version, 422 tampered.
  */
+/**
+ * A package of kind infographic (made before infographics were slates), checked already, as a slate package in the
+ * infographic format: its content made native (nativeLibraryContent), the infographic tag among its synonyms.
+ */
+function nativePackage(pkg) {
+  const synonyms = [...new Set([...(Array.isArray(pkg.item.synonyms) ? pkg.item.synonyms : []), 'infographic'])].slice(0, 12)
+  const content = nativeLibraryContent(pkg.content) || { ...pkg.content, kind: 'slate' }
+  return { ...pkg, item: { ...pkg.item, kind: 'slate', format: 'infographic', synonyms }, content }
+}
+
 export async function verifyPackage(input, { didDocumentFor = async () => null, limits = PACKAGE_LIMITS } = {}) {
   let pkg = input
   if (typeof input === 'string' || Buffer.isBuffer(input)) {
@@ -189,7 +201,9 @@ export async function verifyPackage(input, { didDocumentFor = async () => null, 
   if (pkg.format !== PACKAGE_FORMAT) throw bad('This file is not a Slatebox library package.')
   if (!Number.isInteger(pkg.version)) throw bad('This package has no format version.')
   if (pkg.version > PACKAGE_VERSION) throw fail(422, 'unsupported_version', 'This package was made by a newer Slatebox. Update this server to bring it in.')
-  if (!PACKAGE_KINDS.includes(pkg.item?.kind)) throw bad('Only smart components, slates (infographics among them), presentations and courses come in as library packages.', { field: 'item.kind' })
+  // a package made before infographics were slates (kind infographic) still comes in, as the slate it is now
+  const legacyInfographic = pkg.item?.kind === 'infographic' && pkg.content?.kind === 'infographic'
+  if (!PACKAGE_KINDS.includes(pkg.item?.kind) && !legacyInfographic) throw bad('Only smart components, slates (infographics among them), presentations and courses come in as library packages.', { field: 'item.kind' })
   if (pkg.item.format !== undefined && !LIBRARY_FORMATS.includes(pkg.item.format)) throw bad('This package names a format this server does not know.', { field: 'item.format' })
   if (pkg.content?.kind !== pkg.item.kind) throw bad('This package\'s content does not match its kind.', { field: 'content.kind' })
   if (!isLibraryLicense(pkg.license?.id)) throw bad('This package names no license this server knows (CC BY 4.0, CC BY-SA 4.0 or CC0).', { field: 'license' })
@@ -212,7 +226,7 @@ export async function verifyPackage(input, { didDocumentFor = async () => null, 
     if (checked === false) throw fail(422, 'tampered', `This package's signature does not check against ${pkg.proof.did}.`)
     signature = checked ? 'verified' : 'unknown_signer'
   }
-  return { pkg, signature }
+  return { pkg: legacyInfographic ? nativePackage(pkg) : pkg, signature }
 }
 
 /** What a catalog lists of a package without fetching it: never its content, course or keys. */
