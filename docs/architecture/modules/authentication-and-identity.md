@@ -1,12 +1,12 @@
-<!-- Kept by Slatebox (Living architecture) from the slates of "Slatebox system". Change the code or the slates, not this file: the next update replaces it. -->
+<!-- Kept by Slatebox (Living architecture) from the slates of "Slatebox platform". Change the code or the slates, not this file: the next update replaces it. -->
 
 Up: [Application server](../components/application-server.md)
 
-Path: [Slatebox system](../README.md) › [Containers](../containers.md) › [Application server](../components/application-server.md) › Authentication and identity modules
+Path: [Slatebox platform](../README.md) › [Containers](../containers.md) › [Application server](../components/application-server.md) › Authentication and identity modules
 
 # Authentication and identity: modules
 
-Manages user authentication methods, single sign-on flows, social network log-ins, security credentials, and profiles.
+Manages user credential verification, single sign-on federation, SCIM provisioning, and secure route gateways.
 
 [Open the live slate](https://app.slatebox.com/canvas/fab2d7b804): click through, drill in and change it on the canvas.
 
