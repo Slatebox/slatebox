@@ -23,7 +23,7 @@ import AddToProjectDialog, { useEditableProjects } from '../components/projects/
 import { canAddToProject } from '../../api/common/project-items.mjs'
 import ForYou from '../components/personal/ForYou'
 import usePhoneView from '../common/usePhoneView'
-import { infographicsHere } from '../../api/common/infographics/flag.mjs'
+import { INFOGRAPHICS_HIDDEN, infographicsHere, infographicsHiddenHere } from '../../api/common/infographics/flag.mjs'
 import { categoryChipsFor, chipAriaLabel, countLine, emptyCategory, emptyTabText, facetScope, galleryQuery, kindTabsFor, listInput, readGalleryQuery, SORTS, tabsShown } from '../components/library/gallery/galleryCopy.mjs'
 import ContinueCourses from '../components/learn/ContinueCourses'
 
@@ -162,7 +162,7 @@ export default function Library() {
         <Box sx={{ py: 6, textAlign: 'center' }} data-library-empty>
           <Typography variant="h6">Nothing here yet</Typography>
           <Typography color="text.secondary" sx={{ mb: 2 }}>
-            {emptyTabText(filters, { making: infographicsHere() })}
+            {filters.kind === 'infographic' && infographicsHiddenHere() ? INFOGRAPHICS_HIDDEN : emptyTabText(filters, { making: infographicsHere() })}
           </Typography>
           {/* making here: Ask Slatebox makes one; a self-hosted server that only holds them: get them from the Slatebox library */}
           {filters.kind === 'infographic' && !filters.q && infographicsHere()

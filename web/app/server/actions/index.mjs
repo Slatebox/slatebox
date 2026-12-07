@@ -4,7 +4,7 @@ import { slateComponents } from './slate-schemas.mjs'
 import { API_TOKEN_SCOPES } from '../api-token-core.mjs'
 import slatesGet from './slate-get.mjs'
 import infographicActions from './infographics/index.mjs'
-import { INFOGRAPHICS_OFF, infographicsHere } from '../../imports/api/common/infographics/flag.mjs'
+import { INFOGRAPHICS_HIDDEN, INFOGRAPHICS_OFF, infographicsHere, infographicsHiddenHere } from '../../imports/api/common/infographics/flag.mjs'
 import roomActions from './rooms.mjs'
 import { ROOMS_OFF, roomsHere } from '../../imports/api/common/rooms/flag.mjs'
 import { MICROSOFT_IMPORT_OFF, microsoftImportHere } from '../../imports/api/common/microsoft-import/flag.mjs'
@@ -290,7 +290,8 @@ export const components = { ...slateComponents }
 // and are not available; the generated contract and clients still describe them (list() is every action).
 export const infographicsGate = (on) => {
   const isOn = typeof on === 'function' ? on : typeof on === 'boolean' ? () => on : infographicsHere
-  return (action) => (action.id.startsWith('infographics.') && !isOn() ? { status: 501, code: 'not_available', message: INFOGRAPHICS_OFF } : null)
+  // hidden (flag.mjs infographicsHiddenHere): the same refusal, in words that say they are coming back
+  return (action) => (action.id.startsWith('infographics.') && !isOn() ? { status: 501, code: 'not_available', message: infographicsHiddenHere() ? INFOGRAPHICS_HIDDEN : INFOGRAPHICS_OFF } : null)
 }
 // rooms: whether rooms.* (Join by phone) run here, the same way; by default SLATEBOX_ROOMS or settings.rooms.on
 // (imports/api/common/rooms/flag.mjs). Off, they refuse with ROOMS_OFF and are left out of every tool list.

@@ -11,8 +11,24 @@
 
 export const INFOGRAPHICS_OFF = 'Infographics are not turned on on this server.'
 
+// The one switch that hides infographics everywhere (owner 2026-12-07: hidden until the native-slate version lands, then
+// back with this one switch): Meteor.settings.public.infographics.visible = false. Visible unless set to false. Hidden
+// wins over every switch below: no generation (infographicsOn), no library side (libraryInfographicsOn), no start
+// chip (start-goals.mjs), and an infographic's library page says they are coming back. Nothing is deleted or
+// unpublished while hidden: set it back to true (or remove it) and restart, and everything is as it was.
+export const INFOGRAPHICS_HIDDEN = 'Infographics are coming back soon. Until then, ask for a slate or a presentation.'
+
+/** settings: Meteor.settings (or its public part's parent). → false only when the operator hid infographics. */
+export function infographicsVisible(settings) {
+  return settings?.public?.infographics?.visible !== false
+}
+
+/** Whether this process (server or page) has infographics hidden by the one switch above. */
+export const infographicsHiddenHere = () => !infographicsVisible(globalThis.Meteor?.settings)
+
 /** env: process.env; settings: Meteor.settings (server side). → whether the operator turned infographics on. */
 export function infographicsOn(env, settings) {
+  if (!infographicsVisible(settings)) return false
   return ['1', 'true', 'on'].includes(String(env?.SLATEBOX_INFOGRAPHICS ?? '').trim().toLowerCase()) || settings?.infographics?.on === true
 }
 
@@ -31,6 +47,7 @@ export function infographicsHere() {
 
 /** env: process.env; settings: Meteor.settings (server side). → whether the library holds infographics here. */
 export function libraryInfographicsOn(env, settings) {
+  if (!infographicsVisible(settings)) return false
   if (['0', 'false', 'off'].includes(String(env?.SLATEBOX_LIBRARY_INFOGRAPHICS ?? '').trim().toLowerCase())) return false
   return settings?.library?.infographics !== false
 }

@@ -6,6 +6,7 @@ import { Meteor } from 'meteor/meteor'
 import { recipeInstallPath } from '../api/common/login-return.mjs'
 import { Navigate, Route, Routes, useParams, useSearchParams } from './router'
 import { infographicsPath } from './components/library/gallery/galleryCopy.mjs'
+import { infographicsHiddenHere } from '../api/common/infographics/flag.mjs'
 import { useTracker } from 'meteor/react-meteor-data'
 import { businessLoginPath, businessSheetPath, oldProLink } from './components/billing/pay/pay-url.mjs'
 import MySlates from './pages/MySlates'
@@ -99,6 +100,8 @@ function CourseShortLink() {
 // address comes along (/infographics?q=okr&category=plan). /i/<slug>: an infographic's short share link.
 function InfographicsCatalog() {
   const [params] = useSearchParams()
+  // hidden by the one switch (infographics/flag.mjs): the library, where the note says they are coming back
+  if (infographicsHiddenHere()) return <Navigate to="/library" replace />
   return <Navigate to={infographicsPath(params.toString())} replace />
 }
 

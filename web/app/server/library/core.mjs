@@ -24,6 +24,8 @@
 //                                the Slatebox library this server reaches; {} leaves each part out
 //   infographics()             → whether infographics are turned on here (infographics/flag.mjs); off (the default),
 //                                no infographic is taken, listed, counted or opened (404 infographics_off)
+//   infographicsHidden()       → whether the one switch hid them (flag.mjs infographicsHiddenHere): then their refusals
+//                                say they are coming back (404 infographics_hidden), the page shows that, not a 404
 import {
   BUILTIN_AUTHOR, INTEGRATION_CATEGORIES, KIND_LABELS, LIBRARY_CATEGORIES, LIBRARY_KINDS, LIBRARY_LICENSE, LIBRARY_LIMITS, LISTED_KINDS, QUEUE_STATUSES, QUEUE_WAITING,
   UNNAMED_AUTHOR, canReadItem, categoryLabel, categoryLockSentence, libraryError, readIntegrationFields, readMessage, readMeta, reviewStateOf, slugify, transition,
@@ -34,7 +36,7 @@ import { openPublishChecks } from './open-publish.mjs'
 import { CHECKING_WORDS, isPublicCourse, publicCourseShape } from '../../imports/api/common/learn/public-course-model.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
 import { recipeRepeat } from '../../imports/api/common/recipe-spec.mjs'
-import { INFOGRAPHICS_OFF } from '../../imports/api/common/infographics/flag.mjs'
+import { INFOGRAPHICS_HIDDEN, INFOGRAPHICS_OFF } from '../../imports/api/common/infographics/flag.mjs'
 import { readRecord } from '../../imports/api/common/infographics/model.mjs'
 import { checkSize, contentHash, snapshotDeck, snapshotRecipe, snapshotSlate, snapshotWorkshop } from './snapshot.mjs'
 import { checkProposal, localRefinement } from './refine.mjs'
@@ -162,6 +164,7 @@ export function createLibraryCore(deps) {
     // Courses (kind course): course-hooks.mjs, filled by the learn code at start; until then a course is not started.
     courses = () => null,
     infographics = () => false,
+    infographicsHidden = () => false,
     // Library packages (package-hooks.mjs): filled at start by credentials, learn and the library's Meteor side.
     packages = () => ({}),
     // Whether people on a slate paused its agents (agents.control): an agent's call that changes that slate is refused,
@@ -174,7 +177,8 @@ export function createLibraryCore(deps) {
   const integrationsOff = () => fail(404, 'integrations_off', 'Integrations are not available on this server.')
   const recipesOff = () => fail(404, 'recipes_off', 'Recipes are not available on this server.')
   const infographicsOn = () => Boolean(infographics())
-  const infographicsOff = () => fail(404, 'infographics_off', INFOGRAPHICS_OFF)
+  // hidden by the one switch (flag.mjs infographicsVisible): the page says they are coming back, not that nothing is there
+  const infographicsOff = () => (infographicsHidden() ? fail(404, 'infographics_hidden', INFOGRAPHICS_HIDDEN) : fail(404, 'infographics_off', INFOGRAPHICS_OFF))
   // Off, an infographic item is nowhere: not listed, counted, exported, opened or reviewed.
   const hiddenKinds = () => [...(recipes() ? [] : ['recipe']), ...(infographicsOn() ? [] : ['infographic'])]
   const recipeHooks = () => {
@@ -222,7 +226,7 @@ export function createLibraryCore(deps) {
     if (!canReadItem(item, { userId: principal?.userId, reviewer, orgId })) throw notFound()
     if (item.kind === 'integration' && !integrations()) throw notFound()
     if (item.kind === 'recipe' && !recipes()) throw notFound()
-    if (item.kind === 'infographic' && !infographicsOn()) throw notFound()
+    if (item.kind === 'infographic' && !infographicsOn()) throw (infographicsHidden() ? infographicsOff() : notFound())
     // teamMember: the caller is in the team the item is shared with, so its team version is theirs to read
     const teamMember = Boolean(orgId && orgId === item.team?.orgId && TEAM_STATUSES.concat('published').includes(item.status))
     return { item, reviewer, teamMember, privileged: reviewer || Boolean(principal?.userId && item.authorId === principal.userId) }

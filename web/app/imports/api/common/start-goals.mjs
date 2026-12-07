@@ -62,6 +62,8 @@ export const INFOGRAPHIC_CHIP_PREVIEW_ENVS = Object.freeze(['dev', 'test', 'stag
 
 /** pub: Meteor.settings.public. → whether the infographic start chips show (given infographics are on). */
 export function infographicStartChipOn(pub) {
+  // hidden everywhere (infographics/flag.mjs infographicsVisible: public.infographics.visible false) wins
+  if (pub?.infographics?.visible === false) return false
   const set = pub?.startGoals?.infographic
   if (typeof set === 'boolean') return set
   return INFOGRAPHIC_CHIP_PREVIEW_ENVS.includes(pub?.env)

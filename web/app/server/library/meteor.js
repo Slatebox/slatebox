@@ -20,7 +20,7 @@ import { applyPlanToJSON } from 'slateboxjs/operations'
 import { LibraryCounters } from './counters'
 import { migrateCommunity, retireReplacedTemplates } from './migrate.mjs'
 import { createRefineAI } from './refine-ai.mjs'
-import { libraryInfographicsHere, libraryInfographicsOn } from '../../imports/api/common/infographics/flag.mjs'
+import { infographicsHiddenHere, libraryInfographicsHere, libraryInfographicsOn } from '../../imports/api/common/infographics/flag.mjs'
 import { createLibraryNotifier } from './notify.mjs'
 import { libraryIntegrations } from './integration-hooks.mjs'
 import { libraryRecipes } from './recipe-hooks.mjs'
@@ -121,6 +121,7 @@ export function createAppLibrary(shared) {
     // Infographics: listed, published, opened, copied and brought in everywhere, Cloud and self-host alike, unless the
     // operator turns the library's side off (SLATEBOX_LIBRARY_INFOGRAPHICS=0); making one still needs SLATEBOX_INFOGRAPHICS.
     infographics: libraryInfographicsHere,
+    infographicsHidden: infographicsHiddenHere,
     // Library packages: signing, course sources, pictures and the Slatebox library (package-meteor.js, learn/meteor.js).
     packages: libraryPackageHooks,
     agentsPaused: async (slateId) => Boolean(shared.suggestions && (await shared.suggestions.controlsOf(slateId))?.paused),
@@ -178,6 +179,9 @@ export function seedLibraryCatalogDecks() {
  * holds infographics. Held ones are seeded on previews (dev, test, stage) only; production and self-hosted servers unpublish them.
  */
 export function seedLibraryInfographics() {
+  // hidden by the one switch (flag.mjs infographicsVisible): leave every built-in as it is (nothing unpublished), so
+  // turning them visible again needs no re-seed
+  if (infographicsHiddenHere()) return Promise.resolve({ created: [], updated: [], unchanged: [], unpublished: [], skipped: [], hidden: true })
   return seedInfographicShowcase({ items: raw(LibraryItems), versions: raw(LibraryVersions), events: raw(LibraryEvents), newId: () => Random.id(), apply: applyPlanToJSON, env: Meteor.settings.public?.env, on: libraryInfographicsHere })
 }
 
