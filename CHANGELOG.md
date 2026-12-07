@@ -20,6 +20,18 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.14.3] - 2026-12-07
+
+### Fixed
+
+- **welcome:** pad the line estimate so the engine never re-wraps the welcome page ([498ed7ed](https://github.com/Slatebox/slatebox/commit/498ed7edc5304e99554ba9d231c73b924c57d67c))
+- **routes:** a first visit to a private page keeps its ?ref= on the way to /start ([a4a2aebd](https://github.com/Slatebox/slatebox/commit/a4a2aebdbdbe5e6c12fdcbb5ab0321b4c541c6d6))
+- **ask, phone:** a long preview no longer squeezes Keep changes behind the bar ([dcbe1107](https://github.com/Slatebox/slatebox/commit/dcbe1107eb2c7b43ecd993c61eddcb5c519ffb29))
+- **share:** a shared link's welcome says what you can do, not "by Guest" ([8d6b1d97](https://github.com/Slatebox/slatebox/commit/8d6b1d973f879119b9ba5d1a1cfcfad72025de71))
+- **welcome:** the greeting says a starter needs Preview changes ([d57e9362](https://github.com/Slatebox/slatebox/commit/d57e9362431b976410ffbeed65582d48b80bda9e))
+- **ask:** land the URL shortener starter draft; say what is happening while a preview drafts ([a6f465d5](https://github.com/Slatebox/slatebox/commit/a6f465d53294cab7ee1b1e90ff02bc64da87e2cc))
+- **ask:** HN starters land on a flash model; an ask that made nothing gives its use back ([beb1280e](https://github.com/Slatebox/slatebox/commit/beb1280e8f24331c49a844673dd1ff002b039471))
+
 ## [2.14.2] - 2026-12-07
 
 ### Changed
@@ -2977,7 +2989,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.14.2...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.14.3...HEAD
+[2.14.3]: https://github.com/Slatebox/slatebox/compare/v2.14.2...v2.14.3
 [2.14.2]: https://github.com/Slatebox/slatebox/compare/v2.14.1...v2.14.2
 [2.14.1]: https://github.com/Slatebox/slatebox/compare/v2.14.0...v2.14.1
 [2.14.0]: https://github.com/Slatebox/slatebox/compare/v2.13.14...v2.14.0
