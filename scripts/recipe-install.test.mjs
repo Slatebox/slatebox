@@ -53,6 +53,7 @@ function setup({ connected = { github: true }, repos = ['acme/api', 'acme/web'],
   // the starter projects the wizard made (web/app/server/projects/core.mjs), and the names of the person's projects
   const starters = new Set()
   const names = []
+  const flags = { roleDown: false }
   let bytes = 0
   const install = createInstallService({
     installs: w.store.installs, service: w.service, recipeFor: (i) => [wizard, hookRecipe].find((r) => r.manifest.id === i.recipeId) || (i.recipeId === 'custom' ? custom : null),
@@ -60,7 +61,7 @@ function setup({ connected = { github: true }, repos = ['acme/api', 'acme/web'],
     connected: async (_userId, vendor) => connected[vendor] === true,
     connectUrl: async (_userId, vendor, { installId }) => (vendor === 'github' ? `https://github.test/apps/slatebox/installations/new?state=${installId}` : null),
     pickerOptions: async (_userId, picker) => (picker === 'repos' ? repos.map((value) => ({ value, label: value })) : []),
-    roleFor: (userId, projectId) => w.projects.api.roleFor(userId, projectId),
+    roleFor: (userId, projectId) => (flags.roleDown ? Promise.reject(new Error('db down')) : w.projects.api.roleFor(userId, projectId)),
     projectName: async (projectId) => (await w.projects.api.get(projectId))?.name || null,
     createProject: async (principal, name) => { const id = w.projects.addDrive({ ownerId: principal.userId, name }); made.push(id); starters.add(id); names.push(name); return id },
     settleProject: async (projectId) => starters.delete(projectId),
@@ -89,7 +90,7 @@ function setup({ connected = { github: true }, repos = ['acme/api', 'acme/web'],
     isGuest: async (userId) => guests.includes(userId),
     random: (n) => Buffer.alloc(n, ++bytes),
   })
-  return { w, install, made, forks, starters, names, ana: w.person('ana'), bo: w.person('bo') }
+  return { w, install, made, forks, starters, names, flags, ana: w.person('ana'), bo: w.person('bo') }
 }
 
 test('an install id is 128 random bits, base64url', () => {
@@ -487,4 +488,33 @@ test('a second setup of the same recipe uses the earlier empty draft project aga
   const three = await install.preview(ana, { installId: third.installId })
   assert.equal(made.length, 2)
   assert.notEqual(three.projectId, one.projectId)
+})
+
+test('no stray projects: a setup left open past the sweep says to preview again at Turn on, then turns on', async () => {
+  const { w, install, ana, made, starters } = setup()
+  const first = await install.start(ana, { key: 'test-wizard' })
+  const shown = await install.preview(ana, { installId: first.installId })
+  // a day later the sweep took the untouched project and its draft
+  await w.service.onProjectDeleted(shown.projectId)
+  await w.projects.deleteDrive(shown.projectId)
+  starters.delete(shown.projectId)
+  await assert.rejects(install.turnOn(ana, { installId: first.installId }), (e) => e.code === 'preview_first' && /preview again/.test(e.message))
+  const again = await install.preview(ana, { installId: first.installId })
+  assert.equal(made.length, 2)
+  const on = await install.turnOn(ana, { installId: first.installId })
+  assert.equal(on.on, true)
+  assert.equal(on.projectId, again.projectId)
+})
+
+test('no stray projects: a project lookup that fails is an error, never a second project', async () => {
+  const { install, ana, made, flags } = setup()
+  const first = await install.start(ana, { key: 'test-wizard' })
+  const shown = await install.preview(ana, { installId: first.installId })
+  flags.roleDown = true
+  await assert.rejects(install.preview(ana, { installId: first.installId }), /db down/)
+  await assert.rejects(install.turnOn(ana, { installId: first.installId }), /db down/)
+  flags.roleDown = false
+  assert.equal(made.length, 1, 'no second project')
+  const on = await install.turnOn(ana, { installId: first.installId })
+  assert.equal(on.projectId, shown.projectId, 'the setup still holds its project')
 })
