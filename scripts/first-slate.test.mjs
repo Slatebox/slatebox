@@ -464,6 +464,8 @@ test('launch-day welcome: Show HN and Product Hunt arrivals go straight to the l
   // its first line on the slate says hello; every other first-run slate keeps the usual line
   assert.equal(firstRunGreeting({ welcome: 'hn' }), 'Welcome, Hacker News. This slate is live and yours, no sign-up needed. Try a starter, or just say what to change.')
   assert.match(firstRunGreeting({ welcome: 'producthunt' }), /^Welcome, Product Hunt\. /)
+  // the ecosystem page: a starter here fills the box (it does not draw by itself), so the line says to press Preview changes
+  assert.equal(firstRunGreeting({ welcome: 'hn', key: 'welcome.ecosystem' }), 'Welcome, Hacker News. This slate is live and yours, no sign-up needed. Click a chip on the page and the agent draws it beside the page, or pick a starter here and press Preview changes.')
   assert.equal(firstRunGreeting({ key: 'ship.team' }), FIRST_RUN_GREETING)
   assert.equal(firstRunGreeting({ welcome: 'other' }), FIRST_RUN_GREETING)
   assert.equal(firstRunGreeting(null), FIRST_RUN_GREETING)
