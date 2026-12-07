@@ -179,7 +179,8 @@ test('2: /verify/<id>/share.png is the page\'s og:image (1200 by 627, a large ca
   const svg = drawn[0]
   assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="1200" height="627" viewBox="0 0 1200 627">/)
   assert.ok(!svg.includes('Hal'), 'no name unless the holder turned it on')
-  assert.ok(svg.includes('issued by Slatebox · verified at app.example'))
+  for (const words of ['CERTIFICATE OF COMPLETION', 'AI 2010-2026', 'issued by Slatebox', 'Verified · Open Badges 3.0 · app.example']) assert.ok(svg.includes(words), words)
+  assert.ok(svg.includes('preserveAspectRatio="xMidYMid slice"'), 'the course cover\'s scene')
   assert.equal((await call('/verify/:id/share.png', { id: 'certnope0000000000000' })).statusCode, 404)
 })
 
@@ -210,12 +211,16 @@ test('2: only the holder turns their name on (learn.setCertificateSharing); the 
 
 test('2: the card\'s words, the suggested post (factual, aligned to, no hype) and an author badge never leads with Slatebox', () => {
   const record = { course: { title: 'AI literacy at work' }, badge: { name: 'AI literacy at work', color: '#2d6cdf', alignment: [{ targetFramework: 'EU AI Act (Regulation (EU) 2024/1689)', targetCode: 'Article 4' }] }, issuer: 'Slatebox', issuedBy: { name: 'Slatebox', library: true }, issuedAt: '2026-12-03T10:00:00Z', verifyUrl: 'https://app.slatebox.com/verify/abcdefghijklmnopqrst' }
-  assert.equal(cardFooter(record), 'issued by Slatebox · verified at slatebox.com')
+  assert.equal(cardFooter(record), 'issued by Slatebox')
   assert.equal(verifiedAtHost('https://selfhost.example.org/verify/x'), 'selfhost.example.org')
-  const svg = shareCardSvg(record, { name: 'Hal Smith' })
-  assert.ok(svg.includes('Earned by Hal Smith') && svg.includes('>Slatebox<'))
+  // the course's own cover: its palette and scene (the catalog card's), the certificate seal in the badge's color
+  const cover = { palette: { bg: '#1d0e2c', bg2: '#3a1650', ink: '#fbf3ea', accent: '#ff9f6b', accent2: '#c9a8ff', muted: '#d6c3e0' }, scene: 'science-lab' }
+  const svg = shareCardSvg({ ...record, credential: { id: 'vc1' } }, { name: 'Hal Smith', cover })
+  for (const words of ['Earned by Hal Smith', '>Slatebox<', 'CERTIFICATE OF COMPLETION', 'December 2026', 'Verified · Open Badges 3.0 · slatebox.com', '#1d0e2c', '#2d6cdf', 'M22 42l-5 17']) assert.ok(svg.includes(words), words)
+  // a record with no signed credential never says Open Badges
+  assert.ok(shareCardSvg(record).includes('Verified · slatebox.com') && !shareCardSvg(record).includes('Open Badges'))
   const author = shareCardSvg({ ...record, issuer: 'Ana Lima', issuedBy: { name: 'Ana Lima', library: false } })
-  assert.ok(author.includes('Issued by Ana Lima · verified at slatebox.com') && !author.includes('>Slatebox<'))
+  assert.ok(author.includes('Issued by Ana Lima') && !author.includes('>Slatebox<'))
   const post = suggestedPost(record)
   assert.match(post, /^I finished "AI literacy at work" and earned its badge, issued by Slatebox\./)
   assert.match(post, /aligned to EU AI Act \(Regulation \(EU\) 2024\/1689\) Article 4\./)

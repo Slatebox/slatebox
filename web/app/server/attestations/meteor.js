@@ -23,6 +23,7 @@ import { writeZip } from '../diagram-import/zip.mjs'
 import { mountAttestationRoutes as mountRoutes } from './routes.mjs'
 import { EvidenceRefused, registerEvidenceBundles } from '../evidence/bundles.mjs'
 import { learn } from '../learn/meteor'
+import { publicCatalog } from '../learn/public-catalog-meteor'
 
 const SlateAttestations = new Mongo.Collection('slateAttestations')
 const AttestationKeys = new Mongo.Collection('attestationKeys')
@@ -94,6 +95,11 @@ export function mountAttestationRoutes(app) {
     certificates: learn.certificates,
     badgePng: async (svg) => (await renderSvgToPng(svg, { density: 144, timeoutMs: 15000, maxInputBytes: 64 * 1024, limitInputPixels: 4e6 })).png,
     // a badge's share card (1200 by 627, its words drawn as paths: course-og.mjs), as the course cards are rendered
+    // the card wears the course's own cover: a library course's catalog card (palette and scene); else the default look
+    coverFor: async (record) => {
+      const itemId = (/^lib:(.+)$/.exec(String(record?.course?.projectId || '')) || [])[1]
+      return itemId ? (await publicCatalog.forPicture(itemId))?.card ?? null : null
+    },
     sharePng: async (svg) => (await renderSvgToPng(svg, { density: 72, timeoutMs: 15000, maxInputBytes: 2 * 1024 * 1024, limitInputPixels: 4e6, waitMs: 8000 })).png,
   })
 }
