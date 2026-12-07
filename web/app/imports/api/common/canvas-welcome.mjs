@@ -52,3 +52,13 @@ export function markWelcomeSeen({ local = null, session = null } = {}) {
     }
   })
 }
+
+// The line a shared link's visitor reads (launch walk 2026-12-07: a second guest on an HN visitor's edit link read
+// "You have full access to this slate by Guest."). Plain words for what they can do; the sharer's name only when it is
+// a real name, never a guest's placeholder.
+const CAN = { 'full': 'You can edit this slate', 'comment-only': 'You can view and comment on this slate', 'read-only': 'You can view this slate' }
+export function sharedWelcomeLine({ verb = '', owner = '' } = {}) {
+  const can = CAN[verb] ?? 'You can open this slate'
+  const name = typeof owner === 'string' ? owner.trim() : ''
+  return name && !/^guest$/i.test(name) ? `${can}, shared by ${name}.` : `${can}.`
+}

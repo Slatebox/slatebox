@@ -5,7 +5,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { viewerBarAnswer, viewerBarWords } from '../web/app/imports/api/common/architecture-public.mjs'
-import { WELCOME_SEEN_KEY, arrivedByDrill, markWelcomeSeen, welcomeDue } from '../web/app/imports/api/common/canvas-welcome.mjs'
+import { WELCOME_SEEN_KEY, arrivedByDrill, markWelcomeSeen, sharedWelcomeLine, welcomeDue } from '../web/app/imports/api/common/canvas-welcome.mjs'
 import { trailAnswer } from '../web/app/server/common/slate-trail.mjs'
 import { trailLabel } from '../web/app/imports/api/common/slate-links.mjs'
 import CONSTANTS from '../web/app/imports/api/common/constants.js'
@@ -99,4 +99,12 @@ test('breadcrumbs for someone signed out: the trail names each slate (no "Slate 
   assert.match(server, /async \[CONSTANTS\.methods\.slates\.trailVisitor\]\(input\) \{\n\s+if \(this\.userId\) throw/)
   assert.match(server, /return trailAnswer\(lookFor\(null\), \{ shareId: input\.shareId, links \}\)/)
   assert.match(server, /name: CONSTANTS\.methods\.slates\.trailVisitor, connectionId: \(\) => true/)
+})
+
+test("a shared link's welcome says what the visitor can do, and names the sharer only by a real name", () => {
+  assert.equal(sharedWelcomeLine({ verb: 'full', owner: 'Guest' }), 'You can edit this slate.')
+  assert.equal(sharedWelcomeLine({ verb: 'full', owner: 'Mara Ruiz' }), 'You can edit this slate, shared by Mara Ruiz.')
+  assert.equal(sharedWelcomeLine({ verb: 'read-only', owner: '' }), 'You can view this slate.')
+  assert.equal(sharedWelcomeLine({ verb: 'comment-only' }), 'You can view and comment on this slate.')
+  assert.equal(sharedWelcomeLine({ verb: '', owner: undefined }), 'You can open this slate.')
 })
