@@ -41,6 +41,23 @@ export function clearSession(storage) {
 // out on this browser, otherwise the start page (a first visit tries Slatebox as a guest).
 export const noAccountPath = (storage) => (isSignedOut(storage) ? SIGN_IN_PATH : '/start')
 
+// The arrival tags a first visit keeps on its way to the start page (launch walk 2026-12-07: slatebox.com's
+// "Open app" sends a Product Hunt visit to app.slatebox.com/?ref=producthunt; My slates sent it on to a bare /start,
+// so the start page never saw the tag and the "Welcome, Product Hunt" slate never opened). Only the tags: a private
+// page's own parameters stay with it.
+const ARRIVAL_TAGS = /^(ref|utm_[a-z]+)$/
+/** noAccountPath with the arrival tags of search ('?ref=hn&x=1') carried to the start page; the sign-in page gets none. */
+export function noAccountTarget(storage, search = '') {
+  const path = noAccountPath(storage)
+  if (path !== '/start') return path
+  let kept = ''
+  try {
+    const tags = new URLSearchParams([...new URLSearchParams(search)].filter(([key]) => ARRIVAL_TAGS.test(key)))
+    kept = tags.toString()
+  } catch { /* no tags */ }
+  return kept ? `${path}?${kept}` : path
+}
+
 // Did the person choose to arrive here? A link or button in the app (PUSH, or a REPLACE that one led
 // to), or a page opened afresh by a typed, pasted or clicked link, is a choice. Back and Forward (POP
 // inside the app, or a whole page brought back by the browser) is not.

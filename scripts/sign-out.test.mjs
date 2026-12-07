@@ -8,7 +8,7 @@ import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import {
   afterLogout, clearSession, clearSignedOut, deliberateArrival, isSignedOut, markSignedOut, mayStartGuest, MEMBER_KEY,
-  noAccountPath, rememberMember, SIGN_IN_PATH, SIGNED_OUT_KEY, signOutAndLeave, storedMember,
+  noAccountPath, noAccountTarget, rememberMember, SIGN_IN_PATH, SIGNED_OUT_KEY, signOutAndLeave, storedMember,
 } from '../web/app/imports/api/common/sign-out.mjs'
 
 const app = (path) => readFileSync(new URL('../web/app/' + path, import.meta.url), 'utf8')
@@ -38,6 +38,19 @@ test('the sign-in page is where a page that needs an account sends someone who s
   assert.doesNotThrow(() => { markSignedOut(refusing); clearSignedOut(refusing) })
   assert.equal(noAccountPath(refusing), '/start')
   assert.equal(noAccountPath(null), '/start')
+})
+
+test('a first visit keeps its arrival tags on the way to the start page (Open app ?ref=producthunt)', () => {
+  const storage = store()
+  assert.equal(noAccountTarget(storage, '?ref=producthunt'), '/start?ref=producthunt')
+  assert.equal(noAccountTarget(storage, '?ref=hn&utm_source=hn&utm_medium=post'), '/start?ref=hn&utm_source=hn&utm_medium=post')
+  assert.equal(noAccountTarget(storage, '?filter=team&ref=ph'), '/start?ref=ph', "a private page's own parameters stay behind")
+  assert.equal(noAccountTarget(storage, ''), '/start')
+  assert.equal(noAccountTarget(storage), '/start')
+  assert.equal(noAccountTarget(storage, '?filter=team'), '/start')
+  markSignedOut(storage)
+  assert.equal(noAccountTarget(storage, '?ref=hn'), SIGN_IN_PATH, 'someone who signed out signs in; no welcome')
+  assert.equal(noAccountTarget(null, '?ref=hn'), '/start?ref=hn')
 })
 
 test("the old session's keys go and preferences stay", () => {
@@ -124,7 +137,7 @@ test('the account menu signs out to the sign-in page, not to My slates', () => {
 
 test('private pages send someone who signed out to sign in; guest-making pages are gated', () => {
   const routes = app('imports/ui/SBRoutes.jsx')
-  assert.match(routes, /<Navigate to=\{signedOutPath\(\)\} replace \/>/)
+  assert.match(routes, /<Navigate to=\{signedOutTarget\(search\)\} replace \/>/)
   assert.doesNotMatch(routes, /function PrivateRoute[\s\S]{0,300}<Navigate to="\/start"/)
   assert.match(app('imports/ui/pages/SignUp.jsx'), /export default function SignUp\(\) \{\n  return <GuestStartGate><StartSignUp \/><\/GuestStartGate>/)
   const main = app('client/main.jsx')
