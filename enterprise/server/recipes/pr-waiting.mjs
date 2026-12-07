@@ -154,5 +154,33 @@ export function createPrWaiting(deps) {
     return told
   }
 
-  return { afterRun, closed, sweep, settle }
+  /**
+   * Keepers whose pull request was opened before this kept its state (no pullRequest yet): read it once from
+   * GitHub and record it SILENTLY (no bell, no notice), so a pull request merged before this shipped shows
+   * "Merged ✓" and one still open shows its call to action without a late "ready to merge" for it.
+   * A keeper whose last run wrote no pull request records none (null); one GitHub cannot answer for is tried again.
+   */
+  async function adopt({ limit = 100 } = {}) {
+    const keepers = await instances.find({ recipeId: KEEPER, pullRequest: { $exists: false }, 'lastRun.runId': { $exists: true }, state: { $ne: 'deleted' } }, { limit }).toArray()
+    let adopted = 0
+    for (const keeper of keepers) {
+      const repo = keeper.config?.repo
+      const run = await runs.findOne({ _id: keeper.lastRun.runId })
+      const wrote = typeof repo === 'string' && repo ? pullRequestWrite(run) : null
+      if (!wrote) { await instances.updateOne({ _id: keeper._id }, { $set: { pullRequest: null } }); continue }
+      const got = await pullState(keeper, wrote.number).catch(() => null)
+      if (!got) continue
+      const now = clock()
+      const at = (v) => (v ? new Date(v).getTime() : null)
+      const pr = got.state === 'open'
+        // already open: its call to action shows; nobody is told late about it (tells 0: it was never told)
+        ? { repo, number: wrote.number, state: 'open', openedAt: now, changedAt: now, toldAt: now, toldChangeAt: now, tells: 0 }
+        : { repo, number: wrote.number, state: got.state === 'merged' ? 'merged' : 'closed', base: got.base || null, closedAt: now, ...(got.state === 'merged' && { mergedAt: at(got.mergedAt) || now }) }
+      await save(keeper, pr)
+      adopted += 1
+    }
+    return adopted
+  }
+
+  return { afterRun, closed, sweep, settle, adopt }
 }

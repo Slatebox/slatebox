@@ -562,7 +562,11 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
       await store.deliveries.updateMany({ state: 'pending', created: { $lt: new Date(Date.now() - 14 * 86400000) } }, { $set: { state: 'dead' } })
       // a sync pull request with new changes that has waited a day since its last notification
       await prWaiting.sweep()
+      // a keeper's pull request from before its state was kept: recorded silently (pr-waiting.mjs adopt)
+      await prWaiting.adopt()
     })
+    // and once soon after start, so a pull request merged before this shipped shows Merged without waiting an hour
+    Meteor.setTimeout(() => on().then((yes) => (yes ? prWaiting.adopt() : null)).catch((error) => console.warn('[recipes] pull request adopt failed', error?.message)), 60000)
     every(RECIPE_LIMITS.leaseMs, 'reclaim', () => queue.reclaim())
   })
 

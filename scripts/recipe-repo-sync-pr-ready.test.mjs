@@ -36,6 +36,8 @@ function matches(doc, q) {
     if (want && typeof want === 'object' && !Array.isArray(want)) {
       if ('$in' in want) return want.$in.includes(have)
       if ('$lte' in want) return have <= want.$lte
+      if ('$exists' in want) return (have !== undefined) === want.$exists
+      if ('$ne' in want) return have !== want.$ne
     }
     return have === want
   })
@@ -87,7 +89,7 @@ function world({ pull = null, canSee = null } = {}) {
     keeper().lastRun = { runId: id }
     return pr.afterRun(structuredClone(keeper()))
   }
-  return { pr, instances, bell, notices, pulls, keeper, source, run, later: (ms) => { now += ms }, now: () => now }
+  return { pr, instances, runsRows: runs.rows, bell, notices, pulls, keeper, source, run, later: (ms) => { now += ms }, now: () => now }
 }
 const opened = (number = 86, commit = 'abc1234') => [{ kind: 'github.pull_request', state: 'done', ref: String(number), ...(commit && { commit }) }]
 
@@ -224,11 +226,40 @@ test('only a done pull request write counts; other recipes and commits are not t
   assert.equal(w.bell.length, 0)
 })
 
+test('a pull request from before this shipped: recorded silently, merged shows Merged, never a late "ready to merge"', async () => {
+  // #86 merged before the deploy (owner 2026-12-07): the keeper has no pullRequest yet, its last run wrote #86
+  const w = world({ pull: (n) => (n === 86 ? { state: 'merged', base: 'main', mergedAt: '2026-12-07T13:20:00Z' } : { state: 'open' }) })
+  w.instances.rows.push(
+    { _id: 'k2', recipeId: KEEPER, ownerId: 'u1', projectId: 'p1', config: { repo: 'Slatebox/other' }, sourceIds: [], lastRun: { runId: 'old2' } },
+    { _id: 'k3', recipeId: KEEPER, ownerId: 'u1', projectId: 'p1', config: { repo: 'Slatebox/third' }, sourceIds: [], lastRun: { runId: 'old3' } },
+    { _id: 'k4', recipeId: KEEPER, ownerId: 'u1', projectId: 'p1', state: 'deleted', config: { repo: 'Slatebox/gone' }, sourceIds: [], lastRun: { runId: 'old1' } },
+  )
+  w.instances.rows.find((r) => r._id === 'k1').lastRun = { runId: 'old1' }
+  w.runsRows.push({ _id: 'old1', writes: opened(86) }, { _id: 'old2', writes: opened(12) }, { _id: 'old3', writes: [{ kind: 'github.commit', state: 'done', commit: 'abc' }] })
+  assert.equal(await w.pr.adopt(), 2)
+  assert.equal(w.keeper().pullRequest.state, 'merged')
+  assert.equal(w.keeper().pullRequest.mergedAt, Date.parse('2026-12-07T13:20:00Z'))
+  assert.equal(w.source().syncPullRequest.state, 'merged')
+  assert.equal(pullRequestCall(w.keeper().pullRequest, { timeZone: 'UTC' }).text, 'Merged ✓ Dec 7')
+  const k2 = w.instances.rows.find((r) => r._id === 'k2').pullRequest
+  assert.equal(k2.state, 'open')
+  assert.equal(pullRequestCall(k2).kind, 'waiting')
+  assert.equal(w.instances.rows.find((r) => r._id === 'k3').pullRequest, null, 'a commit, not a pull request: none recorded')
+  assert.equal(w.instances.rows.find((r) => r._id === 'k4').pullRequest, undefined, 'a deleted keeper is left alone')
+  assert.equal(w.bell.length, 0, 'no bell for #86 merged, nor a late one for #12')
+  assert.equal(w.notices.length, 0, 'no merged notice either')
+  assert.equal(await w.pr.adopt(), 0, 'adopted once')
+  w.later(2 * DAY)
+  assert.equal(await w.pr.sweep(), 0, 'an adopted open pull request with no new changes gets no reminder')
+  assert.equal(w.bell.length, 0)
+})
+
 test('the server wiring: webhook closed, the run, the sweep, and what each place reads', () => {
   const meteor = read('enterprise/server/recipes/meteor.js')
   assert.match(meteor, /event\?\.event === 'github\.pull_request' && event\.action === 'closed'[\s\S]{0,200}prWaiting\.closed\(\{ selector, repo: event\.repo, number: event\.number, merged: event\.merged, base: event\.baseRef \}\)/)
   assert.match(meteor, /instance\?\.recipeId === SYNC_KEEPER\) await prWaiting\.afterRun\(instance\)/)
   assert.match(meteor, /await prWaiting\.sweep\(\)/)
+  assert.match(meteor, /await prWaiting\.adopt\(\)/, 'a pull request from before this shipped is recorded silently')
   assert.match(meteor, /'repoSync\.mode': 1, pullRequest: 1, syncPullRequest: 1 \}/, 'the Recipes tab\'s cards get it live')
   assert.doesNotMatch(read('enterprise/server/recipes/pr-waiting.mjs'), /sendEmail|Email\.send|createPauseMailer|tellOwner/, 'in-app only')
   const service = read('enterprise/server/recipes/service.mjs')
