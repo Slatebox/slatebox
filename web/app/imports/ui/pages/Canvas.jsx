@@ -162,6 +162,7 @@ import SlateWelcome from '../components/SlateWelcome'
 import SlateLoading from '../components/SlateLoading'
 import useMinimapWhenNeeded from '../common/useMinimapWhenNeeded'
 import usePhoneView from '../common/usePhoneView'
+import { mergeNoteLimits, roleNoteLimits } from '../../api/common/group-edit.mjs'
 import { PHONE_CANVAS_EDIT_WELCOME, PHONE_CANVAS_WELCOME, PHONE_NOTE_LIMITS, phoneBannerSlate, phoneCanvasMode, phoneOpensWelcome, phoneStartsEditing, readPhoneEditing, writePhoneEditing } from '../common/phoneView.mjs'
 import PhoneModeButton from '../components/PhoneModeButton'
 import addNote from '../components/node/addNote'
@@ -437,6 +438,7 @@ export default function Canvas() {
   const setAskAbout = useSetAtom(askAboutNotes)
   // What is selected on the canvas and where, from the engine (contextToolbar: 'host').
   const [selectionFrame, setSelectionFrame] = React.useState(null)
+  const [enteredGroup, setEnteredGroup] = React.useState(null)
   // Nested-slate navigation: the engine asks here before it follows a note's link (onFollowLink), so a
   // link to another slate of this install opens it in place (openSlateRef, set below once rendered).
   const openSlateRef = React.useRef(null)
@@ -945,6 +947,8 @@ export default function Canvas() {
         else slate.current?.v2?.selectNodes?.([node.v2 ?? node])
       },
       onSelectionFrame: (frame) => setSelectionFrame(frame),
+      // Inside a group (a double-click, a slow second click or Enter on it): the bar's chip names it, with Exit.
+      onGroupEntered: (groupId) => setEnteredGroup(groupId),
       // A YouTube, Vimeo or Loom address pasted or dropped on the canvas: a video note, its title
       // and poster looked up on the server (addMediaNote.js).
       onMediaRequested: (request) => {
@@ -1034,9 +1038,10 @@ export default function Canvas() {
       // A note a recipe keeps is not moved, deleted or edited here (words, size, turn) until a person chooses
       // Stop updating in its bar; it still selects, copies, connects, takes comments and opens (owner 2026-12-03).
       // On a phone no note grows a line from its handles or turns (PHONE_NOTE_LIMITS): lines and turning are larger-screen tools.
+      // The paper under other notes (a section's card, a frame, the page, artwork) shows no plug dots (group-edit.mjs).
       nodeCapabilities: (node) => {
         const maintained = maintainedRef.current.has(node?.options?.id ?? node?.id) ? MAINTAINED_NOTE : null
-        return onPhoneRef.current ? { ...PHONE_NOTE_LIMITS, ...maintained } : maintained
+        return mergeNoteLimits(roleNoteLimits(node), onPhoneRef.current && PHONE_NOTE_LIMITS, maintained)
       },
       // A click on such a note that drills to another slate here opens it (a part's "10 containers ›"), as
       // the nested-slate trail does; Shift or Cmd/Ctrl still select it (drill-links.mjs opensOnClick).
@@ -2132,7 +2137,7 @@ export default function Canvas() {
             {boardLoaded && !overlayKind && !asEmbed && slate.current && (
               <StyleBar slate={slate.current} frame={selectionFrame} editable={barEditable} simple={onPhone}
                 conversation={canShowConversation} author={Boolean(Meteor.userId() && Meteor.userId() === nativeBoard?.userId)}
-                updateNode={updateNode} updateLine={updateLine} onAsk={askAbout} tick={barTick}
+                updateNode={updateNode} updateLine={updateLine} onAsk={askAbout} tick={barTick} enteredGroup={enteredGroup}
                 workshop={workshopSlate ? boards.find(board => board.selection) ?? current : null} boards={boards}
                 onChangeBoard={workshopSlate && canShowConversation ? changeBoard : null} />
             )}

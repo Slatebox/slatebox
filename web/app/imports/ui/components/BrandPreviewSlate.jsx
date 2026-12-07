@@ -13,7 +13,7 @@ import { fontsReady } from './brand/measure'
 import { stillPicture } from './stillPicture.mjs'
 
 // The editing chrome a picture of a slate leaves out (the engine's own export list: Export.ts).
-export const CHROME = ['[class*="svg_select"]', '.connection-handle', '.connector-handle', '.connector-handle-glyph', '.line-tool-preview',
+export const CHROME = ['[class*="svg_select"]', '.connection-handle', '.connection-handle-hit', '.sb-entered-group', '.connector-handle', '.connector-handle-glyph', '.line-tool-preview',
   '.line-tool-tip', '.comment-badge', '.node-link-badge', '.node-cog', '.node-toolbar', '.line-cog']
 
 export default function BrandPreviewSlate({ previewId, style, columns = 2, onDrawn = null }) {

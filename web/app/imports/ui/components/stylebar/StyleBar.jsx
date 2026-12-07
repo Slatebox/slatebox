@@ -10,6 +10,7 @@ import CardBar from './CardBar'
 import BoardBar from './BoardBar'
 import BoardGear from './BoardGear'
 import MaintainedBar from './MaintainedBar'
+import { groupCrumbName } from '../../../api/common/group-edit.mjs'
 import { maintainedNoteIds } from '../../jotai/atoms'
 import EnterpriseSlot from '../../common/EnterpriseSlot'
 import './bar.css'
@@ -24,6 +25,7 @@ import './bar.css'
  */
 export default function StyleBar({
   slate, frame, editable, simple = false, conversation, author, updateNode, updateLine, onAsk, workshop, boards, tick, onBarTick, onChangeBoard: changeBoard,
+  enteredGroup = null,
 }) {
   const theme = useTheme()
   // A touch phone on its side keeps the phone's bar too (`simple`).
@@ -216,11 +218,26 @@ export default function StyleBar({
     return () => document.removeEventListener('keydown', key, true)
   }, [what, ids]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Inside a group: which note of it is being edited, and the way back out (Escape does the same).
+  const crumbNote = enteredGroup && selected.length === 1 ? groupCrumbName(selected[0]) : null
+  const crumb = enteredGroup && editable ? (
+    <div className="sb-group-crumb" role="status" data-entered-group={enteredGroup}>
+      <span className="sb-group-crumb-path">
+        <span>Group</span>
+        {crumbNote && <><span aria-hidden="true">›</span><span className="sb-group-crumb-note">{crumbNote}</span></>}
+      </span>
+      <button type="button" className="sb-group-crumb-exit" onClick={() => slate?.exitGroup?.()}>
+        Exit group <kbd>Esc</kbd>
+      </button>
+    </div>
+  ) : null
+
   const noteRect = frame?.rect ?? null
   const hidden = !at
   const style = { left: at?.left ?? -9999, top: at?.top ?? -9999, visibility: hidden ? 'hidden' : 'visible' }
   return (
     <div ref={layerRef} className="sb-style-layer" style={vars} data-tick={tick}>
+      {crumb}
       {what && !(hidden && frame?.moving) && (
         <div style={{ position: 'absolute', ...style }} className="sb-style-anchor" data-placement-ready={at ? 'true' : 'false'}>
           {what === 'note' && (

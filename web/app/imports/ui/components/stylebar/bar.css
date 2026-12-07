@@ -9,6 +9,45 @@
 }
 .sb-style-layer > * { pointer-events: auto; }
 
+/* Inside a group (an infographic's section, a grouped diagram): a chip at the top of the canvas names the note being
+   edited and steps back out. 44px tall so a finger finds Exit. */
+.sb-group-crumb {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 4px 6px 4px 14px;
+  border-radius: 22px;
+  border: 1px dashed #2d6cdf;
+  background: var(--sb-surface);
+  color: var(--sb-ink);
+  font: 500 14px/1.2 system-ui, sans-serif;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  max-width: calc(100% - 24px);
+  white-space: nowrap;
+}
+.sb-group-crumb-path { display: flex; gap: 6px; min-width: 0; overflow: hidden; }
+.sb-group-crumb-note { overflow: hidden; text-overflow: ellipsis; color: var(--sb-secondary-ink); }
+.sb-group-crumb-exit {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--sb-edge);
+  border-radius: 18px;
+  background: transparent;
+  color: var(--sb-ink);
+  font: inherit;
+  cursor: pointer;
+}
+.sb-group-crumb-exit:hover { background: var(--sb-hover); }
+.sb-group-crumb-exit:focus-visible { outline: 2px solid var(--sb-focus); outline-offset: 2px; }
+.sb-group-crumb-exit kbd { margin-left: 4px; font: inherit; opacity: 0.7; }
+@media (pointer: coarse) { .sb-group-crumb-exit { min-height: 44px; } }
+
 .sb-style-bar {
   position: absolute;
   display: flex;
