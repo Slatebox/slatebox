@@ -85,3 +85,10 @@ condition = "AND"
 paths = ['''(^|/)scripts/(infra-aws\.test\.mjs|fixtures/infra/aws/[^/]+)$''']
 regexTarget = "secret"
 regexes = ['''EXAMPLE''']
+
+[[allowlists]]
+description = "Library snapshot packages of the built-in infographic slates: note ids the compiler writes (<prefix>-<section>--<slot>-<index>, e.g. 'ig-1-keys--rowlabel-0', 'ig-1-compare--keymark-902') listed in a deck's viewpoints. Ids, never credentials."
+condition = "AND"
+paths = ['''(^|/)self-host/rootfs/opt/slatebox/library-snapshot/packages/builtin-infographic-[a-z0-9-]+\.slatebox\.json$''']
+regexTarget = "secret"
+regexes = ['''^ig-[0-9a-z]+-[a-z0-9-]+--[a-z]+-\d+$''']
