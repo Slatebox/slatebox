@@ -144,7 +144,7 @@
     "svg-text-to-path": "^2.0.3",
     "svgo": "^3.3.5",
     "tinycolor2": "^1.6.0",
-    "tinygradient": "^1.1.5",
+    "tinygradient": "^2.0.1",
     "underscore": "^1.13.8",
     "url-exists-nodejs": "^0.2.4",
     "vanilla-jsoneditor": "^3.13.1",
