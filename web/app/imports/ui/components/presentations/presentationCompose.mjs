@@ -1561,10 +1561,16 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
   })
   // Decoration (stars, orbits, grids) belongs to every step; drawn behind everything.
   // Kept to a few dozen: every one is a real note the camera's flights repaint.
-  // Drawn over everything the deck shows (the slate and every stage note, the title card and captions too), so a grid
-  // never stops part-way down a screen; and kept off every note: a rule is cut where a note is (notes of a line-art
-  // style have no fill, so a rule behind one ran through its words), a star or a ring that would cross words goes.
-  const decor = clearDecor(kit.decor?.(unionBoxes([B, ...stageNotes.map((n) => ({ x: n.x, y: n.y, width: n.w, height: n.h }))]), U) || [],
+  // A grid's rules and a map's rings are drawn over everything the deck shows (the slate and every stage note, the title
+  // card and captions too), so a grid never stops part-way down a screen. A starfield keeps to the slate as it was set:
+  // a fixed number of stars spread over the whole deck thinned every screen's sky to a few (Neon's war room had none on
+  // five of its eight steps). All of it is kept off every note: a rule is cut where a note is (notes of a line-art
+  // style have no fill, so a rule behind one ran through its words), a star on a note moves to the nearest clear sky,
+  // a ring that would cross words goes.
+  const deckBox = unionBoxes([B, ...stageNotes.map((n) => ({ x: n.x, y: n.y, width: n.w, height: n.h }))])
+  const isStar = (d) => !isDecorRule(d) && !isDecorRing(d)
+  const decorPieces = [...(kit.decor?.(B, U) || []).filter(isStar), ...(kit.decor?.(deckBox, U) || []).filter((d) => !isStar(d))]
+  const decor = clearDecor(decorPieces,
     [...graph.list.map((note) => boxes.get(note.id)), ...stageNotes.filter((n) => !n.deco).map((n) => ({ x: n.x, y: n.y, width: n.w, height: n.h }))],
     U).slice(0, MAX_DECOR).map((d) => {
     const { key, w, h, ...rest } = d
@@ -1590,6 +1596,11 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
   return { version: DECK_VERSION, style: ref, skin, lines, stageNotes: staged, steps, ...(bake ? { baked: true } : {}) }
 }
 
+/** A thin rule of a style's decoration (a grid line): a plain bar many times longer than it is wide. */
+const isDecorRule = (d) => !d.vectorPath && d.shape !== 'circle' && (d.h > d.w * 8 || d.w > d.h * 8)
+/** A ring of a style's decoration (an orbit): a path of two arcs. */
+const isDecorRing = (d) => /A\d/.test(String(d.vectorPath || '')) && String(d.vectorPath).split('M').length > 2
+
 /**
  * A style's decoration kept clear of the deck's notes (`notes`: boxes). A thin rule (a grid line) is cut into the runs
  * between notes, each at least a unit long; a ring is kept only where its stroke crosses no note; any other piece (a
@@ -1613,9 +1624,8 @@ export function clearDecor(pieces, notes, unit) {
   const rules = []
   const rest = []
   pieces.forEach((d) => {
-    const vertical = !d.vectorPath && d.shape !== 'circle' && d.h > d.w * 8
-    const horizontal = !d.vectorPath && d.shape !== 'circle' && d.w > d.h * 8
-    if (vertical || horizontal) {
+    if (isDecorRule(d)) {
+      const vertical = d.h > d.w * 8
       const along = vertical ? ['y', 'h', 'height'] : ['x', 'w', 'width']
       const [p, size, bsize] = along
       const cuts = blocks.filter((b) => overlaps(box(d), b)).map((b) => [b[p], b[p] + b[bsize]]).sort((a, b) => a[0] - b[0])
@@ -1629,9 +1639,18 @@ export function clearDecor(pieces, notes, unit) {
       if (from < end) runs.push([from, end])
       const kept = runs.filter(([a, b]) => b - a >= unit)
       rules.push(kept.map(([a, b], k) => ({ ...d, key: kept.length > 1 ? `${d.key}-${k}` : d.key, [p]: a, [size]: b - a })))
-    } else if (/A\d/.test(String(d.vectorPath || '')) && String(d.vectorPath).split('M').length > 2) {
+    } else if (isDecorRing(d)) {
       if (!blocks.some((b) => ringCrosses(d, b))) rest.push(d)
     } else if (!blocks.some((b) => overlaps(box(d), b))) rest.push(d)
+    else if (d.w <= unit && d.h <= unit) {
+      // A star on a note moves to the nearest clear sky (out round it, a little further each turn), so the sky keeps
+      // its stars; one with none near goes.
+      for (let k = 1; k <= 8; k += 1) {
+        const moved = Array.from({ length: 8 }, (_, a) => ({ ...d, x: d.x + Math.cos((a * Math.PI) / 4) * unit * 0.9 * k, y: d.y + Math.sin((a * Math.PI) / 4) * unit * 0.9 * k }))
+          .find((m) => !blocks.some((b) => overlaps(box(m), b)))
+        if (moved) { rest.push(moved); break }
+      }
+    }
   })
   let kept = rules
   const count = () => kept.flat().length + rest.length
