@@ -5,7 +5,7 @@
 //   2. connectors between process steps and timeline events paint over their section card (the engine's lines sit
 //      over the run of holder notes at the back);
 //   3. a linked citation or credit leaves the engine's link badge its room;
-//   4. an infographic's page is held still until it is selected (a drag on empty paper pans);
+//   4. an infographic's page is held still until it is selected, by the engine (a drag on empty paper pans);
 //   5. Open a copy takes the version the item page shows (its pin);
 //   6. the one hide switch hides infographic slates by their format, so converting an item never un-hides it;
 //   7. on a phone the item page scrolls past the live slate;
@@ -20,7 +20,6 @@ import { citesOf, displayPattern, provenanceRecord, replaceDisplay, showsDisplay
 import { factEdit } from '../web/app/server/actions/infographics/facts.mjs'
 import { BASE_SUPPORT, FULL_SUPPORT, compile } from '../web/app/imports/api/common/infographics/compile.mjs'
 import { linkRoom } from '../web/app/imports/api/common/infographics/components/chrome.mjs'
-import { isPageNote, pageNoteHold } from '../web/app/imports/ui/components/infographics/factsModel.mjs'
 import { liveSlateTakesTouches } from '../web/app/imports/ui/components/library/librarySlateModel.mjs'
 import { infographicsPath, listInput, readGalleryQuery } from '../web/app/imports/ui/components/library/gallery/galleryCopy.mjs'
 import { snapshotSlate } from '../web/app/server/library/snapshot.mjs'
@@ -135,22 +134,12 @@ test('3: a linked citation and the credit leave the link badge its room; no two 
   }
 })
 
-test('4: an infographic\'s page (backdrop and glows) is held still until it is selected; nothing else is', () => {
-  const selected = []
-  const slate = { getSelectedNodes: () => selected }
-  const page = { options: { id: 'ig-1-frame', sbRole: 'background', sbPart: { section: 'page', slot: 'backdrop', index: 0 } }, slate }
-  const glow = { options: { id: 'ig-1-frame--glow-0', sbRole: 'background', sbPart: { section: 'page', slot: 'glow', index: 0 } }, slate }
-  const backdrop = { options: { id: 'x', sbRole: 'backdrop' }, slate }
-  const stat = { options: { id: 'ig-1-model--value-0', sbRole: 'stat', sbPart: { section: 'model', slot: 'value' } }, slate }
-  assert.ok([page, glow, backdrop].every((n) => isPageNote(n.options)))
-  assert.ok(!isPageNote(stat.options))
-  assert.deepEqual(pageNoteHold(page), { canMove: false })
-  assert.equal(pageNoteHold(stat), null)
-  selected.push(page)
-  assert.equal(pageNoteHold(page), null, 'selected, it moves like any note (nothing is locked)')
-  // the compile stores no lock on it either
+test('4: an infographic\'s page is an ordinary unlocked note at the back (the engine holds a backdrop still until it is selected: slateboxjs E1)', () => {
   const c = compile(REMOTE_WORK, { styleId: 'editorial', layout: 'grid', frame: 'portrait', engine: FULL_SUPPORT })
-  assert.ok(c.operations.filter((op) => op.kind === 'add_nodes').every((op) => !op.style.locked))
+  const adds = c.operations.filter((op) => op.kind === 'add_nodes')
+  assert.ok(adds.every((op) => !op.style.locked))
+  assert.equal(adds[0].style.role, 'backdrop')
+  assert.equal(adds[0].style.part.slot, 'backdrop')
 })
 
 test('7: on a touch screen the item page scrolls past the live slate; its full view and a mouse pan it', () => {
