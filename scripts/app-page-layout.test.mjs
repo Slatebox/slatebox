@@ -19,8 +19,8 @@ const LAYOUT = {
   GetPro: ['pages/GetPro.jsx'],
   Credits: ['pages/Credits.jsx'],
   Schools: ['pages/Schools.jsx'],
-  TeamSettings: ['pages/TeamSettings.jsx'],
-  BrandingSettings: ['pages/BrandingSettings.jsx'],
+  // Branding draws the brand kit editor inside Team settings' AppPage (the old /team/branding page redirects there)
+  TeamSettings: ['pages/TeamSettings.jsx', 'components/brand/BrandKitEditor.jsx'],
   AdminTools: ['pages/AdminTools.jsx', 'pages/admin/AdminOverview.jsx'],
   AIControl: ['pages/admin/ai/AIControl.jsx'],
   LibraryReview: ['pages/LibraryReview.jsx'],

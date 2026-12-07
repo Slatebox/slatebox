@@ -83,7 +83,7 @@ const want = (node, style, font) => {
  * already wears it: no operations, and why.
  */
 export function brandPlan(slate, kit) {
-  if (!kit?.hasKit || !kit.style) return { operations: [], summary: { background: null, headings: 0, notes: 0 }, reason: 'Your team has no brand kit yet. A team admin sets one up in Team settings, Brand kit.' }
+  if (!kit?.hasKit || !kit.style) return { operations: [], summary: { background: null, headings: 0, notes: 0 }, reason: 'Your team has no brand kit yet. A team admin sets one up in Team settings, Branding.' }
   const { style } = kit
   const nodes = (slate?.nodes || []).filter(isPlainNote)
   const ids = new Set(nodes.map((n) => n.options.id))

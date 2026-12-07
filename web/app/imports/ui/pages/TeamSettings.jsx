@@ -6,7 +6,7 @@
 //   Sign-in & security  single sign-on (connections, domains, policy; teamSso.*) and SCIM (ScimCard)
 //   Plan & billing   Slatebox Business (BusinessPanel, prices from Stripe) and the team balance
 //   Agents & AI      the team's own AI connections and choices, outside agents, Integrations
-//   Branding         the brand kit (/team/branding)
+//   Branding         the brand kit editor itself (components/brand/BrandKitEditor; /team/branding redirects here)
 //   Data             export everything (team.export)
 //   Activity log     who did what on the team's slates (/team/audit, audit.list)
 //   Danger zone      delete the team (organizations.delete), with the team's name typed to confirm
@@ -22,6 +22,7 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Dialog from '@mui/material/Dialog'
 import Link from '@mui/material/Link'
+import LinearProgress from '@mui/material/LinearProgress'
 import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
 import DialogTitle from '@mui/material/DialogTitle'
@@ -58,6 +59,9 @@ import {
   confirmsName, deleteTeamState, pickSection, settingsIntro, teamNameProblem, teamSettingsSections, TEAM_NAME_MAX,
 } from '../components/teams/team-settings-model.mjs'
 import EnterpriseSlot from '../common/EnterpriseSlot'
+
+// The brand kit editor draws a live preview with the engine: it loads when Branding is first opened.
+const BrandKitEditor = React.lazy(() => import('../components/brand/BrandKitEditor'))
 
 const ICONS = {
   general: TuneOutlined,
@@ -491,11 +495,10 @@ export default function TeamSettings() {
   } else if (active === 'branding') {
     panel = (
       <>
-        <SectionHeader id="branding" title="Branding" intro={`How the ${noun}'s slates and presentations look.`} />
-        <Card>
-          <LinkRow to="/team/branding" testId="link-brand-kit" title="Brand kit"
-            detail={`The style new slates start with, the ${noun}'s favicon and the colors of presentation mode.`} />
-        </Card>
+        <SectionHeader id="branding" title="Branding" intro={`How the ${noun}'s slates and presentations look: the style new slates start with, the ${noun}'s logos and the colors of presentation mode.`} />
+        <React.Suspense fallback={<LinearProgress aria-label="Loading the brand kit" />}>
+          <BrandKitEditor />
+        </React.Suspense>
       </>
     )
   } else if (active === 'data') {

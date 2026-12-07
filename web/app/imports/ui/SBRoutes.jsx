@@ -22,6 +22,7 @@ import { enterpriseState } from '../api/common/edition.mjs'
 import { installConnectOn } from '../api/common/connect-protocol.mjs'
 import { signedOutTarget } from '../api/client/signOut'
 import EnterpriseSlot from './common/EnterpriseSlot'
+import { brandingRedirectPath } from './components/teams/team-settings-model.mjs'
 
 // Pages a first visit never opens (a slate, the start page and My Slates stay in the first load): each loads
 // when its route is first opened.
@@ -61,7 +62,6 @@ const TeamSettings = lazy(() => import('./pages/TeamSettings'))
 // The activity log: a team's (its owner and admins) and the server administrator's view of all of them
 const TeamAudit = lazy(() => import('./pages/TeamAudit'))
 const AdminAudit = lazy(() => import('./pages/admin/AdminAudit'))
-const BrandingSettings = lazy(() => import('./pages/BrandingSettings'))
 const SimulateUrlAction = lazy(() => import('./components/SimulateUrlAction'))
 // The shared library: the public gallery and an item's page (signed out too), your own items, and the review queue.
 const Library = lazy(() => import('./pages/Library'))
@@ -113,6 +113,13 @@ function RecipeNewRedirect() {
   const [params] = useSearchParams()
   const from = params.get('from')
   return <Navigate to={recipeInstallPath(from || 'new', { words: from ? null : params.get('words') || null }) || recipeInstallPath('new', { words: params.get('words') || null })} replace />
+}
+
+// /team/branding (older links, the old sidebar entry): the brand kit is in Team settings > Branding now,
+// with the link's own query parameters and #anchor kept.
+function BrandingRedirect() {
+  const { search, hash } = useLocation()
+  return <Navigate to={brandingRedirectPath(search, hash)} replace />
 }
 
 function PrivateRoute({ children }) {
@@ -279,14 +286,7 @@ export default function SBRoutes() {
         }
       />
       <Route path="/team/audit" element={<PrivateRoute><TeamAudit /></PrivateRoute>} />
-      <Route
-        path="/team/branding"
-        element={
-          <PrivateRoute>
-            <BrandingSettings />
-          </PrivateRoute>
-        }
-      />
+      <Route path="/team/branding" element={<BrandingRedirect />} />
       <Route
         path="/team"
         element={

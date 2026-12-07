@@ -115,7 +115,7 @@ const TOOLBAR = [
   { uiAction: 'See a pull request waiting for you (recipe card)', where: 'Project > Recipes card > Waiting for you', actionId: 'recipes.list', askIntent: 'recipes.pullRequestsWaiting', card: 'repo-sync', mcpTool: 'recipes_list' },
   { uiAction: 'See a pull request waiting for you (slate)', where: 'A synced slate > Synced chip, Kept up to date by > Waiting for you', actionId: 'recipes.list', askIntent: 'recipes.pullRequestsWaiting', card: 'repo-sync', mcpTool: 'recipes_list' },
   { uiAction: 'Open a waiting pull request from its notification', where: 'Notifications (the bell) > ready to merge', actionId: 'recipes.repoSyncStatus', askIntent: 'recipes.pullRequestsWaiting', card: 'repo-sync', mcpTool: 'recipes_repo_sync_status' },
-  { uiAction: 'Apply the brand kit', where: 'Team settings > Brand', actionId: 'brand.apply', askIntent: 'brand.apply', card: 'preview-keep-discard', mcpTool: 'apply_brand_kit' },
+  { uiAction: 'Apply the brand kit', where: 'Team settings > Branding', actionId: 'brand.apply', askIntent: 'brand.apply', card: 'preview-keep-discard', mcpTool: 'apply_brand_kit' },
   { uiAction: 'Create a project', where: 'Dashboard > New project', actionId: 'projects.create', askIntent: 'project.create', card: 'project', mcpTool: 'create_project', pending: u5 },
   { uiAction: 'Send feedback', where: 'Feedback button', actionId: 'feedback.send', askIntent: 'route:feedback', card: 'feedback', mcpTool: 'send_feedback' },
 ]

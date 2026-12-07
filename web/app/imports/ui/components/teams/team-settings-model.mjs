@@ -22,10 +22,11 @@ export const SECTIONS = Object.freeze([
  *   admin      the team admin claim (permissions: claimId admin)
  *   owner      users.isOrgOwner
  *   billing    Slatebox Business is sold here (payments.cloud) or the server has a meter (team balance)
- * Members read General, Members & roles and Plan & billing; admins change them and also see
- * Sign-in & security (single sign-on and SCIM, teamSso.* and teamScim.*), Agents & AI, Branding
- * (the brand kit is admin-only), Data (team.export is admin-only) and the Activity log (audit.list
- * is for the owner and admins). The danger
+ * Members read General, Members & roles, Plan & billing and Branding (the brand kit, read-only: as
+ * on the old /team/branding page, everyone in the team sees it and only admins change it); admins
+ * change them and also see Sign-in & security (single sign-on and SCIM, teamSso.* and teamScim.*),
+ * Agents & AI, Data (team.export is admin-only) and the Activity log (audit.list is for the owner
+ * and admins). The danger
  * zone is for admins: only the owner can delete, and an admin who is not is told who can.
  */
 export function teamSettingsSections({ inTeam, admin, owner, billing }) {
@@ -36,12 +37,29 @@ export function teamSettingsSections({ inTeam, admin, owner, billing }) {
     security: Boolean(admin),
     billing: Boolean(billing),
     ai: Boolean(admin),
-    branding: Boolean(admin),
+    branding: true,
     data: Boolean(admin),
     activity: Boolean(admin || owner),
     danger: Boolean(admin || owner),
   }
   return SECTIONS.filter((s) => show[s.id])
+}
+
+// The brand kit lives in Team settings > Branding (owner, 2026-12-07: "we can just put the brand kit
+// here, no need for its own sidebar link").
+export const BRANDING_SECTION_PATH = '/team/settings?section=branding'
+
+/**
+ * Where the old brand kit page (/team/branding) sends a link to it: Team settings > Branding, with
+ * the link's own query parameters (any `section` it carried gives way) and its #anchor kept.
+ *   brandingRedirectPath('?from=chat', '#colors') → '/team/settings?section=branding&from=chat#colors'
+ */
+export function brandingRedirectPath(search = '', hash = '') {
+  const params = new URLSearchParams(search || '')
+  params.delete('section')
+  const rest = params.toString()
+  const anchor = hash && hash !== '#' ? (hash.startsWith('#') ? hash : `#${hash}`) : ''
+  return `${BRANDING_SECTION_PATH}${rest ? `&${rest}` : ''}${anchor}`
 }
 
 /** The section to open: the one asked for when this person sees it, else the first. */

@@ -1,8 +1,10 @@
 /* eslint-disable no-underscore-dangle */
-// /team/branding: the brand kit, on one page. Left, the kit: logos, colors, and the one style every
-// slate gets (fonts, note colors, background, presentation bar: the default preset). Right, a live
-// preview that follows every edit. Under both, where the brand shows up today, and where it doesn't
-// yet. Team admins change it; everyone else in the team sees it read-only.
+// The brand kit editor, drawn inside Team settings > Branding (/team/settings?section=branding; the
+// old /team/branding page redirects there, owner 2026-12-07: "we can just put the brand kit here, no
+// need for its own sidebar link"). Left, the kit: logos, colors, and the one style every slate gets
+// (fonts, note colors, background, presentation bar: the default preset). Right, a live preview that
+// follows every edit. Under both, where the brand shows up today, and where it doesn't yet. Team
+// admins change it; everyone else in the team sees it read-only.
 //
 // It saves through the same calls as before (organizationSettings.save and .deletePreset, the
 // upload route and images.removeImage), with the same checks on the server. Changes save as they
@@ -11,7 +13,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { Random } from 'meteor/random'
 import { useTracker } from 'meteor/react-meteor-data'
-import { Link as RouterLink } from '../router'
+import { Link as RouterLink } from '../../router'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Collapse from '@mui/material/Collapse'
@@ -24,21 +26,20 @@ import UndoIcon from '@mui/icons-material/Undo'
 import CheckIcon from '@mui/icons-material/CheckCircleOutline'
 import ErrorIcon from '@mui/icons-material/ErrorOutline'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
-import AuthManager from '../../api/common/AuthManager'
-import CONSTANTS from '../../api/common/constants'
-import { OrganizationSettings } from '../../api/common/models'
-import { DEFAULT_PRESET_QUERY, currentLogo, defaultPreset, logoDocs } from '../../api/common/brandSettings.mjs'
+import AuthManager from '../../../api/common/AuthManager'
+import CONSTANTS from '../../../api/common/constants'
+import { OrganizationSettings } from '../../../api/common/models'
+import { DEFAULT_PRESET_QUERY, currentLogo, defaultPreset, logoDocs } from '../../../api/common/brandSettings.mjs'
 import {
   LOGO_TYPES, LOGO_RULES, NOT_YET, ROLES, brandUses, cleanPreset, colorsFromLogo, contrastWarnings,
   LARGE_TEXT_PX, effectiveStyle, paletteOf, presetFromColors, presetIsEmpty,
-} from '../components/brand/brandKit.mjs'
-import { Section, card } from '../components/brand/ui'
-import LogoField from '../components/brand/LogoField'
-import ColorsSection from '../components/brand/ColorsSection'
-import StyleSection from '../components/brand/StyleSection'
-import BrandPreview from '../components/brand/BrandPreview'
-import pullColors from '../components/brand/pullColors'
-import AppPage, { AppPageHeader } from '../common/AppPage'
+} from './brandKit.mjs'
+import { Section, card } from './ui'
+import LogoField from './LogoField'
+import ColorsSection from './ColorsSection'
+import StyleSection from './StyleSection'
+import BrandPreview from './BrandPreview'
+import pullColors from './pullColors'
 
 const SAVE_DELAY = 600
 
@@ -60,9 +61,12 @@ function SaveState({ state, onUndo, canUndo, undoLabel }) {
   )
 }
 
-export default function BrandingSettings() {
+export default function BrandKitEditor() {
   const theme = useTheme()
   const phone = useMediaQuery(theme.breakpoints.down('md'))
+  // Inside Team settings the section list takes the left: the kit and its preview sit side by side
+  // only from lg up, one above the other below that.
+  const sideBySide = useMediaQuery(theme.breakpoints.up('lg'))
   const [admin, setAdmin] = useState(null)
   const userId = Meteor.userId()
   useEffect(() => {
@@ -245,10 +249,12 @@ export default function BrandingSettings() {
   const [previewChoice, setPreviewOpen] = useState(null)
   const previewOpen = previewChoice ?? !phone
 
+  // Team settings shows no sections to someone outside a team; this is the same answer if it is reached anyway.
   if (!orgId && ready) {
     return (
-      <AppPage title="Brand kit"
-        subtitle={<>A brand kit belongs to a team. <Link component={RouterLink} to="/team">Make or join a team</Link> to set one up.</>} />
+      <Typography variant="body2" color="text.secondary">
+        A brand kit belongs to a team. <Link component={RouterLink} to="/team">Make or join a team</Link> to set one up.
+      </Typography>
     )
   }
 
@@ -323,10 +329,10 @@ export default function BrandingSettings() {
   )
 
   const preview = (
-    <Box component="aside" aria-label="Live preview" sx={(t) => ({ ...card(t), position: { md: 'sticky' }, top: { md: 16 }, alignSelf: 'start', minWidth: 0 })} data-brand-preview="">
+    <Box component="aside" aria-label="Live preview" sx={(t) => ({ ...card(t), position: { lg: 'sticky' }, top: { lg: 16 }, alignSelf: 'start', minWidth: 0 })} data-brand-preview="">
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: previewOpen ? 1.5 : 0 }}>
         <Box sx={{ flex: 1 }}>
-          <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 750 }}>Live preview</Typography>
+          <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 750 }}>Live preview</Typography>
           <Typography variant="caption" color="text.secondary">Every slate, before it saves.</Typography>
         </Box>
         {phone && (
@@ -343,22 +349,21 @@ export default function BrandingSettings() {
   )
 
   return (
-    <AppPage data-brand-kit=""
-      header={(
-        <AppPageHeader sx={{ mb: 1 }} title="Brand kit"
-          eyebrow={<Link component={RouterLink} to="/team/settings" underline="hover" variant="body2">Team settings</Link>}
-          subtitle="Your logos, colors and fonts, and the one style every slate and presentation starts with."
-          actions={editable ? <SaveState state={saveState} onUndo={runUndo} canUndo={undo.length > 0} undoLabel={undo[undo.length - 1]?.label || ''} /> : null} />
-      )}
-      sx={{ display: 'grid', gap: 2, alignContent: 'start' }}>
+    <Box data-brand-kit="" sx={{ display: 'grid', gap: 2, alignContent: 'start', minWidth: 0 }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+        <Typography variant="body2" color="text.secondary" sx={{ flex: 1, minWidth: 220 }}>
+          Your logos, colors and fonts, and the one style every slate and presentation starts with.
+        </Typography>
+        {editable && <SaveState state={saveState} onUndo={runUndo} canUndo={undo.length > 0} undoLabel={undo[undo.length - 1]?.label || ''} />}
+      </Box>
       {admin === false && (
         <Box sx={card} data-brand-read-only="">
           <Typography variant="body2">Only team admins can change the brand kit. This is what your team uses now.</Typography>
         </Box>
       )}
       {!ready && <LinearProgress aria-label="Loading the brand kit" />}
-      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1fr) minmax(340px, 440px)' }, gap: 2, alignItems: 'start' }}>
-        {phone ? <>{preview}{kit}</> : <>{kit}{preview}</>}
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) minmax(320px, 400px)' }, gap: 2, alignItems: 'start' }}>
+        {phone || !sideBySide ? <>{preview}{kit}</> : <>{kit}{preview}</>}
       </Box>
 
       <Section id="where" title="Where your brand shows up" intro="Only these places use the kit today.">
@@ -381,6 +386,6 @@ export default function BrandingSettings() {
           </Box>
         </Box>
       </Section>
-    </AppPage>
+    </Box>
   )
 }

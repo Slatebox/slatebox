@@ -1,4 +1,4 @@
-// The brand kit (/team/branding), kept apart from how it looks so it can be tested on its own.
+// The brand kit (Team settings > Branding, /team/settings?section=branding), kept apart from how it looks so it can be tested on its own.
 //
 // What a team's kit is, as stored (organizationSettings, one document per item, team admins only):
 //   logo        { logoType: 'squareLogo' | 'primaryLogo', name, url }
@@ -392,7 +392,7 @@ export function brandUses(kit = {}) {
       what: 'The whole kit is included when an admin exports everything.',
       from: 'Everything here',
       state: 'on',
-      link: { to: '/team/settings', label: 'Team settings' },
+      link: { to: '/team/settings?section=data', label: 'Export everything' },
     },
   ]
 }
