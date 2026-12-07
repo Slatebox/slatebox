@@ -8,6 +8,9 @@ import { parseOutline } from '../../imports/api/common/mermaid/outline.mjs'
 import { boardSlateContent, checkedBoard, saveBoardInto } from './mermaid-board.mjs'
 
 const USER_MESSAGE = 'Import Mermaid'
+// touched (sync only): note ids, as many as a slate holds
+const TOUCHED_ID = /^[A-Za-z0-9_-]{1,64}$/
+const TOUCHED_MAX = 1000
 
 const applyAll = (deps, target, plans) => applyPlans(deps, target, plans, USER_MESSAGE)
 
@@ -172,7 +175,7 @@ export default defineAction({
         type: 'object',
         maxProperties: 1000,
         propertyNames: { pattern: '^[A-Za-z0-9_-]{1,64}$' },
-        additionalProperties: { type: 'array', items: { enum: ['text', 'shape', 'deleted'] }, maxItems: 3 },
+        additionalProperties: { type: 'array', items: { type: 'string', enum: ['text', 'shape', 'deleted'] }, maxItems: 3, uniqueItems: true },
         description: 'With sync: notes a person changed since base; their text/shape is kept, and a note marked deleted is not drawn again (listed in kept).',
       },
     },
@@ -231,6 +234,12 @@ export default defineAction({
       throw problem(400, 'invalid_request', 'sync reads a diagram back onto the slate it came from: give that slate\'s shareId.')
     if (input.base !== undefined && !input.sync) throw problem(400, 'invalid_request', 'base goes with sync: true.')
     if (input.touched !== undefined && !input.sync) throw problem(400, 'invalid_request', 'touched goes with sync: true.')
+    // the schema reader checks neither propertyNames nor maxProperties: the note ids are checked here
+    if (input.touched !== undefined) {
+      const named = Object.keys(input.touched)
+      if (named.length > TOUCHED_MAX || named.some((id) => !TOUCHED_ID.test(id)))
+        throw problem(400, 'invalid_request', `touched names notes by id (letters, digits, _ and -, up to 64 characters), at most ${TOUCHED_MAX.toLocaleString('en-US')} of them.`)
+    }
     return input.shareId === undefined ? importNew(principal, input, model, ctx) : importInto(principal, input, model, ctx)
   },
 })

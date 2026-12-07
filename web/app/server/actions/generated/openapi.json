@@ -52530,13 +52530,15 @@
                     "additionalProperties": {
                       "type": "array",
                       "items": {
+                        "type": "string",
                         "enum": [
                           "text",
                           "shape",
                           "deleted"
                         ]
                       },
-                      "maxItems": 3
+                      "maxItems": 3,
+                      "uniqueItems": true
                     },
                     "description": "With sync: notes a person changed since base; their text/shape is kept, and a note marked deleted is not drawn again (listed in kept)."
                   },
