@@ -77,7 +77,7 @@ test("seeding publishes six presentations by Slatebox, each with its slate and t
     // The style is on the slate: its background, its record, every note of the site's slate with its words, and its
     // art as real notes (each with the part it plays).
     assert.equal(slate.options.containerStyle.backgroundColor, STYLES[entry.look.style].bg, entry.slug + ": the style's background");
-    assert.deepEqual(slate.options.style, { id: entry.look.style, v: 4 });
+    assert.deepEqual(slate.options.style, { id: entry.look.style, v: 5 });
     for (const source of entry.slate.nodes) assert.equal(slate.nodes.find((node) => node.options.id === source.options.id)?.options.text, source.options.text, `${entry.slug}: ${source.options.id} keeps its words`);
     const art = slate.nodes.filter((node) => node.options.styleRole);
     assert.equal(art.length, slate.nodes.length - entry.slate.nodes.length, entry.slug + ": every added note is the style's");

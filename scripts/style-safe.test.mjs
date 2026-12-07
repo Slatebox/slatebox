@@ -220,7 +220,7 @@ test('the background set by hand is part of the style: wearing it again keeps it
   const worn = wearStyle(plain, { id: 'neon' }, { ambient: true }).slate
   const painted = setSlateBackground(worn, '#123456')
   assert.equal(painted.options.containerStyle.backgroundColor, '#123456')
-  assert.deepEqual(wornStyle(painted), { id: 'neon', overrides: { bg: '#123456' }, v: 4 })
+  assert.deepEqual(wornStyle(painted), { id: 'neon', overrides: { bg: '#123456' }, v: 5 })
   // The same style again (a picture swapped, the same chip) keeps the hand-set background; another style brings its own.
   assert.equal(wearStyle(painted, { id: 'neon' }, { ambient: true }).slate.options.containerStyle.backgroundColor, '#123456')
   assert.equal(wearStyle(painted, { id: 'calm' }, { ambient: true }).slate.options.containerStyle.backgroundColor, STYLES.calm.bg)
@@ -410,14 +410,16 @@ test('the original\'s notes carry no record of their own look; a note made since
 test('a picture someone put on a style\'s image art survives every switch, on a plain slate and a library copy', () => {
   const MINE = 'https://example.com/mine.png'
   const w = wearStyle(slateOfLayout(whatIsSlatebox(), 'What is Slatebox'), { id: 'voyage' }).slate
-  const art = w.nodes.find((n) => n.options.id === 'sb-stage-4-image')
+  // The first picture voyage draws (its id carries the order the style placed its art in).
+  const art = w.nodes.find((n) => /^sb-stage-\d+-image$/.test(n.options.id) && n.options.image)
   assert.ok(art?.options.image, 'voyage draws a picture there')
+  const artId = art.options.id
   art.options.image = MINE
   for (const id of STYLE_IDS.filter((x) => x !== 'voyage')) {
     for (const opts of [{}, { ambient: true }]) {
       const next = wearStyle(w, { id }, opts).slate
       assert.equal(next.nodes.filter((n) => n.options.image === MINE).length, 1, `voyage → ${id} ${opts.ambient ? '(settings)' : '(present)'}: the picture is kept once`)
-      assert.ok(next.nodes.some((n) => n.options.id === 'sb-stage-4-image' && n.options.image === MINE), `voyage → ${id}: on the same note`)
+      assert.ok(next.nodes.some((n) => n.options.id === artId && n.options.image === MINE), `voyage → ${id}: on the same note`)
     }
   }
   const entry = showcasePresentations.find((item) => item.slug === 'roadmap-bets')

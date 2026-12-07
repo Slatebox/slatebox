@@ -7,7 +7,7 @@ import * as P from './presentationPaths.mjs'
 import { cleanBackgroundOverride } from './presentationBackground.mjs'
 
 /** The marker that a build carries this module (checked against shipped bundles). */
-export const PRESENTATION_STYLES_MARKER = 'presentationStyles:v4'
+export const PRESENTATION_STYLES_MARKER = 'presentationStyles:v5'
 
 const darkText = (hex) => {
   const value = String(hex || '').replace('#', '').split('-')[0]
@@ -191,7 +191,8 @@ export const STYLES = {
       headline: { font: 'Anton', color: '#ffffff' },
       sticker: { path: P.burst(12, 0.72, 3), fill: '#ff2e93', color: '#ffffff', font: 'Anton' },
       bubble: { path: P.chevron, fill: '#ff2e93-#ff9e2c', color: '#0b0016', font: 'Anton' },
-      brace: { path: P.bolt, fill: '#ffe600', color: '#ffe600' },
+      // A brace brackets a tree's stacked branches; a bolt there bracketed nothing (a lone bolt beside a headline).
+      brace: { path: P.brace, fill: '#ffe600', color: '#ffe600' },
       ribbon: { color: '#00f0ff', width: 6, dash: 'solid' },
       cta: { path: P.chevron, fill: '#ff2e93-#ff9e2c', color: '#0b0016', font: 'Anton' },
       number: { font: 'Anton', color: '#00f0ff' },
@@ -261,7 +262,9 @@ export const STYLES = {
     line: () => ({ lineColor: '#7fd3ff', lineWidth: 2, lineType: 'straight', showChildArrow: true }),
     kit: {
       title: { font: 'Space Grotesk', weight: 'bold', color: '#ffffff', size: 2.2 },
-      kicker: { path: P.dimension, fill: '#ffd166', color: '#ffd166', font: 'IBM Plex Mono' },
+      // The kicker is words alone: a dimension line drawn as its outline ran through the middle of its words (the
+      // owner's "Incident review · 14 March" read struck through, 2026-12-07). The underline keeps the dimension line.
+      kicker: { path: null, fill: 'transparent', color: '#ffd166', font: 'IBM Plex Mono' },
       underline: { path: P.dimension, fill: '#7fd3ff' },
       headline: { font: 'Space Grotesk', weight: 'bold', color: '#ffffff' },
       sticker: { path: P.hexagon, fill: '#ffd166', color: '#0b3b8c', font: 'Space Grotesk' },
