@@ -653,6 +653,26 @@ test('mine with ids reads only those enrollments, and only the learner\'s own (t
   assert.equal((await w.svc.mine(ann)).courses.length, 1, 'no ids: all of them, as before')
 })
 
+test('a guest who saves their account in place keeps their count: the in-flight reader matches the id either way', async () => {
+  // learn.inFlight keeps running across users.identify (same id, no rerun): it reads as a member, whose rows the claim
+  // rewrites from { guestId: id } to { userId: id }; the same reader finds the guest's rows before the claim too
+  const w = await world()
+  const reader = person('g-saved')
+  const own = { $or: [{ userId: 'g-saved' }, { guestId: 'g-saved' }] }
+  await w.svc.enroll(guestOf('g-saved'), { itemId: ITEM })
+  await w.svc.step(guestOf('g-saved'), { itemId: ITEM, stepId: 'x-alexnet', stopId: 'x-alexnet' })
+  const id = `${courseKey(ITEM)}:g-saved`
+  const before = w.enrollments.docs.filter((d) => matches(d, own)).map((d) => d._id)
+  assert.deepEqual(before, [id], 'the guest\'s row is in the watch')
+  assert.equal(inFlightCount((await w.svc.mine(reader, { ids: before })).courses), 1, 'counted while a guest')
+  await w.claim('g-saved', 'g-saved')
+  const after = w.enrollments.docs.filter((d) => matches(d, own)).map((d) => d._id)
+  assert.deepEqual(after, [id], 'still in the watch after the claim')
+  assert.equal(w.enrollments.docs.find((d) => d._id === id).guestId, null, 'the claim did move it to the member')
+  assert.equal(inFlightCount((await w.svc.mine(reader, { ids: after })).courses), 1, 'still counted as a member')
+  assert.ok(w.progressCol.docs.some((d) => matches(d, own)), 'the course\'s progress stays in the watch too')
+})
+
 test('the entries are on the course page and in Library, not on My slates (no dead control: shown only with a place)', () => {
   assert.match(read('imports/ui/pages/Library.jsx'), /<ContinueCourses surface="library"/)
   // owner, 2026-12-07: My slates leads with slates; the menu's "My courses (2)" says what is in flight

@@ -17,7 +17,13 @@ Meteor.publish(IN_FLIGHT_PUBLICATION, async function publishInFlight() {
   const user = await Meteor.users.findOneAsync(this.userId, { fields: { isAnonymous: 1 } })
   const principal = principalFromUser(user, [])
   if (!principal) return this.ready()
-  const learner = learnerOf(principal)
+  // Matched on the id either way, guest or member: a guest who saves their account in place (users.identify, a passkey,
+  // a checkout email) keeps the same id, and learn.claimGuest(id, id) rewrites their rows from { guestId: id } to
+  // { userId: id, guestId: null } without rerunning this publication. Reading as a member covers both shapes
+  // (enrollments.mine's $or; a course's progress id is projectId:id for both), so the count holds across the claim.
+  const reader = { ...principal, kind: 'person' }
+  const personId = learnerOf(reader).userId
+  const own = { $or: [{ userId: personId }, { guestId: personId }] }
   // enrollment id → { itemId, at (has a place), version, live (in flight) }
   const tracked = new Map()
   // progress id → its course's item id (changed() does not repeat the field)
@@ -43,7 +49,7 @@ Meteor.publish(IN_FLIGHT_PUBLICATION, async function publishInFlight() {
         const ids = [...dirty].filter((id) => tracked.has(id))
         dirty.clear()
         if (ids.length) {
-          const { courses } = await learn.enrollments.mine(principal, { ids })
+          const { courses } = await learn.enrollments.mine(reader, { ids })
           if (stopped) return
           const live = new Set(courses.filter(inFlight).map((c) => c.itemId))
           for (const id of ids) { const t = tracked.get(id); if (t) t.live = live.has(t.itemId) }
@@ -56,7 +62,6 @@ Meteor.publish(IN_FLIGHT_PUBLICATION, async function publishInFlight() {
   }
   const touch = (id) => { dirty.add(id); refresh() }
 
-  const own = learner.userId ? { $or: [{ userId: learner.userId }, { guestId: learner.userId }] } : { guestId: learner.guestId }
   const enrolled = await LearnEnrollments.find(own, { fields: { itemId: 1, version: 1, at: 1 } }).observeChangesAsync({
     added: (id, f) => { tracked.set(id, { itemId: f.itemId, at: Boolean(f.at), version: f.version, live: false }); touch(id) },
     changed: (id, f) => {
@@ -78,7 +83,7 @@ Meteor.publish(IN_FLIGHT_PUBLICATION, async function publishInFlight() {
     const itemId = progressItems.get(progressId)
     if (itemId) for (const [id, t] of tracked) if (t.itemId === itemId) touch(id)
   }
-  const progressed = await LearnProgress.find(learner.userId ? { userId: learner.userId } : { guestId: learner.guestId }, { fields: { projectId: 1, completedAt: 1 } }).observeChangesAsync({
+  const progressed = await LearnProgress.find(own, { fields: { projectId: 1, completedAt: 1 } }).observeChangesAsync({
     added: (id, f) => { const m = LIB.exec(String(f.projectId || '')); if (m) { progressItems.set(id, m[1]); if (ready) finished(id) } },
     changed: (id, f) => { if ('completedAt' in f) finished(id) },
     removed: (id) => { finished(id); progressItems.delete(id) },
