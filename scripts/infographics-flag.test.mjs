@@ -134,8 +134,11 @@ test('Ask Slatebox and the start conversation offer an infographic only when it 
 test('the page: no infographic entry while off, and an infographic slate is an ordinary slate', () => {
   assert.match(code('imports/ui/components/stylebar/NoteBar.jsx'), /const infographic = infographicsHere\(\) && Boolean\(slate\?\.shareId\)/)
   assert.match(code('imports/ui/components/slate/SlateExport.jsx'), /\{infographicsHere\(\) && slate\?\.options\?\.infographic && \(\n\s+<InfographicExportCard/)
-  assert.match(code('imports/ui/components/PresentSlate.jsx'), /const graphic = infographicsHere\(\) \? infographicDeck\(slate\) : null/)
-  assert.match(code('imports/ui/pages/Canvas.jsx'), /if \(pkg\.type && !viewEvents\.has\(pkg\.type\) && infographicsHere\(\)\) infographicSections\.onPackage\(pkg\)/)
+  // one mode (native slates): the switch gates making new ones only; an infographic slate plays and edits the same
+  // either way, and the canvas follows none of its edits
+  assert.match(code('imports/ui/components/PresentSlate.jsx'), /const graphic = infographicDeck\(slate\)\n/)
+  assert.doesNotMatch(code('imports/ui/components/PresentSlate.jsx'), /infographicsHere/)
+  assert.doesNotMatch(code('imports/ui/pages/Canvas.jsx'), /infographicsHere|infographicSections/)
   // the shared flag is the one the page reads: Meteor.settings.public.infographics.on
   assert.match(code('imports/api/common/infographics/flag.mjs'), /globalThis\.Meteor\?\.settings\?\.public\?\.infographics/)
 })
