@@ -1,8 +1,8 @@
-<!-- Kept by Slatebox (Living architecture) from the slates of "Slatebox system". Change the code or the slates, not this file: the next update replaces it. -->
+<!-- Kept by Slatebox (Living architecture) from the slates of "Slatebox platform". Change the code or the slates, not this file: the next update replaces it. -->
 
-Up: [Slatebox system](README.md)
+Up: [Slatebox platform](README.md)
 
-# Slatebox system: API surface
+# Slatebox platform: API surface
 
 The routes and operations the system offers.
 

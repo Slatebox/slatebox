@@ -1,12 +1,12 @@
-<!-- Kept by Slatebox (Living architecture) from the slates of "Slatebox system". Change the code or the slates, not this file: the next update replaces it. -->
+<!-- Kept by Slatebox (Living architecture) from the slates of "Slatebox platform". Change the code or the slates, not this file: the next update replaces it. -->
 
-Up: [Web application](../components/web-application.md)
+Up: [User interface](../components/user-interface.md)
 
-Path: [Slatebox system](../README.md) › [Containers](../containers.md) › [Web application](../components/web-application.md) › Learning and courses modules
+Path: [Slatebox platform](../README.md) › [Containers](../containers.md) › [User interface](../components/user-interface.md) › Learning and courses modules
 
 # Learning and courses: modules
 
-Coordinates classroom integrations, courses catalog, lessons builder, and educational tools.
+Supports classroom activities, course curation, lesson plan builders, and academic integrations.
 
 [Open the live slate](https://app.slatebox.com/canvas/69734f3ecb): click through, drill in and change it on the canvas.
 

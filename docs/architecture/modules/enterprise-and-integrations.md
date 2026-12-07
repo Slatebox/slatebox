@@ -1,12 +1,12 @@
-<!-- Kept by Slatebox (Living architecture) from the slates of "Slatebox system". Change the code or the slates, not this file: the next update replaces it. -->
+<!-- Kept by Slatebox (Living architecture) from the slates of "Slatebox platform". Change the code or the slates, not this file: the next update replaces it. -->
 
-Up: [Web application](../components/web-application.md)
+Up: [User interface](../components/user-interface.md)
 
-Path: [Slatebox system](../README.md) › [Containers](../containers.md) › [Web application](../components/web-application.md) › Enterprise and integrations modules
+Path: [Slatebox platform](../README.md) › [Containers](../containers.md) › [User interface](../components/user-interface.md) › Enterprise and integrations modules
 
 # Enterprise and integrations: modules
 
-Links standard and third-party integrations, compliance tools, vendor logos, and external authentication methods.
+Coordinates multi-user collaboration huddles, shared places, team branding, and enterprise-grade cloud environments.
 
 [Open the live slate](https://app.slatebox.com/canvas/12018bfe35): click through, drill in and change it on the canvas.
 

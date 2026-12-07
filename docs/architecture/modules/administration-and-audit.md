@@ -1,12 +1,12 @@
-<!-- Kept by Slatebox (Living architecture) from the slates of "Slatebox system". Change the code or the slates, not this file: the next update replaces it. -->
+<!-- Kept by Slatebox (Living architecture) from the slates of "Slatebox platform". Change the code or the slates, not this file: the next update replaces it. -->
 
-Up: [Web application](../components/web-application.md)
+Up: [User interface](../components/user-interface.md)
 
-Path: [Slatebox system](../README.md) › [Containers](../containers.md) › [Web application](../components/web-application.md) › Administration and audit modules
+Path: [Slatebox platform](../README.md) › [Containers](../containers.md) › [User interface](../components/user-interface.md) › Administration and audit modules
 
 # Administration and audit: modules
 
-Controls administrative consoles, agent limits, course building limits, and platform patches.
+Provides management consoles for system updates, agent usage monitoring, audit logging, and developer tools.
 
 [Open the live slate](https://app.slatebox.com/canvas/d8cbeea3a1): click through, drill in and change it on the canvas.
 

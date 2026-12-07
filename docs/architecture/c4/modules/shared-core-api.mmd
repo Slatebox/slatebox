@@ -1,45 +1,42 @@
-%% slatebox:525a8b97e1 rev:6 hash:3217461fe80bd946
+%% slatebox:525a8b97e1 rev:9 hash:e35a3efe2ec93074
 %% Modules: Shared core API
-%% As of Slatebox/slatebox @ fa5ca14
-%% Shared core API: Provides key shared API structures, including document architectures, diagram specifications, and shared room utilities. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
-%% 6 smaller folders are shown together as one box.
-%% Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Package by zahrotul fuadah, Server by YOSHA, Speedometer by Rizalwale, code by BlockSurvey, hierarchy by Stephen Copinger.
+%% As of Slatebox/slatebox @ df0c936
+%% Shared core API: Common data structures for element styling, visual templates, canvas slates, and presentation view layers. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
+%% 5 smaller folders are shown together as one box.
+%% Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Package by zahrotul fuadah, Server by YOSHA, Speedometer by Rizalwale, code by BlockSurvey, hierarchy by Stephen Copinger, website by Selot Lo.
 flowchart LR
   subgraph ga_wirjqxm3yp4d["Shared core API"]
-    ga_3b3c352hunsm["+6 more folders"]
-    ga_3vkvcdr3c2fv[/"Architecture<br>Architecture definitions and diagram…"/]
-    ga_4d4ulzty3zd3("Diagram export<br>Exporting diagrams to common formats")
-    ga_4syb2jrl3jus["Server shared code<br>Shared backend and authentication tools"]
-    ga_ewfqk666y6hf("Mermaid<br>Mermaid diagram integration and layout")
-    ga_fi3ldg6wrupa("Library slates<br>Templates for planning and decisions")
-    ga_fstsjzz6x52s["Shared code<br>Core shared APIs and agents"]
-    ga_h6uejzexwqgt["Security<br>Security configurations and GitHub…"]
-    ga_srbpdpflm2cu("Library decks<br>Templates for slide and diagram decks")
-    ga_uxo5sjvelimc["Billing<br>Payment processing and billing routes"]
-    ga_uyg3mgtadu6c["Vendor icons<br>Icons representing third-party vendor…"]
-    ga_xbh37q4jtguq("Rooms<br>Room lifetime, activities, and interactions")
+    ga_3b3c352hunsm["+5 more folders"]
+    ga_3fwwhmsioep6["Shared code<br>Common data and agent services"]
+    ga_7h4fjqhj3iar["Presentation interface<br>Presentation components and infographic…"]
+    ga_aqk2cblek6h7("Library slates<br>Slate templates for planning and meetings")
+    ga_dhbastihobjn["Vendor icons<br>Service and vendor icon management assets"]
+    ga_eni2ufey5367[/"Architecture<br>Architecture elements and branding…"/]
+    ga_jkze4jqa2tpw("Rooms<br>Interactive space layouts and activities")
+    ga_p3tuoeendql6("Diagram export<br>Export utilities for multiple diagram…")
+    ga_w56pne4ogvvz("Markdown<br>Board and outline Markdown generation")
+    ga_ydbwukr2ig6h["Billing<br>Payment routing and top-up operations"]
+    ga_z2f4hzr6m5x5["Security<br>Security configuration models and access…"]
+    ga_zh52536vlupn("Library decks<br>Templates and frameworks for presentation…")
   end
-  ga_3b3c352hunsm <-->|"reads and writes / uses"| ga_fstsjzz6x52s
-  ga_4d4ulzty3zd3 -->|"uses"| ga_ewfqk666y6hf
-  ga_4syb2jrl3jus -->|"reads and writes"| ga_fstsjzz6x52s
-  ga_ewfqk666y6hf <-->|"calls / uses"| ga_3vkvcdr3c2fv
-  ga_ewfqk666y6hf <-->|"reads and writes / uses"| ga_fstsjzz6x52s
-  ga_fi3ldg6wrupa -->|"calls"| ga_3vkvcdr3c2fv
-  ga_fstsjzz6x52s -->|"calls"| ga_3vkvcdr3c2fv
-  ga_fstsjzz6x52s -->|"uses"| ga_uyg3mgtadu6c
-  ga_h6uejzexwqgt -->|"calls"| ga_3vkvcdr3c2fv
-  ga_h6uejzexwqgt -->|"uses"| ga_ewfqk666y6hf
-  ga_srbpdpflm2cu -->|"calls"| ga_3vkvcdr3c2fv
-  ga_xbh37q4jtguq -->|"reads and writes"| ga_fstsjzz6x52s
-  click ga_3b3c352hunsm "https://github.com/Slatebox/slatebox/tree/main/web/app" _blank
-  click ga_3vkvcdr3c2fv "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/common/architecture" _blank
-  click ga_4d4ulzty3zd3 "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/common/diagram-export" _blank
-  click ga_4syb2jrl3jus "https://github.com/Slatebox/slatebox/tree/main/web/app/server/common" _blank
-  click ga_ewfqk666y6hf "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/common/mermaid" _blank
-  click ga_fi3ldg6wrupa "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/common/library-slates" _blank
-  click ga_fstsjzz6x52s "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/common" _blank
-  click ga_h6uejzexwqgt "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/common/security" _blank
-  click ga_srbpdpflm2cu "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/common/library-decks" _blank
-  click ga_uxo5sjvelimc "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/billing" _blank
-  click ga_uyg3mgtadu6c "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/common/vendor-icons" _blank
-  click ga_xbh37q4jtguq "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/common/rooms" _blank
+  ga_3fwwhmsioep6 -->|"uses"| ga_3b3c352hunsm
+  ga_3fwwhmsioep6 -->|"uses"| ga_dhbastihobjn
+  ga_3fwwhmsioep6 -->|"calls"| ga_eni2ufey5367
+  ga_7h4fjqhj3iar -->|"uses"| ga_jkze4jqa2tpw
+  ga_aqk2cblek6h7 -->|"calls"| ga_eni2ufey5367
+  ga_jkze4jqa2tpw -->|"reads and writes"| ga_3fwwhmsioep6
+  ga_w56pne4ogvvz -->|"reads and writes"| ga_3fwwhmsioep6
+  ga_z2f4hzr6m5x5 -->|"calls"| ga_eni2ufey5367
+  ga_zh52536vlupn -->|"calls"| ga_eni2ufey5367
+  click ga_3b3c352hunsm "https://github.com/Slatebox/slatebox/tree/main/web/app/imports" _blank
+  click ga_3fwwhmsioep6 "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/common" _blank
+  click ga_7h4fjqhj3iar "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/ui" _blank
+  click ga_aqk2cblek6h7 "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/common/library-slates" _blank
+  click ga_dhbastihobjn "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/common/vendor-icons" _blank
+  click ga_eni2ufey5367 "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/common/architecture" _blank
+  click ga_jkze4jqa2tpw "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/common/rooms" _blank
+  click ga_p3tuoeendql6 "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/common/diagram-export" _blank
+  click ga_w56pne4ogvvz "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/common/markdown" _blank
+  click ga_ydbwukr2ig6h "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/billing" _blank
+  click ga_z2f4hzr6m5x5 "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/common/security" _blank
+  click ga_zh52536vlupn "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/common/library-decks" _blank

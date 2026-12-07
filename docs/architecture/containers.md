@@ -1,8 +1,8 @@
-<!-- Kept by Slatebox (Living architecture) from the slates of "Slatebox system". Change the code or the slates, not this file: the next update replaces it. -->
+<!-- Kept by Slatebox (Living architecture) from the slates of "Slatebox platform". Change the code or the slates, not this file: the next update replaces it. -->
 
-Up: [Slatebox system](README.md)
+Up: [Slatebox platform](README.md)
 
-# Slatebox system: containers
+# Slatebox platform: containers
 
 The parts that run or ship, each on its own.
 
@@ -10,23 +10,23 @@ The parts that run or ship, each on its own.
 
 ```mermaid
 flowchart LR
-  ga_346fqiazr2tn["Administrators"]
-  ga_bloi6wd4ll5s["Users"]
+  ga_346fqiazr2tn["System administrators"]
+  ga_bloi6wd4ll5s["Web users"]
   ga_fq5strccolt5["External agents"]
   subgraph ga_htrbpsfwbblc["Shipped to developers"]
-    ga_fqdnwzaceawh[/"Integration server<br>[slatebox-mcp]"/]
-    ga_kl7cqwgxwwzy["Automation connectors<br>[n8n-nodes-slatebox, zapier-slatebox]<br>5 components"]
-    ga_m7oufy5n25kc["Command-Line tools<br>[create-slatebox, slatebox]<br>5 components"]
+    ga_fqdnwzaceawh[/"Agent connection server<br>[slatebox-mcp]"/]
+    ga_kl7cqwgxwwzy["Workflow connectors<br>[n8n-nodes-slatebox, zapier-slatebox]<br>5 components"]
+    ga_m7oufy5n25kc["Terminal tools<br>[create-slatebox, slatebox]<br>5 components"]
   end
   ga_t5qgodsapgam["Outside services<br>5 on System context"]
-  subgraph ga_yz3ig45h6su7["Slatebox system"]
-    ga_2bvxn4gkzayh["Collaboration sync"]
-    ga_3xpww4fulkp3["Single Sign-On service<br>[Keycloak]"]
-    ga_7raef7lcg7iv["Application server<br>[Meteor on Node]<br>10 components"]
-    ga_grdjte5oa7ao["Network proxy<br>[caddy]"]
-    ga_jhxn5tqfruyx["Database<br>[mongo]<br>Collections"]
-    ga_rhv4wnbz5f5f["Web application<br>[Meteor client]<br>12 components"]
-    ga_zpvpufbcnhai("Database initializer<br>[mongo]")
+  subgraph ga_yz3ig45h6su7["Slatebox platform"]
+    ga_2bvxn4gkzayh["Real time sync manager"]
+    ga_3xpww4fulkp3["Company sign in service<br>[Keycloak]"]
+    ga_7raef7lcg7iv["Application server<br>[Meteor on Node]<br>11 components"]
+    ga_grdjte5oa7ao["Request router<br>[caddy]"]
+    ga_jhxn5tqfruyx["Database store<br>[mongo]<br>Collections"]
+    ga_rhv4wnbz5f5f["User interface<br>[Meteor client]<br>9 components"]
+    ga_zpvpufbcnhai("Database setup tool<br>[mongo]")
   end
   ga_2bvxn4gkzayh -->|"reads and writes [MongoDB]"| ga_jhxn5tqfruyx
   ga_346fqiazr2tn -->|"installs and upgrades [shell]"| ga_m7oufy5n25kc
@@ -42,9 +42,9 @@ flowchart LR
   ga_zpvpufbcnhai -->|"sets up [MongoDB]"| ga_jhxn5tqfruyx
 ```
 
-As of Slatebox/slatebox @ fa5ca14.
+As of Slatebox/slatebox @ df0c936.
 
-Outside services: Workplace tools, Agent model providers, Video call services, Cloud infrastructure services, External services (each drawn on System context).
+Outside services: Productivity software, Artificial intelligence models, Video calling systems, Cloud infrastructure providers, Other third party services (each drawn on System context).
 
 Not drawn: tooling, tests and build files; services seen only once; more links between these parts.
 
@@ -54,20 +54,20 @@ Caddy, MongoDB icons from Simple Icons (CC0 1.0); each is its owner's trademark.
 
 ## Parts
 
-- **Network proxy** (caddy): This component receives incoming network requests and routes them to the correct services.
-- **Web application** (Meteor client): This is the user interface that runs inside the customer's web browser.
-- **Application server** (Meteor on Node): This component runs the core application logic and serves its actions and API.
-- **Collaboration sync**: This relay coordinates real-time synchronization between active users and connected agents.
-- **Database** (mongo): This data store houses and preserves the system's databases.
-- **Database initializer** (mongo): This task runs once when starting up to prepare the database before shutting down.
-- **Single Sign-On service** (Keycloak): This service handles secure corporate logins and remains inactive until manually configured.
-- **Automation connectors** (n8n-nodes-slatebox, zapier-slatebox): These are integration modules built for connecting with third-party automation software.
-- **Command-Line tools** (create-slatebox, slatebox): These are terminal-based applications that users can install and execute.
-- **Integration server** (slatebox-mcp): This server enables outside agents to interface with the system through Model Context Protocol tools.
+- **Request router** (caddy): Receives all incoming traffic and routes it to the proper locations.
+- **User interface** (Meteor client): The application that people interact with inside their web browser.
+- **Application server** (Meteor on Node): Serves the main application, handles its backend methods, and provides its API.
+- **Real time sync manager**: Maintains real-time synchronization between active users and external agents.
+- **Database store** (mongo): Acts as the database that stores and persists the system data.
+- **Database setup tool** (mongo): Configures the database upon startup and then exits.
+- **Company sign in service** (Keycloak): Provides optional single sign-on capabilities for companies, remaining disabled unless activated.
+- **Workflow connectors** (n8n-nodes-slatebox, zapier-slatebox): Provides integration points for linking the system to external automation platforms.
+- **Terminal tools** (create-slatebox, slatebox): Utilities that users can install and execute directly from their command line.
+- **Agent connection server** (slatebox-mcp): Enables external agents to interact with the system using Model Context Protocol tools.
 
 ## Drill into
 
-- [Web application](components/web-application.md): This is the user interface that runs inside the customer's web browser.
-- [Application server](components/application-server.md): This component runs the core application logic and serves its actions and API.
-- [Automation connectors](components/automation-connectors.md): These are integration modules built for connecting with third-party automation software.
-- [Command-Line tools](components/command-line-tools.md): These are terminal-based applications that users can install and execute.
+- [User interface](components/user-interface.md): The application that people interact with inside their web browser.
+- [Application server](components/application-server.md): Serves the main application, handles its backend methods, and provides its API.
+- [Workflow connectors](components/workflow-connectors.md): Provides integration points for linking the system to external automation platforms.
+- [Terminal tools](components/terminal-tools.md): Utilities that users can install and execute directly from their command line.

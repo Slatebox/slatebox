@@ -1,22 +1,22 @@
-<!-- Kept by Slatebox (Living architecture) from the slates of "Slatebox system". Change the code or the slates, not this file: the next update replaces it. -->
+<!-- Kept by Slatebox (Living architecture) from the slates of "Slatebox platform". Change the code or the slates, not this file: the next update replaces it. -->
 
-# Slatebox system architecture
+# Slatebox platform architecture
 
-This is the overall software system compiled from the Slatebox codebase.
+The central system built and managed by the Slatebox software.
 
 [Open the live slate](https://app.slatebox.com/canvas/f3445563f1): click through, drill in and change it on the canvas.
 
 ```mermaid
 flowchart LR
-  ga_346fqiazr2tn["Administrators"]
-  ga_b7zmjkul2w3n["Cloud infrastructure services"]
-  ga_bloi6wd4ll5s["Users"]
-  ga_dt4nsc42i5oy["Workplace tools"]
-  ga_eqresjlaffil["Agent model providers"]
+  ga_346fqiazr2tn["System administrators"]
+  ga_b7zmjkul2w3n["Cloud infrastructure providers"]
+  ga_bloi6wd4ll5s["Web users"]
+  ga_dt4nsc42i5oy["Productivity software"]
+  ga_eqresjlaffil["Artificial intelligence models"]
   ga_fq5strccolt5["External agents"]
-  ga_qkdv433onqxk["Video call services"]
-  ga_sdgyot4mqbhf["External services"]
-  ga_w4efu2jxei73("Slatebox system<br>10 containers")
+  ga_qkdv433onqxk["Video calling systems"]
+  ga_sdgyot4mqbhf["Other third party services"]
+  ga_w4efu2jxei73("Slatebox platform<br>10 containers")
   ga_346fqiazr2tn -->|"installs and upgrades [shell]"| ga_w4efu2jxei73
   ga_bloi6wd4ll5s -->|"works in the browser [HTTPS]"| ga_w4efu2jxei73
   ga_fq5strccolt5 -->|"calls tools [MCP]"| ga_w4efu2jxei73
@@ -27,22 +27,22 @@ flowchart LR
   ga_w4efu2jxei73 -->|"reads code [HTTPS]"| ga_sdgyot4mqbhf
 ```
 
-As of Slatebox/slatebox @ fa5ca14.
+As of Slatebox/slatebox @ df0c936.
 
-Slatebox system: This is the overall software system compiled from the Slatebox codebase.
+Slatebox platform: The central system built and managed by the Slatebox software.
 
 Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Globe by Judith Lau, group by Icons8.
 
 ## Parts
 
-- **Users**: These are the people who interact with the system through their web browser.
-- **External agents**: These are outside systems and tools that interact with Slatebox via an API or Model Context Protocol.
-- **Administrators**: These are the individuals who install, configure, and maintain the system.
-- **Workplace tools**: These are business application integrations, such as Google Workspace, Slack, Linear, and Microsoft 365.
-- **Agent model providers**: These are external intelligence services including Anthropic, OpenAI, Cohere, Google Gemini, and Meta.
-- **Video call services**: These are external communication tools, such as Zoom and Daily.co.
-- **Cloud infrastructure services**: These are external platforms that provide cloud hosting and security, including AWS, Cloudflare, and Microsoft Azure.
-- **External services**: These are third-party services including payment processing, code hosting, and analytics from Stripe, n8n, Zapier, GitHub, and PostHog.
+- **Web users**: People who interact with the system using their web browser.
+- **External agents**: Software tools and agents that interact with the system through MCP or its API.
+- **System administrators**: People responsible for installing and running the system.
+- **Productivity software**: Connects with external work systems like Google Workspace, Slack, Linear, and Microsoft 365.
+- **Artificial intelligence models**: Provides integrations with external model providers such as Anthropic, OpenAI, Cohere, Google Gemini, and Meta.
+- **Video calling systems**: Integrates with video conferencing services such as Daily.co and Zoom.
+- **Cloud infrastructure providers**: Utilizes hosted cloud platforms including AWS, Cloudflare, and Microsoft Azure.
+- **Other third party services**: Integrates with extra third-party systems including Stripe, n8n, Zapier, GitHub, and PostHog.
 
 ## Drill into
 
@@ -52,6 +52,6 @@ Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Globe by Judith
 
 ## About these files
 
-Each page draws one view of the architecture as a Mermaid diagram, kept by Slatebox's Living architecture from Slatebox/slatebox as of fa5ca14. The same diagrams are in `.mmd` files beside these pages, for tools.
+Each page draws one view of the architecture as a Mermaid diagram, kept by Slatebox's Living architecture from Slatebox/slatebox as of df0c936. The same diagrams are in `.mmd` files beside these pages, for tools.
 
 The architecture in words: [SPEC.md](SPEC.md).
