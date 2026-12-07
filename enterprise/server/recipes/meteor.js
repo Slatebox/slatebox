@@ -63,7 +63,7 @@ import { contentHash } from './reconcile.mjs'
 import { BOARD_TEXT, boardText } from '../../common/recipes/board-text.mjs'
 import { STATUS_ROLE } from './status-slate.mjs'
 import { triggerOn } from '../../common/recipes/manifest.mjs'
-import { liveDriveIds, liveRow } from '../../common/recipes/live-projects.mjs'
+import { createLiveGate, liveDriveIds } from '../../common/recipes/live-projects.mjs'
 import { runFoldOnce } from './migrations/fold-github-2026-12.mjs'
 import { runRepoSyncOnce } from './migrations/repo-sync-2026-12.mjs'
 import { migrateSyncName } from './migrations/sync-name-2026-12.mjs'
@@ -617,7 +617,9 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
   // The live dot beside each project in the sidebar and on /projects (owner 2026-12-07): one subscription for
   // the drives a person lists, each recipe that is on in them or their folders as a small row (which drive,
   // runs by itself, last run, running now; enterprise/common/recipes/live-projects.mjs). Read rights as
-  // recipes.forProject; the folders are read once, when it starts.
+  // recipes.forProject; the folders are read once, when it starts. A recipe the runner would skip
+  // (runner.switchesSay: its owner paused their recipes, its team turned them off, its project is paused)
+  // sends no row; those three switches are watched, so a pause or a resume shows without a reload.
   Meteor.publish('recipes.liveProjects', async function liveProjects(driveIds) {
     const asked = liveDriveIds(driveIds)
     if (!asked.length || !this.userId || !isUnlocked() || !(await on())) return this.ready()
@@ -628,13 +630,36 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
       for (const folder of await projects.folders(driveId).catch(() => [])) driveOf.set(folder._id, driveId)
     }))
     if (!driveOf.size) return this.ready()
-    const cursor = collections.recipeInstances.find({ projectId: { $in: [...driveOf.keys()] }, state: 'active' }, { fields: { projectId: 1, triggers: 1, 'lastRun.at': 1, 'lock.runId': 1 } })
-    const handle = await cursor.observeChangesAsync({
-      added: (id, fields) => this.added('recipeLive', id, liveRow({ lastRun: null, lock: null, ...fields }, driveOf)),
-      changed: (id, fields) => this.changed('recipeLive', id, liveRow(fields, driveOf)),
+    const selector = { projectId: { $in: [...driveOf.keys()] }, state: 'active' }
+    const gate = createLiveGate({
+      added: (id, row) => this.added('recipeLive', id, row),
+      changed: (id, row) => this.changed('recipeLive', id, row),
       removed: (id) => this.removed('recipeLive', id),
-    })
-    this.onStop(() => handle.stop())
+    }, driveOf)
+    const handles = []
+    let stopped = false
+    this.onStop(() => { stopped = true; handles.forEach((h) => h.stop()) })
+    const keep = (handle) => (stopped ? handle.stop() : handles.push(handle))
+    const ownerIds = new Set()
+    const orgIds = new Set()
+    for (const { ownerId, orgId } of await collections.recipeInstances.find(selector, { fields: { ownerId: 1, orgId: 1 } }).fetchAsync()) {
+      if (ownerId) ownerIds.add(ownerId)
+      if (orgId) orgIds.add(orgId)
+    }
+    const watch = async (cursor, set) => keep(await cursor.observeChangesAsync({ added: set, changed: set }))
+    await watch(Projects.find({ _id: { $in: [...new Set(driveOf.values())] } }, { fields: { recipesPaused: 1 } }), (id, f) => { if ('recipesPaused' in f) gate.drive(id, f.recipesPaused) })
+    if (ownerIds.size) await watch(Meteor.users.find({ _id: { $in: [...ownerIds] } }, { fields: { 'profile.recipesPaused': 1 } }), (id, f) => { if ('profile' in f) gate.owner(id, f.profile?.recipesPaused) })
+    if (orgIds.size) await watch(Organizations.find({ _id: { $in: [...orgIds] } }, { fields: { recipesOff: 1 } }), (id, f) => { if ('recipesOff' in f) gate.org(id, f.recipesOff) })
+    // a person or team first seen after the start (a recipe added since) is read once
+    const learn = ({ ownerId, orgId }) => {
+      if (ownerId && !ownerIds.has(ownerId) && !gate.knows.owner(ownerId)) switches.ownerPaused(ownerId).then((v) => gate.owner(ownerId, v)).catch(() => {})
+      if (orgId && !orgIds.has(orgId) && !gate.knows.org(orgId)) switches.orgRecipesOff(orgId).then((v) => gate.org(orgId, v)).catch(() => {})
+    }
+    keep(await collections.recipeInstances.find(selector, { fields: { projectId: 1, ownerId: 1, orgId: 1, triggers: 1, 'lastRun.at': 1, 'lock.runId': 1 } }).observeChangesAsync({
+      added: (id, fields) => { learn(fields); gate.added(id, fields) },
+      changed: (id, fields) => { learn(fields); gate.changed(id, fields) },
+      removed: (id) => gate.removed(id),
+    }))
     this.ready()
   })
   Meteor.publish('recipes.runsFor', async function runsFor(instanceId, limit = 20) {

@@ -60,3 +60,67 @@ export function liveByDrive(rows) {
 export function liveDriveIds(ids) {
   return [...new Set((Array.isArray(ids) ? ids : []).filter((id) => typeof id === 'string' && id && id.length <= 64))].sort().slice(0, LIVE_DRIVES_MAX)
 }
+
+/**
+ * The server's gate between the recipe instances and the published rows. A recipe whose runs the runner
+ * skips (runner.switchesSay) never pulses: its owner paused all their recipes (profile.recipesPaused), its
+ * team turned recipes off (Organizations.recipesOff), or its project's recipes are paused (the drive's
+ * recipesPaused). Each switch is watched live, so pausing or resuming takes the dot away or brings it back
+ * without a reload. out is the publication ({ added, changed, removed }); driveOf as for liveRow.
+ * Instances come in with ownerId and orgId besides the liveRow fields.
+ */
+export function createLiveGate(out, driveOf) {
+  const instances = new Map()
+  const shown = new Set()
+  const owners = new Map()
+  const orgs = new Map()
+  const drives = new Map()
+  const held = (i) => Boolean(owners.get(i.ownerId) || (i.orgId && orgs.get(i.orgId)) || (i.row.driveId && drives.get(i.row.driveId)))
+  function sync(id) {
+    const i = instances.get(id)
+    const on = Boolean(i) && !held(i)
+    if (on && !shown.has(id)) {
+      shown.add(id)
+      out.added(id, { ...i.row })
+    } else if (!on && shown.has(id)) {
+      shown.delete(id)
+      out.removed(id)
+    }
+  }
+  const flip = (map) => (id, value) => {
+    if (typeof id !== 'string' || !id) return
+    const next = Boolean(value)
+    if (Boolean(map.get(id)) === next && map.has(id)) return
+    map.set(id, next)
+    for (const key of instances.keys()) sync(key)
+  }
+  return {
+    added(id, fields = {}) {
+      instances.set(id, { ownerId: fields.ownerId ?? null, orgId: fields.orgId ?? null, row: liveRow({ lastRun: null, lock: null, ...fields }, driveOf) })
+      sync(id)
+    },
+    changed(id, fields = {}) {
+      const i = instances.get(id)
+      if (!i) return
+      if ('ownerId' in fields) i.ownerId = fields.ownerId ?? null
+      if ('orgId' in fields) i.orgId = fields.orgId ?? null
+      const delta = liveRow(fields, driveOf)
+      Object.assign(i.row, delta)
+      if (shown.has(id) && !held(i)) {
+        if (Object.keys(delta).length) out.changed(id, delta)
+      } else sync(id)
+    },
+    removed(id) {
+      instances.delete(id)
+      if (shown.delete(id)) out.removed(id)
+    },
+    /** The owner paused (true) or resumed (false) all their recipes. */
+    owner: flip(owners),
+    /** The team turned recipes off (true) or on (false). */
+    org: flip(orgs),
+    /** The drive's recipes are paused (true) or not (false). */
+    drive: flip(drives),
+    /** Owners and teams seen so far, so the server knows whose switches to watch. */
+    knows: { owner: (id) => owners.has(id), org: (id) => orgs.has(id) },
+  }
+}

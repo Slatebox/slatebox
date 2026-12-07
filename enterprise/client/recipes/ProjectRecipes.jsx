@@ -16,6 +16,7 @@ import React, { useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { Link, useLocation, useNavigate } from '/imports/ui/router'
+import { useProjectsChanged } from '/imports/ui/components/projects/useProjects'
 import { useTheme } from '@mui/material/styles'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -426,6 +427,8 @@ export default function ProjectRecipes({ projectId, project, role }) {
   const [open, setOpen] = useState(null)
   const [paused, setPaused] = useState(Boolean(project?.recipesPaused))
   const [note, setNote] = useState('')
+  // the project list (sidebar, /projects) holds recipesPaused too: asked again, so the live dot follows the switch
+  const projectsChanged = useProjectsChanged()
   const phone = usePhoneView()
   const { instances, ready } = useTracker(() => {
     const sub = Meteor.subscribe('recipes.forProject', projectId)
@@ -456,7 +459,7 @@ export default function ProjectRecipes({ projectId, project, role }) {
   const adder = atLeast(role, 'editor')
   async function setProjectPaused(next) {
     setNote('')
-    try { await recipesApi.pauseProject({ projectId, paused: next }); setPaused(next) } catch (e) { setNote(recipeErrorWords(e)) }
+    try { await recipesApi.pauseProject({ projectId, paused: next }); setPaused(next); projectsChanged() } catch (e) { setNote(recipeErrorWords(e)) }
   }
   return (
     <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 2, pt: 2 }} data-project-recipes={projectId}>

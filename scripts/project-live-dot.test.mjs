@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
-import { LIVE_DRIVES_MAX, liveByDrive, liveDriveIds, liveRow, runsByItself } from '../enterprise/common/recipes/live-projects.mjs'
+import { createLiveGate, LIVE_DRIVES_MAX, liveByDrive, liveDriveIds, liveRow, runsByItself } from '../enterprise/common/recipes/live-projects.mjs'
 import { liveAgo, liveDotLabel, liveState } from '../web/app/imports/ui/components/projects/projectsModel.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
@@ -54,6 +54,65 @@ test('the drives asked about are one stable, capped list', () => {
   assert.deepEqual(liveDriveIds('d1'), [])
 })
 
+function gateWith() {
+  const log = []
+  const rows = new Map()
+  const out = {
+    added: (id, row) => { log.push(['added', id]); rows.set(id, { ...row }) },
+    changed: (id, row) => { log.push(['changed', id]); rows.set(id, { ...rows.get(id), ...row }) },
+    removed: (id) => { log.push(['removed', id]); rows.delete(id) },
+  }
+  const gate = createLiveGate(out, new Map([['d1', 'd1'], ['f1', 'd1'], ['d2', 'd2']]))
+  return { gate, log, rows }
+}
+const SCHEDULED = [{ kind: 'schedule', cron: '0 * * * *' }]
+
+test('a recipe whose owner paused their recipes sends no row, and comes back when they resume', () => {
+  const { gate, rows } = gateWith()
+  gate.owner('u1', true)
+  gate.added('i1', { projectId: 'f1', ownerId: 'u1', triggers: SCHEDULED })
+  gate.added('i2', { projectId: 'd2', ownerId: 'u2', triggers: SCHEDULED })
+  assert.deepEqual([...rows.keys()], ['i2'], 'Pause my recipes leaves the instance active, the dot goes anyway')
+  gate.owner('u1', false)
+  assert.deepEqual(rows.get('i1'), { driveId: 'd1', auto: true, lastRunAt: null, running: false })
+  assert.equal('ownerId' in rows.get('i1'), false, 'who owns it is never published')
+  gate.owner('u1', true)
+  assert.equal(rows.has('i1'), false, 'pausing later takes it away live')
+})
+
+test('a team that turned recipes off, or a project whose recipes are paused, sends no rows', () => {
+  const { gate, rows } = gateWith()
+  gate.added('i1', { projectId: 'd1', ownerId: 'u1', orgId: 'o1', triggers: SCHEDULED })
+  gate.added('i2', { projectId: 'd2', ownerId: 'u1', triggers: SCHEDULED })
+  assert.equal(rows.size, 2)
+  gate.org('o1', true)
+  assert.deepEqual([...rows.keys()], ['i2'])
+  gate.org('o1', false)
+  gate.drive('d2', true)
+  assert.deepEqual([...rows.keys()], ['i1'], 'the per-project pause stops the pulse without a reload')
+  gate.drive('d2', false)
+  assert.equal(rows.size, 2)
+})
+
+test('changes pass through while shown, are held while paused, and the latest is sent on resume', () => {
+  const { gate, rows, log } = gateWith()
+  gate.added('i1', { projectId: 'd1', ownerId: 'u1', triggers: SCHEDULED })
+  gate.changed('i1', { lock: { runId: 'r1' } })
+  assert.equal(rows.get('i1').running, true)
+  gate.drive('d1', true)
+  log.length = 0
+  gate.changed('i1', { lock: undefined, lastRun: { at: new Date(NOW) } })
+  assert.deepEqual(log, [], 'nothing sent for a paused project')
+  gate.drive('d1', false)
+  assert.deepEqual(rows.get('i1'), { driveId: 'd1', auto: true, lastRunAt: '2026-12-07T12:00:00.000Z', running: false })
+  gate.removed('i1')
+  assert.equal(rows.size, 0)
+  log.length = 0
+  gate.removed('i1')
+  gate.changed('nope', { lock: null })
+  assert.deepEqual(log, [], 'unknown ids are ignored')
+})
+
 test('the dot pulses only for a live project whose recipes are not paused, and says so in words', () => {
   assert.equal(liveState({ _id: 'd1' }, undefined), null)
   assert.equal(liveState({ _id: 'd1' }, { running: false, lastRunAt: null }), 'live')
@@ -74,6 +133,10 @@ test('one publication with read rights, one slot, and the sidebar and /projects 
   assert.match(pub, /projects\.roleFor\(this\.userId, driveId\)/, 'only drives the person can read')
   assert.match(pub, /!isUnlocked\(\) \|\| !\(await on\(\)\)/, 'nothing where recipes are off')
   assert.match(pub, /state: 'active'/)
+  assert.match(pub, /createLiveGate\(/, 'rows go through the gate')
+  assert.match(pub, /Meteor\.users\.find\(\{ _id: \{ \$in: \[\.\.\.ownerIds\] \} \}, \{ fields: \{ 'profile\.recipesPaused': 1 \} \}\)/, 'Pause my recipes is watched')
+  assert.match(pub, /Organizations\.find\(\{ _id: \{ \$in: \[\.\.\.orgIds\] \} \}, \{ fields: \{ recipesOff: 1 \} \}\)/, 'the team switch is watched')
+  assert.match(pub, /Projects\.find\(\{ _id: \{ \$in: \[\.\.\.new Set\(driveOf\.values\(\)\)\] \} \}, \{ fields: \{ recipesPaused: 1 \} \}\)/, 'the project switch is watched')
   assert.match(pub, /this\.added\('recipeLive'/, 'its own client collection, never mixed into recipeInstances')
   assert.doesNotMatch(pub, /setInterval|setTimeout/, 'reactive, never polled')
   assert.match(read('enterprise/client/index.jsx'), /api\.fill\('projects\.live', ProjectsLive\)/)
@@ -87,6 +150,7 @@ test('one publication with read rights, one slot, and the sidebar and /projects 
   assert.match(nav, /<ProjectsLive drives=\{listed\}>/)
   assert.match(nav, /<ProjectDot /)
   assert.match(nav, /<LiveWords /)
+  assert.match(read('enterprise/client/recipes/ProjectRecipes.jsx'), /pauseProject\(\{ projectId, paused: next \}\); setPaused\(next\); projectsChanged\(\)/, 'the project list is asked again after a pause')
   const page = read('web/app/imports/ui/pages/Projects.jsx')
   assert.match(page, /<ProjectsLive drives=/)
   assert.match(page, /<ProjectDot size=\{10\}/)
