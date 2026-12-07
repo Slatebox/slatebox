@@ -150,6 +150,9 @@ import './sbImages'
 // the vendor icon files (AWS, Azure, Google Cloud, Kubernetes), served as they came: /sbimages/icons/<pack>/<key>.svg
 import './vendor-icons'
 
+// a course video's picture, fetched once from YouTube's picture server: /sbimages/media-posters/youtube/<id>.jpg
+import './media/poster-route'
+
 // manage heartbeats
 import './heartbeats/manage'
 

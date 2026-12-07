@@ -7,6 +7,7 @@
 // style key is one the engine's note contract takes (slateboxjs/operations NODE_STYLE_KEYS); every note is locked.
 import { quizStageBoard, workshopLayout, workshopToSlate } from 'slateboxjs/workshops/model'
 import { measureText } from '../infographics/components/text.mjs'
+import { readMediaValue } from 'slateboxjs/operations'
 
 // ---- stable ids ----------------------------------------------------------------------------------------------------
 
@@ -86,6 +87,29 @@ export function panel(id, x, y, w, h, look = {}) {
 /** Art baked in as a note: a kit piece (kitArtwork's value) painted in the era's tokens. */
 export function artNote(id, x, y, w, h, artwork, fill) {
   return { id, shape: 'roundedrectangle', ...place(x, y, w, h), style: { opacity: fill ? 1 : 0, backgroundColor: fill || '#000000', borderWidth: 0, borderOpacity: 0, artwork, locked: true } }
+}
+
+/**
+ * Where this app serves a YouTube video's picture (server/media/course-poster.mjs: fetched once from YouTube's picture
+ * server and kept), so a course's video stop shows the lecture's picture at once and a learner's browser asks nothing of
+ * the video host until they press play. Other hosts have no such copy: their stop shows the dark card and the button.
+ */
+export const coursePosterPath = (media) => (media?.provider === 'youtube' && /^[A-Za-z0-9_-]{11}$/.test(media.id || '') ? `/sbimages/media-posters/youtube/${media.id}.jpg` : undefined)
+
+// The engine's applier takes a clip's end since the lite embed (slateboxjs fix/video-facade); an older one refuses
+// the field, so the end goes on the note only when the engine takes it.
+const TAKES_END = readMediaValue({ url: 'https://www.youtube.com/watch?v=aaaaaaaaaaa', end: 2 }).ok === true
+
+/**
+ * What a course adds to a video note's media value (parseMediaUrl's): the app's copy of the poster, and a lecture
+ * segment's end (the script's media.end, after its start), so the button and caption name the clip's times and the
+ * player stops there.
+ */
+export function courseVideoExtras(parsed, scriptMedia) {
+  const poster = coursePosterPath(parsed)
+  const end = scriptMedia?.end
+  const clip = TAKES_END && Number.isSafeInteger(end) && end > (parsed?.start || 0) && end <= 86400
+  return { ...(poster && { poster, posterWidth: 1280, posterHeight: 720 }), ...(clip && { end }) }
 }
 
 /** A video note: the official player's address, title and publisher (the engine's media value; a media note has no shape). */
