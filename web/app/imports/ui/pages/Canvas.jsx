@@ -668,7 +668,7 @@ export default function Canvas() {
         // notes that carry facts (pasted, or an agent's infographic landed): Facts and sources shows; a fact's words
         // changed: its panel reads the facts again when open. Nothing else follows the edit.
         if (pkg.type && !viewEvents.has(pkg.type)) {
-          if (!factsHereRef.current && slateCarriesFacts(slate.current)) setFactsHere(true)
+          if (!factsHereRef.current && slateCarriesFacts(slate.current?.v2 ?? slate.current)) setFactsHere(true)
           else if (factsHereRef.current && pkg.type === 'onNodeTextChanged') setFactsVersion((n) => n + 1)
         }
         async function save() {
