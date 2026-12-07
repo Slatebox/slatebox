@@ -4,7 +4,10 @@
 // for turning it off, or what it says now (the pull request, the last sync, what waits). What a press does is
 // decided in chat-intents/facilitation-run.mjs pressCard: Turn on sync calls recipes.setRepoSync with exactly
 // what the card shows, a public repository or the default branch asks for the person's tick first, and nothing
-// is written until they press it.
+// is written until they press it. "Do I need to merge anything?" (recipes.pullRequestsWaiting) shows mode
+// 'waiting': each pull request waiting for the person, with the same call to action as the recipe card
+// ("Waiting for you: pull request #86 · Review and merge on GitHub ↗", pr-ready-words.mjs); a status card
+// says it too, or "Merged ✓ <date>" once merged.
 import React, { useState } from 'react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -13,6 +16,8 @@ import FormControlLabel from '@mui/material/FormControlLabel'
 import MenuItem from '@mui/material/MenuItem'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
+import Link from '@mui/material/Link'
+import { pullRequestCall } from '../../../api/common/pr-ready-words.mjs'
 import { repoSyncWhere, syncedWhere } from '../../../api/common/chat-intents/facilitation-run.mjs'
 
 const frame = { border: 1, borderColor: 'divider', borderRadius: 2, p: 1.5, display: 'grid', gap: 1, mt: 0.5, minWidth: 0, overflowWrap: 'anywhere' }
@@ -54,6 +59,18 @@ export function repoSyncCardLines(card) {
 /** Save to repo now: on a status card for a recipe that syncs, for people who can edit its project (canSave from recipes.syncedOn). */
 export const repoSyncCanSave = (card) => card?.mode === 'status' && Boolean(card.instanceId) && Boolean(card.view?.on || card.synced) && card.canSave !== false
 
+/** The call to action for a pull request (or its merged line): a link to GitHub while it waits. */
+export function PullRequestLine({ pullRequest, name = null }) {
+  const call = pullRequestCall(pullRequest)
+  if (!call) return null
+  if (call.kind === 'merged') return <Typography variant="body2" color="success.main" data-repo-sync-pr-merged={call.number}>{call.text}</Typography>
+  return <Box sx={{ display: 'grid', gap: 0.25 }}>
+    {name && <Typography variant="caption" color="text.secondary">{name}</Typography>}
+    <Link href={call.url} target="_blank" rel="noopener noreferrer" variant="body2" underline="always" data-repo-sync-pr-waiting={call.number} data-card-link=""
+      sx={{ fontWeight: 700, color: 'warning.dark' }} aria-label={`${call.text.replace(' ↗', '')} (opens GitHub in a new tab)`}>{call.text}</Link>
+  </Box>
+}
+
 export default function RepoSyncCard({ card, busy, onPress }) {
   const sync = card.repoSync || {}
   const [repo, setRepo] = useState(sync.repo || '')
@@ -61,7 +78,7 @@ export default function RepoSyncCard({ card, busy, onPress }) {
   const [mode, setMode] = useState(sync.mode || 'pull_request')
   const [branch, setBranch] = useState(mode === 'pull_request' ? '' : (sync.branch || ''))
   const [confirmed, setConfirmed] = useState(false)
-  const title = card.mode === 'off' ? 'Stop syncing to GitHub' : card.mode === 'status' ? 'Sync to GitHub' : 'Keep these slates in a GitHub repo'
+  const title = card.mode === 'waiting' ? 'Waiting for you on GitHub' : card.mode === 'off' ? 'Stop syncing to GitHub' : card.mode === 'status' ? 'Sync to GitHub' : 'Keep these slates in a GitHub repo'
   const values = () => ({ repo: repo.trim(), folder: folder.trim() || null, mode, branch: mode === 'pull_request' ? null : (branch.trim() || null),
     ...(card.confirm?.kind === 'public' && { confirmPublic: confirmed }), ...(card.confirm?.kind === 'default_branch' && { confirmDefaultBranch: confirmed }) })
   return <Box data-chat-card="repo-sync" data-repo-sync-mode={card.mode} sx={frame}>
@@ -70,7 +87,9 @@ export default function RepoSyncCard({ card, busy, onPress }) {
       {card.recipes.map((r) => <Button key={r.instanceId} size="small" variant="outlined" disabled={busy} onClick={() => onPress('pick', { instanceId: r.instanceId })} data-card-press="pick">{r.name}</Button>)}
     </Box>}
     {card.instanceId && card.mode === 'status' && repoSyncCardLines(card).map((line) => <Typography key={line} variant="body2" data-repo-sync-line="">{line}</Typography>)}
-    {card.instanceId && card.mode === 'status' && card.view?.last?.pr?.url && <Box sx={row}><Button size="small" href={card.view.last.pr.url} target="_blank" rel="noopener" data-card-link="">Open pull request #{card.view.last.pr.number}</Button></Box>}
+    {card.mode === 'waiting' && (card.waiting || []).map((w) => <PullRequestLine key={w.pullRequest.url} pullRequest={w.pullRequest} name={w.name} />)}
+    {card.instanceId && card.mode === 'status' && pullRequestCall(card.view?.pullRequest) && <PullRequestLine pullRequest={card.view.pullRequest} />}
+    {card.instanceId && card.mode === 'status' && !pullRequestCall(card.view?.pullRequest) && card.view?.last?.pr?.url && <Box sx={row}><Button size="small" href={card.view.last.pr.url} target="_blank" rel="noopener" data-card-link="">Open pull request #{card.view.last.pr.number}</Button></Box>}
     {card.instanceId && card.mode === 'form' && <>
       <TextField size="small" label="Repository" placeholder="acme/web" value={repo} onChange={(e) => setRepo(e.target.value)} inputProps={{ maxLength: 140, 'data-repo-sync-repo': '' }} />
       <TextField size="small" label="Folder" placeholder="docs/roadmap/" value={folder} onChange={(e) => setFolder(e.target.value)} inputProps={{ maxLength: 200, 'data-repo-sync-folder': '' }} helperText="Slatebox writes only in this folder." />

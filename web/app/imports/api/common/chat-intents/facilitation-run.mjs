@@ -257,6 +257,19 @@ export function syncedWhere(synced) {
   return `${where}${synced?.commit ? ` @ ${String(synced.commit).slice(0, 7)}` : ''}${synced?.pending ? ', with changes waiting in its pull request' : ''}`
 }
 
+/** The Sync to GitHub pull requests open in a project's recipes, one per pull request (recipes that share one name the first). */
+export function pullRequestsWaiting(recipes) {
+  const seen = new Set()
+  const out = []
+  for (const r of recipes || []) {
+    const pr = r?.pullRequest
+    if (pr?.state !== 'open' || !pr.url || seen.has(pr.url)) continue
+    seen.add(pr.url)
+    out.push({ instanceId: r.instanceId, name: r.name, pullRequest: pr })
+  }
+  return out.slice(0, 10)
+}
+
 async function recipeStatus(ctx, extra = {}, rows = null) {
   const mine = await ctx.call('recipes.mine', {})
   const recipes = (rows ?? await recipesForSlate(ctx)).map((r) => ({ instanceId: r.instanceId, name: r.name, state: r.state, stateText: r.stateText ?? null }))
@@ -515,6 +528,16 @@ export async function startIntent(found, ctx) {
         if (!named) return { reply: recipes.length ? `There is no recipe called "${p.name}" ${recipesWhere(recipes)}. Pick one.` : 'This slate\'s project has no recipes yet. Say "make a recipe" to set one up.', card: recipes.length ? await recipeStatus(ctx, {}, recipes) : null }
         await ctx.call('recipes.run', { instanceId: named.instanceId, reason: 'Asked in Ask Slatebox' })
         return { reply: `Running "${named.name}" now. Its changes come as suggestions to keep.`, card: await recipeStatus(ctx, { running: named.instanceId }, recipes) }
+      }
+      case 'recipes.pullRequestsWaiting': {
+        if (!ctx.slate?.projectId) return { reply: 'Open a slate in a project with recipes, then ask again.', card: null }
+        const waiting = pullRequestsWaiting(await recipesInProject(ctx))
+        if (!waiting.length) return { reply: 'Nothing to merge. No pull request from Slatebox is waiting for you in this project.', card: null }
+        const [first] = waiting
+        const reply = waiting.length === 1
+          ? `Yes: pull request #${first.pullRequest.number} in ${first.pullRequest.repo} is waiting for you. Review and merge it on GitHub.`
+          : `Yes: ${waiting.length} pull requests are waiting for you. Review and merge them on GitHub.`
+        return { reply, card: { kind: 'repo-sync', mode: 'waiting', instanceId: null, name: null, recipes: [], waiting } }
       }
       case 'recipes.repoSync':
       case 'recipes.repoSyncOff':

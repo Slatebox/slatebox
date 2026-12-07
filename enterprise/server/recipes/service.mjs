@@ -20,6 +20,7 @@
 // The switches, widest first: the server's settings.recipes.off, the install switch (Admin ›
 // Recipes; on by default on Slatebox Cloud, off on a self-hosted install until an admin turns it
 // on), the team's switch, the owner's "pause all my recipes", the project's pause, the instance's.
+import { shownPullRequest } from '/imports/api/common/pr-ready-words.mjs'
 import { validate } from '/server/actions/schema.mjs'
 import { lacksScopeText } from '/server/actions/registry.mjs'
 import { isValidCron, isValidTimeZone, shortestGapAcross, shortestGapMinutes } from '../../common/recipes/cron.mjs'
@@ -236,6 +237,8 @@ export function createRecipeService(deps) {
       ...(instance.spec && { spec: instance.spec, specHash: instance.specHash || specHash(instance.spec), card: describeSpec(instance.spec), ...(manifest && { configSchema: manifest.configSchema }) }),
       ...(instance.libraryItemId && { libraryItemId: instance.libraryItemId, libraryVersion: instance.libraryVersion ?? null }),
       ...(instance.repoSync && { repoSync: syncShown(instance) }),
+      // its Sync to GitHub pull request, waiting for a merge or merged (pr-waiting.mjs)
+      ...(shownPullRequest(instance.pullRequest || instance.syncPullRequest) && { pullRequest: shownPullRequest(instance.pullRequest || instance.syncPullRequest) }),
     }
   }
 
@@ -702,6 +705,7 @@ export function createRecipeService(deps) {
           instanceId: instance._id, name: instance.name, state: instance.state, repo: instance.config?.repo || null, path,
           commit: entry?.commit || null, pending: Boolean(entry?.proposed?.length), canSave: rank(role) >= rank('editor') && instance.state === 'active',
           savesDueAt: (instance.slateSaves || []).find((s) => s.shareId === shareId)?.until ? new Date(instance.slateSaves.find((s) => s.shareId === shareId).until).toISOString() : null,
+          pullRequest: shownPullRequest(instance.pullRequest),
         })
       }
       return { synced: out }
@@ -805,6 +809,7 @@ export function createRecipeService(deps) {
           source: repos.length ? { repo: String(repos[0]), more: repos.length - 1 } : null,
           trigger: trigger ? { kind: trigger.kind, ...(trigger.event && { event: trigger.event }), ...(trigger.cron && { cron: trigger.cron }) } : null,
           lastRunAt: instance.lastRun?.at ? new Date(instance.lastRun.at).toISOString() : null,
+          pullRequest: shownPullRequest(instance.pullRequest || instance.syncPullRequest),
           ...(canOpen && { projectId: instance.projectId }),
         })
       }

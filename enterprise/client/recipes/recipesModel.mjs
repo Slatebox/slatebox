@@ -8,6 +8,10 @@
 // leaves out what would be refused, so no control does nothing.
 import { specBranch } from '/imports/api/common/recipe-spec.mjs'
 import { EACH_READ_REPO, REPO_SYNC_ERRORS, normalizeRepoSync, permissionWords, repoSyncLine } from '../../common/recipes/repo-sync.mjs'
+import { pullRequestCall } from '/imports/api/common/pr-ready-words.mjs'
+
+// "Ready to merge" (owner 2026-12-07): the words every place uses for a Sync to GitHub pull request
+export { MERGE_HINT, mergedLine, pullRequestCall, waitingLine } from '/imports/api/common/pr-ready-words.mjs'
 
 export const RECIPES_OFF_COPY = 'An admin turns recipes on in Admin › Recipes.'
 
@@ -510,7 +514,8 @@ export function syncedState(s, now = Date.now()) {
   if (!s) return ''
   if (s.state !== 'active') return 'Paused: edits are not saved to the repository until it is resumed.'
   if (s.savesDueAt) return `Your edits go to the repository ${until(s.savesDueAt, now)}.`
-  if (s.pending) return 'Changes wait in the pull request for a review.'
+  // a pull request open: the call to action says where it waits (prCallOf), this line only that edits are in it
+  if (s.pending || s.pullRequest?.state === 'open') return 'Changes wait in the pull request for a review.'
   return 'Up to date with the repository.'
 }
 
@@ -746,6 +751,8 @@ export function maintainedRows(instances, now = Date.now()) {
       meta: meta.join(' · '),
       noteIds: i.noteIds,
       openPath: i.projectId ? `/projects/${encodeURIComponent(i.projectId)}?tab=recipes&recipe=${encodeURIComponent(i.instanceId)}` : null,
+      // its Sync to GitHub pull request: "Waiting for you: pull request #86 · Review and merge on GitHub ↗", or "Merged ✓ Dec 7"
+      pullRequest: pullRequestCall(i.pullRequest),
     }
   })
 }
@@ -1095,3 +1102,6 @@ export function repoSyncBlocked({ value, manifest, name = null, check = null, co
   if (value.mode === 'default_branch' && !confirmedDefault) return true
   return false
 }
+
+/** A recipe card's pull request line (the stored record from recipes.forProject, or recipes.list's pullRequest). */
+export const recipePullRequest = (instance, options) => pullRequestCall(instance?.pullRequest || instance?.syncPullRequest, options)

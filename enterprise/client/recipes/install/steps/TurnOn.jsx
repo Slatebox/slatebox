@@ -23,7 +23,7 @@ import recipesApi from '../../recipesApi'
 import WebhookShownOnce from '../../WebhookShownOnce'
 import { recipeErrorWords, repoSyncFix } from '../../recipesModel.mjs'
 import { recipeTemplate } from '/imports/api/common/recipe-templates.mjs'
-import { APPLY_AUTO_HELP, APPLY_AUTO_LABEL, alsoOffer, runFinished, runLine, syncingLine, turnOnWrites } from '../wizardModel.mjs'
+import { APPLY_AUTO_HELP, APPLY_AUTO_LABEL, alsoOffer, mergeHint, runFinished, runLine, syncingLine, turnOnWrites } from '../wizardModel.mjs'
 import PreviewShown from './PreviewShown'
 import StepActions from './StepActions'
 import RunNote from './RunNote'
@@ -37,6 +37,7 @@ function Progress({ view, refresh }) {
   // the slates it made are listed once its first run is done
   useEffect(() => { if (done && !(view.slates || []).length) refresh(false) }, [done]) // eslint-disable-line react-hooks/exhaustive-deps
   const syncing = syncingLine(view)
+  const merge = mergeHint(view)
   const also = view.recipe?.id ? alsoOffer(recipeTemplate(view.recipe.id), view.projectId) : null
   return (
     <Box aria-live="polite" sx={{ display: 'grid', gap: 1 }} data-install-progress={run?.state || 'waiting'}>
@@ -48,6 +49,8 @@ function Progress({ view, refresh }) {
         </Box>
       )}
       {done && syncing && !view.repoSyncError && <Typography variant="body2" data-install-syncing="">{syncing}</Typography>}
+      {/* said once, in plain words: who merges, and where Slatebox says a pull request waits */}
+      {merge && !view.repoSyncError && <Typography variant="body2" fontWeight={600} data-install-merge-hint="">{merge}</Typography>}
       {/* Sync to GitHub did not turn on at Turn on (the recipe did): what to fix, then turn it on in its Settings */}
       {view.repoSyncError && <Typography variant="body2" color="warning.main" data-install-sync-error={view.repoSyncError.code}>{repoSyncFix(view.repoSyncError)?.words || view.repoSyncError.words} Turn it on again in its Settings, under Sync to GitHub.</Typography>}
       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>

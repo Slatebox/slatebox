@@ -17,6 +17,7 @@ import { defaultTriggers } from '../../common/recipes/manifest.mjs'
 import { genericFilesFor, slateMapRows } from '../../recipes/github-mermaid-sync/files-generic.mjs'
 import { infraFilesFor } from '../../recipes/github-mermaid-sync/files-infra.mjs'
 import { sourcePaths } from '../../recipes/github-mermaid-sync/sources.mjs'
+import { shownPullRequest } from '/imports/api/common/pr-ready-words.mjs'
 
 export const KEEPER = 'github-mermaid-sync'
 const ARCHITECTURE = 'github-architecture'
@@ -554,7 +555,7 @@ export function createRepoSync(deps) {
       const failed = run?.error ? { code: String(run.error.code || 'failed'), words: REPO_SYNC_ERRORS[run.error.code]?.words || String(run.error.message || 'The last sync failed.'), fix: REPO_SYNC_ERRORS[run.error.code]?.fix || null } : null
       last = {
         at: new Date(keeper.lastRun.at).toISOString(),
-        pr: write?.kind === 'github.pull_request' && write.ref ? { number: Number(write.ref), url: `https://github.com/${repo}/pull/${Number(write.ref)}`, state: 'open' } : null,
+        pr: write?.kind === 'github.pull_request' && write.ref ? { number: Number(write.ref), url: `https://github.com/${repo}/pull/${Number(write.ref)}`, state: keeper.pullRequest?.number === Number(write.ref) ? (keeper.pullRequest.state || 'open') : 'open' } : null,
         commit: write?.commit ? { sha: write.commit, url: `https://github.com/${repo}/commit/${write.commit}` } : null,
         written: lastSync.files || 0,
         held: [...(lastSync.held || []), ...((write?.held || []).map((path) => ({ path, why: 'person' })))].filter((h) => mine(h.path)),
@@ -564,7 +565,9 @@ export function createRepoSync(deps) {
       }
     }
     const { allowHeld, slug, updatedBy, viaAgent, ...shown } = sync
-    return { ...shown, updated: sync.updated ? new Date(sync.updated).toISOString() : undefined, keeperId: keeper?._id ?? null, state: syncState(instance, keeper), last, sharesWith, grants, line: repoSyncLine(sync), permission: permissionWords(sync), ...(fixedSync(manifest) && { fixed: true }), ...(repoSyncBlock(manifest).perRepo && { perRepo: true }) }
+    // its pull request now: waiting for a merge, or merged (pr-waiting.mjs keeps it on the keeper)
+    const pullRequest = keepers.map((k) => shownPullRequest(k.pullRequest)).find((p) => p?.state === 'open') || shownPullRequest(keeper?.pullRequest) || null
+    return { ...shown, updated: sync.updated ? new Date(sync.updated).toISOString() : undefined, keeperId: keeper?._id ?? null, state: syncState(instance, keeper), last, pullRequest, sharesWith, grants, line: repoSyncLine(sync), permission: permissionWords(sync), ...(fixedSync(manifest) && { fixed: true }), ...(repoSyncBlock(manifest).perRepo && { perRepo: true }) }
   }
 
   /** "Changes outside Slatebox" on a source: its keepers' grants for it (via repoSync). */

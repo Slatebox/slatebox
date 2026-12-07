@@ -21,6 +21,7 @@ import Box from '@mui/material/Box'
 import CONSTANTS from '../../api/common/constants'
 import { Messages } from '../../api/common/models'
 import confirmService from '../common/confirm'
+import { RESOLVED_WORDS, messageLinks } from './messageLinks.mjs'
 
 // The unread count is the notifications this list shows: system messages, nothing else.
 export function useUnreadNotifications() {
@@ -66,9 +67,15 @@ function RenderMessage({ message, onFollow }) {
       : <Box><Typography variant="caption" color="error">You no longer have access to this slate.</Typography>
           <Typography variant="body2">{message.text}</Typography></Box>
   }
-  if (message.action?.type === CONSTANTS.messageActionTypes.link && typeof message.action.url === 'string' && message.action.url.startsWith('/')) {
+  const links = messageLinks(message)
+  if (links.primary) {
+    // a Sync to GitHub pull request opens on GitHub (a new tab); its second action opens the recipe here
     return <Box>
-      <Link component={RouterLink} to={message.action.url} onClick={() => { markRead(message); onFollow?.() }} variant="body2" sx={{ fontWeight: message.read ? 400 : 700 }}>{message.text}</Link>
+      {links.primary.external
+        ? <Link href={links.primary.url} target="_blank" rel="noopener noreferrer" onClick={() => markRead(message)} variant="body2" data-message-external="" sx={{ fontWeight: message.read ? 400 : 700 }}>{message.text}</Link>
+        : <Link component={RouterLink} to={links.primary.url} onClick={() => { markRead(message); onFollow?.() }} variant="body2" sx={{ fontWeight: message.read ? 400 : 700 }}>{message.text}</Link>}
+      {links.resolved && <Typography variant="caption" component="div" data-message-resolved={links.resolved} sx={{ color: links.resolved === 'merged' ? 'success.main' : 'text.secondary', fontWeight: 600 }}>{RESOLVED_WORDS[links.resolved]}</Typography>}
+      {links.secondary && <Link component={RouterLink} to={links.secondary.url} onClick={() => { markRead(message); onFollow?.() }} variant="caption" data-message-secondary="" sx={{ display: 'inline-block', mt: .25 }}>{links.secondary.label}</Link>}
       <Note message={message} />
     </Box>
   }

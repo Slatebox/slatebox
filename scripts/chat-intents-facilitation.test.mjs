@@ -39,6 +39,7 @@ const PHRASES = {
   "recipes.repoSync": ["sync this recipe's slates to our repo docs folder", "keep the infrastructure diagrams in our repo", "sync the roadmap recipe to acme/web docs/roadmap", "Sync the standup recipe to GitHub.", "turn on GitHub sync for the roadmap recipe", "keep the Living architecture diagrams in the repository"],
   "recipes.repoSyncOff": ["stop syncing the roadmap recipe to GitHub", "stop syncing Living architecture to the repo", "turn off repo sync for the roadmap recipe", "don't sync the standup recipe to github any more"],
   "recipes.saveToRepo": ["save the roadmap recipe to the repo now", "save this slate to the repo now", "push the roadmap recipe to GitHub", "save it to the repository"],
+  "recipes.pullRequestsWaiting": ["do I need to merge anything?", "is there a pull request waiting?", "Is there a PR waiting for me", "anything to merge?", "what pull requests are waiting"],
   "recipes.repoSyncStatus": ["where does the roadmap recipe sync to", "is the roadmap recipe synced", "is Living architecture synced to GitHub", "where does it sync", "show the github sync status for diagram as code"],
   "library.submit": ["submit to the library", "submit this to the library", "publish this slate to the shared library", "submit to library"],
   "brand.apply": ["apply our brand kit", "use our brand", "apply the brand colors to this slate", "make this on-brand", "brand this slate"],
