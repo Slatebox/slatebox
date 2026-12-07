@@ -24,6 +24,8 @@ flowchart LR
   ga_gjo65ipywnqs -->|"shows"| ga_ga2lemi3cc2h
 ```
 
-As of Slatebox/slatebox @ 6f5105c.
+As of Slatebox/slatebox @ fa5ca14.
 
 Administration and audit: Controls administrative consoles, agent limits, course building limits, and platform patches. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
+
+Icons from Noun Project (public domain): website by Selot Lo.

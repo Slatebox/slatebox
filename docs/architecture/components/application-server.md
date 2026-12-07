@@ -28,14 +28,15 @@ flowchart LR
   ga_b7zmjkul2w3n["Cloud infrastructure services"]
   ga_dt4nsc42i5oy["Workplace tools"]
   ga_eqresjlaffil["Agent model providers"]
+  ga_fqdnwzaceawh[/"Integration server<br>[slatebox-mcp]"/]
   ga_grdjte5oa7ao["Network proxy<br>[caddy]"]
   ga_kl7cqwgxwwzy["Automation connectors<br>[n8n-nodes-slatebox, zapier-slatebox]<br>5 components"]
   ga_qkdv433onqxk["Video call services"]
   ga_rhv4wnbz5f5f["Web application<br>[Meteor client]<br>12 components"]
   ga_sdgyot4mqbhf["External services"]
   ga_543y6tekcjko -->|"routes requests to [HTTPS]"| ga_2bvxn4gkzayh
+  ga_fqdnwzaceawh -->|"calls the API [HTTPS]"| ga_543y6tekcjko
   ga_grdjte5oa7ao -->|"routes requests to [HTTPS]"| ga_543y6tekcjko
-  ga_hwh2cp6hlak2 -->|"uses"| ga_doptn6jgnwlm
   ga_kl7cqwgxwwzy -->|"calls the API [HTTPS]"| ga_543y6tekcjko
   ga_l5uqkgknuqwk -->|"stores files and serves assets [HTTPS]"| ga_b7zmjkul2w3n
   ga_rhv4wnbz5f5f -->|"calls methods and subscribes [DDP]"| ga_543y6tekcjko
@@ -50,7 +51,7 @@ flowchart LR
   ga_wyv5vl6vh2pi -->|"uses"| ga_ui6322idj6vm
 ```
 
-As of Slatebox/slatebox @ 6f5105c.
+As of Slatebox/slatebox @ fa5ca14.
 
 Application server: This component runs the core application logic and serves its actions and API. A part with modules opens them; the others link to their folder on GitHub.
 

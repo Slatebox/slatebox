@@ -22,7 +22,7 @@ flowchart LR
   ga_yeca6hoiuno7 -->|"uses"| ga_2i3hqdoax5cx
 ```
 
-As of Slatebox/slatebox @ 6f5105c.
+As of Slatebox/slatebox @ fa5ca14.
 
 Recipes and automation: Automates cloud resource synchronization, GitHub connections, custom triggers, and ledger actions. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 

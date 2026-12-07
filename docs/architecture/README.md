@@ -27,7 +27,7 @@ flowchart LR
   ga_w4efu2jxei73 -->|"reads code [HTTPS]"| ga_sdgyot4mqbhf
 ```
 
-As of Slatebox/slatebox @ 6f5105c.
+As of Slatebox/slatebox @ fa5ca14.
 
 Slatebox system: This is the overall software system compiled from the Slatebox codebase.
 
@@ -52,6 +52,6 @@ Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Globe by Judith
 
 ## About these files
 
-Each page draws one view of the architecture as a Mermaid diagram, kept by Slatebox's Living architecture from Slatebox/slatebox as of 6f5105c. The same diagrams are in `.mmd` files beside these pages, for tools.
+Each page draws one view of the architecture as a Mermaid diagram, kept by Slatebox's Living architecture from Slatebox/slatebox as of fa5ca14. The same diagrams are in `.mmd` files beside these pages, for tools.
 
 The architecture in words: [SPEC.md](SPEC.md).

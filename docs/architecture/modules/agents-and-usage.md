@@ -26,7 +26,7 @@ flowchart LR
   ga_tqwiii56sath -->|"uses"| ga_p75pou3bumc4
 ```
 
-As of Slatebox/slatebox @ 6f5105c.
+As of Slatebox/slatebox @ fa5ca14.
 
 Agents and usage: Sustains prompt management, intelligent workflows, direct agent interface methods, and core agent controls. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 

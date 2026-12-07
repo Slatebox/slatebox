@@ -32,7 +32,7 @@ flowchart LR
   ga_xl2vdedhtwhy <-->|"reads and writes / uses"| ga_as7lrkk62gvq
 ```
 
-As of Slatebox/slatebox @ 6f5105c.
+As of Slatebox/slatebox @ fa5ca14.
 
 Authentication and identity: Manages user authentication methods, single sign-on flows, social network log-ins, security credentials, and profiles. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 

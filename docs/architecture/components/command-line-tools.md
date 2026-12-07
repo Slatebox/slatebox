@@ -35,7 +35,7 @@ flowchart LR
   ga_wq5mxorkmc3x -->|"uses"| ga_nru6wp33mp23
 ```
 
-As of Slatebox/slatebox @ 6f5105c.
+As of Slatebox/slatebox @ fa5ca14.
 
 Command-Line tools: These are terminal-based applications that users can install and execute. Each part links to its folder on GitHub.
 

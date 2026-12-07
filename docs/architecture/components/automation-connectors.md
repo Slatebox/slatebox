@@ -31,7 +31,7 @@ flowchart LR
   ga_tlmwpeq6srnn -->|"uses [HTTPS]"| ga_sdgyot4mqbhf
 ```
 
-As of Slatebox/slatebox @ 6f5105c.
+As of Slatebox/slatebox @ fa5ca14.
 
 Automation connectors: These are integration modules built for connecting with third-party automation software. Each part links to its folder on GitHub.
 

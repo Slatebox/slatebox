@@ -21,6 +21,8 @@ flowchart LR
   ga_ecl4rvhouur2 -->|"uses"| ga_dn764igw45qb
 ```
 
-As of Slatebox/slatebox @ 6f5105c.
+As of Slatebox/slatebox @ fa5ca14.
 
 Billing and accounts: Manages billing balances, pricing structures, payment flows, and user profiles. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
+
+Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Speedometer by Rizalwale.

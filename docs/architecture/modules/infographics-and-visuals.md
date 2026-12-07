@@ -26,7 +26,7 @@ flowchart LR
   ga_kjh5r23wolxy -->|"uses"| ga_bhujqwehryvr
 ```
 
-As of Slatebox/slatebox @ 6f5105c.
+As of Slatebox/slatebox @ fa5ca14.
 
 Infographics and visuals: Builds slide presentations, imports raw diagram scripts, manages layouts, and governs native voice controls. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 

@@ -2,7 +2,7 @@
 
 This is the overall software system compiled from the Slatebox codebase.
 
-This file is kept by the Living architecture recipe from Slatebox/slatebox as of 6f5105c. Edits people make on the architecture slates are kept on the next update.
+This file is kept by the Living architecture recipe from Slatebox/slatebox as of fa5ca14. Edits people make on the architecture slates are kept on the next update.
 
 ## System context
 
@@ -97,6 +97,7 @@ These are terminal-based applications that users can install and execute. 5 comp
 - Web application → Application server: calls methods and subscribes (DDP)
 - Collaboration sync → Database: reads and writes (MongoDB)
 - Database initializer → Database: sets up (MongoDB)
+- Integration server → Application server: calls the API (HTTPS)
 - Network proxy → Application server: routes requests to (HTTPS)
 - Administrators → Command-Line tools: installs and upgrades (shell)
 - External agents → Integration server: calls tools (MCP)

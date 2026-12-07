@@ -40,7 +40,7 @@ flowchart LR
   ga_upyvrywi7he2 <-->|"reads and writes / uses"| ga_6lauvoy34fsf
 ```
 
-As of Slatebox/slatebox @ 6f5105c.
+As of Slatebox/slatebox @ fa5ca14.
 
 Enterprise integrations: Implements secure high-availability integrations, custom connection hubs, provider connectors, and Kubernetes services. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 

@@ -35,14 +35,14 @@ flowchart LR
   ga_7raef7lcg7iv -->|"uses 5 outside services"| ga_t5qgodsapgam
   ga_bloi6wd4ll5s -->|"works in the browser [HTTPS]"| ga_grdjte5oa7ao
   ga_fq5strccolt5 -->|"calls tools [MCP]"| ga_fqdnwzaceawh
-  ga_grdjte5oa7ao -->|"routes requests to [HTTPS]"| ga_7raef7lcg7iv
+  ga_fqdnwzaceawh -->|"calls the API [HTTPS]"| ga_7raef7lcg7iv
   ga_kl7cqwgxwwzy -->|"calls the API [HTTPS]"| ga_7raef7lcg7iv
   ga_rhv4wnbz5f5f -->|"calls methods and subscribes [DDP]"| ga_7raef7lcg7iv
   ga_rhv4wnbz5f5f -->|"reads code [HTTPS]"| ga_t5qgodsapgam
   ga_zpvpufbcnhai -->|"sets up [MongoDB]"| ga_jhxn5tqfruyx
 ```
 
-As of Slatebox/slatebox @ 6f5105c.
+As of Slatebox/slatebox @ fa5ca14.
 
 Outside services: Workplace tools, Agent model providers, Video call services, Cloud infrastructure services, External services (each drawn on System context).
 

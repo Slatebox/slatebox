@@ -21,6 +21,8 @@ flowchart LR
   ga_wn5kasseruvn -->|"uses"| ga_unh33mt5usb3
 ```
 
-As of Slatebox/slatebox @ 6f5105c.
+As of Slatebox/slatebox @ fa5ca14.
 
 Learning and courses: Coordinates classroom integrations, courses catalog, lessons builder, and educational tools. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
+
+Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Server by YOSHA.
