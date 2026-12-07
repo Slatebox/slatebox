@@ -13,7 +13,7 @@ import { createLibraryCore } from './core.mjs'
 import { seedBuiltins, seedRecipeBuiltins } from './builtins.mjs'
 import { seedShowcase } from './showcase.mjs'
 import { seedCatalogDecks } from './catalog-decks.mjs'
-import { seedInfographicShowcase } from './infographic-showcase.mjs'
+import { pinLatestHere, seedInfographicShowcase } from './infographic-showcase.mjs'
 import { seedSecurityTemplates } from './security-pack.mjs'
 import { seedLibrarySlates } from './slate-pack.mjs'
 import { applyPlanToJSON } from 'slateboxjs/operations'
@@ -182,7 +182,9 @@ export function seedLibraryInfographics() {
   // hidden by the one switch (flag.mjs infographicsVisible): leave every built-in as it is (nothing unpublished), so
   // turning them visible again needs no re-seed
   if (infographicsHiddenHere()) return Promise.resolve({ created: [], updated: [], unchanged: [], unpublished: [], skipped: [], hidden: true })
-  return seedInfographicShowcase({ items: raw(LibraryItems), versions: raw(LibraryVersions), events: raw(LibraryEvents), newId: () => Random.id(), apply: applyPlanToJSON, env: Meteor.settings.public?.env, on: libraryInfographicsHere })
+  // the credit on each built-in links to its page here; the pin holds what posters show until it is bumped
+  const origin = Meteor.settings.public?.baseUrl || Meteor.absoluteUrl().replace(/\/$/, '')
+  return seedInfographicShowcase({ items: raw(LibraryItems), versions: raw(LibraryVersions), events: raw(LibraryEvents), newId: () => Random.id(), apply: applyPlanToJSON, env: Meteor.settings.public?.env, on: libraryInfographicsHere, origin, pin: pinLatestHere() ? 'latest' : 'hold' })
 }
 
 /** The product-security templates (threat model, CRA Annex VII, FDA views) as published library slates, refreshed at every start. */

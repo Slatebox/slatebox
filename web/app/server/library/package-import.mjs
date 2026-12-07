@@ -11,10 +11,11 @@
 // administrator of this server asks for it, published to everyone here. Its upstream (where it came from, which
 // version, its author and license) is kept on it and on every copy made from it. Copy makes the person's own copy at
 // once, through library.fork (a course: Start course, a project of their own).
-import { BUILTIN_AUTHOR, LIBRARY_LIMITS, libraryError, licenseOnCopy, listedKinds, readMeta, slugify } from '../../imports/api/common/library-model.mjs'
+import { BUILTIN_AUTHOR, LIBRARY_FORMATS, LIBRARY_LIMITS, libraryError, licenseOnCopy, listedKinds, readMeta, slugify } from '../../imports/api/common/library-model.mjs'
 import { checkRecord, readRecord } from '../../imports/api/common/infographics/model.mjs'
 import { sanitizeArtwork } from 'slateboxjs/operations'
 import { isIndexable, isPublicCourse } from '../../imports/api/common/learn/public-course-model.mjs'
+import { publicSources } from '../../imports/api/common/infographics/public-sources.mjs'
 import { PACKAGE_KINDS, buildPackage, inlineAssets, rehostAssets, signPackage, verifyPackage, licenseOf } from './package.mjs'
 import { checkSize, contentHash, snapshotDeck, snapshotSlate, snapshotWorkshop } from './snapshot.mjs'
 import { checkAllowance, spendAllowance } from './uses.mjs'
@@ -50,7 +51,9 @@ export function createLibraryPackages(deps) {
   const { items, versions, events, counters = null, newId, now = Date.now, appOrigin = () => '', loadUser = async () => null, isReviewer = async () => false,
     fork, previewOf = () => ({}), hooks = () => ({}), infographicsOn = () => false } = deps
   // Infographics travel only where the library holds them (flag.mjs libraryInfographicsOn; on by default).
-  const kindHere = (kind) => kind !== 'infographic' || Boolean(infographicsOn())
+  // every package kind is here (an infographic is a slate: the generation switch never hides one)
+  const kindHere = (kind) => PACKAGE_KINDS.includes(kind)
+  void infographicsOn
   const at = () => new Date(now())
   const origin = () => String(appOrigin() || '').replace(/\/+$/, '')
 
@@ -68,7 +71,7 @@ export function createLibraryPackages(deps) {
   // ---------- library.catalog ----------
   /** What this server shares with everyone, lightly: no content, never an answer. 50 a page, oldest first. */
   async function catalog(_principal, input = {}) {
-    const listed = listedKinds({ infographicsOn: Boolean(infographicsOn()) })
+    const listed = listedKinds({})
     const kinds = input.kind ? (PACKAGE_KINDS.includes(input.kind) && listed.includes(input.kind) ? [input.kind] : []) : PACKAGE_KINDS.filter((kind) => listed.includes(kind))
     if (!kinds.length) return { items: [] }
     const selector = {
@@ -183,7 +186,7 @@ export function createLibraryPackages(deps) {
 
   // ---------- library.importPackage ----------
   // The content as this server would keep a version of its own: stripped and checked again, whatever the package says.
-  function cleanContent(kind, content) {
+  function cleanContent(kind, content, format = null) {
     if (kind === 'component') {
       let workshop
       try { workshop = validateWorkshop(structuredClone(content.workshop)) } catch (error) { throw fail(400, 'invalid_package', `This smart component's board does not check: ${error?.message || 'unreadable'}.`) }
@@ -193,8 +196,10 @@ export function createLibraryPackages(deps) {
     const slate = snapshotSlate(content.slate)
     const deck = content.deck ? snapshotDeck(content.deck) : null
     if (kind === 'presentation' && !deck) throw fail(400, 'invalid_package', 'This presentation package holds no presentation.')
-    if (kind === 'infographic') cleanInfographic(slate)
-    return { kind, slate, ...(deck && { deck }) }
+    if (format === 'infographic') cleanInfographic(slate)
+    // an infographic slate's sources are read again from its own provenance (never taken from the package as written)
+    const sources = format === 'infographic' ? publicSources(slate.options?.infographic) : null
+    return { kind, slate, ...(deck && { deck }), ...(sources && sources.length && { sources }) }
   }
 
   // An infographic package: its slate must hold a record that checks (model.mjs), and every artwork note's SVG is written
@@ -202,7 +207,7 @@ export function createLibraryPackages(deps) {
   // is dropped from its note (the note stays, as a plain shape); nothing else of the slate changes.
   function cleanInfographic(slate) {
     const record = readRecord(slate)
-    if (!record || !checkRecord(record).ok) throw fail(400, 'invalid_package', 'This infographic package holds no infographic that checks.')
+    if (!record || !checkRecord(record).ok) throw fail(400, 'invalid_package', 'This infographic package holds no infographic provenance that checks.')
     for (const node of Array.isArray(slate.nodes) ? slate.nodes : []) {
       const options = node?.options
       if (!options || options.svgContent === undefined || options.svgContent === null || options.svgContent === '') continue
@@ -232,7 +237,8 @@ export function createLibraryPackages(deps) {
     if (!raw) throw fail(400, 'invalid_request', 'Send the package (package), or name an item of the Slatebox library (remote.itemId).', { field: 'package' })
     const { pkg, signature } = await verifyPackage(raw, { didDocumentFor: h.didDocumentFor || (async () => null) })
     const kind = pkg.item.kind
-    if (!kindHere(kind)) throw fail(409, 'infographics_off', 'Infographics are not in the library on this server.')
+    if (!kindHere(kind)) throw fail(400, 'invalid_package', 'This server does not take that kind of library item.')
+    const format = LIBRARY_FORMATS.includes(pkg.item.format) ? pkg.item.format : null
     if (kind === 'course' && !h.importCourse) throw fail(409, 'course_unavailable', 'Courses can’t be brought into this server just now. Try again in a moment.')
     const reviewer = await isReviewer(principal.userId)
     const publish = input.publish === true
@@ -259,7 +265,7 @@ export function createLibraryPackages(deps) {
       credits: (Array.isArray(pkg.attribution?.credits) ? pkg.attribution.credits : []).slice(0, 64).map((credit) => (typeof credit === 'string' ? plain(credit, 300) : cleanLink(credit))),
     }
     const item = {
-      _id: id, kind, origin: 'imported', status, reviewStatus: null, slug: slugify(meta.title, id),
+      _id: id, kind, ...(format && { format }), origin: 'imported', status, reviewStatus: null, slug: slugify(meta.title, id),
       title: meta.title, summary: meta.summary, ...(meta.description && { description: meta.description }), ...(meta.category && { category: meta.category }),
       categoryLocked: false, synonyms: meta.synonyms || [], authorId: principal.userId, authorName: upstream.author,
       provenance: { upstream }, attribution, license: licenseOnCopy(pkg.license.id, pkg.license.id),
@@ -272,7 +278,7 @@ export function createLibraryPackages(deps) {
       content = made.content
       Object.assign(item, { versionCount: made.version, preview: previewOf(made.content), ...(publish ? { publishedVersion: made.version, publishedAt: at(), publishedCount: 1 } : { pendingVersion: made.version }) })
     } else {
-      content = cleanContent(kind, pkg.content)
+      content = cleanContent(kind, pkg.content, format)
       // too large is refused before a picture is stored: a refused import leaves nothing behind (and spends no allowance)
       checkSize(content)
       if (h.storeAsset && Object.keys(pkg.assets || {}).length) content = await rehostAssets(content, pkg.assets, { store: (asset) => h.storeAsset(principal, asset) })

@@ -1,9 +1,9 @@
-// infographics.update (docs/infographics-contract.md §8): changes a slate's infographic as data, never as pixels:
-// sections replaced, added, removed or reordered, the title or key message, a theme, layout or frame, or in the
-// person's words (instructions: the agent answers with such a patch, one agent request). Only what changed is drawn
-// again: one section's data → that section (AppA's recompileSection, keeping notes moved by hand); anything else → the
-// page, in its frame, keeping a hero picture. A number the person types in is theirs only when their words hold it.
-// It lands as every edit does: a person's save is one edit, an agent's a suggestion people keep or discard.
+// infographics.update (docs/infographics-contract.md §8, §12): re-lay out an infographic slate from its facts, changed
+// as data: sections replaced, added, removed or reordered, the title or key message, a theme, layout or frame, or in
+// the person's words (instructions: the agent answers with such a patch, one agent request). The page is laid out
+// again from the provenance and the facts, and ALWAYS lands as a suggestion people keep or discard: never on its own,
+// never as a listener. After an infographic is made it is a slate: small changes are ordinary slate edits (edit_slate).
+// A number the person types in is theirs only when their words hold it.
 import { defineAction } from '../registry.mjs'
 import { problem } from '../errors.mjs'
 import { shareIdInput } from '../slate-schemas.mjs'
@@ -13,9 +13,10 @@ import { applyPatch, PATCH_PROPERTIES } from '../../infographics/edit.mjs'
 import { agentFacts, needsApproval, speaksForPerson, withApprovals } from '../../infographics/facts.mjs'
 import { HERO_SLOTS } from '../../infographics/hero.mjs'
 import { patchFromWords } from '../../infographics/pipeline.mjs'
-import { landOnSlate, notesIn } from '../../infographics/land.mjs'
+import { notesIn, suggestOnSlate } from '../../infographics/land.mjs'
 import { landingOperations } from './create.mjs'
-import { TOOLSET, approveInput, asProblem, askFor, configOf, contentInput, costOutput, recordOf, run, serviceOf } from './shared.mjs'
+import { placedNoteIds } from '../../../imports/api/common/infographics/compile.mjs'
+import { TOOLSET, approveInput, askFor, configOf, contentInput, costOutput, recordOf, run, serviceOf } from './shared.mjs'
 
 const PATCH_KEYS = Object.keys(PATCH_PROPERTIES)
 
@@ -25,16 +26,12 @@ const keptApprovals = (facts, before = []) => facts.map((f) => {
   return was?.approved === true && was.status === 'unsourced' && was.text === f.text && was.display === f.display ? { ...f, approved: true } : f
 })
 
-/** The notes the infographic placed (its sections' and its frame), but a hero picture and its label and credit. */
+/** The notes the infographic placed (its sections' and its page's), but a hero picture and its label and credit. */
 export function infographicNotes(slate, record) {
-  const sections = new Set(Object.keys(record.sections || {}))
-  const groups = new Set(Object.values(record.sections || {}).map((s) => s.groupId).filter(Boolean))
   const keep = new Set([record.hero?.mode === 'raster' ? record.hero.noteId : null].filter(Boolean))
-  return (slate.nodes || []).filter((node) => {
-    const o = node?.options || {}
-    if (!o.id || keep.has(o.id) || [HERO_SLOTS.label, HERO_SLOTS.credit].includes(o.sbPart?.slot)) return false
-    return o.id === record.frame?.noteId || sections.has(o.sbPart?.section) || groups.has(o.groupId)
-  }).map((node) => node.options.id)
+  const groups = Object.fromEntries(Object.entries(record.sections || {}).map(([id, sec]) => [id, sec.groupId]))
+  const byId = new Map((slate.nodes || []).map((n) => [String(n?.options?.id), n?.options || {}]))
+  return placedNoteIds(slate, record, null, groups).filter((id) => !keep.has(id) && ![HERO_SLOTS.label, HERO_SLOTS.credit].includes(byId.get(id)?.sbPart?.slot))
 }
 
 /** The frame's top left, where the page is drawn again. */
@@ -42,8 +39,8 @@ const originOf = (record) => ({ x: record.frame?.box?.x ?? 0, y: record.frame?.b
 
 export default defineAction({
   id: 'infographics.update',
-  title: 'Change an infographic',
-  description: 'Change a slate\'s infographic as data: replace, add, remove or reorder sections (each { id, kind, heading?, data }, numbers as { fact } references), change the title or key message, pick another styleId, layout or frame, or say it in words (instructions; one agent request). Only what changed is drawn again, and notes moved by hand keep their place. newFacts adds numbers the person gave. On a slate an agent\'s change is a suggestion people keep or discard. Numbers no source holds need the person\'s yes (approve).',
+  title: 'Re-lay out an infographic slate from its facts',
+  description: 'An infographic is a slate: after it is made, edit it with the normal slate tools (get_slate, edit_slate). Use this only to re-lay out the whole page from its facts, changed as data: replace, add, remove or reorder sections (each { id, kind, heading?, data }, numbers as { fact } references), change the title or key message, pick another styleId, layout or frame, or say it in words (instructions; one agent request). The page is laid out again and ALWAYS comes back as a suggestion people keep or discard (never applied on its own). newFacts adds numbers the person gave. Numbers no source holds need the person\'s yes (approve).',
   toolset: TOOLSET,
   kind: 'write',
   openWorld: true,
@@ -86,8 +83,8 @@ export default defineAction({
   failure: { code: 'infographic_update_failed', message: 'The infographic could not be changed. Retry with the same key.' },
   tool: {
     name: 'update_infographic',
-    title: 'Change an infographic',
-    description: 'Change a slate\'s infographic as data (sections, words, theme, layout, frame) or in the person\'s words; only what changed is drawn again, as a suggestion people keep or discard.',
+    title: 'Re-lay out an infographic slate from its facts',
+    description: 'Re-lay out an infographic slate from its facts, changed as data (sections, words, theme, layout, frame) or in the person\'s words; always a suggestion people keep or discard. For small changes edit the slate with edit_slate: an infographic is a slate.',
   },
   async handler(principal, input, ctx) {
     const service = serviceOf(ctx.deps)
@@ -130,38 +127,20 @@ export default defineAction({
     if (waiting.length) throw problem(409, 'needs_approval', `${waiting.length} ${waiting.length === 1 ? 'number has' : 'numbers have'} no source. Ask the person whether to use ${waiting.length === 1 ? 'it' : 'them'}, then pass the ids they accept as approve.`, { details: { facts: askFor(next.facts, waiting) } })
     if (!all && !changed.size) return { status: 200, body: { ok: true, mode: ctx.mode, shareId: slate.shareId, revision: slate.revision ?? 0, outcome: 'unchanged', redrawn: [], ...(summary && { summary }), notes, ...(cost && { cost }), message: notes[0] || 'Nothing to change.' } }
     const nextRecord = { ...record, content: next, styleId: look.styleId || record.styleId, layout: look.layout || record.layout }
-    let operations
-    let redrawn
-    // one section's data: that section drawn again (AppA's recompileSection keeps hand-placed notes); else the page
-    let sectionOps = null
-    if (!all && typeof service.recompileSection === 'function') {
-      try {
-        sectionOps = []
-        for (const id of changed) sectionOps.push(...(await service.recompileSection(nextRecord, id, slate)))
-      } catch (error) {
-        if (!/is not built yet/.test(error?.message || '')) throw asProblem(error)
-        sectionOps = null
-      }
-    }
-    if (!sectionOps) {
-      const compiled = await run(() => service.compile(next, { styleId: nextRecord.styleId, layout: nextRecord.layout, frame: look.frame || record.frame.preset, origin: originOf(record), seed: record.seed ?? 1 }))
-      const gone = infographicNotes(slate, record)
-      const landing = landingOperations(compiled, { ...(record.hero && { hero: record.hero }), ...(record.prompts && { prompts: record.prompts }) })
-      operations = [...(gone.length ? [{ kind: 'delete_nodes', target: { ids: gone } }] : []), ...landing.operations]
-      redrawn = ['all']
-    } else {
-      operations = sectionOps
-      if (!operations.some((op) => op.kind === 'update_slate' && op.changes?.infographic)) operations.push({ kind: 'update_slate', changes: { infographic: nextRecord } })
-      redrawn = [...changed]
-    }
-    const message = summary || 'Changed the infographic'
-    const landed = await landOnSlate(principal, slate, operations, ctx, { message, propose: ctx.mode === 'propose', suggestOnly: !person && Boolean(input.approve?.length) })
+    // the whole page laid out again from the facts (a re-layout, never a reflow that fights the person's edits)
+    const compiled = await run(() => service.compile(next, { styleId: nextRecord.styleId, layout: nextRecord.layout, frame: look.frame || record.frame.preset, origin: originOf(record), seed: record.seed ?? 1, prefix: record.prefix || undefined, creditLink: new URL('/canvas/' + slate.shareId, ctx.deps.appOrigin()).href }))
+    const gone = infographicNotes(slate, record)
+    const landing = landingOperations(compiled, { ...(record.hero && { hero: record.hero }), ...(record.prompts && { prompts: record.prompts }), ...(record.from && { from: record.from }) })
+    const operations = [...(gone.length ? [{ kind: 'delete_nodes', target: { ids: gone } }] : []), ...landing.operations]
+    const redrawn = all ? ['all'] : ['all', ...changed]
+    const message = summary || 'Laid the infographic out again from its facts'
+    const landed = await suggestOnSlate(principal, slate, operations, ctx, { message })
     return {
       status: landed.status,
       body: {
         ok: true, mode: ctx.mode, shareId: slate.shareId, revision: landed.body.revision ?? 0, outcome: landed.body.outcome, redrawn,
         ...(summary && { summary }), notes, ...(landed.body.suggestions && { suggestions: landed.body.suggestions }), ...(ctx.mode === 'preview' && { operations }), ...(cost && { cost }),
-        message: `${landed.body.outcome === 'suggested' ? 'Suggested' : landed.body.outcome === 'preview' ? 'Would change' : 'Changed'} ${redrawn[0] === 'all' ? 'the infographic' : `${redrawn.length} ${redrawn.length === 1 ? 'section' : 'sections'}`} (${notesIn(operations)} notes drawn again).`,
+        message: `${landed.body.outcome === 'preview' ? 'Would suggest' : 'Suggested'} the page laid out again from its facts (${notesIn(operations)} notes) for people to keep or discard.`,
       },
     }
   },

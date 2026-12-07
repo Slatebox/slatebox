@@ -131,12 +131,12 @@ test('export_infographic: pptx makes a file (201) with a download address; the f
   assert.equal(png.body.scale, 4)
 })
 
-test('a slate that is not an infographic, a stranger and a bad format are refused', async (t) => {
+test('any slate exports (an empty one has nothing to draw), a stranger and a bad format are refused', async (t) => {
   const call = await serve(t)
   const { token } = await world.mint()
   const plain = await call('/api/v1/slates/Plain1/infographic/export', token, { format: 'pptx' })
   assert.equal(plain.status, 422)
-  assert.equal(plain.body.error?.code ?? plain.body.code, 'not_an_infographic')
+  assert.equal(plain.body.error?.code ?? plain.body.code, 'no_frame')
   const { token: strangers } = await world.mint(['slates:read'], 'stranger')
   assert.ok([403, 404].includes((await call('/api/v1/slates/Info1/infographic/export', strangers, { format: 'pptx' })).status))
   assert.equal((await call('/api/v1/slates/Info1/infographic/export', token, { format: 'gif' })).status, 400)

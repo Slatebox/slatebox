@@ -117,15 +117,20 @@ test('timeline: events are evenly spaced along the rail, across or down', () => 
   steps.forEach((g) => near(g, steps[0], 1e-9))
 })
 
-test('process: numbered steps with an arrow between each pair, a row when there is room, else a column', () => {
+test('process: numbered steps joined by a real connector between each pair (no drawn arrows), a row when there is room, else a column', () => {
   const s = section(BILL, 'steps')
   const row = KINDS.process.layout(s.data, { ...BOX, w: 960 }, ctxFor(BILL))
   const badges = row.filter((p) => p.slot === 'badge')
   assert.deepEqual(badges.map((b) => b.note.text), ['1', '2', '3', '4', '5'])
-  assert.equal(row.filter((p) => p.slot === 'arrow').length, 4)
+  assert.equal(row.filter((p) => p.slot === 'arrow').length, 0)
+  assert.deepEqual(badges.slice(0, 4).map((b) => b.connectTo && [b.connectTo.slot, b.connectTo.index]), [['badge', 1], ['badge', 2], ['badge', 3], ['badge', 4]])
+  assert.equal(badges[4].connectTo, undefined)
+  assert.equal(badges[0].connectTo.line.showChildArrow, true)
   assert.ok(badges.every((b) => b.note.y === badges[0].note.y))
   const column = KINDS.process.layout(s.data, { ...BOX, w: 400 }, ctxFor(BILL))
   const down = column.filter((p) => p.slot === 'badge')
+  assert.equal(column.filter((p) => p.slot === 'arrow').length, 0, 'no drawn spine')
+  assert.equal(down.filter((b) => b.connectTo).length, 4)
   assert.ok(down.every((b) => b.note.x === down[0].note.x))
   assert.ok(down.every((b, i) => i === 0 || b.note.y > down[i - 1].note.y))
 })

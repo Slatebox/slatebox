@@ -17,16 +17,16 @@
 // Pure: no Meteor, no database. Tested in scripts/library-package.test.mjs.
 import { createHash, createPublicKey, verify as edVerify } from 'node:crypto'
 import { canonicalJson, mapStrings, scrubSecrets } from '../team-export/format.mjs'
-import { BUILTIN_AUTHOR, LIBRARY_LICENSE, LIBRARY_LICENSES, isLibraryLicense, libraryError } from '../../imports/api/common/library-model.mjs'
+import { BUILTIN_AUTHOR, LIBRARY_FORMATS, LIBRARY_LICENSE, LIBRARY_LICENSES, isLibraryLicense, libraryError } from '../../imports/api/common/library-model.mjs'
 import { publicKeyBytes } from '../credentials/keys.mjs'
 
 export const PACKAGE_FORMAT = 'slatebox-library-package'
 export const PACKAGE_VERSION = 1
 export const PACKAGE_FILE_SUFFIX = '.slatebox.json'
 export const PACKAGE_MEDIA_TYPE = 'application/vnd.slatebox.library-package+json'
-// What a package may hold: integrations keep their own pull (enterprise/server/cloud-library.mjs), recipes need the
-// enterprise hooks, and infographics stay where they are turned on.
-export const PACKAGE_KINDS = Object.freeze(['component', 'slate', 'presentation', 'infographic', 'course'])
+// What a package may hold: integrations keep their own pull (enterprise/server/cloud-library.mjs) and recipes need the
+// enterprise hooks. An infographic is a slate in the infographic format (item.format).
+export const PACKAGE_KINDS = Object.freeze(['component', 'slate', 'presentation', 'course'])
 export const PACKAGE_LIMITS = Object.freeze({ assetBytes: 2 * 1024 * 1024, packageBytes: 8 * 1024 * 1024, assets: 64, chain: 16, credits: 64 })
 // Only raster pictures travel: an SVG can carry script, and fonts and art are already in every image.
 export const ASSET_TYPES = Object.freeze(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
@@ -113,6 +113,7 @@ export function buildPackage({ item, version, origin, did = null, course = null,
     version: PACKAGE_VERSION,
     item: {
       kind: item.kind, title: plain(item.title, 80), summary: plain(item.summary, 160),
+      ...(LIBRARY_FORMATS.includes(item.format) && { format: item.format }),
       ...(item.description && { description: String(item.description).slice(0, 2000) }),
       ...(item.category && { category: item.category }),
       synonyms: Array.isArray(item.synonyms) ? item.synonyms.slice(0, 12) : [],
@@ -188,7 +189,8 @@ export async function verifyPackage(input, { didDocumentFor = async () => null, 
   if (pkg.format !== PACKAGE_FORMAT) throw bad('This file is not a Slatebox library package.')
   if (!Number.isInteger(pkg.version)) throw bad('This package has no format version.')
   if (pkg.version > PACKAGE_VERSION) throw fail(422, 'unsupported_version', 'This package was made by a newer Slatebox. Update this server to bring it in.')
-  if (!PACKAGE_KINDS.includes(pkg.item?.kind)) throw bad('Only smart components, slates, presentations, infographics and courses come in as library packages.', { field: 'item.kind' })
+  if (!PACKAGE_KINDS.includes(pkg.item?.kind)) throw bad('Only smart components, slates (infographics among them), presentations and courses come in as library packages.', { field: 'item.kind' })
+  if (pkg.item.format !== undefined && !LIBRARY_FORMATS.includes(pkg.item.format)) throw bad('This package names a format this server does not know.', { field: 'item.format' })
   if (pkg.content?.kind !== pkg.item.kind) throw bad('This package\'s content does not match its kind.', { field: 'content.kind' })
   if (!isLibraryLicense(pkg.license?.id)) throw bad('This package names no license this server knows (CC BY 4.0, CC BY-SA 4.0 or CC0).', { field: 'license' })
   if (typeof pkg.item.title !== 'string' || !pkg.item.title.trim()) throw bad('This package\'s item has no title.', { field: 'item.title' })
@@ -215,7 +217,7 @@ export async function verifyPackage(input, { didDocumentFor = async () => null, 
 
 /** What a catalog lists of a package without fetching it: never its content, course or keys. */
 export const catalogEntryOf = (pkg) => ({
-  kind: pkg.item.kind, title: pkg.item.title, summary: pkg.item.summary, ...(pkg.item.category && { category: pkg.item.category }),
+  kind: pkg.item.kind, ...(LIBRARY_FORMATS.includes(pkg.item.format) && { format: pkg.item.format }), title: pkg.item.title, summary: pkg.item.summary, ...(pkg.item.category && { category: pkg.item.category }),
   author: pkg.attribution?.author || BUILTIN_AUTHOR, license: pkg.license?.id, version: pkg.item.version, digest: pkg.digest,
   itemId: pkg.source.itemId, origin: pkg.source.origin,
 })

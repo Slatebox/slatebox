@@ -23,9 +23,10 @@ export function webAddress(ref) {
   }
 }
 
-/** record: slate.options.infographic (v 1). → [{ kind: 'url'|'document'|'slate', title, url? }] */
+/** record: slate.options.infographic (v2 provenance, or a v1 record). → [{ kind: 'url'|'document'|'slate', title, url? }] */
 export function publicSources(record) {
-  const facts = Array.isArray(record?.content?.facts) ? record.content.facts : []
+  const content = record?.provenance?.content || record?.content
+  const facts = Array.isArray(content?.facts) ? content.facts : []
   const out = []
   const seen = new Set()
   for (const fact of facts) {

@@ -11,6 +11,15 @@
 import { applyToCanvas, canvasEdit, canvasEditRoute, suggestToCanvas } from '../actions/slate-operations.mjs'
 import { applyAll, createImportedSlate } from '../actions/slate-import-core.mjs'
 import { problem } from '../actions/errors.mjs'
+import { isCreditNote, linkCredit } from '../../imports/api/common/infographics/model.mjs'
+
+export { isCreditNote, linkCredit }
+
+/** The credit link's update for a slate already holding the notes: its own canvas. → an update_nodes operation, or null. */
+export function creditLinkOperation(slate, url) {
+  const ids = (slate?.nodes || []).map((n) => n?.options).filter((o) => o?.id && isCreditNote(o)).map((o) => String(o.id))
+  return ids.length && /^https?:\/\/\S+$/.test(String(url || '')) ? { kind: 'update_nodes', target: { ids }, changes: { link: url } } : null
+}
 
 /** The Slatebox agent, making what a person asked for: its suggestions are filed under its name (one per person). */
 export const infographicAgent = (principal) => ({
@@ -37,7 +46,8 @@ export async function landOnNewSlate(principal, user, operations, ctx, { name, m
   const start = { options: { name: String(name || 'Infographic').slice(0, 200), description: '' }, nodes: [] }
   const { slate } = applyAll(ctx.deps, start, [{ message, operations }], message)
   if (ctx.mode === 'preview') return { status: 200, body: { shareId: null, url: null, revision: 0, outcome: 'preview' } }
-  const made = await createImportedSlate(principal, user, slate, { deps: ctx.deps, now: ctx.now, projectId, source: 'infographic' })
+  // the credit links to the new slate's own canvas, written in the same edit that makes it
+  const made = await createImportedSlate(principal, user, slate, { deps: ctx.deps, now: ctx.now, projectId, source: 'infographic', prepare: (content, { url }) => linkCredit(content, url) })
   return { status: 201, body: { ...made, outcome: 'saved' } }
 }
 
@@ -93,4 +103,15 @@ export async function landOnSlate(principal, slate, operations, ctx, { message, 
       ...(noted.body.suggestion && { suggestions: [noted.body.suggestion] }),
     },
   }
+}
+
+/**
+ * A re-layout's landing: ALWAYS a suggestion people keep or discard (an agent's, or a person's filed as the Slatebox
+ * agent's), never a direct save; mode preview places nothing. 501 where this server takes no suggestions.
+ */
+export async function suggestOnSlate(principal, slate, operations, ctx, { message }) {
+  if (ctx.mode === 'preview') return landOnSlate(principal, slate, operations, ctx, { message })
+  if (!(ctx.deps.suggestions && ctx.deps.presence?.identify)) throw problem(501, 'not_available', 'Suggestions are not available on this server, so a re-layout cannot be offered to keep or discard.')
+  if (principal.kind === 'agent') return landOnSlate(principal, slate, operations, ctx, { message, suggestOnly: true })
+  return landOnSlate(principal, { ...slate }, operations, { ...ctx, mode: 'save' }, { message, propose: true })
 }

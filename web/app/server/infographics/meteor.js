@@ -25,7 +25,7 @@ import { cleanPhoto } from '../common/photo-clean.mjs'
 import { surfaceFor } from '../methods/ai/connections.mjs'
 import { imagePolicyRefusal } from '../agent-policy/images.mjs'
 import { METER_FEATURES, REQUEST_FEATURES } from '../../imports/api/common/infographics/contract.mjs'
-import { compile, compileVariants, plansOf, recompileSection } from '../../imports/api/common/infographics/compile.mjs'
+import { compile, compileVariants, plansOf, relayout } from '../../imports/api/common/infographics/compile.mjs'
 import { checkContent } from '../../imports/api/common/infographics/model.mjs'
 import { themeById } from '../../imports/api/common/infographics/themes.mjs'
 import { infographicsConfig } from './config.mjs'
@@ -231,7 +231,7 @@ export function createInfographicsService({ storePicture }) {
     // AppA's compiler and model, AppB's themes (docs/infographics-contract.md §9 cross-builder calls)
     compile,
     compileVariants,
-    recompileSection,
+    relayout,
     checkContent,
     themeById,
   }
