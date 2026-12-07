@@ -19,7 +19,7 @@ import { audit } from '../audit/recorder.mjs'
 import { slateSaveCore } from '../slate-save'
 import { deleteOwnedSlate, generateSlateShareId } from '../methods/slates'
 import { projectAccess } from './access-meteor'
-import { createProjectsCore } from './core.mjs'
+import { createProjectsCore, starterSweepHours } from './core.mjs'
 import { SLATE_CHANGES_PUBLICATION, WATCHED_SLATE_FIELDS, createSlateChangesPublisher } from './slate-changes.mjs'
 import { projectsHost } from './host.mjs'
 
@@ -83,6 +83,15 @@ export const projectOrganizer = createProjectOrganizer({
   withTransaction: inTransaction,
   newId: () => Random.id(),
   now: () => new Date(),
+})
+
+// Starter drives (core.mjs) still untouched past settings.projects.unusedStarterHours (24 by default) go, hourly.
+Meteor.startup(() => {
+  Meteor.setInterval(() => {
+    projectsCore.sweepStarters({ olderThanMs: starterSweepHours(Meteor.settings) * 3600000 })
+      .then(({ deleted }) => { if (deleted) console.info(`[projects] ${deleted} unused starter project(s) removed`) }) // eslint-disable-line no-console
+      .catch((error) => console.error('[projects] starter sweep', error?.message)) // eslint-disable-line no-console
+  }, 3600000)
 })
 
 // Someone invited to a project by address signs in with that address verified: the invitation

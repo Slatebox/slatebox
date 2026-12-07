@@ -1,7 +1,7 @@
 // /teach: a teacher's first run (imports/api/common/educator-start.mjs). One screen, three starts, each landing in a
 // working example in seconds: a class poll whose room opens on arrival (Join by phone: a QR code and a short code),
-// a lesson slate (warm-up, the big idea, practice, an exit ticket the phones rate), and a course (a project that is
-// a course, open on its Course tab, where the agent drafts the outline). The same three show when a school email is
+// a lesson slate (warm-up, the big idea, practice, an exit ticket the phones rate), and a course (the course builder,
+// where the agent drafts the outline; its project is made once the first steps are kept, so nothing is left empty). The same three show when a school email is
 // confirmed (EducationVerify.jsx) and from Profile › Education. Signed out, or a guest, it asks to sign in first and
 // comes back here (?to=teach). The poll start shows only where Join by phone is on: no dead controls.
 import React, { useRef, useState } from 'react'
@@ -20,11 +20,8 @@ import SchoolOutlined from '@mui/icons-material/SchoolOutlined'
 import AppPage from '../common/AppPage'
 import { AccountActions, AccountPanel, AccountSection, SPACE } from '../common/AccountLayout'
 import CONSTANTS from '../../api/common/constants'
-import { EDUCATOR_STARTS, START_ASKS, START_COURSE, startSlatePath } from '../../api/common/educator-start.mjs'
+import { EDUCATOR_STARTS, START_ASKS, START_COURSE_PATH, startSlatePath } from '../../api/common/educator-start.mjs'
 import { roomsHere } from '../../api/common/rooms/flag.mjs'
-import projectsApi from '../../api/client/projects'
-import learnApi from '../../api/client/learn'
-import { projectPath } from '../components/projects/projectsModel.mjs'
 
 const ICONS = { poll: PollOutlined, lesson: EventNoteOutlined, course: SchoolOutlined }
 const reasonOf = (error) => error?.reason || error?.message || 'That did not open. Try again.'
@@ -53,10 +50,9 @@ export function EducatorStarts() {
     setBusy(id)
     setError('')
     try {
+      // nothing is made here: the builder makes the course's project when its first steps are kept
       if (id === 'course') {
-        const project = await projectsApi.create({ name: START_COURSE.name })
-        await learnApi.setCourse({ projectId: project._id, course: { ...START_COURSE.course } })
-        navigate(projectPath(project._id))
+        navigate(START_COURSE_PATH)
         return
       }
       // The same start, tried again, names the same request: the server makes its slate once.

@@ -3,7 +3,8 @@
 // anyone who opens /teach. Pure data and reading, so the page, the server method and the tests share it.
 //   poll    a slate with a live poll on it; the room opens on arrival (?phones=1): a QR code and a short code
 //   lesson  a lesson slate: warm-up, the big idea, practice, an exit ticket (a 1 to 5 rating on the phones)
-//   course  a project that is a course, open on its Course tab, where the agent drafts the outline
+//   course  the course builder (/courses/new), where the agent drafts the outline with them: the course's project is
+//           made when they keep its first steps, never before (owner 2026-12-07: no empty course projects left behind)
 // Copy rules: plain words, US spelling, "agent" not "AI", no pay words (the education pages carry none).
 
 export const EDUCATOR_START_PATH = '/teach'
@@ -15,7 +16,7 @@ export const EDUCATOR_STARTS = Object.freeze([
   Object.freeze({ id: 'course', title: 'Make a course', line: 'Lessons with a knowledge check after each, in order. The agent drafts the outline with you.', cta: 'Make a course', busy: 'Making your course…' }),
 ])
 
-/** The starts that make a slate (educatorStart.create); a course is a project instead. */
+/** The starts that make a slate (educatorStart.create); a course is built in the course builder instead. */
 export const SLATE_STARTS = Object.freeze(['poll', 'lesson'])
 export const startOf = (id) => EDUCATOR_STARTS.find((start) => start.id === id) ?? null
 
@@ -38,8 +39,8 @@ export const START_ASKS = Object.freeze({
   lesson: Object.freeze({ kind: 'rating', publicPart: Object.freeze({ question: 'Exit ticket: how well do you understand today’s idea?', low: 'Not yet', high: 'I could teach it' }) }),
 })
 
-/** The course start: the project's name and its course record before the agent drafts the outline. */
-export const START_COURSE = Object.freeze({ name: 'My first course', course: Object.freeze({ title: 'My first course', level: 'intro', minutes: 30 }) })
+/** Where the course start goes: the course builder, which makes the project once the first steps are kept. */
+export const START_COURSE_PATH = '/courses/new'
 
 /** Where a slate start lands: the poll opens its room on arrival (CanvasToolbar reads ?phones=1 once). */
 export const startSlatePath = (id, shareId) => `/canvas/${shareId}${id === 'poll' ? '?phones=1' : ''}`

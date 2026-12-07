@@ -5,7 +5,7 @@
 import { createProjectsApi } from './api.mjs'
 
 export function createProjectsHost() {
-  const hooks = { deleted: [], accessLost: [] }
+  const hooks = { deleted: [], accessLost: [], holds: [] }
   let bound = null
   const live = () => {
     if (!bound) throw new Error('projects: the core is not ready yet (server/projects/meteor.js binds it at start)')

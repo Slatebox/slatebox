@@ -50,6 +50,9 @@ function setup({ connected = { github: true }, repos = ['acme/api', 'acme/web'],
   const w = createRecipeWorld({ recipes: [wizard, hookRecipe], vendors: { github: { tree: async () => ({ sha: 's', nodes: [], edges: [] }) } } })
   const made = []
   const forks = []
+  // the starter projects the wizard made (web/app/server/projects/core.mjs), and the names of the person's projects
+  const starters = new Set()
+  const names = []
   let bytes = 0
   const install = createInstallService({
     installs: w.store.installs, service: w.service, recipeFor: (i) => [wizard, hookRecipe].find((r) => r.manifest.id === i.recipeId) || (i.recipeId === 'custom' ? custom : null),
@@ -59,7 +62,22 @@ function setup({ connected = { github: true }, repos = ['acme/api', 'acme/web'],
     pickerOptions: async (_userId, picker) => (picker === 'repos' ? repos.map((value) => ({ value, label: value })) : []),
     roleFor: (userId, projectId) => w.projects.api.roleFor(userId, projectId),
     projectName: async (projectId) => (await w.projects.api.get(projectId))?.name || null,
-    createProject: async (principal, name) => { const id = w.projects.addDrive({ ownerId: principal.userId, name }); made.push(id); return id },
+    createProject: async (principal, name) => { const id = w.projects.addDrive({ ownerId: principal.userId, name }); made.push(id); starters.add(id); names.push(name); return id },
+    settleProject: async (projectId) => starters.delete(projectId),
+    // as the core's discardStarter: only a starter of the caller's, with no slate and no recipe on in it
+    discardProject: async (principal, projectId) => {
+      const drive = await w.projects.api.get(projectId)
+      if (!drive || !starters.has(projectId) || drive.ownerId !== principal.userId) return false
+      if ((await w.projects.api.listSlates(projectId)).length) return false
+      if ((await w.store.instances.find({ projectId }).toArray()).some((i) => i.state !== 'draft')) return false
+      await w.service.onProjectDeleted(projectId)
+      await w.projects.deleteDrive(projectId)
+      starters.delete(projectId)
+      return true
+    },
+    projectNames: async () => [...names],
+    installedFor: async (userId, recipeId) => (await w.store.instances.find({ ownerId: userId, recipeId }).toArray())
+      .filter((i) => i.state !== 'draft').map((i) => ({ projectId: i.projectId, config: i.config, projectName: names[made.indexOf(i.projectId)] || null })),
     libraryItem: async (_principal, itemId) => (itemId === 'item1' ? { itemId: 'item1', version: 2, title: 'Shared wizard', spec: { schema: 'slatebox.recipe/1', engine: 'test-wizard', name: 'Shared wizard', preset: { depth: 3 } } } : null),
     forkLibrary: async (principal, { itemId, projectId, name }) => {
       forks.push(itemId)
@@ -71,7 +89,7 @@ function setup({ connected = { github: true }, repos = ['acme/api', 'acme/web'],
     isGuest: async (userId) => guests.includes(userId),
     random: (n) => Buffer.alloc(n, ++bytes),
   })
-  return { w, install, made, forks, ana: w.person('ana'), bo: w.person('bo') }
+  return { w, install, made, forks, starters, names, ana: w.person('ana'), bo: w.person('bo') }
 }
 
 test('an install id is 128 random bits, base64url', () => {
@@ -280,14 +298,93 @@ test('recipes off refuses up front; a guest is asked to make an account', async 
   await assert.rejects(() => install.start(w.agent('ana'), { key: 'test-wizard' }), (e) => e.code === 'session_required')
 })
 
-test('abandon forgets the setup; a draft its preview made stays to finish later', async () => {
-  const { w, install, ana } = setup()
+// Restated 2026-12-07 (owner: an empty "Living architecture: code" left in the sidebar by a setup never turned
+// on): the project the preview made goes with its draft when the setup is left; a draft in a project the person
+// chose still stays there to finish later.
+test('abandon (Cancel) forgets the setup and takes the project its preview made, with its draft; a chosen project keeps its draft', async () => {
+  const { w, install, ana, starters } = setup()
   const { installId } = await install.start(ana, { key: 'test-wizard' })
   const shown = await install.preview(ana, { installId })
+  assert.ok(starters.has(shown.projectId), 'the project the preview made is a starter')
   const out = await install.abandon(ana, { installId })
-  assert.deepEqual(out, { abandoned: true, instanceId: shown.instanceId, projectId: shown.projectId })
+  assert.deepEqual(out, { abandoned: true, discarded: true, instanceId: null, projectId: null })
   await assert.rejects(() => install.get(ana, { installId }), (e) => e.code === 'not_found')
-  assert.equal((await w.store.instances.findOne({ _id: shown.instanceId })).state, 'draft')
+  assert.equal(await w.projects.api.get(shown.projectId), null, 'no empty project left behind')
+  assert.equal(await w.store.instances.findOne({ _id: shown.instanceId }), null, 'nor its draft')
+
+  const mine = w.projects.addDrive({ ownerId: 'ana', name: 'Platform' })
+  const chosen = await install.start(ana, { key: 'test-wizard', projectId: mine })
+  const there = await install.preview(ana, { installId: chosen.installId })
+  const left = await install.abandon(ana, { installId: chosen.installId })
+  assert.deepEqual(left, { abandoned: true, discarded: false, instanceId: there.instanceId, projectId: mine })
+  assert.equal((await w.store.instances.findOne({ _id: there.instanceId })).state, 'draft', 'Finish setting up, later')
+  assert.ok(await w.projects.api.get(mine))
+})
+
+test('no stray projects: Turn on keeps the project it made; one gone before Turn on is made again at the preview', async () => {
+  const { w, install, ana, made, starters } = setup()
+  const first = await install.start(ana, { key: 'test-wizard' })
+  const shown = await install.preview(ana, { installId: first.installId })
+  // swept after a day untouched (or deleted): the setup makes its project and draft again
+  await w.service.onProjectDeleted(shown.projectId)
+  await w.projects.deleteDrive(shown.projectId)
+  starters.delete(shown.projectId)
+  const again = await install.preview(ana, { installId: first.installId })
+  assert.equal(made.length, 2)
+  assert.notEqual(again.projectId, shown.projectId)
+  assert.ok(await w.projects.api.get(again.projectId))
+  assert.ok(await w.store.instances.findOne({ _id: again.instanceId }))
+  const on = await install.turnOn(ana, { installId: first.installId })
+  assert.equal(on.on, true)
+  assert.equal(starters.has(again.projectId), false, 'turned on: the project is the person\'s, listed and never swept')
+  // and leaving the setup after Turn on never takes it
+  const left = await install.abandon(ana, { installId: first.installId })
+  assert.equal(left.discarded, false)
+  assert.ok(await w.projects.api.get(again.projectId))
+})
+
+test('no stray projects: a second setup of a recipe already on for the same repository offers that project; another repository gets a distinguishing name', async () => {
+  const { w, install, ana, made } = setup({ repos: ['acme/api'] })
+  const first = await install.start(ana, { key: 'test-wizard' })
+  await install.preview(ana, { installId: first.installId })
+  const on = await install.turnOn(ana, { installId: first.installId })
+  assert.equal((await w.projects.api.get(on.projectId)).name, 'Test wizard')
+  // the same repository again: refused with the project to open, nothing made
+  const second = await install.start(ana, { key: 'test-wizard' })
+  await assert.rejects(() => install.preview(ana, { installId: second.installId }), (e) => e.status === 409 && e.code === 'already_installed'
+    && e.message === 'You already have Test wizard for acme/api. Open it, or choose another repository.'
+    && e.details?.projectId === on.projectId && e.details?.action === 'open-project' && e.details?.path === `/projects/${on.projectId}`)
+  assert.equal(made.length, 1, 'no second project')
+  // another repository: its own project, named for the repository, never a second "Test wizard"
+  await install.set(ana, { installId: second.installId, patch: { picks: { repos: ['acme/web'] } } })
+  const other = await install.preview(ana, { installId: second.installId })
+  assert.equal(made.length, 2)
+  assert.equal((await w.projects.api.get(other.projectId)).name, 'Test wizard · acme/web')
+  // a third, for yet another repository, after a project already took that name too: a number, never the same name
+  await install.turnOn(ana, { installId: second.installId })
+  const third = await install.start(ana, { key: 'test-wizard' })
+  await install.set(ana, { installId: third.installId, patch: { picks: { repos: ['acme/web'] }, where: { newName: 'Test wizard · acme/web' } } })
+  await assert.rejects(() => install.preview(ana, { installId: third.installId }), (e) => e.code === 'already_installed', 'acme/web is on already: offered')
+  const fourth = await install.start(ana, { key: 'test-wizard' })
+  await install.set(ana, { installId: fourth.installId, patch: { picks: { repos: ['acme/docs'] }, where: { newName: 'Test wizard' } } })
+  const docs = await install.preview(ana, { installId: fourth.installId })
+  assert.equal((await w.projects.api.get(docs.projectId)).name, 'Test wizard · acme/docs')
+  const fifth = await install.start(ana, { key: 'test-wizard' })
+  await install.set(ana, { installId: fifth.installId, patch: { picks: { repos: ['acme/ops'] }, where: { newName: 'Test wizard · acme/docs' } } })
+  const ops = await install.preview(ana, { installId: fifth.installId })
+  assert.equal((await w.projects.api.get(ops.projectId)).name, 'Test wizard · acme/docs · acme/ops')
+})
+
+test('no stray projects: an earlier draft project is used again when it holds only that draft and the companions its settings made', async () => {
+  const { w, install, ana, made } = setup()
+  const first = await install.start(ana, { key: 'test-wizard' })
+  const one = await install.preview(ana, { installId: first.installId })
+  // Living architecture: code makes Diagrams as code companions beside its draft (service.mjs companionOf)
+  await w.store.instances.insertOne({ _id: 'companion1', recipeId: 'test-hooked', projectId: one.projectId, ownerId: 'ana', name: 'Companion', state: 'draft', companionOf: one.instanceId, config: {}, triggers: [], created: new Date(), rev: 0 })
+  const second = await install.start(ana, { key: 'test-wizard' })
+  const two = await install.preview(ana, { installId: second.installId })
+  assert.equal(made.length, 1, 'no second empty project for the same recipe')
+  assert.equal(two.projectId, one.projectId)
 })
 
 test('a vendor\'s return: the wizard\'s address only for the setup\'s own person', async () => {
