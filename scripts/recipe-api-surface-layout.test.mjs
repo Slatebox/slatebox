@@ -10,8 +10,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { applyPlanToJSON } from 'slateboxjs/operations'
-import { noteId, reconcileSlate } from '../enterprise/server/recipes/reconcile.mjs'
-import { apiSurface } from '../enterprise/recipes/github-architecture/render.mjs'
+import { boundsOf, fitZoom, layoutGraph, noteId, READABLE_ZOOM, reconcileSlate, VIEWPORT } from '../enterprise/server/recipes/reconcile.mjs'
+import { apiSurface, OTHER_ROUTES, routeGroups } from '../enterprise/recipes/github-architecture/render.mjs'
 
 const REPO = 'Slatebox/slatebox'
 // The owner's groups (a route's group is its first path segment, extract/routes.mjs).
@@ -38,7 +38,12 @@ const model = (routes, sha = '') => ({
     return { key: `api:${REPO}:${method} ${path}`, method, path, group, line: 1 }
   })),
 })
-const desired = (routes) => apiSurface(model(routes))
+// links resolved to their addresses, as the runner does before reconcile (runner.mjs linkOf)
+const resolved = (item) => (item.link?.url ? { ...item, link: item.link.url } : item)
+const desired = (routes) => {
+  const d = apiSurface(model(routes))
+  return { ...d, graph: { ...d.graph, nodes: d.graph.nodes.map(resolved) }, notes: d.notes.map(resolved) }
+}
 const apply = (slate, plans) => plans.reduce((s, plan) => applyPlanToJSON(s, plan, { requireMatches: false }).slate, slate)
 const own = (rows) => new Map(rows.map((r) => [r.noteId, r]))
 
@@ -59,7 +64,9 @@ const inside = (inner, outer) => inner.x >= outer.x && inner.y >= outer.y && inn
 const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 
 /** Every frame holds exactly its group's routes, behind them; no two frames touch; no frame is empty. */
-function assertTidy(slate, routes, label) {
+function assertTidy(slate, given, label) {
+  // the frames the render draws: groups of one route share the "Other routes" frame (routeGroups)
+  const routes = Object.fromEntries(routeGroups(model(given).endpoints).map(([group, list]) => [group, list.map((e) => `${e.method} ${e.path}`)]))
   const notes = new Map(slate.nodes.map((n) => [n.options.id, boxOf(n)]))
   const order = slate.nodes.map((n) => n.options.id)
   const frames = Object.keys(routes).map((g) => ({ group: g, box: notes.get(frameId(g)) }))
@@ -129,18 +136,67 @@ test('a frame dragged over its routes (the owner\'s "verify") goes back round th
 
 test('a frame left holding none of the recipe\'s notes is not left empty', () => {
   let { slate, owned } = step(ROUTES, { nodes: [] }, new Map())
-  // a person chose Stop updating on GET /livez: the note is theirs, and its frame holds nothing of the recipe's
-  const id = routeId('GET /livez')
-  owned.set(id, { ...owned.get(id), owner: 'person' })
+  // a person chose Stop updating on both Schemas routes: the notes are theirs, and the frame holds nothing of the recipe's
+  const id = routeId('GET /Schemas')
+  for (const r of ROUTES.Schemas) owned.set(routeId(r), { ...owned.get(routeId(r)), owner: 'person' })
   const run = reconcileSlate({ desired: desired(ROUTES), current: slate, owned, prefix: 'ga', instanceId: 'i1', slateId: 's1' })
   const after = apply(slate, run.plans)
-  assert.ok(!after.nodes.some((n) => n.options.id === frameId('livez')), 'the empty livez frame goes')
-  assert.ok(run.ownedRemovals.includes(frameId('livez')))
+  assert.ok(!after.nodes.some((n) => n.options.id === frameId('Schemas')), 'the empty Schemas frame goes')
+  assert.ok(run.ownedRemovals.includes(frameId('Schemas')))
   assert.ok(after.nodes.some((n) => n.options.id === id), 'the person\'s note stays')
   // and a later run does not draw it again around nothing
   const rows = new Map(owned)
   for (const r of run.ownedUpdates) rows.set(r.noteId, r)
   for (const x of run.ownedRemovals) rows.delete(x)
   const later = reconcileSlate({ desired: desired(ROUTES), current: after, owned: rows, prefix: 'ga', instanceId: 'i1', slateId: 's1' })
-  assert.ok(!later.plans.flatMap((p) => p.operations).some((op) => op.kind === 'add_nodes' && op.ids.includes(frameId('livez'))))
+  assert.ok(!later.plans.flatMap((p) => p.operations).some((op) => op.kind === 'add_nodes' && op.ids.includes(frameId('Schemas'))))
+})
+
+test('groups of one route share one "Other routes" frame, last (prod: frames named c, i, j, x)', () => {
+  const groups = routeGroups(model({ ...ROUTES, c: ['GET /c/:id'], i: ['GET /i/:id'], j: ['GET /j/:code'], x: ['GET /x/:id'] }).endpoints)
+  const names = groups.map(([g]) => g)
+  assert.deepEqual(names, ['Groups', 'Schemas', 'Users', 'attestations', 'device', 'verify', OTHER_ROUTES])
+  assert.deepEqual(groups.at(-1)[1].map((e) => e.path), ['/__vendor/:file', '/audit-export', '/c/:id', '/client.json', '/embed/:id', '/i/:id', '/j/:code', '/livez', '/openapi.json', '/x/:id'])
+  // one lone route keeps its own frame
+  assert.deepEqual(routeGroups(model({ Groups: ROUTES.Groups, livez: ['GET /livez'] }).endpoints).map(([g]) => g), ['Groups', 'livez'])
+})
+
+test('the slate is drawn as a diagram: the API as a gateway with its icon, routes colored by method', () => {
+  const d = desired(ROUTES)
+  const entry = d.graph.nodes.find((n) => n.key === `entry:${REPO}`)
+  assert.equal(entry.role, 'gateway')
+  assert.ok(entry.icon?.d, 'the API carries its role icon')
+  assert.ok(d.notes.some((n) => n.key === 'icons'), 'the icon is credited')
+  const color = (r) => d.graph.nodes.find((n) => n.text === r).colors.borderColor
+  assert.notEqual(color('GET /Groups'), color('POST /Groups'))
+  assert.notEqual(color('POST /Groups'), color('DELETE /Groups/:id'))
+})
+
+// prod 2026-12-07: 30 frames one under another, 8,200 points tall; the frames past y 5,000 pinned there
+const MANY = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`area${String(i).padStart(2, '0')}`, Array.from({ length: 3 + (i % 4) }, (_, k) => `GET /area${String(i).padStart(2, '0')}/r${k}`)]))
+
+test('thirty frames pack into rows near 16:10, not one tall column', () => {
+  const layout = layoutGraph(desired(MANY).graph)
+  const box = boundsOf(layout)
+  assert.ok(box.width / box.height > VIEWPORT.aspect / 2 && box.width / box.height < VIEWPORT.aspect * 2, `near 16:10 (${box.width} × ${box.height})`)
+  const xs = new Set([...layout.values()].map((p) => p.x))
+  assert.ok(xs.size > 4, 'more than one column of frames')
+  // denser than the one-column stack it replaces (fit-to-screen about 0.1 on prod)
+  assert.ok(fitZoom(box) > 0.15, `fit-to-screen zoom ${fitZoom(box)}`)
+  assert.ok(READABLE_ZOOM > 0)
+})
+
+test('notes moved past y 5,000 go where the layout puts them, and the next run changes nothing', () => {
+  const deep = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`deep${String(i).padStart(2, '0')}`, Array.from({ length: 12 }, (_, k) => `POST /deep${String(i).padStart(2, '0')}/r${k}`)]))
+  const routes = { ...MANY, ...deep }
+  let { slate, owned } = step(routes, { nodes: [] }, new Map())
+  // a big area that sorts first: every frame after it moves, many of them past y 5,000 (prod revision 23)
+  const grown = { aaa: Array.from({ length: 60 }, (_, k) => `GET /aaa/r${k}`), ...routes }
+  ;({ slate, owned } = step(grown, slate, owned))
+  const ys = slate.nodes.map((n) => n.options.yPos)
+  assert.ok(Math.max(...ys) > 5000, `the layout reaches past y 5,000 (${Math.max(...ys)})`)
+  assert.ok(ys.filter((y) => y === 5000).length < 3, 'no notes pinned at y 5,000')
+  assertTidy(slate, grown, 'after growing past y 5,000')
+  const again = step(grown, slate, owned)
+  assert.deepEqual(again.run.plans.flatMap((p) => p.operations), [], 'a run with nothing new sends nothing')
 })

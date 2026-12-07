@@ -289,6 +289,10 @@ export const MIN_NOTE = Object.freeze({ width: 120, height: 40 })
 // A note more than this far from where the recipe last put it was moved by a person.
 const MOVED_BY = 4
 const MAX_ROW = 2000
+// A note is at most 5,000 points wide or tall; where it sits is never capped (prod 2026-12-07: an API
+// surface's frames past y 5,000 were pinned there, on top of each other, and sent back every run).
+const MAX_NOTE = 5000
+const capSize = (k, v) => Math.round(k === 'width' || k === 'height' ? Math.min(MAX_NOTE, v) : v)
 // the longest a row may run (a column's height, in a mind map: aspect turned over), for these notes
 const rowLimit = (sizes, aspect = VIEWPORT.aspect) => {
   const area = sizes.reduce((sum, s) => sum + (s.width + LAYOUT.gapX) * (s.height + LAYOUT.gapY), 0)
@@ -368,6 +372,32 @@ export function layoutGraph(graph) {
     const height = Math.max(...[...size.values()].map((s) => s.height), LAYOUT.noteHeight)
     const cellW = width + LAYOUT.gapX
     const cellH = height + LAYOUT.gapY
+    // a grid kept whole (keepGrid: the API surface) packs its frames: each its own small grid, the
+    // frames in rows that wrap toward 16:10 (prod 2026-12-07: 30 frames one under the other drew a
+    // column 8,200 points tall, a plain list at fit-to-screen)
+    if (graph.keepGrid && graph.frames?.length) {
+      const pad = { left: 24, top: LAYOUT.frameTitle + 16, width: 48, height: LAYOUT.frameTitle + 40 }
+      const blocks = groups.map((group) => {
+        const columns = Math.max(1, Math.min(group.length, Math.ceil(Math.sqrt((group.length * cellH * VIEWPORT.aspect) / cellW))))
+        const rows = Math.ceil(group.length / columns)
+        return { group, columns, width: columns * cellW - LAYOUT.gapX + pad.width, height: rows * cellH - LAYOUT.gapY + pad.height }
+      })
+      const limit = rowLimit(blocks)
+      let x = 0
+      let y = 0
+      let tallest = 0
+      for (const b of blocks) {
+        if (x > 0 && x + b.width > limit) {
+          x = 0
+          y += tallest + LAYOUT.gapY
+          tallest = 0
+        }
+        b.group.forEach((key, k) => places.set(key, { x: x + pad.left + (k % b.columns) * cellW, y: y + pad.top + Math.floor(k / b.columns) * cellH, ...size.get(key) }))
+        x += b.width + LAYOUT.gapX
+        tallest = Math.max(tallest, b.height)
+      }
+      return places
+    }
     const columns = Math.max(1, Math.min(keys.length, Math.ceil(Math.sqrt((keys.length * cellH * VIEWPORT.aspect) / cellW))))
     let y = 0
     for (const group of groups) {
@@ -894,7 +924,7 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
         to = { x: p.x + shift.dx, y: p.y + shift.dy, width: sized ? p.width : note.width, height: sized ? p.height : note.height }
       }
       if (to) {
-        for (const k of ['x', 'y', 'width', 'height']) if (Math.round(note[k]) !== Math.round(to[k])) geometry[k] = Math.round(Math.min(5000, to[k]))
+        for (const k of ['x', 'y', 'width', 'height']) if (Math.round(note[k]) !== Math.round(to[k])) geometry[k] = capSize(k, to[k])
         moved.set(item.key, { ...to, id })
       }
     }
@@ -908,7 +938,7 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
         const of = onSlate.get(ofId)
         to = iconSpot(item.role, of, item.words, item.aspect, Number(of.style?.fontSize) || DEFAULT_FONT, { linked: item.linked, shape: item.noteShape })
       }
-      if (to) for (const k of ['x', 'y', 'width', 'height']) if (Math.abs(Math.round(note[k]) - Math.round(to[k])) > 1) geometry[k] = Math.round(Math.min(5000, to[k]))
+      if (to) for (const k of ['x', 'y', 'width', 'height']) if (Math.abs(Math.round(note[k]) - Math.round(to[k])) > 1) geometry[k] = capSize(k, to[k])
     }
     // where the recipe put it, to tell a person's move from its own later (R2)
     const placedAt = { x: Math.round(geometry.x ?? note.x), y: Math.round(geometry.y ?? note.y) }

@@ -3,8 +3,10 @@
 //
 // G1's models as the slates the project keeps beside the architecture views (views.mjs): by key,
 // never by place, so a run says what should be there and reconcile changes only what differs.
-//   api/<repo>       a frame per tag or resource with its endpoints (each linking to its file and
-//                    line on GitHub), and a column of the services that call it; drawn only for a
+//   api/<repo>       the API as a gateway (its role's shape and icon), a frame per tag or resource
+//                    with its endpoints colored by method (each linking to its file and line on
+//                    GitHub; routes alone in their group share one "Other routes" frame), and the
+//                    services that call it; the frames packed toward 16:10; drawn only for a
 //                    repository with endpoints (run.mjs: a library's would be empty, 2026-12-02);
 //                    a grid the run keeps whole (keepGrid)
 //   changes          a lane board: This week, Last week, Earlier (24 cards; older ones on the archive)
@@ -32,17 +34,43 @@ function legend(models) {
 // (the service map moved to ../_github-code/service-map.mjs: Living architecture: infrastructure's Runtime map)
 export { serviceMap } from '../_github-code/service-map.mjs'
 
-export function apiSurface(m, { now = Date.now() } = {}) {
+// A route's colors by its method: reads, writes, changes and removals told apart at a glance.
+const look = (backgroundColor, borderColor) => Object.freeze({ backgroundColor, borderColor, foregroundColor: '#0f172a' })
+export const METHOD_COLORS = Object.freeze({
+  GET: look('#dbeafe', '#2563eb'),
+  POST: look('#dcfce7', '#16a34a'),
+  PUT: look('#fef3c7', '#d97706'),
+  PATCH: look('#fef3c7', '#d97706'),
+  DELETE: look('#fee2e2', '#dc2626'),
+})
+export const OTHER_ROUTES = 'Other routes'
+
+/**
+ * Routes by area: a group with one route (a short link like /c/:id, a health check) goes in one
+ * "Other routes" frame, last, instead of a frame of its own (prod 2026-12-07: frames named c, i, j, x).
+ */
+export function routeGroups(endpoints) {
   const groups = new Map()
-  for (const e of m.endpoints) (groups.get(e.group) || groups.set(e.group, []).get(e.group)).push(e)
+  for (const e of endpoints) (groups.get(e.group) || groups.set(e.group, []).get(e.group)).push(e)
+  const many = [...groups].filter(([, list]) => list.length > 1).sort((a, b) => (a[0] < b[0] ? -1 : 1))
+  const one = [...groups].filter(([, list]) => list.length === 1).sort((a, b) => (a[0] < b[0] ? -1 : 1)).flatMap(([, list]) => list)
+  // a lone single route keeps its own frame: an "Other routes" frame of one says less than its name
+  if (one.length === 1) return [...many, [one[0].group, one]].sort((a, b) => (a[0] < b[0] ? -1 : 1))
+  return one.length ? [...many, [OTHER_ROUTES, one]] : many
+}
+
+export function apiSurface(m, { now = Date.now() } = {}) {
   const nodes = []
   const frames = []
-  for (const [group, list] of [...groups].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+  // the way in: the API itself, drawn by its role (a gateway, with its icon), above its areas
+  const entry = `entry:${m.repo}`
+  nodes.push({ key: entry, text: `${m.repo} API · ${m.endpoints.length} route${m.endpoints.length === 1 ? '' : 's'}`, ...roleLook('gateway') })
+  for (const [group, list] of routeGroups(m.endpoints)) {
     const members = []
     for (const e of list) {
       members.push(e.key)
-      // endpoints: plain boxes in the service color, no icon (an API has many)
-      nodes.push({ key: e.key, text: `${e.method} ${e.path}`, shape: 'rectangle', colors: KIND_COLORS.service, ...(e.file && refOf(m) && { link: { url: blobUrl(m.repo, refOf(m), e.file, e.line) } }) })
+      // endpoints: plain boxes colored by method, no icon (an API has many)
+      nodes.push({ key: e.key, text: `${e.method} ${e.path}`, shape: 'rectangle', colors: METHOD_COLORS[e.method] || KIND_COLORS.service, ...(e.file && refOf(m) && { link: { url: blobUrl(m.repo, refOf(m), e.file, e.line) } }) })
     }
     frames.push({ key: `group:${m.repo}:${group}`, text: group, members })
   }
