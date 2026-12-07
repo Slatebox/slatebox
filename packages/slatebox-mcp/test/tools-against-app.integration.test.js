@@ -1330,6 +1330,9 @@ return { granted: given.granted, assigned: report.learners.filter((row) => row.a
   assert.deepEqual(learners, { granted: true, assigned: ["Fay"], back: true, certificates: 0 });
   const noCertificate = await exec(`return slatebox.learn.getCertificate({ certificateId: "nocertificate00000000" })`);
   assert.deepEqual([noCertificate.error?.status, noCertificate.error?.code], [404, "not_found"]);
+  // only the holder chooses whether their name is on a badge share card: there is no such certificate here
+  const noSharing = await exec(`return slatebox.learn.setCertificateSharing({ certificateId: "nocertificate00000000", showName: true })`);
+  assert.deepEqual([noSharing.error?.status, noSharing.error?.code], [404, "not_found"], JSON.stringify(noSharing).slice(0, 300));
   // revoking (signed certificates, OB3) removes, so an agent's revoke is held for its person's yes, never done outright
   const heldRevoke = await exec(`return slatebox.learn.revokeCertificate({ certificateId: "nocertificate00000000", reason: "test" })`);
   assert.equal(heldRevoke.status, "confirmation_required");
