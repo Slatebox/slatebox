@@ -330,7 +330,8 @@ export const FACILITATION_ROWS = [
         || typed.match(re(String.raw`(?:show|what\s+is)\s+(?:the\s+)?(?:github|repo)\s+sync(?:\s+status)?\s+(?:of|for)\s+(.+?)`))
       if (!m || /\b(?:board|cards?|linear|notes?|vote|changes?|work|edits?)\b/i.test(m[1])) return null
       // about a recipe or a repository, never any question with "saved" or "synced" in it
-      if (!/\b(?:github|repo|repository|recipe)\b/i.test(typed) && !/^(?:this|it)(?:\s+(?:slate|diagram))?$/i.test(m[1].trim())) return null
+      // ("is diagrams as code synced": a Diagrams as code recipe, named without the word recipe)
+      if (!/\b(?:github|repo|repository|recipe)\b/i.test(typed) && !/\bas\s+code\b/i.test(m[1]) && !/^(?:this|it)(?:\s+(?:slate|diagram))?$/i.test(m[1].trim())) return null
       return { name: recipeNameIn(m[1]), ...(meansThisSlate(m[1]) && { here: true }) }
     } },
 

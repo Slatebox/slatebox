@@ -39,7 +39,7 @@ const PHRASES = {
   "recipes.repoSync": ["sync this recipe's slates to our repo docs folder", "keep the infrastructure diagrams in our repo", "sync the roadmap recipe to acme/web docs/roadmap", "Sync the standup recipe to GitHub.", "turn on GitHub sync for the roadmap recipe", "keep the Living architecture diagrams in the repository"],
   "recipes.repoSyncOff": ["stop syncing the roadmap recipe to GitHub", "stop syncing Living architecture to the repo", "turn off repo sync for the roadmap recipe", "don't sync the standup recipe to github any more"],
   "recipes.saveToRepo": ["save the roadmap recipe to the repo now", "save this slate to the repo now", "push the roadmap recipe to GitHub", "save it to the repository"],
-  "recipes.repoSyncStatus": ["where does the roadmap recipe sync to", "is the roadmap recipe synced", "is Living architecture synced to GitHub", "where does it sync", "show the github sync status for diagram as code"],
+  "recipes.repoSyncStatus": ["where does the roadmap recipe sync to", "is the roadmap recipe synced", "is Living architecture synced to GitHub", "where does it sync", "show the github sync status for diagram as code", "is diagrams as code synced", "is Diagrams as code synced?"],
   "library.submit": ["submit to the library", "submit this to the library", "publish this slate to the shared library", "submit to library"],
   "brand.apply": ["apply our brand kit", "use our brand", "apply the brand colors to this slate", "make this on-brand", "brand this slate"],
   // the facts on an infographic slate (chat-intents/infographic-facts.mjs; a fact edit only where the notes carry facts)
@@ -70,7 +70,7 @@ test("drawing requests and look-alikes go to the drawing model, not a command", 
     "start a workshop", "set up a retro", "comment", "versions", "undo everything I did yesterday and redraw the plan with five lanes",
     // Sync to GitHub: drawing it, or making a new recipe that mentions a repository, is never the sync command
     "draw a repo sync flow", "Draw how we sync the repo to GitHub", "make a recipe that keeps our roadmap in acme/web docs", "create a recipe that syncs our board to GitHub",
-    "stop syncing with linear", "is this board synced with linear", "keep these notes tidy", "keep this in mind", "save this", "diagram the GitHub sync",
+    "stop syncing with linear", "is this board synced with linear", "is my code synced", "is the code synced", "keep these notes tidy", "keep this in mind", "save this", "diagram the GitHub sync",
     // the facts on an infographic slate: drawing them is never the fact edit or the re-layout
     "draw a timeline of facts", "make an infographic about NIST SP 800-61r3", "tidy the layout", "relayout the slate", "add a source for the diagram",
   ]) {
