@@ -18,8 +18,8 @@ export const FACILITATION_ROUTER_ROWS = Object.freeze(ROW_MODULES.flatMap((modul
 
 const MAX_WORDS = 400
 
-function paramsOf(row, words, raw) {
-  if (typeof row.match === 'function') return row.match(words, raw) ?? null
+function paramsOf(row, words, raw, ctx) {
+  if (typeof row.match === 'function') return row.match(words, raw, ctx) ?? null
   for (const pattern of row.patterns || []) {
     const m = words.match(pattern)
     if (m) return { ...(m.groups || {}) }
@@ -30,14 +30,16 @@ function paramsOf(row, words, raw) {
 /**
  * The action a message asks for, or null. Long messages and several lines are never commands (a
  * pasted outline, a description to draw), so they go on to the drawing model as they always did.
+ * ctx (optional): { factsHere } false on a slate whose notes carry no facts, so a fact edit ("change the 6 to 7")
+ * stays a drawing edit there (infographic-facts.mjs).
  */
-export function matchFacilitationIntent(message) {
+export function matchFacilitationIntent(message, ctx = {}) {
   const raw = String(message ?? '')
   if (!raw.trim() || raw.length > MAX_WORDS || /\n/.test(raw.trim())) return null
   const words = commandWords(raw)
   if (!words) return null
   for (const row of FACILITATION_ROUTER_ROWS) {
-    const params = paramsOf(row, words, raw)
+    const params = paramsOf(row, words, raw, ctx || {})
     if (!params) continue
     const { match: _m, patterns: _p, ...rest } = row
     return { ...rest, params }

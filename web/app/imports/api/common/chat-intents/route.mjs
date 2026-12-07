@@ -45,7 +45,8 @@ export function routeImport(message, ctx = {}) {
 /**
  * What a chat message asks the router for, or null (the message goes on: a board edit, the library, a drawing).
  * ctx: { origin (this app's, for the MCP address), importSources, importUnavailable, acceptImportCard(name) → boolean, rooms, live, places,
- *        vendors, shareId, integrations, board (a workshop model, when the chat is a board's), boardOwns(text) → boolean (the board's own sentences read it) }
+ *        vendors, shareId, integrations, board (a workshop model, when the chat is a board's), boardOwns(text) → boolean (the board's own sentences read it),
+ *        factsHere (the slate's notes carry facts: a fact edit is read only then) }
  * On a board, a slate control (facilitation: "turn on the grid", "set the background to blue") that is also one of the
  * board's own sentences stays the board's (its grid lines, its lanes' colors); connect, import, export, share and present
  * are never board sentences, so they always route.
@@ -60,7 +61,7 @@ export function routeChatIntent(message, ctx = {}) {
   if (imported) return imported
   const shared = matchSharePresent(text, { rooms: Boolean(here.rooms), live: Boolean(here.live), places: here.places })
   if (shared) return { kind: 'sharePresent', match: shared }
-  const facilitation = matchFacilitationIntent(text)
+  const facilitation = matchFacilitationIntent(text, { factsHere: Boolean(here.factsHere) })
   if (facilitation) return here.board && typeof here.boardOwns === 'function' && here.boardOwns(text) ? null : { kind: 'facilitation', match: facilitation }
   const intent = matchChatIntent(text, { vendors: here.vendors || [], shareId: here.shareId, integrations: here.integrations })
   if (intent) {

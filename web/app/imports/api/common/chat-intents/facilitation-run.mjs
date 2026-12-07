@@ -6,6 +6,8 @@
 // startIntent(found, ctx) -> { reply, card }      found: matchChatIntent's answer
 // pressCard(card, press, ctx) -> { reply, card }  press: { button, values? }
 //
+// The facts on an infographic slate (infographic.fact, infographic.relayout) run in infographic-facts.mjs.
+//
 // Rules kept here, not in the cards:
 //  - destructive actions (delete the slate, restore a version, remove a comment, start a vote over the
 //    one running) answer with a confirm card and call nothing until Confirm;
@@ -15,11 +17,14 @@
 //  - words the person did not type (ctx.typed false: an agent's starter, a library entry's add message, the voice
 //    agent, a brief) never run anything by themselves: whatever would save at once waits on a Confirm card.
 
+import { pressFactCard, startFact, startRelayout } from './infographic-facts.mjs'
+
 const TRASH_DAYS = 30
 
 // What runs as soon as it is said (no card in between): for words the person did not type, a Confirm card first.
 const RUNS_AT_ONCE = new Set(['vote.start', 'timer.set', 'vote.reveal', 'vote.summarize', 'ideas.start', 'ideas.reveal', 'ideas.cluster',
-  'comments.resolve', 'slate.copy', 'trash.restore', 'settings', 'undo', 'redo', 'recipes.pauseMine', 'recipes.run', 'recipes.saveToRepo'])
+  'comments.resolve', 'slate.copy', 'trash.restore', 'settings', 'undo', 'redo', 'recipes.pauseMine', 'recipes.run', 'recipes.saveToRepo',
+  'infographic.fact', 'infographic.relayout'])
 // The requests a Confirm card may run again (rerun), and the actions a Confirm card may call (action): nothing else,
 // whatever a stored card says.
 const RERUN_ON_CONFIRM = new Set([...RUNS_AT_ONCE, 'cards.sync'])
@@ -32,9 +37,11 @@ const SAID_AS = {
   'comments.resolve': 'Resolve the open comments', 'slate.copy': 'Make a copy of this slate', 'trash.restore': 'Restore a slate from the trash',
   settings: 'Change the slate settings', undo: 'Undo your last change', redo: 'Redo your last change',
   'recipes.pauseMine': 'Pause or resume your recipes', 'recipes.run': 'Run a recipe now', 'recipes.saveToRepo': 'Save to the repository now',
+  'infographic.fact': 'Change a fact on this slate', 'infographic.relayout': 'Re-lay out this slate from its facts',
 }
 const writesAtOnce = (found) => RUNS_AT_ONCE.has(found.intent) && !(found.intent === 'trash.restore' && !found.params?.name)
   && !(found.intent === 'timer.set' && found.params?.action === 'start' && !found.params?.seconds)
+  && !(found.intent === 'infographic.fact' && !found.params?.to && !found.params?.source)
 
 /** A Confirm card for words the person did not type: Confirm runs the request as if they had said it. */
 function outsideConfirm(found) {
@@ -454,6 +461,10 @@ export async function startIntent(found, ctx) {
         if (!out?.operations?.length) return { reply: out?.reason || 'This slate already wears your brand kit.', card: null }
         return { reply: 'Here is your brand kit on this slate. Keep it, or discard it to leave the slate as it is.', card: { kind: 'brand-preview', operations: out.operations, summary: out.summary, revision: out.revision } }
       }
+      case 'infographic.fact':
+        return await startFact(p, ctx)
+      case 'infographic.relayout':
+        return await startRelayout(ctx)
       default:
         return { reply: 'That is not something I can do here yet.', card: null }
     }
@@ -744,6 +755,8 @@ export async function pressCard(card, press, ctx) {
         await ctx.call('library.submit', { kind: 'slate', shareId: ctx.shareId, title, ...(summary && { summary }), withPresentation: Boolean(values.withPresentation ?? card.withPresentation) })
         return { reply: 'Sent for review. You hear back in the library when it is approved.', card: null, closed: true }
       }
+      case 'fact-change':
+        return await pressFactCard(card, press, ctx)
       case 'brand-preview': {
         if (button !== 'keep') return { reply: 'Discarded. The slate is as it was.', card: null, closed: true }
         await ctx.call('brand.apply', { shareId: ctx.shareId, mode: 'save', expectedRevision: card.revision })
