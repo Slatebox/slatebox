@@ -219,48 +219,21 @@ test('client/enterprise.js defers only where enterprise code is unlocked', () =>
   assert.match(loader, /if \(!enterpriseState\(Meteor\.settings\)\.unlocked\) load\(\)\s+else afterFirstSlate\(window, load\)/)
 })
 
-// ---------- The infographic listener loads on the first change to an infographic slate ----------
+// ---------- An infographic slate is an ordinary slate: no listener; Facts and sources loads when first opened ----------
 
-test('the lazy infographic listener: nothing loads for a slate without a record; changes made while it loads are followed in order', async () => {
-  const { lazyInfographicSections, RECORD_KEY } = await import('../web/app/imports/ui/components/infographics/useInfographicSections.js')
-  const { SLATE_KEY } = await import('../web/app/imports/api/common/infographics/contract.mjs')
-  assert.equal(RECORD_KEY, SLATE_KEY)
-  let slate = { options: {} }
-  let loads = 0
-  const followed = []
-  let release
-  const gate = new Promise((resolve) => { release = resolve })
-  const load = () => { loads++; return gate.then(() => ({ createInfographicSections: () => ({ onPackage: async (pkg) => { await null; followed.push(pkg.n) } }) })) }
-  const listener = lazyInfographicSections({ getSlate: () => slate, load })
-  await listener.onPackage({ type: 'onNodeTextChanged', n: 0 })
-  assert.equal(loads, 0, 'no record: nothing loads')
-  slate = { options: { [SLATE_KEY]: { v: 1 } } }
-  const first = listener.onPackage({ type: 'onNodeTextChanged', n: 1 })
-  listener.onPackage({ type: 'onNodesMove', n: 2 })
-  release()
-  await first
-  listener.onPackage({ type: 'onNodeTextChanged', n: 3 })
-  await new Promise((r) => setTimeout(r, 5))
-  assert.equal(loads, 1)
-  assert.deepEqual(followed, [1, 2, 3])
-})
-
-test('the lazy infographic listener hands its own recompile echoes to the real listener (which drops them), never queues them as edits', async () => {
-  const { lazyInfographicSections } = await import('../web/app/imports/ui/components/infographics/useInfographicSections.js')
-  const { SLATE_KEY } = await import('../web/app/imports/api/common/infographics/contract.mjs')
-  const slate = { options: { [SLATE_KEY]: { v: 1 } } }
-  const calls = []
-  let outer
-  const real = { onPackage: async (pkg) => {
-    calls.push(pkg.n)
-    // applying the recompile for edit 1 echoes its notes back through the canvas
-    if (pkg.n === 1) outer.onPackage({ type: 'onNodeTextChanged', n: 'echo' })
-    await null
-  } }
-  outer = lazyInfographicSections({ getSlate: () => slate, load: async () => ({ createInfographicSections: () => real }) })
-  const first = outer.onPackage({ type: 'onNodeTextChanged', n: 1 })
-  outer.onPackage({ type: 'onNodesMove', n: 2 })
-  await first
-  await new Promise((r) => setTimeout(r, 5))
-  assert.deepEqual(calls, [1, 'echo', 2], 'the echo reaches the listener while it is applying edit 1')
+test('the canvas loads nothing for an infographic slate until Facts and sources is opened, and follows no edit', async () => {
+  const canvas = read('imports/ui/pages/Canvas.jsx')
+  assert.doesNotMatch(canvas, /useInfographicSections|infographicSections/)
+  assert.match(canvas, /import LazyFactsPanel from '\.\.\/components\/infographics\/LazyFactsPanel'/)
+  const lazyPanel = read('imports/ui/components/infographics/LazyFactsPanel.jsx')
+  assert.match(lazyPanel, /const FactsPanel = lazy\(\(\) => import\('\.\/FactsPanel'\)\)/)
+  assert.match(lazyPanel, /\{asked && \(/, 'the panel loads only once asked for')
+  // the canvas's check is light: it imports nothing
+  const model = read('imports/ui/components/infographics/factsModel.mjs')
+  assert.doesNotMatch(model, /^import /m)
+  const { slateCarriesFacts } = await import('../web/app/imports/ui/components/infographics/factsModel.mjs')
+  const { SLATE_KEY, CITE_KEY } = await import('../web/app/imports/api/common/infographics/contract.mjs')
+  assert.equal(slateCarriesFacts({ options: {}, nodes: [] }), false)
+  assert.equal(slateCarriesFacts({ options: { [SLATE_KEY]: { v: 2, provenance: {} } }, nodes: [] }), true, 'the same slate key as the contract')
+  assert.equal(slateCarriesFacts({ options: {}, nodes: [{ options: { [CITE_KEY]: { facts: [{ id: 'f' }] } } }] }), true, 'the same note key as the contract')
 })
