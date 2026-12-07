@@ -39,7 +39,7 @@ const PHRASES = {
   "recipes.repoSync": ["sync this recipe's slates to our repo docs folder", "keep the infrastructure diagrams in our repo", "sync the roadmap recipe to acme/web docs/roadmap", "Sync the standup recipe to GitHub.", "turn on GitHub sync for the roadmap recipe", "keep the Living architecture diagrams in the repository"],
   "recipes.repoSyncOff": ["stop syncing the roadmap recipe to GitHub", "stop syncing Living architecture to the repo", "turn off repo sync for the roadmap recipe", "don't sync the standup recipe to github any more"],
   "recipes.saveToRepo": ["save the roadmap recipe to the repo now", "save this slate to the repo now", "push the roadmap recipe to GitHub", "save it to the repository"],
-  "recipes.repoSyncStatus": ["where does the roadmap recipe sync to", "is the roadmap recipe synced", "is Living architecture synced to GitHub", "where does it sync"],
+  "recipes.repoSyncStatus": ["where does the roadmap recipe sync to", "is the roadmap recipe synced", "is Living architecture synced to GitHub", "where does it sync", "show the github sync status for diagram as code"],
   "library.submit": ["submit to the library", "submit this to the library", "publish this slate to the shared library", "submit to library"],
   "brand.apply": ["apply our brand kit", "use our brand", "apply the brand colors to this slate", "make this on-brand", "brand this slate"],
   // the facts on an infographic slate (chat-intents/infographic-facts.mjs; a fact edit only where the notes carry facts)
@@ -263,4 +263,97 @@ test("Sync to GitHub in Ask Slatebox: turning it off asks first and keeps the fi
   // words the person did not type wait for a click
   const outside = await startIntent(matchChatIntent("save the roadmap recipe to the repo now"), { ...ctx, typed: false });
   assert.equal(outside.card.kind, "confirm");
+});
+
+// A slate a recipe in ANOTHER project keeps (owner report 2026-12-07, PROD v2.15.2): the slate's chips say
+// "Synced: billing-and-team-managem…" and "Kept up to date by GitHub architect", but the recipes live in the
+// dogfood project "Diagrams as code · Slatebox/slatebox". Ask Slatebox looked only in the slate's own project
+// and said "This slate's project has no recipes yet." It now finds the recipes the chips show (recipes.syncedOn
+// and recipes.notesOn, which list only what this person may already see), fuzzily by name.
+function keptElsewhereCtx({ canSave = true } = {}) {
+  const calls = [];
+  const ctx = {
+    shareId: "billing", typed: true, slate: { projectId: "modules", name: "Modules — Slatebox platform › Billing and team management" },
+    call: async (id, input) => {
+      calls.push([id, input]);
+      if (id === "recipes.list") return { recipes: [] };
+      if (id === "recipes.mine") return { paused: false, count: 2 };
+      if (id === "recipes.syncedOn") return { synced: [{ instanceId: "dac", name: "Diagrams as code · Slatebox/slatebox", state: "active", repo: "Slatebox/slatebox", path: "docs/architecture/c4/components/billing-and-team-management.mmd", commit: "abc1234def567", pending: true, canSave, savesDueAt: null }] };
+      if (id === "recipes.notesOn") return { recipes: [
+        { instanceId: "arch", name: "Living architecture: code", agentName: "GitHub architect", state: "active", noteIds: ["n1"], projectId: "92YSrQ87WPQXzSDTy" },
+        // a keeper this person cannot open: the chip shows its name, the chat never names or runs it
+        { instanceId: "hidden", name: "Secret digest", agentName: "Digest writer", state: "active", noteIds: ["n2"] },
+      ] };
+      // Diagrams as code has no Sync to GitHub of its own (repoSync: false): it IS the file sync
+      if (id === "recipes.repoSyncStatus") return { on: false, state: "off", repo: null };
+      return {};
+    },
+  };
+  return { ctx, calls, writes: () => calls.filter(([id]) => ["recipes.setRepoSync", "recipes.saveNow", "recipes.run"].includes(id)) };
+}
+
+test("the owner's words find the recipe that keeps this slate from another project, with Save to repo now", async () => {
+  const { ctx, writes } = keptElsewhereCtx();
+  const found = matchChatIntent("show the github sync status for diagram as code");
+  assert.equal(found.intent, "recipes.repoSyncStatus");
+  const out = await startIntent(found, ctx);
+  assert.doesNotMatch(out.reply, /no recipes yet/, "it is not 'no recipes yet'");
+  assert.equal(out.card.kind, "repo-sync");
+  assert.equal(out.card.mode, "status");
+  assert.equal(out.card.instanceId, "dac", "\"diagram as code\" names \"Diagrams as code · Slatebox/slatebox\"");
+  assert.equal(out.reply, "\"Diagrams as code · Slatebox/slatebox\" keeps this slate in step with Slatebox/slatebox docs/architecture/c4/components/billing-and-team-management.mmd @ abc1234, with changes waiting in its pull request.");
+  assert.equal(out.card.canSave, true, "an editor gets Save to repo now");
+  assert.deepEqual(writes(), [], "asking writes nothing");
+  const saved = await pressCard(out.card, { button: "saveNow" }, ctx);
+  assert.deepEqual(writes(), [["recipes.saveNow", { instanceId: "dac" }]]);
+  assert.match(saved.reply, /Saving "Diagrams as code · Slatebox\/slatebox" to its repository now/);
+});
+
+test("kept from another project: no name, a name nobody has, and other phrasings pick the one that keeps this slate", async () => {
+  const { ctx } = keptElsewhereCtx();
+  for (const phrase of ["where does it sync", "is this slate synced to github", "show the github sync status for diagrams as code", "is the Diagrams as Code recipe synced", "where does the diagram recipe sync to"]) {
+    const out = await startIntent(matchChatIntent(phrase), ctx);
+    assert.equal(out.card?.instanceId, "dac", phrase);
+    assert.match(out.reply, /keeps this slate in step with Slatebox\/slatebox/, phrase);
+  }
+  const other = await startIntent(matchChatIntent("show the github sync status for the roadmap"), ctx);
+  assert.equal(other.card.instanceId, "dac");
+  assert.match(other.reply, /^No recipe here is called "roadmap", so here is the one that keeps this slate\. "Diagrams as code/);
+});
+
+test("kept from another project: a viewer sees the status without Save to repo now; stopping it says where", async () => {
+  const { ctx, writes } = keptElsewhereCtx({ canSave: false });
+  const out = await startIntent(matchChatIntent("show the github sync status for diagram as code"), ctx);
+  assert.equal(out.card.instanceId, "dac");
+  assert.equal(out.card.canSave, false, "only editors save");
+  const off = await startIntent(matchChatIntent("stop syncing diagram as code to github"), ctx);
+  assert.equal(off.card.mode, "status");
+  assert.match(off.reply, /keeps this slate in step with Slatebox\/slatebox .*It stops when you pause or delete the recipe in its project's Recipes tab\./);
+  assert.deepEqual(writes(), [], "nothing written");
+});
+
+test("kept from another project: run now and save to the repo find it too; a keeper this person cannot open is never named", async () => {
+  const { ctx, writes } = keptElsewhereCtx();
+  const run = await startIntent(matchChatIntent("run the GitHub architect recipe now"), ctx);
+  assert.match(run.reply, /^Running "Living architecture: code" now/);
+  assert.deepEqual(writes().at(-1), ["recipes.run", { instanceId: "arch", reason: "Asked in Ask Slatebox" }]);
+  assert.deepEqual(run.card.recipes.map((r) => r.instanceId), ["dac", "arch"], "the status card lists the recipes keeping this slate");
+  const save = await startIntent(matchChatIntent("save diagrams as code to the repo now"), ctx);
+  assert.deepEqual(writes().at(-1), ["recipes.saveNow", { instanceId: "dac" }]);
+  assert.match(save.reply, /^Saving "Diagrams as code · Slatebox\/slatebox"/);
+  const hidden = await startIntent(matchChatIntent("run the secret digest recipe"), ctx);
+  assert.match(hidden.reply, /^There is no recipe called "secret digest" in this slate's project or keeping this slate\. Pick one\./);
+  assert.ok(!writes().some(([, input]) => input.instanceId === "hidden"), "never runs a recipe the person cannot see");
+  assert.ok(!JSON.stringify(hidden.card).includes("hidden"), "never lists it");
+  // a typo'd run is never a guess: it runs at once
+  const typo = await startIntent(matchChatIntent("run the standup recipe"), ctx);
+  assert.match(typo.reply, /^There is no recipe called "standup"/);
+  assert.equal(writes().filter(([id]) => id === "recipes.run").length, 1);
+});
+
+test("a slate with no recipes anywhere still says so", async () => {
+  const calls = [];
+  const ctx = { shareId: "s9", typed: true, slate: { projectId: "p9" }, call: async (id, input) => { calls.push([id, input]); if (id === "recipes.list") return { recipes: [] }; if (id === "recipes.syncedOn") return { synced: [] }; if (id === "recipes.notesOn") return { recipes: [] }; return {}; } };
+  const out = await startIntent(matchChatIntent("show the github sync status for diagram as code"), ctx);
+  assert.equal(out.reply, 'This slate\'s project has no recipes yet. Say "make a recipe" to set one up.');
 });

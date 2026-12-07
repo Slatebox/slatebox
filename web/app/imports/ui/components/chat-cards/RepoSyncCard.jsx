@@ -13,7 +13,7 @@ import FormControlLabel from '@mui/material/FormControlLabel'
 import MenuItem from '@mui/material/MenuItem'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
-import { repoSyncWhere } from '../../../api/common/chat-intents/facilitation-run.mjs'
+import { repoSyncWhere, syncedWhere } from '../../../api/common/chat-intents/facilitation-run.mjs'
 
 const frame = { border: 1, borderColor: 'divider', borderRadius: 2, p: 1.5, display: 'grid', gap: 1, mt: 0.5, minWidth: 0, overflowWrap: 'anywhere' }
 const row = { display: 'flex', flexWrap: 'wrap', gap: 0.5, alignItems: 'center' }
@@ -42,6 +42,18 @@ export function repoSyncStatusLines(view) {
   return lines.filter(Boolean)
 }
 
+/**
+ * The status lines for a card: its Sync to GitHub, or, for a recipe that keeps this slate in step with a file
+ * without it (Diagrams as code, card.synced from recipes.syncedOn), that file.
+ */
+export function repoSyncCardLines(card) {
+  if (!card?.view?.on && card?.synced) return [`Keeps this slate in step with ${syncedWhere(card.synced)}.`]
+  return repoSyncStatusLines(card?.view)
+}
+
+/** Save to repo now: on a status card for a recipe that syncs, for people who can edit its project (canSave from recipes.syncedOn). */
+export const repoSyncCanSave = (card) => card?.mode === 'status' && Boolean(card.instanceId) && Boolean(card.view?.on || card.synced) && card.canSave !== false
+
 export default function RepoSyncCard({ card, busy, onPress }) {
   const sync = card.repoSync || {}
   const [repo, setRepo] = useState(sync.repo || '')
@@ -57,7 +69,7 @@ export default function RepoSyncCard({ card, busy, onPress }) {
     {!card.instanceId && (card.recipes || []).length > 0 && <Box sx={row} data-repo-sync-pick="">
       {card.recipes.map((r) => <Button key={r.instanceId} size="small" variant="outlined" disabled={busy} onClick={() => onPress('pick', { instanceId: r.instanceId })} data-card-press="pick">{r.name}</Button>)}
     </Box>}
-    {card.instanceId && card.mode === 'status' && repoSyncStatusLines(card.view).map((line) => <Typography key={line} variant="body2" data-repo-sync-line="">{line}</Typography>)}
+    {card.instanceId && card.mode === 'status' && repoSyncCardLines(card).map((line) => <Typography key={line} variant="body2" data-repo-sync-line="">{line}</Typography>)}
     {card.instanceId && card.mode === 'status' && card.view?.last?.pr?.url && <Box sx={row}><Button size="small" href={card.view.last.pr.url} target="_blank" rel="noopener" data-card-link="">Open pull request #{card.view.last.pr.number}</Button></Box>}
     {card.instanceId && card.mode === 'form' && <>
       <TextField size="small" label="Repository" placeholder="acme/web" value={repo} onChange={(e) => setRepo(e.target.value)} inputProps={{ maxLength: 140, 'data-repo-sync-repo': '' }} />
@@ -78,7 +90,7 @@ export default function RepoSyncCard({ card, busy, onPress }) {
       {card.mode === 'form' && <Button size="small" variant="contained" disableElevation disabled={busy || !repo.trim() || (Boolean(card.confirm) && !confirmed)} onClick={() => onPress('turnOn', values())} data-card-press="turnOn">Turn on sync</Button>}
       {card.mode === 'form' && <Button size="small" disabled={busy || !repo.trim()} onClick={() => onPress('check', values())} data-card-press="check">Check access</Button>}
       {card.mode === 'off' && <Button size="small" variant="contained" disableElevation disabled={busy} onClick={() => onPress('turnOff')} data-card-press="turnOff">Stop syncing</Button>}
-      {card.mode === 'status' && card.view?.on && <Button size="small" variant="outlined" disabled={busy} onClick={() => onPress('saveNow')} data-card-press="saveNow">Save to repo now</Button>}
+      {repoSyncCanSave(card) && <Button size="small" variant="outlined" disabled={busy} onClick={() => onPress('saveNow')} data-card-press="saveNow">Save to repo now</Button>}
       {card.mode !== 'status' && <Button size="small" disabled={busy} onClick={() => onPress('cancel')} data-card-press="cancel">Cancel</Button>}
     </Box>}
     {card.mode === 'off' && <Typography variant="caption" color="text.secondary">The files already in the repository stay.</Typography>}

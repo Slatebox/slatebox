@@ -207,6 +207,19 @@ test('Ask Slatebox\'s repo-sync card: the form, the confirm to stop, and what it
   assert.match(read('web/app/imports/ui/components/chat-cards/FacilitationCards.jsx'), /'repo-sync': RepoSyncCard,/)
 })
 
+test('Ask Slatebox\'s repo-sync card for a recipe that keeps this slate in step with a file (another project): where, and Save to repo now for editors only', () => {
+  const card = { kind: 'repo-sync', mode: 'status', instanceId: 'dac', name: 'Diagrams as code · Slatebox/slatebox', repoSync: {}, view: { on: false, state: 'off' },
+    synced: { repo: 'Slatebox/slatebox', path: 'docs/architecture/c4/components/billing-and-team-management.mmd', commit: 'abc1234def', pending: true, canSave: true }, canSave: true }
+  const editor = renderToStaticMarkup(h(RepoSyncCard, { card, busy: false, onPress: noop }))
+  assert.match(editor, /Keeps this slate in step with Slatebox\/slatebox docs\/architecture\/c4\/components\/billing-and-team-management\.mmd @ abc1234, with changes waiting in its pull request\./)
+  assert.doesNotMatch(editor, /Not synced to a repository/)
+  assert.match(editor, /data-card-press="saveNow"/, 'an editor gets Save to repo now')
+  const viewer = renderToStaticMarkup(h(RepoSyncCard, { card: { ...card, canSave: false, synced: { ...card.synced, canSave: false } }, busy: false, onPress: noop }))
+  assert.doesNotMatch(viewer, /data-card-press="saveNow"/, 'a viewer does not')
+  const off = renderToStaticMarkup(h(RepoSyncCard, { card: { kind: 'repo-sync', mode: 'status', instanceId: 'r1', name: 'Roadmap', repoSync: {}, view: { on: false, state: 'off' } }, busy: false, onPress: noop }))
+  assert.doesNotMatch(off, /data-card-press="saveNow"/, 'nothing to save when nothing syncs')
+})
+
 function page(markup) {
   return `<!doctype html><html><head><meta name="viewport" content="width=device-width"><style>
 body{margin:0;font:400 16px Arial,sans-serif;line-height:1.5}main{box-sizing:border-box;padding:0 16px;max-width:880px}

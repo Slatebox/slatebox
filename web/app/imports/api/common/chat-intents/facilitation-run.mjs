@@ -176,9 +176,90 @@ async function recipesInProject(ctx) {
   } catch { return [] }
 }
 
-async function recipeStatus(ctx, extra = {}) {
+/**
+ * The recipes that keep this slate, wherever their project is: the ones that sync it with a file in a
+ * repository (recipes.syncedOn, the "Synced: …" chip) and the ones that keep notes on it (recipes.notesOn,
+ * the "Kept up to date by …" chip). Both list only what this person may already see: syncedOn only recipes in
+ * projects they have a role in, and a notesOn row is used only when it carries its projectId (given only to
+ * people who can open that project; everyone who reads the slate sees just the chip's name).
+ */
+async function recipesKeepingSlate(ctx) {
+  if (!ctx.shareId) return []
+  const [synced, notes] = await Promise.all([
+    ctx.call('recipes.syncedOn', { shareId: ctx.shareId }).then((out) => out?.synced ?? [], () => []),
+    ctx.call('recipes.notesOn', { shareId: ctx.shareId }).then((out) => out?.recipes ?? [], () => []),
+  ])
+  const rows = []
+  for (const s of Array.isArray(synced) ? synced : []) {
+    if (!s?.instanceId || rows.some((r) => r.instanceId === s.instanceId)) continue
+    rows.push({ instanceId: s.instanceId, name: s.name || '', state: s.state ?? null, stateText: null, keeps: true,
+      synced: { repo: s.repo ?? null, path: s.path ?? null, commit: s.commit ?? null, pending: Boolean(s.pending), canSave: s.canSave === true } })
+  }
+  for (const n of Array.isArray(notes) ? notes : []) {
+    if (!n?.instanceId || !n.projectId) continue
+    const at = rows.find((r) => r.instanceId === n.instanceId)
+    if (at) {
+      at.aliases = n.agentName ? [n.agentName] : []
+      if (!at.name) at.name = n.name || ''
+      continue
+    }
+    rows.push({ instanceId: n.instanceId, name: n.name || '', state: n.state ?? null, stateText: null, keeps: true, aliases: n.agentName ? [n.agentName] : [] })
+  }
+  return rows
+}
+
+/** The recipes Ask Slatebox can name on this slate: its project's, then the ones elsewhere that keep it. */
+async function recipesForSlate(ctx) {
+  const [own, keepers] = await Promise.all([recipesInProject(ctx), recipesKeepingSlate(ctx)])
+  const rows = own.map((r) => ({ instanceId: r.instanceId, name: r.name, state: r.state, stateText: r.stateText ?? null }))
+  for (const k of keepers) {
+    const at = rows.find((r) => r.instanceId === k.instanceId)
+    if (at) Object.assign(at, { keeps: true, ...(k.synced && { synced: k.synced }), ...(k.aliases?.length && { aliases: k.aliases }) })
+    else rows.push({ ...k, elsewhere: true })
+  }
+  return rows
+}
+
+/** "diagram as code" ~ "Diagrams as code · Slatebox/slatebox": lower case, words only, no plural s. */
+const nameWords = (text) => String(text ?? '').toLowerCase().replace(/[’']s\b/g, '').split(/[^a-z0-9]+/).filter(Boolean)
+  .map((w) => (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w))
+
+/** The one recipe the words name: exactly, then the same words (plurals and punctuation aside), then words inside its name. */
+export function closestRecipe(rows, words) {
+  const named = closest(rows, words, (r) => r.name || '')
+  if (named) return named
+  const want = nameWords(words)
+  if (!want.length) return null
+  const namesOf = (r) => [r.name, ...(r.aliases || [])].filter(Boolean).map(nameWords)
+  const one = (test) => {
+    const hits = rows.filter((r) => namesOf(r).some(test))
+    return hits.length === 1 ? hits[0] : null
+  }
+  return one((have) => have.join(' ') === want.join(' '))
+    ?? one((have) => ` ${have.join(' ')} `.includes(` ${want.join(' ')} `))
+    ?? one((have) => want.every((w) => have.includes(w)))
+}
+
+/** The recipe that keeps this slate, when it is the only one: the one that syncs it with a repository, else the only keeper. */
+function keeperOfSlate(recipes) {
+  const synced = recipes.filter((r) => r.synced)
+  if (synced.length === 1) return synced[0]
+  const keepers = recipes.filter((r) => r.keeps)
+  return keepers.length === 1 ? keepers[0] : null
+}
+
+/** Where the recipes a chat looked through are: "in this slate's project", or also the ones keeping it from elsewhere. */
+const recipesWhere = (recipes) => (recipes.some((r) => r.elsewhere) ? 'in this slate\'s project or keeping this slate' : 'in this slate\'s project')
+
+/** "Slatebox/slatebox docs/architecture/billing.mmd @ 1a2b3c4, with changes waiting in its pull request". */
+export function syncedWhere(synced) {
+  const where = [synced?.repo || 'its repository', synced?.path].filter(Boolean).join(' ')
+  return `${where}${synced?.commit ? ` @ ${String(synced.commit).slice(0, 7)}` : ''}${synced?.pending ? ', with changes waiting in its pull request' : ''}`
+}
+
+async function recipeStatus(ctx, extra = {}, rows = null) {
   const mine = await ctx.call('recipes.mine', {})
-  const recipes = (await recipesInProject(ctx)).map((r) => ({ instanceId: r.instanceId, name: r.name, state: r.state, stateText: r.stateText ?? null }))
+  const recipes = (rows ?? await recipesForSlate(ctx)).map((r) => ({ instanceId: r.instanceId, name: r.name, state: r.state, stateText: r.stateText ?? null }))
   return { kind: 'recipe-status', paused: Boolean(mine?.paused), count: mine?.count ?? recipes.length, recipes, ...extra }
 }
 
@@ -196,17 +277,29 @@ export function repoSyncWhere(sync) {
   return `${where}, through a pull request you merge`
 }
 
-/** The recipe the words name in this slate's project ("this recipe": the only one there). */
-async function recipeNamed(ctx, name, { here = false } = {}) {
-  const recipes = (await recipesInProject(ctx)).map((r) => ({ instanceId: r.instanceId, name: r.name }))
-  let named = name ? closest(recipes, name, (r) => r.name || '') : null
-  // "this slate": the recipe that keeps the slate open now
-  if (!name && !named && here && ctx.shareId) {
-    const synced = (await ctx.call('recipes.syncedOn', { shareId: ctx.shareId }).catch(() => null))?.synced ?? []
-    named = recipes.find((r) => synced.some((s) => s.instanceId === r.instanceId)) || null
+/**
+ * The recipe the words name, in this slate's project or among the recipes that keep this slate from
+ * another project ("this recipe": the only one there; "this slate": the one that keeps it).
+ * keeper: with no name, or a name no recipe here has, the one recipe that keeps this slate (never for a
+ * request that writes at once; a form that turns something on waits for a pick when the project has several).
+ */
+async function recipeNamed(ctx, name, { here = false, keeper = 'none' } = {}) {
+  const recipes = await recipesForSlate(ctx)
+  let named = name ? closestRecipe(recipes, name) : null
+  let guessed = false
+  const own = recipes.filter((r) => !r.elsewhere)
+  if (!name) {
+    // "this slate" (or, for what it says, no name at all): the recipe that keeps the slate open now
+    if (here || keeper === 'any') named = keeperOfSlate(recipes)
+    // "this recipe": the only one in this slate's project, else the only one that keeps this slate
+    if (!named && own.length === 1) named = own[0]
+    if (!named && !own.length && keeper !== 'none') named = keeperOfSlate(recipes)
+  } else if (!named && keeper === 'any') {
+    // a name no recipe here has ("the diagrams"): the one recipe that keeps this slate, said in the reply
+    named = keeperOfSlate(recipes)
+    guessed = Boolean(named)
   }
-  if (!name && !named && recipes.length === 1) named = recipes[0]
-  return { recipes, named }
+  return { recipes, named, guessed }
 }
 
 // "each repository it reads", typed in the card's repository field
@@ -228,7 +321,10 @@ async function repoSyncCard(ctx, mode, named, recipes, said = {}) {
   const check = mode === 'form' && named && sync.repo && sync.repo !== '@read'
     ? await ctx.call('recipes.checkRepoSync', { repo: sync.repo, writeMode: sync.mode, instanceId: named.instanceId, ...(sync.folder && { folder: sync.folder }), ...(sync.branch && { branch: sync.branch }) }).catch(() => null)
     : null
-  return { kind: 'repo-sync', mode, instanceId: named?.instanceId ?? null, name: named?.name ?? null, recipes: named ? [] : recipes.slice(0, 20), repoSync: sync, view, check, confirm: null, problems: [], error: null }
+  // the file this recipe keeps this slate in step with (recipes.syncedOn), and whether this person may Save to repo now (editors)
+  const synced = named?.synced ?? null
+  return { kind: 'repo-sync', mode, instanceId: named?.instanceId ?? null, name: named?.name ?? null, recipes: named ? [] : recipes.slice(0, 20).map((r) => ({ instanceId: r.instanceId, name: r.name })), repoSync: sync, view, check, confirm: null, problems: [], error: null,
+    ...(synced && { synced, canSave: synced.canSave === true }) }
 }
 
 /** What a refused Turn on sync says, and the card it leaves (a confirm to check, a fix to follow). */
@@ -413,26 +509,35 @@ export async function startIntent(found, ctx) {
         return { reply: p.paused ? 'Paused every recipe that runs for you. Nothing runs until you resume them.' : 'Your recipes run again.', card: await recipeStatus(ctx) }
       }
       case 'recipes.run': {
-        const recipes = await recipesInProject(ctx)
-        const named = closest(recipes, p.name, (r) => r.name || '')
-        if (!named) return { reply: recipes.length ? `There is no recipe called "${p.name}" in this slate's project. Pick one.` : 'This slate\'s project has no recipes yet. Say "make a recipe" to set one up.', card: recipes.length ? await recipeStatus(ctx) : null }
+        // its name, fuzzily, here or among the recipes that keep this slate from another project (never a guess: it runs at once)
+        const recipes = await recipesForSlate(ctx)
+        const named = closestRecipe(recipes, p.name)
+        if (!named) return { reply: recipes.length ? `There is no recipe called "${p.name}" ${recipesWhere(recipes)}. Pick one.` : 'This slate\'s project has no recipes yet. Say "make a recipe" to set one up.', card: recipes.length ? await recipeStatus(ctx, {}, recipes) : null }
         await ctx.call('recipes.run', { instanceId: named.instanceId, reason: 'Asked in Ask Slatebox' })
-        return { reply: `Running "${named.name}" now. Its changes come as suggestions to keep.`, card: await recipeStatus(ctx, { running: named.instanceId }) }
+        return { reply: `Running "${named.name}" now. Its changes come as suggestions to keep.`, card: await recipeStatus(ctx, { running: named.instanceId }, recipes) }
       }
       case 'recipes.repoSync':
       case 'recipes.repoSyncOff':
       case 'recipes.repoSyncStatus': {
         const mode = found.intent === 'recipes.repoSync' ? 'form' : found.intent === 'recipes.repoSyncOff' ? 'off' : 'status'
-        if (!ctx.slate?.projectId) return { reply: 'Open a slate in a project with recipes, then ask again.', card: null }
-        const { recipes, named } = await recipeNamed(ctx, p.name, { here: p.here === true })
-        if (!recipes.length) return { reply: 'This slate\'s project has no recipes yet. Say "make a recipe" to set one up.', card: null }
+        // what it says (status) and stopping it (a confirm first) name the recipe that keeps this slate when the words name none here
+        const { recipes, named, guessed } = await recipeNamed(ctx, p.name, { here: p.here === true, keeper: mode === 'form' ? 'form' : 'any' })
+        if (!recipes.length) return { reply: ctx.slate?.projectId ? 'This slate\'s project has no recipes yet. Say "make a recipe" to set one up.' : 'Open a slate in a project with recipes, then ask again.', card: null }
         const card = await repoSyncCard(ctx, mode, named, recipes, { repo: p.repo ?? null, folder: p.folder ?? null })
-        if (!named) return { reply: p.name ? `There is no recipe called "${p.name}" in this slate's project. Pick one.` : 'Which recipe? Pick one.', card }
+        if (!named) return { reply: p.name ? `There is no recipe called "${p.name}" ${recipesWhere(recipes)}. Pick one.` : 'Which recipe? Pick one.', card }
+        const lead = guessed ? `No recipe here is called "${p.name}", so here is the one that keeps this slate. ` : ''
+        // a recipe that keeps this slate in step with a file (Diagrams as code) without Sync to GitHub on
+        const keptInFile = !card.view?.on && card.synced
         if (mode === 'off') {
-          if (!card.view?.on) return { reply: `"${named.name}" is not synced to a repository.`, card: { ...card, mode: 'status' } }
-          return { reply: `Stop syncing "${named.name}" to ${repoSyncWhere(card.view)}? The files already in the repository stay.`, card }
+          if (keptInFile) return { reply: `${lead}"${named.name}" keeps this slate in step with ${syncedWhere(card.synced)}. It stops when you pause or delete the recipe in its project's Recipes tab.`, card: { ...card, mode: 'status' } }
+          if (!card.view?.on) return { reply: `${lead}"${named.name}" is not synced to a repository.`, card: { ...card, mode: 'status' } }
+          return { reply: `${lead}Stop syncing "${named.name}" to ${repoSyncWhere(card.view)}? The files already in the repository stay.`, card }
         }
-        if (mode === 'status') return { reply: card.view?.on ? `"${named.name}" syncs to ${repoSyncWhere(card.view)}.` : `"${named.name}" is not synced to a repository. Say "sync ${named.name} to our repo" to set it up.`, card }
+        if (mode === 'status') {
+          if (card.view?.on) return { reply: `${lead}"${named.name}" syncs to ${repoSyncWhere(card.view)}.`, card }
+          if (keptInFile) return { reply: `${lead}"${named.name}" keeps this slate in step with ${syncedWhere(card.synced)}.`, card }
+          return { reply: `${lead}"${named.name}" is not synced to a repository. Say "sync ${named.name} to our repo" to set it up.`, card }
+        }
         return { reply: `Sync "${named.name}" to a GitHub repository? Check where it goes, then press Turn on sync.`, card }
       }
       case 'recipes.saveToRepo': {
@@ -446,9 +551,9 @@ export async function startIntent(found, ctx) {
           }
         }
         const { recipes, named } = await recipeNamed(ctx, p.name)
-        if (!named) return { reply: recipes.length ? (p.name ? `There is no recipe called "${p.name}" in this slate's project. Pick one.` : 'Which recipe? Say its name.') : 'This slate\'s project has no recipes yet.', card: recipes.length ? await recipeStatus(ctx) : null }
+        if (!named) return { reply: recipes.length ? (p.name ? `There is no recipe called "${p.name}" ${recipesWhere(recipes)}. Pick one.` : 'Which recipe? Say its name.') : 'This slate\'s project has no recipes yet.', card: recipes.length ? await recipeStatus(ctx, {}, recipes) : null }
         await ctx.call('recipes.saveNow', { instanceId: named.instanceId })
-        return { reply: `Saving "${named.name}" to its repository now. It shows in its Runs.`, card: await recipeStatus(ctx) }
+        return { reply: `Saving "${named.name}" to its repository now. It shows in its Runs.`, card: await recipeStatus(ctx, {}, recipes) }
       }
       case 'recipes.list': {
         const card = await recipeStatus(ctx)
@@ -710,7 +815,10 @@ export async function pressCard(card, press, ctx) {
           const recipes = card.recipes ?? []
           const named = recipes.find((r) => r.instanceId === values.instanceId)
           if (!named) return { reply: 'Pick one of these recipes.', card }
-          return { reply: `"${named.name}": check where it goes.`, card: await repoSyncCard(ctx, card.mode, named, recipes, { repo: card.repoSync?.repo ?? null, folder: card.repoSync?.folder ?? null }) }
+          // the file it keeps this slate in step with, read again (never taken from the card)
+          const keeps = (await recipesKeepingSlate(ctx)).find((r) => r.instanceId === named.instanceId)
+          const picked = { instanceId: named.instanceId, name: named.name, ...(keeps?.synced && { synced: keeps.synced }) }
+          return { reply: `"${named.name}": check where it goes.`, card: await repoSyncCard(ctx, card.mode, picked, recipes,{ repo: card.repoSync?.repo ?? null, folder: card.repoSync?.folder ?? null }) }
         }
         if (!card.instanceId) return { reply: 'Pick a recipe first.', card }
         if (button === 'check') {
