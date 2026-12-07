@@ -27,7 +27,7 @@ test('a launch-day welcome opens Ask Slatebox on a phone, on its first arrival o
 test('under the canvas the conversation keeps room for its first turns; the message box scrolls instead', () => {
   const panel = app('imports/ui/components/ConversationPanel.jsx')
   assert.match(panel, /export const UNDER_CANVAS_HISTORY_MIN = 'min\(132px, 28dvh\)'/)
-  assert.match(panel, /data-conversation-history=\{anchor\} sx=\{\{[^}]*\[under\]:inline \? \{\} : \{minHeight:UNDER_CANVAS_HISTORY_MIN\}/)
+  assert.match(panel, /data-conversation-history=\{anchor\} sx=\{\{[^}]*\[under\]:inline \? \{\} : \{minHeight:UNDER_CANVAS_HISTORY_MIN,flexBasis:0\}/, 'under the canvas the history grows from 0, so a long preview never squeezes Keep changes out of the message box')
   assert.match(panel, /data-conversation-composer="" sx=\{\{[\s\S]*?\[under\]:inline \? \{\} : \{flex:'0 1 auto',minHeight:0,overflowY:'auto'/)
 })
 
