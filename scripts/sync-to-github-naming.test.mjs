@@ -14,7 +14,7 @@ import * as coreWords from '../web/app/imports/api/common/sync-words.mjs'
 import { maintainedPill, maintainedRows } from '../enterprise/client/recipes/recipesModel.mjs'
 import { MIGRATION_ID, migrateSyncName } from '../enterprise/server/recipes/migrations/sync-name-2026-12.mjs'
 import { matchFacilitationIntent } from '../web/app/imports/api/common/chat-intents/facilitation-match.mjs'
-import { recipeByWords, startIntent } from '../web/app/imports/api/common/chat-intents/facilitation-run.mjs'
+import { closestRecipe, recipeByWords, startIntent } from '../web/app/imports/api/common/chat-intents/facilitation-run.mjs'
 
 const NOW = Date.parse('2026-12-07T13:00:00Z')
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
@@ -157,6 +157,11 @@ test('chat: "diagram keeper", "diagrams as code" and "sync to github" all find i
   assert.equal(recipeByWords(listed, 'github architect'), null, 'not the keeper: "run github architect" must not run Sync to GitHub')
   assert.equal(recipeByWords(listed, 'GitHub architect · Sync to GitHub: Slatebox/slatebox')?.instanceId, 'arch-dac-x', 'its full listed name')
   assert.equal(recipeByWords(listed, 'sync to github: slatebox')?.instanceId, 'arch-dac-x', 'its own part')
+  // the rows chat names recipes from (closestRecipe: this slate's project and the recipes keeping it from
+  // elsewhere): name is the listed name, storedName the instance's, aliases the agent names on the slate's panel
+  const rows = listed.map((r) => ({ ...r, name: r.displayName, storedName: r.name, ...(r.recipeId !== KEEPER_RECIPE && { aliases: ['GitHub architect'] }) }))
+  assert.equal(closestRecipe(rows, 'github architect')?.instanceId, 'arch', 'the parent, never its Sync to GitHub')
+  for (const words of ['diagram keeper', 'diagram as code', 'diagrams as code', 'sync to github', 'Diagrams as code · Slatebox/slatebox']) assert.equal(closestRecipe(rows, words)?.instanceId, 'arch-dac-x', words)
 
   const calls = []
   const ctx = {
