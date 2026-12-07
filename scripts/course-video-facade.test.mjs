@@ -13,7 +13,8 @@ import { compileCourse, slateOperations } from '../web/app/imports/api/common/le
 import { coursePosterPath, courseVideoExtras } from '../web/app/imports/api/common/learn/course-layout.mjs'
 import { visit } from '../web/app/imports/api/common/learn/course-bar.mjs'
 import { posterAllowedFor } from '../web/app/server/media/media-lookup.mjs'
-import { createPosterServer, posterHeaders, posterIdOf, posterStoreKey, POSTER_ROUTE, POSTER_SIZES } from '../web/app/server/media/course-poster.mjs'
+import { courseVideoIds, createPosterServer, posterHeaders, posterIdOf, posterStoreKey, POSTER_ROUTE, POSTER_SIZES } from '../web/app/server/media/course-poster.mjs'
+import { LIBRARY_COURSES, WALKED_LIBRARY_VERSIONS } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
 
 const ID = 'kCc8FmEb1nY'
 const POSTER = `/sbimages/media-posters/youtube/${ID}.jpg`
@@ -76,10 +77,11 @@ test('reaching the video stop records it exactly as before: a settle visits it, 
 })
 
 const jpeg = (n) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(n, 7)])
-function harness({ answers = {}, kept = null } = {}) {
+function harness({ answers = {}, kept = null, keep = (id) => id === ID } = {}) {
   const asked = []
   const stored = new Map(kept ? [[posterStoreKey(ID), kept]] : [])
   const serve = createPosterServer({
+    keep,
     read: async (key) => stored.get(key) || null,
     store: async ({ key, body, contentType }) => stored.set(key, { bytes: body, contentType }),
     fetch: async (url, opts) => {
@@ -124,4 +126,22 @@ test('the route is registered with the server and the poster path stays inside t
   const main = readFileSync(new URL('../web/app/server/main.js', import.meta.url), 'utf8')
   assert.match(main, /import '\.\/media\/poster-route'/)
   assert.equal(readMediaValue({ url: `https://www.youtube.com/watch?v=${ID}`, poster: POSTER }).ok, true)
+})
+
+test('only a library course\'s pictures go in the database: any other id is held in memory, a bounded few', async () => {
+  const library = courseVideoIds([LIBRARY_COURSES, Object.values(WALKED_LIBRARY_VERSIONS)])
+  assert.ok(library.has(ID), 'the owner\'s lecture is a library video')
+  const route = readFileSync(new URL('../web/app/server/media/poster-route.js', import.meta.url), 'utf8')
+  assert.match(route, /keep: \(id\) => LIBRARY_VIDEOS\.has\(id\)/)
+  const OTHER = 'aaaaaaaaaaa'
+  const { serve, asked, stored } = harness({ answers: { 'maxresdefault.jpg': jpeg(30000) } })
+  const first = await serve(OTHER)
+  assert.equal(first.contentType, 'image/jpeg', 'a person\'s own course video still gets its picture')
+  assert.equal(stored.size, 0, 'never written to the database')
+  await serve(OTHER)
+  assert.equal(asked.length, 1, 'held in memory: no second ask')
+  for (let i = 0; i < 100; i++) await serve(`b${String(i).padStart(10, '0')}`)
+  assert.equal(stored.size, 0, 'a stream of arbitrary ids writes nothing')
+  await serve(ID)
+  assert.ok(stored.has(posterStoreKey(ID)), 'a library video is kept')
 })
