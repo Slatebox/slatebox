@@ -21,6 +21,7 @@ import { undoRecord } from './slate-undo-record.mjs'
 import { applyPlanToJSON, normalizePlan } from 'slateboxjs/operations'
 import { architecturePlan } from '../../imports/api/common/architecture-look.mjs'
 import { fitModelPlan } from './model-plan-fit.mjs'
+import { mendModelPlan } from './model-plan-mend.mjs'
 import { besideBoardsPlan } from './beside-boards.mjs'
 import { deOverlapPlan, protectedPagePlan } from './drawing-keep-clear.mjs'
 import { answerKeysOf } from '../learn/split.mjs'
@@ -418,9 +419,13 @@ export default defineAction({
       // breaks, and each note it places is as tall as its words, the notes below flowed down so none
       // overlaps (model-plan-fit.mjs).
       const onCopy = (plan) => applyPlanToJSON(structuredClone({ ...slate, nodes: slate.nodes || [] }), { message: plan.message || 'Preview', operations: plan.operations }, { requireMatches: false })
+      // Its slips with one meaning only (an id written as "id", a shape or a look the canvas names another way or
+      // does not have) are mended first, so a draft is not refused, and its repair paid for, over a word (model-plan-mend.mjs).
+      const mended = mendModelPlan(inputs.plan)
+      if (mended.changes.length) console.info('[slates.applyOperations] model plan mended:', mended.changes.slice(0, 6).join(' ')) // eslint-disable-line no-console
       // The welcome page's own notes (its chips, title and landscape) are not the model's to move, resize or delete
       // (drawing-keep-clear.mjs): those changes are taken out, and a plan that asked only for them is refused.
-      const guarded = protectedPagePlan(normalizePlan(inputs.plan).plan, slate, { apply: onCopy })
+      const guarded = protectedPagePlan(normalizePlan(mended.plan).plan, slate, { apply: onCopy })
       if (guarded.refused) throw problem(409, 'edit_refused', 'The welcome page stays as it is, so its chips keep working. Ask for a drawing beside it instead.')
       const normalized = fitModelPlan(guarded.plan, slate.nodes || []).plan
       const credits = ctx.deps.iconCredits

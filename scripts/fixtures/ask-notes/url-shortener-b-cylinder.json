@@ -1,0 +1,323 @@
+[
+ {
+  "kind": "add_nodes",
+  "count": 1,
+  "ids": [
+   "shortener_title"
+  ],
+  "shape": "roundedrectangle",
+  "text": "System Architecture: URL Shortener\n(High-Scale, Low-Latency)",
+  "x": 2000,
+  "y": 200,
+  "width": 320,
+  "height": 80,
+  "style": {
+   "backgroundColor": "#1e293b",
+   "foregroundColor": "#f8fafc",
+   "fontWeight": 700,
+   "fontSize": 16,
+   "borderColor": "#3b82f6",
+   "borderWidth": 2
+  }
+ },
+ {
+  "kind": "add_nodes",
+  "count": 1,
+  "ids": [
+   "client"
+  ],
+  "shape": "rectangle",
+  "text": "User / Client\n(Browser / Mobile)",
+  "x": 1900,
+  "y": 400,
+  "width": 160,
+  "height": 80,
+  "style": {
+   "backgroundColor": "#eff6ff",
+   "foregroundColor": "#1e3a8a",
+   "borderColor": "#3b82f6",
+   "borderWidth": 2
+  }
+ },
+ {
+  "kind": "add_nodes",
+  "count": 1,
+  "ids": [
+   "api_gateway"
+  ],
+  "shape": "rectangle",
+  "text": "API Gateway & Load Balancer\n- Rate Limiting\n- SSL Termination\n- Routing",
+  "x": 2150,
+  "y": 400,
+  "width": 220,
+  "height": 80,
+  "style": {
+   "backgroundColor": "#f5f3ff",
+   "foregroundColor": "#5b21b6",
+   "borderColor": "#8b5cf6",
+   "borderWidth": 2
+  }
+ },
+ {
+  "kind": "add_nodes",
+  "count": 1,
+  "ids": [
+   "shortening_srv"
+  ],
+  "shape": "rectangle",
+  "text": "Shortening Service (Write Path)\n- Generates short code\n- Encodes URL (Base62)\n- Saves to DB & Cache",
+  "x": 2450,
+  "y": 320,
+  "width": 240,
+  "height": 90,
+  "style": {
+   "backgroundColor": "#ecfdf5",
+   "foregroundColor": "#065f46",
+   "borderColor": "#10b981",
+   "borderWidth": 2
+  }
+ },
+ {
+  "kind": "add_nodes",
+  "count": 1,
+  "ids": [
+   "redirect_srv"
+  ],
+  "shape": "rectangle",
+  "text": "Redirection Service (Read Path)\n- Resolves short code\n- Highly scalable (301/302 Redirect)\n- Checks Cache first",
+  "x": 2450,
+  "y": 480,
+  "width": 240,
+  "height": 90,
+  "style": {
+   "backgroundColor": "#fffbeb",
+   "foregroundColor": "#92400e",
+   "borderColor": "#f59e0b",
+   "borderWidth": 2
+  }
+ },
+ {
+  "kind": "add_nodes",
+  "count": 1,
+  "ids": [
+   "redis_cache"
+  ],
+  "shape": "ellipse",
+  "text": "In-Memory Cache (Redis)\n- Stores hot short-to-long mappings\n- Eviction: LRU\n- Keeps read latency sub-ms",
+  "x": 2780,
+  "y": 480,
+  "width": 240,
+  "height": 90,
+  "style": {
+   "backgroundColor": "#fef2f2",
+   "foregroundColor": "#991b1b",
+   "borderColor": "#ef4444",
+   "borderWidth": 2
+  }
+ },
+ {
+  "kind": "add_nodes",
+  "count": 1,
+  "ids": [
+   "db_storage"
+  ],
+  "shape": "cylinder",
+  "text": "Database (PostgreSQL / MongoDB)\n- Persistent mappings\n- Tables: [short_url, original_url, created_at]\n- Indexed on short_url",
+  "x": 3100,
+  "y": 400,
+  "width": 260,
+  "height": 90,
+  "style": {
+   "backgroundColor": "#f0fdf4",
+   "foregroundColor": "#166534",
+   "borderColor": "#22c55e",
+   "borderWidth": 2
+  }
+ },
+ {
+  "kind": "add_nodes",
+  "count": 1,
+  "ids": [
+   "kgs"
+  ],
+  "shape": "rectangle",
+  "text": "Key Generation Service (KGS)\n- Pre-generates unique IDs\n- Prevents duplicate keys in distributed setups\n- Allocates token ranges to servers",
+  "x": 2780,
+  "y": 250,
+  "width": 260,
+  "height": 100,
+  "style": {
+   "backgroundColor": "#f0fdfa",
+   "foregroundColor": "#115e59",
+   "borderColor": "#14b8a6",
+   "borderWidth": 2
+  }
+ },
+ {
+  "kind": "connect_nodes",
+  "from": {
+   "ids": [
+    "client"
+   ]
+  },
+  "to": {
+   "ids": [
+    "api_gateway"
+   ]
+  },
+  "ids": [
+   "conn_client_gw"
+  ],
+  "style": {
+   "lineType": "orthogonal",
+   "showChildArrow": true
+  }
+ },
+ {
+  "kind": "connect_nodes",
+  "from": {
+   "ids": [
+    "api_gateway"
+   ]
+  },
+  "to": {
+   "ids": [
+    "shortening_srv"
+   ]
+  },
+  "ids": [
+   "conn_gw_short"
+  ],
+  "style": {
+   "lineType": "orthogonal",
+   "showChildArrow": true,
+   "label": "Write (Create)"
+  }
+ },
+ {
+  "kind": "connect_nodes",
+  "from": {
+   "ids": [
+    "api_gateway"
+   ]
+  },
+  "to": {
+   "ids": [
+    "redirect_srv"
+   ]
+  },
+  "ids": [
+   "conn_gw_red"
+  ],
+  "style": {
+   "lineType": "orthogonal",
+   "showChildArrow": true,
+   "label": "Read (Redirect)"
+  }
+ },
+ {
+  "kind": "connect_nodes",
+  "from": {
+   "ids": [
+    "shortening_srv"
+   ]
+  },
+  "to": {
+   "ids": [
+    "kgs"
+   ]
+  },
+  "ids": [
+   "conn_short_kgs"
+  ],
+  "style": {
+   "lineType": "orthogonal",
+   "showChildArrow": true,
+   "label": "Fetch ID range"
+  }
+ },
+ {
+  "kind": "connect_nodes",
+  "from": {
+   "ids": [
+    "shortening_srv"
+   ]
+  },
+  "to": {
+   "ids": [
+    "db_storage"
+   ]
+  },
+  "ids": [
+   "conn_short_db"
+  ],
+  "style": {
+   "lineType": "orthogonal",
+   "showChildArrow": true,
+   "label": "Save mapping"
+  }
+ },
+ {
+  "kind": "connect_nodes",
+  "from": {
+   "ids": [
+    "redirect_srv"
+   ]
+  },
+  "to": {
+   "ids": [
+    "redis_cache"
+   ]
+  },
+  "ids": [
+   "conn_red_cache"
+  ],
+  "style": {
+   "lineType": "orthogonal",
+   "showChildArrow": true,
+   "label": "1. Lookup cache"
+  }
+ },
+ {
+  "kind": "connect_nodes",
+  "from": {
+   "ids": [
+    "redirect_srv"
+   ]
+  },
+  "to": {
+   "ids": [
+    "db_storage"
+   ]
+  },
+  "ids": [
+   "conn_red_db"
+  ],
+  "style": {
+   "lineType": "orthogonal",
+   "showChildArrow": true,
+   "label": "2. Cache miss -> query DB"
+  }
+ },
+ {
+  "kind": "connect_nodes",
+  "from": {
+   "ids": [
+    "db_storage"
+   ]
+  },
+  "to": {
+   "ids": [
+    "redis_cache"
+   ]
+  },
+  "ids": [
+   "conn_db_cache"
+  ],
+  "style": {
+   "lineType": "orthogonal",
+   "showChildArrow": true,
+   "label": "3. Update Cache"
+  }
+ }
+]

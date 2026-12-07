@@ -12,7 +12,7 @@ import {agentLabel,firstNameOf} from '../../api/common/agent-label.mjs'
 import AddStrip,{AddShort} from './library/AddStrip'
 import ChatTurn,{ChatThinking} from './ChatTurn'
 import {firstRunGreeting} from '../../api/common/first-slate-starters.mjs'
-import {DRAFT_WAIT_GAVE_WAY,DRAFT_WAIT_TRIES,draftWaitWords,keptReply} from '../../api/common/chat-words.mjs'
+import {DRAFT_WAIT_GAVE_WAY,DRAFT_WAIT_TRIES,PREVIEW_WAIT_STEPS,draftWaitWords,keptReply,previewWaitWords} from '../../api/common/chat-words.mjs'
 import {loadLibrary} from './library/libraryBus'
 import BoardRules from './workshop/BoardRules'
 import {previewAsksForCards,previewHeading,previewKeepSentence,previewSaidLine} from '../../api/common/conversation-preview.mjs'
@@ -122,6 +122,15 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   const [text,setText]=useState(''), [draft,setDraft]=useState(null), [error,setError]=useState('')
   // What is in flight: 'asking' while a preview is prepared, 'keeping' while it is saved.
   const [busy,setBusy]=useState(null)
+  // How long the preview being drafted has taken, read at each of PREVIEW_WAIT_STEPS: the words above the box say what
+  // is happening and that a big drawing takes longer, instead of "Preparing the preview…" for a minute (chat-words.mjs).
+  const [waited,setWaited]=useState(0)
+  useEffect(() => {
+    if(busy!=='asking') {setWaited(0);return undefined}
+    const start=Date.now()
+    const timers=PREVIEW_WAIT_STEPS.map(ms=>setTimeout(()=>setWaited(Date.now()-start),ms))
+    return () => timers.forEach(clearTimeout)
+  }, [busy])
   // A goal picked on the empty slate's first turn (Make an infographic, Make a presentation, Build a course: start-goals.mjs):
   // Slatebox has asked its question, and the next message is the answer, sent as the goal's own words (goalMessage).
   const [goal,setGoal]=useState(null)
@@ -555,7 +564,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   const waitingFor = busy==='asking' ? history.find(turn=>turn.pending && turn.agent) : null
   const asking = Boolean(waitingFor)
   const hold = asking ? {reason:`${waitingFor.agent.name} is working…`,actions:null}
-    : busy==='asking' ? {reason:'Preparing the preview…',actions:<Button size="small" onClick={cancel}>Cancel</Button>}
+    : busy==='asking' ? {reason:previewWaitWords(waited),actions:<Button size="small" onClick={cancel}>Cancel</Button>}
     : removing ? {reason:agentLabel(firstNameOf(Meteor.user()))+' wants to remove '+removeWhat+'. Remove '+(removeCount===1?'it':'them')+'?',actions:<>
       <Button variant="contained" size="small" disabled={Boolean(busy)} onClick={keep}>Yes</Button>
       <Button size="small" disabled={Boolean(busy)} onClick={discard}>No</Button>

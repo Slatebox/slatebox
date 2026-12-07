@@ -1,0 +1,306 @@
+[
+ {
+  "kind": "add_nodes",
+  "count": 7,
+  "ids": [
+   "client",
+   "lb",
+   "app",
+   "cache",
+   "db",
+   "worker",
+   "analytics"
+  ],
+  "x": 0,
+  "y": 100,
+  "style": {
+   "fontFamily": "Inter"
+  }
+ },
+ {
+  "kind": "update_nodes",
+  "target": {
+   "ids": [
+    "client"
+   ]
+  },
+  "changes": {
+   "text": "📱 Client / User\nRequests short URL or\nredirects to target URL",
+   "x": 0,
+   "y": 100,
+   "width": 240,
+   "height": 100,
+   "backgroundColor": "#EBF5FF",
+   "borderColor": "#3182CE",
+   "borderWidth": 2,
+   "borderRadius": 8,
+   "fontSize": 14,
+   "textXAlign": "middle",
+   "textYAlign": "middle"
+  }
+ },
+ {
+  "kind": "update_nodes",
+  "target": {
+   "ids": [
+    "lb"
+   ]
+  },
+  "changes": {
+   "text": "⚖️ Load Balancer\nRoutes traffic\n& terminates SSL",
+   "x": 300,
+   "y": 100,
+   "width": 240,
+   "height": 100,
+   "backgroundColor": "#F3E8FF",
+   "borderColor": "#805AD5",
+   "borderWidth": 2,
+   "borderRadius": 8,
+   "fontSize": 14,
+   "textXAlign": "middle",
+   "textYAlign": "middle"
+  }
+ },
+ {
+  "kind": "update_nodes",
+  "target": {
+   "ids": [
+    "app"
+   ]
+  },
+  "changes": {
+   "text": "⚙️ Web Application Servers\n- Generates short URL hashes\n- Resolves short redirects",
+   "x": 600,
+   "y": 100,
+   "width": 240,
+   "height": 100,
+   "backgroundColor": "#E6FFFA",
+   "borderColor": "#319795",
+   "borderWidth": 2,
+   "borderRadius": 8,
+   "fontSize": 14,
+   "textXAlign": "middle",
+   "textYAlign": "middle"
+  }
+ },
+ {
+  "kind": "update_nodes",
+  "target": {
+   "ids": [
+    "cache"
+   ]
+  },
+  "changes": {
+   "text": "⚡ Cache (Redis)\nStores high-frequency URL\nmappings (100% in-mem)",
+   "x": 900,
+   "y": 0,
+   "width": 240,
+   "height": 100,
+   "backgroundColor": "#FFF5F5",
+   "borderColor": "#E53E3E",
+   "borderWidth": 2,
+   "borderRadius": 8,
+   "fontSize": 14,
+   "textXAlign": "middle",
+   "textYAlign": "middle"
+  }
+ },
+ {
+  "kind": "update_nodes",
+  "target": {
+   "ids": [
+    "db"
+   ]
+  },
+  "changes": {
+   "text": "🗄️ Database (NoSQL/SQL)\nStores canonical records:\n[Short Hash -> Long URL]",
+   "x": 900,
+   "y": 200,
+   "width": 240,
+   "height": 100,
+   "backgroundColor": "#FEFCBF",
+   "borderColor": "#D69E2E",
+   "borderWidth": 2,
+   "borderRadius": 8,
+   "fontSize": 14,
+   "textXAlign": "middle",
+   "textYAlign": "middle"
+  }
+ },
+ {
+  "kind": "update_nodes",
+  "target": {
+   "ids": [
+    "worker"
+   ]
+  },
+  "changes": {
+   "text": "👷 Async Workers\nAsynchronously tallies clicks\nand processes analytics",
+   "x": 600,
+   "y": 300,
+   "width": 240,
+   "height": 100,
+   "backgroundColor": "#EDF2F7",
+   "borderColor": "#4A5568",
+   "borderWidth": 2,
+   "borderRadius": 8,
+   "fontSize": 14,
+   "textXAlign": "middle",
+   "textYAlign": "middle"
+  }
+ },
+ {
+  "kind": "update_nodes",
+  "target": {
+   "ids": [
+    "analytics"
+   ]
+  },
+  "changes": {
+   "text": "📊 Analytics Database\nStores click stats, location,\nreferrers, and timestamps",
+   "x": 900,
+   "y": 300,
+   "width": 240,
+   "height": 100,
+   "backgroundColor": "#EDF2F7",
+   "borderColor": "#4A5568",
+   "borderWidth": 2,
+   "borderRadius": 8,
+   "fontSize": 14,
+   "textXAlign": "middle",
+   "textYAlign": "middle"
+  }
+ },
+ {
+  "kind": "connect_nodes",
+  "from": {
+   "ids": [
+    "client"
+   ]
+  },
+  "to": {
+   "ids": [
+    "lb"
+   ]
+  },
+  "ids": [
+   "conn-0"
+  ],
+  "style": {
+   "label": "HTTP Requests/Redirects",
+   "lineColor": "#4A5568",
+   "lineWidth": 2,
+   "showChildArrow": true
+  }
+ },
+ {
+  "kind": "connect_nodes",
+  "from": {
+   "ids": [
+    "lb"
+   ]
+  },
+  "to": {
+   "ids": [
+    "app"
+   ]
+  },
+  "ids": [
+   "conn-1"
+  ],
+  "style": {
+   "label": "",
+   "lineColor": "#4A5568",
+   "lineWidth": 2,
+   "showChildArrow": true
+  }
+ },
+ {
+  "kind": "connect_nodes",
+  "from": {
+   "ids": [
+    "app"
+   ]
+  },
+  "to": {
+   "ids": [
+    "cache"
+   ]
+  },
+  "ids": [
+   "conn-2"
+  ],
+  "style": {
+   "label": "1. Lookup (Fast Path)",
+   "lineColor": "#4A5568",
+   "lineWidth": 2,
+   "showChildArrow": true
+  }
+ },
+ {
+  "kind": "connect_nodes",
+  "from": {
+   "ids": [
+    "app"
+   ]
+  },
+  "to": {
+   "ids": [
+    "db"
+   ]
+  },
+  "ids": [
+   "conn-3"
+  ],
+  "style": {
+   "label": "2. Fallback / Store",
+   "lineColor": "#4A5568",
+   "lineWidth": 2,
+   "showChildArrow": true
+  }
+ },
+ {
+  "kind": "connect_nodes",
+  "from": {
+   "ids": [
+    "app"
+   ]
+  },
+  "to": {
+   "ids": [
+    "worker"
+   ]
+  },
+  "ids": [
+   "conn-4"
+  ],
+  "style": {
+   "label": "3. Log Click event",
+   "lineColor": "#4A5568",
+   "lineWidth": 2,
+   "showChildArrow": true
+  }
+ },
+ {
+  "kind": "connect_nodes",
+  "from": {
+   "ids": [
+    "worker"
+   ]
+  },
+  "to": {
+   "ids": [
+    "analytics"
+   ]
+  },
+  "ids": [
+   "conn-5"
+  ],
+  "style": {
+   "label": "Writes event stats",
+   "lineColor": "#4A5568",
+   "lineWidth": 2,
+   "showChildArrow": true
+  }
+ }
+]
