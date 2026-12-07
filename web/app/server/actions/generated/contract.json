@@ -28707,8 +28707,7 @@
               "presentation",
               "integration",
               "recipe",
-              "course",
-              "infographic"
+              "course"
             ]
           },
           "source": {
@@ -29126,9 +29125,15 @@
                   "presentation",
                   "integration",
                   "recipe",
-                  "course",
-                  "infographic"
+                  "course"
                 ]
+              },
+              "format": {
+                "type": "string",
+                "enum": [
+                  "infographic"
+                ],
+                "description": "infographic: a slate made as an infographic (every number with its source). A display and search hint only."
               },
               "origin": {
                 "type": "string",
@@ -29202,8 +29207,7 @@
                       "presentation",
                       "integration",
                       "recipe",
-                      "course",
-                      "infographic"
+                      "course"
                     ]
                   },
                   "boardKind": {
@@ -30110,6 +30114,14 @@
             ],
             "description": "The slate it went to (null in a preview that would make a new slate)."
           },
+          "url": {
+            "type": "string",
+            "description": "A slate, presentation or infographic slate copied: the copy's own canvas (/canvas/<shareId>), under My slates."
+          },
+          "title": {
+            "type": "string",
+            "description": "The copy's name (the item's title unless you named it)."
+          },
           "revision": {
             "type": "integer"
           },
@@ -30523,8 +30535,7 @@
               "presentation",
               "integration",
               "recipe",
-              "course",
-              "infographic"
+              "course"
             ]
           },
           "itemId": {
@@ -31144,9 +31155,9 @@
               "component",
               "slate",
               "presentation",
-              "infographic",
               "course"
-            ]
+            ],
+            "description": "An infographic is a slate (its format infographic)."
           },
           "q": {
             "type": "string",
@@ -31184,8 +31195,7 @@
                     "presentation",
                     "integration",
                     "recipe",
-                    "course",
-                    "infographic"
+                    "course"
                   ]
                 },
                 "origin": {
@@ -31269,7 +31279,7 @@
       "tool": {
         "name": "get_library_catalog",
         "title": "Browse the library catalog",
-        "description": "List what this Slatebox server shares in its library (components, slates, presentations, infographics, courses), with license and package address, for copying into another install.",
+        "description": "List what this Slatebox server shares in its library (components, slates (infographic slates among them), presentations, courses), with license and package address, for copying into another install.",
         "annotations": {
           "readOnlyHint": true,
           "destructiveHint": false,
@@ -31546,9 +31556,9 @@
               "component",
               "slate",
               "presentation",
-              "infographic",
               "course"
-            ]
+            ],
+            "description": "An infographic is a slate (its format infographic)."
           },
           "q": {
             "type": "string",
@@ -31586,8 +31596,7 @@
                     "presentation",
                     "integration",
                     "recipe",
-                    "course",
-                    "infographic"
+                    "course"
                   ]
                 },
                 "origin": {
@@ -31957,8 +31966,7 @@
               "presentation",
               "integration",
               "recipe",
-              "course",
-              "infographic"
+              "course"
             ],
             "description": "One kind only. Integrations are exported only when asked for by name."
           }
@@ -32116,6 +32124,7 @@
         "pathParams": [],
         "queryParams": [
           "kind",
+          "format",
           "category",
           "q",
           "sort",
@@ -32138,9 +32147,15 @@
               "presentation",
               "integration",
               "recipe",
-              "course",
-              "infographic"
+              "course"
             ]
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "infographic"
+            ],
+            "description": "infographic: only slates made as infographics (the /infographics gallery)."
           },
           "category": {
             "type": "string",
@@ -32227,9 +32242,15 @@
                     "presentation",
                     "integration",
                     "recipe",
-                    "course",
-                    "infographic"
+                    "course"
                   ]
+                },
+                "format": {
+                  "type": "string",
+                  "enum": [
+                    "infographic"
+                  ],
+                  "description": "infographic: a slate made as an infographic (every number with its source). A display and search hint only."
                 },
                 "origin": {
                   "type": "string",
@@ -32303,8 +32324,7 @@
                         "presentation",
                         "integration",
                         "recipe",
-                        "course",
-                        "infographic"
+                        "course"
                       ]
                     },
                     "boardKind": {
@@ -32454,7 +32474,7 @@
     {
       "id": "library.get",
       "title": "Library item",
-      "description": "One library item by id or slug, with a version's content: a smart component's board (workshop, with its rules), or a slate's notes (and a presentation's deck; an infographic's record is on its slate, options.infographic). Anyone reads published items; an item's author and reviewers also read its drafts, every version and its review thread.",
+      "description": "One library item by id or slug, with a version's content: a smart component's board (workshop, with its rules), or a slate's notes (and a presentation's deck; an infographic slate's notes cite their facts, and the version served is its pinnedVersion unless another is asked for). Anyone reads published items; an item's author and reviewers also read its drafts, every version and its review thread.",
       "action": "library.get",
       "toolset": "library",
       "readOnly": true,
@@ -32522,9 +32542,15 @@
                   "presentation",
                   "integration",
                   "recipe",
-                  "course",
-                  "infographic"
+                  "course"
                 ]
+              },
+              "format": {
+                "type": "string",
+                "enum": [
+                  "infographic"
+                ],
+                "description": "infographic: a slate made as an infographic (every number with its source). A display and search hint only."
               },
               "origin": {
                 "type": "string",
@@ -32598,8 +32624,7 @@
                       "presentation",
                       "integration",
                       "recipe",
-                      "course",
-                      "infographic"
+                      "course"
                     ]
                   },
                   "boardKind": {
@@ -32780,7 +32805,7 @@
               },
               "content": {
                 "type": "object",
-                "description": "{ kind: component, workshop } | { kind: slate, slate, deck? } | { kind: infographic, slate, deck? } (slate.options.infographic holds its look, sections and facts with sources) | { kind: presentation, slate, deck } | { kind: recipe, spec, card }. A slate or infographic with a deck was published with its presentation."
+                "description": "{ kind: component, workshop } | { kind: slate, slate, deck?, sources? } (an infographic slate: its notes cite their facts, sources lists them, slate.options.infographic is its provenance) | { kind: presentation, slate, deck } | { kind: recipe, spec, card }. A slate with a deck was published with its presentation."
               },
               "createdAt": {
                 "type": "string"
@@ -35517,8 +35542,8 @@
     },
     {
       "id": "infographics.update",
-      "title": "Change an infographic",
-      "description": "Change a slate's infographic as data: replace, add, remove or reorder sections (each { id, kind, heading?, data }, numbers as { fact } references), change the title or key message, pick another styleId, layout or frame, or say it in words (instructions; one agent request). Only what changed is drawn again, and notes moved by hand keep their place. newFacts adds numbers the person gave. On a slate an agent's change is a suggestion people keep or discard. Numbers no source holds need the person's yes (approve).",
+      "title": "Re-lay out an infographic slate from its facts",
+      "description": "An infographic is a slate: after it is made, edit it with the normal slate tools (get_slate, edit_slate). Use this only to re-lay out the whole page from its facts, changed as data: replace, add, remove or reorder sections (each { id, kind, heading?, data }, numbers as { fact } references), change the title or key message, pick another styleId, layout or frame, or say it in words (instructions; one agent request). The page is laid out again and ALWAYS comes back as a suggestion people keep or discard (never applied on its own). newFacts adds numbers the person gave. Numbers no source holds need the person's yes (approve).",
       "action": "infographics.update",
       "toolset": "infographics",
       "readOnly": false,
@@ -36138,8 +36163,8 @@
       },
       "tool": {
         "name": "update_infographic",
-        "title": "Change an infographic",
-        "description": "Change a slate's infographic as data (sections, words, theme, layout, frame) or in the person's words; only what changed is drawn again, as a suggestion people keep or discard.",
+        "title": "Re-lay out an infographic slate from its facts",
+        "description": "Re-lay out an infographic slate from its facts, changed as data (sections, words, theme, layout, frame) or in the person's words; always a suggestion people keep or discard. For small changes edit the slate with edit_slate: an infographic is a slate.",
         "annotations": {
           "readOnlyHint": false,
           "destructiveHint": false,
@@ -36392,7 +36417,7 @@
     {
       "id": "infographics.export",
       "title": "Export infographic",
-      "description": "Export an infographic slate as a file: pptx (editable: every part a real PowerPoint shape and real text in the theme fonts, artwork and icons as SVG pictures with a PNG fallback, no chart objects; opens in PowerPoint, Keynote, Google Slides and Canva), svg or svg-design (drawn by the server: words as outlines, flat colors), or png (scale 1, 2 or 4). Only the infographic's frame is drawn. Returns a download address good for 15 minutes (url: GET it, no token), the file's name and size, and warnings (what the file leaves out, and any number with no source and no OK yet). Nothing is added to the picture.",
+      "description": "Export an infographic slate as a file: pptx (editable: every part a real PowerPoint shape and real text in the theme fonts, artwork and icons as SVG pictures with a PNG fallback, no chart objects; opens in PowerPoint, Keynote, Google Slides and Canva), svg or svg-design (drawn by the server: words as outlines, flat colors), or png (scale 1, 2 or 4). Any slate exports; the picture is cropped to its section groups (an infographic slate's sections and what a person added in them), else every note. Returns a download address good for 15 minutes (url: GET it, no token), the file's name and size, and warnings (what the file leaves out, and any number with no source and no OK yet). Nothing is added to the picture.",
       "action": "infographics.export",
       "toolset": "exports",
       "readOnly": false,
@@ -36535,6 +36560,430 @@
         "name": "export_infographic",
         "title": "Export an infographic as a file",
         "description": "Export an infographic as an editable PowerPoint file (pptx: real shapes and text, opens in PowerPoint, Keynote, Google Slides and Canva), an SVG or a PNG (1x, 2x or 4x). Returns a download link good for 15 minutes.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "infographics.facts.get",
+      "title": "Read the facts on a slate",
+      "description": "The facts an infographic slate's notes show, each with its source and the notes that show it (gathered from the notes' cite). status: sourced, unsourced, or changed (its number was edited and its source not confirmed). Change one with infographics.facts.update.",
+      "action": "infographics.facts.get",
+      "toolset": "infographics",
+      "readOnly": true,
+      "destructive": false,
+      "idempotent": true,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "guest",
+        "agent"
+      ],
+      "scope": "slates:read",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/slates/{shareId}/facts",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": [],
+        "idempotencyKey": "none"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "shareId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "facts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "display": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "number"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "sourced",
+                    "unsourced",
+                    "changed"
+                  ]
+                },
+                "source": {
+                  "type": "object"
+                },
+                "noteIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "ok",
+          "shareId",
+          "facts"
+        ]
+      },
+      "tool": {
+        "name": "get_slate_facts",
+        "title": "Read the facts on a slate",
+        "description": "The facts a slate's notes show, each with its source and the notes that show it.",
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "infographics.facts.update",
+      "title": "Change a fact on a slate",
+      "description": "Change one fact a slate's notes show: its number as printed (display) and/or its source. One ordinary edit: the notes that show the number take the new one, and their cite the new fact; nothing else moves. A new number with no source given is flagged changed until a source is given. Pass the slate's revision as expectedRevision (409 slate_changed when it moved on). On a slate an agent's edit is a suggestion people keep or discard unless a person lets it edit directly.",
+      "action": "infographics.facts.update",
+      "toolset": "infographics",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "guest",
+        "agent"
+      ],
+      "modes": [
+        "save",
+        "preview"
+      ],
+      "idempotency": "optional",
+      "scope": "slates:write",
+      "http": {
+        "method": "PATCH",
+        "path": "/api/v1/slates/{shareId}/facts",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "factId",
+          "display",
+          "source",
+          "expectedRevision"
+        ],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "factId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "display": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "description": "The number as it is printed (\"62%\", \"$4.2M\")."
+          },
+          "source": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "url",
+                  "doc"
+                ]
+              },
+              "ref": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000,
+                "description": "url: the http(s) address; doc: the document, slate or person."
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": false
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The revision you read (infographics.facts.get or slates.get)."
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "save",
+              "preview"
+            ],
+            "default": "save",
+            "description": "save (the default) writes; preview returns what would change and saves nothing. The response says which happened."
+          }
+        },
+        "required": [
+          "shareId",
+          "factId",
+          "expectedRevision"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "shareId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "saved",
+              "suggested",
+              "preview"
+            ]
+          },
+          "fact": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              },
+              "display": {
+                "type": "string"
+              },
+              "value": {
+                "type": "number"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "sourced",
+                  "unsourced",
+                  "changed"
+                ]
+              },
+              "source": {
+                "type": "object"
+              },
+              "noteIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok",
+          "shareId",
+          "revision",
+          "outcome",
+          "message"
+        ]
+      },
+      "tool": {
+        "name": "update_slate_fact",
+        "title": "Change a fact on a slate",
+        "description": "Change one fact a slate's notes show (its number and/or source) as one ordinary edit; a new number without a source is flagged changed.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "infographics.relayout",
+      "title": "Re-lay out an infographic slate from its facts",
+      "description": "Lay an infographic slate out again from its facts as its notes cite them now (sectionIds: only those sections), as ONE suggestion people keep or discard; nothing changes until a person keeps it. For small changes edit the slate with edit_slate: an infographic is a slate. 404 no_infographic when the slate was not made as an infographic.",
+      "action": "infographics.relayout",
+      "toolset": "infographics",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "guest",
+        "agent"
+      ],
+      "modes": [
+        "save",
+        "preview"
+      ],
+      "idempotency": "optional",
+      "scope": "slates:write",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/slates/{shareId}/infographic/relayout",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "sectionIds"
+        ],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "sectionIds": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 12,
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "description": "Only these sections (default: the whole page)."
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "save",
+              "preview"
+            ],
+            "default": "save",
+            "description": "save (the default) writes; preview returns what would change and saves nothing. The response says which happened."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "shareId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "suggested",
+              "preview"
+            ]
+          },
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "operations": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok",
+          "shareId",
+          "outcome",
+          "message"
+        ]
+      },
+      "tool": {
+        "name": "relayout_infographic",
+        "title": "Re-lay out an infographic slate from its facts",
+        "description": "Lay an infographic slate (or some sections) out again from its cited facts, as one suggestion people keep or discard.",
         "annotations": {
           "readOnlyHint": false,
           "destructiveHint": false,

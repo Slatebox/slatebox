@@ -4272,7 +4272,7 @@ declare namespace slatebox.infographics {
 }
 
 declare namespace slatebox.infographics {
-  /** Export infographic. Export an infographic slate as a file: pptx (editable: every part a real PowerPoint shape and real text in the theme fonts, artwork and icons as SVG pictures with a PNG fallback, no chart objects; opens in PowerPoint, Keynote, Google Slides and Canva), svg or svg-design (drawn by the server: words as outlines, flat colors), or png (scale 1, 2 or 4). Only the infographic's frame is drawn. Returns a download address good for 15 minutes (url: GET it, no token), the file's name and size, and warnings (what the file leaves out, and any number with no source and no OK yet). Nothing is added to the picture. @scope slates:read */
+  /** Export infographic. Export an infographic slate as a file: pptx (editable: every part a real PowerPoint shape and real text in the theme fonts, artwork and icons as SVG pictures with a PNG fallback, no chart objects; opens in PowerPoint, Keynote, Google Slides and Canva), svg or svg-design (drawn by the server: words as outlines, flat colors), or png (scale 1, 2 or 4). Any slate exports; the picture is cropped to its section groups (an infographic slate's sections and what a person added in them), else every note. Returns a download address good for 15 minutes (url: GET it, no token), the file's name and size, and warnings (what the file leaves out, and any number with no source and no OK yet). Nothing is added to the picture. @scope slates:read */
   function export_(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId: string;
@@ -4304,6 +4304,69 @@ declare namespace slatebox.infographics {
     [key: string]: unknown;
   }) & { mode: "save" }>;
   export { export_ as export };
+}
+
+declare namespace slatebox.infographics.facts {
+  /** Read the facts on a slate. The facts an infographic slate's notes show, each with its source and the notes that show it (gathered from the notes' cite). status: sourced, unsourced, or changed (its number was edited and its source not confirmed). Change one with infographics.facts.update. @scope slates:read */
+  function get(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+  }): Promise<{
+    ok: boolean;
+    shareId: string;
+    revision?: number;
+    facts: Array<{
+      id?: string;
+      text?: string;
+      display?: string;
+      value?: number;
+      status?: "sourced" | "unsourced" | "changed";
+      source?: Record<string, unknown>;
+      noteIds?: string[];
+      [key: string]: unknown;
+    }>;
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.infographics.facts {
+  /** Change a fact on a slate. Change one fact a slate's notes show: its number as printed (display) and/or its source. One ordinary edit: the notes that show the number take the new one, and their cite the new fact; nothing else moves. A new number with no source given is flagged changed until a source is given. Pass the slate's revision as expectedRevision (409 slate_changed when it moved on). On a slate an agent's edit is a suggestion people keep or discard unless a person lets it edit directly. @scope slates:write @modes save|preview */
+  function update(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    factId: string;
+    /** The number as it is printed ("62%", "$4.2M"). (1–80 characters) */
+    display?: string;
+    source?: {
+      kind: "url" | "doc";
+      /** url: the http(s) address; doc: the document, slate or person. (1–2000 characters) */
+      ref?: string;
+      /** (1–200 characters) */
+      title?: string;
+    };
+    /** The revision you read (infographics.facts.get or slates.get). (at least 0) */
+    expectedRevision: number;
+    /** preview returns what would change and saves nothing. (default "save") */
+    mode?: "save" | "preview";
+  }): Promise<({
+    ok: boolean;
+    shareId: string;
+    revision: number;
+    outcome: "saved" | "suggested" | "preview";
+    fact?: {
+      id?: string;
+      text?: string;
+      display?: string;
+      value?: number;
+      status?: "sourced" | "unsourced" | "changed";
+      source?: Record<string, unknown>;
+      noteIds?: string[];
+      [key: string]: unknown;
+    };
+    suggestions?: Array<Record<string, unknown>>;
+    message: string;
+    [key: string]: unknown;
+  }) & { mode: "save" | "preview" }>;
 }
 
 declare namespace slatebox.infographics {
@@ -4450,6 +4513,27 @@ declare namespace slatebox.infographics {
 }
 
 declare namespace slatebox.infographics {
+  /** Re-lay out an infographic slate from its facts. Lay an infographic slate out again from its facts as its notes cite them now (sectionIds: only those sections), as ONE suggestion people keep or discard; nothing changes until a person keeps it. For small changes edit the slate with edit_slate: an infographic is a slate. 404 no_infographic when the slate was not made as an infographic. @scope slates:write @modes save|preview */
+  function relayout(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    /** Only these sections (default: the whole page). (1–12 items) */
+    sectionIds?: string[];
+    /** preview returns what would change and saves nothing. (default "save") */
+    mode?: "save" | "preview";
+  }): Promise<({
+    ok: boolean;
+    shareId: string;
+    revision?: number;
+    outcome: "suggested" | "preview";
+    suggestions?: Array<Record<string, unknown>>;
+    operations?: Array<Record<string, unknown>>;
+    message: string;
+    [key: string]: unknown;
+  }) & { mode: "save" | "preview" }>;
+}
+
+declare namespace slatebox.infographics {
   /** Infographic looks and kinds. List what an infographic can look like and hold: its themes (id, name, what it suits), layouts, page frames (sizes), the section kinds and what each one's data holds (every number is a { fact } reference), and the limits in use. @scope slates:read */
   function themes(input: Record<string, unknown>): Promise<{
     ok: boolean;
@@ -4473,7 +4557,7 @@ declare namespace slatebox.infographics {
 }
 
 declare namespace slatebox.infographics {
-  /** Change an infographic. Change a slate's infographic as data: replace, add, remove or reorder sections (each { id, kind, heading?, data }, numbers as { fact } references), change the title or key message, pick another styleId, layout or frame, or say it in words (instructions; one agent request). Only what changed is drawn again, and notes moved by hand keep their place. newFacts adds numbers the person gave. On a slate an agent's change is a suggestion people keep or discard. Numbers no source holds need the person's yes (approve). @scope slates:write @modes save|preview @openWorld */
+  /** Re-lay out an infographic slate from its facts. An infographic is a slate: after it is made, edit it with the normal slate tools (get_slate, edit_slate). Use this only to re-lay out the whole page from its facts, changed as data: replace, add, remove or reorder sections (each { id, kind, heading?, data }, numbers as { fact } references), change the title or key message, pick another styleId, layout or frame, or say it in words (instructions; one agent request). The page is laid out again and ALWAYS comes back as a suggestion people keep or discard (never applied on its own). newFacts adds numbers the person gave. Numbers no source holds need the person's yes (approve). @scope slates:write @modes save|preview @openWorld */
   function update(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId: string;
@@ -7830,7 +7914,7 @@ declare namespace slatebox.library {
     /** The next value the previous page gave. (at most 12 characters) */
     cursor?: string;
     /** One kind only. Integrations are exported only when asked for by name. */
-    kind?: "component" | "slate" | "presentation" | "integration" | "recipe" | "course" | "infographic";
+    kind?: "component" | "slate" | "presentation" | "integration" | "recipe" | "course";
   }): Promise<{
     items: Array<Record<string, unknown>>;
     next?: string;
@@ -7861,6 +7945,10 @@ declare namespace slatebox.library {
   }): Promise<({
     /** The slate it went to (null in a preview that would make a new slate). */
     shareId: string | null;
+    /** A slate, presentation or infographic slate copied: the copy's own canvas (/canvas/<shareId>), under My slates. */
+    url?: string;
+    /** The copy's name (the item's title unless you named it). */
+    title?: string;
     revision?: number;
     boardId?: string;
     itemId: string;
@@ -7886,7 +7974,7 @@ declare namespace slatebox.library {
 }
 
 declare namespace slatebox.library {
-  /** Library item. One library item by id or slug, with a version's content: a smart component's board (workshop, with its rules), or a slate's notes (and a presentation's deck; an infographic's record is on its slate, options.infographic). Anyone reads published items; an item's author and reviewers also read its drafts, every version and its review thread. @scope slates:read */
+  /** Library item. One library item by id or slug, with a version's content: a smart component's board (workshop, with its rules), or a slate's notes (and a presentation's deck; an infographic slate's notes cite their facts, and the version served is its pinnedVersion unless another is asked for). Anyone reads published items; an item's author and reviewers also read its drafts, every version and its review thread. @scope slates:read */
   function get(input: {
     /** The item: its id or its slug (library.list items[].id or .slug). (1–120 characters) */
     itemId: string;
@@ -7896,7 +7984,9 @@ declare namespace slatebox.library {
     item: {
       id: string;
       slug: string;
-      kind: "component" | "slate" | "presentation" | "integration" | "recipe" | "course" | "infographic";
+      kind: "component" | "slate" | "presentation" | "integration" | "recipe" | "course";
+      /** infographic: a slate made as an infographic (every number with its source). A display and search hint only. */
+      format?: "infographic";
       origin: "builtin" | "user" | "imported";
       title: string;
       summary: string;
@@ -7914,7 +8004,7 @@ declare namespace slatebox.library {
       provenance?: Record<string, unknown>;
       url: string;
       preview?: {
-        kind?: "component" | "slate" | "presentation" | "integration" | "recipe" | "course" | "infographic";
+        kind?: "component" | "slate" | "presentation" | "integration" | "recipe" | "course";
         boardKind?: string;
         notes?: number;
         trigger?: string | null;
@@ -7968,7 +8058,7 @@ declare namespace slatebox.library {
     version: {
       n: number;
       meta: Record<string, unknown>;
-      /** { kind: component, workshop } | { kind: slate, slate, deck? } | { kind: infographic, slate, deck? } (slate.options.infographic holds its look, sections and facts with sources) | { kind: presentation, slate, deck } | { kind: recipe, spec, card }. A slate or infographic with a deck was published with its presentation. */
+      /** { kind: component, workshop } | { kind: slate, slate, deck?, sources? } (an infographic slate: its notes cite their facts, sources lists them, slate.options.infographic is its provenance) | { kind: presentation, slate, deck } | { kind: recipe, spec, card }. A slate with a deck was published with its presentation. */
       content: Record<string, unknown>;
       createdAt?: string;
       [key: string]: unknown;
@@ -7982,7 +8072,9 @@ declare namespace slatebox.library {
 declare namespace slatebox.library {
   /** Library. Published items of the shared library: smart components (boards that keep their rules: the ones built into Slatebox and the ones people built), slates and presentations anyone can copy, infographics (kind infographic, on Cloud and self-hosted servers alike: a copy stays an editable infographic, its facts and sources kept), and recipes (agents that keep a project's slates up to date: kind recipe, where recipes run), plus the items your team shared with you (audience team). Filter by kind, category (plan, decide, meetings, track, map, make, learn), origin (builtin or user), audience (public or team) or words (q); sort new or popular. A slate or infographic published with its presentation says so (preview.presentation). 24 per page by default (at most 48); pass next as cursor for more. Open to anyone. @scope slates:read */
   function list(input: {
-    kind?: "component" | "slate" | "presentation" | "integration" | "recipe" | "course" | "infographic";
+    kind?: "component" | "slate" | "presentation" | "integration" | "recipe" | "course";
+    /** infographic: only slates made as infographics (the /infographics gallery). */
+    format?: "infographic";
     /** One of the categories plan, decide, meetings, track, map, make, learn. An integration takes work, workspace, dev, design, business, research or web. */
     category?: "plan" | "decide" | "meetings" | "track" | "map" | "make" | "learn" | "work" | "workspace" | "dev" | "design" | "business" | "research" | "web";
     /** (1–100 characters) */
@@ -8000,7 +8092,9 @@ declare namespace slatebox.library {
     items: Array<{
       id: string;
       slug: string;
-      kind: "component" | "slate" | "presentation" | "integration" | "recipe" | "course" | "infographic";
+      kind: "component" | "slate" | "presentation" | "integration" | "recipe" | "course";
+      /** infographic: a slate made as an infographic (every number with its source). A display and search hint only. */
+      format?: "infographic";
       origin: "builtin" | "user" | "imported";
       title: string;
       summary: string;
@@ -8018,7 +8112,7 @@ declare namespace slatebox.library {
       provenance?: Record<string, unknown>;
       url: string;
       preview?: {
-        kind?: "component" | "slate" | "presentation" | "integration" | "recipe" | "course" | "infographic";
+        kind?: "component" | "slate" | "presentation" | "integration" | "recipe" | "course";
         boardKind?: string;
         notes?: number;
         trigger?: string | null;
@@ -8150,7 +8244,7 @@ declare namespace slatebox.library.review {
   function queue(input: {
     /** (default "waiting") */
     status?: "waiting" | "submitted" | "in_review" | "changes_requested" | "rejected" | "published" | "all" | "reported" | "catalog_review" | "auto_published";
-    kind?: "component" | "slate" | "presentation" | "integration" | "recipe" | "course" | "infographic";
+    kind?: "component" | "slate" | "presentation" | "integration" | "recipe" | "course";
     source?: "migration";
     /** The next value the previous page gave. (at most 12 characters) */
     cursor?: string;
@@ -8300,7 +8394,9 @@ declare namespace slatebox.library.review {
     item: {
       id: string;
       slug: string;
-      kind: "component" | "slate" | "presentation" | "integration" | "recipe" | "course" | "infographic";
+      kind: "component" | "slate" | "presentation" | "integration" | "recipe" | "course";
+      /** infographic: a slate made as an infographic (every number with its source). A display and search hint only. */
+      format?: "infographic";
       origin: "builtin" | "user" | "imported";
       title: string;
       summary: string;
@@ -8318,7 +8414,7 @@ declare namespace slatebox.library.review {
       provenance?: Record<string, unknown>;
       url: string;
       preview?: {
-        kind?: "component" | "slate" | "presentation" | "integration" | "recipe" | "course" | "infographic";
+        kind?: "component" | "slate" | "presentation" | "integration" | "recipe" | "course";
         boardKind?: string;
         notes?: number;
         trigger?: string | null;
@@ -8473,7 +8569,7 @@ declare namespace slatebox.library {
 declare namespace slatebox.library {
   /** Submit to the library. Send something of yours for review, to be published in the shared library: a smart component or a recipe you saved (itemId; recipes: 3 a day), a slate you own or administer (shareId; kind presentation sends its deck too; a slate or infographic sends its presentation along only when it is already published, or when withPresentation is true; an unpublished deck is never sent by default; kind infographic takes a slate that holds an infographic, else 409 not_infographic), or a custom MCP server you connected (kind integration, integrationId: approved, it is offered to everyone in Connect an integration; its address and words become public, never your sign-in). A presentation or infographic is published at once, as a public course is: once it passes the content rules (422 content_policy refuses harmful material) and the quality, credit and author checks, it is in the library under New, on its own page and in library.list, but search engines and agents do not index it until an administrator does (indexed false); one that misses a check (personal data, facts that do not check out, a deck with no steps, an author with no name or an unverified email, a copy of someone else's item) is published link only and waits in review for the library (listing.state in_review: tell the person it is in review, never that it was refused). Smart components, slates, recipes and integrations are reviewed first: once approved anyone can find, use and change them. Everything is shared under CC BY 4.0. Sending a published item again proposes an update; the published version stays until the update is approved (a presentation or infographic publishes the new version at once and is indexed again only by an administrator). Up to 10 a day. A guest must sign up first (403 sign_in_to_publish). The person agrees first. @scope slates:share @confirm */
   function submit(input: {
-    kind: "component" | "slate" | "presentation" | "integration" | "recipe" | "course" | "infographic";
+    kind: "component" | "slate" | "presentation" | "integration" | "recipe" | "course";
     /** The item: its id or its slug (library.list items[].id or .slug). (1–120 characters) */
     itemId?: string;
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
@@ -8693,7 +8789,8 @@ declare namespace slatebox.media {
 declare namespace slatebox.packages {
   /** Library catalog. What this server shares in its library, lightly, for other installs to browse: each published smart component, slate, presentation and course with its author, license, version and the address of its package. Never its content or a course's answers. 50 per page, oldest first; pass next as cursor for more. Open to anyone. @scope slates:read */
   function catalog(input: {
-    kind?: "component" | "slate" | "presentation" | "infographic" | "course";
+    /** An infographic is a slate (its format infographic). */
+    kind?: "component" | "slate" | "presentation" | "course";
     /** (1–100 characters) */
     q?: string;
     /** (at most 12 characters) */
@@ -8702,7 +8799,7 @@ declare namespace slatebox.packages {
     items: Array<{
       id: string;
       slug?: string;
-      kind: "component" | "slate" | "presentation" | "integration" | "recipe" | "course" | "infographic";
+      kind: "component" | "slate" | "presentation" | "integration" | "recipe" | "course";
       origin?: string;
       title: string;
       summary?: string;
@@ -8780,7 +8877,8 @@ declare namespace slatebox.packages {
 declare namespace slatebox.packages {
   /** The Slatebox library. The Slatebox library as this server reaches it: Slatebox Cloud's live catalog while getting more from the Slatebox library is on, else (off, or Cloud unreachable) the copy this server carries. Each entry says when a copy is already here, and whether this one is newer. source says which answered (cloud, cache or snapshot). @scope slates:read */
   function remote(input: {
-    kind?: "component" | "slate" | "presentation" | "infographic" | "course";
+    /** An infographic is a slate (its format infographic). */
+    kind?: "component" | "slate" | "presentation" | "course";
     /** (1–100 characters) */
     q?: string;
     /** (at most 12 characters) */
@@ -8789,7 +8887,7 @@ declare namespace slatebox.packages {
     items: Array<{
       id: string;
       slug?: string;
-      kind: "component" | "slate" | "presentation" | "integration" | "recipe" | "course" | "infographic";
+      kind: "component" | "slate" | "presentation" | "integration" | "recipe" | "course";
       origin?: string;
       title: string;
       summary?: string;
