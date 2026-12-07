@@ -84,20 +84,22 @@ const closest = (rows, words, nameOf) => {
     ?? (rows.filter((row) => nameOf(row).toLowerCase().includes(want)).length === 1 ? rows.find((row) => nameOf(row).toLowerCase().includes(want)) : null)
 }
 
+// A keeper's listed name without its parent's agent name in front ("Sync to GitHub: acme/api")
+const ownPart = (r) => {
+  const shown = r.displayName || r.name || ''
+  const prefix = r.parentAgentName ? `${r.parentAgentName} · ` : ''
+  return prefix && shown.startsWith(prefix) ? shown.slice(prefix.length) : shown
+}
+
 // A recipe by the words people use: its name as lists show it ("GitHub architect · Sync to GitHub: acme/api"),
 // its own name, or, for Sync to GitHub, its old names too ("the diagram keeper", "diagrams as code").
 export function recipeByWords(recipes, words) {
   const want = String(words ?? '').trim()
   if (!want) return null
   // A keeper's listed name starts with its parent's agent name: words naming only the parent ("github
-  // architect") must not pick the keeper, so past an exact match it is found by its own part ("Sync to GitHub: acme/api").
-  const ownPart = (r) => {
-    const shown = r.displayName || r.name || ''
-    const prefix = r.parentAgentName ? `${r.parentAgentName} · ` : ''
-    return prefix && shown.startsWith(prefix) ? shown.slice(prefix.length) : shown
-  }
+  // architect") must not pick the keeper, so past an exact match it is found by its own part (ownPart).
   const exact = recipes.find((r) => (r.displayName || '').toLowerCase() === want.toLowerCase())
-  const found = exact ?? closest(recipes, want, ownPart) ?? closest(recipes, want, (r) => r.name || '')
+  const found = exact ?? closest(recipes, want, ownPart) ?? closest(recipes, want, (r) => r.storedName || r.name || '')
   if (found || !namesKeeper(want)) return found
   const keepers = recipes.filter((r) => r.recipeId === KEEPER_RECIPE)
   return keepers.length === 1 ? keepers[0] : null
@@ -248,13 +250,6 @@ async function recipesForSlate(ctx) {
 /** "diagram as code" ~ "Diagrams as code · Slatebox/slatebox": lower case, words only, no plural s. */
 const nameWords = (text) => String(text ?? '').toLowerCase().replace(/[’']s\b/g, '').split(/[^a-z0-9]+/).filter(Boolean)
   .map((w) => (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w))
-
-// A keeper's listed name without its parent's agent name in front ("Sync to GitHub: acme/api")
-const ownPart = (r) => {
-  const shown = r.displayName || r.name || ''
-  const prefix = r.parentAgentName ? `${r.parentAgentName} · ` : ''
-  return prefix && shown.startsWith(prefix) ? shown.slice(prefix.length) : shown
-}
 
 /** The one recipe the words name: exactly, then the same words (plurals and punctuation aside), then words inside its name. */
 export function closestRecipe(rows, words) {
