@@ -4,12 +4,20 @@
 // What Slatebox keeps about GitHub App installations, over Mongo driver collections (deny-all in
 // the browser, as every enterprise collection):
 //   githubInstallations { _id: installationId (string), account, accountType, repos: ['owner/name'],
-//                         allRepos, suspended, users: [userId], updated }
+//                         allRepos, suspended, permissions: { contents: 'write', ... }, users: [userId], updated }
 //   githubDeliveries    { _id: X-GitHub-Delivery, expiresAt }  (TTL: an hour; each delivery is handled once)
 // users: the Slatebox people whose own GitHub sign-in was shown to see the installation (the install
 // callback checks GET /user/installations), so a recipe runs only on installations its owner can see.
 
 const asId = (id) => String(id)
+
+/** An installation's granted permissions as GitHub names them ({ contents: 'write', ... }), kept small, or null. */
+export function keptPermissions(permissions) {
+  if (!permissions || typeof permissions !== 'object' || Array.isArray(permissions)) return null
+  const out = {}
+  for (const [k, v] of Object.entries(permissions).slice(0, 60)) if (/^[a-z_]{1,60}$/.test(k) && (v === 'read' || v === 'write' || v === 'admin')) out[k] = v
+  return out
+}
 
 export function createGithubStores({ installations, deliveries, now = () => Date.now() }) {
   return {
