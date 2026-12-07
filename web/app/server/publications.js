@@ -38,6 +38,8 @@ const inTeam = (orgId) => ({ $or: [{ orgId }, { 'teams.orgId': orgId }] })
 import './presence/publication'
 // agentSuggestions.forSlate: what agents suggest on a slate, drawn live as ghosts on every screen.
 import './agents/suggestions-publication'
+// learn.inFlight: how many courses the person has in flight, for the menu's My courses (2).
+import './learn/in-flight'
 
 Meteor.publish(CONSTANTS.publications.slateAccess, function () {
   if (this.userId) {

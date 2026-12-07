@@ -7,7 +7,8 @@
 //     place by deck index with its camera, each component's latest answer except a graded right answer is never
 //     replaced by a wrong one, the certificate if either earned it, the guest's rows deleted); a guest who signs up in
 //     place (the same id) keeps everything;
-//   - "Continue where you left off" names the era and the stop, on the course page, in Library and in My slates.
+//   - "Continue where you left off" names the era and the stop, on the course page, in Library and on My courses; My
+//     slates shows none, the menu's "My courses (2)" counts the courses in flight (owner, 2026-12-07).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
@@ -26,6 +27,7 @@ import {
   cleanCam, continuePlace, mergeAward, mergeEnrollment, mergePlace, nearestStop, pickAnswer, stepOfStop, stopOrder,
 } from '../web/app/imports/api/common/learn/course-resume.mjs'
 import { continueEntries, continueLabel } from '../web/app/imports/api/common/learn/course-continue.mjs'
+import { inFlight, inFlightCount, inFlightNav } from '../web/app/imports/api/common/learn/in-flight.mjs'
 import { libraryCollection, matches } from './library-test-stores.mjs'
 
 // The server mechanics here are proven over every classic kind on the courses as they were before round 2 (frozen
@@ -621,11 +623,40 @@ test('the Continue entries: unfinished courses with a place, newest first, label
   assert.equal(out[1].along, 14)
   assert.deepEqual(continueEntries(courses, { itemId: 'a' }).map((e) => e.itemId), ['a'], 'the course page: only its own')
   assert.deepEqual(continueEntries(courses, { limit: 1 }).map((e) => e.itemId), ['d'])
+  // the menu's count reads the same rule: in flight = what Continue would offer, with no cap
+  assert.equal(inFlightCount(courses), continueEntries(courses, { limit: 99 }).length)
+  assert.equal(inFlightCount(courses), 2)
+  assert.deepEqual(courses.filter(inFlight).map((c) => c.itemId).sort(), ['a', 'd'])
+  assert.equal(inFlightCount(null), 0)
 })
 
-test('the entries are on the course page, in Library and in My slates (no dead control: shown only with a place)', () => {
+test('the menu says how many courses are in flight: "My courses (2)", heard as "2 in progress"; nothing at 0', () => {
+  assert.deepEqual(inFlightNav('My courses', 2), { text: 'My courses (2)', label: 'My courses, 2 in progress' })
+  assert.deepEqual(inFlightNav('My courses', 1), { text: 'My courses (1)', label: 'My courses, 1 in progress' })
+  for (const none of [0, -1, null, undefined, 1.5, '2']) assert.deepEqual(inFlightNav('My courses', none), { text: 'My courses', label: null }, String(none))
+})
+
+test('mine with ids reads only those enrollments, and only the learner\'s own (the in-flight count rereads what changed)', async () => {
+  const w = await world()
+  const ann = person('ann')
+  const bea = person('bea')
+  await w.svc.enroll(ann, { itemId: ITEM })
+  await w.svc.step(ann, { itemId: ITEM, stepId: 'x-alexnet', stopId: 'x-alexnet' })
+  await w.svc.enroll(bea, { itemId: ITEM })
+  await w.svc.step(bea, { itemId: ITEM, stepId: 'x-alexnet', stopId: 'x-alexnet' })
+  const annId = `${courseKey(ITEM)}:ann`
+  const beaId = `${courseKey(ITEM)}:bea`
+  assert.equal((await w.svc.mine(ann, { ids: [annId] })).courses.length, 1)
+  assert.equal(inFlightCount((await w.svc.mine(ann, { ids: [annId] })).courses), 1, 'started, not finished: in flight')
+  assert.equal((await w.svc.mine(ann, { ids: [beaId] })).courses.length, 0, 'never another learner\'s, even by id')
+  assert.equal((await w.svc.mine(ann, { ids: [] })).courses.length, 0)
+  assert.equal((await w.svc.mine(ann)).courses.length, 1, 'no ids: all of them, as before')
+})
+
+test('the entries are on the course page and in Library, not on My slates (no dead control: shown only with a place)', () => {
   assert.match(read('imports/ui/pages/Library.jsx'), /<ContinueCourses surface="library"/)
-  assert.match(read('imports/ui/pages/MySlates.jsx'), /<ContinueCourses surface="my-slates"/)
+  // owner, 2026-12-07: My slates leads with slates; the menu's "My courses (2)" says what is in flight
+  assert.doesNotMatch(read('imports/ui/pages/MySlates.jsx'), /ContinueCourses|ContinueCards/)
   const page = read('imports/ui/components/learn/coursePage/coursePageModel.mjs')
   assert.match(page, /Continue where you left off/)
   const comp = read('imports/ui/components/learn/ContinueCourses.jsx')

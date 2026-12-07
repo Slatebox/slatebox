@@ -172,7 +172,7 @@ const INTEGRATIONS = [
 // My courses (owner, 2026-12-05): the /courses/mine page's Continue and the page itself, by words and by agent.
 const COURSES = [
   { uiAction: 'Open My courses (in progress, finished, made, to find)', where: 'Sidebar > My courses', actionId: 'courses.myCourses', askIntent: 'courses.mine', card: 'my-courses', mcpTool: 'get_my_courses' },
-  { uiAction: 'Continue a course where I left off', where: 'My slates > Continue where you left off', actionId: 'courses.myCourses', askIntent: 'courses.continue', card: 'my-courses', mcpTool: 'get_my_courses' },
+  { uiAction: 'Continue a course where I left off', where: 'My courses > Continue where you left off', actionId: 'courses.myCourses', askIntent: 'courses.continue', card: 'my-courses', mcpTool: 'get_my_courses' },
 ]
 
 // Facts and sources on an infographic slate (native infographics): the panel's Edit and Re-lay out from facts, by words

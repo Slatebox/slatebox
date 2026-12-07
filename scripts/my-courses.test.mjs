@@ -250,7 +250,7 @@ test('Ask Slatebox: "show my courses" and "continue my course" answer with the M
 test('the sidebar: My courses under My slates, with an icon like the others, for members and guests (the same menu on a phone)', () => {
   const main = ui('Main.jsx')
   const mySlates = main.indexOf("title: 'My slates'")
-  const myCourses = main.indexOf("title: 'My courses'")
+  const myCourses = main.indexOf('title: myCourses.text')
   const projects = main.indexOf("title: 'Projects'")
   assert.ok(mySlates > 0 && myCourses > mySlates && projects > myCourses, 'between My slates and Projects')
   const row = main.slice(myCourses, projects)
@@ -297,11 +297,29 @@ test('the page: a search skips courses already started or made, its results are 
   assert.match(ui('components/learn/ContinueCourses.jsx'), /compact && heading !== null && <Typography id=\{headingId\}/)
 })
 
-test('the home page keeps Continue where you left off, two cards at most, with See all my courses', () => {
-  assert.match(ui('pages/MySlates.jsx'), /<ContinueCourses surface="my-slates" limit=\{2\} seeAll \/>/)
-  const cont = ui('components/learn/ContinueCourses.jsx')
-  assert.match(cont, /slice\(0, seeAll \? limit : Math\.max\(limit, due\.length\)\)/, 'recalls included, never more than two')
-  assert.match(cont, /to={MY_COURSES_PATH} data-continue-see-all/)
+test('My slates shows no course strip; the menu counts the courses in flight, live, as "My courses (2)"', () => {
+  // owner, 2026-12-07: "remove the courses from the top of the my slates page but put the number of courses in flight
+  // as a (2) next to the My courses link"
+  const home = ui('pages/MySlates.jsx')
+  assert.doesNotMatch(home, /ContinueCourses|ContinueCards|See all my courses/)
+  assert.doesNotMatch(ui('components/learn/ContinueCourses.jsx'), /seeAll|data-continue-see-all/, 'no leftover See all link')
+  const main = ui('Main.jsx')
+  assert.match(main, /const myCourses = inFlightNav\('My courses', useCoursesInFlight\(Boolean\(loadedUser\?\._id\)\)\)/)
+  assert.match(main, /title: myCourses\.text,\s*label: myCourses\.label,\s*path: '\/courses\/mine'/)
+  assert.match(main, /aria-label=\{item\.label \|\| undefined\}/, 'heard as "My courses, 2 in progress"')
+  // the menu is on every page: it carries the tiny rule and a one-row subscription, never the course code
+  assert.doesNotMatch(main, /course-continue|ContinueCourses|my-courses\.mjs/)
+  const hook = ui('../api/client/coursesInFlight.js')
+  assert.match(hook, /if \(!on\) return 0\s*\n\s*Meteor\.subscribe\(IN_FLIGHT_PUBLICATION\)/)
+  assert.match(hook, /CoursesInFlight\.findOne\(IN_FLIGHT_ID\)\?\.count \|\| 0/)
+  // the server: the learner's own enrollments and progress, watched only on what changes the answer
+  const pub = read('web/app/server/learn/in-flight.js')
+  assert.match(pub, /Meteor\.publish\(IN_FLIGHT_PUBLICATION/)
+  assert.match(pub, /LearnEnrollments\.find\(own, \{ fields: \{ itemId: 1, version: 1, at: 1 \} \}\)/)
+  assert.match(pub, /fields: \{ projectId: 1, completedAt: 1 \}/)
+  assert.match(pub, /learn\.enrollments\.mine\(principal, \{ ids \}\)/)
+  assert.match(pub, /courses\.filter\(inFlight\)/)
+  assert.match(read('web/app/server/publications.js'), /import '\.\/learn\/in-flight'/)
 })
 
 test('Edit and Keep building reopen the build in the course builder conversation (?draft=)', () => {

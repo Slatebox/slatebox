@@ -1,8 +1,9 @@
-// "Continue where you left off" (Slatebox Learn): the entries the course page, Library and My slates show for the
-// library courses a learner has started and not finished, read from learn.myEnrollments (enrollments.mjs mine: each
+// "Continue where you left off" (Slatebox Learn): the entries the course page and Library show for the library courses
+// a learner has started and not finished (in-flight.mjs), read from learn.myEnrollments (enrollments.mjs mine: each
 // course's place as course-resume.mjs continuePlace names it: the era and the stop). Pure, for the browser and node.
 // An entry opens the player with no step: the player picks up from the enrollment itself (its stop and its camera), on
 // any device, as a guest or a member.
+import { inFlight } from './in-flight.mjs'
 
 /**
  * The entries to show, newest first: unfinished courses with a place (a course never opened has nowhere to continue
@@ -11,7 +12,7 @@
  */
 export function continueEntries(courses = [], { itemId = null, limit = 3 } = {}) {
   return (Array.isArray(courses) ? courses : [])
-    .filter((c) => c && !c.complete && c.at && c.place?.text && (!itemId || c.itemId === itemId || c.slug === itemId))
+    .filter((c) => inFlight(c) && (!itemId || c.itemId === itemId || c.slug === itemId))
     .sort((a, b) => new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0))
     .slice(0, Math.max(0, limit))
     .map((c) => ({

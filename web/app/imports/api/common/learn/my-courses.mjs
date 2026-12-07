@@ -16,7 +16,6 @@ export const MY_COURSES_LINE = 'Pick up where you left off, see what you finishe
 export const CREATE_LABEL = 'Create a course'
 export const CREATE_HINT = 'Start from a topic, or share your own posts and docs.'
 export const FREE_LINE = 'Every course here is free to take.'
-export const SEE_ALL_LABEL = 'See all my courses'
 export const GUEST_LINE = 'You are taking courses as a guest. Save your account to keep them, your progress and your badges.'
 export const FIND_LIMIT = 6
 export const RETAKE_STOP = '~overview'

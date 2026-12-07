@@ -94,6 +94,8 @@ import { educationActive } from '../api/education/entitlement.mjs'
 import { classesNavShown } from '../api/education/classroom-scope.mjs'
 import { EDUCATION_METHODS } from '../api/education/methods.mjs'
 import { isStudentAccount } from '../api/common/classroom.mjs'
+import useCoursesInFlight from '../api/client/coursesInFlight'
+import { inFlightNav } from '../api/common/learn/in-flight.mjs'
 // logo color: #0F4C75
 const shrunkDrawerWidth = '50px !important'
 
@@ -290,6 +292,8 @@ export default function Main() {
     Meteor.callAsync(EDUCATION_METHODS.classroomHint, { slateId: null }).then((hint) => { if (live) setClassesHint(hint) }, () => {})
     return () => { live = false }
   }, [loadedUser?._id, signedIn, teaching, student])
+  // My courses (2): the courses in flight, started and not finished (owner, 2026-12-07), live; nothing at 0
+  const myCourses = inFlightNav('My courses', useCoursesInFlight(Boolean(loadedUser?._id)))
   const showClasses = classesNavShown({ guest: !signedIn, student, reason: teaching ? 'educator' : classesHint?.reason, coTeacher: classesHint?.classes === true })
   const drawerItems = [
     {
@@ -309,7 +313,8 @@ export default function Main() {
     {
       // My courses (owner, 2026-12-05): in progress, finished, made by me, find and create. A guest's too: their
       // courses are kept on the server like a member's (pages/MyCourses.jsx). On a phone too, in the same menu.
-      title: 'My courses',
+      title: myCourses.text,
+      label: myCourses.label,
       path: '/courses/mine',
       icon: <SchoolIcon />,
       show: Boolean(loadedUser),
@@ -394,7 +399,7 @@ export default function Main() {
       }
       const link = <Box component="li" key={item.path} sx={{ listStyle: 'none' }}><Tooltip placement="right" title={collapsed ? item.title : ''}>
         <ListItemButton component={Link} onClick={onNavigate} to={item.path} selected={isSelected}
-          aria-current={isSelected ? 'page' : undefined} sx={rowSx}>
+          aria-current={isSelected ? 'page' : undefined} aria-label={item.label || undefined} sx={rowSx}>
           <ListItemIcon sx={{ color: 'inherit' }}>{item.icon}</ListItemIcon>
           <ListItemText primary={item.title} sx={{ ml: -2, color: 'inherit' }} />
         </ListItemButton>

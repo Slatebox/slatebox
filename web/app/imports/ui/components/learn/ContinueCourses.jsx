@@ -1,7 +1,8 @@
 // "Continue where you left off": the library courses this person (a member or a guest) started and has not finished,
 // each a card in its era's colors naming the era and the stop they left, opening the player right there (the player
-// picks up from the enrollment: the stop and the camera, on any device). Shown in Library, in My slates and, for its
-// own course, on the course page; nothing at all until there is a place to continue from (no dead control).
+// picks up from the enrollment: the stop and the camera, on any device). Shown in Library, on My courses and, for its
+// own course, on the course page; nothing at all until there is a place to continue from (no dead control). My slates
+// shows none (owner, 2026-12-07): the menu's "My courses (2)" says how many are in flight (in-flight.mjs).
 // Read through learn.myEnrollments (learnApi.player.mine), the action tokens, MCP and the CLI call too.
 // A quick recall due now (courses.recall: 3 questions from the learner's own check answers, at 3 and 10 days) comes
 // first, under Continue learning: its card opens the recall on the course's own slate. Nothing is ever emailed.
@@ -15,12 +16,11 @@ import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded'
 import learnApi from '../../../api/client/learn'
 import { continueEntries, continueLabel } from '../../../api/common/learn/course-continue.mjs'
 import { recallEntry, recallLabel, recallWhen } from '../../../api/common/learn/recall.mjs'
-import { MY_COURSES_PATH, SEE_ALL_LABEL } from '../../../api/common/learn/my-courses.mjs'
 
 const FALLBACK = { bg: '#15110e', bg2: '#2b2119', ink: '#f6efe3', accent: '#e8b765', muted: '#cbbca5' }
 
 /** The cards, drawn from entries (continueEntries): the part a page and a preview share. */
-export function ContinueCards({ entries, surface, heading = 'Continue where you left off', compact = false, seeAll = false }) {
+export function ContinueCards({ entries, surface, heading = 'Continue where you left off', compact = false }) {
   if (!entries.length) return null
   const headingId = `continue-${surface}`
   return (
@@ -29,8 +29,6 @@ export function ContinueCards({ entries, surface, heading = 'Continue where you 
       {!compact && heading !== null && (
         <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 2, mb: 1, flexWrap: 'wrap' }}>
           <Typography id={headingId} component="h2" variant="h6">{heading}</Typography>
-          {/* the home page shows two: the rest are on My courses */}
-          {seeAll && <Typography component={Link} to={MY_COURSES_PATH} data-continue-see-all="" variant="body2" sx={{ color: 'primary.main', fontWeight: 600 }}>{SEE_ALL_LABEL}</Typography>}
         </Box>
       )}
       {compact && heading !== null && <Typography id={headingId} component="h2" sx={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{heading}</Typography>}
@@ -80,10 +78,10 @@ export function ContinueCards({ entries, surface, heading = 'Continue where you 
 }
 
 /**
- * The entries for this page: `surface` names where they are (library, my-slates, course), `itemId` keeps only that
+ * The entries for this page: `surface` names where they are (library, my-courses, course), `itemId` keeps only that
  * course (its page), `limit` caps them.
  */
-export default function ContinueCourses({ surface, itemId = null, limit = 3, compact = false, seeAll = false }) {
+export default function ContinueCourses({ surface, itemId = null, limit = 3, compact = false }) {
   const userId = useTracker(() => Meteor.userId(), [])
   const [courses, setCourses] = useState([])
   const [recalls, setRecalls] = useState([])
@@ -97,10 +95,9 @@ export default function ContinueCourses({ surface, itemId = null, limit = 3, com
     return () => { live = false }
   }, [userId])
   const due = recalls.filter((r) => !itemId || r.itemId === itemId || r.slug === itemId).map(recallEntry).filter(Boolean)
-  // the home page (seeAll) shows `limit` cards at most, recalls included: the rest are on My courses
-  const entries = [...due, ...continueEntries(courses, { itemId, limit })].slice(0, seeAll ? limit : Math.max(limit, due.length))
+  const entries = [...due, ...continueEntries(courses, { itemId, limit })].slice(0, Math.max(limit, due.length))
   if (!entries.length) return null
-  return <ContinueCards entries={entries} surface={surface} compact={compact} seeAll={seeAll} heading={due.length ? 'Continue learning' : undefined} />
+  return <ContinueCards entries={entries} surface={surface} compact={compact} heading={due.length ? 'Continue learning' : undefined} />
 }
 
 /**

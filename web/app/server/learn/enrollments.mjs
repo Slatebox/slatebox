@@ -874,11 +874,15 @@ export function createEnrollments({
       }
     },
 
-    /** The library courses this learner is enrolled in (My learning), newest first. */
-    async mine(principal) {
+    /**
+     * The library courses this learner is enrolled in (My learning), newest first. ids: only these enrollments (the
+     * menu's in-flight count, learn.inFlight, rereads just the ones that changed).
+     */
+    async mine(principal, { ids = null } = {}) {
       const learner = learnerOf(principal)
       // a member who signed up from their guest account in place keeps its id: those enrollments are theirs too
-      const docs = await enrollments.find(learner.userId ? { $or: [{ userId: learner.userId }, { guestId: learner.userId }] } : { guestId: learner.guestId }).toArray()
+      const own = learner.userId ? { $or: [{ userId: learner.userId }, { guestId: learner.userId }] } : { guestId: learner.guestId }
+      const docs = await enrollments.find(Array.isArray(ids) ? { $and: [own, { _id: { $in: ids.map(String) } }] } : own).toArray()
       const out = []
       for (const doc of docs.sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt)).slice(0, 100)) {
         const item = await items.findOne({ _id: doc.itemId })
