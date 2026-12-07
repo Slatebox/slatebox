@@ -20,9 +20,17 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.13.12] - 2026-12-07
+
 ### Highlights
 
+#### Highlights
+
 - **Your coding agent's diagrams, live on a slate (server side).** A new sign-in for `slatebox-mcp connect`: the `slatebox-cli` device sign-in now offers "Show your coding agent's diagrams on Slatebox" (`slates:read slates:write projects:read projects:write`), on Slatebox Cloud and on self-hosted servers. Its token lasts 90 days and works on `/api/v1` for exactly six actions (`account.get`, `projects.list`, `projects.create`, `slates.importMermaid`, `slates.get`, `comments.list`); anything else is refused with 403, and it never works on `/mcp`. `slates.importMermaid` with `sync` now takes `touched`: notes the person changed on the slate keep their text or shape, and a note they deleted is not drawn again (it is listed in `kept`).
+
+### Added
+
+- **diagrams:** device sign-in purpose diagrams + touched on slates.importMermaid (interface) ([003bab6f](https://github.com/Slatebox/slatebox/commit/003bab6f1f6194c53cc1f51e666f2b4fc891e69a))
 
 ## [2.13.11] - 2026-12-07
 
@@ -2931,7 +2939,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.13.11...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.13.12...HEAD
+[2.13.12]: https://github.com/Slatebox/slatebox/compare/v2.13.11...v2.13.12
 [2.13.11]: https://github.com/Slatebox/slatebox/compare/v2.13.10...v2.13.11
 [2.13.10]: https://github.com/Slatebox/slatebox/compare/v2.13.9...v2.13.10
 [2.13.9]: https://github.com/Slatebox/slatebox/compare/v2.13.8...v2.13.9
