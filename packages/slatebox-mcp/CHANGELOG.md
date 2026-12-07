@@ -13,6 +13,12 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.20.16] - 2026-12-07
+
+### Added
+
+- **learn:** make the badge worth showing (Add to LinkedIn everywhere, share card, live README badge, alignment fix) ([a20bdf99](https://github.com/Slatebox/slatebox/commit/a20bdf9981ee7f22a88b4df2af87a86407754ca5))
+
 ## [0.20.15] - 2026-12-07
 
 ### Added
@@ -642,7 +648,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.15...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.16...HEAD
+[0.20.16]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.15...slatebox-mcp%400.20.16
 [0.20.15]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.14...slatebox-mcp%400.20.15
 [0.20.14]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.13...slatebox-mcp%400.20.14
 [0.20.13]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.12...slatebox-mcp%400.20.13
