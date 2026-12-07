@@ -30,6 +30,8 @@ export const libraryFork = defineAction({
     type: 'object',
     properties: {
       shareId: { type: ['string', 'null'], description: 'The slate it went to (null in a preview that would make a new slate).' },
+      url: { type: 'string', description: 'A slate, presentation or infographic slate copied: the copy\'s own canvas (/canvas/<shareId>), under My slates.' },
+      title: { type: 'string', description: 'The copy\'s name (the item\'s title unless you named it).' },
       revision: { type: 'integer' }, boardId: { type: 'string' }, itemId: { type: 'string' }, version: { type: 'integer' },
       canvas: { type: 'object', description: 'A component preview: { workshop, origin } as the canvas draws it.' },
       name: { type: 'string' }, notes: { type: 'integer' },

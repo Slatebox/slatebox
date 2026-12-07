@@ -55,7 +55,7 @@ export async function builtinPackages({ origin = CLOUD, now = () => Date.parse('
   // the courses production seeds (a held one stays out, as it does on Cloud)
   await seedCoursePack({ ...seeded, secrets, courses: SEEDED_LIBRARY_COURSES })
   // the infographics production seeds (a held one stays out, as it does on Cloud)
-  await seedInfographicShowcase({ ...seeded, apply: applyPlanToJSON, env: 'production' })
+  await seedInfographicShowcase({ ...seeded, apply: applyPlanToJSON, env: 'production', origin })
   const hooks = { courseEntry: createCourseSource({ secrets }), compilerVersion: COMPILE_VERSION }
   const core = createLibraryCore({
     ...stores, slates: libraryCollection(), saveCore: null, isLibraryReviewer: async () => false, loadUser: async () => null,

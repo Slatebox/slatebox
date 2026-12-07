@@ -1,9 +1,11 @@
 // The shapes the library.* actions share (server/library/core.mjs does the work).
-import { INTEGRATION_AUTH, INTEGRATION_CATEGORIES, INTEGRATION_LIMITS, LIBRARY_AUDIENCES, LIBRARY_CATEGORIES, LIBRARY_KINDS, LIBRARY_LIMITS, LIBRARY_STATUSES } from '../../imports/api/common/library-model.mjs'
+import { INTEGRATION_AUTH, INTEGRATION_CATEGORIES, INTEGRATION_LIMITS, LIBRARY_AUDIENCES, LIBRARY_CATEGORIES, LIBRARY_FORMATS, LIBRARY_KINDS, LIBRARY_LIMITS, LIBRARY_STATUSES } from '../../imports/api/common/library-model.mjs'
 import { problem } from './errors.mjs'
 
 export const itemRef = { type: 'string', minLength: 1, maxLength: 120, pattern: '^[A-Za-z0-9_-]+$', description: 'The item: its id or its slug (library.list items[].id or .slug).' }
 export const kindInput = { type: 'string', enum: [...LIBRARY_KINDS] }
+/** How a slate item is shown and found (an infographic is a slate in the infographic format). */
+export const formatInput = { type: 'string', enum: [...LIBRARY_FORMATS], description: 'infographic: a slate made as an infographic (every number with its source). A display and search hint only.' }
 export const categoryInput = { type: 'string', enum: [...LIBRARY_CATEGORIES, ...INTEGRATION_CATEGORIES], description: `One of the categories ${LIBRARY_CATEGORIES.join(', ')}. An integration takes ${INTEGRATION_CATEGORIES.slice(0, -1).join(', ')} or ${INTEGRATION_CATEGORIES.at(-1)}.` }
 // A suggested integration (kind integration): the person's connected MCP server, and what they say about it.
 export const integrationInputs = {
@@ -42,7 +44,7 @@ const counts = { type: 'object', properties: { copies: { type: 'integer' }, adds
 export const itemSummary = {
   type: 'object',
   properties: {
-    id: { type: 'string' }, slug: { type: 'string' }, kind: kindInput, origin: { type: 'string', enum: ['builtin', 'user', 'imported'] },
+    id: { type: 'string' }, slug: { type: 'string' }, kind: kindInput, format: formatInput, origin: { type: 'string', enum: ['builtin', 'user', 'imported'] },
     title: { type: 'string' }, summary: { type: 'string' }, category: categoryInput, authorName: { type: 'string' },
     publishedAt: { type: 'string' }, counts, provenance: { type: 'object', description: 'branchedFrom or forkedFrom: { itemId, version, title }; upstream (origin imported): { origin, itemId, version, digest, author, license, url, title, importedAt }, where a library package brought it from; madeFor: { kind: "for-you", ideaId } for a component Slatebox built for its author from an idea in For you, or { kind: "tile", tileId } for one built from their tile on the start page.' },
     url: { type: 'string' }, preview: { type: 'object', properties: { kind: kindInput, boardKind: { type: 'string' }, notes: { type: 'integer' }, trigger: { type: ['string', 'null'] }, repeat: { type: ['string', 'null'], description: 'A recipe: when it runs again, in words ("On every push", "Every Monday at 7:30"), from its spec.' }, integrations: { type: 'array', items: { type: 'string' } }, lines: { type: 'array', items: { type: 'string' } }, presentation: { type: 'boolean', description: 'A slate or infographic published with its presentation (its card says "Has a presentation" and offers Play).' }, steps: { type: 'integer', description: 'How many steps its presentation plays.' } } },
@@ -67,7 +69,7 @@ export const itemDetail = {
 }
 export const versionOutput = {
   type: 'object',
-  properties: { n: { type: 'integer' }, meta: { type: 'object' }, content: { type: 'object', description: '{ kind: component, workshop } | { kind: slate, slate, deck? } | { kind: infographic, slate, deck? } (slate.options.infographic holds its look, sections and facts with sources) | { kind: presentation, slate, deck } | { kind: recipe, spec, card }. A slate or infographic with a deck was published with its presentation.' }, createdAt: { type: 'string' } },
+  properties: { n: { type: 'integer' }, meta: { type: 'object' }, content: { type: 'object', description: '{ kind: component, workshop } | { kind: slate, slate, deck?, sources? } (an infographic slate: its notes cite their facts, sources lists them, slate.options.infographic is its provenance) | { kind: presentation, slate, deck } | { kind: recipe, spec, card }. A slate with a deck was published with its presentation.' }, createdAt: { type: 'string' } },
   required: ['n', 'meta', 'content'],
 }
 export const statusOutput = {

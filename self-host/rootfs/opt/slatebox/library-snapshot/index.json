@@ -1,7 +1,7 @@
 {
   "format": "slatebox-library-snapshot",
   "version": 1,
-  "builtAt": "2026-12-07T00:42:37.985Z",
+  "builtAt": "2026-12-07T01:56:56.147Z",
   "origin": "https://app.slatebox.com",
   "items": [
     {
@@ -439,7 +439,8 @@
     {
       "id": "builtin-infographic-a-sprint-one-page",
       "slug": "a-sprint-one-page",
-      "kind": "infographic",
+      "kind": "slate",
+      "format": "infographic",
       "origin": "builtin",
       "title": "A sprint, one page",
       "summary": "The Scrum sprint at a glance: its events, their time limits, and who is accountable for what, from the 2020 Scrum Guide. Sources cited.",
@@ -447,7 +448,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "f3ff706095c32f56959ee2c169aa823ac5696dcbd83905f3962f90171846253d",
+      "contentHash": "03bc46b7263478a61b72571d359b183c58b038d6f5a29db7d141242bb9d1971b",
       "updatedAt": "2025-12-31T23:59:55.000Z",
       "url": "https://app.slatebox.com/library/a-sprint-one-page",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-a-sprint-one-page?version=1"
@@ -455,7 +456,8 @@
     {
       "id": "builtin-infographic-c4-model-for-architecture",
       "slug": "c4-model-for-architecture",
-      "kind": "infographic",
+      "kind": "slate",
+      "format": "infographic",
       "origin": "builtin",
       "title": "The C4 model for architecture",
       "summary": "Four zoom levels for drawing software: context, containers, components and code, and who each one is for. Sources cited.",
@@ -463,7 +465,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "b08a7cca36b64d2e77d09574eab76d9311a19b068e33cb0e13aaf25d79b1296e",
+      "contentHash": "651376d8c1352ca0abd8a716b86048a4d80c86c2223102bb04e9b7a8d96fee31",
       "updatedAt": "2025-12-31T23:59:48.000Z",
       "url": "https://app.slatebox.com/library/c4-model-for-architecture",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-c4-model-for-architecture?version=1"
@@ -471,7 +473,8 @@
     {
       "id": "builtin-infographic-dora-four-keys",
       "slug": "dora-four-keys",
-      "kind": "infographic",
+      "kind": "slate",
+      "format": "infographic",
       "origin": "builtin",
       "title": "The four DORA keys",
       "summary": "The four software delivery metrics DORA’s research uses: two for speed, two for stability, and what each one measures. Sources cited.",
@@ -479,7 +482,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "09e697122e20eff522ac75f31cc30973234f172505d3eee0408a53c36e60c596",
+      "contentHash": "3560f5107676df53e324e50ae2ae4ec25c07566aad7d7e42e8f9de53c49c1aee",
       "updatedAt": "2025-12-31T23:59:54.000Z",
       "url": "https://app.slatebox.com/library/dora-four-keys",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-dora-four-keys?version=1"
@@ -487,7 +490,8 @@
     {
       "id": "builtin-infographic-how-a-transformer-reads-a-sentence",
       "slug": "how-a-transformer-reads-a-sentence",
-      "kind": "infographic",
+      "kind": "slate",
+      "format": "infographic",
       "origin": "builtin",
       "title": "How a transformer reads a sentence",
       "summary": "From words to tokens to attention to a prediction: the steps inside a transformer, with the sizes of the original model. Sources cited.",
@@ -495,7 +499,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "629bc002118758456697f84052c1a60dab8f8e2c3a88389c0ddbaa0d9e71fe25",
+      "contentHash": "3349f2247ed83d94945ce069b8c8176ecc585c34ca6dc238c111f7c0f4c07fc8",
       "updatedAt": "2025-12-31T23:59:51.000Z",
       "url": "https://app.slatebox.com/library/how-a-transformer-reads-a-sentence",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-how-a-transformer-reads-a-sentence?version=1"
@@ -503,7 +507,8 @@
     {
       "id": "builtin-infographic-how-mcp-works",
       "slug": "how-mcp-works",
-      "kind": "infographic",
+      "kind": "slate",
+      "format": "infographic",
       "origin": "builtin",
       "title": "How MCP works",
       "summary": "The Model Context Protocol on one page: who talks to whom, what a server offers and how messages travel. Sources cited.",
@@ -511,7 +516,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "c953d96b13020206e3acda4afc7dd92b8893f21f37e08107f38d7a7476250360",
+      "contentHash": "43083892f33bedb201d721221a99bb4da2197040fab33bca6065def5c613b606",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/how-mcp-works",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-how-mcp-works?version=1"
@@ -519,7 +524,8 @@
     {
       "id": "builtin-infographic-incident-response-life-cycle-nist",
       "slug": "incident-response-life-cycle-nist",
-      "kind": "infographic",
+      "kind": "slate",
+      "format": "infographic",
       "origin": "builtin",
       "title": "The incident response life cycle (NIST)",
       "summary": "NIST’s four incident response phases, what each one means in practice, and how Rev. 3 ties them to CSF 2.0. Sources cited.",
@@ -527,7 +533,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "df1cafddb6141efdb77c7faf37b0973864011c85d508b84c671b0981ec9e55fd",
+      "contentHash": "3217177617044a25df03528e4cc1e3adea9d23798a2c09e12d9786bd28f35bc5",
       "updatedAt": "2025-12-31T23:59:58.000Z",
       "url": "https://app.slatebox.com/library/incident-response-life-cycle-nist",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-incident-response-life-cycle-nist?version=1"
@@ -535,7 +541,8 @@
     {
       "id": "builtin-infographic-okrs-vs-kpis",
       "slug": "okrs-vs-kpis",
-      "kind": "infographic",
+      "kind": "slate",
+      "format": "infographic",
       "origin": "builtin",
       "title": "OKRs vs KPIs",
       "summary": "Goals you reach for versus numbers you keep healthy: how OKRs and KPIs differ, and how they work together. Sources cited.",
@@ -543,7 +550,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "216c971a58dd04cde5f7ae947c7e65ff3698cccbe7ee5575e8ec5ed7ec4ad695",
+      "contentHash": "567bd7ad0b40ccfa6c64a4c66d1c69c7f523011c3c7181fe0260334592090838",
       "updatedAt": "2025-12-31T23:59:56.000Z",
       "url": "https://app.slatebox.com/library/okrs-vs-kpis",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-okrs-vs-kpis?version=1"
@@ -551,7 +558,8 @@
     {
       "id": "builtin-infographic-phishing-kill-chain",
       "slug": "phishing-kill-chain",
-      "kind": "infographic",
+      "kind": "slate",
+      "format": "infographic",
       "origin": "builtin",
       "title": "The phishing kill chain",
       "summary": "How a phishing attack moves from research to stolen access, and where a team can break the chain at each step. Sources cited.",
@@ -559,7 +567,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "911a7122ba29fe4bdb2b3a7f58a72e253b6bb3887c4aa2dbdfc7f32cc5253618",
+      "contentHash": "4148ccf622b076dcff59c97e33a16290695e031311bc2d760a86fb2aec7e2372",
       "updatedAt": "2025-12-31T23:59:50.000Z",
       "url": "https://app.slatebox.com/library/phishing-kill-chain",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-phishing-kill-chain?version=1"
@@ -567,7 +575,8 @@
     {
       "id": "builtin-infographic-prompt-injection-how-it-works",
       "slug": "prompt-injection-how-it-works",
-      "kind": "infographic",
+      "kind": "slate",
+      "format": "infographic",
       "origin": "builtin",
       "title": "Prompt injection: how it works and how to defend",
       "summary": "How text hidden in a message, page or file can take over a model, the two kinds of attack, and the defenses that limit the damage. Sources cited.",
@@ -575,7 +584,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "2767aa3e356684d63649aeeadcee0d148e2cd5bd65903f55d58b1f03bea9ef79",
+      "contentHash": "13319b52be115a79bb1cecfa13b5ad23da122d199dd9537d9e5e679640d0d0bf",
       "updatedAt": "2025-12-31T23:59:47.000Z",
       "url": "https://app.slatebox.com/library/prompt-injection-how-it-works",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-prompt-injection-how-it-works?version=1"
@@ -583,7 +592,8 @@
     {
       "id": "builtin-infographic-rag-vs-fine-tuning",
       "slug": "rag-vs-fine-tuning",
-      "kind": "infographic",
+      "kind": "slate",
+      "format": "infographic",
       "origin": "builtin",
       "title": "RAG vs fine-tuning",
       "summary": "Two ways to make a language model fit your work: look things up at answer time, or train the model further. When each wins. Sources cited.",
@@ -591,7 +601,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "f2b677e96b1eeb4b56bf479bb46d5fe718322990d0900ff11a52b6a7fc63580b",
+      "contentHash": "467d1b0ef978b6f5ca9c7446b097dcdd348b014db79cb896750405047897351d",
       "updatedAt": "2025-12-31T23:59:52.000Z",
       "url": "https://app.slatebox.com/library/rag-vs-fine-tuning",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-rag-vs-fine-tuning?version=1"
@@ -599,7 +609,8 @@
     {
       "id": "builtin-infographic-retro-formats-at-a-glance",
       "slug": "retro-formats-at-a-glance",
-      "kind": "infographic",
+      "kind": "slate",
+      "format": "infographic",
       "origin": "builtin",
       "title": "Retro formats at a glance",
       "summary": "Five popular retrospective formats side by side, the five stages every good retro moves through, and the time box. Sources cited.",
@@ -607,7 +618,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "5b8cd26d92344b62703ddce920806017b4ac2f56592b8415081b081c17b9232b",
+      "contentHash": "0f89b0fe77ffa7eda9cc86a634b783dc2412e065fc89dfe0091f123c7695d457",
       "updatedAt": "2025-12-31T23:59:49.000Z",
       "url": "https://app.slatebox.com/library/retro-formats-at-a-glance",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-retro-formats-at-a-glance?version=1"
@@ -615,7 +626,8 @@
     {
       "id": "builtin-infographic-soc-2-path-in-8-steps",
       "slug": "soc-2-path-in-8-steps",
-      "kind": "infographic",
+      "kind": "slate",
+      "format": "infographic",
       "origin": "builtin",
       "title": "The SOC 2 path in 8 steps",
       "summary": "From scoping to a Type II report: the eight steps most teams take to SOC 2, and the five criteria auditors test. Sources cited.",
@@ -623,7 +635,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "7c2a1f88cff20e6798687c68ba95359e9f6f7b8d36759f925307e2049ad0f9db",
+      "contentHash": "2502b8cb150b63cd8f864e57a52aa2637f509e2bf351aff5f5e61290b2bab873",
       "updatedAt": "2025-12-31T23:59:59.000Z",
       "url": "https://app.slatebox.com/library/soc-2-path-in-8-steps",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-soc-2-path-in-8-steps?version=1"
@@ -631,7 +643,8 @@
     {
       "id": "builtin-infographic-wcag-color-contrast-at-a-glance",
       "slug": "wcag-color-contrast-at-a-glance",
-      "kind": "infographic",
+      "kind": "slate",
+      "format": "infographic",
       "origin": "builtin",
       "title": "Color contrast at a glance (WCAG)",
       "summary": "The contrast ratios WCAG asks for, for body text, large text and interface parts, at levels AA and AAA. Sources cited.",
@@ -639,7 +652,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "58f0bfa3b68e5d90798afb55e48b8210983b7397df645d4d42eef521cdee3e33",
+      "contentHash": "79a43aea0fcada1165179d0aefbd2d81805453f2ae4dbb0a5c5889bc90555bab",
       "updatedAt": "2025-12-31T23:59:53.000Z",
       "url": "https://app.slatebox.com/library/wcag-color-contrast-at-a-glance",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-wcag-color-contrast-at-a-glance?version=1"
@@ -647,7 +660,8 @@
     {
       "id": "builtin-infographic-what-an-llm-eval-is",
       "slug": "what-an-llm-eval-is",
-      "kind": "infographic",
+      "kind": "slate",
+      "format": "infographic",
       "origin": "builtin",
       "title": "What an LLM eval is",
       "summary": "How teams test a language model feature: the loop, the ways to grade answers, and three well-known benchmarks by size. Sources cited.",
@@ -655,7 +669,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "f1f3b9da10fa00ec0e3fbf5b2902dc68baca27e5d33024e015a6f965180663f6",
+      "contentHash": "2be8c51517fb1870ff007583e632ade3e5ac2d2b8724e12543931f967fb67153",
       "updatedAt": "2025-12-31T23:59:57.000Z",
       "url": "https://app.slatebox.com/library/what-an-llm-eval-is",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-what-an-llm-eval-is?version=1"
