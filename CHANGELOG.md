@@ -20,6 +20,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.15.4] - 2026-12-07
+
+### Fixed
+
+- **chat:** repo-sync and recipe intents find the recipe that keeps this slate from another project ([b0811300](https://github.com/Slatebox/slatebox/commit/b0811300f39d2ffcbdc129441c83ef7b8afba03b))
+
 ## [2.15.3] - 2026-12-07
 
 ### Fixed
@@ -3030,7 +3036,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.15.3...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.15.4...HEAD
+[2.15.4]: https://github.com/Slatebox/slatebox/compare/v2.15.3...v2.15.4
 [2.15.3]: https://github.com/Slatebox/slatebox/compare/v2.15.2...v2.15.3
 [2.15.2]: https://github.com/Slatebox/slatebox/compare/v2.15.1...v2.15.2
 [2.15.1]: https://github.com/Slatebox/slatebox/compare/v2.15.0...v2.15.1
