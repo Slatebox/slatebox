@@ -1,0 +1,23 @@
+%% slatebox:12018bfe35 rev:6 hash:97f9f6ec461cd103
+%% Modules: Enterprise and Integrations
+%% As of Slatebox/slatebox @ 655f45b
+%% Enterprise and Integrations: Enterprise-only client screens, live listening, saved places and third-party integrations. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
+%% Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Server by YOSHA, hierarchy by Stephen Copinger, website by Selot Lo.
+flowchart LR
+  subgraph ga_v46d2pla24w5["Enterprise and Integrations"]
+    ga_6vt3f7lnmdiy("Shared Live Wording<br>Shared wording for live listening")
+    ga_foq2tmq2whkn["Enterprise Client Screens<br>Enterprise screens, integrations…"]
+    ga_ijgjkn6oynjn["Shared Integration Code<br>Shared integration wording, logos, install…"]
+    ga_ivljttpoypgz["Live Listening<br>Live listening sessions, prompts, admin"]
+    ga_vqbuqccrdsdu["Saved Places<br>Saving and importing places from chat"]
+  end
+  ga_foq2tmq2whkn -->|"uses"| ga_ijgjkn6oynjn
+  ga_foq2tmq2whkn <-->|"shows / reads and writes"| ga_vqbuqccrdsdu
+  ga_ivljttpoypgz -->|"uses"| ga_6vt3f7lnmdiy
+  ga_ivljttpoypgz <-->|"reads and writes / uses"| ga_foq2tmq2whkn
+  ga_vqbuqccrdsdu -->|"uses"| ga_ijgjkn6oynjn
+  click ga_6vt3f7lnmdiy "https://github.com/Slatebox/slatebox/tree/main/enterprise/common/live" _blank
+  click ga_foq2tmq2whkn "https://github.com/Slatebox/slatebox/tree/main/enterprise/client" _blank
+  click ga_ijgjkn6oynjn "https://github.com/Slatebox/slatebox/tree/main/enterprise/common" _blank
+  click ga_ivljttpoypgz "https://github.com/Slatebox/slatebox/tree/main/enterprise/client/live" _blank
+  click ga_vqbuqccrdsdu "https://github.com/Slatebox/slatebox/tree/main/enterprise/client/places" _blank

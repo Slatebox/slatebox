@@ -1,0 +1,20 @@
+%% slatebox:39fd3649b8 rev:15 hash:6a88d45cfcf10464
+%% Modules: Agents and usage
+%% As of Slatebox/slatebox @ df0c936
+%% Agents and usage: Orchestrates model providers, prompt bindings, custom agents, and assistant-driven board automation. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
+%% Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Lightning Bolt by Robin Locksley, hierarchy by Stephen Copinger.
+flowchart LR
+  subgraph ga_ysit6d54v47z["Agents and usage"]
+    ga_iasgbg5mblsc["Agent settings and connections<br>Handles setting adjustments and connection…"]
+    ga_ncormwxwdtem["Agent reach<br>Tracks assistant reach and usage metrics"]
+    ga_p75pou3bumc4["Agent control<br>Integrates external agent model providers"]
+    ga_tqwiii56sath["Agents<br>Orchestrates background tasks and…"]
+  end
+  ga_iasgbg5mblsc <-->|"uses"| ga_p75pou3bumc4
+  ga_ncormwxwdtem -->|"uses"| ga_iasgbg5mblsc
+  ga_ncormwxwdtem -->|"uses"| ga_p75pou3bumc4
+  ga_tqwiii56sath -->|"uses"| ga_p75pou3bumc4
+  click ga_iasgbg5mblsc "https://github.com/Slatebox/slatebox/tree/main/web/app/server/methods" _blank
+  click ga_ncormwxwdtem "https://github.com/Slatebox/slatebox/tree/main/web/app/server/agent-reach" _blank
+  click ga_p75pou3bumc4 "https://github.com/Slatebox/slatebox/tree/main/web/app/server/ai-control" _blank
+  click ga_tqwiii56sath "https://github.com/Slatebox/slatebox/tree/main/web/app/server/agents" _blank

@@ -1,0 +1,19 @@
+%% slatebox:125d3c0b16 rev:8 hash:04c5c206f3fb0641
+%% Modules: Core canvas components
+%% As of Slatebox/slatebox @ df0c936
+%% Core canvas components: Powers the interactive whiteboard canvas, diagramming tools, node interactions, and presenter voice controls. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
+%% Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, hierarchy by Stephen Copinger, website by Selot Lo.
+flowchart LR
+  subgraph ga_kr6gqp45zrty["Core canvas components"]
+    ga_dz7rgpefcdv2["Delight effects<br>Confetti animations and sound feedback"]
+    ga_gaxejd7ornmw["Interface parts<br>Whiteboard components and ad-hoc elements"]
+    ga_kd7gynruxfuh["Application pages<br>Main views, classroom, and canvas pages"]
+    ga_v745qzqienrc["Voice controls<br>Presenter voice sessions and audio controls"]
+  end
+  ga_gaxejd7ornmw <-->|"shows / reads and writes"| ga_v745qzqienrc
+  ga_kd7gynruxfuh -->|"reads and writes"| ga_gaxejd7ornmw
+  ga_kd7gynruxfuh -->|"shows"| ga_v745qzqienrc
+  click ga_dz7rgpefcdv2 "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/ui/delight" _blank
+  click ga_gaxejd7ornmw "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/ui/components" _blank
+  click ga_kd7gynruxfuh "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/ui/pages" _blank
+  click ga_v745qzqienrc "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/ui/voice" _blank

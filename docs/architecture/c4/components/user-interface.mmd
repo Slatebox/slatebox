@@ -1,0 +1,45 @@
+%% slatebox:8fb5c81406 rev:25 hash:9014ad284a835243
+%% Components: User interface
+%% As of Slatebox/slatebox @ df0c936
+%% User interface: The application that people interact with inside their web browser. A part with modules opens them; the others link to their folder on GitHub.
+%% Not drawn: more links between these parts; single-import links.
+%% Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Gear by Max Hancock, Server by YOSHA, Speedometer by Rizalwale, bucket by OCHA Visual, code by BlockSurvey, padlock by HideMaru, website by Selot Lo.
+flowchart LR
+  ga_7raef7lcg7iv["Application server<br>[Meteor on Node]<br>11 components"]
+  ga_dt4nsc42i5oy["Productivity software"]
+  subgraph ga_nimkdlxuwktn["User interface [Meteor client]"]
+    ga_45446wo7p36p[/"Shared client API<br>4 modules"/]
+    ga_5t25kcoebx54["Recipes and installs"]
+    ga_abn4k2e4ful4["Core canvas components<br>4 modules"]
+    ga_knjar5ml6aab["Enterprise and integrations"]
+    ga_mns4kf2ec4yc["Profiles and authentication"]
+    ga_pm2aeqk72b2q["Learning and courses"]
+    ga_q7hgdx5jv3lm["Library and presentation media<br>3 modules"]
+    ga_tvurdsofoaw2["Administration and audit"]
+    ga_v5sk65ifohtw["Billing and team management<br>4 modules"]
+  end
+  ga_qkdv433onqxk["Video calling systems"]
+  ga_sdgyot4mqbhf["Other third party services"]
+  ga_7raef7lcg7iv -->|"uses"| ga_45446wo7p36p
+  ga_abn4k2e4ful4 -->|"uses"| ga_45446wo7p36p
+  ga_abn4k2e4ful4 -->|"uses"| ga_7raef7lcg7iv
+  ga_abn4k2e4ful4 -->|"uses"| ga_pm2aeqk72b2q
+  ga_abn4k2e4ful4 -->|"uses"| ga_q7hgdx5jv3lm
+  ga_abn4k2e4ful4 -->|"hosts calls [HTTPS]"| ga_qkdv433onqxk
+  ga_abn4k2e4ful4 -->|"reads code [HTTPS]"| ga_sdgyot4mqbhf
+  ga_abn4k2e4ful4 -->|"uses"| ga_v5sk65ifohtw
+  ga_mns4kf2ec4yc -->|"uses"| ga_45446wo7p36p
+  ga_nimkdlxuwktn -->|"calls methods and subscribes [DDP]"| ga_7raef7lcg7iv
+  ga_q7hgdx5jv3lm -->|"uses"| ga_45446wo7p36p
+  ga_tvurdsofoaw2 -->|"uses"| ga_45446wo7p36p
+  ga_v5sk65ifohtw -->|"uses"| ga_45446wo7p36p
+  ga_v5sk65ifohtw -->|"syncs work items [HTTPS]"| ga_dt4nsc42i5oy
+  ga_v5sk65ifohtw -->|"charges and meters [HTTPS]"| ga_sdgyot4mqbhf
+  click ga_45446wo7p36p "https://app.slatebox.com/canvas/f0471dc9e2" _blank
+  click ga_7raef7lcg7iv "https://app.slatebox.com/canvas/99be7c66e1" _blank
+  click ga_abn4k2e4ful4 "https://app.slatebox.com/canvas/125d3c0b16" _blank
+  click ga_mns4kf2ec4yc "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/ui" _blank
+  click ga_pm2aeqk72b2q "https://github.com/Slatebox/slatebox/tree/main/web/app/imports" _blank
+  click ga_q7hgdx5jv3lm "https://app.slatebox.com/canvas/293bdee3d0" _blank
+  click ga_tvurdsofoaw2 "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/ui" _blank
+  click ga_v5sk65ifohtw "https://app.slatebox.com/canvas/e1a59af08b" _blank

@@ -1,0 +1,22 @@
+%% slatebox:0d38946e41 rev:4 hash:1c261d73e0f6125a
+%% Modules: Infographics and diagrams
+%% As of Slatebox/slatebox @ df0c936
+%% Infographics and diagrams: Imports and compiles visual assets from sources like Mermaid, Excalidraw, and PowerPoint. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
+%% Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Server by YOSHA, code by BlockSurvey, hierarchy by Stephen Copinger.
+flowchart LR
+  subgraph ga_is43hdssrdad["Infographics and diagrams"]
+    ga_hnqsjrcv7rte("Infographics<br>Compiles and #115;tyles infographic elements")
+    ga_i5yw7gxmonwa["Server infographics<br>Manages infographic data and configurations"]
+    ga_lnsi6hvzyxwu[/"Visual asset actions<br>Executes creation and export actions"/]
+    ga_lp5ips2hwfmq("Mermaid<br>Handles Mermaid diagram layout exports")
+    ga_zlnco6hsybhg["Diagram import<br>Imports diagrams from external sources"]
+  end
+  ga_i5yw7gxmonwa -->|"uses"| ga_hnqsjrcv7rte
+  ga_lnsi6hvzyxwu -->|"uses"| ga_hnqsjrcv7rte
+  ga_lnsi6hvzyxwu -->|"reads and writes"| ga_i5yw7gxmonwa
+  ga_zlnco6hsybhg -->|"uses"| ga_lp5ips2hwfmq
+  click ga_hnqsjrcv7rte "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/common/infographics" _blank
+  click ga_i5yw7gxmonwa "https://github.com/Slatebox/slatebox/tree/main/web/app/server/infographics" _blank
+  click ga_lnsi6hvzyxwu "https://github.com/Slatebox/slatebox/tree/main/web/app/server/actions" _blank
+  click ga_lp5ips2hwfmq "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/common/mermaid" _blank
+  click ga_zlnco6hsybhg "https://github.com/Slatebox/slatebox/tree/main/web/app/server/diagram-import" _blank
