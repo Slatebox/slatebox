@@ -326,6 +326,7 @@ export const slateComponents = {
           isOwner: { type: 'boolean' },
           canEdit: { type: 'boolean' },
           linkRole: { type: ['string', 'null'], description: 'The owner only: the role the share link gives, or null.' },
+          othersCanEdit: { type: 'boolean', description: 'The owner only: whether anyone else can edit the slate (a person it is shared with, an edit link, its project\'s people or a team admin).' },
         },
         ['visibility', 'yourRole', 'isOwner', 'canEdit']
       ),

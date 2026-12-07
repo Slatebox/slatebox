@@ -23,6 +23,23 @@ export const projectAccess = createProjectAccess({
 export const slateProjectRoleOf = (board, user, { projectKey = null, token = false, publicView = true } = {}) =>
   projectAccess.slateProjectRole(board, user, { linkKey: typeof projectKey === 'string' ? projectKey : null, token, publicView })
 
+// Whether anyone besides the slate's owner may edit it through its team (a team admin) or its
+// project (the project's people, its team's grants, its links): api-token-core.mjs othersCanEdit.
+// Conservative: any project grant other than the owner's own counts.
+export const slateOthersMayEdit = async (board) => {
+  if (board?.orgId) return true
+  if (!board?.projectId) return false
+  const found = await Projects.rawCollection().findOne({ _id: board.projectId }, { projection: { _id: 1, rootId: 1, ownerId: 1, orgId: 1 } })
+  if (!found) return false
+  const drive = found.rootId && found.rootId !== found._id
+    ? await Projects.rawCollection().findOne({ _id: found.rootId }, { projection: { _id: 1, ownerId: 1, orgId: 1 } })
+    : found
+  if (!drive) return false
+  if (drive.orgId || (drive.ownerId && drive.ownerId !== board.userId)) return true
+  const rows = await ProjectAccess.rawCollection().find({ projectId: drive._id }, { projection: { userId: 1 } }).toArray()
+  return rows.some((row) => !(row.userId && row.userId === board.userId))
+}
+
 // Whether a slate sits in a read-only archive (last term's class): no door lets anyone edit it, its owner included
 // (methods/native-slate-save.mjs canEditNativeSlate inArchive, common/slate-open-role.mjs, api-token-core.mjs).
 export const slateInArchive = (board) => projectAccess.slateInArchive(board)

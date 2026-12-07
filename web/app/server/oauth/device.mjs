@@ -112,12 +112,13 @@ const DIAGRAMS_PURPOSE = Object.freeze({
   tokenSeconds: 90 * 24 * 60 * 60,
   actions: DIAGRAMS_ACTIONS,
   grants: Object.freeze({
-    'slates:read': 'read the slates your coding agent draws, with your comments on them',
-    'slates:write': 'draw and update diagrams from your coding agent on your slates',
+    // Said as the token allows it (any slate you can open or edit), not only as the CLI uses it.
+    'slates:read': 'read your slates and your comments on them (the CLI reads only the slates your coding agent draws)',
+    'slates:write': 'draw and update diagrams from your coding agent on slates you can edit; an update removes notes the agent drew before and has left out',
     'projects:read': 'see your projects, to pick where the diagrams go',
     'projects:write': 'make a project for the diagrams',
   }),
-  cannot: 'It can do nothing else: it will not be able to share, delete or invite to slates, and it never reads your prompts or code. Disconnect it any time in Profile › Developer › Connected apps.',
+  cannot: 'It can do nothing else: it will not be able to share a slate, delete a slate or invite anyone, and it never reads your prompts or code. Disconnect it any time in Profile › Developer › Connected apps.',
 })
 
 // The first-party clients. team-addresses is a route scope (enterprise/team-addresses), not an

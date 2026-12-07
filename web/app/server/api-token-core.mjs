@@ -59,6 +59,9 @@ export function createApiTokenService({
   projectRoleOf = null,
   // (slate) -> whether the slate sits in a read-only archive (last term's class): a token reads it, never writes it
   inArchive = null,
+  // (slate) → whether anyone besides its owner may edit it through its project or team (the
+  // project's people, a team admin). Null: a slate in a project or a team counts as shared.
+  othersMayEdit = null,
   now = Date.now,
   randomBytesImpl = randomBytes,
 }) {
@@ -201,7 +204,16 @@ export function createApiTokenService({
     const canEdit = !archived && (
       isOwner ||
       (role === 'EDIT' && Boolean(token.userId) && (slate.creative?.model?.kind !== 'workshop' || Boolean(member) || projectEdits)))
-    const access = { role: role || null, canEdit, isOwner, linkRole, grantKey: member?.accessKey ?? null }
+    // The owner only: whether anyone else can edit the slate (a named EDIT grant, an EDIT link, its
+    // project's people or a team admin). The diagram round trip sends a coding agent the owner's
+    // structural edits only when this is false.
+    const othersCanEdit = isOwner
+      ? Boolean(
+        grants.some((grant) => grant.userId && grant.userId !== slate.userId && grant.slateAccessPermissionId === 'EDIT') ||
+        (type !== 'private' && grants.some((grant) => !grant.userId && grant.slateAccessPermissionId === 'EDIT')) ||
+        (othersMayEdit ? await othersMayEdit(slate) : Boolean(slate.projectId || slate.orgId)))
+      : undefined
+    const access = { role: role || null, canEdit, isOwner, linkRole, othersCanEdit, grantKey: member?.accessKey ?? null }
     return { slate, authorized: write ? canEdit : Boolean(role), access }
   }
 

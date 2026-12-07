@@ -198,3 +198,21 @@ test("active named roles constrain public API writes; archived grants cannot aut
   assert.equal(await allowed(true), false);
   assert.equal(await allowed(false), true);
 });
+
+test("othersCanEdit (owner only): a named EDIT grant, a project or a team means someone else can edit", async () => {
+  const owner = { userId: "owner" };
+  const others = async () => (await service.authorizeTokenForSlate(owner, "demo")).access.othersCanEdit;
+  assert.equal(await others(), false, "a private slate of one's own, in no project or team");
+  accessDoc = { slateId: "slate-1", userId: "friend", type: "private", slateAccessPermissionId: "READ" };
+  assert.equal(await others(), false, "a reader cannot edit");
+  accessDoc.slateAccessPermissionId = "EDIT";
+  assert.equal(await others(), true, "an invited editor");
+  accessDoc = null;
+  slateDoc.projectId = "drive-1";
+  assert.equal(await others(), true, "in a project, with no project check wired: counted as shared");
+  delete slateDoc.projectId;
+  slateDoc.orgId = "team-1";
+  assert.equal(await others(), true, "a team slate: a team admin can edit it");
+  delete slateDoc.orgId;
+  assert.equal((await service.authorizeTokenForSlate({ userId: "collaborator" }, "demo")).access?.othersCanEdit, undefined, "never said to anyone but the owner");
+});
