@@ -4,6 +4,7 @@ import { MIN_NOTE, outlineFits } from './geometry.mjs'
 import { defineKind } from './kind.mjs'
 import { accentAt, cardPart, displayOf, factOf, flagChip, inkOn, mix, needsOk, pillShape, roundedShape, shapePart, textPart, textStyle, typeOf, measure, LAYER, STACK } from './parts.mjs'
 import { TEXT_PAD } from './text.mjs'
+import { CREDIT_TEXT } from '../contract.mjs'
 
 // ─── title ───────────────────────────────────────────────────────────
 
@@ -307,6 +308,25 @@ export function sourceLine(facts, used) {
   return { line, names, unsourced }
 }
 
+/** The sources the drawn facts use, as citations: [{ n, name, url? }] in the source line's order. */
+export function sourceList(facts, used) {
+  const { names } = sourceLine(facts, used)
+  const urls = new Map()
+  for (const id of used) {
+    const source = facts.get(id)?.source || {}
+    if (source.kind !== 'url' || !/^https?:\/\/\S+$/.test(String(source.ref || ''))) continue
+    let name = source.title || source.ref
+    if (!source.title) {
+      try {
+        name = new URL(source.ref).hostname.replace(/^www\./, '')
+      } catch { /* keep the ref */ }
+    }
+    const key = String(name).trim().toLowerCase()
+    if (!urls.has(key)) urls.set(key, source.ref)
+  }
+  return names.map((name, i) => ({ n: i + 1, name, ...(urls.has(name.toLowerCase()) ? { url: urls.get(name.toLowerCase()) } : {}) }))
+}
+
 export const footer = defineKind('footer', {
   minW: 200,
   draw(data, box, ctx) {
@@ -314,7 +334,7 @@ export const footer = defineKind('footer', {
     const cap = typeOf(ctx, 'caption', { weight: 600 })
     const muted = typeOf(ctx, 'caption')
     const { line, unsourced } = sourceLine(ctx.facts, ctx.usedFacts || [])
-    const credit = data.credit !== false ? 'Made as a slate in Slatebox' : ''
+    const credit = data.credit !== false ? CREDIT_TEXT : ''
     const creditW = credit ? Math.ceil(measure(ctx, credit, muted, 2000).width) + 8 : 0
     const left = box.w - (creditW ? creditW + 24 * ctx.scale : 0)
     let y = box.y
@@ -323,14 +343,39 @@ export const footer = defineKind('footer', {
       parts.push(n)
       y += n.h - STACK
     }
-    const sources = [data.sources === false ? '' : line, unsourced ? '* No source; the author approved these figures.' : ''].filter(Boolean).map((t) => (/[.!?]$/.test(t) ? t : `${t}.`)).join(' ')
-    if (sources) {
-      const s = textPart(ctx, { slot: 'sources', index: 0, role: 'source', text: sources, style: cap, color: ctx.theme.colors.ink, x: box.x, y, w: left })
+    // The sources as numbered citation notes ([1] Title), each linked to its source's address, flowing in rows.
+    const cites = data.sources === false ? [] : sourceList(ctx.facts, ctx.usedFacts || [])
+    if (cites.length && line) {
+      const gap = Math.round(10 * ctx.scale)
+      const label = `${cites.length === 1 ? 'Source' : 'Sources'}:`
+      const items = [{ slot: 'sources', index: 0, text: label }, ...cites.map((c) => ({ slot: 'cite', index: c.n - 1, text: `[${c.n}] ${c.name}`, url: c.url }))]
+      let x = box.x
+      let rowH = 0
+      for (const item of items) {
+        const w = Math.min(left, Math.ceil(measure(ctx, item.text, cap, 2000).width) + 4)
+        if (x > box.x && x + w > box.x + left) {
+          x = box.x
+          y += rowH - STACK
+          rowH = 0
+        }
+        const t = textPart(ctx, { slot: item.slot, index: item.index, role: 'source', text: item.text, style: cap, color: ctx.theme.colors.ink, x, y, w })
+        if (item.url) t.note.style = { ...t.note.style, link: item.url }
+        parts.push(t)
+        rowH = Math.max(rowH, t.h)
+        x += w + gap
+      }
+      y += rowH
+    }
+    const tail = [cites.length ? '' : data.sources === false ? '' : line, unsourced ? '* No source; the author approved these figures.' : ''].filter(Boolean).map((t) => (/[.!?]$/.test(t) ? t : `${t}.`)).join(' ')
+    if (tail) {
+      const s = textPart(ctx, { slot: 'sources', index: 1, role: 'source', text: tail, style: cap, color: ctx.theme.colors.ink, x: box.x, y, w: left })
       parts.push(s)
       y += s.h
     }
     if (credit) {
       const c = textPart(ctx, { slot: 'credit', index: 0, role: 'footer', text: credit, style: muted, color: ctx.theme.colors.inkMuted, x: box.x + box.w - creditW, y: Math.max(box.y, y - Math.ceil(muted.size * 1.3 + 14)), w: creditW, align: 'right' })
+      // the credit opens the slate: the item's library page on a built-in, the copy's own canvas on a copy
+      if (ctx.creditLink) c.note.style = { ...c.note.style, link: ctx.creditLink }
       parts.push(c)
       y = Math.max(y, c.note.y + c.h)
     }

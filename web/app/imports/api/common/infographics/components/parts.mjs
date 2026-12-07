@@ -170,6 +170,16 @@ export function fitText(ctx, text, style, w) {
 export const textHeight = (ctx, text, style, w) => (String(text ?? '').trim() ? Math.max(MIN_NOTE, measure(ctx, text, style, w + 2 * TEXT_PAD).height) : 0)
 
 /** A shape part. shape: an engine shape name or { name, d, fillRule }. */
+/**
+ * Joins parts in order with real connectors (connect_nodes, compiled in assemble): each part but the last gets
+ * `connectTo` the next one's slot and index. line: connector style keys (lineColor, lineWidth, showChildArrow ...).
+ */
+export function connectSteps(list, line) {
+  const marks = list.filter(Boolean)
+  for (let i = 0; i < marks.length - 1; i += 1) marks[i].connectTo = { slot: marks[i + 1].slot, index: marks[i + 1].index ?? 0, line: { lineType: 'straight', showParentArrow: false, ...line } }
+  return marks
+}
+
 export function shapePart({ slot, index = 0, role, layer = LAYER.mark, x, y, w, h, shape, style, text = '', geom = null }) {
   const note = { shape, text, x, y, width: Math.max(MIN_NOTE, w), height: Math.max(MIN_NOTE, h), style: { borderWidth: 0, ...style } }
   return { slot, index, role, layer, note, ...(geom ? { geom } : {}) }

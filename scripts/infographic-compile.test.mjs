@@ -1,16 +1,15 @@
-// Infographic compiler (A1): content → engine plans the installed engine takes, deterministic, the
-// words exactly as written, every note in the page, engine features detected (never assumed), the
-// record, and recompile/reflow after an edit that keeps hand-placed notes where they are.
+// Infographic compiler (A1, v2 native slates): content → engine plans the installed engine takes, deterministic, the
+// words exactly as written, every note in the page, engine features detected (never assumed), inert provenance, and
+// no listener: a person's edits stay, and a re-layout from facts is only ever a plan for a suggestion.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { applyPlanToJSON, validatePlan } from 'slateboxjs/operations'
-import { BASE_SUPPORT, FULL_SUPPORT, compile, compileVariants, engineSupport, forEngine, installedSupport, recompileSection, reconcile } from '../web/app/imports/api/common/infographics/compile.mjs'
-import { FRAME_IDS, FRAME_PRESETS, RECORD_MAX_CHARS, SLATE_KEY } from '../web/app/imports/api/common/infographics/contract.mjs'
-import { writeBack } from '../web/app/imports/api/common/infographics/model.mjs'
+import { BASE_SUPPORT, FULL_SUPPORT, compile, compileVariants, engineSupport, forEngine, installedSupport, relayout } from '../web/app/imports/api/common/infographics/compile.mjs'
+import { BACKDROP_ROLE, FRAME_IDS, FRAME_PRESETS, RECORD_MAX_CHARS, RECORD_VERSION, SLATE_KEY } from '../web/app/imports/api/common/infographics/contract.mjs'
 import { themeById } from '../web/app/imports/api/common/infographics/themes.mjs'
 import { BILL, COMPARE, FIXTURES, REMOTE_WORK } from './infographic-compile-fixtures.mjs'
 
-const GATED = ['fillGradient', 'elevation', 'shadowColor', 'glow', 'fontWeight', 'fontStyle', 'letterSpacing', 'lineHeight', 'textTransform', 'numeric', 'artwork', 'role', 'part']
+const GATED = ['fillGradient', 'elevation', 'shadowColor', 'glow', 'fontWeight', 'fontStyle', 'letterSpacing', 'lineHeight', 'textTransform', 'numeric', 'artwork', 'role', 'part', 'cite']
 const land = (compiled, slate = { options: { name: 'test' }, nodes: [] }) => compiled.plans.reduce((s, plan) => applyPlanToJSON(s, plan, { requireMatches: false }).slate, slate)
 const opts = { styleId: 'editorial', layout: 'grid', frame: 'portrait' }
 
@@ -101,15 +100,28 @@ test('words land exactly as written, and every number is its fact\'s display', (
   }
 })
 
-test('the source line names every source; a number with no source carries its flag', () => {
+test('the footer cites every source as a numbered citation note, linked where it has an address; a number with no source carries its flag', () => {
   const c = compile(COMPARE, opts)
-  const footer = c.operations.find((op) => /--sources-0$/.test(op.ids?.[0] || ''))
-  assert.equal(footer.text, 'Source: Workshop sign-ups slate.')
+  const texts = (compiled) => compiled.operations.filter((op) => /--(sources|cite)-\d+$/.test(op.ids?.[0] || '')).map((op) => op.text)
+  assert.deepEqual(texts(c), ['Source:', '[1] Workshop sign-ups slate'])
   const flags = c.operations.filter((op) => /--flag-\d+$/.test(op.ids?.[0] || ''))
   assert.equal(flags.length, 1)
   assert.equal(flags[0].text, 'No source yet')
-  const bill = compile(BILL, opts).operations.find((op) => /--sources-0$/.test(op.ids?.[0] || ''))
-  assert.equal(bill.text, 'Sources: congress.gov; U.S. Senate Rule XXII; U.S. Constitution, Article I, Section 7.')
+  const bill = compile(BILL, opts)
+  assert.deepEqual(texts(bill), ['Sources:', '[1] congress.gov', '[2] U.S. Senate Rule XXII', '[3] U.S. Constitution, Article I, Section 7'])
+  const cites = bill.operations.filter((op) => /--cite-\d+$/.test(op.ids?.[0] || ''))
+  const withUrl = BILL.facts.filter((f) => f.source?.kind === 'url')
+  if (withUrl.length) assert.ok(cites.some((op) => /^https?:\/\//.test(op.style.link || '')), 'a citation with an address links to it')
+  for (const op of cites) if (op.style.link) assert.match(op.style.link, /^https?:\/\/\S+$/)
+})
+
+test('the credit links to the slate: the library page on a built-in, the copy\'s canvas on a copy', () => {
+  const credit = (c) => c.operations.find((op) => /--credit-0$/.test(op.ids?.[0] || ''))
+  const built = compile(BILL, { ...opts, creditLink: 'https://app.slatebox.com/library/how-a-bill-becomes-law' })
+  assert.equal(credit(built).text, 'Made as a slate in Slatebox')
+  assert.equal(credit(built).style.link, 'https://app.slatebox.com/library/how-a-bill-becomes-law')
+  // not an http(s) address: no link
+  assert.equal(credit(compile(BILL, { ...opts, creditLink: 'javascript:alert(1)' })).style.link, undefined)
 })
 
 test('with every engine feature, notes carry their role, part, paint and type; without, none of those keys', () => {
@@ -121,10 +133,18 @@ test('with every engine feature, notes carry their role, part, paint and type; w
   assert.equal(title.style.fontWeight, themeById('editorial').type.display.weight)
   assert.equal(title.style.role, 'title')
   assert.deepEqual(title.style.part, { section: 'title', slot: 'title', index: 0 })
-  assert.ok(adds.some((op) => op.style.fillGradient?.type === 'radial'), 'the background glows')
+  // the glows are the slate's background now, never notes; nothing is locked
+  assert.equal(adds.some((op) => op.style.fillGradient?.type === 'radial' && op.width === 1080 && op.height === 1350 && op.style.role !== BACKDROP_ROLE), false, 'no glow notes')
+  assert.ok(adds.every((op) => op.style.locked === undefined), 'no infographic note is locked')
+  const withBackground = compile(REMOTE_WORK, { ...opts, engine: FULL_SUPPORT, background: true })
+  const bg = withBackground.operations.find((op) => op.kind === 'update_slate').changes.background
+  if ((themeById('editorial').background.glows || []).length) assert.ok(bg.glows.length >= 1, 'the theme\'s glows are on the slate background')
   assert.ok(adds.some((op) => op.style.elevation === 'e2'), 'cards are raised')
   const slate = full.operations.find((op) => op.kind === 'update_slate')
   assert.deepEqual(slate.changes[SLATE_KEY], full.record)
+  assert.equal(full.record.v, RECORD_VERSION)
+  assert.deepEqual(Object.keys(full.record), ['v', 'provenance'])
+  assert.deepEqual(full.record.provenance.look, { styleId: 'editorial', layout: 'grid', frame: 'portrait', seed: 1, box: { x: 0, y: 0, w: 1080, h: 1350 }, prefix: 'ig-1' })
   assert.deepEqual(full.degraded, [])
   const base = compile(REMOTE_WORK, { ...opts, engine: BASE_SUPPORT })
   for (const op of base.operations.filter((o) => o.kind === 'add_nodes')) for (const key of GATED) assert.equal(op.style[key], undefined, `${op.ids[0]} has no ${key}`)
@@ -161,11 +181,13 @@ test('ids are stable, unique, within the engine\'s 64 characters, and grouped by
   const ids = c.operations.filter((op) => op.kind === 'add_nodes').map((op) => op.ids[0])
   assert.equal(new Set(ids).size, ids.length)
   assert.ok(ids.every((id) => /^[A-Za-z0-9_-]{1,64}$/.test(id)))
-  for (const [id, s] of Object.entries(c.record.sections)) {
+  for (const [id, s] of Object.entries(c.placed.sections)) {
     assert.ok(c.operations.some((op) => op.style?.groupId === s.groupId && op.style.part.section === id))
   }
   assert.ok(JSON.stringify(c.record).length < RECORD_MAX_CHARS)
-  assert.equal(c.record.frame.noteId, 'ig-1-frame')
+  assert.equal(c.placed.frame.noteId, 'ig-1-frame')
+  // the connectors' ids fit the engine too
+  for (const op of c.operations.filter((o) => o.kind === 'connect_nodes')) assert.ok(op.ids.every((id) => /^[A-Za-z0-9_-]{1,64}$/.test(id)))
 })
 
 // Restated for the owner bar (TEST v2.10.11 assessment: the picture took about 35% and left one or two sections under
@@ -174,80 +196,120 @@ test('ids are stable, unique, within the engine\'s 64 characters, and grouped by
 test('the hero takes at most 20% of a portrait page (30% grown), 30 to 45% when callouts point into it; fixes grow it, drop minor sections, add space', () => {
   const plain = { ...REMOTE_WORK, sections: REMOTE_WORK.sections.filter((s) => s.kind !== 'callout') }
   const small = compile(plain, { ...opts, layout: 'stack', engine: FULL_SUPPORT })
-  const smallShare = small.record.sections.hero.box.h / 1350
+  const smallShare = small.placed.sections.hero.box.h / 1350
   assert.ok(smallShare >= 0.14 && smallShare <= 0.2 + 1 / 1350, String(smallShare))
   const smallGrown = compile(plain, { ...opts, layout: 'stack', engine: FULL_SUPPORT, fixes: [{ sectionId: 'hero', action: 'growHero', amount: 0.1 }] })
-  assert.ok(smallGrown.record.sections.hero.box.h >= small.record.sections.hero.box.h)
-  assert.ok(smallGrown.record.sections.hero.box.h / 1350 <= 0.3 + 1 / 1350)
+  assert.ok(smallGrown.placed.sections.hero.box.h >= small.placed.sections.hero.box.h)
+  assert.ok(smallGrown.placed.sections.hero.box.h / 1350 <= 0.3 + 1 / 1350)
   const c = compile(REMOTE_WORK, opts)
-  const share = c.record.sections.hero.box.h / 1350
+  const share = c.placed.sections.hero.box.h / 1350
   assert.ok(share >= 0.3 && share <= 0.45, String(share))
   // the same layout with and without the fix (stack's hero runs edge to edge, so its height is not grid's)
   const stack = compile(REMOTE_WORK, { ...opts, layout: 'stack', engine: FULL_SUPPORT })
   const grown = compile(REMOTE_WORK, { ...opts, layout: 'stack', engine: FULL_SUPPORT, fixes: [{ sectionId: 'hero', action: 'growHero', amount: 0.1 }] })
-  assert.ok(grown.record.sections.hero.box.h >= stack.record.sections.hero.box.h)
-  for (const v of [stack, grown]) assert.ok(v.record.sections.hero.box.h / 1350 >= 0.3 && v.record.sections.hero.box.h / 1350 <= 0.45)
+  assert.ok(grown.placed.sections.hero.box.h >= stack.placed.sections.hero.box.h)
+  for (const v of [stack, grown]) assert.ok(v.placed.sections.hero.box.h / 1350 >= 0.3 && v.placed.sections.hero.box.h / 1350 <= 0.45)
   const dropped = compile(COMPARE, { ...opts, fixes: [{ sectionId: 'joined', action: 'dropMinor' }] })
-  assert.equal(dropped.record.sections.joined, undefined)
+  assert.equal(dropped.placed.sections.joined, undefined)
 })
 
-test('recompile: an edited number redraws its mark; longer words reflow the sections below', () => {
-  const first = compile(REMOTE_WORK, { ...opts, engine: BASE_SUPPORT })
-  const slate = land(first)
-  const record = first.record
-  const bar = `${record.sections.meetings.groupId}--bar-1`
-  // 8.6 → 11.2: the 2026 bar grows to the full track.
-  const edit = writeBack(record, { id: `${record.sections.meetings.groupId}--value-1` }, '11.2 h', { keepSource: true })
-  const ops = recompileSection({ ...record, content: edit.content }, 'meetings', slate, { engine: BASE_SUPPORT })
-  const grow = ops.find((op) => op.kind === 'update_nodes' && op.target.ids[0] === bar)
-  const track = slate.nodes.find((n) => n.options.id === `${record.sections.meetings.groupId}--track-1`).options
-  assert.ok(Math.abs(grow.changes.width - track.width) < 0.01)
-  assert.equal(ops.find((op) => op.target?.ids?.[0] === `${record.sections.meetings.groupId}--value-1`).changes.text, '11.2 h')
-  const after = applyPlanToJSON(slate, { message: 'Edit', operations: ops }, { requireMatches: false }).slate
-  assert.ok(Math.abs(after.nodes.find((n) => n.options.id === bar).options.width - track.width) < 0.01)
-  // Nothing else moved: a number edit is not a reflow. Only a number worked out from it follows (the callout's
-  // change in meeting hours, from 2023 to 2026, is now 0%), its words and nothing else.
-  const follows = `${record.sections.c2.groupId}--value-0`
-  assert.ok(ops.every((op) => op.kind !== 'update_nodes' || op.target.ids[0].startsWith(record.sections.meetings.groupId) || (op.target.ids[0] === follows && Object.keys(op.changes).join() === 'text')))
-  assert.equal(ops.find((op) => op.target?.ids?.[0] === follows).changes.text, '0%')
-  // A long note wraps to more lines: the page is laid out again around it, and still fits.
-  const bill = compile(BILL, { ...opts, engine: BASE_SUPPORT })
-  const billSlate = land(bill)
-  const steps = bill.record.sections.steps.groupId
-  const long = writeBack(bill.record, { id: `${steps}--note-1` }, 'Experts hold hearings, then mark up the text and vote to send it on to the full chamber.')
-  const reflow = recompileSection({ ...bill.record, content: long.content }, 'steps', billSlate, { engine: BASE_SUPPORT })
-  assert.equal(reflow.find((op) => op.target?.ids?.[0] === `${steps}--note-1`).changes.text, 'Experts hold hearings, then mark up the text and vote to send it on to the full chamber.')
-  assert.ok(reflow.find((op) => op.target?.ids?.[0] === `${steps}--card-0`).changes.height > bill.record.sections.steps.box.h)
-  const below = bill.record.sections.when.groupId
-  assert.ok(reflow.some((op) => op.kind === 'update_nodes' && op.target.ids[0].startsWith(below) && op.changes.y > 0), 'the section below moves down')
-  assert.deepEqual(compile(long.content, { ...opts, engine: BASE_SUPPORT }).problems, [])
+test('the backdrop is an ordinary unlocked note at the lowest order: moved, resized, restyled or deleted as any note', () => {
+  const c = compile(REMOTE_WORK, { ...opts, engine: FULL_SUPPORT })
+  const adds = c.operations.filter((op) => op.kind === 'add_nodes')
+  const backdrop = adds[0]
+  assert.equal(backdrop.style.role, BACKDROP_ROLE)
+  assert.deepEqual(backdrop.style.part, { section: 'page', slot: 'backdrop', index: 0 })
+  assert.equal(backdrop.style.locked, undefined)
+  // on today's engine (no backdrop role yet) it is role background, part slot backdrop, still unlocked
+  const today = compile(REMOTE_WORK, opts)
+  const first = today.operations.find((op) => op.kind === 'add_nodes')
+  assert.equal(first.style.locked, undefined)
+  const slate = land(today)
+  const stored = slate.nodes.find((n) => n.options.id === first.ids[0]).options
+  assert.notEqual(stored.isLocked, true)
+  const moved = applyPlanToJSON(slate, { message: 'Move the backdrop', operations: [{ kind: 'update_nodes', target: { ids: [first.ids[0]] }, changes: { x: 40, width: 900, backgroundColor: '#112233' } }, { kind: 'delete_nodes', target: { ids: [first.ids[0]] } }] }, { requireMatches: true }).slate
+  assert.equal(moved.nodes.some((n) => n.options.id === first.ids[0]), false, 'a person may delete it')
 })
 
-test('recompile keeps hand-placed notes, follows a moved section, and removes notes no longer drawn', () => {
+test('process steps and timeline events are joined by real connectors; no drawn arrows, spines or rails', () => {
+  for (const layout of ['stack', 'road', 'grid']) {
+    const c = compile(BILL, { ...opts, layout })
+    const steps = BILL.sections.find((s) => s.kind === 'process')
+    const timeline = BILL.sections.find((s) => s.kind === 'timeline')
+    const connects = c.operations.filter((op) => op.kind === 'connect_nodes')
+    const inGroup = (id) => connects.filter((op) => op.from.ids[0].startsWith(`${c.placed.sections[id].groupId}--`))
+    if (steps) assert.equal(inGroup(steps.id).length, steps.data.steps.length - 1, `${layout}: a connector between each two steps`)
+    if (timeline) assert.equal(inGroup(timeline.id).length, timeline.data.events.length - 1, `${layout}: a connector between each two events`)
+    assert.equal(c.operations.some((op) => /--(arrow|rail)-\d+$/.test(op.ids?.[0] || '')), false, `${layout}: no drawn arrows or rails`)
+    for (const op of connects) assert.ok(op.style.lineColor && op.style.lineWidth > 0)
+    // they land as associations the engine keeps
+    const slate = land(c)
+    const lines = slate.nodes.reduce((n, node) => n + (node.relationships?.associations?.length || 0), 0)
+    assert.equal(lines, connects.length)
+  }
+  assert.ok(BILL.sections.some((s) => s.kind === 'process'), 'the fixture has a process')
+})
+
+test('every note that shows a fact cites it, with its source', () => {
+  for (const content of [REMOTE_WORK, BILL, COMPARE]) {
+    const c = compile(content, { ...opts, engine: FULL_SUPPORT })
+    const facts = new Map(content.facts.map((f) => [f.id, f]))
+    const adds = c.operations.filter((op) => op.kind === 'add_nodes' && op.text)
+    let cited = 0
+    for (const op of adds) {
+      const shows = content.facts.filter((f) => f.display && op.text.includes(f.display) && content.sections.some((s) => JSON.stringify(s.data).includes(`"fact":"${f.id}"`) && op.style.part?.section === s.id))
+      if (!shows.length) continue
+      assert.ok(op.style.cite, `${op.ids[0]} ("${op.text}") cites its fact`)
+      for (const f of shows) {
+        const it = op.style.cite.facts.find((x) => x.id === f.id)
+        assert.ok(it, `${op.ids[0]} cites ${f.id}`)
+        assert.equal(it.display, f.display)
+        const fact = facts.get(f.id)
+        if (fact.status === 'sourced') assert.equal(it.status, 'sourced')
+        if (fact.status === 'unsourced') assert.equal(it.status, 'unsourced')
+      }
+      cited += 1
+    }
+    assert.ok(cited > 0, 'some note shows a fact')
+  }
+  // without the engine's cite key the notes carry none, and degraded names it
+  const today = compile(REMOTE_WORK, { ...opts, engine: { ...FULL_SUPPORT, cite: false } })
+  assert.ok(today.operations.every((op) => op.style?.cite === undefined))
+  assert.ok(today.degraded.includes('cite'))
+})
+
+test('no listener: a person\'s restyle and delete survive a later text edit; a re-layout is only a plan for a suggestion', () => {
   const first = compile(REMOTE_WORK, { ...opts, engine: BASE_SUPPORT })
   let slate = land(first)
-  const record = first.record
-  const g = record.sections.meetings.groupId
-  // The person dragged one label away and moved the savings section 30 down.
+  const g = first.placed.sections.meetings.groupId
+  const value = `${g}--value-1`
   const label = `${g}--label-0`
-  slate = applyPlanToJSON(slate, { message: 'Move', operations: [{ kind: 'update_nodes', target: { ids: [label] }, changes: { x: 5, y: 5 } }] }, { requireMatches: false }).slate
-  const moved = { ...record, sections: { ...record.sections, savings: { ...record.sections.savings, manual: true, offset: { x: 0, y: 30 } } } }
-  const longer = writeBack(moved, { id: `${g}--label-1` }, '2026, after the switch to async')
-  const ops = recompileSection({ ...moved, content: longer.content }, 'meetings', slate, { engine: BASE_SUPPORT, manual: new Set([label]) })
-  assert.equal(ops.some((op) => op.target?.ids?.[0] === label), false, 'the hand-placed label stays')
-  const card = ops.find((op) => op.target?.ids?.[0] === `${record.sections.savings.groupId}--card-0`)
-  assert.equal(card.changes.y, record.sections.savings.box.y + 30)
-  // A section taken out of the content: its notes go.
-  const fewer = structuredClone(record.content)
-  fewer.sections = fewer.sections.filter((s) => s.id !== 'meetings')
-  const out = reconcile(compile(fewer, { ...opts, engine: BASE_SUPPORT }), slate, { record, support: BASE_SUPPORT })
-  assert.ok(out.operations.find((op) => op.kind === 'delete_nodes')?.target.ids.includes(`${g}--bar-1`))
-  assert.throws(() => recompileSection(record, 'nope', slate), /not a section/)
+  slate = applyPlanToJSON(slate, { message: 'Restyle', operations: [
+    { kind: 'update_nodes', target: { ids: [value] }, changes: { backgroundColor: '#ff0066', fontSize: 40 } },
+    { kind: 'delete_nodes', target: { ids: [label] } },
+  ] }, { requireMatches: true }).slate
+  slate = applyPlanToJSON(slate, { message: 'Edit the number', operations: [{ kind: 'update_nodes', target: { ids: [value] }, changes: { text: '11.2 h' } }] }, { requireMatches: true }).slate
+  const v = slate.nodes.find((n) => n.options.id === value).options
+  assert.equal(v.text, '11.2 h')
+  assert.equal(v.backgroundColor, '#ff0066', 'the restyle stays')
+  assert.equal(slate.nodes.some((n) => n.options.id === label), false, 'the deleted note stays deleted')
+  // the provenance is inert: it is the same record, and nothing in compile reconciles a slate
+  assert.deepEqual(slate.options.infographic, first.operations.find((op) => op.kind === 'update_slate')?.changes?.infographic ?? slate.options.infographic)
+  // a re-layout from facts: the page's notes out, laid out again; never applied here
+  const support = { ...BASE_SUPPORT, slateRecord: true }
+  const withRecord = land(compile(REMOTE_WORK, { ...opts, engine: support }))
+  const plan = relayout(withRecord, { engine: support, facts: new Map([['f-meet26', { display: '11.2 h', value: 11.2 }]]) })
+  assert.equal(plan.operations[0].kind, 'delete_nodes')
+  assert.ok(plan.operations.some((op) => op.kind === 'add_nodes'))
+  const only = relayout(withRecord, { engine: support, sectionIds: ['meetings'] })
+  assert.ok(only.operations[0].target.ids.every((id) => id.startsWith(`${g}--`)))
+  assert.ok(only.operations.filter((op) => op.kind === 'add_nodes').every((op) => op.style.groupId === g))
+  assert.throws(() => relayout({ options: {}, nodes: [] }), /no provenance/)
 })
 
 // ─── Visual review 2026-12-02: a picture on every page, icons, three structures, readable marks ───
 
-const boxesOf = (c) => Object.entries(c.record.sections).filter(([id]) => !['title', 'footer'].includes(id)).map(([id, s]) => [id, Math.round(s.box.x), Math.round(s.box.w), Math.round(s.box.h)])
+const boxesOf = (c) => Object.entries(c.placed.sections).filter(([id]) => !['title', 'footer'].includes(id)).map(([id, s]) => [id, Math.round(s.box.x), Math.round(s.box.w), Math.round(s.box.h)])
 
 test('the three default looks differ in structure, not only in paint', () => {
   for (const content of [REMOTE_WORK, BILL, COMPARE]) {
@@ -262,8 +324,8 @@ test('the three default looks differ in structure, not only in paint', () => {
   const card = bands.operations.find((op) => op.kind === 'add_nodes' && /-model--card-0$/.test(op.ids[0]))
   assert.equal(card.x, 0)
   const stack = compile(REMOTE_WORK, { ...opts, layout: 'stack', engine: FULL_SUPPORT })
-  assert.equal(stack.record.sections.hero.box.x, 0)
-  assert.equal(stack.record.sections.hero.box.w, 1080)
+  assert.equal(stack.placed.sections.hero.box.x, 0)
+  assert.equal(stack.placed.sections.hero.box.w, 1080)
 })
 
 test('a page without a hero gets the kit scene that matches it; one that says none gets none', () => {
@@ -280,7 +342,7 @@ test('every section heading wears an icon badge; a heading the kit has no word f
   for (const content of [REMOTE_WORK, BILL, COMPARE]) {
     const c = compile(content, { ...opts, engine: FULL_SUPPORT })
     for (const sec of content.sections.filter((s) => s.heading)) {
-      const group = c.record.sections[sec.id]?.groupId
+      const group = c.placed.sections[sec.id]?.groupId
       if (!group) continue
       assert.ok(c.operations.some((op) => op.kind === 'add_nodes' && op.ids[0] === `${group}--headicon-0` && op.style.role === 'icon'), `${sec.id} has its icon`)
     }
@@ -288,7 +350,7 @@ test('every section heading wears an icon badge; a heading the kit has no word f
   const bare = structuredClone(BILL)
   for (const sec of bare.sections) delete sec.icon
   const c = compile(bare, { ...opts, engine: FULL_SUPPORT })
-  assert.ok(c.operations.some((op) => op.ids?.[0] === `${c.record.sections.when.groupId}--headicon-0`), 'a timeline takes the calendar')
+  assert.ok(c.operations.some((op) => op.ids?.[0] === `${c.placed.sections.when.groupId}--headicon-0`), 'a timeline takes the calendar')
 })
 
 test('a wrapped title keeps no word alone on its last line', () => {
@@ -302,7 +364,7 @@ test('a wrapped title keeps no word alone on its last line', () => {
 
 test('comparison marks: a check, a cross and a half disc, with a key', () => {
   const c = compile(COMPARE, { ...opts, engine: FULL_SUPPORT })
-  const g = c.record.sections.table.groupId
+  const g = c.placed.sections.table.groupId
   const notes = c.operations.filter((op) => op.kind === 'add_nodes' && op.ids[0].startsWith(`${g}--`))
   const glyphs = notes.filter((op) => /--mark-\d+$/.test(op.ids[0]) && op.shape && typeof op.shape === 'object')
   assert.ok(glyphs.some((op) => op.shape.name === 'ig-half'), 'partly is a half disc')
