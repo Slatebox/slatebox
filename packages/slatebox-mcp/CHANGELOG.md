@@ -13,6 +13,12 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-07
+
+### Fixed
+
+- **projects:** an infographic is a slate in a project too; tests restated for the three new tools; contract regenerated ([93f4f607](https://github.com/Slatebox/slatebox/commit/93f4f607a7fd90892e4bbbc9bf0be8c14bf1f092))
+
 ## [0.21.0] - 2026-12-07
 
 ### Highlights
@@ -671,7 +677,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.21.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.22.0...HEAD
+[0.22.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.21.0...slatebox-mcp%400.22.0
 [0.21.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.16...slatebox-mcp%400.21.0
 [0.20.16]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.15...slatebox-mcp%400.20.16
 [0.20.15]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.14...slatebox-mcp%400.20.15
