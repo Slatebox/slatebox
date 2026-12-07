@@ -34,7 +34,9 @@ export function claudeHandlers({ node, hook }) {
   return {
     SessionStart: h("SessionStart", { timeout: 5 }),
     UserPromptSubmit: h("UserPromptSubmit", { timeout: 5 }),
-    Stop: h("Stop", { async: true, timeout: 30 }),
+    // Not async: a host that exits after the turn (claude -p) cancels async hooks before they
+    // run. The Stop hook detaches its worker itself, so the turn waits only for node to start.
+    Stop: h("Stop", { timeout: 10 }),
   };
 }
 
@@ -43,7 +45,7 @@ export function codexHandlers({ node, hook }) {
   return {
     SessionStart: { type: "command", command: cmd("SessionStart"), timeout: 5 },
     UserPromptSubmit: { type: "command", command: cmd("UserPromptSubmit"), timeout: 5, additionalContextLimit: 2000 },
-    Stop: { type: "command", command: cmd("Stop"), async: true, timeout: 30 },
+    Stop: { type: "command", command: cmd("Stop"), timeout: 10 },
   };
 }
 

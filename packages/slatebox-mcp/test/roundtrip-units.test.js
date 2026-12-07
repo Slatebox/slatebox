@@ -177,7 +177,7 @@ test("Claude settings: merge keeps foreign hooks, is idempotent, wraps and resto
   assert.equal(once.hooks.Stop.length, 2);
   assert.equal(once.hooks.Stop[0].hooks[0].command, "say done");
   const ours = once.hooks.Stop[1].hooks[0];
-  assert.deepEqual(ours, { type: "command", command: runtime.node, args: [runtime.hook, "stop", "--harness", "claude", MARKER], async: true, timeout: 30 });
+  assert.deepEqual(ours, { type: "command", command: runtime.node, args: [runtime.hook, "stop", "--harness", "claude", MARKER], timeout: 10 });
   assert.equal(once.hooks.UserPromptSubmit[0].hooks[0].timeout, 5);
   assert.ok(isOurStatusLine(once.statusLine));
   assert.match(once.statusLine.command, new RegExp(`--wrap ${Buffer.from("my-status").toString("base64")}`));
@@ -187,13 +187,13 @@ test("Claude settings: merge keeps foreign hooks, is idempotent, wraps and resto
   assert.deepEqual(unmergeClaude(mergeClaude({}, runtime)), {}, "an emptied file stays {}");
 });
 
-test("Codex hooks.json: command strings, async Stop, context limit; unmerge keeps the rest", () => {
+test("Codex hooks.json: command strings, detaching Stop, context limit; unmerge keeps the rest", () => {
   const theirs = { hooks: { PreToolUse: [{ matcher: "shell", hooks: [{ type: "command", command: "guard" }] }] } };
   const merged = mergeCodex(theirs, { node: "/opt/my node/bin/node", hook: runtime.hook });
   assert.deepEqual(mergeCodex(merged, { node: "/opt/my node/bin/node", hook: runtime.hook }), merged);
   const stop = merged.hooks.Stop[0].hooks[0];
   assert.equal(stop.command, `'/opt/my node/bin/node' ${runtime.hook} stop --harness codex ${MARKER}`);
-  assert.equal(stop.async, true);
+  assert.equal(stop.async, undefined, "async hooks are cancelled when codex exec exits; the hook detaches itself");
   assert.equal(merged.hooks.UserPromptSubmit[0].hooks[0].additionalContextLimit, 2000);
   assert.deepEqual(unmergeCodex(merged), theirs);
 });
