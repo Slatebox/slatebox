@@ -1,0 +1,75 @@
+// A library item's own canvas address (/library/<slug>/slate, infographics-as-native-slates spec §2.2): the item's slate
+// across the whole window, read-only, to move around and zoom (LibraryLiveSlate), with the way back to its page and
+// Open a copy. Read with library.get (signed out too: looking never makes anyone a guest); no slate document is made to
+// show it. Items whose content is not a slate (a component, a course, a recipe) go to their page.
+import React, { useEffect, useState } from 'react'
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import Typography from '@mui/material/Typography'
+import Alert from '@mui/material/Alert'
+import ArrowBackIcon from '@mui/icons-material/ArrowBack'
+import ContentCopyIcon from '@mui/icons-material/ContentCopy'
+import { Navigate, Link as RouterLink, useNavigate, useParams } from '../router'
+import libraryApi from '../../api/client/library'
+import LibraryLiveSlate from '../components/library/LibraryLiveSlate'
+import { LIVE_SLATE_WORDS, copyDestination, formatChip, itemPagePath, showsLiveSlate } from '../components/library/librarySlateModel.mjs'
+import { forkErrorText } from '../components/library/gallery/galleryCopy.mjs'
+import { openMadeSlateEditing } from '../common/phoneView.mjs'
+import reportLibraryStep from '../components/library/libraryGrowth'
+
+export default function LibrarySlateView() {
+  const { slug } = useParams()
+  const navigate = useNavigate()
+  const [answer, setAnswer] = useState(null)
+  const [error, setError] = useState(null)
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    let gone = false
+    setAnswer(null)
+    setError(null)
+    libraryApi.get({ itemId: slug }).then((body) => {
+      if (gone) return
+      setAnswer(body)
+      document.title = `${body.item.title} · Slate · Library · Slatebox`
+    }, (err) => {
+      if (!gone) setError(err?.error === 'not_found' ? 'This item isn’t in the library. It may have been taken down.' : (err?.reason || 'This item could not be loaded.'))
+    })
+    return () => { gone = true }
+  }, [slug])
+
+  const item = answer?.item
+  const content = answer?.version?.content
+
+  async function openCopy() {
+    setBusy(true)
+    setError(null)
+    try {
+      const made = await libraryApi.fork({ itemId: item.id })
+      reportLibraryStep('copy', item, {})
+      if (made.shareId) openMadeSlateEditing(made.shareId)
+      navigate(copyDestination(made))
+    } catch (err) {
+      setError(forkErrorText(err))
+      setBusy(false)
+    }
+  }
+
+  if (item && !showsLiveSlate(item)) return <Navigate to={itemPagePath(item.slug || item.id)} replace />
+  const chip = formatChip(item)
+  return (
+    <Box sx={{ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', bgcolor: 'background.default' }} data-library-slate-view={item?.id || ''}>
+      <Box component="header" sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 2, py: 1, borderBottom: 1, borderColor: 'divider', flexWrap: 'wrap' }}>
+        <Button component={RouterLink} to={itemPagePath(slug)} startIcon={<ArrowBackIcon />} size="small" data-library-slate-back="">{LIVE_SLATE_WORDS.back}</Button>
+        <Typography component="h1" variant="subtitle1" sx={{ fontWeight: 700, flex: '1 1 auto', minWidth: 0 }} noWrap>{item?.title || ''}</Typography>
+        {chip && <Typography variant="caption" color="text.secondary">{chip}</Typography>}
+        <Typography variant="caption" color="text.secondary" sx={{ display: { xs: 'none', md: 'block' } }}>{LIVE_SLATE_WORDS.readOnly}</Typography>
+        {item && <Button variant="contained" size="small" startIcon={<ContentCopyIcon />} onClick={openCopy} disabled={busy} data-library-use="">{busy ? 'Opening…' : 'Open a copy'}</Button>}
+      </Box>
+      {error && <Alert severity="warning" sx={{ m: 2 }}>{error}</Alert>}
+      <Box sx={{ position: 'relative', flex: 1, minHeight: 0 }}>
+        {content && <LibraryLiveSlate itemId={item.id} content={content} title={item.title} fill />}
+      </Box>
+    </Box>
+  )
+}

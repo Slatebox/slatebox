@@ -5,7 +5,7 @@ import React, { Suspense, lazy, useEffect } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { recipeInstallPath } from '../api/common/login-return.mjs'
 import { Navigate, Route, Routes, useParams, useSearchParams } from './router'
-import { infographicsPath } from './components/library/gallery/galleryCopy.mjs'
+import { infographicsLibraryPath } from './components/library/librarySlateModel.mjs'
 import { infographicsHiddenHere } from '../api/common/infographics/flag.mjs'
 import { useTracker } from 'meteor/react-meteor-data'
 import { businessLoginPath, businessSheetPath, oldProLink } from './components/billing/pay/pay-url.mjs'
@@ -78,6 +78,7 @@ const Classes = lazy(() => import('./pages/Classes'))
 const LibraryItem = lazy(() => import('./pages/LibraryItem'))
 const LibraryMore = lazy(() => import('./pages/LibraryMore'))
 const LibraryPlay = lazy(() => import('./pages/LibraryPlay'))
+const LibrarySlateView = lazy(() => import('./pages/LibrarySlateView'))
 // The public course catalog (Slatebox Learn, public courses): every shelf, signed out too; not indexed (the site's is).
 const Courses = lazy(() => import('./pages/Courses'))
 // Building a public course with the agent (/courses/new?topic=): the preview in learn mode beside Ask Slatebox
@@ -96,13 +97,14 @@ function CourseShortLink() {
   return <Navigate to={`/library/${encodeURIComponent(slug || '')}`} replace />
 }
 
-// /infographics (owner 2026-12-06): the library's Infographics tab, as /learn is its Courses; a search or topic in the
-// address comes along (/infographics?q=okr&category=plan). /i/<slug>: an infographic's short share link.
+// /infographics (owner 2026-12-06): the library's infographic slates (an infographic is a slate; the word is its tag and
+// format), as /learn is its Courses; a search or topic in the address comes along (/infographics?q=okr&category=plan).
+// /i/<slug>: an infographic's short share link.
 function InfographicsCatalog() {
   const [params] = useSearchParams()
   // hidden by the one switch (infographics/flag.mjs): the library, where the note says they are coming back
   if (infographicsHiddenHere()) return <Navigate to="/library" replace />
-  return <Navigate to={infographicsPath(params.toString())} replace />
+  return <Navigate to={infographicsLibraryPath(params.toString())} replace />
 }
 
 // /recipes/new?words=… (older links): the install wizard building one from those words.
@@ -334,6 +336,8 @@ export default function SBRoutes() {
       <Route path="/library/:slug" element={<LibraryItem />} />
       {/* Taking a library course: the guided course player (enrolls; no copy) and, for its owner, the results */}
       <Route path="/library/:slug/play" element={<LibraryPlay />} />
+      {/* A slate's own canvas address in the library: the whole slate, read-only, to move around and zoom (no copy made) */}
+      <Route path="/library/:slug/slate" element={<LibrarySlateView />} />
       <Route path="/library/:slug/results" element={<PrivateRoute><CourseResults /></PrivateRoute>} />
       <Route path="/canvas/:id?/:nodeId?/:asEmbed?" element={<CanvasForSlate />} />
       <Route path="/ai/:prompt?" element={<SlateCreateRoute />} />

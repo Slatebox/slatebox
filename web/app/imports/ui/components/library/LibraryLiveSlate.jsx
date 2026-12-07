@@ -1,0 +1,120 @@
+// A library item's slate, live (infographics-as-native-slates spec §2.2, B1): the item's own notes, groups, lines and
+// pictures drawn by the engine on a real canvas, read-only, that anyone can drag to move around and scroll or pinch to
+// zoom. It replaces the still picture for every item whose content is a slate (a slate, a presentation, an infographic
+// slate), on the item page and in its full view (/library/<slug>/slate).
+//
+// Mounted the way the presenter and the stills mount a slate (livePresenter.mjs mountLiveDeck: the slate's own faces
+// loaded first, the notes centered as the canvas centers them; slateboxjs/boards/still: the engine's Slate, read-only,
+// its boards drawn by the one renderer), with what neither wants: pan and zoom stay on. The engine is read-only
+// (events.isReadOnly: no note moves, opens or takes words, and a drag anywhere pans, PanZoom's view-only mouse). Nothing in it takes keyboard focus: the page's own controls keep the keys.
+// Nothing is saved and no slate document is made: the id is made up (librarySlateModel.mjs viewerSlate).
+import React, { useEffect, useRef, useState } from 'react'
+import Box from '@mui/material/Box'
+import Typography from '@mui/material/Typography'
+import { LIVE_SLATE_WORDS, viewerSlate } from './librarySlateModel.mjs'
+import { loadSlateFaces } from '../presentations/slateFaces.mjs'
+
+/** Every focusable thing the engine drew, out of the tab order (a focused note would scroll the page under the canvas). */
+function unfocusable(root) {
+  root.querySelectorAll('[tabindex], a[href], foreignObject [contenteditable]').forEach((el) => {
+    el.setAttribute('tabindex', '-1')
+    if (el.getAttribute('contenteditable') === 'true') el.setAttribute('contenteditable', 'false')
+  })
+}
+
+/**
+ * itemId   the library item (the canvas's made-up id, and data-library-live-slate)
+ * content  the version's content ({ kind, slate, deck? })
+ * title    the item's title (the canvas's name, for a screen reader)
+ * height   the box's height (a number, a CSS length, or MUI breakpoints); `fill` takes the parent's whole box instead
+ */
+export default function LibraryLiveSlate({ itemId, content, title = '', height = 480, fill = false, label = '' }) {
+  const hostRef = useRef(null)
+  const [state, setState] = useState('drawing')
+
+  useEffect(() => {
+    const host = hostRef.current
+    const json = viewerSlate(content, { key: itemId, title })
+    if (!host) return undefined
+    if (!json) { setState('empty'); return undefined }
+    let alive = true
+    let slate = null
+    let watch = null
+    const doc = host.ownerDocument
+    const canvas = doc.createElement('div')
+    canvas.id = `sb-library-live-${Math.random().toString(36).slice(2, 10)}`
+    Object.assign(canvas.style, { position: 'absolute', inset: '0' })
+    host.appendChild(canvas)
+    setState('drawing')
+    ;(async () => {
+      const [{ Slate }, { drawSlateBoards }] = await Promise.all([import('slateboxjs'), import('../workshop/boardRender')])
+      if (!alive) return
+      await loadSlateFaces(json, { doc })
+      if (!alive) return
+      slate = new Slate(canvas, {
+        name: json.options.name || title || 'Slate',
+        // the keyboard and every editing tool off; the camera on
+        enabled: false, showMultiSelect: false, showUndoRedo: false, showbirdsEye: false, showZoom: Boolean(fill),
+        viewPort: { showCoordinates: false, allowDrag: true }, panZoom: { enabled: true },
+        // read-only: no note moves, opens, resizes or takes words; a drag anywhere pans (the engine's view-only mouse)
+        events: { isReadOnly: () => true },
+      })
+      const { creative: _creative, boards: _boards, ...notesOnly } = json
+      await slate.loadJSON(notesOnly, false, true)
+      // the slate's smart components as their boards, drawn by the one renderer (boardRender.js), view-only
+      try { await drawSlateBoards(slate, json, {}) } catch (error) { console.warn('A board on this slate could not be drawn.', error) } // eslint-disable-line no-console
+      try { slate.enablePanZoom?.() } catch { /* on already */ }
+      try { await slate.loadAllFonts?.() } catch { /* fonts are a nicety */ }
+      if (!alive) return
+      slate.nodes?.allNodes?.forEach((node) => { try { node.centerText?.() } catch { /* a note without words */ } })
+      slate.fitToContent?.()
+      unfocusable(canvas)
+      // the engine behind the view, for checks that read the notes as drawn (never enumerable)
+      Object.defineProperty(host, 'sbLiveSlate', { value: slate, configurable: true })
+      // a new box size (the window, the page's columns) frames the whole slate again
+      if (typeof ResizeObserver !== 'undefined') {
+        let frame = 0
+        let first = true
+        watch = new ResizeObserver(() => {
+          if (first) { first = false; return }
+          cancelAnimationFrame(frame)
+          frame = requestAnimationFrame(() => { try { slate?.resize?.(); slate?.fitToContent?.() } catch { /* gone */ } })
+        })
+        watch.observe(host)
+      }
+      setState('ready')
+    })().catch((error) => {
+      console.error('The library slate could not be drawn:', error) // eslint-disable-line no-console
+      if (alive) setState('failed')
+    })
+    return () => {
+      alive = false
+      watch?.disconnect()
+      try { slate?.destroy?.() } catch { /* gone */ }
+      canvas.remove()
+      delete host.sbLiveSlate
+    }
+  }, [itemId, content])
+
+  return (
+    <Box
+      role="region"
+      aria-label={`${label || `${LIVE_SLATE_WORDS.label}: ${title}`}. ${LIVE_SLATE_WORDS.readOnly}`}
+      data-library-live-slate={itemId}
+      data-state={state}
+      sx={{
+        position: 'relative', overflow: 'hidden', touchAction: 'none', cursor: state === 'ready' ? 'grab' : 'default',
+        ...(fill ? { position: 'absolute', inset: 0 } : { height, borderRadius: 1.5, border: 1, borderColor: 'divider' }),
+        bgcolor: 'background.default',
+      }}
+    >
+      <Box ref={hostRef} sx={{ position: 'absolute', inset: 0 }} />
+      {state !== 'ready' && (
+        <Typography variant="caption" color="text.secondary" role="status"
+          sx={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', px: 2, textAlign: 'center', pointerEvents: 'none' }}>
+          {state === 'failed' ? LIVE_SLATE_WORDS.failed : state === 'empty' ? 'Nothing to show yet.' : LIVE_SLATE_WORDS.drawing}
+        </Typography>
+      )}
+    </Box>
+  )
+}
