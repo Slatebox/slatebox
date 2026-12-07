@@ -1057,6 +1057,8 @@ export default function Canvas() {
     // timers still live (they accumulate across navigations). destroy() is a no-op the
     // first time (slate.current is null) and best-effort/idempotent thereafter.
     slate.current?.destroy?.()
+    // The new slate starts outside any group: a chip left from the old one would offer an Exit that does nothing.
+    setEnteredGroup(null)
 
     loadedRevision.current = Number.isInteger(sBase.revision) ? sBase.revision : 0
     slate.current = await createSlate(
