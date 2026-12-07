@@ -16,6 +16,17 @@ export function forFallback(requested, now = Date.now()) {
   return { ...requested, deadline: later, timeoutMs: Math.max(1000, later - now) }
 }
 
+/**
+ * How a provider error answer is classed for falling back (req.js): infra when the service itself failed (no status,
+ * 5xx, 429, 408) or refused for its own billing (402: spend limit reached, out of credit; PROD 2026-12-06 Meta Muse
+ * Ember "monthly_spend_limit_reached"), so a part without its own fallback model asks the default model once; any
+ * other status is other. Retrying the SAME provider is decided apart (isRetryableProviderFailure; a 402 is not retried).
+ */
+export function providerFailureKind(status) {
+  if (typeof status !== 'number') return 'infra'
+  return status >= 500 || status === 429 || status === 408 || status === 402 ? 'infra' : 'other'
+}
+
 /** The least time a caller with a deadline must still have for its fallback to be worth asking (ms). */
 export const FALLBACK_MIN_MS = 8000
 

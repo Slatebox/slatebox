@@ -12,7 +12,7 @@ import { answerShape, answersAsJson } from './answer-mode.mjs'
 import { carriesImages, featureTitle, surfaceFor } from './connections.mjs'
 import { chosenShapeAbort } from './shape-abort.mjs'
 import { aiDeadlineMessage } from './ai-deadline.mjs'
-import { fallbackFits, forFallback, ownFallback } from './ai-fallback.mjs'
+import { fallbackFits, forFallback, ownFallback, providerFailureKind } from './ai-fallback.mjs'
 import utils from '../../../imports/api/common/utils'
 import {
   AI_PROVIDERS,
@@ -456,8 +456,8 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
         abortMessage: `Sorry, I ran into a problem. ${errorMessage}.`,
         provider,
         model,
-        // 5xx, 429, 408 or no answer: the service failed (a fallback for infra may answer)
-        failure: typeof responseStatus !== 'number' || responseStatus >= 500 || responseStatus === 429 || responseStatus === 408 ? 'infra' : 'other',
+        // 5xx, 429, 408, 402 (provider billing) or no answer: the service failed (a fallback for infra may answer)
+        failure: providerFailureKind(responseStatus),
       }
     }
 
