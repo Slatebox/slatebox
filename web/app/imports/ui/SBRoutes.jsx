@@ -5,7 +5,7 @@ import React, { Suspense, lazy, useEffect } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { recipeInstallPath } from '../api/common/login-return.mjs'
 import { Navigate, Route, Routes, useParams, useSearchParams } from './router'
-import { infographicsLibraryPath } from './components/library/librarySlateModel.mjs'
+import { infographicsPath } from './components/library/gallery/galleryCopy.mjs'
 import { infographicsHiddenHere } from '../api/common/infographics/flag.mjs'
 import { useTracker } from 'meteor/react-meteor-data'
 import { businessLoginPath, businessSheetPath, oldProLink } from './components/billing/pay/pay-url.mjs'
@@ -104,7 +104,7 @@ function InfographicsCatalog() {
   const [params] = useSearchParams()
   // hidden by the one switch (infographics/flag.mjs): the library, where the note says they are coming back
   if (infographicsHiddenHere()) return <Navigate to="/library" replace />
-  return <Navigate to={infographicsLibraryPath(params.toString())} replace />
+  return <Navigate to={infographicsPath(params.toString())} replace />
 }
 
 // /recipes/new?words=… (older links): the install wizard building one from those words.

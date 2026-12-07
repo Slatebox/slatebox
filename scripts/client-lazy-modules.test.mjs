@@ -80,15 +80,17 @@ test("Daily loads with the first huddle, never with the page; presence and the h
 });
 
 // The presenter and the infographic compiler (with its icon and scene art) load when first used: a first slate
-// neither presents nor holds an infographic (2026-12-06 first-load fix, about 120 KB gzip of the first load).
-test("the presenter and the infographic compiler load when first used, never with the page", () => {
-  for (const heavy of ["imports/ui/components/PresentSlate.jsx", "imports/ui/components/infographics/infographicSections.js",
+// neither presents nor holds an infographic (2026-12-06 first-load fix, about 120 KB gzip of the first load). An
+// infographic is an ordinary slate (native slates): the canvas carries no listener for it, only the Facts and sources
+// button, whose panel loads when first opened.
+test("the presenter, the infographic compiler and the Facts and sources panel load when first used, never with the page", () => {
+  for (const heavy of ["imports/ui/components/PresentSlate.jsx", "imports/ui/components/infographics/FactsPanel.jsx",
     "imports/ui/components/infographics/InfographicExportCard.jsx", "imports/api/common/infographics/compile.mjs",
     "imports/api/common/infographics/kit/icons.mjs", "imports/api/common/infographics/kit/scenes.mjs"]) {
     assert.ok(existsSync(join(app, heavy)), heavy + " exists");
     assert.ok(!own(heavy), heavy + " is in the first load");
   }
-  for (const wrapper of ["imports/ui/components/LazyPresentSlate.jsx", "imports/ui/components/infographics/useInfographicSections.js",
+  for (const wrapper of ["imports/ui/components/LazyPresentSlate.jsx", "imports/ui/components/infographics/LazyFactsPanel.jsx", "imports/ui/components/infographics/factsModel.mjs",
     "imports/ui/components/infographics/LazyInfographicExportCard.jsx"]) assert.ok(own(wrapper), wrapper + " is what the page carries");
 });
 
