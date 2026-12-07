@@ -106,7 +106,7 @@ export default function Library() {
       title="Library"
       subtitle={<>
         <Box component="span" sx={{ display: 'block', maxWidth: 720 }}>
-          Smart components, slates{stats && Number.isInteger(stats.infographics) ? ', presentations and infographics' : ' and presentations'} anyone can use{stats && Number.isInteger(stats.recipes) ? ', and recipes that keep your slates up to date' : ''}. Open a copy to make it yours, or add a component to one of your slates. Everything here is free.
+          Smart components, slates (infographic slates too) and presentations anyone can use{stats && Number.isInteger(stats.recipes) ? ', and recipes that keep your slates up to date' : ''}. Open a copy to make it yours, or add a component to one of your slates. Everything here is free.
         </Box>
         {stats && <Typography variant="body2" color="text.primary" sx={{ mt: 1 }} data-library-count-line>{countLine(stats)}</Typography>}
       </>}
@@ -165,9 +165,9 @@ export default function Library() {
             {emptyTabText(filters, { making: infographicsHere() })}
           </Typography>
           {/* making here: Ask Slatebox makes one; a self-hosted server that only holds them: get them from the Slatebox library */}
-          {filters.kind === 'infographic' && !filters.q && infographicsHere()
+          {filters.q === 'infographic' && infographicsHere()
             ? <Button component={RouterLink} to="/new" variant="outlined">Open Ask Slatebox</Button>
-            : filters.kind === 'infographic' && !filters.q && selfHostedServer(Meteor.settings)
+            : filters.q === 'infographic' && selfHostedServer(Meteor.settings)
               ? <Button component={RouterLink} to="/library/more" variant="outlined" data-library-empty-more="">Get more from the Slatebox library</Button>
               : <Button onClick={() => { setQuery(''); navigate({ search: '' }, { replace: true }) }}>Show everything</Button>}
         </Box>

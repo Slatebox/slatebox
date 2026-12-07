@@ -20,6 +20,7 @@ import TouchAppIcon from '@mui/icons-material/TouchApp'
 import { categoryLabel } from '../../../../api/common/library-model.mjs'
 import VendorLogo from '../../VendorLogo.jsx'
 import LibraryStill from './LibraryStill'
+import { formatChip } from '../librarySlateModel.mjs'
 import { authorLine, KIND_NAMES, presentationBadge, previewLabel, provenanceLine, recipeFace, recipeTrigger, usesLine } from './galleryCopy.mjs'
 
 // manual: a recipe run by hand never shows the cycle (repeat) icon
@@ -48,7 +49,7 @@ export function RecipeFace({ item, height = 168 }) {
 export default function LibraryCard({ item, onAddToProject = null }) {
   const from = provenanceLine(item)
   const uses = usesLine(item)
-  // A slate or infographic published with its presentation: a badge, and Play (outside the card's link: no link in a link).
+  // A slate (an infographic slate too) published with its presentation: a badge, and Play (outside the card's link: no link in a link).
   const deck = presentationBadge(item)
   return (
     <Card variant="outlined" component="article" data-library-card={item.slug} sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
@@ -57,6 +58,7 @@ export default function LibraryCard({ item, onAddToProject = null }) {
         <CardContent sx={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 0.75, p: 2 }}>
           <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', rowGap: 0.5 }}>
             <Chip size="small" label={KIND_NAMES[item.kind]} />
+            {formatChip(item) && <Chip size="small" variant="outlined" label={formatChip(item)} data-library-format="" />}
             {item.category && <Chip size="small" variant="outlined" label={categoryLabel(item.category)} />}
             {deck && <Chip size="small" color="secondary" variant="outlined" icon={<SlideshowIcon aria-hidden />} label={deck.label} aria-label={deck.ariaLabel} data-library-has-presentation="" />}
           </Stack>

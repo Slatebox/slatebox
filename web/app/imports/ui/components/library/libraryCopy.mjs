@@ -19,16 +19,14 @@ export const KIND_FILTERS = Object.freeze([
   { id: 'component', label: 'Smart components' },
   { id: 'slate', label: 'Slates' },
   { id: 'presentation', label: 'Presentations' },
-  { id: 'infographic', label: 'Infographics' },
   { id: 'course', label: 'Courses' },
   { id: 'integration', label: 'Integrations' },
 ])
 /**
- * The queue's kind chips: Integrations only where this server takes them, Infographics only where they are turned on
- * (the queue says each; a locked install does not).
+ * The queue's kind chips: Integrations only where this server takes them (the queue says so; a locked install does not).
+ * An infographic is a slate (format infographic): it is under Slates.
  */
-export const kindFiltersFor = ({ integrations = false, infographics = false } = {}) =>
-  KIND_FILTERS.filter((entry) => (entry.id !== 'integration' || integrations) && (entry.id !== 'infographic' || infographics))
+export const kindFiltersFor = ({ integrations = false } = {}) => KIND_FILTERS.filter((entry) => entry.id !== 'integration' || integrations)
 export const CATEGORY_CHIPS = Object.freeze(LIBRARY_CATEGORIES.map((id) => ({ id, label: CATEGORY_LABELS[id] })))
 // A suggested integration's categories: the agent gallery's chips.
 export const INTEGRATION_CHIPS = Object.freeze(INTEGRATION_CATEGORIES.map((id) => ({ id, label: INTEGRATION_CATEGORY_LABELS[id] })))
@@ -182,8 +180,8 @@ export function diffLines(diff = {}) {
 export const PUBLISH_LINE = 'Once approved, anyone can find, copy and change it. Shared under CC BY 4.0.'
 // A presentation or infographic is published at once, as a public course is (owner 2026-12-06).
 export const OPEN_PUBLISH_LINE = 'Published at once: it shows in the library under New, and anyone can find, copy and change it. Search engines and agents list it once an administrator indexes it. Shared under CC BY 4.0.'
-/** The publish dialog's line for a kind. */
-export const publishLineFor = (kind) => (kind === 'presentation' || kind === 'infographic' ? OPEN_PUBLISH_LINE : PUBLISH_LINE)
+/** The publish dialog's line for a kind (and a slate's format: an infographic slate is published at once). */
+export const publishLineFor = (kind, format = null) => (kind === 'presentation' || kind === 'infographic' || (kind === 'slate' && format === 'infographic') ? OPEN_PUBLISH_LINE : PUBLISH_LINE)
 /**
  * Whether the author may publish (or send) again: never while a reviewer has it, or while it waits for review; a
  * presentation or infographic published at once may publish an update whenever it is not in review or hidden.
@@ -216,12 +214,14 @@ export function publishedWords(answer) {
 }
 
 /**
- * What a slate is published as from Share: an infographic where infographics are on and the slate holds an infographic
- * record (options.infographic), else a slate.
+ * What a slate is published as from Share: a slate, always. An infographic is a slate (the library gives it the format
+ * infographic from its provenance, options.infographic); the arguments stay for callers written before.
  */
-export const publishKindFor = (slate, infographicsOn = false) => (infographicsOn && slate?.options?.infographic?.v === 1 ? 'infographic' : 'slate')
+export const publishKindFor = (_slate, _infographicsOn = false) => 'slate'
+/** A slate's format as published: infographic when it holds an infographic's provenance (v2, or a v1 record), else null. */
+export const publishFormatFor = (slate) => ([1, 2].includes(slate?.options?.infographic?.v) ? 'infographic' : null)
 /**
- * Whether the publish dialog offers "Include your presentation": a slate or an infographic (a presentation is one).
+ * Whether the publish dialog offers "Include your presentation": a slate (an infographic slate too; a presentation is one).
  */
 export const offersPresentation = (kind) => kind === 'slate' || kind === 'infographic'
 /**
