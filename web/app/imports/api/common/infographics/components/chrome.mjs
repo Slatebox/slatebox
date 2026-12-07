@@ -392,9 +392,10 @@ export const footer = defineKind('footer', {
       y += s.h
     }
     if (credit) {
-      const c = textPart(ctx, { slot: 'credit', index: 0, role: 'footer', text: credit, style: muted, color: ctx.theme.colors.inkMuted, x: box.x + box.w - creditW, y: Math.max(box.y, y - Math.ceil(muted.size * 1.3 + 14)), w: creditW, align: 'right' })
+      const c = textPart(ctx, { slot: 'credit', index: 0, role: 'footer', text: credit, style: muted, color: ctx.theme.colors.inkMuted, x: box.x + box.w - creditW, y: Math.max(box.y, y - Math.ceil(muted.size * 1.3 + 14)), w: creditW, align: ctx.creditLink ? 'left' : 'right' })
       // the credit opens the slate: the item's library page on a built-in, the copy's own canvas on a copy. Its words
-      // keep clear of the link badge: the note grows to the left by the badge's room, its right edge where it was.
+      // keep clear of the link badge: the note grows to the left by the badge's room, its right edge where it was, and
+      // its words start after the engine's room (left aligned: the engine places right-aligned words over the badge).
       if (ctx.creditLink) {
         const room = creditRoom
         c.note = { ...c.note, x: c.note.x - room, width: c.note.width + room, style: { ...c.note.style, link: ctx.creditLink } }
