@@ -1,0 +1,41 @@
+%% slatebox:c793c88baf rev:3 hash:3cf1b7e0f3bbd90d
+flowchart LR
+  subgraph ga_3wfghc2vkmph["Canvas and boards"]
+    ga_32oo33wbya2y["Agent<br>Agent presence, starters, and tasks"]
+    ga_4swgfw556vlw["+10 more folders"]
+    ga_7a5iuesdvpvn["Projects<br>Project organisation, courses, and moving…"]
+    ga_bv6kqjlzhtmt["Node<br>Node shapes and quick actions"]
+    ga_bxzvhtl6hccr["Ideas<br>Ideas bar and idea views"]
+    ga_ks2cabdfhtfw["Voting<br>Voting bar and vote views"]
+    ga_l2bzr766v3cm["Workshop<br>Workshop board chrome and preview"]
+    ga_nsbhe5zf4uw2["Brand<br>Brand kit preview, colours, logos"]
+    ga_p33bcw27cv64["Core Components<br>Shared board UI and collaboration components"]
+    ga_pawbxdpkws24["Style Bar<br>Board, card, and line styling controls"]
+    ga_vbmolstgge7r["Canvas<br>Canvas toolbars, docks, and bottom bar"]
+    ga_zkcxl5rfdcxf["Slate<br>Main board slate surface components"]
+  end
+  ga_53ynn4ypeisi["Modules: Canvas and boards<br>As of Slatebox/slatebox @ 6bc8c65<br>Canvas and boards: Contains the main board and slate components for editing, styling, nodes, workshops, projects and drawing tools. Each box is one area of its code, with what it holds, and links to its folder on GitHub.<br>10 smaller folders are shown together as one box.<br>Not drawn: more imports between these folders.<br>Icons from Noun Project (public domain): Package by zahrotul fuadah, hierarchy by Stephen Copinger, website by Selot Lo.<br>Up: Components: Browser app ›"]
+  ga_4swgfw556vlw <-->|"reads and writes / uses"| ga_p33bcw27cv64
+  ga_7a5iuesdvpvn <-->|"shows"| ga_zkcxl5rfdcxf
+  ga_l2bzr766v3cm -->|"uses"| ga_4swgfw556vlw
+  ga_p33bcw27cv64 -->|"shows"| ga_32oo33wbya2y
+  ga_p33bcw27cv64 -->|"shows"| ga_7a5iuesdvpvn
+  ga_p33bcw27cv64 <-->|"shows / reads and writes"| ga_l2bzr766v3cm
+  ga_p33bcw27cv64 <-->|"shows / reads and writes"| ga_zkcxl5rfdcxf
+  ga_pawbxdpkws24 -->|"uses"| ga_4swgfw556vlw
+  ga_pawbxdpkws24 -->|"shows"| ga_bv6kqjlzhtmt
+  ga_vbmolstgge7r -->|"uses"| ga_4swgfw556vlw
+  ga_vbmolstgge7r <-->|"reads and writes / shows"| ga_p33bcw27cv64
+  click ga_32oo33wbya2y "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/ui/components" _blank
+  click ga_4swgfw556vlw "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/ui/components" _blank
+  click ga_53ynn4ypeisi "https://app.slatebox.com/canvas/8fb5c81406" _blank
+  click ga_7a5iuesdvpvn "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/ui/components/projects" _blank
+  click ga_bv6kqjlzhtmt "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/ui/components/node" _blank
+  click ga_bxzvhtl6hccr "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/ui/components/ideas" _blank
+  click ga_ks2cabdfhtfw "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/ui/components/voting" _blank
+  click ga_l2bzr766v3cm "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/ui/components/workshop" _blank
+  click ga_nsbhe5zf4uw2 "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/ui/components/brand" _blank
+  click ga_p33bcw27cv64 "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/ui/components" _blank
+  click ga_pawbxdpkws24 "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/ui/components/stylebar" _blank
+  click ga_vbmolstgge7r "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/ui/components" _blank
+  click ga_zkcxl5rfdcxf "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/ui/components/slate" _blank

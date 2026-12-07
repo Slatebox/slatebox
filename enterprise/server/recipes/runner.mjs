@@ -919,6 +919,7 @@ export function createRunner(deps) {
       return shareId && origin() ? `${origin()}/canvas/${shareId}` : null
     }
     const writes = []
+    const refusedFiles = []
     for (const proposed of (answer.writes || []).slice(0, 20)) {
       if (signal.aborted) throw signal.reason
       await stillAllowed(instance, run)
@@ -930,6 +931,19 @@ export function createRunner(deps) {
         : null
       const done = await permissions.perform(instance, write, run, { signal, intercept })
       if (done) writes.push(done)
+      if (done?.state === 'refused' && Array.isArray(write.body?.files)) refusedFiles.push(...write.body.files.map((f) => f?.path).filter((p) => typeof p === 'string'))
+    }
+    // Diagrams as code without sources (Living architecture's, hand-mapped slates): what a refused write
+    // carried is not remembered as written. A file it took out is offered again, a page or document
+    // written again, a diagram's last proposal dropped (2026-12-06 dogfood, Slatebox/slatebox#86: one
+    // pull request of more than 40 files was refused, and the eight files it took out stayed for good).
+    if (instance.recipeId === 'github-mermaid-sync' && !(instance.config?.sources || []).length && refusedFiles.length && cursorChanged()) {
+      const c = cursor()
+      for (const path of refusedFiles) {
+        if (c.removed?.[path] === true) delete c.removed[path]
+        if (c.docs?.[path] && c.docs[path] !== 'person') delete c.docs[path]
+        if (c.files?.[path]?.proposed?.length) c.files[path] = { ...c.files[path], proposed: c.files[path].proposed.slice(0, -1) }
+      }
     }
     // Sync to GitHub (a keeper with sources): a write GitHub or a hard limit refused is a failed sync
     // (it counts toward the keeper's pause and its status says why), and nothing this run offered is
@@ -946,6 +960,8 @@ export function createRunner(deps) {
         for (const path of waiting) {
           if (c.docs) delete c.docs[path]
           if (c.written) delete c.written[path]
+          // a file it took out that is still waiting is taken out again next time
+          if (c.removed?.[path] === true) delete c.removed[path]
           // a diagram's last proposal never went: offered again
           if (c.files?.[path]?.proposed?.length) c.files[path] = { ...c.files[path], proposed: c.files[path].proposed.slice(0, -1) }
         }

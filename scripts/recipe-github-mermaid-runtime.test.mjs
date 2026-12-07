@@ -608,6 +608,36 @@ test('the permission revoked while an edit waits: nothing is written, the waitin
   assert.equal(gh.github.writes().length, before, 'no write to GitHub after the permission is gone')
 })
 
+test('a write refused is not remembered as made: the file it took out goes with the next run, even one a person\'s edit starts (Slatebox/slatebox#86)', async () => {
+  const env = setup()
+  const { w, gh, tick, branchFile } = env
+  const { slate, id, ana } = await synced(env)
+  // A Components file of an earlier export, still on the branch (Slatebox's own commit), now retired.
+  const OLD = 'docs/architecture/c4/components/main-app-service.mmd'
+  gh.github.commit(REPO, { branch: BRANCH, changes: { [OLD]: '%% slatebox:old rev:4 hash:0000000000000000\nflowchart LR\n  card["Components: Main app service<br>As of acme/platform @ 6bc8c65<br>Up: Containers: Platform ›"]\n  a["Recipes<br>4 modules ›"]\n' }, message: 'Update architecture diagrams\n\nSlatebox-Recipe-Run: run0' })
+  await w.store.instances.updateOne({ _id: id }, { $set: { 'config.retired': [OLD] } })
+  // The write that takes it out is refused (as one pull request of more than 40 files was by the hard limit).
+  const perform = w.permissions.perform
+  w.permissions.perform = async (instance, write) => ({ kind: write.kind, target: write.target?.repo, state: 'refused' })
+  await w.service.saveNow(ana, id, { shareId: slate.shareId })
+  const [refused] = await w.drain()
+  w.permissions.perform = perform
+  assert.deepEqual(refused.run.writes.map((x) => x.state), ['refused'], why(refused))
+  assert.ok(branchFile(OLD), 'still on the branch')
+  assert.notEqual((await instanceOf(w, id)).cursor.removed?.[OLD], true, 'a refused removal is not remembered as made')
+  // A person's edit: its export (not a full run) takes the file out with it.
+  w.slates.personEdit(slate.slateId, [{ kind: 'add_nodes', count: 1, ids: ['fraud'], shape: 'rectangle', text: 'Fraud check', x: 0, y: 600 }], 'ana')
+  await w.slates.settle()
+  tick(QUIET * 2)
+  await w.scheduler.tick()
+  const [next] = await w.drain()
+  assert.equal(next?.state, 'done', why(next))
+  assert.equal(next.run.trigger.kind, 'slate_saved')
+  assert.equal(branchFile(OLD), null, 'taken out')
+  assert.match(branchFile(), /Fraud check/)
+  assert.equal((await instanceOf(w, id)).cursor.removed[OLD], true)
+})
+
 test('files: a Markdown file keeps its prose, two slates of one name get two files, a file outside the permission waits for approval', async () => {
   const env = setup()
   const { w, gh, branchFile, push } = env
