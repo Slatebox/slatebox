@@ -360,7 +360,8 @@ test('4. a slate and a presentation go through the queue, and another person ope
   const other = shared.other
   for (const [item, kind, name] of [[slate, 'slate', '18-slate-copy'], [deck, 'presentation', '19-presentation-copy']]) {
     await other.page.goto(ORIGIN + `/library/${item.slug}`)
-    await expect(other.page.locator(`[data-library-still="${item.id}"][data-state="drawn"]`)).toBeVisible({ timeout: 60000 })
+    // a slate or presentation item shows its slate live and read-only (native slates)
+    await expect(other.page.locator(`[data-library-live-slate="${item.id}"][data-state="ready"]`)).toBeVisible({ timeout: 60000 })
     await other.page.locator('[data-library-use]').click()
     await other.page.waitForURL(/\/canvas\/[A-Za-z0-9]+/, { timeout: 60000 })
     const copy = await slateOf(other.page, canvasId(other.page))
