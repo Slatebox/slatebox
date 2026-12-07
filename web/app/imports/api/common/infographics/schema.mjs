@@ -17,7 +17,7 @@
 // registry's validator reads (server/actions/schema.mjs): type, properties, required,
 // additionalProperties, items, enum, minimum/maximum, minLength/maxLength, minItems/maxItems,
 // pattern. No oneOf or anyOf: some model providers' constrained decoding refuses them.
-import { CHROME_KINDS, DATA_KINDS, EMPHASIS, FACT_STATUS, FRAME_IDS, LAYOUTS, NOTE_ROLES, SOURCE_KINDS, THEME_IDS, ACCENTS } from './contract.mjs'
+import { CHROME_KINDS, CITE_MAX_FACTS, CITE_SOURCE_KINDS, CITE_STATUS, DATA_KINDS, EMPHASIS, FACT_STATUS, FRAME_IDS, LAYOUTS, NOTE_ROLES, SOURCE_KINDS, THEME_IDS, ACCENTS } from './contract.mjs'
 
 const ID = { type: 'string', pattern: '^[A-Za-z0-9_-]{1,64}$' }
 const text = (max, min = 1) => ({ type: 'string', minLength: min, maxLength: max })
@@ -144,7 +144,8 @@ export const CONTENT_SCHEMA = object({
 
 const BOX = object({ x: { type: 'number' }, y: { type: 'number' }, w: { type: 'number', minimum: 1 }, h: { type: 'number', minimum: 1 } }, ['x', 'y', 'w', 'h'])
 
-export const RECORD_SCHEMA = object({
+// v1 (before native slates): read only by the migration (server/migrations/infographic-native.mjs).
+export const LEGACY_RECORD_SCHEMA = object({
   v: { type: 'integer', minimum: 1, maximum: 1 },
   content: CONTENT_SCHEMA,
   styleId: { type: 'string', enum: THEME_IDS },
@@ -167,6 +168,54 @@ export const RECORD_SCHEMA = object({
   /** The prompt versions the content was planned with (promptRef), for the audit trail. */
   prompts: list(text(120), 8),
 }, ['v', 'content', 'styleId', 'layout', 'frame', 'sections'])
+
+const HERO_PROVENANCE = object({
+  noteId: ID,
+  mode: { type: 'string', enum: ['vector', 'raster', 'none'] },
+  accent: { type: 'string', enum: ACCENTS },
+  model: text(120),
+  madeAt: text(40),
+  regenerations: { type: 'integer', minimum: 0, maximum: 100 },
+}, ['mode'])
+
+/**
+ * v2 (native slates, docs/infographics-contract.md §12): inert provenance. look: the theme, layout and frame it was
+ * built with, and (for a re-layout from facts) the seed, the page box and the note id prefix. content: the plan and
+ * fact sheet it was built from. from: the library item and version a copy came from. Nothing draws from it.
+ */
+export const PROVENANCE_SCHEMA = object({
+  contentHash: text(80),
+  look: object({
+    styleId: { type: 'string', enum: THEME_IDS },
+    layout: { type: 'string', enum: LAYOUTS },
+    frame: { type: 'string', enum: FRAME_IDS },
+    seed: { type: 'integer', minimum: 0, maximum: 2147483647 },
+    box: BOX,
+    prefix: text(48),
+  }, ['styleId', 'layout', 'frame']),
+  content: CONTENT_SCHEMA,
+  builtAt: text(40),
+  from: object({ itemId: text(120), version: { type: 'integer', minimum: 1 } }, ['itemId']),
+  hero: HERO_PROVENANCE,
+  prompts: list(text(120), 8),
+}, ['contentHash', 'look', 'content'])
+
+export const RECORD_SCHEMA = object({
+  v: { type: 'integer', minimum: 2, maximum: 2 },
+  provenance: PROVENANCE_SCHEMA,
+}, ['v', 'provenance'])
+
+/** A note's cited facts (engine node key `cite`): what the note shows, and where each number comes from. */
+export const CITE_SCHEMA = object({
+  facts: list(object({
+    id: ID,
+    text: text(300),
+    display: text(80),
+    value: { type: 'number' },
+    status: { type: 'string', enum: CITE_STATUS },
+    source: object({ kind: { type: 'string', enum: CITE_SOURCE_KINDS }, ref: text(2000), title: text(200) }, ['kind']),
+  }, ['id', 'display', 'status']), CITE_MAX_FACTS, 1),
+}, ['facts'])
 
 // ─── Theme ───────────────────────────────────────────────────────────
 

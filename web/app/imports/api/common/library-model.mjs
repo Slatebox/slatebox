@@ -7,13 +7,25 @@
 // Kinds, categories, statuses, audiences, the metadata limits, slugs and the one lifecycle
 // table. No database and no Meteor here: server/library/core.mjs stores what this module checks.
 
-// An infographic is a slate that holds an infographic record (options.infographic): published, listed and copied as a
-// slate is, under its own kind, and only where infographics are turned on (infographics/flag.mjs).
-export const LIBRARY_KINDS = Object.freeze(['component', 'slate', 'presentation', 'integration', 'recipe', 'course', 'infographic'])
+// An infographic is a slate (native: every note moves and changes as on any slate). It is published, listed and copied
+// as a slate, kind slate, with the format infographic (a display and search hint) and the tag infographic, so search
+// and agents still find "infographic". Turning infographics off (infographics/flag.mjs) stops only the paid generation:
+// it never hides a slate.
+export const LIBRARY_KINDS = Object.freeze(['component', 'slate', 'presentation', 'integration', 'recipe', 'course'])
+/** Formats: how a slate item is shown and found (never how it behaves). */
+export const LIBRARY_FORMATS = Object.freeze(['infographic'])
+export const FORMAT_LABELS = Object.freeze({ infographic: 'Infographic slate' })
+/** An item's format, or null. */
+export const formatOf = (item) => (LIBRARY_FORMATS.includes(item?.format) ? item.format : null)
+/**
+ * The version an item is served at when none is asked for: pinnedVersion (held while posters and share pictures still
+ * show it), else the published version.
+ */
+export const servedVersion = (item) => (Number.isInteger(item?.pinnedVersion) && item.pinnedVersion >= 1 ? item.pinnedVersion : item?.publishedVersion ?? null)
 // The engine catalogue's groups less "All", which is a filter, not a category (slateboxjs/catalog catalogGroups).
 export const LIBRARY_CATEGORIES = Object.freeze(['plan', 'decide', 'meetings', 'track', 'map', 'make', 'learn'])
 export const CATEGORY_LABELS = Object.freeze({ plan: 'Plan', decide: 'Decide', meetings: 'Meetings', track: 'Track', map: 'Map', make: 'Make & print', learn: 'Learn' })
-export const KIND_LABELS = Object.freeze({ component: 'smart component', slate: 'slate', presentation: 'presentation', integration: 'integration', recipe: 'recipe', course: 'course', infographic: 'infographic' })
+export const KIND_LABELS = Object.freeze({ component: 'smart component', slate: 'slate', presentation: 'presentation', integration: 'integration', recipe: 'recipe', course: 'course' })
 // Who sees an item: only its author (private), the author's team (team: no review, the team's own
 // trust, as sharing a project is), or everyone once a reviewer approved it (public). Any kind.
 export const LIBRARY_AUDIENCES = Object.freeze(['private', 'team', 'public'])
@@ -104,21 +116,22 @@ export const secretInPathSentence = (found) =>
 // card in Connect an integration, not something to open on a canvas.
 // A course (Slatebox Learn) is listed too: Slatebox's own for now (server/learn/course-pack.mjs), started as a project.
 export const LISTED_KINDS = Object.freeze(['component', 'slate', 'presentation', 'course'])
-/**
- * The kinds listed here: infographics too where they are turned on, and recipes where recipes run (their hooks are
- * filled), so a locked install never shows a dead filter.
- */
-export const listedKinds = ({ recipesOn = false, infographicsOn = false } = {}) => [...LISTED_KINDS, ...(infographicsOn ? ['infographic'] : []), ...(recipesOn ? ['recipe'] : [])]
+/** The kinds listed here: recipes too where recipes run (their hooks are filled), so a locked install never shows a dead filter. */
+export const listedKinds = ({ recipesOn = false } = {}) => [...LISTED_KINDS, ...(recipesOn ? ['recipe'] : [])]
 // Presentations and infographics publish as public courses do (owner 2026-12-06): public at once (the library under New,
 // /api/v1/library, its own page) once they pass the content and quality checks, and never indexed by search engines or
 // agents until an administrator indexes or staff-picks it (library.review.feature). One that fails a check, or has a
 // credit or author issue, is published link only and waits in review for the library. Smart components, slates, recipes
 // and integrations keep the approve-first queue: they run rules, code or sign-ins a reviewer should see first.
-export const OPEN_PUBLISH_KINDS = Object.freeze(['presentation', 'infographic'])
+export const OPEN_PUBLISH_KINDS = Object.freeze(['presentation'])
+// A slate in one of these formats publishes at once as a presentation does (an infographic slate).
+export const OPEN_PUBLISH_FORMATS = Object.freeze(['infographic'])
+/** Whether an item publishes at once: a presentation, or a slate in an open-publish format. */
+export const opensAtOnce = (item) => Boolean(item && (OPEN_PUBLISH_KINDS.includes(item.kind) || (item.kind === 'slate' && OPEN_PUBLISH_FORMATS.includes(item.format))))
 // The decisions an administrator takes on a course, presentation or infographic published at once (courses.feature's).
 export const OPEN_FEATURE_ACTIONS = Object.freeze(['index', 'staff_pick', 'unindex', 'hide', 'restore', 'list', 'keep_link_only'])
 /** Whether a user item was published at once (it carries a listing): a presentation or infographic. */
-export const isOpenPublished = (item) => Boolean(item && item.origin === 'user' && OPEN_PUBLISH_KINDS.includes(item.kind) && item.listing)
+export const isOpenPublished = (item) => Boolean(item && item.origin === 'user' && opensAtOnce(item) && item.listing)
 /**
  * Whether search engines and agents may index an item: Slatebox's own and imported items, and user items a reviewer
  * approved, once published; a public course or an item published at once only after an administrator indexed it (or,
@@ -142,7 +155,7 @@ export const openListingShape = (item, { privileged = false } = {}) => {
   }
 }
 // The kinds whose card may say it has a presentation. A presentation item is one already, and its card keeps its own look.
-const BADGE_KINDS = new Set(['slate', 'infographic'])
+const BADGE_KINDS = new Set(['slate'])
 export const PRESENTATION_BADGE = 'Has a presentation'
 /** Whether a library card says "Has a presentation" and offers Play: a slate or infographic published with its deck. */
 export const hasPresentation = (item) => Boolean(item && BADGE_KINDS.has(item.kind) && item.preview?.presentation === true)
