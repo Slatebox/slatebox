@@ -58,3 +58,17 @@ test('the canvas hears the group entered and left, and the bar shows the chip wi
   assert.match(bar, /Exit group <kbd>Esc<\/kbd>/)
   assert.match(app('imports/ui/components/stylebar/bar.css'), /\.sb-group-crumb \{[^}]*min-height: 44px;/)
 })
+
+test('a slate opened in place (a drill link, the trail) starts outside any group: no chip left from the old one', () => {
+  const canvas = app('imports/ui/pages/Canvas.jsx')
+  const destroy = canvas.indexOf('slate.current?.destroy?.()\n    // The new slate starts outside any group')
+  assert.ok(destroy > 0, 'the old slate is destroyed before the new one')
+  const reset = canvas.indexOf('setEnteredGroup(null)', destroy)
+  assert.ok(reset > destroy && reset < canvas.indexOf('slate.current = await createSlate(', destroy), 'the chip clears before the new slate is made')
+})
+
+test('the engine stylesheet does not crop the minimap on a narrow screen (its 768px clamp is undone at the map size)', () => {
+  assert.match(app('imports/ui/common/main.css'), /@media ?\(max-width:768px\)\{#slateCanvas \.slateboxjs-birdseye\{width:200px!important;height:150px!important\}\}/)
+  // The app keeps the engine's default minimap size (no sizeOfbirdsEye), which the rule above matches.
+  assert.doesNotMatch(app('imports/api/client/createSlate.js'), /sizeOfbirdsEye/)
+})
