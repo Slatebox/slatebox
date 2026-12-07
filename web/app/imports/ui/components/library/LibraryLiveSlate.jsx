@@ -14,6 +14,7 @@ import Typography from '@mui/material/Typography'
 import { LIVE_SLATE_WORDS, liveSlateTakesTouches, viewerSlate } from './librarySlateModel.mjs'
 import { loadSlateFaces } from '../presentations/slateFaces.mjs'
 import { PlayLoading } from '../SlateLoading'
+import { composeCamera } from '../../common/gpuCamera.mjs'
 
 /** Every focusable thing the engine drew, out of the tab order (a focused note would scroll the page under the canvas). */
 function unfocusable(root) {
@@ -44,6 +45,7 @@ export default function LibraryLiveSlate({ itemId, content, title = '', height =
     let alive = true
     let slate = null
     let watch = null
+    let gpu = null
     const doc = host.ownerDocument
     const canvas = doc.createElement('div')
     canvas.id = `sb-library-live-${Math.random().toString(36).slice(2, 10)}`
@@ -63,6 +65,10 @@ export default function LibraryLiveSlate({ itemId, content, title = '', height =
         // read-only: no note moves, opens, resizes or takes words; a drag anywhere pans (the engine's view-only mouse)
         events: { isReadOnly: () => true },
       })
+      // the camera moves as one composited layer (gpuCamera.mjs): a pan or a zoom moves the picture on the GPU and the
+      // slate is drawn again once it settles. Before the slate loads (it moves the <svg> into its layer).
+      gpu = await composeCamera(slate, { storage: () => doc.defaultView?.localStorage })
+      if (!alive) { gpu?.destroy(); gpu = null; return }
       const { creative: _creative, boards: _boards, ...notesOnly } = json
       await slate.loadJSON(notesOnly, false, true)
       // the slate's smart components as their boards, drawn by the one renderer (boardRender.js), view-only
@@ -94,6 +100,7 @@ export default function LibraryLiveSlate({ itemId, content, title = '', height =
     return () => {
       alive = false
       watch?.disconnect()
+      try { gpu?.destroy() } catch { /* gone */ }
       try { slate?.destroy?.() } catch { /* gone */ }
       canvas.remove()
       delete host.sbLiveSlate

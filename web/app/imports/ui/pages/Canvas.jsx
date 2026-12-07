@@ -176,6 +176,7 @@ import { canvasSurface, showMadeWith } from '../../api/common/made-with.mjs'
 import LazyFactsPanel from '../components/infographics/LazyFactsPanel'
 import { slateCarriesFacts } from '../components/infographics/factsModel.mjs'
 import { cullView, editorCullOn, rectOfNote, uncullView } from '../common/viewCull.mjs'
+import { composeCamera } from '../common/gpuCamera.mjs'
 import { noteIdsKey } from '../common/noteIdsKey.mjs'
 
 // With no connection after this long, a slate kept on this device opens from its copy (at once when the
@@ -1681,6 +1682,21 @@ export default function Canvas() {
     if (!cullEngine || !viewOnly) return undefined
     cullView(cullEngine, { count: false })
     return () => uncullView(cullEngine)
+  }, [cullEngine, viewOnly])
+  // A slate only looked at moves its camera as one composited layer (gpuCamera.mjs): a pan or a zoom moves the picture on
+  // the GPU and the slate is drawn again once it settles. Off (the <svg> back where it was) the moment the person may edit.
+  React.useEffect(() => {
+    if (!cullEngine || !viewOnly) return undefined
+    let gone = false
+    let gpu = null
+    composeCamera(cullEngine, { storage: () => globalThis.localStorage }).then((made) => {
+      if (gone) made?.destroy()
+      else gpu = made
+    })
+    return () => {
+      gone = true
+      try { gpu?.destroy() } catch { /* gone */ }
+    }
   }, [cullEngine, viewOnly])
   // The editor culls too only behind its flag (Meteor.settings.public.editorViewCull, or this browser's override:
   // viewCull.mjs editorCullOn), in the engine's editor mode: the selection and the focused note held, the index
