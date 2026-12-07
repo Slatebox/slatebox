@@ -13600,6 +13600,8 @@ interface SlateRead {
     canEdit: boolean;
     /** The owner only: the role the share link gives, or null. */
     linkRole?: string | null;
+    /** The owner only: whether anyone else can edit the slate (a person it is shared with, an edit link, its project's people or a team admin). */
+    othersCanEdit?: boolean;
     [key: string]: unknown;
   };
   /** The brief the slate was created from. */

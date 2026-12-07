@@ -96,7 +96,8 @@ test("open-slate / collab:see-visibility / conv:conv-eligibility: the owner read
   const token = await world.mint();
   const { status, body } = await call("/api/v1/slates/demo", { token });
   assert.equal(status, 200);
-  assert.deepEqual(body.access, { visibility: "private", yourRole: "EDIT", isOwner: true, canEdit: true, linkRole: null });
+  // othersCanEdit (owner only): nobody else can edit this private slate in no project or team.
+  assert.deepEqual(body.access, { visibility: "private", yourRole: "EDIT", isOwner: true, canEdit: true, linkRole: null, othersCanEdit: false });
   assert.equal(body.url, "https://app.example/canvas/demo");
   assert.equal(body.brief, "Draw the intake flow");
   assert.deepEqual(body.background, { color: "#fafafa" });
