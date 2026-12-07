@@ -162,6 +162,15 @@ export function createGithubClient({ fetch = globalThis.fetch, apiBase = GITHUB_
       if (data.size > 1024 * 1024) return null
       return Buffer.from(data.content, 'base64').toString('utf8')
     },
+    /**
+     * The files directly in a folder at a ref (their paths, 1 call; GitHub lists up to 1,000), or null
+     * when the folder is not there. A run that asks whether many files of one folder are there asks once.
+     */
+    async list(repo, dir, ref) {
+      const data = await call('GET', `/repos/${seg(checkRepo(repo))}/contents/${seg(`${dir}`.replace(/\/+$/, ''))}`, { query: { ref }, allow404: true })
+      if (!Array.isArray(data)) return null
+      return data.filter((entry) => entry?.type === 'file' && typeof entry.path === 'string').map((entry) => entry.path)
+    },
     /** The repository at a ref, only the paths want() keeps (1 call). */
     async tarball(repo, ref, { want, maxFileBytes } = {}) {
       const bytes = await call('GET', `/repos/${seg(checkRepo(repo))}/tarball/${encodeURIComponent(ref)}`, { raw: true, accept: 'application/vnd.github+json', timeoutMs: GITHUB_LIMITS.tarballTimeoutMs })

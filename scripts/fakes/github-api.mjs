@@ -103,8 +103,21 @@ export function createFakeGithub({ now = () => Date.parse('2026-11-27T12:00:00Z'
     }
     if ((m = rest.match(/^\/contents\/(.+)$/))) {
       const ref = resolveRef(repo, url.searchParams.get('ref') || repo.defaultBranch)
-      const text = repo.commits.get(ref)?.files.get(m[1])
-      if (text === undefined) return notFound()
+      const files = repo.commits.get(ref)?.files
+      const text = files?.get(m[1])
+      if (text === undefined) {
+        // a folder: the files and folders directly in it, as GitHub lists them
+        const dir = `${m[1].replace(/\/+$/, '')}/`
+        const inside = [...(files?.keys() || [])].filter((path) => path.startsWith(dir))
+        if (!inside.length) return notFound()
+        const entries = new Map()
+        for (const path of inside) {
+          const rest = path.slice(dir.length)
+          const name = rest.split('/')[0]
+          entries.set(name, { type: rest.includes('/') ? 'dir' : 'file', name, path: `${dir}${name}` })
+        }
+        return json(200, [...entries.values()])
+      }
       return json(200, { type: 'file', path: m[1], size: Buffer.byteLength(text), encoding: 'base64', content: Buffer.from(text).toString('base64').replace(/(.{60})/g, '$1\n') })
     }
     if ((m = rest.match(/^\/tarball\/(.+)$/))) {

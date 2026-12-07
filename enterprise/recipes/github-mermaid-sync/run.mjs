@@ -435,7 +435,9 @@ export default async function run(ctx) {
   // pull request (on any run: refreshCompanions also starts a full run when the list grows), and offered
   // again on a full run while one is still on the branch (sources.mjs retiredToOffer: a removal whose
   // write never landed is not done)
-  const recheck = { github, repo: config.repo, branch: config.branch, recheck: trigger.kind === 'manual' || Boolean(push), cursor, usedPaths, ref: headRef }
+  // (listings: each folder listed once a run at each ref, shared with runSources: retiredToOffer)
+  const listings = new Map()
+  const recheck = { github, repo: config.repo, branch: config.branch, recheck: trigger.kind === 'manual' || Boolean(push), cursor, usedPaths, ref: headRef, listings }
   for (const file of config.retired || []) {
     if (!(await retiredToOffer(recheck, file))) continue
     // a person's file where a page would have gone was never Slatebox's: it stays
@@ -452,7 +454,7 @@ export default async function run(ctx) {
     delete cursor.docs[file]
   }
   // Sync to GitHub's one-way files, pages, READMEs and manifest.json (sources.mjs)
-  const synced = await runSources({ ctx, config: live, cursor, github, files, lines, usedPaths, pageDiagram, only, origin: config.origin || '', recheck: recheck.recheck, ref: headRef })
+  const synced = await runSources({ ctx, config: live, cursor, github, files, lines, usedPaths, pageDiagram, only, origin: config.origin || '', recheck: recheck.recheck, ref: headRef, listings })
   synced.held = [...diagramHeld, ...synced.held]
   cursor.lastSync = { held: synced.held.slice(0, 40), warnings: synced.warnings.slice(0, 40), publicHold, heldPublic: [...heldSources], files: files.length }
   ctx.setCursor(cursor)

@@ -638,6 +638,34 @@ test('a write refused is not remembered as made: the file it took out goes with 
   assert.equal((await instanceOf(w, id)).cursor.removed[OLD], true)
 })
 
+test('many retired files cost a few GitHub calls, not two each: Save to repo now and a push stay in the run\'s budget and take out the ones still on the branch (2026-12-07 dogfood: 62 retired, BudgetExceeded)', async () => {
+  const env = setup()
+  const { w, gh, branchFile, push } = env
+  const { slate, id, ana } = await synced(env)
+  // 62 files Living architecture kept and retired (renamed parts and their pages), all marked removed;
+  // 8 of them still on the branch (a removal recorded as made that never landed: Slatebox/slatebox#86).
+  const retired = []
+  for (let i = 0; i < 31; i += 1) retired.push(`docs/architecture/c4/modules/part-${i}.mmd`, `docs/architecture/modules/part-${i}.md`)
+  const left = retired.slice(0, 8)
+  const changes = Object.fromEntries(left.map((file) => [file, file.endsWith('.mmd') ? '%% slatebox:old rev:4 hash:0000000000000000\nflowchart LR\n  card["Components: Old<br>As of acme/platform @ 6bc8c65"]\n  a["Recipes<br>4 modules ›"]\n' : '<!-- Kept by Slatebox from the slate "Old". Edit the slate, not this file: the next sync replaces it. -->\n\n# Old\n']))
+  gh.github.commit(REPO, { branch: BRANCH, changes, message: 'Update architecture diagrams\n\nSlatebox-Recipe-Run: run0' })
+  await w.store.instances.updateOne({ _id: id }, { $set: { 'config.retired': retired, 'cursor.removed': Object.fromEntries(retired.map((file) => [file, true])) } })
+  await w.service.saveNow(ana, id, { shareId: slate.shareId })
+  const [saved] = await w.drain()
+  assert.equal(saved.state, 'done', why(saved))
+  assert.ok(saved.run.stats.vendorCalls <= 30, `GitHub calls: ${saved.run.stats.vendorCalls}`)
+  for (const file of left) assert.equal(branchFile(file), null, `${file} taken out`)
+  assert.equal((await instanceOf(w, id)).state, 'active')
+  // a push to the default branch rechecks them too, within the budget, and finds nothing left to take out
+  await push({ 'README.md': '# Acme\n' }, 'Docs')
+  env.tick(200_000)
+  await w.scheduler.tick()
+  const [pushed] = await w.drain()
+  assert.equal(pushed.state, 'done', why(pushed))
+  assert.ok(pushed.run.stats.vendorCalls <= 30, `GitHub calls: ${pushed.run.stats.vendorCalls}`)
+  assert.equal((await instanceOf(w, id)).state, 'active')
+})
+
 test('files: a Markdown file keeps its prose, two slates of one name get two files, a file outside the permission waits for approval', async () => {
   const env = setup()
   const { w, gh, branchFile, push } = env

@@ -96,9 +96,27 @@ export async function retiredToOffer(io, file) {
   // only a file Slatebox wrote (its first lines say so) is taken out again: never a person's (one left
   // where a page would have gone, or written there since)
   const ours = (text) => typeof text === 'string' && slateboxWrote(text)
-  if (branch && ours(await github.contents(repo, file, branch))) return true
+  if (branch && (await listed(io, branch, file)) && ours(await github.contents(repo, file, branch))) return true
   const ref = await io.ref()
-  return Boolean(ref) && ours(await github.contents(repo, file, ref))
+  return Boolean(ref) && (await listed(io, ref, file)) && ours(await github.contents(repo, file, ref))
+}
+
+/**
+ * Whether a file may be at a ref: its folder is listed once a run (io.listings, shared by every
+ * retired file), so only files that are there are read. The retired list only grows (every rename of
+ * a part retires a .mmd and its page), and reading each one at two refs spent a low-cost run's 60
+ * GitHub calls before it wrote anything (2026-12-07 dogfood: 62 retired files, every push and Save to
+ * repo now failed with BudgetExceeded and the keeper paused). Without a listing call, true (read it).
+ */
+async function listed(io, ref, file) {
+  if (typeof io.github?.list !== 'function') return true
+  const cut = file.lastIndexOf('/')
+  const dir = cut > 0 ? file.slice(0, cut) : ''
+  if (!dir) return true
+  io.listings = io.listings || new Map()
+  const key = `${ref}\n${dir}`
+  if (!io.listings.has(key)) io.listings.set(key, Promise.resolve(io.github.list(io.repo, dir, ref)).then((paths) => new Set(paths || [])))
+  return (await io.listings.get(key)).has(file)
 }
 /** A file Slatebox wrote: "Kept by Slatebox" in its first lines, or a Mermaid file's slatebox header. */
 const slateboxWrote = (text) => text.split('\n').slice(0, 3).some((line) => line.includes(OURS)) || /^%% slatebox:\S+ rev:\d+/m.test(text.slice(0, 4000))
@@ -200,8 +218,9 @@ export async function runSources(io) {
     offer(`${source.folder}manifest.json`, manifestFileText({ recipe: { instanceId: source.instanceId, recipeId: source.recipeId, name: source.name }, folder: source.folder, files: listed }), `- \`${source.folder}manifest.json\`: what ${source.name || 'the recipe'} keeps here`)
     // files this source kept and no longer keeps: taken out (only its own, by list, never by folder);
     // offered again on a full run while still there (retiredToOffer)
+    const recheck = { github: io.github, repo: config.repo, branch: config.branch, ref: io.ref || (async () => null), recheck: io.recheck, cursor, usedPaths, listings: io.listings }
     for (const file of source.retired || []) {
-      if (!(await retiredToOffer({ github: io.github, repo: config.repo, branch: config.branch, ref: io.ref || (async () => null), recheck: io.recheck, cursor, usedPaths }, file))) continue
+      if (!(await retiredToOffer(recheck, file))) continue
       usedPaths.add(file)
       files.push({ path: file, remove: true })
       lines.push(`- \`${file}\`: taken out; ${source.name || 'the recipe'} no longer keeps it`)
