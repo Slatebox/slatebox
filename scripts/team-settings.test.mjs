@@ -15,11 +15,12 @@ import { PAY_SURFACES, payKind } from '../web/app/imports/api/common/growth.mjs'
 const app = (path) => readFileSync(new URL(`../web/app/${path}`, import.meta.url), 'utf8')
 const ids = (list) => list.map((s) => s.id)
 
-test('sections: admins see every real section; members read the basics; no team, no sections', () => {
+test('sections: admins see every real section; members read the basics and the brand kit; no team, no sections', () => {
   assert.deepEqual(ids(SECTIONS), ['general', 'members', 'security', 'billing', 'ai', 'branding', 'data', 'activity', 'danger'])
   assert.deepEqual(ids(teamSettingsSections({ inTeam: true, admin: true, owner: true, billing: true })), ids(SECTIONS))
   assert.deepEqual(ids(teamSettingsSections({ inTeam: true, admin: true, owner: false, billing: false })), ['general', 'members', 'security', 'ai', 'branding', 'data', 'activity', 'danger'])
-  assert.deepEqual(ids(teamSettingsSections({ inTeam: true, admin: false, owner: false, billing: true })), ['general', 'members', 'billing'])
+  // members read the brand kit, as they could on the old /team/branding page; only admins change it
+  assert.deepEqual(ids(teamSettingsSections({ inTeam: true, admin: false, owner: false, billing: true })), ['general', 'members', 'billing', 'branding'])
   assert.deepEqual(teamSettingsSections({ inTeam: false, admin: true, owner: true, billing: true }), [])
 })
 
@@ -117,9 +118,11 @@ test('the page keeps the same server paths and checks, and links the pages it do
   assert.match(del, /implications\.otherUsers === 0 && implications\.otherSlates === 0/)
   // no amounts in the page: Business prices come from Stripe through BusinessPanel
   assert.doesNotMatch(page, /\$\s?\d|\d+\s?(USD|per month)/)
-  // the brand kit and the team page are linked, never rebuilt here
-  assert.match(page, /to="\/team\/branding"/)
+  // the team page is linked, never rebuilt here; the brand kit is its one editor, drawn in Branding
+  // (owner 2026-12-07), never a link away and never a copy of the editor
   assert.match(page, /to="\/team"/)
+  assert.doesNotMatch(page, /to="\/team\/branding"/)
+  assert.match(page, /import\('\.\.\/components\/brand\/BrandKitEditor'\)/)
   assert.doesNotMatch(page, /BrandingSettings|ManageOrganization/)
   // the team AI is the same Level the AI tab uses, at level team
   assert.match(page, /<Level settings=\{settings\} level="team"/)
@@ -131,7 +134,7 @@ test('the intro names only the sections this person sees', () => {
   const admin = teamSettingsSections({ inTeam: true, admin: true, owner: true, billing: true })
   assert.equal(settingsIntro(admin, 'SBTEST'), 'Everything about SBTEST in one place: its name, people, sign-in, plan, AI, brand kit, data and activity log.')
   const member = teamSettingsSections({ inTeam: true, admin: false, owner: false, billing: false })
-  assert.equal(settingsIntro(member, 'SBTEST'), 'Everything about SBTEST in one place: its name and people.')
+  assert.equal(settingsIntro(member, 'SBTEST'), 'Everything about SBTEST in one place: its name, people and brand kit.')
   assert.equal(settingsIntro(member, ''), null)
 })
 

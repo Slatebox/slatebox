@@ -17,7 +17,7 @@ export function Section({ id, title, intro = null, action = null, children = nul
     <Box component="section" aria-labelledby={`brand-${id}`} sx={card} {...props}>
       <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, mb: 1.5, flexWrap: 'wrap' }}>
         <Box sx={{ flex: 1, minWidth: 200 }}>
-          <Typography variant="subtitle1" component="h2" id={`brand-${id}`} sx={{ fontWeight: 750, lineHeight: 1.3 }}>{title}</Typography>
+          <Typography variant="subtitle1" component="h3" id={`brand-${id}`} sx={{ fontWeight: 750, lineHeight: 1.3 }}>{title}</Typography>
           {intro && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>{intro}</Typography>}
         </Box>
         {action}

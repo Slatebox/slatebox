@@ -148,9 +148,9 @@ test('empty slate lists offer a start on a phone as everywhere (2026-12-03)', ()
 test('the brand page keeps its two new-slate links on a phone (2026-12-03)', () => {
   const links = brandUses({}).map((u) => u.link?.to ?? null)
   assert.equal(links.filter((to) => to === '/new').length, 2)
-  assert.ok(links.includes('/team/settings'), 'other links stay')
-  assert.match(ui('pages/BrandingSettings.jsx'), /u\.link && /)
-  assert.doesNotMatch(ui('pages/BrandingSettings.jsx'), /usePhoneView/)
+  assert.ok(links.includes('/team/settings?section=data'), 'other links stay (the export, in Team settings > Data)')
+  assert.match(ui('components/brand/BrandKitEditor.jsx'), /u\.link && /)
+  assert.doesNotMatch(ui('components/brand/BrandKitEditor.jsx'), /usePhoneView/)
 })
 
 test('the canvas: the engine hears read-only in a phone\'s view mode, per gesture; agent chat stays, the call is off', () => {

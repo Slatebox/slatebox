@@ -36,7 +36,6 @@ import HubOutlinedIcon from '@mui/icons-material/HubOutlined'
 import FolderSpecialOutlinedIcon from '@mui/icons-material/FolderSpecialOutlined'
 import CastForEducationOutlinedIcon from '@mui/icons-material/CastForEducationOutlined'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
-import PaletteIcon from '@mui/icons-material/Palette'
 
 import SettingsIcon from '@mui/icons-material/Settings'
 import GroupIcon from '@mui/icons-material/Group'
@@ -376,13 +375,6 @@ export default function Main() {
       title: `${Team} settings`,
       path: '/team/settings',
       icon: <SettingsIcon />,
-      group: Team,
-      show: signedIn && hasAdminClaim && loadedUser?.orgId,
-    },
-    {
-      title: 'Brand kit',
-      path: '/team/branding',
-      icon: <PaletteIcon />,
       group: Team,
       show: signedIn && hasAdminClaim && loadedUser?.orgId,
     },

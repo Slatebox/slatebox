@@ -141,7 +141,8 @@ test('A switches to B from the header: the page is B\'s, and stays B on a new br
   await expect(a.page.locator('[data-team-page]')).toContainText(b.teamName)
   await expect(a.page.locator('[data-team-page]')).not.toContainText(a.teamName)
   await expect(a.page.locator('[data-team-switcher]')).toContainText(b.teamName)
-  // a member, not an admin, of B: no Team settings or Brand kit in the navigation
+  // a member, not an admin, of B: no Team settings in the navigation, and no Brand kit link anywhere
+  // (the brand kit lives in Team settings > Branding)
   await expect(a.page.locator('a[href="/team/settings"]')).toHaveCount(0)
   await expect(a.page.locator('a[href="/team/branding"]')).toHaveCount(0)
   // B's team, never A's, in what the page holds and what the server answers

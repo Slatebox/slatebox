@@ -111,7 +111,7 @@ const TOOLBAR = [
   { uiAction: 'Where a recipe syncs to', where: 'Project > Recipes > Settings > Sync to GitHub', actionId: 'recipes.repoSyncStatus', askIntent: 'recipes.repoSyncStatus', card: 'repo-sync', mcpTool: 'recipes_repo_sync_status' },
   { uiAction: 'Save to repo now', where: 'Project > Recipes card, Settings > Sync to GitHub, a synced slate', actionId: 'recipes.saveNow', askIntent: 'recipes.saveToRepo', card: 'recipe-status', mcpTool: 'recipes_save_now' },
   { uiAction: 'Turn off Sync to GitHub', where: 'Project > Recipes > Settings > Sync to GitHub > Turn off', actionId: 'recipes.setRepoSync', askIntent: 'recipes.repoSyncOff', card: 'repo-sync', mcpTool: 'recipes_set_repo_sync' },
-  { uiAction: 'Apply the brand kit', where: 'Team settings > Brand', actionId: 'brand.apply', askIntent: 'brand.apply', card: 'preview-keep-discard', mcpTool: 'apply_brand_kit' },
+  { uiAction: 'Apply the brand kit', where: 'Team settings > Branding', actionId: 'brand.apply', askIntent: 'brand.apply', card: 'preview-keep-discard', mcpTool: 'apply_brand_kit' },
   { uiAction: 'Create a project', where: 'Dashboard > New project', actionId: 'projects.create', askIntent: 'project.create', card: 'project', mcpTool: 'create_project', pending: u5 },
   { uiAction: 'Send feedback', where: 'Feedback button', actionId: 'feedback.send', askIntent: 'route:feedback', card: 'feedback', mcpTool: 'send_feedback' },
 ]

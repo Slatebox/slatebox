@@ -3,7 +3,7 @@
 //   TeamsMenuSection   the Teams part of the account menu: switch, accept or decline an invitation,
 //                      make another team
 //   HeaderTeamSwitcher the current team's name in the header (every page outside a slate: Team
-//                      slates, Manage team, Team settings, Brand kit, billing): a menu of the teams
+//                      slates, Manage team, Team settings, billing): a menu of the teams
 // Both appear only where people may be in more than one team (Meteor.settings.public.teams.multi).
 // A switch reloads the page, so nothing of the team before stays on screen (a slate's page goes
 // back to My slates: it may be the other team's).

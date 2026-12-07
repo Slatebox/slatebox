@@ -1,4 +1,4 @@
-// brand.get and brand.apply: a team's brand kit (/team/branding) read by an agent, and put on a slate by
+// brand.get and brand.apply: a team's brand kit (Team settings > Branding) read by an agent, and put on a slate by
 // Ask Slatebox ("apply our brand kit") or an agent, with a preview first. The kit stays a team admin's to
 // change, in the app; these never write it. brand.apply in mode "preview" saves nothing: it answers the
 // canvas operations Keep would save. A person's Keep saves them as their own edit; an agent's save is a

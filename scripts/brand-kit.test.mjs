@@ -1,4 +1,4 @@
-// The brand kit (/team/branding): its preview draws the notes a real slate makes (noteStyle.mjs noteAt)
+// The brand kit (Team settings > Branding): its preview draws the notes a real slate makes (noteStyle.mjs noteAt)
 // with the engine itself, so the engine's autofit (whole words, shrunk to fit: slateboxjs wrapText.ts)
 // is what the owner sees (owner, 2026-11-24: "the text should autofit like they do on real slates");
 // its colors, roles and size-aware AA checks; and the page saves only through the calls that exist.
@@ -87,7 +87,7 @@ test('the preview draws with the engine (a read-only slate, loadJSON), not hand-
   assert.match(slate, /sampleSlate\(style, \{ heights, columns \}\)/)
   assert.match(slate, /fontsReady\(/)
   assert.doesNotMatch(slate, /fitNote|fitInPage/)
-  for (const file of ['imports/ui/pages/BrandingSettings.jsx', 'imports/ui/components/BrandPreviewSlate.jsx', ...['BrandPreview', 'StyleSection', 'ColorsSection', 'LogoField', 'ui', 'measure', 'pullColors'].map((f) => `imports/ui/components/brand/${f}.${f === 'measure' || f === 'pullColors' ? 'js' : 'jsx'}`)]) {
+  for (const file of ['imports/ui/components/brand/BrandKitEditor.jsx', 'imports/ui/components/BrandPreviewSlate.jsx', ...['BrandPreview', 'StyleSection', 'ColorsSection', 'LogoField', 'ui', 'measure', 'pullColors'].map((f) => `imports/ui/components/brand/${f}.${f === 'measure' || f === 'pullColors' ? 'js' : 'jsx'}`)]) {
     assert.doesNotMatch(app(file), /fonts\.googleapis|fonts\.gstatic/, file)
   }
 })
@@ -183,7 +183,7 @@ test('one logo and one preset in use, the same pick on the page and in published
   assert.equal(defaultPreset([]), null)
   const server = app('server/methods/presentations.js')
   assert.match(server, /currentLogo\(orgSettings, 'squareLogo'\)/)
-  const page = app('imports/ui/pages/BrandingSettings.jsx')
+  const page = app('imports/ui/components/brand/BrandKitEditor.jsx')
   assert.match(page, /currentLogo\(settings, t\.key\)/)
   assert.match(page, /logoDocs\(settings, key\)\[0\]/)
 })
@@ -215,7 +215,7 @@ test('one style for every slate: a preset stored for one kind of AI-made slate i
 })
 
 test('the page has no kind selector: one slate style, saved as the default preset', () => {
-  const page = app('imports/ui/pages/BrandingSettings.jsx')
+  const page = app('imports/ui/components/brand/BrandKitEditor.jsx')
   for (const gone of [/data-brand-style-for/, /Style for/, /Every slate \(default\)/, /Made with Ask Slatebox:/, /uses the default/, /ChatIntentions/, /chatIntentions/, /typePresets/, /MenuItem/]) {
     assert.doesNotMatch(page, gone)
   }
@@ -277,7 +277,7 @@ test('"Where your brand shows up" lists only what reads the kit, and says when d
 })
 
 test('the page saves only through calls that exist, team admins only, with no dead controls', () => {
-  const page = app('imports/ui/pages/BrandingSettings.jsx')
+  const page = app('imports/ui/components/brand/BrandKitEditor.jsx')
   const server = app('server/methods/organizationSettings.js')
   const used = [...page.matchAll(/CONSTANTS\.methods\.organizationSettings\.(\w+)/g)].map((m) => m[1])
   assert.ok(used.length > 0)
@@ -288,7 +288,7 @@ test('the page saves only through calls that exist, team admins only, with no de
   // A removed square logo leaves no url behind for presentations to show.
   assert.match(page, /value: \{ logoType: type\.key, name: '', url: null \}, deleted: true/)
   // US spelling in what the page says.
-  for (const file of ['imports/ui/pages/BrandingSettings.jsx', 'imports/ui/components/brand/StyleSection.jsx', 'imports/ui/components/brand/ColorsSection.jsx', 'imports/ui/components/brand/BrandPreview.jsx', 'imports/ui/components/brand/brandKit.mjs']) {
+  for (const file of ['imports/ui/components/brand/BrandKitEditor.jsx', 'imports/ui/components/brand/StyleSection.jsx', 'imports/ui/components/brand/ColorsSection.jsx', 'imports/ui/components/brand/BrandPreview.jsx', 'imports/ui/components/brand/brandKit.mjs']) {
     assert.doesNotMatch(app(file), /colour/i, file)
   }
 })
