@@ -20,6 +20,18 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.14.0] - 2026-12-07
+
+### Added
+
+- **learn:** make the badge worth showing (Add to LinkedIn everywhere, share card, live README badge, alignment fix) ([a20bdf99](https://github.com/Slatebox/slatebox/commit/a20bdf9981ee7f22a88b4df2af87a86407754ca5))
+- **learn:** the badge share card wears the course's own cover and the certificate seal ([d6c4cb40](https://github.com/Slatebox/slatebox/commit/d6c4cb407090d20f4a0583bfcdfc917ce7e68a55))
+
+### Fixed
+
+- **recipes/github:** Sync to GitHub write check reads the installation grant, not repo push ([5869b526](https://github.com/Slatebox/slatebox/commit/5869b526c4de4f5d1b0365eee631994668ef55ca))
+- **mermaid:** a retired architecture file whose removal never landed is taken out again (Components, Modules) ([4218726c](https://github.com/Slatebox/slatebox/commit/4218726c7e28d5cdc9179d11bd30b8dde01cbf36))
+
 ## [2.13.14] - 2026-12-07
 
 No user-facing changes are recorded in Conventional Commits for this release.
@@ -2949,7 +2961,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.13.14...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.14.0...HEAD
+[2.14.0]: https://github.com/Slatebox/slatebox/compare/v2.13.14...v2.14.0
 [2.13.14]: https://github.com/Slatebox/slatebox/compare/v2.13.13...v2.13.14
 [2.13.13]: https://github.com/Slatebox/slatebox/compare/v2.13.12...v2.13.13
 [2.13.12]: https://github.com/Slatebox/slatebox/compare/v2.13.11...v2.13.12
