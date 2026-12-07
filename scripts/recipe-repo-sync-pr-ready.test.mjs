@@ -28,7 +28,8 @@ const DAY = 24 * 60 * 60 * 1000
 const T0 = Date.UTC(2026, 11, 7, 15, 0, 0)
 
 // ── a small in-memory Mongo for the keeper, its source recipe, its runs and the bell ───────────────
-const get = (doc, path) => path.split('.').reduce((v, k) => (v == null ? undefined : v[k]), doc)
+// a path through an array reads every element's value (Mongo's 'writes.kind')
+const get = (doc, path) => path.split('.').reduce((v, k) => (v == null ? undefined : Array.isArray(v) && !/^\d+$/.test(k) ? v.map((x) => x?.[k]) : v[k]), doc)
 function matches(doc, q) {
   return Object.entries(q).every(([k, want]) => {
     if (k === '$and') return want.every((part) => matches(doc, part))
@@ -39,7 +40,7 @@ function matches(doc, q) {
       if ('$exists' in want) return (have !== undefined) === want.$exists
       if ('$ne' in want) return have !== want.$ne
     }
-    return have === want
+    return Array.isArray(have) && !Array.isArray(want) ? have.includes(want) : have === want
   })
 }
 function setPath(doc, path, value) {
@@ -227,15 +228,16 @@ test('only a done pull request write counts; other recipes and commits are not t
 })
 
 test('a pull request from before this shipped: recorded silently, merged shows Merged, never a late "ready to merge"', async () => {
-  // #86 merged before the deploy (owner 2026-12-07): the keeper has no pullRequest yet, its last run wrote #86
+  // #86 merged before the deploy (owner 2026-12-07): the keeper has no pullRequest yet; a run wrote #86, and the
+  // run after the merge (its last run) wrote nothing
   const w = world({ pull: (n) => (n === 86 ? { state: 'merged', base: 'main', mergedAt: '2026-12-07T13:20:00Z' } : { state: 'open' }) })
   w.instances.rows.push(
     { _id: 'k2', recipeId: KEEPER, ownerId: 'u1', projectId: 'p1', config: { repo: 'Slatebox/other' }, sourceIds: [], lastRun: { runId: 'old2' } },
     { _id: 'k3', recipeId: KEEPER, ownerId: 'u1', projectId: 'p1', config: { repo: 'Slatebox/third' }, sourceIds: [], lastRun: { runId: 'old3' } },
     { _id: 'k4', recipeId: KEEPER, ownerId: 'u1', projectId: 'p1', state: 'deleted', config: { repo: 'Slatebox/gone' }, sourceIds: [], lastRun: { runId: 'old1' } },
   )
-  w.instances.rows.find((r) => r._id === 'k1').lastRun = { runId: 'old1' }
-  w.runsRows.push({ _id: 'old1', writes: opened(86) }, { _id: 'old2', writes: opened(12) }, { _id: 'old3', writes: [{ kind: 'github.commit', state: 'done', commit: 'abc' }] })
+  w.instances.rows.find((r) => r._id === 'k1').lastRun = { runId: 'after1' }
+  w.runsRows.push({ _id: 'old1', instanceId: 'k1', writes: opened(86) }, { _id: 'after1', instanceId: 'k1', writes: [] }, { _id: 'old2', writes: opened(12) }, { _id: 'old3', writes: [{ kind: 'github.commit', state: 'done', commit: 'abc' }] })
   assert.equal(await w.pr.adopt(), 2)
   assert.equal(w.keeper().pullRequest.state, 'merged')
   assert.equal(w.keeper().pullRequest.mergedAt, Date.parse('2026-12-07T13:20:00Z'))

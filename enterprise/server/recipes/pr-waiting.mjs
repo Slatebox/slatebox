@@ -158,15 +158,21 @@ export function createPrWaiting(deps) {
    * Keepers whose pull request was opened before this kept its state (no pullRequest yet): read it once from
    * GitHub and record it SILENTLY (no bell, no notice), so a pull request merged before this shipped shows
    * "Merged ✓" and one still open shows its call to action without a late "ready to merge" for it.
-   * A keeper whose last run wrote no pull request records none (null); one GitHub cannot answer for is tried again.
+   * The pull request is the last run's, else the latest one a run wrote (a run after the merge writes none);
+   * a keeper that never wrote one records none (null); one GitHub cannot answer for is tried again.
    */
   async function adopt({ limit = 100 } = {}) {
     const keepers = await instances.find({ recipeId: KEEPER, pullRequest: { $exists: false }, 'lastRun.runId': { $exists: true }, state: { $ne: 'deleted' } }, { limit }).toArray()
     let adopted = 0
     for (const keeper of keepers) {
       const repo = keeper.config?.repo
-      const run = await runs.findOne({ _id: keeper.lastRun.runId })
-      const wrote = typeof repo === 'string' && repo ? pullRequestWrite(run) : null
+      // its last run, else the latest run that wrote a pull request (a run after the merge writes nothing)
+      const last = await runs.findOne({ _id: keeper.lastRun.runId })
+      let wrote = typeof repo === 'string' && repo ? pullRequestWrite(last) : null
+      if (!wrote && typeof repo === 'string' && repo) {
+        const earlier = await runs.find({ instanceId: keeper._id, 'writes.kind': 'github.pull_request' }, { sort: { created: -1 }, limit: 5 }).toArray()
+        wrote = earlier.map(pullRequestWrite).find(Boolean) || null
+      }
       if (!wrote) { await instances.updateOne({ _id: keeper._id }, { $set: { pullRequest: null } }); continue }
       const got = await pullState(keeper, wrote.number).catch(() => null)
       if (!got) continue
