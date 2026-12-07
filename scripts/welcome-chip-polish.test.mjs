@@ -75,7 +75,7 @@ test('past the burst the person reads a countdown, and the method says how long 
   assert.match(method, /throw new Meteor\.Error\('busy', draftWaitWords\(slot\.retryAfterMs\), \{ retryAfterMs: slot\.retryAfterMs \}\)/)
   assert.doesNotMatch(method, /Please wait a minute before requesting another draft/)
   // the meter decides first, as before: spend caps and the guest and network allowances are untouched
-  assert.match(method, /const result = useAI \? await runAIAction\(\{ feature: 'workshop' \}, turn\) : await turn\(\)/)
+  assert.match(method, /const result = useAI \? await runAIAction\(CANVAS_ASK_METER, turn\) : await turn\(\)/)
   const chat = read('imports/ui/components/NativeCanvasConversation.jsx')
   assert.match(chat, /const wait=e\?\.error==='busy' \? Math\.min\(60000,Math\.floor\(Number\(e\.details\?\.retryAfterMs\)\|\|0\)\) : 0/)
   assert.match(chat, /setDraftWait\(\{id,message,turn,outside,waits:waits\+1,until:Date\.now\(\)\+wait\}\)/)

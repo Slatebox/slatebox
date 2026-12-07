@@ -92,6 +92,17 @@ export async function countAgentRequest() {
   return meter.countAgentUse(action)
 }
 
+// The running request gave the person nothing (an Ask Slatebox drawing the agent could not turn into a change): on the
+// free agent allowance its use is given back when it ends, even though it spent (agent-allowance.mjs
+// releaseAgentAllowance). What it cost still counts on the person's day (personMicrosPerDay), so asks that keep
+// failing are still bounded by the day's spend cap.
+export function markNothingMade() {
+  const action = currentAIAction()
+  if (!meterOn() || !action || action.finished || !action.hold?.agent) return false
+  action.hold.nothingMade = true
+  return true
+}
+
 // Called by req.js before it resolves a key or builds a request. A request whose action has
 // already ended is not counted, so it is refused too.
 export function aiRequestGate() {

@@ -380,7 +380,8 @@ export async function countAgentUse(io, hold, now) {
 
 /**
  * Gives back what a finished request did not spend, and its use when nothing was recorded on it and
- * either it failed or it ran on the person's own connection (hold.ownServed, req.js).
+ * either it failed or it ran on the person's own connection (hold.ownServed, req.js); or when it failed having
+ * made nothing for the person (hold.nothingMade, context.mjs markNothingMade), whatever it spent.
  */
 export async function releaseAgentAllowance(io, hold, { ok }, now) {
   const left = hold.leftMicros
@@ -391,7 +392,7 @@ export async function releaseAgentAllowance(io, hold, { ok }, now) {
     await io.add('counters', hold.keys.globalDay, { agentHeldMicros: -left, ...(hold.guestShare && { agentGuestHeldMicros: -left }) }, now)
     if (hold.guestShare && hold.keys.address) await io.add('counters', hold.keys.address, { agentHeldMicros: -left }, now)
   }
-  if (hold.counted && !hold.used && (!ok || hold.ownServed === true)) {
+  if (hold.counted && ((!hold.used && (!ok || hold.ownServed === true)) || (!ok && hold.nothingMade === true))) {
     await io.add('counters', hold.keys.day, { [hold.field]: -1 }, now)
     if (hold.keys.address) await io.add('counters', hold.keys.address, { [hold.field]: -1 }, now)
   }

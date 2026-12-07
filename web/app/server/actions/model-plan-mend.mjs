@@ -11,7 +11,9 @@
 //     by its role (architecture-look.mjs), as it does every part.
 //   - A look the canvas does not have, written as a web page's style (borderRadius, boxShadow, padding): taken out,
 //     the note keeps everything else; textAlign is read as textXAlign; a note's look written beside its words instead
-//     of in its style (backgroundColor on the operation) is moved into its style.
+//     of in its style (backgroundColor on the operation) is moved into its style; a new note's size written in its
+//     style (style.width, style.height) is the note's own width and height, and a style inside update changes is
+//     those changes (2026-12-07, Gemini 3.5 Flash drafts replayed from TEST: 11 refused, 11 drawn once mended).
 //
 // The welcome slate's first starter, "Draw the architecture of a URL shortener", failed 4 of 6 times on TEST
 // (2026-12-07, Gemini 3.5 Flash): each draft was refused for one of these slips, and the free request's share of the
@@ -95,6 +97,18 @@ export function mendModelPlan(plan, { shapes = contractLists().shapes } = {}) {
         delete next[key]
         changes.push(`${prefix} ${key} moved into its style.`)
       }
+      // a new note's size written in its style (style.width): the note's own width and height
+      if (isObject(next.style)) {
+        for (const key of ['width', 'height']) {
+          if (next.style[key] === undefined || NODE_STYLE.has(key) || !ADD_FIELDS.has(key)) continue
+          const { [key]: size, ...rest } = next.style
+          next.style = rest
+          if (next[key] === undefined) {
+            next[key] = size
+            changes.push(`${prefix} style ${key} read as the note's ${key}.`)
+          } else changes.push(`${prefix} style ${key} taken out (the note has its own).`)
+        }
+      }
       if (isObject(next.style)) next.style = lookOf(next.style, NODE_STYLE, `${prefix} style`, changes)
       const special = next.media !== undefined || next.photo !== undefined || next.ink !== undefined
       const connects = isObject(next.placement) && next.placement.connect === true
@@ -111,7 +125,15 @@ export function mendModelPlan(plan, { shapes = contractLists().shapes } = {}) {
       return next
     }
     if (op.kind === 'update_nodes' && isObject(op.changes)) {
-      let changesOf = lookOf(op.changes, NODE_CHANGES, `${prefix} changes`, changes)
+      // a note's look written as a style inside its changes (changes.style.backgroundColor): the changes themselves,
+      // each key the changes do not already set
+      let given = op.changes
+      if (isObject(given.style) && !NODE_CHANGES.has('style')) {
+        const { style, ...rest } = given
+        given = { ...Object.fromEntries(Object.entries(style).filter(([key]) => rest[key] === undefined)), ...rest }
+        changes.push(`${prefix} changes style read as its changes.`)
+      }
+      let changesOf = lookOf(given, NODE_CHANGES, `${prefix} changes`, changes)
       if (typeof changesOf.shape === 'string') {
         const read = shapeOf(changesOf.shape, shapes)
         if (read !== changesOf.shape) {

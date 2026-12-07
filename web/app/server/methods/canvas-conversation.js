@@ -26,7 +26,8 @@ import { slateSaveCore } from '../slate-save'
 import { rememberInvitedEdit } from './joined-slates'
 import req from './ai/req'
 import { surfaceOffFor } from './ai/ai-settings'
-import { runAIAction } from '../metering/context.mjs'
+import { markNothingMade, runAIAction } from '../metering/context.mjs'
+import { CANVAS_ASK_METER } from '../metering/canvas-ask.mjs'
 import { aiRefusal } from '../metering/meteor'
 import { refusalErrorArgs } from '../metering/refusal-pay.mjs'
 import { validSelection } from '../../imports/api/common/chat-selection.mjs'
@@ -171,10 +172,19 @@ Meteor.methods({
           const slot = await takeCanvasDraftSlot(Meteor.users, this.userId)
           if (!slot.ok) throw new Meteor.Error('busy', draftWaitWords(slot.retryAfterMs), { retryAfterMs: slot.retryAfterMs })
         }
-        return conversation.preview({ principal, shareId, board, message, history, useAI, id, selection, view, model: useAI ? modelFor(shareId, 'canvas', this.userId) : null })
+        try {
+          return await conversation.preview({ principal, shareId, board, message, history, useAI, id, selection, view, model: useAI ? modelFor(shareId, 'canvas', this.userId) : null })
+        } catch (error) {
+          // The agent could not turn the ask into a change (no draft, or one the check refused even after its
+          // repair): the person got nothing, so the ask does not use one of their free requests (what it cost still
+          // counts on their day's spend cap). metering/context.mjs markNothingMade.
+          if (useAI && error instanceof ChatUnavailable) markNothingMade()
+          throw error
+        }
       }
-      // The meter decides first (who pays, or a refusal), as workshops.draft does.
-      const result = useAI ? await runAIAction({ feature: 'workshop' }, turn) : await turn()
+      // The meter decides first (who pays, or a refusal), as workshops.draft does; an ask is metered as a look, a
+      // draft and one repair (metering/canvas-ask.mjs).
+      const result = useAI ? await runAIAction(CANVAS_ASK_METER, turn) : await turn()
       if (digest(await resolve(shareId, this.userId)) !== base) throw changed()
       if (result.reply) return { id, mode: 'draw', format: 'drawing', provider: 'ai', reply: result.reply, labels: [], links: 0, warnings: [], calls: [] }
       this.connection.slateboxCanvasPreview = { id, uid: this.userId, boardId: board._id, base, writes: result.writes, execId: result.execId, message, until: Date.now() + 600000,
