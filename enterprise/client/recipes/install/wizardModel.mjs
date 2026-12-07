@@ -25,6 +25,29 @@ export function returnNote(params) {
   return null
 }
 
+/**
+ * A setup for what an earlier one already reads (already_installed): the project to open instead, as
+ * { projectId, path }, or null. (Over DDP the refusal's details sit under details.details.)
+ */
+export function existingProject(error) {
+  const code = error?.error || error?.code
+  if (code !== 'already_installed') return null
+  const details = error?.details?.details ?? error?.details ?? {}
+  const projectId = typeof details.projectId === 'string' && /^[A-Za-z0-9]{1,40}$/.test(details.projectId) ? details.projectId : null
+  return projectId ? { projectId, path: `/projects/${projectId}?tab=recipes` } : null
+}
+
+/** Cancel: the setup goes, with the project its preview made while nothing else is in it. */
+export const CANCEL_LABEL = 'Cancel setup'
+/**
+ * Where Cancel goes, from recipes.install.abandon's answer and the setup: its project gone, home; a draft
+ * kept in a project (one the person chose), that project; nothing made yet, the project chosen, else home.
+ */
+export function cancelPath(left, view) {
+  const id = left?.discarded ? null : left?.projectId || (!view?.projectId ? view?.where?.projectId : null) || null
+  return id ? `/projects/${id}?tab=recipes` : '/'
+}
+
 /** Each step's heading. */
 export function stepHeading(id, recipe) {
   const name = recipe?.label || 'this recipe'

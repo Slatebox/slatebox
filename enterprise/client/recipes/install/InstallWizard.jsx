@@ -12,7 +12,8 @@
 // only once someone clicked on this page, signed in here, or came back from a vendor this setup sent them
 // to; otherwise its step waits on Show what it makes. Words from a link are filled in, not drafted.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useLocation, useNavigate } from '/imports/ui/router'
+import { Link as RouterLink, useLocation, useNavigate } from '/imports/ui/router'
+import Button from '@mui/material/Button'
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
 import CircularProgress from '@mui/material/CircularProgress'
@@ -21,7 +22,7 @@ import { isMicrosoftRecipe, microsoftImportHere } from '/imports/api/common/micr
 import { installPlan, wizardPath } from '../../../common/recipes/install-plan.mjs'
 import recipesApi from '../recipesApi'
 import { recipeErrorWords } from '../recipesModel.mjs'
-import { RESTARTED, returnNote, setupGone, stepHeading } from './wizardModel.mjs'
+import { CANCEL_LABEL, RESTARTED, cancelPath, existingProject, returnNote, setupGone, stepHeading } from './wizardModel.mjs'
 import PickRecipe from './steps/PickRecipe'
 import Describe from './steps/Describe'
 import Where from './steps/Where'
@@ -67,6 +68,8 @@ export default function InstallWizard({ recipeKey, signedIn, Account = null, arm
   const [error, setError] = useState('')
   // what helps with the error (a refusal's details.action: credits, github-access)
   const [errorAction, setErrorAction] = useState(null)
+  // a setup for what an earlier one already reads: that project, to open instead
+  const [existing, setExisting] = useState(null)
   const [note] = useState(() => returnNote(new URLSearchParams(location.search)))
   const [restarted, setRestarted] = useState(false)
   // a click here (or signing in here, or a vendor's return to this setup) lets the preview run on its own
@@ -92,7 +95,7 @@ export default function InstallWizard({ recipeKey, signedIn, Account = null, arm
   }, [])
   const act = useCallback(async (what, fn, { keepAsked = false, user = true } = {}) => {
     if (user) setArmed(true)
-    setBusy(what); setError(''); setErrorAction(null)
+    setBusy(what); setError(''); setErrorAction(null); setExisting(null)
     try {
       const next = take(await fn())
       if (!keepAsked) setAsked(null)
@@ -102,6 +105,7 @@ export default function InstallWizard({ recipeKey, signedIn, Account = null, arm
       // (over DDP the refusal's details sit under details.details: web/app/server/actions/ddp.mjs)
       const action = e?.details?.details?.action ?? e?.details?.action
       setErrorAction(typeof action === 'string' ? action : null)
+      setExisting(existingProject(e))
       return null
     } finally { setBusy('') }
   }, [take])
@@ -140,6 +144,13 @@ export default function InstallWizard({ recipeKey, signedIn, Account = null, arm
     if (armed && current === 'preview' && view && !view.previewed && !busy && !error) runPreview()
   }, [armed, current, view?.previewed]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Cancel: the setup goes, and the project its preview made with it while nothing else is in it
+  const cancel = () => act('cancel', async () => {
+    const left = installId ? await recipesApi.install.abandon({ installId }) : null
+    navigate(cancelPath(left, view), { replace: true })
+    return null
+  })
+
   const recipe = view?.recipe || offline?.recipe || null
   const stepProps = { view, busy, set, refresh, act, setAsked, installId }
   return (
@@ -174,6 +185,8 @@ export default function InstallWizard({ recipeKey, signedIn, Account = null, arm
           </>
         )}
         {error && <Typography role="alert" color="error" variant="body2">{error}</Typography>}
+        {existing && <Box><Button component={RouterLink} to={existing.path} variant="contained" disableElevation data-install-existing="">Open it</Button></Box>}
+        {signedIn && view && !view.on && <Box><Button onClick={cancel} disabled={Boolean(busy)} data-install-cancel="">{CANCEL_LABEL}</Button></Box>}
       </Box>
     </Box>
   )

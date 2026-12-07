@@ -104,7 +104,7 @@ export function installActions(install) {
       ...write,
       id: 'recipes.install.abandon',
       title: 'Leave a recipe setup',
-      description: 'Forgets your setup. A draft its preview made stays in its project to finish later.',
+      description: 'Forgets your setup (Cancel). The project its preview made goes with its draft while nothing else is in it; a draft in a project you chose stays there to finish later.',
       scope: 'recipes:write',
       input: obj({ installId: INSTALL_ID }, ['installId']),
       output: open({ abandoned: { type: 'boolean' } }),

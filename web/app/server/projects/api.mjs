@@ -18,6 +18,11 @@
 //   setRecipesPaused(userId, projectId, paused) -> void   manager or above
 //   onDeleted(fn(projectId)) -> void                      a drive was deleted
 //   onAccessLost(fn({ projectId, userId, orgId })) -> void someone lost their role in a drive
+//   createStarter(principal, name, kind) -> projectId      a starter drive (core.mjs): hidden until settled
+//   settleStarter(projectId) -> boolean                    the starter is the person's now
+//   discardStarter(principal, projectId) -> boolean        deleted now, only while untouched
+//   driveNames(userId) -> [name]                          the names of the drives the account owns
+//   onHolds(fn(driveId, projectIds) -> boolean) -> void    something keeps a starter drive (never swept)
 const asAgent = (userId) => ({ kind: 'agent', userId, tokenId: null, scopes: ['projects:read', 'projects:write'] })
 
 // core: the projects core (core.mjs), or a function returning it (bound once the Meteor side has
@@ -92,6 +97,25 @@ export function createProjectsApi(core, { hooks = null } = {}) {
       if (typeof fn !== 'function') throw new Error('projects.onDeleted takes a function')
       const list = hooks || live().hooks
       list.deleted.push(fn)
+    },
+    // Beyond the frozen interface: starter drives (core.mjs), made by code on the person's way somewhere.
+    async createStarter(principal, name, kind) {
+      return (await live().create(principal, { name: String(name || '').slice(0, 80) }, { starter: { kind } })).projectId
+    },
+    settleStarter: (projectId) => live().settleStarter(projectId),
+    async discardStarter(principal, projectId) {
+      return (await live().discardStarter(principal, projectId)).deleted
+    },
+    async driveNames(userId) {
+      const { stores } = live()
+      if (typeof userId !== 'string' || !userId) return []
+      return (await stores.projects.find({ ownerId: userId, parentId: null }, { projection: { name: 1 } }).toArray()).map((row) => row.name)
+    },
+    onHolds(fn) {
+      if (typeof fn !== 'function') throw new Error('projects.onHolds takes a function')
+      const list = hooks || live().hooks
+      if (!list.holds) list.holds = []
+      list.holds.push(fn)
     },
     // Beyond the frozen interface: someone lost their role in a drive (unshared, lowered below
     // editor, removed from the team, account deleted): fn({ projectId, userId, orgId }).

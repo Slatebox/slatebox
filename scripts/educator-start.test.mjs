@@ -7,14 +7,14 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import {
-  EDUCATOR_STARTS, EDUCATOR_START_PATH, SLATE_STARTS, START_ASKS, START_COURSE, START_SLATES, opensRoomOnArrival, startOf, startSlatePath,
+  EDUCATOR_STARTS, EDUCATOR_START_PATH, SLATE_STARTS, START_ASKS, START_COURSE_PATH, START_SLATES, opensRoomOnArrival, startOf, startSlatePath,
 } from '../web/app/imports/api/common/educator-start.mjs'
 import { EDUCATOR_START_VERSION, educatorSlateContent } from '../web/app/server/educator-start.mjs'
 import { HOW_NOTE_ID, NOTE_WIDTH } from '../web/app/server/first-slate-board.mjs'
 import { ACTIVITY_KINDS } from '../web/app/imports/api/common/rooms/activity.mjs'
 import { askForStep, askInPanel } from '../web/app/imports/ui/components/rooms/room-chrome.mjs'
 import { loginDestination, recalledLoginReturn, rememberLoginReturn } from '../web/app/imports/api/common/login-return.mjs'
-import { cleanCourse } from '../web/app/imports/api/common/learn/course-model.mjs'
+import { CREATE_PATH } from '../web/app/imports/api/common/learn/my-courses.mjs'
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 
@@ -68,11 +68,19 @@ test('where Join by phone is off, the lesson note says nothing about phones, and
   assert.throws(() => educatorSlateContent('../x'))
 })
 
-test('the course start is a course record learn.setCourse takes as it is', () => {
-  const course = cleanCourse({ ...START_COURSE.course })
-  assert.equal(course.title, 'My first course')
-  assert.deepEqual(course.path, [])
-  assert.equal(START_COURSE.name, 'My first course')
+// 2026-12-07 (owner: "i don't want this kind of thing to happen to users"): the course start used to make a project
+// named "My first course" and a course record with no steps before anything was built, so leaving the page left an
+// empty course project in the sidebar. It opens the course builder now, which makes the project with its first steps.
+test('the course start makes no project: it opens the course builder, which makes the project with its first steps', () => {
+  assert.equal(START_COURSE_PATH, CREATE_PATH)
+  const page = read('web/app/imports/ui/pages/EducatorStart.jsx')
+  assert.doesNotMatch(page, /projectsApi\.create/, 'no project before a step exists')
+  assert.doesNotMatch(page, /learnApi\.setCourse/, 'no empty course record')
+  assert.match(page, /navigate\(START_COURSE_PATH\)/)
+  assert.doesNotMatch(read('web/app/imports/api/common/educator-start.mjs'), /My first course/)
+  const builder = read('web/app/server/learn/builder.mjs')
+  assert.match(builder, /if \(!driveId\) \{\n\s+const made = await projectsCore\.create/, 'the builder makes the project when an outline is kept')
+  assert.match(builder, /if \(driveCreated\) await removeEmptyDrive/, 'and takes it away again when the keep fails')
 })
 
 test('the poll lands with its room opening on arrival; the lesson lands on its slate', () => {
@@ -115,7 +123,6 @@ test('the wiring: the route, the verify page, the profile, the canvas and the se
   const page = read('web/app/imports/ui/pages/EducatorStart.jsx')
   assert.match(page, /start\.id !== 'poll' \|\| rooms/, 'the poll shows only where Join by phone is on')
   assert.match(page, /'rooms\.ask'/)
-  assert.match(page, /learnApi\.setCourse/)
   assert.match(page, /to="\/login\?to=teach"/)
   const toolbar = read('web/app/imports/ui/components/CanvasToolbar.jsx')
   assert.match(toolbar, /opensRoomOnArrival\(search\.toString\(\)\)/)

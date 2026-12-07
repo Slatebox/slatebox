@@ -17,7 +17,15 @@
 //   saveCore          the slate save core (create) for createSlate
 //   audit             { record(entry) } (server/audit/recorder.mjs)
 //   deleteOwnedSlate  (slate) => Promise   the Slates page's delete (methods/slates.js)
-//   hooks             { deleted: [fn(projectId)], accessLost: [fn({ projectId, userId, orgId })] }
+//   hooks             { deleted: [fn(projectId)], accessLost: [fn({ projectId, userId, orgId })],
+//                       holds: [fn(driveId, projectIds) → boolean] (something else keeps the drive: a recipe that is on) }
+//
+// A starter drive (create's starter, code only): one code made on the person's way somewhere (the recipe
+// install wizard's preview), not theirs to keep until they finish. It is left out of projects.list, kept
+// (its marker taken off) once it holds anything or the way is finished (settleStarter), deleted when the
+// way is left (discardStarter), and swept when still untouched past STARTER_SWEEP_HOURS (sweepStarters).
+// Untouched means: its name as made, no description, no slate anywhere in it, no folder a person made,
+// nobody else given access, no course steps, and nothing the holds hooks keep. Anything else keeps it.
 //   withTransaction   (fn(session)) => Promise
 //   hasClaim          (userId, claimId) => Promise<boolean>   team claims (admin, canAddSlates)
 //   newId, generateKey (24 characters), generateShareId, now, appOrigin, teamName(orgId)
@@ -37,6 +45,14 @@ import { privateSlateDocument } from '../private-slate-document.mjs'
 import { checkPlacement, PROJECT_ID } from './place.mjs'
 import { PROJECT_ITEM_FIELDS, PROJECT_ITEM_KINDS, projectItemKind } from '../../imports/api/common/project-items.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
+
+/** How long an untouched starter drive waits before the sweep deletes it (settings.projects.unusedStarterHours). */
+export const STARTER_SWEEP_HOURS = 24
+/** The sweep's hours from the server settings: a positive number, else STARTER_SWEEP_HOURS. */
+export function starterSweepHours(settings) {
+  const hours = Number(settings?.projects?.unusedStarterHours)
+  return Number.isFinite(hours) && hours > 0 ? hours : STARTER_SWEEP_HOURS
+}
 
 export const PROJECT_LIMITS = Object.freeze({ drivesPerOwner: 200, foldersPerDrive: 500, grantsPerDrive: 500, listMax: 200, movesPerCall: 100, viewDrives: 200 })
 
@@ -161,7 +177,7 @@ export function createProjectsCore({
   saveCore = null,
   audit = { record: async () => null },
   deleteOwnedSlate = async () => {},
-  hooks = { deleted: [], accessLost: [] },
+  hooks = { deleted: [], accessLost: [], holds: [] },
   withTransaction = (fn) => fn(undefined),
   hasClaim = async () => false,
   newId,
@@ -294,7 +310,8 @@ export function createProjectsCore({
   }
 
   // managedBy (code only, never an action's input): a folder a recipe keeps, marked as it is made.
-  async function create(principal, input = {}, { managedBy = null } = {}) {
+  // starter (code only): { kind } marks a new drive as a starter (see the top of this file).
+  async function create(principal, input = {}, { managedBy = null, starter = null } = {}) {
     const who = await caller(principal)
     registered(who)
     const name = cleanName(input.name, input.parentId ? 'folder' : 'project')
@@ -320,6 +337,7 @@ export function createProjectsCore({
     const drive = {
       _id: id, ownerId: who.user._id, orgId: who.user.orgId || null, rootId: id, parentId: null, depth: 0,
       name, description, color, created: at, lastSaved: at, sharingRevision: 0, recipesPaused: false,
+      ...(starter && { starter: { kind: String(starter.kind || 'starter').slice(0, 40), at, name } }),
     }
     await projects.insertOne(drive)
     await record({ action: 'project.created', target: target(drive), ...orgOf(drive) })
@@ -372,6 +390,11 @@ export function createProjectsCore({
     const drives = await projects.find({ _id: { $in: ids }, parentId: null }).toArray()
     const out = []
     for (const drive of drives) {
+      // a starter still untouched is not listed; one that holds something now is kept and listed
+      if (drive.starter) {
+        if (await untouchedStarter(drive)) continue
+        await settleStarter(drive._id)
+      }
       const role = await access.roleFor(who.user, drive._id, { token: who.token })
       if (role) out.push(projectView(drive, role, { appOrigin: appOrigin() }))
     }
@@ -449,6 +472,67 @@ export function createProjectsCore({
     })
     await fire(hooks.deleted, drive._id)
     return { deletedSlates: own.length, returnedSlates: others.length }
+  }
+
+  // Whether a starter drive is still as code made it (the top of this file): only such a drive is ever
+  // discarded or swept. A hook that fails counts as holding it.
+  async function untouchedStarter(drive) {
+    if (!drive?.starter || !isDrive(drive)) return false
+    if (drive.name !== drive.starter.name || drive.description) return false
+    if (drive.course?.path?.length) return false
+    const tree = await driveTree(drive._id)
+    if (tree.some((row) => row._id !== drive._id && !row.managedBy)) return false
+    const ids = tree.map((row) => row._id)
+    if (await slates.countDocuments({ projectId: { $in: ids } })) return false
+    if (await projectAccess.countDocuments({ projectId: drive._id })) return false
+    for (const fn of hooks.holds || []) {
+      const held = await Promise.resolve().then(() => fn(drive._id, ids)).catch(() => true)
+      if (held) return false
+    }
+    return true
+  }
+
+  /** A starter drive is the person's now (its way finished, or something put in it): its marker goes. */
+  async function settleStarter(projectId) {
+    if (typeof projectId !== 'string') return false
+    const out = await projects.updateOne({ _id: projectId, rootId: projectId, starter: { $exists: true } }, { $unset: { starter: '' } })
+    return Boolean(out?.modifiedCount ?? out?.matchedCount)
+  }
+
+  /**
+   * The way a starter was made for is left (the wizard cancelled): the drive goes now, only while it is
+   * its caller's own, still a starter and untouched. → { deleted } (false: it was kept, or not there).
+   */
+  async function discardStarter(principal, projectId) {
+    const who = await caller(principal)
+    const drive = typeof projectId === 'string' && PROJECT_ID.test(projectId) ? await projects.findOne({ _id: projectId }) : null
+    if (!drive || drive.ownerId !== who.user._id || !(await untouchedStarter(drive))) return { deleted: false }
+    await deleteDrive(drive)
+    await record({ action: 'project.deleted', target: target(drive), ...orgOf(drive), details: { count: 0, reason: `unused ${drive.starter.kind}` } })
+    return { deleted: true }
+  }
+
+  /**
+   * Every starter drive made more than olderThanMs ago: deleted when still untouched, else kept (settled).
+   * Runs hourly (meteor.js). → { deleted, kept }
+   */
+  async function sweepStarters({ olderThanMs = STARTER_SWEEP_HOURS * 3600000, limit = 200 } = {}) {
+    const cutoff = new Date(now().getTime() - olderThanMs)
+    const rows = await projects.find({ parentId: null, starter: { $exists: true }, 'starter.at': { $lt: cutoff } }, { limit }).toArray()
+    let deleted = 0
+    let kept = 0
+    for (const drive of rows) {
+      if (!isDrive(drive)) continue
+      if (await untouchedStarter(drive)) {
+        await deleteDrive(drive)
+        await record({ action: 'project.deleted', target: target(drive), ...orgOf(drive), actor: { kind: 'system' }, details: { count: 0, reason: `unused ${drive.starter.kind}` } })
+        deleted += 1
+      } else {
+        await settleStarter(drive._id)
+        kept += 1
+      }
+    }
+    return { deleted, kept }
   }
 
   // onlyIfEmpty: delete a folder only while it is empty, else refuse (never move its contents).
@@ -1052,6 +1136,10 @@ export function createProjectsCore({
     personLeftTeam,
     ownerJoinedTeam,
     folderIds,
+    untouchedStarter,
+    settleStarter,
+    discardStarter,
+    sweepStarters,
     hooks,
   })
 }

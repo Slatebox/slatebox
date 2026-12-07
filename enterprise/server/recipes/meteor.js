@@ -466,7 +466,16 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     },
     roleFor: (userId, projectId) => projects.roleFor(userId, projectId),
     projectName: async (projectId) => (await Projects.findOneAsync({ _id: projectId }, { fields: { name: 1 } }))?.name || null,
-    createProject: async (principal, name) => (await registry.run(principal, 'projects.create', { name: String(name).slice(0, 80) })).body?.projectId || null,
+    // a starter project (web/app/server/projects/core.mjs): out of the person's list until Turn on keeps it,
+    // deleted when the setup is left, swept after a day untouched
+    createProject: (principal, name) => projects.createStarter(principal, String(name).slice(0, 80), 'recipe install'),
+    settleProject: (projectId) => projects.settleStarter(projectId),
+    discardProject: (principal, projectId) => projects.discardStarter(principal, projectId),
+    projectNames: (userId) => projects.driveNames(userId),
+    installedFor: async (userId, recipeId) => {
+      const rows = await store.instances.find({ ownerId: userId, recipeId, state: { $ne: 'draft' } }, { projection: { projectId: 1, config: 1 }, limit: 50 }).toArray()
+      return Promise.all(rows.map(async (row) => ({ projectId: row.projectId, config: row.config || {}, projectName: (await Projects.findOneAsync({ _id: row.projectId }, { fields: { name: 1 } }))?.name || null })))
+    },
     libraryItem: async (principal, itemId) => {
       const { body } = await registry.run(principal, 'library.get', { itemId })
       return body?.item?.kind === 'recipe' ? { itemId: body.item.id, version: body.version?.n ?? null, title: body.item.title, spec: body.version?.content?.spec || null } : null
@@ -490,6 +499,8 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
   // A person's sign-in a recipe runs on stays while the recipe is live (the connectors' sweep).
   addCredentialUser(async (row) => (await store.instances.countDocuments({ ownerId: row.ownerId, state: { $in: ['active', 'paused', 'draft'] } })) > 0)
   projects.onDeleted?.((projectId) => service.onProjectDeleted(projectId))
+  // a starter project with a recipe turned on in it is the person's: never discarded or swept
+  projects.onHolds?.(async (_driveId, projectIds) => (await store.instances.countDocuments({ projectId: { $in: projectIds }, state: { $ne: 'draft' } })) > 0)
   // Someone unshared, lowered below editor or removed with their team: the recipes that run for them
   // there stop now (a run under way stops at its next step), not at their next run.
   projects.onAccessLost?.(({ projectId = null, userId = null } = {}) => service.ownerLostAccess(userId, projectId).catch((error) => console.warn('[recipes] ownerLostAccess failed', error?.message)))

@@ -8,6 +8,13 @@
 // Turn on writes the same fields recipes.update and recipes.activate always have. Which steps a
 // recipe shows is the pure plan (enterprise/common/recipes/install-plan.mjs).
 //
+// No stray projects (owner, 2026-12-07: an empty second "Living architecture: code" left in the sidebar by
+// a setup never turned on): a project the wizard makes is a starter (web/app/server/projects/core.mjs),
+// hidden from the person's projects until Turn on keeps it, deleted when the setup is left, and swept
+// after a day while still untouched. A second setup of a recipe for what an earlier one already reads
+// offers that one ("You already have ... Open it"); any other new project never takes a name the person
+// already has (the repository it reads goes after the recipe's name).
+//
 // A vendor's sign-in comes back here: GitHub's install screen carries the install's id in Slatebox's
 // signed state (vendors/github/routes.mjs), Slack and Linear carry the wizard's address on their
 // sign-in flow (signin.mjs returnTo); backFor / returnTo answer that address only for the install's
@@ -54,7 +61,11 @@ const isOption = (v) => ['boolean', 'number', 'string'].includes(typeof v) || (v
  *   connectUrl(userId, vendor, { installId }) → GitHub's install screen carrying the install (or null)
  *   pickerOptions(userId, picker, projectId) → [{ value, label }]
  *   roleFor(userId, projectId), projectName(projectId)
- *   createProject(principal, name) → projectId
+ *   createProject(principal, name) → projectId   (a starter: hidden until settleProject, gone at discardProject)
+ *   settleProject(projectId)                   the project is the person's now (Turn on)
+ *   discardProject(principal, projectId) → boolean   the setup was left: its project goes while untouched
+ *   projectNames(userId) → [name]               the projects the person owns (a new one never repeats a name)
+ *   installedFor(userId, recipeId) → [{ projectId, projectName, config }]   that recipe of theirs, turned on
  *   libraryItem(principal, itemId) → { itemId, version, title, spec } | null
  *   forkLibrary(principal, { itemId, projectId, name }) → { instanceId }
  *   slatesOf(instanceId) → [{ name, shareId }]   (the slates it keeps, for "Your slates are ready")
@@ -64,7 +75,7 @@ const isOption = (v) => ['boolean', 'number', 'string'].includes(typeof v) || (v
  * }
  */
 export function createInstallService(deps) {
-  const { installs, service, recipeFor, catalog, switches, clock = Date.now, connected = async () => false, connectUrl = async () => null, pickerOptions = async () => [], roleFor, projectName = async () => null, createProject, libraryItem = async () => null, forkLibrary = null, slatesOf = async () => [], projectSlates = null, isGuest = async () => false } = deps
+  const { installs, service, recipeFor, catalog, switches, clock = Date.now, connected = async () => false, connectUrl = async () => null, pickerOptions = async () => [], roleFor, projectName = async () => null, createProject, libraryItem = async () => null, forkLibrary = null, slatesOf = async () => [], projectSlates = null, isGuest = async () => false, settleProject = async () => false, discardProject = async () => false, projectNames = async () => [], installedFor = async () => [] } = deps
   const random = deps.random || randomBytes
   const builtinIds = () => new Set(catalog().map((m) => m.id))
   const now = () => new Date(clock())
@@ -427,14 +438,20 @@ export function createInstallService(deps) {
       const inbound = doc.recipeId === 'custom' ? doc.draftSpec?.when?.kind === 'inbound' : triggersFor(manifest, doc.updates !== false).some((t) => t.kind === 'inbound')
       const hook = inbound ? await service.hooksAdd(principal, { instanceId: doc.instanceId, direction: 'inbound' }).catch(() => null) : null
       await save(doc, { onAt: now(), runId: on?.runId || null })
+      // on: the project it made is the person's to keep (no longer a starter)
+      await Promise.resolve(settleProject(doc.projectId)).catch(() => false)
       return { ...(await view(principal, doc)), runId: on?.runId || null, ...(hook && { hook }) }
     },
 
-    /** Leave the setup: its record goes. A draft the preview made stays in its project, as "Finish setting up". */
+    /**
+     * Leave the setup (Cancel): its record goes. The project its preview made goes with its draft while
+     * nothing else is in it; a draft in a project the person chose stays there, as "Finish setting up".
+     */
     async abandon(principal, { installId } = {}) {
       const doc = await load(principal, installId)
       await installs.deleteOne({ _id: doc._id })
-      return { abandoned: true, instanceId: doc.instanceId || null, projectId: doc.projectId || null }
+      const discarded = !doc.onAt && wizardMade(doc) ? Boolean(await Promise.resolve(discardProject(principal, doc.projectId)).catch(() => false)) : false
+      return { abandoned: true, discarded, instanceId: discarded ? null : doc.instanceId || null, projectId: discarded ? null : doc.projectId || null }
     },
 
     /** An account deleted: every setup of that person's goes (users.delete, a member removed). */
@@ -459,8 +476,62 @@ export function createInstallService(deps) {
     },
   }
 
+  // The project this setup made itself (not one the person chose, nor a draft's own)
+  const wizardMade = (doc) => Boolean(doc.projectId) && !doc.where?.projectId
+
+  // What a recipe reads, as its picks say (repositories, channels, teams): one setup per person per recipe per source.
+  function sourcesOf(manifest, config) {
+    const out = []
+    for (const key of installBlock(manifest).picks) {
+      const picker = listedPicker(pickerOf(manifest.configSchema.properties[key]))
+      if (!picker || picker === 'slates') continue
+      for (const v of [].concat(config?.[key] ?? [])) if (typeof v === 'string' && v) out.push(v)
+    }
+    return out
+  }
+  const SOURCE_WORDS = { repos: 'repository', channels: 'channel', teams: 'team' }
+  const fold = (v) => String(v).trim().toLowerCase()
+  const sourceLabel = (sources) => (sources.length ? `${sources[0]}${sources.length > 1 ? ` +${sources.length - 1}` : ''}` : '')
+
+  // The person already has this recipe on for what this setup reads: that one is offered, never a second project.
+  async function offerInstalled(principal, doc, manifest) {
+    if (!doc.recipeId || doc.recipeId === 'custom') return
+    const mine = sourcesOf(manifest, configOf(doc))
+    if (!mine.length) return
+    const wanted = new Set(mine.map(fold))
+    const rows = await Promise.resolve(installedFor(principal.userId, doc.recipeId)).catch(() => [])
+    const found = (rows || []).find((row) => row?.projectId && sourcesOf(manifest, row.config).some((v) => wanted.has(fold(v))))
+    if (!found) return
+    const same = sourcesOf(manifest, found.config).filter((v) => wanted.has(fold(v)))
+    const picker = installBlock(manifest).picks.map((key) => listedPicker(pickerOf(manifest.configSchema.properties[key]))).find((p) => SOURCE_WORDS[p])
+    const name = found.projectName || installBlock(manifest).projectName
+    refuse(409, 'already_installed', `You already have ${name} for ${sourceLabel(same)}. Open it, or choose another ${SOURCE_WORDS[picker] || 'source'}.`, {
+      action: 'open-project', projectId: found.projectId, projectName: name, path: `/projects/${found.projectId}`,
+    })
+  }
+
+  // A new project's name: the recipe's (or the one the person gave), unless they already have a project of that
+  // name; then what it reads goes after it ("Living architecture: code · acme/api"), else a number.
+  async function distinctName(principal, base, manifest, doc) {
+    const taken = new Set(((await Promise.resolve(projectNames(principal.userId)).catch(() => [])) || []).map(fold))
+    const fits = (name) => !taken.has(fold(name))
+    if (fits(base)) return base
+    const label = sourceLabel(sourcesOf(manifest, configOf(doc)))
+    const named = label ? `${base} · ${label}`.slice(0, 80) : null
+    if (named && fits(named)) return named
+    for (let n = 2; n < 100; n += 1) {
+      const numbered = `${(named || base).slice(0, 74)} (${n})`
+      if (fits(numbered)) return numbered
+    }
+    return `${base.slice(0, 60)} ${Date.now().toString(36)}`
+  }
+
   // The project (a new one named after the recipe, or the one picked) and the draft, each made once.
   async function made(principal, doc, manifest) {
+    // the project it made earlier is gone (swept after a day untouched, or deleted): it is made again
+    if (wizardMade(doc) && !(await Promise.resolve(roleFor(principal.userId, doc.projectId)).catch(() => null))) {
+      await save(doc, { projectId: null, instanceId: null, previewedAt: null })
+    }
     if (!doc.projectId && !doc.where?.projectId) {
       const again = await earlierDraft(principal, doc)
       if (again) await save(doc, again)
@@ -468,7 +539,11 @@ export function createInstallService(deps) {
     if (!doc.projectId) {
       let projectId = doc.where?.projectId || null
       if (projectId) await editorOf(principal, projectId)
-      else projectId = await createProject(principal, doc.where?.newName || installBlock(manifest, { name: doc.draftSpec?.name }).projectName)
+      else {
+        await offerInstalled(principal, doc, manifest)
+        const base = doc.where?.newName || installBlock(manifest, { name: doc.draftSpec?.name }).projectName
+        projectId = await createProject(principal, await distinctName(principal, base, manifest, doc))
+      }
       if (!projectId) refuse(500, 'project_failed', 'The project could not be made. Try again.')
       await save(doc, { projectId })
     }
@@ -502,8 +577,9 @@ export function createInstallService(deps) {
       const found = await service.get(principal, row.instanceId).catch(() => null)
       const recipe = found?.recipe
       if (!recipe || !recipe.mine || recipe.state !== 'draft' || recipe.projectId !== row.projectId) continue
+      // only that draft (and the companions its settings made: Diagrams as code beside Living architecture: code)
       const others = await service.list(principal, row.projectId).catch(() => null)
-      if (!others || others.recipes.length !== 1) continue
+      if (!others || others.recipes.some((r) => r.instanceId !== row.instanceId && r.companionOf !== row.instanceId)) continue
       if ((await projectSlates(row.projectId).catch(() => 1)) !== 0) continue
       await installs.deleteOne({ _id: row._id })
       return { projectId: row.projectId, instanceId: row.instanceId }
