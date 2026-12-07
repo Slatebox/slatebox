@@ -1,13 +1,12 @@
 // What a slate in a project is, for the project page's kind icon and projects.items.list: what it was added from
-// the library as (libraryRef.kind, projects.items.add), else an infographic (it holds an infographic's record,
-// options.infographic), else what it was copied from the library as (libraryOrigin.kind), else a slate.
+// the library as (libraryRef.kind, projects.items.add), else what it was copied from the library as
+// (libraryOrigin.kind), else a slate. An infographic is a slate (§12, native slates): its provenance changes nothing.
 // Pure: the browser, the server and the tests read it.
 
-export const PROJECT_ITEM_KINDS = Object.freeze(['slate', 'infographic', 'component', 'presentation'])
+export const PROJECT_ITEM_KINDS = Object.freeze(['slate', 'component', 'presentation'])
 
 export const PROJECT_ITEM_WORDS = Object.freeze({
   slate: 'Slate',
-  infographic: 'Infographic',
   component: 'Smart component',
   presentation: 'Presentation',
 })
@@ -16,13 +15,12 @@ export const PROJECT_ITEM_WORDS = Object.freeze({
 export const ADDABLE_LIBRARY_KINDS = Object.freeze(['component', 'slate', 'presentation'])
 
 // The fields projectItemKind reads, for a projection.
-export const PROJECT_ITEM_FIELDS = Object.freeze({ libraryRef: 1, 'libraryOrigin.kind': 1, 'options.infographic.v': 1 })
+export const PROJECT_ITEM_FIELDS = Object.freeze({ libraryRef: 1, 'libraryOrigin.kind': 1 })
 
-/** The kind of one slate row: 'slate', 'infographic', 'component' or 'presentation'. */
+/** The kind of one slate row: 'slate', 'component' or 'presentation'. */
 export function projectItemKind(slate) {
   const ref = slate?.libraryRef?.kind
   if (PROJECT_ITEM_KINDS.includes(ref)) return ref
-  if (slate?.options?.infographic && typeof slate.options.infographic === 'object') return 'infographic'
   const origin = slate?.libraryOrigin?.kind
   if (PROJECT_ITEM_KINDS.includes(origin)) return origin
   return 'slate'

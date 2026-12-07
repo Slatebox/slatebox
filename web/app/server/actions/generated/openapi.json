@@ -44641,11 +44641,10 @@
                       "type": "string",
                       "enum": [
                         "slate",
-                        "infographic",
                         "component",
                         "presentation"
                       ],
-                      "description": "slate, infographic, component (a smart component's board) or presentation."
+                      "description": "slate (an infographic is a slate), component (a smart component's board) or presentation."
                     },
                     "name": {
                       "type": "string"
@@ -44699,11 +44698,10 @@
                       "type": "string",
                       "enum": [
                         "slate",
-                        "infographic",
                         "component",
                         "presentation"
                       ],
-                      "description": "slate, infographic, component (a smart component's board) or presentation."
+                      "description": "slate (an infographic is a slate), component (a smart component's board) or presentation."
                     },
                     "name": {
                       "type": "string"
@@ -44782,11 +44780,10 @@
               "type": "string",
               "enum": [
                 "slate",
-                "infographic",
                 "component",
                 "presentation"
               ],
-              "description": "slate, infographic, component (a smart component's board) or presentation."
+              "description": "slate (an infographic is a slate), component (a smart component's board) or presentation."
             }
           },
           {
@@ -44846,11 +44843,10 @@
                             "type": "string",
                             "enum": [
                               "slate",
-                              "infographic",
                               "component",
                               "presentation"
                             ],
-                            "description": "slate, infographic, component (a smart component's board) or presentation."
+                            "description": "slate (an infographic is a slate), component (a smart component's board) or presentation."
                           },
                           "libraryRef": {
                             "type": "object",
@@ -44863,11 +44859,10 @@
                                 "type": "string",
                                 "enum": [
                                   "slate",
-                                  "infographic",
                                   "component",
                                   "presentation"
                                 ],
-                                "description": "slate, infographic, component (a smart component's board) or presentation."
+                                "description": "slate (an infographic is a slate), component (a smart component's board) or presentation."
                               },
                               "rev": {
                                 "type": "integer"
