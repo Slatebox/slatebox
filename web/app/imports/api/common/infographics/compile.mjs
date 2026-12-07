@@ -417,9 +417,11 @@ function compileAt(content, options, titleScale) {
   tctx.titleAlign = centered ? 'center' : 'left'
   const titleKind = KINDS.title
   const titleW = heroBeside && sections.hero ? Math.round((W - 2 * M) * 0.56) : W - 2 * M
-  const titleH = titleKind.measure(sections.title.data, tctx).heightFor(titleW)
   // beside the title, the stack's hero leads on the left; the others' sits on the right
   const heroLeft = heroBeside && layout === 'stack'
+  // a hero on the title's right: the subtitle keeps clear of it (chrome.mjs HERO_CLEAR)
+  tctx.heroRight = Boolean(heroBeside && sections.hero && !heroLeft)
+  const titleH = titleKind.measure(sections.title.data, tctx).heightFor(titleW)
   const sideW = W - 2 * M - titleW - G
   const titleBox = { x: heroLeft && sections.hero ? M + sideW + G : M, y: M, w: titleW, h: titleH }
   place(sections.title, titleKind.layout(sections.title.data, titleBox, tctx), titleBox)

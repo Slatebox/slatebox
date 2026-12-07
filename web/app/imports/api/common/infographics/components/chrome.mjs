@@ -8,6 +8,9 @@ import { CREDIT_TEXT } from '../contract.mjs'
 
 // ─── title ───────────────────────────────────────────────────────────
 
+/** The share of the title column a subtitle leaves clear before a hero beside it on the right. */
+export const HERO_CLEAR = 0.14
+
 export const title = defineKind('title', {
   minW: 300,
   draw(data, box, ctx) {
@@ -60,7 +63,11 @@ export const title = defineKind('title', {
         s.note.y = bottom - s.h - 6 * ctx.scale
         parts.push(s)
       } else {
-        const s = textPart(ctx, { slot: 'subtitle', index: 0, role: 'subtitle', text: data.subtitle, style: sub, color: ctx.theme.colors.inkMuted, x: box.x, y: bottom - 4, w: box.w })
+        // With the hero beside the title on its right, the subtitle keeps a clear gutter before the picture: words the
+        // canvas wraps before its web font lands are drawn wider than they were measured, and the rag-vs-fine-tuning
+        // subtitle ran under the hero (PROD walk 2026-12-07) with 17px to spare.
+        const clear = ctx.heroRight ? Math.round(box.w * HERO_CLEAR) : 0
+        const s = textPart(ctx, { slot: 'subtitle', index: 0, role: 'subtitle', text: data.subtitle, style: sub, color: ctx.theme.colors.inkMuted, x: box.x, y: bottom - 4, w: box.w - clear })
         parts.push(s)
         bottom += s.h - STACK
       }
