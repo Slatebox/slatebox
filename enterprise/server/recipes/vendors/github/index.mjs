@@ -24,7 +24,7 @@ import { createGithubAppSettings, appOAuth, MANIFEST_CALLBACK_PATH } from './app
 import { createGithubClient, createInstallationGate, GithubError } from './client.mjs'
 import { checkHardLimits, performWrite } from './perform.mjs'
 import { githubRoutes, signState } from './routes.mjs'
-import { createGithubStores } from './store.mjs'
+import { createGithubStores, keptPermissions } from './store.mjs'
 
 // Back to Admin › AI control › Integration apps (the tab by ?tab=), saying how it went.
 export const ADMIN_BACK = (status) => `/admin/ai?tab=integration-apps&github=${status}`
@@ -133,7 +133,7 @@ export function createVendor(deps) {
         async installationInfo(installationId) {
           const info = await tokens.installation(installationId)
           const repos = (await installationRepos(installationId)) || []
-          return { account: info.account?.login ?? null, accountType: info.account?.type ?? null, suspended: Boolean(info.suspended_at), allRepos: info.repository_selection === 'all', repos }
+          return { account: info.account?.login ?? null, accountType: info.account?.type ?? null, suspended: Boolean(info.suspended_at), allRepos: info.repository_selection === 'all', repos, permissions: keptPermissions(info.permissions) }
         },
         later,
         log,
@@ -215,17 +215,26 @@ export function createVendor(deps) {
       if (!holds) return out
       const installationId = String(holds._id ?? holds.installationId)
       Object.assign(out, { installed: true, installationId })
-      const owner = String(holds.account || repo.split('/')[0])
-      out.settingsUrl = holds.accountType === 'Organization' ? `https://github.com/organizations/${encodeURIComponent(owner)}/settings/installations/${encodeURIComponent(installationId)}` : `https://github.com/settings/installations/${encodeURIComponent(installationId)}`
+      // GitHub's own record of the installation now (App JWT, a read): what it was granted and whose it
+      // is; else the kept record (forUser lists neither the account type nor the permissions)
+      const live = await tokens.installation(installationId).catch(() => null)
+      const kept = (await stores.installations.get(installationId).catch(() => null)) || {}
+      const owner = String(live?.account?.login || holds.account || repo.split('/')[0])
+      const accountType = live?.account?.type || kept.accountType || null
+      out.settingsUrl = accountType === 'Organization' ? `https://github.com/organizations/${encodeURIComponent(owner)}/settings/installations/${encodeURIComponent(installationId)}` : `https://github.com/settings/installations/${encodeURIComponent(installationId)}`
       const client = clientFor(installationId, { base: await apiBase() })
       const info = await client.repo(repo).catch(() => null)
       if (!info) return out
       out.canRead = true
       out.private = Boolean(info.private)
       out.defaultBranch = info.default_branch || null
-      // the installation's own permissions (GitHub answers them on the installation, kept from its webhook)
-      const perms = holds.permissions || null
-      out.canWrite = perms ? perms.contents === 'write' && perms.pull_requests === 'write' : Boolean(info.permissions?.push ?? true)
+      // The installation's granted permissions: GitHub's answer now, else the ones kept from its webhook.
+      // Never the repository's permissions.push (GET /repos under the installation token): it is not
+      // the App's grant, and on PROD it read false for an installation with contents:write, so the
+      // dogfood install was told the App could not write (2026-12-06). Unknown: the write itself
+      // says app_cannot_write if GitHub refuses it.
+      const perms = keptPermissions(live?.permissions) || keptPermissions(kept.permissions)
+      out.canWrite = perms ? perms.contents === 'write' && perms.pull_requests === 'write' : true
       const name = branch || out.defaultBranch
       if (name) {
         const b = await client.branch(repo, name).catch(() => null)

@@ -21,6 +21,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { githubHeaders, readRawBody, verifyGithubSignature } from './verify.mjs'
 import { userInstallations } from './app.mjs'
+import { keptPermissions } from './store.mjs'
 
 export const GITHUB_PATHS = Object.freeze({ events: '/integrations/github/events', installed: '/integrations/github/installed' })
 const STATE_MINUTES = 30
@@ -141,6 +142,8 @@ export function githubRoutes(deps) {
         await stores.installations.upsert(installationId, {
           account: clip(body.installation.account?.login, 100), accountType: clip(body.installation.account?.type, 20),
           suspended: false, allRepos: body.installation.repository_selection === 'all',
+          // what the installation was granted (created, new_permissions_accepted, unsuspend...): Sync to GitHub's write check reads it
+          ...(keptPermissions(body.installation.permissions) && { permissions: keptPermissions(body.installation.permissions) }),
           ...(Array.isArray(body.repositories) && { repos: body.repositories.map((r) => r.full_name).filter(Boolean) }),
         })
       })
@@ -176,6 +179,7 @@ export function githubRoutes(deps) {
     const info = await deps.installationInfo(installationId)
     await stores.installations.upsert(installationId, {
       account: clip(info.account, 100), accountType: clip(info.accountType, 20), suspended: Boolean(info.suspended), allRepos: Boolean(info.allRepos), repos: info.repos || [],
+      ...(keptPermissions(info.permissions) && { permissions: keptPermissions(info.permissions) }),
     })
   }
 
