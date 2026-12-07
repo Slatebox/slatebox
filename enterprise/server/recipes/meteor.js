@@ -355,6 +355,8 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
       if (!pull) return null
       return { state: pull.merged || pull.merged_at ? 'merged' : pull.state === 'closed' ? 'closed' : 'open', base: pull.base?.ref ?? null, mergedAt: pull.merged_at ?? null }
     },
+    // the bell only for a person who can still see the keeper's project
+    canSee: async (userId, projectId) => Boolean(projectId && (await projects.roleFor(userId, projectId))),
     recipePath: (instance) => (instance.projectId ? `/projects/${encodeURIComponent(instance.projectId)}?tab=recipes&recipe=${encodeURIComponent(instance._id)}` : null),
     log,
   })

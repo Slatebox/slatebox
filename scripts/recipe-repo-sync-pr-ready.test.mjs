@@ -56,7 +56,7 @@ function collection(rows = []) {
   }
 }
 
-function world({ pull = null } = {}) {
+function world({ pull = null, canSee = null } = {}) {
   let now = T0
   const instances = collection([
     { _id: 'k1', recipeId: KEEPER, ownerId: 'u1', projectId: 'p1', config: { repo: 'Slatebox/slatebox', branch: 'slatebox/architecture' }, sourceIds: ['src1'], lastRun: { runId: 'run1' } },
@@ -75,6 +75,7 @@ function world({ pull = null } = {}) {
     notice: async (instanceId, userId, text) => { notices.push({ instanceId, userId, text }) },
     pullState: async (keeper, number) => { pulls.push(number); return typeof pull === 'function' ? pull(number) : pull },
     recipePath: (i) => `/projects/${i.projectId}?tab=recipes&recipe=${i._id}`,
+    ...(canSee && { canSee }),
   })
   const keeper = () => instances.rows.find((r) => r._id === 'k1')
   const source = () => instances.rows.find((r) => r._id === 'src1')
@@ -185,6 +186,33 @@ test('3. merged, found on the next run (no webhook): settled, then the next pull
   assert.equal(w.keeper().pullRequest.number, 91)
   assert.equal(w.bell.length, 2)
   assert.equal(w.bell[1].text, 'Your architecture diagrams are ready to merge: pull request #91 in Slatebox/slatebox')
+})
+
+test('permissions: the bell only for a person who can still see the project; a take-over still resolves the first notification', async () => {
+  // the owner loses the project between the run and the reminder: no reminder
+  const access = new Set(['u1:p1'])
+  const w = world({ pull: { state: 'open' }, canSee: async (userId, projectId) => access.has(`${userId}:${projectId}`) })
+  await w.run(opened())
+  assert.equal(w.bell.length, 1)
+  w.later(60 * 60 * 1000)
+  await w.run(opened(86, 'c2'))
+  access.delete('u1:p1')
+  w.later(DAY)
+  await w.pr.sweep()
+  assert.equal(w.bell.length, 1, 'no reminder to a person who can no longer see the project')
+  // a keeper stopped for lost access tells nobody, even if the check would pass
+  access.add('u1:p1')
+  w.keeper().state = 'blocked_access'
+  w.later(DAY)
+  w.keeper().pullRequest.changedAt = w.now()
+  await w.pr.sweep()
+  assert.equal(w.bell.length, 1, 'a keeper stopped for lost access sends no reminder')
+  // someone else takes it over: the merge still resolves the notification its first person got
+  w.keeper().state = 'active'
+  w.keeper().ownerId = 'u2'
+  await w.pr.closed({ selector: {}, repo: 'Slatebox/slatebox', number: 86, merged: true, base: 'main' })
+  assert.equal(w.bell[0].userId, 'u1')
+  assert.equal(w.bell[0].resolved, 'merged', 'the first person\'s notification shows Merged after a take-over')
 })
 
 test('only a done pull request write counts; other recipes and commits are not touched', async () => {

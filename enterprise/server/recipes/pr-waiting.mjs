@@ -47,11 +47,12 @@ const keyOf = (pr) => `${pr.repo}#${pr.number}`
  *   notice(instanceId, ownerId, text)   one line in a recipe's status-slate chat (meteor.js notify)
  *   pullState(keeper, number) → { state: 'open' | 'merged' | 'closed', base, mergedAt } | null   (GitHub, read only)
  *   recipePath(instance) → the recipe in its project's Recipes tab
+ *   canSee(userId, projectId) → whether the person may still see the keeper's project (projects.roleFor)
  *   clock
  * }
  */
 export function createPrWaiting(deps) {
-  const { instances, runs, messages, notice = async () => {}, pullState = async () => null, recipePath = () => null, clock = Date.now, log = () => {} } = deps
+  const { instances, runs, messages, notice = async () => {}, pullState = async () => null, recipePath = () => null, canSee = async () => true, clock = Date.now, log = () => {} } = deps
 
   async function save(keeper, pr) {
     await instances.updateOne({ _id: keeper._id }, { $set: { pullRequest: pr } })
@@ -62,11 +63,16 @@ export function createPrWaiting(deps) {
   // The recipe the person goes to: the one it syncs for (else the keeper itself).
   const recipeOf = (keeper) => ({ _id: sourcesOf(keeper)[0] || keeper._id, projectId: keeper.projectId })
 
+  // This keeper's notifications about this pull request, whoever they went to (a take-over changes ownerId).
+  const aboutIt = (keeper, pr) => ({ 'about.kind': PR_NOTICE_KIND, 'about.key': keyOf(pr), 'about.keeperId': keeper._id })
+
   async function tell(keeper, pr, why) {
-    if (!keeper.ownerId) return
+    // only a person who can still see the project (a keeper stopped for lost access tells nobody)
+    if (!keeper.ownerId || keeper.state === 'blocked_access' || keeper.state === 'deleted') return
+    if (!(await Promise.resolve(canSee(keeper.ownerId, keeper.projectId)).catch(() => false))) return
     const now = clock()
     // a reminder takes the place of the one before it (one line in the bell per pull request)
-    await messages.update({ userId: keeper.ownerId, 'about.kind': PR_NOTICE_KIND, 'about.key': keyOf(pr), read: false }, { read: true })
+    await messages.update({ ...aboutIt(keeper, pr), read: false }, { read: true })
     const open = recipePath(recipeOf(keeper))
     await messages.insert({
       userId: keeper.ownerId, timestamp: now, read: false, priority: 5, type: 'system',
@@ -85,7 +91,7 @@ export function createPrWaiting(deps) {
     const now = clock()
     const done = { ...pr, state: merged ? 'merged' : 'closed', base: base || pr.base || null, closedAt: now, ...(merged && { mergedAt: mergedAt ? new Date(mergedAt).getTime() : now }) }
     await save(keeper, done)
-    await messages.update({ userId: keeper.ownerId, 'about.kind': PR_NOTICE_KIND, 'about.key': keyOf(pr) }, { read: true, resolved: done.state, resolvedAt: now, ...(merged && { details: mergedNoticeText(done) }) })
+    await messages.update(aboutIt(keeper, pr), { read: true, resolved: done.state, resolvedAt: now, ...(merged && { details: mergedNoticeText(done) }) })
     if (merged) {
       const text = mergedNoticeText(done)
       for (const id of [keeper._id, ...sourcesOf(keeper)]) await notice(id, keeper.ownerId, text).catch(() => {})
