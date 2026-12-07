@@ -20,6 +20,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.15.1] - 2026-12-07
+
+### Fixed
+
+- **infographics:** native-slate walk fixes (picture over artwork, relayout past 50 ops, v1 migration conflict) ([817aef68](https://github.com/Slatebox/slatebox/commit/817aef68632670b7374388ad4112c1e4338aa80e))
+
 ## [2.15.0] - 2026-12-07
 
 ### Added
@@ -3010,7 +3016,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.15.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.15.1...HEAD
+[2.15.1]: https://github.com/Slatebox/slatebox/compare/v2.15.0...v2.15.1
 [2.15.0]: https://github.com/Slatebox/slatebox/compare/v2.14.3...v2.15.0
 [2.14.3]: https://github.com/Slatebox/slatebox/compare/v2.14.2...v2.14.3
 [2.14.2]: https://github.com/Slatebox/slatebox/compare/v2.14.1...v2.14.2
