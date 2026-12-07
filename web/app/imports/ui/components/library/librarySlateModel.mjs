@@ -3,17 +3,17 @@
 // its sources, where Open a copy goes, and the words around them. An infographic is an ordinary slate: its "infographic"
 // is a format and a tag (search still finds it by that word), never a kind of its own. Pure, so node tests read it.
 import { publicSources, webAddress } from '../../../api/common/infographics/public-sources.mjs'
+import { FORMAT_LABELS, formatOf } from '../../../api/common/library-model.mjs'
 
 /** The kinds the item page and the full view draw live: every kind whose content is a slate. */
 export const LIVE_SLATE_KINDS = Object.freeze(['slate', 'presentation', 'infographic'])
 export const showsLiveSlate = (item) => LIVE_SLATE_KINDS.includes(item?.kind)
 
-/** An infographic slate: the format (I2), the tag, or an item published before infographics were slates. */
-export const isInfographicSlate = (item) => Boolean(item) && (item.format === 'infographic' || item.kind === 'infographic' ||
-  (Array.isArray(item.tags) && item.tags.includes('infographic')))
+/** An infographic slate: the format (I2), or an item published before infographics were slates (kind infographic). */
+export const isInfographicSlate = (item) => Boolean(item) && (formatOf(item) === 'infographic' || item.kind === 'infographic')
 
 /** The chip beside the kind on a card and the item page: "Infographic slate", or null. */
-export const formatChip = (item) => (isInfographicSlate(item) ? 'Infographic slate' : null)
+export const formatChip = (item) => (isInfographicSlate(item) ? FORMAT_LABELS.infographic : null)
 
 /** What the kind reads as: an infographic is a slate. */
 export const kindNameOf = (item, names = {}) => (item?.kind === 'infographic' ? (names.slate || 'Slate') : (names[item?.kind] || ''))
@@ -41,15 +41,21 @@ export function itemSources(content) {
   return publicSources(facts).map(({ title, url }) => ({ title, ...(url && { url }) }))
 }
 
+/** The in-app path of a copy's address (I3 url: '<origin>/canvas/<shareId>', or the path alone), or null. */
+export function canvasPathOf(url) {
+  if (typeof url !== 'string' || !url) return null
+  let path
+  try { path = new URL(url, 'http://app.invalid').pathname } catch { return null }
+  return /^\/canvas\/[A-Za-z0-9_-]+$/.test(path) ? path : null
+}
+
 /**
- * Where Open a copy goes once library.fork answers: the copy's own address (I3: { shareId, url, title }), a course's
- * project, or /canvas/<shareId> from an older server. `team` opens the copy with Share at its team step.
+ * Where Open a copy goes once library.fork answers: a course's project, the copy's own address (I3: { shareId, url,
+ * title }: its path, so the app opens it in place), or /canvas/<shareId> from an older server.
  */
-export function copyDestination(made, { team = false } = {}) {
+export function copyDestination(made) {
   if (made?.projectId) return `/projects/${made.projectId}`
-  const url = typeof made?.url === 'string' && /^\/canvas\/[A-Za-z0-9_-]+$/.test(made.url) ? made.url : made?.shareId ? `/canvas/${made.shareId}` : null
-  if (!url) return null
-  return team ? `${url}?share=team` : url
+  return canvasPathOf(made?.url) || (made?.shareId ? `/canvas/${encodeURIComponent(made.shareId)}` : null)
 }
 
 /** The line under Open a copy. */
@@ -83,15 +89,4 @@ export function viewerSlate(content, { key = 'item', title = '' } = {}) {
     options: { ...options, name: options.name || title, containerStyle: { backgroundColor: '#ffffff', ...(options.containerStyle || {}) } },
     nodes: Array.isArray(slate.nodes) ? slate.nodes : [],
   }
-}
-
-/**
- * /infographics: the library searched for the word (an infographic slate carries it as its tag and format, I2), keeping a
- * topic or sort from the address; a search of the person's own (?q=okr) is kept as theirs. No kind: infographics are slates.
- */
-export function infographicsLibraryPath(search = '') {
-  const params = new URLSearchParams(search)
-  params.delete('kind')
-  if (!params.get('q')?.trim()) params.set('q', 'infographic')
-  return `/library?${params.toString()}`
 }

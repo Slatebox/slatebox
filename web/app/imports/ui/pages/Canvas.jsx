@@ -173,8 +173,8 @@ import LibrarySlot from '../components/library/LibrarySlot'
 import { reloadPage } from '../voice/voiceReload'
 import MadeWithSlatebox from '../components/MadeWithSlatebox'
 import { canvasSurface, showMadeWith } from '../../api/common/made-with.mjs'
-import useInfographicSections from '../components/infographics/useInfographicSections'
-import { infographicsHere } from '../../api/common/infographics/flag.mjs'
+import LazyFactsPanel from '../components/infographics/LazyFactsPanel'
+import { slateCarriesFacts } from '../components/infographics/factsModel.mjs'
 import { cullView, editorCullOn, rectOfNote, uncullView } from '../common/viewCull.mjs'
 import { noteIdsKey } from '../common/noteIdsKey.mjs'
 
@@ -247,10 +247,12 @@ export default function Canvas() {
 
   const theme = useTheme()
   const slate = React.useRef(null)
-  // An infographic's sections follow the person's edits: a number edited redraws its mark (A1).
-  // A changed number drops its source until the person says it still holds (the snackbar below asks).
-  const [sourceAsk, setSourceAsk] = React.useState(null)
-  const infographicSections = useInfographicSections(slate, { onConfirm: (ask) => setSourceAsk({ ...ask, key: Date.now() }) })
+  // A slate whose notes carry facts (an infographic slate): Facts and sources, a panel over it (FactsPanel). Editing the
+  // slate is ordinary editing: nothing listens to the edits, lays the page out again or puts a deleted note back.
+  const [factsHere, setFactsHere] = React.useState(false)
+  const factsHereRef = React.useRef(false)
+  factsHereRef.current = factsHere
+  const [factsVersion, setFactsVersion] = React.useState(0)
   const [nativeBoard,setNativeBoard] = React.useState(null)
   // A start conversation's plan just built (StartTalkPanel's Build it, then a reload): its drawing is asked of Ask Slatebox
   // once, as a starter is, so the person sees the preview and keeps it or not.
@@ -664,9 +666,12 @@ export default function Canvas() {
         markGuestEdit(id, pkg.type)
         // a note added, removed or relinked: the slate trail looks again (a new drill-in note shows its pile and the breadcrumb)
         if (TRAIL_EDITS.has(pkg.type)) slateTrailEditRef.current?.()
-        // an infographic's sections follow edits only where infographics are turned on (infographics/flag.mjs);
-        // off, its notes are ordinary notes
-        if (pkg.type && !viewEvents.has(pkg.type) && infographicsHere()) infographicSections.onPackage(pkg)
+        // notes that carry facts (pasted, or an agent's infographic landed): Facts and sources shows; a fact's words
+        // changed: its panel reads the facts again when open. Nothing else follows the edit.
+        if (pkg.type && !viewEvents.has(pkg.type)) {
+          if (!factsHereRef.current && slateCarriesFacts(slate.current)) setFactsHere(true)
+          else if (factsHereRef.current && pkg.type === 'onNodeTextChanged') setFactsVersion((n) => n + 1)
+        }
         async function save() {
           // A pan can debounce a note edit into the same save. Clear only the edit this snapshot includes.
           const edit = pendingEdit
@@ -1064,6 +1069,7 @@ export default function Canvas() {
     // A first-run slate (methods/first-slate.js): the toolbar's one-time Share label reads it.
     slate.current.firstRun = sBase.options?.firstRun ?? null
     slate.current.workshopTitled = workshopNamesSlate(sBase)
+    setFactsHere(slateCarriesFacts(sBase))
     setNativeBoard({...sBase, routeKey:id, boardIds:slateBoards(sBase).map(board=>board.id), canConverse:Boolean(Meteor.userId() && !asEmbed && !sBase.options?.isEmbedded &&
       (isNew || Meteor.userId()===sBase.userId || accessLevel.current.isEditable))})
     // A workshop's conversation starts open beside a wide canvas. On a phone the canvas keeps
@@ -2159,12 +2165,6 @@ export default function Canvas() {
           {workshopSlate && (shaped => <Snackbar data-shape-notice key={shaped.shapeNotice?.key} open={Boolean(shaped.shapeNotice)} message={shaped.shapeNotice?.text}
             onClose={(_, reason) => { if (reason !== 'clickaway') shaped.clearShapeNotice?.() }} autoHideDuration={5000} aria-hidden="true"
             anchorOrigin={{ vertical: phone ? 'top' : 'bottom', horizontal: 'center' }} sx={phone ? { top: '64px !important' } : undefined} />)(boards.find(board => board.shapeNotice) ?? workshop)}
-          {/* An infographic number the person changed: it is marked unsourced unless they say its source still holds. */}
-          <Snackbar data-infographic-source key={sourceAsk?.key} open={Boolean(sourceAsk)} autoHideDuration={12000}
-            message={sourceAsk ? `You changed a number. Does ${sourceAsk.source?.title || 'its source'} still back it? Until you say so it is marked as having no source.` : ''}
-            onClose={(_, reason) => { if (reason !== 'clickaway') setSourceAsk(null) }}
-            action={sourceAsk ? <Button size="small" color="inherit" data-infographic-source-keep onClick={() => { const ask = sourceAsk; setSourceAsk(null); ask.keep?.() }}>Keep the source</Button> : null}
-            anchorOrigin={{ vertical: phone ? 'top' : 'bottom', horizontal: 'center' }} sx={phone ? { top: '64px !important' } : undefined} />
           {/* A video link that could not become a video note, said in plain words (the same place). */}
           <Snackbar data-media-notice key={mediaNotice?.key} open={Boolean(mediaNotice)} message={mediaNotice?.text}
             onClose={(_, reason) => { if (reason !== 'clickaway') setMediaNotice(null) }} autoHideDuration={5000}
@@ -2386,6 +2386,7 @@ export default function Canvas() {
       )}
       {slate.current && <SlateOperationListener slate={slate.current} revision={loadedRevision.current} />}
       {slate.current && <AgentPresenceListener slate={slate.current} canEdit={!viewOnly && !commentOnly} />}
+      {slate.current && factsHere && id && !asEmbed && !phoneView && <LazyFactsPanel shareId={id} canEdit={!viewOnly && !commentOnly} version={factsVersion} />}
       {/* Who's on the slate, beside Undo and Redo: people, agents, the agents menu (their details, Agent tasks,
           + Invite agent, Pause all agents) and a badge when tasks wait. A phone viewing only sees who's here. */}
       {slate.current && (

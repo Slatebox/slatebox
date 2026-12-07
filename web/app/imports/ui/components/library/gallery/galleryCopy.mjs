@@ -33,14 +33,14 @@ export const emptyCategory = (filters, facets) => Boolean(filters?.category && !
 /** Which list a set of facets counts (its kind and words): another tab's counts never drop this tab's category. */
 export const facetScope = ({ kind, q } = {}) => `${kind || ''}|${(q || '').trim()}`
 export const SORTS = Object.freeze([{ id: 'new', label: 'New' }, { id: 'popular', label: 'Most used' }])
-export const KIND_NAMES = Object.freeze({ component: 'Smart component', slate: 'Slate', presentation: 'Presentation', recipe: 'Recipe', course: 'Course', infographic: 'Infographic' })
+// An infographic is a slate (its format says so, formatChip): an item stored before then reads as a slate too.
+export const KIND_NAMES = Object.freeze({ component: 'Smart component', slate: 'Slate', presentation: 'Presentation', recipe: 'Recipe', course: 'Course', infographic: 'Slate' })
 /**
- * The kind tabs: Infographics (after Presentations) only where infographics are turned on, and Recipes only where
- * recipes run here (library.stats counts each only then), so a locked install never shows a dead tab.
+ * The kind tabs: Recipes only where recipes run here (library.stats counts them only then), so a locked install never
+ * shows a dead tab. Infographics are slates (the Slates tab; /infographics searches for them): no tab of their own.
  */
-export const kindTabsFor = ({ recipes = false, infographics = false } = {}) => [
+export const kindTabsFor = ({ recipes = false } = {}) => [
   ...KIND_TABS,
-  ...(infographics ? [{ id: 'infographic', label: 'Infographics' }] : []),
   ...(recipes ? [{ id: 'recipe', label: 'Recipes' }] : []),
 ]
 /** What the library page reads from library.stats: which optional tabs this server shows. */
@@ -50,7 +50,7 @@ export const tabsShown = (stats) => ({ recipes: Number.isInteger(stats?.recipes)
 export function presentationBadge(item) {
   if (!hasPresentation(item)) return null
   const steps = Number.isInteger(item.preview?.steps) && item.preview.steps > 0 ? item.preview.steps : 0
-  const what = item.kind === 'infographic' ? 'infographic' : 'slate'
+  const what = item.kind === 'infographic' || item.format === 'infographic' ? 'infographic slate' : 'slate'
   return {
     label: PRESENTATION_BADGE,
     ariaLabel: `This ${what} has a presentation${steps ? ` of ${plural(steps, 'step')}` : ''}`,
@@ -66,8 +66,9 @@ export const playPath = (item) => `/library/${encodeURIComponent(item?.slug ?? '
  * where infographics are made here (making); a server that only holds them (self-hosted, making off) says where to get them.
  */
 export function emptyTabText(filters = {}, { making = true } = {}) {
+  // /infographics searches for the word (infographicsPath): with none yet, how to add one
+  if (filters.q === 'infographic' || filters.kind === 'infographic') return making ? 'Make an infographic in Ask Slatebox, then publish it here.' : 'Get infographics from the Slatebox library, or publish one you copied.'
   if (filters.q) return `Nothing matches “${filters.q}”.`
-  if (filters.kind === 'infographic') return making ? 'Make an infographic in Ask Slatebox, then publish it here.' : 'Get infographics from the Slatebox library, or publish one you copied.'
   return 'Nothing has been published in this part of the library yet.'
 }
 const VENDOR_NAMES = Object.freeze({ github: 'GitHub', linear: 'Linear', slack: 'Slack', google: 'Google' })
@@ -158,7 +159,7 @@ export function previewLabel(item) {
   const p = item?.preview ?? {}
   if (item?.kind === 'recipe') return `The recipe ${item?.title ?? ''}: ${recipeTrigger(item)}. ${recipeFace(item)}`.trim()
   if (item?.kind === 'course') return `The overview of the course ${item?.title ?? ''}${p.steps ? `, ${plural(p.steps, 'step')}` : ''}`.trim()
-  const what = item?.kind === 'component' ? 'board' : item?.kind === 'presentation' ? 'presentation' : item?.kind === 'infographic' ? 'infographic' : 'slate'
+  const what = item?.kind === 'component' ? 'board' : item?.kind === 'presentation' ? 'presentation' : item?.kind === 'infographic' || item?.format === 'infographic' ? 'infographic slate' : 'slate'
   return `A picture of the ${what} ${item?.title ?? ''}${p.notes ? `, ${plural(p.notes, item?.kind === 'component' ? 'card' : 'note')}` : ''}`.trim()
 }
 
@@ -234,9 +235,13 @@ export function forkErrorText(error) {
   return error?.reason || error?.message || 'That didn’t work. Try again in a moment.'
 }
 
-/** /infographics → the library's Infographics tab, keeping a search or topic from the address (?q=, ?category=, ?sort=). */
+/**
+ * /infographics → the library searched for infographic slates (an infographic is a slate: the word is its tag and format),
+ * keeping a topic or sort from the address and a search of the person's own (?q=okr). No kind: they are slates.
+ */
 export function infographicsPath(search = '') {
   const params = new URLSearchParams(search)
-  params.set('kind', 'infographic')
+  params.delete('kind')
+  if (!params.get('q')?.trim()) params.set('q', 'infographic')
   return `/library?${params.toString()}`
 }

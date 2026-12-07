@@ -1,7 +1,8 @@
 // What every infographic export reads from the slate, in one pure module the browser (Export,
 // the picker) and the server (infographics.export, Send to Canva) share
 // (docs/infographics-contract.md §7):
-//   frameOf: the artboard (the record's frame box, else the frame note's box).
+//   frameOf: the artboard: the section groups' bounds as the slate is now (an infographic is an ordinary slate: a
+//     section moved or a note added on the page is in it), else an older record's frame box or frame note.
 //   usedFontsOf: every face the infographic draws and the characters it draws in each, after text
 //     transforms: what the server subsets (server/infographics/export.mjs subsetFonts). The engine's
 //     own fontsUsed does the same once it ships; until then nothing here imports a new engine name.
@@ -10,7 +11,7 @@
 //     painted in (the PPTX writer's svgBlip and its PNG fallback).
 //   exportNameOf / CANVA_LABELS: file names and the words the menu uses.
 // Pure: no Meteor, no engine import.
-import { FRAME_PRESETS, SLATE_KEY, RECORD_VERSION } from '../../../api/common/infographics/contract.mjs'
+import { FRAME_PRESETS, LEGACY_RECORD_VERSION, SLATE_KEY, RECORD_VERSION } from '../../../api/common/infographics/contract.mjs'
 
 /** What the menu and the Canva hand-off call each target. "as a graphic" is never called editable. */
 export const CANVA_LABELS = Object.freeze({
@@ -27,17 +28,46 @@ export const EXPORT_LABELS = Object.freeze({
 const finite = (n) => typeof n === 'number' && Number.isFinite(n)
 const validBox = (b) => b && finite(b.x) && finite(b.y) && finite(b.width) && finite(b.height) && b.width > 0 && b.height > 0
 
-/** The slate's infographic record, or null. */
+/**
+ * What an export reads of a slate's infographic: its v2 provenance as { v, content, look, provenance } (the content's
+ * title, key message and facts), or an older v1 record as it is (copies made before native slates, until migrated);
+ * null for any other slate.
+ */
 export function recordOf(slate) {
   const record = slate?.options?.[SLATE_KEY]
-  return record && record.v === RECORD_VERSION ? record : null
+  if (record?.v === RECORD_VERSION && record.provenance && typeof record.provenance === 'object') {
+    return { v: RECORD_VERSION, content: record.provenance.content || null, look: record.provenance.look || {}, provenance: record.provenance }
+  }
+  return record && record.v === LEGACY_RECORD_VERSION ? record : null
 }
 
 const noteOptions = (slate) => (Array.isArray(slate?.nodes) ? slate.nodes : []).map((n) => n?.options).filter(Boolean)
 const boxOf = (o) => ({ x: Number(o.xPos ?? o.x) || 0, y: Number(o.yPos ?? o.y) || 0, width: Number(o.width) || 0, height: Number(o.height) || 0 })
 
-/** The artboard, in canvas units: the record's frame box; else its frame note's box; else the frame note by role; else null. */
+const meets = (a, b) => a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
+const union = (boxes) => {
+  const list = boxes.filter(validBox)
+  if (!list.length) return null
+  const x = Math.min(...list.map((b) => b.x))
+  const y = Math.min(...list.map((b) => b.y))
+  return { x, y, width: Math.max(...list.map((b) => b.x + b.width)) - x, height: Math.max(...list.map((b) => b.y + b.height)) - y }
+}
+const onPage = (o) => Boolean(o.groupId || o.sbPart?.section || o.sbRole === 'backdrop' || o.sbPart?.slot === 'backdrop')
+
+/**
+ * The artboard, in canvas units. A native infographic slate: the bounds of its section groups and backdrop as they
+ * are now, grown to take in any note that reaches onto them (a note the person added on the page). An older slate:
+ * its record's frame box; else its frame note's box; else the frame note by role. Else null (the whole slate).
+ */
 export function frameOf(slate) {
+  const all = noteOptions(slate)
+  const page = all.filter(onPage)
+  // a slate before native slates keeps its locked frame note: its record's artboard below
+  let bounds = union(page.map(boxOf))
+  if (bounds && !all.some((o) => o.locked && o.sbRole === 'frame')) {
+    for (const o of all) if (!onPage(o) && validBox(boxOf(o)) && meets(boxOf(o), bounds)) bounds = union([bounds, boxOf(o)])
+    return bounds
+  }
   const record = recordOf(slate)
   const box = record?.frame?.box
   if (validBox(box)) return { ...box }
@@ -57,7 +87,6 @@ export function frameOf(slate) {
 /** The frame preset's size for a preset id (portrait when unknown). */
 export const presetSize = (preset) => FRAME_PRESETS[preset] || FRAME_PRESETS.portrait
 
-const meets = (a, b) => a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
 
 /** The notes drawn inside the frame (all notes when there is no frame). */
 export function notesInFrame(slate, frame = frameOf(slate)) {

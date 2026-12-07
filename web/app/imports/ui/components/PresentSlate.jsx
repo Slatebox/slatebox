@@ -62,7 +62,7 @@ import { hasStyleOriginal, isBakedDeck, ownNotesOf, playsLook, revertToOriginal,
 import { layoutOfNodes } from '../../api/common/slate-layout-core.mjs'
 import { missingNotes, sameOrient, stageCopy, whenDrawn } from './presentations/stageCopy.mjs'
 import { composeInfographicDeck } from './presentations/presentationInfographic.mjs'
-import { infographicsHere } from '../../api/common/infographics/flag.mjs'
+import { slateCarriesFacts } from './infographics/factsModel.mjs'
 import StyleSheet from './presentations/StyleSheet'
 import SpeakerNotes from './presentations/SpeakerNotes'
 import PayNotice from './PayNotice'
@@ -103,10 +103,11 @@ function styledDeck(saved, layout) {
     return null
   }
 }
-// An infographic slate's own deck (its sections, marks built in order), or null.
+// An infographic slate's deck from its section groups as they are now (one flight each), or null for any other slate.
 function infographicDeck(live) {
   try {
-    return composeInfographicDeck(null, JSON.parse(stageCopy(live) || 'null'))
+    const json = JSON.parse(stageCopy(live) || 'null')
+    return slateCarriesFacts(json) ? composeInfographicDeck(null, json) : null
   } catch (error) {
     console.error('The infographic deck could not be composed:', error)
     return null
@@ -354,9 +355,9 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         // workshop (its lanes are drawn by the host, not notes) and a slate of one or two notes
         // play over the slate's SVG instead.
         const styledOK = !scenes.length && !isTrivialLayout(preziData)
-        // An infographic plays section by section over its own notes (presentationInfographic.mjs).
-        // Only where infographics are turned on (infographics/flag.mjs): off, it plays as any slate does.
-        const graphic = infographicsHere() ? infographicDeck(slate) : null
+        // An infographic slate plays section group by section group over its own notes (presentationInfographic.mjs),
+        // wherever it is: the infographics switch gates only making new ones, never how a slate plays.
+        const graphic = infographicDeck(slate)
         const local = !graphic && styledOK ? pushInDeckRecord({ layout: preziData, name: slate.options.name, scenes }) : null
         const localLook = graphic ? { deck: graphic, direction: null, style: graphic.style } : local ? { direction: local.direction, style: local.style } : null
         // A kept deck plays in its kept style, boards or not: a style the slate wears is on the
