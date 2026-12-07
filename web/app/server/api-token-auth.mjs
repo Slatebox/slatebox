@@ -5,7 +5,7 @@ import {
   Slates,
 } from '../imports/api/common/models'
 import { createApiTokenService } from './api-token-core.mjs'
-import { slateInArchive, slateProjectRoleOf } from './projects/access-meteor'
+import { slateInArchive, slateOthersMayEdit, slateProjectRoleOf } from './projects/access-meteor'
 
 const apiTokenService = createApiTokenService({
   apiTokens: SlateApiTokens,
@@ -16,6 +16,8 @@ const apiTokenService = createApiTokenService({
   projectRoleOf: (slate, user) => slateProjectRoleOf(slate, user, { token: true }),
   // last term's class: a token reads its slates, never writes them
   inArchive: slateInArchive,
+  // the diagram round trip's owner-only check (access.othersCanEdit)
+  othersMayEdit: slateOthersMayEdit,
 })
 
 export default apiTokenService

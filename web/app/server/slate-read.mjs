@@ -152,6 +152,7 @@ export function createSlateReader({ listComments, findPresentation, appOrigin, e
         isOwner: access.isOwner === true,
         canEdit: access.canEdit === true,
         ...(access.isOwner && { linkRole: access.linkRole ?? null }),
+        ...(access.isOwner && typeof access.othersCanEdit === 'boolean' && { othersCanEdit: access.othersCanEdit }),
       },
       brief: slate.options?.creationBrief || null,
       background: backgroundOf(slate.options?.containerStyle),

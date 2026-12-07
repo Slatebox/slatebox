@@ -358,12 +358,12 @@ test('a diagrams sign-in: "Slatebox CLI" asks for the four scopes, and its 90-da
   assert.equal(shown.client, 'Slatebox CLI')
   assert.equal(shown.title, 'Show your coding agent\'s diagrams on Slatebox')
   assert.deepEqual(shown.grants, [
-    'read the slates your coding agent draws, with your comments on them',
-    'draw and update diagrams from your coding agent on your slates',
+    'read your slates and your comments on them (the CLI reads only the slates your coding agent draws)',
+    'draw and update diagrams from your coding agent on slates you can edit; an update removes notes the agent drew before and has left out',
     'see your projects, to pick where the diagrams go',
     'make a project for the diagrams',
   ])
-  assert.match(shown.cannot, /share, delete or invite/)
+  assert.match(shown.cannot, /share a slate, delete a slate or invite anyone/)
   assert.match(shown.cannot, /never reads your prompts or code/)
   // No outcome to follow: the command itself says what came of it.
   assert.deepEqual(await w.device.decide({ userCode: code(answer), user: { _id: 'ada' }, allow: true }), { status: 'approved' })
