@@ -75112,6 +75112,7 @@
                         "card",
                         "frame",
                         "background",
+                        "backdrop",
                         null
                       ]
                     },
@@ -75141,6 +75142,82 @@
                         },
                         "manual": {
                           "type": "boolean"
+                        }
+                      }
+                    },
+                    "cite": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "additionalProperties": false,
+                      "required": [
+                        "facts"
+                      ],
+                      "properties": {
+                        "facts": {
+                          "type": "array",
+                          "minItems": 1,
+                          "maxItems": 12,
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "id",
+                              "display",
+                              "status"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                              },
+                              "display": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 80
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "sourced",
+                                  "unsourced",
+                                  "changed"
+                                ]
+                              },
+                              "text": {
+                                "type": "string",
+                                "maxLength": 300
+                              },
+                              "value": {
+                                "type": "number"
+                              },
+                              "source": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                  "kind"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "url",
+                                      "doc"
+                                    ]
+                                  },
+                                  "ref": {
+                                    "type": "string",
+                                    "maxLength": 2000
+                                  },
+                                  "title": {
+                                    "type": "string",
+                                    "maxLength": 200
+                                  }
+                                }
+                              }
+                            }
+                          }
                         }
                       }
                     },
@@ -76040,6 +76117,7 @@
                         "card",
                         "frame",
                         "background",
+                        "backdrop",
                         null
                       ],
                       "description": "What the note is in an infographic (title, stat, chart-mark, icon, art, source and so on). Kept in exports so design tools and screen readers can find it. null for none."
@@ -76073,6 +76151,83 @@
                         }
                       },
                       "description": "Which section of an infographic component the note belongs to, and its slot there: {section, slot, index?, manual?}. manual: a person placed it by hand, so a reflow keeps it. null for none."
+                    },
+                    "cite": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "additionalProperties": false,
+                      "required": [
+                        "facts"
+                      ],
+                      "properties": {
+                        "facts": {
+                          "type": "array",
+                          "minItems": 1,
+                          "maxItems": 12,
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "id",
+                              "display",
+                              "status"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                              },
+                              "display": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 80
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "sourced",
+                                  "unsourced",
+                                  "changed"
+                                ]
+                              },
+                              "text": {
+                                "type": "string",
+                                "maxLength": 300
+                              },
+                              "value": {
+                                "type": "number"
+                              },
+                              "source": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                  "kind"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "url",
+                                      "doc"
+                                    ]
+                                  },
+                                  "ref": {
+                                    "type": "string",
+                                    "maxLength": 2000
+                                  },
+                                  "title": {
+                                    "type": "string",
+                                    "maxLength": 200
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "description": "The facts the note shows and where each comes from: {facts: [{id, display, status (sourced, unsourced or changed), text?, value?, source? {kind url or doc, ref?, title?}}]}, 1 to 12 facts. Kept, copied and exported with the note; the engine never reads it. null for none."
                     },
                     "order": {
                       "type": "string",
@@ -82540,6 +82695,9 @@
                 },
                 "part": {
                   "description": "Which section of an infographic component the note belongs to, and its slot there: {section, slot, index?, manual?}. manual: a person placed it by hand, so a reflow keeps it. null for none."
+                },
+                "cite": {
+                  "description": "The facts the note shows and where each comes from: {facts: [{id, display, status (sourced, unsourced or changed), text?, value?, source? {kind url or doc, ref?, title?}}]}, 1 to 12 facts. Kept, copied and exported with the note; the engine never reads it. null for none."
                 },
                 "image": {
                   "type": [
