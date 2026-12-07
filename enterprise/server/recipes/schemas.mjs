@@ -29,6 +29,11 @@ export const triggerInput = {
   },
 }
 
+// A Sync to GitHub pull request (web/app/imports/api/common/pr-ready-words.mjs shownPullRequest)
+export const pullRequestOutput = open({
+  number: { type: 'integer' }, repo: { type: 'string' }, url: { type: 'string' }, state: { type: 'string', enum: ['open', 'merged', 'closed'] },
+  openedAt: { type: ['string', 'null'] }, mergedAt: { type: ['string', 'null'] }, base: { type: ['string', 'null'] },
+})
 export const recipeOutput = open({
   instanceId: { type: 'string' }, recipeId: { type: 'string' }, projectId: { type: 'string' }, name: { type: 'string' },
   displayName: { type: 'string', description: 'The name lists show. Sync to GitHub under the recipe it belongs to: "GitHub architect · Sync to GitHub: acme/api"; else the name.' },
@@ -43,6 +48,7 @@ export const recipeOutput = open({
   specHash: { type: 'string' }, configSchema: { type: 'object', description: 'A recipe built from words: the settings its slots make (each person picks their own).' }, card: { type: 'array', items: { type: 'object' }, description: 'Its card: When, Reads, Keeps and Posts, from the spec.' },
   libraryItemId: { type: 'string', description: 'The library item it was added from.' }, libraryVersion: { type: ['integer', 'null'] },
   repoSync: { type: ['object', 'null'], description: 'Sync to GitHub (recipes.repoSyncStatus answers the same).' },
+  pullRequest: { ...pullRequestOutput, type: ['object', 'null'], description: 'Its Sync to GitHub pull request: state open means it waits for a person to review and merge it on GitHub (url).' },
 })
 
 // A recipe built from words (slatebox.recipe/1, web/app/imports/api/common/recipe-spec.mjs): a plain
@@ -87,6 +93,7 @@ export const repoSyncViewOutput = open({
   last: { type: ['object', 'null'], properties: { at: { type: 'string' }, pr: { type: ['object', 'null'] }, commit: { type: ['object', 'null'] }, written: { type: 'integer' }, held: { type: 'array', items: open({ path: { type: 'string' }, why: { type: 'string' } }) }, waiting: { type: 'array', items: { type: 'string' } }, warnings: { type: 'array', items: { type: 'string' } }, error: { type: ['object', 'null'] } } },
   sharesWith: { type: 'array', items: peerOutput }, grants: { type: 'array', items: open({ grantId: { type: 'string' }, kind: { type: 'string' }, describe: { type: 'string' } }) },
   line: { type: 'string', description: 'In words: "acme/api docs/roadmap/, through a pull request you merge".' },
+  pullRequest: { ...pullRequestOutput, type: ['object', 'null'], description: 'Its pull request now: state open means it waits for a person to review and merge it on GitHub (url); merged, with mergedAt, once it is in.' },
 })
 export const repoCheckOutput = open({
   repo: { type: 'string' }, installed: { type: 'boolean' }, canRead: { type: 'boolean' }, canWrite: { type: 'boolean' }, private: { type: 'boolean' }, defaultBranch: { type: ['string', 'null'] },

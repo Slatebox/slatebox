@@ -16,7 +16,8 @@ import Paper from '@mui/material/Paper'
 import Typography from '@mui/material/Typography'
 import SyncIcon from '@mui/icons-material/Sync'
 import recipesApi from './recipesApi'
-import { isOneWay, oneWayLine, recipeErrorWords, syncedChip, syncedLine, syncedState } from './recipesModel.mjs'
+import { isOneWay, oneWayLine, pullRequestCall, recipeErrorWords, syncedChip, syncedLine, syncedState } from './recipesModel.mjs'
+import PullRequestCall from './PullRequestCall'
 
 const REFRESH_MS = 60000
 
@@ -60,6 +61,7 @@ export default function SyncedWithRepo({ slate, canEdit }) {
         onClick={() => setOpen(!open)} title={synced.map((s) => (isOneWay(s) ? oneWayLine(s) : syncedLine(s))).join('\n')}
         sx={{ bgcolor: 'background.paper', '&:hover': { bgcolor: 'background.paper' }, maxWidth: 280, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'inline-flex', justifyContent: 'flex-start' }}>
         <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{syncedChip(synced)}</Box>
+        {synced.some((s) => s.pullRequest?.state === 'open') && <Box component="span" data-synced-pr-dot="" aria-label="A pull request is waiting for you" sx={{ ml: 0.75, width: 8, height: 8, borderRadius: '50%', bgcolor: 'warning.main', flex: 'none' }} />}
       </Button>
       {open && (
         <Paper id="synced-with-repo-panel" role="region" aria-label="Synced with the repository" elevation={3}
@@ -68,6 +70,7 @@ export default function SyncedWithRepo({ slate, canEdit }) {
             <Box key={s.instanceId} sx={{ display: 'grid', gap: 0.5 }}>
               <Typography variant="body2" fontWeight={650} sx={{ overflowWrap: 'anywhere' }} data-synced-direction={isOneWay(s) ? 'one-way' : 'two-way'}>{isOneWay(s) ? oneWayLine(s) : syncedLine(s)}</Typography>
               <Typography variant="caption" color="text.secondary">{syncedState(s)}</Typography>
+              <PullRequestCall call={pullRequestCall(s.pullRequest)} id={s.instanceId} />
               {canEdit && s.canSave && (
                 <Button size="small" variant="outlined" sx={{ justifySelf: 'start' }} disabled={busy !== null} onClick={() => saveNow(s)}>Save to repo now</Button>
               )}

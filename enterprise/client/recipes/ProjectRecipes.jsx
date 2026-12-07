@@ -46,6 +46,7 @@ import RecipeRunsTable from './RecipeRuns'
 import RecipeHooks from './RecipeHooks'
 import RecipePermissions from './RecipePermissions'
 import RepoSyncSettings from './RepoSyncSettings'
+import PullRequestCall from './PullRequestCall'
 import { repoSyncBlock } from '../../common/recipes/repo-sync.mjs'
 import ConfigForm, { CronField } from './ConfigForm'
 import SaveToLibrary from './SaveToLibrary'
@@ -55,7 +56,7 @@ import { RecipesOffSwitch } from './RecipesAdmin'
 import { AutoApplySwitch, RecipeCardFrame, RecipeCardLines, RECIPE_GRID_SX } from './RecipeCardParts'
 import {
   INTEGRATION_WORDS, CREDITS_ACTION, CREDITS_PAUSED_LINE, canPause, canResume, creditsPaused, customManifestOf, downloadName, grantsOf, instanceChip, formatTokens, groupCatalog, nextRunLine, githubReady, offersSchedule, outputsLine, recipeErrorWords, runStatusLine, runsFor, waitsOnRun, withLatestRun, scheduleOf, scheduleZoneWords, updateLine, validateConfig, validateCron, withSchedule, withoutEmptyMaps,
-  syncsToLine, writePermissionText,
+  syncsToLine, writePermissionText, recipePullRequest,
 } from './recipesModel.mjs'
 import { nestUnderParents, parentIdOf, recipeListName } from '../../common/recipes/sync-naming.mjs'
 
@@ -373,6 +374,8 @@ function InstanceCard({ instance: listed, shownName = null, manifest, role, onSe
       <Typography variant="body2" color="text.secondary">{instance.state === 'draft' ? (instance.companionOf ? COMPANION_WAITS : outputsLine(manifest)) : nextRunLine(instance)}</Typography>
       {instance.companionOf && <Typography variant="caption" color="text.secondary" data-recipe-companion={instance.companionOf}>{COMPANION_LINE}</Typography>}
       {syncsToLine(instance.repoSync) && <Typography variant="caption" color="text.secondary" sx={{ minWidth: 0, overflowWrap: 'anywhere' }} data-recipe-syncs-to={instance._id}>{syncsToLine(instance.repoSync)}</Typography>}
+      {/* its Sync to GitHub pull request: waiting for this person to review and merge it, or merged */}
+      <PullRequestCall call={recipePullRequest(instance)} id={instance._id} />
       {creditsPaused(instance) && <Typography variant="body2" color="warning.main" data-recipe-credits-paused={instance._id}>{CREDITS_PAUSED_LINE}</Typography>}
       {Number.isFinite(instance.tokensThisMonth) && instance.tokensThisMonth > 0 && (
         <Typography variant="caption" color="text.secondary">{formatTokens(instance.tokensThisMonth)} agent tokens this month</Typography>

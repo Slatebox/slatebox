@@ -4,6 +4,7 @@
 // The install wizard's words and small rules (InstallWizard.jsx and its steps), pure so they are tested.
 import { INSTALL_KEY, wizardPath } from '../../../common/recipes/install-plan.mjs'
 import { permissionWords, repoSyncLine } from '../../../common/recipes/repo-sync.mjs'
+import { MERGE_HINT } from '/imports/api/common/pr-ready-words.mjs'
 
 /** Where an admin sets up an integration app, coming back to this setup after. */
 export const adminSetupLink = (path) => `/admin/ai?tab=integration-apps&return=${encodeURIComponent(path)}`
@@ -112,6 +113,17 @@ export function alsoOffer(template, projectId) {
   const also = template?.also
   if (!also?.id || !INSTALL_KEY.test(also.id)) return null
   return { label: also.label, to: wizardPath(also.id, { project: projectId }) }
+}
+
+/**
+ * After Turn on, once, for a sync through a pull request (owner 2026-12-07, "how would a user know to do this?"):
+ * "When diagrams change, Slatebox opens a pull request and tells you here. You review and merge it on GitHub."
+ * Commits to a branch need no merge, so they get no such line.
+ */
+export function mergeHint(view) {
+  const sync = view?.repoSync
+  if (!sync?.on || !sync.repo || sync.mode === 'branch' || sync.mode === 'default_branch') return null
+  return MERGE_HINT
 }
 
 /** "Syncing to acme/web docs/roadmap/, through a pull request you merge. ..." after Turn on, for any recipe with Sync to GitHub on. */

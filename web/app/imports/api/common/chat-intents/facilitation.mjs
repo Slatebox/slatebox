@@ -9,6 +9,7 @@
 // signs off or sends for them). A drawing request ("draw a voting flow") matches no row: every pattern
 // is anchored at both ends, so only a command said as a command is taken here.
 import { INFOGRAPHIC_FACT_ROWS } from './infographic-facts.mjs'
+import { mergeQuestion } from '../pr-ready-words.mjs'
 
 // "5 minutes", "10-minute", "90 seconds", "an hour" -> seconds, or null.
 export function secondsIn(text) {
@@ -312,6 +313,10 @@ export const FACILITATION_ROWS = [
   // ── a recipe's slates synced to a GitHub repository (Sync to GitHub, every recipe) ──────────────
   // "Make a recipe that keeps our roadmap in acme/web docs" is a new recipe (recipes.draft), never one of these:
   // nothing here starts with make, create, build or set up, and each pattern is anchored at both ends.
+  // "do I need to merge anything?", "is there a pull request waiting?": the Sync to GitHub pull requests waiting for a
+  // review and merge in this slate's project (recipes.list's pullRequest), with the same call to action as the recipe card
+  { intent: 'recipes.pullRequestsWaiting', actionId: 'recipes.list', card: 'repo-sync', mcpTool: 'recipes_list',
+    match: (w, raw) => mergeQuestion(commandWords(raw ?? w)) },
   { intent: 'recipes.repoSync', actionId: 'recipes.setRepoSync', card: 'repo-sync', mcpTool: 'recipes_set_repo_sync',
     match: (w, raw) => repoSyncWords(commandWords(raw ?? w), true) },
   { intent: 'recipes.repoSyncOff', actionId: 'recipes.setRepoSync', card: 'repo-sync', mcpTool: 'recipes_set_repo_sync',

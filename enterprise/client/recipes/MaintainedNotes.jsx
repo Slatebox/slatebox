@@ -20,6 +20,7 @@ import AutorenewIcon from '@mui/icons-material/Autorenew'
 import VendorLogo from '/imports/ui/components/VendorLogo.jsx'
 import { EDITING_STOPS, PANEL_HINT, maintainedPill, maintainedRows } from './recipesModel.mjs'
 import { useMaintained } from './useMaintained'
+import PullRequestCall from './PullRequestCall'
 
 export default function MaintainedNotes({ slate }) {
   const shareId = slate?.shareId
@@ -69,6 +70,7 @@ export default function MaintainedNotes({ slate }) {
                 <Typography component="h3" variant="body2" fontWeight={700}>{r.title}</Typography>
                 <Typography variant="body2">{r.does}</Typography>
                 <Typography variant="caption" color="text.secondary">{r.meta}</Typography>
+                {r.pullRequest && <Box sx={{ gridColumn: 2 }}><PullRequestCall call={r.pullRequest} id={r.instanceId} /></Box>}
                 <Box sx={{ gridColumn: 2, display: 'flex', gap: 1, flexWrap: 'wrap', mt: 0.5 }}>
                   <Button size="small" variant="outlined" onClick={() => showNotes(r.noteIds)} aria-label={`Show the notes ${r.title} keeps`}>Show notes</Button>
                   {r.openPath && <Button size="small" component={Link} to={r.openPath} aria-label={`Open ${r.title} in its project`}>Open recipe</Button>}

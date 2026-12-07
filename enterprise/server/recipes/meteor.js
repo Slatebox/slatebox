@@ -50,6 +50,7 @@ import { createSlateSaveListener } from './slate-saves.mjs'
 import { createPermissions } from './permissions.mjs'
 import { createOutbound } from './webhooks/outbound.mjs'
 import { createInbound } from './webhooks/inbound.mjs'
+import { createPrWaiting, KEEPER as SYNC_KEEPER } from './pr-waiting.mjs'
 import { createIntercepts } from './webhooks/intercept.mjs'
 import { createHookAuthority } from './webhooks/authority.mjs'
 import { createRecipeService } from './service.mjs'
@@ -303,6 +304,10 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
   const intercepts = createIntercepts({ store, clock, fetch: hookFetch, sealer, hookAllowed, log: (level, code, msg) => log({ kind: 'intercept', level, code, msg }) })
   const vendors = new Map()
   const trigger = async (selector, event, { debounceMs = 0 } = {}) => {
+    // a Sync to GitHub pull request merged or closed on GitHub: its "Waiting for you" goes (pr-waiting.mjs)
+    if (event?.event === 'github.pull_request' && event.action === 'closed') {
+      await prWaiting.closed({ selector, repo: event.repo, number: event.number, merged: event.merged, base: event.baseRef }).catch((error) => console.warn('[recipes] pull request closed', error?.message))
+    }
     // a recipe paused for want of agent credits is matched too: queue.trigger keeps its events for when it starts again,
     // and a lost sign-in or access is its state from then on (not a credits pause the sweep would resume into a failure)
     const matched = await store.instances.find({ $and: [{ $or: [{ state: 'active' }, { state: 'paused', pausedReason: CREDITS_REASON }] }, selector] }, { limit: 200 }).toArray()
@@ -335,6 +340,27 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     })
     vendors.set(vendor.name, vendor)
   }
+  // "Ready to merge" (pr-waiting.mjs): a sync pull request waiting for its person, in the bell and on the recipe
+  const prWaiting = createPrWaiting({
+    instances: store.instances, runs: store.runs, clock,
+    messages: {
+      insert: (doc) => Messages.insertAsync({ ...doc, type: CONSTANTS.messageTypes.system }),
+      update: (selector, set) => Messages.updateAsync({ ...selector, type: CONSTANTS.messageTypes.system }, { $set: set }, { multi: true }),
+    },
+    notice: (instanceId, userId, text) => notify(userId, { code: 'repo_sync_pr_merged', instanceId, text }),
+    // read only: whether the pull request it told about merged (one call, only when it is no longer the one written to)
+    pullState: async (keeper, number) => {
+      const github = vendors.get('github')
+      if (!github?.session || !keeper.config?.repo) return null
+      const pull = await (await github.session(keeper)).pull(keeper.config.repo, number)
+      if (!pull) return null
+      return { state: pull.merged || pull.merged_at ? 'merged' : pull.state === 'closed' ? 'closed' : 'open', base: pull.base?.ref ?? null, mergedAt: pull.merged_at ?? null }
+    },
+    // the bell only for a person who can still see the keeper's project
+    canSee: async (userId, projectId) => Boolean(projectId && (await projects.roleFor(userId, projectId))),
+    recipePath: (instance) => (instance.projectId ? `/projects/${encodeURIComponent(instance.projectId)}?tab=recipes&recipe=${encodeURIComponent(instance._id)}` : null),
+    log,
+  })
   runner = createRunner({
     store, queue, clock, recipeFor, projects, switches, vendors, slates: slatesAdapter(), presence, permissions, outbound, intercepts,
     complete: completeWith(), prompts: RECIPE_PROMPTS, claimUse: () => countAgentRequest(), withAI: withRecipeAI(runAIAction, (instance) => recipeFor(instance)?.manifest || null), audit, notify, onPaused: tellOwner, firstName, quarantine: (value) => quarantine(value), origin: appOrigin,
@@ -342,7 +368,11 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     onUnexpected: (error, where) => console.warn('[recipes] run failed', where.recipeId, where.runId, String(error?.stack || error).split('\n').slice(0, 6).join(' | ')),
     // Living architecture's Diagrams as code follow its slates after each of its runs (the service is made below)
     // and any recipe's Sync to GitHub keepers follow its slates (repo-sync.mjs)
-    onRunDone: (instance) => (instance?.recipeId === 'github-architecture' ? service?.refreshCompanions(instance._id) : instance?.repoSync?.on ? service?.refreshKeepers(instance._id) : null),
+    // and a keeper's pull request, waiting or merged (pr-waiting.mjs)
+    onRunDone: async (instance) => {
+      if (instance?.recipeId === SYNC_KEEPER) await prWaiting.afterRun(instance).catch((error) => console.warn('[recipes] pull request state', error?.message))
+      return instance?.recipeId === 'github-architecture' ? service?.refreshCompanions(instance._id) : instance?.repoSync?.on ? service?.refreshKeepers(instance._id) : null
+    },
   })
   // Recipes paused for want of agent credits (credits-pause.mjs): resumed once the meter's own precheck says their
   // person may start the agent again (a new month or day, a top-up, Pro, their own key), as recipes.resume would.
@@ -542,7 +572,13 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
       const now = new Date()
       await store.grants.updateMany({ revokedAt: null, expiresAt: { $ne: null, $lt: now } }, { $set: { revokedAt: now, reason: 'expired' } })
       await store.deliveries.updateMany({ state: 'pending', created: { $lt: new Date(Date.now() - 14 * 86400000) } }, { $set: { state: 'dead' } })
+      // a sync pull request with new changes that has waited a day since its last notification
+      await prWaiting.sweep()
+      // a keeper's pull request from before its state was kept: recorded silently (pr-waiting.mjs adopt)
+      await prWaiting.adopt()
     })
+    // and once soon after start, so a pull request merged before this shipped shows Merged without waiting an hour
+    Meteor.setTimeout(() => on().then((yes) => (yes ? prWaiting.adopt() : null)).catch((error) => console.warn('[recipes] pull request adopt failed', error?.message)), 60000)
     every(RECIPE_LIMITS.leaseMs, 'reclaim', () => queue.reclaim())
   })
 
@@ -552,7 +588,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     if (!(await projects.roleFor(this.userId, projectId))) return this.ready()
     // Each card says who its recipe runs for ("GitHub architect · runs for Ana"): the owner's first
     // name rides along as ownerName, read once per owner (a take-over changes ownerId and is read then).
-    const cursor = collections.recipeInstances.find({ projectId }, { fields: { recipeId: 1, projectId: 1, name: 1, state: 1, pausedReason: 1, applyMode: 1, firstRunKept: 1, nextDueAt: 1, lastRun: 1, colorIndex: 1, ownerId: 1, slateMap: 1, created: 1, triggers: 1, spec: 1, specHash: 1, libraryItemId: 1, libraryVersion: 1, companionOf: 1, sourceIds: 1, lock: 1, 'repoSync.on': 1, 'repoSync.repo': 1, 'repoSync.folder': 1, 'repoSync.branch': 1, 'repoSync.mode': 1 } })
+    const cursor = collections.recipeInstances.find({ projectId }, { fields: { recipeId: 1, projectId: 1, name: 1, state: 1, pausedReason: 1, applyMode: 1, firstRunKept: 1, nextDueAt: 1, lastRun: 1, colorIndex: 1, ownerId: 1, slateMap: 1, created: 1, triggers: 1, spec: 1, specHash: 1, libraryItemId: 1, libraryVersion: 1, companionOf: 1, sourceIds: 1, lock: 1, 'repoSync.on': 1, 'repoSync.repo': 1, 'repoSync.folder': 1, 'repoSync.branch': 1, 'repoSync.mode': 1, pullRequest: 1, syncPullRequest: 1 } })
     const names = new Map()
     for (const { ownerId } of await collections.recipeInstances.find({ projectId }, { fields: { ownerId: 1 } }).fetchAsync()) {
       if (ownerId && !names.has(ownerId)) names.set(ownerId, await firstName(ownerId).catch(() => null))
