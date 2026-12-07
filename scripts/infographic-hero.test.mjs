@@ -3,6 +3,7 @@
 // infographic (3, the owner's), each one of the free agent requests (meter feature infographic-hero), labeled as
 // agent-drawn with an optional credit line naming the model; the record keeps the model and the date.
 import test from 'node:test'
+import { recordFromView } from '../web/app/imports/api/common/infographics/model.mjs'
 import assert from 'node:assert/strict'
 import { HERO_LABEL, HERO_WORDS, heroAllowed, heroBox, heroConcept, heroNotesOn, heroOperations, heroPrompt, modelWords, paletteWords } from '../web/app/server/infographics/hero.mjs'
 import { makeHero } from '../web/app/server/infographics/pipeline.mjs'
@@ -101,7 +102,10 @@ test('makeHero: one picture, placed with the record\'s hero; refusals keep their
   assert.match(asked[0].prompt, /no text at all/)
   assert.deepEqual(out.operations[0], { kind: 'delete_nodes', target: { ids: ['old'] } })
   assert.deepEqual(out.record.hero, { noteId: 'id1', mode: 'raster', accent: 'raster', model: 'gpt-image-2.6', madeAt: '2026-12-02T00:00:00.000Z', regenerations: 2 })
-  assert.deepEqual(out.operations.at(-1), { kind: 'update_slate', changes: { infographic: out.record } })
+  // stored as v2 provenance (inert), the hero kept in it
+  assert.deepEqual(out.operations.at(-1), { kind: 'update_slate', changes: { infographic: recordFromView(out.record) } })
+  assert.equal(out.operations.at(-1).changes.infographic.v, 2)
+  assert.deepEqual(out.operations.at(-1).changes.infographic.provenance.hero, out.record.hero)
   assert.equal(out.stored, 'u_pic.png')
   // the cap, the allowance spent, no image model: plain sentences, nothing made
   const capped = await makeHero({ principal: { userId: 'ana' }, deps, config: infographicsConfig({}), now }, { slate, record: record({ ...before.hero, regenerations: 3 }) })

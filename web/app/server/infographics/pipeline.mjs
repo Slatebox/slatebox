@@ -12,6 +12,7 @@
 //
 // Pure apart from what deps brings: the tests drive it with injected models (no live provider).
 import { CONFIG_DEFAULTS, DATA_KINDS, DEFAULT_FRAME, FRAME_PRESETS } from '../../imports/api/common/infographics/contract.mjs'
+import { recordFromView } from '../../imports/api/common/infographics/model.mjs'
 import { promptRef } from '../ai-control/prompts/index.mjs'
 import { abortOf, cutOff, toolArgs } from './answer.mjs'
 import { checkFacts, factsRequest, FACTS_TOOL, needsApproval } from './facts.mjs'
@@ -328,7 +329,8 @@ export async function makeHero(context, input) {
   const ids = { image: deps.newId(), label: deps.newId(), credit: deps.newId() }
   const { operations, hero } = heroOperations({ record, photo: made, model: made.model, now, ids, old: heroNotesOn(slate, record), credit: input.credit !== false, theme })
   const next = { ...record, hero: { ...hero, regenerations } }
-  return { operations: [...operations, { kind: 'update_slate', changes: { infographic: next } }], record: next, stored: made.key || null, giveBack }
+  // stored as v2 provenance (recordFromView): inert, nothing draws from it
+  return { operations: [...operations, { kind: 'update_slate', changes: { infographic: recordFromView(next) } }], record: next, stored: made.key || null, giveBack }
 }
 
 export { CRITIQUE_TOOL, EDIT_TOOL, PLAN_TOOL, FACTS_TOOL }

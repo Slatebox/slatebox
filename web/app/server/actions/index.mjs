@@ -288,10 +288,21 @@ export const components = { ...slateComponents }
 // infographics: whether infographics.* run here (true or false, or a function asked on every call); by default this
 // server's flag (SLATEBOX_INFOGRAPHICS or settings.infographics.on, flag.mjs). Off, they refuse with INFOGRAPHICS_OFF
 // and are not available; the generated contract and clients still describe them (list() is every action).
+/**
+ * The infographics.* actions that work on an infographic slate that already exists (it is a slate): never behind the
+ * generation switch (SLATEBOX_INFOGRAPHICS gates only making new ones: plan, create, update, hero, themes, Canva).
+ */
+export const SLATE_INFOGRAPHIC_ACTIONS = new Set(['infographics.get', 'infographics.facts.get', 'infographics.facts.update', 'infographics.relayout', 'infographics.export', 'infographics.fonts'])
 export const infographicsGate = (on) => {
   const isOn = typeof on === 'function' ? on : typeof on === 'boolean' ? () => on : infographicsHere
-  // hidden (flag.mjs infographicsHiddenHere): the same refusal, in words that say they are coming back
-  return (action) => (action.id.startsWith('infographics.') && !isOn() ? { status: 501, code: 'not_available', message: infographicsHiddenHere() ? INFOGRAPHICS_HIDDEN : INFOGRAPHICS_OFF } : null)
+  // hidden by the one switch (flag.mjs infographicsHiddenHere): every infographics.* action refuses, in words that say
+  // they are coming back. Otherwise the paid generation pipeline only (§12): an infographic slate's facts, re-layout,
+  // reading and exports work everywhere.
+  return (action) => {
+    if (!action.id.startsWith('infographics.')) return null
+    if (infographicsHiddenHere()) return { status: 501, code: 'not_available', message: INFOGRAPHICS_HIDDEN }
+    return !SLATE_INFOGRAPHIC_ACTIONS.has(action.id) && !isOn() ? { status: 501, code: 'not_available', message: INFOGRAPHICS_OFF } : null
+  }
 }
 // rooms: whether rooms.* (Join by phone) run here, the same way; by default SLATEBOX_ROOMS or settings.rooms.on
 // (imports/api/common/rooms/flag.mjs). Off, they refuse with ROOMS_OFF and are left out of every tool list.

@@ -14,11 +14,14 @@ import { landOnNewSlate, landOnSlate, notesIn } from '../../infographics/land.mj
 import { hasSources, planFor } from './plan.mjs'
 import { TOOLSET, approveInput, askFor, configOf, contentInput, costOutput, frameInput, layoutInput, run, serviceOf, sourcesInput, themeInput } from './shared.mjs'
 
-const MESSAGE = 'Made an infographic'
+const MESSAGE = 'Made an infographic slate'
 
-/** The operations of one compiled variant, with the record in them (stored under the slate's infographic key). */
+/**
+ * The operations of one compiled variant, with its provenance in them (stored under the slate's infographic key, v2:
+ * inert). extra: provenance fields (prompts, hero, builtAt, from).
+ */
 export function landingOperations(compiled, extra = {}) {
-  const record = { ...compiled.record, ...extra }
+  const record = { ...compiled.record, provenance: { ...compiled.record.provenance, ...extra } }
   if (JSON.stringify(record).length > RECORD_MAX_CHARS) throw problem(413, 'infographic_too_large', 'This infographic holds too much to keep. Use fewer sections or shorter facts.')
   const ops = compiled.operations.map((op) => (op.kind === 'update_slate' && op.changes?.infographic ? { ...op, changes: { ...op.changes, infographic: record } } : op))
   if (!ops.some((op) => op.kind === 'update_slate' && op.changes?.infographic)) ops.push({ kind: 'update_slate', changes: { infographic: record } })
@@ -147,9 +150,14 @@ export default defineAction({
     const picked = pickVariant(variants, input.variant)
     const look = { styleId: input.styleId || picked.styleId, layout: input.layout || picked.layout, frame: frame || DEFAULT_FRAME }
     const changedLook = look.styleId !== picked.styleId || look.layout !== picked.layout
-    const compiled = await run(() => service.compile(content, { ...look, origin, seed: 1, fixes: changedLook ? [] : picked.fixes || [], ...(placement && { existingIds: placement.existingIds }) }))
+    // a new slate takes the theme's paper and glows as its background; on a slate the backdrop carries the paper and
+    // the person's background stays. The credit links to the slate's canvas (a new slate's: written when it is made).
+    const creditLink = slate ? new URL('/canvas/' + slate.shareId, ctx.deps.appOrigin()).href : undefined
+    const builtAt = new Date(typeof ctx.now === 'function' ? ctx.now() : Date.now()).toISOString()
+    const compiled = await run(() => service.compile(content, { ...look, origin, seed: 1, fixes: changedLook ? [] : picked.fixes || [], background: !slate, creditLink, builtAt, ...(placement && { existingIds: placement.existingIds }) }))
     const { operations } = landingOperations(compiled, prompts.length ? { prompts } : {})
-    const message = `${MESSAGE}: ${content.title}`
+    // (a new slate's message names its theme background: the engine changes a background only when the words ask)
+    const message = slate ? `${MESSAGE}: ${content.title}` : `${MESSAGE}: ${content.title}, on its theme background`
     const landed = slate
       ? await landOnSlate(principal, slate, operations, ctx, { message, propose: ctx.mode === 'propose', suggestOnly: !person && Boolean(input.approve?.length) })
       : await landOnNewSlate(principal, user, operations, ctx, { name: input.name || content.title, message, projectId: input.projectId })

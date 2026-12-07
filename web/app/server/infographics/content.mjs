@@ -6,7 +6,7 @@
 // Pure: no Meteor, no model.
 import { defaultLayoutsFor } from '../../imports/api/common/infographics/compile.mjs'
 import { CONTENT_SCHEMA, KIND_DATA_SCHEMAS } from '../../imports/api/common/infographics/schema.mjs'
-import { CONFIG_DEFAULTS, DEFAULT_VARIANT_THEMES, LAYOUTS, SECTION_KINDS, THEME_IDS, VARIANT_COUNT, EMPHASIS, RECORD_VERSION } from '../../imports/api/common/infographics/contract.mjs'
+import { CONFIG_DEFAULTS, DEFAULT_VARIANT_THEMES, LAYOUTS, SECTION_KINDS, THEME_IDS, VARIANT_COUNT, EMPHASIS, CONTENT_VERSION } from '../../imports/api/common/infographics/contract.mjs'
 import { validate } from '../actions/schema.mjs'
 import { iconForWords } from '../../imports/api/common/infographics/kit/index.mjs'
 import { promptText } from '../ai-control/prompts/index.mjs'
@@ -233,7 +233,7 @@ export function contentFrom(raw, sheetFacts) {
     .map((s) => (s && typeof s === 'object' && KIND_DATA_SCHEMAS[s.kind] ? { ...s, data: pruneTo(KIND_DATA_SCHEMAS[s.kind], s.data ?? {}) } : s))
   const used = new Set(factRefs(sections).map((r) => r.fact))
   const content = {
-    v: RECORD_VERSION,
+    v: CONTENT_VERSION,
     title: typeof raw?.title === 'string' ? raw.title.trim() : '',
     ...(typeof raw?.subtitle === 'string' && raw.subtitle.trim() && { subtitle: raw.subtitle.trim() }),
     ...(typeof raw?.kicker === 'string' && raw.kicker.trim() && { kicker: raw.kicker.trim() }),

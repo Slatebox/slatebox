@@ -9,24 +9,31 @@ import { test } from 'node:test'
 import { a11yOf, applyArtworkTokens, artworkSvgOf, drawnText, exportNameOf, frameOf, notesInFrame, unapprovedFacts, usedFontsOf } from '../web/app/imports/ui/components/infographics/infographic-export.mjs'
 import { checkGraphicSvg, exportInfographicFile, findFontsDir, parseFontFaces, pickFace, subsetFonts } from '../web/app/server/infographics/export.mjs'
 import { sampleSlate } from './fixtures-infographic-export.mjs'
+import { exportBounds } from '../web/app/imports/api/common/infographics/model.mjs'
 
 const fontsDir = new URL('../web/app/public/fonts/', import.meta.url).pathname
 const faces = parseFontFaces(readFileSync(`${fontsDir}fonts.css`, 'utf8'))
 
-test('the frame is the record\'s box, else the frame note\'s, and only notes that meet it are drawn', () => {
+test('an export crops to the section groups and what a person added in them (never a record frame); only notes that meet it are drawn', () => {
   const slate = sampleSlate()
-  assert.deepEqual(frameOf(slate), { x: 1000, y: 2000, width: 1080, height: 1350 })
-  const noBox = sampleSlate()
-  delete noBox.options.infographic.frame.box
-  assert.deepEqual(frameOf(noBox), { x: 1000, y: 2000, width: 1080, height: 1350 }, 'the frame note by its id')
-  const ids = notesInFrame(slate).map((o) => o.id)
+  // the sections' notes, with the page backdrop that reaches into them; the note far outside is left out
+  assert.deepEqual(exportBounds(slate), { x: 1000, y: 2000, width: 1080, height: 1350 })
+  const ids = notesInFrame(slate, exportBounds(slate)).map((o) => o.id)
   assert.ok(ids.includes('title') && !ids.includes('outside'))
-  assert.equal(frameOf({ options: {}, nodes: [] }), null)
-  // The compiler's record keeps its box as { x, y, w, h } (compile.mjs): read as the artboard too.
-  const compiled = sampleSlate()
-  compiled.options.infographic.frame.box = { x: 1000, y: 2000, w: 1080, h: 1350 }
-  compiled.nodes = []
-  assert.deepEqual(frameOf(compiled), { x: 1000, y: 2000, width: 1080, height: 1350 })
+  // a section the person dragged away: the crop follows it (the groups are the truth, not a record's box)
+  const moved = sampleSlate()
+  moved.nodes = moved.nodes.filter((n) => n.options.id !== 'frame')
+  const bar = moved.nodes.find((n) => n.options.id === 'bar1').options
+  bar.xPos += 2000
+  const b = exportBounds(moved)
+  assert.ok(b.x + b.width >= bar.xPos + bar.width, 'the moved section is in the picture')
+  // a note a person added in the page is drawn; a slate with no sections crops to every note; an empty one has none
+  const added = sampleSlate()
+  added.nodes.push({ options: { id: 'mine', xPos: 1500, yPos: 2500, width: 100, height: 100, text: 'mine' } })
+  assert.ok(notesInFrame(added, exportBounds(added)).some((o) => o.id === 'mine'))
+  assert.deepEqual(exportBounds({ options: {}, nodes: [{ options: { id: 'a', xPos: 5, yPos: 6, width: 10, height: 20 } }] }), { x: 5, y: 6, width: 10, height: 20 })
+  assert.equal(exportBounds({ options: {}, nodes: [] }), null)
+  void frameOf
 })
 
 test('the faces drawn: family, weight, style and the characters after text transforms, artwork left out', () => {
@@ -127,7 +134,7 @@ test('the server\'s files: pptx editable; svg and png drawn from the frame and s
   assert.equal(png.width, 4320)
   assert.deepEqual(framesAsked[0], { x: 1000, y: 2000, width: 1080, height: 1350 })
   await assert.rejects(exportInfographicFile(slate, { format: 'gif' }, deps), /format is svg, svg-design, png, pptx/)
-  await assert.rejects(exportInfographicFile({ options: {}, nodes: [] }, { format: 'pptx' }, deps), /no infographic frame/)
+  await assert.rejects(exportInfographicFile({ options: {}, nodes: [] }, { format: 'pptx' }, deps), /nothing to export/)
   assert.equal(exportNameOf('', 'svg'), 'infographic.svg')
 })
 

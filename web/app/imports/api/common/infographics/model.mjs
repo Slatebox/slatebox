@@ -6,7 +6,7 @@
 // error; parts reconcile with their total (the kinds' checks); a fact with no source is kept only
 // once the person says yes (approved), and is flagged until then. Display strings are printed
 // exactly as written: nothing here reformats a person's or a source's words.
-import { CITE_KEY, CITE_MAX_FACTS, LEGACY_RECORD_VERSION, RECORD_MAX_CHARS, RECORD_VERSION, SLATE_KEY } from './contract.mjs'
+import { CITE_KEY, CITE_MAX_FACTS, CREDIT_TEXT, LEGACY_RECORD_VERSION, RECORD_MAX_CHARS, RECORD_VERSION, SLATE_KEY } from './contract.mjs'
 import { CITE_SCHEMA, CONTENT_SCHEMA, KIND_DATA_SCHEMAS, LEGACY_RECORD_SCHEMA, RECORD_SCHEMA } from './schema.mjs'
 import { KINDS } from './components/index.mjs'
 
@@ -236,8 +236,39 @@ export function provenanceRecord({ content, look, builtAt, from, hero, prompts }
 }
 
 /**
- * The layout a re-layout from facts starts from: { content, styleId, layout, seed, frame: { preset, box }, prefix,
- * hero?, prompts? } from v2 provenance (or a v1 record, for the migration), or null.
+ * Where each section is on the slate now: { [sectionId]: { groupId, box } } from its notes' parts (the bounds of the
+ * notes that are still there). A person's moves are the truth.
+ */
+export function sectionsOnSlate(slate) {
+  const out = {}
+  for (const node of slate?.nodes || []) {
+    const o = node?.options || {}
+    const section = o.sbPart?.section
+    if (!section || section === 'page') continue
+    const x = Number(o.xPos ?? o.x) || 0
+    const y = Number(o.yPos ?? o.y) || 0
+    const w = Number(o.width) || 0
+    const h = Number(o.height) || 0
+    const have = out[section]
+    if (!have) {
+      out[section] = { groupId: o.groupId || null, box: { x, y, w, h } }
+      continue
+    }
+    const x2 = Math.max(have.box.x + have.box.w, x + w)
+    const y2 = Math.max(have.box.y + have.box.h, y + h)
+    have.box.x = Math.min(have.box.x, x)
+    have.box.y = Math.min(have.box.y, y)
+    have.box.w = x2 - have.box.x
+    have.box.h = y2 - have.box.y
+    if (!have.groupId && o.groupId) have.groupId = o.groupId
+  }
+  return out
+}
+
+/**
+ * What an agent re-lays out from: { content, styleId, layout, seed, frame: { preset, box, noteId }, prefix, sections,
+ * hero?, prompts?, from?, builtAt? } from v2 provenance (or a v1 record, for the migration), or null. sections: where
+ * each section's notes are on the slate now (sectionsOnSlate).
  */
 export function recordView(slate) {
   const record = readRecord(slate)
@@ -246,17 +277,30 @@ export function recordView(slate) {
     const look = p.look || {}
     return {
       v: RECORD_VERSION, content: p.content, styleId: look.styleId, layout: look.layout, seed: look.seed ?? 1,
-      frame: { preset: look.frame, box: look.box || null }, prefix: look.prefix || null,
-      ...(p.hero && { hero: p.hero }), ...(p.prompts && { prompts: p.prompts }), ...(p.from && { from: p.from }),
+      frame: { preset: look.frame, box: look.box || null, ...(look.prefix && { noteId: `${look.prefix}-frame` }) }, prefix: look.prefix || null,
+      sections: sectionsOnSlate(slate), contentHash: p.contentHash,
+      ...(p.hero && { hero: p.hero }), ...(p.prompts && { prompts: p.prompts }), ...(p.from && { from: p.from }), ...(p.builtAt && { builtAt: p.builtAt }),
     }
   }
   const legacy = readLegacyRecord(slate)
   if (!legacy) return null
   return {
     v: LEGACY_RECORD_VERSION, content: legacy.content, styleId: legacy.styleId, layout: legacy.layout, seed: legacy.seed ?? 1,
-    frame: { preset: legacy.frame?.preset, box: legacy.frame?.box || null }, prefix: String(legacy.frame?.noteId || '').replace(/-frame$/, '') || null,
+    frame: { preset: legacy.frame?.preset, box: legacy.frame?.box || null, ...(legacy.frame?.noteId && { noteId: legacy.frame.noteId }) },
+    prefix: String(legacy.frame?.noteId || '').replace(/-frame$/, '') || null,
+    sections: { ...(legacy.sections || {}), ...sectionsOnSlate(slate) },
     ...(legacy.hero && { hero: legacy.hero }), ...(legacy.prompts && { prompts: legacy.prompts }),
   }
+}
+
+/** A view (recordView, perhaps with a new hero or content) as the v2 record a slate stores. */
+export function recordFromView(view) {
+  const box = view.frame?.box
+  return provenanceRecord({
+    content: view.content,
+    look: { styleId: view.styleId, layout: view.layout, frame: view.frame?.preset, ...(Number.isInteger(view.seed) ? { seed: view.seed } : {}), ...(box ? { box: { x: box.x, y: box.y, w: Math.max(1, box.w), h: Math.max(1, box.h) } } : {}), ...(view.prefix ? { prefix: view.prefix } : {}) },
+    builtAt: view.builtAt, from: view.from, hero: view.hero, prompts: view.prompts,
+  })
 }
 
 /** Checks a record (RECORD_SCHEMA v2 or LEGACY_RECORD_SCHEMA v1, its content, its size). → { ok, errors } */
@@ -406,4 +450,45 @@ export function recompute(content) {
     if (!moved) break
   }
   return content
+}
+
+// ─── the credit ──────────────────────────────────────────────────────
+
+/** Whether a stored note is an infographic's credit ("Made as a slate in Slatebox"). */
+export const isCreditNote = (options) => options?.sbPart?.slot === 'credit' || /--credit-\d+$/.test(String(options?.id || '')) || Boolean(options?.text === CREDIT_TEXT && options?.sbPart)
+
+/**
+ * A stored slate (or slate row) with its credit linked to `url` (an http(s) address), in the engine's link shape
+ * ({ show, type: 'url', data }). Returns a copy; a slate with no credit, or a url that is not http(s), is returned as is.
+ */
+export function linkCredit(slate, url) {
+  if (!/^https?:\/\/\S+$/.test(String(url || ''))) return slate
+  return {
+    ...slate,
+    nodes: (slate?.nodes || []).map((node) => (isCreditNote(node?.options) ? { ...node, options: { ...node.options, link: { show: true, type: 'url', data: url } } } : node)),
+  }
+}
+
+// ─── where an export crops ───────────────────────────────────────────
+
+const boxOfNote = (o) => ({ x: Number(o.xPos ?? o.x) || 0, y: Number(o.yPos ?? o.y) || 0, width: Number(o.width) || 0, height: Number(o.height) || 0 })
+const overlapsBox = (a, b) => a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
+const union = (boxes) => {
+  if (!boxes.length) return null
+  const x = Math.min(...boxes.map((b) => b.x))
+  const y = Math.min(...boxes.map((b) => b.y))
+  return { x, y, width: Math.max(...boxes.map((b) => b.x + b.width)) - x, height: Math.max(...boxes.map((b) => b.y + b.height)) - y }
+}
+
+/**
+ * The box an export of a slate crops to (§12: the section groups' bounds, never a record's frame): the notes placed in
+ * sections (their parts or groups), with every note a person added that reaches into them; a slate with no sections,
+ * every note. → { x, y, width, height } or null for an empty slate.
+ */
+export function exportBounds(slate) {
+  const notes = (slate?.nodes || []).map((n) => n?.options).filter((o) => o && Number(o.width) > 0 && Number(o.height) > 0)
+  const placed = notes.filter((o) => o.sbPart?.section || o.groupId)
+  const groups = union(placed.map(boxOfNote))
+  if (!groups) return union(notes.map(boxOfNote))
+  return union([groups, ...notes.filter((o) => !placed.includes(o)).map(boxOfNote).filter((b) => overlapsBox(b, groups))])
 }

@@ -148,7 +148,7 @@ test('the kinds\' own rules apply once built; a stub not built yet leaves the sc
 
 // ---------- the check loop ----------
 
-const compiled = (boxes, problems = []) => ({ operations: [{ kind: 'add_nodes', count: 1, text: 'x' }], record: { frame: { preset: 'portrait', box: FRAME } }, boxes, problems })
+const compiled = (boxes, problems = []) => ({ operations: [{ kind: 'add_nodes', count: 1, text: 'x' }], placed: { frame: { preset: 'portrait', box: FRAME } }, boxes, problems })
 
 test('the bounding boxes: out of the frame, overlapping sections, text too small, tight to the border', () => {
   const sections = [{ id: 'a' }, { id: 'b' }, { id: 'c', emphasis: 'minor' }]
