@@ -52,6 +52,8 @@ const BasePresent = forwardRef(
       onViewChange,
       startAt,
       holdAtStart = false,
+      // told once the stage has drawn (the SVG loaded; a live deck: its stage ready), so a page can drop its wait
+      onReady,
     },
     ref
   ) => {
@@ -379,6 +381,9 @@ const BasePresent = forwardRef(
         setSVGHasLoaded(true)
       }
     }, [curPresentation.slateSVG, isLive])
+    const readyRef = useRef(onReady)
+    readyRef.current = onReady
+    useEffect(() => { if (svgHasLoaded) readyRef.current?.() }, [svgHasLoaded])
 
     // this will init the transform and restart the presentation
     // useEffect(() => {

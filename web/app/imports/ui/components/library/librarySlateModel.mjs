@@ -73,7 +73,6 @@ export const LIVE_SLATE_WORDS = Object.freeze({
   back: 'Back to the item',
   failed: 'The slate could not be drawn.',
   empty: 'Nothing to show yet.',
-  drawing: 'Drawing the slate…',
   touch: 'Open full view to move around and zoom.',
 })
 

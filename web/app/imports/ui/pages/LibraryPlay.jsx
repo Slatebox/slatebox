@@ -2,30 +2,43 @@
 // mode (CoursePlayer: opening it enrolls); any other item's presentation plays as a published presentation does
 // (Present). One address, so the gallery, the course page, Continue and the course mails all link the same way. The
 // item is read first (library.get, signed out too), so watching a presentation never makes anyone a guest.
+// Until the first step is drawn the Slatebox tile mark waits on the player's ground (PlayLoading): here while the item
+// is read and its player's chunk loads, then in the player itself. Both players' chunks are fetched with the read, not
+// after it, and a presentation's player takes this read's answer (libraryItemRead) instead of reading the item again.
 import React, { Suspense, lazy, useEffect, useState } from 'react'
-import Box from '@mui/material/Box'
-import CircularProgress from '@mui/material/CircularProgress'
 import { useParams } from '../router'
-import libraryApi from '../../api/client/library'
+import readLibraryItem from '../components/library/libraryItemRead'
+import { PlayLoading } from '../components/SlateLoading'
+import { PLAY_BG, PLAY_INK, loadingLabel } from '../components/library/playLoading.mjs'
 
-const CoursePlayer = lazy(() => import('./CoursePlayer'))
-const Present = lazy(() => import('./Present'))
+const loadCoursePlayer = () => import('./CoursePlayer')
+const loadPresent = () => import('./Present')
+const CoursePlayer = lazy(loadCoursePlayer)
+const Present = lazy(loadPresent)
 
-const opening = <Box sx={{ position: 'fixed', inset: 0, display: 'grid', placeItems: 'center', bgcolor: '#15110e', color: '#f6efe3' }} role="status" aria-label="Opening"><CircularProgress color="inherit" /></Box>
+const opening = (label) => <PlayLoading label={label} bg={PLAY_BG} ink={PLAY_INK} />
 
 export default function LibraryPlay() {
   const { slug } = useParams()
   const [kind, setKind] = useState(null)
+  const [label, setLabel] = useState('Loading')
   useEffect(() => {
     let gone = false
     setKind(null)
-    libraryApi.get({ itemId: slug }).then(
-      (answer) => { if (!gone) setKind(answer?.item?.kind === 'course' ? 'course' : 'other') },
+    // the players' chunks come with the read (a failed fetch is tried again by lazy())
+    loadCoursePlayer().catch(() => {})
+    loadPresent().catch(() => {})
+    readLibraryItem(slug).then(
+      (answer) => {
+        if (gone) return
+        setLabel(loadingLabel(answer?.item))
+        setKind(answer?.item?.kind === 'course' ? 'course' : 'other')
+      },
       // not readable here: Present says so as it says it for any presentation
       () => { if (!gone) setKind('other') },
     )
     return () => { gone = true }
   }, [slug])
-  if (!kind) return opening
-  return <Suspense fallback={opening}>{kind === 'course' ? <CoursePlayer /> : <Present />}</Suspense>
+  if (!kind) return opening(label)
+  return <Suspense fallback={opening(label)}>{kind === 'course' ? <CoursePlayer /> : <Present />}</Suspense>
 }
