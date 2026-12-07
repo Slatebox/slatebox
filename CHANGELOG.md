@@ -20,6 +20,16 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.14.1] - 2026-12-07
+
+### Added
+
+- **slatebox-mcp:** connect, status and disconnect for the coding-agent diagram round trip ([1601492a](https://github.com/Slatebox/slatebox/commit/1601492a7dea2426f9996ab71b3ab37ecd18cfdb))
+
+### Fixed
+
+- **api:** owner-only othersCanEdit on slates.get; diagrams sign-in says what the token can reach ([fa09af6e](https://github.com/Slatebox/slatebox/commit/fa09af6eefd4c1fd89bb89a5ffee50c6a6b98b77))
+
 ## [2.14.0] - 2026-12-07
 
 ### Added
@@ -2961,7 +2971,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.14.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.14.1...HEAD
+[2.14.1]: https://github.com/Slatebox/slatebox/compare/v2.14.0...v2.14.1
 [2.14.0]: https://github.com/Slatebox/slatebox/compare/v2.13.14...v2.14.0
 [2.13.14]: https://github.com/Slatebox/slatebox/compare/v2.13.13...v2.13.14
 [2.13.13]: https://github.com/Slatebox/slatebox/compare/v2.13.12...v2.13.13
