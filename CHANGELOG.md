@@ -20,6 +20,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.13.13] - 2026-12-07
+
+### Fixed
+
+- **infographics:** one switch hides them everywhere (public.infographics.visible) ([92e50760](https://github.com/Slatebox/slatebox/commit/92e50760b7f63907b2f37b8b12671404eceb7f14))
+
 ## [2.13.12] - 2026-12-07
 
 ### Highlights
@@ -2939,7 +2945,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.13.12...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.13.13...HEAD
+[2.13.13]: https://github.com/Slatebox/slatebox/compare/v2.13.12...v2.13.13
 [2.13.12]: https://github.com/Slatebox/slatebox/compare/v2.13.11...v2.13.12
 [2.13.11]: https://github.com/Slatebox/slatebox/compare/v2.13.10...v2.13.11
 [2.13.10]: https://github.com/Slatebox/slatebox/compare/v2.13.9...v2.13.10
