@@ -96,7 +96,9 @@ test('a visitor browses, filters and adds a smart component to a new slate, as a
   const slate = await itemBySearch('Friday launch checklist')
   test.skip(!slate, 'no published slate titled "Friday launch checklist" on this app')
   await page.goto(`${ORIGIN}/library/${slate.slug}`)
-  await expect(page.locator(`[data-library-still="${slate.id}"][data-state="drawn"]`)).toBeVisible({ timeout: 60000 })
+  // a slate's page shows the slate itself, live and read-only (native slates), not a still
+  await expect(page.locator(`[data-library-live-slate="${slate.id}"][data-state="ready"]`)).toBeVisible({ timeout: 60000 })
+  await expect(page.locator('[data-library-full-view]')).toHaveAttribute('href', `/library/${slate.slug}/slate`)
   await shot(page, 'app-item-slate-1440')
   await page.locator('[data-library-use]').click()
   await page.waitForURL(/\/canvas\/[A-Za-z0-9]+/, { timeout: 60000 })
