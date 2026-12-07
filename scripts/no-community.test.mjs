@@ -49,7 +49,7 @@ test("no featured presentations: no isFeatured writer, switch or feed, and no /a
   assert.doesNotMatch(read("server/startup.js"), /isFeatured: true/);
 });
 
-test("what replaces them is wired: the review queue, My library, publishing from Share and from a presentation, the move at startup", () => {
+test("what replaces them is wired: the review queue, My library, publishing from Share and from a presentation, the move at startup", async () => {
   assert.match(read("imports/ui/pages/LibraryReview.jsx"), /libraryApi\.review\.queue/);
   assert.match(read("imports/ui/pages/MyLibrary.jsx"), /libraryApi\.mine\(\)/);
   assert.match(read("imports/ui/components/library/review/ReviewPanel.jsx"), /libraryApi\.review\.refine/);
@@ -62,5 +62,8 @@ test("what replaces them is wired: the review queue, My library, publishing from
   assert.match(read("server/library/meteor.js"), /notify: notifyAuthor\(/);
   assert.match(read("server/library/meteor.js"), /createRefineAI\(/);
   // A notification of a decision links to My library from the bell's list.
-  assert.match(read("imports/ui/components/MessagesMenu.jsx"), /messageActionTypes\.link/);
+  // (the bell reads where a notification goes from messageLinks.mjs since Sync to GitHub pull requests, 2026-12-07)
+  assert.match(read("imports/ui/components/MessagesMenu.jsx"), /const links = messageLinks\(message\)[\s\S]*<Link component=\{RouterLink\} to=\{links\.primary\.url\}/);
+  const { messageLinks } = await import(join(root, "imports/ui/components/messageLinks.mjs"));
+  assert.deepEqual(messageLinks({ action: { type: "link", url: "/library/mine" } }).primary, { url: "/library/mine", external: false });
 });
