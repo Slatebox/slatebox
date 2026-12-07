@@ -10,12 +10,13 @@ import { useLocation, useNavigate, useParams } from '../router'
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
 import Button from '@mui/material/Button'
-import CircularProgress from '@mui/material/CircularProgress'
 import learnApi from '../../api/client/learn'
 import { coursePlayable } from '../../api/common/learn/course-play.mjs'
 import CourseSlatePlayer from '../components/learn/CourseSlatePlayer'
 import CertificateToast from '../components/learn/CertificateToast'
 import CourseUpdatedNote from '../components/learn/CourseUpdatedNote'
+import { PlayLoading } from '../components/SlateLoading'
+import { PLAY_BG, PLAY_INK } from '../components/library/playLoading.mjs'
 
 const UNAVAILABLE = 'This course can’t be opened just now. Try again in a moment.'
 
@@ -69,7 +70,8 @@ export default function CoursePlayer() {
     )
   }
   if (!state) {
-    return <Box sx={{ position: 'fixed', inset: 0, display: 'grid', placeItems: 'center', bgcolor: '#15110e', color: '#f6efe3' }} role="status" aria-label="Opening the course"><CircularProgress color="inherit" /></Box>
+    // the Slatebox mark waits on until the course slate has drawn its first stop (CourseSlatePlayer keeps it up)
+    return <PlayLoading label="Loading course" bg={PLAY_BG} ink={PLAY_INK} />
   }
   const recall = recallDay && state.recall?.due?.day === recallDay ? state.recall.due : null
   return (

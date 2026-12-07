@@ -21,11 +21,14 @@ import MadeWithSlatebox from './MadeWithSlatebox'
 import CONSTANTS from '../../api/common/constants'
 import { currentPresentation, isMobileOrTouchDevice } from '../jotai/atoms'
 import { playerCanPlay, publishedLook } from './presentations/libraryPlay.mjs'
+import { PlayLoading } from './SlateLoading'
+import { PLAY_BG, PLAY_INK } from './library/playLoading.mjs'
 
 // load: where the deck comes from (default: the slate's published presentation); a library item's Play hands in its own.
 const publishedDeck = (slateShareId) => Meteor.callAsync(CONSTANTS.methods.presentations.forPlayer, { slateShareId, asPublished: true })
 
-export default function PresentPublishedSlate({ slateShareId, surfaceId = 'presentMain', load = publishedDeck }) {
+// loadingLabel: what a screen reader hears while it loads (a library item says what it is: "Loading infographic")
+export default function PresentPublishedSlate({ slateShareId, surfaceId = 'presentMain', load = publishedDeck, loadingLabel = 'Loading presentation' }) {
   const refMethods = useRef(null)
   const containerRef = useRef(null)
   const [curPresentation, setCurPresentation] = useAtom(currentPresentation)
@@ -35,6 +38,8 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
   // mode, as the slate's own canvas does (canvasTheme.mjs). A styled deck keeps its style's backdrop
   // and ink in both modes: no theming.
   const [published, setPublished] = useState(null)
+  // the stage has drawn its first step (BasePresent onReady): until then the Slatebox mark waits on the player's ground
+  const [drawn, setDrawn] = useState(false)
   useCanvasTheme(() => (published && !published.styled ? document.getElementById(surfaceId) : null), () => published?.background, [published, surfaceId])
   const [, baseUrl] = useState(Meteor.settings.public.baseUrl)
 
@@ -282,6 +287,7 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
           )}
         </>
       )}
+      {!(drawn && published) && <PlayLoading label={loadingLabel} bg={PLAY_BG} ink={PLAY_INK} fixed={false} zIndex={12} />}
       {/* "Made with Slatebox" (made-with.mjs): a published presentation is shared with whoever opens it. */}
       <MadeWithSlatebox surface={curPresentation.isEmbedded ? 'embed' : 'present'} show={Boolean(published)}
         placement={curPresentation.isEmbedded ? 'bottom-right' : 'present'} tone="dark" zIndex={11} />
@@ -295,6 +301,7 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
           curPresentation.presentationControlsColorKey
         }
         showControls={!curPresentation.autoplayOnPublish}
+        onReady={() => setDrawn(true)}
       />
     </>
   )

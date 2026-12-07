@@ -46,3 +46,31 @@ export async function loadSlateFaces(slateJSON, { doc = globalThis.document, tim
   ])
   clearTimeout(timer)
 }
+
+/** The weights a slate's words are drawn in beyond the note's own: a note's rich text sets semibold and bold runs. */
+const WARM_WEIGHTS = ['', '600 ', 'bold ']
+
+/**
+ * Ask for every declared face the slate's notes use, in every weight their words may take (normal, semibold, bold;
+ * italic where a note is italic), all at once and without waiting: the player's own waits (loadSlateFaces, then the
+ * engine's loadAllFonts) then find them in, instead of fetching the bold faces only after the regular ones.
+ * → the font shorthands asked for.
+ */
+export function warmSlateFaces(slateJSON, { doc = globalThis.document } = {}) {
+  const fonts = doc?.fonts
+  if (!fonts || typeof fonts.load !== 'function' || typeof fonts.forEach !== 'function') return []
+  const declared = new Set()
+  try {
+    fonts.forEach((face) => declared.add(familyOf(face?.family).toLowerCase()))
+  } catch {
+    return []
+  }
+  const asked = new Set()
+  for (const font of slateFaces(slateJSON, declared)) {
+    const italic = font.startsWith('italic ') ? 'italic ' : ''
+    const family = font.slice(font.indexOf('16px '))
+    for (const weight of WARM_WEIGHTS) asked.add(`${italic}${weight}${family}`)
+  }
+  for (const font of asked) Promise.resolve().then(() => fonts.load(font)).catch(() => null)
+  return [...asked]
+}

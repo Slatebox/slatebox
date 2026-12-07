@@ -13,6 +13,8 @@ import ContentCopyIcon from '@mui/icons-material/ContentCopy'
 import { Navigate, Link as RouterLink, useNavigate, useParams } from '../router'
 import library from '../../api/client/library'
 import LibraryLiveSlate from '../components/library/LibraryLiveSlate'
+import { PlayLoading } from '../components/SlateLoading'
+import { loadingLabel } from '../components/library/playLoading.mjs'
 import { LIVE_SLATE_WORDS, copyDestination, formatChip, itemPagePath, showsLiveSlate } from '../components/library/librarySlateModel.mjs'
 import { forkErrorText } from '../components/library/gallery/galleryCopy.mjs'
 import { openMadeSlateEditing } from '../common/phoneView.mjs'
@@ -70,7 +72,9 @@ export default function LibrarySlateView() {
       </Box>
       {error && <Alert severity="warning" sx={{ m: 2 }}>{error}</Alert>}
       <Box sx={{ position: 'relative', flex: 1, minHeight: 0 }}>
-        {content && <LibraryLiveSlate itemId={item.id} content={content} title={item.title} fill />}
+        {content && <LibraryLiveSlate itemId={item.id} content={content} title={item.title} loadingLabel={loadingLabel(item)} fill />}
+        {/* the item is read first: the Slatebox mark from the first paint, then the live slate's own while it draws */}
+        {!answer && !error && <PlayLoading label="Loading slate" fixed={false} />}
       </Box>
     </Box>
     </Portal>

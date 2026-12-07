@@ -21,6 +21,7 @@ import libraryApi from '../../api/client/library'
 import { categoryLabel } from '../../api/common/library-model.mjs'
 import LibraryStill, { rememberContent } from '../components/library/gallery/LibraryStill'
 import LibraryLiveSlate from '../components/library/LibraryLiveSlate'
+import { loadingLabel } from '../components/library/playLoading.mjs'
 import { LIVE_SLATE_WORDS, copyNoteFor, formatChip, fullViewPath, itemSources, kindNameOf, showsLiveSlate } from '../components/library/librarySlateModel.mjs'
 import AddToSlateDialog from '../components/library/gallery/AddToSlateDialog'
 import CoursePage from '../components/learn/coursePage/CoursePage'
@@ -227,7 +228,7 @@ export default function LibraryItem() {
           )}
           {item && item.kind !== 'recipe' && !live && <LibraryStill itemId={item.id} content={content} title={item.title} label={previewLabel(item)} height={{ xs: 260, sm: 380, md: 480 }} eager fitShape />}
           {/* a slate, presentation or infographic slate: the slate itself, live and read-only (an infographic is usually a tall page: shown taller) */}
-          {live && content && <LibraryLiveSlate itemId={item.id} content={content} title={item.title} label={previewLabel(item)} height={chip ? { xs: 460, sm: 600, md: 720 } : { xs: 300, sm: 420, md: 520 }} />}
+          {live && content && <LibraryLiveSlate itemId={item.id} content={content} title={item.title} label={previewLabel(item)} loadingLabel={loadingLabel(item)} height={chip ? { xs: 460, sm: 600, md: 720 } : { xs: 300, sm: 420, md: 520 }} />}
           {!item && <Skeleton variant="rounded" height={420} />}
           {live && (
             <Box sx={{ mt: 1, display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>

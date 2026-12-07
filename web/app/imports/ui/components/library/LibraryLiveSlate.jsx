@@ -13,6 +13,7 @@ import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
 import { LIVE_SLATE_WORDS, liveSlateTakesTouches, viewerSlate } from './librarySlateModel.mjs'
 import { loadSlateFaces } from '../presentations/slateFaces.mjs'
+import { PlayLoading } from '../SlateLoading'
 
 /** Every focusable thing the engine drew, out of the tab order (a focused note would scroll the page under the canvas). */
 function unfocusable(root) {
@@ -27,8 +28,9 @@ function unfocusable(root) {
  * content  the version's content ({ kind, slate, deck? })
  * title    the item's title (the canvas's name, for a screen reader)
  * height   the box's height (a number, a CSS length, or MUI breakpoints); `fill` takes the parent's whole box instead
+ * loadingLabel  what a screen reader hears while it draws (playLoading.mjs loadingLabel: "Loading infographic")
  */
-export default function LibraryLiveSlate({ itemId, content, title = '', height = 480, fill = false, label = '' }) {
+export default function LibraryLiveSlate({ itemId, content, title = '', height = 480, fill = false, label = '', loadingLabel = 'Loading slate' }) {
   const hostRef = useRef(null)
   const [state, setState] = useState('drawing')
   // On a phone the box on the item page lets the page scroll past it (liveSlateTakesTouches); its full view pans.
@@ -111,10 +113,12 @@ export default function LibraryLiveSlate({ itemId, content, title = '', height =
       }}
     >
       <Box ref={hostRef} data-takes-touches={takesTouches ? 'true' : 'false'} sx={{ position: 'absolute', inset: 0, ...(!takesTouches && { pointerEvents: 'none' }) }} />
-      {state !== 'ready' && (
+      {/* while it draws: the Slatebox mark in the middle of the box, its words for a screen reader */}
+      {state === 'drawing' && <PlayLoading label={loadingLabel} fixed={false} size={fill ? 96 : 72} />}
+      {(state === 'failed' || state === 'empty') && (
         <Typography variant="caption" color="text.secondary" role="status"
           sx={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', px: 2, textAlign: 'center', pointerEvents: 'none' }}>
-          {({ failed: LIVE_SLATE_WORDS.failed, empty: LIVE_SLATE_WORDS.empty })[state] || LIVE_SLATE_WORDS.drawing}
+          {state === 'failed' ? LIVE_SLATE_WORDS.failed : LIVE_SLATE_WORDS.empty}
         </Typography>
       )}
     </Box>

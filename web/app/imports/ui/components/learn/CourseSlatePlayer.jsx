@@ -27,7 +27,9 @@ import { checkStageView } from '../../../api/common/learn/check-taking.mjs'
 import { keyAnswerable, keysOnScreen } from '../../../api/common/learn/key-focus.mjs'
 import { isMember } from '../../../api/common/account-kind.mjs'
 import { earlierOnBoard, isGraded, isRound2, revealChanges, round2Shown, writeRule } from '../../../api/common/learn/component-taking.mjs'
-import { kitsFor } from './courseKits'
+import { kitsFor, warmCourseKits } from './courseKits'
+import { warmSlateFaces } from '../presentations/slateFaces.mjs'
+import { PlayLoading } from '../SlateLoading'
 import {
   answerOfChange, askedStart, claimAction, claimNotes, componentGate, courseBoardSpecs, courseSignupPath, eraPalette, finaleFill, finaleJump, gatesOf, mapNotes, mapWords, nextNotes, practiceBoard, reflectView, regroupComponents, slateShareOf, stopComponent, stopsLeft, answerCutOff,
   teamExerciseNote, TEAM_EXERCISE_WORDS,
@@ -344,6 +346,8 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       if (!shareId) throw new Error(`The course has no slate ${key}.`)
       const read = await readCourseSlate(shareId)
       let { json, boards } = read
+      // every weight of the slate's faces asked for at once (the presenter waits on them in two rounds otherwise)
+      warmSlateFaces(json)
       if (phone) {
         const laid = phoneSlate(json, boards)
         json = laid.json
@@ -375,15 +379,18 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       return json
     }
     ;(async () => {
-      const [model, , layout] = await Promise.all([
+      // The first stop's slate is read while the player's chunks load (not after them), and a course with boards has
+      // its board kits fetched alongside (kitsFor then finds them loaded): the wait is the slowest of these, not their sum.
+      const first = tour.steps[courseRef.current.index]?.slate || rootKey
+      warmCourseKits(tour)
+      const [model, , layout, slateJSON] = await Promise.all([
         import('slateboxjs/workshops/model'), import('slateboxjs/workshops/behaviour'), import('../../../api/common/learn/course-layout.mjs'),
+        loadSlate(first),
       ])
       claims.current = claimNotes(tour, layout.noteId)
       noteIdOf.current = layout.noteId
       maps.current = mapNotes(tour)
       nexts.current = state.next?.slug ? nextNotes(tour, layout.noteId) : new Map()
-      const first = tour.steps[courseRef.current.index]?.slate || rootKey
-      const slateJSON = await loadSlate(first)
       if (!alive) return
       const ctl = await mountPresentation({
         host, Slatebox, slateJSON, deck, slateKey: first, loadSlate, start: courseRef.current.index, mode: 'learn', name: state.item.title,
@@ -656,6 +663,8 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
           <Button onClick={course.close} size="small" variant="contained" disableElevation sx={{ textTransform: 'none', bgcolor: palette.accent, color: palette.bg, flexShrink: 0, '&:hover': { bgcolor: palette.accent } }}>Back to the course page</Button>
         </Box>
       )}
+      {/* the Slatebox mark on the course's own ground until the first stop is drawn (under the course bar: Close works) */}
+      {!mounted && !failed && <PlayLoading label="Loading course" bg={palette.bg} ink={palette.ink} fixed={false} />}
       {failed && (
         <Box role="alert" sx={{ position: 'absolute', top: barHeight + 24, left: '50%', transform: 'translateX(-50%)', zIndex: 7, px: 2, py: 1, borderRadius: 1.5, bgcolor: palette.bg2, color: palette.ink, border: `1px solid ${palette.accent}` }}>
           This course could not be drawn just now. Close it and open it again; your place is kept.

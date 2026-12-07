@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import Container from '@mui/material/Container'
 import { useParams } from '../router'
 import Box from '@mui/material/Box'
@@ -6,7 +6,8 @@ import CssBaseline from '@mui/material/CssBaseline'
 import { createTheme, ThemeProvider } from '@mui/material/styles'
 import NotFound from './NotFound'
 import PresentPublishedSlate from '../components/PresentPublishedSlate'
-import libraryApi from '../../api/client/library'
+import readLibraryItem from '../components/library/libraryItemRead'
+import { loadingLabel } from '../components/library/playLoading.mjs'
 import { libraryPlayRow } from '../components/presentations/libraryPlay.mjs'
 
 const palette = {
@@ -94,15 +95,24 @@ const theme = createTheme({
  * A library item's presentation, as it was published (/library/<slug>/play): the deck in its published version, played
  * as a published presentation is, with no copy made; a slate sent with its presentation (an infographic slate too)
  * plays as Present plays it in a copy (libraryPlayRow). → the presentations.forPlayer shape the player reads, or null.
+ * The item is the one /play read to choose this player (libraryItemRead): its answer, not a second read.
  */
 async function libraryDeck(slug) {
-  const answer = await libraryApi.get({ itemId: slug })
+  const answer = await readLibraryItem(slug)
   const presentation = libraryPlayRow(answer?.version?.content)
   return presentation ? { presentation } : null
 }
 
 export default function Present() {
   const { slateShareId, slug } = useParams()
+  // what a screen reader hears while it loads: a library item says what it is (an infographic, a presentation)
+  const [label, setLabel] = useState('Loading presentation')
+  useEffect(() => {
+    if (!slug) return undefined
+    let gone = false
+    readLibraryItem(slug).then((answer) => { if (!gone && answer?.item) setLabel(loadingLabel(answer.item)) }, () => {})
+    return () => { gone = true }
+  }, [slug])
 
   if (!slateShareId && !slug) {
     return <NotFound />
@@ -136,7 +146,7 @@ export default function Present() {
             overflow: 'hidden',
           }}
         >
-          {slug ? <PresentPublishedSlate slateShareId={slug} load={libraryDeck} /> : <PresentPublishedSlate slateShareId={slateShareId} />}
+          {slug ? <PresentPublishedSlate slateShareId={slug} load={libraryDeck} loadingLabel={label} /> : <PresentPublishedSlate slateShareId={slateShareId} />}
         </Container>
       </ThemeProvider>
     </Box>

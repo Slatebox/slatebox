@@ -12,3 +12,17 @@ export async function kitsFor(boards, had = null) {
   const [loaded] = await Promise.all([import('slateboxjs/boards'), ...[...kinds].map((kind) => KIT_CHUNKS[kind]())])
   return loaded.kitFor
 }
+
+/** Whether a course's tour has boards on it (a stop gated on a board, or a stop carrying boards). */
+export const tourHasBoards = (tour) => (tour?.steps || []).some((step) => step?.gate?.component || step?.boards?.length)
+
+/**
+ * The kit chunks fetched ahead, while the course's first slate is read (a course with boards only; the board kinds are
+ * known once the slate is in, so every kit is asked for): kitsFor then finds them loaded. A failed fetch is left for
+ * kitsFor to try again. → whether anything was fetched.
+ */
+export function warmCourseKits(tour, chunks = { boards: () => import('slateboxjs/boards'), ...KIT_CHUNKS }) {
+  if (!tourHasBoards(tour)) return false
+  for (const load of Object.values(chunks)) Promise.resolve().then(load).catch(() => {})
+  return true
+}

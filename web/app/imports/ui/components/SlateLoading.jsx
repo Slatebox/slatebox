@@ -15,9 +15,9 @@ const breathe = keyframes`0%, 100% { opacity: .65 } 50% { opacity: 1 }`
 const placed = keyframes`from { fill-opacity: 0; transform: translateY(-4px) } to { fill-opacity: 1; transform: none }`
 
 /** The tile mark, its tiles settling in turn: on a loop while something loads, or `once` to arrive and stay. */
-export function TileLoader({ size = 96, once = false }) {
+export function TileLoader({ size = 96, once = false, ink = 'text.secondary' }) {
   return <Box component="svg" viewBox="-34 -42 84 70" width={size} height={size * 70 / 84} aria-hidden="true" focusable="false"
-    sx={{ color: 'text.secondary', overflow: 'visible', display: 'block',
+    sx={{ color: ink, overflow: 'visible', display: 'block',
       '& rect': { fill: AMBER, stroke: 'currentColor', strokeWidth: .9, strokeOpacity: once ? 0 : .6, vectorEffect: 'non-scaling-stroke' },
       '@media (prefers-reduced-motion: reduce)': { '& rect': { animation: 'none !important', fillOpacity: 1 } } }}>
     {TILES.map((t, i) => <Box component="rect" key={`${t.x},${t.y}`} x={t.x} y={t.y} width={t.w} height={t.h} rx={1.2}
@@ -37,5 +37,23 @@ export default function SlateLoading({ label = 'Opening your slate…', fill = t
     <TileLoader />
     <Typography variant="body1" sx={{ color: 'text.secondary', fontWeight: 500, letterSpacing: '.01em',
       animation: `${breathe} 2.4s ease-in-out infinite`, '@media (prefers-reduced-motion: reduce)': { animation: 'none' } }}>{label}</Typography>
+  </Box>
+}
+
+// Words a screen reader hears and the page does not show.
+const VISUALLY_HIDDEN = { position: 'absolute', width: '1px', height: '1px', p: 0, m: '-1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', border: 0 }
+
+/**
+ * A player's wait (a library course, presentation, infographic or slate, playLoading.mjs): the same tile mark, alone,
+ * centered on the player's own background (`bg`, its strokes in `ink`), from the first paint until the first step is
+ * drawn. Its words (`label`, "Loading course") are for a screen reader only. `fixed`: over the whole window; else over
+ * the box it is placed in (above the stage, under the player's own bar; `zIndex` to stand above a player's own layers).
+ */
+export function PlayLoading({ label, bg = 'background.default', ink = 'text.secondary', fixed = true, size = 96, zIndex = null }) {
+  return <Box role="status" aria-live="polite" data-play-loading="" sx={{
+    position: fixed ? 'fixed' : 'absolute', inset: 0, zIndex: zIndex ?? (fixed ? 'modal' : 1), display: 'grid', placeItems: 'center', bgcolor: bg, pointerEvents: 'none',
+  }}>
+    <TileLoader size={size} ink={ink} />
+    <Box component="span" sx={VISUALLY_HIDDEN}>{label}</Box>
   </Box>
 }
