@@ -19,7 +19,9 @@ release's highlights.
   hooks into a project: the agent's ```mermaid blocks appear on a Slatebox slate, updated in place,
   and your next message carries a short note of what you changed there. `status` and `disconnect`
   go with it. Opt-in per project; only the redacted diagram text and the slate name leave your
-  machine.
+  machine. The round trip's record lives in your config folder, never in the repo; flowcharts
+  update in place and keep your renames, deletions and moves at every later revision; edits from
+  anyone else who can edit the slate are never sent to your agent.
 
 ## [0.20.16] - 2026-12-07
 

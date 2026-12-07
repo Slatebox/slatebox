@@ -23,7 +23,7 @@ export async function status(argv, io = {}) {
   if (values.help) { io.stdout.write(statusHelp); return 0; }
   const { env } = io;
   const root = findRoot(io.cwd, env);
-  const state = root ? readState(root) : null;
+  const state = root ? readState(root, env) : null;
   if (!state) {
     if (values.json) io.stdout.write(JSON.stringify({ connected: false }) + "\n");
     else io.stdout.write("This project is not connected to Slatebox. Run slatebox-mcp connect.\n");

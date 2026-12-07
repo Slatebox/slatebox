@@ -8,7 +8,7 @@ import path from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { api, configDir, DEFAULT_ORIGIN, readJson, readState, statePath, stopWorker, VERSION, writeJsonAtomic } from "./hook.mjs";
+import { api, configDir, DEFAULT_ORIGIN, readJson, readState, stopWorker, VERSION, writeJsonAtomic, writeState } from "./hook.mjs";
 import { mergeClaude, mergeCodex, excludeAdditions, isOurStatusLine } from "./merge-settings.js";
 import { readSecretFromTty, signIn, SignInError } from "./signin.js";
 import { emptyState } from "./state.js";
@@ -30,7 +30,8 @@ to run again. Claude Code and Codex (both unless --claude or --codex).
   --base-url ORIGIN   your Slatebox (or SLATEBOX_BASE_URL; default ${DEFAULT_ORIGIN})
   --project ID|NAME   the project the slates go in (default: "Diagrams: <repo>", made if needed)
   --namespace KEY     name this repo differently (default: its origin remote, host/owner/repo)
-  --shared            write .claude/settings.json (committed) instead of settings.local.json
+  --shared            write .claude/settings.json (committed) instead of settings.local.json, with
+                      commands that work for each teammate who runs connect (no status line)
   --no-statusline     leave Claude Code's status line alone
   --private-names     name slates by topic only, without the repo name
   --plugin            the Slatebox plugin provides the hooks: write the project's state only
@@ -94,15 +95,28 @@ function addExcludes(root, lines) {
 
 const tracked = (root, rel) => spawnSync("git", ["ls-files", "--error-unmatch", rel], { cwd: root, stdio: "ignore" }).status === 0;
 
-/** Copy the hook runtime beside the credentials: no npx on every prompt. */
+/** Copy the hook runtime beside the credentials (no npx on every prompt): <version>/ and current/. */
 export function installRuntime(env = process.env) {
-  const dir = path.join(configDir(env), "roundtrip", VERSION);
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const src = fileURLToPath(new URL("./hook.mjs", import.meta.url));
-  const dest = path.join(dir, "hook.mjs");
-  fs.copyFileSync(src, dest);
-  fs.writeFileSync(path.join(dir, "version.json"), JSON.stringify({ version: VERSION }) + "\n");
+  let dest = null;
+  for (const name of [VERSION, "current"]) {
+    const dir = path.join(configDir(env), "roundtrip", name);
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    fs.copyFileSync(src, path.join(dir, "hook.mjs"));
+    fs.writeFileSync(path.join(dir, "version.json"), JSON.stringify({ version: VERSION }) + "\n");
+    dest ??= path.join(dir, "hook.mjs");
+  }
   return dest;
+}
+
+/**
+ * The node the hooks run: plain `node` from PATH when it is new enough, so an upgrade of Homebrew's
+ * or nvm's node (which removes the old versioned folder) does not stop the hooks; else this node.
+ */
+export function stableNode(execPath, env = process.env) {
+  const r = spawnSync("node", ["-p", "process.versions.node"], { env, encoding: "utf8", timeout: 5000 });
+  const [major, minor] = String(r.stdout || "").trim().split(".").map(Number);
+  return r.status === 0 && (major > 22 || (major === 22 && minor >= 13)) ? "node" : execPath;
 }
 
 const openUrl = (url) => {
@@ -173,24 +187,28 @@ export async function connect(argv, io = {}) {
     const both = !values.claude && !values.codex;
     const doClaude = both || values.claude;
     const doCodex = both || values.codex;
-    const previous = readState(root) ?? {};
+    const previous = readState(root, env) ?? {};
     const notes = [];
-    const excludes = [".slatebox/"];
+    const excludes = [];
     let statusLineRestore = previous.statusLineRestore ?? null;
     let codexPrinted = null;
     const wiring = values.plugin ? "plugin" : "project";
+    const createdFiles = [...(previous.createdFiles ?? [])];
 
     if (!values.plugin) {
       const hook = installRuntime(env);
-      const runtime = { node: io.execPath, hook };
+      // A committed file (--shared) names no one's home folder: a shell command finds each
+      // teammate's own runtime, and does nothing for a teammate who has not run connect.
+      const runtime = values.shared ? { node: "node", hook, portable: true } : { node: stableNode(io.execPath, env), hook };
       if (doClaude) {
         const rel = values.shared ? ".claude/settings.json" : ".claude/settings.local.json";
         const file = path.join(root, rel);
         const current = readJson(file) ?? (fs.existsSync(file) ? null : {});
         if (current === null) throw new SignInError(`${rel} is not valid JSON; fix it and run connect again.`, 2);
         let statusLine = false;
-        if (!values["no-statusline"]) {
-          const other = readJson(path.join(root, values.shared ? ".claude/settings.local.json" : ".claude/settings.json"));
+        // Never in a committed file: a status line command is personal (and may hold paths or tokens).
+        if (!values["no-statusline"] && !values.shared) {
+          const other = readJson(path.join(root, ".claude/settings.json"));
           const user = readJson(path.join(env.HOME || os.homedir(), ".claude", "settings.json"));
           let wrap = null;
           if (isOurStatusLine(current.statusLine)) wrap = wrapOf(current.statusLine.command);
@@ -199,6 +217,7 @@ export async function connect(argv, io = {}) {
           else if (user?.statusLine?.command) wrap = user.statusLine.command;
           statusLine = { wrap };
         }
+        if (!fs.existsSync(file)) createdFiles.push(rel);
         writeJsonAtomic(file, mergeClaude(current, runtime, { statusLine }));
         if (!values.shared) excludes.push(".claude/settings.local.json");
         notes.push(`Claude Code: hooks in ${rel}${statusLine ? " and a status-line link to your slate (if it is not clickable, set FORCE_HYPERLINK=1)" : ""}.`);
@@ -215,7 +234,7 @@ export async function connect(argv, io = {}) {
           notes.push(`Codex: ${rel} is committed, so it was left alone. Add these hooks yourself, or run connect again with --shared:\n${codexPrinted}`);
         } else {
           writeJsonAtomic(file, merged);
-          if (!existed) excludes.push(rel);
+          if (!existed) { excludes.push(rel); createdFiles.push(rel); }
           notes.push(`Codex: hooks in ${rel}. Open Codex in this folder, run /hooks, and trust the 3 Slatebox hooks (Codex runs project hooks only in trusted projects).`);
         }
       }
@@ -230,18 +249,19 @@ export async function connect(argv, io = {}) {
       runtimeVersion: values.plugin ? null : VERSION,
       claude: values.plugin ? null : doClaude ? (values.shared ? "settings.json" : "settings.local.json") : null,
       codex: values.plugin ? null : doCodex ? (codexPrinted ? "printed" : "hooks.json") : null,
+      createdFiles: [...new Set(createdFiles)],
     };
     state.slates ??= {};
     state.pending ??= {};
     state.sessions ??= {};
-    writeJsonAtomic(statePath(root), state);
-    addExcludes(root, excludes);
+    writeState(root, state, env);
+    if (excludes.length) addExcludes(root, excludes);
 
     let demoUrl = null;
     if (values.demo) {
       const demo = "```mermaid\n%% slate: slatebox-demo\nflowchart LR\n  agent[Your coding agent] --> slate[Your slate]\n  slate --> edits[You drag, rename, comment]\n  edits --> agent\n```";
       await stopWorker({ root, harness: "cli", sessionKey: null, message: demo }, { fetchImpl: io.fetchImpl, env: { ...env, SLATEBOX_API_TOKEN: auth.token } });
-      const s = readState(root)?.slates?.["slatebox-demo"];
+      const s = readState(root, env)?.slates?.["slatebox-demo"];
       demoUrl = s?.url ?? null;
       if (!demoUrl) notes.push(`The demo diagram was not drawn${s?.lastError ? ` (${s.lastError.code})` : ""}.`);
     }

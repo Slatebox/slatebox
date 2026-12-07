@@ -76,7 +76,7 @@ export async function startRoundtripHost({ touched = true, device = true } = {})
         if (!body.shareId) {
           const shareId = `s${++state.seq}`;
           const notes = new Map(nodes.map((n, i) => [n.id, { id: n.id, text: n.label, x: 100 + (i % 4) * 200, y: 100 + Math.floor(i / 4) * 150, width: 140, height: 60, shape: "rectangle" }]));
-          state.slates.set(shareId, { shareId, name: body.name, projectId: body.projectId, revision: 1, notes, access: { visibility: "private", yourRole: "EDIT", isOwner: true, canEdit: true, linkRole: null } });
+          state.slates.set(shareId, { shareId, name: body.name, projectId: body.projectId, revision: 1, notes, access: { visibility: "private", yourRole: "EDIT", isOwner: true, canEdit: true, linkRole: null, othersCanEdit: false } });
           return send(res, 201, { ok: true, mode: "save", shareId, url: `${origin}/canvas/${shareId}`, revision: 1, kind, notes: nodes.length, lines: 0, created: nodes.map((n) => n.id), message: "Imported." });
         }
         const slate = state.slates.get(body.shareId);

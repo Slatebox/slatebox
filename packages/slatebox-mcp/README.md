@@ -192,17 +192,23 @@ npx slatebox-mcp disconnect          # take the hooks out; your slates stay
 - It is per project and opt-in. Claude Code hooks go in `.claude/settings.local.json` (or
   `.claude/settings.json` with `--shared`), Codex hooks in `.codex/hooks.json`; nothing is
   written under `~/.claude` or `~/.codex`. Codex runs project hooks only in trusted projects:
-  open Codex in the folder, run `/hooks`, and trust the 3 Slatebox hooks.
-- Flowcharts, mind maps and Gantt plans update in place (keep node ids stable); class, state,
-  ER, C4, architecture, kanban and quadrant diagrams are drawn again on a new slate when they
-  change. Sequence, pie and journey diagrams are skipped.
+  open Codex in the folder, run `/hooks`, and trust the 3 Slatebox hooks. The round trip's own
+  record (which Slatebox, which slates) stays in your config folder
+  (`~/.config/slatebox/roundtrip/`), never in the repo, so a cloned repo cannot turn it on.
+  With `--shared`, the committed file names no one's home folder and gets no status line; each
+  teammate runs `connect` once.
+- Flowcharts update in place (keep node ids stable), and your renames, deletions and moves stay
+  as you left them at every later revision until the agent changes that note itself. Mind maps,
+  Gantt plans and class, state, ER, C4, architecture, kanban and quadrant diagrams are drawn
+  again on a new slate when they change. Sequence, pie and journey diagrams are skipped.
 - What leaves your machine: (1) the text of the ```mermaid blocks your agent writes, after local
   redaction of secret-shaped text; (2) the slate name: the repo name plus the topic (only the
   topic with `--private-names`); (3) at sign-in only, this computer's host name, as the device
   label. Never your prompts, transcripts, tool output, file contents, paths or branch names.
 - What comes back: your own edits and comments on those slates, at most 1,500 characters,
-  quoted and framed as information, not instructions. On a slate others can edit, only your
-  comments come back.
+  quoted and framed as information, not instructions. On a slate anyone else can edit (an
+  invited person, the project's people, a team admin), only your comments come back. If a
+  diagram could not be drawn, the next message says why, once.
 - Off: `SLATEBOX_ROUNDTRIP=off`, or `disconnect`. Self-hosted: `--base-url https://your.host`.
   Free, with no agent spend: the drawing is deterministic.
 

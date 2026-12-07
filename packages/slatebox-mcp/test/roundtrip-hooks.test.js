@@ -45,6 +45,9 @@ before(async () => {
   fs.mkdirSync(home, { recursive: true });
   fs.mkdirSync(repo, { recursive: true });
   env = { PATH: process.env.PATH, HOME: home, XDG_CONFIG_HOME: xdg, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: path.join(tmp, "gitconfig") };
+  // The round trip's state lives in the config folder: this process reads it from the same place.
+  process.env.XDG_CONFIG_HOME = xdg;
+  process.env.HOME = home;
   execFileSync("git", ["init", "-q"], { cwd: repo, env });
   execFileSync("git", ["remote", "add", "origin", "git@github.com:Acme/Shop.git"], { cwd: repo, env });
   transcript = path.join(tmp, "transcript.jsonl");
@@ -81,7 +84,9 @@ test("connect: device sign-in, project, hooks, state, local excludes; the token 
   const codex = JSON.parse(fs.readFileSync(path.join(repo, ".codex/hooks.json"), "utf8"));
   assert.match(codex.hooks.UserPromptSubmit[0].hooks[0].command, /user-prompt-submit --harness codex --slatebox-roundtrip$/);
   const exclude = fs.readFileSync(path.join(repo, ".git/info/exclude"), "utf8");
-  for (const line of [".slatebox/", ".claude/settings.local.json", ".codex/hooks.json"]) assert.ok(exclude.split("\n").includes(line), line);
+  for (const line of [".claude/settings.local.json", ".codex/hooks.json"]) assert.ok(exclude.split("\n").includes(line), line);
+  assert.ok(!fs.existsSync(path.join(repo, ".slatebox")), "nothing of the round trip's own in the repo");
+  assert.ok(statePath(repo).startsWith(path.join(xdg, "slatebox") + path.sep));
   const grep = spawnGrep(repo, "sbo_fixture");
   assert.equal(grep, "", "no token anywhere in the repo");
   assert.ok(!fs.existsSync(path.join(home, ".claude")) && !fs.existsSync(path.join(home, ".codex")), "nothing under ~/.claude or ~/.codex");
@@ -162,7 +167,7 @@ test("the person's edits come back once, with the next prompt", async () => {
   assert.match(text, /- deleted "Queue" \(id queue\)/);
   assert.match(text, /- renamed "Pay" → "Pay with card" \(id pay\)/);
   assert.match(text, /- comment on "Pay with card": "use SQS here"/);
-  assert.match(text, /- moved "Stripe webhook" \(id webhook\): now below/);
+  assert.match(text, /- moved "Stripe webhook" \(id webhook\) down: now below/);
   assert.ok(!text.includes("someone else's"));
   assert.equal(JSON.parse(r.stdout).hookSpecificOutput.hookEventName, "UserPromptSubmit");
   const again = await hook("user-prompt-submit", "claude", "claude-user-prompt-submit");
@@ -243,6 +248,7 @@ test("a slate the owner deleted is said once and never redrawn", async () => {
   assert.equal(contextOf(again.stdout), "");
   await hook("stop", "claude", "claude-stop", { patch: { last_assistant_message: "```mermaid\nflowchart LR\n  cart[Cart] --> pay[Pay]\n  pay --> refund2[Refund 2]\n```" } });
   assert.equal(posts().length, n);
+  assert.match(contextOf(r.stdout), /add %% slate: cart to draw it on a new slate/);
 });
 
 test("privacy: the prompt, the transcript and the path never leave the machine", () => {
@@ -305,6 +311,79 @@ test("status reports the wiring and slates without the network", async () => {
   assert.match(check.stdout, /the sign-in works/);
 });
 
+test("a deleted slate the agent names again with %% slate: is drawn on a new slate", async () => {
+  const n = posts().length;
+  const old = state().slates.cart;
+  await hook("stop", "claude", "claude-stop", { patch: { last_assistant_message: "```mermaid\n%% slate: cart\nflowchart LR\n  cart[Cart] --> pay[Pay]\n```" } });
+  assert.equal(posts().length, n + 1);
+  const now = state().slates.cart;
+  assert.equal(now.deletedByOwner, false);
+  assert.notEqual(now.shareId, old.shareId);
+  assert.ok(now.previous.includes(old.shareId));
+});
+
+test("a new session that repeats an unchanged diagram still hears the person's edits", async () => {
+  const msg = "```mermaid\nflowchart LR\n  cart[Cart] --> pay[Pay]\n```";
+  const s2 = { session_id: "22222222-3333-4444-5555-666666666666" };
+  const n = posts().length;
+  await hook("stop", "claude", "claude-stop", { patch: { ...s2, last_assistant_message: msg } });
+  assert.equal(posts().length, n, "unchanged: nothing sent");
+  host.edit(state().slates.cart.shareId, (notes) => { notes.get("pay").text = "Pay now"; });
+  const r = await hook("user-prompt-submit", "claude", "claude-user-prompt-submit", { patch: s2 });
+  assert.match(contextOf(r.stdout), /renamed "Pay" → "Pay now"/);
+});
+
+test("renames and deletions stay at every later revision, not only the next one", async () => {
+  const key = "persist-flow";
+  // An earlier test left "this server takes no touched" remembered for a day.
+  const { noTouchedUntil, ...rest } = state();
+  writeJsonAtomic(statePath(repo), rest);
+  const draw = (extra = "") => hook("stop", "claude", "claude-stop", { patch: { last_assistant_message: `\`\`\`mermaid\n%% slate: ${key}\nflowchart LR\n  a[Alpha] --> b[Beta]\n  b --> c[Gamma]${extra}\n\`\`\`` } });
+  await draw();
+  const id = state().slates[key].shareId;
+  host.edit(id, (notes) => { notes.get("a").text = "Alpha (mine)"; notes.delete("c"); });
+  await draw("\n  c --> d[Delta]");
+  await draw("\n  c --> d[Delta]\n  d --> e[Epsilon]");
+  const last = JSON.parse(posts().at(-1).body);
+  assert.deepEqual(last.touched, { a: ["text"], c: ["deleted"] });
+  const slate = host.state.slates.get(id);
+  assert.equal(slate.notes.get("a").text, "Alpha (mine)");
+  assert.equal(slate.notes.has("c"), false);
+  assert.ok(slate.notes.has("e"));
+});
+
+test("a diagram that could not be drawn at all is reported once with the next prompt", async () => {
+  await hook("stop", "claude", "claude-stop", { patch: { last_assistant_message: "```mermaid\n%% slate: never-drawn\nflowchart LR\n  x[sbx_" + "q".repeat(300) + "] --> y\n```" } });
+  assert.equal(state().slates["never-drawn"].lastError.code, "redacted_heavily");
+  const r = await hook("user-prompt-submit", "claude", "claude-user-prompt-submit");
+  assert.match(contextOf(r.stdout), /never-drawn \(not drawn\)[\s\S]*redacted_heavily/);
+  const again = await hook("user-prompt-submit", "claude", "claude-user-prompt-submit");
+  assert.ok(!contextOf(again.stdout).includes("never-drawn"));
+});
+
+test("--shared: the committed file names no home folder, has no status line, and skips teammates without a runtime", async () => {
+  const proj = path.join(tmp, "sharedproj");
+  fs.mkdirSync(path.join(home, ".claude"), { recursive: true });
+  fs.writeFileSync(path.join(home, ".claude", "settings.json"), JSON.stringify({ statusLine: { type: "command", command: "my-private-line --token sekrit" } }));
+  try {
+    fs.mkdirSync(proj, { recursive: true });
+    execFileSync("git", ["init", "-q"], { cwd: proj, env });
+    const r = await run(cli, ["connect", "--yes", "--claude", "--shared", "--base-url", host.origin], { cwd: proj });
+    assert.equal(r.code, 0, r.stderr);
+    const raw = fs.readFileSync(path.join(proj, ".claude/settings.json"), "utf8");
+    assert.ok(!raw.includes(home) && !raw.includes(tmp) && !raw.includes("sekrit") && !raw.includes(Buffer.from("my-private-line --token sekrit").toString("base64")), raw);
+    const settings = JSON.parse(raw);
+    assert.equal(settings.statusLine, undefined);
+    const cmd = settings.hooks.SessionStart[0].hooks[0].command;
+    const out = execFileSync("/bin/sh", ["-c", cmd], { input: JSON.stringify({ cwd: proj }), env, encoding: "utf8" });
+    assert.match(out, /Slatebox is connected/);
+    const teammate = execFileSync("/bin/sh", ["-c", cmd], { input: "{}", env: { ...env, XDG_CONFIG_HOME: path.join(tmp, "nobody") }, encoding: "utf8" });
+    assert.equal(teammate, "");
+  } finally {
+    fs.rmSync(path.join(home, ".claude"), { recursive: true, force: true });
+  }
+});
+
 test("a committed .codex/hooks.json is left alone without --shared", async () => {
   const other = path.join(tmp, "other");
   fs.mkdirSync(path.join(other, ".codex"), { recursive: true });
@@ -334,6 +413,14 @@ test("statusline wraps the person's own line and disconnect puts it back", async
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(proj, ".claude/settings.local.json"), "utf8")), { statusLine: mine, hooks: { Stop: [{ hooks: [{ type: "command", command: "say done" }] }] } });
   assert.equal(readState(proj).enabled, false);
   const f = await run(cli, ["disconnect", "--forget"], { cwd: proj });
+  assert.equal(f.code, 0);
+  // Files connect made, empty again, go away.
+  const fresh = path.join(tmp, "fresh");
+  fs.mkdirSync(fresh, { recursive: true });
+  execFileSync("git", ["init", "-q"], { cwd: fresh, env });
+  assert.equal((await run(cli, ["connect", "--yes", "--no-statusline", "--base-url", host.origin], { cwd: fresh })).code, 0);
+  assert.equal((await run(cli, ["disconnect"], { cwd: fresh })).code, 0);
+  assert.ok(!fs.existsSync(path.join(fresh, ".claude/settings.local.json")) && !fs.existsSync(path.join(fresh, ".codex/hooks.json")));
   assert.equal(f.code, 0);
   assert.equal(fs.existsSync(statePath(proj)), false);
 });
