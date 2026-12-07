@@ -105,8 +105,11 @@ export default function ConversationPanel({ onClose, children, composer, anchor 
     <Box ref={setIntroSlot} data-conversation-intro="" sx={{flex:'none',px:2.5,'&:empty':{display:'none'}}} />
     {/* On a short screen the message box and its Keep and Discard come first; the conversation has what is left. */}
     {/* A column, so a short conversation can sit at its foot (an auto top margin, which never hides what overflows). */}
+    {/* Under the canvas it grows from nothing (flexBasis 0) down to its floor: with a long preview listed, a content-sized
+        history out-shrank the message box, which kept 55px and hid Keep changes behind the bar (PROD launch walk
+        2026-12-07, 390x844, the welcome's mind map). Now the box keeps its reason and Keep and Discard in sight. */}
     <Box ref={history} data-conversation-history={anchor} sx={{flex:'1 1 auto',minHeight:0,overflowY:'auto',overscrollBehavior:'contain',px:2.5,
-      display:'flex',flexDirection:'column',[under]:inline ? {} : {minHeight:UNDER_CANVAS_HISTORY_MIN},[short]:{flexBasis:0,minHeight:0}}}>
+      display:'flex',flexDirection:'column',[under]:inline ? {} : {minHeight:UNDER_CANVAS_HISTORY_MIN,flexBasis:0},[short]:{flexBasis:0,minHeight:0}}}>
       <Box sx={{ mt: anchor === 'bottom' ? 'auto' : 0, flex: 'none', minWidth: 0 }}>{children}</Box>
     </Box>
     {composer && <Box data-conversation-composer="" sx={{flex:'none',borderTop:1,borderColor:'divider',px:2.5,pt:1.5,pb:'max(12px, env(safe-area-inset-bottom))',[wide]:{pb:2},
