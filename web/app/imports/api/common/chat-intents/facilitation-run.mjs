@@ -89,7 +89,15 @@ const closest = (rows, words, nameOf) => {
 export function recipeByWords(recipes, words) {
   const want = String(words ?? '').trim()
   if (!want) return null
-  const found = closest(recipes, want, (r) => r.displayName || r.name || '') ?? closest(recipes, want, (r) => r.name || '')
+  // A keeper's listed name starts with its parent's agent name: words naming only the parent ("github
+  // architect") must not pick the keeper, so past an exact match it is found by its own part ("Sync to GitHub: acme/api").
+  const ownPart = (r) => {
+    const shown = r.displayName || r.name || ''
+    const prefix = r.parentAgentName ? `${r.parentAgentName} · ` : ''
+    return prefix && shown.startsWith(prefix) ? shown.slice(prefix.length) : shown
+  }
+  const exact = recipes.find((r) => (r.displayName || '').toLowerCase() === want.toLowerCase())
+  const found = exact ?? closest(recipes, want, ownPart) ?? closest(recipes, want, (r) => r.name || '')
   if (found || !namesKeeper(want)) return found
   const keepers = recipes.filter((r) => r.recipeId === KEEPER_RECIPE)
   return keepers.length === 1 ? keepers[0] : null
