@@ -39,7 +39,9 @@ export function litWithGround(lit, boxes, { labels = null } = {}) {
   const drawings = new Set([...out].map(roomDrawingKey).filter(Boolean))
   if (drawings.size) boxes.forEach((_, id) => { if (drawings.has(roomDrawingKey(id))) out.add(String(id)) })
   if (labels?.size) {
-    const cells = [...out].map((id) => boxes.get(id)).filter(valid)
+    // A worn style's own note (a heading, a caption: sb-stage-*) lights no row: a compare step's heading in a row of
+    // the slate lit the slate's note at the row's end ("41 minutes, never again" on checkout-postmortem's compare).
+    const cells = [...out].filter((id) => !id.startsWith('sb-stage-')).map((id) => boxes.get(id)).filter(valid)
     labels.forEach((raw) => {
       const id = String(raw)
       const box = boxes.get(id)
@@ -68,19 +70,82 @@ export function layoutBoxes(presentationData) {
 export function isLabelNote(options) {
   if (!options) return false
   const fill = String(options.backgroundColor ?? '').trim().toLowerCase()
-  return Number(options.opacity) === 0 || fill === 'transparent' || fill === 'none'
+  if (Number(options.opacity) === 0) return true
+  // A note with an outline is a cell, not a label, even with no fill (Blueprint's line-art notes: every one has no
+  // fill, so every one counted as a label and lit its row's neighbors, as "Why it broke" on the Replay step).
+  if (Number(options.borderWidth) > 0) return false
+  return fill === 'transparent' || fill === 'none'
+}
+
+// ─── readable dimming ────────────────────────────────────────────────────────
+
+/** The contrast a dimmed note's words keep, at least (WCAG's large-text and graphics minimum). */
+export const DIM_CONTRAST = 3
+
+const rgbOf = (color) => {
+  const value = String(color || '').trim().split('-')[0].replace('#', '')
+  const hex = /^[0-9a-f]{3}$/i.test(value) ? value.split('').map((c) => c + c).join('') : value
+  if (!/^[0-9a-f]{6}$/i.test(hex)) return null
+  const n = parseInt(hex, 16)
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+}
+const luminance = (rgb) => {
+  const [r, g, b] = rgb.map((v) => {
+    const c = v / 255
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+/** The contrast ratio between two colors (each '#rrggbb' or [r, g, b]). */
+export function contrastRatio(a, b) {
+  const x = Array.isArray(a) ? a : rgbOf(a)
+  const y = Array.isArray(b) ? b : rgbOf(b)
+  if (!x || !y) return null
+  const [hi, lo] = [luminance(x), luminance(y)].sort((m, n) => n - m)
+  return (hi + 0.05) / (lo + 0.05)
+}
+const mix = (fg, bg, alpha) => fg.map((v, i) => v * alpha + bg[i] * (1 - alpha))
+
+/**
+ * The least opacity a note can be dimmed to and still have its words read: its words against what is behind them
+ * (its own fill where it has one, else the slate's background), both faded toward the background as the note fades,
+ * at DIM_CONTRAST, or at what the note has lit when that is less (then a little under it). → 0 for a note without
+ * words or colors this can read (its style's dim stands).
+ */
+export function readableFloor(options, background) {
+  const o = options || {}
+  if (!String(o.text ?? '').trim()) return 0
+  const ink = rgbOf(o.fontColor ?? o.foregroundColor)
+  const ground = rgbOf(background)
+  if (!ink || !ground) return 0
+  const fillRaw = String(o.backgroundColor ?? '').trim().toLowerCase()
+  const fill = fillRaw && fillRaw !== 'transparent' && fillRaw !== 'none' && Number(o.opacity) !== 0 ? rgbOf(fillRaw) : null
+  const behind = fill || ground
+  const lit = contrastRatio(ink, behind)
+  if (!lit) return 0
+  const target = Math.min(DIM_CONTRAST, 1 + (lit - 1) * 0.6)
+  for (let alpha = 0.05; alpha <= 1; alpha += 0.01) {
+    if (contrastRatio(mix(ink, ground, alpha), mix(behind, ground, alpha)) >= target) return Math.round(alpha * 100) / 100
+  }
+  return 1
 }
 
 /** Boxes and labels of slate notes ({ options } each, as saved or as the engine holds them). */
-export function slateNoteBoxes(nodes) {
+export function slateNoteBoxes(nodes, { background = null } = {}) {
   const boxes = new Map()
   const labels = new Set()
+  // Each note's readable floor (readableFloor) on the slate's background, when it is given: dimming never goes under it.
+  const floors = new Map()
   ;(nodes || []).forEach((node) => {
     const o = node?.options || {}
     if (o.id == null) return
     const id = String(o.id)
     boxes.set(id, { x: Number(o.xPos ?? o.x), y: Number(o.yPos ?? o.y), width: Number(o.width), height: Number(o.height) })
     if (isLabelNote(o)) labels.add(id)
+    if (background) {
+      const floor = readableFloor(o, background)
+      if (floor > 0) floors.set(id, floor)
+    }
   })
-  return { boxes, labels }
+  return { boxes, labels, floors }
 }

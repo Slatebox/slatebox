@@ -67,8 +67,8 @@ test('every style wears onto a slate: background, record, skin on the notes, ide
   for (const id of STYLE_IDS) {
     const { slate } = wearStyle(plain, { id })
     assert.equal(slate.options.containerStyle.backgroundColor, STYLES[id].bg, id)
-    assert.deepEqual(slate.options.style, { id, v: 4 }, id)
-    assert.deepEqual(wornStyle(slate), { id, v: 4 })
+    assert.deepEqual(slate.options.style, { id, v: 5 }, id)
+    assert.deepEqual(wornStyle(slate), { id, v: 5 })
     for (const source of plain.nodes) {
       const mine = slate.nodes.find((node) => node.options.id === source.options.id)
       assert.equal(mine.options.text, source.options.text, `${id}: words kept`)
@@ -178,7 +178,7 @@ test('a published worn slate carries its art, its background and its record; a p
   slate.nodes.push({ options: { id: 'mine', text: 'Mine', xPos: 0, yPos: 0, width: 50, height: 50, image: 'https://private.example/me.png' }, relationships: { associations: [] } })
   const copy = JSON.parse(playerSlateCopy(slate))
   assert.equal(copy.options.containerStyle.backgroundColor, STYLES.editorial.bg)
-  assert.deepEqual(copy.options.style, { id: 'editorial', v: 4 })
+  assert.deepEqual(copy.options.style, { id: 'editorial', v: 5 })
   assert.equal(copy.nodes.length, slate.nodes.length)
   const art = copy.nodes.filter((node) => node.options.styleRole)
   assert.equal(art.length, slate.nodes.filter(isStyleArt).length)

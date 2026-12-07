@@ -124,7 +124,7 @@ test('a gradient set by hand is part of the style: worn again it stays, another 
   const worn = wearStyle(plain, { id: 'neon' }, { ambient: true }).slate
   const painted = setSlateBackground(worn, { gradient: SUNSET })
   const color = blend(SUNSET.colors)
-  same(wornStyle(painted), { id: 'neon', overrides: { bg: color, background: { gradient: SUNSET } }, v: 4 })
+  same(wornStyle(painted), { id: 'neon', overrides: { bg: color, background: { gradient: SUNSET } }, v: 5 })
   same(shownBackground(painted.options.containerStyle), { mode: 'gradient', color, gradient: SUNSET })
   // Words drawn straight on the canvas take the ink that reads on the gradient's color (dark words on a night sky).
   const night = GRADIENT_PRESETS.find((preset) => preset.id === 'voyage')
@@ -142,7 +142,7 @@ test('a gradient set by hand is part of the style: worn again it stays, another 
   same(revertToOriginal(painted).slate, plain)
   same(revertToOriginal(removed).slate, plain)
   // Back to a color: the record drops the gradient.
-  same(wornStyle(setSlateBackground(painted, '#123456')), { id: 'neon', overrides: { bg: '#123456' }, v: 4 })
+  same(wornStyle(setSlateBackground(painted, '#123456')), { id: 'neon', overrides: { bg: '#123456' }, v: 5 })
 })
 
 test('a picture set by hand: dimmed with a color, fitted, kept by the style, and Revert restores a picture the slate had before', () => {
@@ -150,7 +150,7 @@ test('a picture set by hand: dimmed with a color, fitted, kept by the style, and
   const worn = wearStyle(plain, { id: 'blueprint' }, { ambient: true }).slate
   // With no color given, the picture is dimmed with the slate's color now (the style's).
   const pictured = setSlateBackground(worn, { picture: PICTURE })
-  same(wornStyle(pictured), { id: 'blueprint', overrides: { bg: STYLES.blueprint.bg.toLowerCase(), background: { picture: PICTURE } }, v: 4 })
+  same(wornStyle(pictured), { id: 'blueprint', overrides: { bg: STYLES.blueprint.bg.toLowerCase(), background: { picture: PICTURE } }, v: 5 })
   const cs = pictured.options.containerStyle
   assert.deepEqual([cs.backgroundImage, cs.backgroundSize, cs.backgroundDim, cs.backgroundColorAsGradient], [PICTURE.url, 'contain', 0.4, false])
   // Dimmed with white instead.

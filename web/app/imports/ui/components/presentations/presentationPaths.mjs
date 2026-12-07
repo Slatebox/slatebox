@@ -147,8 +147,10 @@ export const quoteMarks =
 export const swoosh = 'M2,34 C22,10 60,4 98,14 C99,17 98,20 95,21 C64,15 30,20 6,42 C3,43 1,38 2,34 Z'
 /** A marker highlight behind words. */
 export const highlight = 'M3,12 C25,4 70,2 97,8 C100,20 99,40 96,52 C70,58 30,60 4,54 C0,40 0,22 3,12 Z'
-/** A curly brace pointing right. */
+/** A curly brace pointing right: "}" (it brackets what is on its left). */
 export const brace = 'M0,0 C12,0 14,4 14,14 V40 C14,46 18,50 24,50 C18,50 14,54 14,60 V86 C14,96 12,100 0,100 L0,97 C8,97 10,94 10,86 V60 C10,54 13,51 17,50 C13,49 10,46 10,40 V14 C10,6 8,3 0,3 Z'
+/** The same brace pointing left: "{" (it brackets what is on its right). */
+export const braceOpen = 'M24,0 C12,0 10,4 10,14 V40 C10,46 6,50 0,50 C6,50 10,54 10,60 V86 C10,96 12,100 24,100 L24,97 C16,97 14,94 14,86 V60 C14,54 11,51 7,50 C11,49 14,46 14,40 V14 C14,6 16,3 24,3 Z'
 /** Blueprint dimension line: ticks at both ends. */
 export const dimension = 'M0,0 H2 V20 H0 Z M98,0 H100 V20 H98 Z M2,9 H98 V11 H2 Z'
 

@@ -71,7 +71,9 @@ export function emphasis(deck, index, ids, notes = null, override = null) {
   ids.forEach((id) => {
     if (hidden.has(id)) out.set(id, 0)
     else if (decor.has(id)) out.set(id, step?.deep ? 0.35 : 1)
-    else out.set(id, !lit || lit.has(id) ? 1 : dim)
+    // A dimmed note keeps its words readable (presentationDim.mjs readableFloor): never fainter than its floor, but
+    // a deep zoom's far-back dim stands (only the detail is meant to be seen there).
+    else out.set(id, !lit || lit.has(id) ? 1 : step?.deep ? dim : Math.max(dim, notes?.floors?.get(id) || 0))
   })
   return out
 }
@@ -249,7 +251,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   const nodeEl = (id) => slate.nodes?.one?.(id)?.svgGroup?.node || canvas.querySelector(`g[data-node-id="${id}"]`)
   const ids = presented.nodes.map((node) => String(node.options?.id)).filter((id) => id && id !== 'undefined')
   // Where each note is and which are labels: what keeps a lit note's ground and row lit.
-  const notes = slateNoteBoxes(presented.nodes)
+  const notes = slateNoteBoxes(presented.nodes, { background: stageSurface(deck, presented) })
 
   let current = -1
   let flight = null

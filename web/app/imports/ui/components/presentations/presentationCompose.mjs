@@ -917,6 +917,50 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
     if (near) return null
     return { x: B.x + B.width + gap, y: c.y - h / 2, width: w, height: h }
   }
+  // Baked, every step's art is on the canvas at once, so the spot centred on a side is often taken by an earlier
+  // step's art and `place` pushes the block far out (checkout-postmortem's "What changes" headline sat 1,000 canvas
+  // units above its row, and the camera framed both: the board shrank to a strip under an empty sky). Here the block
+  // also slides along each side of `anchor`, and the free spot that keeps the frame (anchor and block together, on a
+  // 16:9 screen) smallest wins. → a box, or null when nothing is free within `reach` of the anchor.
+  const placeNearest = (w, h, anchor, { gap = U * 0.8, avoid = [], only = null, sides = null, reach = U * 24 } = {}) => {
+    const stride = U * 0.5
+    const screenOf = (box) => {
+      const x0 = Math.min(anchor.x, box.x)
+      const y0 = Math.min(anchor.y, box.y)
+      const uw = Math.max(anchor.x + anchor.width, box.x + box.width) - x0
+      const uh = Math.max(anchor.y + anchor.height, box.y + box.height) - y0
+      return Math.max(uw, (uh * 16) / 9)
+    }
+    const allowed = new Set(sides || ['right', 'left', 'below', 'above'])
+    const slides = (from, to) => {
+      const out = []
+      for (let v = from; v <= to + 0.01; v += stride) out.push(v)
+      return out
+    }
+    const c = centre(anchor)
+    let best = null
+    let lastPush = Infinity
+    for (let push = 0; push * stride <= reach && push <= lastPush + 4; push += 1) {
+      const d = gap + push * stride
+      const tries = []
+      // Sliding along a side: the block keeps at least half a unit of the side beside it.
+      const ys = [c.y - h / 2, ...slides(anchor.y - h + U * 0.5, anchor.y + anchor.height - U * 0.5)]
+      const xs = [c.x - w / 2, ...slides(anchor.x - w + U * 0.5, anchor.x + anchor.width - U * 0.5)]
+      if (allowed.has('right')) ys.forEach((y) => tries.push({ x: anchor.x + anchor.width + d, y, width: w, height: h }))
+      if (allowed.has('left')) ys.forEach((y) => tries.push({ x: anchor.x - d - w, y, width: w, height: h }))
+      if (allowed.has('below')) xs.forEach((x) => tries.push({ x, y: anchor.y + anchor.height + d, width: w, height: h }))
+      if (allowed.has('above')) xs.forEach((x) => tries.push({ x, y: anchor.y - d - h, width: w, height: h }))
+      for (const box of tries) {
+        if (!isFree(box, avoid, only)) continue
+        const bc = centre(box)
+        // The smallest frame; between equals, the spot nearer the anchor's middle.
+        const cost = screenOf(box) + Math.hypot(bc.x - c.x, bc.y - c.y) * 0.01
+        if (!best || cost < best.cost) best = { box, cost }
+        lastPush = Math.min(lastPush, push)
+      }
+    }
+    return best ? best.box : null
+  }
   // A column of blocks (each { w, h, ... }) as one box, laid out top to bottom.
   const column = (blocks, at, gap = U * 0.3) => {
     let y = at.y
@@ -938,7 +982,11 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
     // from the slate as stored and from each other while faces load).
     if (bake && note.text && !note.vectorPath && !note.image) {
       const need = engineTextHeight(note.text, Number(note.fontSize) || 14, note.w, note.fontFamily, note.fontWeight)
-      if (need > note.h) note.h = need
+      if (need > note.h) {
+        note.h = need
+        // What is placed after keeps clear of the grown note too.
+        blockers.push(inflate({ x: note.x, y: note.y, width: note.w, height: note.h }, U * 0.3))
+      }
     }
     note.p = portrait ? { x: portrait.x, y: portrait.y, w: portrait.w ?? portrait.width, h: portrait.h ?? portrait.height, ...(portrait.fontSize ? { fontSize: portrait.fontSize } : {}) } : { x: note.x, y: note.y, w: note.w, h: note.h }
     stageNotes.push(note)
@@ -958,7 +1006,115 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
       narrative: cleanCaption(step.narrative ?? ''),
       camera: { fill: 0.86, roll: 0, ...step.camera, roll: clampRoll(step.camera?.roll) },
     })
+    if (bake) bakeCaption(steps.at(-1), steps.length - 1)
     return steps.length - 1
+  }
+
+  // Baked, a step's kicker and caption are real notes in the style's caption type, close under
+  // what the step frames (the player draws no captions of its own). They are sized for the screen
+  // the step fills, as the posters set a caption (a kicker, then the words in large type across
+  // about half the screen), so the step's frame keeps the posters' composition.
+  // Each is placed as its step is made, before the next step's art, so a step's words keep the room nearest its notes
+  // (placed after every step's art, the overview's caption found the room round the board taken, and went far off).
+  const bakeCaption = (step, index) => {
+    const chrome = style.chrome
+    const boxOfId = (id) => {
+      const skinBox = boxes.get(id)
+      if (skinBox) return skinBox
+      const note = stageNotes.find((n) => n.id === id)
+      return note ? { x: note.x, y: note.y, width: note.w, height: note.h } : null
+    }
+    const words = cleanCaption(step.narrative || '')
+    const kick = String(step.kicker || '').trim()
+    // A headline that found no room beside its notes (foldedHeadline) is set here, between the kicker and the words.
+    const headText = String(step.foldedHeadline || '').trim()
+    delete step.foldedHeadline
+    // A push-in's words are its detail note, beside its note: no caption under it.
+    if (step.camera.cover || step.focus || (!words && !kick && !headText)) return
+    const frame = unionBoxes(step.camera.frame.filter(Boolean).map(boxOfId))
+    if (!(frame.width > 0)) return
+    // The height of the 16:9 screen the step fills (its camera's fill), in canvas units.
+    const screen = Math.max(frame.height, (frame.width * 9) / 16) / (step.camera.fill ?? 0.86)
+    const kickText = kick.toUpperCase()
+    const capText = chrome.captionCase === 'uppercase' ? words.toUpperCase() : words
+    const capWeight = chrome.big ? 'bold' : 'normal'
+    // The kicker and the words at a width: the words in at most four lines.
+    const sized = (w) => {
+      const kickSize = kick ? fitFont(kickText, w, screen * 0.04, screen * 0.024, chrome.kickerFont, 4, { weight: 'bold' }) : 0
+      const capSize = words ? fitFont(capText, w, screen * 0.046 * 1.18 * 4.2, screen * 0.046, chrome.captionFont, 4, { weight: capWeight }) : 0
+      const kickH = kick ? engineTextHeight(kickText, kickSize, w, chrome.kickerFont, 'bold') : 0
+      const capH = words ? engineTextHeight(capText, capSize, w, chrome.captionFont, capWeight) : 0
+      const headWeight = kit.headline.weight || 'normal'
+      const headSize = headText ? fitFont(headText, w, screen * 0.09 * 1.3 * 2, screen * 0.075, kit.headline.font, 4, { weight: headWeight }) : 0
+      const headH = headText ? engineTextHeight(headText, headSize, w, kit.headline.font, headWeight) : 0
+      return { w, kickSize, capSize, kickH, capH, headSize, headH, h: kickH + headH + capH }
+    }
+    // About half the screen's width, as the posters set a caption; narrower where that is in the way.
+    const full = Math.max(U * 7, screen * 0.98)
+    const widths = [full, full * 0.75, full * 0.55].map(sized)
+    const gap = screen * 0.02
+    // In the frame's own free foot first (the frame stays as it is), then just under it, above it
+    // (each at the left, the middle and the right) or beside its foot, pushed out past what is in
+    // the way, the nearest first.
+    let spot = null
+    let size = widths[0]
+    const fx = (w) => [frame.x, frame.x + (frame.width - w) / 2, frame.x + frame.width - w]
+    for (let push = 0; push < 24 && !spot; push += 1) {
+      const dy = gap + push * U * 0.5
+      for (const option of widths) {
+        const { w, h } = option
+        const tries = [
+          // Free room inside the frame, from its foot up (the lowest first).
+          ...(push === 0 && w <= frame.width && h < frame.height * 0.6
+            ? Array.from({ length: Math.max(1, Math.floor((frame.height - h) / (U * 0.5)) + 1) }, (_, k) => frame.y + frame.height - h - k * U * 0.5)
+              .flatMap((y) => fx(w).map((x) => ({ x, y, width: w, height: h })))
+            : []),
+          ...fx(w).map((x) => ({ x, y: frame.y + frame.height + dy, width: w, height: h })),
+          ...fx(w).map((x) => ({ x, y: frame.y - dy - h, width: w, height: h })),
+          // Beside the frame's foot, where the screen has room at its side (a tall frame).
+          ...(frame.width + dy + w <= (screen * 16) / 9 ? [
+            { x: frame.x + frame.width + dy, y: frame.y + frame.height - h, width: w, height: h },
+            { x: frame.x - dy - w, y: frame.y + frame.height - h, width: w, height: h },
+          ] : []),
+        ]
+        spot = tries.find((box) => isFree(box)) || null
+        if (spot) { size = option; break }
+      }
+      // Outside the frame: the free spot at any width that keeps the frame smallest (placeNearest), not the first
+      // of a fixed order pushed further and further out.
+      if (!spot && push === 0) {
+        const best = widths.map((option) => ({ option, box: placeNearest(option.w, option.h, frame, { gap, reach: U * 12 }) }))
+          .filter((found) => found.box)
+          .map((found) => {
+            const u = unionBoxes([frame, found.box])
+            return { ...found, cost: Math.max(u.width, (u.height * 16) / 9) }
+          })
+          .sort((a, b) => a.cost - b.cost)[0]
+        if (best) { spot = best.box; size = best.option }
+        break
+      }
+    }
+    if (!spot) spot = place(size.w, size.h, frame, { sides: ['below', 'above', 'right', 'left'], gap })
+    const { w, kickSize, capSize, kickH, capH, headSize, headH } = size
+    const h = kickH + headH + capH
+    const ids = []
+    const panel = chrome.panel && chrome.panel !== 'transparent' ? { backgroundColor: chrome.panel } : {}
+    if (kick) {
+      ids.push(add('kicker', { x: spot.x, y: spot.y, w, h: kickH }, textNote(kickText, chrome.kickerFont, kickSize, chrome.accent, { fontWeight: 'bold', caption: true }), [index]))
+    }
+    if (headText) {
+      ids.push(add('headline', { x: spot.x, y: spot.y + kickH, w, h: headH }, textNote(headText, kit.headline.font, headSize, kit.headline.color, { ...fontWeight(kit.headline), caption: true }), [index]))
+    }
+    if (words) {
+      const at = { x: spot.x, y: spot.y + kickH + headH, w, h: capH }
+      ids.push(add('caption', at, textNote(capText, chrome.captionFont, capSize, chrome.ink, { ...panel, ...(chrome.italic ? { fontStyle: 'italic' } : {}), ...(chrome.big ? { fontWeight: 'bold' } : {}), caption: true }), [index]))
+    }
+    blockers.push(inflate({ x: spot.x, y: spot.y, width: w, height: h }, U * 0.3))
+    // New arrays: a step's frame can be the very list of the notes it names (nodeIds), which keeps
+    // naming only the slate's notes.
+    step.camera.frame = [...step.camera.frame, ...ids]
+    if (step.camera.p) step.camera.p.frame = [...step.camera.p.frame, ...ids]
+    if (Array.isArray(step.lit)) step.lit = [...step.lit, ...ids]
   }
 
   // 3. The opening: a title card left of the slate (a cover or a full-bleed backdrop by style).
@@ -1129,6 +1285,29 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
     pushInSpots.set(index, chosen)
     if (chosen.spot) blockers.push(inflate({ x: chosen.spot.x, y: chosen.spot.y, width: chosen.spot.w, height: chosen.spot.h }, U * 0.3))
   })
+  // Where a tree step's brace goes: its parent note (one of the step's notes with two or more of them grown from it)
+  // and those branches stacked in a column to one side of it, with room between for the brace. → { box, path } | null.
+  const braceSpot = (ids) => {
+    const inStep = new Set(ids)
+    for (const id of ids) {
+      const kids = (graph.notes.get(id)?.children || []).filter((kid) => inStep.has(kid) && boxes.has(kid))
+      if (kids.length < 2) continue
+      const pb = boxes.get(id)
+      const kb = kids.map((kid) => boxes.get(kid)).sort((a, b) => a.y - b.y)
+      const k = unionBoxes(kb)
+      // A column: each branch's middle within half a unit of the others', each below the one before.
+      const mids = kb.map((b) => b.x + b.width / 2)
+      if (Math.max(...mids) - Math.min(...mids) > U * 0.5) continue
+      if (kb.some((b, i) => i && b.y < kb[i - 1].y + kb[i - 1].height * 0.5)) continue
+      const right = k.x >= pb.x + pb.width
+      const room = right ? k.x - (pb.x + pb.width) : pb.x - (k.x + k.width)
+      if (room < U * 1.2) continue
+      const w = Math.min(U * 0.8, room * 0.4)
+      const x = right ? k.x - U * 0.2 - w : k.x + k.width + U * 0.2
+      return { box: { x, y: k.y, w, h: k.height, width: w, height: k.height }, path: right ? P.braceOpen : P.brace }
+    }
+    return null
+  }
   const stepNotes = []
   const markAll = []
   let focusCount = 0
@@ -1160,7 +1339,9 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
       : { ...block, w: Math.max(U * 4, Math.min(block.w, U * 11)), h: block.h * scale })
     const placeColumn = (blocks, anchor, opts) => {
       const size = columnSize(blocks)
-      const box = place(size.w, size.h, anchor, { avoid, ...opts })
+      // Baked: the nearest free spot along the anchor's sides (placeNearest), so the step frames its notes large.
+      const box = (bake && placeNearest(size.w, size.h, anchor, { avoid, ...(opts?.sides ? { sides: opts.sides } : {}) }))
+        || place(size.w, size.h, anchor, { avoid, ...opts })
       const placed = column(blocks, { x: box.x, y: box.y })
       placed.forEach(reserve)
       // A block with its own phone geometry (a picture behind the step's notes) keeps it.
@@ -1224,10 +1405,31 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
         blocks.push({ key: 'attr', w: U * 12.5, h: U * 0.8, text: `— from “${short(graph.notes.get(lead)?.text, 40)}”` })
       }
       if (L === 'hero') blocks.push({ key: 'bubble', w: U * 6.6, h: U * 3.4, pScale: 1.2, text: s.headline || short(graph.notes.get(lead)?.text, 40) })
-      if (L === 'treeBuild') blocks.push({ key: 'brace', w: U * 0.9, h: Math.max(U * 3, gBox.height * 0.9), pScale: 1 })
-      if (['dive', 'split', 'group', 'treeBuild'].includes(L) && s.headline) blocks.push({ key: 'headline', w: U * 10.7, h: U * 2.8, pScale: 1.3, text: s.headline })
-      if (!blocks.length) blocks.push({ key: 'headline', w: U * 10.7, h: U * 2.8, text: s.headline || short(graph.notes.get(lead)?.text, 48) })
-      const { placed, pPlaced } = placeColumn(blocks, L === 'hero' ? leadBox : gBox)
+      // Baked, a headline's block is as wide and tall as its words at the headline's size (a short headline fits the
+      // gap beside its notes instead of a 10.7-unit block pushed out past the art of the steps before it).
+      const headlineBlock = (text, extra = {}) => {
+        if (!bake) return { key: 'headline', w: U * 10.7, h: U * 2.8, ...extra, text }
+        const weight = kit.headline.weight || 'normal'
+        const w = Math.min(U * 10.7, Math.max(U * 3, estimateWidth(text, U * 1.15, kit.headline.font, weight) * 1.1 + 14 + U * 0.2))
+        const size = fitFont(text, w, U * 2.8, U * 1.15, kit.headline.font)
+        return { key: 'headline', w, h: Math.min(U * 2.8, Math.max(U * 1.4, engineTextHeight(text, size, w, kit.headline.font, weight))), ...extra, text }
+      }
+      if (['dive', 'split', 'group', 'treeBuild'].includes(L) && s.headline) blocks.push(headlineBlock(s.headline, { pScale: 1.3 }))
+      if (!blocks.length) blocks.push(headlineBlock(s.headline || short(graph.notes.get(lead)?.text, 48)))
+      // Baked, a headline that finds no room close beside the step's notes (every spot near them already holds an
+      // earlier step's art) is set with the step's caption instead: one block, placed where it keeps the frame
+      // smallest, rather than a column far off that the camera pulls back to take in (the board shrank to a strip).
+      let foldedHeadline = ''
+      const anchorBox = L === 'hero' ? leadBox : gBox
+      const head = bake ? blocks.find((b) => b.key === 'headline') : null
+      if (head) {
+        const size = columnSize(blocks)
+        if (!placeNearest(size.w, size.h, anchorBox, { avoid, reach: U * 1.5 })) {
+          blocks.splice(blocks.indexOf(head), 1)
+          foldedHeadline = head.text
+        }
+      }
+      const { placed, pPlaced } = blocks.length ? placeColumn(blocks, anchorBox) : { placed: [], pPlaced: [] }
       placed.forEach((b, k) => {
         const pb = pPlaced[k]
         const r = tilt ? { rotate: { rotationAngle: -tilt } } : {}
@@ -1243,15 +1445,26 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
           const k = kit.bubble
           own.push(add('bubble', b, { vectorPath: k.path, backgroundColor: k.fill, borderColor: k.border || k.fill, borderWidth: k.border ? 2.5 : 0, text: b.text, fontFamily: k.font, fontSize: fitFont(b.text, b.w * 0.82, b.h * 0.62, U * 0.9, k.font), fontColor: k.color, textOffset: { y: -b.h * 0.08 }, rotate: { rotationAngle: 5 } }, [at], { ...pb, fontSize: fitFont(b.text, pb.w * 0.82, pb.h * 0.62, U * 1.1, k.font) }))
         }
-        if (b.key === 'brace') own.push(add('brace', b, { vectorPath: kit.brace.path, backgroundColor: kit.brace.fill, borderWidth: 0 }, [at], pb))
       })
+      // A tree's brace brackets its branches: only where they stand in a column beside the note they grow from, drawn
+      // in the gap between them and as tall as they are. Anywhere else it brackets nothing (an orphan "}" under a
+      // headline, 2026-12-07), so a tree laid out in a row, a chain or a scatter gets none.
+      if (L === 'treeBuild' && kit.brace?.path) {
+        const spot = braceSpot(ids)
+        // Clear of every note (its own branches' margins aside: it stands just beside them) and of all art placed so far.
+        const clear = spot && ![...graph.list.map((note) => boxes.get(note.id)), ...blockers.slice(graph.list.length), ...avoid].some((b) => overlaps(spot.box, b))
+        if (clear) {
+          own.push(add('brace', spot.box, { vectorPath: spot.path, backgroundColor: kit.brace.fill, borderWidth: 0 }, [at]))
+          reserve(spot.box)
+        }
+      }
       const camera = L === 'dive'
         ? ownCamera({ roll: roll ?? tilt })
         : L === 'hero' ? ownCamera({ roll: roll ?? -Math.round(rollMax * 0.4) })
           : L === 'quote' ? { frame: [...own, ...ids], roll: roll ?? -Math.min(2, rollMax) }
             : L === 'bigNumber' ? { frame: [...own, ...ids], roll: roll ?? 0 }
               : ownCamera()
-      pushStep({ layout: L, nodeIds: ids, lit: [...ids, ...own], kicker, narrative, camera, duration: s.duration || (L === 'hero' || L === 'bigNumber' ? 4200 : 3400), reveal: L === 'treeBuild' ? 'stagger' : style.motion.reveal })
+      pushStep({ layout: L, nodeIds: ids, lit: [...ids, ...own], kicker, narrative, camera, duration: s.duration || (L === 'hero' || L === 'bigNumber' ? 4200 : 3400), reveal: L === 'treeBuild' ? 'stagger' : style.motion.reveal, ...(foldedHeadline ? { foldedHeadline } : {}) })
       stepNotes.push(...own)
       // A nested detail: a speck in the overview, legible only when the camera dives into it.
       // Every style keeps this step (a switch keeps the steps); the style decides how the camera gets there.
@@ -1296,7 +1509,9 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
           }
         } else {
           const text = s.headlines?.[k] || short(group.text, 28)
-          const { placed, pPlaced } = placeColumn([{ key: 'heading', w: U * 7.5, h: U * 1.8, pScale: 1.4 }], group.box)
+          // Baked, as tall as the engine draws its words (it would grow onto its neighbors after it was placed).
+          const headingH = bake ? Math.max(U * 1.8, engineTextHeight(text, fitFont(text, U * 7.5, U * 1.8, U * 1.3, kit.headline.font), U * 7.5, kit.headline.font, kit.headline.weight || 'normal')) : U * 1.8
+          const { placed, pPlaced } = placeColumn([{ key: 'heading', w: U * 7.5, h: headingH, pScale: 1.4 }], group.box)
           own.push(add('heading', placed[0], textNote(text, kit.headline.font, fitFont(text, placed[0].w, placed[0].h, U * 1.3, kit.headline.font), k ? style.chrome.accent : kit.headline.color, fontWeight(kit.headline)), [at], { ...pPlaced[0], fontSize: fitFont(text, pPlaced[0].w, pPlaced[0].h, U * 1.6, kit.headline.font) }))
         }
       })
@@ -1344,93 +1559,14 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
     camera: { frame: [...(openingCamera.cover ? [bookend[0]] : bookend), ctaId], cover: Boolean(openingCamera.cover), fill: 0.86, roll: -Math.min(3, rollMax), via: 'overview', p: { frame: [...(openingCamera.cover ? [bookend[0]] : bookend), ctaId], cover: Boolean(openingCamera.cover) } },
     duration: 5000, reveal: 'fade',
   })
-  // Baked, a step's kicker and caption are real notes in the style's caption type, close under
-  // what the step frames (the player draws no captions of its own). They are sized for the screen
-  // the step fills, as the posters set a caption (a kicker, then the words in large type across
-  // about half the screen), so the step's frame keeps the posters' composition.
-  if (bake) {
-    const chrome = style.chrome
-    const boxOfId = (id) => {
-      const skinBox = boxes.get(id)
-      if (skinBox) return skinBox
-      const note = stageNotes.find((n) => n.id === id)
-      return note ? { x: note.x, y: note.y, width: note.w, height: note.h } : null
-    }
-    steps.forEach((step, index) => {
-      const words = cleanCaption(step.narrative || '')
-      const kick = String(step.kicker || '').trim()
-      // A push-in's words are its detail note, beside its note: no caption under it.
-      if (step.camera.cover || step.focus || (!words && !kick)) return
-      const frame = unionBoxes(step.camera.frame.filter(Boolean).map(boxOfId))
-      if (!(frame.width > 0)) return
-      // The height of the 16:9 screen the step fills (its camera's fill), in canvas units.
-      const screen = Math.max(frame.height, (frame.width * 9) / 16) / (step.camera.fill ?? 0.86)
-      const kickText = kick.toUpperCase()
-      const capText = chrome.captionCase === 'uppercase' ? words.toUpperCase() : words
-      const capWeight = chrome.big ? 'bold' : 'normal'
-      // The kicker and the words at a width: the words in at most four lines.
-      const sized = (w) => {
-        const kickSize = kick ? fitFont(kickText, w, screen * 0.04, screen * 0.024, chrome.kickerFont, 4, { weight: 'bold' }) : 0
-        const capSize = words ? fitFont(capText, w, screen * 0.046 * 1.18 * 4.2, screen * 0.046, chrome.captionFont, 4, { weight: capWeight }) : 0
-        const kickH = kick ? engineTextHeight(kickText, kickSize, w, chrome.kickerFont, 'bold') : 0
-        const capH = words ? engineTextHeight(capText, capSize, w, chrome.captionFont, capWeight) : 0
-        return { w, kickSize, capSize, kickH, capH, h: kickH + capH }
-      }
-      // About half the screen's width, as the posters set a caption; narrower where that is in the way.
-      const full = Math.max(U * 7, screen * 0.98)
-      const widths = [full, full * 0.75, full * 0.55].map(sized)
-      const gap = screen * 0.02
-      // In the frame's own free foot first (the frame stays as it is), then just under it, above it
-      // (each at the left, the middle and the right) or beside its foot, pushed out past what is in
-      // the way, the nearest first.
-      let spot = null
-      let size = widths[0]
-      const fx = (w) => [frame.x, frame.x + (frame.width - w) / 2, frame.x + frame.width - w]
-      for (let push = 0; push < 24 && !spot; push += 1) {
-        const dy = gap + push * U * 0.5
-        for (const option of widths) {
-          const { w, h } = option
-          const tries = [
-            // Free room inside the frame, from its foot up (the lowest first).
-            ...(push === 0 && w <= frame.width && h < frame.height * 0.6
-              ? Array.from({ length: Math.max(1, Math.floor((frame.height - h) / (U * 0.5)) + 1) }, (_, k) => frame.y + frame.height - h - k * U * 0.5)
-                .flatMap((y) => fx(w).map((x) => ({ x, y, width: w, height: h })))
-              : []),
-            ...fx(w).map((x) => ({ x, y: frame.y + frame.height + dy, width: w, height: h })),
-            ...fx(w).map((x) => ({ x, y: frame.y - dy - h, width: w, height: h })),
-            // Beside the frame's foot, where the screen has room at its side (a tall frame).
-            ...(frame.width + dy + w <= (screen * 16) / 9 ? [
-              { x: frame.x + frame.width + dy, y: frame.y + frame.height - h, width: w, height: h },
-              { x: frame.x - dy - w, y: frame.y + frame.height - h, width: w, height: h },
-            ] : []),
-          ]
-          spot = tries.find((box) => isFree(box)) || null
-          if (spot) { size = option; break }
-        }
-      }
-      if (!spot) spot = place(size.w, size.h, frame, { sides: ['below', 'above', 'right', 'left'], gap })
-      const { w, kickSize, capSize, kickH, capH } = size
-      const h = kickH + capH
-      const ids = []
-      const panel = chrome.panel && chrome.panel !== 'transparent' ? { backgroundColor: chrome.panel } : {}
-      if (kick) {
-        ids.push(add('kicker', { x: spot.x, y: spot.y, w, h: kickH }, textNote(kickText, chrome.kickerFont, kickSize, chrome.accent, { fontWeight: 'bold', caption: true }), [index]))
-      }
-      if (words) {
-        const at = { x: spot.x, y: spot.y + kickH, w, h: capH }
-        ids.push(add('caption', at, textNote(capText, chrome.captionFont, capSize, chrome.ink, { ...panel, ...(chrome.italic ? { fontStyle: 'italic' } : {}), ...(chrome.big ? { fontWeight: 'bold' } : {}), caption: true }), [index]))
-      }
-      blockers.push(inflate({ x: spot.x, y: spot.y, width: w, height: h }, U * 0.3))
-      // New arrays: a step's frame can be the very list of the notes it names (nodeIds), which keeps
-      // naming only the slate's notes.
-      step.camera.frame = [...step.camera.frame, ...ids]
-      if (step.camera.p) step.camera.p.frame = [...step.camera.p.frame, ...ids]
-      if (Array.isArray(step.lit)) step.lit = [...step.lit, ...ids]
-    })
-  }
   // Decoration (stars, orbits, grids) belongs to every step; drawn behind everything.
   // Kept to a few dozen: every one is a real note the camera's flights repaint.
-  const decor = (kit.decor?.(B, U) || []).slice(0, MAX_DECOR).map((d) => {
+  // Drawn over everything the deck shows (the slate and every stage note, the title card and captions too), so a grid
+  // never stops part-way down a screen; and kept off every note: a rule is cut where a note is (notes of a line-art
+  // style have no fill, so a rule behind one ran through its words), a star or a ring that would cross words goes.
+  const decor = clearDecor(kit.decor?.(unionBoxes([B, ...stageNotes.map((n) => ({ x: n.x, y: n.y, width: n.w, height: n.h }))]), U) || [],
+    [...graph.list.map((note) => boxes.get(note.id)), ...stageNotes.filter((n) => !n.deco).map((n) => ({ x: n.x, y: n.y, width: n.w, height: n.h }))],
+    U).slice(0, MAX_DECOR).map((d) => {
     const { key, w, h, ...rest } = d
     return { id: `sb-deco-${key}`, kind: 'deco', deco: true, behind: true, x: d.x, y: d.y, w, h, borderWidth: 0, ...rest, steps: 'all', p: { x: d.x, y: d.y, w, h } }
   })
@@ -1452,6 +1588,61 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
   stageNotes.forEach((note) => { if (note.image && credits.has(note.image)) note.credit = credits.get(note.image) })
   const staged = [...decor, ...stageNotes].map((note) => P.asCustomShape(note, note.kind, shapes))
   return { version: DECK_VERSION, style: ref, skin, lines, stageNotes: staged, steps, ...(bake ? { baked: true } : {}) }
+}
+
+/**
+ * A style's decoration kept clear of the deck's notes (`notes`: boxes). A thin rule (a grid line) is cut into the runs
+ * between notes, each at least a unit long; a ring is kept only where its stroke crosses no note; any other piece (a
+ * star) only where it touches none. Past MAX_DECOR pieces, every other rule goes (the faint ones first).
+ */
+export function clearDecor(pieces, notes, unit) {
+  const blocks = notes.filter(Boolean).map((b) => inflate(b, unit * 0.3))
+  const box = (d) => ({ x: d.x, y: d.y, width: d.w, height: d.h })
+  const ringCrosses = (d, b) => {
+    const cx = d.x + d.w / 2
+    const cy = d.y + d.h / 2
+    const outer = d.w / 2
+    const thick = Number(/A(\d+(?:\.\d+)?),/.exec(String(d.vectorPath).split('M')[2] || '')?.[1])
+    const inner = Number.isFinite(thick) ? outer * (thick / 50) : outer * 0.98
+    const nx = Math.max(b.x, Math.min(cx, b.x + b.width)) - cx
+    const ny = Math.max(b.y, Math.min(cy, b.y + b.height)) - cy
+    const near = Math.hypot(nx, ny)
+    const far = Math.max(...[[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]].map(([x, y]) => Math.hypot(x - cx, y - cy)))
+    return near <= outer && far >= inner
+  }
+  const rules = []
+  const rest = []
+  pieces.forEach((d) => {
+    const vertical = !d.vectorPath && d.shape !== 'circle' && d.h > d.w * 8
+    const horizontal = !d.vectorPath && d.shape !== 'circle' && d.w > d.h * 8
+    if (vertical || horizontal) {
+      const along = vertical ? ['y', 'h', 'height'] : ['x', 'w', 'width']
+      const [p, size, bsize] = along
+      const cuts = blocks.filter((b) => overlaps(box(d), b)).map((b) => [b[p], b[p] + b[bsize]]).sort((a, b) => a[0] - b[0])
+      const runs = []
+      let from = d[p]
+      const end = d[p] + d[size]
+      cuts.forEach(([a, b]) => {
+        if (a > from) runs.push([from, Math.min(a, end)])
+        from = Math.max(from, b)
+      })
+      if (from < end) runs.push([from, end])
+      const kept = runs.filter(([a, b]) => b - a >= unit)
+      rules.push(kept.map(([a, b], k) => ({ ...d, key: kept.length > 1 ? `${d.key}-${k}` : d.key, [p]: a, [size]: b - a })))
+    } else if (/A\d/.test(String(d.vectorPath || '')) && String(d.vectorPath).split('M').length > 2) {
+      if (!blocks.some((b) => ringCrosses(d, b))) rest.push(d)
+    } else if (!blocks.some((b) => overlaps(box(d), b))) rest.push(d)
+  })
+  let kept = rules
+  const count = () => kept.flat().length + rest.length
+  while (count() > MAX_DECOR && kept.length > 1) {
+    const faint = kept.filter((runs) => runs.some((r) => (r.opacity ?? 1) < 0.15))
+    const pool = faint.length > 1 ? faint : kept
+    const drop = new Set(pool.filter((_, i) => i % 2 === 1))
+    if (!drop.size) break
+    kept = kept.filter((runs) => !drop.has(runs))
+  }
+  return [...kept.flat(), ...rest]
 }
 
 /**
