@@ -363,8 +363,9 @@ export function parseNoteId(id) {
 export const sectionOfGroup = (record, groupId) => Object.entries(record?.sections || {}).find(([, s]) => s.groupId === groupId)?.[0] ?? null
 
 /**
- * Where a note is bound: { sectionId, slot, index } from its stored part (engine `part`, read back
- * as options.sbPart) or, before the engine stores parts, from its id. null for a free note.
+ * Where a note was placed: { sectionId, slot, index } from its stored part (engine `part`, read back as
+ * options.sbPart) or, before the engine stores parts, from its id. null for a free note. layout: a compile's layout
+ * map ({ sections: { [id]: { groupId } } }). Read only (Present, a re-layout): nothing writes a note's edit back.
  */
 export function bindingOf(record, note) {
   const options = note?.options || note || {}
@@ -376,70 +377,6 @@ export function bindingOf(record, note) {
   if (!parsed) return null
   const sectionId = sectionOfGroup(record, parsed.groupId)
   return sectionId ? { sectionId, slot: parsed.slot, index: parsed.index, manual: false } : null
-}
-
-const sectionById = (content, id) => (content.sections || []).find((s) => s.id === id)
-
-/**
- * Write-back: a person edited a note's text. → { content, sectionId, factId?, confirm? } with the
- * section's data (or a fact's display and value) changed, or null when the note is not bound (a
- * free note) or its slot holds no words of the content.
- *
- * A number typed into a bound value becomes the fact's new display, exactly as typed; its value is
- * read from it. When the number changed, the fact keeps its source only if the person says so
- * (`keepSource: true`); otherwise its status falls to unsourced (flagged until approved) and the
- * result carries `confirm: { factId, source }` for the "keep the source?" question. Computed facts
- * worked out from it are worked out again.
- */
-export function writeBack(record, note, newText, { keepSource = false } = {}) {
-  if (!record?.content) return null
-  const binding = bindingOf(record, note)
-  if (!binding) return null
-  const content = structuredClone(record.content)
-  const text = String(newText ?? '')
-  if (binding.slot === 'heading') {
-    const section = sectionById(content, binding.sectionId)
-    if (!section) return null
-    section.heading = text
-    return { content, sectionId: binding.sectionId }
-  }
-  const section = sectionById(content, binding.sectionId)
-  const kindId = section?.kind ?? (binding.sectionId === 'title' ? 'title' : binding.sectionId === 'footer' ? 'footer' : null)
-  const kind = KINDS[kindId]
-  if (!kind) return null
-  const data = section?.data ?? (kindId === 'title' ? { title: content.title, subtitle: content.subtitle, kicker: content.kicker } : {})
-  const bound = kind.bindings(data, content.facts || [])[`${binding.slot}-${binding.index}`]
-  if (!bound) return null
-  if (bound.content) {
-    content[bound.content] = text
-    if (section?.data) section.data[bound.content] = text
-    return { content, sectionId: binding.sectionId }
-  }
-  if (bound.fact) {
-    const fact = content.facts.find((f) => f.id === bound.fact)
-    if (!fact) return null
-    const before = fact.value
-    const value = parseNumber(text)
-    fact.display = text
-    const changed = Number.isFinite(before) ? value == null || Math.abs(value - before) > 1e-9 : value != null
-    if (value != null) fact.value = value
-    else delete fact.value
-    let confirm = null
-    // A new number keeps its source only when the person says the source still holds.
-    if (changed && fact.status !== 'unsourced' && !keepSource) {
-      confirm = { factId: fact.id, source: fact.source }
-      fact.status = 'unsourced'
-      fact.source = { kind: 'none' }
-      delete fact.approved
-    }
-    if (changed) recompute(content)
-    return { content, sectionId: binding.sectionId, factId: fact.id, ...(confirm ? { confirm } : {}) }
-  }
-  if (!section) return null
-  const next = kind.writeBack(section.data, { slot: binding.slot, index: binding.index }, text, content.facts || [])
-  if (!next) return null
-  section.data = next
-  return { content, sectionId: binding.sectionId }
 }
 
 /**
