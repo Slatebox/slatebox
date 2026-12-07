@@ -1,13 +1,12 @@
-%% slatebox:5b3224e73b rev:2 hash:659954b64bf918c8
+%% slatebox:5b3224e73b rev:5 hash:faae4839b226f759
 %% Modules: Billing and accounts
-%% As of Slatebox/slatebox @ 83d6113
+%% As of Slatebox/slatebox @ 6f5105c
 %% Billing and accounts: Manages billing balances, pricing structures, payment flows, and user profiles. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
-%% Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Server by YOSHA, Speedometer by Rizalwale.
 flowchart LR
   subgraph ga_lfr2nfai53tq["Billing and accounts"]
-    ga_bwamc4tgvbk3("Pro")
-    ga_dn764igw45qb["Billing"]
-    ga_ecl4rvhouur2["Interface<br>calls Google Workspace, Stripe"]
+    ga_bwamc4tgvbk3["Pro subscription pricing<br>Manages pricing structure details"]
+    ga_dn764igw45qb["Billing<br>Handles billing workflow next steps"]
+    ga_ecl4rvhouur2["Billing user interface<br>Displays balances, credits, and charges"]
   end
   ga_ecl4rvhouur2 -->|"uses"| ga_bwamc4tgvbk3
   ga_ecl4rvhouur2 -->|"uses"| ga_dn764igw45qb

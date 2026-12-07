@@ -42,7 +42,7 @@ flowchart LR
   ga_zpvpufbcnhai -->|"sets up [MongoDB]"| ga_jhxn5tqfruyx
 ```
 
-As of Slatebox/slatebox @ 83d6113.
+As of Slatebox/slatebox @ 6f5105c.
 
 Outside services: Workplace tools, Agent model providers, Video call services, Cloud infrastructure services, External services (each drawn on System context).
 

@@ -2,7 +2,7 @@
 
 This is the overall software system compiled from the Slatebox codebase.
 
-This file is kept by the Living architecture recipe from Slatebox/slatebox as of 83d6113. Edits people make on the architecture slates are kept on the next update.
+This file is kept by the Living architecture recipe from Slatebox/slatebox as of 6f5105c. Edits people make on the architecture slates are kept on the next update.
 
 ## System context
 

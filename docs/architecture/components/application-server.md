@@ -50,7 +50,7 @@ flowchart LR
   ga_wyv5vl6vh2pi -->|"uses"| ga_ui6322idj6vm
 ```
 
-As of Slatebox/slatebox @ 83d6113.
+As of Slatebox/slatebox @ 6f5105c.
 
 Application server: This component runs the core application logic and serves its actions and API. A part with modules opens them; the others link to their folder on GitHub.
 

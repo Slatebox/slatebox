@@ -47,7 +47,7 @@ flowchart LR
   ga_z7z52kinvn24 -->|"uses"| ga_45446wo7p36p
 ```
 
-As of Slatebox/slatebox @ 83d6113.
+As of Slatebox/slatebox @ 6f5105c.
 
 Web application: This is the user interface that runs inside the customer's web browser. A part with modules opens them; the others link to their folder on GitHub.
 

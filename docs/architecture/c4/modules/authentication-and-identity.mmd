@@ -1,20 +1,20 @@
-%% slatebox:fab2d7b804 rev:2 hash:22f6bd2f3f447d50
+%% slatebox:fab2d7b804 rev:5 hash:9786937c01262a0c
 %% Modules: Authentication and identity
-%% As of Slatebox/slatebox @ 83d6113
+%% As of Slatebox/slatebox @ 6f5105c
 %% Authentication and identity: Manages user authentication methods, single sign-on flows, social network log-ins, security credentials, and profiles. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
-%% Icons from Noun Project (public domain): Server by YOSHA, code by BlockSurvey, hierarchy by Stephen Copinger.
+%% Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Server by YOSHA, code by BlockSurvey, hierarchy by Stephen Copinger.
 flowchart LR
   subgraph ga_zhw62vlkv4hw["Authentication and identity"]
-    ga_4iurhuxazwfi("Profile")
-    ga_5ii3gyu77qgj["Link protection<br>data: slateLinkSecrets, slateLinkUnlocks"]
-    ga_as7lrkk62gvq["OAuth<br>data: oauthClients, oauthCodes +5"]
-    ga_dho5kcj4osax["Attestations<br>data: attestationKeys, slateAttestations"]
-    ga_lcpvfxzihvdq["SSO<br>data: ssoConnections, ssoDomainClaims +3"]
-    ga_nkp72rirwpgv["Credentials<br>data: credentialKeys +3"]
-    ga_oxo4irztnwqq[/"SCIM<br>routes: /Groups, /Groups/:id +7"/]
-    ga_qyid54os2msg["Social signin<br>data: accountConfirmations +2"]
-    ga_vwom2z4gkgyg["Cloud connect<br>data: connectState"]
-    ga_xl2vdedhtwhy("Mobile")
+    ga_4iurhuxazwfi("User profiles<br>Import and manage profile sources")
+    ga_5ii3gyu77qgj["Link protection<br>Control access to shared links"]
+    ga_as7lrkk62gvq["OAuth integration<br>Handle OAuth flows and clients"]
+    ga_dho5kcj4osax["Attestations<br>Verify and render digital attestations"]
+    ga_lcpvfxzihvdq["Single Sign-On<br>Authenticate users via external providers"]
+    ga_nkp72rirwpgv["Credentials<br>Issue and manage digital credentials"]
+    ga_oxo4irztnwqq[/"SCIM user provisioning<br>Provision users and groups"/]
+    ga_qyid54os2msg["Social Sign-In<br>Manage third-party social network logins"]
+    ga_vwom2z4gkgyg["Cloud connect<br>Manage cloud pairing and identity"]
+    ga_xl2vdedhtwhy["Mobile integration<br>Handle mobile app link discovery"]
   end
   ga_as7lrkk62gvq -->|"reads and writes"| ga_vwom2z4gkgyg
   ga_dho5kcj4osax <-->|"reads and writes"| ga_nkp72rirwpgv

@@ -21,7 +21,7 @@ flowchart LR
   ga_wjyeixqnl2iu -->|"uses"| ga_xdtqzpehmt23
 ```
 
-As of Slatebox/slatebox @ 83d6113.
+As of Slatebox/slatebox @ 6f5105c.
 
 Shared client API: Provides generic shared APIs, client-side actions, and global state management atoms. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 

@@ -40,7 +40,7 @@ flowchart LR
   ga_xbh37q4jtguq -->|"reads and writes"| ga_fstsjzz6x52s
 ```
 
-As of Slatebox/slatebox @ 83d6113.
+As of Slatebox/slatebox @ 6f5105c.
 
 Shared core API: Provides key shared API structures, including document architectures, diagram specifications, and shared room utilities. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 

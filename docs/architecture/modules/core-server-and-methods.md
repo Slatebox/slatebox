@@ -42,7 +42,7 @@ flowchart LR
   ga_pqy6vqx2q5ps ~~~ ga_tuxgsiq6763n
 ```
 
-As of Slatebox/slatebox @ 83d6113.
+As of Slatebox/slatebox @ 6f5105c.
 
 Core server and methods: Powers the primary server execution model, backend migrations, registration actions, and project lifecycles. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 
