@@ -20,6 +20,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.15.3] - 2026-12-07
+
+### Fixed
+
+- **recipes:** retired files cost one folder listing a run, not two GitHub reads each ([5280760e](https://github.com/Slatebox/slatebox/commit/5280760ef0fbb1e78b221836e8f028ab69b2f5c4))
+
 ## [2.15.2] - 2026-12-07
 
 ### Fixed
@@ -3024,7 +3030,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.15.2...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.15.3...HEAD
+[2.15.3]: https://github.com/Slatebox/slatebox/compare/v2.15.2...v2.15.3
 [2.15.2]: https://github.com/Slatebox/slatebox/compare/v2.15.1...v2.15.2
 [2.15.1]: https://github.com/Slatebox/slatebox/compare/v2.15.0...v2.15.1
 [2.15.0]: https://github.com/Slatebox/slatebox/compare/v2.14.3...v2.15.0
