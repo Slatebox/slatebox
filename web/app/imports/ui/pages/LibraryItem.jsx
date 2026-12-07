@@ -21,7 +21,7 @@ import libraryApi from '../../api/client/library'
 import { categoryLabel } from '../../api/common/library-model.mjs'
 import LibraryStill, { rememberContent } from '../components/library/gallery/LibraryStill'
 import LibraryLiveSlate from '../components/library/LibraryLiveSlate'
-import { LIVE_SLATE_WORDS, copyDestination, copyNoteFor, formatChip, fullViewPath, itemSources, kindNameOf, showsLiveSlate } from '../components/library/librarySlateModel.mjs'
+import { LIVE_SLATE_WORDS, copyNoteFor, formatChip, fullViewPath, itemSources, kindNameOf, showsLiveSlate } from '../components/library/librarySlateModel.mjs'
 import AddToSlateDialog from '../components/library/gallery/AddToSlateDialog'
 import CoursePage from '../components/learn/coursePage/CoursePage'
 import CourseChecking from '../components/learn/coursePage/CourseChecking'
@@ -134,7 +134,7 @@ export default function LibraryItem() {
       if (made.shareId) openMadeSlateEditing(made.shareId)
       // a copied course is a project of the person's own, as its author: its Course tab, where they change it; a slate's
       // copy is the person's own slate, at its own address (library.fork's url), listed under My slates
-      navigate(made.projectId || !teamAsked.current ? copyDestination(made) : teamCanvasPath(made.shareId, true))
+      navigate(made.projectId ? `/projects/${made.projectId}` : teamCanvasPath(made.shareId, teamAsked.current))
     } catch (err) {
       setFailure(forkErrorText(err))
       setBusy(false)

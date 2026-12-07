@@ -113,7 +113,8 @@ test('Open a copy goes to the copy\'s own address from library.fork (I3 url), in
   assert.equal(canvasPathOf('https://evil.example/canvas/abc/../../x'), null)
   assert.equal(copyDestination({}), null)
   const page = read('imports/ui/pages/LibraryItem.jsx')
-  assert.match(page, /navigate\(made\.projectId \|\| !teamAsked\.current \? copyDestination\(made\) : teamCanvasPath\(made\.shareId, true\)\)/)
+  // the page lands on the copy's own canvas (library.fork's shareId, the same address as its url) or its project
+  assert.match(page, /navigate\(made\.projectId \? `\/projects\/\$\{made\.projectId\}` : teamCanvasPath\(made\.shareId, teamAsked\.current\)\)/)
 })
 
 test('the copy note says a copy is a slate, and every number keeps its source', () => {
