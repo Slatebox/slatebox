@@ -5,9 +5,39 @@
 // Pure data: no Meteor, no engine import (scripts/engine-imports.test.mjs), so the browser, the
 // server, exec and the node tests can all read it.
 
-/** The slate key that holds an infographic's record (engine keys/slate.ts `infographic`). */
+/**
+ * The slate key that holds an infographic's provenance (engine keys/slate.ts `infographic`). v2 (native slates,
+ * docs/infographics-contract.md §12): inert provenance only, { v: 2, provenance: { contentHash, look, content, builtAt?,
+ * from?, hero?, prompts? } }. Nothing draws, listens to or lays out a slate from it: an agent may choose to re-lay out
+ * from its facts (infographics.relayout), always as a suggestion.
+ */
 export const SLATE_KEY = 'infographic'
-export const RECORD_VERSION = 1
+export const RECORD_VERSION = 2
+/** The record version before native slates (a locked page, a live write-back): read only to migrate it. */
+export const LEGACY_RECORD_VERSION = 1
+/** The slate option a migrated v1 slate is stamped with (its content hash): the migration skips a stamped slate. */
+export const MIGRATED_KEY = 'infographicMigrated'
+
+/**
+ * The note key that keeps a note's facts and their sources on the note itself (engine E1, keys/cite.ts):
+ * { facts: [{ id, text, display, value?, status, source: { kind, ref, title } }] }. Data only.
+ */
+export const CITE_KEY = 'cite'
+/** A cited fact's status: sourced, unsourced (no source, or the person said yes), changed (edited, its source not confirmed). */
+export const CITE_STATUS = Object.freeze(['sourced', 'unsourced', 'changed'])
+/** A cited fact's source kinds (url: an address; doc: a document, slate or person named in words). */
+export const CITE_SOURCE_KINDS = Object.freeze(['url', 'doc'])
+/** The most facts one note cites. */
+export const CITE_MAX_FACTS = 12
+
+/** The role of a page's backdrop: an ordinary unlocked rectangle at the lowest order (engine NOTE_ROLES once E1 lands). */
+export const BACKDROP_ROLE = 'backdrop'
+/** The footer credit's words; its link is the item's library page, or the copy's own canvas. */
+export const CREDIT_TEXT = 'Made as a slate in Slatebox'
+
+/** What the library calls an infographic: a slate (kind) in the infographic format, tagged infographic for search. */
+export const LIBRARY_FORMAT = 'infographic'
+export const LIBRARY_TAG = 'infographic'
 /** The record's most characters as JSON (the engine refuses more). */
 export const RECORD_MAX_CHARS = 200000
 
@@ -147,6 +177,11 @@ export const ACTIONS = Object.freeze({
   'infographics.themes': Object.freeze(['AppC', 'read', 'GET /api/v1/infographics/themes', 'list_infographic_themes']),
   'infographics.hero': Object.freeze(['AppC', 'write', 'POST /api/v1/slates/{shareId}/infographic/hero', 'make_infographic_hero']),
   'infographics.export': Object.freeze(['AppD', 'write', 'POST /api/v1/slates/{shareId}/infographic/export', 'export_infographic']),
+  // Native slates (§12): the facts on a slate's notes (cite), one ordinary edit to one fact, and a re-layout from the
+  // facts as a suggestion people keep or discard.
+  'infographics.facts.get': Object.freeze(['AppC', 'read', 'GET /api/v1/slates/{shareId}/facts', 'get_slate_facts']),
+  'infographics.facts.update': Object.freeze(['AppC', 'write', 'PATCH /api/v1/slates/{shareId}/facts', 'update_slate_fact']),
+  'infographics.relayout': Object.freeze(['AppC', 'write', 'POST /api/v1/slates/{shareId}/infographic/relayout', 'relayout_infographic']),
 })
 
 /**
