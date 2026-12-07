@@ -198,6 +198,10 @@ body:has(.sb-cookie){--sb-cookie-strip:68px;--sb-cookie-room:80px}
 body:has(.sb-cookie) .sb-canvas-page{box-sizing:border-box;padding-bottom:calc(max(12px,env(safe-area-inset-bottom)) + var(--sb-cookie-strip))}
 @media(max-width:599.95px){body:has(.sb-cookie) .sb-canvas-page{padding-bottom:calc(max(8px,env(safe-area-inset-bottom)) + var(--sb-cookie-strip))}}
 
+/* The engine's stylesheet (client/main.jsx) lifts a note on hover with a drop shadow. On an infographic that is the
+   whole page or a section card lifting under the pointer, and a repaint of every dense slate: notes stay flat here. */
+#slateCanvas g[data-node-id]:hover { filter: none; }
+
 /* A line a workshop draws between its stations is part of the workshop. It has no ends to drag. */
 #slateCanvas [data-governed="line"] ~ .connector-handle { display: none; }
 

@@ -1,6 +1,10 @@
 /* eslint-disable no-underscore-dangle */
 // First: every later import() names the build this page runs (imports/api/common/client-arch.mjs).
 import './arch-pin'
+// The engine's own stylesheet, before the app's (common/main.css overrides it): a line's end handles stay hidden until
+// the line is hovered or selected, a culled note is out of paint, shadows rest while the view moves. Without it every
+// line's ends showed and caught the pointer (owner report 2026-12-07, group-edit).
+import 'slateboxjs/dist/slateboxjs.css'
 import React, { Suspense, lazy, useEffect, useRef } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { createRoot } from 'react-dom/client'
