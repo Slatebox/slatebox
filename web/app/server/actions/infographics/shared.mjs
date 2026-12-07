@@ -2,7 +2,8 @@
 // (deps.infographics, server/infographics/meteor.js), the record read and check, the refusals as API problems, and
 // the inputs and outputs every one of them names the same way.
 import { problem } from '../errors.mjs'
-import { CONFIG_DEFAULTS, FRAME_IDS, LAYOUTS, RECORD_VERSION, SLATE_KEY, THEME_IDS } from '../../../imports/api/common/infographics/contract.mjs'
+import { CONFIG_DEFAULTS, FRAME_IDS, LAYOUTS, THEME_IDS } from '../../../imports/api/common/infographics/contract.mjs'
+import { recordView } from '../../../imports/api/common/infographics/model.mjs'
 import { CONTENT_SCHEMA, FACT_SCHEMA } from '../../../imports/api/common/infographics/schema.mjs'
 import { InfographicError } from '../../infographics/pipeline.mjs'
 
@@ -30,11 +31,11 @@ export async function run(fn) {
   }
 }
 
-/** The slate's infographic record (options.infographic), or null. */
-export const recordOf = (slate) => {
-  const record = slate?.options?.[SLATE_KEY]
-  return record && record.v === RECORD_VERSION ? record : null
-}
+/**
+ * What a slate was built from (options.infographic provenance, v2; a v1 record not yet migrated reads the same), as a
+ * view an agent re-lays out from (model.mjs recordView: content, look, where each section is now), or null.
+ */
+export const recordOf = (slate) => recordView(slate)
 
 /** The settings in use (config.mjs). */
 export const configOf = (service) => (typeof service.config === 'function' ? service.config() : CONFIG_DEFAULTS)

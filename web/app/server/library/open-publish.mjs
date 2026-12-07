@@ -43,11 +43,13 @@ export function openPublishChecks({ kind, meta = {}, content = {}, author = null
   const notes = []
   // personal data in its details or on its notes (the same scan the review panel shows)
   notes.push(...personalDataChecks({ title: meta.title, summary: meta.summary, description: meta.description, synonyms: texts }, null))
-  if (kind === 'infographic') {
-    const record = content?.slate?.options?.infographic
-    const checked = record ? checkRecord(record) : { ok: false, errors: [{ path: '(root)', message: 'has no infographic record' }] }
+  // an infographic slate (it carries provenance): its facts and their sources
+  const record = content?.slate?.options?.infographic
+  if (kind === 'infographic' || (kind === 'slate' && record)) {
+    const checked = record ? checkRecord(record) : { ok: false, errors: [{ path: '(root)', message: 'has no infographic provenance' }] }
     if (!checked.ok) notes.push(`Its facts do not check out yet: ${checked.errors.slice(0, 3).map((e) => `${e.path} ${e.message}`).join('; ')}.`)
-    const unsourced = record?.content ? checkContent(record.content).unsourced : []
+    const facts = record?.provenance?.content || record?.content
+    const unsourced = facts ? checkContent(facts).unsourced : []
     if (unsourced.length) notes.push(`${unsourced.length === 1 ? '1 fact has' : `${unsourced.length} facts have`} no source that anyone approved: a reviewer checks ${unsourced.length === 1 ? 'it' : 'them'}.`)
   }
   if (kind === 'presentation' && !deckSteps(content?.deck)) notes.push('Its presentation has no steps to play yet.')

@@ -9,7 +9,7 @@
 // textPath, so the PNG renderer needs no font). A server drawing of the whole page would lose the art and the type
 // (words as outlines in flat colors), so the cover is drawn instead. Kept once per published version.
 import { createHash } from 'node:crypto'
-import { readRecord } from '../../imports/api/common/infographics/model.mjs'
+import { recordView } from '../../imports/api/common/infographics/model.mjs'
 import { autoHero, readableOn } from '../../imports/api/common/infographics/compile.mjs'
 import { themeById } from '../../imports/api/common/infographics/themes.mjs'
 import { SCENES, findScenes, paintTokens } from '../../imports/api/common/infographics/kit/index.mjs'
@@ -48,10 +48,11 @@ export function ogScene(content) {
 
 /** What the cover says: → { title, kicker, scene, palette, line } from a published item and its slate. */
 export function ogCard(item, slate) {
-  const record = readRecord(slate)
+  // the slate's provenance (v2), or a v1 record on a version still pinned from before native slates
+  const record = recordView(slate)
   if (!record) return null
   const content = record.content || {}
-  const sources = publicSources(record).length
+  const sources = publicSources(slate?.options?.infographic).length
   const author = item.origin === 'builtin' ? 'Slatebox' : String(item.authorName || '').trim() || 'a Slatebox user'
   return {
     title: String(item.title || content.title || 'Infographic'),
@@ -107,13 +108,15 @@ export function createInfographicOg({ items, versions, render, on = () => true, 
   return {
     async picture(slug) {
       if (!on()) return null
-      const item = await items.findOne({ slug, kind: 'infographic', status: 'published' }, { projection: { _id: 1, publishedVersion: 1, title: 1, authorName: 1, origin: 1 } })
-      if (!item?.publishedVersion) return null
-      const key = `${item._id}:${item.publishedVersion}:${item.title}`
+      // an infographic slate (the infographic format), drawn from the version it is pinned at (what the posters show)
+      const item = await items.findOne({ slug, format: 'infographic', status: 'published' }, { projection: { _id: 1, publishedVersion: 1, pinnedVersion: 1, title: 1, authorName: 1, origin: 1 } })
+      const n = item?.pinnedVersion || item?.publishedVersion
+      if (!n) return null
+      const key = `${item._id}:${n}:${item.title}`
       if (kept.has(key)) return kept.get(key)
       if (drawing.has(key)) return drawing.get(key)
       const job = (async () => {
-        const version = await versions.findOne({ itemId: item._id, n: item.publishedVersion }, { projection: { 'content.slate.options.infographic': 1 } })
+        const version = await versions.findOne({ itemId: item._id, n }, { projection: { 'content.slate.options.infographic': 1 } })
         const card = ogCard(item, version?.content?.slate)
         if (!card) return null
         const svg = infographicOgSvg(card, { faces: (loaded ||= loadFaces()) })

@@ -13,6 +13,8 @@
  */
 export const SLATE_KEY = 'infographic'
 export const RECORD_VERSION = 2
+/** The content's own version (CONTENT_SCHEMA v): unchanged by native slates. */
+export const CONTENT_VERSION = 1
 /** The record version before native slates (a locked page, a live write-back): read only to migrate it. */
 export const LEGACY_RECORD_VERSION = 1
 /** The slate option a migrated v1 slate is stamped with (its content hash): the migration skips a stamped slate. */

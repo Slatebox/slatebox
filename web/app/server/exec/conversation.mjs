@@ -164,10 +164,12 @@ export function unbracketWrites(writes, shareId, message = '') {
 export function infographicPicker(writes, shareId) {
   for (const { method, input, body } of writes || []) {
     if (method !== 'infographics.create' || input?.shareId !== shareId || !body?.planId || !Array.isArray(body.looks) || body.looks.length < 2) continue
-    const record = (body.operations || []).find((op) => op?.kind === 'update_slate' && op.changes?.infographic?.content)?.changes.infographic
+    // the provenance the preview would store (v2: options.infographic.provenance; its content and look)
+    const record = (body.operations || []).find((op) => op?.kind === 'update_slate' && (op.changes?.infographic?.provenance?.content || op.changes?.infographic?.content))?.changes.infographic
     if (!record) continue
+    const content = record.provenance?.content || record.content
     // leftOut: what fitting the page into one plan left out, in plain words (the reply and the picker say it)
-    return { planId: body.planId, shareId, frame: record.frame?.preset || body.variant?.frame || null, content: record.content, looks: body.looks, picked: body.variant?.variantId || null,
+    return { planId: body.planId, shareId, frame: record.provenance?.look?.frame || record.frame?.preset || body.variant?.frame || null, content, looks: body.looks, picked: body.variant?.variantId || null,
       ...(typeof body.leftOut === 'string' && body.leftOut && { leftOut: body.leftOut.slice(0, 600) }) }
   }
   return null

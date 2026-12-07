@@ -10,7 +10,7 @@ import { CONFIG_DEFAULTS } from '../../imports/api/common/infographics/contract.
 export const FIX_ACTIONS = Object.freeze(['shrinkText', 'reflow', 'swapLayout', 'dropMinor', 'growHero', 'moreSpace'])
 export const CHECK_LIMITS = Object.freeze({ border: 8, overlapShare: 0.04, maxFixes: 6, png: 4 * 1024 * 1024 })
 // Notes drawn behind or across everything: never an overlap, never "tight to the border".
-const BACKDROP = new Set(['frame', 'background', 'art', 'hero', 'divider'])
+const BACKDROP = new Set(['frame', 'background', 'backdrop', 'art', 'hero', 'divider'])
 
 const area = (b) => Math.max(0, b.w) * Math.max(0, b.h)
 const overlap = (a, b) => area({ w: Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), h: Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) })
@@ -20,7 +20,7 @@ const overlap = (a, b) => area({ w: Math.min(a.x + a.w, b.x + b.w) - Math.max(a.
  * sections: content.sections (for emphasis). → { problems: [{ sectionId?, message }], fixes: Fix[] }
  */
 export function boxCheck(compiled, { sections = [], minTextSize = 11 } = {}) {
-  const frame = compiled?.record?.frame?.box
+  const frame = compiled?.placed?.frame?.box
   const boxes = (compiled?.boxes || []).filter((b) => b?.box && Number.isFinite(b.box.x))
   const problems = []
   const fixes = []

@@ -40,9 +40,10 @@ const APP_CANONICAL = new Set(['infographic'])
 export function libraryItemHead(item, { appOrigin, siteOrigin, infographicsOn = false, coursePage = null, sources = [] }) {
   if (!item || item.status !== 'published') return '<meta name="robots" content="noindex">'
   if (item.kind === 'course') return courseHead(item, { appOrigin, siteOrigin, coursePage })
-  // Where the library holds no infographics (flag.mjs libraryInfographicsOn), an infographic item is not there at all.
-  if (item.kind === 'infographic' && !infographicsOn) return '<meta name="robots" content="noindex">'
-  if (item.kind === 'infographic') return infographicHead(item, { appOrigin, siteOrigin, sources })
+  // An infographic is a slate in the infographic format (§12): its own head (share picture, sources), whatever the
+  // generation switch says (it never hides a slate). infographicsOn is no longer read.
+  void infographicsOn
+  if (item.format === 'infographic' || item.kind === 'infographic') return infographicHead(item, { appOrigin, siteOrigin, sources })
   const held = isIndexedItem(item) ? [] : [NOT_INDEXED]
   const app = String(appOrigin || '').replace(/\/$/, '')
   const author = item.origin === 'builtin' ? 'Slatebox' : item.authorName || 'A Slatebox user'

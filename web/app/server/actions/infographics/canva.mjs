@@ -14,7 +14,7 @@ import { slateTarget } from '../../audit/action-specs.mjs'
 import { runExport } from '../slate-export.mjs'
 import { CANVA_TARGETS } from '../../../imports/api/common/infographics/contract.mjs'
 import { sendToCanva } from '../../infographics/export.mjs'
-import { recordOf } from '../../../imports/ui/components/infographics/infographic-export.mjs'
+import { recordView as recordOf } from '../../../imports/api/common/infographics/model.mjs'
 import { INFOGRAPHIC_EXPORT_TOOLSET, infographicDrawing, infographicProblem } from './export.mjs'
 
 export const infographicsSendToCanva = defineAction({

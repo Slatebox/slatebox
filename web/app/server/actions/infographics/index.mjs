@@ -12,6 +12,9 @@ import hero from './hero.mjs'
 // infographics.sendToCanva.
 import exportActions from './export.mjs'
 import canvaActions from './canva.mjs'
+// Native slates (§12): the facts on the notes, and a re-layout from them as a suggestion.
+import factActions from './facts.mjs'
+import relayout from './relayout.mjs'
 
 export default [
   // AppC
@@ -19,4 +22,7 @@ export default [
   // AppD
   ...exportActions,
   ...canvaActions,
+  // native slates
+  ...factActions,
+  relayout,
 ]

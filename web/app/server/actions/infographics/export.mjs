@@ -18,7 +18,7 @@ import { fetchPublicImage } from '../../common/safe-fetch.mjs'
 import { runExport, deliverExport, exportProblem } from '../slate-export.mjs'
 import { EXPORT_FORMATS, PNG_SCALES, THEME_FONTS } from '../../../imports/api/common/infographics/contract.mjs'
 import { exportInfographicFile, InfographicExportError, subsetFonts } from '../../infographics/export.mjs'
-import { recordOf } from '../../../imports/ui/components/infographics/infographic-export.mjs'
+import { recordView as recordOf } from '../../../imports/api/common/infographics/model.mjs'
 
 export const INFOGRAPHIC_EXPORT_TOOLSET = 'exports'
 
@@ -35,8 +35,9 @@ export const infographicProblem = (error) => {
   return exportProblem(error)
 }
 
+// Any slate exports (§12: an infographic is a slate): an empty slate has nothing to draw.
 const requireInfographic = (slate) => {
-  if (!recordOf(slate)) throw problem(422, 'not_an_infographic', 'This slate is not an infographic. Make one with create_infographic first.')
+  if (!(slate?.nodes || []).length) throw problem(422, 'no_frame', 'This slate has nothing to export yet.')
 }
 
 const output = {
@@ -63,7 +64,7 @@ export const infographicsExport = defineAction({
   id: 'infographics.export',
   title: 'Export infographic',
   description:
-    'Export an infographic slate as a file: pptx (editable: every part a real PowerPoint shape and real text in the theme fonts, artwork and icons as SVG pictures with a PNG fallback, no chart objects; opens in PowerPoint, Keynote, Google Slides and Canva), svg or svg-design (drawn by the server: words as outlines, flat colors), or png (scale 1, 2 or 4). Only the infographic\'s frame is drawn. Returns a download address good for 15 minutes (url: GET it, no token), the file\'s name and size, and warnings (what the file leaves out, and any number with no source and no OK yet). Nothing is added to the picture.',
+    'Export an infographic slate as a file: pptx (editable: every part a real PowerPoint shape and real text in the theme fonts, artwork and icons as SVG pictures with a PNG fallback, no chart objects; opens in PowerPoint, Keynote, Google Slides and Canva), svg or svg-design (drawn by the server: words as outlines, flat colors), or png (scale 1, 2 or 4). Any slate exports; the picture is cropped to its section groups (an infographic slate\'s sections and what a person added in them), else every note. Returns a download address good for 15 minutes (url: GET it, no token), the file\'s name and size, and warnings (what the file leaves out, and any number with no source and no OK yet). Nothing is added to the picture.',
   toolset: INFOGRAPHIC_EXPORT_TOOLSET,
   kind: 'write',
   changesNoSlate: true,

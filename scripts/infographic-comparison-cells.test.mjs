@@ -3,8 +3,7 @@
 // fact that names its row (display "Collection") and the page printed that display, not the cell's own words.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { compile } from '../web/app/imports/api/common/infographics/compile.mjs'
-import { writeBack } from '../web/app/imports/api/common/infographics/model.mjs'
+import { FULL_SUPPORT, compile } from '../web/app/imports/api/common/infographics/compile.mjs'
 import { KINDS } from '../web/app/imports/api/common/infographics/components/index.mjs'
 import { cellShows, repeatsLabel } from '../web/app/imports/api/common/infographics/components/comparison.mjs'
 import { COMPARE } from './infographic-compile-fixtures.mjs'
@@ -44,7 +43,7 @@ const RECYCLING = {
 
 // the words each cell note prints, in cell order
 const cellTexts = (compiled, sectionId) => {
-  const g = compiled.record.sections[sectionId].groupId
+  const g = compiled.placed.sections[sectionId].groupId
   return compiled.operations.filter((op) => op.kind === 'add_nodes' && op.ids?.[0]?.startsWith(`${g}--cell-`))
     .sort((a, b) => Number(a.ids[0].split('-').pop()) - Number(b.ids[0].split('-').pop())).map((op) => op.text)
 }
@@ -75,20 +74,15 @@ test('a number cell still prints its fact exactly as its source says it, and wor
   assert.equal(repeatsLabel('', ''), false)
 })
 
-test('editing a cell that prints its own words writes those words, never the phase fact the process shows', () => {
-  const { record } = compile(RECYCLING, OPTS)
-  const id = (slot, index) => `${record.sections.roles.groupId}--${slot}-${index}`
-  const edited = writeBack(record, { id: id('cell', 0) }, 'Gather rinsed recyclables')
-  assert.equal(edited.sectionId, 'roles')
-  assert.equal(edited.factId, undefined)
-  assert.equal(edited.content.sections.find((s) => s.id === 'roles').data.rows[0].cells[0].text, 'Gather rinsed recyclables')
-  assert.equal(edited.content.facts.find((f) => f.id === 'f-collect').display, 'Collection', 'the phase fact is untouched')
-  // typing into the dash gives the cell its words
-  const dash = writeBack(record, { id: id('cell', 3) }, 'Facility crews')
-  assert.equal(dash.content.sections.find((s) => s.id === 'roles').data.rows[1].cells[1].text, 'Facility crews')
-  // a number cell still writes to its fact
-  const number = writeBack(record, { id: id('cell', 5) }, '130 t')
-  assert.equal(number.factId, 'f-tons')
+test('a cell that prints its own words cites no fact (never the phase fact the process shows); a number cell cites its fact', () => {
+  const compiled = compile(RECYCLING, { ...OPTS, engine: FULL_SUPPORT })
+  const g = compiled.placed.sections.roles.groupId
+  const cell = (index) => compiled.operations.find((op) => op.ids?.[0] === `${g}--cell-${index}`)
+  assert.equal(cell(0).text, 'Gather clean recyclables')
+  assert.equal(cell(0).style.cite, undefined, 'its own words are not the phase fact')
+  assert.equal(cell(3).style.cite, undefined, 'the dash cites nothing')
+  assert.deepEqual(cell(5).style.cite.facts.map((f) => f.id), ['f-tons'])
+  assert.equal(cell(5).style.cite.facts[0].display, '120 t')
   // without the facts, the kind binds as before (a cited cell to its fact)
   assert.deepEqual(KINDS.comparison.bindings(RECYCLING.sections[1].data)['cell-0'], { fact: 'f-collect' })
 })

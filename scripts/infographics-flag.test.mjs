@@ -7,7 +7,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { INFOGRAPHICS_OFF, infographicsHere, infographicsOn } from '../web/app/imports/api/common/infographics/flag.mjs'
-import { createAppRegistry } from '../web/app/server/actions/index.mjs'
+import { SLATE_INFOGRAPHIC_ACTIONS, createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { API_TOKEN_SCOPES } from '../web/app/server/api-token-core.mjs'
 import { buildClientManifest, listedManifest, renderExecTool } from '../web/app/server/actions/client-render.mjs'
 import { promptText } from '../web/app/server/ai-control/prompts/index.mjs'
@@ -44,11 +44,16 @@ test('the flag: off unless SLATEBOX_INFOGRAPHICS is 1, true or on, or settings.i
   assert.match(code('server/infographics/meteor.js'), /Meteor\.settings\.public\.infographics = \{ \.\.\.\(Meteor\.settings\.public\.infographics \|\| \{\}\), on: infographicsOn\(process\.env, Meteor\.settings\) \}/)
 })
 
-test('off: every infographics.* action refuses plainly and is not available; on: they run', async () => {
+test('off: the generation actions refuse plainly and are not available; an infographic slate\'s own (read, facts, re-layout, export) always run; on: they all run', async () => {
   const off = createAppRegistry({ infographics: false })
-  const ids = off.list().map((a) => a.id).filter((id) => id.startsWith('infographics.'))
-  assert.deepEqual(ids.sort(), ['infographics.create', 'infographics.export', 'infographics.fonts', 'infographics.get', 'infographics.hero', 'infographics.plan', 'infographics.sendToCanva', 'infographics.themes', 'infographics.update'])
-  assert.equal(off.available().some((a) => a.id.startsWith('infographics.')), false)
+  const all = off.list().map((a) => a.id).filter((id) => id.startsWith('infographics.'))
+  assert.deepEqual(all.sort(), ['infographics.create', 'infographics.export', 'infographics.facts.get', 'infographics.facts.update', 'infographics.fonts', 'infographics.get', 'infographics.hero', 'infographics.plan', 'infographics.relayout', 'infographics.sendToCanva', 'infographics.themes', 'infographics.update'])
+  // the switch gates only making new ones (§12): it never changes how an existing slate behaves
+  const always = ['infographics.export', 'infographics.facts.get', 'infographics.facts.update', 'infographics.fonts', 'infographics.get', 'infographics.relayout']
+  assert.deepEqual(off.available().map((a) => a.id).filter((id) => id.startsWith('infographics.')).sort(), always)
+  for (const id of always) assert.equal(off.turnedOn(id), true, id)
+  const ids = all.filter((id) => !always.includes(id))
+  assert.deepEqual(ids, ['infographics.create', 'infographics.hero', 'infographics.plan', 'infographics.sendToCanva', 'infographics.themes', 'infographics.update'])
   assert.ok(off.available().some((a) => a.id === 'slates.get'), 'everything else stays')
   // A caller each action admits (who may call is answered first), holding every scope: the refusal is the flag's.
   const callerFor = (id) => {
@@ -77,18 +82,20 @@ test('off: every infographics.* action refuses plainly and is not available; on:
   assert.equal(withFlag('1', () => flagged.turnedOn('infographics.themes')), true)
 })
 
-test('off: describe and the typed tools leave infographics out; the runner keeps the methods so a script hears the refusal', () => {
+test('off: describe and the typed tools leave infographic generation out (an infographic slate\'s own methods stay); the runner keeps the methods so a script hears the refusal', () => {
   const registry = createAppRegistry({ infographics: false })
   const manifest = buildClientManifest(registry)
   assert.ok(manifest.methods.some((m) => m.id.startsWith('infographics.')), 'the runner client keeps every method')
   const listed = listedManifest(manifest, registry.turnedOn)
-  assert.equal(listed.methods.some((m) => m.id.startsWith('infographics.')), false)
+  const GENERATION = ['infographics.create', 'infographics.hero', 'infographics.plan', 'infographics.sendToCanva', 'infographics.themes', 'infographics.update']
+  assert.equal(listed.methods.some((m) => GENERATION.includes(m.id)), false)
+  assert.ok(listed.methods.every((m) => !m.id.startsWith('infographics.') || SLATE_INFOGRAPHIC_ACTIONS.has(m.id)))
   const typedNames = (tools) => tools.typed.map((t) => t.name)
   const offTools = typedNames(renderExecTool(listed))
   const onTools = typedNames(renderExecTool(listedManifest(manifest, createAppRegistry({ infographics: true }).turnedOn)))
-  const infographicTools = onTools.filter((name) => /infographic/.test(name))
-  assert.ok(infographicTools.length > 0)
-  assert.equal(offTools.some((name) => /infographic/.test(name)), false)
+  const generationTools = ['plan_infographic', 'create_infographic', 'update_infographic', 'make_infographic_hero', 'list_infographic_themes']
+  assert.ok(onTools.filter((name) => generationTools.includes(name)).length > 0, 'on: the generation tools are typed')
+  assert.equal(offTools.some((name) => generationTools.includes(name)), false)
   assert.deepEqual(listedManifest(manifest, null), manifest, 'no gate: the whole manifest')
   assert.match(code('server/mcp/meteor.js'), /manifest: listedManifest\(exec\.manifest, registry\.turnedOn\),\n\s+tools: renderExecTool\(listedManifest\(exec\.manifest, registry\.turnedOn\)\),/)
 })

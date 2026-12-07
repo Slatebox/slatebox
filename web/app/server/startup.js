@@ -24,6 +24,7 @@ import { SlateEvents, slateSaveCore } from './slate-save'
 import { projectAccess } from './projects/access-meteor'
 import { wearStyledDecks } from './migrations/slate-style-001.mjs'
 import { normalizeSlateCreated } from './migrations/slate-created-001.mjs'
+import { migrateInfographicSlates } from './migrations/infographic-native.mjs'
 import { ensureLaunchIndexes } from './migrations/launch-indexes-001.mjs'
 import { isStopping } from './shutdown.mjs'
 import { mountPhonePage, roomsRouter } from './rooms/meteor'
@@ -253,15 +254,17 @@ onPageLoad(async (sink) => {
     appendDefaults(sink)
     try {
       const item = await LibraryItems.findOneAsync({ slug: librarySlug, status: 'published' },
-        { fields: { slug: 1, status: 1, kind: 1, origin: 1, title: 1, summary: 1, authorName: 1, publishedAt: 1, publishedVersion: 1, course: 1, listing: 1, license: 1 } })
+        { fields: { slug: 1, status: 1, kind: 1, format: 1, origin: 1, title: 1, summary: 1, authorName: 1, publishedAt: 1, publishedVersion: 1, pinnedVersion: 1, course: 1, listing: 1, license: 1 } })
       const appOrigin = Meteor.settings.public.baseUrl || Meteor.absoluteUrl().replace(/\/$/, '')
       const siteOrigin = Meteor.settings.public.env === 'selfhost' ? null : (Meteor.settings.public.marketingOrigin || 'https://slatebox.com')
       // a course's page also carries its Course JSON-LD when indexable (courses.page, the same answer the site renders)
       const coursePage = item?.kind === 'course' ? await publicCatalog.page(null, { slug: librarySlug }).catch(() => null) : null
-      // an infographic's page names the sources its facts cite (its CreativeWork citation), read from the published version
-      const sources = item?.kind === 'infographic' && item.publishedVersion
-        ? await LibraryVersions.findOneAsync({ itemId: item._id, n: item.publishedVersion }, { fields: { 'content.slate.options.infographic.content.facts': 1 } })
-          .then((row) => publicSources(row?.content?.slate?.options?.infographic)).catch(() => [])
+      // an infographic slate's page names the sources its facts cite (its CreativeWork citation), read from the version
+      // it is served at (pinnedVersion, else the published one): the content's sources list, else its provenance
+      const served = item?.pinnedVersion || item?.publishedVersion
+      const sources = (item?.format === 'infographic' || item?.kind === 'infographic') && served
+        ? await LibraryVersions.findOneAsync({ itemId: item._id, n: served }, { fields: { 'content.sources': 1, 'content.slate.options.infographic': 1 } })
+          .then((row) => (Array.isArray(row?.content?.sources) && row.content.sources.length ? row.content.sources : publicSources(row?.content?.slate?.options?.infographic))).catch(() => [])
         : []
       sink.appendToHead(libraryItemHead(item, { appOrigin, siteOrigin, infographicsOn: libraryInfographicsHere(), coursePage, sources }))
     } catch {
@@ -549,6 +552,11 @@ Meteor.startup(async () => {
   // slate first (sort "created"). Beside the start, never in its way; idempotent.
   normalizeSlateCreated({ slates: Slates.rawCollection(), events: SlateEvents.rawCollection() })
     .catch((error) => console.error('[slate-created-001]', error?.message))
+  // infographic-native (M3): slates made as infographics before native slates become ordinary slates (unlocked page,
+  // cited facts, linked credit, v2 provenance); library infographics become slates in the infographic format.
+  // Beside the start, never in its way; idempotent (a migrated slate is stamped).
+  migrateInfographicSlates({ slates: Slates.rawCollection(), items: LibraryItems.rawCollection(), saveCore: slateSaveCore, origin: Meteor.settings.public?.baseUrl || Meteor.absoluteUrl().replace(/\/$/, '') })
+    .catch((error) => console.error('[infographic-native]', error?.message))
   // launch-indexes-001: the indexes a shared slate's first visit reads by (a slate by its share id,
   // its comments, a person's messages and access rows), where missing. Beside the start; idempotent.
   ensureLaunchIndexes({ collection: (name) => MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection(name) })

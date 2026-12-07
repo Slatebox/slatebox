@@ -28,7 +28,13 @@ import { canvaHandoffSet, sendFileToCanva, setCanvaHandoff } from '../canva/send
 import { slateToEditablePptx, INFOGRAPHIC_PPTX_MIME } from '../../imports/api/common/infographics/pptx-native.mjs'
 import { lineGeometry } from '../common/slate-export-svg.mjs'
 import { slateViewModel } from '../mcp/slate-view.mjs'
-import { a11yOf, artworkSvgOf, CANVA_LABELS, exportNameOf, frameOf, notesInFrame, recordOf, unapprovedFacts } from '../../imports/ui/components/infographics/infographic-export.mjs'
+import { a11yOf, artworkSvgOf, CANVA_LABELS, exportNameOf, frameOf as recordFrameOf, notesInFrame, unapprovedFacts } from '../../imports/ui/components/infographics/infographic-export.mjs'
+import { exportBounds, readRecord, recordView } from '../../imports/api/common/infographics/model.mjs'
+
+/** What a slate was built from (its provenance view), or null: an export of any slate needs none. */
+const recordOf = (slate) => recordView(slate)
+/** Where an export crops: the section groups' bounds (and what a person added in them); a v1 record's frame until migrated. */
+const frameOf = (slate) => (readRecord(slate) || !recordFrameOf(slate) ? exportBounds(slate) : recordFrameOf(slate))
 
 export const EXPORT_LIMITS = Object.freeze({
   /** Most faces one export embeds. */
@@ -325,7 +331,7 @@ export function pptxLinesOf(slateJSON) {
  */
 export async function buildInfographicPptx(slateJSON, record = recordOf(slateJSON), _theme = null, deps = {}) {
   const frame = deps.frame ?? frameOf(slateJSON)
-  if (!frame) throw new InfographicExportError(422, 'no_frame', 'This slate has no infographic frame to export.')
+  if (!frame) throw new InfographicExportError(422, 'no_frame', 'This slate has nothing to export.')
   const { pictures, warnings: pictureWarnings } = await picturesOf(slateJSON, frame, deps)
   const title = record?.content?.title || slateJSON?.options?.name || 'Infographic'
   const { lines, under } = pptxLinesOf(slateJSON)
@@ -349,7 +355,7 @@ export async function exportInfographicFile(slate, { format = 'pptx', scale = 2 
   if (!EXPORT_FORMATS.includes(format)) throw new InfographicExportError(400, 'invalid_request', `format is ${EXPORT_FORMATS.join(', ')}.`)
   const record = recordOf(slate)
   const frame = frameOf(slate)
-  if (!frame) throw new InfographicExportError(422, 'no_frame', 'This slate has no infographic frame to export.')
+  if (!frame) throw new InfographicExportError(422, 'no_frame', 'This slate has nothing to export.')
   const name = record?.content?.title || slate?.options?.name
   const warnings = truthWarnings(record)
   const sized = (bytes) => {
