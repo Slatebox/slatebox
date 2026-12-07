@@ -60,14 +60,24 @@ test('pinBox keeps a course stop and a margin around it; pinView and measureView
   pinView(null, null)
 })
 
-test('the live presenter turns the cull on last: after the fonts, the words centred and the boards; pins the learn stop', () => {
+test('the live presenter asks for the cull before a big slate loads (the first stop pinned), centres after it applies; pins the learn stop', () => {
+  // course-perf 2026-12-07: turned on last, the cull came 22-29 s into the AI course at 4x CPU, after every note was laid
+  // out, measured and styled. A big slate asks for it before loadJSON (the engine sets aside what is far from the view as
+  // the load ends); the words are centred once it applies: the notes laid out at once, the set-aside ones while idle.
   const src = read('imports/ui/components/presentations/livePresenter.mjs')
+  const early = src.indexOf('culling = cullView(slate, { count: false })')
+  const pinned = src.indexOf('pinView(slate, startBox)')
+  const load = src.indexOf('await slate.loadJSON(presented, false, true)')
   const fonts = src.indexOf('await doc.fonts?.ready')
+  const applied = src.indexOf('if (culling) await culling')
   const centred = src.indexOf('node.centerText?.()')
   const learner = src.indexOf('const learner = learning ? await mountLearner(')
-  const on = src.indexOf('  cullView(slate)\n')
-  assert.ok(fonts > 0 && centred > fonts && learner > centred, 'fonts, words, boards: in that order')
-  assert.ok(on > learner, 'the cull comes after everything that measures notes')
+  const late = src.indexOf('  if (!early) cullView(slate)\n')
+  assert.ok(pinned > 0 && early > pinned && load > early, 'the first stop pinned, the cull asked for, then the slate loaded')
+  assert.ok(fonts > load && applied > fonts && centred > applied && learner > centred, 'fonts, the cull applied, words, boards: in that order')
+  assert.match(src, /const early = \(presented\.nodes\?\.length \|\| 0\) >= CULL_MIN_NOTES/)
+  assert.match(src, /if \(node\?\.svgGroup\?\.node\?\.hasAttribute\?\.\(CULLED\)\) \{ if \(facesCame\) later\.push\(node\) \}/)
+  assert.ok(late > learner, 'a slate that was small as it loaded is culled once its boards are drawn, as before')
   assert.match(src, /if \(learning && !same\) pinView\(slate, deck\.steps\[index\]\?\.box\)/)
 })
 
