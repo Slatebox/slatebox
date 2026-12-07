@@ -4,6 +4,8 @@
 // canonical JSON, and compared with the record. Pure HTML; the page's one script runs under a
 // nonce and reaches no address. data-cfasync="false": Cloudflare's Rocket Loader would otherwise
 // swap it for its own loader, which the page's policy refuses, and the check would never run.
+import { SHARE_CARD_SIZE, linkedInFields, linkedInShareUrl, readmeMarkdown, shareCardUrl, suggestedPost } from '../../imports/api/common/learn/badge-share.mjs'
+
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 
 export function verifyHeaders(nonce) {
@@ -80,8 +82,8 @@ a { color: #1f6feb; }
 `
 
 /** The page for a record (core.mjs get), or for a course certificate (server/learn/certificates.mjs publicRecord). */
-export function verifyPage(record, { nonce, appName = 'Slatebox', badge = '' } = {}) {
-  if (record?.kind === 'certificate') return certificatePage(record, { nonce, appName, badge })
+export function verifyPage(record, { nonce, appName = 'Slatebox', badge = '', shareCard = false } = {}) {
+  if (record?.kind === 'certificate') return certificatePage(record, { nonce, appName, badge, shareCard })
   const chain = record.chainOk === false
     ? '<span class="badge warn">The chain of sign-offs on this slate does not check out</span>'
     : '<span class="badge good">Unbroken</span>'
@@ -136,15 +138,19 @@ export function notFoundPage({ appName = 'Slatebox' } = {}) {
 
 // A course certificate (Slatebox Learn): the badge, who earned it, the course and the version they took, the score,
 // when it was issued and when it lapses, whether the course's chain of certificates checks out, and what to do with it
-// (download the badge, copy the address, add it to LinkedIn). The page's one script copies the address.
+// (download the badge, copy the address, add it to LinkedIn, share it). The page's one script copies: the address, each
+// LinkedIn field, the suggested post and the README Markdown (a button's data-copy, and data-said for what it says).
 const CERT_SCRIPT = `
-const copy = document.getElementById('share')
 const said = document.getElementById('shared')
-if (copy) copy.addEventListener('click', () => {
-  const done = () => { said.textContent = 'Address copied.' }
-  if (navigator.clipboard) navigator.clipboard.writeText(document.body.dataset.url).then(done, () => { said.textContent = document.body.dataset.url })
-  else said.textContent = document.body.dataset.url
-})
+const put = (text, done) => {
+  if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => { said.textContent = done }, () => { said.textContent = text })
+  else said.textContent = text
+}
+const copy = document.getElementById('share')
+if (copy) copy.addEventListener('click', () => put(document.body.dataset.url, 'Address copied.'))
+for (const button of document.querySelectorAll('button[data-copy]')) {
+  button.addEventListener('click', () => put(button.dataset.copy, button.dataset.said || 'Copied.'))
+}
 `
 const dateOnly = (iso) => new Date(iso).toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'UTC' })
 
@@ -168,12 +174,11 @@ export function credentialStatus(record) {
 export function shareLinks(record) {
   if (record?.revoked || !record?.verifyUrl) return []
   const badge = record.badge?.name || record.course?.title || 'a course'
-  const linkedIn = new URL('https://www.linkedin.com/sharing/share-offsite/')
-  linkedIn.searchParams.set('url', record.verifyUrl)
+  const linkedIn = new URL(linkedInShareUrl(record.verifyUrl))
   const x = new URL('https://x.com/intent/post')
   x.searchParams.set('text', `I earned ${badge}${record.issuedBy?.name ? `, issued by ${record.issuedBy.name}` : ''}.`)
   x.searchParams.set('url', record.verifyUrl)
-  return [{ id: 'share-linkedin', label: 'Post on LinkedIn', href: linkedIn.href }, { id: 'share-x', label: 'Post on X', href: x.href }]
+  return [{ id: 'share-linkedin', label: 'Share on LinkedIn', href: linkedIn.href }, { id: 'share-x', label: 'Post on X', href: x.href }]
 }
 
 /** The line under a certificate's heading: the course, who issued it and who verified it ("verified by slatebox.com"). */
@@ -181,8 +186,20 @@ export function issuedByLine(record) {
   return `${record.course?.title} · issued by ${record.issuedBy?.name || record.issuer}${record.issuedBy?.verifiedBy ? ` · verified by ${record.issuedBy.verifiedBy}` : ''}`
 }
 
-/** A certificate's page. badge: the badge SVG markup (certificate-render.mjs badgeSvg), drawn inline. */
-export function certificatePage(record, { nonce, appName = 'Slatebox', badge = '' } = {}) {
+/**
+ * "If LinkedIn didn't fill these in": LinkedIn's form may open empty (LinkedIn help a528030), so each field of the Add to
+ * LinkedIn address is here to copy. '' for a revoked certificate or one with no LinkedIn address.
+ */
+export function linkedInFieldsPanel(record) {
+  if (record?.revoked || !record?.linkedInUrl) return ''
+  const fields = linkedInFields(record.linkedInUrl, { issuer: record.issuedBy?.name || record.issuer })
+  if (!fields.length) return ''
+  const rows = fields.map((field) => `<dt>${esc(field.label)}</dt><dd><code>${esc(field.value)}</code> <button type="button" data-copy="${esc(field.value)}" data-said="${esc(`${field.label} copied.`)}" aria-label="${esc(`Copy ${field.label}`)}">Copy</button>${field.hint ? `<br><span class="small">${esc(field.hint)}</span>` : ''}</dd>`).join('')
+  return `<details id="linkedin-fields" class="fields"><summary>If LinkedIn didn't fill these in</summary><p class="small">Paste each one into LinkedIn's Add license or certification form.</p><dl>${rows}</dl></details>`
+}
+
+/** A certificate's page. badge: the badge SVG markup (certificate-render.mjs badgeSvg), drawn inline. shareCard: its share card (/verify/<id>/share.png) is served. */
+export function certificatePage(record, { nonce, appName = 'Slatebox', badge = '', shareCard = false } = {}) {
   const lapsed = record.expired === true
   const status = credentialStatus(record)
   const signed = record.credential && record.credentialCheck
@@ -220,14 +237,21 @@ export function certificatePage(record, { nonce, appName = 'Slatebox', badge = '
     !signed && `<a href="${esc(record.badgeUrls?.png)}" download>Download the badge (PNG)</a>`,
     !record.revoked && `<a id="linkedin" href="${esc(record.linkedInUrl)}" rel="noopener noreferrer">Add to LinkedIn</a>`,
     ...shareLinks(record).map((link) => `<a id="${link.id}" href="${esc(link.href)}" rel="noopener noreferrer">${esc(link.label)}</a>`),
+    !record.revoked && `<button id="suggested-post" type="button" data-copy="${esc(suggestedPost(record))}" data-said="Suggested post copied. Paste it into your LinkedIn post.">Copy a suggested post</button>`,
     `<a href="${esc(record.verifyUrl)}.json">The record as JSON</a>`,
   ].filter(Boolean)
+  // the holder's live README badge (GitHub, Hugging Face): its Markdown, linking back here
+  const readme = record.revoked ? '' : `<p class="small" id="readme-badge">Your badge? Show it on a GitHub or Hugging Face profile: it stays current (verified, expired or revoked). <button id="copy-markdown" type="button" data-copy="${esc(readmeMarkdown(record))}" data-said="Markdown copied. Paste it into your README.">Copy Markdown</button></p>`
   // what a link preview shows (LinkedIn, X, a chat): the badge picture, who earned it, who issued and verified it
   const heading = `${record.learner?.name} earned ${record.badge?.name || record.course?.title}`
   const preview = record.revoked ? '' : [
     ['og:type', 'website'], ['og:title', heading], ['og:description', issuedByLine(record)], ['og:url', record.verifyUrl],
-    record.badgeUrls?.png && ['og:image', record.badgeUrls.png], ['og:site_name', appName],
-  ].filter(Boolean).map(([key, value]) => `<meta property="${key}" content="${esc(value)}">`).concat('<meta name="twitter:card" content="summary">').join('\n')
+    ...(shareCard
+      ? [['og:image', shareCardUrl(record.verifyUrl)], ['og:image:type', 'image/png'], ['og:image:width', String(SHARE_CARD_SIZE.width)], ['og:image:height', String(SHARE_CARD_SIZE.height)], ['og:image:alt', `${record.badge?.name || record.course?.title} badge, ${issuedByLine(record)}`]]
+      : [record.badgeUrls?.png && ['og:image', record.badgeUrls.png]]),
+    ['og:site_name', appName],
+  ].filter(Boolean).map(([key, value]) => `<meta property="${key}" content="${esc(value)}">`)
+    .concat(shareCard ? [`<meta name="twitter:card" content="summary_large_image">`, `<meta name="twitter:image" content="${esc(shareCardUrl(record.verifyUrl))}">`] : ['<meta name="twitter:card" content="summary">']).join('\n')
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -240,6 +264,9 @@ ${preview}
 .seal { width: 9rem; height: 9rem; float: right; margin: 0 0 1rem 1rem; }
 .seal svg { width: 100%; height: 100%; }
 .actions { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; align-items: center; margin: 0 0 1.5rem; }
+.fields { margin: 0 0 1.5rem; }
+.fields summary { cursor: pointer; font-weight: 600; }
+.fields dl { margin: .75rem 0 0; }
 </style>
 </head>
 <body data-url="${esc(record.verifyUrl)}">
@@ -250,6 +277,8 @@ ${preview}
 <p class="lead">${record.revoked ? 'This certificate was revoked by its issuer.' : lapsed ? 'This certificate has lapsed: the course must be taken again to renew it.' : `A certificate for finishing a course in ${esc(appName)}.`} Anyone with this address can check it.</p>
 <dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
 <div class="actions"><button id="share" type="button">Copy the address</button>${links.join('')}<span id="shared" class="small" role="status" aria-live="polite"></span></div>
+${linkedInFieldsPanel(record)}
+${readme}
 <p class="small">The record's hash covers who earned it, the course version and its content, the score and the dates. Each certificate for this course is chained to the one before it, and the course team's activity log keeps an entry for each, so a changed or removed certificate shows here.</p>
 ${signed ? `<p class="small">The signed credential is checked on this server against the issuer's published key (<code>${esc(record.credentialCheck.issuer)}</code>, its DID document) and its revocation list. Any Open Badges 3.0 verifier can check the downloaded file, or the badge with the credential baked in, the same way.</p>` : ''}
 </main>

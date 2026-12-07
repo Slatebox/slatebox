@@ -54,10 +54,12 @@ const readCursor = (cursor) => {
  *                        they left, so Continue learning and "Continue where you left off" never disagree. Without it
  *                        the enrollment's own stop and the script steps seen are read.
  * appOrigin(), siteOrigin()  the app's address, and the marketing site's (null on a self-hosted server)
+ * linkedInOrganizationId()   Slatebox's LinkedIn page for a library course's Add to LinkedIn (learn/meteor.js; null: none)
  */
 export function createPublicCatalog({
   items, versions, enrollments = null, progress = null, certificates = null, ratings = null, scenes = null, recalls = null, places = null,
   appOrigin = () => '', siteOrigin = () => null, now = () => Date.now(), cacheMs = 60_000, limits = CATALOG_LIMITS,
+  linkedInOrganizationId = () => null,
 }) {
   if (!items || !versions) throw new Error('createPublicCatalog needs the library items and versions')
   const slims = new Map() // `${itemId}:${n}` → slimContent of that version (immutable)
@@ -219,7 +221,7 @@ export function createPublicCatalog({
     if (certificates && principal.kind !== 'guest') {
       const held = await certificates.find({ 'learner.userId': principal.userId }).toArray()
       badges = held.filter((c) => !c.revokedAt).sort((a, b) => new Date(b.issuedAt) - new Date(a.issuedAt))
-        .map((c) => badgeEntry(c, { appOrigin: appOrigin() })).filter(Boolean).slice(0, limits.badgesSize)
+        .map((c) => badgeEntry(c, { appOrigin: appOrigin(), linkedInOrganizationId: linkedInOrganizationId() })).filter(Boolean).slice(0, limits.badgesSize)
     }
     return { continue: continueLearning(entries, { now: now(), limits }), badges }
   }

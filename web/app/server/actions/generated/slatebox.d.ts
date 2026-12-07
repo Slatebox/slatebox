@@ -2835,7 +2835,15 @@ declare namespace slatebox.courses {
           color?: string | null;
           [key: string]: unknown;
         } | null;
+        /** LinkedIn's Add to profile address, filled in. */
         linkedInUrl?: string | null;
+        /** Who issued it (Slatebox for a library course). */
+        issuer?: string | null;
+        /** Your choice: your name on the badge's share card and README badge (off unless you turned it on). */
+        sharing?: {
+          showName?: boolean;
+          [key: string]: unknown;
+        };
         [key: string]: unknown;
       } | null;
       url?: string | null;
@@ -5469,6 +5477,11 @@ declare namespace slatebox.learn {
       /** LinkedIn's Add to profile address, filled in. */
       linkedInUrl?: string;
       mine?: boolean;
+      /** The holder's own sharing choices (only to the holder): showName, whether their name is on the share card (/verify/<id>/share.png) and the live README badge (/badges/<id>.svg). Off unless they turned it on. */
+      sharing?: {
+        showName?: boolean;
+        [key: string]: unknown;
+      };
       /** Its issuer revoked it. */
       revoked?: boolean;
       revokedAt?: string | null;
@@ -6349,6 +6362,11 @@ declare namespace slatebox.learn {
       /** LinkedIn's Add to profile address, filled in. */
       linkedInUrl?: string;
       mine?: boolean;
+      /** The holder's own sharing choices (only to the holder): showName, whether their name is on the share card (/verify/<id>/share.png) and the live README badge (/badges/<id>.svg). Off unless they turned it on. */
+      sharing?: {
+        showName?: boolean;
+        [key: string]: unknown;
+      };
       /** Its issuer revoked it. */
       revoked?: boolean;
       revokedAt?: string | null;
@@ -6504,6 +6522,9 @@ declare namespace slatebox.learn {
         expiresAt?: string | null;
         expired?: boolean;
         issuedNow?: boolean;
+        /** LinkedIn's Add to profile address, filled in. */
+        linkedInUrl?: string | null;
+        issuer?: string | null;
         [key: string]: unknown;
       } | null;
       /** Present when the course is complete but no certificate was issued: why (code certificate_policy: the author must change the badge, title or issuer; agent_attempt; not_passed; renew_checks) and what to tell the learner. */
@@ -6670,6 +6691,9 @@ declare namespace slatebox.learn {
         expiresAt?: string | null;
         expired?: boolean;
         issuedNow?: boolean;
+        /** LinkedIn's Add to profile address, filled in. */
+        linkedInUrl?: string | null;
+        issuer?: string | null;
         [key: string]: unknown;
       } | null;
       /** Present when the course is complete but no certificate was issued: why (code certificate_policy: the author must change the badge, title or issuer; agent_attempt; not_passed; renew_checks) and what to tell the learner. */
@@ -7285,6 +7309,11 @@ declare namespace slatebox.learn {
       /** LinkedIn's Add to profile address, filled in. */
       linkedInUrl?: string;
       mine?: boolean;
+      /** The holder's own sharing choices (only to the holder): showName, whether their name is on the share card (/verify/<id>/share.png) and the live README badge (/badges/<id>.svg). Off unless they turned it on. */
+      sharing?: {
+        showName?: boolean;
+        [key: string]: unknown;
+      };
       /** Its issuer revoked it. */
       revoked?: boolean;
       revokedAt?: string | null;
@@ -7313,6 +7342,23 @@ declare namespace slatebox.learn {
     };
     /** It was revoked already. */
     already: boolean;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.learn {
+  /** Choose how a badge is shared. The person who earned a certificate (only they) chooses whether their name is on its share card (/verify/<id>/share.png, the picture a LinkedIn post of it shows) and its live README badge (/badges/<id>.svg). Off unless they turn it on; the /verify page itself is unchanged. @scope projects:write @idempotent */
+  function setCertificateSharing(input: {
+    /** The certificate's id: the end of its /verify/<id> address. (17–40 characters) */
+    certificateId: string;
+    /** true: your name is on the share card and the README badge. false: nobody is named there. */
+    showName: boolean;
+  }): Promise<({
+    certificateId: string;
+    sharing: {
+      showName: boolean;
+      [key: string]: unknown;
+    };
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }

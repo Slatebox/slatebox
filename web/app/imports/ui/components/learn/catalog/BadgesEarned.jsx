@@ -5,8 +5,12 @@ import CardActionArea from '@mui/material/CardActionArea'
 import Typography from '@mui/material/Typography'
 import Shelf from './Shelf'
 import { badgeLine } from './catalogCopy.mjs'
+import AddToLinkedIn from '../AddToLinkedIn'
 
-/** Badges earned: each of your badges opens its public page (/verify/<id>), where anyone can check it and you can share it. */
+/**
+ * Badges earned: each of your badges opens its public page (/verify/<id>), where anyone can check it and you can share
+ * it, with Add to LinkedIn under it (and the fields to copy if LinkedIn's form opens empty).
+ */
 export default function BadgesEarned({ badges = [] }) {
   if (!badges.length) return null
   return (
@@ -21,6 +25,7 @@ export default function BadgesEarned({ badges = [] }) {
                 <Typography variant="caption" color="text.secondary">{badge.expired ? 'Lapsed' : badgeLine(badge)}</Typography>
               </Box>
             </CardActionArea>
+            {badge.linkedInUrl && <AddToLinkedIn linkedInUrl={badge.linkedInUrl} issuer={badge.issuer} sx={{ px: 1.5, pb: 1.5 }} />}
           </Card>
         </Box>
       ))}

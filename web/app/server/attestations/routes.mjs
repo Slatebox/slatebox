@@ -12,11 +12,15 @@
 // to anyone with its address (that is what it is for); it never names the learner's account or address.
 // Its signed Open Badges 3.0 credential downloads from /verify/<id>/credential.json, and baked into the badge
 // (Open Badges 3.0 baking) from /verify/<id>/credential.png and credential.svg.
+// Sharing it (server/learn/badge-images.mjs): /verify/<id>/share.png is the page's share card (1200 by 627, its og:image)
+// and /badges/<id>.svg the live README badge (verified, expired or revoked); neither shows the learner's name unless
+// the holder turned that on.
 import { randomBytes } from 'node:crypto'
 import { principalFromVisitor } from '../actions/principal.mjs'
 import { notFoundPage, verifyHeaders, verifyPage } from './verify-page.mjs'
 import { badgeSvg } from '../learn/certificate-render.mjs'
 import { bakePng, bakeSvg } from '../credentials/bake.mjs'
+import { createShareCards, liveBadgeSvg } from '../learn/badge-images.mjs'
 
 /** A small per-address budget for the public pages: the verifier and the files it links to. */
 export function createBudget({ now = () => Date.now() } = {}) {
@@ -38,7 +42,9 @@ const newNonce = () => randomBytes(18).toString('base64').replace(/[^A-Za-z0-9]/
 /**
  * deps: attestations (core.mjs createAttestations), addressOf(req), budget? (createBudget),
  * nonce?(), log?(message, detail), certificates? ({ publicRecord(id) → record | null, credentialFor(id) →
- * { record, credential } | null }: server/learn/certificates.mjs), badgePng?(svg) → Buffer (render-svg)
+ * { record, credential } | null, forPicture(id) → { record, name } | null }: server/learn/certificates.mjs),
+ * badgePng?(svg) → Buffer (render-svg), sharePng?(svg) → Buffer (the share card's renderer), faces? (course-og.mjs
+ * loadFaces: loaded on the first card when not given)
  */
 export function mountAttestationRoutes(app, deps) {
   const { attestations, addressOf } = deps
@@ -48,6 +54,51 @@ export function mountAttestationRoutes(app, deps) {
   const visitor = (req) => principalFromVisitor(addressOf(req))
   const certificateOf = async (id) => (deps.certificates ? deps.certificates.publicRecord(id) : null)
   const badgeOf = (record) => badgeSvg({ name: record.badge?.name || record.course?.title, color: record.badge?.color, issuer: record.issuer, expired: record.expired })
+  const cards = deps.certificates?.forPicture && deps.sharePng ? createShareCards({ pictures: deps.certificates, render: deps.sharePng, faces: deps.faces ?? null }) : null
+  // the live README badges, read again after a minute (a README shown often asks often: the record is read once a minute)
+  const live = new Map()
+  const LIVE_MS = 60_000
+
+  // A certificate's share card: the og:image of its page (LinkedIn's large preview). Never for a revoked one.
+  app.get('/verify/:id/share.png', async (req, res) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    if (!allowed(addressOf(req), 5, 120)) return res.status(429).type('text/plain').send('Too many requests. Try again in a minute.')
+    if (!cards) return res.status(404).type('text/plain').send('Not found.')
+    try {
+      const found = await cards.card(req.params.id)
+      if (!found) return res.status(404).type('text/plain').send('There is no certificate with this id.')
+      res.setHeader('Cache-Control', 'public, max-age=600')
+      res.setHeader('ETag', found.etag)
+      if (req.headers?.['if-none-match'] === found.etag) return res.status(304).end()
+      return res.status(200).type('image/png').send(found.png)
+    } catch (error) {
+      log('[learn] share card failed', error?.message)
+      return res.status(error?.code === 'busy' ? 503 : 500).type('text/plain').send('The picture could not be made. Try again shortly.')
+    }
+  })
+
+  // The live README badge: verified, expired or revoked, read fresh (a short cache), linking (in its Markdown) to /verify.
+  app.get('/badges/:id.svg', async (req, res) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    if (!allowed(addressOf(req), 1, 240)) return res.status(429).type('text/plain').send('Too many requests. Try again in a minute.')
+    const id = String(req.params.id || '')
+    try {
+      let hit = live.get(id)
+      if (!hit || hit.until < Date.now()) {
+        const found = deps.certificates?.forPicture ? await deps.certificates.forPicture(id) : null
+        hit = { svg: found ? liveBadgeSvg(found.record, { name: found.name }) : null, until: Date.now() + LIVE_MS }
+        live.set(id, hit)
+        if (live.size > 5000) live.delete(live.keys().next().value)
+      }
+      if (!hit.svg) return res.status(404).type('text/plain').send('There is no certificate with this id.')
+      res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=300')
+      res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+      return res.status(200).type('image/svg+xml').send(hit.svg)
+    } catch (error) {
+      log('[learn] live badge failed', error?.message)
+      return res.status(500).type('text/plain').send('The badge could not be made. Try again shortly.')
+    }
+  })
 
   // A certificate's badge, as an SVG or a PNG to download (and to put on a profile or a page).
   app.get('/verify/:id/badge.:ext', async (req, res) => {
@@ -121,7 +172,7 @@ export function mountAttestationRoutes(app, deps) {
       const certificate = await certificateOf(req.params.id)
       if (certificate) {
         res.set(verifyHeaders(nonce))
-        return res.status(200).send(verifyPage(certificate, { nonce, badge: badgeOf(certificate) }))
+        return res.status(200).send(verifyPage(certificate, { nonce, badge: badgeOf(certificate), shareCard: Boolean(cards) }))
       }
       const record = await attestations.get(visitor(req), { attestationId: req.params.id })
       res.set(verifyHeaders(nonce))

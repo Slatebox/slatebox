@@ -50,7 +50,7 @@ export function createCourses({ projects, slates, access, keys, attempts, progre
         await progress.update(drive._id, learner, () => ({ credentialId: cert.certificateId }), { limit: false })
         doc.credentialId = cert.certificateId
       }
-      return { credential: { certificateId: cert.certificateId, verifyUrl: cert.verifyUrl, issuedAt: cert.issuedAt, expiresAt: cert.expiresAt, expired: cert.expired, issuedNow: out.issued === true } }
+      return { credential: { certificateId: cert.certificateId, verifyUrl: cert.verifyUrl, issuedAt: cert.issuedAt, expiresAt: cert.expiresAt, expired: cert.expired, issuedNow: out.issued === true, linkedInUrl: cert.linkedInUrl || null, issuer: cert.issuedBy?.name || cert.issuer || null } }
     } catch (error) {
       console.error('[learn] certificate', error?.message) // eslint-disable-line no-console
       return { credential: null }

@@ -7552,6 +7552,51 @@
       "kind": "write"
     },
     {
+      "name": "set_certificate_sharing",
+      "title": "Choose how a badge is shared",
+      "description": "Show or hide your name on your course badge's share card and README badge (your own certificates only).\n\nChoose how a badge is shared. The person who earned a certificate (only they) chooses whether their name is on its share card (/verify/<id>/share.png, the picture a LinkedIn post of it shows) and its live README badge (/badges/<id>.svg). Off unless they turn it on; the /verify page itself is unchanged.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "certificateId": {
+            "type": "string",
+            "minLength": 17,
+            "maxLength": 40,
+            "pattern": "^[A-Za-z0-9]+$",
+            "description": "The certificate's id: the end of its /verify/<id> address."
+          },
+          "showName": {
+            "type": "boolean",
+            "description": "true: your name is on the share card and the README badge. false: nobody is named there."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "certificateId",
+          "showName"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Choose how a badge is shared",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "learn.setCertificateSharing",
+      "kind": "write"
+    },
+    {
       "name": "set_course",
       "title": "Make a project a course",
       "description": "Make a project a course or change its course: title, level, minutes and the path of slates (lessons, overviews, knowledge checks, exercises). The fields sent replace the course's; course null stops the project being a course.\n\nSet a project's course. Make a project a course, or change its course: title, summary, level, minutes, the path of steps (each a slate of the project, by slateId or shareId: read for a lesson, present for an overview deck, check for a knowledge check, exercise for a group exercise; parentStepId makes a drill-in moment under a read or present step, one level deep), the pass mark, the badge and how often it must be taken again (recertMonths). Only the fields sent change. Answers the course and the problems that still stop it being published. course null stops the project being a course (a manager). An editor of the project, signed in.",

@@ -79,6 +79,8 @@ const learnApi = {
   assign: (input) => once('learn.assign', input),
   /** @param {{certificateId: string, reason?: string}} input  a course manager or team admin revokes a certificate */
   revokeCertificate: (input) => once('learn.revokeCertificate', input),
+  /** @param {{certificateId: string, showName: boolean}} input  the holder: their name on the badge's share card and README badge, or not */
+  setCertificateSharing: (input) => once('learn.setCertificateSharing', input),
   /** @param {{projectId: string, assignmentId: string}} input */
   unassign: (input) => once('learn.unassign', input),
   /** @param {{projectId: string}} input  @returns {Promise<object>} the course's learners (managers) */

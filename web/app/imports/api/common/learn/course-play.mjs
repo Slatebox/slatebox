@@ -162,13 +162,19 @@ export function nextNotes(tour, noteId) {
 
 /**
  * What pressing the finale's "Claim your badge" note does, so it is never a dead control: the earned certificate opens
- * ({ open: verifyUrl }); a guest is asked to make a free account, which keeps their progress ({ say, signup: true });
+ * ({ open: verifyUrl }, with its Add to LinkedIn address, linkedInUrl and issuer, when it has one); a guest is asked to make a free account, which keeps their progress ({ say, signup: true });
  * a learner who finished but got no certificate hears why (progress.certificateHeld, the server's words: e.g. the
  * author must change a badge the certificate rules refuse); anyone else hears what is left ({ say }).
  */
 export function claimAction({ progress = null, guest = false, criteria = null, path = null } = {}) {
   const url = progress?.credential?.verifyUrl
-  if (typeof url === 'string' && /^https?:\/\//.test(url)) return { open: url }
+  if (typeof url === 'string' && /^https?:\/\//.test(url)) {
+    const linkedIn = progress.credential.linkedInUrl
+    return {
+      open: url,
+      ...(typeof linkedIn === 'string' && linkedIn.startsWith('https://www.linkedin.com/profile/add?') && { linkedInUrl: linkedIn, issuer: String(progress.credential.issuer || 'Slatebox') }),
+    }
+  }
   if (guest) return { say: 'Make a free account to claim your badge. Your progress comes with you.', signup: true }
   const held = progress?.certificateHeld?.message
   if (progress?.complete && typeof held === 'string' && held.trim()) return { say: held.trim().slice(0, 400), held: String(progress.certificateHeld.code || '') }

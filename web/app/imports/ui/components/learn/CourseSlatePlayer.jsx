@@ -42,6 +42,7 @@ import { nextCourseWords, recallTour } from '../../../api/common/learn/recall.mj
 import { delightFor, finaleDelightEvent, recallDelight } from '../../../api/common/delight.mjs'
 import CourseBar from './CourseBar'
 import CheckBar from './CheckBar'
+import AddToLinkedIn from './AddToLinkedIn'
 import BoardKeys from './BoardKeys'
 import useCourseBar from './useCourseBar'
 import useComponentTaking from './useComponentTaking'
@@ -522,6 +523,8 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
     const action = claimAction({ progress: progressRef.current, guest: !isMember(Meteor.user()), criteria: state.course?.badge?.criteria, path: state.course?.path })
     if (action.open) {
       window.open(action.open, '_blank', 'noopener')
+      // the badge is theirs: Add to LinkedIn here too, with the fields to copy if LinkedIn's form opens empty
+      if (action.linkedInUrl) setClaimSaid({ say: 'Your certificate opened in a new tab.', linkedInUrl: action.linkedInUrl, issuer: action.issuer })
       return
     }
     // not done yet: a way straight to what is left (its first stop)
@@ -637,6 +640,7 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
         <Box role="status" data-course-claim-said="" sx={{ position: 'absolute', top: barHeight + (strip ? stripHeight : 0) + 12, ...CENTERED_NOTE, zIndex: 6, display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 1.5, maxWidth: 'calc(100% - 24px)', px: 2, py: 1, borderRadius: 1.5, fontSize: 15, bgcolor: palette.bg2, color: palette.ink, border: `1px solid ${palette.accent}` }}>
           <span>{claimSaid.say}</span>
           {claimSaid.to && <Button onClick={() => goMap(claimSaid.to)} size="small" variant="outlined" data-course-claim-go="" aria-label={claimSaid.toLabel} sx={{ textTransform: 'none', color: palette.ink, borderColor: palette.accent, flexShrink: 0 }}>Go there</Button>}
+          {claimSaid.linkedInUrl && <AddToLinkedIn linkedInUrl={claimSaid.linkedInUrl} issuer={claimSaid.issuer} buttonSx={{ textTransform: 'none', color: palette.ink, borderColor: palette.accent }} />}
           {claimSaid.signup && <Button href={courseSignupPath(state.item.slug, stop?.id)} size="small" variant="contained" disableElevation sx={{ textTransform: 'none', bgcolor: palette.accent, color: palette.bg, flexShrink: 0, '&:hover': { bgcolor: palette.accent } }}>Make a free account</Button>}
         </Box>
       )}

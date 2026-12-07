@@ -143,7 +143,7 @@ const progressOutput = {
     credential: {
       type: ['object', 'null'],
       description: 'The certificate earned for the course, once complete: its id, the address anyone checks it at, when it lapses, and issuedNow (it was issued by this very call).',
-      properties: { certificateId: { type: 'string' }, verifyUrl: { type: 'string' }, issuedAt: { type: 'string' }, expiresAt: { type: ['string', 'null'] }, expired: { type: 'boolean' }, issuedNow: { type: 'boolean' } },
+      properties: { certificateId: { type: 'string' }, verifyUrl: { type: 'string' }, issuedAt: { type: 'string' }, expiresAt: { type: ['string', 'null'] }, expired: { type: 'boolean' }, issuedNow: { type: 'boolean' }, linkedInUrl: { type: ['string', 'null'], description: 'LinkedIn\'s Add to profile address, filled in.' }, issuer: { type: ['string', 'null'] } },
     },
     certificateHeld: certificateHeldOutput,
     steps: {

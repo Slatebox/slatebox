@@ -93,6 +93,8 @@ export function mountAttestationRoutes(app) {
     // course certificates (server/learn/certificates.mjs) share /verify/<id>; their badge as a PNG too
     certificates: learn.certificates,
     badgePng: async (svg) => (await renderSvgToPng(svg, { density: 144, timeoutMs: 15000, maxInputBytes: 64 * 1024, limitInputPixels: 4e6 })).png,
+    // a badge's share card (1200 by 627, its words drawn as paths: course-og.mjs), as the course cards are rendered
+    sharePng: async (svg) => (await renderSvgToPng(svg, { density: 72, timeoutMs: 15000, maxInputBytes: 2 * 1024 * 1024, limitInputPixels: 4e6, waitMs: 8000 })).png,
   })
 }
 

@@ -215,7 +215,7 @@ test('shareable outside Slatebox: /verify with post links and a link preview, th
   const verifyUrl = `https://app.example/verify/${id}`
   for (const words of [
     'AI 2010-2026 · issued by Ana Lima · verified by slatebox.test',
-    'Copy the address', 'Add to LinkedIn', 'Post on LinkedIn', 'Post on X', 'Download the credential (JSON)',
+    'Copy the address', 'Add to LinkedIn', 'Share on LinkedIn', 'Post on X', 'Download the credential (JSON)',
     `<meta property="og:image" content="${verifyUrl}/badge.png">`,
     `<meta property="og:url" content="${verifyUrl}">`,
     '<meta property="og:title" content="Hal earned AI 2010-2026 basics">',
@@ -241,7 +241,7 @@ test('shareable outside Slatebox: /verify with post links and a link preview, th
   // revoked: no post links and no preview
   await got.t.run(got.t.person('ana'), 'learn.revokeCertificate', { certificateId: id })
   const gone = (await routesFor(got.t)('/verify/:id', { id })).body
-  assert.ok(!gone.includes('Post on LinkedIn') && !gone.includes('Post on X') && !gone.includes('og:image'))
+  assert.ok(!gone.includes('Share on LinkedIn') && !gone.includes('Post on X') && !gone.includes('og:image'))
   assert.deepEqual(shareLinks({ verifyUrl, revoked: true }), [])
 })
 

@@ -55,6 +55,7 @@ Every surface (the app, `/api/v1`, exec scripts, MCP tools and the CLI) calls th
 | `trail.setParent` | `set_slate_parent` | an editor of the slate || `learn.certificates` | `list_certificates` | the learner: their own certificates |
 | `learn.getCertificate` | `get_certificate` | anyone with the certificate's id (with its signed credential and its check) |
 | `learn.revokeCertificate` | `revoke_certificate` | a manager or the owner of the project, or an admin of its team |
+| `learn.setCertificateSharing` | `set_certificate_sharing` | the learner who earned it: their name on its share card and README badge, or not |
 | `learn.assign` | `assign_course` | a manager |
 | `learn.unassign` | `unassign_course` | a manager |
 | `learn.report` | `course_report` | a manager or the owner |
@@ -85,7 +86,20 @@ Anyone with a certificate's address checks it:
   chain of certificates checks out, with Copy the address, Add to LinkedIn (LinkedIn's own add-to-profile link) and
   the badge to download;
 - `/verify/<id>.json`: the record;
-- `/verify/<id>/badge.svg` and `/verify/<id>/badge.png`: the badge.
+- `/verify/<id>/badge.svg` and `/verify/<id>/badge.png`: the badge;
+- `/verify/<id>/share.png`: the share card (1200 by 627), the page's `og:image`, so a LinkedIn post of the address
+  shows a large preview: the badge, the course, "issued by … · verified at …", and the learner's name only when they
+  turned that on (`learn.setCertificateSharing`, the holder only; off by default);
+- `/badges/<id>.svg`: the live README badge ("Slatebox · <course>" and verified, expired or revoked; cached 5 minutes,
+  rate-limited per address; no name unless the holder turned it on, and then only in its tooltip). /verify's Copy
+  Markdown gives the Markdown that links it back to /verify.
+
+The /verify page also has Share on LinkedIn (LinkedIn's share-offsite link), Copy a suggested post (LinkedIn ignores
+pre-filled text), and, beside Add to LinkedIn, "If LinkedIn didn't fill these in": each field of LinkedIn's form
+(name, issuing organization, dates, credential ID and URL) to copy, since LinkedIn's form may open empty. Add to
+LinkedIn is also on the certificate toast, after Claim your badge, on My courses (with the sharing choices) and on
+Badges earned. A badge's alignments are shown as "Aligned to": never a claim that the course complies with, or is
+approved by, the framework's body.
 
 Each certificate is also an **Open Badges 3.0 credential** (a W3C Verifiable Credential, Data Model 2.0, type
 `OpenBadgeCredential`), signed when it is issued by the server's issuer key with an `eddsa-rdfc-2022` Data Integrity

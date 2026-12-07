@@ -257,7 +257,7 @@ export function createEnrollments({
       // completed, but no certificate: the learner is told why (heldOf), so Claim your badge never just waits
       if (!cert) return { doc: kept, credential: null, ...heldOf(out) }
       if (kept.credentialId !== cert.certificateId) kept = await progress.update(courseKey(item._id), learner, () => ({ credentialId: cert.certificateId }), { limit: false })
-      return { doc: kept, credential: { certificateId: cert.certificateId, verifyUrl: cert.verifyUrl, issuedAt: cert.issuedAt, expiresAt: cert.expiresAt ?? null, expired: Boolean(cert.expired), issuedNow: out.issued === true } }
+      return { doc: kept, credential: { certificateId: cert.certificateId, verifyUrl: cert.verifyUrl, issuedAt: cert.issuedAt, expiresAt: cert.expiresAt ?? null, expired: Boolean(cert.expired), issuedNow: out.issued === true, linkedInUrl: cert.linkedInUrl || null, issuer: cert.issuedBy?.name || cert.issuer || null } }
     } catch (error) {
       console.error('[learn] certificate', error?.message) // eslint-disable-line no-console
       return { doc: kept, credential: null }
@@ -452,7 +452,12 @@ export function createEnrollments({
     const tour = await tourFor(item, version)
     const doc = await progress.get(courseKey(item._id), learner)
     // a badge already earned: Claim your badge opens it after a reload too (its address from the certificate id kept)
-    if (credential === undefined && doc?.credentialId && appOrigin()) credential = { certificateId: doc.credentialId, verifyUrl: new URL(`/verify/${encodeURIComponent(doc.credentialId)}`, appOrigin()).href }
+    if (credential === undefined && doc?.credentialId && appOrigin()) {
+      credential = { certificateId: doc.credentialId, verifyUrl: new URL(`/verify/${encodeURIComponent(doc.credentialId)}`, appOrigin()).href }
+      // and its Add to LinkedIn beside it (a revoked one has none)
+      const shared = typeof certificates?.shareOf === 'function' ? await certificates.shareOf(doc.credentialId).catch(() => null) : null
+      if (shared?.linkedInUrl) Object.assign(credential, { linkedInUrl: shared.linkedInUrl, issuer: shared.issuer })
+    }
     const mine = await responses.find({ enrollmentId: enrollment._id }).toArray()
     const answers = {}
     const components = {}

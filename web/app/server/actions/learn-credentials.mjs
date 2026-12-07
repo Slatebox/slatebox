@@ -5,6 +5,8 @@
 //   learn.getCertificate   one certificate by its id, as anyone with its address reads it, with its signed Open Badges
 //                          3.0 credential and that credential's check (get_certificate)
 //   learn.revokeCertificate  a manager or owner of the course's project, or a team admin: revoke one (revoke_certificate)
+//   learn.setCertificateSharing  the holder: show their name on the badge's share card and live README badge, or not
+//                          (set_certificate_sharing; off unless they turn it on)
 //   learn.assign           a manager: ask a person, a team or an address to take the course (assign_course)
 //   learn.unassign         a manager: take an assignment back (unassign_course)
 //   learn.report           a manager: the course's learners, their progress, scores and certificates (course_report)
@@ -60,6 +62,11 @@ const certificateOutput = {
     badgeUrls: { type: 'object', properties: { svg: { type: 'string' }, png: { type: 'string' } } },
     linkedInUrl: { type: 'string', description: 'LinkedIn\'s Add to profile address, filled in.' },
     mine: { type: 'boolean' },
+    sharing: {
+      type: 'object',
+      description: 'The holder\'s own sharing choices (only to the holder): showName, whether their name is on the share card (/verify/<id>/share.png) and the live README badge (/badges/<id>.svg). Off unless they turned it on.',
+      properties: { showName: { type: 'boolean' } },
+    },
     revoked: { type: 'boolean', description: 'Its issuer revoked it.' },
     revokedAt: { type: ['string', 'null'] },
     credential: {
@@ -143,6 +150,34 @@ export const learnRevokeCertificate = defineAction({
   audit: { inside: 'the certificates core records learn.credential_revoked, in the course team\x27s log (server/learn/certificates.mjs revoke)' },
   tool: { name: 'revoke_certificate', title: 'Revoke a certificate', description: 'Revoke a course certificate (course managers and team admins).' },
   handler: (principal, input, { deps }) => run(() => learnPart(deps, 'certificates', 'Certificates are not available on this server.').revoke(principal, input)),
+})
+
+export const learnSetCertificateSharing = defineAction({
+  id: 'learn.setCertificateSharing',
+  title: 'Choose how a badge is shared',
+  description: 'The person who earned a certificate (only they) chooses whether their name is on its share card (/verify/<id>/share.png, the picture a LinkedIn post of it shows) and its live README badge (/badges/<id>.svg). Off unless they turn it on; the /verify page itself is unchanged.',
+  toolset: TOOLSET,
+  kind: 'write',
+  scope: 'projects:write',
+  principals: ['person', 'agent'],
+  idempotent: true,
+  idempotency: 'optional',
+  replay: 'rerun',
+  successStatus: 200,
+  mounts: { ddp: true, http: { method: 'POST', path: '/learning/certificates/{certificateId}/sharing', operationId: 'setCertificateSharing' } },
+  input: {
+    type: 'object',
+    properties: { certificateId: certificateIdInput, showName: { type: 'boolean', description: 'true: your name is on the share card and the README badge. false: nobody is named there.' } },
+    required: ['certificateId', 'showName'],
+    additionalProperties: false,
+  },
+  output: {
+    type: 'object',
+    properties: { certificateId: { type: 'string' }, sharing: { type: 'object', properties: { showName: { type: 'boolean' } }, required: ['showName'] } },
+    required: ['certificateId', 'sharing'],
+  },
+  tool: { name: 'set_certificate_sharing', title: 'Choose how a badge is shared', description: 'Show or hide your name on your course badge\'s share card and README badge (your own certificates only).' },
+  handler: (principal, input, { deps }) => run(() => learnPart(deps, 'certificates', 'Certificates are not available on this server.').setSharing(principal, input)),
 })
 
 export const learnAssign = defineAction({
@@ -268,4 +303,4 @@ export const learnReport = defineAction({
   handler: (principal, input, { deps }) => run(() => learnPart(deps, 'report', 'The learners report is not available on this server.').report(principal, input)),
 })
 
-export default [learnCertificates, learnGetCertificate, learnRevokeCertificate, learnAssign, learnUnassign, learnReport]
+export default [learnCertificates, learnGetCertificate, learnRevokeCertificate, learnSetCertificateSharing, learnAssign, learnUnassign, learnReport]

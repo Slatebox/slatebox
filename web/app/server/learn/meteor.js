@@ -61,6 +61,10 @@ import { trash } from '../trash/meteor'
 import { moveCountsSince } from '../workshop-move-log.mjs'
 import { seededLibraryCourses } from '../../imports/api/common/learn/library-courses/index.mjs'
 
+// Slatebox's LinkedIn page on Cloud (settings.public.linkedInOrganizationId changes it; a self-hosted server sets its own):
+// a library course's Add to LinkedIn names it (certificates, and Badges earned in the course catalog)
+export const linkedInOrganizationId = () => Meteor.settings.public?.linkedInOrganizationId || (isCloudEdition(Meteor.settings) ? SLATEBOX_LINKEDIN_ORGANIZATION_ID : null)
+
 export const LearnKeys = new Mongo.Collection('learnKeys')
 export const LearnAttempts = new Mongo.Collection('learnAttempts')
 export const LearnProgress = new Mongo.Collection('learnProgress')
@@ -162,8 +166,7 @@ const certificates = Object.assign(createCertificates({
   origin: appOrigin,
   // each certificate is also a signed Open Badges 3.0 credential (server/credentials: did:web:slatebox.com on Cloud)
   credentials,
-  // Slatebox's LinkedIn page on Cloud (settings.public.linkedInOrganizationId changes it; a self-hosted server sets its own)
-  linkedInOrganizationId: () => Meteor.settings.public?.linkedInOrganizationId || (isCloudEdition(Meteor.settings) ? SLATEBOX_LINKEDIN_ORGANIZATION_ID : null),
+  linkedInOrganizationId,
   // a manager or the owner of the course's project, or an admin of the certificate's team
   async canRevoke(principal, row) {
     try {
