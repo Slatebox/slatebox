@@ -23,7 +23,9 @@ test("every built-in public item (smart components, slates, presentations, cours
   // courses are no longer held either (6 courses), then catalog wave 2 and the deep AI track (13), then the tokenizer,
   // bigrams-to-MLP and evals courses (16, 2026-12-06).
   // Restated (catalog wave 3, 2026-12-06, owner-greenlit): six more built-in infographics (14).
-  assert.deepEqual(counts, { component: 31, slate: 13, presentation: 6, course: 16, infographic: 14 });
+  // Restated (native slates, 2026-12-07): the 14 built-in infographics are slates in the infographic format (27 slates).
+  assert.deepEqual(counts, { component: 31, slate: 27, presentation: 6, course: 16 });
+  assert.equal(index.items.filter((entry) => entry.format === "infographic").length, 14, "the infographic slates keep their format");
   const files = new Set(readdirSync(`${SNAPSHOT_DIR}/packages`));
   for (const entry of index.items) {
     assert.ok(files.has(`${entry.id}.slatebox.json`), entry.id);

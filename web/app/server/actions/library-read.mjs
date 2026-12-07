@@ -1,7 +1,7 @@
 // The library's reads: public (published items, for anyone, cached) and the caller's own items.
 import { defineAction } from './registry.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
-import { categoryInput, cursorInput, itemDetail, itemRef, itemSummary, kindInput, object, versionInput, versionOutput } from './library-schemas.mjs'
+import { categoryInput, cursorInput, formatInput, itemDetail, itemRef, itemSummary, kindInput, object, versionInput, versionOutput } from './library-schemas.mjs'
 import { LIBRARY_CATEGORIES, LIBRARY_STATUSES } from '../../imports/api/common/library-model.mjs'
 
 const everyone = ['person', 'guest', 'agent', 'visitor']
@@ -87,6 +87,7 @@ export const libraryList = defineAction({
   publicCache: { maxAge: 60 },
   input: object({
     kind: kindInput,
+    format: { ...formatInput, description: 'infographic: only slates made as infographics (the /infographics gallery).' },
     category: categoryInput,
     q: { type: 'string', minLength: 1, maxLength: 100 },
     sort: { type: 'string', enum: ['new', 'popular'], default: 'new' },
@@ -116,7 +117,7 @@ export const libraryGet = defineAction({
   id: 'library.get',
   title: 'Library item',
   description:
-    'One library item by id or slug, with a version\'s content: a smart component\'s board (workshop, with its rules), or a slate\'s notes (and a presentation\'s deck; an infographic\'s record is on its slate, options.infographic). Anyone reads published items; an item\'s author and reviewers also read its drafts, every version and its review thread.',
+    'One library item by id or slug, with a version\'s content: a smart component\'s board (workshop, with its rules), or a slate\'s notes (and a presentation\'s deck; an infographic slate\'s notes cite their facts, and the version served is its pinnedVersion unless another is asked for). Anyone reads published items; an item\'s author and reviewers also read its drafts, every version and its review thread.',
   toolset: 'library',
   kind: 'read',
   scope: 'slates:read',

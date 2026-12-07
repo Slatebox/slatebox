@@ -317,6 +317,8 @@ export function createLibraryCore(deps) {
   function summary(item) {
     return {
       id: item._id, slug: item.slug, kind: item.kind, origin: item.origin, title: item.title, summary: item.summary,
+      // a display and search hint: an infographic slate (§12)
+      ...(item.format && { format: item.format }),
       ...(item.category && { category: item.category }),
       authorName: item.authorName, ...(item.publishedAt && { publishedAt: new Date(item.publishedAt).toISOString() }),
       counts: { copies: item.counts?.copies ?? 0, adds: item.counts?.adds ?? 0, branches: item.counts?.branches ?? 0 },
@@ -353,6 +355,7 @@ export function createLibraryCore(deps) {
       synonyms: item.synonyms || [], license: item.license || LIBRARY_LICENSE, categoryLocked: Boolean(item.categoryLocked),
       ...(item.attribution && { attribution: item.attribution }),
       versionCount: item.versionCount || 0, ...(item.publishedVersion && { publishedVersion: item.publishedVersion }),
+      ...(item.pinnedVersion && { pinnedVersion: item.pinnedVersion }),
       // Said only once it is more than one: absent means published once (the export stays within one exec result).
       ...(publishedCountOf(item) > 1 && { publishedCount: publishedCountOf(item) }),
       ...(privileged && {
@@ -463,11 +466,12 @@ export function createLibraryCore(deps) {
     const [latest] = await items.find({ status: 'published', ...hidden }, { sort: { publishedAt: -1 }, limit: 1 }).toArray()
     // Recipes are counted, and their tab shown, only where recipes run here.
     const recipesN = recipes() ? await count({ kind: 'recipe' }) : null
-    // Infographic slates (the infographic format), always: they are slates.
+    // Infographic slates (the infographic format), whatever the generation switch says: said once there is one (none
+    // while the one switch hides them).
     const infographicsN = infographicsHiddenNow() ? 0 : await count({ format: LIBRARY_FORMAT })
     return {
       components: { builtin, community, total: builtin + community }, slates: slatesN, presentations, categories,
-      infographics: infographicsN,
+      ...(infographicsN > 0 && { infographics: infographicsN }),
       ...(recipesN !== null && { recipes: recipesN }),
       ...(latest?.publishedAt && { updatedAt: new Date(latest.publishedAt).toISOString() }),
     }

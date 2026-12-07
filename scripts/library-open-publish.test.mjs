@@ -10,7 +10,8 @@ import { makeExecWorld } from './exec-test-world.mjs'
 import { principalFromUser } from '../web/app/server/actions/principal.mjs'
 import { API_TOKEN_SCOPES } from '../web/app/server/api-token-core.mjs'
 import { REMOTE_WORK } from './infographic-compile-fixtures.mjs'
-import { OPEN_PUBLISH_KINDS, isIndexedItem } from '../web/app/imports/api/common/library-model.mjs'
+import { OPEN_PUBLISH_FORMATS, OPEN_PUBLISH_KINDS, isIndexedItem } from '../web/app/imports/api/common/library-model.mjs'
+import { provenanceRecord } from '../web/app/imports/api/common/infographics/model.mjs'
 import { openPublishChecks } from '../web/app/server/library/open-publish.mjs'
 import { libraryItemHead, courseHead } from '../web/app/server/library/item-meta.mjs'
 import { KIND_FILTERS, QUEUE_TABS, QUEUE_CARD_STATES, QUEUE_CARD_FINE, authorStatus, canPublishAgain, publishLineFor, publishedWords, queueCardLine } from '../web/app/imports/ui/components/library/libraryCopy.mjs'
@@ -19,7 +20,7 @@ import { readFileSync } from 'node:fs'
 
 const visitor = { kind: 'visitor', userId: null, scopes: [] }
 const DECK = { _id: 'deck1', userId: 'owner', name: 'Welcome tour', viewpoints: [{ nodeIds: ['welcome'] }, { nodeIds: ['second'] }], direction: { steps: [{}, {}] }, showNarrative: false, isPublished: true, isPublic: true }
-const record = () => ({ v: 1, content: structuredClone(REMOTE_WORK), look: { theme: 'editorial', layout: 'stack', frame: 'portrait' }, sections: { model: { groupId: 'ig-model' } } })
+const record = () => provenanceRecord({ content: structuredClone(REMOTE_WORK), look: { styleId: 'editorial', layout: 'stack', frame: 'portrait' } })
 
 async function setup(t) {
   const decks = new Map([['demo:owner', DECK], ['demo:published', DECK]])
@@ -120,8 +121,9 @@ test('one that misses a check is published link only, in review: listed by an ad
   assert.deepEqual([card.summary, card.listing.catalog, card.indexed], ['A two-step tour of the demo slate', 'listed', false])
   // An infographic with a fact nobody sourced: link only in review; keep_link_only decides it.
   const raw = env.world.slates.find((slate) => slate.shareId === 'remote')
-  raw.options.infographic.content.facts[0] = { ...raw.options.infographic.content.facts[0], status: 'unsourced', source: { kind: 'none' } }
-  const ig = await env.run(env.person('owner'), 'library.submit', { kind: 'infographic', shareId: 'remote', summary: 'Most knowledge workers are hybrid now' })
+  raw.options.infographic.provenance.content.facts[0] = { ...raw.options.infographic.provenance.content.facts[0], status: 'unsourced', source: { kind: 'none' } }
+  // an infographic is a slate: published as one, in the infographic format, at once
+  const ig = await env.run(env.person('owner'), 'library.submit', { kind: 'slate', shareId: 'remote', summary: 'Most knowledge workers are hybrid now' })
   assert.equal(ig.listing.state, 'in_review')
   assert.ok(ig.listing.notes.some((note) => /no source/.test(note) || /do not check out/.test(note)))
   const kept = await env.run(env.person('admin'), 'library.review.feature', { itemId: ig.itemId, action: 'keep_link_only', message: 'Add a source for the first fact' })
@@ -136,7 +138,8 @@ test('harmful material is refused; smart components and slates still wait for ap
   const slate = await env.run(env.person('owner'), 'library.submit', { kind: 'slate', shareId: 'demo', summary: 'A plain slate' })
   assert.deepEqual([slate.status, slate.reviewStatus], ['submitted', 'submitted'])
   await assert.rejects(env.run(env.person('admin'), 'library.review.feature', { itemId: slate.itemId, action: 'index' }), { status: 409, code: 'not_open_published' })
-  assert.deepEqual([...OPEN_PUBLISH_KINDS], ['presentation', 'infographic'])
+  assert.deepEqual([...OPEN_PUBLISH_KINDS], ['presentation'])
+  assert.deepEqual([...OPEN_PUBLISH_FORMATS], ['infographic'], 'an infographic slate publishes at once')
 })
 
 test('the checks: credit and author issues keep it in review', () => {

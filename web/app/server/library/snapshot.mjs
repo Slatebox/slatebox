@@ -58,7 +58,8 @@ export function snapshotSlate(row) {
 // An infographic fact drawn from a slate names that slate by its shareId (infographics/sources.mjs): the author's own,
 // often private, slate. A library version keeps the source's title (what the source line prints) and drops the link.
 function withoutSlateSourceRefs(record) {
-  const facts = record?.content?.facts
+  // v2 provenance keeps the fact sheet under provenance.content (a v1 record under content)
+  const facts = (record?.provenance?.content || record?.content)?.facts
   if (!Array.isArray(facts)) return
   for (const fact of facts) {
     const source = fact?.source

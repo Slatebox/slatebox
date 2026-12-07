@@ -102,7 +102,7 @@ export function createLibraryPackages(deps) {
       const version = versionOf.get(`${item._id}:${item.publishedVersion}`)
       if (!version) continue
       out.push({
-        id: item._id, slug: item.slug, kind: item.kind, origin: item.origin, title: item.title, summary: item.summary,
+        id: item._id, slug: item.slug, kind: item.kind, ...(item.format && { format: item.format }), origin: item.origin, title: item.title, summary: item.summary,
         ...(item.category && { category: item.category }), author: item.authorName || 'Slatebox', license: licenseOf(item.license).id,
         version: version.n, contentHash: version.contentHash || null,
         updatedAt: new Date(item.publishedAt || item.updatedAt || item.createdAt || now()).toISOString(),

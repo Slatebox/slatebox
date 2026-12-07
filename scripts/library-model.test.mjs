@@ -5,12 +5,19 @@ import { test } from "node:test";
 import { catalogGroups } from "slateboxjs/catalog";
 import {
   LIBRARY_CATEGORIES, LIBRARY_KINDS, LIBRARY_LICENSE, LIFECYCLE, LISTED_KINDS, canReadItem, categoryLockSentence, nextStatus, readMessage, readMeta,
-  reviewStateOf, slugify, transition,
-} from "../web/app/imports/api/common/library-model.mjs";
+  reviewStateOf, slugify, transition, LIBRARY_FORMATS, formatOf, servedVersion, opensAtOnce } from "../web/app/imports/api/common/library-model.mjs";
 
-test("the categories are the engine catalogue's groups less All; the kinds are six, four listed (an integration is a gallery card; a recipe is listed only where recipes run; a course is Slatebox's own)", () => {
+test("the categories are the engine catalogue's groups less All; the kinds are six, four listed, and an infographic is a slate in its format (an integration is a gallery card; a recipe is listed only where recipes run; a course is Slatebox's own)", () => {
   assert.deepEqual(LIBRARY_CATEGORIES, catalogGroups.map((group) => group.id).filter((id) => id !== "all"));
-  assert.deepEqual(LIBRARY_KINDS, ["component", "slate", "presentation", "integration", "recipe", "course", "infographic"]);
+  assert.deepEqual(LIBRARY_KINDS, ["component", "slate", "presentation", "integration", "recipe", "course"]);
+  // an infographic is a slate in the infographic format (a display and search hint), served at its pin
+  assert.deepEqual(LIBRARY_FORMATS, ["infographic"]);
+  assert.equal(formatOf({ kind: "slate", format: "infographic" }), "infographic");
+  assert.equal(formatOf({ kind: "slate", format: "poster" }), null);
+  assert.equal(servedVersion({ publishedVersion: 3, pinnedVersion: 2 }), 2);
+  assert.equal(servedVersion({ publishedVersion: 3 }), 3);
+  assert.equal(opensAtOnce({ kind: "slate", format: "infographic" }), true);
+  assert.equal(opensAtOnce({ kind: "slate" }), false);
   assert.deepEqual(LISTED_KINDS, ["component", "slate", "presentation", "course"]);
   assert.equal(LIBRARY_LICENSE, "CC-BY-4.0");
   assert.equal(categoryLockSentence("decide"), "A branch stays in its parent's category, Decide.");
