@@ -11418,11 +11418,10 @@
             "type": "string",
             "enum": [
               "slate",
-              "infographic",
               "component",
               "presentation"
             ],
-            "description": "slate, infographic, component (a smart component's board) or presentation."
+            "description": "slate (an infographic is a slate), component (a smart component's board) or presentation."
           },
           "nested": {
             "type": "boolean",

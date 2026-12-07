@@ -9749,8 +9749,8 @@ declare namespace slatebox.projects.items {
     revision?: number;
     itemId: string;
     version: number;
-    /** slate, infographic, component (a smart component's board) or presentation. */
-    kind: "slate" | "infographic" | "component" | "presentation";
+    /** slate (an infographic is a slate), component (a smart component's board) or presentation. */
+    kind: "slate" | "component" | "presentation";
     name?: string;
     /** The project or folder it is in. */
     projectId: string;
@@ -9764,8 +9764,8 @@ declare namespace slatebox.projects.items {
   function list(input: {
     /** A project (a drive) or one of its folders. (1–64 characters) */
     projectId: string;
-    /** slate, infographic, component (a smart component's board) or presentation. */
-    kind?: "slate" | "infographic" | "component" | "presentation";
+    /** slate (an infographic is a slate), component (a smart component's board) or presentation. */
+    kind?: "slate" | "component" | "presentation";
     /** Include what its folders hold. (default true) */
     nested?: boolean;
     /** (1 to 100, default 50) */
@@ -9776,13 +9776,13 @@ declare namespace slatebox.projects.items {
     items: Array<{
       shareId: string;
       name: string;
-      /** slate, infographic, component (a smart component's board) or presentation. */
-      kind: "slate" | "infographic" | "component" | "presentation";
+      /** slate (an infographic is a slate), component (a smart component's board) or presentation. */
+      kind: "slate" | "component" | "presentation";
       /** The library item it was added from, and the version (rev). */
       libraryRef?: {
         itemId: string;
-        /** slate, infographic, component (a smart component's board) or presentation. */
-        kind: "slate" | "infographic" | "component" | "presentation";
+        /** slate (an infographic is a slate), component (a smart component's board) or presentation. */
+        kind: "slate" | "component" | "presentation";
         rev: number;
         [key: string]: unknown;
       };
