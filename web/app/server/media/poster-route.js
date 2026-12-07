@@ -3,9 +3,14 @@
 import { Buffer } from 'buffer'
 import app from '../expressApp'
 import { CachedImages } from '../../imports/api/common/models'
-import { POSTER_ROUTE, createPosterServer, posterHeaders, posterIdOf } from './course-poster.mjs'
+import { LIBRARY_COURSES, WALKED_LIBRARY_VERSIONS } from '../../imports/api/common/learn/library-courses/index.mjs'
+import { POSTER_ROUTE, courseVideoIds, createPosterServer, posterHeaders, posterIdOf } from './course-poster.mjs'
+
+// Only a library course's pictures go in the database; any other video's is held in memory (course-poster.mjs).
+const LIBRARY_VIDEOS = courseVideoIds([LIBRARY_COURSES, Object.values(WALKED_LIBRARY_VERSIONS)])
 
 const serve = createPosterServer({
+  keep: (id) => LIBRARY_VIDEOS.has(id),
   async read(key) {
     const image = await CachedImages.findOneAsync({ url: key }, { fields: { bytes: 1, contentType: 1 } })
     const bytes = image?.bytes && Buffer.from(image.bytes.buffer ?? image.bytes)
