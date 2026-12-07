@@ -7,7 +7,7 @@ import { projectIdInput, projectsOf } from './project-schemas.mjs'
 import { itemRef, versionInput } from './library-schemas.mjs'
 import { PROJECT_ITEM_KINDS } from '../../imports/api/common/project-items.mjs'
 
-const kindOutput = { type: 'string', enum: [...PROJECT_ITEM_KINDS], description: 'slate, infographic, component (a smart component\'s board) or presentation.' }
+const kindOutput = { type: 'string', enum: [...PROJECT_ITEM_KINDS], description: 'slate (an infographic is a slate), component (a smart component\'s board) or presentation.' }
 const libraryRefOutput = {
   type: 'object',
   description: 'The library item it was added from, and the version (rev).',

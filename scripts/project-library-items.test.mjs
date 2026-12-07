@@ -74,7 +74,8 @@ test('each kind is copied into the project with projectId and libraryRef set, an
     ['retro', 'component'],
     ['roadmap', 'slate'],
     ['ai-deck', 'presentation'],
-    ['ai-timeline', 'infographic'],
+    // an infographic is a slate (§12): a presentation item made from one is a presentation
+    ['ai-timeline', 'presentation'],
   ]
   for (const [itemId, kind] of cases) {
     const before = await itemState(lib, itemId)
@@ -98,10 +99,10 @@ test('each kind is copied into the project with projectId and libraryRef set, an
   assert.equal(board.creative.model.kind, 'workshop')
   assert.equal(board.creative.model.workshop.title, board.options.name)
   assert.ok(board.options.workshopOrigin, 'the board has its place on the slate')
-  // the infographic keeps its plan (its record) and its deck; the presentation keeps its deck
-  const infographic = await w.slates.findOne({ 'libraryRef.kind': 'infographic' })
+  // the infographic deck keeps its provenance and its deck; the presentation keeps its deck
+  const infographic = await w.slates.findOne({ 'libraryRef.itemId': 'ai-timeline' })
   assert.deepEqual(infographic.options.infographic, RECORD)
-  const presentation = await w.slates.findOne({ 'libraryRef.kind': 'presentation' })
+  const presentation = await w.slates.findOne({ 'libraryRef.itemId': 'ai-deck' })
   assert.deepEqual(lib.decks.map((d) => d.shareId).sort(), [infographic.shareId, presentation.shareId].sort())
   for (const copied of lib.decks) {
     assert.deepEqual(copied.deck.presentationData, DECK.presentationData)
@@ -123,7 +124,7 @@ test('a folder of the project takes it; a folder of another project does not; a 
   await assert.rejects(run(token('ana'), 'projects.items.add', { projectId: drive.projectId, folderId: other.projectId, itemId: 'roadmap' }), { status: 404 })
   const count = (await w.slates.find({}).toArray()).length
   const preview = await run(token('ana'), 'projects.items.add', { projectId: drive.projectId, itemId: 'ai-timeline', mode: 'preview' })
-  assert.deepEqual([preview.shareId, preview.kind, preview.name], [null, 'infographic', 'AI timeline'])
+  assert.deepEqual([preview.shareId, preview.kind, preview.name], [null, 'presentation', 'AI timeline'])
   assert.equal((await w.slates.find({}).toArray()).length, count, 'a preview adds nothing')
   await assert.rejects(run(token('ana'), 'projects.items.add', { projectId: drive.projectId, itemId: 'no-such-item' }), { status: 404 })
 })
@@ -150,12 +151,14 @@ test('projects.items.list lists what a project holds by kind, for anyone with a 
   for (const itemId of ['retro', 'roadmap', 'ai-deck', 'ai-timeline']) await run(token('ana'), 'projects.items.add', { projectId: drive.projectId, itemId })
   await w.slate('plain', 'ana', drive.projectId)
   const all = await run(token('ana'), 'projects.items.list', { projectId: drive.projectId })
-  assert.deepEqual(all.items.map((i) => i.kind).sort(), ['component', 'infographic', 'presentation', 'slate', 'slate'])
+  assert.deepEqual(all.items.map((i) => i.kind).sort(), ['component', 'presentation', 'presentation', 'slate', 'slate'])
   const plain = all.items.find((i) => i.shareId === 's-plain')
   assert.equal(plain.libraryRef, undefined)
-  const timeline = await run(token('ana'), 'projects.items.list', { projectId: drive.projectId, kind: 'infographic' })
-  assert.equal(timeline.items.length, 1)
-  assert.deepEqual(timeline.items[0].libraryRef, { itemId: 'ai-timeline', kind: 'infographic', rev: 1 })
+  const decks = await run(token('ana'), 'projects.items.list', { projectId: drive.projectId, kind: 'presentation' })
+  assert.equal(decks.items.length, 2)
+  const timeline = { items: decks.items.filter((i) => i.libraryRef?.itemId === 'ai-timeline') }
+  assert.deepEqual(timeline.items[0].libraryRef, { itemId: 'ai-timeline', kind: 'presentation', rev: 1 })
+  await assert.rejects(run(token('ana'), 'projects.items.list', { projectId: drive.projectId, kind: 'infographic' }), { status: 400 })
   assert.equal(timeline.items[0].owner, 'you')
   await run(token('ana'), 'projects.share', { projectId: drive.projectId, userId: 'cy', role: 'viewer' })
   const seen = await run(token('cy'), 'projects.items.list', { projectId: drive.projectId, kind: 'component' })
@@ -176,7 +179,7 @@ test('libraryRef stays on the author\'s copy: it never reaches a library version
 
 test('the kind words and the kinds a project takes', () => {
   assert.equal(projectItemKind({ options: { name: 'x' } }), 'slate')
-  assert.equal(projectItemKind({ options: { infographic: RECORD } }), 'infographic')
+  assert.equal(projectItemKind({ options: { infographic: RECORD } }), 'slate', 'an infographic is a slate')
   assert.equal(projectItemKind({ libraryOrigin: { kind: 'component' } }), 'component')
   assert.equal(projectItemKind({ libraryRef: { kind: 'presentation' }, options: { infographic: RECORD } }), 'presentation')
   assert.deepEqual(['component', 'slate', 'presentation', 'recipe', 'integration'].map(canAddToProject), [true, true, true, false, false])
