@@ -144,3 +144,19 @@ export const DRAFT_WAIT_TRIES = 3
 
 // A drawing that was waiting for the burst to free up, given way to a newer request (it is not sent by itself then).
 export const DRAFT_WAIT_GAVE_WAY = 'I didn\'t start this drawing: your newer request went first. Try again when you want it.'
+
+/**
+ * When the words above the box change while a preview is drafted (canvasConversation.preview): an agent drawing takes
+ * 15 to 60 s on the models Cloud runs (launch walk 2026-12-07: a URL shortener's architecture took 28 s, then 65 s),
+ * and "Preparing the preview…" alone for a minute reads as stuck.
+ */
+export const PREVIEW_WAIT_STEPS = Object.freeze([8000, 25000, 50000])
+
+/** What Ask Slatebox says after ms of drafting a preview: what is happening, then that a big drawing takes longer. */
+export function previewWaitWords(ms) {
+  const waited = Number(ms) || 0
+  if (waited < PREVIEW_WAIT_STEPS[0]) return 'Preparing the preview…'
+  if (waited < PREVIEW_WAIT_STEPS[1]) return 'Slatebox\'s agent is drafting the notes and lines…'
+  if (waited < PREVIEW_WAIT_STEPS[2]) return 'Still drafting. A bigger drawing can take up to a minute.'
+  return 'Still working on it. Cancel to stop, or ask for something smaller.'
+}

@@ -1,0 +1,238 @@
+[
+ {
+  "id": "arch_title",
+  "kind": "add_nodes",
+  "count": 1,
+  "text": "URL Shortener Architecture\n(High-Availability & Low-latency)",
+  "shape": "roundedrectangle",
+  "x": 0,
+  "y": 1200,
+  "width": 320,
+  "height": 80,
+  "style": {
+   "backgroundColor": "#1e293b",
+   "foregroundColor": "#f8fafc",
+   "fontSize": 16,
+   "fontWeight": 700,
+   "textXAlign": "middle",
+   "textYAlign": "middle"
+  }
+ },
+ {
+  "id": "client",
+  "kind": "add_nodes",
+  "count": 1,
+  "text": "Clients\n(Web / Mobile browsers requesting tiny URLs or redirection)",
+  "shape": "rectangle",
+  "x": -300,
+  "y": 1350,
+  "width": 200,
+  "height": 90,
+  "style": {
+   "backgroundColor": "#3b82f6",
+   "foregroundColor": "#ffffff",
+   "fontSize": 13,
+   "fontWeight": 600,
+   "textXAlign": "middle"
+  }
+ },
+ {
+  "id": "load_balancer",
+  "kind": "add_nodes",
+  "count": 1,
+  "text": "Load Balancer\n(NGINX / AWS ALB distributes traffic across web servers)",
+  "shape": "hexagon",
+  "x": 0,
+  "y": 1350,
+  "width": 220,
+  "height": 90,
+  "style": {
+   "backgroundColor": "#0ea5e9",
+   "foregroundColor": "#ffffff",
+   "fontSize": 13,
+   "fontWeight": 600,
+   "textXAlign": "middle"
+  }
+ },
+ {
+  "id": "web_tier",
+  "kind": "add_nodes",
+  "count": 1,
+  "text": "Web Servers (App Tier)\n- Generates shorter base62 IDs\n- Decodes custom URLs\n- Performs 301 / 302 redirects",
+  "shape": "rectangle",
+  "x": 0,
+  "y": 1520,
+  "width": 240,
+  "height": 120,
+  "style": {
+   "backgroundColor": "#10b981",
+   "foregroundColor": "#ffffff",
+   "fontSize": 13,
+   "fontWeight": 600,
+   "textXAlign": "left"
+  }
+ },
+ {
+  "id": "cache_tier",
+  "kind": "add_nodes",
+  "count": 1,
+  "text": "Cache (Redis)\nStores high-frequency mappings\nkey: short_token -> val: original_url\n(Eviction: LRU for hot redirects)",
+  "shape": "roundedrectangle",
+  "x": -250,
+  "y": 1700,
+  "width": 220,
+  "height": 110,
+  "style": {
+   "backgroundColor": "#ef4444",
+   "foregroundColor": "#ffffff",
+   "fontSize": 12,
+   "fontWeight": 600,
+   "textXAlign": "middle"
+  }
+ },
+ {
+  "id": "db_tier",
+  "kind": "add_nodes",
+  "count": 1,
+  "text": "Database (PostgreSQL/NoSQL)\nSingle Source of Truth\nSchema:\n- id (bigint)\n- short_key (varchar, unique indexed)\n- original_url (text)\n- created_at (timestamp)",
+  "shape": "rectangle",
+  "x": 0,
+  "y": 1700,
+  "width": 240,
+  "height": 130,
+  "style": {
+   "backgroundColor": "#8b5cf6",
+   "foregroundColor": "#ffffff",
+   "fontSize": 12,
+   "fontWeight": 600,
+   "textXAlign": "left"
+  }
+ },
+ {
+  "id": "keygen_tier",
+  "kind": "add_nodes",
+  "count": 1,
+  "text": "ID Generation Service\n(KGS / Snowflake generator\nto guarantee unique, non-colliding\nshort codes globally)",
+  "shape": "rectangle",
+  "x": 280,
+  "y": 1700,
+  "width": 220,
+  "height": 110,
+  "style": {
+   "backgroundColor": "#f59e0b",
+   "foregroundColor": "#ffffff",
+   "fontSize": 12,
+   "fontWeight": 600,
+   "textXAlign": "middle"
+  }
+ },
+ {
+  "kind": "connect_nodes",
+  "from": {
+   "ids": [
+    "client"
+   ]
+  },
+  "to": {
+   "ids": [
+    "load_balancer"
+   ]
+  },
+  "ids": [
+   "conn_client_lb"
+  ],
+  "style": {
+   "lineColor": "#475569",
+   "lineWidth": 2,
+   "showChildArrow": true,
+   "label": "HTTP Requests"
+  }
+ },
+ {
+  "kind": "connect_nodes",
+  "from": {
+   "ids": [
+    "load_balancer"
+   ]
+  },
+  "to": {
+   "ids": [
+    "web_tier"
+   ]
+  },
+  "ids": [
+   "conn_lb_web"
+  ],
+  "style": {
+   "lineColor": "#475569",
+   "lineWidth": 2,
+   "showChildArrow": true
+  }
+ },
+ {
+  "kind": "connect_nodes",
+  "from": {
+   "ids": [
+    "web_tier"
+   ]
+  },
+  "to": {
+   "ids": [
+    "cache_tier"
+   ]
+  },
+  "ids": [
+   "conn_web_cache"
+  ],
+  "style": {
+   "lineColor": "#ef4444",
+   "lineWidth": 2,
+   "showChildArrow": true,
+   "label": "1. Redirection lookup"
+  }
+ },
+ {
+  "kind": "connect_nodes",
+  "from": {
+   "ids": [
+    "web_tier"
+   ]
+  },
+  "to": {
+   "ids": [
+    "db_tier"
+   ]
+  },
+  "ids": [
+   "conn_web_db"
+  ],
+  "style": {
+   "lineColor": "#8b5cf6",
+   "lineWidth": 2,
+   "showChildArrow": true,
+   "label": "2. DB fallback / Write new key"
+  }
+ },
+ {
+  "kind": "connect_nodes",
+  "from": {
+   "ids": [
+    "web_tier"
+   ]
+  },
+  "to": {
+   "ids": [
+    "keygen_tier"
+   ]
+  },
+  "ids": [
+   "conn_web_kg"
+  ],
+  "style": {
+   "lineColor": "#f59e0b",
+   "lineWidth": 2,
+   "showChildArrow": true,
+   "label": "Fetch unique ID"
+  }
+ }
+]
