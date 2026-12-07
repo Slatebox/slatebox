@@ -27,24 +27,40 @@ export function slateFaces(slateJSON, declared) {
   return [...wanted]
 }
 
-/** Load the declared faces `slateJSON`'s notes use; resolves when they are in (or after `timeoutMs`). */
+/** How many of the page's font faces have loaded, or -1 when the page cannot say. */
+export function facesLoaded(doc) {
+  try {
+    if (typeof doc?.fonts?.forEach !== 'function') return -1
+    let n = 0
+    doc.fonts.forEach((face) => { if (face?.status === 'loaded') n += 1 })
+    return n
+  } catch {
+    return -1
+  }
+}
+
+/**
+ * Load the declared faces `slateJSON`'s notes use; resolves when they are in (or after `timeoutMs`), with how many of
+ * the page's faces have loaded by then (facesLoaded: the player tells a face that came in later from these).
+ */
 export async function loadSlateFaces(slateJSON, { doc = globalThis.document, timeoutMs = 3000 } = {}) {
   const fonts = doc?.fonts
-  if (!fonts || typeof fonts.load !== 'function' || typeof fonts.forEach !== 'function') return
+  if (!fonts || typeof fonts.load !== 'function' || typeof fonts.forEach !== 'function') return -1
   const declared = new Set()
   try {
     fonts.forEach((face) => declared.add(familyOf(face?.family).toLowerCase()))
   } catch {
-    return
+    return -1
   }
   const wanted = slateFaces(slateJSON, declared)
-  if (!wanted.length) return
+  if (!wanted.length) return facesLoaded(doc)
   let timer = null
   await Promise.race([
     Promise.all(wanted.map((font) => Promise.resolve(fonts.load(font)).catch(() => null))),
     new Promise((resolve) => { timer = setTimeout(resolve, timeoutMs) }),
   ])
   clearTimeout(timer)
+  return facesLoaded(doc)
 }
 
 /** The weights a slate's words are drawn in beyond the note's own: a note's rich text sets semibold and bold runs. */

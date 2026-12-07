@@ -17,12 +17,12 @@
 // pan along an era's rail, a push into a paper, a pull back to the moment a question tests), each move with its own
 // focus (everything else dimmed, never hidden); the matte frames only a stop whose boards take answers, at its rest.
 import { STYLES, cleanStyleRef } from './presentationStyles.mjs'
-import { loadSlateFaces } from './slateFaces.mjs'
+import { facesLoaded, loadSlateFaces } from './slateFaces.mjs'
 import { stepForScreen, stepTarget } from './presentationCamera.mjs'
 import { litWithGround, slateNoteBoxes } from './presentationDim.mjs'
 import { LEARN_WORDS, backMove, beatWords, exploreLimits, matteRect, gateOpen, stopBox, gateWords, isDrag, keyAction, nextHeld, nextMove, skipBackMove, skipMove, stopBoards, stopWords, tapSide, visibleBox } from './learnMode.mjs'
 import { MOVE_FILL, beatDuration, beatIndex, playedBeats, restIndex } from '../../../api/common/learn/course-journey.mjs'
-import { cullView, pinView } from '../../common/viewCull.mjs'
+import { CULLED, CULL_MIN_NOTES, cullView, pinView } from '../../common/viewCull.mjs'
 
 const LOCKED = { allowDrag: false, allowMenu: false, allowContext: false, allowResize: false, showMenu: false }
 const CALM_MOTION = { arc: 'prezi', pace: 1, reveal: 'fade', rollMax: 0 }
@@ -156,14 +156,27 @@ const linear = (t) => t
  * and the controller adds next(), back(), resume(), paused(), canNext(), board(id), setGate(id, state), refresh(),
  * setTop(px) (the course bar's height) and look(view) (resume a saved explore view).
  */
-export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced = null, onStep = null, name = '', mode = 'present', learn: learnOptions = null }) {
+export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced = null, onStep = null, name = '', mode = 'present', learn: learnOptions = null, start = null }) {
   const doc = host.ownerDocument
   ensureStyles(doc)
   const learning = mode === 'learn'
   const { motion } = learning ? { motion: CALM_MOTION } : motionOf(deck)
   const prefersReduced = reduced ?? Boolean(doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
   const calm = prefersReduced || motion.arc === 'cut'
-  const size = () => ({ w: Math.max(1, host.clientWidth), h: Math.max(1, host.clientHeight) })
+  // The host's size, read once and kept until it changes (a ResizeObserver, resize()). The camera asks for it
+  // on every frame of a flight, after that frame's opacity and cull writes: read from the host each time, it forced a
+  // style and layout pass per frame (course-perf 2026-12-07: 1,025 ms of a Next trace at 4x CPU, 17-22 fps). Without a
+  // ResizeObserver it is read each time, as before.
+  const win0 = doc.defaultView || null
+  let hostSize = null
+  const sizeWatch = typeof win0?.ResizeObserver === 'function' ? new win0.ResizeObserver(() => { hostSize = null }) : null
+  const size = () => {
+    if (hostSize) return hostSize
+    const read = { w: Math.max(1, host.clientWidth), h: Math.max(1, host.clientHeight) }
+    if (sizeWatch) hostSize = read
+    return read
+  }
+  sizeWatch?.observe(host)
   const presented = presentedSlate(slateJSON)
   // Around the rolled canvas the screen shows the deck's saved background, else the slate's own.
   const surface = stageSurface(deck, presented)
@@ -236,15 +249,40 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   // "Node selected: …" on a card), which a learner should never hear (TEST keyboard walk K3, 2026-12-06). The player
   // says its own: the stop as it settles, the keyboard row's moves, the check strip's grade.
   if (learning && typeof slate.announce === 'function') slate.announce = () => {}
+  // The view cull (viewCull.mjs) on a big slate from the start, not once the whole slate has loaded and been measured
+  // (course-perf 2026-12-07: gpt-from-scratch's 1,072 notes were all laid out, measured and styled before it came on,
+  // 22-29 s at 4x CPU). Asked for before the slate loads, so its code arrives meanwhile; the engine sets aside what is far from
+  // the view as the load ends (loadJSON refreshes it), the first stop pinned (the host's `start`) so it is laid out for
+  // the first cut. Notes set aside measure as nothing: the engine lays one out for its own text fit (unculled).
+  const early = (presented.nodes?.length || 0) >= CULL_MIN_NOTES
+  const startBox = Number.isInteger(start) ? deck.steps?.[start]?.box : null
+  let startPinned = false
+  let culling = null
+  // Camera flights under way (goTo): the set-aside notes' centring below waits for none
+  let flying = 0
+  if (early) {
+    if (startBox) { pinView(slate, startBox); startPinned = true }
+    culling = cullView(slate, { count: false })
+  }
   // Every note drawn in its own face from the start, as the canvas draws it (slateFaces.mjs), so
   // the player wraps each note's words exactly as the canvas does.
-  await loadSlateFaces(presented, { doc })
+  const facesBefore = await loadSlateFaces(presented, { doc })
   await slate.loadJSON(presented, false, true)
   try { if (learning) slate.enablePanZoom?.(); else slate.disablePanZoom?.() } catch { /* already off */ }
   // The faces the notes are drawn in, as the canvas loads them (the slate's own fonts).
   try { await slate.loadAllFonts?.() } catch { /* fonts are a nicety */ }
   try { await doc.fonts?.ready } catch { /* ignore */ }
-  slate.nodes?.allNodes?.forEach((node) => { try { node.centerText?.() } catch { /* a note without words */ } })
+  if (culling) await culling
+  // Each note's words centred and fitted again now that every face is in: the notes laid out now (in the view, the first
+  // stop), and the ones the cull set aside a few at a time while the page is idle (each laid out for its own measure),
+  // only if a face came in after the notes were drawn (each note was centred in the faces of its time as it was drawn).
+  const facesCame = facesBefore < 0 || facesLoaded(doc) !== facesBefore
+  const later = []
+  slate.nodes?.allNodes?.forEach((node) => {
+    if (node?.svgGroup?.node?.hasAttribute?.(CULLED)) { if (facesCame) later.push(node) }
+    else { try { node.centerText?.() } catch { /* a note without words */ } }
+  })
+  const stopCentring = later.length ? centreLater(win0, later, () => flying > 0) : null
 
   const camera = slate.camera
   camera.configure({ viewport: size, rollHost: roll, hostSide: side })
@@ -346,6 +384,9 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     // Learn mode: the stop's notes stay laid out under the view cull wherever the learner looks (the player measures
     // its question and reveal on screen once an answer comes back: viewCull.mjs).
     if (learning && !same) pinView(slate, deck.steps[index]?.box)
+    // present mode: the first stop was pinned for the load; from here the camera's view is what stays laid out
+    else if (startPinned && !learning) pinView(slate, null)
+    startPinned = false
     rested = null // in flight: no view to keep until the camera lands (view() answers null)
     const step = deck.steps[index]
     const B = list[b]
@@ -378,6 +419,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     const controller = new AbortController()
     flight?.abort()
     flight = controller
+    flying += 1
     try {
       if (learner && journeyed(index, B)) await flyBeat(index, B, target, controller.signal)
       else if (step.camera?.via === 'overview' && deck.steps[1]?.layout === 'overview') {
@@ -394,6 +436,8 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     } catch (error) {
       if (error?.name === 'AbortError') return
       throw error
+    } finally {
+      flying -= 1
     }
     if (!landedHere()) return
     rest()
@@ -446,6 +490,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   }
 
   function resize() {
+    hostSize = null
     layoutHost()
     camera.configure({ hostSide: side })
     if (current >= 0 && !learner?.paused()) Promise.resolve(camera.flyTo(learner ? learner.targetFor(current, beatAt) : targetFor(current), { arc: 'cut' })).then(rest, () => {})
@@ -485,6 +530,8 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
 
   function destroy() {
     flight?.abort()
+    stopCentring?.()
+    sizeWatch?.disconnect()
     learner?.destroy()
     try { camera.stop() } catch { /* gone */ }
     try { facade.destroy?.() ?? slate.destroy?.() } catch { /* gone */ }
@@ -512,12 +559,44 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   }) : null
 
   // The view cull (viewCull.mjs): on a big slate the notes far outside the view leave layout and paint, so flights, pans
-  // and zooms cost what the view shows. Last of all: the fonts are ready and every note's words were centred and fitted
-  // above (a note set aside measures as nothing), and the boards are drawn. Not awaited: the cull is fetched on first use.
-  cullView(slate)
+  // and zooms cost what the view shows. A big slate's came on before it loaded (above); this one is for a slate that has
+  // grown past CULL_MIN_NOTES since (its boards drawn). Not awaited: the cull is fetched on first use.
+  if (!early) cullView(slate)
 
   const controller = { goTo, index: () => current, resize, setInset, view, look, destroy, slate, reduced: calm }
   return learner ? { ...controller, beat: () => beatAt, ...learner.api, mode: 'learn' } : controller
+}
+
+/**
+ * Centre and fit `nodes`' words (node.centerText) a few at a time while the page is idle (requestIdleCallback, else a
+ * timer), at least one note a turn, none while `busy()` (a camera flight: each set-aside note is laid out for its measure,
+ * a forced layout in the middle of a frame). → a function that stops it.
+ */
+export function centreLater(win, nodes, busy = () => false) {
+  let k = 0
+  let handle = null
+  const idle = typeof win?.requestIdleCallback === 'function'
+  const run = (deadline) => {
+    handle = null
+    if (busy()) { schedule(); return }
+    const until = Date.now() + 8
+    // at most 8 ms a turn (an idle period may offer 50: a press in the middle of it would wait), and only while idle
+    const more = typeof deadline?.timeRemaining === 'function' ? () => Date.now() < until && deadline.timeRemaining() > 1 : () => Date.now() < until
+    do {
+      try { nodes[k]?.centerText?.() } catch { /* a note without words, or gone */ }
+      k += 1
+    } while (k < nodes.length && more())
+    if (k < nodes.length) schedule()
+  }
+  const schedule = () => { handle = idle ? win.requestIdleCallback(run) : setTimeout(run, 50) }
+  schedule()
+  return () => {
+    k = nodes.length
+    if (handle == null) return
+    if (idle) win.cancelIdleCallback?.(handle)
+    else clearTimeout(handle)
+    handle = null
+  }
 }
 
 /**
@@ -754,34 +833,59 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
     const link = el.getAttribute?.('data-board-link')
     return link ? ownBoardLink(link, keyed) : false
   }
-  function tabOrder(index = current()) {
-    reachIndex = index
-    for (const el of canvas.querySelectorAll(REACH)) {
-      const had = el.getAttribute('data-learn-tabindex')
-      if (inReach(el)) {
-        // back in reach: the tabindex it had before it left
-        if (had === null) continue
-        el.removeAttribute('data-learn-tabindex')
-        if (had) el.setAttribute('tabindex', had)
-        else el.removeAttribute('tabindex')
+  // The engine's own redraws (a note drawn again, its link or play button put back): the order is put back after them,
+  // for what they touched only. A walk of the whole canvas per redraw (12,000 elements on a big course, any child added
+  // anywhere during a flight) cost 434 ms of a Next trace at 4x CPU (course-perf 2026-12-07).
+  const touched = new Set()
+  let reachQueued = false
+  const settleTouched = () => {
+    reachQueued = false
+    if (reachIndex < 0) reachIndex = current()
+    const els = [...touched]
+    touched.clear()
+    for (const el of els) if (el.isConnected !== false) placeInOrder(el)
+  }
+  const reachWatch = typeof win?.MutationObserver === 'function' ? new win.MutationObserver((records) => {
+    for (const record of records) {
+      if (record.type === 'attributes') {
+        if (record.target?.matches?.(REACH)) touched.add(record.target)
         continue
       }
-      const now = el.getAttribute('tabindex')
-      if (now === '-1') continue
-      // a note with no tabindex of its own was never in reach; it is still set aside so a press cannot ring it
-      if (now === null && el.tagName.toLowerCase() !== 'a' && !el.matches('g[data-node-id]')) continue
-      if (had === null) el.setAttribute('data-learn-tabindex', now ?? '')
-      el.setAttribute('tabindex', '-1')
+      for (const added of record.addedNodes || []) {
+        if (added?.nodeType !== 1) continue
+        if (added.matches?.(REACH)) touched.add(added)
+        for (const el of added.querySelectorAll?.(REACH) || []) touched.add(el)
+      }
     }
-  }
-  // the engine's own redraws (a note drawn again, its link or play button put back): the order is put back after them
-  let reachQueued = false
-  const reachWatch = typeof win?.MutationObserver === 'function' ? new win.MutationObserver(() => {
-    if (reachQueued) return
+    if (reachQueued || !touched.size) return
     reachQueued = true
-    Promise.resolve().then(() => { reachQueued = false; tabOrder(reachIndex >= 0 ? reachIndex : current()) })
+    Promise.resolve().then(settleTouched)
   }) : null
   reachWatch?.observe(canvas, { subtree: true, childList: true, attributes: true, attributeFilter: ['tabindex'] })
+  function placeInOrder(el) {
+    const had = el.getAttribute('data-learn-tabindex')
+    if (inReach(el)) {
+      // back in reach: the tabindex it had before it left
+      if (had === null) return
+      el.removeAttribute('data-learn-tabindex')
+      if (had) el.setAttribute('tabindex', had)
+      else el.removeAttribute('tabindex')
+      return
+    }
+    const now = el.getAttribute('tabindex')
+    if (now === '-1') return
+    // a note with no tabindex of its own was never in reach; it is still set aside so a press cannot ring it
+    if (now === null && el.tagName.toLowerCase() !== 'a' && !el.matches('g[data-node-id]')) return
+    if (had === null) el.setAttribute('data-learn-tabindex', now ?? '')
+    el.setAttribute('tabindex', '-1')
+  }
+  function tabOrder(index = current()) {
+    reachIndex = index
+    for (const el of canvas.querySelectorAll(REACH)) placeInOrder(el)
+    // this pass's own writes need no second look
+    reachWatch?.takeRecords?.()
+    touched.clear()
+  }
   function activate(index) {
     active = new Set(stopBoards(steps[index]))
     for (const [id, board] of boards) {
