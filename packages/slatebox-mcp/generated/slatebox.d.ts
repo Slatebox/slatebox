@@ -11687,6 +11687,8 @@ declare namespace slatebox.slates {
     sync?: boolean;
     /** With sync: the diagram as last synced (what the slate and the file last agreed on). Only what it names may be deleted. (1–100000 characters) */
     base?: string;
+    /** With sync: notes a person changed since base; their text/shape is kept, and a note marked deleted is not drawn again (listed in kept). */
+    touched?: Record<string, Array<"text" | "shape" | "deleted">>;
     /** preview returns what would change and saves nothing. (default "save") */
     mode?: "save" | "preview";
   }): Promise<({

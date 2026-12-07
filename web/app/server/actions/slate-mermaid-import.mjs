@@ -66,6 +66,8 @@ const syncSummary = (drawn) => ({
 
 // Sync: the diagram read back onto this slate, changing only what it changed (mermaid/sync.mjs).
 // Notes named in base (the diagram as last synced) that the diagram drops are deleted; nothing is moved.
+// touched (a coding agent's round trip, slatebox-mcp connect): notes the person changed since base keep
+// their text or shape, and one the person deleted is not drawn again.
 function syncDrawn(slate, model, input) {
   if (!['flowchart', 'mindmap', 'gantt'].includes(model.type)) throw problem(422, 'mermaid_unsupported', `sync reads a flowchart back onto its slate; this is a ${KIND_NAME[model.type] ?? 'diagram of another kind'}. Leave out sync to draw it beside.`)
   let base = null
@@ -77,7 +79,7 @@ function syncDrawn(slate, model, input) {
     }
   }
   try {
-    return diagramPlans(model, { sync: { current: slate, base } })
+    return diagramPlans(model, { sync: { current: slate, base, touched: input.touched ?? null } })
   } catch (error) {
     if (error?.code === 'mermaid_unsupported') throw problem(422, 'mermaid_unsupported', error.message)
     throw mermaidProblem(error)
@@ -166,6 +168,13 @@ export default defineAction({
           'With shareId: read a flowchart back onto the slate it came from (canonical export, format names = note ids) instead of drawing it beside: new names are drawn, changed text and shapes updated, lines connected, disconnected or relabeled; nothing is moved. Notes and lines named in base that the diagram drops are deleted; notes added on the slate since are never touched.',
       },
       base: { type: 'string', minLength: 1, maxLength: MERMAID_MAX_LENGTH, description: 'With sync: the diagram as last synced (what the slate and the file last agreed on). Only what it names may be deleted.' },
+      touched: {
+        type: 'object',
+        maxProperties: 1000,
+        propertyNames: { pattern: '^[A-Za-z0-9_-]{1,64}$' },
+        additionalProperties: { type: 'array', items: { enum: ['text', 'shape', 'deleted'] }, maxItems: 3 },
+        description: 'With sync: notes a person changed since base; their text/shape is kept, and a note marked deleted is not drawn again (listed in kept).',
+      },
     },
     additionalProperties: false,
   },
@@ -221,6 +230,7 @@ export default defineAction({
     if (input.shareId === undefined && (input.sync || input.base !== undefined))
       throw problem(400, 'invalid_request', 'sync reads a diagram back onto the slate it came from: give that slate\'s shareId.')
     if (input.base !== undefined && !input.sync) throw problem(400, 'invalid_request', 'base goes with sync: true.')
+    if (input.touched !== undefined && !input.sync) throw problem(400, 'invalid_request', 'touched goes with sync: true.')
     return input.shareId === undefined ? importNew(principal, input, model, ctx) : importInto(principal, input, model, ctx)
   },
 })

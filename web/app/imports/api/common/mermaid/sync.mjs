@@ -9,6 +9,8 @@
 //     as last synced): a note added on the slate since then is never touched
 //   - touched (noteId -> properties a person changed since the last sync) wins: a touched text is
 //     kept and listed in kept; a touched note the diagram drops stays and is listed in kept
+//     a note the person deleted (touched 'deleted') that the diagram still names is not drawn again:
+//     it is listed in kept, and lines to it are left out
 // Plans keep to the public limits (50 operations each). A diagram that already matches the slate
 // gives no plans at all: import, canonical export and sync import is zero operations.
 import { canonicalFromModel, canonicalGraph, mermaidShapeOf } from './canonical.mjs'
@@ -90,12 +92,19 @@ export function syncPlans(desired, { current, base = null, touched = null, direc
 
   // Changed notes and frames.
   const desiredIds = new Set()
+  // notes the person deleted on the slate since the last sync: never drawn again, nor lines to them
+  const goneByPerson = new Set()
   const newNodes = []
   const newFrames = []
   for (const node of desired.nodes) {
     desiredIds.add(node.id)
     const have = nowNodes.get(node.id)
     if (!have) {
+      if (touchedSet(touched, node.id).has('deleted') && !allIds.has(node.id)) {
+        out.kept.push(node.id)
+        goneByPerson.add(node.id)
+        continue
+      }
       if (nowFrames.has(node.id) || (allIds.has(node.id) && !nowNodes.has(node.id))) {
         warnings.push(`${node.id} is already on the slate as something else; it is left as it is.`)
         out.kept.push(node.id)
@@ -120,6 +129,11 @@ export function syncPlans(desired, { current, base = null, touched = null, direc
     desiredIds.add(frame.id)
     const have = nowFrames.get(frame.id)
     if (!have) {
+      if (touchedSet(touched, frame.id).has('deleted') && !allIds.has(frame.id)) {
+        out.kept.push(frame.id)
+        goneByPerson.add(frame.id)
+        continue
+      }
       if (allIds.has(frame.id)) {
         warnings.push(`${frame.id} is already on the slate as a note; it is left as it is.`)
         out.kept.push(frame.id)
@@ -168,6 +182,7 @@ export function syncPlans(desired, { current, base = null, touched = null, direc
   const drawnWithNew = []
   for (const edge of desired.edges) {
     const have = nowEdges.get(edge.id) || (edge.arrow === 'none' ? nowEdges.get(`${edge.to}->${edge.from}`) : null)
+    if (!have && (goneByPerson.has(edge.from) || goneByPerson.has(edge.to))) continue
     if (!have) {
       if (newIds.has(edge.from) && newIds.has(edge.to)) {
         drawnWithNew.push(edge)

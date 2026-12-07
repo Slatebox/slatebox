@@ -14589,6 +14589,25 @@
             "maxLength": 100000,
             "description": "With sync: the diagram as last synced (what the slate and the file last agreed on). Only what it names may be deleted."
           },
+          "touched": {
+            "type": "object",
+            "maxProperties": 1000,
+            "propertyNames": {
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "text",
+                  "shape",
+                  "deleted"
+                ]
+              },
+              "maxItems": 3
+            },
+            "description": "With sync: notes a person changed since base; their text/shape is kept, and a note marked deleted is not drawn again (listed in kept)."
+          },
           "mode": {
             "type": "string",
             "enum": [
