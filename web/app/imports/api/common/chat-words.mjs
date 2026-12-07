@@ -74,9 +74,20 @@ function workshopReply(draft, labels) {
   return [stop(`Added a board${labels.length ? `: ${listWords(labels)}` : ''}`), ...(limits.length ? [stop(listWords(limits))] : [])].join(' ')
 }
 
+// An infographic's title, from the picker its preview offers (its content as compiled), else none.
+const infographicTitle = (draft) => {
+  const title = draft.picker?.content?.title
+  return typeof title === 'string' ? title.replace(/\s+/g, ' ').trim().replace(/[.!?]+$/, '') : ''
+}
+
 function drawingReply(draft, labels) {
+  // an infographic is named by its title, never listed note by note (its notes are its sections' words)
+  const title = infographicTitle(draft)
+  if (draft.picker) return stop(title ? `Drew an infographic: ${title}` : 'Drew the infographic on the slate')
   const links = draft.links ?? 0
-  const drew = labels.length > LISTED ? `${labels.length} notes` : labels.join(' → ')
+  // nothing named to list (notes without words): how many notes, never an empty "Drew ."
+  const notes = Array.isArray(draft.canvas?.nodes) ? draft.canvas.nodes.length : 0
+  const drew = labels.length > LISTED ? `${labels.length} notes` : labels.length ? labels.join(' → ') : notes ? `${notes} ${plural(notes, 'note')}` : 'it on the slate'
   return stop(`Drew ${drew}${links ? `, with ${links} ${plural(links, 'connection')}` : ''}`)
 }
 

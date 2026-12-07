@@ -259,7 +259,8 @@ test('1b: a callout and the tails of lists are summed up in plain words, never b
   for (const phrase of fitted.leftOut) assert.match(phrase, /^(a side note|The steps|Years|Who speaks|After the vote|(one \w+|\d+ \w+) from (The steps|Years|Who speaks|After the vote))$/, phrase)
   // the ids that are not also words in a heading never show (aside, voices, more)
   assert.doesNotMatch(said, /\b(aside|voices|more)\b/)
-  assert.equal(said, 'Left out: 5 steps from The steps, 5 events from Years, Who speaks, a side note, After the vote. Ask for a second page to include them.')
+  // a sequence's stages go last: the timeline (not a sequence) goes whole before a process is cut to make room
+  assert.equal(said, 'Left out: 5 steps from The steps, Years, 3 steps from Who speaks, a side note, After the vote. Ask for a second page to include them.')
   // a trimmed list in words: counts and nouns
   const trimmed = fitOperations({ ...BILL, sections: [BILL.sections[0], { ...BILL.sections[1], data: { numbered: true, steps: steps(8) } }, { id: 'years', kind: 'timeline', heading: 'Milestones', data: { events: events(9) } }, BILL.sections[2]] }, compileVariants, BASE, check)
   if (trimmed.leftOut.length) for (const phrase of trimmed.leftOut) assert.match(phrase, /^(one (step|event)|\d+ (steps|events)) from (a list of steps|Milestones)$|^(a list of steps|Milestones)$/, phrase)

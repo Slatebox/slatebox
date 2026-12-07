@@ -121,6 +121,25 @@ test('4: fit trims a list that holds the count they asked for last (TEST: 5 stag
   assert.ok(kept.leftOut.length > 0, 'what made room is said')
 })
 
+test('4: fit never cuts a stage from a cycle while anything else can give (PROD: the water cycle lost its 4th stage)', () => {
+  const stages = ['Evaporation', 'Condensation', 'Precipitation', 'Collection']
+  const WATER = {
+    v: 1, title: 'The water cycle', keyMessage: 'Water moves in a loop.', facts: [],
+    sections: [
+      { id: 'hero', kind: 'hero', data: { concept: 'the water cycle' } },
+      { id: 'numbers', kind: 'process', heading: 'By the numbers', data: { steps: ['a', 'b', 'c', 'd'].map((label) => ({ label })) } },
+      { id: 'cycle', kind: 'process', heading: 'The four stages', data: { steps: stages.map((label) => ({ label })) } },
+      { id: 'footer', kind: 'footer', data: { sources: true } },
+    ],
+  }
+  // a stat list (items) beside the cycle: the stat gives, every stage stays
+  const withStat = { ...WATER, sections: WATER.sections.map((s) => (s.id === 'numbers' ? { id: 'numbers', kind: 'stat', heading: 'By the numbers', data: { items: ['a', 'b', 'c', 'd'].map((label) => ({ label, value: { fact: 'f1' } })) } } : s)) }
+  const fitted = fitOperations(withStat, itemCompiler.compileVariants, {}, { maxSections: 6 })
+  assert.ok(fitted.fits)
+  assert.deepEqual(fitted.content.sections.find((s) => s.id === 'cycle').data.steps.map((s) => s.label), stages)
+  assert.ok(fitted.leftOut.length > 0, 'what made room is said')
+})
+
 test('4: planning keeps the five stages it was asked for through fit', async () => {
   const sheet = call('record_facts', { facts: [] })
   const planned = call('plan_infographic', { title: 'Launch', keyMessage: 'How a team ships', sections: LAUNCH.sections })

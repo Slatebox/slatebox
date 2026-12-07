@@ -1,4 +1,4 @@
-// The kit's hero scenes (owner AppB, A3): 12 wide illustrations, 960 by 480, for the hero panel
+// The kit's hero scenes (owner AppB, A3): 13 wide illustrations, 960 by 480, for the hero panel
 // of an infographic. Each is built with the bake-off recipe (kit/art.mjs) and paints its sky,
 // light, hills, ground and objects through kit tokens, so a theme recolors it whole.
 // No text inside artwork. Render-checked 2026-12-02 in all four themes.
@@ -538,8 +538,42 @@ const dataCloud = scene('data-cloud', 'Data in the cloud', ['technology', 'data'
   }
 })
 
+// ─── 13. Water and weather ──────────────────────────────────────────
+// The water cycle as one picture: the sea, water rising off it, a rain cloud over the hills, a river back
+// to the sea. (A cloud in the sky is weather, never the data-cloud servers: 2026-12-07 PROD walk.)
+
+const waterWeather = scene('water-weather', 'Water and weather', ['water', 'water cycle', 'rain', 'rainfall', 'weather', 'ocean', 'oceans', 'sea', 'river', 'rivers', 'lake', 'evaporation', 'condensation', 'precipitation', 'clouds', 'storm', 'snow', 'flood', 'drought', 'hydrology', 'groundwater', 'runoff'], () => {
+  const b = backdrop({ sun: [150, 120, 58], stars: false, clouds: [], far: 330, near: 372 })
+  const rainCloud = (x, y, w) => group({}, [
+    path(cloud(x, y, w), fill('paper', 0.92)),
+    path(cloud(x + w * 0.18, y + 6, w * 0.7), fill('metal', 0.55)),
+    group(stroke('accent-3', 4, { 'stroke-opacity': 0.85 }), Array.from({ length: 6 }, (_, i) => line(x + w * 0.16 + i * w * 0.13, y + 18 + (i % 2) * 10, x + w * 0.1 + i * w * 0.13, y + 52 + (i % 2) * 10))),
+  ])
+  return {
+    defs: [...b.defs, ...plantDefs()],
+    body: [...b.body,
+      // the sea, from the shore to the right edge, with its swell
+      path('M430 404C520 388 640 384 760 392S900 400 960 394V480H430Z', fill('accent-3', 0.9)),
+      group(stroke('paper', 3, { 'stroke-opacity': 0.55 }), [path('M500 430q24 -10 48 0t48 0'), path('M640 450q24 -10 48 0t48 0'), path('M800 424q24 -10 48 0t48 0')]),
+      glare('M560 412H700', 3, 0.35),
+      // water rising off the sea (evaporation) toward the cloud
+      group(stroke('paper', 3, { 'stroke-opacity': 0.7, 'stroke-dasharray': '6 8' }), [path('M640 380C628 340 652 300 640 250'), path('M720 376C708 336 732 296 720 236'), path('M800 380C788 340 812 300 800 252')]),
+      path('M628 262L640 246L652 262', stroke('paper', 3, { 'stroke-opacity': 0.7 })),
+      path('M708 248L720 232L732 248', stroke('paper', 3, { 'stroke-opacity': 0.7 })),
+      // the clouds it forms (condensation) and the rain over the hills (precipitation)
+      path(cloud(560, 150, 220), fill('paper', 0.85)),
+      rainCloud(250, 176, 230),
+      // the river back down the hills to the sea (collection)
+      path('M180 340C240 356 300 372 340 388S420 404 470 410', stroke('accent-3', 10, { 'stroke-opacity': 0.9 })),
+      glare('M200 344C250 358 300 372 330 384', 2, 0.45),
+      tree(80, 404, 26), tree(130, 414, 18), tree(380, 420, 16),
+      group(fill('paper', 0.8), [circle(560, 420, 2.5), circle(870, 446, 2.5)]),
+    ],
+  }
+})
+
 /** id → KitScene, in the order the picker shows them. */
 export const SCENES = Object.freeze(Object.fromEntries([
   remoteDesk, civicBuilding, citySkyline, growthSummit, scienceLab, healthCare,
-  cleanEnergy, moneyGrowth, teamMeeting, learning, roadAhead, dataCloud,
+  cleanEnergy, moneyGrowth, teamMeeting, learning, roadAhead, dataCloud, waterWeather,
 ].map((s) => [s.id, s])))

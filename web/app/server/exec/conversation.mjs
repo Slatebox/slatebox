@@ -117,6 +117,23 @@ export function describeWrites(board, writes) {
 // applying the previewed operations to a copy of the board, as the save will; null when the
 // writes cannot be replayed here (the text summary is still shown).
 const PREVIEWED = Object.freeze(['slates.applyOperations', 'infographics.create', 'infographics.update'])
+// The writes that reach outside only to read (an infographic's public sources and pictures) and draw on this slate.
+const DRAWS_FROM_OUTSIDE = new Set(['infographics.create', 'infographics.update', 'infographics.hero'])
+/**
+ * The warnings a preview shows above Keep for one write, from the reasons the gate would hold it for. An infographic
+ * drawn on this slate reads public sources for its facts and pictures (openWorld) but shares nothing, so "This gives
+ * more people access." would be wrong under it (PROD walk 2026-12-07, a private new slate): that one reason is not
+ * said for it. Anything else that widens access still says so. → [{ rule, count? }]
+ */
+export function previewWarnings(write, reasons, shareId) {
+  const out = []
+  for (const reason of reasons || []) {
+    if (reason.rule === 'widens_access' && DRAWS_FROM_OUTSIDE.has(write?.method) && shareId && write.input?.shareId === shareId) continue
+    out.push({ rule: reason.rule, ...(reason.count && { count: reason.count }) })
+  }
+  return out
+}
+
 export function canvasOfWrites(board, writes, shareId) {
   try {
     const before = new Map((board?.nodes || []).map((node) => [node.options?.id, node]))
@@ -178,14 +195,14 @@ export function infographicPicker(writes, shareId) {
 export function createCanvasConversation({ registry, gate, service, manifest, tool, newExecId = defaultExecId, presence = null }) {
   // The reasons a script run would be held for, as warnings. The program's reads carry over:
   // what it read decides whether saving here puts content where more people can see it.
-  async function warningsFor(principal, writes, readRank = null) {
+  async function warningsFor(principal, writes, readRank = null, shareId = null) {
     const ctx = gate.newContext({ execId: newExecId(), principal, surface: 'app', codeSha256: '', intent: '' })
     ctx.minReadRank = readRank
     const warnings = []
     for (const write of writes) {
       const { reasons, rewrites } = await gate.assess(ctx, registry.get(write.method), write.input)
       if (rewrites) ctx.counters.rewrittenText += rewrites
-      for (const reason of reasons) warnings.push({ rule: reason.rule, ...(reason.count && { count: reason.count }) })
+      warnings.push(...previewWarnings(write, reasons, shareId))
     }
     return warnings
   }
@@ -271,7 +288,7 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
       changes,
       removed,
       canvas,
-      warnings: await warningsFor(principal, writes, readRank),
+      warnings: await warningsFor(principal, writes, readRank, shareId),
       calls,
       writes: writes.map(({ body: _body, ...write }) => write),
       execId,

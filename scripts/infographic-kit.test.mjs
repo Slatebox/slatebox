@@ -1,4 +1,4 @@
-// The illustration kit (A3, owner AppB): 12 hero scenes and 30 spot items, each artwork markup the
+// The illustration kit (A3, owner AppB): 13 hero scenes and 30 spot items, each artwork markup the
 // engine's sanitizer takes as written (engine contract §4.2: ARTWORK_ELEMENTS only, no style or
 // class, no event attributes, references only #id and url(#id), no text, within ARTWORK_LIMITS),
 // painted through kit tokens a theme fills. The visual bar (the bake-off recipe) was render-checked
@@ -36,8 +36,8 @@ const pieces = () => [...Object.values(SCENES), ...Object.values(SPOTS)]
 const tags = (svg) => [...svg.matchAll(/<(\/?)([A-Za-z][\w-]*)([^>]*?)(\/?)>/g)].map((m) => ({ close: !!m[1], name: m[2], attrs: m[3], self: !!m[4] }))
 const attrsOf = (text) => [...text.matchAll(/\s([^\s=]+)="([^"]*)"/g)].map((m) => [m[1], m[2]])
 
-test('the kit has 12 scenes and 30 spot items, each with an id, a name, tags and an aspect', () => {
-  assert.equal(Object.keys(SCENES).length, 12)
+test('the kit has 13 scenes and 30 spot items, each with an id, a name, tags and an aspect', () => {
+  assert.equal(Object.keys(SCENES).length, 13)
   assert.equal(Object.keys(SPOTS).length, 30)
   const ids = pieces().map((p) => p.id)
   assert.equal(new Set(ids).size, ids.length, 'ids are unique across scenes and spots')
@@ -163,6 +163,13 @@ test('findScenes and findSpots match a hero concept to the right art, best first
   assert.equal(findScenes('Clean energy and climate')[0], 'clean-energy')
   assert.equal(findScenes('Household savings and budget')[0], 'money-growth')
   assert.equal(findScenes('Our product roadmap timeline')[0], 'road-ahead')
+  // weather is never the data-cloud servers (PROD walk 2026-12-07: a server rack over 'the water cycle')
+  assert.equal(findScenes('The water cycle')[0], 'water-weather')
+  assert.equal(findScenes('Water evaporates from the ocean, forms clouds and falls as rain')[0], 'water-weather')
+  assert.equal(findScenes('Clouds over the mountains')[0], 'water-weather')
+  assert.equal(findScenes('How the cloud stores your data')[0], 'data-cloud')
+  // a name's small words match nothing ("the", "and": 'Data in the cloud', 'Books and learning')
+  assert.deepEqual(findScenes('the and in to'), [])
   assert.equal(findSpots('award')[0], 'trophy')
   assert.deepEqual(findScenes(''), [])
   assert.deepEqual(findScenes('zzzz qqqq'), [])

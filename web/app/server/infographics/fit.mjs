@@ -11,6 +11,8 @@ import { contentProblems } from './content.mjs'
 export const PLAN_OPERATIONS = 50
 
 const LISTS = ['items', 'steps', 'events', 'stages', 'rows']
+// The lists whose every entry is a stage of one whole (a process, a cycle, a funnel): cut short only once the rest has given.
+const SEQUENCES = new Set(['steps', 'stages'])
 const listKey = (section) => LISTS.find((key) => Array.isArray(section?.data?.[key])) || null
 const isFrame = (section) => section.kind === 'title' || section.kind === 'hero' || section.kind === 'footer'
 const isData = (section) => DATA_KINDS.includes(section.kind)
@@ -21,7 +23,9 @@ export function operationsNeeded(compileVariants, content, base) {
 }
 
 // The steps that make a page smaller, least important first: a minor section, then a callout or a legend; then the
-// last item of the longest list (down to three); then the last data section (one always stays); then lists down to two.
+// last item of the longest list that is not a sequence (down to three), then the last data section that is not a
+// sequence; then the last item of the longest list (down to three); then the last data section (one always stays);
+// then lists down to two.
 function steps(content, keep = new Map()) {
   const sections = content.sections
   const out = []
@@ -36,6 +40,10 @@ function steps(content, keep = new Map()) {
     .map((s, i) => ({ i, key: listKey(s), n: listKey(s) ? s.data[listKey(s)].length : 0, floor: keep.get(s.id) || 0 }))
     .filter((l) => l.key)
     .sort((a, b) => b.n - a.n || b.i - a.i)
+  // A process or a cycle missing a stage is wrong, not shorter (the water cycle lost its 4th stage, PROD walk
+  // 2026-12-07): every other list gives first, then the last data section that is not a sequence goes whole.
+  for (const l of lists) if (!SEQUENCES.has(l.key) && l.n > Math.max(3, l.floor)) out.push({ trim: l.i, key: l.key })
+  for (let i = sections.length - 1; i >= 0; i -= 1) if (isData(sections[i]) && droppable(sections[i]) && !kept(sections[i]) && !SEQUENCES.has(listKey(sections[i]))) { out.push({ drop: i }); break }
   for (const l of lists) if (l.n > Math.max(3, l.floor)) out.push({ trim: l.i, key: l.key })
   for (let i = sections.length - 1; i >= 0; i -= 1) if (isData(sections[i]) && droppable(sections[i]) && !kept(sections[i])) { out.push({ drop: i }); break }
   for (const l of lists) if (l.n > Math.max(2, l.floor)) out.push({ trim: l.i, key: l.key })

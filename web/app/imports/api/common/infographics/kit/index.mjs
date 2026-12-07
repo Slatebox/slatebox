@@ -32,7 +32,7 @@ export const tokensIn = (svg) => [...new Set([...String(svg).matchAll(SLOT)].map
 
 const withTokens = (rows) => Object.freeze(Object.fromEntries(Object.entries(rows).map(([id, row]) => [id, Object.freeze({ ...row, tokens: Object.freeze(tokensIn(row.svg)) })])))
 
-/** id → KitScene (12 wide hero scenes, 960 by 480). */
+/** id → KitScene (13 wide hero scenes, 960 by 480). */
 export const SCENES = withTokens(SCENE_ROWS)
 /** id → KitScene (30 square spot items, 200 by 200). */
 export const SPOTS = withTokens(SPOT_ROWS)
@@ -48,7 +48,8 @@ function rank(rows, concept, limit) {
       if (tag.includes(' ') ? text.includes(tag) : want.includes(tag)) score += 3
       else if (want.some((w) => w.length > 3 && (tag.startsWith(w) || w.startsWith(tag)))) score += 1
     }
-    for (const w of words(row.name)) if (want.includes(w)) score += 1
+    // the name's own words, never its small ones ("the", "and": a concept saying "the" is not about "Data in the cloud")
+    for (const w of words(row.name)) if (w.length > 3 && want.includes(w)) score += 1
     return { id: row.id, score, order }
   })
   return scored.filter((s) => s.score > 0).sort((a, b) => b.score - a.score || a.order - b.order).slice(0, Math.max(0, limit)).map((s) => s.id)
