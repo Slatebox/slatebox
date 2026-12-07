@@ -86,7 +86,7 @@
     "embeddable-google-fonts": "^1.0.1",
     "express": "^5.3.0",
     "extract-colors": "^4.2.1",
-    "fontkit": "^2.0.4",
+    "fontkit": "^3.0.0",
     "googleapis": "^173.0.0",
     "hex-rgb": "^5.0.0",
     "image-to-base64": "^2.2.0",
