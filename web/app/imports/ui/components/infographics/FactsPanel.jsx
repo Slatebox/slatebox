@@ -17,11 +17,13 @@ import Typography from '@mui/material/Typography'
 import CloseIcon from '@mui/icons-material/Close'
 import { FACTS_WORDS, countLine, factRowsOf, factsErrorText, updateInput } from './factsModel.mjs'
 
+// The slate's revision as the server has it now (infographics.facts.get answers with it; there is no slates.get method
+// over DDP, so asking that one left expectedRevision out and every Save was refused: walk 2026-12-07).
 async function revisionOf(shareId, answer) {
   if (Number.isInteger(answer?.revision)) return answer.revision
   try {
-    const slate = await Meteor.callAsync('slates.get', { shareId })
-    return Number.isInteger(slate?.revision) ? slate.revision : undefined
+    const read = await Meteor.callAsync('infographics.facts.get', { shareId })
+    return Number.isInteger(read?.revision) ? read.revision : undefined
   } catch {
     return undefined
   }

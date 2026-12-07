@@ -26,6 +26,7 @@ import { snapshotSlate } from '../web/app/server/library/snapshot.mjs'
 import { migrateInfographicSlates, nativeLibraryContent } from '../web/app/server/migrations/infographic-native.mjs'
 import { PACKAGE_FORMAT, PACKAGE_VERSION, canonicalDigest, verifyPackage } from '../web/app/server/library/package.mjs'
 import { libraryCollection } from './library-test-stores.mjs'
+import { readFileSync } from 'node:fs'
 import { BILL, REMOTE_WORK } from './infographic-compile-fixtures.mjs'
 
 const ORIGIN = 'https://app.slatebox.test'
@@ -233,4 +234,10 @@ test('library versions, drafts and old packages of kind infographic become nativ
 
 test('provenance from a v1 record still reads (the fixtures above make one)', () => {
   assert.equal(provenanceRecord({ content: REMOTE_WORK, look: { styleId: 'editorial' } }).v, 2)
+})
+
+test('the Facts panel sends the slate\'s revision, read from infographics.facts.get (a DDP method; slates.get is not one)', () => {
+  const panel = readFileSync(new URL('../web/app/imports/ui/components/infographics/FactsPanel.jsx', import.meta.url), 'utf8')
+  assert.match(panel, /Meteor\.callAsync\('infographics\.facts\.get', \{ shareId \}\)/)
+  assert.doesNotMatch(panel, /'slates\.get'/)
 })
