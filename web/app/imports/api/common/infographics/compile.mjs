@@ -3,16 +3,18 @@
 // bake-off generators (gen-b.py, gen-c.py). Deterministic: the same input and seed give the same
 // operations. See docs/infographics-contract.md §3.
 //
-// What lands is ordinary notes: a locked page frame, the style's background glows, then each
-// section's card, tracks, marks, badges, icons and words, every note in its section's group and
-// tagged with its role and part. The record (update_slate infographic) keeps the content, the
-// variant and where each section is, so a data edit recompiles and reflows (recompileSection).
+// What lands is an ordinary slate (v2, docs/infographics-contract.md §12): an unlocked backdrop (the theme's page),
+// then each section's card, marks, badges, icons and words, every note in its section's group and tagged with its role
+// and part; process steps and timeline events joined by real connectors; every note that shows a fact citing it (cite);
+// numbered citation notes linked to their sources, and the credit linked to the slate. Nothing is locked, and nothing
+// listens: a person's moves, restyles and deletes stay. The record (update_slate infographic) is inert provenance
+// (the content, the look and where it was built), for an agent that chooses to re-lay out from facts (relayout()).
 //
 // Engine features are detected, never assumed (engineSupport): until the paint, typography and
 // artwork keys land on engine main, the compiler leaves them out and draws with what the engine
 // has (solid fills, the engine's own text) so a plan is never refused for a key it does not know.
-import { NODE_KEYS, SLATE_KEYS, validatePlan } from 'slateboxjs/operations'
-import { CONFIG_DEFAULTS, DEFAULT_FRAME, DEFAULT_VARIANT_THEMES, FRAME_PRESETS, LAYOUTS, RECORD_VERSION, SLATE_KEY, VARIANT_COUNT } from './contract.mjs'
+import { NODE_KEYS, NOTE_ROLES, SLATE_KEYS, validatePlan } from 'slateboxjs/operations'
+import { BACKDROP_ROLE, CITE_KEY, CONFIG_DEFAULTS, DEFAULT_FRAME, DEFAULT_VARIANT_THEMES, FRAME_PRESETS, LAYOUTS, SLATE_KEY, VARIANT_COUNT } from './contract.mjs'
 import { KINDS } from './components/index.mjs'
 import { FALLBACK_STYLES } from './components/fallback-styles.mjs'
 import { LAYER, accentAt, cardPart, contrast, iconBadge, inkOn, mix, readable, textPart, typeOf, shapePart, pillShape, textStyle } from './components/parts.mjs'
@@ -20,7 +22,7 @@ import { calloutChip } from './components/chrome.mjs'
 import { overlaps, MIN_NOTE } from './components/geometry.mjs'
 import { timelineAcross } from './components/timeline.mjs'
 import { lineWidth } from './components/text.mjs'
-import { checkContent, factMap, factsOf } from './model.mjs'
+import { checkContent, citeFor, factMap, factsOf, provenanceRecord, recordView } from './model.mjs'
 import { themeById } from './themes.mjs'
 import { blend, contrastRatio } from './theme-check.mjs'
 import { DRAWN_ICONS, SCENES, SCENE_ANCHORS, findScenes, iconForWords, iconKey } from './kit/index.mjs'
@@ -57,12 +59,12 @@ import { DRAWN_ICONS, SCENES, SCENE_ANCHORS, findScenes, iconForWords, iconKey }
 
 // ─── engine features ─────────────────────────────────────────────────
 
-const GATED_KEYS = ['fillGradient', 'elevation', 'shadowColor', 'glow', 'fontWeight', 'fontStyle', 'letterSpacing', 'lineHeight', 'textTransform', 'numeric', 'artwork', 'role', 'part']
+const GATED_KEYS = ['fillGradient', 'elevation', 'shadowColor', 'glow', 'fontWeight', 'fontStyle', 'letterSpacing', 'lineHeight', 'textTransform', 'numeric', 'artwork', 'role', 'part', CITE_KEY]
 
 /** Every infographic engine feature on: for previews and tests against the contract. */
 export const FULL_SUPPORT = Object.freeze({
   ...Object.fromEntries(GATED_KEYS.map((key) => [key, true])),
-  slateRecord: true, backgroundStops: true, backgroundGlows: true, backgroundGrain: true,
+  slateRecord: true, backgroundStops: true, backgroundGlows: true, backgroundGrain: true, backdropRole: true,
 })
 /** Only today's keys: what engine main had when the infographics work began. */
 export const BASE_SUPPORT = Object.freeze(Object.fromEntries(Object.keys(FULL_SUPPORT).map((key) => [key, false])))
@@ -72,9 +74,11 @@ export const BASE_SUPPORT = Object.freeze(Object.fromEntries(Object.keys(FULL_SU
  * validatePlan }): note keys by name, the slate's record key, and the background fields by asking
  * the engine's own validator.
  */
-export function engineSupport(ops = { NODE_KEYS, SLATE_KEYS, validatePlan }) {
+export function engineSupport(ops = { NODE_KEYS, NOTE_ROLES, SLATE_KEYS, validatePlan }) {
   const keys = ops?.NODE_KEYS || {}
   const out = Object.fromEntries(GATED_KEYS.map((key) => [key, Object.prototype.hasOwnProperty.call(keys, key)]))
+  // the backdrop's role (engine E1): until the engine knows it, the backdrop is role background, part slot backdrop
+  out.backdropRole = Array.isArray(ops?.NOTE_ROLES) && ops.NOTE_ROLES.includes(BACKDROP_ROLE)
   out.slateRecord = Boolean(ops?.SLATE_KEYS && Object.prototype.hasOwnProperty.call(ops.SLATE_KEYS, SLATE_KEY))
   const takes = (background) => {
     try {
@@ -380,6 +384,8 @@ function compileAt(content, options, titleScale) {
     // a kit key, an alias, or (G2) an architecture role's icon
     iconKey,
     minText: CONFIG_DEFAULTS.minTextSize,
+    // the credit's link (an http(s) address): the item's library page, or the slate's own canvas
+    creditLink: /^https?:\/\/\S+$/.test(String(options.creditLink || '')) ? options.creditLink : null,
   }
   const sections = sectionsOf(content, fixes)
   const used = []
@@ -743,23 +749,14 @@ function assemble({ content, theme, styleId, layout, preset, frame, origin, seed
   const shift = (v, o) => r2(v + o)
   const part = (section, slot, index, manual = false) => ({ section, slot, index, ...(manual ? { manual } : {}) })
 
-  // The page: a locked frame note with the theme's background.
+  // The page: an ordinary unlocked backdrop at the lowest order (the theme's paper and gradient), which a person may
+  // move, resize, restyle or delete. The theme's glows go on the slate background (backgroundFor), never as notes.
   const bg = theme.background || { color: theme.colors.paper }
   const gradient = bg.gradient?.stops?.length >= 2 ? { type: bg.gradient.type || 'linear', ...(bg.gradient.type === 'radial' ? {} : { angle: bg.gradient.angle ?? 90 }), stops: bg.gradient.stops } : null
   notes.push({
-    id: frameId, sectionId: null, slot: 'frame', index: 0, role: 'frame', layer: LAYER.frame, order: -1,
-    note: { shape: 'rectangle', x: 0, y: 0, width: W, height: H, style: { backgroundColor: bg.color || theme.colors.paper, borderWidth: 0, ...(gradient ? { fillGradient: gradient } : {}), locked: true } },
+    id: frameId, sectionId: null, slot: 'backdrop', index: 0, role: support.backdropRole ? BACKDROP_ROLE : 'background', layer: LAYER.frame, order: -1,
+    note: { shape: 'rectangle', x: 0, y: 0, width: W, height: H, style: { backgroundColor: bg.color || theme.colors.paper, borderWidth: 0, ...(gradient ? { fillGradient: gradient } : {}) } },
   })
-  // Glows: each a frame-sized note with a radial gradient fading to nothing (paint only: without
-  // gradients a glow would be a solid sheet over the page).
-  if (support.fillGradient) {
-    ;(bg.glows || []).slice(0, 4).forEach((glow, i) => {
-      notes.push({
-        id: `${frameId}--glow-${i}`, sectionId: null, slot: 'glow', index: i, role: 'background', layer: LAYER.glow, order: -1,
-        note: { shape: 'rectangle', x: 0, y: 0, width: W, height: H, style: { backgroundColor: bg.color || theme.colors.paper, borderWidth: 0, fillGradient: { type: 'radial', center: { x: glow.x, y: glow.y }, radius: Math.min(1.5, Math.max(0.05, glow.radius)), stops: [{ offset: 0, color: glow.color, opacity: glow.opacity }, { offset: 1, color: glow.color, opacity: 0 }] }, locked: true } },
-      })
-    })
-  } else if ((bg.glows || []).length) degraded.add('fillGradient')
 
   all.forEach(({ section, parts, box }, order) => {
     const groupId = groupIdFor(prefix, section.id)
@@ -771,9 +768,11 @@ function assemble({ content, theme, styleId, layout, preset, frame, origin, seed
         continue
       }
       ids.add(id)
-      notes.push({ id, sectionId: section.id, groupId, slot: p.slot, index: p.index ?? 0, role: p.role, layer: p.layer ?? LAYER.mark, order, note: p.note, geom: p.geom })
+      notes.push({ id, sectionId: section.id, groupId, slot: p.slot, index: p.index ?? 0, role: p.role, layer: p.layer ?? LAYER.mark, order, note: p.note, geom: p.geom, connectTo: p.connectTo })
     }
   })
+  // facts each section shows: a note cites the facts whose display its words show
+  const sectionFacts = new Map(all.map(({ section }) => [section.id, factsOf(section)]))
   notes.forEach((n) => ids.add(n.id))
   // Paint order: layer, then section, then as made.
   const ordered = notes.map((n, k) => ({ ...n, k })).sort((a, b) => a.layer - b.layer || a.order - b.order || a.k - b.k)
@@ -781,13 +780,22 @@ function assemble({ content, theme, styleId, layout, preset, frame, origin, seed
 
   const operations = []
   const boxes = []
+  const connectors = []
+  const factsById = factMap(content)
   for (const n of ordered) {
+    const shown = n.note.text ? (sectionFacts.get(n.sectionId) || []).filter((id) => {
+      const display = factsById.get(id)?.display
+      return display && String(n.note.text).includes(String(display))
+    }) : []
+    const cite = shown.length ? citeFor(shown, content) : null
     const style = {
       ...n.note.style,
       ...(n.groupId ? { groupId: n.groupId } : {}),
       role: n.role,
-      part: n.sectionId ? part(n.sectionId, n.slot, n.index) : { section: 'frame', slot: n.slot, index: n.index },
+      part: n.sectionId ? part(n.sectionId, n.slot, n.index) : { section: 'page', slot: n.slot, index: n.index },
+      ...(cite ? { [CITE_KEY]: cite } : {}),
     }
+    if (n.connectTo && n.groupId) connectors.push({ from: n.id, to: `${n.groupId}--${n.connectTo.slot}-${n.connectTo.index ?? 0}`, line: n.connectTo.line })
     const { style: kept, dropped } = forEngine(style, support)
     dropped.forEach((key) => degraded.add(key))
     const x = shift(n.note.x, origin.x)
@@ -800,7 +808,12 @@ function assemble({ content, theme, styleId, layout, preset, frame, origin, seed
     if (n.note.text) op.text = n.note.text
     Object.assign(op, { x, y, width, height, style: kept })
     operations.push(op)
-    boxes.push({ noteRef: n.id, role: n.role, ...(n.sectionId ? { sectionId: n.sectionId } : {}), slot: n.slot, index: n.index, box: { x, y, w: width, h: height }, ...(n.note.text ? { text: n.note.text, fontSize: n.note.style.fontSize } : {}), ...(n.geom ? { geom: n.geom } : {}) })
+    boxes.push({ noteRef: n.id, role: n.role, ...(n.sectionId ? { sectionId: n.sectionId } : {}), slot: n.slot, index: n.index, box: { x, y, w: width, h: height }, ...(n.note.text ? { text: n.note.text, fontSize: n.note.style.fontSize } : {}), ...(n.geom ? { geom: n.geom } : {}), ...(cite ? { cite } : {}) })
+  }
+  // Real connectors: process steps and timeline events, joined in order (they follow the notes a person drags).
+  for (const c of connectors) {
+    if (!ids.has(c.to)) continue
+    operations.push({ kind: 'connect_nodes', from: { ids: [c.from] }, to: { ids: [c.to] }, ids: [`${c.from}--to-${c.to.split('--').pop()}`.slice(0, 64)], style: { ...c.line } })
   }
 
   // The bbox check: words inside their section and the page, no two words on top of each other,
@@ -810,7 +823,7 @@ function assemble({ content, theme, styleId, layout, preset, frame, origin, seed
   // Flag chips sit beside their number on purpose: they are left out of the overlap check.
   const texts = boxes.filter((b) => b.text && b.slot !== 'flag' && !(b.slot === 'mark' && b.role === 'source'))
   for (const b of boxes) {
-    if (b.role === 'frame' || b.role === 'background') continue
+    if (b.role === 'frame' || b.role === 'background' || b.role === BACKDROP_ROLE) continue
     if (b.box.x < pageBox.x - 0.5 || b.box.y < pageBox.y - 0.5 || b.box.x + b.box.w > pageBox.x + W + 0.5 || b.box.y + b.box.h > pageBox.y + H + 0.5) {
       problems.push({ sectionId: b.sectionId, message: `${b.noteRef} reaches outside the page.` })
     }
@@ -826,21 +839,22 @@ function assemble({ content, theme, styleId, layout, preset, frame, origin, seed
     }
   }
 
-  const record = {
-    v: RECORD_VERSION,
-    content,
-    styleId,
-    layout,
-    seed,
-    frame: { preset, box: { x: origin.x, y: origin.y, w: W, h: H }, noteId: frameId },
-    sections: recordSections,
-  }
+  // Where the page and each section were placed (compile-time only: the slate's groups are the truth once it lands).
+  const layoutMap = { frame: { preset, box: { x: origin.x, y: origin.y, w: W, h: H }, noteId: frameId }, sections: recordSections }
   const heroPlaced = all.find((p) => p.section.kind === 'hero')
+  let hero = null
   if (heroPlaced) {
     const panel = ordered.find((n) => n.sectionId === heroPlaced.section.id && n.slot === 'panel')
-    if (panel) record.hero = { noteId: panel.id, mode: heroPlaced.section.data?.mode || 'vector' }
+    if (panel) hero = { noteId: panel.id, mode: heroPlaced.section.data?.mode || 'vector' }
   }
-  if (Array.isArray(options.prompts)) record.prompts = options.prompts.slice(0, 8)
+  if (hero) layoutMap.hero = hero
+  const record = provenanceRecord({
+    content,
+    look: { styleId, layout, frame: preset, seed, box: { x: origin.x, y: origin.y, w: W, h: H }, prefix },
+    builtAt: options.builtAt, from: options.from, hero: options.hero || hero, prompts: options.prompts,
+  })
+  // Present: one framing per section group, in reading order (the deck a library copy brings along).
+  const deck = deckOf(all, recordSections, content)
 
   const slateChanges = {}
   if (options.background === true) slateChanges.background = backgroundFor(theme, { x: origin.x, y: origin.y, w: W, h: H }, support, degraded)
@@ -849,7 +863,22 @@ function assemble({ content, theme, styleId, layout, preset, frame, origin, seed
   if (Object.keys(slateChanges).length) operations.push({ kind: 'update_slate', changes: slateChanges })
 
   const message = `Infographic: ${String(content.title || 'untitled').slice(0, 80)}`
-  return { operations, plans: plansOf(operations, message), record, boxes, problems: dedupe(problems), degraded: [...degraded].sort(), theme, frame: { ...frame, x: origin.x, y: origin.y } }
+  return { operations, plans: plansOf(operations, message), record, placed: layoutMap, deck, boxes, problems: dedupe(problems), degraded: [...degraded].sort(), theme, frame: { ...frame, x: origin.x, y: origin.y } }
+}
+
+/**
+ * The deck an infographic slate presents with: the whole page, then one framing per section group in reading order
+ * (title and footer left to the whole page). → { name, slides: [{ id, title, groupId, box }] }
+ */
+export function deckOf(all, sections, content) {
+  const slides = [{ id: 'page', title: String(content?.title || 'Infographic').slice(0, 120), groupId: null, box: null }]
+  for (const { section } of all) {
+    if (section.kind === 'title' || section.kind === 'footer' || section.kind === 'callout') continue
+    const placed = sections[section.id]
+    if (!placed || slides.some((s) => s.groupId === placed.groupId)) continue
+    slides.push({ id: section.id, title: String(section.heading || section.data?.title || section.kind).slice(0, 120), groupId: placed.groupId, box: placed.box })
+  }
+  return { name: String(content?.title || 'Infographic').slice(0, 120), slides }
 }
 
 const inner = (box) => ({ x: box.x + 7, y: box.y + 7, w: Math.max(0, box.w - 14), h: Math.max(0, box.h - 14) })
@@ -916,96 +945,55 @@ export function compileVariants(content, options = {}) {
   }))
 }
 
-// ─── recompile and reflow ────────────────────────────────────────────
+// ─── re-lay out from facts (an agent's choice, always a suggestion) ────
 
-const noteOptions = (node) => node?.options || node || {}
-const near = (a, b, tol = 0.6) => Math.abs((Number(a) || 0) - (Number(b) || 0)) <= tol
-
-/** The compile options a record was made with. */
-export function optionsOfRecord(record, extra = {}) {
-  const prefix = String(record.frame?.noteId || '').replace(/-frame$/, '') || undefined
-  return { styleId: record.styleId, layout: record.layout, frame: record.frame?.preset, origin: { x: record.frame?.box?.x || 0, y: record.frame?.box?.y || 0 }, seed: record.seed, prefix, ...extra }
+/** The compile options a slate's provenance (recordView) was built with. */
+export function optionsOfRecord(view, extra = {}) {
+  return { styleId: view.styleId, layout: view.layout, frame: view.frame?.preset, origin: { x: view.frame?.box?.x || 0, y: view.frame?.box?.y || 0 }, seed: view.seed, prefix: view.prefix || undefined, ...extra }
 }
 
 /**
- * The operations that bring the slate's infographic notes to `compiled`: new notes added, gone
- * ones deleted, changed ones updated. Hand-placed notes keep where they are: a note whose part says
- * manual, a note in `manual` (ids the canvas saw moved by hand), and a section the person moved
- * as a whole (record.sections[id].offset) moves with its offset.
+ * The ids of the notes a built infographic placed (sectionIds: only those sections'), from their parts, else (an engine
+ * that stores no parts) their ids: <prefix>-... for the page, <groupId>--... for a section. groups: section id → groupId.
  */
-export function reconcile(compiled, slate, { manual = new Set(), record = null, support = null } = {}) {
-  const engine = support || installedSupport()
-  const nodes = (slate?.nodes || []).map(noteOptions)
-  const byId = new Map(nodes.map((o) => [String(o.id), o]))
-  const sections = record?.sections || {}
-  const ours = new Set(Object.values(compiled.record.sections).map((s) => s.groupId))
-  const frameId = compiled.record.frame.noteId
-  const wanted = new Set()
-  const operations = []
-  for (const op of compiled.operations) {
-    if (op.kind !== 'add_nodes') continue
-    const id = op.ids[0]
-    wanted.add(id)
-    // The page and its glows are locked: the engine refuses changes to them, and they never move.
-    if (op.style?.locked && byId.has(id)) continue
-    const offset = sectionOffset(op, sections, compiled)
-    const x = r2(op.x + offset.x)
-    const y = r2(op.y + offset.y)
-    const have = byId.get(id)
-    if (!have) {
-      operations.push({ ...op, x, y })
-      continue
-    }
-    const isManual = manual.has(id) || have.sbPart?.manual === true
-    const changes = {}
-    if (!isManual) {
-      if (!near(have.xPos ?? have.x, x)) changes.x = x
-      if (!near(have.yPos ?? have.y, y)) changes.y = y
-      if (!near(have.width, op.width)) changes.width = op.width
-      if (!near(have.height, op.height)) changes.height = op.height
-    }
-    if ((op.text ?? '') !== String(have.text ?? '')) changes.text = op.text ?? ''
-    // A mark's outline is its value: send it whenever its size changed.
-    if (op.shape && typeof op.shape === 'object' && (changes.width !== undefined || changes.height !== undefined)) changes.shape = op.shape
-    for (const key of ['backgroundColor', 'foregroundColor', 'fontSize', 'fontFamily', 'borderColor']) {
-      if (op.style?.[key] !== undefined && String(op.style[key]) !== String(key === 'foregroundColor' ? have.fontColor ?? have.foregroundColor : have[key])) changes[key] = op.style[key]
-    }
-    for (const key of ['fillGradient', 'elevation', 'fontWeight', 'letterSpacing', 'textTransform']) {
-      if (engine[key] && op.style?.[key] !== undefined && JSON.stringify(op.style[key]) !== JSON.stringify(have[key])) changes[key] = op.style[key]
-    }
-    if (Object.keys(changes).length) operations.push({ kind: 'update_nodes', target: { ids: [id] }, changes })
-  }
-  // Notes the infographic no longer draws (a bar taken out, a section dropped).
-  const gone = nodes.filter((o) => {
-    const id = String(o.id)
-    if (wanted.has(id) || id === frameId) return false
-    const group = /^(.+)--[a-z]+-\d+$/.exec(id)?.[1]
-    return group && (ours.has(group) || Object.values(sections).some((sec) => sec.groupId === group))
+export function placedNoteIds(slate, view, sectionIds = null, groups = {}) {
+  const prefix = view?.prefix
+  const only = sectionIds?.length ? new Set(sectionIds) : null
+  const ofGroups = only ? [...only].map((id) => groups[id]).filter(Boolean) : []
+  return (slate?.nodes || []).map((node) => node?.options || {}).filter((o) => {
+    if (!o.id) return false
+    const section = o.sbPart?.section
+    if (only) return (section && only.has(section)) || ofGroups.some((g) => String(o.id).startsWith(`${g}--`))
+    return Boolean(section) || Boolean(prefix && String(o.id).startsWith(`${prefix}-`))
   }).map((o) => String(o.id))
-  if (gone.length) operations.push({ kind: 'delete_nodes', target: { ids: gone } })
-  const record2 = { ...compiled.record, sections: Object.fromEntries(Object.entries(compiled.record.sections).map(([id, sec]) => [id, { ...sec, ...(sections[id]?.manual ? { manual: true } : {}), ...(sections[id]?.offset ? { offset: sections[id].offset } : {}) }])) }
-  if (engine.slateRecord) operations.push({ kind: 'update_slate', changes: { [SLATE_KEY]: record2 } })
-  return { operations, record: record2 }
-}
-
-function sectionOffset(op, sections, compiled) {
-  const group = op.style?.groupId || /^(.+)--[a-z]+-\d+$/.exec(op.ids[0])?.[1]
-  const id = Object.entries(compiled.record.sections).find(([, s]) => s.groupId === group)?.[0]
-  const off = id ? sections[id]?.offset : null
-  return off ? { x: Number(off.x) || 0, y: Number(off.y) || 0 } : { x: 0, y: 0 }
 }
 
 /**
- * Recompile one section after a data change, keeping hand-placed notes (manual) where they are.
- * The whole page is laid out again (a longer label can push the sections below it down: reflow),
- * and only what changed is sent. → operations. options: { manual: Set of note ids, engine }.
+ * A re-layout from facts: the page (or the named sections) compiled again from the provenance content (with the facts
+ * as the notes cite them now), as a plan for a Keep/Discard suggestion. Never applied on its own, never a listener.
+ * → { operations, compiled }. options: { sectionIds?, facts? (cited facts by id: their display and value win), engine? }
  */
-export function recompileSection(record, sectionId, slate, options = {}) {
-  if (!record?.content) throw new Error('infographics: recompileSection needs the slate\'s record')
-  if (sectionId && !record.sections?.[sectionId] && !(record.content.sections || []).some((sec) => sec.id === sectionId)) {
-    throw new Error(`infographics: ${sectionId} is not a section of this infographic`)
+export function relayout(slate, options = {}) {
+  const view = recordView(slate)
+  if (!view?.content) throw new Error('infographics: this slate has no provenance to lay out again from')
+  const content = structuredClone(view.content)
+  for (const fact of content.facts || []) {
+    const now = options.facts?.get?.(fact.id)
+    if (!now) continue
+    if (now.display) fact.display = now.display
+    if (Number.isFinite(now.value)) fact.value = now.value
   }
-  const compiled = compile(record.content, optionsOfRecord(record, { engine: options.engine, background: false, prompts: record.prompts }))
-  return reconcile(compiled, slate, { manual: options.manual, record, support: options.engine }).operations
+  const compiled = compile(content, optionsOfRecord(view, { engine: options.engine, background: false, prompts: view.prompts, hero: view.hero, from: view.from }))
+  const only = options.sectionIds?.length ? new Set(options.sectionIds) : null
+  const groups = only ? new Set([...only].map((id) => compiled.placed.sections[id]?.groupId).filter(Boolean)) : null
+  const adds = compiled.operations.filter((op) => {
+    if (op.kind === 'update_slate') return true
+    if (!groups) return true
+    if (op.kind === 'add_nodes') return groups.has(op.style?.groupId)
+    if (op.kind === 'connect_nodes') return [...groups].some((g) => String(op.from.ids[0]).startsWith(`${g}--`))
+    return false
+  })
+  const gone = placedNoteIds(slate, view, options.sectionIds, Object.fromEntries(Object.entries(compiled.placed.sections).map(([id, sec]) => [id, sec.groupId])))
+  const operations = [...(gone.length ? [{ kind: 'delete_nodes', target: { ids: gone } }] : []), ...adds]
+  return { operations, compiled }
 }
-

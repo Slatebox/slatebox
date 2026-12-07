@@ -1,8 +1,9 @@
-// timeline: two to ten events, evenly spaced along a rail (dates are printed exactly as written, so
-// spacing is even, never computed from them); across when there is room, else down.
+// timeline: two to ten events, evenly spaced, their dots joined by real connectors (connect_nodes: the line follows a
+// dot a person drags); dates are printed exactly as written, so spacing is even, never computed from them; across
+// when there is room, else down.
 import { MIN_NOTE } from './geometry.mjs'
 import { defineKind } from './kind.mjs'
-import { accentAt, displayOf, factOf, flagChip, mix, needsOk, pillShape, shapePart, textPart, textStyle, typeOf, LAYER, STACK } from './parts.mjs'
+import { accentAt, connectSteps, displayOf, factOf, flagChip, mix, needsOk, pillShape, shapePart, textPart, textStyle, typeOf, LAYER, STACK } from './parts.mjs'
 import { TEXT_PAD, measureText } from './text.mjs'
 
 export const timelineAcross = (data, w, ctx) => {
@@ -22,6 +23,9 @@ function valueChip(ctx, { index, text, cx, y, color }) {
   })
 }
 
+/** The line between two events: the theme's track, as thick as the rail was, no arrowheads. */
+const railLine = (ctx) => ({ lineColor: ctx.track, lineWidth: Math.max(3, Math.round(6 * ctx.scale)), showChildArrow: false })
+
 export default defineKind('timeline', {
   minW: 220,
   draw(data, box, ctx) {
@@ -38,13 +42,15 @@ export default defineKind('timeline', {
       const step = box.w / n
       const whenH = Math.ceil(when.size * 1.3 + 14)
       const railY = box.y + whenH + 6 + (dot - rail) / 2
-      parts.push(shapePart({ slot: 'rail', index: 0, role: 'divider', layer: LAYER.track, x: box.x, y: railY, w: box.w, h: rail, shape: pillShape(box.w, rail), style: { backgroundColor: ctx.track } }))
+      const dots = []
       let height = 0
       events.forEach((event, i) => {
         const cx = box.x + step * (i + 0.5)
         const color = accentAt(ctx.theme, ctx.sectionIndex + i)
         parts.push(textPart(ctx, { slot: 'when', index: i, role: 'kicker', text: event.when, style: when, color: ctx.accentText(color), x: cx - step / 2 + 4, y: box.y, w: step - 8, align: 'center' }))
-        parts.push(shapePart({ slot: 'dot', index: i, role: 'chart-mark', layer: LAYER.mark, x: cx - dot / 2, y: railY + rail / 2 - dot / 2, w: dot, h: dot, shape: 'circle', style: { backgroundColor: color, borderColor: ctx.cardFill, borderWidth: Math.max(3, Math.round(4 * ctx.scale)) }, geom: { centre: cx, step, index: i } }))
+        const d = shapePart({ slot: 'dot', index: i, role: 'chart-mark', layer: LAYER.mark, x: cx - dot / 2, y: railY + rail / 2 - dot / 2, w: dot, h: dot, shape: 'circle', style: { backgroundColor: color, borderColor: ctx.cardFill, borderWidth: Math.max(3, Math.round(4 * ctx.scale)) }, geom: { centre: cx, step, index: i } })
+        parts.push(d)
+        dots.push(d)
         let y = railY + rail / 2 + dot / 2 + 10 * ctx.scale
         const l = textPart(ctx, { slot: 'label', index: i, role: 'label', text: event.label, style: label, color: ctx.ink, x: cx - step / 2 + 6, y, w: step - 12, align: 'center' })
         parts.push(l)
@@ -63,6 +69,7 @@ export default defineKind('timeline', {
         }
         height = Math.max(height, y - box.y)
       })
+      connectSteps(dots, railLine(ctx))
       return { parts, height }
     }
     // Down: the rail on the left, each event's words beside its dot, every row the same height.
@@ -77,11 +84,13 @@ export default defineKind('timeline', {
     }
     const rowH = Math.max(dot, ...events.map(rowOf)) + 12 * ctx.scale
     const total = rowH * events.length
-    parts.push(shapePart({ slot: 'rail', index: 0, role: 'divider', layer: LAYER.track, x: box.x + (dot - rail) / 2, y: box.y + dot / 2, w: rail, h: Math.max(MIN_NOTE, total - rowH), shape: pillShape(rail, Math.max(MIN_NOTE, total - rowH)), style: { backgroundColor: ctx.track } }))
+    const dots = []
     events.forEach((event, i) => {
       const top = box.y + i * rowH
       const color = accentAt(ctx.theme, ctx.sectionIndex + i)
-      parts.push(shapePart({ slot: 'dot', index: i, role: 'chart-mark', layer: LAYER.mark, x: box.x, y: top, w: dot, h: dot, shape: 'circle', style: { backgroundColor: color, borderColor: ctx.cardFill, borderWidth: Math.max(3, Math.round(4 * ctx.scale)) }, geom: { centre: top + dot / 2, step: rowH, index: i } }))
+      const d = shapePart({ slot: 'dot', index: i, role: 'chart-mark', layer: LAYER.mark, x: box.x, y: top, w: dot, h: dot, shape: 'circle', style: { backgroundColor: color, borderColor: ctx.cardFill, borderWidth: Math.max(3, Math.round(4 * ctx.scale)) }, geom: { centre: top + dot / 2, step: rowH, index: i } })
+      parts.push(d)
+      dots.push(d)
       let y = top - 4
       const k = textPart(ctx, { slot: 'when', index: i, role: 'kicker', text: event.when, style: when, color: ctx.accentText(color), x: tx, y, w })
       parts.push(k)
@@ -97,6 +106,7 @@ export default defineKind('timeline', {
       y += l.h - STACK
       if (event.note) parts.push(textPart(ctx, { slot: 'note', index: i, role: 'body', text: event.note, style: note, color: ctx.inkMuted, x: tx, y, w }))
     })
+    connectSteps(dots, railLine(ctx))
     return { parts, height: total - 12 * ctx.scale }
   },
   bindings(data) {

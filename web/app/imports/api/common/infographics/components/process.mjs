@@ -1,8 +1,8 @@
-// process: two to eight steps in order, numbered badges joined by arrows; a row when there is room,
-// else a column.
-import { MIN_NOTE, chevronDownPath, chevronPath } from './geometry.mjs'
+// process: two to eight steps in order, numbered badges joined by real connectors (connect_nodes: the line moves with
+// the notes when a person drags a step); a row when there is room, else a column.
+import { MIN_NOTE } from './geometry.mjs'
 import { defineKind } from './kind.mjs'
-import { iconBadge, mix, shapePart, textPart, textStyle, typeOf, LAYER, STACK } from './parts.mjs'
+import { connectSteps, iconBadge, mix, shapePart, textPart, textStyle, typeOf, LAYER, STACK } from './parts.mjs'
 
 export const processAsRow = (data, w, ctx) => {
   const n = (data.steps || []).length
@@ -37,6 +37,9 @@ export default defineKind('process', {
     const D = Math.max(MIN_NOTE, Math.round(46 * ctx.scale))
     const arrowColor = mix(ctx.anchorOnCard, ctx.cardFill, 0.55)
     const parts = []
+    // each step's first mark (its badge, or its icon's disc): the connectors join them in order
+    const marks = []
+    const line = { lineColor: arrowColor, lineWidth: Math.max(2, Math.round(3 * ctx.scale)), showChildArrow: true }
     if (processAsRow(data, box.w, ctx)) {
       const n = steps.length
       const cw = box.w / n
@@ -45,12 +48,8 @@ export default defineKind('process', {
         const x = box.x + i * cw
         const mark = stepMark(ctx, i, step, x, box.y, D, numbered)
         parts.push(...mark.parts)
+        marks.push(mark.parts[0])
         if (mark.iconAt) parts.push(...iconBadge(ctx, { index: i, icon: step.icon, x: x + D + 8, y: box.y, size: D, color: ctx.accent, on: ctx.cardFill }))
-        if (i < n - 1) {
-          const aw = MIN_NOTE
-          const ah = Math.round(MIN_NOTE * 1.3)
-          parts.push(shapePart({ slot: 'arrow', index: i, role: 'divider', x: x + cw - aw - 6 * ctx.scale, y: box.y + (D - ah) / 2, w: aw, h: ah, shape: { name: 'ig-arrow', d: chevronPath(aw, ah) }, style: { backgroundColor: arrowColor } }))
-        }
         let y = box.y + D + 12 * ctx.scale
         const w = cw - 18 * ctx.scale
         const l = textPart(ctx, { slot: 'label', index: i, role: 'label', text: step.label, style: label, color: ctx.ink, x, y, w })
@@ -63,6 +62,7 @@ export default defineKind('process', {
         }
         height = Math.max(height, y - box.y)
       })
+      connectSteps(marks, line)
       return { parts, height }
     }
     // Down the page: a spine joins the numbered badges; on a wide card each step's words sit on one row (its name,
@@ -80,6 +80,7 @@ export default defineKind('process', {
       tops.push(top)
       const mark = stepMark(ctx, i, step, box.x, top, D, numbered)
       parts.push(...mark.parts)
+      marks.push(mark.parts[0])
       const icon = mark.iconAt ? iconBadge(ctx, { index: i, icon: step.icon, x: box.x + D + 14 * ctx.scale, y: top, size: D, color: ctx.accent, on: ctx.cardFill }) : []
       parts.push(...icon)
       const tx = box.x + D + 18 * ctx.scale + (iconColumn ? D + 14 * ctx.scale : 0)
@@ -104,13 +105,8 @@ export default defineKind('process', {
       }
       y = i < steps.length - 1 ? bottom + gap : bottom
     })
-    if (steps.length > 1) {
-      // the spine, behind the badges: from the first badge's middle to the last's
-      const spineW = MIN_NOTE
-      const y0 = tops[0] + D / 2
-      const h = Math.max(MIN_NOTE, tops[tops.length - 1] + D / 2 - y0)
-      parts.push(shapePart({ slot: 'arrow', index: 0, role: 'divider', layer: LAYER.track, x: box.x + (D - spineW) / 2, y: y0, w: spineW, h, shape: 'roundedrectangle', style: { backgroundColor: arrowColor } }))
-    }
+    // down the page: the connectors join the badges in order
+    connectSteps(marks, line)
     return { parts, height: y - box.y }
   },
   bindings(data) {
@@ -122,10 +118,10 @@ export default defineKind('process', {
     return out
   },
   present(section, parts) {
-    // Trace: the steps reveal in order, each with its arrow.
+    // Trace: the steps reveal in order (their connectors with them).
     const order = []
     ;(section.data.steps || []).forEach((_s, i) => {
-      for (const slot of ['badge', 'iconbg', 'icon', 'label', 'note', 'arrow']) order.push(...parts.filter((p) => p.index === i && p.slot === slot))
+      for (const slot of ['badge', 'iconbg', 'icon', 'label', 'note']) order.push(...parts.filter((p) => p.index === i && p.slot === slot))
     })
     return [{ layout: 'trace', parts, build: order }]
   },
