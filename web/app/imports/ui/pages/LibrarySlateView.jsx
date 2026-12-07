@@ -2,7 +2,7 @@
 // across the whole window, read-only, to move around and zoom (LibraryLiveSlate), with the way back to its page and
 // Open a copy. Read with library.get (signed out too: looking never makes anyone a guest); no slate document is made to
 // show it. Items whose content is not a slate (a component, a course, a recipe) go to their page.
-import React, { useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
@@ -10,7 +10,7 @@ import Alert from '@mui/material/Alert'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import ContentCopyIcon from '@mui/icons-material/ContentCopy'
 import { Navigate, Link as RouterLink, useNavigate, useParams } from '../router'
-import libraryApi from '../../api/client/library'
+import library from '../../api/client/library'
 import LibraryLiveSlate from '../components/library/LibraryLiveSlate'
 import { LIVE_SLATE_WORDS, copyDestination, formatChip, itemPagePath, showsLiveSlate } from '../components/library/librarySlateModel.mjs'
 import { forkErrorText } from '../components/library/gallery/galleryCopy.mjs'
@@ -28,7 +28,7 @@ export default function LibrarySlateView() {
     let gone = false
     setAnswer(null)
     setError(null)
-    libraryApi.get({ itemId: slug }).then((body) => {
+    library.get({ itemId: slug }).then((body) => {
       if (gone) return
       setAnswer(body)
       document.title = `${body.item.title} · Slate · Library · Slatebox`
@@ -41,11 +41,11 @@ export default function LibrarySlateView() {
   const item = answer?.item
   const content = answer?.version?.content
 
-  async function openCopy() {
+  const openCopy = useCallback(async () => {
     setBusy(true)
     setError(null)
     try {
-      const made = await libraryApi.fork({ itemId: item.id })
+      const made = await library.fork({ itemId: item.id })
       reportLibraryStep('copy', item, {})
       if (made.shareId) openMadeSlateEditing(made.shareId)
       navigate(copyDestination(made))
@@ -53,7 +53,7 @@ export default function LibrarySlateView() {
       setError(forkErrorText(err))
       setBusy(false)
     }
-  }
+  }, [item, navigate])
 
   if (item && !showsLiveSlate(item)) return <Navigate to={itemPagePath(item.slug || item.id)} replace />
   const chip = formatChip(item)

@@ -217,7 +217,7 @@ export function publishedWords(answer) {
  * What a slate is published as from Share: a slate, always. An infographic is a slate (the library gives it the format
  * infographic from its provenance, options.infographic); the arguments stay for callers written before.
  */
-export const publishKindFor = (_slate, _infographicsOn = false) => 'slate'
+export const publishKindFor = () => 'slate'
 /** A slate's format as published: infographic when it holds an infographic's provenance (v2, or a v1 record), else null. */
 export const publishFormatFor = (slate) => ([1, 2].includes(slate?.options?.infographic?.v) ? 'infographic' : null)
 /**

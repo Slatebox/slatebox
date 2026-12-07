@@ -64,7 +64,7 @@ test('the item\'s own canvas address is /library/<slug>/slate (the id when it ha
   assert.match(routes, /<Route path="\/library\/:slug" element={<LibraryItem \/>} \/>/, '/library/<slug> stays')
   assert.match(routes, /<Route path="\/i\/:slug"/, '/i/<slug> stays')
   const view = read('imports/ui/pages/LibrarySlateView.jsx')
-  assert.match(view, /libraryApi\.get\(\{ itemId: slug \}\)/)
+  assert.match(view, /library\.get\(\{ itemId: slug \}\)/)
   assert.doesNotMatch(view, /newSlate|copySlate|slates\.create/, 'the full view makes no slate document')
 })
 

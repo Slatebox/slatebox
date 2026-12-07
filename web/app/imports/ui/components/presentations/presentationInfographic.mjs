@@ -59,43 +59,36 @@ const sectionOfGroupId = (groupId) => (/-{1,2}([A-Za-z0-9_]+)$/.exec(groupId)?.[
  */
 export function sectionGroups(slate) {
   const groups = new Map()
-  const all = []
-  const notes = []
   // each note's facts: its cite, else (an engine before cite) the provenance's facts the note shows
   const factsOfNote = new Map()
-  for (const fact of citesOf(slate)) {
-    const { noteIds = [], ...one } = fact
-    for (const id of noteIds) {
-      if (!factsOfNote.has(String(id))) factsOfNote.set(String(id), [])
-      factsOfNote.get(String(id)).push(one)
-    }
-  }
+  citesOf(slate).forEach(({ noteIds = [], ...fact }) => noteIds.forEach((id) => {
+    if (!factsOfNote.has(String(id))) factsOfNote.set(String(id), [])
+    factsOfNote.get(String(id)).push(fact)
+  }))
+  const sectionOf = (o) => (typeof o.sbPart?.section === 'string' && o.sbPart.section ? o.sbPart.section : null)
+  const all = (slate?.nodes || []).map((node) => node?.options || {}).filter((o) => o.id !== undefined && o.id !== null)
+  const notes = all.filter((o) => !isBackdrop(o))
   // a stored part's section names its engine group (the notes that carry both): a note with only one of the two joins it
   const groupOfSection = new Map()
-  for (const node of slate?.nodes || []) {
-    const o = node?.options || {}
-    if (o.id === undefined || o.id === null) continue
-    all.push({ id: String(o.id), box: boxOf(o) })
-    if (isBackdrop(o)) continue
-    notes.push(o)
-    const section = typeof o.sbPart?.section === 'string' && o.sbPart.section ? o.sbPart.section : null
+  notes.forEach((o) => {
+    const section = sectionOf(o)
     if (section && typeof o.groupId === 'string' && o.groupId && !groupOfSection.has(section)) groupOfSection.set(section, o.groupId)
-  }
-  for (const o of notes) {
-    const section = typeof o.sbPart?.section === 'string' && o.sbPart.section ? o.sbPart.section : null
+  })
+  notes.forEach((o) => {
+    const section = sectionOf(o)
     const key = (typeof o.groupId === 'string' && o.groupId) || (section && groupOfSection.get(section)) || (section && `part:${section}`)
-    if (!key) continue
+    if (!key) return
     if (!groups.has(key)) groups.set(key, { key, section: section || sectionOfGroupId(key), ids: [], boxes: [], facts: [], heading: '' })
     const group = groups.get(key)
     if (section && group.section !== section && group.section === sectionOfGroupId(key)) group.section = section
     group.ids.push(String(o.id))
     group.boxes.push(boxOf(o))
-    for (const fact of factsOfNote.get(String(o.id)) || []) if (fact?.id && !group.facts.some((f) => f.id === fact.id)) group.facts.push(fact)
+    ;(factsOfNote.get(String(o.id)) || []).forEach((fact) => { if (fact?.id && !group.facts.some((f) => f.id === fact.id)) group.facts.push(fact) })
     if (!group.heading && (o.sbPart?.slot === 'heading' || o.sbPart?.slot === 'title')) group.heading = String(o.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 120)
-  }
+  })
   const list = [...groups.values()].map(({ boxes, ...g }) => ({ ...g, box: union(boxes) })).filter((g) => g.box)
   list.sort((a, b) => a.box.y - b.box.y || a.box.x - b.box.x)
-  return { groups: list, page: { ids: all.map((n) => n.id), box: union(all.map((n) => n.box)) } }
+  return { groups: list, page: { ids: all.map((o) => String(o.id)), box: union(all.map(boxOf)) } }
 }
 
 /**
@@ -128,23 +121,19 @@ export function composeInfographicDeck(_record, slate, options = {}) {
   }, [content.title || slate?.options?.name, content.keyMessage].filter(Boolean).join('. ').replace(/\.\./g, '.'))
 
   // More groups than a deck plays: the smallest join the step before them.
-  let sections = played.map((g) => ({ ...g }))
+  const sections = played.map((g) => ({ ...g }))
   while (sections.length > MAX_INFOGRAPHIC_STEPS - 2) {
-    let at = 1
-    for (let i = 1; i < sections.length; i++) if (sections[i].ids.length < sections[at].ids.length) at = i
+    const at = sections.reduce((best, g, i) => (i > 0 && g.ids.length < sections[best].ids.length ? i : best), 1)
     const [gone] = sections.splice(at, 1)
     const into = sections[at - 1]
     sections[at - 1] = { ...into, ids: [...into.ids, ...gone.ids], box: union([into.box, gone.box]), facts: [...into.facts, ...gone.facts], heading: into.heading || gone.heading }
   }
-  for (const g of sections) {
-    push({
-      layout: 'group', box: g.box, lit: g.ids, own: [], camera: { fill: 0.86, roll: 0 }, duration: 3400, reveal: 'fade',
-      kicker: g.heading, narrative: g.heading, nodeIds: g.ids,
-    }, g.facts.map(factLine).join(' '))
-  }
+  sections.forEach((g) => push({
+    layout: 'group', box: g.box, lit: g.ids, own: [], camera: { fill: 0.86, roll: 0 }, duration: 3400, reveal: 'fade',
+    kicker: g.heading, narrative: g.heading, nodeIds: g.ids,
+  }, g.facts.map(factLine).join(' ')))
 
-  const used = []
-  for (const g of played) for (const f of g.facts) if (!used.some((u) => u.id === f.id)) used.push(f)
+  const used = played.flatMap((g) => g.facts).filter((f, i, list) => list.findIndex((u) => u.id === f.id) === i)
   push({
     layout: 'finale', box: page.box, lit: 'all', camera: { fill: 0.94, roll: 0, via: 'overview' }, duration: 4600,
     kicker: '', narrative: content.keyMessage || '', nodeIds: page.ids,

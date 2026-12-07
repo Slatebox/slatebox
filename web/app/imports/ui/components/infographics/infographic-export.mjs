@@ -63,10 +63,9 @@ export function frameOf(slate) {
   const all = noteOptions(slate)
   const page = all.filter(onPage)
   // a slate before native slates keeps its locked frame note: its record's artboard below
-  let bounds = union(page.map(boxOf))
+  const bounds = union(page.map(boxOf))
   if (bounds && !all.some((o) => o.locked && o.sbRole === 'frame')) {
-    for (const o of all) if (!onPage(o) && validBox(boxOf(o)) && meets(boxOf(o), bounds)) bounds = union([bounds, boxOf(o)])
-    return bounds
+    return all.filter((o) => !onPage(o) && validBox(boxOf(o))).reduce((box, o) => (meets(boxOf(o), box) ? union([box, boxOf(o)]) : box), bounds)
   }
   const record = recordOf(slate)
   const box = record?.frame?.box
