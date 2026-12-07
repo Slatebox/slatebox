@@ -13,6 +13,12 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.20.15] - 2026-12-07
+
+### Added
+
+- **diagrams:** device sign-in purpose diagrams + touched on slates.importMermaid (interface) ([003bab6f](https://github.com/Slatebox/slatebox/commit/003bab6f1f6194c53cc1f51e666f2b4fc891e69a))
+
 ## [0.20.14] - 2026-12-06
 
 ### Added
@@ -636,7 +642,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.14...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.15...HEAD
+[0.20.15]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.14...slatebox-mcp%400.20.15
 [0.20.14]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.13...slatebox-mcp%400.20.14
 [0.20.13]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.12...slatebox-mcp%400.20.13
 [0.20.12]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.11...slatebox-mcp%400.20.12
