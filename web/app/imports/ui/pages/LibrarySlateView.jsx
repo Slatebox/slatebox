@@ -1,9 +1,10 @@
 // A library item's own canvas address (/library/<slug>/slate, infographics-as-native-slates spec §2.2): the item's slate
-// across the whole window, read-only, to move around and zoom (LibraryLiveSlate), with the way back to its page and
+// across the whole window (over the app's bar, as Present is), read-only, to move around and zoom (LibraryLiveSlate), with the way back to its page and
 // Open a copy. Read with library.get (signed out too: looking never makes anyone a guest); no slate document is made to
 // show it. Items whose content is not a slate (a component, a course, a recipe) go to their page.
 import React, { useCallback, useEffect, useState } from 'react'
 import Box from '@mui/material/Box'
+import Portal from '@mui/material/Portal'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import Alert from '@mui/material/Alert'
@@ -58,7 +59,8 @@ export default function LibrarySlateView() {
   if (item && !showsLiveSlate(item)) return <Navigate to={itemPagePath(item.slug || item.id)} replace />
   const chip = formatChip(item)
   return (
-    <Box sx={{ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', bgcolor: 'background.default' }} data-library-slate-view={item?.id || ''}>
+    <Portal>
+    <Box sx={{ position: 'fixed', inset: 0, zIndex: (theme) => theme.zIndex.modal, display: 'flex', flexDirection: 'column', bgcolor: 'background.default' }} data-library-slate-view={item?.id || ''}>
       <Box component="header" sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 2, py: 1, borderBottom: 1, borderColor: 'divider', flexWrap: 'wrap' }}>
         <Button component={RouterLink} to={itemPagePath(slug)} startIcon={<ArrowBackIcon />} size="small" data-library-slate-back="">{LIVE_SLATE_WORDS.back}</Button>
         <Typography component="h1" variant="subtitle1" sx={{ fontWeight: 700, flex: '1 1 auto', minWidth: 0 }} noWrap>{item?.title || ''}</Typography>
@@ -71,5 +73,6 @@ export default function LibrarySlateView() {
         {content && <LibraryLiveSlate itemId={item.id} content={content} title={item.title} fill />}
       </Box>
     </Box>
+    </Portal>
   )
 }
