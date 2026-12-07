@@ -106,7 +106,7 @@ import { releaseAskChip } from '../common/askChipPress.mjs'
 import { drillDirection, noteIdsOf, screenBoxIn, screenBoxOf, solidColor } from '../../api/common/drill-zoom.mjs'
 import { backgroundOf, cameraOf, drillMemory, lowerVeil, raiseVeil, rememberDrill, saveCamera, noteBackFrom } from '../common/drillVeil'
 import DrillHint from '../components/DrillHint'
-import { arrivedByDrill, browserStorage, markWelcomeSeen, welcomeDue } from '../../api/common/canvas-welcome.mjs'
+import { arrivedByDrill, browserStorage, markWelcomeSeen, sharedWelcomeLine, welcomeDue } from '../../api/common/canvas-welcome.mjs'
 import useConversationPreview from '../components/useConversationPreview'
 import { cardsPredateLook } from '../../api/common/workshop-look.mjs'
 // A board's conversation (its lane, rule and map sentences) loads only on a slate that holds a board.
@@ -886,9 +886,7 @@ export default function Canvas() {
             title: 'Welcome to Slatebox!',
             message: phoneViewRef.current
               ? (accessLevel.current.isReadOnly ? PHONE_CANVAS_WELCOME : PHONE_CANVAS_EDIT_WELCOME)
-              : isGuest
-                ? `You have ${verb} access to this slate by ${trackGuest.slateOwnerUserName}.`
-                : `You have ${verb} access to this slate.`,
+              : sharedWelcomeLine({ verb, owner: isGuest ? trackGuest.slateOwnerUserName : '' }),
             actionItems: [{ label: 'OK', return: true }],
           })
         }
