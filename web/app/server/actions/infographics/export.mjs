@@ -18,7 +18,6 @@ import { fetchPublicImage } from '../../common/safe-fetch.mjs'
 import { runExport, deliverExport, exportProblem } from '../slate-export.mjs'
 import { EXPORT_FORMATS, PNG_SCALES, THEME_FONTS } from '../../../imports/api/common/infographics/contract.mjs'
 import { exportInfographicFile, InfographicExportError, subsetFonts } from '../../infographics/export.mjs'
-import { recordView as recordOf } from '../../../imports/api/common/infographics/model.mjs'
 
 export const INFOGRAPHIC_EXPORT_TOOLSET = 'exports'
 
