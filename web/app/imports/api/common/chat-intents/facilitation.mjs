@@ -8,6 +8,7 @@
 // personOnly: the action runs only on the person's own click (an agent prepares the card; it never
 // signs off or sends for them). A drawing request ("draw a voting flow") matches no row: every pattern
 // is anchored at both ends, so only a command said as a command is taken here.
+import { INFOGRAPHIC_FACT_ROWS } from './infographic-facts.mjs'
 
 // "5 minutes", "10-minute", "90 seconds", "an hour" -> seconds, or null.
 export function secondsIn(text) {
@@ -340,4 +341,7 @@ export const FACILITATION_ROWS = [
   // ── the brand kit ──────────────────────────────────────────────────────────────────────────────
   { intent: 'brand.apply', actionId: 'brand.apply', card: 'brand-preview', mcpTool: 'apply_brand_kit',
     match: (w) => re(String.raw`(?:apply|use|put\s+on|add)\s+(?:our\s+|the\s+|my\s+|the\s+team'?s\s+|our\s+team'?s\s+)?brand(?:\s+kit|\s+colou?rs|\s+style|ing)?(?:\s+(?:to\s+this(?:\s+slate)?|here|on\s+this(?:\s+slate)?))?|(?:brand|style)\s+this(?:\s+slate)?(?:\s+with\s+(?:our\s+)?brand(?:\s+kit)?)?|make\s+(?:this|it)\s+on[-\s]brand`).test(w) ? {} : null },
+
+  // ── the facts on an infographic slate (the Facts and sources panel's Edit and Re-lay out from facts) ───
+  ...INFOGRAPHIC_FACT_ROWS,
 ]

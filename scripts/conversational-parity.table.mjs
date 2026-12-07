@@ -171,4 +171,11 @@ const COURSES = [
   { uiAction: 'Continue a course where I left off', where: 'My slates > Continue where you left off', actionId: 'courses.myCourses', askIntent: 'courses.continue', card: 'my-courses', mcpTool: 'get_my_courses' },
 ]
 
-export const ROWS = Object.freeze([...SLATE_MENU, ...PRESENT_MENU, ...TOOLBAR, ...PLACE_ENTRIES, ...GALLERY_CARDS, ...INTEGRATIONS, ...COURSES].map((row) => Object.freeze(row)))
+// Facts and sources on an infographic slate (native infographics): the panel's Edit and Re-lay out from facts, by words
+// in Ask Slatebox (chat-intents/infographic-facts.mjs) and by an outside agent (MCP, exec and /api/v1: the same actions).
+const INFOGRAPHIC_FACTS = [
+  { uiAction: 'Change a fact or its source', where: 'Facts and sources > Edit', actionId: 'infographics.facts.update', askIntent: 'infographic.fact', card: 'fact-change', mcpTool: 'update_slate_fact' },
+  { uiAction: 'Re-lay out from facts', where: 'Facts and sources > Re-lay out from facts', actionId: 'infographics.relayout', askIntent: 'infographic.relayout', card: 'infographic-relayout', mcpTool: 'relayout_infographic' },
+]
+
+export const ROWS = Object.freeze([...SLATE_MENU, ...PRESENT_MENU, ...TOOLBAR, ...PLACE_ENTRIES, ...GALLERY_CARDS, ...INTEGRATIONS, ...COURSES, ...INFOGRAPHIC_FACTS].map((row) => Object.freeze(row)))

@@ -52,6 +52,7 @@ import {matchFacilitationIntent} from '../../api/common/chat-intents/facilitatio
 import {cardForPending,pressCard,startIntent} from '../../api/common/chat-intents/facilitation-run.mjs'
 import {facilitationContext} from '../../api/client/chatFacilitation.js'
 import ChatCard from './chat-cards/facilitation-cards.jsx'
+import {slateCarriesFacts} from './infographics/factsModel.mjs'
 
 // The library (a view inside this conversation) and its cards: the library chunk, loaded on demand.
 const LibraryView=lazy(loadLibrary)
@@ -360,7 +361,9 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       // Facilitation and slate controls said in words ("start a vote", "delete this slate", "turn on the grid"): the
       // registry action the slate menu, MCP and exec run, through its card (a confirm first for anything destructive,
       // the person's own click for a sign-off or a send). A drawing request matches nothing here and goes on as before.
-      const facilitation=made ? null : matchFacilitationIntent(message)
+      // A fact edit ("change the 6 to 7 and cite ...") is read only on a slate whose notes carry facts (the live one, else the saved one).
+      const factsHere=typeof window!=='undefined' && slateCarriesFacts(window.slate?.v2 ?? window.slate) || slateCarriesFacts(board)
+      const facilitation=made ? null : matchFacilitationIntent(message,{factsHere})
       if(facilitation) {
         remember({id,message,reply:'',pending:true})
         pendingTurn.current=id

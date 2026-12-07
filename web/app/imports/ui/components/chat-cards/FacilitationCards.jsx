@@ -239,6 +239,72 @@ export function BrandPreviewCard({ card, busy, onPress }) {
   </Shell>
 }
 
+// A fact on an infographic slate, changed by words (chat-intents/infographic-facts.mjs): which fact (pick), its source
+// asked for (ask), or what changed, before → after, with whether its source is confirmed (done). Saving runs
+// infographics.facts.update, the same action as the Facts and sources panel, MCP update_slate_fact and exec.
+const SOURCE_STATE = { sourced: 'Source confirmed', changed: 'Changed, source not confirmed', unsourced: 'No source' }
+const sourceLine = (source) => (source ? (source.href ? <a href={source.href} target="_blank" rel="noopener noreferrer">{source.title}</a> : source.title) : 'none')
+
+function SourceFields({ values, set }) {
+  return <>
+    <TextField size="small" label="Source address" placeholder="https://" value={values.sourceUrl} onChange={set('sourceUrl')} inputProps={{ maxLength: 2000, 'data-fact-source-url': '' }} />
+    <TextField size="small" label="Source title" value={values.sourceTitle} onChange={set('sourceTitle')} inputProps={{ maxLength: 200, 'data-fact-source-title': '' }} />
+  </>
+}
+
+export function FactChangeCard({ card, busy, onPress }) {
+  const draft = card.draft || {}
+  const [values, setValues] = useState({ factId: card.factId || card.facts?.[0]?.id || '', display: draft.display || '', sourceUrl: draft.sourceUrl || '', sourceTitle: draft.sourceTitle || '' })
+  const set = (field) => (e) => setValues((v) => ({ ...v, [field]: e.target.value }))
+  const cancel = <Button size="small" disabled={busy} onClick={() => onPress('cancel')} data-card-press="cancel">Cancel</Button>
+  if (card.state === 'pick') {
+    return <Shell kind="fact-change" title="Change a fact">
+      <TextField select size="small" label="Fact" value={values.factId} onChange={set('factId')} SelectProps={{ inputProps: { 'data-fact-pick': '' } }}>
+        {(card.facts || []).map((f) => <MenuItem key={f.id} value={f.id}>{f.display}{f.text ? ` · ${f.text}` : ''}</MenuItem>)}
+      </TextField>
+      <TextField size="small" label="New number" value={values.display} onChange={set('display')} inputProps={{ maxLength: 80, 'data-fact-display': '' }} />
+      <SourceFields values={values} set={set} />
+      <Box sx={row}>
+        <Button size="small" variant="contained" disableElevation disabled={busy || !values.factId} onClick={() => onPress('save', values)} data-card-press="save">Save</Button>
+        {cancel}
+      </Box>
+    </Shell>
+  }
+  if (card.state === 'ask') {
+    return <Shell kind="fact-change" title={`Source for ${card.before?.display}`}>
+      {card.label && <Typography variant="body2">{card.label}</Typography>}
+      <Typography variant="caption" color="text.secondary" data-fact-status={card.before?.status}>{SOURCE_STATE[card.before?.status] || SOURCE_STATE.unsourced} · Source: {sourceLine(card.before?.source)}</Typography>
+      <SourceFields values={values} set={set} />
+      <Box sx={row}>
+        <Button size="small" variant="contained" disableElevation disabled={busy || (!values.sourceUrl.trim() && !values.sourceTitle.trim())} onClick={() => onPress('confirm', values)} data-card-press="confirm">Confirm source</Button>
+        {cancel}
+      </Box>
+    </Shell>
+  }
+  const { before = {}, after = {} } = card
+  const confirmed = after.status === 'sourced'
+  return <Shell kind="fact-change" title={card.outcome === 'suggested' ? 'Fact change suggested' : 'Fact changed'}>
+    {card.label && <Typography variant="body2">{card.label}</Typography>}
+    <Typography variant="body2" data-fact-before={before.display} data-fact-after={after.display}><b>{before.display}</b> → <b>{after.display}</b></Typography>
+    <Typography variant="caption" color="text.secondary">Source: {sourceLine(before.source)} → {sourceLine(after.source)}</Typography>
+    <Typography variant="caption" sx={{ fontWeight: 700, color: confirmed ? 'success.main' : 'warning.main' }} data-fact-status={after.status}>{SOURCE_STATE[after.status] || SOURCE_STATE.unsourced}</Typography>
+    {!confirmed && <>
+      <SourceFields values={values} set={set} />
+      <Box sx={row}>
+        <Button size="small" variant="contained" disableElevation disabled={busy || (!values.sourceUrl.trim() && !values.sourceTitle.trim())} onClick={() => onPress('confirm', { ...values, factId: card.factId })} data-card-press="confirm">Confirm source</Button>
+      </Box>
+    </>}
+  </Shell>
+}
+
+// Re-lay out from facts, by words: a suggestion on the slate (infographics.relayout), kept or discarded there.
+export function InfographicRelayoutCard({ card }) {
+  return <Shell kind="infographic-relayout" title="Re-lay out from facts">
+    {card.detail && <Typography variant="body2" data-relayout-outcome={card.outcome}>{card.detail}</Typography>}
+    <Typography variant="caption" color="text.secondary">Your slate stays as it is until you keep the suggestion on it.</Typography>
+  </Shell>
+}
+
 // Until U1's ConnectCard lands: the tool, and Connect, which opens its sign-in on the Integrations page (the person's click).
 export function ConnectCardFallback({ card }) {
   return <Shell kind="connect" title={`Connect ${card.name}`}>
@@ -269,5 +335,7 @@ export const FACILITATION_CARDS = {
   'repo-sync': RepoSyncCard,
   publish: PublishCard,
   'brand-preview': BrandPreviewCard,
+  'fact-change': FactChangeCard,
+  'infographic-relayout': InfographicRelayoutCard,
   link: LinkCard,
 }
