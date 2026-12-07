@@ -783,10 +783,13 @@ function assemble({ content, theme, styleId, layout, preset, frame, origin, seed
   const connectors = []
   const factsById = factMap(content)
   for (const n of ordered) {
-    const shown = n.note.text ? (sectionFacts.get(n.sectionId) || []).filter((id) => {
-      const display = factsById.get(id)?.display
-      return display && String(n.note.text).includes(String(display))
-    }) : []
+    // a note cites the facts its words show: its section's, and any other fact whose display it prints in full (a
+    // display of 4 or more characters, so a lone digit in a label is never taken for a fact)
+    const own = new Set(sectionFacts.get(n.sectionId) || [])
+    const shown = n.note.text && n.sectionId ? [...factsById.values()].filter((fact) => {
+      const display = String(fact?.display ?? '')
+      return display && String(n.note.text).includes(display) && (own.has(fact.id) || display.length >= 4)
+    }).map((fact) => fact.id) : []
     const cite = shown.length ? citeFor(shown, content) : null
     const style = {
       ...n.note.style,
