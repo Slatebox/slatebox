@@ -1,0 +1,9 @@
+{
+  "session_id": "11111111-2222-3333-4444-555555555555",
+  "transcript_path": "__TRANSCRIPT__",
+  "cwd": "__CWD__",
+  "permission_mode": "default",
+  "hook_event_name": "Stop",
+  "stop_hook_active": false,
+  "last_assistant_message": "Here is the checkout flow.\n\n```mermaid\nflowchart LR\n  cart[Cart] --> pay[Pay]\n  pay --> webhook[Stripe webhook]\n  webhook --> queue[Queue]\n```\n"
+}

@@ -36,6 +36,13 @@ The Slatebox MCP server: exec and describe, one typed tool per client method, pr
   --base-url ORIGIN      your Slatebox (or SLATEBOX_BASE_URL; default ${DEFAULT_ORIGIN})
   --help                 this text
 
+Your coding agent's diagrams on Slatebox (Claude Code and Codex, per project, opt-in):
+  ${name === "slatebox-mcp" ? "slatebox-mcp" : "npx slatebox-mcp"} connect [--base-url ORIGIN] [--yes] ...
+                         the agent's \`\`\`mermaid blocks appear on a slate, updated in place;
+                         your edits there come back with your next message
+  ${name === "slatebox-mcp" ? "slatebox-mcp" : "npx slatebox-mcp"} status [--json] [--check]    what it does here
+  ${name === "slatebox-mcp" ? "slatebox-mcp" : "npx slatebox-mcp"} disconnect [--forget]        take it out (your slates stay)
+
 SLATEBOX_API_TOKEN is your personal access token (Profile > Developer in your Slatebox). Without
 one the prompts and the client docs work and every tool says it needs a token. A script runs in
 this process with your rights: there is no sandbox.
