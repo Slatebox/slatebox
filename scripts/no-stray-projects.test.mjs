@@ -102,6 +102,40 @@ test('the sweep never removes a starter with anything in it: kept and listed ins
   }
 })
 
+test('a starter goes without ever deleting a slate: one that lands after the check goes back to its person', async () => {
+  const { w, starter, age } = await starterWorld()
+  await age(starter.projectId, 48)
+  // the last look (the holds hooks) runs, then a slate lands before the drive goes
+  w.core.hooks.holds = [async () => { await w.slate('late', 'ana', starter.projectId); return false }]
+  assert.deepEqual(await w.core.sweepStarters({ olderThanMs: 24 * HOUR }), { deleted: 1, kept: 0 })
+  assert.deepEqual(w.deleted, [], 'no slate deleted')
+  const late = await w.slates.findOne({ _id: 'late' })
+  assert.ok(late, 'the slate is still there')
+  assert.equal(late.projectId, null, 'back in its person\'s slates')
+})
+
+test('two sweeps (two servers) and a Cancel racing for one starter: it goes once, its recipes hear it once', async () => {
+  const { w, ana, starter, age } = await starterWorld()
+  await age(starter.projectId, 48)
+  const [a, b, c] = await Promise.all([
+    w.core.sweepStarters({ olderThanMs: 24 * HOUR }),
+    w.core.sweepStarters({ olderThanMs: 24 * HOUR }),
+    w.core.discardStarter(ana, starter.projectId),
+  ])
+  assert.equal(a.deleted + b.deleted + (c.deleted ? 1 : 0), 1)
+  assert.deepEqual(w.hookCalls.deleted, [starter.projectId])
+  assert.equal(w.recorded.filter((e) => e.action === 'project.deleted').length, 1)
+})
+
+test('a starter settled (Turn on) just before the sweep reaches it is never deleted', async () => {
+  const { w, starter, age } = await starterWorld()
+  await age(starter.projectId, 48)
+  w.core.hooks.holds = [async () => { await w.core.settleStarter(starter.projectId); return false }]
+  assert.deepEqual(await w.core.sweepStarters({ olderThanMs: 24 * HOUR }), { deleted: 0, kept: 0 })
+  assert.ok(await w.projects.findOne({ _id: starter.projectId }))
+  assert.deepEqual(w.hookCalls.deleted, [])
+})
+
 test('the interface enterprise code holds: starters, the names a person has, and what holds a project', async () => {
   const { w } = await starterWorld()
   const api = createProjectsApi(w.core, { hooks: w.core.hooks })

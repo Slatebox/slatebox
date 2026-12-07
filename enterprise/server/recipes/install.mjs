@@ -419,6 +419,11 @@ export function createInstallService(deps) {
       if (doc.onAt) return view(principal, doc)
       const manifest = manifestOf(doc)
       if (!manifest || !doc.instanceId || !doc.previewedAt) refuse(409, 'preview_first', 'See the preview first: it shows what it makes before anything is saved.')
+      // a setup left open past a day: the project its preview made was swept, with its draft. The preview makes it again.
+      if (await projectGone(principal, doc)) {
+        await save(doc, { projectId: null, instanceId: null, previewedAt: null })
+        refuse(409, 'preview_first', 'This setup sat for a day, so the project its preview made was cleared away. See the preview again: it makes it anew.')
+      }
       await saveSettings(principal, doc, manifest, doc.instanceId, { grant: false })
       // Sync to GitHub off in the sync step: said before it turns on, so nothing it had by default
       // (Living architecture: code's keepInRepo) opens a pull request
@@ -478,6 +483,9 @@ export function createInstallService(deps) {
 
   // The project this setup made itself (not one the person chose, nor a draft's own)
   const wizardMade = (doc) => Boolean(doc.projectId) && !doc.where?.projectId
+  // The project this setup made is gone (swept after a day untouched, or deleted). A lookup that fails is an error,
+  // never "gone": a setup is never sent to make a second project by a hiccup.
+  const projectGone = async (principal, doc) => wizardMade(doc) && !(await roleFor(principal.userId, doc.projectId))
 
   // What a recipe reads, as its picks say (repositories, channels, teams): one setup per person per recipe per source.
   function sourcesOf(manifest, config) {
@@ -529,9 +537,7 @@ export function createInstallService(deps) {
   // The project (a new one named after the recipe, or the one picked) and the draft, each made once.
   async function made(principal, doc, manifest) {
     // the project it made earlier is gone (swept after a day untouched, or deleted): it is made again
-    if (wizardMade(doc) && !(await Promise.resolve(roleFor(principal.userId, doc.projectId)).catch(() => null))) {
-      await save(doc, { projectId: null, instanceId: null, previewedAt: null })
-    }
+    if (await projectGone(principal, doc)) await save(doc, { projectId: null, instanceId: null, previewedAt: null })
     if (!doc.projectId && !doc.where?.projectId) {
       const again = await earlierDraft(principal, doc)
       if (again) await save(doc, again)

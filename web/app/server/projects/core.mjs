@@ -492,6 +492,23 @@ export function createProjectsCore({
     return true
   }
 
+  // A starter drive goes (discarded or swept), never by deleteDrive: no slate is ever deleted here. The drive goes
+  // only while it is still a starter (two pods' sweeps, Turn on's settle and Cancel can race for it: one wins, the
+  // hooks fire once); a slate that landed in it after untouchedStarter looked goes back to its person's slates.
+  // → whether it went
+  async function dropStarter(drive) {
+    const gone = await projects.deleteOne({ _id: drive._id, rootId: drive._id, starter: { $exists: true } })
+    if (!gone?.deletedCount) return false
+    const ids = [drive._id, ...(await driveTree(drive._id)).map((row) => row._id)]
+    await withTransaction(async (session) => {
+      await projects.deleteMany({ rootId: drive._id }, { session })
+      await projectAccess.deleteMany({ projectId: drive._id }, { session })
+      await slates.updateMany({ projectId: { $in: ids } }, { $set: { projectId: null }, $inc: { sharingRevision: 1 } }, { session })
+    })
+    await fire(hooks.deleted, drive._id)
+    return true
+  }
+
   /** A starter drive is the person's now (its way finished, or something put in it): its marker goes. */
   async function settleStarter(projectId) {
     if (typeof projectId !== 'string') return false
@@ -507,7 +524,7 @@ export function createProjectsCore({
     const who = await caller(principal)
     const drive = typeof projectId === 'string' && PROJECT_ID.test(projectId) ? await projects.findOne({ _id: projectId }) : null
     if (!drive || drive.ownerId !== who.user._id || !(await untouchedStarter(drive))) return { deleted: false }
-    await deleteDrive(drive)
+    if (!(await dropStarter(drive))) return { deleted: false }
     await record({ action: 'project.deleted', target: target(drive), ...orgOf(drive), details: { count: 0, reason: `unused ${drive.starter.kind}` } })
     return { deleted: true }
   }
@@ -524,7 +541,7 @@ export function createProjectsCore({
     for (const drive of rows) {
       if (!isDrive(drive)) continue
       if (await untouchedStarter(drive)) {
-        await deleteDrive(drive)
+        if (!(await dropStarter(drive))) continue
         await record({ action: 'project.deleted', target: target(drive), ...orgOf(drive), actor: { kind: 'system' }, details: { count: 0, reason: `unused ${drive.starter.kind}` } })
         deleted += 1
       } else {
