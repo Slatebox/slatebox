@@ -101,7 +101,7 @@ test('1. the item page shows the slate live: it pans and zooms, nothing moves or
     const node = slate?.nodes?.allNodes?.find((n) => n.svgGroup?.node?.getBoundingClientRect().width > 30)
     if (!node) return null
     const r = node.svgGroup.node.getBoundingClientRect()
-    return { id: node.options.id, x: node.options.xPos, y: node.options.yPos, cx: r.x + r.width / 2, cy: r.y + r.height / 2 }
+    return { id: node.options.id, x: (node.options.x ?? node.options.xPos), y: (node.options.y ?? node.options.yPos), cx: r.x + r.width / 2, cy: r.y + r.height / 2 }
   })
   expect(placed).not.toBeNull()
   await page.mouse.move(placed.cx, placed.cy)
@@ -112,8 +112,9 @@ test('1. the item page shows the slate live: it pans and zooms, nothing moves or
   const after = await page.evaluate((id) => {
     const slate = document.querySelector('[data-library-live-slate] > div')?.sbLiveSlate
     const node = slate.nodes.allNodes.find((n) => n.options.id === id)
-    return { x: node.options.xPos, y: node.options.yPos, editors: document.querySelectorAll('[data-library-live-slate] textarea, [data-library-live-slate] [contenteditable="true"]').length }
+    return { x: (node.options.x ?? node.options.xPos), y: (node.options.y ?? node.options.yPos), editors: document.querySelectorAll('[data-library-live-slate] textarea, [data-library-live-slate] [contenteditable="true"]').length }
   }, placed.id)
+  expect(Number.isFinite(placed.x) && Number.isFinite(placed.y)).toBe(true)
   expect(after).toEqual({ x: placed.x, y: placed.y, editors: 0 })
   // nothing on it takes keyboard focus
   expect(await live.locator('[tabindex]:not([tabindex="-1"])').count()).toBe(0)
@@ -140,11 +141,15 @@ test('2. Open a copy lands on /canvas/<id>; My slates lists it with its title, l
   await page.waitForFunction(() => window.slate?.v2 && window.Package?.meteor?.Meteor?.userId(), null, { timeout: 90000 })
   await shot(page, '2-copy')
   await page.goto(`${ORIGIN}/`)
-  const card = page.locator(`a[href$="/canvas/${shared.shareId}"]`).first()
-  await expect(card).toBeVisible({ timeout: 60000 })
-  await expect(page.getByText(title, { exact: false }).first()).toBeVisible()
-  await expect.poll(async () => page.locator(`a[href$="/canvas/${shared.shareId}"] svg, a[href$="/canvas/${shared.shareId}"] img`).count(), { timeout: 60000 }).toBeGreaterThan(0)
+  // My slates: the copy's card, by its title, with its picture (the ordinary dashboard preview), and it opens the copy
+  const open = page.getByRole('button', { name: `Open ${title}` }).first()
+  await expect(open).toBeVisible({ timeout: 60000 })
+  const card = page.getByRole('listitem').filter({ has: open }).first()
+  await expect(card.getByRole('img', { name: title }).first()).toBeVisible({ timeout: 60000 })
+  await expect.poll(async () => card.locator('svg g, img[src]').count(), { timeout: 60000 }).toBeGreaterThan(0)
   await shot(page, '2b-my-slates')
+  await open.click()
+  await page.waitForURL(new RegExp(`/canvas/${shared.shareId}`), { timeout: 60000 })
 })
 
 test('3. the copy is an ordinary slate: a group drags as one, a note is added, a restyle survives a number edit', async () => {
@@ -152,6 +157,16 @@ test('3. the copy is an ordinary slate: a group drags as one, a note is added, a
   await page.goto(`${ORIGIN}/canvas/${shared.shareId}`)
   await page.waitForFunction(() => window.slate?.v2?.nodes?.allNodes?.length > 0, null, { timeout: 90000 })
   // the write-back listener is gone from the page; Facts and sources shows where the notes carry facts
+  // a slate without section groups (a plain slate item, or before the library holds native infographics): the walk
+  // makes one of its own, two notes in one group, the shape an infographic section has (I1 groupId)
+  const made = await page.evaluate(() => {
+    if (window.slate.v2.nodes.allNodes.some((n) => n.options.groupId && !n.options.locked)) return false
+    window.slate.v2.addNode({ x: 200, y: -400, width: 220, height: 80, text: 'Detect', groupId: 'walk-detect' })
+    window.slate.v2.addNode({ x: 200, y: -300, width: 220, height: 80, text: '207 days', groupId: 'walk-detect' })
+    window.slate.v2.fitToContent()
+    return true
+  })
+  if (made) await page.waitForTimeout(1500)
   const groupInfo = await page.evaluate(() => {
     const nodes = window.slate.v2.nodes.allNodes
     const grouped = nodes.filter((n) => n.options.groupId && !n.options.locked)
@@ -160,16 +175,22 @@ test('3. the copy is an ordinary slate: a group drags as one, a note is added, a
     const named = [...byGroup.entries()].find(([, list]) => list.some((n) => /detect/i.test(n.options.text || ''))) || [...byGroup.entries()].find(([, list]) => list.length > 1)
     if (!named) return null
     const [groupId, list] = named
-    const lead = list.find((n) => n.svgGroup?.node?.getBoundingClientRect().width > 20) || list[0]
-    const r = lead.svgGroup.node.getBoundingClientRect()
-    return { groupId, ids: list.map((n) => n.options.id), at: list.map((n) => [n.options.xPos, n.options.yPos]), cx: r.x + r.width / 2, cy: r.y + r.height / 2 }
+    const el = (n) => n.svgGroup?.node || document.querySelector(`g[data-node-id="${n.options.id}"]`)
+    const lead = list.find((n) => el(n)?.getBoundingClientRect().width > 20)
+    if (!lead) return null
+    const r = el(lead).getBoundingClientRect()
+    return { groupId, ids: list.map((n) => n.options.id), at: list.map((n) => [(n.options.x ?? n.options.xPos), (n.options.y ?? n.options.yPos)]), cx: r.x + r.width / 2, cy: r.y + r.height / 2 }
   })
-  if (groupInfo) {
+  console.log(`group drag: ${groupInfo ? `${groupInfo.groupId} (${groupInfo.ids.length} notes${made ? ', made by the walk' : ''})` : 'none drawn'}`)
+  expect(groupInfo, 'a section group on the copy').not.toBeNull()
+  {
     await page.mouse.move(groupInfo.cx, groupInfo.cy)
     await page.mouse.down()
     await page.mouse.move(groupInfo.cx + 140, groupInfo.cy + 80, { steps: 10 })
     await page.mouse.up()
-    const moved = await page.evaluate((ids) => ids.map((id) => { const n = window.slate.v2.nodes.allNodes.find((x) => x.options.id === id); return [n.options.xPos, n.options.yPos] }), groupInfo.ids)
+    const moved = await page.evaluate((ids) => ids.map((id) => { const n = window.slate.v2.nodes.allNodes.find((x) => x.options.id === id); return [(n.options.x ?? n.options.xPos), (n.options.y ?? n.options.yPos)] }), groupInfo.ids)
+    console.log(`group drag at ${JSON.stringify(groupInfo.at)} -> ${JSON.stringify(moved)}; grabbed ${Math.round(groupInfo.cx)},${Math.round(groupInfo.cy)}; groupIds ${JSON.stringify(await page.evaluate((ids) => ids.map((id) => window.slate.v2.nodes.allNodes.find((x) => x.options.id === id)?.options.groupId), groupInfo.ids))}`)
+    expect(groupInfo.at.flat().every(Number.isFinite)).toBe(true)
     expect(moved.every(([x, y], i) => x !== groupInfo.at[i][0] || y !== groupInfo.at[i][1]), 'every note of the group moved').toBe(true)
   }
   // a note of the person's own
@@ -197,7 +218,7 @@ test('3. the copy is an ordinary slate: a group drags as one, a note is added, a
   // and the server stored the same (the save, not a listener's rewrite)
   await expect.poll(async () => page.evaluate(async ({ shareId, id }) => {
     const answer = await window.Package.meteor.Meteor.callAsync('slates.open', { shareId })
-    const slate = answer?.slate || answer
+    const slate = answer?.slateBase
     return slate?.nodes?.find((x) => x.options.id === id)?.options.backgroundColor
   }, { shareId: shared.shareId, id: stat.id }), { timeout: 30000 }).toBe('#ffd54f')
   await shot(page, '3-edited')
@@ -210,4 +231,11 @@ test('4. Present steps through the slate', async () => {
   await shot(page, '4-present')
   const shown = await page.evaluate(() => Boolean(document.querySelector('.sbp-host, [data-presentation-spoken], [data-present-root]')))
   expect(shown).toBe(true)
+  // it steps: Next moves the counter on
+  const counter = page.getByText(/^\d+ \/ \d+$/).first()
+  const before = await counter.textContent()
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(() => counter.textContent(), { timeout: 15000 }).not.toBe(before)
+  console.log(`present: ${before} -> ${await counter.textContent()}`)
+  await shot(page, '4b-present-step')
 })
