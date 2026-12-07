@@ -86,16 +86,18 @@ test('the library holds infographics everywhere unless the operator turns it off
   assert.match(app('imports/ui/components/slate/SlateSharing.jsx'), /publishKindFor\(ownSlate, libraryInfographicsHere\(\)\)/)
 })
 
-test('/infographics is the library\'s Infographics tab, keeping a search or topic; /i/<slug> is a short link to an item', () => {
-  assert.equal(infographicsPath(''), '/library?kind=infographic')
-  assert.equal(infographicsPath('q=okr&category=track'), '/library?q=okr&category=track&kind=infographic')
-  assert.equal(infographicsPath('?kind=slate&q=mcp'), '/library?kind=infographic&q=mcp', 'the tab is always Infographics')
-  // an empty tab where infographics are only held (a self-hosted server with making off) says where to get them
-  assert.equal(emptyTabText({ kind: 'infographic' }, { making: false }), 'Get infographics from the Slatebox library, or publish one you copied.')
-  assert.equal(emptyTabText({ kind: 'infographic' }), 'Make an infographic in Ask Slatebox, then publish it here.')
+// Restated for native slates (spec §12): /infographics is the library filtered to the infographic format, keeping a
+// search or topic of the person's own inside it (review 2026-12-07: ?q=okr listed every kind before).
+test('/infographics is the library filtered to infographic slates, keeping a search or topic; /i/<slug> is a short link to an item', () => {
+  assert.equal(infographicsPath(''), '/library?format=infographic')
+  assert.equal(infographicsPath('q=okr&category=track'), '/library?q=okr&category=track&format=infographic')
+  assert.equal(infographicsPath('?kind=slate&q=mcp'), '/library?q=mcp&format=infographic', 'always the infographic slates, of no one kind')
+  // an empty list where infographics are only held (a self-hosted server with making off) says where to get them
+  assert.equal(emptyTabText({ format: 'infographic' }, { making: false }), 'Get infographics from the Slatebox library, or publish one you copied.')
+  assert.equal(emptyTabText({ format: 'infographic' }), 'Make an infographic in Ask Slatebox, then publish it here.')
   assert.match(app('imports/ui/pages/Library.jsx'), /emptyTabText\(filters, \{ making: infographicsHere\(\) \}\)/)
   // the button matches the words: Ask Slatebox only where infographics are made; a self-hosted server that only holds them links to Get more
-  assert.match(app('imports/ui/pages/Library.jsx'), /!filters\.q && infographicsHere\(\)\s*\? <Button component=\{RouterLink\} to="\/new"/)
+  assert.match(app('imports/ui/pages/Library.jsx'), /filters\.format === 'infographic' && !filters\.q\)\) && infographicsHere\(\)\s*\? <Button component=\{RouterLink\} to="\/new"/)
   assert.match(app('imports/ui/pages/Library.jsx'), /selfHostedServer\(Meteor\.settings\)\s*\? <Button component=\{RouterLink\} to="\/library\/more"[^>]*data-library-empty-more/)
   const routes = app('imports/ui/SBRoutes.jsx')
   assert.match(routes, /<Route path="\/infographics" element={<InfographicsCatalog \/>} \/>/)
@@ -123,13 +125,16 @@ test('an infographic\'s public sources: web addresses and document titles, once 
   assert.equal(webAddress('javascript:alert(1)'), null)
   assert.equal(webAddress('https://example.org/x'), 'https://example.org/x')
   assert.deepEqual(publicSources(null), [])
-  // the item page lists them, links out with rel nofollow, and offers a full-size view
+  // the item page lists them (read from the slate's provenance, librarySlateModel.mjs itemSources), links out with rel
+  // nofollow, and offers the slate's full view (native slates: the live slate, not a full-size picture)
   const page = app('imports/ui/pages/LibraryItem.jsx')
-  assert.match(page, /publicSources\(content\?\.slate\?\.options\?\.infographic\)/)
+  const model = app('imports/ui/components/library/librarySlateModel.mjs')
+  assert.match(model, /content\?\.slate\?\.options\?\.infographic/)
+  assert.match(model, /publicSources\(facts\)/)
+  assert.match(page, /itemSources\(content\)/)
   assert.match(page, /data-infographic-sources=""/)
   assert.match(page, /rel="noopener noreferrer nofollow"/)
-  assert.match(page, /data-infographic-full-size=""/)
-  assert.match(page, /\{ to: '\/infographics', label: 'Infographics' \}/)
+  assert.match(page, /fullViewPath\(/)
 })
 
 test('an infographic slate\'s item page: its share picture, CreativeWork structured data citing its sources, whatever the generation switch says', () => {

@@ -11,7 +11,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
-import { LIVE_SLATE_WORDS, viewerSlate } from './librarySlateModel.mjs'
+import { LIVE_SLATE_WORDS, liveSlateTakesTouches, viewerSlate } from './librarySlateModel.mjs'
 import { loadSlateFaces } from '../presentations/slateFaces.mjs'
 
 /** Every focusable thing the engine drew, out of the tab order (a focused note would scroll the page under the canvas). */
@@ -31,6 +31,8 @@ function unfocusable(root) {
 export default function LibraryLiveSlate({ itemId, content, title = '', height = 480, fill = false, label = '' }) {
   const hostRef = useRef(null)
   const [state, setState] = useState('drawing')
+  // On a phone the box on the item page lets the page scroll past it (liveSlateTakesTouches); its full view pans.
+  const [takesTouches] = useState(() => liveSlateTakesTouches({ fill, coarse: Boolean(typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches) }))
 
   useEffect(() => {
     const host = hostRef.current
@@ -99,16 +101,16 @@ export default function LibraryLiveSlate({ itemId, content, title = '', height =
   return (
     <Box
       role="region"
-      aria-label={`${label || `${LIVE_SLATE_WORDS.label}: ${title}`}. ${LIVE_SLATE_WORDS.readOnly}`}
+      aria-label={`${label || `${LIVE_SLATE_WORDS.label}: ${title}`}. ${takesTouches ? LIVE_SLATE_WORDS.readOnly : LIVE_SLATE_WORDS.touch}`}
       data-library-live-slate={itemId}
       data-state={state}
       sx={{
-        position: 'relative', overflow: 'hidden', touchAction: 'none', cursor: state === 'ready' ? 'grab' : 'default',
+        position: 'relative', overflow: 'hidden', touchAction: takesTouches ? 'none' : 'pan-y pinch-zoom', cursor: state === 'ready' && takesTouches ? 'grab' : 'default',
         ...(fill ? { position: 'absolute', inset: 0 } : { height, borderRadius: 1.5, border: 1, borderColor: 'divider' }),
         bgcolor: 'background.default',
       }}
     >
-      <Box ref={hostRef} sx={{ position: 'absolute', inset: 0 }} />
+      <Box ref={hostRef} data-takes-touches={takesTouches ? 'true' : 'false'} sx={{ position: 'absolute', inset: 0, ...(!takesTouches && { pointerEvents: 'none' }) }} />
       {state !== 'ready' && (
         <Typography variant="caption" color="text.secondary" role="status"
           sx={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', px: 2, textAlign: 'center', pointerEvents: 'none' }}>

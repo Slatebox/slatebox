@@ -22,7 +22,7 @@ import { calloutChip } from './components/chrome.mjs'
 import { overlaps, MIN_NOTE } from './components/geometry.mjs'
 import { timelineAcross } from './components/timeline.mjs'
 import { lineWidth } from './components/text.mjs'
-import { checkContent, citeFor, factMap, factsOf, provenanceRecord, recordView } from './model.mjs'
+import { checkContent, citeFor, factMap, factsOf, provenanceRecord, recordView, showsDisplay, showsFacts } from './model.mjs'
 import { themeById } from './themes.mjs'
 import { blend, contrastRatio } from './theme-check.mjs'
 import { DRAWN_ICONS, SCENES, SCENE_ANCHORS, findScenes, iconForWords, iconKey } from './kit/index.mjs'
@@ -757,6 +757,19 @@ function assemble({ content, theme, styleId, layout, preset, frame, origin, seed
     id: frameId, sectionId: null, slot: 'backdrop', index: 0, role: support.backdropRole ? BACKDROP_ROLE : 'background', layer: LAYER.frame, order: -1,
     note: { shape: 'rectangle', x: 0, y: 0, width: W, height: H, style: { backgroundColor: bg.color || theme.colors.paper, borderWidth: 0, ...(gradient ? { fillGradient: gradient } : {}) } },
   })
+  // Placed beside what a slate already holds (no slate background of its own), the theme's glows cannot go on the slate
+  // background: each is then an ordinary unlocked page-sized note over the backdrop, a radial gradient fading to
+  // nothing (paint only: without gradients a glow would be a solid sheet over the page).
+  if (options.background !== true && (bg.glows || []).length) {
+    if (support.fillGradient) {
+      bg.glows.slice(0, 4).forEach((glow, i) => {
+        notes.push({
+          id: `${frameId}--glow-${i}`, sectionId: null, slot: 'glow', index: i, role: support.backdropRole ? BACKDROP_ROLE : 'background', layer: LAYER.glow, order: -1,
+          note: { shape: 'rectangle', x: 0, y: 0, width: W, height: H, style: { backgroundColor: bg.color || theme.colors.paper, borderWidth: 0, fillGradient: { type: 'radial', center: { x: glow.x, y: glow.y }, radius: Math.min(1.5, Math.max(0.05, glow.radius)), stops: [{ offset: 0, color: glow.color, opacity: glow.opacity }, { offset: 1, color: glow.color, opacity: 0 }] } } },
+        })
+      })
+    } else degraded.add('fillGradient')
+  }
 
   all.forEach(({ section, parts, box }, order) => {
     const groupId = groupIdFor(prefix, section.id)
@@ -774,8 +787,14 @@ function assemble({ content, theme, styleId, layout, preset, frame, origin, seed
   // facts each section shows: a note cites the facts whose display its words show
   const sectionFacts = new Map(all.map(({ section }) => [section.id, factsOf(section)]))
   notes.forEach((n) => ids.add(n.id))
-  // Paint order: layer, then section, then as made.
-  const ordered = notes.map((n, k) => ({ ...n, k })).sort((a, b) => a.layer - b.layer || a.order - b.order || a.k - b.k)
+  // Paint order: layer, then section, then as made. The engine paints its lines over the run of notes at the back that
+  // each hold a note above them (frames), and under every note after the first that holds nothing: so the cards of
+  // sections whose steps are joined by connectors paint straight after the backdrop (and its glows), before any art or
+  // other card,
+  // or their connectors would be drawn under them and only the connector handles would show.
+  const joined = new Set(notes.filter((n) => n.connectTo && n.sectionId).map((n) => n.sectionId))
+  const paintLayer = (n) => (n.layer === LAYER.card && joined.has(n.sectionId) ? LAYER.glow + 0.5 : n.layer)
+  const ordered = notes.map((n, k) => ({ ...n, k })).sort((a, b) => paintLayer(a) - paintLayer(b) || a.order - b.order || a.k - b.k)
   readableTitles(ordered, theme)
 
   const operations = []
@@ -788,7 +807,7 @@ function assemble({ content, theme, styleId, layout, preset, frame, origin, seed
     const own = new Set(sectionFacts.get(n.sectionId) || [])
     const shown = n.note.text && n.sectionId ? [...factsById.values()].filter((fact) => {
       const display = String(fact?.display ?? '')
-      return display && String(n.note.text).includes(display) && (own.has(fact.id) || display.length >= 4)
+      return display && showsFacts({ role: n.role, part: { slot: n.slot } }) && showsDisplay(n.note.text, display) && (own.has(fact.id) || display.length >= 4)
     }).map((fact) => fact.id) : []
     const cite = shown.length ? citeFor(shown, content) : null
     const style = {

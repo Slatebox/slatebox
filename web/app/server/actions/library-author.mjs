@@ -3,7 +3,7 @@
 // item's thread. None of it is charged.
 import { defineAction } from './registry.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
-import { audienceInput, integrationInputs, itemRef, kindInput, messageInput, metaInputs, object, recipeInputs, statusOutput, versionInput } from './library-schemas.mjs'
+import { audienceInput, integrationInputs, itemRef, kindInput, kindOrInfographicInput, messageInput, metaInputs, object, recipeInputs, statusOutput, versionInput } from './library-schemas.mjs'
 
 const write = { kind: 'write', toolset: 'library', idempotency: 'optional', replay: 'stored' }
 
@@ -96,7 +96,7 @@ export const librarySubmit = defineAction({
   confirm: true,
   mounts: { ddp: true, http: { method: 'POST', path: '/library/submissions', operationId: 'submitToLibrary' } },
   input: object({
-    kind: kindInput,
+    kind: kindOrInfographicInput,
     itemId: itemRef,
     shareId: shareIdInput,
     ...metaInputs,
