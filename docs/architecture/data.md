@@ -10,7 +10,7 @@ Where the system keeps its data, and who reads and writes it.
 
 ```mermaid
 flowchart LR
-  subgraph ga_eublbgxc7fo2["MongoDB [mongo]"]
+  subgraph ga_eublbgxc7fo2["Main database [mongo]"]
     ga_2xfm36voztfk["Roster and lti<br>13 collections"]
     ga_5a4ggdspxcnw["Learn and credentials<br>24 collections"]
     ga_6ofbzqpdi253["Actions and diagram import<br>25 collections"]
@@ -31,14 +31,14 @@ flowchart LR
   ga_s4nie3j6gogc ~~~ ga_wifoin3k7uwp ~~~ ga_zmhwxzgwxfg6
 ```
 
-As of Slatebox/slatebox @ 0f7dd2e.
+As of Slatebox/slatebox @ 9a65bfb.
 
 Collections by the part of the code that keeps them; each box links to that part's container.
 
-MongoDB: 3 smaller groups of collections are shown together.
+Main database: 3 smaller groups of collections are shown together.
 
 Icons from Noun Project (public domain): bucket by OCHA Visual.
 
 ## Parts
 
-- **MongoDB** (mongo): Keeps the data.
+- **Main database** (mongo): Keeps the data.

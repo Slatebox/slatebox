@@ -8,7 +8,7 @@ What Slatebox/slatebox builds.
 
 ```mermaid
 flowchart LR
-  ga_346fqiazr2tn["Admins"]
+  ga_346fqiazr2tn["Administrators"]
   ga_b7zmjkul2w3n["Cloud services"]
   ga_bloi6wd4ll5s["Users"]
   ga_dt4nsc42i5oy["Work tools"]
@@ -27,7 +27,7 @@ flowchart LR
   ga_w4efu2jxei73 -->|"reads code [HTTPS]"| ga_sdgyot4mqbhf
 ```
 
-As of Slatebox/slatebox @ 0f7dd2e.
+As of Slatebox/slatebox @ 9a65bfb.
 
 Slatebox: What Slatebox/slatebox builds.
 
@@ -37,7 +37,7 @@ Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Globe by Judith
 
 - **Users**: People who use it in the browser.
 - **Outside agents**: Agents and tools that use it through MCP or its API.
-- **Admins**: People who install and run it.
+- **Administrators**: People who install and run it.
 - **Work tools**: Google Workspace, Slack, Linear and Microsoft 365.
 - **Model providers**: Anthropic, OpenAI, Cohere, Google Gemini and Meta models.
 - **Video calls**: Daily.co and Zoom.
@@ -52,6 +52,6 @@ Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Globe by Judith
 
 ## About these files
 
-Each page draws one view of the architecture as a Mermaid diagram, kept by Slatebox's Living architecture from Slatebox/slatebox as of 0f7dd2e. The same diagrams are in `.mmd` files beside these pages, for tools.
+Each page draws one view of the architecture as a Mermaid diagram, kept by Slatebox's Living architecture from Slatebox/slatebox as of 9a65bfb. The same diagrams are in `.mmd` files beside these pages, for tools.
 
 The architecture in words: [SPEC.md](SPEC.md).

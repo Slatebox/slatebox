@@ -1,8 +1,8 @@
 <!-- Kept by Slatebox (Living architecture) from the slates of "Slatebox". Change the code or the slates, not this file: the next update replaces it. -->
 
-Up: [App server](../components/app-server.md)
+Up: [Main application server](../components/main-application-server.md)
 
-Path: [Slatebox](../README.md) › [Containers](../containers.md) › [App server](../components/app-server.md) › Learn and credentials modules
+Path: [Slatebox](../README.md) › [Containers](../containers.md) › [Main application server](../components/main-application-server.md) › Learn and credentials modules
 
 # Learn and credentials: modules
 
@@ -26,7 +26,7 @@ flowchart LR
   ga_qztjq6cxu5uv <-->|"reads and writes"| ga_sw5pi4tpol4o
 ```
 
-As of Slatebox/slatebox @ 0f7dd2e.
+As of Slatebox/slatebox @ 9a65bfb.
 
 Learn and credentials: Code in web/app/server/attestations and web/app/server/credentials and more. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 

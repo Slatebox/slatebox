@@ -12,7 +12,7 @@ Connectors for automation tools.
 
 ```mermaid
 flowchart LR
-  ga_7raef7lcg7iv["App server<br>[Meteor on Node]<br>12 components"]
+  ga_7raef7lcg7iv["Main application server<br>[Meteor on Node]<br>12 components"]
   subgraph ga_e3owmpscik2a["Automation connectors [n8n-nodes-slatebox, zapier-slatebox]"]
     ga_5xcupxdewksr("Searches")
     ga_jnaa2kj7ofqp("Zapier and creates")
@@ -31,7 +31,7 @@ flowchart LR
   ga_tlmwpeq6srnn -->|"uses [HTTPS]"| ga_sdgyot4mqbhf
 ```
 
-As of Slatebox/slatebox @ 0f7dd2e.
+As of Slatebox/slatebox @ 9a65bfb.
 
 Automation connectors: Connectors for automation tools. Each part links to its folder on GitHub.
 

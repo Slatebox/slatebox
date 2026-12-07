@@ -10,21 +10,21 @@ The parts that run or ship, each on its own.
 
 ```mermaid
 flowchart LR
-  ga_346fqiazr2tn["Admins"]
+  ga_346fqiazr2tn["Administrators"]
   ga_bloi6wd4ll5s["Users"]
   ga_fq5strccolt5["Outside agents"]
   subgraph ga_htrbpsfwbblc["Shipped to developers"]
     ga_fqdnwzaceawh[/"MCP server<br>[slatebox-mcp]"/]
     ga_kl7cqwgxwwzy["Automation connectors<br>[n8n-nodes-slatebox, zapier-slatebox]<br>5 components"]
-    ga_m7oufy5n25kc["Command-line tools<br>[create-slatebox, slatebox]<br>5 components"]
+    ga_m7oufy5n25kc["Command line tools<br>[create-slatebox, slatebox]<br>5 components"]
   end
   ga_t5qgodsapgam["Outside services<br>5 on System context"]
   subgraph ga_yz3ig45h6su7["Slatebox"]
-    ga_2bvxn4gkzayh["Collab relay"]
-    ga_3xpww4fulkp3["Keycloak SSO<br>[Keycloak]"]
-    ga_7raef7lcg7iv["App server<br>[Meteor on Node]<br>12 components"]
-    ga_grdjte5oa7ao["Proxy<br>[caddy]"]
-    ga_jhxn5tqfruyx["MongoDB<br>[mongo]<br>Collections"]
+    ga_2bvxn4gkzayh["Real time sync"]
+    ga_3xpww4fulkp3["Company sign in<br>[Keycloak]"]
+    ga_7raef7lcg7iv["Main application server<br>[Meteor on Node]<br>12 components"]
+    ga_grdjte5oa7ao["Request router<br>[caddy]"]
+    ga_jhxn5tqfruyx["Main database<br>[mongo]<br>Collections"]
     ga_rhv4wnbz5f5f["Browser app<br>[Meteor client]<br>12 components"]
     ga_zpvpufbcnhai("Database setup<br>[mongo]")
   end
@@ -42,7 +42,7 @@ flowchart LR
   ga_zpvpufbcnhai -->|"sets up [MongoDB]"| ga_jhxn5tqfruyx
 ```
 
-As of Slatebox/slatebox @ 0f7dd2e.
+As of Slatebox/slatebox @ 9a65bfb.
 
 Drawn from the code's structure alone: the agent could not answer this time.
 
@@ -56,20 +56,20 @@ Caddy, MongoDB icons from Simple Icons (CC0 1.0); each is its owner's trademark.
 
 ## Parts
 
-- **Proxy** (caddy): Takes requests in and routes them.
+- **Request router** (caddy): Takes requests in and routes them.
 - **Browser app** (Meteor client): What people use in the browser.
-- **App server** (Meteor on Node): Serves the app, its methods and its API.
-- **Collab relay**: Real-time sync between people and agents.
-- **MongoDB** (mongo): Keeps the data.
+- **Main application server** (Meteor on Node): Serves the app, its methods and its API.
+- **Real time sync**: Real-time sync between people and agents.
+- **Main database** (mongo): Keeps the data.
 - **Database setup** (mongo): Runs once at start-up and exits.
-- **Keycloak SSO** (Keycloak): Company sign-in, off until enabled.
+- **Company sign in** (Keycloak): Company sign-in, off until enabled.
 - **Automation connectors** (n8n-nodes-slatebox, zapier-slatebox): Connectors for automation tools.
-- **Command-line tools** (create-slatebox, slatebox): Command-line tools people install and run.
+- **Command line tools** (create-slatebox, slatebox): Command-line tools people install and run.
 - **MCP server** (slatebox-mcp): Lets outside agents use it through MCP tools.
 
 ## Drill into
 
 - [Browser app](components/browser-app.md): What people use in the browser.
-- [App server](components/app-server.md): Serves the app, its methods and its API.
+- [Main application server](components/main-application-server.md): Serves the app, its methods and its API.
 - [Automation connectors](components/automation-connectors.md): Connectors for automation tools.
-- [Command-line tools](components/command-line-tools.md): Command-line tools people install and run.
+- [Command line tools](components/command-line-tools.md): Command-line tools people install and run.

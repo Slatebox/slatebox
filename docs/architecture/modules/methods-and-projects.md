@@ -1,8 +1,8 @@
 <!-- Kept by Slatebox (Living architecture) from the slates of "Slatebox". Change the code or the slates, not this file: the next update replaces it. -->
 
-Up: [App server](../components/app-server.md)
+Up: [Main application server](../components/main-application-server.md)
 
-Path: [Slatebox](../README.md) › [Containers](../containers.md) › [App server](../components/app-server.md) › Methods and projects modules
+Path: [Slatebox](../README.md) › [Containers](../containers.md) › [Main application server](../components/main-application-server.md) › Methods and projects modules
 
 # Methods and projects: modules
 
@@ -42,7 +42,7 @@ flowchart LR
   ga_yvwq3mrzka3p -->|"reads and writes"| ga_zkycz57hy3cj
 ```
 
-As of Slatebox/slatebox @ 0f7dd2e.
+As of Slatebox/slatebox @ 9a65bfb.
 
 Methods and projects: Methods for admin, architecturePublic, business and canvasConversation and more. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 

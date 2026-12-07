@@ -21,7 +21,7 @@ flowchart LR
   ga_hvlhdalpme5g -->|"uses"| ga_5wtgsdrjruip
 ```
 
-As of Slatebox/slatebox @ 0f7dd2e.
+As of Slatebox/slatebox @ 9a65bfb.
 
 Interface and pages: Code in web/app/client and web/app/imports/api/education and more. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 

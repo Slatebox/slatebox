@@ -25,7 +25,7 @@ flowchart LR
   ga_wjyeixqnl2iu -->|"uses"| ga_xxq4g4vl6ckt
 ```
 
-As of Slatebox/slatebox @ 0f7dd2e.
+As of Slatebox/slatebox @ 9a65bfb.
 
 Shared code and slate: Code in web/app/imports/api/billing and web/app/imports/api/common and more. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 

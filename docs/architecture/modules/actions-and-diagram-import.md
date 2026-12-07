@@ -1,8 +1,8 @@
 <!-- Kept by Slatebox (Living architecture) from the slates of "Slatebox". Change the code or the slates, not this file: the next update replaces it. -->
 
-Up: [App server](../components/app-server.md)
+Up: [Main application server](../components/main-application-server.md)
 
-Path: [Slatebox](../README.md) › [Containers](../containers.md) › [App server](../components/app-server.md) › Actions and diagram import modules
+Path: [Slatebox](../README.md) › [Containers](../containers.md) › [Main application server](../components/main-application-server.md) › Actions and diagram import modules
 
 # Actions and diagram import: modules
 
@@ -40,7 +40,7 @@ flowchart LR
   ga_qkgpzmfmld7f <-->|"reads and writes"| ga_7t5kq5iuywqp
 ```
 
-As of Slatebox/slatebox @ 0f7dd2e.
+As of Slatebox/slatebox @ 9a65bfb.
 
 Actions and diagram import: Methods for admin and chatActions. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 

@@ -25,7 +25,7 @@ flowchart LR
   ga_z42j5bbi34u4 -->|"shows"| ga_yqac6322uvih
 ```
 
-As of Slatebox/slatebox @ 0f7dd2e.
+As of Slatebox/slatebox @ 9a65bfb.
 
 Shared code and profile: Code in web/app/imports/ui/common and web/app/imports/ui/components/phones and more. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 

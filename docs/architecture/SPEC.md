@@ -2,7 +2,7 @@
 
 What Slatebox/slatebox builds.
 
-This file is kept by the Living architecture recipe from Slatebox/slatebox as of 0f7dd2e, drawn from the code's structure alone (no agent). Edits people make on the architecture slates are kept on the next update.
+This file is kept by the Living architecture recipe from Slatebox/slatebox as of 9a65bfb. Edits people make on the architecture slates are kept on the next update.
 
 ## System context
 
@@ -10,7 +10,7 @@ Who uses it:
 
 - **Users**: People who use it in the browser.
 - **Outside agents**: Agents and tools that use it through MCP or its API.
-- **Admins**: People who install and run it.
+- **Administrators**: People who install and run it.
 
 What it relies on outside itself:
 
@@ -26,15 +26,15 @@ The parts that run or ship, each on its own.
 
 | Part | What it does | Technology |
 | --- | --- | --- |
-| Proxy | Takes requests in and routes them. | caddy |
+| Request router | Takes requests in and routes them. | caddy |
 | [Browser app](https://app.slatebox.com/canvas/8fb5c81406?ref=github-arch&utm_campaign=slatebox.slatebox) | What people use in the browser. | Meteor client |
-| [App server](https://app.slatebox.com/canvas/99be7c66e1?ref=github-arch&utm_campaign=slatebox.slatebox) | Serves the app, its methods and its API. | Meteor on Node |
-| Collab relay | Real-time sync between people and agents. |   |
-| MongoDB | Keeps the data. | mongo |
+| [Main application server](https://app.slatebox.com/canvas/99be7c66e1?ref=github-arch&utm_campaign=slatebox.slatebox) | Serves the app, its methods and its API. | Meteor on Node |
+| Real time sync | Real-time sync between people and agents. |   |
+| Main database | Keeps the data. | mongo |
 | Database setup | Runs once at start-up and exits. | mongo |
-| Keycloak SSO | Company sign-in, off until enabled. | Keycloak |
+| Company sign in | Company sign-in, off until enabled. | Keycloak |
 | [Automation connectors](https://app.slatebox.com/canvas/7a633ea682?ref=github-arch&utm_campaign=slatebox.slatebox) | Connectors for automation tools. | n8n-nodes-slatebox, zapier-slatebox |
-| [Command-line tools](https://app.slatebox.com/canvas/11580cb428?ref=github-arch&utm_campaign=slatebox.slatebox) | Command-line tools people install and run. | create-slatebox, slatebox |
+| [Command line tools](https://app.slatebox.com/canvas/11580cb428?ref=github-arch&utm_campaign=slatebox.slatebox) | Command-line tools people install and run. | create-slatebox, slatebox |
 | MCP server | Lets outside agents use it through MCP tools. | slatebox-mcp |
 
 ### Browser app
@@ -54,7 +54,7 @@ What people use in the browser. 12 components.
 - **Recipes**: Code in enterprise/client/recipes. Folders: `enterprise/client/recipes`.
 - **Live**: Code in enterprise/client/live and enterprise/common. Folders: `enterprise/client/live`.
 
-### App server
+### Main application server
 
 Serves the app, its methods and its API. 12 components.
 
@@ -81,7 +81,7 @@ Connectors for automation tools. 5 components.
 - **Slatebox and credentials**: Code in packages/n8n-nodes-slatebox/credentials and packages/n8n-nodes-slatebox/nodes/Slatebox and more. Folders: `packages/n8n-nodes-slatebox/credentials` and `packages/n8n-nodes-slatebox/nodes`.
 - **Searches**: Code in integrations/zapier/searches. Folders: `integrations/zapier/searches`.
 
-### Command-line tools
+### Command line tools
 
 Command-line tools people install and run. 5 components.
 
@@ -93,16 +93,16 @@ Command-line tools people install and run. 5 components.
 
 ## How the parts talk
 
-- App server → Collab relay: routes requests to (HTTPS)
-- App server → MongoDB: reads and writes (MongoDB)
-- Automation connectors → App server: calls the API (HTTPS)
-- Browser app → App server: calls methods and subscribes (DDP)
-- Collab relay → MongoDB: reads and writes (MongoDB)
-- Database setup → MongoDB: sets up (MongoDB)
-- Proxy → App server: routes requests to (HTTPS)
-- Admins → Command-line tools: installs and upgrades (shell)
+- Main application server → Real time sync: routes requests to (HTTPS)
+- Main application server → Main database: reads and writes (MongoDB)
+- Automation connectors → Main application server: calls the API (HTTPS)
+- Browser app → Main application server: calls methods and subscribes (DDP)
+- Real time sync → Main database: reads and writes (MongoDB)
+- Database setup → Main database: sets up (MongoDB)
+- Request router → Main application server: routes requests to (HTTPS)
+- Administrators → Command line tools: installs and upgrades (shell)
 - Outside agents → MCP server: calls tools (MCP)
-- Users → Proxy: works in the browser (HTTPS)
+- Users → Request router: works in the browser (HTTPS)
 
 Main links between components:
 

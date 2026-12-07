@@ -1,8 +1,8 @@
 <!-- Kept by Slatebox (Living architecture) from the slates of "Slatebox". Change the code or the slates, not this file: the next update replaces it. -->
 
-Up: [App server](../components/app-server.md)
+Up: [Main application server](../components/main-application-server.md)
 
-Path: [Slatebox](../README.md) › [Containers](../containers.md) › [App server](../components/app-server.md) › Enterprise server and live modules
+Path: [Slatebox](../README.md) › [Containers](../containers.md) › [Main application server](../components/main-application-server.md) › Enterprise server and live modules
 
 # Enterprise server and live: modules
 
@@ -42,7 +42,7 @@ flowchart LR
   ga_w6hyxnfetcqn -->|"reads and writes"| ga_alsbj4n3wsp2
 ```
 
-As of Slatebox/slatebox @ 0f7dd2e.
+As of Slatebox/slatebox @ 9a65bfb.
 
 Enterprise server and live: Code in enterprise/common and enterprise/infra-agent/kubernetes and more. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 

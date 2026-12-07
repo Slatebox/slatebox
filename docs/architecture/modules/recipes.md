@@ -1,8 +1,8 @@
 <!-- Kept by Slatebox (Living architecture) from the slates of "Slatebox". Change the code or the slates, not this file: the next update replaces it. -->
 
-Up: [App server](../components/app-server.md)
+Up: [Main application server](../components/main-application-server.md)
 
-Path: [Slatebox](../README.md) › [Containers](../containers.md) › [App server](../components/app-server.md) › Recipes modules
+Path: [Slatebox](../README.md) › [Containers](../containers.md) › [Main application server](../components/main-application-server.md) › Recipes modules
 
 # Recipes: modules
 
@@ -40,7 +40,7 @@ flowchart LR
   ga_twn5fxkecnnt -->|"uses"| ga_sdeorclnfcer
 ```
 
-As of Slatebox/slatebox @ 0f7dd2e.
+As of Slatebox/slatebox @ 9a65bfb.
 
 Recipes: Code in enterprise/recipes. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 

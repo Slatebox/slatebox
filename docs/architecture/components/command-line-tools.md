@@ -2,9 +2,9 @@
 
 Up: [Containers](../containers.md)
 
-Path: [Slatebox](../README.md) › [Containers](../containers.md) › Command-line tools
+Path: [Slatebox](../README.md) › [Containers](../containers.md) › Command line tools
 
-# Command-line tools: components
+# Command line tools: components
 
 Command-line tools people install and run.
 
@@ -12,10 +12,10 @@ Command-line tools people install and run.
 
 ```mermaid
 flowchart LR
-  ga_346fqiazr2tn["Admins"]
+  ga_346fqiazr2tn["Administrators"]
   ga_b7zmjkul2w3n["Cloud services"]
   ga_eqresjlaffil["Model providers"]
-  subgraph ga_juo37t3pz32k["Command-line tools [create-slatebox, slatebox]"]
+  subgraph ga_juo37t3pz32k["Command line tools [create-slatebox, slatebox]"]
     ga_4b7r3dibbibx("Slatebox")
     ga_llur4cahp5lt("Updater")
     ga_nru6wp33mp23("Render")
@@ -35,9 +35,9 @@ flowchart LR
   ga_wq5mxorkmc3x -->|"uses"| ga_nru6wp33mp23
 ```
 
-As of Slatebox/slatebox @ 0f7dd2e.
+As of Slatebox/slatebox @ 9a65bfb.
 
-Command-line tools: Command-line tools people install and run. Each part links to its folder on GitHub.
+Command line tools: Command-line tools people install and run. Each part links to its folder on GitHub.
 
 Not drawn: single-import links.
 

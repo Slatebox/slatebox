@@ -12,7 +12,7 @@ What people use in the browser.
 
 ```mermaid
 flowchart LR
-  ga_7raef7lcg7iv["App server<br>[Meteor on Node]<br>12 components"]
+  ga_7raef7lcg7iv["Main application server<br>[Meteor on Node]<br>12 components"]
   ga_dt4nsc42i5oy["Work tools"]
   subgraph ga_nimkdlxuwktn["Browser app [Meteor client]"]
     ga_45446wo7p36p["Shared code and slate<br>5 modules"]
@@ -49,7 +49,7 @@ flowchart LR
   ga_5fs7fv2g47y2 ~~~ ga_g2fbyw3bk2jg ~~~ ga_pm2aeqk72b2q ~~~ ga_vupanntxrqzu
 ```
 
-As of Slatebox/slatebox @ 0f7dd2e.
+As of Slatebox/slatebox @ 9a65bfb.
 
 Browser app: What people use in the browser. A part with modules opens them; the others link to their folder on GitHub.
 

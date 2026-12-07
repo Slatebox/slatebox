@@ -21,7 +21,7 @@ flowchart LR
   ga_xqipcb445mp6 -->|"uses"| ga_bye5w5mfaq2t
 ```
 
-As of Slatebox/slatebox @ 0f7dd2e.
+As of Slatebox/slatebox @ 9a65bfb.
 
 Billing and teams: Code in web/app/imports/api/business and web/app/imports/api/pro and more. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 
