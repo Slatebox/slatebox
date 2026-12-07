@@ -4,7 +4,7 @@
 import React, { Suspense, lazy, useEffect } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { recipeInstallPath } from '../api/common/login-return.mjs'
-import { Navigate, Route, Routes, useParams, useSearchParams } from './router'
+import { Navigate, Route, Routes, useLocation, useParams, useSearchParams } from './router'
 import { infographicsPath } from './components/library/gallery/galleryCopy.mjs'
 import { infographicsHiddenHere } from '../api/common/infographics/flag.mjs'
 import { useTracker } from 'meteor/react-meteor-data'
@@ -20,7 +20,7 @@ import CONSTANTS from '../api/common/constants'
 import CSSUnicorn from './components/ai/Unicorn'
 import { enterpriseState } from '../api/common/edition.mjs'
 import { installConnectOn } from '../api/common/connect-protocol.mjs'
-import { signedOutPath } from '../api/client/signOut'
+import { signedOutTarget } from '../api/client/signOut'
 import EnterpriseSlot from './common/EnterpriseSlot'
 
 // Pages a first visit never opens (a slate, the start page and My Slates stay in the first load): each loads
@@ -114,11 +114,13 @@ function RecipeNewRedirect() {
 }
 
 function PrivateRoute({ children }) {
+  const { search } = useLocation()
   const isAuthorized =
     Meteor.loggingIn && (Meteor.loggingIn() || Meteor.userId())
-  // Someone who signed out goes to the sign-in page; a first visit starts as a guest.
+  // Someone who signed out goes to the sign-in page; a first visit starts as a guest, keeping its ?ref= (a launch
+  // welcome reads it: slatebox.com's "Open app" lands here with ?ref=producthunt).
   if (!isAuthorized) {
-    return <Navigate to={signedOutPath()} replace />
+    return <Navigate to={signedOutTarget(search)} replace />
   }
 
   return children

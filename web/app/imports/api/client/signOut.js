@@ -5,7 +5,7 @@ import { Tracker } from 'meteor/tracker'
 import { useLocation, useNavigationType } from '../../ui/router'
 import { forgetDevice } from './offlineDevice'
 import {
-  afterLogout, clearSession, clearSignedOut, forgetMember, isSignedOut, markSignedOut, mayStartGuest, noAccountPath,
+  afterLogout, clearSession, clearSignedOut, forgetMember, isSignedOut, markSignedOut, mayStartGuest, noAccountPath, noAccountTarget,
   rememberMember, signOutAndLeave, storedMember, SIGN_IN_PATH,
 } from '../common/sign-out.mjs'
 
@@ -42,6 +42,8 @@ export function logoutQuietly(callback) {
 }
 
 export const signedOutPath = () => noAccountPath(storage())
+/** signedOutPath with a first visit's arrival tags (?ref=hn) carried to the start page. */
+export const signedOutTarget = (search) => noAccountTarget(storage(), search)
 export const signedOut = () => isSignedOut(storage())
 
 // The first place this page load showed, for telling a fresh visit from Back.
