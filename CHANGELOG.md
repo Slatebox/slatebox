@@ -20,6 +20,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.17.1] - 2026-12-07
+
+### Added
+
+- **library:** three site demo decks as built-in library items (night-shift, trail-crew, self-host) ([205a48ea](https://github.com/Slatebox/slatebox/commit/205a48ea18706d0bf7d82a56882bff14abcc1c2e))
+
 ## [2.17.0] - 2026-12-07
 
 ### Changed
@@ -3075,7 +3081,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.17.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.17.1...HEAD
+[2.17.1]: https://github.com/Slatebox/slatebox/compare/v2.17.0...v2.17.1
 [2.17.0]: https://github.com/Slatebox/slatebox/compare/v2.16.0...v2.17.0
 [2.16.0]: https://github.com/Slatebox/slatebox/compare/v2.15.5...v2.16.0
 [2.15.5]: https://github.com/Slatebox/slatebox/compare/v2.15.4...v2.15.5
