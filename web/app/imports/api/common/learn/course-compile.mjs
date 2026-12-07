@@ -49,7 +49,7 @@ import { DEFAULT_TYPE, ERA_PALETTES, sceneTokens, validateScript, ARTIFACT_WORDS
 import { RATING_PROMPT } from './recall.mjs'
 import {
   BOARD_TITLE_ROOM, artNote, backdrop, boardFootprint, boardScope, boxOf, gradient, gridColumns, noteId, paintOrder, panel, placeGrid, shift,
-  LINE_HEIGHT as LINE, textHeight, unionBox, videoNote, words,
+  LINE_HEIGHT as LINE, courseVideoExtras, textHeight, unionBox, videoNote, words,
 } from './course-layout.mjs'
 import { RATING_STATION, STATION_KINDS, checkQuestions, groupMembers, isCheckGroup, stationBoard } from './course-stations.mjs'
 import { PHONE, phoneHead, phoneStation, placePhoneColumn } from './course-phone.mjs'
@@ -643,7 +643,7 @@ function roomCell(room, era, ctx) {
     const vid = (part) => noteId(v.id, part)
     const parsed = parseMediaUrl(v.media.url)
     const vh = Math.round(RW * 9 / 16)
-    const media = { ...parsed, title: text(v.media.title).slice(0, 200), author: text(v.media.publisher).slice(0, 120) }
+    const media = { ...parsed, title: text(v.media.title).slice(0, 200), author: text(v.media.publisher).slice(0, 120), ...courseVideoExtras(parsed, v.media) }
     body.push(videoNote(vid('video'), RX, ry, RW, vh, media))
     c.media.push({ note: vid('video'), provider: parsed.provider, id: parsed.id })
     const cap = [v.title, v.media.publisher].filter(Boolean).join(' · ')
@@ -812,7 +812,7 @@ function looseCell(step, era, ctx) {
   const id = (part) => noteId(step.id, part)
   if (step.kind === 'video') {
     const parsed = parseMediaUrl(step.media.url)
-    const media = { ...parsed, title: text(step.media.title).slice(0, 200), author: text(step.media.publisher).slice(0, 120) }
+    const media = { ...parsed, title: text(step.media.title).slice(0, 200), author: text(step.media.publisher).slice(0, 120), ...courseVideoExtras(parsed, step.media) }
     c.nodes.push(panel(id('card'), 0, 0, 1040, 680, { fill: p.bg2, edge: p.accent, edgeWidth: 2, edgeOpacity: 0.4 }))
     c.nodes.push(videoNote(id('video'), 40, 40, 960, 540, media))
     c.media.push({ note: id('video'), provider: parsed.provider, id: parsed.id })

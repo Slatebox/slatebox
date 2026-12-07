@@ -216,6 +216,7 @@ export const segment = (stepId, era, media, title, what, tag = '') => ({
   // the heading under the player carries the range, so the learner knows where to stop
   id: `v-${stepId}${tag}`, pathStepId: stepId, era, kind: 'video', title: `${title} · ${clock(media.start)} to ${clock(media.end)}`, slateRef: stepId,
   caption: `${what} Watch ${clock(media.start)} to ${clock(media.end)}.`,
-  media: { url: media.url, title: media.title, publisher: media.publisher, credit: media.credit, verifiedAt: VERIFIED },
+  // start and end: the clip, so the video note names its times and YouTube's player stops at the end
+  media: { url: media.url, title: media.title, publisher: media.publisher, credit: media.credit, verifiedAt: VERIFIED, start: media.start, end: media.end },
   credits: [{ what: `Lecture: ${media.title}`, who: media.publisher, license: 'Embedded with YouTube\'s own player (YouTube Terms of Service); not copied or rehosted', url: media.url }],
 })
