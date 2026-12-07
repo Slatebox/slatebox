@@ -20,6 +20,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.15.5] - 2026-12-07
+
+### Fixed
+
+- **chat:** "is diagrams as code synced" asks the sync status ([936f086c](https://github.com/Slatebox/slatebox/commit/936f086c497d4c3e204ee0d83271c5487cf14c8e))
+
 ## [2.15.4] - 2026-12-07
 
 ### Fixed
@@ -3036,7 +3042,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.15.4...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.15.5...HEAD
+[2.15.5]: https://github.com/Slatebox/slatebox/compare/v2.15.4...v2.15.5
 [2.15.4]: https://github.com/Slatebox/slatebox/compare/v2.15.3...v2.15.4
 [2.15.3]: https://github.com/Slatebox/slatebox/compare/v2.15.2...v2.15.3
 [2.15.2]: https://github.com/Slatebox/slatebox/compare/v2.15.1...v2.15.2
