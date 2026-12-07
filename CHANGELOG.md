@@ -20,6 +20,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.13.11] - 2026-12-07
+
+### Added
+
+- **library:** catalog wave 3: four decks and six infographics (owner-greenlit, no per-item review) ([a436e9b9](https://github.com/Slatebox/slatebox/commit/a436e9b92202cf0f9e998b4abff40c4763989aea))
+
 ## [2.13.10] - 2026-12-06
 
 ### Fixed
@@ -2921,7 +2927,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.13.10...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.13.11...HEAD
+[2.13.11]: https://github.com/Slatebox/slatebox/compare/v2.13.10...v2.13.11
 [2.13.10]: https://github.com/Slatebox/slatebox/compare/v2.13.9...v2.13.10
 [2.13.9]: https://github.com/Slatebox/slatebox/compare/v2.13.8...v2.13.9
 [2.13.8]: https://github.com/Slatebox/slatebox/compare/v2.13.7...v2.13.8
