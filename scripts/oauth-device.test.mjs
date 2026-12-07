@@ -8,6 +8,10 @@ import express from 'express'
 import {
   createDeviceFlow,
   DEVICE_GRANT,
+  DIAGRAMS_ACTIONS,
+  DIAGRAMS_REFUSAL,
+  DIAGRAMS_RESOURCE_PATH,
+  DIAGRAMS_SCOPES,
   MOVE_ACTIONS,
   MOVE_SCOPES,
   DeviceError,
@@ -21,6 +25,13 @@ import {
 import { mountDeviceFlow } from '../web/app/server/oauth/routes.mjs'
 import { API_TOKEN_SCOPES, createApiTokenService, hashApiToken } from '../web/app/server/api-token-core.mjs'
 import { deviceCodeFromQuery, loginDestination, recalledLoginReturn, rememberLoginReturn } from '../web/app/imports/api/common/login-return.mjs'
+import { apiAudiences } from '../web/app/server/oauth/viewer.mjs'
+import { principalFromToken } from '../web/app/server/actions/principal.mjs'
+import { mountHttp } from '../web/app/server/actions/http.mjs'
+import { gatedRegistry } from '../web/app/server/exec/system.mjs'
+import { makeExecWorld } from './exec-test-world.mjs'
+import { memoryMeteorCollection } from './action-test-stores.mjs'
+import { projectWorld } from './project-test-stores.mjs'
 
 const matches = (doc, selector) => Object.entries(selector).every(([key, want]) => (want === null ? doc[key] == null : doc[key] === want))
 function collection() {
@@ -148,7 +159,8 @@ test('slow_down, denied, expired, unknown clients and scopes', async () => {
   assert.equal(await errorOf(w.device.poll({ clientId: 'slatebox-cli', deviceCode: late.device_code })), 'expired_token')
   assert.equal(await w.device.describe({ userCode: code(late), user: { _id: 'ada' } }), null)
   assert.equal(await errorOf(w.device.authorize({ clientId: 'someone-else' })), 'invalid_client')
-  assert.equal(await errorOf(w.device.authorize({ clientId: 'slatebox-cli', scope: 'slates:write' })), 'invalid_scope')
+  // slates:write alone is a diagrams sign-in now (a subset of its scopes); a scope no purpose names is refused
+  assert.equal(await errorOf(w.device.authorize({ clientId: 'slatebox-cli', scope: 'slates:delete' })), 'invalid_scope')
   assert.equal(await errorOf(w.device.poll({ clientId: 'slatebox-cli', deviceCode: 'made-up' })), 'invalid_grant')
   // A guest or a signed-out page cannot approve; a disabled account's approval never issues.
   const another = await w.device.authorize({ clientId: 'slatebox-cli' })
@@ -329,4 +341,128 @@ test('/device shows the refusal and its reason instead of "Approved", and asks f
   assert.match(refused, /\{outcome\.message \|\|/)
   assert.doesNotMatch(refused, /Approved/)
   assert.ok(page.indexOf("outcome?.state === 'refused'") < page.indexOf("title={done === 'approved' ? 'Approved'"), 'the refusal is checked before the plain Approved')
+})
+
+// ---- a coding agent's diagrams (`npx slatebox-mcp connect`, the diagram round trip): one sign-in per
+// computer, 90 days, six actions on /api/v1 and nothing else, offered on Cloud and self-host alike
+
+test('a diagrams sign-in: "Slatebox CLI" asks for the four scopes, and its 90-day sbo_ token is bound to /api/v1/diagrams', async () => {
+  const w = world()
+  assert.deepEqual([...DIAGRAMS_SCOPES], ['slates:read', 'slates:write', 'projects:read', 'projects:write'])
+  assert.deepEqual([...DIAGRAMS_ACTIONS], ['account.get', 'projects.list', 'projects.create', 'slates.importMermaid', 'slates.get', 'comments.list'])
+  assert.equal(DIAGRAMS_RESOURCE_PATH, '/api/v1/diagrams')
+  const answer = await w.device.authorize({ clientId: 'slatebox-cli', scope: 'slates:read slates:write projects:read projects:write', label: 'tims-mbp' })
+  assert.equal(answer.interval, 5)
+  assert.equal(answer.expires_in, 600)
+  const shown = await w.device.describe({ userCode: code(answer), user: { _id: 'ada' } })
+  assert.equal(shown.client, 'Slatebox CLI')
+  assert.equal(shown.title, 'Show your coding agent\'s diagrams on Slatebox')
+  assert.deepEqual(shown.grants, [
+    'read the slates your coding agent draws, with your comments on them',
+    'draw and update diagrams from your coding agent on your slates',
+    'see your projects, to pick where the diagrams go',
+    'make a project for the diagrams',
+  ])
+  assert.match(shown.cannot, /share, delete or invite/)
+  assert.match(shown.cannot, /never reads your prompts or code/)
+  // No outcome to follow: the command itself says what came of it.
+  assert.deepEqual(await w.device.decide({ userCode: code(answer), user: { _id: 'ada' }, allow: true }), { status: 'approved' })
+  const token = await w.device.poll({ clientId: 'slatebox-cli', deviceCode: answer.device_code })
+  assert.match(token.access_token, /^sbo_[0-9a-f]{8}_/)
+  assert.deepEqual([token.token_type, token.expires_in, token.scope, token.refresh_token], ['Bearer', 7_776_000, 'slates:read slates:write projects:read projects:write', undefined])
+  const row = w.apiTokens.docs.at(-1)
+  assert.equal(row.resource, 'https://app.slatebox.com/api/v1/diagrams')
+  assert.equal(row.resource, w.device.resourceFor('slatebox-cli', 'diagrams'))
+  assert.equal(row.name, 'Slatebox CLI: diagrams on tims-mbp', 'what Profile › Developer › Connected apps lists')
+  assert.equal(row.expiresAt, w.now() + 90 * 86_400_000)
+  assert.equal(row.refreshExpiresAt, row.expiresAt, 'no refresh token')
+  // never mixed with another purpose's scopes
+  assert.equal(await errorOf(w.device.authorize({ clientId: 'slatebox-cli', scope: 'slates:read team:move' })), 'invalid_scope')
+  assert.equal(await errorOf(w.device.authorize({ clientId: 'slatebox-cli', scope: 'slates:read slates:share' })), 'invalid_scope')
+})
+
+test('diagrams are offered on a self-hosted server too: the wiring offers them with cloudOn() false, and nothing else is', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const wiring = await readFile(new URL('../web/app/server/oauth/meteor.js', import.meta.url), 'utf8')
+  // diagrams come before (and outside) the Cloud check
+  assert.match(wiring, /enabled: \(purpose\) => purpose === 'diagrams' \|\| \(cloudOn\(\) && /)
+  // a self-hosted server as that wiring sees it: only diagrams
+  const self = world({ offered: ['diagrams'] })
+  const answer = await self.device.authorize({ clientId: 'slatebox-cli', scope: 'slates:read slates:write projects:read projects:write' })
+  assert.match(answer.user_code, /^[A-Z]{4}-[A-Z]{4}$/)
+  assert.equal(await errorOf(self.device.authorize({ clientId: 'slatebox-cli', scope: 'team:export team:move' })), 'invalid_scope')
+  assert.equal(await errorOf(self.device.authorize({ clientId: 'slatebox-cli', scope: 'team-addresses' })), 'invalid_scope')
+  // the device routes and the /device page are mounted whatever is offered (routes.mjs, client/main.jsx)
+  const routes = await readFile(new URL('../web/app/server/oauth/routes.mjs', import.meta.url), 'utf8')
+  assert.match(routes, /if \(device\) mountDeviceFlow\(app/)
+  const main = await readFile(new URL('../web/app/client/main.jsx', import.meta.url), 'utf8')
+  assert.match(main, /<Route path="\/device" element=\{<DeviceSignIn \/>\} \/>/)
+})
+
+test('a diagrams token works on /api/v1 for exactly its six actions: anything else is 403 with the refusal, and /mcp never takes it', async (t) => {
+  const exec = makeExecWorld()
+  t.after(() => exec.close())
+  // the projects core on in-memory stores (project-test-stores.mjs), as server/projects/meteor.js wires it
+  exec.deps.projects = projectWorld({ users: [{ _id: 'owner', orgId: 't1', profile: { firstName: 'Ada' }, emails: [{ address: 'ada@example.test', verified: true }] }] }).core
+  // the reads and the new slate the round trip makes, as the viewer's world wires them (mobile-viewer.test.mjs)
+  exec.deps.loadUser ??= async (userId) => exec.users.docs.find((doc) => doc._id === userId) || null
+  exec.deps.appOrigin ??= () => 'https://slatebox.test'
+  exec.deps.comments ??= { list: async () => [] }
+  exec.deps.userName ??= async () => 'Ada'
+  let made = 0
+  exec.deps.newId ??= () => `rt-${(made += 1)}`
+  exec.deps.generateShareId ??= async () => `diagram${(made += 1)}`
+  const grants = memoryMeteorCollection('grant')
+  const origin = 'https://app.slatebox.test'
+  const device = createDeviceFlow({ grants, apiTokens: exec.tokens, users: exec.users, origin, counter: memoryWindowCounter() })
+  const answer = await device.authorize({ clientId: 'slatebox-cli', scope: DIAGRAMS_SCOPES.join(' '), label: 'box' })
+  await device.decide({ userCode: answer.user_code, user: { _id: 'owner' }, allow: true })
+  const { access_token: bearer } = await device.poll({ clientId: 'slatebox-cli', deviceCode: answer.device_code })
+  const service = createApiTokenService({
+    apiTokens: exec.tokens,
+    users: exec.users,
+    slates: { findOneAsync: async ({ shareId }) => exec.slate(shareId) },
+    slateAccess: { find: () => ({ fetchAsync: async () => [] }) },
+  })
+  // /api/v1 as server/actions/mount.js authenticates it
+  const audiences = apiAudiences({ origin, viewer: null })
+  assert.deepEqual(audiences[origin + DIAGRAMS_RESOURCE_PATH], { actions: [...DIAGRAMS_ACTIONS], refusal: DIAGRAMS_REFUSAL }, 'an agent\'s edits: no firstParty')
+  const authenticate = async (req) => principalFromToken(await service.authenticateApiRequest(req, { audience: Object.keys(audiences) }), { audiences })
+  const app = express()
+  mountHttp(app, gatedRegistry(exec.registry, exec.exec.gate), { express, authenticate })
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s))
+  })
+  t.after(() => new Promise((resolve) => server.close(resolve)))
+  const base = `http://127.0.0.1:${server.address().port}/api/v1`
+  const call = async (path, { method = 'GET', body } = {}) => {
+    const res = await fetch(base + path, { method, headers: { authorization: `Bearer ${bearer}`, ...(body && { 'content-type': 'application/json' }) }, body: body && JSON.stringify(body) })
+    return { status: res.status, body: await res.json().catch(() => null) }
+  }
+  const me = await call('/me')
+  assert.equal(me.status, 200, JSON.stringify(me.body))
+  for (const [what, path, init] of [
+    ['projects.list', '/projects'],
+    ['projects.create', '/projects', { method: 'POST', body: { name: 'Diagrams: slatebox' } }],
+    ['slates.importMermaid', '/slates/mermaid', { method: 'POST', body: { mermaid: 'flowchart LR\n  api["Api"] --> queue["Queue"]\n', name: 'slatebox · checkout' } }],
+    ['slates.get', '/slates/demo?fields=text,x,y'],
+    ['comments.list', '/slates/demo/comments?unresolved=true'],
+  ]) {
+    const got = await call(path, init)
+    assert.ok(got.status >= 200 && got.status < 300, `${what}: ${got.status} ${JSON.stringify(got.body)}`)
+  }
+  // Anything else: 403 with the refusal that says what this sign-in is for.
+  for (const [what, path, init] of [
+    ['slates.list', '/slates'],
+    ['exec', '/exec', { method: 'POST', body: { code: 'return 1' } }],
+    ['comments.add', '/slates/demo/comments', { method: 'POST', body: { text: 'hi' } }],
+  ]) {
+    const got = await call(path, init)
+    assert.equal(got.status, 403, `${what}: ${got.status} ${JSON.stringify(got.body)}`)
+    assert.ok(JSON.stringify(got.body).includes(DIAGRAMS_REFUSAL), `${what}: ${JSON.stringify(got.body)}`)
+  }
+  // /mcp (server/mcp/meteor.js: its own resource only) and a personal-token caller (no audience) never take it.
+  const req = { headers: { authorization: `Bearer ${bearer}` } }
+  assert.equal(await service.authenticateApiRequest(req, { audience: `${origin}/mcp` }), null)
+  assert.equal(await service.authenticateApiRequest(req), null)
 })
