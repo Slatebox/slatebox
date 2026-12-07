@@ -13,7 +13,11 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-07
+
 ### Highlights
+
+#### Highlights
 
 - **Your coding agent's diagrams on a slate.** `slatebox-mcp connect` wires Claude Code and Codex
   hooks into a project: the agent's ```mermaid blocks appear on a Slatebox slate, updated in place,
@@ -22,6 +26,15 @@ release's highlights.
   machine. The round trip's record lives in your config folder, never in the repo; flowcharts
   update in place and keep your renames, deletions and moves at every later revision; edits from
   anyone else who can edit the slate are never sent to your agent.
+
+### Added
+
+- **slatebox-mcp:** connect, status and disconnect for the coding-agent diagram round trip ([1601492a](https://github.com/Slatebox/slatebox/commit/1601492a7dea2426f9996ab71b3ab37ecd18cfdb))
+
+### Fixed
+
+- **slatebox-mcp:** round trip Stop hook runs in the foreground and detaches itself ([f2e8cbdc](https://github.com/Slatebox/slatebox/commit/f2e8cbdcba1d6a12b13cfa611291d11f5feb2983))
+- **slatebox-mcp:** round trip review fixes (state out of the repo, safer digest, lasting edits) ([75e098ce](https://github.com/Slatebox/slatebox/commit/75e098ce8a1141e22817ca8e796932817ad23b36))
 
 ## [0.20.16] - 2026-12-07
 
@@ -658,7 +671,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.16...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.21.0...HEAD
+[0.21.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.16...slatebox-mcp%400.21.0
 [0.20.16]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.15...slatebox-mcp%400.20.16
 [0.20.15]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.14...slatebox-mcp%400.20.15
 [0.20.14]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.13...slatebox-mcp%400.20.14
