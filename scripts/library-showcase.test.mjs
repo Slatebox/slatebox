@@ -1,4 +1,5 @@
-// The six presentations Slatebox built for the site's Presentations page, as library items (server/library/showcase.mjs):
+// The presentations Slatebox built for the site (the Presentations page's six, then the decks the site's other pages play;
+// the site sends every visitor who watches one to its library item's play page), as library items (server/library/showcase.mjs):
 // published, by Slatebox, each with its slate and the deck the app's own composer makes of its look; re-seeding
 // changes nothing; changed content is a new version; a presentation gone from the list is unpublished, never deleted;
 // the built-in components' seed leaves them alone. The slate IS the presentation: each is published wearing its style
@@ -22,15 +23,19 @@ import { STYLES } from "../web/app/imports/ui/components/presentations/presentat
 import { nativeSlateFromBrief } from "../web/app/imports/api/common/native-diagram-brief.mjs";
 import { DECOR_ROLES, wearStyle } from "../web/app/imports/ui/components/presentations/presentationBake.mjs";
 
-const SLUGS = ["launch-war-room", "checkout-postmortem", "investor-update", "trial-research", "roadmap-bets", "first-month"];
-const STYLE_OF = { "launch-war-room": "neon", "checkout-postmortem": "blueprint", "investor-update": "editorial", "trial-research": "sketch", "roadmap-bets": "voyage", "first-month": "journey" };
+const SIX = ["launch-war-room", "checkout-postmortem", "investor-update", "trial-research", "roadmap-bets", "first-month"];
+const SLUGS = [...SIX, "night-shift", "trail-crew", "self-host"];
+const STYLE_OF = {
+  "launch-war-room": "neon", "checkout-postmortem": "blueprint", "investor-update": "editorial", "trial-research": "sketch", "roadmap-bets": "voyage", "first-month": "journey",
+  "night-shift": "sketch", "trail-crew": "journey", "self-host": "neon",
+};
 let n = 0;
 const world = () => ({ items: libraryCollection(), versions: libraryCollection(), events: libraryCollection(), newId: () => "e" + ++n, now: () => Date.parse("2026-11-24T00:00:00Z") });
 const counts = (w) => ({ items: w.items.docs.length, versions: w.versions.docs.length, events: w.events.docs.length });
 // The bundled slate wearing its style, as the app's own code wears it.
 const wornOf = (entry) => wearStyle({ ...entry.slate, options: { ...entry.slate.options, name: entry.title } }, { id: entry.look.style }, { direction: entry.look.direction, name: entry.title });
 
-test("the bundled six: a slug, title, summary, slate and look each; every step names notes of its slate; a style the app has", () => {
+test("the bundled presentations: a slug, title, summary, slate and look each; every step names notes of its slate; a style the app has", () => {
   assert.deepEqual(showcasePresentations.map((entry) => entry.slug), SLUGS);
   for (const entry of showcasePresentations) {
     assert.match(entry.slug, /^[a-z0-9][a-z0-9-]*$/);
@@ -57,11 +62,11 @@ test("the app's copy matches the site's files (SITE_DIR)", { skip: !siteDir || !
   }
 });
 
-test("seeding publishes six presentations by Slatebox, each with its slate and the deck the app composes in its style", async () => {
+test("seeding publishes every bundled presentation by Slatebox, each with its slate and the deck the app composes in its style", async () => {
   const w = world();
   const report = await seedShowcase(w);
   assert.deepEqual(report.created, SLUGS.map((slug) => SHOWCASE_PREFIX + slug));
-  assert.equal(w.items.docs.length, 6);
+  assert.equal(w.items.docs.length, SLUGS.length);
   for (const entry of showcasePresentations) {
     const item = await w.items.findOne({ slug: entry.slug });
     assert.deepEqual([item._id, item.kind, item.origin, item.status, item.authorId, item.authorName, item.title, item.summary, item.publishedVersion],
@@ -96,12 +101,12 @@ test("seeding publishes six presentations by Slatebox, each with its slate and t
   }
 });
 
-test("seeding again changes nothing; the built-in components' seed leaves the six published", async () => {
+test("seeding again changes nothing; the built-in components' seed leaves them published", async () => {
   const w = world();
   await seedShowcase(w);
   const before = { ...counts(w), items: JSON.stringify(w.items.docs) };
   const again = await seedShowcase(w);
-  assert.equal(again.unchanged.length, 6);
+  assert.equal(again.unchanged.length, SLUGS.length);
   assert.deepEqual([again.created, again.updated, again.unpublished, again.skipped].map((list) => list.length), [0, 0, 0, 0]);
   assert.equal(JSON.stringify(w.items.docs), before.items);
   assert.deepEqual([w.versions.docs.length, w.events.docs.length], [before.versions, before.events]);
@@ -109,8 +114,8 @@ test("seeding again changes nothing; the built-in components' seed leaves the si
   const builtins = await seedBuiltins(w);
   assert.deepEqual(builtins.unpublished, []);
   const third = await seedShowcase(w);
-  assert.deepEqual([third.unchanged.length, third.unpublished.length], [6, 0]);
-  assert.equal(await w.items.countDocuments({ kind: "presentation", origin: "builtin", status: "published" }), 6);
+  assert.deepEqual([third.unchanged.length, third.unpublished.length], [SLUGS.length, 0]);
+  assert.equal(await w.items.countDocuments({ kind: "presentation", origin: "builtin", status: "published" }), SLUGS.length);
   assert.equal(new Set(w.items.docs.map((doc) => doc.slug)).size, w.items.docs.length, "no duplicate slugs");
 });
 
@@ -135,7 +140,7 @@ test("a changed summary or slate is a new published version; counts and earlier 
   const v3 = await w.versions.findOne({ itemId: id, n: 3 });
   assert.equal(v3.content.slate.nodes.find((node) => node.options.id === "golive").options.text, "09:30\nGo live");
   assert.ok(await w.versions.findOne({ itemId: id, n: 1 }), "earlier versions stay");
-  assert.equal((await seedShowcase({ ...w, presentations: edited })).unchanged.length, 6);
+  assert.equal((await seedShowcase({ ...w, presentations: edited })).unchanged.length, SLUGS.length);
 });
 
 // On the plain canvas no line crosses a note: each row is a chain (a heading, then its notes in order). A heading linked
@@ -171,7 +176,7 @@ function crossings(slate, { worn = false } = {}) {
   return found;
 }
 
-test("on the plain canvas no line of the six crosses a note (and the check sees one that does)", () => {
+test("on the plain canvas no line of the bundled presentations crosses a note (and the check sees one that does)", () => {
   const n = (id, x) => ({ options: { id, xPos: x, yPos: 0, width: 100, height: 60 }, relationships: { associations: [] } });
   const row = [n("head", 0), n("one", 150), n("two", 300)];
   row[0].relationships.associations.push({ id: "head-two", parentId: "head", childId: "two", lineType: "straight" });
@@ -183,6 +188,7 @@ test("a re-laid slate in the bundle updates the six already seeded in place: one
   const w = world();
   // What an earlier app seeded: each heading linked to every note in its row.
   const earlier = showcasePresentations.map((entry) => {
+    if (!SIX.includes(entry.slug)) return entry;
     const nodes = structuredClone(entry.slate.nodes);
     const byId = new Map(nodes.map((node) => [node.options.id, node]));
     // Re-point each row's chain at its heading (a heading is a note the root links to).
@@ -199,18 +205,18 @@ test("a re-laid slate in the bundle updates the six already seeded in place: one
   assert.ok(earlier.some((entry) => crossings(entry.slate).length), "the earlier slates crossed notes");
   await seedShowcase({ ...w, presentations: earlier });
   const report = await seedShowcase(w);
-  assert.deepEqual(report.updated, SLUGS.map((slug) => SHOWCASE_PREFIX + slug));
-  assert.deepEqual([report.created.length, report.skipped.length, report.unpublished.length], [0, 0, 0]);
-  assert.equal(w.items.docs.length, 6);
-  assert.equal(new Set(w.items.docs.map((doc) => doc.slug)).size, 6, "no duplicate slugs");
-  for (const entry of showcasePresentations) {
+  assert.deepEqual(report.updated, SIX.map((slug) => SHOWCASE_PREFIX + slug));
+  assert.deepEqual([report.created.length, report.skipped.length, report.unpublished.length, report.unchanged.length], [0, 0, 0, SLUGS.length - SIX.length]);
+  assert.equal(w.items.docs.length, SLUGS.length);
+  assert.equal(new Set(w.items.docs.map((doc) => doc.slug)).size, SLUGS.length, "no duplicate slugs");
+  for (const entry of showcasePresentations.filter((each) => SIX.includes(each.slug))) {
     const item = await w.items.findOne({ _id: SHOWCASE_PREFIX + entry.slug });
     assert.deepEqual([item.publishedVersion, item.versionCount], [2, 2], entry.slug);
     const published = await w.versions.findOne({ itemId: item._id, n: 2 });
     assert.deepEqual(published.content.slate.nodes, wornOf(entry).slate.nodes, entry.slug + ": the bundled slate, wearing its style, is the published one");
     assert.deepEqual(crossings(published.content.slate, { worn: true }), [], entry.slug);
   }
-  assert.equal((await seedShowcase(w)).unchanged.length, 6, "then unchanged");
+  assert.equal((await seedShowcase(w)).unchanged.length, SLUGS.length, "then unchanged");
 });
 
 test("a presentation gone from the list is unpublished with an event, never deleted, and comes back when it returns", async () => {
@@ -230,7 +236,7 @@ test("a slug another item holds is left to it", async () => {
   await w.items.insertOne({ _id: "someone", slug: "roadmap-bets", kind: "slate", origin: "user", status: "published" });
   const report = await seedShowcase(w);
   assert.deepEqual(report.skipped, [SHOWCASE_PREFIX + "roadmap-bets"]);
-  assert.equal(report.created.length, 5);
+  assert.equal(report.created.length, SLUGS.length - 1);
 });
 
 async function setup(t) {
