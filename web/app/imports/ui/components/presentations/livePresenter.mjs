@@ -23,6 +23,7 @@ import { litWithGround, slateNoteBoxes } from './presentationDim.mjs'
 import { LEARN_WORDS, backMove, beatWords, exploreLimits, matteRect, gateOpen, stopBox, gateWords, isDrag, keyAction, nextHeld, nextMove, skipBackMove, skipMove, stopBoards, stopWords, tapSide, visibleBox } from './learnMode.mjs'
 import { MOVE_FILL, beatDuration, beatIndex, playedBeats, restIndex } from '../../../api/common/learn/course-journey.mjs'
 import { CULLED, CULL_MIN_NOTES, cullView, pinView } from '../../common/viewCull.mjs'
+import { composeCamera } from '../../common/gpuCamera.mjs'
 
 const LOCKED = { allowDrag: false, allowMenu: false, allowContext: false, allowResize: false, showMenu: false }
 const CALM_MOTION = { arc: 'prezi', pace: 1, reveal: 'fade', rollMax: 0 }
@@ -249,6 +250,9 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   // "Node selected: …" on a card), which a learner should never hear (TEST keyboard walk K3, 2026-12-06). The player
   // says its own: the stop as it settles, the keyboard row's moves, the check strip's grade.
   if (learning && typeof slate.announce === 'function') slate.announce = () => {}
+  // The camera moves as one composited layer (gpuCamera.mjs): a flight, a pan or a zoom moves the picture on the GPU and
+  // the slate is drawn again once it settles. Attached before anything pins the view cull and before the slate loads.
+  const gpu = await composeCamera(slate, { storage: () => doc.defaultView?.localStorage })
   // The view cull (viewCull.mjs) on a big slate from the start, not once the whole slate has loaded and been measured
   // (course-perf 2026-12-07: gpt-from-scratch's 1,072 notes were all laid out, measured and styled before it came on,
   // 22-29 s at 4x CPU). Asked for before the slate loads, so its code arrives meanwhile; the engine sets aside what is far from
@@ -317,6 +321,8 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     const text = String(value)
     if (shown.get(key) === text) return
     shown.set(key, text)
+    // an instant write (hideOwn) fades nothing; the next change fades as before
+    if (el.style.transitionDuration && text !== '0') el.style.transitionDuration = ''
     el.style.opacity = text
   }
   function paint(index, { hideOwn = false, override = null } = {}) {
@@ -337,6 +343,19 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     lines.forEach((line, k) => {
       const on = !set || (set.has(line.getAttribute('data-source-node-id')) && set.has(line.getAttribute('data-target-node-id')))
       setOpacity(line, `line:${k}`, on ? 1 : override?.dim ?? step?.dim ?? dim)
+    })
+    return own
+  }
+
+  // The step's own notes set aside at once, without a fade, for a flight on the composited camera (the rest of the step's
+  // dims wait for it to land: goTo).
+  function hideOwn(index, override = null) {
+    const own = new Set(override ? (override.reveal || []) : (deck.steps[index]?.own || []))
+    own.forEach((id) => {
+      const el = nodeEl(id)
+      if (!el || shown.get(id) === '0') return
+      el.style.transitionDuration = '0s'
+      setOpacity(el, id, 0)
     })
     return own
   }
@@ -415,7 +434,10 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
       onStep?.({ index, step, ...said(), flying: false })
       return
     }
-    const own = paint(index, { hideOwn: true, override })
+    // With the composited camera the step's dims change once the camera lands: every note fading its opacity is a style
+    // pass over the SVG on the main thread each frame (course-perf 2026-12-07: about 4 s of style in 4 flights at 4x CPU,
+    // 13-19 fps), which a flight on the GPU no longer pays for anything else. The step's own notes leave at once.
+    const own = gpu ? hideOwn(index, override) : paint(index, { hideOwn: true, override })
     const controller = new AbortController()
     flight?.abort()
     flight = controller
@@ -440,6 +462,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
       flying -= 1
     }
     if (!landedHere()) return
+    if (gpu) paint(index, { hideOwn: true, override })
     rest()
     reveal(index, own, override)
     if (learner) learner.landed(index, b)
@@ -530,6 +553,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
 
   function destroy() {
     flight?.abort()
+    try { gpu?.destroy() } catch { /* gone */ }
     stopCentring?.()
     sizeWatch?.disconnect()
     learner?.destroy()
