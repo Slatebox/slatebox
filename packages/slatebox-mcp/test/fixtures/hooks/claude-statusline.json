@@ -1,0 +1,11 @@
+{
+  "hook_event_name": "Status",
+  "session_id": "11111111-2222-3333-4444-555555555555",
+  "transcript_path": "__TRANSCRIPT__",
+  "cwd": "__CWD__",
+  "model": { "id": "claude-opus-5-5", "display_name": "Opus" },
+  "workspace": { "current_dir": "__CWD__", "project_dir": "__CWD__" },
+  "version": "2.1.337",
+  "output_style": { "name": "default" },
+  "cost": { "total_cost_usd": 0, "total_duration_ms": 0 }
+}

@@ -13,6 +13,14 @@ release's highlights.
 
 ## [Unreleased]
 
+### Highlights
+
+- **Your coding agent's diagrams on a slate.** `slatebox-mcp connect` wires Claude Code and Codex
+  hooks into a project: the agent's ```mermaid blocks appear on a Slatebox slate, updated in place,
+  and your next message carries a short note of what you changed there. `status` and `disconnect`
+  go with it. Opt-in per project; only the redacted diagram text and the slate name leave your
+  machine.
+
 ## [0.20.16] - 2026-12-07
 
 ### Added
