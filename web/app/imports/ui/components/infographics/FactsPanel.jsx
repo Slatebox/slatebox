@@ -138,7 +138,7 @@ export default function FactsPanel({ open, onClose, shareId, canEdit = false, ve
         <Box sx={{ pt: 1.5, borderTop: 1, borderColor: 'divider' }}>
           <Button variant="outlined" size="small" onClick={askRelayout} disabled={relayout === 'busy'} data-facts-relayout="">{FACTS_WORDS.relayout}</Button>
           <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.75 }}>
-            {relayout === 'done' ? FACTS_WORDS.relayoutDone : relayout && relayout !== 'busy' && relayout !== 'failed' ? relayout : FACTS_WORDS.relayoutNote}
+            {({ done: FACTS_WORDS.relayoutDone, failed: FACTS_WORDS.relayoutFailed, busy: FACTS_WORDS.relayoutNote })[relayout] || relayout || FACTS_WORDS.relayoutNote}
           </Typography>
         </Box>
       )}

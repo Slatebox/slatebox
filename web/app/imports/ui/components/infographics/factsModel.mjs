@@ -10,10 +10,31 @@ const CITE_KEYS = ['cite', 'sbCite']
 /** The slate key of an infographic's provenance (contract.mjs SLATE_KEY). */
 const PROVENANCE_KEY = 'infographic'
 
+export const FACTS_WORDS = Object.freeze({
+  open: 'Facts and sources',
+  heading: 'Facts and sources',
+  note: 'Every number on this slate and where it comes from. Change one here or on the slate: it is one ordinary edit, and nothing else moves.',
+  unsourced: 'No source',
+  changed: 'Changed, source not confirmed',
+  edit: 'Edit',
+  save: 'Save',
+  cancel: 'Cancel',
+  number: 'Number',
+  sourceUrl: 'Source address',
+  sourceTitle: 'Source title',
+  relayout: 'Re-lay out from facts',
+  relayoutNote: 'The agent lays the page out again from these facts as a suggestion you keep or discard. Your slate stays as it is until you keep it.',
+  relayoutDone: 'Suggested. Keep or discard it on the slate.',
+  relayoutFailed: 'The agent could not suggest a new layout just now. Try again in a moment.',
+  empty: 'No facts on this slate yet.',
+  close: 'Close',
+  badUrl: 'A source address starts with http:// or https://.',
+})
+
 const citeOf = (node) => {
   const o = node?.options || node || {}
-  for (const key of CITE_KEYS) if (o[key] && Array.isArray(o[key].facts) && o[key].facts.length) return o[key]
-  return null
+  const key = CITE_KEYS.find((k) => o[k] && Array.isArray(o[k].facts) && o[k].facts.length)
+  return key ? o[key] : null
 }
 
 /**
@@ -28,6 +49,11 @@ export function slateCarriesFacts(slate) {
   return nodes.some((node) => Boolean(citeOf(node)))
 }
 
+
+function safeHost(href) {
+  try { return new URL(href).hostname.replace(/^www\./, '') } catch { return href }
+}
+
 /** A fact's source as the panel shows it: { title, href? } (http(s) addresses only), or null when it has none. */
 export function sourceView(source) {
   if (!source || typeof source !== 'object') return null
@@ -35,9 +61,6 @@ export function sourceView(source) {
   const href = /^https?:\/\//i.test(ref) ? ref : null
   const title = String(source.title ?? '').trim() || (href ? safeHost(href) : ref)
   return title || href ? { title: title || href, ...(href && { href }) } : null
-}
-function safeHost(href) {
-  try { return new URL(href).hostname.replace(/^www\./, '') } catch { return href }
 }
 
 /**
@@ -49,8 +72,10 @@ export function factRowsOf(answer) {
   const facts = Array.isArray(answer?.facts) ? answer.facts : []
   return facts.filter((fact) => fact?.id).map((fact) => {
     const source = sourceView(fact.source)
-    const status = ['sourced', 'unsourced', 'changed'].includes(fact.status) ? fact.status : (source ? 'sourced' : 'unsourced')
-    const flag = status === 'changed' ? FACTS_WORDS.changed : status === 'unsourced' || !source ? FACTS_WORDS.unsourced : null
+    const known = ['sourced', 'unsourced', 'changed'].includes(fact.status)
+    const status = known ? fact.status : ['unsourced', 'sourced'][Number(Boolean(source))]
+    const flags = { changed: FACTS_WORDS.changed, unsourced: FACTS_WORDS.unsourced, sourced: source ? null : FACTS_WORDS.unsourced }
+    const flag = flags[status]
     return {
       id: String(fact.id), display: String(fact.display ?? ''), text: String(fact.text ?? ''), source, status,
       flagged: Boolean(flag), flag, notes: Array.isArray(fact.noteIds) ? fact.noteIds.length : 0,
@@ -95,23 +120,3 @@ export function factsErrorText(error) {
   if (code === 'not_found') return 'This fact is no longer on the slate.'
   return error?.reason || error?.message || 'That didn’t work. Try again in a moment.'
 }
-
-export const FACTS_WORDS = Object.freeze({
-  open: 'Facts and sources',
-  heading: 'Facts and sources',
-  note: 'Every number on this slate and where it comes from. Change one here or on the slate: it is one ordinary edit, and nothing else moves.',
-  unsourced: 'No source',
-  changed: 'Changed, source not confirmed',
-  edit: 'Edit',
-  save: 'Save',
-  cancel: 'Cancel',
-  number: 'Number',
-  sourceUrl: 'Source address',
-  sourceTitle: 'Source title',
-  relayout: 'Re-lay out from facts',
-  relayoutNote: 'The agent lays the page out again from these facts as a suggestion you keep or discard. Your slate stays as it is until you keep it.',
-  relayoutDone: 'Suggested. Keep or discard it on the slate.',
-  empty: 'No facts on this slate yet.',
-  close: 'Close',
-  badUrl: 'A source address starts with http:// or https://.',
-})

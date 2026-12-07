@@ -72,6 +72,7 @@ export const LIVE_SLATE_WORDS = Object.freeze({
   openFull: 'Open full view',
   back: 'Back to the item',
   failed: 'The slate could not be drawn.',
+  empty: 'Nothing to show yet.',
   drawing: 'Drawing the slate…',
 })
 
@@ -85,7 +86,7 @@ export function viewerSlate(content, { key = 'item', title = '' } = {}) {
   const options = slate.options || {}
   return {
     ...slate,
-    shareId: 'library_view_' + String(key).replace(/[^A-Za-z0-9_]/g, '').slice(0, 40),
+    shareId: `library_view_${String(key).replace(/[^A-Za-z0-9_]/g, '').slice(0, 40)}`,
     options: { ...options, name: options.name || title, containerStyle: { backgroundColor: '#ffffff', ...(options.containerStyle || {}) } },
     nodes: Array.isArray(slate.nodes) ? slate.nodes : [],
   }
