@@ -54,6 +54,8 @@ const BasePresent = forwardRef(
       holdAtStart = false,
       // told once the stage has drawn (the SVG loaded; a live deck: its stage ready), so a page can drop its wait
       onReady,
+      // told if a live deck's stage could not start (its own alert says so), so a page can drop its wait too
+      onFailed,
     },
     ref
   ) => {
@@ -985,6 +987,7 @@ const BasePresent = forwardRef(
               loadSlate={stepSlateLoader(liveDeck)}
               name={curPresentation.presentationName}
               onReady={() => setSVGHasLoaded(true)}
+              onFailed={() => onFailed?.()}
               bottomInset={showControls ? controlsHeight : 0}
               onTap={() => { if (showControls) handleNavigate('next') }}
             />

@@ -11,7 +11,7 @@ import { PRESENTATION_STYLES_MARKER } from './presentationStyles.mjs'
  * A deck on several slates (drill stops: presentationDrill.mjs) plays as a stack of them (liveDeckStack.mjs), each
  * slate past the first read with `loadSlate(key)` (fetched ahead of its step); `slateKey` names `slateJSON`'s slate.
  */
-const LiveStage = forwardRef(({ deck, slateJSON, name = '', onReady, onTap, bottomInset = 0, slateKey = null, loadSlate = null }, ref) => {
+const LiveStage = forwardRef(({ deck, slateJSON, name = '', onReady, onFailed, onTap, bottomInset = 0, slateKey = null, loadSlate = null }, ref) => {
   const hostRef = useRef(null)
   const controller = useRef(null)
   const wanted = useRef(0)
@@ -49,7 +49,8 @@ const LiveStage = forwardRef(({ deck, slateJSON, name = '', onReady, onTap, bott
       })
       .catch((error) => {
         console.error('The live presenter could not start:', error)
-        if (alive) setFailed(true)
+        // (a page waiting on onReady drops its wait: the alert below says what happened)
+        if (alive) { setFailed(true); onFailed?.() }
       })
     return () => {
       alive = false

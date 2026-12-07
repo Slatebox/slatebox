@@ -40,6 +40,8 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
   const [published, setPublished] = useState(null)
   // the stage has drawn its first step (BasePresent onReady): until then the Slatebox mark waits on the player's ground
   const [drawn, setDrawn] = useState(false)
+  // the stage could not start (LiveStage's alert says so): the mark gives way to it, never covers it
+  const [stageFailed, setStageFailed] = useState(false)
   useCanvasTheme(() => (published && !published.styled ? document.getElementById(surfaceId) : null), () => published?.background, [published, surfaceId])
   const [, baseUrl] = useState(Meteor.settings.public.baseUrl)
 
@@ -287,7 +289,7 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
           )}
         </>
       )}
-      {!(drawn && published) && <PlayLoading label={loadingLabel} bg={PLAY_BG} ink={PLAY_INK} fixed={false} zIndex={12} />}
+      {!(drawn && published) && !stageFailed && <PlayLoading label={loadingLabel} bg={PLAY_BG} ink={PLAY_INK} fixed={false} zIndex={12} />}
       {/* "Made with Slatebox" (made-with.mjs): a published presentation is shared with whoever opens it. */}
       <MadeWithSlatebox surface={curPresentation.isEmbedded ? 'embed' : 'present'} show={Boolean(published)}
         placement={curPresentation.isEmbedded ? 'bottom-right' : 'present'} tone="dark" zIndex={11} />
@@ -302,6 +304,7 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
         }
         showControls={!curPresentation.autoplayOnPublish}
         onReady={() => setDrawn(true)}
+        onFailed={() => setStageFailed(true)}
       />
     </>
   )

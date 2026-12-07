@@ -22,6 +22,8 @@ registerHooks({
     const parent = context.parentURL || ''
     if (parent.endsWith('/LibraryLiveSlate.jsx') && specifier === 'slateboxjs') return stub(`export const Slate = function (canvas, options) { return ${h}.slate(canvas, options) }`)
     if (parent.endsWith('/LibraryLiveSlate.jsx') && specifier === '../workshop/boardRender') return stub('export const drawSlateBoards = async () => {}')
+    if (parent.endsWith('/LiveStage.jsx') && specifier === 'slateboxjs') return stub('export const Slatebox = {}')
+    if (parent.endsWith('/LiveStage.jsx') && specifier === './liveDeckStack.mjs') return stub(`export const mountPresentation = (options) => ${h}.mount(options)`)
     if (parent.endsWith('/LibraryPlay.jsx')) {
       if (specifier === '../router') return stub(`export const useParams = () => ({ slug: ${h}.slug })`)
       if (specifier === '../components/library/libraryItemRead') return stub(`export default (slug) => ${h}.read(slug)`)
@@ -51,6 +53,7 @@ const source = (path) => readFileSync(new URL(`../web/app/imports/ui/${path}`, i
 const { PlayLoading } = await ui('components/SlateLoading.jsx')
 const { default: LibraryLiveSlate } = await ui('components/library/LibraryLiveSlate.jsx')
 const { default: LibraryPlay } = await ui('pages/LibraryPlay.jsx')
+const { default: LiveStage } = await ui('components/presentations/LiveStage.jsx')
 const { PLAY_BG, SHARED_READ_MS, loadingLabel, sharedItemRead } = await import('../web/app/imports/ui/components/library/playLoading.mjs')
 const { warmSlateFaces, slateFaces } = await import('../web/app/imports/ui/components/presentations/slateFaces.mjs')
 const { KIT_CHUNKS, tourHasBoards, warmCourseKits } = await import('../web/app/imports/ui/components/learn/courseKits.js')
@@ -138,7 +141,9 @@ test('the course player keeps the mark up, on the course\'s own ground, until mo
 
 test('a presentation (an infographic too) keeps the mark up until the stage has drawn (BasePresent onReady)', () => {
   const shared = source('components/PresentPublishedSlate.jsx')
-  assert.match(shared, /\{!\(drawn && published\) && <PlayLoading label=\{loadingLabel\}/)
+  assert.match(shared, /\{!\(drawn && published\) && !stageFailed && <PlayLoading label=\{loadingLabel\}/)
+  // a live deck whose stage could not start: the mark gives way to LiveStage's alert (never covers it for good)
+  assert.match(shared, /onFailed=\{\(\) => setStageFailed\(true\)\}/)
   assert.match(shared, /onReady=\{\(\) => setDrawn\(true\)\}/)
   const base = source('components/presentations/BasePresent.jsx')
   assert.match(base, /useEffect\(\(\) => \{ if \(svgHasLoaded\) readyRef\.current\?\.\(\) \}, \[svgHasLoaded\]\)/)
@@ -146,6 +151,30 @@ test('a presentation (an infographic too) keeps the mark up until the stage has 
   assert.match(present, /const answer = await readLibraryItem\(slug\)/, 'the deck comes from /play\'s own read')
   assert.match(present, /loadingLabel=\{label\}/)
   assert.match(source('pages/LibrarySlateView.jsx'), /\{!answer && !error && <PlayLoading label="Loading slate" fixed=\{false\} \/>\}/)
+})
+
+test('a live deck that cannot start tells the page (onFailed) and shows its alert; one that starts says onReady', async () => {
+  const base = source('components/presentations/BasePresent.jsx')
+  assert.match(base, /<LiveStage[\s\S]{0,400}onFailed=\{\(\) => onFailed\?\.\(\)\}/, 'BasePresent hands the failure on')
+  const deck = { steps: [{ id: 's1' }] }
+  const slateJSON = { nodes: [] }
+  const calls = []
+  const quiet = console.error
+  console.error = () => {}
+  try {
+    globalThis.__playLoad = { mount: async () => { throw new Error('no engine') } }
+    const failing = await mount(React.createElement(LiveStage, { deck, slateJSON, onReady: () => calls.push('ready'), onFailed: () => calls.push('failed') }))
+    await flush()
+    assert.deepEqual(calls, ['failed'])
+    assert.ok(failing.host.querySelector('[role="alert"]'), 'its own alert says so')
+    await failing.done()
+  } finally { console.error = quiet }
+  calls.length = 0
+  globalThis.__playLoad = { mount: async () => ({ setInset() {}, goTo: async () => {}, destroy() {}, index: () => 0 }) }
+  const starting = await mount(React.createElement(LiveStage, { deck, slateJSON, onReady: () => calls.push('ready'), onFailed: () => calls.push('failed') }))
+  await flush()
+  assert.deepEqual(calls, ['ready'])
+  await starting.done()
 })
 
 test('the live slate (item page, full view): the mark while it draws, gone once the slate is drawn', async () => {
