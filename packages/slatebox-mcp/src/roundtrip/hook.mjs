@@ -246,7 +246,8 @@ export function resolveKeys(blocks, known = []) {
     const n = (used.get(key) ?? 0) + 1;
     used.set(key, n);
     const finalKey = n === 1 ? key : `${key.slice(0, 45)}-${n}`;
-    const topic = title || (directive ? directive.trim() : null) || nodes[0]?.label || finalKey;
+    const humanize = (k) => { const t = String(k).trim().replace(/[-_]+/g, " ").replace(/\s+/g, " "); return t ? t[0].toUpperCase() + t.slice(1) : t; };
+    const topic = title || (directive ? humanize(directive) : null) || nodes[0]?.label || finalKey;
     return { ...block, key: finalKey, nodeIds: ids, topic: String(topic).slice(0, 120) };
   });
 }
