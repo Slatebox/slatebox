@@ -61,9 +61,11 @@ const rounded = (w, h, r, name = 'eco-round') => (outlineFits(w, h) ? { name, d:
  * line in its paragraph's size, color and weight (the engine's textLines). → { text, textLines, height }
  * paras: [{ text, size, color, bold?, weight? }]; '' is a small gap. w: the width the words may take.
  */
-// The kit's estimate errs wide on purpose (a compiled infographic must never overflow); drawn on the welcome page
-// (Inter, Space Grotesk, checked in the browser at 1x and 2x) the words take about 0.85 of it, so it is cut to 0.91 (a little room to spare).
-const measure = (line, style) => lineWidth(line, style) * 0.91
+// The kit's estimate is close for Inter and Space Grotesk once the web fonts have loaded: measured on PROD
+// (launch walk 2026-12-07, Chrome, fonts loaded) the drawn words take 0.89 to 1.03 of it. The 0.85 read earlier was the
+// fallback sans-serif, before Inter arrived; cutting to 0.91 made lines the engine wrapped again ("where the / agent /
+// works", "keep / or / discard"). So the estimate is padded to 1.06: the engine never has to wrap a line itself.
+const measure = (line, style) => lineWidth(line, style) * 1.06
 
 export function setText(paras, w, family = TEXT, { upper = false, tracking = 0 } = {}) {
   const lines = []
