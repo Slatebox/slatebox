@@ -36,7 +36,7 @@ import { sha1Hex } from '/imports/api/common/mermaid/canonical.mjs'
 import { DIAGRAM_LABEL, slateToDiagram } from '/imports/api/common/diagram-export/index.mjs'
 import { graphChanges, mergeGraphs } from './merge.mjs'
 import { renderPage } from './pages.mjs'
-import { nestedSiblings, publicHeldSources, runSources, secretLike, siblingSection, sourceDiagramMaps, sourcePaths, sourcesOf } from './sources.mjs'
+import { nestedSiblings, publicHeldSources, retiredToOffer, runSources, secretLike, siblingSection, sourceDiagramMaps, sourcePaths, sourcesOf } from './sources.mjs'
 
 const KEEP_PROPOSED = 5
 // A page's first line says Slatebox keeps it (pages.mjs HEAD; the vendor's OURS_MARK)
@@ -174,6 +174,11 @@ export default async function run(ctx) {
     publicHold = heldSources.size > 0
     if (publicHold) ctx.log('warn', 'confirm_public', `${config.repo} is public. Confirm to keep syncing ${sources.filter((s) => heldSources.has(s.instanceId)).map((s) => s.name || s.recipeId).join(', ')}: anyone on the internet would be able to read their slates, including ones only your team can see now. Their files were not written.`)
     live = { ...config, sources: sources.filter((s) => !heldSources.has(s.instanceId)).map((s) => ({ ...s, files: (s.files || []).map((f) => ({ ...f, public: publicNow.get(f.shareId) === true })) })) }
+  }
+  // the default branch's head, read once when a step needs it
+  const headRef = async () => {
+    if (!ref) ref = (await github.head(config.repo)).sha
+    return ref
   }
   // Sync it anyway: the files the person let through although they look like they hold a secret
   const allowHeld = new Set(Array.isArray(config.allowHeld) ? config.allowHeld : [])
@@ -426,10 +431,13 @@ export default async function run(ctx) {
     cursor.docs[page.file] = hash
     delete cursor.removed[page.file]
   }
-  // Files Living architecture kept here and no longer draws (config.retired): taken out once, in the
-  // same pull request (on any run: refreshCompanions also starts a full run when the list grows)
+  // Files Living architecture kept here and no longer draws (config.retired): taken out in the same
+  // pull request (on any run: refreshCompanions also starts a full run when the list grows), and offered
+  // again on a full run while one is still on the branch (sources.mjs retiredToOffer: a removal whose
+  // write never landed is not done)
+  const recheck = { github, repo: config.repo, branch: config.branch, recheck: trigger.kind === 'manual' || Boolean(push), cursor, usedPaths, ref: headRef }
   for (const file of config.retired || []) {
-    if (cursor.removed[file] || usedPaths.has(file)) continue
+    if (!(await retiredToOffer(recheck, file))) continue
     // a person's file where a page would have gone was never Slatebox's: it stays
     if (cursor.docs[file] === PERSONS) {
       delete cursor.docs[file]
@@ -444,7 +452,7 @@ export default async function run(ctx) {
     delete cursor.docs[file]
   }
   // Sync to GitHub's one-way files, pages, READMEs and manifest.json (sources.mjs)
-  const synced = await runSources({ ctx, config: live, cursor, github, files, lines, usedPaths, pageDiagram, only, origin: config.origin || '' })
+  const synced = await runSources({ ctx, config: live, cursor, github, files, lines, usedPaths, pageDiagram, only, origin: config.origin || '', recheck: recheck.recheck, ref: headRef })
   synced.held = [...diagramHeld, ...synced.held]
   cursor.lastSync = { held: synced.held.slice(0, 40), warnings: synced.warnings.slice(0, 40), publicHold, heldPublic: [...heldSources], files: files.length }
   ctx.setCursor(cursor)

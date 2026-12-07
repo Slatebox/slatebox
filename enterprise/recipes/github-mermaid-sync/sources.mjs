@@ -78,8 +78,34 @@ export function nestedSiblings(config, folder) {
 }
 
 /**
+ * Whether a retired file (one Slatebox kept and no longer keeps) is offered for removal at this run.
+ * cursor.removed only says a removal was offered: the write carrying it may never have landed (refused,
+ * as one pull request of more than 40 files was before writes went in parts, or an approval card a later
+ * proposal replaced). So a full run (recheck: Run now, Save to repo now, a push, a new file list) looks
+ * again: a file still on the branch it writes to (or, with none yet, the default branch) goes out again.
+ * 2026-12-06 dogfood (Slatebox/slatebox#86): eight files from the first export (Components: Main app
+ * service, Modules: Canvas and boards, their pages...) stayed on slatebox/architecture with their old
+ * caption nodes and › markers, marked removed by a refused write.
+ * io: { github, repo, branch, ref() → the default branch's head sha, recheck, cursor, usedPaths }
+ */
+export async function retiredToOffer(io, file) {
+  const { github, repo, branch, cursor, usedPaths } = io
+  if (usedPaths.has(file)) return false
+  if (!cursor.removed?.[file]) return true
+  if (!io.recheck) return false
+  // only a file Slatebox wrote (its first lines say so) is taken out again: never a person's (one left
+  // where a page would have gone, or written there since)
+  const ours = (text) => typeof text === 'string' && slateboxWrote(text)
+  if (branch && ours(await github.contents(repo, file, branch))) return true
+  const ref = await io.ref()
+  return Boolean(ref) && ours(await github.contents(repo, file, ref))
+}
+/** A file Slatebox wrote: "Kept by Slatebox" in its first lines, or a Mermaid file's slatebox header. */
+const slateboxWrote = (text) => text.split('\n').slice(0, 3).some((line) => line.includes(OURS)) || /^%% slatebox:\S+ rev:\d+/m.test(text.slice(0, 4000))
+
+/**
  * The one-way files and the indexes of every source, after the main loop.
- * io: { ctx, config, cursor, github, files, lines, usedPaths, pageDiagram, ref(), origin, public }
+ * io: { ctx, config, cursor, github, files, lines, usedPaths, pageDiagram, ref(), origin, public, recheck }
  * → { held: [{ path, why }], warnings: [string], publicHold: boolean }
  */
 export async function runSources(io) {
@@ -172,9 +198,10 @@ export async function runSources(io) {
     }
     const listed = kept.map((f) => ({ path: f.file, page: f.page || null, shareId: f.shareId, role: f.role, key: f.key || null, kind: f.kind, revision: cursor.revisions?.[f.file] ?? null, contentHash: cursor.written[f.file] || null }))
     offer(`${source.folder}manifest.json`, manifestFileText({ recipe: { instanceId: source.instanceId, recipeId: source.recipeId, name: source.name }, folder: source.folder, files: listed }), `- \`${source.folder}manifest.json\`: what ${source.name || 'the recipe'} keeps here`)
-    // files this source kept and no longer keeps: taken out once (only its own, by list, never by folder)
+    // files this source kept and no longer keeps: taken out (only its own, by list, never by folder);
+    // offered again on a full run while still there (retiredToOffer)
     for (const file of source.retired || []) {
-      if (cursor.removed[file] || usedPaths.has(file)) continue
+      if (!(await retiredToOffer({ github: io.github, repo: config.repo, branch: config.branch, ref: io.ref || (async () => null), recheck: io.recheck, cursor, usedPaths }, file))) continue
       usedPaths.add(file)
       files.push({ path: file, remove: true })
       lines.push(`- \`${file}\`: taken out; ${source.name || 'the recipe'} no longer keeps it`)
