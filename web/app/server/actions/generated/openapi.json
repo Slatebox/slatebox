@@ -27087,9 +27087,20 @@
                 "presentation",
                 "integration",
                 "recipe",
-                "course",
-                "infographic"
+                "course"
               ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "infographic"
+              ],
+              "description": "infographic: only slates made as infographics (the /infographics gallery)."
             }
           },
           {
@@ -27214,9 +27225,15 @@
                               "presentation",
                               "integration",
                               "recipe",
-                              "course",
-                              "infographic"
+                              "course"
                             ]
+                          },
+                          "format": {
+                            "type": "string",
+                            "enum": [
+                              "infographic"
+                            ],
+                            "description": "infographic: a slate made as an infographic (every number with its source). A display and search hint only."
                           },
                           "origin": {
                             "type": "string",
@@ -27290,8 +27307,7 @@
                                   "presentation",
                                   "integration",
                                   "recipe",
-                                  "course",
-                                  "infographic"
+                                  "course"
                                 ]
                               },
                               "boardKind": {
@@ -27480,9 +27496,9 @@
                 "component",
                 "slate",
                 "presentation",
-                "infographic",
                 "course"
-              ]
+              ],
+              "description": "An infographic is a slate (its format infographic)."
             }
           },
           {
@@ -27533,8 +27549,7 @@
                               "presentation",
                               "integration",
                               "recipe",
-                              "course",
-                              "infographic"
+                              "course"
                             ]
                           },
                           "origin": {
@@ -27971,8 +27986,7 @@
                 "presentation",
                 "integration",
                 "recipe",
-                "course",
-                "infographic"
+                "course"
               ],
               "description": "One kind only. Integrations are exported only when asked for by name."
             }
@@ -28477,9 +28491,9 @@
                 "component",
                 "slate",
                 "presentation",
-                "infographic",
                 "course"
-              ]
+              ],
+              "description": "An infographic is a slate (its format infographic)."
             }
           },
           {
@@ -28530,8 +28544,7 @@
                               "presentation",
                               "integration",
                               "recipe",
-                              "course",
-                              "infographic"
+                              "course"
                             ]
                           },
                           "origin": {
@@ -28732,8 +28745,7 @@
                 "presentation",
                 "integration",
                 "recipe",
-                "course",
-                "infographic"
+                "course"
               ]
             }
           },
@@ -28954,9 +28966,15 @@
                             "presentation",
                             "integration",
                             "recipe",
-                            "course",
-                            "infographic"
+                            "course"
                           ]
+                        },
+                        "format": {
+                          "type": "string",
+                          "enum": [
+                            "infographic"
+                          ],
+                          "description": "infographic: a slate made as an infographic (every number with its source). A display and search hint only."
                         },
                         "origin": {
                           "type": "string",
@@ -29030,8 +29048,7 @@
                                 "presentation",
                                 "integration",
                                 "recipe",
-                                "course",
-                                "infographic"
+                                "course"
                               ]
                             },
                             "boardKind": {
@@ -29233,9 +29250,15 @@
                             "presentation",
                             "integration",
                             "recipe",
-                            "course",
-                            "infographic"
+                            "course"
                           ]
+                        },
+                        "format": {
+                          "type": "string",
+                          "enum": [
+                            "infographic"
+                          ],
+                          "description": "infographic: a slate made as an infographic (every number with its source). A display and search hint only."
                         },
                         "origin": {
                           "type": "string",
@@ -29309,8 +29332,7 @@
                                 "presentation",
                                 "integration",
                                 "recipe",
-                                "course",
-                                "infographic"
+                                "course"
                               ]
                             },
                             "boardKind": {
@@ -31112,8 +31134,7 @@
                       "presentation",
                       "integration",
                       "recipe",
-                      "course",
-                      "infographic"
+                      "course"
                     ]
                   },
                   "itemId": {
@@ -31648,7 +31669,7 @@
       "get": {
         "operationId": "getLibraryItem",
         "summary": "Library item",
-        "description": "One library item by id or slug, with a version's content: a smart component's board (workshop, with its rules), or a slate's notes (and a presentation's deck; an infographic's record is on its slate, options.infographic). Anyone reads published items; an item's author and reviewers also read its drafts, every version and its review thread.",
+        "description": "One library item by id or slug, with a version's content: a smart component's board (workshop, with its rules), or a slate's notes (and a presentation's deck; an infographic slate's notes cite their facts, and the version served is its pinnedVersion unless another is asked for). Anyone reads published items; an item's author and reviewers also read its drafts, every version and its review thread.",
         "x-required-scope": "slates:read",
         "security": [
           {},
@@ -31720,9 +31741,15 @@
                             "presentation",
                             "integration",
                             "recipe",
-                            "course",
-                            "infographic"
+                            "course"
                           ]
+                        },
+                        "format": {
+                          "type": "string",
+                          "enum": [
+                            "infographic"
+                          ],
+                          "description": "infographic: a slate made as an infographic (every number with its source). A display and search hint only."
                         },
                         "origin": {
                           "type": "string",
@@ -31796,8 +31823,7 @@
                                 "presentation",
                                 "integration",
                                 "recipe",
-                                "course",
-                                "infographic"
+                                "course"
                               ]
                             },
                             "boardKind": {
@@ -31978,7 +32004,7 @@
                         },
                         "content": {
                           "type": "object",
-                          "description": "{ kind: component, workshop } | { kind: slate, slate, deck? } | { kind: infographic, slate, deck? } (slate.options.infographic holds its look, sections and facts with sources) | { kind: presentation, slate, deck } | { kind: recipe, spec, card }. A slate or infographic with a deck was published with its presentation."
+                          "description": "{ kind: component, workshop } | { kind: slate, slate, deck?, sources? } (an infographic slate: its notes cite their facts, sources lists them, slate.options.infographic is its provenance) | { kind: presentation, slate, deck } | { kind: recipe, spec, card }. A slate with a deck was published with its presentation."
                         },
                         "createdAt": {
                           "type": "string"
@@ -32659,6 +32685,14 @@
                       ],
                       "description": "The slate it went to (null in a preview that would make a new slate)."
                     },
+                    "url": {
+                      "type": "string",
+                      "description": "A slate, presentation or infographic slate copied: the copy's own canvas (/canvas/<shareId>), under My slates."
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "The copy's name (the item's title unless you named it)."
+                    },
                     "revision": {
                       "type": "integer"
                     },
@@ -32737,6 +32771,14 @@
                         "null"
                       ],
                       "description": "The slate it went to (null in a preview that would make a new slate)."
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "A slate, presentation or infographic slate copied: the copy's own canvas (/canvas/<shareId>), under My slates."
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "The copy's name (the item's title unless you named it)."
                     },
                     "revision": {
                       "type": "integer"
@@ -58211,6 +58253,416 @@
         }
       }
     },
+    "/slates/{shareId}/facts": {
+      "get": {
+        "operationId": "getSlateFacts",
+        "summary": "Read the facts on a slate",
+        "description": "The facts an infographic slate's notes show, each with its source and the notes that show it (gathered from the notes' cite). status: sourced, unsourced, or changed (its number was edited and its source not confirmed). Change one with infographics.facts.update.",
+        "x-required-scope": "slates:read",
+        "x-slatebox": {
+          "action": "infographics.facts.get",
+          "toolset": "infographics",
+          "readOnly": true,
+          "destructive": false,
+          "idempotent": true,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "guest",
+            "agent"
+          ]
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "shareId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "shareId": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer"
+                    },
+                    "facts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "text": {
+                            "type": "string"
+                          },
+                          "display": {
+                            "type": "string"
+                          },
+                          "value": {
+                            "type": "number"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "sourced",
+                              "unsourced",
+                              "changed"
+                            ]
+                          },
+                          "source": {
+                            "type": "object"
+                          },
+                          "noteIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "shareId",
+                    "facts"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateSlateFact",
+        "summary": "Change a fact on a slate",
+        "description": "Change one fact a slate's notes show: its number as printed (display) and/or its source. One ordinary edit: the notes that show the number take the new one, and their cite the new fact; nothing else moves. A new number with no source given is flagged changed until a source is given. Pass the slate's revision as expectedRevision (409 slate_changed when it moved on). On a slate an agent's edit is a suggestion people keep or discard unless a person lets it edit directly.",
+        "x-required-scope": "slates:write",
+        "x-slatebox": {
+          "action": "infographics.facts.update",
+          "toolset": "infographics",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "guest",
+            "agent"
+          ],
+          "modes": [
+            "save",
+            "preview"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "shareId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "factId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                  },
+                  "display": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "description": "The number as it is printed (\"62%\", \"$4.2M\")."
+                  },
+                  "source": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "url",
+                          "doc"
+                        ]
+                      },
+                      "ref": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2000,
+                        "description": "url: the http(s) address; doc: the document, slate or person."
+                      },
+                      "title": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "expectedRevision": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "The revision you read (infographics.facts.get or slates.get)."
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "save",
+                      "preview"
+                    ],
+                    "default": "save",
+                    "description": "save (the default) writes; preview returns what would change and saves nothing. The response says which happened."
+                  }
+                },
+                "required": [
+                  "factId",
+                  "expectedRevision"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "shareId": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer"
+                    },
+                    "outcome": {
+                      "type": "string",
+                      "enum": [
+                        "saved",
+                        "suggested",
+                        "preview"
+                      ]
+                    },
+                    "fact": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "text": {
+                          "type": "string"
+                        },
+                        "display": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "type": "number"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "sourced",
+                            "unsourced",
+                            "changed"
+                          ]
+                        },
+                        "source": {
+                          "type": "object"
+                        },
+                        "noteIds": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "suggestions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "shareId",
+                    "revision",
+                    "outcome",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "shareId": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer"
+                    },
+                    "outcome": {
+                      "type": "string",
+                      "enum": [
+                        "saved",
+                        "suggested",
+                        "preview"
+                      ]
+                    },
+                    "fact": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "text": {
+                          "type": "string"
+                        },
+                        "display": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "type": "number"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "sourced",
+                            "unsourced",
+                            "changed"
+                          ]
+                        },
+                        "source": {
+                          "type": "object"
+                        },
+                        "noteIds": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "suggestions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "shareId",
+                    "revision",
+                    "outcome",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/slates/{shareId}/huddle": {
       "get": {
         "operationId": "getHuddleLink",
@@ -59637,8 +60089,8 @@
       },
       "patch": {
         "operationId": "updateInfographic",
-        "summary": "Change an infographic",
-        "description": "Change a slate's infographic as data: replace, add, remove or reorder sections (each { id, kind, heading?, data }, numbers as { fact } references), change the title or key message, pick another styleId, layout or frame, or say it in words (instructions; one agent request). Only what changed is drawn again, and notes moved by hand keep their place. newFacts adds numbers the person gave. On a slate an agent's change is a suggestion people keep or discard. Numbers no source holds need the person's yes (approve).",
+        "summary": "Re-lay out an infographic slate from its facts",
+        "description": "An infographic is a slate: after it is made, edit it with the normal slate tools (get_slate, edit_slate). Use this only to re-lay out the whole page from its facts, changed as data: replace, add, remove or reorder sections (each { id, kind, heading?, data }, numbers as { fact } references), change the title or key message, pick another styleId, layout or frame, or say it in words (instructions; one agent request). The page is laid out again and ALWAYS comes back as a suggestion people keep or discard (never applied on its own). newFacts adds numbers the person gave. Numbers no source holds need the person's yes (approve).",
         "x-required-scope": "slates:write",
         "x-slatebox": {
           "action": "infographics.update",
@@ -60379,7 +60831,7 @@
       "post": {
         "operationId": "exportInfographic",
         "summary": "Export infographic",
-        "description": "Export an infographic slate as a file: pptx (editable: every part a real PowerPoint shape and real text in the theme fonts, artwork and icons as SVG pictures with a PNG fallback, no chart objects; opens in PowerPoint, Keynote, Google Slides and Canva), svg or svg-design (drawn by the server: words as outlines, flat colors), or png (scale 1, 2 or 4). Only the infographic's frame is drawn. Returns a download address good for 15 minutes (url: GET it, no token), the file's name and size, and warnings (what the file leaves out, and any number with no source and no OK yet). Nothing is added to the picture.",
+        "description": "Export an infographic slate as a file: pptx (editable: every part a real PowerPoint shape and real text in the theme fonts, artwork and icons as SVG pictures with a PNG fallback, no chart objects; opens in PowerPoint, Keynote, Google Slides and Canva), svg or svg-design (drawn by the server: words as outlines, flat colors), or png (scale 1, 2 or 4). Any slate exports; the picture is cropped to its section groups (an infographic slate's sections and what a person added in them), else every note. Returns a download address good for 15 minutes (url: GET it, no token), the file's name and size, and warnings (what the file leaves out, and any number with no source and no OK yet). Nothing is added to the picture.",
         "x-required-scope": "slates:read",
         "x-slatebox": {
           "action": "infographics.export",
@@ -60842,6 +61294,211 @@
                         "micros": {
                           "type": "integer"
                         }
+                      }
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "shareId",
+                    "outcome",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/slates/{shareId}/infographic/relayout": {
+      "post": {
+        "operationId": "relayoutInfographic",
+        "summary": "Re-lay out an infographic slate from its facts",
+        "description": "Lay an infographic slate out again from its facts as its notes cite them now (sectionIds: only those sections), as ONE suggestion people keep or discard; nothing changes until a person keeps it. For small changes edit the slate with edit_slate: an infographic is a slate. 404 no_infographic when the slate was not made as an infographic.",
+        "x-required-scope": "slates:write",
+        "x-slatebox": {
+          "action": "infographics.relayout",
+          "toolset": "infographics",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "guest",
+            "agent"
+          ],
+          "modes": [
+            "save",
+            "preview"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "shareId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sectionIds": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 12,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                    },
+                    "description": "Only these sections (default: the whole page)."
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "save",
+                      "preview"
+                    ],
+                    "default": "save",
+                    "description": "save (the default) writes; preview returns what would change and saves nothing. The response says which happened."
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "shareId": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer"
+                    },
+                    "outcome": {
+                      "type": "string",
+                      "enum": [
+                        "suggested",
+                        "preview"
+                      ]
+                    },
+                    "suggestions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "operations": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "shareId",
+                    "outcome",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "shareId": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer"
+                    },
+                    "outcome": {
+                      "type": "string",
+                      "enum": [
+                        "suggested",
+                        "preview"
+                      ]
+                    },
+                    "suggestions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "operations": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
                       }
                     },
                     "message": {
