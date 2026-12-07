@@ -152,6 +152,11 @@ test('chat: "diagram keeper", "diagrams as code" and "sync to github" all find i
   for (const words of ['diagram keeper', 'diagrams as code', 'sync to github', 'Sync to GitHub: Slatebox/slatebox', 'Diagrams as code · Slatebox/slatebox']) assert.equal(recipeByWords(recipes, words)?.instanceId, 'arch-dac-x', words)
   assert.equal(recipeByWords(recipes, 'living architecture')?.instanceId, 'arch')
   assert.equal(recipeByWords([...recipes, { ...recipes[1], instanceId: 'other' }], 'diagram keeper'), null, 'two keepers: ask which')
+  // the parent's agent name leads the keeper's listed name, but naming the parent never picks the keeper
+  const listed = recipes.map((r) => (r.recipeId === KEEPER_RECIPE ? { ...r, parentInstanceId: 'arch', parentAgentName: 'GitHub architect' } : r))
+  assert.equal(recipeByWords(listed, 'github architect'), null, 'not the keeper: "run github architect" must not run Sync to GitHub')
+  assert.equal(recipeByWords(listed, 'GitHub architect · Sync to GitHub: Slatebox/slatebox')?.instanceId, 'arch-dac-x', 'its full listed name')
+  assert.equal(recipeByWords(listed, 'sync to github: slatebox')?.instanceId, 'arch-dac-x', 'its own part')
 
   const calls = []
   const ctx = {
