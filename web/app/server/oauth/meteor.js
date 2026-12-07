@@ -61,7 +61,7 @@ export const oauth = createOAuthCore({
   offeredScopes: () => registry.neededScopes(),
 })
 
-// Offered only on Slatebox Cloud: team addresses where the claim service is set up, moves
+// A coding agent's diagrams on every server. Offered only on Slatebox Cloud: team addresses where the claim service is set up, moves
 // (team:export and team:move for `slatebox migrate` / `import --from cloud`, and a self-hosted
 // server's own Move to Slatebox Cloud) everywhere on Cloud, and enterprise license keys for
 // self-hosted servers where Cloud holds the signing key (server/licenses).
@@ -72,7 +72,8 @@ export const device = createDeviceFlow({
   origin: appOrigin(),
   counter: createWindowCounter({ collection: OAuthDeviceCounters.rawCollection() }),
   // connect: Slatebox Cloud Connect, only while settings.cloudConnect.enabled (off by default)
-  enabled: (purpose) => cloudOn() && (purpose === 'move' || (purpose === 'connect' ? connectHubFlags(Meteor.settings).enabled : purpose === 'license' ? licenseIssuerConfigured(Meteor.settings) : teamClaimsConfigured(Meteor.settings))),
+  // diagrams: a coding agent's diagrams (`npx slatebox-mcp connect`), on every server, Cloud or self-host
+  enabled: (purpose) => purpose === 'diagrams' || (cloudOn() && (purpose === 'move' || (purpose === 'connect' ? connectHubFlags(Meteor.settings).enabled : purpose === 'license' ? licenseIssuerConfigured(Meteor.settings) : teamClaimsConfigured(Meteor.settings)))),
   pepper: Meteor.settings.cloudflare?.teamClaims?.auditPepper || 'slatebox-device',
   // Cloud Connect's /device names the team the server will be paired with, and whether the person
   // approving can pair it (a team owner or admin), before they approve

@@ -17,7 +17,7 @@
 //
 // MIT, runs without Meteor (scripts/oauth-device.test.mjs); server/oauth/meteor.js wires it.
 // Which purposes are offered is the caller's `enabled(purpose)` (team addresses and moves run only
-// on Slatebox Cloud); where none is, every device address answers 404, and asking for the scopes
+// on Slatebox Cloud; a coding agent's diagrams everywhere); where none is, every device address answers 404, and asking for the scopes
 // of a purpose not offered here answers invalid_scope.
 /* eslint-disable no-underscore-dangle */
 import { createHash, createHmac, randomBytes, randomInt } from 'node:crypto'
@@ -92,6 +92,34 @@ const MOVE_PURPOSE = {
   cannot: 'It can do nothing else: it will not be able to open, change or share your slates one by one, and the sign-in ends after an hour.',
 }
 
+// Diagrams from a coding agent (`npx slatebox-mcp connect`): the Mermaid a coding agent (Claude Code,
+// Codex) writes in the terminal is drawn on the person's slate and updated in place, and what the
+// person changed there goes back to the agent. Its token works on /api/v1 for exactly these actions
+// (who you are, your projects, a new project, draw Mermaid, read a slate, read its comments) and
+// nothing else: never /mcp, never share, delete or invite. Offered on every server, Cloud or self-host.
+export const DIAGRAMS_SCOPES = Object.freeze(['slates:read', 'slates:write', 'projects:read', 'projects:write'])
+export const DIAGRAMS_ACTIONS = Object.freeze(['account.get', 'projects.list', 'projects.create', 'slates.importMermaid', 'slates.get', 'comments.list'])
+export const DIAGRAMS_RESOURCE_PATH = '/api/v1/diagrams'
+export const DIAGRAMS_REFUSAL = 'This sign-in is for showing your coding agent\'s diagrams. Use an access token from Profile › Developer for anything else.'
+const DIAGRAMS_PURPOSE = Object.freeze({
+  title: 'Show your coding agent\'s diagrams on Slatebox',
+  // what /device and Profile › Developer › Connected apps call it
+  clientName: 'Slatebox CLI',
+  tokenName: 'Slatebox CLI: diagrams',
+  scopes: DIAGRAMS_SCOPES,
+  resourcePath: DIAGRAMS_RESOURCE_PATH,
+  // One sign-in per computer, kept for 90 days; still no refresh token.
+  tokenSeconds: 90 * 24 * 60 * 60,
+  actions: DIAGRAMS_ACTIONS,
+  grants: Object.freeze({
+    'slates:read': 'read the slates your coding agent draws, with your comments on them',
+    'slates:write': 'draw and update diagrams from your coding agent on your slates',
+    'projects:read': 'see your projects, to pick where the diagrams go',
+    'projects:write': 'make a project for the diagrams',
+  }),
+  cannot: 'It can do nothing else: it will not be able to share, delete or invite to slates, and it never reads your prompts or code. Disconnect it any time in Profile › Developer › Connected apps.',
+})
+
 // The first-party clients. team-addresses is a route scope (enterprise/team-addresses), not an
 // action scope: it is never in API_TOKEN_SCOPES, so no personal token, MCP tool or exec call
 // carries it, and '*' or admin tokens never imply it. The move scopes are action scopes, but the
@@ -111,6 +139,7 @@ export const DEVICE_CLIENTS = Object.freeze({
         reportsOutcome: true,
       }),
       move: Object.freeze({ title: 'Move your team', ...MOVE_PURPOSE }),
+      diagrams: DIAGRAMS_PURPOSE,
     }),
   }),
   // A self-hosted Slatebox server signing in from its own admin's browser (the header button for self-hosted installs,
@@ -362,7 +391,7 @@ export function createDeviceFlow({
       // the team it acts for: the person's current team now (server/teams memberships.mjs tokenTeamRefusal)
       orgId: typeof account.orgId === 'string' && account.orgId ? account.orgId : null,
       kind: 'oauth',
-      name: `${purpose.title ? `${client.name}: ${purpose.title.toLowerCase()}` : client.name}${grant.label ? ` on ${grant.label}` : ''}`,
+      name: `${purpose.tokenName || (purpose.title ? `${client.name}: ${purpose.title.toLowerCase()}` : client.name)}${grant.label ? ` on ${grant.label}` : ''}`,
       clientId,
       prefix,
       tokenHash: hashApiToken(access),
@@ -412,7 +441,7 @@ export function createDeviceFlow({
     const purpose = purposeOf(client, grant.purpose) || purposeForScopes(client, grant.scopes)?.[1]
     if (!client || !purpose) return null
     return {
-      client: client.name,
+      client: purpose.clientName || client.name,
       ...(purpose.title && { title: purpose.title }),
       label: grant.label,
       region: grant.region,
