@@ -20,6 +20,25 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.16.0] - 2026-12-07
+
+### Added
+
+- **recipes:** one name for the keeper, Sync to GitHub, shown under its recipe ([2b984af7](https://github.com/Slatebox/slatebox/commit/2b984af7fc8ac3c6067bbd6c6101decc19dce4b9))
+- **recipes:** tell people when a Sync to GitHub pull request is ready to merge ([1c6d3626](https://github.com/Slatebox/slatebox/commit/1c6d3626934ae91aaf920f5a291adbf0d638bb40))
+
+### Fixed
+
+- **chat:** naming a keeper's parent recipe never picks the keeper ([67836fbb](https://github.com/Slatebox/slatebox/commit/67836fbba6ffca262d5f6d4e9a1e6d1154cd95a3))
+- **chat:** Sync to GitHub naming on the cross-project recipe lookup ([c812310e](https://github.com/Slatebox/slatebox/commit/c812310e06dc5b7c0441ffd9a53b835ee4410dd5))
+- **projects:** no stray projects from recipe setups or course starts ([688a727c](https://github.com/Slatebox/slatebox/commit/688a727c0012726d36693278a19d9fd319a12d3a))
+- **projects:** a starter project goes without ever deleting a slate; a long-open setup recovers at Turn on ([bb1ef496](https://github.com/Slatebox/slatebox/commit/bb1ef49623a7abb2cf059f4d54ee236998eea6f6))
+- **library:** the Slatebox mark while a course, presentation or infographic loads; a faster cold load ([223d0017](https://github.com/Slatebox/slatebox/commit/223d0017e206146e5bc586a97937e968553d82b5))
+- **library:** a live deck that cannot start drops the loading mark for its alert ([05b1c7aa](https://github.com/Slatebox/slatebox/commit/05b1c7aa916da4ea71075c7df4eaf88a11d615e7))
+- **presentations:** clean up styled steps (kicker line, orphan brace, far headlines, grid over text, faint dims) ([901472b0](https://github.com/Slatebox/slatebox/commit/901472b0777901442a7c234017de5b0b8bfff3d2))
+- **presentations:** keep starfields dense after the decor cleanup ([ef45d8cd](https://github.com/Slatebox/slatebox/commit/ef45d8cdfa51461b7fd8f77be45dc35851f91f18))
+- **recipes:** a keeper grouped under its recipe still shows its pull request ([17d0dec8](https://github.com/Slatebox/slatebox/commit/17d0dec80fa045d968caa2998a462c78861be1a5))
+
 ## [2.15.5] - 2026-12-07
 
 ### Fixed
@@ -3042,7 +3061,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.15.5...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.16.0...HEAD
+[2.16.0]: https://github.com/Slatebox/slatebox/compare/v2.15.5...v2.16.0
 [2.15.5]: https://github.com/Slatebox/slatebox/compare/v2.15.4...v2.15.5
 [2.15.4]: https://github.com/Slatebox/slatebox/compare/v2.15.3...v2.15.4
 [2.15.3]: https://github.com/Slatebox/slatebox/compare/v2.15.2...v2.15.3
