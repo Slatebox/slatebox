@@ -24,7 +24,7 @@ import { canAddToProject } from '../../api/common/project-items.mjs'
 import ForYou from '../components/personal/ForYou'
 import usePhoneView from '../common/usePhoneView'
 import { INFOGRAPHICS_HIDDEN, infographicsHere, infographicsHiddenHere } from '../../api/common/infographics/flag.mjs'
-import { categoryChipsFor, chipAriaLabel, countLine, emptyCategory, emptyTabText, facetScope, galleryQuery, kindTabsFor, listInput, readGalleryQuery, SORTS, tabsShown } from '../components/library/gallery/galleryCopy.mjs'
+import { FORMAT_CHIP, categoryChipsFor, chipAriaLabel, countLine, emptyCategory, emptyTabText, facetScope, galleryQuery, kindTabsFor, listInput, readGalleryQuery, SORTS, tabsShown } from '../components/library/gallery/galleryCopy.mjs'
 import ContinueCourses from '../components/learn/ContinueCourses'
 
 /**
@@ -128,6 +128,10 @@ export default function Library() {
 
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ mb: 2.5, alignItems: { md: 'center' } }}>
         <Stack direction="row" spacing={1} role="group" aria-label="Category" sx={{ flexWrap: 'wrap', rowGap: 1, flex: 1 }}>
+          {filters.format && FORMAT_CHIP[filters.format] && (
+            <Chip label={FORMAT_CHIP[filters.format]} color="primary" data-library-format={filters.format}
+              onDelete={() => setFilters({ format: null })} aria-label={`${FORMAT_CHIP[filters.format]}: shown only. Remove to see everything.`} />
+          )}
           {categoryChipsFor(facets, filters.category).map(chip => (
             <Chip
               key={chip.label}
@@ -162,12 +166,12 @@ export default function Library() {
         <Box sx={{ py: 6, textAlign: 'center' }} data-library-empty>
           <Typography variant="h6">Nothing here yet</Typography>
           <Typography color="text.secondary" sx={{ mb: 2 }}>
-            {filters.kind === 'infographic' && infographicsHiddenHere() ? INFOGRAPHICS_HIDDEN : emptyTabText(filters, { making: infographicsHere() })}
+            {filters.format === 'infographic' && infographicsHiddenHere() ? INFOGRAPHICS_HIDDEN : filters.kind === 'infographic' && infographicsHiddenHere() ? INFOGRAPHICS_HIDDEN : emptyTabText(filters, { making: infographicsHere() })}
           </Typography>
           {/* making here: Ask Slatebox makes one; a self-hosted server that only holds them: get them from the Slatebox library */}
-          {filters.q === 'infographic' && infographicsHere()
+          {(filters.q === 'infographic' || (filters.format === 'infographic' && !filters.q)) && infographicsHere()
             ? <Button component={RouterLink} to="/new" variant="outlined">Open Ask Slatebox</Button>
-            : filters.q === 'infographic' && selfHostedServer(Meteor.settings)
+            : (filters.q === 'infographic' || (filters.format === 'infographic' && !filters.q)) && selfHostedServer(Meteor.settings)
               ? <Button component={RouterLink} to="/library/more" variant="outlined" data-library-empty-more="">Get more from the Slatebox library</Button>
               : <Button onClick={() => { setQuery(''); navigate({ search: '' }, { replace: true }) }}>Show everything</Button>}
         </Box>

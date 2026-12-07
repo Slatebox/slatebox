@@ -25,6 +25,7 @@ import { projectAccess } from './projects/access-meteor'
 import { wearStyledDecks } from './migrations/slate-style-001.mjs'
 import { normalizeSlateCreated } from './migrations/slate-created-001.mjs'
 import { migrateInfographicSlates } from './migrations/infographic-native.mjs'
+import { contentHash as libraryContentHash } from './library/snapshot.mjs'
 import { ensureLaunchIndexes } from './migrations/launch-indexes-001.mjs'
 import { isStopping } from './shutdown.mjs'
 import { mountPhonePage, roomsRouter } from './rooms/meteor'
@@ -555,7 +556,7 @@ Meteor.startup(async () => {
   // infographic-native (M3): slates made as infographics before native slates become ordinary slates (unlocked page,
   // cited facts, linked credit, v2 provenance); library infographics become slates in the infographic format.
   // Beside the start, never in its way; idempotent (a migrated slate is stamped).
-  migrateInfographicSlates({ slates: Slates.rawCollection(), items: LibraryItems.rawCollection(), saveCore: slateSaveCore, origin: Meteor.settings.public?.baseUrl || Meteor.absoluteUrl().replace(/\/$/, '') })
+  migrateInfographicSlates({ slates: Slates.rawCollection(), items: LibraryItems.rawCollection(), versions: LibraryVersions.rawCollection(), contentHashOf: libraryContentHash, saveCore: slateSaveCore, origin: Meteor.settings.public?.baseUrl || Meteor.absoluteUrl().replace(/\/$/, '') })
     .catch((error) => console.error('[infographic-native]', error?.message))
   // launch-indexes-001: the indexes a shared slate's first visit reads by (a slate by its share id,
   // its comments, a person's messages and access rows), where missing. Beside the start; idempotent.

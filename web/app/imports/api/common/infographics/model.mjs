@@ -386,15 +386,54 @@ export function citesOf(slate) {
   const record = recordView(slate)
   if (!record?.content?.facts) return []
   const facts = factMap(record.content)
+  // Each fact is looked for only in the sections that show it (its section's data names it), in a note that prints
+  // values (never a step badge, a source or citation line, the credit or a chart mark), and only as a whole number
+  // (showsDisplay): "6" is never found in "800-61", nor "4" in "2004".
+  const sectionsOf = new Map()
+  for (const section of record.content.sections || []) {
+    for (const id of factsOf(section)) sectionsOf.set(id, [...(sectionsOf.get(id) || []), section.id])
+  }
   for (const node of nodes) {
     const o = node?.options || {}
     const text = String(o.text ?? '')
-    if (!text || !o.sbPart?.section) continue
+    if (!text || !o.sbPart?.section || !showsFacts(o)) continue
     for (const fact of record.content.facts) {
-      if (fact?.display && text.includes(String(fact.display))) add(citeFact(fact, facts), o.id)
+      if (!fact?.display || !(sectionsOf.get(fact.id) || []).includes(o.sbPart.section)) continue
+      if (showsDisplay(text, fact.display)) add(citeFact(fact, facts), o.id)
     }
   }
+  // A fact no note shows any more (its number was edited as words) is still listed, with its source and no notes, so
+  // no number on the sheet loses its source.
+  for (const fact of record.content.facts) if (fact?.id && !out.has(fact.id)) add(citeFact(fact, facts), null)
   return [...out.values()]
+}
+
+/** The roles of notes that never print a fact's value (a step's number, a source line, the credit, chart marks). */
+const NOT_FACT_ROLES = new Set(['badge', 'source', 'footer', 'chart-mark', 'art', 'hero', 'card', 'frame', 'background', 'backdrop', 'icon', 'divider', 'legend', 'title'])
+/** The slots of notes that never print a fact's value, whatever their role. */
+const NOT_FACT_SLOTS = new Set(['number', 'badge', 'flag', 'sources', 'cite', 'mark', 'credit', 'backdrop'])
+/** Whether a note (its options) is one that prints facts: by its stored role and its part's slot. */
+export const showsFacts = (options) => !NOT_FACT_ROLES.has(String(options?.sbRole ?? options?.role ?? '')) && !NOT_FACT_SLOTS.has(String(options?.sbPart?.slot ?? options?.part?.slot ?? ''))
+
+const escapeRegExp = (text) => String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+/**
+ * A fact's printed number as a whole in some words: never part of a longer number or word ("6" is not in "800-61",
+ * "4" is not in "2004" or "4.5", "2" is not in "v2"). → a global RegExp, or null for an empty display.
+ */
+export function displayPattern(display) {
+  const d = String(display ?? '')
+  if (!d.trim()) return null
+  return new RegExp(`(?<![\\p{L}\\p{N}]|\\p{N}[.,])${escapeRegExp(d)}(?![\\p{L}\\p{N}]|[.,]\\p{N})`, 'gu')
+}
+/** Whether words print a fact's display as a whole (displayPattern). */
+export const showsDisplay = (text, display) => {
+  const re = displayPattern(display)
+  return Boolean(re && re.test(String(text ?? '')))
+}
+/** Words with each whole printing of one display (displayPattern) changed to another; every other character kept. */
+export const replaceDisplay = (text, from, to) => {
+  const re = displayPattern(from)
+  return re ? String(text ?? '').replace(re, () => String(to)) : String(text ?? '')
 }
 
 // ─── notes and their binding ─────────────────────────────────────────

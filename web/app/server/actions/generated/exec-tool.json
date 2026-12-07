@@ -8782,8 +8782,10 @@
               "presentation",
               "integration",
               "recipe",
-              "course"
-            ]
+              "course",
+              "infographic"
+            ],
+            "description": "component, slate, presentation, integration, recipe, course; infographic is read as a slate in the infographic format."
           },
           "format": {
             "type": "string",
@@ -9646,8 +9648,10 @@
               "presentation",
               "integration",
               "recipe",
-              "course"
-            ]
+              "course",
+              "infographic"
+            ],
+            "description": "component, slate, presentation, integration, recipe, course; infographic is read as a slate in the infographic format."
           },
           "itemId": {
             "type": "string",

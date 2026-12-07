@@ -11,7 +11,7 @@ import {
   COPY_NOTES, LIVE_SLATE_KINDS, canvasPathOf, copyDestination, copyNoteFor, formatChip, fullViewPath, isInfographicSlate, itemSources, kindNameOf,
   showsLiveSlate, viewerSlate,
 } from '../web/app/imports/ui/components/library/librarySlateModel.mjs'
-import { KIND_NAMES, emptyTabText, infographicsPath, kindTabsFor, presentationBadge, previewLabel } from '../web/app/imports/ui/components/library/gallery/galleryCopy.mjs'
+import { KIND_NAMES, emptyTabText, infographicsPath, kindTabsFor, listInput, presentationBadge, previewLabel, readGalleryQuery } from '../web/app/imports/ui/components/library/gallery/galleryCopy.mjs'
 import { KIND_FILTERS, kindFiltersFor, publishFormatFor, publishKindFor, publishLineFor } from '../web/app/imports/ui/components/library/libraryCopy.mjs'
 import { FACTS_WORDS, countLine, factRowsOf, slateCarriesFacts, sourceView, updateInput } from '../web/app/imports/ui/components/infographics/factsModel.mjs'
 import { composeInfographicDeck, factLine, sectionGroups } from '../web/app/imports/ui/components/presentations/presentationInfographic.mjs'
@@ -138,14 +138,17 @@ test('an infographic reads as a slate with the format chip "Infographic slate"',
   assert.match(read('imports/ui/components/library/gallery/LibraryCard.jsx'), /formatChip\(item\) && <Chip/)
 })
 
-test('no Infographics tab or queue filter: /infographics is the library searched for the word', () => {
+test('no Infographics tab or queue filter: /infographics is the library filtered to the infographic format', () => {
   assert.ok(!kindTabsFor({ recipes: true, infographics: true }).some((tab) => tab.id === 'infographic'))
   assert.ok(kindTabsFor({ recipes: true }).some((tab) => tab.id === 'recipe'))
   assert.ok(!KIND_FILTERS.some((entry) => entry.id === 'infographic'))
   assert.ok(!kindFiltersFor({ integrations: true, infographics: true }).some((entry) => entry.id === 'infographic'))
-  assert.equal(infographicsPath(''), '/library?q=infographic')
-  assert.equal(infographicsPath('category=track'), '/library?category=track&q=infographic')
-  assert.equal(infographicsPath('?kind=infographic&q=okr'), '/library?q=okr', 'a search of their own is kept; no kind')
+  // review 2026-12-07: a search of their own stays inside infographic slates (format), never every kind
+  assert.equal(infographicsPath(''), '/library?format=infographic')
+  assert.equal(infographicsPath('category=track'), '/library?category=track&format=infographic')
+  assert.equal(infographicsPath('?kind=infographic&q=okr'), '/library?q=okr&format=infographic', 'a search of their own is kept, in the format; no kind')
+  assert.deepEqual(listInput(readGalleryQuery(infographicsPath('q=okr').split('?')[1])), { format: 'infographic', q: 'okr', sort: 'new', limit: 24 })
+  assert.equal(emptyTabText({ format: 'infographic' }), 'Make an infographic in Ask Slatebox, then publish it here.')
   assert.equal(emptyTabText({ q: 'infographic' }), 'Make an infographic in Ask Slatebox, then publish it here.')
   assert.equal(emptyTabText({ q: 'okr' }), 'Nothing matches “okr”.')
 })

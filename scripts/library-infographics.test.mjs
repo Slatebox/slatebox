@@ -96,7 +96,9 @@ test('an infographic is a slate in the infographic format: listed as a slate, fi
 test('an infographic slate publishes as a slate, at once and in the queue; a copy is an ordinary slate of the copier\'s, its credit linking to it', async (t) => {
   const env = await setup(t)
   const ada = env.person('owner')
-  await assert.rejects(env.run(ada, 'library.submit', { kind: 'infographic', shareId: 'remote', summary: 'No such kind' }), { status: 400 })
+  // a kind that is none of the library's is refused; kind infographic (callers from before infographics were slates) is
+  // read as the slate it is, so the same item is published either way (core.mjs submit)
+  await assert.rejects(env.run(ada, 'library.submit', { kind: 'poster', shareId: 'remote', summary: 'No such kind' }), { status: 400 })
   const sent = await env.run(ada, 'library.submit', { kind: 'slate', shareId: 'remote', summary: 'Most knowledge workers are hybrid now', category: 'make' })
   assert.equal(sent.status, 'published')
   const tab = sent.listing.state === 'listed' ? 'auto_published' : 'catalog_review'
@@ -130,7 +132,8 @@ test('a slate or infographic sent with its presentation says so, plays it, and a
   assert.deepEqual([listed.preview.presentation, listed.preview.steps], [true, 3])
   assert.equal(hasPresentation(listed), true)
   const badge = presentationBadge(listed)
-  assert.deepEqual([badge.label, badge.ariaLabel, badge.play], [PRESENTATION_BADGE, 'This slate has a presentation of 3 steps', `/library/${listed.slug}/play`])
+  // an infographic slate's card says what it is (infographic-native-ui.test.mjs: "This infographic slate has a presentation")
+  assert.deepEqual([badge.label, badge.ariaLabel, badge.play], [PRESENTATION_BADGE, 'This infographic slate has a presentation of 3 steps', `/library/${listed.slug}/play`])
   assert.match(badge.playLabel, /^Play the presentation of State of Remote Work$/)
   // The deck as published: what the player needs, nothing of its owner.
   const deck = (await env.run(visitor, 'library.get', { itemId })).version.content.deck
@@ -173,19 +176,22 @@ test('the generation switch never hides an infographic slate: listed, counted, r
   assert.ok((await env.run(env.person('owner'), 'library.mine', {})).items.some((item) => item.id === itemId))
 })
 
-test('the gallery words: the Infographics tab sits between Presentations and Recipes; an empty tab says how to add one', () => {
-  assert.deepEqual(kindTabsFor({ recipes: true, infographics: true }).map((tab) => tab.label), ['All', 'Smart components', 'Slates', 'Presentations', 'Courses', 'Infographics', 'Recipes'])
-  assert.deepEqual(kindTabsFor({ infographics: true }).map((tab) => tab.id).slice(-1), ['infographic'])
+// Restated for native slates (spec §12, B): an infographic is a slate, so there is no Infographics tab or queue filter;
+// /infographics is the library filtered to the infographic format (format=infographic).
+test('the gallery words: no Infographics tab, the infographic format is a filter; an empty one says how to add one', () => {
+  assert.deepEqual(kindTabsFor({ recipes: true, infographics: true }).map((tab) => tab.label), ['All', 'Smart components', 'Slates', 'Presentations', 'Courses', 'Recipes'])
+  assert.ok(!kindTabsFor({ infographics: true }).some((tab) => tab.id === 'infographic'))
   assert.deepEqual(tabsShown({ infographics: 0 }), { recipes: false, infographics: true })
   // an infographic is a slate: never a listed kind of its own (the gallery filters slates by format)
   assert.deepEqual(listedKinds({ infographicsOn: true, recipesOn: true }), ['component', 'slate', 'presentation', 'course', 'recipe'])
   assert.deepEqual(listedKinds(), ['component', 'slate', 'presentation', 'course'])
   assert.equal(countLine({ components: { total: 20 }, slates: 13, presentations: 6, infographics: 2 }), '20 smart components, 13 slates, 6 presentations, 2 infographics')
-  assert.equal(emptyTabText({ kind: 'infographic' }), 'Make an infographic in Ask Slatebox, then publish it here.')
-  assert.equal(emptyTabText({ kind: 'infographic', q: 'tax' }), 'Nothing matches “tax”.')
-  assert.equal(readGalleryQuery('?kind=infographic').kind, 'infographic')
-  assert.equal(previewLabel({ kind: 'infographic', title: 'Remote work', preview: { notes: 2 } }), 'A picture of the infographic Remote work, 2 notes')
-  assert.ok(kindFiltersFor({ infographics: true }).some((entry) => entry.id === 'infographic'))
+  assert.equal(emptyTabText({ format: 'infographic' }), 'Make an infographic in Ask Slatebox, then publish it here.')
+  assert.equal(emptyTabText({ format: 'infographic', q: 'tax' }), 'Nothing matches “tax”.')
+  assert.equal(readGalleryQuery('?kind=infographic').kind, null)
+  assert.equal(readGalleryQuery('?format=infographic').format, 'infographic')
+  assert.equal(previewLabel({ kind: 'slate', format: 'infographic', title: 'Remote work', preview: { notes: 2 } }), 'A picture of the infographic slate Remote work, 2 notes')
+  assert.ok(!kindFiltersFor({ infographics: true }).some((entry) => entry.id === 'infographic'))
   assert.ok(!kindFiltersFor().some((entry) => entry.id === 'infographic'))
   // The publish dialog offers the presentation for a slate or infographic, on by default; leaving it out is sent.
   assert.deepEqual([offersPresentation('slate'), offersPresentation('infographic'), offersPresentation('presentation')], [true, true, false])

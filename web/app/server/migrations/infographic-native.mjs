@@ -7,10 +7,12 @@
 //   - the record becomes v2 provenance (inert: nothing draws, listens or lays out from it);
 //   - the slate is stamped options.infographicMigrated = <contentHash>, and a stamped slate is skipped.
 // A person's notes never move and are never restyled, and no connector is added to an existing copy. Library items of
-// kind infographic become kind slate in the infographic format. One-shot and idempotent, at every boot. Pure apart
-// from the injected collections and save core.
+// kind infographic become kind slate in the infographic format, and every library version (and draft) holding an
+// infographic's content becomes a slate's content made native the same way (nativeLibraryContent: what the item page
+// shows, a copy makes, a package carries and an import takes all agree). One-shot and idempotent, at every boot. Pure
+// apart from the injected collections and save core.
 import { CITE_KEY, LIBRARY_FORMAT, LIBRARY_TAG, MIGRATED_KEY } from '../../imports/api/common/infographics/contract.mjs'
-import { citeFor, factsOf, linkCredit, readLegacyRecord, recordFromView, recordView } from '../../imports/api/common/infographics/model.mjs'
+import { citeFor, factsOf, linkCredit, readLegacyRecord, recordFromView, recordView, showsDisplay, showsFacts } from '../../imports/api/common/infographics/model.mjs'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { backgroundFor, installedSupport, styleFor } from '../../imports/api/common/infographics/compile.mjs'
 
@@ -45,7 +47,8 @@ export function nativeSlate(stored, { origin = '' } = {}) {
     const section = sections.get(o.sbPart?.section)
     const text = String(o.text ?? '')
     if (section && text && !o[CITE_KEY]) {
-      const shown = factsOf(section).filter((id) => facts.get(id)?.display && text.includes(String(facts.get(id).display)))
+      // a fact the note prints as a whole number, in a note that prints values (never a step badge or a source line)
+      const shown = showsFacts(o) ? factsOf(section).filter((id) => facts.get(id)?.display && showsDisplay(text, facts.get(id).display)) : []
       const cite = shown.length ? citeFor(shown, legacy.content) : null
       if (cite) {
         nodes.push({ ...node, options: { ...o, [CITE_KEY]: cite } })
@@ -71,11 +74,25 @@ export function nativeSlate(stored, { origin = '' } = {}) {
 }
 
 /**
- * deps: slates and items (raw collections), saveCore (the slate save core), origin (the app's address), log.
- * → { slates: [ids], skipped: [ids], items: [ids] }
+ * A library version's content (or an item's draft, or a package's content) made native: kind infographic becomes kind
+ * slate, and a slate with a v1 record becomes an ordinary slate (nativeSlate). Its credit is not linked to any canvas
+ * (a library version is public: nobody's own slate address goes in it). → the new content, or null when nothing changes.
  */
-export async function migrateInfographicSlates({ slates, items = null, saveCore = null, origin = '', log = console }) {
-  const report = { slates: [], skipped: [], items: [] }
+export function nativeLibraryContent(content) {
+  if (!content || typeof content !== 'object' || Array.isArray(content)) return null
+  const kindWas = content.kind === 'infographic'
+  const made = content.slate && typeof content.slate === 'object' ? nativeSlate(content.slate) : null
+  if (!kindWas && !made) return null
+  return { ...content, ...(kindWas && { kind: 'slate' }), ...(made && { slate: made.slate }) }
+}
+
+/**
+ * deps: slates, items and versions (raw collections), saveCore (the slate save core), origin (the app's address), log.
+ * contentHashOf: the library's content hash (library/snapshot.mjs contentHash), kept true on a rewritten version.
+ * → { slates: [ids], skipped: [ids], items: [ids], versions: [ids] }
+ */
+export async function migrateInfographicSlates({ slates, items = null, versions = null, contentHashOf = null, saveCore = null, origin = '', log = console }) {
+  const report = { slates: [], skipped: [], items: [], versions: [] }
   const rows = await slates.find({ 'options.infographic.v': 1 }, { projection: { _id: 1, shareId: 1 } }).toArray()
   for (const row of rows) {
     try {
@@ -105,7 +122,28 @@ export async function migrateInfographicSlates({ slates, items = null, saveCore 
       await items.updateOne({ _id: item._id, kind: 'infographic' }, { $set: { kind: 'slate', format: LIBRARY_FORMAT, synonyms } })
       report.items.push(item._id)
     }
+    // a draft (an imported item waiting to be sent) holding an infographic's content
+    const drafted = await items.find({ $or: [{ 'draft.kind': 'infographic' }, { 'draft.slate.options.infographic.v': 1 }] }, { projection: { _id: 1, draft: 1 } }).toArray()
+    for (const item of drafted) {
+      const draft = nativeLibraryContent(item.draft)
+      if (draft) await items.updateOne({ _id: item._id }, { $set: { draft } })
+    }
   }
-  if (report.slates.length || report.items.length) log.info?.(`infographic-native: ${report.slates.length} slates made native, ${report.items.length} library items made slates`)
+  // library versions: what the item page shows and a copy, a package or an import takes, made native once
+  if (versions) {
+    const old = await versions.find({ $or: [{ 'content.kind': 'infographic' }, { 'content.slate.options.infographic.v': 1 }] }, { projection: { _id: 1 } }).toArray()
+    for (const { _id } of old) {
+      try {
+        const row = await versions.findOne({ _id })
+        const content = row && nativeLibraryContent(row.content)
+        if (!content) continue
+        await versions.updateOne({ _id }, { $set: { content, ...(contentHashOf && { contentHash: contentHashOf(content) }) } })
+        report.versions.push(_id)
+      } catch (error) {
+        log.error?.(`infographic-native: version ${_id}: ${error?.message}`)
+      }
+    }
+  }
+  if (report.slates.length || report.items.length || report.versions.length) log.info?.(`infographic-native: ${report.slates.length} slates made native, ${report.items.length} library items made slates, ${report.versions.length} library versions made native`)
   return report
 }

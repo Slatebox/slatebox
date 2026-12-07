@@ -327,6 +327,21 @@ export function sourceList(facts, used) {
   return names.map((name, i) => ({ n: i + 1, name, ...(urls.has(name.toLowerCase()) ? { url: urls.get(name.toLowerCase()) } : {}) }))
 }
 
+// The engine's link badge (slateboxjs Node.linkBadgeRoom): a linked note 140 wide or more gives its words 28 on each
+// side; a narrower one gives none, and its badge (radius 12, 4 in from the top right) sits over the end of its words.
+const BADGE_ROOM = 28
+const BADGE_WIDE = 140
+const BADGE_CLEAR = 32
+/**
+ * How much wider a linked note is drawn than its words need (width: the note's width without a link): past the badge
+ * on a narrow note, or the room the engine takes on both sides of a wide one. always: a note whose words reach its
+ * right edge (right aligned) always takes the room, widened to the engine's wide size when it has to be.
+ */
+export function linkRoom(width, { always = false } = {}) {
+  if (!always && width + BADGE_CLEAR < BADGE_WIDE) return BADGE_CLEAR
+  return Math.max(BADGE_WIDE - width, 2 * BADGE_ROOM + 4)
+}
+
 export const footer = defineKind('footer', {
   minW: 200,
   draw(data, box, ctx) {
@@ -336,7 +351,9 @@ export const footer = defineKind('footer', {
     const { line, unsourced } = sourceLine(ctx.facts, ctx.usedFacts || [])
     const credit = data.credit !== false ? CREDIT_TEXT : ''
     const creditW = credit ? Math.ceil(measure(ctx, credit, muted, 2000).width) + 8 : 0
-    const left = box.w - (creditW ? creditW + 24 * ctx.scale : 0)
+    // a linked credit also keeps its link badge's room (linkRoom), so the sources beside it stop short of it
+    const creditRoom = credit && ctx.creditLink ? linkRoom(creditW + 2 * TEXT_PAD, { always: true }) : 0
+    const left = box.w - (creditW ? creditW + creditRoom + 24 * ctx.scale : 0)
     let y = box.y
     if (data.note) {
       const n = textPart(ctx, { slot: 'note', index: 0, role: 'footer', text: data.note, style: muted, color: ctx.theme.colors.inkMuted, x: box.x, y, w: left })
@@ -352,17 +369,19 @@ export const footer = defineKind('footer', {
       let x = box.x
       let rowH = 0
       for (const item of items) {
-        const w = Math.min(left, Math.ceil(measure(ctx, item.text, cap, 2000).width) + 4)
-        if (x > box.x && x + w > box.x + left) {
+        // a linked citation leaves the engine's link badge its room (linkRoom), so its words neither wrap nor sit under it
+        const room = item.url ? linkRoom(Math.ceil(measure(ctx, item.text, cap, 2000).width) + 4 + 2 * TEXT_PAD) : 0
+        const w = Math.min(left - room, Math.ceil(measure(ctx, item.text, cap, 2000).width) + 4)
+        if (x > box.x && x + w + room > box.x + left) {
           x = box.x
           y += rowH - STACK
           rowH = 0
         }
         const t = textPart(ctx, { slot: item.slot, index: item.index, role: 'source', text: item.text, style: cap, color: ctx.theme.colors.ink, x, y, w })
-        if (item.url) t.note.style = { ...t.note.style, link: item.url }
+        if (item.url) t.note = { ...t.note, width: t.note.width + room, style: { ...t.note.style, link: item.url } }
         parts.push(t)
         rowH = Math.max(rowH, t.h)
-        x += w + gap
+        x += w + room + gap
       }
       y += rowH
     }
@@ -374,8 +393,12 @@ export const footer = defineKind('footer', {
     }
     if (credit) {
       const c = textPart(ctx, { slot: 'credit', index: 0, role: 'footer', text: credit, style: muted, color: ctx.theme.colors.inkMuted, x: box.x + box.w - creditW, y: Math.max(box.y, y - Math.ceil(muted.size * 1.3 + 14)), w: creditW, align: 'right' })
-      // the credit opens the slate: the item's library page on a built-in, the copy's own canvas on a copy
-      if (ctx.creditLink) c.note.style = { ...c.note.style, link: ctx.creditLink }
+      // the credit opens the slate: the item's library page on a built-in, the copy's own canvas on a copy. Its words
+      // keep clear of the link badge: the note grows to the left by the badge's room, its right edge where it was.
+      if (ctx.creditLink) {
+        const room = creditRoom
+        c.note = { ...c.note, x: c.note.x - room, width: c.note.width + room, style: { ...c.note.style, link: ctx.creditLink } }
+      }
       parts.push(c)
       y = Math.max(y, c.note.y + c.h)
     }

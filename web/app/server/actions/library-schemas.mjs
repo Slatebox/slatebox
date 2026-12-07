@@ -4,6 +4,9 @@ import { problem } from './errors.mjs'
 
 export const itemRef = { type: 'string', minLength: 1, maxLength: 120, pattern: '^[A-Za-z0-9_-]+$', description: 'The item: its id or its slug (library.list items[].id or .slug).' }
 export const kindInput = { type: 'string', enum: [...LIBRARY_KINDS] }
+// What library.list and library.submit still take from callers made before infographics were slates: kind infographic,
+// read as the slates in the infographic format (list) or the slate to publish (submit).
+export const kindOrInfographicInput = { type: 'string', enum: [...LIBRARY_KINDS, 'infographic'], description: `${LIBRARY_KINDS.join(', ')}; infographic is read as a slate in the infographic format.` }
 /** How a slate item is shown and found (an infographic is a slate in the infographic format). */
 export const formatInput = { type: 'string', enum: [...LIBRARY_FORMATS], description: 'infographic: a slate made as an infographic (every number with its source). A display and search hint only.' }
 export const categoryInput = { type: 'string', enum: [...LIBRARY_CATEGORIES, ...INTEGRATION_CATEGORIES], description: `One of the categories ${LIBRARY_CATEGORIES.join(', ')}. An integration takes ${INTEGRATION_CATEGORIES.slice(0, -1).join(', ')} or ${INTEGRATION_CATEGORIES.at(-1)}.` }

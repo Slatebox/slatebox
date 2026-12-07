@@ -120,3 +120,25 @@ export function factsErrorText(error) {
   if (code === 'not_found') return 'This fact is no longer on the slate.'
   return error?.reason || error?.message || 'That didn’t work. Try again in a moment.'
 }
+
+/**
+ * Whether a note is an infographic's page: its backdrop (role backdrop, or role background with part slot backdrop
+ * until the engine knows the backdrop role) or one of its glows. options: the note's stored options.
+ */
+export function isPageNote(options) {
+  const part = options?.sbPart
+  if (options?.sbRole === 'backdrop') return true
+  return Boolean(part && part.section === 'page' && (part.slot === 'backdrop' || part.slot === 'glow'))
+}
+
+/**
+ * What the canvas takes away from an infographic's page (events.nodeCapabilities) while it is not selected: moving it.
+ * A drag that starts on empty paper then pans or box-selects as on the canvas, instead of pulling the whole page out
+ * from under its sections. Selected (a click on it), it moves, resizes, restyles and deletes like any note: nothing
+ * is locked. → { canMove: false } or null.
+ */
+export function pageNoteHold(node) {
+  if (!isPageNote(node?.options)) return null
+  const selected = node?.slate?.getSelectedNodes?.() || []
+  return selected.includes(node) ? null : { canMove: false }
+}

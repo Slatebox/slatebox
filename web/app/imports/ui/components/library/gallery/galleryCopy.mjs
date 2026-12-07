@@ -1,7 +1,7 @@
 // The library gallery's words and URL state (library spec §7.1), pure so node tests read them: the kind tabs and
 // category chips, the count line, a card's author, provenance and use lines, the license line, the query string the
 // list keeps its filters in, and the ?copy=1 deep link from slatebox.com, which runs once.
-import { CATEGORY_LABELS, LIBRARY_CATEGORIES, LIBRARY_KINDS, PRESENTATION_BADGE, hasPresentation } from '../../../../api/common/library-model.mjs'
+import { CATEGORY_LABELS, LIBRARY_CATEGORIES, LIBRARY_FORMATS, LIBRARY_KINDS, PRESENTATION_BADGE, hasPresentation } from '../../../../api/common/library-model.mjs'
 import { minutesText } from '../../../../api/common/learn/minutes-text.mjs'
 
 export const KIND_TABS = Object.freeze([
@@ -66,8 +66,8 @@ export const playPath = (item) => `/library/${encodeURIComponent(item?.slug ?? '
  * where infographics are made here (making); a server that only holds them (self-hosted, making off) says where to get them.
  */
 export function emptyTabText(filters = {}, { making = true } = {}) {
-  // /infographics searches for the word (infographicsPath): with none yet, how to add one
-  if (filters.q === 'infographic' || filters.kind === 'infographic') return making ? 'Make an infographic in Ask Slatebox, then publish it here.' : 'Get infographics from the Slatebox library, or publish one you copied.'
+  // /infographics is the library in the infographic format (infographicsPath): with none yet, how to add one
+  if ((filters.format === 'infographic' && !filters.q) || filters.q === 'infographic' || filters.kind === 'infographic') return making ? 'Make an infographic in Ask Slatebox, then publish it here.' : 'Get infographics from the Slatebox library, or publish one you copied.'
   if (filters.q) return `Nothing matches “${filters.q}”.`
   return 'Nothing has been published in this part of the library yet.'
 }
@@ -163,21 +163,26 @@ export function previewLabel(item) {
   return `A picture of the ${what} ${item?.title ?? ''}${p.notes ? `, ${plural(p.notes, item?.kind === 'component' ? 'card' : 'note')}` : ''}`.trim()
 }
 
-/** The list's filters as the URL keeps them (?kind=component&category=plan&q=retro&sort=popular). Unknown values are dropped. */
+/**
+ * The list's filters as the URL keeps them (?kind=component&category=plan&q=retro&sort=popular; format=infographic: the
+ * slates in the infographic format, /infographics). Unknown values are dropped.
+ */
 export function readGalleryQuery(search = '') {
   const params = new URLSearchParams(search)
   const kind = LIBRARY_KINDS.includes(params.get('kind')) ? params.get('kind') : null
   const category = LIBRARY_CATEGORIES.includes(params.get('category')) ? params.get('category') : null
+  const format = LIBRARY_FORMATS.includes(params.get('format')) ? params.get('format') : null
   const sort = params.get('sort') === 'popular' ? 'popular' : 'new'
   const q = (params.get('q') ?? '').slice(0, 100)
-  return { kind, category, sort, q }
+  return { kind, category, ...(format && { format }), sort, q }
 }
 
 /** The query string for a set of filters (the defaults left out). */
-export function galleryQuery({ kind, category, sort, q } = {}) {
+export function galleryQuery({ kind, category, format, sort, q } = {}) {
   const params = new URLSearchParams()
   if (kind) params.set('kind', kind)
   if (category) params.set('category', category)
+  if (format) params.set('format', format)
   if (q?.trim()) params.set('q', q.trim())
   if (sort === 'popular') params.set('sort', 'popular')
   const out = params.toString()
@@ -185,8 +190,8 @@ export function galleryQuery({ kind, category, sort, q } = {}) {
 }
 
 /** library.list's input for a set of filters. */
-export function listInput({ kind, category, sort, q } = {}, cursor) {
-  return { ...(kind && { kind }), ...(category && { category }), ...(q?.trim() && { q: q.trim() }), sort: sort === 'popular' ? 'popular' : 'new', limit: 24, ...(cursor && { cursor }) }
+export function listInput({ kind, category, format, sort, q } = {}, cursor) {
+  return { ...(kind && { kind }), ...(category && { category }), ...(format && { format }), ...(q?.trim() && { q: q.trim() }), sort: sort === 'popular' ? 'popular' : 'new', limit: 24, ...(cursor && { cursor }) }
 }
 
 /**
@@ -236,12 +241,17 @@ export function forkErrorText(error) {
 }
 
 /**
- * /infographics → the library searched for infographic slates (an infographic is a slate: the word is its tag and format),
- * keeping a topic or sort from the address and a search of the person's own (?q=okr). No kind: they are slates.
+ * /infographics → the library filtered to infographic slates (an infographic is a slate: the infographic format, which
+ * library.list filters by), keeping a topic or sort from the address and a search of the person's own (?q=okr finds
+ * only infographic slates about OKRs). No kind: they are slates.
  */
 export function infographicsPath(search = '') {
   const params = new URLSearchParams(search)
   params.delete('kind')
-  if (!params.get('q')?.trim()) params.set('q', 'infographic')
+  if (params.get('q') === 'infographic') params.delete('q')
+  params.set('format', 'infographic')
   return `/library?${params.toString()}`
 }
+
+/** The chip that says the list is narrowed to infographic slates (format=infographic), and takes it away. */
+export const FORMAT_CHIP = Object.freeze({ infographic: 'Infographic slates' })

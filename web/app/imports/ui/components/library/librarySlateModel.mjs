@@ -74,7 +74,16 @@ export const LIVE_SLATE_WORDS = Object.freeze({
   failed: 'The slate could not be drawn.',
   empty: 'Nothing to show yet.',
   drawing: 'Drawing the slate…',
+  touch: 'Open full view to move around and zoom.',
 })
+
+/**
+ * Whether the live slate in its box on the item page takes touches (owner review 2026-12-07: on a phone the box is most
+ * of the screen, so a swipe on it panned the slate instead of scrolling to Open a copy). On a touch screen the box is a
+ * picture the page scrolls past, and its full view pans and zooms; with a mouse, or in the full view, it pans and zooms.
+ * coarse: whether the main pointer is a finger (matchMedia('(pointer: coarse)')).
+ */
+export const liveSlateTakesTouches = ({ fill = false, coarse = false } = {}) => Boolean(fill || !coarse)
 
 /**
  * The slate document the read-only viewer loads for an item's content: the content's slate, under a made-up id (never a
