@@ -48369,6 +48369,19 @@
                   },
                   "issuedNow": {
                     "type": "boolean"
+                  },
+                  "linkedInUrl": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "LinkedIn's Add to profile address, filled in."
+                  },
+                  "issuer": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   }
                 }
               },
@@ -48794,6 +48807,19 @@
                   },
                   "issuedNow": {
                     "type": "boolean"
+                  },
+                  "linkedInUrl": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "LinkedIn's Add to profile address, filled in."
+                  },
+                  "issuer": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   }
                 }
               },
@@ -51428,6 +51454,15 @@
                 "mine": {
                   "type": "boolean"
                 },
+                "sharing": {
+                  "type": "object",
+                  "description": "The holder's own sharing choices (only to the holder): showName, whether their name is on the share card (/verify/<id>/share.png) and the live README badge (/badges/<id>.svg). Off unless they turned it on.",
+                  "properties": {
+                    "showName": {
+                      "type": "boolean"
+                    }
+                  }
+                },
                 "revoked": {
                   "type": "boolean",
                   "description": "Its issuer revoked it."
@@ -51756,6 +51791,15 @@
               },
               "mine": {
                 "type": "boolean"
+              },
+              "sharing": {
+                "type": "object",
+                "description": "The holder's own sharing choices (only to the holder): showName, whether their name is on the share card (/verify/<id>/share.png) and the live README badge (/badges/<id>.svg). Off unless they turned it on.",
+                "properties": {
+                  "showName": {
+                    "type": "boolean"
+                  }
+                }
               },
               "revoked": {
                 "type": "boolean",
@@ -52095,6 +52139,15 @@
               "mine": {
                 "type": "boolean"
               },
+              "sharing": {
+                "type": "object",
+                "description": "The holder's own sharing choices (only to the holder): showName, whether their name is on the share card (/verify/<id>/share.png) and the live README badge (/badges/<id>.svg). Off unless they turned it on.",
+                "properties": {
+                  "showName": {
+                    "type": "boolean"
+                  }
+                }
+              },
               "revoked": {
                 "type": "boolean",
                 "description": "Its issuer revoked it."
@@ -52202,6 +52255,94 @@
           "readOnlyHint": false,
           "destructiveHint": true,
           "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "learn.setCertificateSharing",
+      "title": "Choose how a badge is shared",
+      "description": "The person who earned a certificate (only they) chooses whether their name is on its share card (/verify/<id>/share.png, the picture a LinkedIn post of it shows) and its live README badge (/badges/<id>.svg). Off unless they turn it on; the /verify page itself is unchanged.",
+      "action": "learn.setCertificateSharing",
+      "toolset": "learning",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": true,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "projects:write",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/learning/certificates/{certificateId}/sharing",
+        "pathParams": [
+          "certificateId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "showName"
+        ],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "certificateId": {
+            "type": "string",
+            "minLength": 17,
+            "maxLength": 40,
+            "pattern": "^[A-Za-z0-9]+$",
+            "description": "The certificate's id: the end of its /verify/<id> address."
+          },
+          "showName": {
+            "type": "boolean",
+            "description": "true: your name is on the share card and the README badge. false: nobody is named there."
+          }
+        },
+        "required": [
+          "certificateId",
+          "showName"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "certificateId": {
+            "type": "string"
+          },
+          "sharing": {
+            "type": "object",
+            "properties": {
+              "showName": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "showName"
+            ]
+          }
+        },
+        "required": [
+          "certificateId",
+          "sharing"
+        ]
+      },
+      "tool": {
+        "name": "set_certificate_sharing",
+        "title": "Choose how a badge is shared",
+        "description": "Show or hide your name on your course badge's share card and README badge (your own certificates only).",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": true,
           "openWorldHint": false
         }
       }
@@ -65093,7 +65234,24 @@
                       "type": [
                         "string",
                         "null"
-                      ]
+                      ],
+                      "description": "LinkedIn's Add to profile address, filled in."
+                    },
+                    "issuer": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Who issued it (Slatebox for a library course)."
+                    },
+                    "sharing": {
+                      "type": "object",
+                      "properties": {
+                        "showName": {
+                          "type": "boolean"
+                        }
+                      },
+                      "description": "Your choice: your name on the badge's share card and README badge (off unless you turned it on)."
                     }
                   }
                 },

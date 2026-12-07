@@ -60,7 +60,8 @@ export function continueSection(enrollments = []) {
 const certificateOf = (cert) => (cert ? {
   certificateId: cert.certificateId, verifyUrl: cert.verifyUrl, issuedAt: iso(cert.issuedAt), expiresAt: iso(cert.expiresAt),
   expired: Boolean(cert.expired), badge: cert.badge?.name ? { name: cert.badge.name, color: cert.badge.color || null } : null,
-  linkedInUrl: cert.linkedInUrl || null,
+  linkedInUrl: cert.linkedInUrl || null, issuer: cert.issuedBy?.name || cert.issuer || null,
+  sharing: { showName: cert.sharing?.showName === true },
 } : null)
 
 /**

@@ -23074,6 +23074,15 @@
                           "mine": {
                             "type": "boolean"
                           },
+                          "sharing": {
+                            "type": "object",
+                            "description": "The holder's own sharing choices (only to the holder): showName, whether their name is on the share card (/verify/<id>/share.png) and the live README badge (/badges/<id>.svg). Off unless they turned it on.",
+                            "properties": {
+                              "showName": {
+                                "type": "boolean"
+                              }
+                            }
+                          },
                           "revoked": {
                             "type": "boolean",
                             "description": "Its issuer revoked it."
@@ -23402,6 +23411,15 @@
                         },
                         "mine": {
                           "type": "boolean"
+                        },
+                        "sharing": {
+                          "type": "object",
+                          "description": "The holder's own sharing choices (only to the holder): showName, whether their name is on the share card (/verify/<id>/share.png) and the live README badge (/badges/<id>.svg). Off unless they turned it on.",
+                          "properties": {
+                            "showName": {
+                              "type": "boolean"
+                            }
+                          }
                         },
                         "revoked": {
                           "type": "boolean",
@@ -23774,6 +23792,15 @@
                         "mine": {
                           "type": "boolean"
                         },
+                        "sharing": {
+                          "type": "object",
+                          "description": "The holder's own sharing choices (only to the holder): showName, whether their name is on the share card (/verify/<id>/share.png) and the live README badge (/badges/<id>.svg). Off unless they turned it on.",
+                          "properties": {
+                            "showName": {
+                              "type": "boolean"
+                            }
+                          }
+                        },
                         "revoked": {
                           "type": "boolean",
                           "description": "Its issuer revoked it."
@@ -23871,6 +23898,129 @@
                   "required": [
                     "certificate",
                     "already"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/learning/certificates/{certificateId}/sharing": {
+      "post": {
+        "operationId": "setCertificateSharing",
+        "summary": "Choose how a badge is shared",
+        "description": "The person who earned a certificate (only they) chooses whether their name is on its share card (/verify/<id>/share.png, the picture a LinkedIn post of it shows) and its live README badge (/badges/<id>.svg). Off unless they turn it on; the /verify page itself is unchanged.",
+        "x-required-scope": "projects:write",
+        "x-slatebox": {
+          "action": "learn.setCertificateSharing",
+          "toolset": "learning",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": true,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "certificateId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 17,
+              "maxLength": 40,
+              "pattern": "^[A-Za-z0-9]+$",
+              "description": "The certificate's id: the end of its /verify/<id> address."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "showName": {
+                    "type": "boolean",
+                    "description": "true: your name is on the share card and the README badge. false: nobody is named there."
+                  }
+                },
+                "required": [
+                  "showName"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "certificateId": {
+                      "type": "string"
+                    },
+                    "sharing": {
+                      "type": "object",
+                      "properties": {
+                        "showName": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "showName"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "certificateId",
+                    "sharing"
                   ]
                 }
               }
@@ -26134,7 +26284,24 @@
                                 "type": [
                                   "string",
                                   "null"
-                                ]
+                                ],
+                                "description": "LinkedIn's Add to profile address, filled in."
+                              },
+                              "issuer": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "Who issued it (Slatebox for a library course)."
+                              },
+                              "sharing": {
+                                "type": "object",
+                                "properties": {
+                                  "showName": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "description": "Your choice: your name on the badge's share card and README badge (off unless you turned it on)."
                               }
                             }
                           },
@@ -39245,6 +39412,19 @@
                             },
                             "issuedNow": {
                               "type": "boolean"
+                            },
+                            "linkedInUrl": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "LinkedIn's Add to profile address, filled in."
+                            },
+                            "issuer": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             }
                           }
                         },
@@ -44165,6 +44345,19 @@
                             },
                             "issuedNow": {
                               "type": "boolean"
+                            },
+                            "linkedInUrl": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "LinkedIn's Add to profile address, filled in."
+                            },
+                            "issuer": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             }
                           }
                         },

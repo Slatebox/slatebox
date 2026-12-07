@@ -23,6 +23,7 @@ import AppPage, { PAGE_SPACE } from '../common/AppPage'
 import { useSaveYourWork } from '../components/AccountMenu'
 import { ContinueCards } from '../components/learn/ContinueCourses'
 import CourseCard from '../components/learn/catalog/CourseCard'
+import BadgeShare from '../components/learn/BadgeShare'
 import coursesApi from '../../api/client/courses'
 import { continueEntries } from '../../api/common/learn/course-continue.mjs'
 import {
@@ -84,6 +85,7 @@ function CompletedRow({ row }) {
         {row.retake && <Button size="small" component={Link} to={row.retake} data-my-courses-retake="">Retake</Button>}
         {row.url && <Button size="small" component={Link} to={row.url}>Course page</Button>}
       </Box>
+      {cert?.verifyUrl && <BadgeShare cert={cert} title={row.title} />}
     </RowCard>
   )
 }

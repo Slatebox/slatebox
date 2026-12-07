@@ -8,7 +8,7 @@ import { Meteor } from 'meteor/meteor'
 import { MongoInternals } from 'meteor/mongo'
 import { LibraryItems, LibraryVersions } from '../../imports/api/common/models'
 import { SCENES } from '../../imports/api/common/infographics/kit/index.mjs'
-import { LearnCertificates, LearnEnrollments, LearnProgress, learn } from './meteor'
+import { LearnCertificates, LearnEnrollments, LearnProgress, learn, linkedInOrganizationId } from './meteor'
 import { createPublicCatalog } from './public-catalog.mjs'
 import { createCourseOg, mountCourseRoutes } from './course-og.mjs'
 import { renderSvgToPng } from '../common/render-svg.mjs'
@@ -36,6 +36,7 @@ export const publicCatalog = createPublicCatalog({
   places: (principal) => (typeof learn.enrollments?.mine === 'function' ? learn.enrollments.mine(principal) : null),
   appOrigin,
   siteOrigin,
+  linkedInOrganizationId,
 })
 
 const courseOg = createCourseOg({

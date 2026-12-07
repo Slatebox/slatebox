@@ -33,12 +33,14 @@ export const LIBRARY_COURSE_BADGES = Object.freeze({
     ]),
   }),
   'ai-2010-2026': Object.freeze({ language: 'en-US' }),
-  // the catalog's first courses (held on production): their language; alignment and attribution wait for a review of
-  // what each covers and cites (an alignment is a claim, so none is guessed)
-  'incident-response': Object.freeze({ language: 'en-US' }),
-  'ransomware-tabletop': Object.freeze({ language: 'en-US' }),
-  'ai-literacy-at-work': Object.freeze({ language: 'en-US' }),
-  'git-for-teams': Object.freeze({ language: 'en-US' }),
+  // the catalog's first courses: the alignment and attribution their reviews wrote (catalog-badges.mjs), spread in whole
+  // (each was once wired as its language alone, so a certificate dropped the reviewed alignment: EU AI Act Article 4 on
+  // AI literacy at work, NIST CSF 2.0 RS/RC on the incident response pair). A certificate already issued stays as it was
+  // signed; the next one issued carries these.
+  'incident-response': CATALOG_COURSE_BADGES['incident-response'],
+  'ransomware-tabletop': CATALOG_COURSE_BADGES['ransomware-tabletop'],
+  'ai-literacy-at-work': CATALOG_COURSE_BADGES['ai-literacy-at-work'],
+  'git-for-teams': CATALOG_COURSE_BADGES['git-for-teams'],
   // catalog wave 2 and the deep AI track: the standards each course's own review wrote (catalog-badges.mjs: alignment
   // only where a source names a framework, "Relevant to", never an endorsement; basedOn its openly licensed sources)
   'secure-your-startup': CATALOG_COURSE_BADGES['secure-your-startup'],

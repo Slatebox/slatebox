@@ -57,33 +57,9 @@ export function badgeSvg({ name, color, issuer = 'Slatebox', expired = false } =
     + '</svg>'
 }
 
-/** Slatebox's LinkedIn company page: the issuer of Slatebox's own course certificates on a LinkedIn profile (Cloud). */
-export const SLATEBOX_LINKEDIN_ORGANIZATION_ID = '10812745'
-
-/**
- * LinkedIn's "Add licenses and certifications" address for a certificate, filled in (the person checks it on
- * LinkedIn and saves it there). A plain link: nothing is ever sent to LinkedIn by Slatebox.
- * https://www.linkedin.com/profile/add?startTask=CERTIFICATION_NAME&...
- * organizationId: the issuer's LinkedIn company page (Slatebox's on Cloud), else organizationName (a team's course).
- */
-export function linkedInAddUrl(view, { organizationId = null } = {}) {
-  const issued = new Date(view.issuedAt)
-  const url = new URL('https://www.linkedin.com/profile/add')
-  url.searchParams.set('startTask', 'CERTIFICATION_NAME')
-  url.searchParams.set('name', view.badge?.name || view.course.title)
-  if (organizationId && /^\d{1,20}$/.test(String(organizationId))) url.searchParams.set('organizationId', String(organizationId))
-  else url.searchParams.set('organizationName', view.issuer || 'Slatebox')
-  url.searchParams.set('issueYear', String(issued.getUTCFullYear()))
-  url.searchParams.set('issueMonth', String(issued.getUTCMonth() + 1))
-  if (view.expiresAt) {
-    const until = new Date(view.expiresAt)
-    url.searchParams.set('expirationYear', String(until.getUTCFullYear()))
-    url.searchParams.set('expirationMonth', String(until.getUTCMonth() + 1))
-  }
-  url.searchParams.set('certUrl', view.verifyUrl)
-  url.searchParams.set('certId', view.certificateId)
-  return url.href
-}
+// the LinkedIn address and the rest of a badge's sharing: imports/api/common/learn/badge-share.mjs (the app uses them too)
+export { linkedInAddUrl } from '../../imports/api/common/learn/badge-share.mjs'
+export { SLATEBOX_LINKEDIN_ORGANIZATION_ID } from '../../imports/api/common/learn/badge-share.mjs'
 
 const day = (iso) => new Date(iso).toISOString().slice(0, 10)
 // an author's certificate (not a library course's) says who verified it: the server it is checked on

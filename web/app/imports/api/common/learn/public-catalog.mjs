@@ -15,6 +15,7 @@ import { ERA_PALETTES, INTERACTIVE_KINDS } from './course-script.mjs'
 import { estimateMinutes } from './course-quality.mjs'
 import { claimedAuthority } from './course-policy.mjs'
 import { continuePlace } from './course-resume.mjs'
+import { linkedInAddUrl } from './badge-share.mjs'
 
 export const CATALOG_LIMITS = Object.freeze({
   quickHitMinutes: 15, // Quick hits: 15 minutes or less
@@ -379,8 +380,12 @@ export function continueLine(entry, now = Date.now()) {
   return entry.percent ? `${entry.percent}% done` : 'Started'
 }
 
-/** A badge earned, as Badges earned shows it: never the learner's account, only what /verify shows anyone. */
-export function badgeEntry(certificate, { appOrigin = '' } = {}) {
+/**
+ * A badge earned, as Badges earned shows it: never the learner's account, only what /verify shows anyone, with its
+ * Add to LinkedIn address (Slatebox's LinkedIn page, linkedInOrganizationId, for a library course only) and the holder's
+ * sharing choice.
+ */
+export function badgeEntry(certificate, { appOrigin = '', linkedInOrganizationId = null } = {}) {
   const app = String(appOrigin || '').replace(/\/$/, '')
   const id = String(certificate?._id || certificate?.certificateId || '')
   if (!/^[A-Za-z0-9]{17,40}$/.test(id)) return null
@@ -394,6 +399,11 @@ export function badgeEntry(certificate, { appOrigin = '' } = {}) {
     expired: Boolean(certificate.expiresAt && ms(certificate.expiresAt) !== null && ms(certificate.expiresAt) < Date.now()),
     verifyUrl: `${app}/verify/${id}`,
     imageUrl: `${app}/verify/${id}/badge.png`,
+    linkedInUrl: linkedInAddUrl({
+      issuedAt: iso(certificate.issuedAt), expiresAt: iso(certificate.expiresAt), badge: certificate.badge, course: certificate.course,
+      issuer: certificate.issuer || 'Slatebox', verifyUrl: `${app}/verify/${id}`, certificateId: id,
+    }, { organizationId: certificate.issuedBy?.kind === 'library' ? linkedInOrganizationId : null }),
+    sharing: { showName: certificate.share?.showName === true },
   }
 }
 

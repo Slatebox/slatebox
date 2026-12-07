@@ -29,7 +29,9 @@ const certificateSchema = {
     certificateId: { type: 'string' }, verifyUrl: { type: 'string', description: 'The public page anyone checks it at.' },
     issuedAt: { type: ['string', 'null'] }, expiresAt: { type: ['string', 'null'], description: 'When it lapses (renew by retaking); null: never.' },
     expired: { type: 'boolean' }, badge: { type: ['object', 'null'], properties: { name: { type: 'string' }, color: { type: ['string', 'null'] } } },
-    linkedInUrl: { type: ['string', 'null'] },
+    linkedInUrl: { type: ['string', 'null'], description: 'LinkedIn\'s Add to profile address, filled in.' },
+    issuer: { type: ['string', 'null'], description: 'Who issued it (Slatebox for a library course).' },
+    sharing: { type: 'object', properties: { showName: { type: 'boolean' } }, description: 'Your choice: your name on the badge\'s share card and README badge (off unless you turned it on).' },
   },
 }
 

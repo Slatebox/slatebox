@@ -108,6 +108,11 @@ export function createCertificateStore({ collection }) {
       const result = await collection.updateOne({ _id: id, revokedAt: { $exists: false } }, { $set: fields })
       return Boolean(result?.modifiedCount)
     },
+    /** The holder's sharing choices for a certificate (outside the record's hash): { showName }. */
+    async setShare(id, share) {
+      const result = await collection.updateOne({ _id: id }, { $set: { share } })
+      return Boolean(result?.matchedCount ?? result?.modifiedCount)
+    },
     byIssueKey: (issueKey) => collection.findOne({ issueKey }),
     last: (chainId) => collection.findOne({ chainId }, { sort: { seq: -1 } }),
     all: (chainId) => collection.find({ chainId }, { sort: { seq: 1 } }).toArray(),
@@ -344,6 +349,9 @@ export function credentialInput(row, user, { verifyUrl, description = null, host
  *   teamDomains(orgId) → [domain]  the team's verified sign-in domains (server/sso), for a team named like a brand
  *   newId() now() origin()
  */
+/** A certificate's sharing choices as its holder reads them: the name is off unless they turned it on. */
+export const sharingOf = (row) => ({ showName: row?.share?.showName === true })
+
 export function createCertificates({ store, users, attempts, record = async () => null, lastIssued = null, recertFor = async () => null, teamName = async () => '', libraryCourse = async () => false, platformIssuer = () => PLATFORM_ISSUER, completionRecords = () => false, teamDomains = async () => [], newId = () => randomBytes(18).toString('base64').replace(/[^A-Za-z0-9]/g, '').slice(0, 24).padEnd(24, 'x'), now = () => Date.now(), origin = () => '', credentials = null, linkedInOrganizationId = () => null, canRevoke = async () => false, onIssued = null, log = (message, detail) => console.error(message, detail) }) { // eslint-disable-line no-console
   if (!store || !users || !attempts) throw new Error('createCertificates needs store, users and attempts')
   const verifyUrl = (id) => (origin() ? new URL(`/verify/${id}`, origin()).href : `/verify/${id}`)
@@ -647,7 +655,7 @@ export function createCertificates({ store, users, attempts, record = async () =
         if (user && !user.isAnonymous) await attachCredential(row, user)
       }
       const json = row.credential?.id && credentials ? await credentials.getCredential(row.credential.id) : null
-      return { certificate: { ...view(await shown(row), await chainFor(row)), mine, credentialCheck: await credentialCheck(row), ...(json && { credentialJson: json }) } }
+      return { certificate: { ...view(await shown(row), await chainFor(row)), mine, ...(mine && { sharing: sharingOf(row) }), credentialCheck: await credentialCheck(row), ...(json && { credentialJson: json }) } }
     },
 
     /**
@@ -683,7 +691,48 @@ export function createCertificates({ store, users, attempts, record = async () =
     async mine(principal, { projectId = null } = {}) {
       if (!principal?.userId || principal.kind === 'guest') return { certificates: [] }
       const rows = (await store.forLearner(principal.userId)).filter((row) => !projectId || row.course.projectId === projectId)
-      return { certificates: rows.slice(0, 200).map((row) => view(row)) }
+      return { certificates: rows.slice(0, 200).map((row) => ({ ...view(row), sharing: sharingOf(row) })) }
+    },
+
+    /**
+     * learn.setCertificateSharing: the holder (only) chooses whether their name is on the badge's share card
+     * (/verify/<id>/share.png) and its live README badge (/badges/<id>.svg). Off unless they turn it on. A student
+     * under 13 or of unknown age is shown by initials and never by name.
+     */
+    async setSharing(principal, { certificateId, showName }) {
+      if (!principal?.userId || principal.kind === 'guest') throw new LearnError(401, 'unauthorized', 'Sign in to change how your badge is shared.')
+      const row = CERTIFICATE_ID.test(String(certificateId || '')) ? await store.byId(certificateId) : null
+      if (!row || row.kind !== 'certificate') throw new LearnError(404, 'not_found', 'There is no certificate with this id.')
+      if (row.learner?.userId !== principal.userId) throw new LearnError(403, 'forbidden', 'Only the person who earned a certificate can change how it is shared.')
+      const want = showName === true
+      if (want) {
+        const user = await users.findOne({ _id: principal.userId }, { projection: USER_FIELDS })
+        if (!user || initialsOnly(user)) throw new LearnError(403, 'forbidden', 'Your name can\'t be shown on a badge picture from this account.')
+      }
+      const share = { showName: want, at: new Date(now()) }
+      await store.setShare(row._id, share)
+      return { certificateId: row._id, sharing: sharingOf({ share }) }
+    },
+
+    /** A certificate's Add to LinkedIn address and issuer (Claim your badge after a reload); null when revoked or missing. */
+    async shareOf(id) {
+      if (!CERTIFICATE_ID.test(String(id || ''))) return null
+      const row = await store.byId(id)
+      if (!row || row.kind !== 'certificate' || row.revokedAt) return null
+      const out = view(row)
+      return { linkedInUrl: out.linkedInUrl, issuer: out.issuedBy.name }
+    },
+
+    /**
+     * What a share picture shows of a certificate (the share card and the live README badge): the record as anyone
+     * reads it, and the learner's name only when its holder turned that on. null: no such certificate.
+     */
+    async forPicture(id) {
+      if (!CERTIFICATE_ID.test(String(id || ''))) return null
+      const row = await store.byId(id)
+      if (!row || row.kind !== 'certificate') return null
+      const record = view(await shown(row))
+      return { record, name: sharingOf(row).showName ? record.learner.name : null }
     },
   }
 }
