@@ -112,7 +112,7 @@ export default function LibraryLiveSlate({ itemId, content, title = '', height =
       {state !== 'ready' && (
         <Typography variant="caption" color="text.secondary" role="status"
           sx={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', px: 2, textAlign: 'center', pointerEvents: 'none' }}>
-          {state === 'failed' ? LIVE_SLATE_WORDS.failed : state === 'empty' ? 'Nothing to show yet.' : LIVE_SLATE_WORDS.drawing}
+          {({ failed: LIVE_SLATE_WORDS.failed, empty: LIVE_SLATE_WORDS.empty })[state] || LIVE_SLATE_WORDS.drawing}
         </Typography>
       )}
     </Box>
