@@ -173,7 +173,7 @@ import { reloadPage } from '../voice/voiceReload'
 import MadeWithSlatebox from '../components/MadeWithSlatebox'
 import { canvasSurface, showMadeWith } from '../../api/common/made-with.mjs'
 import LazyFactsPanel from '../components/infographics/LazyFactsPanel'
-import { pageNoteHold, slateCarriesFacts } from '../components/infographics/factsModel.mjs'
+import { slateCarriesFacts } from '../components/infographics/factsModel.mjs'
 import { cullView, editorCullOn, rectOfNote, uncullView } from '../common/viewCull.mjs'
 import { noteIdsKey } from '../common/noteIdsKey.mjs'
 
@@ -1036,12 +1036,9 @@ export default function Canvas() {
       // A note a recipe keeps is not moved, deleted or edited here (words, size, turn) until a person chooses
       // Stop updating in its bar; it still selects, copies, connects, takes comments and opens (owner 2026-12-03).
       // On a phone no note grows a line from its handles or turns (PHONE_NOTE_LIMITS): lines and turning are larger-screen tools.
-      // An infographic's page (its backdrop and glows) is held still until it is selected (factsModel.mjs pageNoteHold),
-      // so a drag on empty paper pans or box-selects instead of moving the page out from under its sections.
       nodeCapabilities: (node) => {
         const maintained = maintainedRef.current.has(node?.options?.id ?? node?.id) ? MAINTAINED_NOTE : null
-        const page = maintained ? null : pageNoteHold(node)
-        return onPhoneRef.current ? { ...PHONE_NOTE_LIMITS, ...page, ...maintained } : maintained || page
+        return onPhoneRef.current ? { ...PHONE_NOTE_LIMITS, ...maintained } : maintained
       },
       // A click on such a note that drills to another slate here opens it (a part's "10 containers ›"), as
       // the nested-slate trail does; Shift or Cmd/Ctrl still select it (drill-links.mjs opensOnClick).
