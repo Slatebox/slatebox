@@ -20,6 +20,20 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.17.0] - 2026-12-07
+
+### Changed
+
+- **course-player:** the view cull on before a big course loads, no forced size read per frame, a tab order that does not walk the canvas ([78beb718](https://github.com/Slatebox/slatebox/commit/78beb7186bf58be725d1acf87d9390254f84a3e9))
+
+### Fixed
+
+- **courses:** video stops show the lecture's picture at once and never a black box ([f6068129](https://github.com/Slatebox/slatebox/commit/f60681299ee8fe5d7106c5acf1e4084675947f78))
+- **courses:** only library course posters go in the database ([3b6dc4ad](https://github.com/Slatebox/slatebox/commit/3b6dc4ad967ff575335207a1ea0958c4643ff299))
+- **canvas:** edit inside a group on an infographic copy; the engine stylesheet hides line ends until hovered ([bc2cf6e5](https://github.com/Slatebox/slatebox/commit/bc2cf6e58324d8693c5c7cc5b00560df2f46411c))
+- **canvas:** a slate opened in place starts outside any group; the engine stylesheet no longer crops the minimap ([1b52fce1](https://github.com/Slatebox/slatebox/commit/1b52fce130e452ec4f7d7523581c889e6d55e5b9))
+- **team-settings:** brand kit editor lives in Team settings > Branding ([4c4e289c](https://github.com/Slatebox/slatebox/commit/4c4e289cee17f88c5ad071a6c7f7c72fca9bf196))
+
 ## [2.16.0] - 2026-12-07
 
 ### Added
@@ -3061,7 +3075,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.16.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.17.0...HEAD
+[2.17.0]: https://github.com/Slatebox/slatebox/compare/v2.16.0...v2.17.0
 [2.16.0]: https://github.com/Slatebox/slatebox/compare/v2.15.5...v2.16.0
 [2.15.5]: https://github.com/Slatebox/slatebox/compare/v2.15.4...v2.15.5
 [2.15.4]: https://github.com/Slatebox/slatebox/compare/v2.15.3...v2.15.4
