@@ -1,11 +1,11 @@
-%% slatebox:7a633ea682 rev:5 hash:ae317cb82f733195
+%% slatebox:7a633ea682 rev:10 hash:29979af8990230f8
 %% Components: Automation connectors
-%% As of Slatebox/slatebox @ 9a65bfb
-%% Automation connectors: Connectors for automation tools. Each part links to its folder on GitHub.
+%% As of Slatebox/slatebox @ 83d6113
+%% Automation connectors: These are integration modules built for connecting with third-party automation software. Each part links to its folder on GitHub.
 %% Not drawn: single-import links.
 %% Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Server by YOSHA.
 flowchart LR
-  ga_7raef7lcg7iv["Main application server<br>[Meteor on Node]<br>12 components"]
+  ga_7raef7lcg7iv["Application server<br>[Meteor on Node]<br>10 components"]
   subgraph ga_e3owmpscik2a["Automation connectors [n8n-nodes-slatebox, zapier-slatebox]"]
     ga_5xcupxdewksr("Searches")
     ga_jnaa2kj7ofqp("Zapier and creates")
@@ -13,7 +13,7 @@ flowchart LR
     ga_tlmwpeq6srnn("Slatebox and credentials")
     ga_xda3bcuv4e5n("Zapier library code")
   end
-  ga_sdgyot4mqbhf["Other services"]
+  ga_sdgyot4mqbhf["External services"]
   ga_5xcupxdewksr -->|"uses"| ga_xda3bcuv4e5n
   ga_e3owmpscik2a -->|"calls the API [HTTPS]"| ga_7raef7lcg7iv
   ga_jnaa2kj7ofqp -->|"uses"| ga_5xcupxdewksr

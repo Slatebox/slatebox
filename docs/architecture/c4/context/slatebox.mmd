@@ -1,18 +1,18 @@
-%% slatebox:f3445563f1 rev:10 hash:39f94dd116c6aa93
-%% System context: Slatebox
-%% As of Slatebox/slatebox @ 9a65bfb
-%% Slatebox: What Slatebox/slatebox builds.
+%% slatebox:f3445563f1 rev:12 hash:1abbc25e45b88295
+%% System context: Slatebox system
+%% As of Slatebox/slatebox @ 83d6113
+%% Slatebox system: This is the overall software system compiled from the Slatebox codebase.
 %% Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Globe by Judith Lau, group by Icons8.
 flowchart LR
   ga_346fqiazr2tn["Administrators"]
-  ga_b7zmjkul2w3n["Cloud services"]
+  ga_b7zmjkul2w3n["Cloud infrastructure services"]
   ga_bloi6wd4ll5s["Users"]
-  ga_dt4nsc42i5oy["Work tools"]
-  ga_eqresjlaffil["Model providers"]
-  ga_fq5strccolt5["Outside agents"]
-  ga_qkdv433onqxk["Video calls"]
-  ga_sdgyot4mqbhf["Other services"]
-  ga_w4efu2jxei73("Slatebox<br>10 containers")
+  ga_dt4nsc42i5oy["Workplace tools"]
+  ga_eqresjlaffil["Agent model providers"]
+  ga_fq5strccolt5["External agents"]
+  ga_qkdv433onqxk["Video call services"]
+  ga_sdgyot4mqbhf["External services"]
+  ga_w4efu2jxei73("Slatebox system<br>10 containers")
   ga_346fqiazr2tn -->|"installs and upgrades [shell]"| ga_w4efu2jxei73
   ga_bloi6wd4ll5s -->|"works in the browser [HTTPS]"| ga_w4efu2jxei73
   ga_fq5strccolt5 -->|"calls tools [MCP]"| ga_w4efu2jxei73

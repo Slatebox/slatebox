@@ -1,28 +1,28 @@
-<!-- Kept by Slatebox (Living architecture) from the slates of "Slatebox". Change the code or the slates, not this file: the next update replaces it. -->
+<!-- Kept by Slatebox (Living architecture) from the slates of "Slatebox system". Change the code or the slates, not this file: the next update replaces it. -->
 
 Up: [Containers](../containers.md)
 
-Path: [Slatebox](../README.md) › [Containers](../containers.md) › Command line tools
+Path: [Slatebox system](../README.md) › [Containers](../containers.md) › Command-Line tools
 
-# Command line tools: components
+# Command-Line tools: components
 
-Command-line tools people install and run.
+These are terminal-based applications that users can install and execute.
 
 [Open the live slate](https://app.slatebox.com/canvas/11580cb428): click through, drill in and change it on the canvas.
 
 ```mermaid
 flowchart LR
   ga_346fqiazr2tn["Administrators"]
-  ga_b7zmjkul2w3n["Cloud services"]
-  ga_eqresjlaffil["Model providers"]
-  subgraph ga_juo37t3pz32k["Command line tools [create-slatebox, slatebox]"]
-    ga_4b7r3dibbibx("Slatebox")
+  ga_b7zmjkul2w3n["Cloud infrastructure services"]
+  ga_eqresjlaffil["Agent model providers"]
+  subgraph ga_juo37t3pz32k["Command-Line tools [create-slatebox, slatebox]"]
+    ga_4b7r3dibbibx("Main slatebox CLI")
     ga_llur4cahp5lt("Updater")
-    ga_nru6wp33mp23("Render")
-    ga_w3eo7ndjgp23["Slatebox interface"]
-    ga_wq5mxorkmc3x("Targets")
+    ga_nru6wp33mp23("Deployment rendering")
+    ga_w3eo7ndjgp23["Terminal interface"]
+    ga_wq5mxorkmc3x("Deployment targets")
   end
-  ga_sdgyot4mqbhf["Other services"]
+  ga_sdgyot4mqbhf["External services"]
   ga_346fqiazr2tn -->|"installs and upgrades [shell]"| ga_juo37t3pz32k
   ga_4b7r3dibbibx -->|"runs agent features [HTTPS]"| ga_eqresjlaffil
   ga_4b7r3dibbibx <-->|"uses"| ga_w3eo7ndjgp23
@@ -35,9 +35,9 @@ flowchart LR
   ga_wq5mxorkmc3x -->|"uses"| ga_nru6wp33mp23
 ```
 
-As of Slatebox/slatebox @ 9a65bfb.
+As of Slatebox/slatebox @ 83d6113.
 
-Command line tools: Command-line tools people install and run. Each part links to its folder on GitHub.
+Command-Line tools: These are terminal-based applications that users can install and execute. Each part links to its folder on GitHub.
 
 Not drawn: single-import links.
 
@@ -45,8 +45,8 @@ Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Server by YOSHA
 
 ## Parts
 
-- **Slatebox** (create-slatebox, slatebox): Code in packages/create-slatebox/bin and packages/slatebox/bin and more.
-- **Updater** (create-slatebox, slatebox): Code in packages/slatebox/src/updater.
-- **Targets** (create-slatebox, slatebox): Code in packages/slatebox/src/targets.
-- **Render** (create-slatebox, slatebox): Code in packages/slatebox/src/render.
-- **Slatebox interface** (create-slatebox, slatebox): Code in packages/slatebox/src/ui.
+- **Main slatebox CLI** (create-slatebox, slatebox): Core command-line utilities, setup wizards, agent settings adapters, and binary entrypoints for initializing and managing projects.
+- **Updater** (create-slatebox, slatebox): Manages system updates, release feeds, commands, and host platform deployment script policies.
+- **Deployment targets** (create-slatebox, slatebox): Defines various deployment and orchestration targets such as Kubernetes, Docker, and Cloudflare.
+- **Deployment rendering** (create-slatebox, slatebox): Coordinates the rendering, composition, and Helm generation of templates and container settings.
+- **Terminal interface** (create-slatebox, slatebox): Handles interactive UI elements, terminal commands, rich prompts, and QR code displays.

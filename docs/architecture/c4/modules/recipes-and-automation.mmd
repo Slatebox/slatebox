@@ -1,0 +1,17 @@
+%% slatebox:1d3436f8bb rev:8 hash:86f26dfe1670019b
+%% Modules: Recipes and automation
+%% As of Slatebox/slatebox @ 83d6113
+%% Recipes and automation: Automates cloud resource synchronization, GitHub connections, custom triggers, and ledger actions. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
+%% Icons from Noun Project (public domain): Cloud by Khulqi Rosyid.
+flowchart LR
+  subgraph ga_liamf7yvxicz["Recipes and automation"]
+    ga_2i3hqdoax5cx["Common recipes<br>Shared recipes for scheduling and…"]
+    ga_qbb4otnkidtl["Server recipes<br>Automates server actions and integrations"]
+    ga_yeca6hoiuno7["Workflow and graph recipes<br>Recipes for changes and visual graphs"]
+  end
+  ga_qbb4otnkidtl -->|"uses"| ga_2i3hqdoax5cx
+  ga_qbb4otnkidtl -->|"uses"| ga_yeca6hoiuno7
+  ga_yeca6hoiuno7 -->|"uses"| ga_2i3hqdoax5cx
+  click ga_2i3hqdoax5cx "https://github.com/Slatebox/slatebox/tree/main/enterprise/common/recipes" _blank
+  click ga_qbb4otnkidtl "https://github.com/Slatebox/slatebox/tree/main/enterprise/server/recipes" _blank
+  click ga_yeca6hoiuno7 "https://github.com/Slatebox/slatebox/tree/main/enterprise/recipes" _blank

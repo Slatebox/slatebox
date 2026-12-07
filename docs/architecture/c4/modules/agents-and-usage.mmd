@@ -1,0 +1,23 @@
+%% slatebox:39fd3649b8 rev:7 hash:5eb54fc5ad996825
+%% Modules: Agents and usage
+%% As of Slatebox/slatebox @ 83d6113
+%% Agents and usage: Sustains prompt management, intelligent workflows, direct agent interface methods, and core agent controls. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
+%% Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, code by BlockSurvey, hierarchy by Stephen Copinger.
+flowchart LR
+  subgraph ga_ysit6d54v47z["Agents and usage"]
+    ga_7mw7lmtzs7a4["MCP<br>calls GitHub"]
+    ga_iasgbg5mblsc[/"Methods"/]
+    ga_ncormwxwdtem["Agent reach<br>data: agentClientDays, agentFirstActions +1"]
+    ga_p75pou3bumc4["Agent control<br>calls Anthropic, Google Gemini +6"]
+    ga_tqwiii56sath["Agents<br>data: agentRunDays, agentSlateControls"]
+  end
+  ga_7mw7lmtzs7a4 -->|"reads and writes"| ga_ncormwxwdtem
+  ga_iasgbg5mblsc <-->|"uses / calls"| ga_p75pou3bumc4
+  ga_ncormwxwdtem -->|"calls"| ga_iasgbg5mblsc
+  ga_ncormwxwdtem -->|"uses"| ga_p75pou3bumc4
+  ga_tqwiii56sath -->|"uses"| ga_p75pou3bumc4
+  click ga_7mw7lmtzs7a4 "https://github.com/Slatebox/slatebox/tree/main/web/app/server/mcp" _blank
+  click ga_iasgbg5mblsc "https://github.com/Slatebox/slatebox/tree/main/web/app/server/methods" _blank
+  click ga_ncormwxwdtem "https://github.com/Slatebox/slatebox/tree/main/web/app/server/agent-reach" _blank
+  click ga_p75pou3bumc4 "https://github.com/Slatebox/slatebox/tree/main/web/app/server/ai-control" _blank
+  click ga_tqwiii56sath "https://github.com/Slatebox/slatebox/tree/main/web/app/server/agents" _blank

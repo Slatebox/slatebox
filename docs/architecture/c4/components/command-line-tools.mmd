@@ -1,21 +1,21 @@
-%% slatebox:11580cb428 rev:13 hash:1508a584878fa89f
-%% Components: Command line tools
-%% As of Slatebox/slatebox @ 9a65bfb
-%% Command line tools: Command-line tools people install and run. Each part links to its folder on GitHub.
+%% slatebox:11580cb428 rev:17 hash:7bba5eace0f967e1
+%% Components: Command-Line tools
+%% As of Slatebox/slatebox @ 83d6113
+%% Command-Line tools: These are terminal-based applications that users can install and execute. Each part links to its folder on GitHub.
 %% Not drawn: single-import links.
 %% Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Server by YOSHA, group by Icons8, website by Selot Lo.
 flowchart LR
   ga_346fqiazr2tn["Administrators"]
-  ga_b7zmjkul2w3n["Cloud services"]
-  ga_eqresjlaffil["Model providers"]
-  subgraph ga_juo37t3pz32k["Command line tools [create-slatebox, slatebox]"]
-    ga_4b7r3dibbibx("Slatebox")
+  ga_b7zmjkul2w3n["Cloud infrastructure services"]
+  ga_eqresjlaffil["Agent model providers"]
+  subgraph ga_juo37t3pz32k["Command-Line tools [create-slatebox, slatebox]"]
+    ga_4b7r3dibbibx("Main slatebox CLI")
     ga_llur4cahp5lt("Updater")
-    ga_nru6wp33mp23("Render")
-    ga_w3eo7ndjgp23["Slatebox interface"]
-    ga_wq5mxorkmc3x("Targets")
+    ga_nru6wp33mp23("Deployment rendering")
+    ga_w3eo7ndjgp23["Terminal interface"]
+    ga_wq5mxorkmc3x("Deployment targets")
   end
-  ga_sdgyot4mqbhf["Other services"]
+  ga_sdgyot4mqbhf["External services"]
   ga_346fqiazr2tn -->|"installs and upgrades [shell]"| ga_juo37t3pz32k
   ga_4b7r3dibbibx -->|"runs agent features [HTTPS]"| ga_eqresjlaffil
   ga_4b7r3dibbibx <-->|"uses"| ga_w3eo7ndjgp23

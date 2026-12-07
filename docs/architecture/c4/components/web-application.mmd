@@ -1,0 +1,51 @@
+%% slatebox:8fb5c81406 rev:17 hash:a0fea875743d2cff
+%% Components: Web application
+%% As of Slatebox/slatebox @ 83d6113
+%% Web application: This is the user interface that runs inside the customer's web browser. A part with modules opens them; the others link to their folder on GitHub.
+%% Not drawn: more links between these parts; single-import links.
+%% Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Gear by Max Hancock, Lightning Bolt by Robin Locksley, Server by YOSHA, Speedometer by Rizalwale, code by BlockSurvey, padlock by HideMaru, website by Selot Lo.
+flowchart LR
+  ga_7raef7lcg7iv["Application server<br>[Meteor on Node]<br>10 components"]
+  ga_dt4nsc42i5oy["Workplace tools"]
+  subgraph ga_nimkdlxuwktn["Web application [Meteor client]"]
+    ga_45446wo7p36p[/"Shared client API<br>3 modules"/]
+    ga_5t25kcoebx54["Recipes and installs"]
+    ga_abn4k2e4ful4["Core canvas components<br>12 modules"]
+    ga_d3o6uuardomm["Teams and security"]
+    ga_e3wu5zwkgsfc["Billing and accounts<br>3 modules"]
+    ga_g2fbyw3bk2jg["Chat and collaboration"]
+    ga_hyyl2wgoh5bk["Live huddle and voice"]
+    ga_knjar5ml6aab["Enterprise and integrations"]
+    ga_n2gnetnukxdz["App shell and pages"]
+    ga_pm2aeqk72b2q["Learning and courses<br>3 modules"]
+    ga_tvurdsofoaw2["Administration and audit<br>6 modules"]
+    ga_z7z52kinvn24["Library and templates"]
+  end
+  ga_qkdv433onqxk["Video call services"]
+  ga_sdgyot4mqbhf["External services"]
+  ga_7raef7lcg7iv -->|"uses"| ga_45446wo7p36p
+  ga_abn4k2e4ful4 -->|"uses"| ga_45446wo7p36p
+  ga_abn4k2e4ful4 -->|"uses"| ga_7raef7lcg7iv
+  ga_e3wu5zwkgsfc -->|"uses"| ga_45446wo7p36p
+  ga_e3wu5zwkgsfc -->|"syncs work items [HTTPS]"| ga_dt4nsc42i5oy
+  ga_e3wu5zwkgsfc -->|"charges and meters [HTTPS]"| ga_sdgyot4mqbhf
+  ga_g2fbyw3bk2jg -->|"hosts calls [HTTPS]"| ga_qkdv433onqxk
+  ga_n2gnetnukxdz -->|"uses"| ga_45446wo7p36p
+  ga_n2gnetnukxdz <-->|"uses"| ga_abn4k2e4ful4
+  ga_n2gnetnukxdz -->|"uses"| ga_pm2aeqk72b2q
+  ga_n2gnetnukxdz -->|"reads code [HTTPS]"| ga_sdgyot4mqbhf
+  ga_n2gnetnukxdz -->|"uses"| ga_z7z52kinvn24
+  ga_nimkdlxuwktn -->|"calls methods and subscribes [DDP]"| ga_7raef7lcg7iv
+  ga_tvurdsofoaw2 -->|"uses"| ga_n2gnetnukxdz
+  ga_z7z52kinvn24 -->|"uses"| ga_45446wo7p36p
+  click ga_45446wo7p36p "https://app.slatebox.com/canvas/f0471dc9e2" _blank
+  click ga_7raef7lcg7iv "https://app.slatebox.com/canvas/99be7c66e1" _blank
+  click ga_abn4k2e4ful4 "https://app.slatebox.com/canvas/125d3c0b16" _blank
+  click ga_d3o6uuardomm "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/ui/components" _blank
+  click ga_e3wu5zwkgsfc "https://app.slatebox.com/canvas/5b3224e73b" _blank
+  click ga_g2fbyw3bk2jg "https://github.com/Slatebox/slatebox/tree/main/web/app/imports" _blank
+  click ga_hyyl2wgoh5bk "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/ui" _blank
+  click ga_n2gnetnukxdz "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/ui" _blank
+  click ga_pm2aeqk72b2q "https://app.slatebox.com/canvas/69734f3ecb" _blank
+  click ga_tvurdsofoaw2 "https://app.slatebox.com/canvas/d8cbeea3a1" _blank
+  click ga_z7z52kinvn24 "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/ui/components" _blank

@@ -1,0 +1,16 @@
+%% slatebox:f0471dc9e2 rev:15 hash:d55f47123d0565ae
+%% Modules: Shared client API
+%% As of Slatebox/slatebox @ 83d6113
+%% Shared client API: Provides generic shared APIs, client-side actions, and global state management atoms. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
+%% Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, hierarchy by Stephen Copinger, website by Selot Lo.
+flowchart LR
+  subgraph ga_hno4uiz7xrz2["Shared client API"]
+    ga_57cuydkzh3vl["Client actions and collections<br>Client-side actions and data collections"]
+    ga_wjyeixqnl2iu["Global state atoms<br>Provides global state management atoms"]
+    ga_xdtqzpehmt23["Shared code<br>Shared APIs and outside service integrations"]
+  end
+  ga_57cuydkzh3vl -->|"uses"| ga_xdtqzpehmt23
+  ga_wjyeixqnl2iu -->|"uses"| ga_xdtqzpehmt23
+  click ga_57cuydkzh3vl "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/client" _blank
+  click ga_wjyeixqnl2iu "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/ui" _blank
+  click ga_xdtqzpehmt23 "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/common" _blank

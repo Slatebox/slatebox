@@ -1,0 +1,46 @@
+%% slatebox:00c565b822 rev:9 hash:99189bda4d90ba39
+%% Modules: Enterprise integrations
+%% As of Slatebox/slatebox @ 83d6113
+%% Enterprise integrations: Implements secure high-availability integrations, custom connection hubs, provider connectors, and Kubernetes services. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
+%% 7 smaller folders are shown together as one box.
+%% Not drawn: more imports between these folders.
+%% Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Lightning Bolt by Robin Locksley, Package by zahrotul fuadah, Server by YOSHA, hierarchy by Stephen Copinger.
+flowchart LR
+  subgraph ga_kftxmwxcqk2p["Enterprise integrations"]
+    ga_6lauvoy34fsf["Integration server<br>Runs core enterprise services and workflows"]
+    ga_7blxbmunxhkh["Evidence integrations<br>Feeds evidence to compliance platforms"]
+    ga_ceoubhrqa6kz("Connect hub<br>Brokers connections and client grants")
+    ga_hjivqthloxk2["Microsoft integration<br>Integrates with Microsoft 365"]
+    ga_jmocdulk6bsu["Shared code<br>Shared utilities for integrations"]
+    ga_khcwtfhdvj23["+7 more folders"]
+    ga_lncsbz4zdvuz["Infrastructure integrations<br>Manages cloud and Kubernetes services"]
+    ga_ns2tvfygdbbu["Synced cards<br>Manages synchronized boards and cards"]
+    ga_qma47lng3abc["Agent policy<br>Manages policy actions and services"]
+    ga_upyvrywi7he2["Google integration<br>Integrates with Google Workspace"]
+    ga_xfli57wj7orn["Team addresses<br>Manages and leases team addresses"]
+    ga_yz62rflcyk4n["Slack integration<br>Handles Slack integrations and routes"]
+  end
+  ga_6lauvoy34fsf -->|"uses"| ga_7blxbmunxhkh
+  ga_6lauvoy34fsf -->|"uses"| ga_hjivqthloxk2
+  ga_6lauvoy34fsf -->|"uses"| ga_jmocdulk6bsu
+  ga_6lauvoy34fsf <-->|"uses / reads and writes"| ga_khcwtfhdvj23
+  ga_6lauvoy34fsf -->|"reads and writes"| ga_ns2tvfygdbbu
+  ga_6lauvoy34fsf -->|"uses"| ga_qma47lng3abc
+  ga_6lauvoy34fsf <-->|"uses / reads and writes"| ga_yz62rflcyk4n
+  ga_ceoubhrqa6kz <-->|"reads and writes / uses"| ga_6lauvoy34fsf
+  ga_khcwtfhdvj23 -->|"uses"| ga_lncsbz4zdvuz
+  ga_lncsbz4zdvuz -->|"reads and writes"| ga_6lauvoy34fsf
+  ga_qma47lng3abc -->|"uses"| ga_jmocdulk6bsu
+  ga_upyvrywi7he2 <-->|"reads and writes / uses"| ga_6lauvoy34fsf
+  click ga_6lauvoy34fsf "https://github.com/Slatebox/slatebox/tree/main/enterprise/server" _blank
+  click ga_7blxbmunxhkh "https://github.com/Slatebox/slatebox/tree/main/enterprise/server/evidence" _blank
+  click ga_ceoubhrqa6kz "https://github.com/Slatebox/slatebox/tree/main/enterprise/server/connect-hub" _blank
+  click ga_hjivqthloxk2 "https://github.com/Slatebox/slatebox/tree/main/enterprise/server/microsoft" _blank
+  click ga_jmocdulk6bsu "https://github.com/Slatebox/slatebox/tree/main/enterprise/common" _blank
+  click ga_khcwtfhdvj23 "https://github.com/Slatebox/slatebox/tree/main/enterprise" _blank
+  click ga_lncsbz4zdvuz "https://github.com/Slatebox/slatebox/tree/main/enterprise/server/infra" _blank
+  click ga_ns2tvfygdbbu "https://github.com/Slatebox/slatebox/tree/main/enterprise/server/synced-cards" _blank
+  click ga_qma47lng3abc "https://github.com/Slatebox/slatebox/tree/main/enterprise/server/agent-policy" _blank
+  click ga_upyvrywi7he2 "https://github.com/Slatebox/slatebox/tree/main/enterprise/server/google" _blank
+  click ga_xfli57wj7orn "https://github.com/Slatebox/slatebox/tree/main/enterprise/team-addresses" _blank
+  click ga_yz62rflcyk4n "https://github.com/Slatebox/slatebox/tree/main/enterprise/server/slack" _blank
