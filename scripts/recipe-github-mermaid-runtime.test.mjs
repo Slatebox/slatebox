@@ -151,7 +151,7 @@ test('Diagrams as code, on: card without the permission, Save now, edits after t
   assert.deepEqual((await w.service.pickerOptions(ana, 'github-mermaid-sync', 'slates', drive)).options.map((o) => o.value), [slate.shareId])
 
   const { recipe } = await w.service.create(ana, drive, { recipeId: 'github-mermaid-sync', config: { repo: REPO, maps: [{ shareId: slate.shareId, file: FILE }] }, triggers: TRIGGERS })
-  assert.equal(recipe.name, `Diagrams as code · ${REPO}`)
+  assert.equal(recipe.name, `Sync to GitHub · ${REPO}`)
   const id = recipe.instanceId
   assert.deepEqual((await instanceOf(w, id)).watchSlates, [slate.shareId])
 
@@ -415,7 +415,7 @@ test('the setup form and the synced slate: repository, folder, slates and files,
   assert.equal(row.text, 'Open pull requests in acme/api on branches named slatebox/…, changing only docs/architecture/** and README.md')
   assert.equal(validate(G3.manifest.writes[0].scopeSchema, row.scope), null, 'the scope the form grants is one the server takes')
   assert.deepEqual(syncPaths({ maps: [] }), ['docs/architecture/**'])
-  assert.equal(defaultName(G3.manifest, config), 'Diagrams as code · acme/api', 'named for what it watches (the install wizard names it so)')
+  assert.equal(defaultName(G3.manifest, config), 'Sync to GitHub · acme/api', 'named for what it watches (the install wizard names it so)')
   assert.deepEqual(withoutEmptyMaps({ maps: [{ shareId: 's1' }, { shareId: '' }, {}] }).maps, [{ shareId: 's1' }])
   assert.deepEqual(triggersFor(G3.manifest, true).map((t) => t.kind), ['vendor', 'slate_saved', 'recipe_event', 'manual'], 'the install wizard\'s updates switch, on')
   // (2026-12-06: the keeper of every recipe's Sync to GitHub also runs after a recipe that syncs through it changed slates; not a default trigger)
@@ -715,7 +715,13 @@ test('Living architecture, kept in the repo too: a Diagrams as code per reposito
   let [companion] = await companions()
   assert.equal(companion.recipeId, 'github-mermaid-sync')
   assert.deepEqual([companion.state, companion.ownerId, companion.projectId, companion.config.repo, companion.config.followed], ['draft', 'ana', drive, REPO, []])
-  assert.equal(companion.name, `Diagrams as code · ${REPO}`)
+  assert.equal(companion.name, `Sync to GitHub · ${REPO}`)
+  // Sync to GitHub is listed under the recipe it belongs to (sync-naming.mjs): named for that recipe's agent
+  const listed = (await w.service.list(ana, drive)).recipes.find((r) => r.instanceId === companion._id)
+  assert.equal(listed.displayName, `GitHub architect · Sync to GitHub: ${REPO}`)
+  assert.equal(listed.parentInstanceId, g1.instanceId)
+  assert.equal(listed.agentName, 'Sync to GitHub')
+  assert.equal((await w.service.list(ana, drive)).recipes.find((r) => r.instanceId === g1.instanceId).displayName, g1.name, 'any other recipe: its own name')
   const grants = await w.store.grants.find({ instanceId: companion._id, revokedAt: null }).toArray()
   // exactly its own branch (no trailing /: slatebox/architecture-2 is not covered) and its folder
   assert.deepEqual(grants.map((g) => [g.kind, g.scope]), [['github.pull_request', { repos: [REPO], branchPrefix: BRANCH, paths: ['docs/architecture/**'] }]])

@@ -45,6 +45,7 @@ import { repoIsPrivate } from './public-view.mjs'
 import { createRepoSync } from './repo-sync.mjs'
 import { normalFolder, repoSyncBlock, repoSyncLine } from '../../common/recipes/repo-sync.mjs'
 import { recipePrincipal } from './principal.mjs'
+import { isKeeper, parentIdOf, recipeListName } from '../../common/recipes/sync-naming.mjs'
 import { ARCHITECTURE, COMPANION_BRANCH, COMPANION_FOLDER, DIAGRAMS_AS_CODE, MAX_SLATES, companionBranch, companionId, companionReady, companionRepos, companionScope, companionFiles, documentsFor, followedFor, pageHide, pagesFor } from './companions.mjs'
 import { pastedSecretProblem, SECRET_FORMATS } from '/imports/api/common/pasted-secret.mjs'
 import { infraProvider } from '../../common/recipes/infra-providers.mjs'
@@ -217,11 +218,24 @@ export function createRecipeService(deps) {
   }
   const record = (action, instance, details = {}, extra = {}) => audit({ action, instance, details: { instanceId: instance._id, recipeId: instance.recipeId, ...details }, ...extra })
 
+  // Sync to GitHub (the keeper) belongs to the recipe it writes for (sync-naming.mjs): that recipe's id and agent name
+  async function parentOf(instance) {
+    const parentId = parentIdOf(instance)
+    if (!parentId) return null
+    const parent = await instances.findOne({ _id: parentId }).catch(() => null)
+    if (!parent || parent.state === 'deleted') return null
+    return { parentInstanceId: parent._id, parentAgentName: manifestFor(parent)?.agentName || parent.name || null }
+  }
+
   async function publicInstance(instance, viewerId) {
     const manifest = manifestFor(instance)
     const first = await firstName(instance.ownerId).catch(() => null)
+    const parent = isKeeper(instance) ? await parentOf(instance) : null
     return {
       instanceId: instance._id, recipeId: instance.recipeId, projectId: instance.projectId, name: instance.name,
+      // the name lists show: "GitHub architect · Sync to GitHub: acme/api" for a keeper under its recipe
+      displayName: recipeListName(instance, parent?.parentAgentName),
+      ...(parent && parent),
       agentName: manifest?.agentName || instance.recipeId, runsFor: runsFor(manifest?.agentName || instance.recipeId, first),
       // paused for want of agent credits: the words say so and what to do (credits-pause.mjs), for the app and agents alike
       state: instance.state, stateText: instance.state === 'paused' && instance.pausedReason === CREDITS_REASON ? creditsStateText(instance) : STATE_WORDS[instance.state] || instance.state, pausedReason: instance.pausedReason ?? null,
@@ -799,8 +813,11 @@ export function createRecipeService(deps) {
         const repos = Array.isArray(config.repos) ? config.repos : config.repo ? [config.repo] : []
         const trigger = (instance.triggers || manifest?.triggers || []).find((t) => t && t.kind !== 'manual' && (t.default !== false)) || null
         const canOpen = rank(await roleIn(principal, instance.projectId).catch(() => null)) >= rank('viewer')
+        // Sync to GitHub shows under the recipe it belongs to (maintainedRows): its parent's id and agent name
+        const parent = isKeeper(instance) ? await parentOf(instance) : null
         out.push({
           instanceId, name: instance.name, agentName, ownerName, runsFor: runsFor(agentName, ownerName), colorIndex: instance.colorIndex ?? 0, noteIds,
+          ...(parent && parent),
           recipeId: instance.recipeId, integration: manifest?.integration ?? null, state: instance.state,
           source: repos.length ? { repo: String(repos[0]), more: repos.length - 1 } : null,
           trigger: trigger ? { kind: trigger.kind, ...(trigger.event && { event: trigger.event }), ...(trigger.cron && { cron: trigger.cron }) } : null,

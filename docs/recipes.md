@@ -129,7 +129,7 @@ README links the infrastructure one.
 **One way.** The recipe rebuilds its slates, so these files are copies: an edit to one in the
 repository is not read back, and the next sync replaces it. Edit the slate instead (a synced board
 or document says "Synced to acme/web docs/roadmap/roadmap.md, edit here"). Slates you map by hand
-in Diagrams as code stay two-way, as before.
+in Sync to GitHub (`github-mermaid-sync`) stay two-way, as before.
 
 **When it syncs.** After each run that changed a slate (two minutes later, gathered), ten minutes
 after the last edit someone makes to a synced slate, and at once with **Save to repo now** (on the
@@ -267,8 +267,8 @@ keeps one open pull request from it. The file's first line says Slatebox keeps i
 replaces a file it did not write: a path that already holds a person's file on the default branch is
 refused (`not_ours`), and a spec may not name a project's own documents or agent instructions
 (`README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `LICENSE.md`, `SECURITY.md`, `AGENTS.md`, `CLAUDE.md`
-and the like) or anything in a hidden folder such as `.github/`. The same limits as Diagrams as code
-hold, and no permission lifts them: only `slatebox/` branches, never the default or a protected
+and the like) or anything in a hidden folder such as `.github/`. The same limits as Sync to GitHub's
+own files hold, and no permission lifts them: only `slatebox/` branches, never the default or a protected
 branch, never merged, deleted or forced by Slatebox, never another file, and a person's commit on
 the branch is never written over. Until you allow it, each run's file waits as an approval card with
 the file to download; the permission you can give names exactly that repository, branch and file.
@@ -303,7 +303,7 @@ its card (`leftOut`).
 |---|---|---|---|
 | Living architecture: code (`github-architecture`) | GitHub architect | every push to the default branch (2-minute quiet time), each pull request (while **Comment on pull requests** is on), 03:00 daily (change it in Settings), Run now, inbound data | Linked slates from the system down to each part (System context, Containers, Components, Data, Modules), an API surface per repository and a "What changed" board. On each pull request, one slate in the Pull requests folder and one diagram comment, edited in place on each push (with your permission, given when you turn the switch on). **Keep Mermaid files in the repository in step** keeps the views as `.mmd` files through a pull request you merge. Extracts JS/TS, Python, Go, Java, Rust, Ruby, OpenAPI, GraphQL, proto, routes, compose, Dockerfiles, CODEOWNERS and cycles. |
 | Living architecture: infrastructure (`github-infrastructure`) | Infrastructure mapper | every push to the default branch (2-minute quiet time), every 6 hours, Run now, inbound data | What runs where. An overview per repository (environments as frames; ways in, compute and data in bands; networks inside their environment), a slate per Kubernetes cluster (namespaces as frames: Ingress, Services, workloads, claims), "How it ships" from GitHub Actions deploy workflows (when they run, their jobs, the registry, where they deploy) and a Runtime map across repositories. Reads Terraform, Kubernetes manifests, Helm charts, docker-compose, GitHub Actions and Dockerfiles. Add what is actually running by connecting DigitalOcean, OVHcloud or Vultr (one-click sign-in), Hetzner Cloud or Linode (a read-only token, pasted once), Scaleway (a read-only API key), AWS (a read-only role added with AWS's own one-click stack), or a Kubernetes cluster (a read-only reporter, one kubectl command); Google Cloud and Azure are wired and wait for their connect page. A cloud whose setup on this server is not done is listed, switched off, saying what it waits for ([infra-providers.md](infra-providers.md)): drift is marked on the boxes and on a Drift board ("In the repo, not running", "Running, not in any repository"); a cloud that does not answer, or whose list may go on past what it sent, calls nothing missing; a name Terraform fills in (`"${var.env}-web"`, `var.name`) or a block with `count`/`for_each` is never called missing, only matched; and what a cloud makes on its own for something declared (Kubernetes nodes, `pvc-` volumes, a cluster's load balancers, a server's own primary IP) is never called "not in any repository". Read-only: it lists and describes, never changes anything, writes nothing outside Slatebox and uses no agent tokens. |
-| Diagrams as code (`github-mermaid-sync`) | Diagram keeper | someone edits a synced slate (10 minutes after that slate's last edit), Living architecture changing a synced slate, a push to the default branch that touches a synced file, Run now, Save to repo now | Kept for the recipes added before 2026-12-03 and as what Living architecture: code's Mermaid switch runs; not offered on its own any more. The slates you map, kept in step with Mermaid files in the repository: canvas changes go to one pull request on `slatebox/architecture`, merged file edits update the slates in place. |
+| Sync to GitHub (`github-mermaid-sync`; called Diagrams as code, agent Diagram keeper, before 2026-12-07) | Sync to GitHub | someone edits a synced slate (10 minutes after that slate's last edit), Living architecture changing a synced slate, a push to the default branch that touches a synced file, Run now, Save to repo now | Kept for the recipes added before 2026-12-03 and as what Living architecture: code's Mermaid switch runs; not offered on its own any more. The slates you map, kept in step with Mermaid files in the repository: canvas changes go to one pull request on `slatebox/architecture`, merged file edits update the slates in place. |
 | Pull request impact (`github-pr-impact`) | PR reviewer | pull requests opened, updated, reopened, ready, closed | Folded into Living architecture: code (2026-12-03): one in the same project for the same person, reading the same repositories, becomes that recipe's **Comment on pull requests** (same settings, same comments, same permission). One with no such recipe keeps running; it is not offered any more. The fold copies every row it changes or removes to `recipeMigrationBackups` first; `undoFold` (fold-github-2026-12.mjs) puts them back. |
 | Live roadmap from Linear (`linear-roadmap`) | Roadmap keeper | a Linear project, project update or initiative changes (2-minute quiet time), 03:00 daily, Run now; optionally issue changes | A Roadmap board per team (or initiative, or lead) with each open project in its target-date lane, a Dependencies map of which projects block which, and each project's latest health post. |
 | Cycle board from Linear (`linear-cycle-board`) | Cycle keeper | a Linear issue or cycle changes, 03:30 daily, Run now | One slate per team cycle in the Cycles folder: a board of its issues by status, what is blocked and by whom, and how its scope moved. |
@@ -325,8 +325,9 @@ Without a recipe, the free [architecture GitHub Action](architecture-action.md) 
 Living architecture's [Sync to GitHub](#sync-to-a-github-repo) is on by default for code, set to
 **Each repository it reads** (its setup's Sync to GitHub step and its Settings; the older **Keep
 Mermaid files in the repository in step** setting became this, and its pull requests carry on).
-Slatebox then adds one Diagrams as code for each repository
-it reads (named "Diagrams as code · acme/api", running for you) and keeps its list of slates for you:
+Slatebox then adds one Sync to GitHub for each repository
+it reads (named "Sync to GitHub · acme/api" and listed under the recipe as "GitHub architect · Sync to GitHub:
+acme/api", running for you) and keeps its list of slates for you:
 
 | Slate | File |
 |---|---|
@@ -343,10 +344,10 @@ after the run that made it. Each repository keeps at most 40 slates as files (on
 once, and a pull request carries at most 40 files): System context, Containers and Data first, then
 each part's Components, the API surface, then deeper levels. Turning it on yourself, signed in, gives each one the permission its words name: pull requests
 from `slatebox/architecture` only, changing only `docs/architecture/**`, so Slatebox opens and
-updates that pull request on its own; take it back in the Diagrams as code's Settings and each update
+updates that pull request on its own; take it back in that Sync to GitHub's Settings and each update
 waits as an approval card instead. Turned on with `recipes.activate`, a resume or a take-over, no
 permission is given (an agent with `recipes:grant` gives it with `recipes.grant`, as you would in
-Settings). When another Diagrams as code already uses `slatebox/architecture` in that repository, the new
+Settings). When another Sync to GitHub already uses `slatebox/architecture` in that repository, the new
 one gets its own branch (`slatebox/architecture-<tag>`); two never share a branch. It starts once you
 keep Living architecture's first diagrams (or once a first build too large for suggestions is saved),
 so it never writes a file with nothing in it; a slate with no notes is never written. The files are a
@@ -354,11 +355,16 @@ copy, one way: an edit merged into one of them is not brought onto the slate (th
 code), and the next update replaces it. Pausing Living architecture pauses them; resuming resumes
 them. Taking Living architecture over removes them, and they are made again for the new owner,
 without a permission, once it is resumed. Turning it off, or dropping a repository, removes that
-Diagrams as code (its pull request stays on GitHub for a person to merge or close). Nothing reaches
+Sync to GitHub (its pull request stays on GitHub for a person to merge or close). Nothing reaches
 your default branch until a person merges the pull request. They count toward the 20 recipes a person
 runs.
 
-### Diagrams as code
+### Sync to GitHub for slates you map by hand
+
+One Sync to GitHub (`github-mermaid-sync`) can also keep slates you pick by hand. Chat still finds it by its
+older names, "Diagram keeper" and "Diagrams as code"; instances still called "Diagrams as code · <repo>"
+are renamed "Sync to GitHub · <repo>" at start (a name you gave it is kept).
+
 
 Set it up with the repository, a folder (default `docs/architecture/`), which slates of the project
 are kept as which files (any slate: the agent's own or one you made; leave the file empty to name

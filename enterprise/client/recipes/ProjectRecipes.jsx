@@ -57,9 +57,10 @@ import {
   INTEGRATION_WORDS, CREDITS_ACTION, CREDITS_PAUSED_LINE, canPause, canResume, creditsPaused, customManifestOf, downloadName, grantsOf, instanceChip, formatTokens, groupCatalog, nextRunLine, githubReady, offersSchedule, outputsLine, recipeErrorWords, runStatusLine, runsFor, waitsOnRun, withLatestRun, scheduleOf, scheduleZoneWords, updateLine, validateConfig, validateCron, withSchedule, withoutEmptyMaps,
   syncsToLine, writePermissionText,
 } from './recipesModel.mjs'
+import { nestUnderParents, parentIdOf, recipeListName } from '../../common/recipes/sync-naming.mjs'
 
-// A Diagrams as code Living architecture keeps for its "Keep the diagrams in the repo too" (companions.mjs).
-const COMPANION_LINE = 'Kept for Living architecture: it follows the Service map, Modules, API surface and module slates. Turn it off in Living architecture\'s Settings.'
+// Living architecture's Sync to GitHub keeper (companions.mjs), listed right after it as "GitHub architect · Sync to GitHub: <repo>".
+const COMPANION_LINE = 'Sync to GitHub for Living architecture: it follows the Service map, Modules, API surface and module slates. Turn it off in Living architecture\'s Settings.'
 const COMPANION_WAITS = 'Starts once you keep Living architecture\'s first diagrams.'
 // what Slatebox keeps for a companion: its permission names that folder and branch
 const COMPANION_KEEPS = ['repo', 'folder', 'branch']
@@ -160,7 +161,7 @@ const DETAIL_TABS = [['runs', 'Runs'], ['settings', 'Settings'], ['hooks', 'Webh
 
 const browserZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' } catch { return 'UTC' } }
 
-function RecipeDetails({ instance, manifest, canEdit, initial, onClose }) {
+function RecipeDetails({ instance, title = null, manifest, canEdit, initial, onClose }) {
   const [tab, setTab] = useState(initial || 'runs')
   const [got, setGot] = useState(null)
   const [config, setConfig] = useState(instance.config || {})
@@ -194,7 +195,7 @@ function RecipeDetails({ instance, manifest, canEdit, initial, onClose }) {
   const tabs = DETAIL_TABS.filter(([id]) => (id !== 'outside' || (manifest?.writes || []).length || syncGrants) && (id === 'runs' || canEdit))
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="lg" aria-labelledby="recipe-details-title">
-      <DialogTitle id="recipe-details-title">{instance.name}</DialogTitle>
+      <DialogTitle id="recipe-details-title">{title || instance.name}</DialogTitle>
       <DialogContent dividers sx={{ display: 'grid', gap: 2, alignContent: 'start', minHeight: 360 }}>
         <Box role="tablist" aria-label="Recipe" sx={{ display: 'flex', gap: 0.5, borderBottom: 1, borderColor: 'divider' }}>
           {tabs.map(([id, label]) => <ProjectTab key={id} id={`recipe-${id}`} selected={tab === id} onSelect={() => setTab(id)}>{label}</ProjectTab>)}
@@ -328,7 +329,7 @@ function useLibraryUpdate(instance) {
   return newer
 }
 
-function InstanceCard({ instance: listed, manifest, role, onSetUp, onOpen }) {
+function InstanceCard({ instance: listed, shownName = null, manifest, role, onSetUp, onOpen }) {
   const theme = useTheme()
   // while a run is under way (or the first one is due), the card watches that run too: its end shows at once
   const waiting = waitsOnRun(listed)
@@ -359,13 +360,13 @@ function InstanceCard({ instance: listed, manifest, role, onSetUp, onOpen }) {
   }
   async function remove() {
     setMenu(null)
-    const ok = await confirmService.show({ theme, title: `Delete “${instance.name}”?`, message: 'It stops running. The slates it made stay in the project, and become ordinary slates.' })
+    const ok = await confirmService.show({ theme, title: `Delete “${shownName || instance.name}”?`, message: 'It stops running. The slates it made stay in the project, and become ordinary slates.' })
     if (ok) act(() => recipesApi.remove({ instanceId: instance._id }))
   }
   return (
-    <RecipeCardFrame id={instance._id} name={instance.name} subtitle={runsFor(manifest?.agentName || 'Agent', instance.ownerName)}
+    <RecipeCardFrame id={instance._id} name={shownName || instance.name} subtitle={runsFor(manifest?.agentName || 'Agent', instance.ownerName)}
       chip={<Chip size="small" label={chip.label} color={chip.color} title={chip.help} />}
-      actions={canEdit && <IconButton size="small" aria-label={`Options for ${instance.name}`} onClick={(e) => setMenu(e.currentTarget)}><MoreVertIcon /></IconButton>}>
+      actions={canEdit && <IconButton size="small" aria-label={`Options for ${shownName || instance.name}`} onClick={(e) => setMenu(e.currentTarget)}><MoreVertIcon /></IconButton>}>
       <RecipeCardLines lines={instance.card} />
       {newer && mine && <Button size="small" sx={{ justifySelf: 'start' }} onClick={() => setSheet('update')} data-recipe-update={instance._id}>{updateLine(newer)}</Button>}
       <Typography variant="body2" data-recipe-run-status={instance.running ? 'running' : instance.state}>{runStatusLine(instance)}</Typography>
@@ -441,6 +442,13 @@ export default function ProjectRecipes({ projectId, project, role }) {
   if (state === 'off-admin') return <RecipesOffSwitch />
   if (state !== 'on') return null
   const byId = new Map(recipes.map((r) => [r.id, r]))
+  // Sync to GitHub (a keeper) is listed right after the recipe it belongs to, named for it:
+  // "GitHub architect · Sync to GitHub: acme/api" (sync-naming.mjs)
+  const shownName = (i) => {
+    const parentId = parentIdOf(i)
+    const parent = parentId ? instances.find((x) => x._id === parentId) : null
+    return recipeListName(i, parent ? byId.get(parent.recipeId)?.agentName || parent.name : null)
+  }
   // Adding a recipe is the install wizard, which works on a phone too
   const adder = atLeast(role, 'editor')
   async function setProjectPaused(next) {
@@ -463,14 +471,14 @@ export default function ProjectRecipes({ projectId, project, role }) {
       {!ready && <CircularProgress size={20} aria-label="Finding this project’s recipes" />}
       {ready && instances.length > 0 && (
         <Box sx={RECIPE_GRID_SX}>
-          {instances.map((i) => (
-            <InstanceCard key={i._id} instance={i.spec ? { ...i, card: describeLines(i.spec) } : i} manifest={i.spec ? customManifestOf(i) : byId.get(i.recipeId)} role={role}
+          {nestUnderParents(instances, (i) => i._id, parentIdOf).map((i) => (
+            <InstanceCard key={i._id} instance={i.spec ? { ...i, card: describeLines(i.spec) } : i} shownName={shownName(i)} manifest={i.spec ? customManifestOf(i) : byId.get(i.recipeId)} role={role}
               onSetUp={(d) => recipesApi.install.start({ instanceId: d._id }).then((v) => recipesApi.install.set({ installId: v.installId, patch: { tz: browserZone() } })).then((v) => navigate(v.path), (e) => setNote(recipeErrorWords(e)))} onOpen={(inst, tab) => setOpen({ instance: inst, tab })} />
           ))}
         </Box>
       )}
       {ready && instances.length === 0 && <RecipeCards recipes={recipes} projectId={projectId} editor={adder} />}
-      {open && <RecipeDetails instance={open.instance} manifest={open.instance.spec ? customManifestOf(open.instance) : byId.get(open.instance.recipeId)} initial={open.tab}
+      {open && <RecipeDetails instance={open.instance} title={shownName(open.instance)} manifest={open.instance.spec ? customManifestOf(open.instance) : byId.get(open.instance.recipeId)} initial={open.tab}
         canEdit={!phone && (open.instance.ownerId === Meteor.userId() || atLeast(role, 'manager'))} onClose={() => setOpen(null)} />}
     </Box>
   )

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Slatebox LLC. Licensed under the Slatebox Enterprise License (enterprise/LICENSE).
 // Not MIT: see enterprise/README.md.
 //
-// G3 Diagrams as code: the project's diagrams kept in the repository as Mermaid files, both ways
+// G3 Sync to GitHub (was "Diagrams as code", agent "Diagram keeper"; renamed 2026-12-07, sync-naming.mjs): the project's diagrams kept in the repository as Mermaid files, both ways
 // (or as draw.io or Excalidraw files, one way: format, or a mapped file's extension).
 // Changes on the canvas go to the repository as one open pull request from a slatebox/ branch
 // (never the default branch, never merged by Slatebox); a merged edit to a file updates its slate in
@@ -18,7 +18,7 @@
 
 const REPO = { type: 'string', pattern: '^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$' }
 const PATH = { type: 'string', pattern: '^(?!/)(?!.*\\.\\.)[\\w./-]{1,300}\\.(mmd|md|drawio|excalidraw)$' }
-// The most slates one Diagrams as code keeps (mapped by hand and followed by role together).
+// The most slates one Sync to GitHub keeper keeps (mapped by hand and followed by role together).
 export const MAX_SLATES = 40
 // The Living architecture slates it can follow by role (manifest outputs of github-architecture).
 export const FOLLOWED_ROLES = Object.freeze(['arch-context', 'arch-containers', 'arch-data', 'arch-components', 'api', 'arch-modules'])
@@ -26,11 +26,11 @@ export const FOLLOWED_ROLES = Object.freeze(['arch-context', 'arch-containers', 
 export const manifest = Object.freeze({
   id: 'github-mermaid-sync',
   version: 2,
-  label: 'Diagrams as code',
+  label: 'Sync to GitHub',
   // offered as Living architecture: code's "Keep Mermaid files in the repository in step" (owner 2026-12-03): its
   // companions and the slates people mapped by hand keep running; the catalog no longer offers it on its own
   listed: false,
-  agentName: 'Diagram keeper',
+  agentName: 'Sync to GitHub',
   integration: 'github',
   summary: 'Keeps your diagrams in the repository as Mermaid files: canvas changes become one pull request, merged file edits update the slates.',
   needs: { github: ['metadata:read', 'contents:read', 'contents:write', 'pull_requests:write'] },
@@ -168,7 +168,7 @@ export const manifest = Object.freeze({
   intercepts: Object.freeze(['writeback.proposed']),
   cost: Object.freeze({ class: 'low', tokensPerRun: [0, 0], vendorCallsPerRun: [1, 60] }),
   // The install wizard (enterprise/common/recipes/install-plan.mjs): what it picks and asks, and its defaults.
-  install: { projectName: 'Diagrams as code', picks: ['repo', 'maps'], options: [], access: 'Slatebox reads the repository you pick. It opens one pull request from its own slatebox/ branch, only when you allow it, and never writes to your default branch.' },
+  install: { projectName: 'Sync to GitHub', picks: ['repo', 'maps'], options: [], access: 'Slatebox reads the repository you pick. It opens one pull request from its own slatebox/ branch, only when you allow it, and never writes to your default branch.' },
   // it is the keeper every recipe's Sync to GitHub writes through: no option of its own
   repoSync: false,
   idPrefix: 'gm',
