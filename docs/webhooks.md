@@ -109,7 +109,7 @@ your messages or files):
 | Recipe | Events |
 |---|---|
 | Living architecture | `architecture.updated` (`repo`, `sha`, `containersAdded`, `componentsAdded`, `outsideAdded`, `storesAdded`, `flowsAdded`, `…Removed`, `renamed`, `moved`; only when the architecture changed, never for a push that only edits code), `architecture.new_flow` (`repo`, `from`, `to`, `fromName`, `toName`, `intent`, `protocol`), `architecture.cycle_detected` (`repo`, `parts`, `names`: an import cycle between parts), `architecture.renamed` (`repo`, `key`, `from`, `to`) |
-| Diagrams as code | `mermaid.sync.pr_opened`, `mermaid.sync.pr_updated` (`repo`, `number`, `files`, `commit`), `mermaid.sync.imported` (`file`, `slateId`, `added`, `changed`, `removed`), `mermaid.sync.conflict` (`file`, `elements`) |
+| Sync to GitHub | `mermaid.sync.pr_opened`, `mermaid.sync.pr_updated` (`repo`, `number`, `files`, `commit`), `mermaid.sync.imported` (`file`, `slateId`, `added`, `changed`, `removed`), `mermaid.sync.conflict` (`file`, `elements`) |
 | Pull request impact | `pr_impact.ready` (`repo`, `number`, `headSha`, counts), `pr_impact.new_dependency`, `pr_impact.service_changed` |
 | Decision log | `decision.recorded`, `decision.revisited`, `decision.reversed` |
 | Project timeline | `timeline.date_changed`, `timeline.slipped`, `timeline.done` |

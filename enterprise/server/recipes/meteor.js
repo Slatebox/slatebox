@@ -64,6 +64,7 @@ import { STATUS_ROLE } from './status-slate.mjs'
 import { triggerOn } from '../../common/recipes/manifest.mjs'
 import { runFoldOnce } from './migrations/fold-github-2026-12.mjs'
 import { runRepoSyncOnce } from './migrations/repo-sync-2026-12.mjs'
+import { migrateSyncName } from './migrations/sync-name-2026-12.mjs'
 import { createPauseMailer } from './pause-mail.mjs'
 import { usableIntegrationQuery } from './connected.mjs'
 import { libraryRecipeHooks } from './library.mjs'
@@ -540,7 +541,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     if (!(await projects.roleFor(this.userId, projectId))) return this.ready()
     // Each card says who its recipe runs for ("GitHub architect · runs for Ana"): the owner's first
     // name rides along as ownerName, read once per owner (a take-over changes ownerId and is read then).
-    const cursor = collections.recipeInstances.find({ projectId }, { fields: { recipeId: 1, projectId: 1, name: 1, state: 1, pausedReason: 1, applyMode: 1, firstRunKept: 1, nextDueAt: 1, lastRun: 1, colorIndex: 1, ownerId: 1, slateMap: 1, created: 1, triggers: 1, spec: 1, specHash: 1, libraryItemId: 1, libraryVersion: 1, companionOf: 1, lock: 1, 'repoSync.on': 1, 'repoSync.repo': 1, 'repoSync.folder': 1, 'repoSync.branch': 1, 'repoSync.mode': 1 } })
+    const cursor = collections.recipeInstances.find({ projectId }, { fields: { recipeId: 1, projectId: 1, name: 1, state: 1, pausedReason: 1, applyMode: 1, firstRunKept: 1, nextDueAt: 1, lastRun: 1, colorIndex: 1, ownerId: 1, slateMap: 1, created: 1, triggers: 1, spec: 1, specHash: 1, libraryItemId: 1, libraryVersion: 1, companionOf: 1, sourceIds: 1, lock: 1, 'repoSync.on': 1, 'repoSync.repo': 1, 'repoSync.folder': 1, 'repoSync.branch': 1, 'repoSync.mode': 1 } })
     const names = new Map()
     for (const { ownerId } of await collections.recipeInstances.find({ projectId }, { fields: { ownerId: 1 } }).fetchAsync()) {
       if (ownerId && !names.has(ownerId)) names.set(ownerId, await firstName(ownerId).catch(() => null))
@@ -596,6 +597,14 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
       .then((out) => out && log({ kind: 'migration', level: 'info', code: 'repo_sync_done', msg: `architectures ${out.architectures}, companions ${out.companions}, grants ${out.grants}` }))
       .catch((error) => console.warn('[recipes] repo-sync migration failed', error?.message))
   }, 40000)
+  // Sync to GitHub, one name (2026-12-07): keepers still named "Diagrams as code · <repo>" become "Sync to GitHub · <repo>"
+  // (migrations/sync-name-2026-12.mjs). Idempotent, at every start; names a person gave are left as they are.
+  Meteor.setTimeout(() => {
+    const db = MongoInternals.defaultRemoteCollectionDriver().mongo.db
+    migrateSyncName({ instances: store.instances, backups: db.collection('recipeMigrationBackups'), clock })
+      .then((out) => log({ kind: 'migration', level: 'info', code: 'sync_name_done', msg: `sync-name: ${out.seen} old-named, ${out.renamed} renamed` }))
+      .catch((error) => console.warn('[recipes] sync-name migration failed', error?.message))
+  }, 45000)
 
   // A vendor says its instances lost their sign-in or access (an uninstalled App, a removed repository).
   const pause = async (selector, state = 'needs_sign_in') => {

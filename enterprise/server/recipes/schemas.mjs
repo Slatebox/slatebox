@@ -31,6 +31,8 @@ export const triggerInput = {
 
 export const recipeOutput = open({
   instanceId: { type: 'string' }, recipeId: { type: 'string' }, projectId: { type: 'string' }, name: { type: 'string' },
+  displayName: { type: 'string', description: 'The name lists show. Sync to GitHub under the recipe it belongs to: "GitHub architect · Sync to GitHub: acme/api"; else the name.' },
+  parentInstanceId: { type: 'string', description: 'Sync to GitHub only: the recipe it belongs to (it syncs that recipe\'s slates).' }, parentAgentName: { type: ['string', 'null'] },
   agentName: { type: 'string' }, runsFor: { type: 'string', description: '"GitHub architect · runs for Ana"' },
   state: { type: 'string', enum: ['draft', 'active', 'paused', 'needs_sign_in', 'blocked_access', 'blocked_limit', 'failed'] }, stateText: { type: 'string' },
   pausedReason: { type: ['string', 'null'] }, applyMode: { type: 'string', enum: ['suggest', 'auto'] }, firstRunKept: { type: 'boolean' }, canAuto: { type: 'boolean' },

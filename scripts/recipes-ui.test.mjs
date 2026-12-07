@@ -286,14 +286,14 @@ const KEPT = [
   { instanceId: 'i1', recipeId: 'github-architecture', agentName: 'GitHub architect', ownerName: 'Tim Heckel', integration: 'github', state: 'active',
     source: { repo: 'Slatebox/slatebox', more: 0 }, trigger: { kind: 'vendor', event: 'github.push' }, lastRunAt: new Date(NOW - 2 * 3600e3).toISOString(),
     projectId: 'p1', noteIds: ['ga_1', 'ga_2', 'ga_3'] },
-  { instanceId: 'i2', recipeId: 'github-mermaid-sync', agentName: 'Diagram keeper', ownerName: 'Tim', integration: 'github', state: 'paused',
+  { instanceId: 'i2', recipeId: 'github-mermaid-sync', agentName: 'Sync to GitHub', ownerName: 'Tim', integration: 'github', state: 'paused',
     source: { repo: 'acme/api', more: 2 }, trigger: { kind: 'vendor', event: 'github.push' }, lastRunAt: null, noteIds: ['dk_1'] },
   { instanceId: 'i3', agentName: 'Decision keeper', ownerName: 'Bo', noteIds: [] },
 ]
 
 test('the slate panel: one row per recipe keeping notes here, in plain words', () => {
   const rows = maintainedRows(KEPT, NOW)
-  assert.deepEqual(rows.map((r) => r.title), ['GitHub architect', 'Diagram keeper'], 'a recipe keeping no notes here is not listed')
+  assert.deepEqual(rows.map((r) => r.title), ['GitHub architect', 'Sync to GitHub · acme/api'], 'a recipe keeping no notes here is not listed')
   assert.equal(rows[0].does, 'Redraws this map from Slatebox/slatebox on every merge')
   assert.equal(rows[0].meta, '3 notes · last run 2 h ago · runs for Tim')
   assert.equal(rows[0].integration, 'github')
@@ -326,20 +326,20 @@ test('the note bar notice: only for selected notes a recipe keeps, with the word
   const one = selectionNotice(KEPT, ['dk_1', 'mine_1'])
   assert.deepEqual(one.noteIds, ['dk_1'], 'Stop updating takes only the kept notes')
   assert.equal(one.title, 'This note updates automatically')
-  assert.equal(one.explain, 'Diagram keeper changes it when the source changes. Locked while it updates automatically. Stop updating to move or edit it.')
+  assert.equal(one.explain, 'Sync to GitHub changes it when the source changes. Locked while it updates automatically. Stop updating to move or edit it.')
   assert.equal(one.button, 'Stop updating')
   assert.equal(one.buttonLabel, 'Stop updating this note')
   const many = selectionNotice(KEPT, ['ga_1', 'ga_2', 'dk_1'])
   assert.equal(many.title, 'These 3 notes update automatically')
   assert.equal(many.explain, '2 recipes change them when the source changes. Locked while they update automatically. Stop updating to move or edit them.')
   assert.equal(many.buttonLabel, 'Stop updating these 3 notes')
-  assert.deepEqual(many.agents, ['GitHub architect', 'Diagram keeper'])
+  assert.deepEqual(many.agents, ['GitHub architect', 'Sync to GitHub'])
   assert.equal(STOP_VS_LOCK, 'Locking a note (More › Locked) keeps it as it is for everyone, people included.')
 })
 
 test('after Stop updating, and after its Undo', () => {
   assert.equal(stoppedWords({ agents: ['GitHub architect'], done: 3 }), 'GitHub architect won’t change these 3 notes again.')
-  assert.equal(stoppedWords({ agents: ['Diagram keeper'], done: 1 }), 'Diagram keeper won’t change this note again.')
+  assert.equal(stoppedWords({ agents: ['Sync to GitHub'], done: 1 }), 'Sync to GitHub won’t change this note again.')
   assert.equal(stoppedWords({ agents: ['A', 'B'], done: 2, failed: 1 }), 'The recipes won’t change these 2 notes again. 1 note couldn’t be changed. Try again.')
   assert.equal(resumedWords({ agents: ['GitHub architect'], done: 3 }), 'GitHub architect updates these 3 notes again.')
   assert.equal(resumedWords({ agents: ['GitHub architect'], done: 1, kept: 1 }), 'GitHub architect updates this note again. 1 note changed since, so it stays yours.')

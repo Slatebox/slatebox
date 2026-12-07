@@ -8,6 +8,7 @@
 // leaves out what would be refused, so no control does nothing.
 import { specBranch } from '/imports/api/common/recipe-spec.mjs'
 import { EACH_READ_REPO, REPO_SYNC_ERRORS, normalizeRepoSync, permissionWords, repoSyncLine } from '../../common/recipes/repo-sync.mjs'
+import { SYNC_TO_GITHUB, isKeeper, keeperRepo, syncLine } from '../../common/recipes/sync-naming.mjs'
 
 export const RECIPES_OFF_COPY = 'An admin turns recipes on in Admin › Recipes.'
 
@@ -733,19 +734,42 @@ export function recipeDoesLine(recipe) {
  * answer. Each row: the recipe's agent name and its integration (for its logo), what it does in one
  * phrase, how many notes it keeps, its last run, and where Open recipe goes (its project's Recipes
  * tab, only for people who can open the project).
+ * Sync to GitHub (the keeper, sync-naming.mjs) is an option of the recipe it belongs to
+ * (parentInstanceId): when that recipe keeps notes here too, the keeper is a sub-line of its row
+ * (children: "Sync to GitHub: acme/api · Paused", with its own Show notes and Open recipe); otherwise
+ * it is a row of its own, "GitHub architect · Sync to GitHub: acme/api" or "Sync to GitHub · acme/api".
  */
 export function maintainedRows(instances, now = Date.now()) {
-  return (Array.isArray(instances) ? instances : []).filter((i) => (i.noteIds || []).length).map((i) => {
-    const paused = i.state && i.state !== 'active' ? stateChip(i.state).label : ''
-    const meta = [plural(i.noteIds.length, 'note'), i.lastRunAt ? `last run ${ago(i.lastRunAt, now)}` : 'no runs yet', paused, firstName(i.ownerName) && `runs for ${firstName(i.ownerName)}`].filter(Boolean)
+  const list = (Array.isArray(instances) ? instances : []).filter((i) => (i.noteIds || []).length)
+  const shown = new Set(list.map((i) => i.instanceId))
+  const pausedWords = (i) => (i.state && i.state !== 'active' ? stateChip(i.state).label : '')
+  const openPath = (i) => (i.projectId ? `/projects/${encodeURIComponent(i.projectId)}?tab=recipes&recipe=${encodeURIComponent(i.instanceId)}` : null)
+  const under = (i) => isKeeper(i) && i.parentInstanceId && i.parentInstanceId !== i.instanceId && shown.has(i.parentInstanceId)
+  const titleOf = (i) => {
+    if (!isKeeper(i)) return i.agentName || i.name || 'Recipe'
+    const repo = keeperRepo(i)
+    if (i.parentAgentName) return `${i.parentAgentName} · ${syncLine(repo)}`
+    return repo ? `${SYNC_TO_GITHUB} · ${repo}` : SYNC_TO_GITHUB
+  }
+  const child = (i) => ({
+    instanceId: i.instanceId,
+    title: SYNC_TO_GITHUB,
+    line: [syncLine(keeperRepo(i)), pausedWords(i)].filter(Boolean).join(' · '),
+    meta: [plural(i.noteIds.length, 'note'), i.lastRunAt ? `last run ${ago(i.lastRunAt, now)}` : 'no runs yet'].join(' · '),
+    noteIds: i.noteIds,
+    openPath: openPath(i),
+  })
+  return list.filter((i) => !under(i)).map((i) => {
+    const meta = [plural(i.noteIds.length, 'note'), i.lastRunAt ? `last run ${ago(i.lastRunAt, now)}` : 'no runs yet', pausedWords(i), firstName(i.ownerName) && `runs for ${firstName(i.ownerName)}`].filter(Boolean)
     return {
       instanceId: i.instanceId,
-      title: i.agentName || i.name || 'Recipe',
+      title: titleOf(i),
       integration: i.integration ?? null,
       does: recipeDoesLine(i),
       meta: meta.join(' · '),
       noteIds: i.noteIds,
-      openPath: i.projectId ? `/projects/${encodeURIComponent(i.projectId)}?tab=recipes&recipe=${encodeURIComponent(i.instanceId)}` : null,
+      openPath: openPath(i),
+      children: list.filter((k) => under(k) && k.parentInstanceId === i.instanceId).map(child),
     }
   })
 }

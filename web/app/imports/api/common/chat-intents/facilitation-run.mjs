@@ -18,6 +18,7 @@
 //    agent, a brief) never run anything by themselves: whatever would save at once waits on a Confirm card.
 
 import { pressFactCard, startFact, startRelayout } from './infographic-facts.mjs'
+import { KEEPER_RECIPE, namesKeeper } from '../sync-words.mjs'
 
 const TRASH_DAYS = 30
 
@@ -81,6 +82,17 @@ const closest = (rows, words, nameOf) => {
   if (!want) return null
   return rows.find((row) => nameOf(row).toLowerCase() === want)
     ?? (rows.filter((row) => nameOf(row).toLowerCase().includes(want)).length === 1 ? rows.find((row) => nameOf(row).toLowerCase().includes(want)) : null)
+}
+
+// A recipe by the words people use: its name as lists show it ("GitHub architect · Sync to GitHub: acme/api"),
+// its own name, or, for Sync to GitHub, its old names too ("the diagram keeper", "diagrams as code").
+export function recipeByWords(recipes, words) {
+  const want = String(words ?? '').trim()
+  if (!want) return null
+  const found = closest(recipes, want, (r) => r.displayName || r.name || '') ?? closest(recipes, want, (r) => r.name || '')
+  if (found || !namesKeeper(want)) return found
+  const keepers = recipes.filter((r) => r.recipeId === KEEPER_RECIPE)
+  return keepers.length === 1 ? keepers[0] : null
 }
 
 // What a refused call says, in the chat's words.
@@ -198,12 +210,15 @@ async function recipesKeepingSlate(ctx) {
   for (const n of Array.isArray(notes) ? notes : []) {
     if (!n?.instanceId || !n.projectId) continue
     const at = rows.find((r) => r.instanceId === n.instanceId)
+    // Sync to GitHub belongs to a recipe (parentAgentName): chat knows it by its own part of the name
+    const kin = { ...(n.recipeId && { recipeId: n.recipeId }), ...(n.parentAgentName && { parentAgentName: n.parentAgentName }) }
     if (at) {
       at.aliases = n.agentName ? [n.agentName] : []
       if (!at.name) at.name = n.name || ''
+      Object.assign(at, kin)
       continue
     }
-    rows.push({ instanceId: n.instanceId, name: n.name || '', state: n.state ?? null, stateText: null, keeps: true, aliases: n.agentName ? [n.agentName] : [] })
+    rows.push({ instanceId: n.instanceId, name: n.name || '', state: n.state ?? null, stateText: null, keeps: true, aliases: n.agentName ? [n.agentName] : [], ...kin })
   }
   return rows
 }
@@ -211,7 +226,9 @@ async function recipesKeepingSlate(ctx) {
 /** The recipes Ask Slatebox can name on this slate: its project's, then the ones elsewhere that keep it. */
 async function recipesForSlate(ctx) {
   const [own, keepers] = await Promise.all([recipesInProject(ctx), recipesKeepingSlate(ctx)])
-  const rows = own.map((r) => ({ instanceId: r.instanceId, name: r.name, state: r.state, stateText: r.stateText ?? null }))
+  // name: what lists show ("GitHub architect · Sync to GitHub: acme/api"); storedName: the instance's own name
+  const rows = own.map((r) => ({ instanceId: r.instanceId, name: r.displayName || r.name, storedName: r.name, state: r.state, stateText: r.stateText ?? null,
+    ...(r.displayName && { displayName: r.displayName }), ...(r.recipeId && { recipeId: r.recipeId }), ...(r.parentAgentName && { parentAgentName: r.parentAgentName }) }))
   for (const k of keepers) {
     const at = rows.find((r) => r.instanceId === k.instanceId)
     if (at) Object.assign(at, { keeps: true, ...(k.synced && { synced: k.synced }), ...(k.aliases?.length && { aliases: k.aliases }) })
@@ -224,13 +241,21 @@ async function recipesForSlate(ctx) {
 const nameWords = (text) => String(text ?? '').toLowerCase().replace(/[’']s\b/g, '').split(/[^a-z0-9]+/).filter(Boolean)
   .map((w) => (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w))
 
+// A keeper's listed name without its parent's agent name in front ("Sync to GitHub: acme/api")
+const ownPart = (r) => {
+  const shown = r.displayName || r.name || ''
+  const prefix = r.parentAgentName ? `${r.parentAgentName} · ` : ''
+  return prefix && shown.startsWith(prefix) ? shown.slice(prefix.length) : shown
+}
+
 /** The one recipe the words name: exactly, then the same words (plurals and punctuation aside), then words inside its name. */
 export function closestRecipe(rows, words) {
-  const named = closest(rows, words, (r) => r.name || '')
+  const named = recipeByWords(rows, words)
   if (named) return named
   const want = nameWords(words)
   if (!want.length) return null
-  const namesOf = (r) => [r.name, ...(r.aliases || [])].filter(Boolean).map(nameWords)
+  // a keeper by its own part of its listed name, never by its parent's agent name (sync-naming.mjs)
+  const namesOf = (r) => [ownPart(r), r.storedName, ...(r.aliases || [])].filter(Boolean).map(nameWords)
   const one = (test) => {
     const hits = rows.filter((r) => namesOf(r).some(test))
     return hits.length === 1 ? hits[0] : null

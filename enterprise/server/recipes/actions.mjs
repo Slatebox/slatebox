@@ -375,7 +375,7 @@ export function recipeActions(service) {
       ...write,
       id: 'recipes.saveNow',
       title: 'Save a synced slate to its repository now',
-      description: 'For a recipe that keeps slates in step with files in a repository (Diagrams as code): export now instead of 10 minutes after the last edit. shareId names one synced slate; without it, every slate in its sync map. The change goes to its pull request as the recipe\'s permission allows (else it waits for approval). Counted with Run now: at most 30 an hour per recipe.',
+      description: 'For a recipe that keeps slates in step with files in a repository (Sync to GitHub): export now instead of 10 minutes after the last edit. shareId names one synced slate; without it, every slate in its sync map. The change goes to its pull request as the recipe\'s permission allows (else it waits for approval). Counted with Run now: at most 30 an hour per recipe.',
       scope: 'recipes:run',
       mounts: { ddp: true, http: { method: 'POST', path: '/recipes/{instanceId}/save-now', operationId: 'saveRecipeSlatesNow' } },
       tool: { name: 'recipes_save_now', title: 'Save to the repository now', description: 'Save a synced slate to its file in the repository now, as a commit on the recipe\'s pull request.' },
