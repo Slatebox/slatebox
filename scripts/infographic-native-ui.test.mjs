@@ -168,7 +168,7 @@ test('the canvas follows no edit: the write-back listener is gone and nothing pu
   const canvas = read('imports/ui/pages/Canvas.jsx')
   assert.doesNotMatch(canvas, /useInfographicSections|infographicSections|recompile|reconcile|data-infographic-source/)
   // a change package on an infographic slate only shows the panel or tells it to read the facts again
-  assert.match(canvas, /if \(!factsHereRef\.current && slateCarriesFacts\(slate\.current\)\) setFactsHere\(true\)\n\s+else if \(factsHereRef\.current && pkg\.type === 'onNodeTextChanged'\) setFactsVersion\(\(n\) => n \+ 1\)/)
+  assert.match(canvas, /if \(!factsHereRef\.current && slateCarriesFacts\(slate\.current\?\.v2 \?\? slate\.current\)\) setFactsHere\(true\)\n\s+else if \(factsHereRef\.current && pkg\.type === 'onNodeTextChanged'\) setFactsVersion\(\(n\) => n \+ 1\)/)
   assert.match(canvas, /factsHere && id && !asEmbed && !phoneView && <LazyFactsPanel shareId=\{id\}/)
 })
 
