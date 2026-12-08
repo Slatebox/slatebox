@@ -940,7 +940,10 @@ const BasePresent = forwardRef(
                 )}
 
                 {!isEditable && !isMobile && (
-                  <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                  // One line always: in a narrow frame (the site's 349px showcase) the link wrapped to two lines. The
+                  // pill is nowrap, so on a narrow screen the link drops to 14px (the step count is 13px) rather than
+                  // squeezing the Play button.
+                  <Box sx={{ display: 'flex', alignItems: 'center', whiteSpace: 'nowrap', flexShrink: 0, ...(chrome && { fontSize: { xs: 14, sm: 'inherit' } }) }}>
                     <a
                       href={baseUrl}
                       style={{
