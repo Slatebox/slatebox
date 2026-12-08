@@ -20,12 +20,22 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.17.5] - 2026-12-08
+
 ### Highlights
+
+#### Highlights
 
 - On a phone, a double-tap on a note inside a group now opens that note for editing, and one finger pans a course stop from its artwork, not only from bare canvas.
 - After a trackpad scroll, a course or presentation stop turns sharp about 0.1 s after the camera lands instead of staying soft for up to 3 s.
 - The dashed arrow on trace steps (checkout-postmortem, launch-war-room, first-month, trail-crew) runs between the notes instead of through their words.
 - "Create your own" stays on one line in a narrow player.
+
+### Fixed
+
+- **audit:** give infographics.facts.update, infographics.relayout and learn.setCertificateSharing their activity-log specs ([cf66fcd8](https://github.com/Slatebox/slatebox/commit/cf66fcd82f623cc6f83ab5cc2546358be422cea6))
+- **present:** Create your own stays on one line in a narrow frame ([83b6c1b0](https://github.com/Slatebox/slatebox/commit/83b6c1b0bc5a71913364e3e86d3bf7b61ed27a18))
+- **presentations:** trace ribbon runs between notes, not through their words ([cb67c66c](https://github.com/Slatebox/slatebox/commit/cb67c66cc8584b57bdd4cef8d2675c74ac89e811))
 
 ## [2.17.4] - 2026-12-08
 
@@ -3117,7 +3127,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.17.4...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.17.5...HEAD
+[2.17.5]: https://github.com/Slatebox/slatebox/compare/v2.17.4...v2.17.5
 [2.17.4]: https://github.com/Slatebox/slatebox/compare/v2.17.3...v2.17.4
 [2.17.3]: https://github.com/Slatebox/slatebox/compare/v2.17.2...v2.17.3
 [2.17.2]: https://github.com/Slatebox/slatebox/compare/v2.17.1...v2.17.2
