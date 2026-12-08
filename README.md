@@ -15,19 +15,19 @@ Mind maps, flowcharts, diagrams, Gantt plans, smart boards and presentations, ma
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-2f5d50"></a>
-  <a href="https://github.com/Slatebox/slatebox/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Slatebox/slatebox?label=release&color=2f5d50"></a>
-  <a href="https://www.npmjs.com/package/slatebox"><img alt="npm: slatebox" src="https://img.shields.io/npm/v/slatebox?label=npm%20slatebox&color=b5562a"></a>
-  <a href="https://www.npmjs.com/package/slatebox-mcp"><img alt="npm: slatebox-mcp" src="https://img.shields.io/npm/v/slatebox-mcp?label=npm%20slatebox-mcp&color=b5562a"></a>
-  <a href="https://github.com/Slatebox/slatebox/pkgs/container/slatebox"><img alt="Docker image: ghcr.io/slatebox/slatebox" src="https://img.shields.io/badge/docker-ghcr.io%2Fslatebox%2Fslatebox-2496ed?logo=docker&logoColor=white"></a>
+  <a href="LICENSE"><img alt="License: MIT" src=".github/badges/license.svg"></a>
+  <a href="https://github.com/Slatebox/slatebox/releases/latest"><img alt="Latest release" src=".github/badges/release.svg"></a>
+  <a href="https://www.npmjs.com/package/slatebox"><img alt="npm: slatebox" src=".github/badges/npm-slatebox.svg"></a>
+  <a href="https://www.npmjs.com/package/slatebox-mcp"><img alt="npm: slatebox-mcp" src=".github/badges/npm-slatebox-mcp.svg"></a>
+  <a href="https://github.com/Slatebox/slatebox/pkgs/container/slatebox"><img alt="Docker image: ghcr.io/slatebox/slatebox" src=".github/badges/docker.svg"></a>
 </p>
 
 <p align="center">
-  <a href="https://registry.modelcontextprotocol.io/v0/servers?search=com.slatebox/slatebox"><img alt="MCP Registry: com.slatebox/slatebox" src="https://img.shields.io/badge/MCP%20Registry-com.slatebox%2Fslatebox-2f5d50"></a>
+  <a href="https://registry.modelcontextprotocol.io/v0/servers?search=com.slatebox/slatebox"><img alt="MCP Registry: com.slatebox/slatebox" src=".github/badges/mcp-registry.svg"></a>
   <a href="https://glama.ai/mcp/servers/Slatebox/slatebox"><img alt="Slatebox MCP server on Glama" src="https://glama.ai/mcp/servers/Slatebox/slatebox/badges/score.svg"></a>
   <a href="https://www.opensourcealternatives.to"><img src="https://www.opensourcealternatives.to/badge-osa.svg" alt="As seen on Open Source Alternatives" height="20"></a>
-  <a href="https://github.com/Slatebox/slatebox/commits/main"><img alt="Commit activity" src="https://img.shields.io/github/commit-activity/m/Slatebox/slatebox?color=2f5d50"></a>
-  <a href="https://scorecard.dev/viewer/?uri=github.com/Slatebox/slatebox"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/Slatebox/slatebox/badge"></a>
+  <a href="https://github.com/Slatebox/slatebox/commits/main"><img alt="Commit activity" src=".github/badges/commit-activity.svg"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/Slatebox/slatebox"><img alt="OpenSSF Scorecard" src=".github/badges/scorecard.svg"></a>
 </p>
 
 A free, open-source alternative to whiteboard tools such as Miro, for teams and classrooms. Free and collaborative since 2009, open source since 2012. Everything is MIT licensed except the `enterprise/` directory (see [License](#license)).
