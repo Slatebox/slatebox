@@ -28,6 +28,7 @@ import { migrateInfographicSlates } from './migrations/infographic-native.mjs'
 import { contentHash as libraryContentHash } from './library/snapshot.mjs'
 import { ensureLaunchIndexes } from './migrations/launch-indexes-001.mjs'
 import { isStopping } from './shutdown.mjs'
+import { createStartupLease, seedOnce } from './startup-lease.mjs'
 import { mountPhonePage, roomsRouter } from './rooms/meteor'
 import { ROOMS_PATH } from './rooms/http.mjs'
 import './bootstrap/all'
@@ -475,68 +476,92 @@ Meteor.startup(async () => {
 
   // The shared library: its indexes, and the built-in catalogue entries as published items (a
   // version is added only when an entry's board changed). A failure is logged and never stops the start.
+  // The seeding runs on one server at a time (startup-lease.mjs): a rollout starts many servers at once,
+  // and seeding side by side they wrote the same versions twice (E11000) and left courses pointing at
+  // slates another server had removed. A server that loses the lease starts without waiting; it looks
+  // again beside the start and seeds only when this build has not seeded successfully yet.
   try {
     await ensureLibraryIndexes()
-    const seeded = await seedLibraryBuiltins()
-    if (seeded.created.length || seeded.updated.length || seeded.unpublished.length)
-      console.log('[library] built-ins', JSON.stringify({ created: seeded.created.length, updated: seeded.updated.length, unpublished: seeded.unpublished.length }))
-    // The presentations Slatebox built (the site's six), each with its slate and deck: "Make it yours" copies both.
-    // Its own guard, so a failure here never stops the migration below.
-    try {
-      const shown = await seedLibraryShowcase()
-      if (shown.created.length || shown.updated.length || shown.unpublished.length || shown.skipped.length)
-        console.log('[library] showcase', JSON.stringify({ created: shown.created.length, updated: shown.updated.length, unpublished: shown.unpublished.length, skipped: shown.skipped }))
-    } catch (error) {
-      console.error('[library] showcase', error?.message)
+    const seedLibrary = async () => {
+      let ok = true
+      const step = (label, error) => { ok = false; console.error(label, error?.message) }
+      const seeded = await seedLibraryBuiltins()
+      if (seeded.created.length || seeded.updated.length || seeded.unpublished.length)
+        console.log('[library] built-ins', JSON.stringify({ created: seeded.created.length, updated: seeded.updated.length, unpublished: seeded.unpublished.length }))
+      // The presentations Slatebox built (the site's six), each with its slate and deck: "Make it yours" copies both.
+      // Its own guard, so a failure here never stops the migration below.
+      try {
+        const shown = await seedLibraryShowcase()
+        if (shown.created.length || shown.updated.length || shown.unpublished.length || shown.skipped.length)
+          console.log('[library] showcase', JSON.stringify({ created: shown.created.length, updated: shown.updated.length, unpublished: shown.unpublished.length, skipped: shown.skipped }))
+      } catch (error) {
+        step('[library] showcase', error)
+      }
+      // The catalog decks (the Lapsus$ story, NIST CSF 2.0, passkeys): previews only until the owner says so. Its own guard too.
+      try {
+        const decks = await seedLibraryCatalogDecks()
+        if (decks.created.length || decks.updated.length || decks.unpublished.length || decks.skipped.length)
+          console.log('[library] catalog decks', JSON.stringify({ created: decks.created.length, updated: decks.updated.length, unpublished: decks.unpublished.length, skipped: decks.skipped }))
+      } catch (error) {
+        step('[library] catalog decks', error)
+      }
+      // The built-in infographics (library-infographics/): previews only until the owner says so. Its own guard too.
+      try {
+        const graphics = await seedLibraryInfographics()
+        if (graphics.created.length || graphics.updated.length || graphics.unpublished.length || graphics.skipped.length)
+          console.log('[library] infographics', JSON.stringify({ created: graphics.created.length, updated: graphics.updated.length, unpublished: graphics.unpublished.length, skipped: graphics.skipped }))
+      } catch (error) {
+        step('[library] infographics', error)
+      }
+      // The product-security templates, typed notes and all. Its own guard too.
+      try {
+        const secured = await seedLibrarySecurity()
+        if (secured.created.length || secured.updated.length || secured.unpublished.length || secured.skipped.length)
+          console.log('[library] security templates', JSON.stringify({ created: secured.created.length, updated: secured.updated.length, unpublished: secured.unpublished.length, skipped: secured.skipped }))
+      } catch (error) {
+        step('[library] security templates', error)
+      }
+      // A template a built-in component replaced (Pro/Con Analysis: the Pros and cons component) leaves the library.
+      try {
+        const { retired } = await retireLibraryReplaced()
+        if (retired.length) console.log('[library] replaced templates retired', JSON.stringify(retired))
+      } catch (error) {
+        step('[library] replaced templates', error)
+      }
+      // The slates Slatebox built for each library category. Its own guard too.
+      try {
+        const packed = await seedLibrarySlatePack()
+        if (packed.created.length || packed.updated.length || packed.unpublished.length || packed.skipped.length)
+          console.log('[library] slates', JSON.stringify({ created: packed.created.length, updated: packed.updated.length, unpublished: packed.unpublished.length, skipped: packed.skipped }))
+      } catch (error) {
+        step('[library] slates', error)
+      }
+      // The courses Slatebox built (Slatebox Learn): each version's answers kept apart from the library. Its own guard too.
+      try {
+        const { seedLibraryCourses } = await import('./learn/meteor')
+        const courses = await seedLibraryCourses()
+        if (courses.created.length || courses.updated.length || courses.unpublished.length || courses.skipped.length)
+          console.log('[library] courses', JSON.stringify({ created: courses.created.length, updated: courses.updated.length, unpublished: courses.unpublished.length, skipped: courses.skipped }))
+        if (courses.repaired?.length) console.log('[library] courses repaired', JSON.stringify(courses.repaired))
+        if (courses.failed?.length) { ok = false; console.error('[library] courses not refreshed', JSON.stringify(courses.failed)) }
+      } catch (error) {
+        step('[library] courses', error)
+      }
+      return { ok }
     }
-    // The catalog decks (the Lapsus$ story, NIST CSF 2.0, passkeys): previews only until the owner says so. Its own guard too.
-    try {
-      const decks = await seedLibraryCatalogDecks()
-      if (decks.created.length || decks.updated.length || decks.unpublished.length || decks.skipped.length)
-        console.log('[library] catalog decks', JSON.stringify({ created: decks.created.length, updated: decks.updated.length, unpublished: decks.unpublished.length, skipped: decks.skipped }))
-    } catch (error) {
-      console.error('[library] catalog decks', error?.message)
-    }
-    // The built-in infographics (library-infographics/): previews only until the owner says so. Its own guard too.
-    try {
-      const graphics = await seedLibraryInfographics()
-      if (graphics.created.length || graphics.updated.length || graphics.unpublished.length || graphics.skipped.length)
-        console.log('[library] infographics', JSON.stringify({ created: graphics.created.length, updated: graphics.updated.length, unpublished: graphics.unpublished.length, skipped: graphics.skipped }))
-    } catch (error) {
-      console.error('[library] infographics', error?.message)
-    }
-    // The product-security templates, typed notes and all. Its own guard too.
-    try {
-      const secured = await seedLibrarySecurity()
-      if (secured.created.length || secured.updated.length || secured.unpublished.length || secured.skipped.length)
-        console.log('[library] security templates', JSON.stringify({ created: secured.created.length, updated: secured.updated.length, unpublished: secured.unpublished.length, skipped: secured.skipped }))
-    } catch (error) {
-      console.error('[library] security templates', error?.message)
-    }
-    // A template a built-in component replaced (Pro/Con Analysis: the Pros and cons component) leaves the library.
-    try {
-      const { retired } = await retireLibraryReplaced()
-      if (retired.length) console.log('[library] replaced templates retired', JSON.stringify(retired))
-    } catch (error) {
-      console.error('[library] replaced templates', error?.message)
-    }
-    // The slates Slatebox built for each library category. Its own guard too.
-    try {
-      const packed = await seedLibrarySlatePack()
-      if (packed.created.length || packed.updated.length || packed.unpublished.length || packed.skipped.length)
-        console.log('[library] slates', JSON.stringify({ created: packed.created.length, updated: packed.updated.length, unpublished: packed.unpublished.length, skipped: packed.skipped }))
-    } catch (error) {
-      console.error('[library] slates', error?.message)
-    }
-    // The courses Slatebox built (Slatebox Learn): each version's answers kept apart from the library. Its own guard too.
-    try {
-      const { seedLibraryCourses } = await import('./learn/meteor')
-      const courses = await seedLibraryCourses()
-      if (courses.created.length || courses.updated.length || courses.unpublished.length || courses.skipped.length)
-        console.log('[library] courses', JSON.stringify({ created: courses.created.length, updated: courses.updated.length, unpublished: courses.unpublished.length, skipped: courses.skipped }))
-      if (courses.failed?.length) console.error('[library] courses not refreshed', JSON.stringify(courses.failed))
-    } catch (error) {
-      console.error('[library] courses', error?.message)
+    const holder = `${process.env.HOSTNAME || 'server'}:${process.pid}`
+    const lease = createStartupLease({ locks: MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection('startupLeases'), holder })
+    const build = Meteor.gitCommitHash || process.env.SLATEBOX_BUILD || holder
+    const seeding = seedOnce({
+      lease, name: 'library-seed', build, seed: seedLibrary,
+      log: (what, error) => console.error('[library] seed lease', what, error?.message || ''),
+    })
+    if (await seeding.first) await seeding.settled
+    else {
+      console.log('[library] another server is seeding: this one looks again beside the start')
+      seeding.settled
+        .then((out) => out.ran && console.log('[library] seeded after waiting', JSON.stringify(out)))
+        .catch((error) => console.error('[library] seed', error?.message))
     }
     // Community slates, approved templates and featured presentations become library items once
     // (keyed by migratedFrom, so a second run adds nothing). Community slates wait in the review

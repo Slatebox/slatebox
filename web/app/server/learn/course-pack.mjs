@@ -32,6 +32,8 @@ import { DRAFT_NOTE, DRILL_NOTE_STYLE, drillNoteText } from '../../imports/api/c
 import { componentSet } from '../../imports/api/common/component-add.mjs'
 import { checkSize, contentHash } from '../library/snapshot.mjs'
 import { previewOf } from '../library/core.mjs'
+import { insertOnce, insertVersionOnce } from '../library/seed-insert.mjs'
+import { courseSlateId } from './course-publish.mjs'
 import { storedSlateLayout } from '../methods/presentationLayout.mjs'
 import { sanitizeLayout } from '../methods/presentationRequest.mjs'
 import { deckRecord } from '../methods/presentationDeck.mjs'
@@ -266,7 +268,7 @@ export const compiledRecord = (compiled, published) => ({
  * one, versions name no slates).
  */
 export async function seedCoursePack({ items, versions, events, secrets, newId, now = Date.now, courses = LIBRARY_COURSES, publisher = null }) {
-  const report = { created: [], updated: [], unchanged: [], unpublished: [], skipped: [], failed: [] }
+  const report = { created: [], updated: [], unchanged: [], unpublished: [], skipped: [], failed: [], repaired: [] }
   const at = () => new Date(now())
   const ids = new Set()
   for (const [index, entry] of courses.entries()) {
@@ -297,6 +299,19 @@ export async function seedCoursePack({ items, versions, events, secrets, newId, 
       }
       const existing = await items.findOne({ _id })
       const current = existing?.publishedVersion ? await versions.findOne({ itemId: _id, n: existing.publishedVersion }) : null
+      // A published version whose slates no longer match its record (servers seeding side by side, 2026-12-08) is
+      // published again, the same version: its slates, sharing, answers and tour made afresh, and the record rewritten.
+      if (publisher && compiled && current?.compiled && current.contentHash === hash && existing.publishedVersion === current.n) {
+        const problems = await publisher.problemsOf(current.compiled)
+        if (problems.length) {
+          const recorded = Object.values(current.compiled.slates || {}).map((ref) => ref.slateId)
+          const ours = compiled.slates.map((slate) => courseSlateId(_id, current.n, slate.key))
+          await publisher.removeSlates([...new Set([...recorded, ...ours])])
+          const published = await publisher.publish({ compiled, itemId: _id, version: current.n, owner: null, name: entry.title })
+          await versions.updateOne({ _id: current._id }, { $set: { compiled: compiledRecord(compiled, published) } })
+          report.repaired.push({ id: _id, problems })
+        }
+      }
       const sameCatalog = !catalog || (existing?.course?.topic === catalog.topic && JSON.stringify(existing?.course?.tags || []) === JSON.stringify(catalog.tags))
       if (existing && current?.contentHash === hash && existing.status === 'published' && sameCatalog &&
         ['title', 'summary', 'description'].every((field) => existing[field] === meta[field])) {
@@ -304,19 +319,24 @@ export async function seedCoursePack({ items, versions, events, secrets, newId, 
         continue
       }
       const n = current?.contentHash === hash ? existing.publishedVersion : (existing?.versionCount || 0) + 1
+      let wrote = false
       if (n !== existing?.publishedVersion) {
         // the answers first: a version is never published before its answers are kept (its slates' answers go to the key
         // store with the slates; what a learner is given once they answer stays here)
         await secrets.updateOne({ _id: `${_id}:${n}` }, { $set: { itemId: _id, n, ...structuredClone(hidden), ...(compiled && { releases: structuredClone(compiled.releases) }), updatedAt: at() } }, { upsert: true })
         // then its slates: a built-in course is Slatebox's, so nobody edits them (a change is a new version)
         const published = compiled && publisher ? await publisher.publish({ compiled, itemId: _id, version: n, owner: null, name: entry.title }) : null
-        await versions.insertOne({
+        wrote = await insertVersionOnce(versions, {
           _id: `${_id}:${n}`, itemId: _id, n, source: 'builtin', createdAt: at(), createdBy: null, meta, content, contentHash: hash, sizeBytes,
           ...(published && { compiled: compiledRecord(compiled, published) }),
         })
       }
       if (!existing) {
-        await items.insertOne({ _id, ...fields, ...(catalog && { course: { topic: catalog.topic, tags: [...catalog.tags] } }), provenance: {}, versionCount: 1, publishedVersion: 1, publishedAt: at(), counts: { copies: 0, adds: 0, branches: 0 }, popularity: 0, createdAt: at(), updatedAt: at() })
+        if (!(await insertOnce(items, { _id, ...fields, ...(catalog && { course: { topic: catalog.topic, tags: [...catalog.tags] } }), provenance: {}, versionCount: 1, publishedVersion: 1, publishedAt: at(), counts: { copies: 0, adds: 0, branches: 0 }, popularity: 0, createdAt: at(), updatedAt: at() }))) {
+          // another server made it first (it seeds this course): nothing more to do here
+          report.unchanged.push(_id)
+          continue
+        }
         await events.insertOne({ _id: newId(), itemId: _id, at: at(), actor: SYSTEM, type: 'created', version: 1 })
         report.created.push(_id)
         continue
@@ -324,7 +344,7 @@ export async function seedCoursePack({ items, versions, events, secrets, newId, 
       const set = { ...fields, ...catalogSet, updatedAt: at() }
       if (n !== existing.publishedVersion) {
         Object.assign(set, { versionCount: n, publishedVersion: n, publishedAt: existing.publishedAt ?? at() })
-        await events.insertOne({ _id: newId(), itemId: _id, at: at(), actor: SYSTEM, type: 'approved', version: n, message: 'Updated with Slatebox.' })
+        if (wrote) await events.insertOne({ _id: newId(), itemId: _id, at: at(), actor: SYSTEM, type: 'approved', version: n, message: 'Updated with Slatebox.' })
       }
       await items.updateOne({ _id }, { $set: set })
       // published again: its slates (every version's) are read by anyone holding their address again

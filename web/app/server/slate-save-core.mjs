@@ -290,6 +290,18 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
       await events.insertOne(row, session ? { session } : undefined)
     } catch (error) {
       if (session) throw error
+      // The slate's own write just took this revision (a conditional update, or the insert of a new slate), so a row
+      // already under `${slateId}:${revision}` belongs to an earlier slate with the same id that was removed and made
+      // again (a course's slates have fixed ids: course-publish.mjs). The slate that is there now owns the row.
+      if (error?.code === 11000 && typeof events.replaceOne === 'function') {
+        try {
+          await events.replaceOne({ _id: row._id }, row)
+          return
+        } catch (replaceError) {
+          onEventError(replaceError, row)
+          return
+        }
+      }
       onEventError(error, row)
     }
   }

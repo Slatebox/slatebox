@@ -18,6 +18,7 @@ import { sanitizeLayout } from '../methods/presentationRequest.mjs'
 import { playerSlateCopy } from '../methods/presentationDeck.mjs'
 import { checkSize, contentHash, contentSize } from './snapshot.mjs'
 import { previewOf } from './core.mjs'
+import { insertOnce, insertVersionOnce } from './seed-insert.mjs'
 import { showcasePresentations } from './showcase/presentations.mjs'
 import { SHOWCASE_DESCRIPTIONS, presentationCategory } from '../../imports/api/common/library-decks/listing.mjs'
 
@@ -85,11 +86,15 @@ export async function seedShowcase({ items, versions, events, newId, now = Date.
     if (!existing) {
       // The first of the list is the newest, so "New" lists them in the site's order.
       const publishedAt = new Date(now() - index * 1000)
-      await items.insertOne({
+      if (!(await insertOnce(items, {
         _id, ...fields, provenance: {}, versionCount: 1, publishedVersion: 1, publishedAt, counts: { copies: 0, adds: 0, branches: 0 },
         popularity: 0, createdAt: at(), updatedAt: at(),
-      })
-      await versions.insertOne({ _id: `${_id}:1`, itemId: _id, n: 1, source: 'builtin', createdAt: at(), createdBy: null, meta, content, contentHash: hash, sizeBytes })
+      })))) {
+        // another server made it first (it seeds this item): nothing more to do here
+        report.unchanged.push(_id)
+        continue
+      }
+      await insertVersionOnce(versions, { _id: `${_id}:1`, itemId: _id, n: 1, source: 'builtin', createdAt: at(), createdBy: null, meta, content, contentHash: hash, sizeBytes })
       await events.insertOne({ _id: newId(), itemId: _id, at: at(), actor: SYSTEM, type: 'created', version: 1 })
       report.created.push(_id)
       continue
@@ -103,9 +108,9 @@ export async function seedShowcase({ items, versions, events, newId, now = Date.
     const set = { ...fields, updatedAt: at() }
     if (current?.contentHash !== hash) {
       const n = (existing.versionCount || 0) + 1
-      await versions.insertOne({ _id: `${_id}:${n}`, itemId: _id, n, source: 'builtin', createdAt: at(), createdBy: null, meta, content, contentHash: hash, sizeBytes: contentSize(content) })
+      const wrote = await insertVersionOnce(versions, { _id: `${_id}:${n}`, itemId: _id, n, source: 'builtin', createdAt: at(), createdBy: null, meta, content, contentHash: hash, sizeBytes: contentSize(content) })
       Object.assign(set, { versionCount: n, publishedVersion: n, publishedAt: existing.publishedAt ?? at() })
-      await events.insertOne({ _id: newId(), itemId: _id, at: at(), actor: SYSTEM, type: 'approved', version: n, message: 'Updated with Slatebox.' })
+      if (wrote) await events.insertOne({ _id: newId(), itemId: _id, at: at(), actor: SYSTEM, type: 'approved', version: n, message: 'Updated with Slatebox.' })
     }
     await items.updateOne({ _id }, { $set: set })
     report.updated.push(_id)

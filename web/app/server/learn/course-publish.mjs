@@ -204,6 +204,17 @@ export function createCoursePublisher({ saveCore, slates, access, presentations,
           })
           const out = await saveCore.create({ row, actor: owner?.userId ? { kind: 'person', userId: owner.userId } : SYSTEM_ACTOR, source: COURSE_SLATE_SOURCE })
           if (out?.created) fresh.push(ids.slateId)
+          else {
+            // Another publisher (another server at start) made this slate after we looked. Its share id, not the one we
+            // picked, is the slate's: a version recording ours would point at nothing. Stop here, and keep every slate
+            // (ours too): the other publisher may already link to them. The caller tries again later, when this
+            // publish finds them all made and keeps them as they are.
+            const stored = await slates.findOne({ _id: ids.slateId }, { projection: { shareId: 1 } })
+            if (stored?.shareId !== ids.shareId) {
+              fresh.length = 0
+              throw Object.assign(new Error('Another server is publishing this course version. It is published by that server.'), { code: 'course_publish_raced' })
+            }
+          }
         }
         // anyone holding the address reads it, nobody but the owner edits it (resolveSlateRole caps course slates at READ)
         await access.updateOne(
@@ -286,5 +297,25 @@ export function createCoursePublisher({ saveCore, slates, access, presentations,
     return out?.modifiedCount ?? 0
   }
 
-  return { publish, setReadable, removeSlates }
+  /**
+   * What no longer holds in a published version's record (compiledRecord): each slate stored under its id with the
+   * share id the record names, and the tour on the root's share id. → [] when the record is whole, else the problems.
+   * A record can break when servers publish the same version side by side (one server's share ids recorded, another's
+   * slates stored, or slates removed by a publish that failed after another server had linked to them).
+   */
+  async function problemsOf(record) {
+    if (!record?.slates || !Object.keys(record.slates).length) return ['no slates recorded']
+    const problems = []
+    for (const [key, ref] of Object.entries(record.slates)) {
+      const row = await slates.findOne({ _id: ref.slateId }, { projection: { shareId: 1 } })
+      if (!row) problems.push(`${key}: slate missing`)
+      else if (row.shareId !== ref.shareId) problems.push(`${key}: slate has another share id`)
+    }
+    const tour = record.presentationId ? await presentations.findOne({ _id: record.presentationId }, { projection: { slateShareId: 1 } }) : null
+    if (!tour) problems.push('tour missing')
+    else if (tour.slateShareId !== record.root) problems.push('tour on another share id')
+    return problems
+  }
+
+  return { publish, setReadable, removeSlates, problemsOf }
 }

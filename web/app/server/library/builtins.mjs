@@ -11,6 +11,7 @@ import { catalogSample } from '../../imports/api/common/library.mjs'
 import { RECIPE_TEMPLATES } from '../../imports/api/common/recipe-templates.mjs'
 import { contentHash, contentSize, snapshotRecipe } from './snapshot.mjs'
 import { previewOf } from './core.mjs'
+import { insertOnce, insertVersionOnce } from './seed-insert.mjs'
 
 const SYSTEM = { kind: 'system', userId: null, name: 'Slatebox' }
 
@@ -42,11 +43,15 @@ export async function seedBuiltins({ items, versions, events, samples = catalogS
     }
     if (!existing) {
       const publishedAt = new Date(now() - index * 1000)
-      await items.insertOne({
+      if (!(await insertOnce(items, {
         _id, ...fields, provenance: {}, versionCount: 1, publishedVersion: 1, publishedAt, counts: { copies: 0, adds: 0, branches: 0 },
         popularity: 0, createdAt: at(), updatedAt: at(),
-      })
-      await versions.insertOne({ _id: `${_id}:1`, itemId: _id, n: 1, source: 'builtin', createdAt: at(), createdBy: null, meta, content, contentHash: hash, sizeBytes: contentSize(content) })
+      })))) {
+        // another server made it first (it seeds this item): nothing more to do here
+        report.unchanged.push(_id)
+        continue
+      }
+      await insertVersionOnce(versions, { _id: `${_id}:1`, itemId: _id, n: 1, source: 'builtin', createdAt: at(), createdBy: null, meta, content, contentHash: hash, sizeBytes: contentSize(content) })
       await events.insertOne({ _id: newId(), itemId: _id, at: at(), actor: SYSTEM, type: 'created', version: 1 })
       report.created.push(_id)
       continue
@@ -65,9 +70,9 @@ export async function seedBuiltins({ items, versions, events, samples = catalogS
     if (versionMetaStale) await versions.updateOne({ _id: current._id }, { $set: { meta } })
     if (current?.contentHash !== hash) {
       const n = (existing.versionCount || 0) + 1
-      await versions.insertOne({ _id: `${_id}:${n}`, itemId: _id, n, source: 'builtin', createdAt: at(), createdBy: null, meta, content, contentHash: hash, sizeBytes: contentSize(content) })
+      const wrote = await insertVersionOnce(versions, { _id: `${_id}:${n}`, itemId: _id, n, source: 'builtin', createdAt: at(), createdBy: null, meta, content, contentHash: hash, sizeBytes: contentSize(content) })
       Object.assign(set, { versionCount: n, publishedVersion: n, publishedAt: existing.publishedAt ?? at() })
-      await events.insertOne({ _id: newId(), itemId: _id, at: at(), actor: SYSTEM, type: 'approved', version: n, message: 'Updated with Slatebox.' })
+      if (wrote) await events.insertOne({ _id: newId(), itemId: _id, at: at(), actor: SYSTEM, type: 'approved', version: n, message: 'Updated with Slatebox.' })
     }
     await items.updateOne({ _id }, { $set: set })
     report.updated.push(_id)
@@ -108,8 +113,12 @@ export async function seedRecipeBuiltins({ items, versions, events, newId, now =
     }
     const existing = await items.findOne({ _id })
     if (!existing) {
-      await items.insertOne({ _id, ...fields, provenance: {}, versionCount: 1, publishedVersion: 1, publishedAt: new Date(now() - index * 1000), counts: { copies: 0, adds: 0, branches: 0 }, popularity: 0, createdAt: at(), updatedAt: at() })
-      await versions.insertOne({ _id: `${_id}:1`, itemId: _id, n: 1, source: 'builtin', createdAt: at(), createdBy: null, meta, content, contentHash: hash, sizeBytes: contentSize(content) })
+      if (!(await insertOnce(items, { _id, ...fields, provenance: {}, versionCount: 1, publishedVersion: 1, publishedAt: new Date(now() - index * 1000), counts: { copies: 0, adds: 0, branches: 0 }, popularity: 0, createdAt: at(), updatedAt: at() })))) {
+        // another server made it first (it seeds this item): nothing more to do here
+        report.unchanged.push(_id)
+        continue
+      }
+      await insertVersionOnce(versions, { _id: `${_id}:1`, itemId: _id, n: 1, source: 'builtin', createdAt: at(), createdBy: null, meta, content, contentHash: hash, sizeBytes: contentSize(content) })
       await events.insertOne({ _id: newId(), itemId: _id, at: at(), actor: SYSTEM, type: 'created', version: 1 })
       report.created.push(_id)
       continue
@@ -125,9 +134,9 @@ export async function seedRecipeBuiltins({ items, versions, events, newId, now =
     const set = { ...fields, updatedAt: at() }
     if (current?.contentHash !== hash) {
       const n = (existing.versionCount || 0) + 1
-      await versions.insertOne({ _id: `${_id}:${n}`, itemId: _id, n, source: 'builtin', createdAt: at(), createdBy: null, meta, content, contentHash: hash, sizeBytes: contentSize(content) })
+      const wrote = await insertVersionOnce(versions, { _id: `${_id}:${n}`, itemId: _id, n, source: 'builtin', createdAt: at(), createdBy: null, meta, content, contentHash: hash, sizeBytes: contentSize(content) })
       Object.assign(set, { versionCount: n, publishedVersion: n, publishedAt: existing.publishedAt ?? at() })
-      await events.insertOne({ _id: newId(), itemId: _id, at: at(), actor: SYSTEM, type: 'approved', version: n, message: 'Updated with Slatebox.' })
+      if (wrote) await events.insertOne({ _id: newId(), itemId: _id, at: at(), actor: SYSTEM, type: 'approved', version: n, message: 'Updated with Slatebox.' })
     }
     await items.updateOne({ _id }, { $set: set })
     report.updated.push(_id)

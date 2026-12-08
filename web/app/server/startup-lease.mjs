@@ -1,0 +1,126 @@
+// One server at a time runs the start-up seeding (the library's built-ins, decks, infographics, slates and courses).
+// MIT, runs without Meteor (scripts/startup-seed-race.test.mjs); server/startup.js is its Meteor side.
+//
+// Why: a rollout starts many servers at once (24 on Slatebox Cloud). Each one read "no version 4 yet", each one wrote
+// version 4, and all but one failed with E11000 duplicate key. Worse, a course's slates were made by one server while
+// another server's version row recorded different share ids, so the published course pointed at slates that did not
+// exist (2026-12-08 rollout). Now the seeding runs under a lease row in the given collection:
+//
+//   { _id: name, holder, expiresAt (ms), done: { build, at, ok } }
+//
+// - The first server to take the lease seeds. The others don't wait: their start goes on, and the seeding is retried
+//   beside it.
+// - When the lease is free again, a server checks `done`. The same build seeded and every step succeeded: nothing to
+//   do. Otherwise (another build, a failure, or a server that died holding the lease until it expired) it seeds
+//   again, under the lease. The seeders are idempotent, so a second run finds everything as the first one left it.
+// - The lease expires after ttlMs, so a server that dies holding it never stops the others for long. While it runs, the
+//   holder renews it.
+
+const DUPLICATE_KEY = 11000
+
+/**
+ * The lease over a collection (MongoDB driver API: findOne, updateOne with upsert).
+ *   holder   this server's name (pod name and process id)
+ *   ttlMs    how long the lease holds without a renewal
+ */
+export function createStartupLease({ locks, holder, now = Date.now, ttlMs = 5 * 60_000 }) {
+  if (!locks || !holder) throw new Error('createStartupLease needs locks and holder')
+
+  /** Take the lease when it is free, expired or already ours. → true when this server holds it. */
+  async function acquire(name) {
+    const at = now()
+    try {
+      // An existing row matches only when it is free or ours. Otherwise the upsert's insert meets the taken _id.
+      await locks.updateOne(
+        { _id: name, $or: [{ holder: null }, { expiresAt: { $lt: at } }, { holder }] },
+        { $set: { holder, expiresAt: at + ttlMs, takenAt: at } },
+        { upsert: true },
+      )
+      return true
+    } catch (error) {
+      if (error?.code === DUPLICATE_KEY) return false
+      throw error
+    }
+  }
+
+  /** Hold it a while longer (only while it is still ours). */
+  async function renew(name) {
+    const at = now()
+    const out = await locks.updateOne({ _id: name, holder }, { $set: { expiresAt: at + ttlMs } })
+    return Boolean(out?.matchedCount)
+  }
+
+  /** Give it up and record how the run went: `done` is what the next server reads. */
+  async function release(name, done) {
+    await locks.updateOne({ _id: name, holder }, { $set: { holder: null, expiresAt: 0, ...(done && { done }) } })
+  }
+
+  /** The row as it stands (done, holder, expiresAt), or null. */
+  const read = (name) => locks.findOne({ _id: name })
+
+  return { acquire, renew, release, read, holder, ttlMs }
+}
+
+/**
+ * Run `seed` under the lease, once per build across the servers.
+ *   lease     createStartupLease()
+ *   name      the lease's _id
+ *   build     this server's build (a commit): a run recorded by the same build that succeeded is not repeated
+ *   seed      async () => ({ ok }): ok false when a step failed (it is run again by the next server)
+ *   retryMs   how often a server that lost the lease looks again
+ *   giveUpMs  how long it keeps looking (past it, it logs and stops: the next start tries again)
+ *   sleep, log, renewMs
+ * → { ran, ok?, waited, skipped? } when it settles. `first` resolves as soon as this server knows whether it seeds now
+ * (true) or later, beside the start (false).
+ */
+export function seedOnce({ lease, name, build, seed, retryMs = 10_000, giveUpMs = 20 * 60_000, renewMs = null, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), log = () => {}, now = Date.now }) {
+  let settleFirst
+  const first = new Promise((resolve) => { settleFirst = resolve })
+  const startedAt = now()
+
+  async function runHeld() {
+    const every = renewMs ?? Math.max(1_000, Math.floor(lease.ttlMs / 3))
+    let stop = false
+    const renewing = (async () => {
+      while (!stop) {
+        await sleep(every)
+        if (!stop) await lease.renew(name).catch(() => false)
+      }
+    })()
+    let ok = false
+    try {
+      const out = await seed()
+      ok = out?.ok !== false
+      return { ran: true, ok }
+    } finally {
+      stop = true
+      await lease.release(name, { build, at: now(), ok, by: lease.holder }).catch((error) => log('release', error))
+      // the renewal loop ends at its next wake-up; nothing waits for it
+      renewing.catch(() => null)
+    }
+  }
+
+  const settled = (async () => {
+    let waited = false
+    for (;;) {
+      const row = await lease.read(name).catch(() => null)
+      const free = !row?.holder || (row.expiresAt ?? 0) < now()
+      if (free && row?.done?.build === build && row.done.ok) {
+        if (!waited) settleFirst(false)
+        return { ran: false, skipped: 'seeded', waited }
+      }
+      if (free && (await lease.acquire(name))) {
+        if (!waited) settleFirst(true)
+        return { ...(await runHeld()), waited }
+      }
+      if (!waited) { waited = true; settleFirst(false) }
+      if (now() - startedAt >= giveUpMs) {
+        log('gave_up', null)
+        return { ran: false, skipped: 'gave_up', waited }
+      }
+      await sleep(retryMs)
+    }
+  })()
+  settled.catch(() => settleFirst(false))
+  return { first, settled }
+}
