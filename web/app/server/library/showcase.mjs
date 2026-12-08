@@ -89,7 +89,7 @@ export async function seedShowcase({ items, versions, events, newId, now = Date.
       if (!(await insertOnce(items, {
         _id, ...fields, provenance: {}, versionCount: 1, publishedVersion: 1, publishedAt, counts: { copies: 0, adds: 0, branches: 0 },
         popularity: 0, createdAt: at(), updatedAt: at(),
-      })))) {
+      }))) {
         // another server made it first (it seeds this item): nothing more to do here
         report.unchanged.push(_id)
         continue

@@ -46,7 +46,7 @@ export async function seedBuiltins({ items, versions, events, samples = catalogS
       if (!(await insertOnce(items, {
         _id, ...fields, provenance: {}, versionCount: 1, publishedVersion: 1, publishedAt, counts: { copies: 0, adds: 0, branches: 0 },
         popularity: 0, createdAt: at(), updatedAt: at(),
-      })))) {
+      }))) {
         // another server made it first (it seeds this item): nothing more to do here
         report.unchanged.push(_id)
         continue
@@ -113,7 +113,7 @@ export async function seedRecipeBuiltins({ items, versions, events, newId, now =
     }
     const existing = await items.findOne({ _id })
     if (!existing) {
-      if (!(await insertOnce(items, { _id, ...fields, provenance: {}, versionCount: 1, publishedVersion: 1, publishedAt: new Date(now() - index * 1000), counts: { copies: 0, adds: 0, branches: 0 }, popularity: 0, createdAt: at(), updatedAt: at() })))) {
+      if (!(await insertOnce(items, { _id, ...fields, provenance: {}, versionCount: 1, publishedVersion: 1, publishedAt: new Date(now() - index * 1000), counts: { copies: 0, adds: 0, branches: 0 }, popularity: 0, createdAt: at(), updatedAt: at() }))) {
         // another server made it first (it seeds this item): nothing more to do here
         report.unchanged.push(_id)
         continue
