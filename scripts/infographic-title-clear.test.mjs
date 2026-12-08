@@ -12,8 +12,8 @@ const CLEAR = 60 // px on a 1080 page: wider than a line of the subtitle grows w
 const boxOf = (o) => ({ x: o.xPos, y: o.yPos, r: o.xPos + o.width, b: o.yPos + o.height })
 const rowsMeet = (a, b) => a.y < b.b && b.y < a.b
 
-test('no title-band words run under the hero, on any of the 14 built-ins', () => {
-  assert.equal(LIBRARY_INFOGRAPHICS.length, 14)
+test('no title-band words run under the hero, on any of the 16 built-ins', () => {
+  assert.equal(LIBRARY_INFOGRAPHICS.length, 16)
   let beside = 0
   for (const entry of LIBRARY_INFOGRAPHICS) {
     const { slate } = infographicShowcaseContent(entry, applyPlanToJSON)

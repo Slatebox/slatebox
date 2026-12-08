@@ -16,7 +16,7 @@ import { libraryPlayRow, playerCanPlay, publishedLook } from '../web/app/imports
 const builtIns = LIBRARY_INFOGRAPHICS.map((entry) => ({ entry, content: infographicShowcaseContent(entry, applyPlanToJSON) }))
 
 test('every built-in infographic slate plays on /library/<slug>/play (was "Presentation unavailable")', () => {
-  assert.equal(builtIns.length, 14)
+  assert.equal(builtIns.length, 16)
   for (const { entry, content } of builtIns) {
     // the row the page handed the player before: nothing it could play
     assert.equal(playerCanPlay({ ...content.deck, isPublic: true, isEmbedded: false }), false, `${entry.slug}: the old row`)

@@ -83,4 +83,14 @@ export const INFOGRAPHIC_RELATED = Object.freeze({
     sheet('how-mcp-works', 'How MCP works'),
     course('threat-modeling-as-a-team', 'Threat modeling as a team'),
   ],
+  // wave 4 (2026-12-08): teachers and agents
+  'blooms-taxonomy-revised': [
+    page('https://slatebox.com/education/', 'Free for K-12 and higher ed'),
+    page('https://slatebox.com/courses/', 'Free courses with certificates, and a course builder'),
+  ],
+  'agent-workflow-patterns': [
+    sheet('how-mcp-works', 'How MCP works'),
+    course('evals-for-llm-apps', 'Evals: how to tell if an LLM app works'),
+    sheet('prompt-injection-how-it-works', 'Prompt injection: how it works and how to defend'),
+  ],
 })

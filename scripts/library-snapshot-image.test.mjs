@@ -26,8 +26,9 @@ test("every built-in public item (smart components, slates, presentations, cours
   // Restated (native slates, 2026-12-07): the 14 built-in infographics are slates in the infographic format (27 slates).
   // Restated (site decks, 2026-12-07): the site plays every presentation in the app, so night-shift, trail-crew and
   // self-host join the six built-in presentations (9).
-  assert.deepEqual(counts, { component: 31, slate: 27, presentation: 9, course: 16 });
-  assert.equal(index.items.filter((entry) => entry.format === "infographic").length, 14, "the infographic slates keep their format");
+  // Restated (wave 4, 2026-12-08, corpus audit: teachers and agents): two more built-in infographics (16; 29 slates).
+  assert.deepEqual(counts, { component: 31, slate: 29, presentation: 9, course: 16 });
+  assert.equal(index.items.filter((entry) => entry.format === "infographic").length, 16, "the infographic slates keep their format");
   const files = new Set(readdirSync(`${SNAPSHOT_DIR}/packages`));
   for (const entry of index.items) {
     assert.ok(files.has(`${entry.id}.slatebox.json`), entry.id);

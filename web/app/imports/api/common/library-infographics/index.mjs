@@ -713,12 +713,140 @@ export const PROMPT_INJECTION = {
   },
 }
 
+// ─── Bloom's taxonomy, revised (wave 4, corpus audit 2026-12-08: no item was aimed at teachers) ─────
+// Read 2026-12-08: Krathwohl's 2002 overview (Theory Into Practice 41:4) names the six process categories, their 19
+// specific processes (Table 2) and the four knowledge types; the revised table crosses the two. Wording is ours.
+const KRATHWOHL = url('https://doi.org/10.1207/s15430421tip4104_2', 'Krathwohl, A Revision of Bloom’s Taxonomy: An Overview (Theory Into Practice, 2002)')
+const ANDERSON_KRATHWOHL = { kind: 'document', title: 'Anderson and Krathwohl (eds.), A Taxonomy for Learning, Teaching, and Assessing (Longman, 2001)' }
+const BLOOM_1956 = { kind: 'document', title: 'Bloom et al., Taxonomy of Educational Objectives, Handbook I: Cognitive Domain (1956)' }
+
+export const BLOOMS_REVISED = {
+  slug: 'blooms-taxonomy-revised',
+  title: 'Bloom’s taxonomy, revised, on one page',
+  summary: 'The six ways of thinking in the 2001 revision, the four kinds of knowledge, and what changed from 1956, with verbs to write objectives and questions. Sources cited.',
+  description: 'An infographic for teachers and course builders: the revised Bloom’s taxonomy (Anderson and Krathwohl, 2001) with its six cognitive processes from remember to create and verbs for each, the four kinds of knowledge with a classroom example, what changed from Bloom’s 1956 original, and the 6 by 4 table that crosses them. Summarized in our own words from Krathwohl (2002).',
+  tags: ['blooms taxonomy', 'bloom', 'education', 'teaching', 'teachers', 'learning objectives', 'assessment', 'lesson planning', 'classroom', 'instructional design'],
+  category: 'learn',
+  look: { styleId: 'friendly', layout: 'bands', frame: 'story' },
+  content: {
+    v: 1,
+    kicker: 'Teaching, on one page',
+    title: 'Bloom’s taxonomy, revised',
+    subtitle: 'Verbs for objectives and questions, from remember to create.',
+    keyMessage: 'Name the thinking you want, and the kind of knowledge it works on, then ask a question at that level.',
+    lang: 'en-US',
+    facts: [
+      fact('f-processes', 'Cognitive process categories in the revised taxonomy: remember, understand, apply, analyze, evaluate, create', '6', KRATHWOHL, { value: 6 }),
+      fact('f-knowledge', 'Kinds of knowledge in the revised taxonomy: factual, conceptual, procedural, metacognitive', '4', KRATHWOHL, { value: 4 }),
+      fact('f-specific', 'Specific cognitive processes the revision names under its six categories (recognizing, recalling, interpreting and so on)', '19', KRATHWOHL, { value: 19 }),
+      fact('f-cells', 'Cells in the taxonomy table: 6 process categories by 4 kinds of knowledge', '24', KRATHWOHL, { value: 24 }),
+      fact('f-original', 'Year Bloom and colleagues published the original taxonomy (Handbook I)', '1956', BLOOM_1956, { value: 1956 }),
+      fact('f-revised', 'Year Anderson and Krathwohl published the revised taxonomy', '2001', ANDERSON_KRATHWOHL, { value: 2001 }),
+    ],
+    sections: [
+      { id: 'hero', kind: 'hero', data: { concept: 'books and a classroom where students learn to think', sceneId: 'learning', mode: 'vector' } },
+      { id: 'levels', kind: 'process', heading: 'Six ways of thinking, simple to complex', icon: 'graduation', data: { numbered: true, steps: [
+        { label: 'Remember', note: 'List, define, recall.', icon: 'book' },
+        { label: 'Understand', note: 'Explain, summarize, classify.', icon: 'lightbulb' },
+        { label: 'Apply', note: 'Solve, carry out, use.', icon: 'gear' },
+        { label: 'Analyze', note: 'Compare, organize, break down.', icon: 'search' },
+        { label: 'Evaluate', note: 'Check, critique, justify.', icon: 'scale' },
+        { label: 'Create', note: 'Plan, design, produce.', icon: 'sparkle' },
+      ] } },
+      { id: 'knowledge', kind: 'comparison', heading: 'Four kinds of knowledge', icon: 'book', data: {
+        columns: [{ label: 'What it is' }, { label: 'Science example', highlight: true }],
+        rows: [
+          { label: 'Factual', cells: [{ mark: 'text', text: 'Terms and details' }, { mark: 'text', text: 'Name the parts of a leaf' }] },
+          { label: 'Conceptual', cells: [{ mark: 'text', text: 'Ideas, models, how they fit' }, { mark: 'text', text: 'Explain why leaves need light' }] },
+          { label: 'Procedural', cells: [{ mark: 'text', text: 'Methods and when to use them' }, { mark: 'text', text: 'Run a starch test on a leaf' }] },
+          { label: 'Metacognitive', cells: [{ mark: 'text', text: 'Knowing how you think' }, { mark: 'text', text: 'Pick a study plan, then check it' }] },
+        ],
+      } },
+      { id: 'changed', kind: 'timeline', heading: 'What the revision changed', icon: 'refresh', data: { orientation: 'horizontal', events: [
+        { when: 'Bloom and colleagues', value: ref('f-original'), label: 'The original', note: 'Six nouns, from Knowledge up to Evaluation.' },
+        { when: 'Anderson and Krathwohl', value: ref('f-revised'), label: 'The revision', note: 'Six verbs, Create on top, plus kinds of knowledge.' },
+      ] } },
+      { id: 'numbers', kind: 'stat', heading: 'The taxonomy in numbers', icon: 'grid', data: { items: [
+        { label: 'ways of thinking', note: 'remember to create', value: ref('f-processes'), icon: 'lightbulb' },
+        { label: 'kinds of knowledge', note: 'factual to metacognitive', value: ref('f-knowledge'), icon: 'book' },
+        { label: 'specific processes', note: 'recall, infer, critique…', value: ref('f-specific'), icon: 'pen' },
+        { label: 'cells in the table', note: 'aim objectives at one', value: ref('f-cells'), icon: 'grid' },
+      ] } },
+      { id: 'footer', kind: 'footer', data: { note: 'Summarized in our own words. Levels overlap: students need not climb them in order.', sources: true, credit: true } },
+    ],
+  },
+}
+
+// ─── Agent workflow patterns (wave 4, corpus audit 2026-12-08: the agent queries Slatebox should answer) ─────
+// Read 2026-12-08: Anthropic's "Building effective agents" (Dec 2024) names the augmented LLM, five workflows, agents
+// and three principles; OpenAI's "A practical guide to building agents" (Apr 2025) names an agent's three components,
+// its two multi-agent patterns and the two triggers for a person to step in. Wording is ours.
+const ANTHROPIC_AGENTS = url('https://www.anthropic.com/research/building-effective-agents', 'Anthropic: Building effective agents (2024)')
+const OPENAI_AGENTS = url('https://cdn.openai.com/business-guides-and-resources/a-practical-guide-to-building-agents.pdf', 'OpenAI: A practical guide to building agents (2025)')
+
+export const AGENT_WORKFLOW_PATTERNS = {
+  slug: 'agent-workflow-patterns',
+  title: 'Agent workflow patterns at a glance',
+  summary: 'The five workflow patterns, when a real agent is worth it, and when a person should step in, from Anthropic’s and OpenAI’s guides. Sources cited.',
+  description: 'An infographic for teams putting agents to work: the five workflow patterns Anthropic describes (prompt chaining, routing, parallelization, orchestrator-workers, evaluator-optimizer) and when each fits, the ladder from one model call to many agents, an agent’s three parts and the two multi-agent patterns from OpenAI’s guide, and the guardrails both recommend. Summarized in our own words.',
+  tags: ['agents', 'agentic workflows', 'llm', 'ai', 'prompt chaining', 'routing', 'orchestrator', 'multi-agent', 'guardrails', 'human in the loop'],
+  category: 'learn',
+  look: { styleId: 'bold-navy', layout: 'grid', frame: 'story' },
+  content: {
+    v: 1,
+    kicker: 'Agents, explained',
+    title: 'Agent workflow patterns',
+    subtitle: 'Pick the simplest pattern that does the job.',
+    keyMessage: 'Start with one good model call; add steps, routes or agents only when they measurably help.',
+    lang: 'en-US',
+    facts: [
+      fact('f-workflows', 'Workflow patterns in Anthropic’s guide: prompt chaining, routing, parallelization, orchestrator-workers, evaluator-optimizer', '5', ANTHROPIC_AGENTS, { value: 5 }),
+      fact('f-parts', 'Core components of an agent in OpenAI’s guide: model, tools, instructions', '3', OPENAI_AGENTS, { value: 3 }),
+      fact('f-multi', 'Multi-agent patterns in OpenAI’s guide: manager (agents as tools) and decentralized (handoffs)', '2', OPENAI_AGENTS, { value: 2 }),
+      fact('f-triggers', 'Triggers for human intervention in OpenAI’s guide: exceeding failure thresholds and high-risk actions', '2', OPENAI_AGENTS, { value: 2 }),
+    ],
+    sections: [
+      { id: 'hero', kind: 'hero', data: { concept: 'a path up a summit, climbed only as far as the job needs', sceneId: 'growth-summit', mode: 'vector' } },
+      { id: 'ladder', kind: 'process', heading: 'Climb only as far as you need', icon: 'target', data: { numbered: true, steps: [
+        { label: 'One call', note: 'A good prompt, retrieval, examples.', icon: 'chat' },
+        { label: 'Workflow', note: 'Your code sets the path.', icon: 'refresh' },
+        { label: 'Agent', note: 'The model picks its steps and tools.', icon: 'rocket' },
+        { label: 'Many agents', note: 'A manager, or handoffs.', icon: 'users' },
+      ] } },
+      { id: 'patterns', kind: 'comparison', heading: 'Five workflows, and when each fits', icon: 'grid', data: {
+        columns: [{ label: 'How it works' }, { label: 'Use it when', highlight: true }],
+        rows: [
+          { label: 'Prompt chaining', cells: [{ mark: 'text', text: 'Fixed steps, a check between' }, { mark: 'text', text: 'The task splits cleanly' }] },
+          { label: 'Routing', cells: [{ mark: 'text', text: 'Sort the input, send it on' }, { mark: 'text', text: 'Inputs come in distinct kinds' }] },
+          { label: 'Parallelization', cells: [{ mark: 'text', text: 'Run parts at once, combine' }, { mark: 'text', text: 'You need speed or a vote' }] },
+          { label: 'Orchestrator-workers', cells: [{ mark: 'text', text: 'A lead splits work as it goes' }, { mark: 'text', text: 'Subtasks are not known ahead' }] },
+          { label: 'Evaluator-optimizer', cells: [{ mark: 'text', text: 'One drafts, one critiques, repeat' }, { mark: 'text', text: 'Criteria are clear' }] },
+        ],
+      } },
+      { id: 'numbers', kind: 'stat', heading: 'The guides in numbers', icon: 'book', data: { items: [
+        { label: 'workflow patterns', note: 'Anthropic, 2024', value: ref('f-workflows'), icon: 'refresh' },
+        { label: 'parts of an agent', note: 'model, tools, instructions', value: ref('f-parts'), icon: 'gear' },
+        { label: 'multi-agent patterns', note: 'manager or handoffs', value: ref('f-multi'), icon: 'users' },
+        { label: 'times a person steps in', note: 'repeated failure, high risk', value: ref('f-triggers'), icon: 'person' },
+      ] } },
+      { id: 'guard', kind: 'process', heading: 'Keep people in charge', icon: 'shield', data: { numbered: false, steps: [
+        { label: 'Clear tools', note: 'Document and test each one.', icon: 'document' },
+        { label: 'Show the plan', note: 'Make its steps visible.', icon: 'search' },
+        { label: 'Cap retries', note: 'Hand off after repeated failure.', icon: 'refresh' },
+        { label: 'Ask first', note: 'A person approves high-risk actions.', icon: 'check' },
+      ] } },
+      { id: 'footer', kind: 'footer', data: { note: 'Pattern summaries are ours, from the two guides.', sources: true, credit: true } },
+    ],
+  },
+}
+
 /**
- * Every built-in infographic: the first eight newest first, then wave 3 (2026-12-06) appended so the first eight keep
- * their place (catalogOrder) and content.
+ * Every built-in infographic: the first eight newest first, then wave 3 (2026-12-06) and wave 4 (2026-12-08: teachers and
+ * agents) appended so the earlier ones keep their place (catalogOrder) and content.
  */
 export const LIBRARY_INFOGRAPHICS = Object.freeze([HOW_MCP_WORKS, SOC2_PATH, INCIDENT_RESPONSE, LLM_EVALS, OKRS_VS_KPIS, SPRINT_ONE_PAGE, DORA_FOUR_KEYS, WCAG_CONTRAST,
-  RAG_VS_FINE_TUNING, TRANSFORMER_READS, PHISHING_KILL_CHAIN, RETRO_FORMATS, C4_MODEL, PROMPT_INJECTION])
+  RAG_VS_FINE_TUNING, TRANSFORMER_READS, PHISHING_KILL_CHAIN, RETRO_FORMATS, C4_MODEL, PROMPT_INJECTION,
+  BLOOMS_REVISED, AGENT_WORKFLOW_PATTERNS])
 
 /**
  * Held until the owner OKs each on production (the walk first happens on a preview server).

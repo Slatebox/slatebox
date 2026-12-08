@@ -299,7 +299,7 @@ test('relayout: the page or named sections laid out again from the cited facts, 
 // more than 50 operations." A re-layout is a delete and one add per note (66 to 115 operations on the built-ins), so it
 // lands through the engine's own applier in plans of at most 50, and is still ONE suggestion (one Keep or Discard).
 test('relayout on every built-in infographic, through the engine\'s own applier: one suggestion, never past the 50-operation plan', async () => {
-  assert.equal(LIBRARY_INFOGRAPHICS.length, 14)
+  assert.equal(LIBRARY_INFOGRAPHICS.length, 16)
   const largest = []
   for (const entry of LIBRARY_INFOGRAPHICS) {
     const copy = infographicShowcaseContent(entry, applyPlanToJSON).slate

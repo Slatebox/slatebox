@@ -275,7 +275,7 @@ test('agents: the library reads name infographic slates and the format filter; t
 })
 
 test('Slatebox\'s own infographics: every number sourced, every one compiles with no problem, seeded on previews and held from production', async () => {
-  assert.ok(LIBRARY_INFOGRAPHICS.length >= 6 && LIBRARY_INFOGRAPHICS.length <= 16, 'a curated set (wave 3, 2026-12-06, brought it to 14)')
+  assert.ok(LIBRARY_INFOGRAPHICS.length >= 6 && LIBRARY_INFOGRAPHICS.length <= 16, 'a curated set (wave 3, 2026-12-06, brought it to 14; wave 4, 2026-12-08, to 16)')
   const slugs = new Set()
   for (const entry of LIBRARY_INFOGRAPHICS) {
     assert.ok(!slugs.has(entry.slug)) && slugs.add(entry.slug)
