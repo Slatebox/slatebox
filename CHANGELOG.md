@@ -20,6 +20,24 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.17.9] - 2026-12-08
+
+### Added
+
+- **infographics:** two new built-ins for teachers and agents (corpus audit 2026-12-08) ([0d73977f](https://github.com/Slatebox/slatebox/commit/0d73977f391b51354b2d92c5a4a01d1c97c0888a))
+- **courses:** three new library courses for teachers, agent teams and new hires ([60603199](https://github.com/Slatebox/slatebox/commit/606031994a9cdcb774641a85db9650365493d061))
+- **library:** presentations lead with Play, end with a next step, and share with a picture ([3a209b54](https://github.com/Slatebox/slatebox/commit/3a209b54f7fb26bf45ca72935c5b932ad400a90c))
+- **library:** three new presentations for teachers and teams (corpus wave 4) ([326249b0](https://github.com/Slatebox/slatebox/commit/326249b0f9b1989acb8663706dd8a84168963c5e))
+
+### Fixed
+
+- **infographics:** clean source footers, next steps, phone-first actions, per-item fixes (corpus audit 2026-12-08) ([5acf4e23](https://github.com/Slatebox/slatebox/commit/5acf4e23c78921f9fd748623accdbe46c61fdba5))
+- **infographics:** review fixes for the two new built-ins ([22c64094](https://github.com/Slatebox/slatebox/commit/22c640945cd5ab27b04030a875c486e68460d565))
+- **courses:** teach first, never wall the opening, own hero art, a next step after every course ([5d9f556e](https://github.com/Slatebox/slatebox/commit/5d9f556eefa8efe58ed54a8041cd63fed26b7d52))
+- **courses:** agents course review fixes before TEST ([e687fb0c](https://github.com/Slatebox/slatebox/commit/e687fb0cc4940d47ca244d151b7ea76a8bee8ded))
+- **library:** wave 4 decks match their sources (review) ([20d42893](https://github.com/Slatebox/slatebox/commit/20d4289383abceb077f4e78789d364562ce11e33))
+- **courses:** Back to the question returns the camera even past a gate the bar holds ([f47bd15f](https://github.com/Slatebox/slatebox/commit/f47bd15ff19dd6ec190c6ef4f3cae1fa3f661f42))
+
 ## [2.17.8] - 2026-12-08
 
 ### Fixed
@@ -3151,7 +3169,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.17.8...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.17.9...HEAD
+[2.17.9]: https://github.com/Slatebox/slatebox/compare/v2.17.8...v2.17.9
 [2.17.8]: https://github.com/Slatebox/slatebox/compare/v2.17.7...v2.17.8
 [2.17.7]: https://github.com/Slatebox/slatebox/compare/v2.17.6...v2.17.7
 [2.17.6]: https://github.com/Slatebox/slatebox/compare/v2.17.5...v2.17.6
