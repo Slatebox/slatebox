@@ -20,6 +20,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.17.12] - 2026-12-08
+
+### Added
+
+- **library:** share pictures for the three new decks are their own first step ([946c07d9](https://github.com/Slatebox/slatebox/commit/946c07d92b875ab42ebb1ad1820bcc7b2a921ef6))
+
 ## [2.17.11] - 2026-12-08
 
 ### Added
@@ -3185,7 +3191,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.17.11...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.17.12...HEAD
+[2.17.12]: https://github.com/Slatebox/slatebox/compare/v2.17.11...v2.17.12
 [2.17.11]: https://github.com/Slatebox/slatebox/compare/v2.17.10...v2.17.11
 [2.17.10]: https://github.com/Slatebox/slatebox/compare/v2.17.9...v2.17.10
 [2.17.9]: https://github.com/Slatebox/slatebox/compare/v2.17.8...v2.17.9
