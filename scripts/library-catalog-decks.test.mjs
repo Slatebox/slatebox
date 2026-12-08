@@ -453,9 +453,18 @@ test('wave 4 facts stay as the sources report them (read 2026-12-08)', async () 
   assert.ok(RATINGS[2].items.includes('Rereading') && RATINGS[2].items.includes('Highlighting and underlining'))
   // five strategies; the hinge question has one right answer and each wrong one names a misconception
   assert.equal(STRATEGIES.length, 5)
-  assert.deepEqual(HINGE.filter((h) => h.right).map((h) => h.value), ['0.3'])
-  assert.ok(Math.max(...HINGE.map((h) => Number(h.value))) === 0.3, 'the right answer is the largest')
+  assert.deepEqual(HINGE.filter((h) => h.right).map((h) => h.value), ['0.75'])
+  assert.ok(Math.max(...HINGE.map((h) => Number(h.value))) === 0.75, 'the right answer is the largest')
   assert.ok(HINGE.filter((h) => !h.right).every((h) => h.why.length > 10))
+  // each wrong rule lands on its own wrong letter (a hinge question is only diagnostic if they do)
+  const places = (v) => v.split('.')[1]
+  const pick = (score) => HINGE.reduce((best, h) => (score(h) > score(best) ? h : best))
+  const byRule = [pick((h) => Number(places(h.value))), pick((h) => -places(h.value).length), pick((h) => Math.max(...places(h.value).split('').map(Number)))]
+  assert.ok(byRule.every((h) => !h.right), 'longer-is-larger, shorter-is-larger and biggest-digit all pick a wrong answer')
+  assert.equal(new Set(byRule.map((h) => h.key)).size, 3, 'and each picks a different one')
+  // experiment 2 had 180 students; study periods were 5 minutes and tests 10, so the deck never says "the same 20 minutes"
+  assert.match(retrieval, /180 college students/)
+  assert.doesNotMatch(retrieval, /120 (college )?students|20 minutes/)
   const formative = textsOf(built.get('formative-assessment-in-10-minutes').slate).join('\n')
   assert.match(formative, /0\.4 to 0\.7/)
   assert.match(formative, /About 0\.2/)

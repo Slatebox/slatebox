@@ -36,7 +36,8 @@ export const P12_SOURCES = Object.freeze([
 
 export const P12_ATTRIBUTION = 'Draws on Roediger and Karpicke (2006), “Test-enhanced learning”, Psychological Science 17(3), 249-255; Dunlosky, Rawson, Marsh, Nathan and Willingham (2013), Psychological Science in the Public Interest 14(1), 4-58; and Agarwal and Bain (2019), Powerful Teaching. Findings reported in our own words; the charts are drawn from the published numbers. The classroom moves and lesson plan are Slatebox practice.'
 
-/** The 2006 experiment 2 (120 students, one short passage, a final recall test 5 minutes or 1 week later). */
+/** The 2006 experiment 2 (180 students in three groups, one short passage, a final recall test 5 minutes or 1 week later). The deck shows
+ * the two ends, SSSS and STTT; the middle group (SSST) recalled 78% and 56%. */
 export const RESULTS = Object.freeze({
   soon: { label: '5 minutes later', reread: 83, recall: 71 },
   week: { label: 'One week later', reread: 40, recall: 61 },
@@ -98,17 +99,17 @@ function ops() {
     note('hook', '', { x: 0, y: -1080, width: 3600, height: 800 }, { backgroundColor: DEEP, borderColor: YELLOW, borderWidth: 8 }, 'roundedrectangle'),
     icon('hook-icon', 'bulb', { x: 80, y: -1000 }, { size: 170, color: YELLOW }),
     onDeep('hook-k', 'Your turn: vote before we look', { x: 320, y: -1000, width: 3100, height: 60 }, { fontFamily: MONO, fontSize: 42, foregroundColor: YELLOW, textTransform: 'uppercase', letterSpacing: 0.12 }),
-    onDeep('hook-q', 'You have 20 minutes and one passage. Read it four times, or read it once and write down what you remember three times?', { x: 320, y: -910, width: 3180, height: 380 }, { fontFamily: DISPLAY, fontWeight: 700, fontSize: 78 }),
-    onDeep('hook-a', 'Hold your answer. We will test it in a week’s worth of data.', { x: 320, y: -470, width: 3180, height: 120 }, { fontSize: 50, foregroundColor: MUTED }),
+    onDeep('hook-q', 'Four sessions with one passage. Read it in all four, or read it once and spend the other three writing down all you remember?', { x: 320, y: -910, width: 3180, height: 380 }, { fontFamily: DISPLAY, fontWeight: 700, fontSize: 78 }),
+    onDeep('hook-a', 'Hold your answer. A 2006 experiment tested both, a week apart.', { x: 320, y: -470, width: 3180, height: 120 }, { fontSize: 50, foregroundColor: MUTED }),
   )
   // The experiment: two rows of four periods.
   out.push(
     kicker('exp-kicker', 'The experiment, 2006', { x: EXP.x, y: EXP.y, width: 2400, height: 56 }),
-    label('exp-head', 'Same passage, same 20 minutes, two ways to spend them.', { x: EXP.x, y: EXP.y + 80, width: 3600, height: 260 }, { fontFamily: DISPLAY, fontWeight: 800, fontSize: 104 }),
+    label('exp-head', 'Same passage, four sessions, two ways to spend them.', { x: EXP.x, y: EXP.y + 80, width: 3600, height: 260 }, { fontFamily: DISPLAY, fontWeight: 800, fontSize: 104 }),
   )
   const ROWS = [
-    { who: 'reread', name: 'Reread', says: 'Read it in all four periods.', tiles: ['Read', 'Read', 'Read', 'Read'] },
-    { who: 'recall', name: 'Recall', says: 'Read it once, then three times write down all you remember. No feedback.', tiles: ['Read', 'Recall', 'Recall', 'Recall'] },
+    { who: 'reread', name: 'Reread', says: 'Read it in all four 5-minute periods.', tiles: ['Read', 'Read', 'Read', 'Read'] },
+    { who: 'recall', name: 'Recall', says: 'Read it once, then three 10-minute tests: write down all you remember. No feedback.', tiles: ['Read', 'Recall', 'Recall', 'Recall'] },
   ]
   ROWS.forEach((r, k) => {
     const y = EXP.y + 420 + k * 900
@@ -127,7 +128,7 @@ function ops() {
       )
     })
   })
-  out.push(label('exp-note', '120 college students, short science passages (the sun, sea otters). A final recall test 5 minutes or 1 week later.', { x: EXP.x, y: EXP.y + 2240, width: 3600, height: 140 }, { fontSize: 46, foregroundColor: MUTED }))
+  out.push(label('exp-note', '180 college students, short science passages (the sun, sea otters). A third group read three times and recalled once, and landed in between. A final recall test 5 minutes or 1 week later.', { x: EXP.x, y: EXP.y + 2190, width: 3600, height: 210 }, { fontSize: 46, foregroundColor: MUTED }))
   // The two charts.
   out.push(
     kicker('ch-kicker', 'What they remembered', { x: CHART.x, y: CHART.y, width: 2400, height: 56 }),
@@ -259,12 +260,12 @@ export const P12_RETRIEVAL = Object.freeze({
   ops,
   steps: Object.freeze([
     { id: 'board', move: 'overview', reason: 'context', focus: ['t-kicker', 'hook', 'row-recall-bg', 'ch-week', 'trap', 'try', 'rt-3', 'mv-mix', 'pl-4', 'tip', 'cite-card'], lit: 'all', fill: 0.94, kicker: 'The board', narrative: 'Retrieval practice in ten minutes: why pulling an idea out of memory beats putting it in again.', phoneFocus: ['t-title', 't-sub'] },
-    { id: 'hook', move: 'push', reason: 'detail', focus: ['t-title', 'hook'], lit: HOOK_IDS, own: ['hook-a'], fill: 0.9, kicker: 'Your turn', narrative: 'Twenty minutes, one passage: read it four times, or read it once and recall it three times? Vote before we look.', phoneFocus: ['hook-q'] },
-    { id: 'experiment', move: 'pan', reason: 'context', focus: ['exp-head', 'row-reread-bg', 'row-recall-bg'], lit: EXP_IDS, own: rowIds('recall'), fill: 0.9, kicker: 'The experiment', narrative: 'In 2006, 120 students learned a short passage one of these ways, then took a recall test later.', phoneFocus: ['exp-head', 'row-reread-name', 'row-recall-name'] },
+    { id: 'hook', move: 'push', reason: 'detail', focus: ['t-title', 'hook'], lit: HOOK_IDS, own: ['hook-a'], fill: 0.9, kicker: 'Your turn', narrative: 'Four sessions, one passage: read it in all four, or read it once and recall it three times? Vote before we look.', phoneFocus: ['hook-q'] },
+    { id: 'experiment', move: 'pan', reason: 'context', focus: ['exp-head', 'row-reread-bg', 'row-recall-bg'], lit: EXP_IDS, own: rowIds('recall'), fill: 0.9, kicker: 'The experiment', narrative: 'In 2006, 180 students learned a short passage in one of three ways. Here are the two ends, then a recall test later.', phoneFocus: ['exp-head', 'row-reread-name', 'row-recall-name'] },
     { id: 'recall-row', move: 'zoom', reason: 'detail', roll: -2, focus: ['row-recall-bg'], lit: rowIds('recall'), fill: 0.9, kicker: 'Recall, three times', narrative: 'One reading, then three blank pages: write down all you remember. No feedback, no answers shown.', phoneFocus: ['row-recall-name', 'row-recall-says'] },
     { id: 'soon', move: 'pan', reason: 'compare', focus: ['ch-head', 'ch-soon'], lit: ['ch-kicker', 'ch-head', ...chartIds('soon')], fill: 0.9, kicker: '5 minutes later', narrative: 'Tested 5 minutes later, rereading wins: 83% of the ideas against 71%. This is what cramming feels like.', phoneFocus: ['ch-soon'] },
     { id: 'week', move: 'pan', reason: 'follow', focus: ['ch-week'], lit: ['ch-kicker', 'ch-head', ...chartIds('week'), 'ch-note'], own: [...barIds('week', 'recall'), 'ch-note'], fill: 0.88, kicker: 'One week later', narrative: 'A week later the winner flips: the recall group remembered 61%, the rereaders 40%.', phoneFocus: ['ch-week'] },
-    { id: 'gap', move: 'push', reason: 'detail', deep: true, focus: ['bar-week-recall-n', 'bar-week-recall'], lit: [...chartIds('week')], fill: 0.86, kicker: '61% against 40%', narrative: 'Recalling held on to half as much again as rereading, from the same 20 minutes.', phoneFocus: ['bar-week-reread-n', 'bar-week-recall-n', 'bar-week-reread-k', 'bar-week-recall-k'] },
+    { id: 'gap', move: 'push', reason: 'detail', deep: true, focus: ['bar-week-recall-n', 'bar-week-recall'], lit: [...chartIds('week')], fill: 0.86, kicker: '61% against 40%', narrative: 'Recalling held on to half as much again as rereading, from the same four sessions.', phoneFocus: ['bar-week-reread-n', 'bar-week-recall-n', 'bar-week-reread-k', 'bar-week-recall-k'] },
     { id: 'trap', move: 'pull', reason: 'compare', focus: ['trap'], lit: TRAP_IDS, own: ['trap-says'], fill: 0.9, kicker: 'The confidence trap', narrative: 'The rereaders read it 14 times and felt surer they would remember. They remembered less.', phoneFocus: ['trap-head', 'trap-says'] },
     { id: 'your-turn', move: 'pan', reason: 'connect', roll: 2, focus: ['try'], lit: TRY_IDS.filter((id) => id !== 'try-a'), hide: ['try-a'], fill: 0.9, kicker: 'Your turn', narrative: 'Without looking back: which group remembered more after a week, and which felt more sure? Answer before the next step.', phoneFocus: ['try-k', 'try-q'] },
     { id: 'answer', move: 'hold', reason: 'follow', focus: ['try'], lit: TRY_IDS, own: ['try-a'], fill: 0.9, kicker: 'The answer', narrative: 'The recall group, by 21 points, while the rereaders felt surer. You just did retrieval practice.', phoneFocus: ['rk-quote', 'try-a'] },

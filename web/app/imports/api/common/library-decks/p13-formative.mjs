@@ -55,11 +55,13 @@ export const STRATEGIES = Object.freeze([
   { n: '5', name: 'Own it', says: 'Students as owners of their own learning.', tryIt: 'Exit ticket: rate your own confidence, then answer one question.' },
 ])
 
-/** The hinge question (ours): each wrong answer names a misconception. */
+/** The hinge question (ours): each wrong answer names a different misconception, so the split of letters says what to
+ * reteach. The right answer is neither the longest, the shortest nor the one with the biggest digit (the three wrong
+ * rules each land on their own letter). */
 export const HINGE = Object.freeze([
-  { key: 'a', at: 'A', value: '0.125', right: false, why: 'More digits means bigger.' },
-  { key: 'b', at: 'B', value: '0.3', right: true, why: 'Right: 3 tenths is more than 2 tenths.' },
-  { key: 'c', at: 'C', value: '0.25', right: false, why: 'Read as whole numbers: 25 beats 3.' },
+  { key: 'a', at: 'A', value: '0.457', right: false, why: 'Longer is larger: read as whole numbers, 457 wins.' },
+  { key: 'b', at: 'B', value: '0.6', right: false, why: 'Shorter is larger: tenths sound bigger than hundredths.' },
+  { key: 'c', at: 'C', value: '0.75', right: true, why: 'Right: 7 tenths beats 6 tenths and 4 tenths.' },
   { key: 'd', at: 'D', value: '0.09', right: false, why: 'The biggest digit wins.' },
 ])
 
@@ -246,8 +248,8 @@ export const P13_FORMATIVE = Object.freeze({
     { id: 'now', move: 'zoom', reason: 'detail', roll: 2, focus: ['q-now'], lit: qIds(QUESTIONS[1]), fill: 0.86, kicker: 'Where are they now?', narrative: 'The hard one: evidence from every student, not just the three hands that go up.', phoneFocus: ['q-now'] },
     { id: 'five', move: 'pull', reason: 'connect', focus: ['five-head', ...STRATEGIES.map((_, k) => `s-${k + 1}`)], lit: FIVE_IDS, fill: 0.92, kicker: 'Five strategies', narrative: 'Five strategies, one idea: use the evidence to change the teaching.', phoneFocus: ['s-1', 's-2'] },
     { id: 'goal', move: 'pan', reason: 'follow', focus: ['s-1', 's-2'], lit: [...sIds(0), ...sIds(1)], own: ['s-2-try', 's-2-try-text'], fill: 0.9, kicker: 'Share the goal, find the evidence', narrative: 'Show what good looks like, then ask a question that shows what every student thinks.', phoneFocus: ['s-1-name', 's-1-try-text'] },
-    { id: 'hinge', move: 'push', reason: 'detail', deep: true, focus: ['hinge-q', 'hinge-says', 'h-a', 'h-b'], lit: ['hinge', 'hinge-kicker', 'hinge-q', 'hinge-says', ...HINGE.flatMap((h) => [`h-${h.key}`, `h-${h.key}-at`, `h-${h.key}-value`])], fill: 0.9, kicker: 'A hinge question', narrative: 'Which number is the largest? Everyone holds up a letter at once. Most of the room will tell you something.', phoneFocus: ['hinge-q', 'h-a', 'h-b'] },
-    { id: 'why', move: 'pan', reason: 'follow', roll: -2, focus: ['hinge'], lit: HINGE_IDS, own: HINGE.map((h) => `h-${h.key}-why`), fill: 0.9, kicker: 'Each wrong answer says why', narrative: 'A means more digits feels bigger; C reads decimals as whole numbers; D trusts the biggest digit. Now you know what to reteach.', phoneFocus: ['h-a', 'h-c', 'h-d'] },
+    { id: 'hinge', move: 'push', reason: 'detail', deep: true, focus: ['hinge-q', 'hinge-says', 'h-a', 'h-b', 'h-c', 'h-d'], lit: ['hinge', 'hinge-kicker', 'hinge-q', 'hinge-says', ...HINGE.flatMap((h) => [`h-${h.key}`, `h-${h.key}-at`, `h-${h.key}-value`])], fill: 0.9, kicker: 'A hinge question', narrative: 'Which number is the largest? Everyone holds up a letter at once. Most of the room will tell you something.', phoneFocus: ['hinge-q', 'h-a', 'h-b', 'h-c', 'h-d'] },
+    { id: 'why', move: 'pan', reason: 'follow', roll: -2, focus: ['hinge'], lit: HINGE_IDS, own: HINGE.map((h) => `h-${h.key}-why`), fill: 0.9, kicker: 'Each wrong answer says why', narrative: 'A reads decimals as whole numbers; B thinks the shortest is biggest; D trusts the biggest digit. C is right. Now you know what to reteach.', phoneFocus: ['h-a', 'h-b', 'h-d'] },
     { id: 'feedback', move: 'pan', reason: 'detail', focus: ['s-3', 'fb-quote'], lit: [...sIds(2), 'fb-quote', 'fb-cite'], own: ['fb-quote', 'fb-cite'], fill: 0.9, kicker: 'Feed forward', narrative: 'Strategy 3: feedback that moves learners forward, a next step they can act on.', phoneFocus: ['s-3-name', 'fb-quote'] },
     { id: 'grades', move: 'pan', reason: 'compare', focus: ['gr-head', 'gr-grade', 'gr-comment'], lit: GR_IDS, own: grIds('comment'), fill: 0.9, kicker: 'Grades or comments?', narrative: 'In Butler’s 1988 study, comments alone led to better later work than grades, and grades plus comments did no better than grades.', phoneFocus: ['gr-grade', 'gr-comment'] },
     { id: 'peers', move: 'pan', reason: 'follow', focus: ['s-4', 's-5'], lit: [...sIds(3), ...sIds(4)], fill: 0.9, kicker: 'Peers and owners', narrative: 'Students check each other against the success criteria, and rate their own confidence before they leave.', phoneFocus: ['s-4-name', 's-5-name', 's-5-try-text'] },
