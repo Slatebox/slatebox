@@ -101,8 +101,8 @@ test('what a question needs: every fact it names, every date and number its answ
   assert.ok(problems.some((p) => p.stepId === 'c-check-bigrams' && p.missing.some((m) => m.text === 'the answer 729')))
 })
 
-test('every built-in course passes teach before you test (the 16 public courses on PROD)', () => {
-  assert.equal(LIBRARY_COURSES.length, 16)
+test('every built-in course passes teach before you test (the 16 public courses on PROD and the 3 corpus additions of 2026-12-08)', () => {
+  assert.equal(LIBRARY_COURSES.length, 19)
   for (const e of LIBRARY_COURSES) {
     const { checked, problems } = gate(e)
     assert.ok(checked >= 9, `${e.slug}: its graded questions are read (${checked})`)

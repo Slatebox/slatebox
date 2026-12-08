@@ -1,7 +1,7 @@
 {
   "format": "slatebox-library-snapshot",
   "version": 1,
-  "builtAt": "2026-12-07T16:23:41.051Z",
+  "builtAt": "2026-12-08T15:12:51.343Z",
   "origin": "https://app.slatebox.com",
   "items": [
     {
@@ -68,6 +68,21 @@
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-accessibility-for-product-teams?version=1"
     },
     {
+      "id": "builtin-course-agents-on-your-canvas",
+      "slug": "agents-on-your-canvas",
+      "kind": "course",
+      "origin": "builtin",
+      "title": "Put an agent on your team's canvas: MCP, tools and approvals",
+      "summary": "A course for teams: workflows or agents, five patterns, MCP in plain words, a person in the loop, and least agency, with Slatebox as the worked example.",
+      "author": "Slatebox",
+      "license": "CC-BY-4.0",
+      "version": 1,
+      "contentHash": "6312634468ac450d5ce8db5c02218a376314589be3a2c359a493a03dc3b783ac",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "url": "https://app.slatebox.com/library/agents-on-your-canvas",
+      "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-agents-on-your-canvas?version=1"
+    },
+    {
       "id": "builtin-course-ai-2010-2026",
       "slug": "ai-2010-2026",
       "kind": "course",
@@ -126,6 +141,21 @@
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/bigrams-to-mlp",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-bigrams-to-mlp?version=1"
+    },
+    {
+      "id": "builtin-course-check-before-you-share",
+      "slug": "check-before-you-share",
+      "kind": "course",
+      "origin": "builtin",
+      "title": "Check before you share: lateral reading for students",
+      "summary": "A course for teachers and students: why fluent is not savvy, what fact checkers do differently, lateral reading, SIFT, and teaching it in class.",
+      "author": "Slatebox",
+      "license": "CC-BY-4.0",
+      "version": 1,
+      "contentHash": "f23042f5e5f15d1fa2a02812c2ae3fc5d7292b66af5b237f5c3f638e8647ab08",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "url": "https://app.slatebox.com/library/check-before-you-share",
+      "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-check-before-you-share?version=1"
     },
     {
       "id": "builtin-course-evals-for-llm-apps",
@@ -291,6 +321,21 @@
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/transformer-visually",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-transformer-visually?version=1"
+    },
+    {
+      "id": "builtin-course-your-first-week-here",
+      "slug": "your-first-week-here",
+      "kind": "course",
+      "origin": "builtin",
+      "title": "Your first week here: an onboarding course you copy and make yours",
+      "summary": "A course for new hires and the teams who welcome them: why the first weeks matter, four signs of settling in, a buddy, secure accounts, and keeping it current.",
+      "author": "Slatebox",
+      "license": "CC-BY-4.0",
+      "version": 1,
+      "contentHash": "7074f428f58cc08eb05019f914fc1b51355534c256955279cff79e43891cca38",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "url": "https://app.slatebox.com/library/your-first-week-here",
+      "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-your-first-week-here?version=1"
     },
     {
       "id": "builtin-customer-go-live",

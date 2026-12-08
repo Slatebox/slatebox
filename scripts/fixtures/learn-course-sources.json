@@ -556,6 +556,118 @@
     "https://arxiv.org/abs/2404.12272": {
       "status": 200,
       "confirmed": true
+    },
+    "https://ed.stanford.edu/news/stanford-researchers-find-students-have-trouble-judging-credibility-information-online": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://cor.inquirygroup.org/whats-at-stake/": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://ed.stanford.edu/news/stanford-scholars-observe-experts-see-how-they-evaluate-credibility-information-online": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://purl.stanford.edu/yk133ht8603": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://cor.inquirygroup.org/curriculum/collections/teaching-lateral-reading/": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://cor.inquirygroup.org/": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://guides.lib.uw.edu/research/evaluate/lateral": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://hapgood.us/2019/06/19/sift-the-four-moves/": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://cor.inquirygroup.org/research/lateral-reading-on-the-open-internet/": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://cor.inquirygroup.org/research/critical-ignoring-psychological-science/": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://cor.inquirygroup.org/research/aera-open-2023/": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://inquirygroup.org/": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://www.anthropic.com/engineering/building-effective-agents": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://www.anthropic.com/news/model-context-protocol": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://modelcontextprotocol.io/docs/getting-started/intro": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://modelcontextprotocol.io/docs/learn/architecture": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://modelcontextprotocol.io/specification/2025-11-25/server/tools": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://docs.slatebox.com/developers/slateboxapi/mcp/": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://docs.slatebox.com/using-slatebox/agent-suggestions/": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://docs.slatebox.com/using-slatebox/invite-agents/": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://docs.slatebox.com/developers/slateboxapi/exec/": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://genai.owasp.org/llmrisk/llm062025-excessive-agency/": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://genai.owasp.org/llmrisk/llm01-prompt-injection/": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://www.gallup.com/workplace/235121/why-onboarding-experience-key-retention.aspx": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://en.wikipedia.org/wiki/Onboarding": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://www.cisa.gov/cyber-guidance-small-businesses": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://www.cisa.gov/secure-our-world": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://csrc.nist.gov/pubs/sp/800/50/r1/final": {
+      "status": 200,
+      "confirmed": true
     }
   },
   "artifacts": {
@@ -1243,6 +1355,141 @@
       "status": 200,
       "check": "Who Validates the Validators?",
       "confirmed": true
+    },
+    "https://ed.stanford.edu/news/stanford-researchers-find-students-have-trouble-judging-credibility-information-online": {
+      "status": 200,
+      "check": "students have trouble judging the credibility of information online",
+      "confirmed": true
+    },
+    "https://cor.inquirygroup.org/whats-at-stake/": {
+      "status": 200,
+      "check": "Our Democracy is at Risk",
+      "confirmed": true
+    },
+    "https://ed.stanford.edu/news/stanford-scholars-observe-experts-see-how-they-evaluate-credibility-information-online": {
+      "status": 200,
+      "check": "fact checkers read less but learn more",
+      "confirmed": true
+    },
+    "https://purl.stanford.edu/yk133ht8603": {
+      "status": 200,
+      "check": "Lateral Reading and the Nature of Expertise",
+      "confirmed": true
+    },
+    "https://cor.inquirygroup.org/curriculum/collections/teaching-lateral-reading/": {
+      "status": 200,
+      "check": "Teaching Lateral Reading",
+      "confirmed": true
+    },
+    "https://cor.inquirygroup.org/": {
+      "status": 200,
+      "check": "The COR curriculum provides free lessons and assessments",
+      "confirmed": true
+    },
+    "https://guides.lib.uw.edu/research/evaluate/lateral": {
+      "status": 200,
+      "check": "What is Lateral Reading?",
+      "confirmed": true
+    },
+    "https://hapgood.us/2019/06/19/sift-the-four-moves/": {
+      "status": 200,
+      "check": "SIFT (The Four Moves)",
+      "confirmed": true
+    },
+    "https://cor.inquirygroup.org/research/lateral-reading-on-the-open-internet/": {
+      "status": 200,
+      "check": "Lateral Reading on the Open Internet",
+      "confirmed": true
+    },
+    "https://cor.inquirygroup.org/research/critical-ignoring-psychological-science/": {
+      "status": 200,
+      "check": "Critical Ignoring as a Core Competence for Digital Citizens",
+      "confirmed": true
+    },
+    "https://cor.inquirygroup.org/research/aera-open-2023/": {
+      "status": 200,
+      "check": "Civic Online Reasoning Across the Curriculum",
+      "confirmed": true
+    },
+    "https://inquirygroup.org/": {
+      "status": 200,
+      "check": "DIG spun out of Stanford in January 2024",
+      "confirmed": true
+    },
+    "https://www.anthropic.com/engineering/building-effective-agents": {
+      "status": 200,
+      "check": "Building effective agents",
+      "confirmed": true
+    },
+    "https://modelcontextprotocol.io/docs/getting-started/intro": {
+      "status": 200,
+      "check": "Think of MCP like a USB-C port for AI applications",
+      "confirmed": true
+    },
+    "https://modelcontextprotocol.io/docs/learn/architecture": {
+      "status": 200,
+      "check": "MCP follows a client-server architecture",
+      "confirmed": true
+    },
+    "https://modelcontextprotocol.io/specification/2025-11-25/server/tools": {
+      "status": 200,
+      "check": "Tools enable models to interact with external systems",
+      "confirmed": true
+    },
+    "https://docs.slatebox.com/developers/slateboxapi/mcp/": {
+      "status": 200,
+      "check": "Connect an assistant: Agents and MCP",
+      "confirmed": true
+    },
+    "https://docs.slatebox.com/using-slatebox/agent-suggestions/": {
+      "status": 200,
+      "check": "Keep or discard one change",
+      "confirmed": true
+    },
+    "https://docs.slatebox.com/using-slatebox/invite-agents/": {
+      "status": 200,
+      "check": "Invite an outside agent, any MCP server, onto a slate",
+      "confirmed": true
+    },
+    "https://docs.slatebox.com/developers/slateboxapi/exec/": {
+      "status": 200,
+      "check": "Saves that wait for confirmation",
+      "confirmed": true
+    },
+    "https://genai.owasp.org/llmrisk/llm062025-excessive-agency/": {
+      "status": 200,
+      "check": "LLM06:2025 Excessive Agency",
+      "confirmed": true
+    },
+    "https://genai.owasp.org/llmrisk/llm01-prompt-injection/": {
+      "status": 200,
+      "check": "Indirect prompt injections occur when an LLM accepts input from external sources",
+      "confirmed": true
+    },
+    "https://www.gallup.com/workplace/235121/why-onboarding-experience-key-retention.aspx": {
+      "status": 200,
+      "check": "Why the Onboarding Experience Is Key for Retention",
+      "confirmed": true
+    },
+    "https://en.wikipedia.org/wiki/Onboarding": {
+      "status": 200,
+      "check": "organizational socialization",
+      "confirmed": true
+    },
+    "https://www.cisa.gov/cyber-guidance-small-businesses": {
+      "status": 200,
+      "check": "Cyber Guidance for Small Businesses",
+      "confirmed": true
+    },
+    "https://www.cisa.gov/secure-our-world": {
+      "status": 200,
+      "check": "Everyone should take these 4 core steps",
+      "confirmed": true
+    },
+    "https://csrc.nist.gov/pubs/sp/800/50/r1/final": {
+      "status": 200,
+      "check": "Building a Cybersecurity and Privacy Learning Program",
+      "confirmed": true
     }
   },
   "quotes": {
@@ -1560,6 +1807,56 @@
       "source": "https://arxiv.org/abs/2404.12272",
       "status": 200,
       "confirmed": true
+    },
+    "x-easily-duped": {
+      "source": "https://cor.inquirygroup.org/whats-at-stake/",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-fact-checkers": {
+      "source": "https://ed.stanford.edu/news/stanford-scholars-observe-experts-see-how-they-evaluate-credibility-information-online",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-sift": {
+      "source": "https://hapgood.us/2019/06/19/sift-the-four-moves/",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-teach-it": {
+      "source": "https://inquirygroup.org/",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-simplest-thing": {
+      "source": "https://www.anthropic.com/engineering/building-effective-agents",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-mcp-plug": {
+      "source": "https://modelcontextprotocol.io/docs/getting-started/intro",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-person-in-the-loop": {
+      "source": "https://modelcontextprotocol.io/specification/2025-11-25/server/tools",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-least-agency": {
+      "source": "https://genai.owasp.org/llmrisk/llm062025-excessive-agency/",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-first-weeks": {
+      "source": "https://www.gallup.com/workplace/235121/why-onboarding-experience-key-retention.aspx",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-secure-day-one": {
+      "source": "https://www.cisa.gov/cyber-guidance-small-businesses",
+      "status": 200,
+      "confirmed": true
     }
   },
   "videos": {
@@ -1837,6 +2134,18 @@
       "status": 200,
       "title": "Building makemore Part 2: MLP",
       "publisher": "Andrej Karpathy",
+      "confirmed": true
+    },
+    "https://www.youtube.com/watch?v=SHNprb2hgzU": {
+      "status": 200,
+      "title": "Sort Fact from Fiction Online with Lateral Reading",
+      "publisher": "Digital Inquiry Group",
+      "confirmed": true
+    },
+    "https://www.youtube.com/watch?v=HhFsid7Eah8": {
+      "status": 200,
+      "title": "Has AI Killed Lateral Reading? Not So Fast | Evaluating AI #6",
+      "publisher": "Digital Inquiry Group",
       "confirmed": true
     }
   },

@@ -38,6 +38,8 @@ const FTC_POLICY = 'https://www.ftc.gov/policy-notices/website-policy'
 // a Cybersecurity Framework 2.0 category, its code and name copied from NIST CSWP 29's core (Appendix A), with what the
 // course teaches (the constants above are shared with the incident response courses)
 const csfTaught = (targetCode, targetName, teaches) => Object.freeze({ targetFramework: CSF, targetCode, targetName, targetUrl: CSF_URL, targetDescription: `Relevant to ${targetCode} ${targetName}: ${teaches} A training record, not a statement of conformance.` })
+// an OWASP Top 10 for LLM Applications 2025 entry, its code and name as its own page gives them, with what the course teaches
+const owaspLlm = (targetCode, targetName, targetUrl, teaches) => Object.freeze({ targetFramework: 'OWASP Top 10 for LLM Applications 2025', targetCode, targetName, targetUrl, targetDescription: `Relevant to ${targetCode} ${targetName}: ${teaches} A training record, not a statement of conformance.` })
 const TMM_AUTHOR = 'Threat Modeling Manifesto working group'
 const TMC_AUTHOR = 'Threat Modeling Capabilities working group'
 const GDPR = 'https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng'
@@ -199,6 +201,23 @@ export const CATALOG_COURSE_BADGES = Object.freeze({
   }),
   // the evals course adapts nothing (it cites posts and papers in its own words): its language only, no basedOn
   'evals-for-llm-apps': Object.freeze({ language: 'en-US' }),
+  // the corpus additions of 2026-12-08 adapt nothing either (each cites its sources in its own words): no basedOn.
+  // Alignment only where a source names a framework the course really teaches: none for lateral reading (the research
+  // names no framework); OWASP's LLM Top 10 entries for the agents course; CSF 2.0 PR.AT for the onboarding course.
+  'check-before-you-share': Object.freeze({ language: 'en-US' }),
+  'agents-on-your-canvas': Object.freeze({
+    language: 'en-US',
+    alignment: Object.freeze([
+      owaspLlm('LLM06:2025', 'Excessive Agency', 'https://genai.owasp.org/llmrisk/llm062025-excessive-agency/', 'the course teaches its three root causes (functionality, permissions, autonomy) and the controls that limit them, with a person approving high-impact actions.'),
+      owaspLlm('LLM01:2025', 'Prompt Injection', 'https://genai.owasp.org/llmrisk/llm01-prompt-injection/', 'the course teaches indirect prompt injection through content an agent reads, and why permissions are enforced outside the model.'),
+    ]),
+  }),
+  'your-first-week-here': Object.freeze({
+    language: 'en-US',
+    alignment: Object.freeze([
+      csfTaught('PR.AT', 'Awareness and Training', 'the course teaches new staff the core security habits (multifactor sign-in, phishing reports, strong passwords, updates) and how a team keeps that training current.'),
+    ]),
+  }),
 })
 
 export const CATALOG_COURSE_RIGHTS = Object.freeze({
@@ -599,5 +618,115 @@ export const CATALOG_COURSE_RIGHTS = Object.freeze({
       'The judge guide\'s figures (agreement rates) come from one balanced dataset; the course says agreement fit there because the data was roughly balanced, and asks learners to measure their own.',
     ]),
     excluded: Object.freeze(['Any figure, diagram, screenshot or long passage from the posts or papers', 'Podcast audio and transcripts', 'The authors\' or Latent Space\'s names in the title or the badge name']),
+  }),
+  'check-before-you-share': Object.freeze({
+    courseLicense: CC_BY_4,
+    sources: Object.freeze([
+      Object.freeze({
+        what: 'Stanford Graduate School of Education news (2016-11-22 and 2017-10-24) and the Stanford Digital Repository record of Wineburg and McGrew, "Lateral Reading and the Nature of Expertise": facts in our own words and one short named quote',
+        url: 'https://ed.stanford.edu/news/stanford-scholars-observe-experts-see-how-they-evaluate-credibility-information-online',
+        license: 'Cited, not copied (the repository record is CC BY-NC-ND 3.0; nothing is adapted)',
+        attribution: 'Cited and linked; quotes of 15 words or fewer, each named. Not affiliated with or endorsed by Stanford University.',
+        licenseReadAt: '2026-12-08',
+        readBy: 'Slatebox course build (agent), from each page and the repository record\'s license line',
+      }),
+      Object.freeze({
+        what: 'Digital Inquiry Group: Civic Online Reasoning home, What\'s at Stake, the Teaching Lateral Reading collection and three research summaries (2022, 2022, 2023); inquirygroup.org: facts and short named quotes. Two DIG videos in YouTube\'s official player.',
+        url: 'https://cor.inquirygroup.org/',
+        license: 'Cited, not copied (lessons and assessments are CC BY-NC-ND 4.0 or CC BY 4.0 per item; none is adapted)',
+        licenseUrl: 'https://cor.inquirygroup.org/creative-commons/',
+        attribution: 'Cited and linked so teachers fetch the free lessons from DIG; videos embedded with YouTube\'s own player, never downloaded or clipped. Not affiliated with or endorsed by the Digital Inquiry Group.',
+        licenseReadAt: '2026-12-08',
+        readBy: 'Slatebox course build (agent), from the COR Creative Commons page and each watch page',
+      }),
+      Object.freeze({
+        what: 'Mike Caulfield, "SIFT (The Four Moves)" (2019-06-19): facts in our own words and one short named quote',
+        url: 'https://hapgood.us/2019/06/19/sift-the-four-moves/',
+        license: 'Cited, not copied (the post is CC BY 4.0; nothing is adapted)',
+        licenseUrl: CC_BY_4_URL,
+        attribution: 'Cited and linked; the four move names are the post\'s own. Not affiliated with or endorsed by Mike Caulfield.',
+        licenseReadAt: '2026-12-08',
+        readBy: 'Slatebox course build (agent), from the post\'s license line',
+      }),
+      Object.freeze({
+        what: 'University of Washington Libraries, "Strategy: Lateral Reading": two facts in our own words',
+        url: 'https://guides.lib.uw.edu/research/evaluate/lateral',
+        license: 'Cited, not copied (the guide is CC BY-NC 4.0 and itself credits UW-Green Bay; nothing is adapted)',
+        attribution: 'Cited and linked.',
+        licenseReadAt: '2026-12-08',
+        readBy: 'Slatebox course build (agent), from the guide\'s license line',
+      }),
+    ]),
+    mismatches: Object.freeze([
+      'The audit named the expertise study as Wineburg and McGrew (2019, Teachers College Record); the journal page is not open, so the course cites the Stanford Digital Repository record of the same study (published there 2018-12-17) and the 2017 Stanford news report.',
+    ]),
+    excluded: Object.freeze(['Any Civic Online Reasoning lesson, assessment, poster or rubric (linked only)', 'Frames, screenshots or transcripts of the videos', 'DIG\'s, Stanford\'s or Mike Caulfield\'s names in the title or the badge name']),
+  }),
+  'agents-on-your-canvas': Object.freeze({
+    courseLicense: CC_BY_4,
+    sources: Object.freeze([
+      Object.freeze({
+        what: 'Anthropic, "Building effective agents" (2024-12-19) and "Introducing the Model Context Protocol" (2024-11-25): facts in our own words and one short named quote',
+        url: 'https://www.anthropic.com/engineering/building-effective-agents',
+        license: 'Cited, not copied (no license grants reuse)',
+        attribution: 'Cited and linked; quotes of 15 words or fewer, each named. Not affiliated with or endorsed by Anthropic.',
+        licenseReadAt: '2026-12-08',
+        readBy: 'Slatebox course build (agent), from each post as published',
+      }),
+      Object.freeze({
+        what: 'Model Context Protocol docs (introduction, architecture) and specification (Tools, version 2025-11-25): facts in our own words and short named quotes',
+        url: 'https://modelcontextprotocol.io/specification/2025-11-25/server/tools',
+        license: 'Cited, not copied',
+        attribution: 'Cited and linked; quotes short and named. Not affiliated with or endorsed by the Model Context Protocol project.',
+        licenseReadAt: '2026-12-08',
+        readBy: 'Slatebox course build (agent), from each page as published',
+      }),
+      Object.freeze({
+        what: 'OWASP Top 10 for LLM Applications 2025: LLM06 Excessive Agency and LLM01 Prompt Injection, facts in our own words and one short named quote',
+        url: 'https://genai.owasp.org/llmrisk/llm062025-excessive-agency/',
+        license: 'Cited, not copied',
+        attribution: 'Cited and linked; the entry codes and names are OWASP\'s own. Not affiliated with or endorsed by OWASP.',
+        licenseReadAt: '2026-12-08',
+        readBy: 'Slatebox course build (agent), from each entry page',
+      }),
+    ]),
+    mismatches: Object.freeze([
+      'The Anthropic post now carries a note that much of its tooling landscape has changed since December 2024: the course teaches only its patterns and principles, which the note leaves standing, and dates the post.',
+    ]),
+    excluded: Object.freeze(['Any diagram or figure from the post, the specification or OWASP', 'Code samples', 'Anthropic\'s, the MCP project\'s or OWASP\'s names in the badge name']),
+  }),
+  'your-first-week-here': Object.freeze({
+    courseLicense: CC_BY_4,
+    sources: Object.freeze([
+      Object.freeze({
+        what: 'Gallup, "Why the Onboarding Experience Is Key for Retention" (2018-02-27), including the SHRM figures it reports: facts in our own words and one short named quote',
+        url: 'https://www.gallup.com/workplace/235121/why-onboarding-experience-key-retention.aspx',
+        license: 'Cited, not copied (no license grants reuse)',
+        attribution: 'Cited and linked; the SHRM figures are attributed to SHRM as Gallup reports them. Not affiliated with or endorsed by Gallup or SHRM.',
+        licenseReadAt: '2026-12-08',
+        readBy: 'Slatebox course build (agent), from the post as published',
+      }),
+      Object.freeze({
+        what: 'Wikipedia, "Onboarding": facts in our own words from its summaries of newcomer adjustment and mentoring research',
+        url: 'https://en.wikipedia.org/wiki/Onboarding',
+        license: 'Cited, not copied (the article is CC BY-SA 4.0; nothing is adapted)',
+        licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
+        attribution: 'Cited and linked; researchers named as the article names them.',
+        licenseReadAt: '2026-12-08',
+        readBy: 'Slatebox course build (agent), from the article\'s license line',
+      }),
+      Object.freeze({
+        what: 'CISA, Cyber Guidance for Small Businesses and the Cybersecurity Awareness Month page; NIST SP 800-50 Rev. 1 publication record: facts in our own words and one short named quote',
+        url: 'https://www.cisa.gov/cyber-guidance-small-businesses',
+        license: US_GOV_PUBLIC_DOMAIN,
+        attribution: 'Cited and linked; no CISA or NIST logo or seal is used. Not affiliated with or endorsed by CISA or NIST.',
+        licenseReadAt: '2026-12-08',
+        readBy: 'Slatebox course build (agent), from each page',
+      }),
+    ]),
+    mismatches: Object.freeze([
+      'The SHRM Foundation report "Onboarding New Employees: Maximizing Success" (Bauer, 2010) is no longer at its old address: the course does not cite it directly, only what Gallup and Wikipedia say of the research.',
+    ]),
+    excluded: Object.freeze(['Gallup\'s figures beyond the three the course states', 'The Wikipedia article\'s text and diagram', 'Agency logos and seals']),
   }),
 })

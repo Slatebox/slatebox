@@ -29,6 +29,9 @@ const C = {
   tokenizer: course('tokenizer-from-scratch', 'Build a tokenizer from scratch'),
   bigrams: course('bigrams-to-mlp', 'Bigrams to an MLP: build a name generator'),
   evals: course('evals-for-llm-apps', 'Evals: how to tell if an LLM app works'),
+  lateral: course('check-before-you-share', 'Check before you share: lateral reading for students'),
+  agents: course('agents-on-your-canvas', 'Put an agent on your team\'s canvas: MCP, tools and approvals'),
+  firstWeek: course('your-first-week-here', 'Your first week here: an onboarding course you copy and make yours'),
 }
 const D = {
   lapsus: deck('lapsus-how-a-breach-happens', 'How a breach happens: the Lapsus$ story'),
@@ -62,18 +65,22 @@ export const LIBRARY_COURSE_RELATED = Object.freeze({
   'security-awareness': Object.freeze([I.phishing, D.passkeys, C.ir, C.personal]),
   'incident-response': Object.freeze([I.irCycle, D.postmortem, C.ransomware, D.csf]),
   'ransomware-tabletop': Object.freeze([C.ir, D.lapsus, D.csf, I.irCycle]),
-  'ai-literacy-at-work': Object.freeze([C.evals, I.injection, D.llmTop10, C.ai]),
+  'ai-literacy-at-work': Object.freeze([C.agents, I.injection, C.lateral, C.evals]),
   'git-for-teams': Object.freeze([I.dora, D.postmortem, I.sprint, C.threat]),
   'secure-your-startup': Object.freeze([I.soc2, D.zeroTrust, C.security, C.ransomware]),
   'threat-modeling-as-a-team': Object.freeze([I.c4, D.webTop10, C.startup, D.llmTop10]),
-  'personal-data-at-work': Object.freeze([C.security, I.phishing, I.soc2, D.passkeys]),
+  'personal-data-at-work': Object.freeze([C.security, I.phishing, C.firstWeek, D.passkeys]),
   'accessibility-for-product-teams': Object.freeze([I.contrast, D.govuk, C.git]),
   'backprop-from-scratch': Object.freeze([C.bigrams, C.gpt, C.tokenizer, I.transformer]),
   'gpt-from-scratch': Object.freeze([C.transformer, C.tokenizer, I.transformer, C.evals]),
   'transformer-visually': Object.freeze([C.gpt, I.transformer, C.tokenizer, C.ai]),
   'tokenizer-from-scratch': Object.freeze([C.gpt, C.transformer, I.transformer, I.injection]),
   'bigrams-to-mlp': Object.freeze([C.gpt, C.backprop, C.tokenizer, I.transformer]),
-  'evals-for-llm-apps': Object.freeze([I.eval, I.rag, I.injection, C.literacy]),
+  'evals-for-llm-apps': Object.freeze([I.eval, C.agents, I.injection, C.literacy]),
+  // the corpus additions of 2026-12-08; three older lists now point at them too (personal data, AI literacy, evals)
+  'check-before-you-share': Object.freeze([C.literacy, I.phishing, C.security, C.ai]),
+  'agents-on-your-canvas': Object.freeze([D.mcp, I.mcp, D.llmTop10, C.evals]),
+  'your-first-week-here': Object.freeze([C.security, D.passkeys, I.phishing, C.personal]),
 })
 
 /** The related items of a course (by its slug), most useful first; [] for a course with none listed. */

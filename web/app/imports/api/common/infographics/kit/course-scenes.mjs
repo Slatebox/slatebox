@@ -296,9 +296,132 @@ const focusScreen = scene('focus-screen', 'A clear screen, a focus ring and a ke
   }
 })
 
+// ─── Lateral reading: one page, new tabs fanning out beside it, a magnifier on the source ────
+
+const lateralTabs = scene('lateral-tabs', 'A page with new tabs fanning out beside it', ['lateral reading', 'fact checking', 'media literacy', 'misinformation', 'sources', 'sift'], () => {
+  const b = backdrop({ sun: [0, 0, 0], clouds: [[760, 110, 140]], far: 380, near: 410, ground: 418 })
+  // a browser window: frame, tab strip and lines of text
+  const win = (x, y, w, h, color, lines = 3) => group({}, [
+    contactShadow(x + w / 2, y + h + 6, w * 0.42, 6, 0.2),
+    rect(x, y, w, h, { rx: 14, ...fill('paper') }),
+    rect(x, y, w, 30, { rx: 14, ...fill(color) }),
+    rect(x, y + 16, w, 14, fill(color)),
+    ...[0, 1, 2].map((i) => circle(x + 18 + i * 16, y + 15, 4.5, { fill: '#FFFFFF', 'fill-opacity': 0.75 })),
+    ...Array.from({ length: lines }, (_, i) => rect(x + 18, y + 50 + i * 22, w - 36 - (i % 2) * 40, 10, { rx: 5, ...fill('ink', 0.35) })),
+  ])
+  return {
+    defs: [...b.defs],
+    body: [...b.body,
+      // the page in hand, dimmed: not read yet
+      circle(250, 250, 170, { ...fill('glow', 0.25), filter: 'url(#glow)' }),
+      win(110, 120, 280, 230, 'accent-1', 6),
+      rect(110, 120, 280, 230, { rx: 14, fill: SHADE, 'fill-opacity': 0.18 }),
+      // the tabs opened beside it, fanning out to the right
+      path('M396 200C450 170 500 150 540 140', stroke('paper', 4, { 'stroke-dasharray': '3 12', 'stroke-opacity': 0.8 })),
+      path('M396 240C460 240 500 240 560 240', stroke('paper', 4, { 'stroke-dasharray': '3 12', 'stroke-opacity': 0.8 })),
+      path('M396 280C450 310 500 330 540 340', stroke('paper', 4, { 'stroke-dasharray': '3 12', 'stroke-opacity': 0.8 })),
+      win(548, 70, 230, 120, 'accent-2', 2),
+      win(578, 200, 230, 120, 'accent-3', 2),
+      win(548, 330, 230, 80, 'sun', 1),
+      // the magnifier over the first new tab: who is behind this?
+      circle(800, 130, 46, stroke('ink', 12)),
+      circle(800, 130, 40, { fill: '#FFFFFF', 'fill-opacity': 0.25 }),
+      glare('M776 112C782 100 794 94 806 94', 5, 0.6),
+      path('M832 164L880 214', stroke('ink', 16)),
+      // a check mark where the sources agree
+      circle(846, 300, 26, fill('accent-3')),
+      path('M834 300L843 310L860 290', stroke('paper', 6)),
+    ],
+  }
+})
+
+// ─── An agent on the team canvas: cards and connectors, a cursor of its own, an approval gate ──
+
+const agentCanvas = scene('agent-canvas', 'An agent working on a team canvas, waiting for approval', ['agent', 'agents', 'mcp', 'model context protocol', 'tools', 'approvals', 'human in the loop'], () => {
+  const b = backdrop({ sun: [0, 0, 0], clouds: [], far: 404, near: 432 })
+  const card = (x, y, w, h, color) => group({}, [
+    contactShadow(x + w / 2, y + h + 4, w * 0.4, 5, 0.2),
+    rect(x, y, w, h, { rx: 12, ...fill('paper') }),
+    rect(x, y, 10, h, { rx: 5, ...fill(color) }),
+    rect(x + 24, y + 18, w - 48, 10, { rx: 5, ...fill('ink', 0.5) }),
+    rect(x + 24, y + 38, w - 70, 8, { rx: 4, ...fill('ink', 0.28) }),
+  ])
+  return {
+    defs: [...b.defs],
+    body: [...b.body,
+      // the canvas: a board with a faint dot grid
+      deep((a) => rect(60, 40, 840, 360, { rx: 22, ...a }), 'ink', 0.12),
+      rect(76, 56, 808, 328, { rx: 16, ...fill('paper', 0.16) }),
+      group(fill('paper', 0.35), Array.from({ length: 13 * 6 }, (_, i) => circle(120 + (i % 13) * 60, 90 + Math.floor(i / 13) * 56, 2))),
+      // the team's cards, connected
+      card(120, 100, 180, 64, 'accent-1'), card(120, 260, 180, 64, 'accent-2'), card(400, 180, 180, 64, 'accent-3'),
+      path('M300 132C350 132 360 212 400 212', stroke('paper', 4, { 'stroke-opacity': 0.8 })),
+      path('M300 292C350 292 360 212 400 212', stroke('paper', 4, { 'stroke-opacity': 0.8 })),
+      // the agent's draft card: dashed, not placed yet
+      rect(660, 110, 180, 64, { rx: 12, ...stroke('sun', 4, { 'stroke-dasharray': '10 8' }) }),
+      rect(684, 128, 120, 10, { rx: 5, ...fill('sun', 0.7) }),
+      path('M580 212C620 212 630 142 660 142', stroke('sun', 4, { 'stroke-dasharray': '3 10' })),
+      // the agent's own cursor, with a small spark
+      path('M700 210L700 262L714 250L726 274L736 270L724 246L742 244Z', { ...fill('sun'), stroke: '#FFFFFF', 'stroke-width': 3, 'stroke-linejoin': 'round' }),
+      path('M760 206L766 192L772 206L786 212L772 218L766 232L760 218L746 212Z', fill('accent-2')),
+      // the approval gate: a person's hand on Approve / Deny
+      rect(640, 300, 108, 46, { rx: 23, ...fill('accent-3') }),
+      path('M672 323L686 335L712 311', stroke('paper', 6)),
+      rect(758, 300, 108, 46, { rx: 23, ...fill('paper', 0.9) }),
+      path('M800 312L824 334M824 312L800 334', stroke('accent-1', 6)),
+      circle(560, 330, 30, fill('accent-1')),
+      path('M520 400C522 364 598 364 600 400Z', fill('accent-1')),
+    ],
+  }
+})
+
+// ─── A first week: a welcome desk with a laptop, a badge, a key and a buddy's wave ─────────────
+
+const welcomeDesk = scene('welcome-desk', 'A welcome desk ready for a new teammate', ['onboarding', 'new hire', 'first week', 'welcome', 'orientation', 'buddy'], () => {
+  const b = backdrop({ sun: [820, 110, 50], far: 360, near: 392, ground: 400 })
+  return {
+    defs: [...b.defs],
+    body: [...b.body,
+      // the desk
+      contactShadow(480, 404, 320, 10, 0.28),
+      rect(170, 300, 620, 22, { rx: 8, ...fill('metal') }),
+      rect(200, 322, 20, 80, fill('metal')), rect(740, 322, 20, 80, fill('metal')),
+      // the laptop, a welcome card on its screen
+      deep((a) => rect(300, 170, 230, 130, { rx: 12, ...a }), 'ink', 0.12),
+      rect(314, 184, 202, 104, { rx: 6, ...fill('paper') }),
+      rect(334, 204, 120, 14, { rx: 7, ...fill('accent-1') }),
+      rect(334, 230, 160, 9, { rx: 4.5, ...fill('ink', 0.35) }),
+      rect(334, 248, 130, 9, { rx: 4.5, ...fill('ink', 0.35) }),
+      path('M470 262L480 272L500 252', stroke('accent-3', 5)),
+      rect(280, 296, 270, 10, { rx: 5, ...fill('metal') }),
+      // the badge on its lanyard
+      path('M600 200C610 250 640 260 650 262', stroke('accent-2', 5)),
+      path('M700 200C690 250 660 260 650 262', stroke('accent-2', 5)),
+      contactShadow(650, 304, 40, 4, 0.2),
+      rect(620, 250, 60, 50, { rx: 8, ...fill('paper') }),
+      circle(650, 270, 10, fill('accent-2')),
+      rect(634, 286, 32, 6, { rx: 3, ...fill('ink', 0.4) }),
+      // the key (accounts and sign-in)
+      circle(240, 280, 16, stroke('sun', 7)),
+      path('M256 280H292M280 280V290M290 280V288', stroke('sun', 7)),
+      // the buddy, waving hello from the right
+      contactShadow(860, 404, 54, 6, 0.22),
+      circle(860, 250, 30, fill('accent-3')),
+      path('M812 400C812 320 832 292 860 292C888 292 908 320 908 400Z', fill('accent-3')),
+      path('M900 320C920 300 926 280 922 258', stroke('accent-3', 14)),
+      path('M926 236C934 240 938 248 934 256', stroke('paper', 4, { 'stroke-opacity': 0.8 })),
+      // a mug of welcome, still warm
+      rect(548, 262, 34, 38, { rx: 6, ...fill('accent-1') }),
+      path('M582 270C598 270 598 292 582 292', stroke('accent-1', 6)),
+      path('M558 250C552 240 564 236 558 226M572 250C566 240 578 236 572 226', stroke('paper', 3, { 'stroke-opacity': 0.7 })),
+    ],
+  }
+})
+
 /** id → KitScene rows for the courses (kit/index.mjs adds their tokens). */
 export const COURSE_SCENES = Object.freeze(Object.fromEntries([
   neuralNet, tokenTiles, attentionArcs, blockTower, bigramGrid, evalGauge, shieldRecords, phishHook, focusScreen,
+  lateralTabs, agentCanvas, welcomeDesk,
 ].map((s) => [s.id, s])))
 
 /** Fit a value to the width (used by tests to hold every scene inside its own frame). */

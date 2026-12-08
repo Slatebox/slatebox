@@ -35,6 +35,10 @@ const VIZ = 'transformer-visually'
 const TOK = 'tokenizer-from-scratch'
 const BIG = 'bigrams-to-mlp'
 const EVALS = 'evals-for-llm-apps'
+// the corpus additions of 2026-12-08
+const LATERAL = 'check-before-you-share'
+const AGENTS = 'agents-on-your-canvas'
+const FIRST_WEEK = 'your-first-week-here'
 const entryOf = (slug) => LIBRARY_COURSES.find((entry) => entry.slug === slug)
 const factsOf = (entry) => entry.steps.flatMap((step) => step.facts || [])
 const boardOf = (slate) => slate.creative?.model?.workshop
@@ -46,7 +50,9 @@ const boardOf = (slate) => slate.creative?.model?.workshop
 // course 3 of the deep AI track adds LLM
 // the tokenizer and bigrams courses add the file names their sources link (README, LICENSE), BPE, ASCII, RNN, LSTM,
 // makemore.py's own <BLANK> token on a code card, and a lecture's YouTube id
-const NAMED = new Set(['CISA', 'NIST', 'NCSC', 'MFA', 'IBM', 'GAN', 'GPT', 'GPT-1', 'GPT-2', 'GPT-3', 'GPT-4', 'BERT', 'CASP14', 'CHM', 'TED', 'EMBL-EBI', 'SIL', 'LLC', 'CSF', 'SOC', 'ISO', 'HIPAA', 'PCI', 'FISMA', 'III', 'HEAD', 'FTC', 'FBI', 'TLS', 'SPF', 'DKIM', 'DMARC', 'CSWP', 'GDPR', 'ICO', 'SAR', 'SARS', 'EUR', 'OGL', 'WCAG', 'WCAG22', 'WAI', 'AA', 'EDPB', 'EDPS', 'MLP', 'GPU', 'CPU', 'RLHF', 'SGD', 'GELU', 'LLM', 'README', 'LICENSE', 'BPE', 'ASCII', 'RNN', 'LSTM', 'BLANK', 'TCH_1BHY58I'])
+const NAMED = new Set(['CISA', 'NIST', 'NCSC', 'MFA', 'IBM', 'GAN', 'GPT', 'GPT-1', 'GPT-2', 'GPT-3', 'GPT-4', 'BERT', 'CASP14', 'CHM', 'TED', 'EMBL-EBI', 'SIL', 'LLC', 'CSF', 'SOC', 'ISO', 'HIPAA', 'PCI', 'FISMA', 'III', 'HEAD', 'FTC', 'FBI', 'TLS', 'SPF', 'DKIM', 'DMARC', 'CSWP', 'GDPR', 'ICO', 'SAR', 'SARS', 'EUR', 'OGL', 'WCAG', 'WCAG22', 'WAI', 'AA', 'EDPB', 'EDPS', 'MLP', 'GPU', 'CPU', 'RLHF', 'SGD', 'GELU', 'LLM', 'README', 'LICENSE', 'BPE', 'ASCII', 'RNN', 'LSTM', 'BLANK', 'TCH_1BHY58I',
+  // the corpus additions of 2026-12-08: a method's name (SIFT), license codes, OWASP and its entry codes, a connector, agencies
+  'SIFT', 'BY-NC-ND', 'BY-SA', 'OWASP', 'LLM01', 'LLM06', 'USB-C', 'SHRM', 'FIDO', 'CEO'])
 const textsOf = (value, out = []) => {
   if (typeof value === 'string') out.push(value)
   else if (Array.isArray(value)) value.forEach((item) => textsOf(item, out))
@@ -71,7 +77,7 @@ function rightPlacements(workshop, keys) {
 // ---- the seed content ------------------------------------------------------------------------------------------
 
 test('both courses pass checkCourse: every step\'s slate stands in, every check has a quiz board with every answer kept', () => {
-  assert.deepEqual(LIBRARY_COURSES.map((entry) => entry.slug), [AI, SECURITY, IR, RW, AI_LITERACY, GIT, STARTUP, THREAT, PRIVACY, A11Y, BACKPROP, GPT, VIZ, TOK, BIG, EVALS])
+  assert.deepEqual(LIBRARY_COURSES.map((entry) => entry.slug), [AI, SECURITY, IR, RW, AI_LITERACY, GIT, STARTUP, THREAT, PRIVACY, A11Y, BACKPROP, GPT, VIZ, TOK, BIG, EVALS, LATERAL, AGENTS, FIRST_WEEK])
   for (const entry of LIBRARY_COURSES) {
     const { content, secrets } = coursePackContent(entry)
     const course = cleanCourse({ ...content.course, path: content.course.path.map((step) => ({ ...step, slateId: step.stepId })) })
@@ -208,7 +214,7 @@ test('the startup seed publishes every library course with its answers in its ow
   let n = 0
   const newId = () => 'e' + ++n
   const first = await seedCoursePack({ ...stores, newId })
-  assert.deepEqual(first.created, [AI, SECURITY, IR, RW, AI_LITERACY, GIT, STARTUP, THREAT, PRIVACY, A11Y, BACKPROP, GPT, VIZ, TOK, BIG, EVALS].map((slug) => COURSE_PACK_PREFIX + slug))
+  assert.deepEqual(first.created, [AI, SECURITY, IR, RW, AI_LITERACY, GIT, STARTUP, THREAT, PRIVACY, A11Y, BACKPROP, GPT, VIZ, TOK, BIG, EVALS, LATERAL, AGENTS, FIRST_WEEK].map((slug) => COURSE_PACK_PREFIX + slug))
   for (const item of stores.items.docs) {
     assert.deepEqual([item.kind, item.origin, item.status, item.authorName, item.publishedVersion], ['course', 'builtin', 'published', 'Slatebox', 1])
     assert.equal(item.preview.kind, 'course')
@@ -374,7 +380,7 @@ test("every library course ships with the course player; a course held later wou
   // the catalog courses (2026-12-05) played on TEST first; the owner published everything on TEST (2026-12-06): nothing held
   assert.deepEqual([...HELD_LIBRARY_COURSES], [])
   // and since the walks of catalog wave 2 and the deep AI track on TEST (owner, 2026-12-06), those seven too
-  assert.deepEqual(SEEDED_LIBRARY_COURSES.map((entry) => entry.slug), [AI, SECURITY, IR, RW, AI_LITERACY, GIT, STARTUP, THREAT, PRIVACY, A11Y, BACKPROP, GPT, VIZ, TOK, BIG, EVALS])
+  assert.deepEqual(SEEDED_LIBRARY_COURSES.map((entry) => entry.slug), [AI, SECURITY, IR, RW, AI_LITERACY, GIT, STARTUP, THREAT, PRIVACY, A11Y, BACKPROP, GPT, VIZ, TOK, BIG, EVALS, LATERAL, AGENTS, FIRST_WEEK])
   const learnMeteor = readFileSync(new URL("../web/app/server/learn/meteor.js", import.meta.url), "utf8")
   assert.match(learnMeteor, /courses: SEEDED_LIBRARY_COURSES/)
   // a held course already published is unpublished by the next start, never deleted
@@ -386,7 +392,7 @@ test("every library course ships with the course player; a course held later wou
   const held = await seedCoursePack({ ...stores, newId, courses: SEEDED_LIBRARY_COURSES.filter((entry) => entry.slug !== SECURITY) })
   assert.deepEqual(held.unpublished, [SECURITY].map((slug) => COURSE_PACK_PREFIX + slug))
   // every other course stays published
-  for (const slug of [STARTUP, THREAT, PRIVACY, A11Y, BACKPROP, GPT, VIZ, TOK, BIG, EVALS]) assert.equal(stores.items.docs.find((item) => item.slug === slug).status, 'published', slug)
+  for (const slug of [STARTUP, THREAT, PRIVACY, A11Y, BACKPROP, GPT, VIZ, TOK, BIG, EVALS, LATERAL, AGENTS, FIRST_WEEK]) assert.equal(stores.items.docs.find((item) => item.slug === slug).status, 'published', slug)
   for (const slug of [IR, RW, AI_LITERACY, GIT]) assert.equal(stores.items.docs.find((item) => item.slug === slug).status, 'published', slug)
   assert.equal(stores.items.docs.find((item) => item.slug === SECURITY).status, "unpublished")
   assert.equal(stores.items.docs.find((item) => item.slug === AI).status, "published")

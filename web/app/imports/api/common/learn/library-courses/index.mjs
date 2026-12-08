@@ -33,8 +33,11 @@ import { TRANSFORMER_VISUALLY } from './transformer-visually.mjs'
 import { TOKENIZER_FROM_SCRATCH } from './tokenizer-from-scratch.mjs'
 import { BIGRAMS_TO_MLP } from './bigrams-to-mlp.mjs'
 import { EVALS_FOR_LLM_APPS } from './evals-for-llm-apps.mjs'
+import { CHECK_BEFORE_YOU_SHARE } from './check-before-you-share.mjs'
+import { AGENTS_ON_YOUR_CANVAS } from './agents-on-your-canvas.mjs'
+import { YOUR_FIRST_WEEK_HERE } from './your-first-week-here.mjs'
 
-export const LIBRARY_COURSES = Object.freeze([AI_2010_2026, SECURITY_AWARENESS, INCIDENT_RESPONSE, RANSOMWARE_TABLETOP, AI_LITERACY_AT_WORK, GIT_FOR_TEAMS, SECURE_YOUR_STARTUP, THREAT_MODELING_AS_A_TEAM, PERSONAL_DATA_AT_WORK, ACCESSIBILITY_FOR_PRODUCT_TEAMS, BACKPROP_FROM_SCRATCH, GPT_FROM_SCRATCH, TRANSFORMER_VISUALLY, TOKENIZER_FROM_SCRATCH, BIGRAMS_TO_MLP, EVALS_FOR_LLM_APPS])
+export const LIBRARY_COURSES = Object.freeze([AI_2010_2026, SECURITY_AWARENESS, INCIDENT_RESPONSE, RANSOMWARE_TABLETOP, AI_LITERACY_AT_WORK, GIT_FOR_TEAMS, SECURE_YOUR_STARTUP, THREAT_MODELING_AS_A_TEAM, PERSONAL_DATA_AT_WORK, ACCESSIBILITY_FOR_PRODUCT_TEAMS, BACKPROP_FROM_SCRATCH, GPT_FROM_SCRATCH, TRANSFORMER_VISUALLY, TOKENIZER_FROM_SCRATCH, BIGRAMS_TO_MLP, EVALS_FOR_LLM_APPS, CHECK_BEFORE_YOU_SHARE, AGENTS_ON_YOUR_CANVAS, YOUR_FIRST_WEEK_HERE])
 
 // Where each course sits in the public course catalog (public-catalog.mjs): one of the 12 topics (course-topics.mjs) and
 // up to 5 tags. Kept beside the entries, not in them, so a catalog change never makes a new course version.
@@ -55,6 +58,10 @@ export const LIBRARY_COURSE_CATALOG = Object.freeze({
   'tokenizer-from-scratch': Object.freeze({ topic: 'ai', tags: Object.freeze(['tokenization', 'llm', 'python']) }),
   'bigrams-to-mlp': Object.freeze({ topic: 'ai', tags: Object.freeze(['language-models', 'neural-networks', 'python']) }),
   'evals-for-llm-apps': Object.freeze({ topic: 'ai', tags: Object.freeze(['evals', 'llm', 'quality', 'agents']) }),
+  // the corpus's first items for classroom teachers and new teams (corpus audit 2026-12-08: education share of voice 0%)
+  'check-before-you-share': Object.freeze({ topic: 'society', tags: Object.freeze(['education', 'media-literacy', 'lateral-reading', 'teachers', 'misinformation']) }),
+  'agents-on-your-canvas': Object.freeze({ topic: 'ai', tags: Object.freeze(['agents', 'mcp', 'approvals', 'security', 'owasp']) }),
+  'your-first-week-here': Object.freeze({ topic: 'business', tags: Object.freeze(['onboarding', 'small-business', 'security', 'teams', 'hr']) }),
 })
 
 // What to take before a course: pre-reads.mjs (data only, for the course page)

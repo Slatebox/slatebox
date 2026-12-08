@@ -22,6 +22,9 @@ import { TRANSFORMER_VISUALLY } from '../web/app/imports/api/common/learn/librar
 import { TOKENIZER_FROM_SCRATCH } from '../web/app/imports/api/common/learn/library-courses/tokenizer-from-scratch.mjs'
 import { BIGRAMS_TO_MLP } from '../web/app/imports/api/common/learn/library-courses/bigrams-to-mlp.mjs'
 import { EVALS_FOR_LLM_APPS } from '../web/app/imports/api/common/learn/library-courses/evals-for-llm-apps.mjs'
+import { CHECK_BEFORE_YOU_SHARE } from '../web/app/imports/api/common/learn/library-courses/check-before-you-share.mjs'
+import { AGENTS_ON_YOUR_CANVAS } from '../web/app/imports/api/common/learn/library-courses/agents-on-your-canvas.mjs'
+import { YOUR_FIRST_WEEK_HERE } from '../web/app/imports/api/common/learn/library-courses/your-first-week-here.mjs'
 import { AI_2010_2026_CLASSIC, SECURITY_AWARENESS_CLASSIC } from './fixtures/classic-courses/index.mjs'
 import {
   BETTER_THAN_COLUMN, COLUMN_KINDS, COLUMN_SHARE_MAX, FIT, LENGTH_MINIMUMS, QUALITY_LIMITS, RUBRIC_KEYS, RUN_MAX, TEACHES, VARIETY_MIN, cleanUrl,
@@ -512,9 +515,9 @@ test('the security awareness course as it walked (the default script) fails vari
   for (const id of ['interaction-variety', 'column-share']) assert.ok(failed.includes(id), `${id}: ${failed}`)
 })
 
-test('the reworked library courses (A6, A7) and the catalog courses (E1, C-A1, B1, G1, F1, G2, the deep AI track) pass every interaction item: 6 kinds or more, no run of 3, columns at most 40%, each fitting its concept, something to keep', () => {
+test('the reworked library courses (A6, A7) and the catalog courses (E1, C-A1, B1, G1, F1, G2, the deep AI track, the 2026-12-08 additions) pass every interaction item: 6 kinds or more, no run of 3, columns at most 40%, each fitting its concept, something to keep', () => {
   const INTERACTION_ITEMS = ['interaction-variety', 'interaction-runs', 'column-share', 'interaction-fit', 'interaction-useful']
-  for (const entry of [AI_2010_2026, SECURITY_AWARENESS, AI_LITERACY_AT_WORK, GIT_FOR_TEAMS, SECURE_YOUR_STARTUP, THREAT_MODELING_AS_A_TEAM, PERSONAL_DATA_AT_WORK, ACCESSIBILITY_FOR_PRODUCT_TEAMS, BACKPROP_FROM_SCRATCH, GPT_FROM_SCRATCH, TRANSFORMER_VISUALLY, TOKENIZER_FROM_SCRATCH, BIGRAMS_TO_MLP, EVALS_FOR_LLM_APPS]) {
+  for (const entry of [AI_2010_2026, SECURITY_AWARENESS, AI_LITERACY_AT_WORK, GIT_FOR_TEAMS, SECURE_YOUR_STARTUP, THREAT_MODELING_AS_A_TEAM, PERSONAL_DATA_AT_WORK, ACCESSIBILITY_FOR_PRODUCT_TEAMS, BACKPROP_FROM_SCRATCH, GPT_FROM_SCRATCH, TRANSFORMER_VISUALLY, TOKENIZER_FROM_SCRATCH, BIGRAMS_TO_MLP, EVALS_FOR_LLM_APPS, CHECK_BEFORE_YOU_SHARE, AGENTS_ON_YOUR_CANVAS, YOUR_FIRST_WEEK_HERE]) {
     const result = courseQuality({ script: entry.script, minutes: entry.course.minutes, library: true, eraCheckQuestions: checkCounts(entry), eraCheckKinds: checkKinds(entry), now: NOW })
     for (const id of INTERACTION_ITEMS) assert.equal(itemOf(result, id).pass, true, `${entry.slug} ${id}: ${itemOf(result, id).detail}`)
     assert.ok(Number(/^(\d+) kinds/.exec(itemOf(result, 'interaction-variety').detail)[1]) >= 7, entry.slug)

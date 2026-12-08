@@ -1211,7 +1211,7 @@ return slatebox.library.saveDraft({ shareId, title: "Probe triage", summary: "So
   // indexable, so it is in the site's export with its canonical slatebox.com address.
   const catalogPage = await ok(`return slatebox.courses.catalog({ topic: "ai" })`);
   // (since 2026-12-06 every library course is seeded: the AI topic holds the deep AI track and AI literacy too)
-  assert.deepEqual(catalogPage.courses.map((course) => course.slug).sort(), ["ai-2010-2026", "ai-literacy-at-work", "backprop-from-scratch", "bigrams-to-mlp", "evals-for-llm-apps", "gpt-from-scratch", "tokenizer-from-scratch", "transformer-visually"]);
+  assert.deepEqual(catalogPage.courses.map((course) => course.slug).sort(), ["agents-on-your-canvas", "ai-2010-2026", "ai-literacy-at-work", "backprop-from-scratch", "bigrams-to-mlp", "evals-for-llm-apps", "gpt-from-scratch", "tokenizer-from-scratch", "transformer-visually"]);
   // (16 seeded courses make the whole shelves read longer than exec's result limit: the script returns what is checked)
   const shelves = await ok(`const read = await slatebox.courses.shelves({}); return { shelves: read.shelves.map((shelf) => ({ id: shelf.id, courses: shelf.courses.length })), continue: read.continue }`);
   assert.equal(shelves.shelves[0].id, "staff-picks");

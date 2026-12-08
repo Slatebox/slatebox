@@ -53,6 +53,10 @@ export const LIBRARY_COURSE_BADGES = Object.freeze({
   'tokenizer-from-scratch': CATALOG_COURSE_BADGES['tokenizer-from-scratch'],
   'bigrams-to-mlp': CATALOG_COURSE_BADGES['bigrams-to-mlp'],
   'evals-for-llm-apps': CATALOG_COURSE_BADGES['evals-for-llm-apps'],
+  // the corpus additions of 2026-12-08 (lateral reading for students, agents on a team canvas, a first week)
+  'check-before-you-share': CATALOG_COURSE_BADGES['check-before-you-share'],
+  'agents-on-your-canvas': CATALOG_COURSE_BADGES['agents-on-your-canvas'],
+  'your-first-week-here': CATALOG_COURSE_BADGES['your-first-week-here'],
 })
 
 /** A library item id (builtin-course-<slug>) -> its badge standards, or null. */
