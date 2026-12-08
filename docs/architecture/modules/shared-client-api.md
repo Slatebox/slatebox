@@ -13,10 +13,12 @@ Manages core application routing, state stores, fundamental client APIs, and mai
 ```mermaid
 flowchart LR
   subgraph ga_hno4uiz7xrz2["Shared client API"]
-    ga_7gpetgeczeqp["User interface components<br>Manages core routes and layouts"]
-    ga_lsrrbxg7equa["Shared integrations and models<br>Handles external services and shared…"]
-    ga_mg72cft5n2kr["App client initialization<br>Handles client startup and resource…"]
-    ga_tam6svpexuc5["Client APIs and states<br>Manages client-side collections and actions"]
+    ga_7gpetgeczeqp["Main layouts routing<br>Core layouts routes initialization UI"]
+    ga_lsrrbxg7equa["Shared common helpers<br>Kinds agents agent external integrations"]
+    ga_mg72cft5n2kr("App entry bootstrap<br>Startup prefetch pin enterprise helpers")
+    ga_obmpx2635lvo("Library infographics<br>Related infographic content")
+    ga_pfksoyy5thtm("Library decks<br>Deck listing content")
+    ga_tam6svpexuc5["Client API methods<br>Chat canvas media state collections"]
   end
   ga_7gpetgeczeqp -->|"uses"| ga_lsrrbxg7equa
   ga_7gpetgeczeqp <-->|"reads and writes / uses"| ga_tam6svpexuc5
@@ -30,4 +32,4 @@ As of Slatebox/slatebox @ df0c936.
 
 Shared client API: Manages core application routing, state stores, fundamental client APIs, and main layouts. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 
-Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, hierarchy by Stephen Copinger, website by Selot Lo.
+Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Server by YOSHA, hierarchy by Stephen Copinger.
