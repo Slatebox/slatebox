@@ -20,6 +20,13 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Highlights
+
+- On a phone, a double-tap on a note inside a group now opens that note for editing, and one finger pans a course stop from its artwork, not only from bare canvas.
+- After a trackpad scroll, a course or presentation stop turns sharp about 0.1 s after the camera lands instead of staying soft for up to 3 s.
+- The dashed arrow on trace steps (checkout-postmortem, launch-war-room, first-month, trail-crew) runs between the notes instead of through their words.
+- "Create your own" stays on one line in a narrow player.
+
 ## [2.17.4] - 2026-12-08
 
 ### Fixed
