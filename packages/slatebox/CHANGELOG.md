@@ -13,6 +13,10 @@ release's highlights.
 
 ## [Unreleased]
 
+- New installs get Slatebox 2.17.12, the release Slatebox Cloud runs (`ghcr.io/slatebox/slatebox@sha256:01d3d1f6…`,
+  built and signed by GitHub from the v2.17.12 tag), in place of 2.9.1. It adds the shared library copied from
+  Slatebox Cloud (`SLATEBOX_LIBRARY_SYNC`, `SLATEBOX_LIBRARY_ORIGIN`), which a plan now knows before the image is pulled.
+
 ## [0.5.6] - 2026-12-05
 
 ### Highlights
