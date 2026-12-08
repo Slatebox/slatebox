@@ -34,6 +34,7 @@ import usePhoneView from '../common/usePhoneView'
 import { PHONE_LIBRARY_COPY, libraryItemUrl, libraryMailto, openMadeSlateEditing, phoneLibraryPlan } from '../common/phoneView.mjs'
 import reportLibraryStep from '../components/library/libraryGrowth'
 import MadeWithSlatebox from '../components/MadeWithSlatebox'
+import LibraryNextSteps from '../components/library/LibraryNextSteps'
 import DownloadPackageButton from '../components/library/packages/DownloadPackageButton'
 import { canDownloadPackage, upstreamLine } from '../components/library/packages/packageCopy.mjs'
 import { automatedBrowser } from '../../api/common/growth.mjs'
@@ -227,8 +228,21 @@ export default function LibraryItem() {
             </Box>
           )}
           {item && item.kind !== 'recipe' && !live && <LibraryStill itemId={item.id} content={content} title={item.title} label={previewLabel(item)} height={{ xs: 260, sm: 380, md: 480 }} eager fitShape />}
+          {/* On a phone an infographic's page is mostly its picture: its action comes first, above it (corpus audit
+              2026-12-08: Open a copy sat 1.5 screens down), and a tap on the picture opens the full view to zoom in. */}
+          {chip && phoneView && item && (
+            <Stack direction="row" spacing={1} sx={{ mb: 1.5, flexWrap: 'wrap', rowGap: 1 }} data-library-phone-actions="">
+              <Button variant="contained" startIcon={<ContentCopyIcon />} onClick={() => use(null)} disabled={busy} sx={{ minHeight: 44 }} data-library-use-top="">{busy ? 'Opening…' : (phonePlan?.action || actionLabel(item.kind))}</Button>
+              {deck && <Button variant="outlined" component={RouterLink} to={deck.play} startIcon={<PlayArrowIcon aria-hidden />} aria-label={deck.playLabel} sx={{ minHeight: 44 }}>Play</Button>}
+            </Stack>
+          )}
           {/* a slate, presentation or infographic slate: the slate itself, live and read-only (an infographic is usually a tall page: shown taller) */}
-          {live && content && <LibraryLiveSlate itemId={item.id} content={content} title={item.title} label={previewLabel(item)} loadingLabel={loadingLabel(item)} height={chip ? { xs: 460, sm: 600, md: 720 } : { xs: 300, sm: 420, md: 520 }} />}
+          <Box sx={{ position: 'relative' }}>
+            {live && content && <LibraryLiveSlate itemId={item.id} content={content} title={item.title} label={previewLabel(item)} loadingLabel={loadingLabel(item)} height={chip ? { xs: 460, sm: 600, md: 720 } : { xs: 300, sm: 420, md: 520 }} />}
+            {live && content && chip && phoneView && (
+              <Box component={RouterLink} to={fullViewPath(item)} aria-label={`${item.title}: ${LIVE_SLATE_WORDS.touch}`} sx={{ position: 'absolute', inset: 0, borderRadius: 1.5 }} data-library-tap-full="" />
+            )}
+          </Box>
           {!item && <Skeleton variant="rounded" height={420} />}
           {live && (
             <Box sx={{ mt: 1, display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -255,7 +269,8 @@ export default function LibraryItem() {
               {content?.deck?.viewpoints?.length ? `${content.deck.viewpoints.length} ${content.deck.viewpoints.length === 1 ? 'step' : 'steps'}. ` : ''}Open a copy to play it, change it and present it as your own.
             </Typography>
           )}
-          {deck && (
+          {/* an infographic slate's Play sits beside Open a copy (above it on a phone) */}
+          {deck && !chip && (
             <Box sx={{ mt: 1, display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }} data-library-has-presentation="">
               <Typography variant="body2" color="text.secondary">{deck.ariaLabel}. A copy brings it along.</Typography>
               <Button size="small" variant="outlined" component={RouterLink} to={deck.play} startIcon={<PlayArrowIcon aria-hidden />} aria-label={deck.playLabel} data-library-play="">Play</Button>
@@ -292,6 +307,9 @@ export default function LibraryItem() {
                 )}
                 {item.kind === 'component' && !phonePlan && (
                   <Button variant="outlined" startIcon={<CallSplitIcon />} component={RouterLink} to={`/new#build=${encodeURIComponent(item.id)}`} data-library-branch>Branch off</Button>
+                )}
+                {chip && deck && !phoneView && (
+                  <Button variant="outlined" component={RouterLink} to={deck.play} startIcon={<PlayArrowIcon aria-hidden />} aria-label={deck.playLabel} data-library-play-top="">Play</Button>
                 )}
                 {canDownloadPackage(item) && !phoneView && <DownloadPackageButton item={item} />}
               </Stack>
@@ -347,6 +365,8 @@ export default function LibraryItem() {
           </Box>
         )}
       </Box>
+      {/* where to go next: the items that go deeper on the topic, and making one of your own (libraryNext.mjs) */}
+      {item && <LibraryNextSteps item={item} />}
       {/* "Made with Slatebox" (made-with.mjs): a published item is open to everyone. */}
       {item && <Box sx={{ display: 'flex' }}><MadeWithSlatebox surface="library" placement="inline" /></Box>}
       {item && <AddToSlateDialog open={picking} title={item.title} busy={busy} onPick={use} onClose={() => setPicking(false)} />}

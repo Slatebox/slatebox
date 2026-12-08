@@ -65,6 +65,10 @@ export default function LibraryLiveSlate({ itemId, content, title = '', height =
         // read-only: no note moves, opens, resizes or takes words; a drag anywhere pans (the engine's view-only mouse)
         events: { isReadOnly: () => true },
       })
+      // View-only: the engine's own live region says editor words ("Node added: …" for every note as the slate loads),
+      // which a reader of a library page should never hear (corpus audit 2026-12-08, #11; the presenter silences it
+      // the same way in learn mode, livePresenter.mjs). The region's label says what the slate is.
+      for (const engine of [slate, slate?.v2]) if (engine && typeof engine.announce === 'function') engine.announce = () => {}
       // the camera moves as one composited layer (gpuCamera.mjs): a pan or a zoom moves the picture on the GPU and the
       // slate is drawn again once it settles. Before the slate loads (it moves the <svg> into its layer).
       gpu = await composeCamera(slate, { storage: () => doc.defaultView?.localStorage })

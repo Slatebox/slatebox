@@ -15,8 +15,8 @@ const fact = (id, text, display, source, extra = {}) => ({ id, text, display, so
 const ref = (id) => ({ fact: id })
 
 // ─── How MCP works ─────────────────────────────────────────────────
-const MCP_SPEC = url('https://modelcontextprotocol.io/specification/2025-06-18', 'Model Context Protocol specification (2025-06-18)')
-const MCP_NEWS = url('https://www.anthropic.com/news/model-context-protocol', 'Anthropic: Introducing the Model Context Protocol')
+const MCP_SPEC = url('https://modelcontextprotocol.io/specification/2025-06-18', 'MCP specification (2025-06-18)')
+const MCP_NEWS = url('https://www.anthropic.com/news/model-context-protocol', 'Anthropic: Introducing MCP (2024)')
 
 export const HOW_MCP_WORKS = {
   slug: 'how-mcp-works',
@@ -36,8 +36,8 @@ export const HOW_MCP_WORKS = {
     facts: [
       fact('f-year', 'Year Anthropic open-sourced the Model Context Protocol', 'Nov 2024', MCP_NEWS, { value: 2024 }),
       fact('f-primitives', 'Kinds of things an MCP server offers: tools, resources and prompts', '3', MCP_SPEC, { value: 3 }),
-      fact('f-transports', 'Standard transports: stdio and Streamable HTTP', '2', url('https://modelcontextprotocol.io/specification/2025-06-18/basic/transports', 'MCP specification: Transports'), { value: 2 }),
-      fact('f-rpc', 'Message format every MCP message uses', 'JSON-RPC 2.0', url('https://modelcontextprotocol.io/specification/2025-06-18/basic', 'MCP specification: Base protocol')),
+      fact('f-transports', 'Standard transports: stdio and Streamable HTTP', '2', url('https://modelcontextprotocol.io/specification/2025-06-18/basic/transports', 'MCP spec: Transports'), { value: 2 }),
+      fact('f-rpc', 'Message format every MCP message uses', 'JSON-RPC 2.0', url('https://modelcontextprotocol.io/specification/2025-06-18/basic', 'MCP spec: Base protocol')),
     ],
     sections: [
       { id: 'hero', kind: 'hero', data: { concept: 'servers and data in the cloud, connected to an assistant', sceneId: 'data-cloud', mode: 'vector' } },
@@ -55,7 +55,7 @@ export const HOW_MCP_WORKS = {
         { label: 'Answer', note: 'Result back to chat.', icon: 'check' },
       ] } },
       { id: 'roles', kind: 'comparison', heading: 'Who does what', icon: 'users', data: {
-        columns: [{ label: 'Host' }, { label: 'Client' }, { label: 'Server', highlight: true }],
+        columns: [{ label: 'Host' }, { label: 'Client' }, { label: 'Server' }],
         rows: [
           { label: 'Talks to the person', cells: [{ mark: 'yes' }, { mark: 'no' }, { mark: 'no' }] },
           { label: 'Holds one connection', cells: [{ mark: 'no' }, { mark: 'yes' }, { mark: 'yes' }] },
@@ -94,6 +94,7 @@ export const INCIDENT_RESPONSE = {
       fact('f-rev3', 'Year NIST published SP 800-61 Rev. 3', '2025', NIST_R3, { value: 2025 }),
     ],
     sections: [
+      { id: 'hero', kind: 'hero', data: { concept: 'a storm a team prepares for and weathers', sceneId: 'water-weather', mode: 'vector' } },
       { id: 'cycle', kind: 'process', heading: 'The four phases', icon: 'refresh', data: { numbered: true, steps: [
         { label: 'Preparation', note: 'Plans, contacts, tools, practice.', icon: 'clipboard' },
         { label: 'Detection and analysis', note: 'Spot it, confirm it, size it up.', icon: 'search' },
@@ -141,6 +142,7 @@ export const SOC2_PATH = {
       fact('f-types', 'Kinds of SOC 2 report: Type I (design, at a point in time) and Type II (operating, over a period)', '2', AICPA_SOC2, { value: 2 }),
     ],
     sections: [
+      { id: 'hero', kind: 'hero', data: { concept: 'the institution an auditor reports to', sceneId: 'civic-building', mode: 'vector' } },
       { id: 'steps', kind: 'process', heading: 'The path', icon: 'flag', data: { numbered: true, steps: [
         { label: 'Scope', note: 'Which systems, people and data the report covers.', icon: 'target' },
         { label: 'Pick criteria', note: 'Security, plus any of the other four you need.', icon: 'check' },
@@ -152,9 +154,9 @@ export const SOC2_PATH = {
         { label: 'Type II report', note: 'Controls worked over the whole audit period.', icon: 'trophy' },
       ] } },
       { id: 'numbers', kind: 'stat', heading: 'What auditors test', icon: 'shield', data: { items: [
-        { label: 'criteria categories', note: 'security, availability, processing integrity, confidentiality, privacy', value: ref('f-categories') },
-        { label: 'in every report', note: 'security (the common criteria)', value: ref('f-required') },
-        { label: 'report types', note: 'Type I and Type II', value: ref('f-types') },
+        { label: 'categories an auditor can test', note: 'security, availability, processing integrity, confidentiality, privacy', value: ref('f-categories'), icon: 'grid' },
+        { label: 'category every report must include', note: 'security: the common criteria', value: ref('f-required'), icon: 'lock' },
+        { label: 'kinds of report to choose from', note: 'Type I on one date; Type II over a period', value: ref('f-types'), icon: 'document' },
       ] } },
       { id: 'footer', kind: 'footer', data: { sources: true, credit: true } },
     ],
@@ -194,9 +196,9 @@ export const LLM_EVALS = {
       { id: 'graders', kind: 'comparison', heading: 'Ways to grade an answer', icon: 'check', data: {
         columns: [{ label: 'Exact match' }, { label: 'Unit tests' }, { label: 'Model judge', highlight: true }, { label: 'People' }],
         rows: [
-          { label: 'Cheap to run', cells: [{ mark: 'yes' }, { mark: 'yes' }, { mark: 'partial' }, { mark: 'no' }] },
-          { label: 'Open-ended answers', cells: [{ mark: 'no' }, { mark: 'partial' }, { mark: 'yes' }, { mark: 'yes' }] },
-          { label: 'Same score every run', cells: [{ mark: 'yes' }, { mark: 'yes' }, { mark: 'partial' }, { mark: 'no' }] },
+          { label: 'Cost to run', cells: [{ mark: 'text', text: 'Low' }, { mark: 'text', text: 'Low' }, { mark: 'text', text: 'Some' }, { mark: 'text', text: 'High' }] },
+          { label: 'Open-ended answers', cells: [{ mark: 'text', text: 'No' }, { mark: 'text', text: 'Code only' }, { mark: 'text', text: 'Yes' }, { mark: 'text', text: 'Yes' }] },
+          { label: 'Same score every run', cells: [{ mark: 'text', text: 'Yes' }, { mark: 'text', text: 'Yes' }, { mark: 'text', text: 'Mostly' }, { mark: 'text', text: 'No' }] },
         ],
       } },
       { id: 'benchmarks', kind: 'stat', heading: 'Public benchmarks, by size', icon: 'book', data: { items: [
@@ -220,7 +222,7 @@ export const OKRS_VS_KPIS = {
   description: 'An infographic comparing objectives and key results (OKRs) with key performance indicators (KPIs): what each is for, how often it changes, how it is scored, and how a KPI that slips becomes next quarter’s OKR. With Google’s guidance on scoring stretch goals.',
   tags: ['okr', 'okrs', 'kpi', 'kpis', 'goals', 'metrics', 'planning', 'strategy', 'management'],
   category: 'track',
-  look: { styleId: 'bold-navy', layout: 'grid', frame: 'portrait' },
+  look: { styleId: 'friendly', layout: 'stack', frame: 'portrait' },
   content: {
     v: 1,
     kicker: 'Goals, compared',
@@ -234,6 +236,7 @@ export const OKRS_VS_KPIS = {
       fact('f-kr', 'Key results per objective that John Doerr’s team suggests', '3–5', WHAT_MATTERS, { value: 3 }),
     ],
     sections: [
+      { id: 'hero', kind: 'hero', data: { concept: 'a team climbing toward a summit goal', sceneId: 'growth-summit', mode: 'vector' } },
       { id: 'compare', kind: 'comparison', heading: 'Side by side', icon: 'scale', data: {
         columns: [{ label: 'OKR', highlight: true }, { label: 'KPI' }],
         rows: [
@@ -244,10 +247,8 @@ export const OKRS_VS_KPIS = {
           { label: 'Watched all year', cells: [{ mark: 'no' }, { mark: 'yes' }] },
         ],
       } },
-      { id: 'numbers', kind: 'stat', heading: 'Rules of thumb', icon: 'target', data: { items: [
-        { label: 'a good stretch score', note: 'hitting 100% means it was too easy', value: ref('f-sweet') },
-        { label: 'key results per objective', note: 'each one measurable, no more', value: ref('f-kr') },
-        { label: 'OKRs reach Google', note: 'brought by John Doerr', value: ref('f-google') },
+      { id: 'sweet', kind: 'ring', heading: 'A good stretch score', icon: 'target', data: { items: [
+        { label: 'of a key result reached is Google’s sweet spot', note: 'Hitting 100% every time means the goal was too easy. Keep key results few, and each one measurable.', value: ref('f-sweet'), icon: 'flag' },
       ] } },
       { id: 'together', kind: 'process', heading: 'How they work together', icon: 'refresh', data: { numbered: true, steps: [
         { label: 'Watch KPIs', note: 'Revenue, churn, uptime.', icon: 'search' },
@@ -294,11 +295,6 @@ export const SPRINT_ONE_PAGE = {
         { when: 'Near the end', label: 'Sprint Review', note: 'Show the work, adjust the backlog.', value: ref('f-review') },
         { when: 'Last', label: 'Retrospective', note: 'Improve how the team works.', value: ref('f-retro') },
       ] } },
-      { id: 'boxes', kind: 'bar', heading: 'Time boxes, one-month sprint', icon: 'clock', data: { orientation: 'horizontal', highlight: 0, items: [
-        { label: 'Sprint Planning', value: ref('f-plan') },
-        { label: 'Sprint Review', value: ref('f-review') },
-        { label: 'Retrospective', value: ref('f-retro') },
-      ] } },
       { id: 'team', kind: 'stat', heading: 'The team and its tools', icon: 'users', data: { items: [
         { label: 'longest sprint', note: 'shorter is fine', value: ref('f-length') },
         { label: 'accountabilities', note: 'Product Owner, Scrum Master, Developers', value: ref('f-roles') },
@@ -333,15 +329,12 @@ export const DORA_FOUR_KEYS = {
       fact('f-stability', 'Of the four keys, metrics of stability', '2', DORA, { value: 2 }),
     ],
     sections: [
-      { id: 'keys', kind: 'comparison', heading: 'The four keys', icon: 'gear', data: {
-        columns: [{ label: 'What it measures' }, { label: 'Kind', highlight: true }],
-        rows: [
-          { label: 'Deployment frequency', cells: [{ mark: 'text', text: 'How often you ship' }, { mark: 'text', text: 'Speed' }] },
-          { label: 'Change lead time', cells: [{ mark: 'text', text: 'Commit to production' }, { mark: 'text', text: 'Speed' }] },
-          { label: 'Change failure rate', cells: [{ mark: 'text', text: 'Deploys that need a fix' }, { mark: 'text', text: 'Stability' }] },
-          { label: 'Recovery time', cells: [{ mark: 'text', text: 'Failed deploy to healthy' }, { mark: 'text', text: 'Stability' }] },
-        ],
-      } },
+      { id: 'keys', kind: 'process', heading: 'The four keys: two for speed, two for stability', icon: 'gear', data: { numbered: false, steps: [
+        { label: 'Deployment frequency', note: 'Speed: how often you ship.', icon: 'rocket' },
+        { label: 'Change lead time', note: 'Speed: commit to production.', icon: 'clock' },
+        { label: 'Change failure rate', note: 'Stability: deploys that need a fix.', icon: 'warning' },
+        { label: 'Recovery time', note: 'Stability: failed deploy to healthy.', icon: 'refresh' },
+      ] } },
       { id: 'numbers', kind: 'stat', heading: 'Two of each', icon: 'scale', data: { items: [
         { label: 'keys in all', note: 'read together, never one alone', value: ref('f-keys') },
         { label: 'for speed', note: 'how fast changes reach people', value: ref('f-throughput') },
@@ -416,7 +409,7 @@ export const WCAG_CONTRAST = {
 // and content stay as they are.
 
 // ─── RAG vs fine-tuning ────────────────────────────────────────────
-const RAG_PAPER = url('https://arxiv.org/abs/2005.11401', 'Lewis et al., Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks (2020)')
+const RAG_PAPER = url('https://arxiv.org/abs/2005.11401', 'Lewis et al., Retrieval-Augmented Generation for NLP (2020)')
 const LORA_PAPER = url('https://arxiv.org/abs/2106.09685', 'Hu et al., LoRA: Low-Rank Adaptation of Large Language Models (2021)')
 
 export const RAG_VS_FINE_TUNING = {
@@ -440,14 +433,14 @@ export const RAG_VS_FINE_TUNING = {
       fact('f-lora-memory', 'How many times less GPU memory LoRA needs than full fine-tuning of GPT-3 175B', '3', LORA_PAPER, { value: 3 }),
     ],
     sections: [
-      { id: 'hero', kind: 'hero', data: { concept: 'a library of documents a model looks things up in', sceneId: 'civic-building', mode: 'vector' } },
+      { id: 'hero', kind: 'hero', data: { concept: 'stored documents a model retrieves from at answer time', sceneId: 'data-cloud', mode: 'vector' } },
       { id: 'compare', kind: 'comparison', heading: 'Side by side', icon: 'scale', data: {
         columns: [{ label: 'RAG', highlight: true }, { label: 'Fine-tuning' }],
         rows: [
-          { label: 'Adds new facts', cells: [{ mark: 'yes' }, { mark: 'partial' }] },
-          { label: 'Changes tone and format', cells: [{ mark: 'partial' }, { mark: 'yes' }] },
-          { label: 'Updates without training', cells: [{ mark: 'yes' }, { mark: 'no' }] },
-          { label: 'Can cite its sources', cells: [{ mark: 'yes' }, { mark: 'no' }] },
+          { label: 'Adds new facts', cells: [{ mark: 'text', text: 'Yes, at answer time' }, { mark: 'text', text: 'Some, not reliably' }] },
+          { label: 'Changes tone and format', cells: [{ mark: 'text', text: 'A little' }, { mark: 'text', text: 'Yes' }] },
+          { label: 'Updates without training', cells: [{ mark: 'text', text: 'Yes' }, { mark: 'text', text: 'No' }] },
+          { label: 'Can cite its sources', cells: [{ mark: 'text', text: 'Yes' }, { mark: 'text', text: 'No' }] },
         ],
       } },
       { id: 'numbers', kind: 'stat', heading: 'From the papers', icon: 'book', data: { items: [
@@ -478,7 +471,7 @@ export const TRANSFORMER_READS = {
   description: 'An infographic of how a transformer language model reads text: split it into tokens, turn each into a vector, add its position, let every token attend to the others, mix through layers, and predict what comes next. With the original model’s layers, heads and width, and three milestones from 2017 to 2020.',
   tags: ['transformer', 'attention', 'llm', 'ai', 'tokens', 'embeddings', 'gpt', 'bert', 'deep learning'],
   category: 'learn',
-  look: { styleId: 'bold-navy', layout: 'stack', frame: 'portrait' },
+  look: { styleId: 'editorial', layout: 'stack', frame: 'portrait' },
   content: {
     v: 1,
     kicker: 'Models, explained',
@@ -541,6 +534,7 @@ export const PHISHING_KILL_CHAIN = {
     facts: [
       fact('f-ic3-phish', 'Phishing and spoofing complaints to the FBI’s IC3 in 2024, the most of any type', '193,407', IC3_2024, { value: 193407 }),
       fact('f-ic3-all', 'All complaints to the FBI’s IC3 in 2024', '859,532', IC3_2024, { value: 859532 }),
+      fact('f-ic3-share', 'Phishing and spoofing complaints as a share of all 2024 IC3 complaints (193,407 of 859,532, worked out from the report)', '22.5%', IC3_2024, { value: 22.5, unit: '%' }),
       fact('f-cisa-year', 'Year CISA, NSA, FBI and MS-ISAC published joint guidance on stopping phishing', '2023', CISA_PHISHING, { value: 2023 }),
     ],
     sections: [
@@ -553,7 +547,10 @@ export const PHISHING_KILL_CHAIN = {
         { label: 'Stolen sign-in', note: 'Password or code taken. Break it: passkeys.', icon: 'key' },
         { label: 'Acting as you', note: 'Mail, money, data. Break it: alerts, least access.', icon: 'lock' },
       ] } },
-      { id: 'numbers', kind: 'stat', heading: 'How common it is', icon: 'warning', data: { items: [
+      { id: 'share', kind: 'ring', heading: 'How common it is', icon: 'warning', data: { items: [
+        { label: 'of all complaints to the FBI in 2024 were phishing or spoofing', note: 'The most of any type: 193,407 of 859,532.', value: ref('f-ic3-share'), icon: 'mail' },
+      ] } },
+      { id: 'numbers', kind: 'stat', heading: 'The counts', icon: 'flag', data: { items: [
         { label: 'phishing complaints', note: 'FBI IC3, 2024, the top type', value: ref('f-ic3-phish') },
         { label: 'complaints of every kind', note: 'FBI IC3, 2024', value: ref('f-ic3-all') },
         { label: 'joint guidance', note: 'stop it at phase one', value: ref('f-cisa-year') },
@@ -686,7 +683,7 @@ export const PROMPT_INJECTION = {
       fact('f-named', 'Year the term prompt injection was coined, on Simon Willison’s blog', '2022', WILLISON, { value: 2022 }),
     ],
     sections: [
-      { id: 'hero', kind: 'hero', data: { concept: 'a lab bench where an attack is tested', sceneId: 'science-lab', mode: 'vector' } },
+      { id: 'hero', kind: 'hero', data: { concept: 'a road with checkpoints that stop an attack', sceneId: 'road-ahead', mode: 'vector' } },
       { id: 'how', kind: 'process', heading: 'How an attack works', icon: 'warning', data: { numbered: true, steps: [
         { label: 'Plant', note: 'Hide orders in a page, email or file.', icon: 'pen' },
         { label: 'Read', note: 'The app feeds it to the model.', icon: 'document' },

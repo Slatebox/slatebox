@@ -339,6 +339,11 @@ export function sourceList(facts, used) {
 const BADGE_ROOM = 28
 const BADGE_WIDE = 140
 const BADGE_CLEAR = 32
+// How much wider than measured a linked citation's words are given room for (a browser's face can set them wider).
+const CITE_SLACK = 1.08
+// How far a row under a linked note tucks into it: little enough that the badge (4 to 28 down from the note's top)
+// clears the words of the row above, and the words below clear that row's badge.
+const BADGE_TUCK = 4
 /**
  * How much wider a linked note is drawn than its words need (width: the note's width without a link): past the badge
  * on a narrow note, or the room the engine takes on both sides of a wide one. always: a note whose words reach its
@@ -365,7 +370,8 @@ export const footer = defineKind('footer', {
     if (data.note) {
       const n = textPart(ctx, { slot: 'note', index: 0, role: 'footer', text: data.note, style: muted, color: ctx.theme.colors.inkMuted, x: box.x, y, w: left })
       parts.push(n)
-      y += n.h - STACK
+      // the citations under it carry link badges at their top right: they keep clear of the note's words
+      y += n.h - (data.sources === false ? STACK : BADGE_TUCK)
     }
     // The sources as numbered citation notes ([1] Title), each linked to its source's address, flowing in rows.
     const cites = data.sources === false ? [] : sourceList(ctx.facts, ctx.usedFacts || [])
@@ -375,20 +381,29 @@ export const footer = defineKind('footer', {
       const items = [{ slot: 'sources', index: 0, text: label }, ...cites.map((c) => ({ slot: 'cite', index: c.n - 1, text: `[${c.n}] ${c.name}`, url: c.url }))]
       let x = box.x
       let rowH = 0
+      let rowLinked = false
       for (const item of items) {
-        // a linked citation leaves the engine's link badge its room (linkRoom), so its words neither wrap nor sit under it
-        const room = item.url ? linkRoom(Math.ceil(measure(ctx, item.text, cap, 2000).width) + 4 + 2 * TEXT_PAD) : 0
-        const w = Math.min(left - room, Math.ceil(measure(ctx, item.text, cap, 2000).width) + 4)
+        // a linked citation leaves the engine's link badge its room (linkRoom), so its words neither wrap nor sit under
+        // it; its words get a little slack (CITE_SLACK), since a browser's face can set them a touch wider than measured
+        // (corpus audit 2026-12-08: the last citation was cut off, "...Phase One (202")
+        const words = Math.ceil(measure(ctx, item.text, cap, 2000).width * (item.url ? CITE_SLACK : 1)) + 4
+        const room = item.url ? linkRoom(words + 2 * TEXT_PAD) : 0
+        const w = Math.min(left - room, words)
+        // notes sit side by side without touching: each note is its words plus the engine's pad on both sides
         if (x > box.x && x + w + room > box.x + left) {
           x = box.x
-          y += rowH - STACK
+          // a row of linked citations is not stacked into the one above: each badge sits at its note's top right, so
+          // a tucked row put its badges over the words above (corpus audit 2026-12-08: arrows over the citation text)
+          y += rowH - (rowLinked || item.url ? BADGE_TUCK : STACK)
           rowH = 0
+          rowLinked = false
         }
         const t = textPart(ctx, { slot: item.slot, index: item.index, role: 'source', text: item.text, style: cap, color: ctx.theme.colors.ink, x, y, w })
         if (item.url) t.note = { ...t.note, width: t.note.width + room, style: { ...t.note.style, link: item.url } }
         parts.push(t)
         rowH = Math.max(rowH, t.h)
-        x += w + room + gap
+        rowLinked = rowLinked || Boolean(item.url)
+        x += w + room + 2 * TEXT_PAD + gap
       }
       y += rowH
     }
