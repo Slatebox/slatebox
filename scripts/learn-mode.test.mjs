@@ -30,7 +30,8 @@ const { camera: _journeys, ...CLASSIC } = AI.script
 const COURSE = forClient(compileCourse(CLASSIC, { path: AI.steps }))
 const SLATE = COURSE.slates[0]
 const TOUR = { ...COURSE.tour, steps: COURSE.tour.steps.filter((s) => s.slate === SLATE.key) }
-const firstGate = TOUR.steps.findIndex((s) => s.gate)
+// the first gate that holds Next (an ungraded stance asks but never holds: its gate is soft, course-compile.mjs SOFT_KINDS)
+const firstGate = TOUR.steps.findIndex((s) => s.gate && !s.gate.soft)
 const passedGate = TOUR.steps.findIndex((s) => s.gate?.need === 'passed')
 const exploreStop = TOUR.steps.findIndex((s) => s.explore)
 const wait = (ms = 50) => new Promise((resolve) => setTimeout(resolve, ms))

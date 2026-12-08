@@ -376,6 +376,14 @@ const checkMark = (step, ctx) => step.passMark ?? ctx.checks.get(step.pathStepId
  * its reveal slot (a walked version: its callout joined to the question by a line). opts: { built (the board, when the caller built it: a check group's question), prompt, extra (more
  * fields on the board record) }. A round 2 board is drawn at its builder's natural size; a classic one is measured.
  */
+/** Ungraded opinion kinds: their stop's gate is soft (gateOpen in learnMode.mjs: Next never waits on them). */
+export const SOFT_KINDS = Object.freeze(new Set(['spectrum']))
+/**
+ * Whether a station only asks the learner's view (no right answer): a spectrum, or a ranking with no secret order
+ * ("what do you most want from this course?"). Its gate is soft: answer and see the class, or go on.
+ */
+export const softStation = (step) => SOFT_KINDS.has(step?.kind) || (step?.kind === 'rank' && step.answer === undefined)
+
 function stationCell(step, era, ctx, minWidth, spec = STATION_KINDS[step.kind], opts = {}) {
   const c = cell()
   const p = era.palette, T = ctx.T, L = looks(p, T)
@@ -435,8 +443,12 @@ function stationCell(step, era, ctx, minWidth, spec = STATION_KINDS[step.kind], 
   })
   c.answers = { boardId, keys: built.keys, release: built.release }
   c.width = width; c.height = height
-  // Next held here points at the question: the board's own instruction line pulses (a walked version's callout does)
-  c.stops.set(step.id, { box: { x: 0, y: 0, width, height }, gate: { component: boardId, need, ...(callouts && { callout: id('callout') }) } })
+  // Next held here points at the question: the board's own instruction line pulses (a walked version's callout does).
+  // An ungraded stance (a spectrum: "how sure are you?"; a ranking with no right order) never holds Next: the learner may
+  // answer and see the class, or go on (soft). 79% of PROD learners stopped by step 4, the opening confidence spectrum
+  // whose Next read "Answer to continue" (corpus audit 2026-12-08). Graded questions keep their gate.
+  const soft = softStation(step)
+  c.stops.set(step.id, { box: { x: 0, y: 0, width, height }, gate: { component: boardId, need, ...(soft && { soft: true }), ...(callouts && { callout: id('callout') }) } })
   // the same station on a phone (course-phone.mjs): its own notes and its board, laid out again for a narrow screen
   const phone = phoneStation({ ids: { plate: id('plate'), ...(callouts && { callout: id('callout') }), prompt: id('prompt'), ...(revealNote && { reveal: revealNote }) }, prompt, promptLook, model: built.model, style, ...(callouts && { callout: spec.callout }) })
   c.phoneStation = { ...phone, boardId }

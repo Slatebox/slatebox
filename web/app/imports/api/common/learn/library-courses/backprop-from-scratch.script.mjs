@@ -88,70 +88,70 @@ export function backpropScript(path) {
     }),
   }
   const steps = [
-    chapter('ch-open', 'opening', 'derivatives', 'A Slatebox course', 'Backprop from scratch', { scene: 'science-lab', alt: 'A workbench: we build the engine ourselves.' },
+    chapter('ch-open', 'opening', 'derivatives', 'A Slatebox course', 'Backprop from scratch', { scene: 'neural-net', alt: 'Three layers of linked nodes, the gradient flowing back from the output to the input.' },
       'Seven lessons on a tiny engine you can read in one sitting: derivatives, the expression graph, the chain rule by hand and in code, a neural network, and the loop that trains it. Each lesson has its lecture segment, the real code and a check.'),
     // where you start, on a line; the last step draws how far you moved
     spectrum('q-start-confidence', 'derivatives', 'opening', 'Before we start: how well could you explain backpropagation to a teammate?', ['Not at all', 'Line by line'], { title: 'How sure are you?' }),
     rank('q-want', 'derivatives', 'opening', 'What do you most want from this course?', ['Read training code with confidence', 'Debug a model that will not learn', 'Explain backprop to my team', 'Build a small network myself'], { title: 'Rank it, then see the class', direction: 'most wanted first' }),
     // ---- lesson 1
     chapter('ch-derivatives', 'derivatives', 'derivatives', 'Lesson 1', 'What a derivative tells you', { scene: 'learning', alt: 'Books under a lamp: one number, and how it moves.' }),
-    segment('derivatives', 'derivatives', L(488, 1149), 'Watch: derivatives, one input then several', 'Derivatives of a simple function, then of several inputs.'),
     predict('q-predict-sign', 'derivatives', 'derivatives', 'y = a * b, with a = 2 and b = -3. You nudge a up by a tiny amount. What does y do?',
       ['Goes down, about 3 times the nudge', 'Goes up, about 3 times the nudge', 'Goes down, about 2 times the nudge', 'Stays the same'],
       'Goes down, about 3 times the nudge',
       'a.grad is b, which is -3: y moves 3 times as far as the nudge, the other way. A product passes each input the other input\'s value; the card shows the same idea for a power.',
       'bp-f4', [A.engine.url]),
     X.derivatives,
+    segment('derivatives', 'derivatives', L(488, 1149), 'Go deeper, watch: derivatives, one input then several', 'Derivatives of a simple function, then of several inputs.'),
     eraCheck('derivatives', 'check-derivatives', 'Check: what a derivative tells you'),
     // ---- lesson 2
     chapter('ch-graph', 'graph', 'value-graph', 'Lesson 2', 'A value that remembers where it came from', { scene: 'data-cloud', alt: 'Linked points: every result keeps its inputs.' }),
-    segment('value-graph', 'graph', L(1149, 1930), 'Watch: the Value object and its graph', 'The core Value object of micrograd, and drawing its graph.'),
     X.graph,
+    segment('value-graph', 'graph', L(1149, 1930), 'Go deeper, watch: the Value object and its graph', 'The core Value object of micrograd, and drawing its graph.'),
     eraCheck('graph', 'check-value-graph', 'Check: a value that remembers'),
     // ---- lesson 3
     chapter('ch-by-hand', 'by-hand', 'backprop-by-hand', 'Lesson 3', 'Backprop by hand', { scene: 'science-lab', alt: 'A workbench: one operation at a time.' }),
-    segment('backprop-by-hand', 'by-hand', L(1930, 4142), 'Watch: backpropagation by hand', 'Two manual examples: a small expression, then a neuron.'),
     // the forward pass first, on a number line: the backward pass starts from this graph's values
     estimate('q-forward-L', 'backprop-by-hand', 'by-hand', 'First the forward pass. a = 2, b = -3, c = 10, f = -2. What is L = (a * b + c) * f?', {
       range: [-20, 20], unit: 'number', format: 'plain', answer: -8, tolerance: { kind: 'abs', full: 0, half: 2 },
       reveal: 'a * b = -6, plus 10 is 4, times -2 is -8. Now walk the gradients back from L.', factId: 'bp-f6', title: 'Estimate it',
     }),
     X.byHand,
+    segment('backprop-by-hand', 'by-hand', L(1930, 4142), 'Go deeper, watch: backpropagation by hand', 'Two manual examples: a small expression, then a neuron.'),
     eraCheck('by-hand', 'check-backprop-by-hand', 'Check: backprop by hand'),
     // ---- lesson 4
     chapter('ch-automatic', 'automatic', 'backward-automatic', 'Lesson 4', 'Make it automatic', { scene: 'road-ahead', alt: 'A road back to the start.' }),
-    segment('backward-automatic', 'automatic', L(4142, 5225), 'Watch: backward for each operation, then for the graph', 'Backward per operation, topological sort, and a bug when a node is used twice.'),
     predict('q-predict-plus-equals', 'backward-automatic', 'automatic', 'b = a + a, then b.backward(). If each _backward set grad with = instead of +=, what would a.grad be?',
       ['1', '2', '0', '4'],
       '1',
       'With =, the second input\'s update overwrites the first, so a.grad = 1. micrograd adds with +=, so a.grad = 2, which is right: b = 2a.',
       'bp-f13', [A.engine.url]),
     X.automatic,
+    segment('backward-automatic', 'automatic', L(4142, 5225), 'Go deeper, watch: backward for each operation, then for the graph', 'Backward per operation, topological sort, and a bug when a node is used twice.'),
     eraCheck('automatic', 'check-backward-automatic', 'Check: make it automatic'),
     // ---- lesson 5
     chapter('ch-pytorch', 'pytorch', 'pytorch', 'Lesson 5', 'The same thing in PyTorch', { scene: 'city-skyline', alt: 'A skyline: the same rule, at scale.' }),
-    segment('pytorch', 'pytorch', L(5971, 6235), 'Watch: the same thing in PyTorch', 'Doing the same computation in PyTorch, for comparison.'),
     spectrum('q-scalars', 'pytorch', 'pytorch', 'Where would you rather track down a wrong gradient first?', ['In scalars, like micrograd', 'In tensors, like PyTorch']),
     X.pytorch,
+    segment('pytorch', 'pytorch', L(5971, 6235), 'Go deeper, watch: the same thing in PyTorch', 'Doing the same computation in PyTorch, for comparison.'),
     eraCheck('pytorch', 'check-pytorch', 'Check: the same thing in PyTorch'),
     // ---- lesson 6
     chapter('ch-network', 'network', 'neural-net', 'Lesson 6', 'A neural network from neurons', { scene: 'team-meeting', alt: 'Many hands at one table.' }),
-    segment('neural-net', 'network', L(6235, 7272), 'Watch: a neural network library in micrograd', 'Building a multi-layer perceptron, a tiny dataset and its loss, and gathering the parameters.'),
     estimate('q-neuron-params', 'neural-net', 'network', 'Warm up: Neuron(3) takes 3 inputs. How many parameters does it hold?', {
       range: [0, 10], unit: 'number', format: 'plain', answer: 4, tolerance: { kind: 'abs', full: 0, half: 1 },
       reveal: 'Three weights, one per input, and one bias: 4. Now count a whole network.', factId: 'bp-f17', title: 'Estimate it',
     }),
     X.network,
+    segment('neural-net', 'network', L(6235, 7272), 'Go deeper, watch: a neural network library in micrograd', 'Building a multi-layer perceptron, a tiny dataset and its loss, and gathering the parameters.'),
     eraCheck('network', 'check-neural-net', 'Check: a neural network from neurons'),
     // ---- lesson 7
     chapter('ch-training', 'training', 'train-it', 'Lesson 7', 'Train it', { scene: 'growth-summit', alt: 'A path climbing to a summit.' }),
-    segment('train-it', 'training', L(7272, 8206), 'Watch: training the network', 'Gradient descent by hand, training the network, and a summary.'),
     predict('q-predict-zero-grad', 'train-it', 'training', 'You leave model.zero_grad() out of the training loop. What happens to the gradients from step to step?',
       ['They pile up, step after step', 'They reset on their own', 'They all become 0', 'Nothing changes'],
       'They pile up, step after step',
       'Every _backward adds with +=, so without zero_grad each step\'s gradients land on top of the last step\'s, and the updates go wrong.',
       'bp-f22', [A.nn.url]),
     X.training,
+    segment('train-it', 'training', L(7272, 8206), 'Go deeper, watch: training the network', 'Gradient descent by hand, training the network, and a summary.'),
     segment('train-it', 'training', { ...LECTURES.backpropNinja(781, 6924) }, 'Stretch: backprop through tensors', 'Stretch: the same chain rule by hand through a real network\'s tensors, exercises 1 to 4.', '-ninja'),
     eraCheck('training', 'check-train-it', 'Check: train it'),
     // ---- closing

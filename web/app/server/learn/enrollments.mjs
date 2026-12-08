@@ -40,6 +40,8 @@ import {
 } from './component-answers.mjs'
 import { cleanBeat, cleanCam, continuePlace, mergeEnrollment, nearestStop, pickAnswer, stepOfStop, stopOrder } from '../../imports/api/common/learn/course-resume.mjs'
 import { choicePlacements, nextCourse, ratingOf, readRecallAnswers, recallDeck, starsOfPlacements } from '../../imports/api/common/learn/recall.mjs'
+import { relatedCourseSlugs } from '../../imports/api/common/learn/library-courses/related.mjs'
+import { COURSE_PACK_PREFIX } from './course-pack.mjs'
 import { badgeView, CERTIFICATE_POLICY, heldOf, policyHeldMessage } from './certificates.mjs'
 import { assessmentPolicy, assessmentView, attemptWindow, isAssessment, passedWithinRules, untilWords } from '../../imports/api/common/learn/assessment.mjs'
 
@@ -626,12 +628,15 @@ export function createEnrollments({
   const ownCourse = (item, learner) => Boolean(item.authorId && item.authorId === (learner.userId || learner.guestId))
   const learnerDocs = (learner) => enrollments.find(learner.userId ? { $or: [{ userId: learner.userId }, { guestId: learner.userId }] } : { guestId: learner.guestId }).toArray()
 
-  // The finale's Next course: same topic (the course record's topic), 15 minutes or less, public, not started.
+  // The finale's Next course: same topic (the course record's topic), 15 minutes or less, public, not started; else a
+  // built-in course's related courses (library-courses/related.mjs), else the topic's best (recall.mjs nextCourse).
   async function nextFor(item, learner) {
     const topic = item.course?.topic
-    if (!topic) return null
+    const related = String(item._id).startsWith(COURSE_PACK_PREFIX) ? relatedCourseSlugs(String(item._id).slice(COURSE_PACK_PREFIX.length)).map((slug) => COURSE_PACK_PREFIX + slug) : []
+    if (!topic && !related.length) return null
     // bounded: a topic with many courses reads at most this many (the finale opens on every course state)
-    const found = (await items.find({ kind: 'course', status: 'published', 'course.topic': topic, 'course.visibility': { $ne: 'unlisted' }, _id: { $ne: item._id } }, { limit: 50 }).toArray())
+    const which = [...(topic ? [{ 'course.topic': topic }] : []), ...(related.length ? [{ _id: { $in: related } }] : [])]
+    const found = (await items.find({ kind: 'course', status: 'published', 'course.visibility': { $ne: 'unlisted' }, _id: { $ne: item._id }, ...(which.length === 1 ? which[0] : { $or: which }) }, { limit: 50 }).toArray())
     if (!found.length) return null
     const started = (await learnerDocs(learner)).map((d) => d.itemId)
     const candidates = []
@@ -640,7 +645,7 @@ export function createEnrollments({
       if (!Number.isFinite(minutes) || minutes <= 0) minutes = Number((await versions.findOne({ itemId: c._id, n: c.publishedVersion }))?.content?.course?.minutes)
       candidates.push({ id: c._id, slug: c.slug || c._id, title: c.title, topic: c.course?.topic, minutes, status: c.status, visibility: c.course?.visibility || 'public', hidden: Boolean(c.course?.reports?.hiddenAt), stats: c.course?.stats })
     }
-    return nextCourse({ current: { id: item._id, topic }, candidates, started })
+    return nextCourse({ current: { id: item._id, topic }, candidates, started, related })
   }
 
   // The finale's rating board answers through the one rate (course-moderation.mjs, as courses.rate): its rules (a learner

@@ -76,6 +76,8 @@ export function stopBoards(step) {
 export function gateOpen(step, index, { isMet = null, state = new Map() } = {}) {
   const gate = step?.gate
   if (!gate?.component) return true
+  // a soft gate (an ungraded stance: course-compile.mjs SOFT_KINDS) asks, and never holds Next
+  if (gate.soft === true) return true
   const own = state.get(String(gate.component)) || {}
   if (typeof isMet === 'function') return Boolean(isMet(step, index, own))
   return gate.need === 'passed' ? Boolean(own.passed) : Boolean(own.answered || own.passed)

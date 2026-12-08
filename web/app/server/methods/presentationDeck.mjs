@@ -295,7 +295,8 @@ function learnStepFields(step) {
   const gate = step.gate
   if (gate && typeof gate === 'object' && token(gate.component) && LEARN_NEED.includes(gate.need)) {
     // a check group's gate (course-compile.mjs) names its era check: the server grades the group's summed points there
-    out.gate = { component: gate.component, need: gate.need, ...(token(gate.callout) ? { callout: gate.callout } : {}), ...(token(gate.group) ? { group: gate.group } : {}) }
+    // a soft gate (an ungraded stance, course-compile.mjs softStation) asks and never holds Next
+    out.gate = { component: gate.component, need: gate.need, ...(gate.soft === true ? { soft: true } : {}), ...(token(gate.callout) ? { callout: gate.callout } : {}), ...(token(gate.group) ? { group: gate.group } : {}) }
   }
   if (step.effect && typeof step.effect === 'object' && token(step.effect.node) && token(step.effect.kind, 24)) out.effect = { node: step.effect.node, kind: step.effect.kind }
   if (token(step.pathStepId)) out.pathStepId = step.pathStepId

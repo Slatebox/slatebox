@@ -120,7 +120,7 @@ export function accessibilityScript(path) {
     }),
   }
   const steps = [
-    chapter('ch-open', 'opening', 'four-principles', 'A Slatebox course', 'Accessibility for product teams', { scene: 'city-skyline', alt: 'A city skyline: a product is a place people have to find their way around.' },
+    chapter('ch-open', 'opening', 'four-principles', 'A Slatebox course', 'Accessibility for product teams', { scene: 'focus-screen', alt: 'A screen of large, clear controls with a focus ring, and a keyboard with Tab lit.' },
       'Seven short lessons for the people who decide what gets built: the four principles and the law that makes buyers ask, images, contrast, the keyboard, and forms and their errors. Each one ends with something your team can fix this sprint. This course is general information, not legal advice.'),
     // where you start, on a line; the last step draws how far you moved
     spectrum('q-start-confidence', 'four-principles', 'opening', 'Before we start: how sure are you that someone using only a keyboard or a screen reader could finish your product\'s main task?', ['Not at all', 'Very sure'], { title: 'How sure are you?' }),

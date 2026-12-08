@@ -20,6 +20,7 @@
 import { ROLE_ICONS } from '../../architecture/role-icons.mjs'
 import { SCENES as SCENE_ROWS } from './scenes.mjs'
 import { SPOTS as SPOT_ROWS } from './spots.mjs'
+import { COURSE_SCENES as COURSE_SCENE_ROWS } from './course-scenes.mjs'
 import { ICONS } from './icons.mjs'
 import { KIT_DEFAULTS, KIT_TOKEN_NAMES, KIT_TOKENS } from './tokens.mjs'
 
@@ -34,6 +35,10 @@ const withTokens = (rows) => Object.freeze(Object.fromEntries(Object.entries(row
 
 /** id → KitScene (13 wide hero scenes, 960 by 480). */
 export const SCENES = withTokens(SCENE_ROWS)
+/** id → KitScene drawn for the built-in courses (course-scenes.mjs): found by id only, never by the picker. */
+export const COURSE_SCENES = withTokens(COURSE_SCENE_ROWS)
+/** A wide scene by id: the picker's 13, then the courses' own. */
+export const sceneById = (id) => (Object.hasOwn(SCENES, id) ? SCENES[id] : Object.hasOwn(COURSE_SCENES, id) ? COURSE_SCENES[id] : null)
 /** id → KitScene (30 square spot items, 200 by 200). */
 export const SPOTS = withTokens(SPOT_ROWS)
 
@@ -135,7 +140,7 @@ export function iconForWords(words) {
 }
 
 /** One kit piece by id (scene or spot), or null. */
-export const kitPiece = (id) => (Object.hasOwn(SCENES, id) ? SCENES[id] : Object.hasOwn(SPOTS, id) ? SPOTS[id] : null)
+export const kitPiece = (id) => sceneById(id) || (Object.hasOwn(SPOTS, id) ? SPOTS[id] : null)
 
 /**
  * The engine `artwork` value for a kit piece in a theme's tokens (themes.mjs artTokensFor), or
@@ -145,7 +150,7 @@ export function kitArtwork(id, tokens = {}, { fit, align = 'xMidYMid' } = {}) {
   const piece = kitPiece(id)
   if (!piece) return null
   const used = Object.fromEntries(piece.tokens.filter((name) => /^#[0-9a-fA-F]{6}$/.test(String(tokens[name] || ''))).map((name) => [name, tokens[name]]))
-  return { svg: piece.svg, fit: fit || (Object.hasOwn(SCENES, id) ? 'slice' : 'meet'), align, tokens: used }
+  return { svg: piece.svg, fit: fit || (sceneById(id) ? 'slice' : 'meet'), align, tokens: used }
 }
 
 /**

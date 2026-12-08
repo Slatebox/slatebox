@@ -104,7 +104,7 @@ export function startupScript(path) {
     }),
   }
   const steps = [
-    chapter('ch-open', 'opening', 'six-areas', 'A Slatebox course', 'Secure your startup', { scene: 'city-skyline', alt: 'A city at night, one office still lit: a small company, working late.' },
+    chapter('ch-open', 'opening', 'six-areas', 'A Slatebox course', 'Secure your startup', { scene: 'growth-summit', alt: 'A path climbing toward a summit: a small company\'s security decisions, one step at a time.' },
       'Seven short parts on the security decisions a small company actually makes, sorted by the six areas of the Cybersecurity Framework.'),
     // where the company stands, on a line; the last step draws how far you moved
     spectrum('q-start-ready', 'six-areas', 'opening', 'Before we start: how ready is your company for a customer\'s security questionnaire today?', ['Not ready at all', 'Ready today'], { title: 'How ready are you?' }),

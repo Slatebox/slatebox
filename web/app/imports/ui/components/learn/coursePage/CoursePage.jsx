@@ -16,6 +16,7 @@ import { CourseTabList, CourseTabPanel } from './CourseTabs'
 import CourseOverviewStage from './CourseOverviewStage'
 import CoursePathTrack from './CoursePathTrack'
 import CourseAbout from './CourseAbout'
+import CourseKeepGoing from './CourseKeepGoing'
 import { CourseRecall } from '../ContinueCourses'
 import { courseLook, courseThemeOptions, scriptOf } from './courseTheme.mjs'
 import { courseCounts } from './courseCounts.mjs'
@@ -94,6 +95,8 @@ export default function CoursePage({ item, version, content, onCopy, busy, failu
         <CourseTabPanel tab="overview" value={tab}><CourseOverviewStage item={item} chapters={chapters} look={look} badge={course.badge} /></CourseTabPanel>
         <CourseTabPanel tab="path" value={tab}><CoursePathTrack item={item} track={track} look={look} /></CourseTabPanel>
         <CourseTabPanel tab="about" value={tab}><CourseAbout item={item} version={version} content={content} script={script} look={look} /></CourseTabPanel>
+        {/* the next step from here: related courses, presentations and infographics, and make your own */}
+        <CourseKeepGoing item={item} look={look} />
         {/* a person's public course: anyone but its author can report it (courses.report; a visitor becomes a guest) */}
         {canReport(item) && <>
           <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 2 }}>

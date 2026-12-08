@@ -12,8 +12,8 @@ export default function CourseHeroArt({ words, sceneId = null, palette, sx }) {
   useEffect(() => {
     let gone = false
     import('../../../../api/common/infographics/kit/index.mjs').then((kit) => {
-      const id = (sceneId && kit.SCENES[sceneId] ? sceneId : null) || kit.findScenes(words, 1)[0] || 'road-ahead'
-      const svg = kit.paintTokens(kit.SCENES[id].svg, artTokens(palette))
+      const id = (sceneId && kit.sceneById(sceneId) ? sceneId : null) || kit.findScenes(words, 1)[0] || 'road-ahead'
+      const svg = kit.paintTokens(kit.sceneById(id).svg, artTokens(palette))
       if (!gone) setSrc(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`)
     }, () => {})
     return () => { gone = true }

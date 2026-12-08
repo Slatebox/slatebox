@@ -165,7 +165,7 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
 
   const isMet = useCallback((stop) => {
     const id = stop?.gate?.component
-    if (!id) return true
+    if (!id || stop.gate.soft === true) return true
     const g = gatesRef.current[id] || {}
     return stop.gate.need === 'passed' ? Boolean(g.passed) : Boolean(g.answered || g.passed)
   }, [])

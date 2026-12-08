@@ -243,7 +243,8 @@ test('the item page: a course gets its own page; Start course is a link to the p
   assert.match(hero, /component=\{RouterLink\}\s*\n\s*to=\{playerTo\}/)
   assert.match(hero, /\{actions\.copy && \(\s*<Button[\s\S]*?onClick=\{onCopy\}/)
   assert.match(hero, /component="h1"\s*\n\s*id="item-title"/, 'one h1: the course title')
-  assert.match(hero, /fontSize: 'clamp\(40px, 6vw, 88px\)'/)
+  // the title's size steps down with its length, so Start course stays on the first screen (heroTitleLook)
+  assert.match(hero, /\.\.\.heroTitleLook\(item\.title\)/)
   assert.match(page('CoursePage.jsx'), /playerTo=\{coursePlayerPath\(item, actions\.primary\.stepId\)\}/)
   assert.doesNotMatch(page('CoursePage.jsx') + page('CourseHero.jsx') + page('CourseOverviewStage.jsx'), /libraryApi|learnApi\.(build|setCourse|updatePath)/, 'the page edits nothing')
 })
@@ -298,7 +299,8 @@ test('the hero art is our own illustration kit, loaded after the page, decorativ
   const art = page('CourseHeroArt.jsx')
   assert.match(art, /import\('\.\.\/\.\.\/\.\.\/\.\.\/api\/common\/infographics\/kit\/index\.mjs'\)/)
   assert.match(art, /alt="" aria-hidden="true"/)
-  assert.match(art, /paintTokens\(kit\.SCENES\[id\]\.svg, artTokens\(palette\)\)/)
+  // a picker scene or one drawn for the courses (kit sceneById)
+  assert.match(art, /paintTokens\(kit\.sceneById\(id\)\.svg, artTokens\(palette\)\)/)
   for (const file of ['CoursePage.jsx', 'CourseHero.jsx', 'CourseOverviewStage.jsx', 'CoursePathTrack.jsx', 'CourseAbout.jsx', 'courseTheme.mjs']) {
     assert.doesNotMatch(page(file), /fonts\.googleapis|fonts\.gstatic|use\.typekit|<link /, `${file}: faces from /fonts only`)
   }

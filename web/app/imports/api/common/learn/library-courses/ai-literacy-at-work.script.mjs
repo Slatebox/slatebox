@@ -98,7 +98,7 @@ export function aiLiteracyScript(path) {
     }),
   }
   const steps = [
-    chapter('ch-open', 'opening', 'article-4', 'A Slatebox course', 'AI literacy at work', { scene: 'remote-desk', alt: 'A desk with a laptop: AI tools are already part of the workday.' },
+    chapter('ch-open', 'opening', 'article-4', 'A Slatebox course', 'AI literacy at work', { scene: 'civic-building', alt: 'A civic building: the EU AI Act asks every team that uses AI tools for a basic grounding.' },
       'Four short lessons on what the EU AI Act asks of a team that uses AI: literacy, risk, oversight and telling people, each from the text of the Act.'),
     // where you start, on a line; the last step draws how far you moved
     spectrum('q-start-confidence', 'article-4', 'opening', 'Before we start: how sure are you about what the EU AI Act asks of your team?', ['Not at all', 'Very sure'], { title: 'How sure are you?' }),

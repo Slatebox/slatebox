@@ -12,7 +12,7 @@ const H = 480
 
 // ─── The shared backdrop: sky, light, stars, clouds, two hill layers ─────────
 
-function backdrop({ sun = [240, 268, 74], stars = true, clouds = [[330, 156, 190], [760, 176, 120]], far = 360, near = 396, ground = null } = {}) {
+export function backdrop({ sun = [240, 268, 74], stars = true, clouds = [[330, 156, 190], [760, 176, 120]], far = 360, near = 396, ground = null } = {}) {
   const [sx, sy, sr] = sun
   const defs = [
     linear('sky', [[0, 'sky-1'], [0.55, 'sky-2'], [1, 'sky-3']]),

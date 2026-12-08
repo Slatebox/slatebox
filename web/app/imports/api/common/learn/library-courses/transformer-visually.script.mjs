@@ -106,20 +106,20 @@ export function transformerScript(path) {
     }),
   }
   const steps = [
-    chapter('ch-open', 'opening', 'embedding', 'A Slatebox course', 'Inside a transformer, visually', { scene: 'data-cloud', alt: 'Linked points: one token, followed all the way down.' },
+    chapter('ch-open', 'opening', 'embedding', 'A Slatebox course', 'Inside a transformer, visually', { scene: 'attention-arcs', alt: 'A row of tokens, one lit, with arcs to the others: thick where it attends most.' },
       'Seven lessons that follow one token through a GPT-style model, on the real code of a GPT you can watch run in the browser: tokens to vectors, layer norm, self-attention, softmax, the MLP, the stack of blocks and the output.'),
     spectrum('q-start-confidence', 'embedding', 'opening', 'Before we start: how well could you sketch what happens to a token inside an LLM?', ['Not at all', 'Layer by layer'], { title: 'How sure are you?' }),
     // a second opening question, framed in the opening's context rather than cut to on its own (the canvas.cuts gate)
     { ...rank('q-want', 'embedding', 'opening', 'What do you most want to see inside the model?', ['How attention picks what matters', 'Where the parameters are', 'How the next token is chosen', 'How words become numbers'], { title: 'Rank it, then see the class', direction: 'most wanted first' }), journey: { before: ['question-in-context'] } },
     // ---- lesson 1
     chapter('ch-embedding', 'embedding', 'embedding', 'Lesson 1', 'Tokens become vectors', { scene: 'data-cloud', alt: 'A cloud of points in a space of meaning.' }),
-    segment('embedding', 'embedding', T5(747, 1105), 'Watch: word embeddings', 'Word embeddings: directions in a high-dimensional space that carry meaning.'),
     predict('q-predict-integers', 'embedding', 'embedding', 'The token indices are whole numbers (A is 0, B is 1, C is 2). Where else inside the model do whole numbers show up?',
       ['Nowhere: from here on it is all decimals', 'In every layer\'s output', 'Only in the attention scores', 'In the final probabilities'],
       'Nowhere: from here on it is all decimals',
       'The token indices are the first and only integers in the model. Each picks a column of learned decimals, and the rest is arithmetic on them.',
       'tv-f3', [A.walkEmbed.url]),
     X.embedding,
+    segment('embedding', 'embedding', T5(747, 1105), 'Go deeper, watch: word embeddings', 'Word embeddings: directions in a high-dimensional space that carry meaning.'),
     eraCheck('embedding', 'check-embedding', 'Check: tokens become vectors'),
     // ---- lesson 2
     chapter('ch-norm', 'norm', 'layer-norm', 'Lesson 2', 'Layer norm: same scale, every column', { scene: 'science-lab', alt: 'A workbench: every column on the same scale.' }),
@@ -132,13 +132,13 @@ export function transformerScript(path) {
     eraCheck('norm', 'check-layer-norm', 'Check: layer norm'),
     // ---- lesson 3
     chapter('ch-attention', 'attention', 'attend', 'Lesson 3', 'Self-attention: columns talk', { scene: 'team-meeting', alt: 'A table of people.' }),
-    segment('attend', 'attention', T6(269, 762), 'Watch: the attention pattern, and masking', 'The attention pattern from queries and keys, then masking so no token sees the ones after it.'),
     predict('q-predict-scale', 'attend', 'attention', 'Each score is divided by the square root of A, the length of the query and key vectors. Why?',
       ['So large scores do not swamp the softmax', 'To make every score positive', 'To hide the future tokens', 'To save memory'],
       'So large scores do not swamp the softmax',
       'The scaling keeps large values from dominating the softmax that comes next. The mask, not the scaling, is what hides the future.',
       'tv-f20', [A.walkAttention.url]),
     X.attention,
+    segment('attend', 'attention', T6(269, 762), 'Go deeper, watch: the attention pattern, and masking', 'The attention pattern from queries and keys, then masking so no token sees the ones after it.'),
     eraCheck('attention', 'check-attend', 'Check: self-attention'),
     // ---- lesson 4
     chapter('ch-softmax', 'softmax', 'softmax', 'Lesson 4', 'Softmax: scores into shares', { scene: 'growth-summit', alt: 'A path to a summit.' }),
@@ -151,28 +151,28 @@ export function transformerScript(path) {
     eraCheck('softmax', 'check-softmax', 'Check: softmax'),
     // ---- lesson 5
     chapter('ch-mlp', 'mlp', 'mlp', 'Lesson 5', 'Projection, residual and the MLP', { scene: 'learning', alt: 'Books under a lamp.' }),
-    segment('mlp', 'mlp', T7(367, 938), 'Watch: inside a multilayer perceptron', 'Inside the multilayer perceptron: up, a nonlinearity, and back down, and how it might store a fact.'),
     estimate('q-mlp-width', 'mlp', 'mlp', 'nano-gpt\'s columns hold 48 numbers. How wide does the MLP make each column before it narrows it back?', {
       range: [0, 400], unit: 'number', format: 'plain', answer: 192, tolerance: { kind: 'abs', full: 0, half: 24 },
       reveal: '4 x C = 4 x 48 = 192 (c_fc: C to C * 4), then c_proj brings it back to 48.', factId: 'tv-f31', title: 'Estimate it',
     }),
     X.mlp,
+    segment('mlp', 'mlp', T7(367, 938), 'Go deeper, watch: inside a multilayer perceptron', 'Inside the multilayer perceptron: up, a nonlinearity, and back down, and how it might store a fact.'),
     eraCheck('mlp', 'check-mlp', 'Check: projection, residual and the MLP'),
     // ---- lesson 6
     chapter('ch-stack', 'stack', 'stacking', 'Lesson 6', 'Stack the blocks', { scene: 'city-skyline', alt: 'A skyline.' }),
-    segment('stacking', 'stack', T5(183, 396), 'Watch: inside a transformer', 'The whole trip at a glance: tokens, embeddings, attention and MLP blocks, repeated, then a prediction.'),
     spectrum('q-layers-known', 'stacking', 'stack', 'How well do we understand what each layer of a large model does?', ['We can only guess', 'We know exactly']),
     X.stack,
+    segment('stacking', 'stack', T5(183, 396), 'Go deeper, watch: inside a transformer', 'The whole trip at a glance: tokens, embeddings, attention and MLP blocks, repeated, then a prediction.'),
     eraCheck('stack', 'check-stacking', 'Check: stack the blocks'),
     // ---- lesson 7
     chapter('ch-output', 'output', 'output', 'Lesson 7', 'The output: scores, shares, one token', { scene: 'road-ahead', alt: 'A road ahead.' }),
-    segment('output', 'output', T5(1222, 1563), 'Watch: unembedding, and softmax with temperature', 'The unembedding matrix turns the last vector into scores; softmax with a temperature turns them into a choice.'),
     predict('q-predict-temperature', 'output', 'output', 'Divide the logits by a higher temperature before the softmax. What happens to the probabilities?',
       ['They spread out, closer to even', 'They pile onto the top token', 'Nothing changes', 'They stop adding up to 1'],
       'They spread out, closer to even',
       'A higher temperature brings the logits closer together, so the exponentials differ less and the distribution is more uniform. Lower does the opposite.',
       'tv-f44', [A.walkOutput.url]),
     X.output,
+    segment('output', 'output', T5(1222, 1563), 'Go deeper, watch: unembedding, and softmax with temperature', 'The unembedding matrix turns the last vector into scores; softmax with a temperature turns them into a choice.'),
     rank('q-temperature-uses', 'output', 'output', 'Where would you want the lowest temperature, the most predictable choice?', ['Pulling numbers out of an invoice', 'Writing a unit test', 'Drafting a product name', 'Brainstorming workshop ideas'], { title: 'Rank it, then see the class', direction: 'lowest temperature first' }),
     eraCheck('output', 'check-output', 'Check: the output'),
     // ---- closing

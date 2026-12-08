@@ -10,6 +10,7 @@ import EditNoteOutlinedIcon from '@mui/icons-material/EditNoteOutlined'
 import WorkspacePremiumOutlinedIcon from '@mui/icons-material/WorkspacePremiumOutlined'
 import CourseHeroArt from './CourseHeroArt'
 import { readableInk } from './courseTheme.mjs'
+import { heroTitleLook } from './coursePageModel.mjs'
 import { COURSE_COPY } from '../../library/gallery/galleryCopy.mjs'
 import { minutesText } from '../../../../api/common/learn/course-model.mjs'
 
@@ -32,7 +33,7 @@ export default function CourseHero({ item, course, look, counts, actions, player
       sx={{
         position: 'relative', overflow: 'hidden', isolation: 'isolate', borderRadius: { xs: 3, md: 4 },
         background: hero.gradient, color: hero.ink,
-        px: { xs: 3, sm: 5, md: 7 }, pt: { xs: 4, md: 8 }, pb: { xs: 3, md: 4 }, minHeight: { md: 480 },
+        px: { xs: 3, sm: 5, md: 7 }, pt: { xs: 4, md: 6 }, pb: { xs: 3, md: 4 }, minHeight: { md: 440 },
         display: 'flex', flexDirection: 'column',
       }}
     >
@@ -52,7 +53,7 @@ export default function CourseHero({ item, course, look, counts, actions, player
       <Typography
         component="h1"
         id="item-title"
-        sx={{ fontFamily: fonts.display, fontWeight: 800, fontSize: 'clamp(40px, 6vw, 88px)', lineHeight: 0.98, letterSpacing: '-0.025em', maxWidth: '13ch', mt: 1.5, textWrap: 'balance' }}
+        sx={{ fontFamily: fonts.display, fontWeight: 800, ...heroTitleLook(item.title), lineHeight: 0.98, letterSpacing: '-0.025em', mt: 1.5, textWrap: 'balance' }}
       >
         {item.title}
       </Typography>

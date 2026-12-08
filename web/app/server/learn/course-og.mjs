@@ -13,7 +13,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { create as openFont } from 'fontkit'
-import { SCENES, paintTokens } from '../../imports/api/common/infographics/kit/index.mjs'
+import { SCENES, paintTokens, sceneById } from '../../imports/api/common/infographics/kit/index.mjs'
 import { readableOn } from '../../imports/api/common/infographics/compile.mjs'
 import { sceneTokens } from '../../imports/api/common/learn/course-script.mjs'
 import { cardPalette } from '../../imports/api/common/learn/public-catalog.mjs'
@@ -138,7 +138,7 @@ export function wrapTitle(fonts, title, { sizes = [68, 60, 52], width = TEXT_WID
 
 // The scene's markup sized into a box (slice: it fills the box), its own <title> left out (the picture is one image).
 export function sceneIn(id, palette, box) {
-  const scene = SCENES[id] || SCENES['road-ahead']
+  const scene = sceneById(id) || SCENES['road-ahead']
   const painted = paintTokens(scene.svg, sceneTokens(palette)).replace(/<title>[\s\S]*?<\/title>/, '')
   return painted.replace(/^<svg\b([^>]*)>/, (_m, attrs) => `<svg${attrs.replace(/\s(?:x|y|width|height|preserveAspectRatio)="[^"]*"/g, '')} x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" preserveAspectRatio="xMidYMid slice">`)
 }

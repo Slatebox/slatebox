@@ -119,7 +119,7 @@ export function personalDataScript(path) {
     }),
   }
   const steps = [
-    chapter('ch-open', 'opening', 'what-is-personal-data', 'A Slatebox course', 'Handling personal data at work', { scene: 'data-cloud', alt: 'Servers linked to a cloud: one customer record, many places it goes.' },
+    chapter('ch-open', 'opening', 'what-is-personal-data', 'A Slatebox course', 'Handling personal data at work', { scene: 'shield-records', alt: 'Customer records kept behind a locked shield, and a person who asked to see theirs.' },
       'Follow one customer record from the moment you collect it to the day you delete it: what counts, why you hold it, who can ask for it, and what to do when it leaks. This course is general information, not legal advice.'),
     // where you start, on a line; the last step draws how far you moved
     spectrum('q-start-confidence', 'what-is-personal-data', 'opening', 'Before we start: how sure are you about what the GDPR asks of you when you handle customer data?', ['Not at all', 'Very sure'], { title: 'How sure are you?' }),

@@ -21,6 +21,7 @@ import { scriptFromCourse, sceneTokens } from '../web/app/imports/api/common/lea
 import { kitArtwork } from '../web/app/imports/api/common/infographics/kit/index.mjs'
 import {
   COURSE_BUDGET, STATION_KINDS, STATION_SIZES, checkGroups, compileCourse, forClient, sections, slateOperations,
+  softStation,
 } from '../web/app/imports/api/common/learn/course-compile.mjs'
 import { axisLayout } from 'slateboxjs/boards/axis'
 import { nestLayout } from 'slateboxjs/boards/nest'
@@ -131,7 +132,8 @@ test('every interactive step produces a smart component board led by its questio
       assert.ok(board, `${c.name}: ${step.id} has a board`)
       const stop = c.out.tour.steps.find((t) => t.id === step.id)
       noCallout(board, stop, step.id)
-      assert.deepEqual(stop.gate, { component: board.id, need: STATION_KINDS[step.kind].need }, step.id)
+      // an ungraded stance (a spectrum, a ranking with no right order) asks without holding Next: its gate is soft
+      assert.deepEqual(stop.gate, { component: board.id, need: STATION_KINDS[step.kind].need, ...(softStation(step) && { soft: true }) }, step.id)
       // the question leads: the first words on the plate, across it, and the board right under it
       const plate = nodeOf(board.slate, board.plate)
       const prompt = nodeOf(board.slate, board.prompt)
@@ -570,7 +572,7 @@ test('round 2: each kind is its catalog\'s smart component at its natural size, 
     const plate = nodeOf(board.slate, board.plate)
     assert.ok(within({ ...board.origin, width: board.footprint.width, height: board.footprint.height }, plate), `${step.id}: the board sits on its plate`)
     const stop = R2_OUT.tour.steps.find((t) => t.id === step.id)
-    assert.deepEqual(stop.gate, { component: board.id, need: 'answered' }, `${step.id}: a step on its own is practice, never held against the learner`)
+    assert.deepEqual(stop.gate, { component: board.id, need: 'answered', ...(softStation(step) && { soft: true }) }, `${step.id}: a step on its own is practice, never held against the learner`)
     assert.ok(within(plate, stop.box), `${step.id}: the stop frames the station`)
   }
   // an estimate with a reveal gets its reveal slot, named by its reveal rule with the truth
@@ -767,7 +769,8 @@ test('live courses: every interactive step is its smart component with a stop an
       assert.equal(board.kind, STATION_KINDS[step.kind].kind, step.id)
       const stop = c.out.tour.steps.find((t) => t.id === step.id)
       noCallout(board, stop, step.id)
-      assert.deepEqual(stop.gate, { component: board.id, need: STATION_KINDS[step.kind].need }, step.id)
+      // an ungraded stance (a spectrum, a ranking with no right order) asks without holding Next: its gate is soft
+      assert.deepEqual(stop.gate, { component: board.id, need: STATION_KINDS[step.kind].need, ...(softStation(step) && { soft: true }) }, step.id)
       if (step.teaches) assert.equal(board.teaches ?? step.teaches, step.teaches, step.id)
     }
     for (const step of c.script.steps.filter((s) => s.kind === 'eraCheck')) {

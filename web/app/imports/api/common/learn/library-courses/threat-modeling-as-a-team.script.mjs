@@ -88,7 +88,7 @@ export function threatScript(path) {
     }),
   }
   const steps = [
-    chapter('ch-open', 'opening', 'what-it-is', 'A team exercise', 'Threat modeling as a team', { scene: 'team-meeting', alt: 'A team around one board, sticky notes in hand.' },
+    chapter('ch-open', 'opening', 'what-it-is', 'A team exercise', 'Threat modeling as a team', { scene: 'data-cloud', alt: 'A system as servers and the data moving between them: what could go wrong at each hop?' },
       'Five short briefings, each with a check, then your team runs a live session together on one real feature: what can go wrong, and what you will do about it.'),
     // where the team starts, on a line; the last step draws how far it moved
     spectrum('q-start-habit', 'what-it-is', 'opening', 'Before we start: how often does your team talk through what could go wrong before it builds?', ['Never', 'For every feature'], { title: 'Where does your team start?' }),

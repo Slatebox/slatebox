@@ -99,7 +99,7 @@ export function evalsScript(path) {
     }),
   }
   const steps = [
-    chapter('ch-open', 'opening', 'beyond-vibes', 'A Slatebox course', 'Evals: how to tell if an LLM app works', { scene: 'learning', alt: 'Books under a lamp: what the people who ship LLM apps have learned.' },
+    chapter('ch-open', 'opening', 'beyond-vibes', 'A Slatebox course', 'Evals: how to tell if an LLM app works', { scene: 'eval-gauge', alt: 'A gauge and a scorecard of passes and fails: proof, not vibes.' },
       'Seven lessons from vibe checks to assertions, traces, one expert\'s pass/fail calls, LLM judges and the three levels of evaluation, in our own words from practitioners\' posts, Latent Space\'s coverage and two papers.'),
     spectrum('q-start-confidence', 'beyond-vibes', 'opening', 'Before we start: how sure are you that your team could prove its LLM app got better after a change?', ['Not at all', 'We have the numbers'], { title: 'How sure are you?' }),
     // ---- lesson 1

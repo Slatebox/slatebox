@@ -69,7 +69,7 @@ const TITLES = {
 export function securityScript(path) {
   const lesson = (stepId) => path.find((step) => step.stepId === stepId) ?? (() => { throw new Error(`security script: no lesson ${stepId}`) })()
   const steps = [
-    chapter('ch-open', 'opening', 'phishing', 'A Slatebox course', 'Security awareness basics', { scene: 'road-ahead', alt: 'A road running toward a bright horizon.' },
+    chapter('ch-open', 'opening', 'phishing', 'A Slatebox course', 'Security awareness basics', { scene: 'phish-hook', alt: 'A message dangling on a hook, and a person who reports it instead of biting.' },
       'Five short lessons: spot phishing, use strong passwords and multifactor sign-in, resist social engineering, handle data with care and report problems fast.'),
     // where you start, on a line; the last step draws how far you moved
     spectrum('q-start-confidence', 'phishing', 'opening', 'Before we start: how confident are you at spotting a scam message?', ['Not at all', 'Very confident'], { title: 'How sure are you?' }),

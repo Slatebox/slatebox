@@ -13,6 +13,8 @@
 // Pure: no Meteor, no React. Shared by the browser and the node tests.
 import { STEP_KIND_WORDS, deriveProgress, minutesText } from '../../../../api/common/learn/course-model.mjs'
 import { resumeIndex, stepPlaceText } from '../../../../api/common/learn/course-script.mjs'
+import { relatedFor } from '../../../../api/common/learn/library-courses/related.mjs'
+import { START_COURSE_PATH } from '../../../../api/common/educator-start.mjs'
 
 const FRAME_ERAS = new Set(['opening', 'closing'])
 
@@ -41,6 +43,35 @@ export const tabA11y = (key) => ({ tabId: `course-tab-${key}`, panelId: `course-
 export function coursePlayerPath(item, stepId = null) {
   const at = encodeURIComponent(item?.slug || item?.id || '')
   return `/library/${at}/play${stepId ? `?step=${encodeURIComponent(stepId)}` : ''}`
+}
+
+// ---- The hero's title ---------------------------------------------------------------------------------------------
+
+/**
+ * How large the hero sets a course's title, by its length, so Start course stays on the first screen (corpus audit
+ * 2026-12-08: at 1440x900 a 42 to 55 character title ran to five lines at 86px and pushed Start course below the fold
+ * on four courses). Short titles keep the poster size; longer ones step down and run wider. → { fontSize, maxWidth }
+ */
+export function heroTitleLook(title) {
+  const n = String(title || '').trim().length
+  if (n <= 24) return { fontSize: 'clamp(40px, 6vw, 88px)', maxWidth: '13ch' }
+  if (n <= 36) return { fontSize: 'clamp(36px, 5vw, 72px)', maxWidth: '15ch' }
+  return { fontSize: 'clamp(32px, 4vw, 58px)', maxWidth: '19ch' }
+}
+
+// ---- Keep going ---------------------------------------------------------------------------------------------------
+
+const KIND_LABELS = Object.freeze({ course: 'Course', presentation: 'Presentation', infographic: 'Infographic' })
+/** The last card: make a course of your own with the agent (the course builder). */
+export const MAKE_YOUR_OWN = Object.freeze({ kind: 'make', label: 'Your turn', title: 'Make your own course with the agent', to: START_COURSE_PATH })
+
+/**
+ * The course page's "Keep going" row: a built-in course's related library items (library-courses/related.mjs, at most
+ * four), then Make your own course. Any other course offers Make your own only. → [{ kind, label, title, to }]
+ */
+export function keepGoingCards(item) {
+  const own = item?.origin === 'builtin' ? relatedFor(item.slug).slice(0, 4) : []
+  return [...own.map((r) => ({ kind: r.kind, label: KIND_LABELS[r.kind], title: r.title, to: `/library/${encodeURIComponent(r.slug)}` })), MAKE_YOUR_OWN]
 }
 
 // ---- Bands and steps ----------------------------------------------------------------------------------------------

@@ -10,7 +10,8 @@
 //                and on the course page. Never emailed.
 //   recallTour   the stops a recall plays: those check stops of the course's tour, one after another
 //   nextCourse   the finale's "Next course": same topic, 15 minutes or less, public and not hidden, not one the learner
-//                has already started, the best rated first.
+//                has already started, the best rated first; none fits, the course's related courses in order, then
+//                the topic's best course of any length.
 //   starsOfPlacements  the finale's "Was this worth your time?" board: its chip's column, 1 to 5 (kept by courses.rate,
 //                public courses u06: public-course-model.mjs readStars is the one reader of a rating).
 import { questionChoices } from './course-script.mjs'
@@ -241,16 +242,22 @@ export function ratingOf(stats) {
  * then the shortest. → { id, slug, title, minutes, topic } or null (the finale then shows no Next course at all).
  * candidates: [{ id, slug, title, topic, minutes, status, visibility, hidden, stats }].
  */
-export function nextCourse({ current, candidates = [], started = [], maxMinutes = NEXT_COURSE_MINUTES } = {}) {
+export function nextCourse({ current, candidates = [], started = [], maxMinutes = NEXT_COURSE_MINUTES, related = [] } = {}) {
   const topic = current?.topic
-  if (!topic) return null
-  const skip = new Set([current.id, ...started])
-  const fits = candidates.filter((c) => c && c.id && !skip.has(c.id) && c.topic === topic && c.status === 'published' && c.visibility !== 'unlisted' && !c.hidden
-    && Number.isFinite(c.minutes) && c.minutes > 0 && c.minutes <= maxMinutes)
+  if (!topic && !related.length) return null
+  const skip = new Set([current?.id, ...started])
+  const open = candidates.filter((c) => c && c.id && !skip.has(c.id) && c.status === 'published' && c.visibility !== 'unlisted' && !c.hidden)
   const score = (c) => ratingOf(c.stats)?.mean ?? 0
-  fits.sort((a, b) => score(b) - score(a) || (Number(b.stats?.enrollments) || 0) - (Number(a.stats?.enrollments) || 0) || a.minutes - b.minutes || String(a.slug).localeCompare(String(b.slug)))
-  const best = fits[0]
-  return best ? { id: best.id, slug: best.slug, title: best.title, minutes: best.minutes, topic } : null
+  const order = (a, b) => score(b) - score(a) || (Number(b.stats?.enrollments) || 0) - (Number(a.stats?.enrollments) || 0) || a.minutes - b.minutes || String(a.slug).localeCompare(String(b.slug))
+  const pick = (c) => ({ id: c.id, slug: c.slug, title: c.title, minutes: c.minutes, topic: c.topic ?? topic ?? null })
+  const quick = topic ? open.filter((c) => c.topic === topic && Number.isFinite(c.minutes) && c.minutes > 0 && c.minutes <= maxMinutes).sort(order) : []
+  if (quick[0]) return pick(quick[0])
+  // no quick one (no built-in course is 15 minutes or less, so a built-in finale never had a Next course: corpus audit
+  // 2026-12-08): the course's own related courses (library-courses/related.mjs, ids in order), then the topic's best
+  const mine = related.map((id) => open.find((c) => c.id === id)).find(Boolean)
+  if (mine) return pick(mine)
+  const any = topic ? open.filter((c) => c.topic === topic).sort(order) : []
+  return any[0] ? pick(any[0]) : null
 }
 
 /** The words the finale's "Next course" note shows for this learner (drawn into its slot, never saved on the slate). */

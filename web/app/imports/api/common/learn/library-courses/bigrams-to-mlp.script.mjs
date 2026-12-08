@@ -86,46 +86,45 @@ export function bigramsScript(path) {
     }),
   }
   const steps = [
-    chapter('ch-open', 'opening', 'one-name-per-line', 'A Slatebox course', 'Bigrams to an MLP: build a name generator', { scene: 'science-lab', alt: 'A workbench: we build the model ourselves.' },
+    chapter('ch-open', 'opening', 'one-name-per-line', 'A Slatebox course', 'Bigrams to an MLP: build a name generator', { scene: 'bigram-grid', alt: 'A grid of counts, bright where one letter often follows another, and a die that picks the next letter.' },
       'Seven lessons, from a list of names to a table of letter pairs to a small neural net with learned character vectors, on makemore\'s own code, one file you can read in an evening.'),
     spectrum('q-start-confidence', 'one-name-per-line', 'opening', 'Before we start: how well could you explain how a language model picks its next character?', ['Not at all', 'Line by line'], { title: 'How sure are you?' }),
     // ---- lesson 1
     chapter('ch-data', 'data', 'one-name-per-line', 'Lesson 1', 'One name per line', { scene: 'learning', alt: 'Books under a lamp.' }),
-    watch('one-name-per-line', 'data', P1(183, 564), 'Watch: reading and exploring the dataset', 'Reading the names file, and a first look at the pairs of letters inside each name.'),
     estimate('q-names-count', 'one-name-per-line', 'data', 'How many names are in the training file?', {
       scale: 'log', range: [1e2, 1e7], unit: 'number', format: 'count', answer: 32000, tolerance: { kind: 'ratio', full: 0.25, half: 1 },
       reveal: 'About 32K (32,033 lines): the most common names from a public US list. Small enough to train on a laptop.', factId: 'm-f3', title: 'Estimate it',
     }),
     X.data,
+    watch('one-name-per-line', 'data', P1(183, 564), 'Go deeper, watch: reading and exploring the dataset', 'Reading the names file, and a first look at the pairs of letters inside each name.'),
     eraCheck('data', 'check-one-name-per-line', 'Check: one name per line'),
     // ---- lesson 2
     chapter('ch-bigrams', 'bigrams', 'bigrams', 'Lesson 2', 'Count the bigrams', { scene: 'data-cloud', alt: 'Linked points.' }),
-    watch('bigrams', 'bigrams', P1(564, 1442), 'Watch: counting bigrams into a table', 'Counting letter pairs in a dictionary, then in a 2D tensor, drawing the table, and one token for start and end.'),
     predict('q-predict-zeros', 'bigrams', 'bigrams', 'The bigram table starts as all zeros. Before any training, what does it predict after any letter?',
       ['Every character equally likely', 'Always the letter a', 'Always the stop token', 'Nothing: it errors'],
       'Every character equally likely',
       'A row of equal logits softmaxes to equal probabilities: 1/27 each. Training is what makes some letters likelier.',
       'm-f9', [A.code.url]),
     X.bigrams,
+    watch('bigrams', 'bigrams', P1(564, 1442), 'Go deeper, watch: counting bigrams into a table', 'Counting letter pairs in a dictionary, then in a 2D tensor, drawing the table, and one token for start and end.'),
     eraCheck('bigrams', 'check-bigrams', 'Check: count the bigrams'),
     // ---- lesson 3
     chapter('ch-sampling', 'sampling', 'sampling', 'Lesson 3', 'Sample a new name', { scene: 'road-ahead', alt: 'A road ahead.' }),
-    watch('sampling', 'sampling', P1(1442, 2177), 'Watch: sampling from the model', 'Drawing names one character at a time from the table\'s probabilities.'),
     spectrum('q-temperature', 'sampling', 'sampling', 'Temperature trades safe names for surprising ones. Where would you set it for a list of new product names?', ['Safe and typical', 'Wild and new']),
     X.sampling,
+    watch('sampling', 'sampling', P1(1442, 2177), 'Go deeper, watch: sampling from the model', 'Drawing names one character at a time from the table\'s probabilities.'),
     eraCheck('sampling', 'check-sampling', 'Check: sample a new name'),
     // ---- lesson 4
     chapter('ch-loss', 'loss', 'loss', 'Lesson 4', 'Score it: the loss', { scene: 'growth-summit', alt: 'A path down a slope.' }),
-    watch('loss', 'loss', P1(3014, 3650), 'Watch: the loss, the negative log likelihood', 'Scoring the model by the probability it gives the real data, then smoothing it with fake counts.'),
     estimate('q-default-loss', 'loss', 'loss', 'An even guess scores about 3.30. Where does makemore\'s default model end up on held-out names?', {
       range: [0, 10], unit: 'number', format: 'plain', answer: 1.9, tolerance: { kind: 'abs', full: 0.2, half: 0.6 },
       reveal: 'About 1.92, from its README: far below the even guess, and lower can be reached with tuning.', factId: 'm-f19', title: 'Estimate it',
     }),
     X.loss,
+    watch('loss', 'loss', P1(3014, 3650), 'Go deeper, watch: the loss, the negative log likelihood', 'Scoring the model by the probability it gives the real data, then smoothing it with fake counts.'),
     eraCheck('loss', 'check-loss', 'Check: score it'),
     // ---- lesson 5
     chapter('ch-descent', 'descent', 'neural-bigram', 'Lesson 5', 'The same table, learned by gradient descent', { scene: 'science-lab', alt: 'A workbench.' }),
-    watch('neural-bigram', 'descent', P1(3777, 5177), 'Watch: the bigram as a neural net', 'The bigram dataset for a neural net, one-hot inputs, one linear layer, and the softmax.'),
     pipeline('q-train-step', 'neural-bigram', 'descent', 'What happens in one training step, in order?', {
       slots: [
         { id: 'forward', label: 'First', caption: 'A batch goes in; logits and the loss come out.' },
@@ -143,21 +142,22 @@ export function bigramsScript(path) {
       factId: 'm-f21',
     }),
     X.descent,
+    watch('neural-bigram', 'descent', P1(3777, 5177), 'Go deeper, watch: the bigram as a neural net', 'The bigram dataset for a neural net, one-hot inputs, one linear layer, and the softmax.'),
     eraCheck('descent', 'check-neural-bigram', 'Check: learned by gradient descent'),
     // ---- lesson 6
     chapter('ch-mlp', 'mlp', 'embeddings-mlp', 'Lesson 6', 'Embeddings and an MLP', { scene: 'city-skyline', alt: 'A skyline.' }),
-    watch('embeddings-mlp', 'mlp', P2(108, 1937), 'Watch: the MLP paper, embeddings and the hidden layer', 'A walk through Bengio et al. 2003, then the embedding table, the hidden layer and the output layer.'),
     estimate('q-table-explodes', 'embeddings-mlp', 'mlp', 'With 27 characters, how many numbers would a counting table need to look back 3 characters?', {
       scale: 'log', range: [1e2, 1e8], unit: 'number', format: 'count', answer: 531441, tolerance: { kind: 'ratio', full: 0.1, half: 0.5 },
       reveal: '27 x 27 x 27 contexts times 27 next characters: 531,441, most never seen in 32K names. Embeddings and an MLP share what they learn instead.', factId: 'm-f9', title: 'Estimate it',
     }),
     X.mlp,
+    watch('embeddings-mlp', 'mlp', P2(108, 1937), 'Go deeper, watch: the MLP paper, embeddings and the hidden layer', 'A walk through Bengio et al. 2003, then the embedding table, the hidden layer and the output layer.'),
     eraCheck('mlp', 'check-embeddings-mlp', 'Check: embeddings and an MLP'),
     // ---- lesson 7
     chapter('ch-split', 'split', 'train-and-split', 'Lesson 7', 'Train, split, and what comes next', { scene: 'team-meeting', alt: 'A table of people.' }),
-    watch('train-and-split', 'split', P2(2276, 3649), 'Watch: training, minibatches, the learning rate and splits', 'The training loop, minibatches, finding a learning rate, and train, validation and test splits.'),
     rank('q-rank-next', 'train-and-split', 'split', 'Which would you try next on your own list of names?', ['A bigger MLP', 'An RNN', 'An LSTM', 'A Transformer'], { direction: 'first to try', teaches: 'priority', title: 'Rank it' }),
     X.split,
+    watch('train-and-split', 'split', P2(2276, 3649), 'Go deeper, watch: training, minibatches, the learning rate and splits', 'The training loop, minibatches, finding a learning rate, and train, validation and test splits.'),
     eraCheck('split', 'check-train-and-split', 'Check: train, split, what next'),
     // ---- closing
     reflect('q-reflect', 'train-and-split', 'split', 'What list of your own would you feed this model, and what would you hope it makes?'),

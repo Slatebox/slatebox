@@ -190,7 +190,8 @@ test('(1) the bar is one Tab stop: the arrow keys move along its reachable segme
 const COURSE = forClient(compileCourse(AI_TEST.script, { path: AI_TEST.steps }))
 const SLATE = COURSE.slates[0]
 const TOUR = { ...COURSE.tour, steps: COURSE.tour.steps.filter((s) => s.slate === SLATE.key) }
-const firstGate = TOUR.steps.findIndex((s) => s.gate)
+// the first gate that holds Next (an ungraded stance asks but never holds: its gate is soft, course-compile.mjs SOFT_KINDS)
+const firstGate = TOUR.steps.findIndex((s) => s.gate && !s.gate.soft)
 const nextGate = TOUR.steps.findIndex((s, i) => i > firstGate + 1 && s.gate)
 
 async function stage({ nodes = [], isMet = null } = {}) {
