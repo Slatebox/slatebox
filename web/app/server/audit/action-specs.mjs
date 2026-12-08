@@ -117,6 +117,10 @@ export const ACTION_AUDIT = Object.freeze({
   'infographics.create': { inside: SAVE_CORE },
   'infographics.update': { inside: SAVE_CORE },
   'infographics.hero': { inside: SAVE_CORE },
+  // a fact changed is one ordinary edit (landOnSlate, as the hero); a relayout is always a suggestion (suggestOnSlate,
+  // as infographics.update), recorded when a person keeps it
+  'infographics.facts.update': { inside: SAVE_CORE },
+  'infographics.relayout': { inside: SAVE_CORE },
   'smartComponents.refine': { inside: SAVE_CORE },
   'library.saveDraft': { off: 'a private draft of a library listing (sharing it with the team or everyone is library.setAudience or library.submit)' },
   'library.setAudience': { action: 'library.audience_changed', target: (input, output) => ({ type: 'library', id: output?.itemId || input.itemId }), details: (input) => ({ outcome: input.audience }) },

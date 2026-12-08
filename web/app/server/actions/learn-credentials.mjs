@@ -176,6 +176,7 @@ export const learnSetCertificateSharing = defineAction({
     properties: { certificateId: { type: 'string' }, sharing: { type: 'object', properties: { showName: { type: 'boolean' } }, required: ['showName'] } },
     required: ['certificateId', 'sharing'],
   },
+  audit: { off: "the holder's own choice to show their name on their badge's share card; the course, its certificates and the team are unchanged" },
   tool: { name: 'set_certificate_sharing', title: 'Choose how a badge is shared', description: 'Show or hide your name on your course badge\'s share card and README badge (your own certificates only).' },
   handler: (principal, input, { deps }) => run(() => learnPart(deps, 'certificates', 'Certificates are not available on this server.').setSharing(principal, input)),
 })
