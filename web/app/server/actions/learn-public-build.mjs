@@ -285,7 +285,10 @@ export const coursesBuildImprove = defineAction({
   },
   output: draftOutput,
   audit: auditOff,
-  tool: { name: 'improve_course_build', title: 'Improve a course', description: 'Make the improvements the course\'s coaching offered (all, or the ids the person picked), only after they say yes: each revises the section it names, and the course is reviewed again.' },
+  // destructiveHint true (OpenAI plugin review, 2026-12-08): each revision is kept at once and replaces the section's
+  // earlier text, as keep_course_section does; no tool brings it back. No openWorldHint: the revisions draw on the
+  // build's already-checked sources and research nothing new (as revise_course_section). The exec gate is unchanged.
+  tool: { name: 'improve_course_build', title: 'Improve a course', description: 'Make the improvements the course\'s coaching offered (all, or the ids the person picked), only after they say yes: each revises the section it names and is kept at once, replacing the section\'s earlier text, and the course is reviewed again (a round that leaves it worse is undone).', annotations: { destructiveHint: true } },
   handler: (principal, input, { deps }) => run(() => builderOf(deps).improve(principal, input)),
 })
 

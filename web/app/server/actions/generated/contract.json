@@ -49921,6 +49921,10 @@
             "type": "object",
             "description": "Your own answers to the smart components on the course slate, by componentId: your placements or words, whether right, and what was released to you once you answered."
           },
+          "assessments": {
+            "type": "object",
+            "description": "The badge checks (each era check), by path step: passed, attempts used and left of the attempts a window allows (of), locked and retryAt while in the cool-off after the last failed attempt, the pass mark and the cool-off hours. Nothing about your answers."
+          },
           "recall": {
             "type": [
               "object",
@@ -50220,6 +50224,10 @@
           "components": {
             "type": "object",
             "description": "Your own answers to the smart components on the course slate, by componentId: your placements or words, whether right, and what was released to you once you answered."
+          },
+          "assessments": {
+            "type": "object",
+            "description": "The badge checks (each era check), by path step: passed, attempts used and left of the attempts a window allows (of), locked and retryAt while in the cool-off after the last failed attempt, the pass mark and the cool-off hours. Nothing about your answers."
           },
           "recall": {
             "type": [
@@ -50787,6 +50795,10 @@
           "group": {
             "type": "object",
             "description": "A board of a check group (an era check, one board per question): how many of its boards you answered and, once all are, the group's score and whether it passed (a percentage over the summed points)."
+          },
+          "assessment": {
+            "type": "object",
+            "description": "A badge check (an era check, or a board of its check group): its attempt window after this answer (pathStepId, passed, used, of, left, locked, retryAt, passMark, coolOffHours). A badge check says only its score once graded whole, and nothing of a board's own answer, until it is passed; during the cool-off an answer is refused with 429 cool_off."
           },
           "delight": {
             "type": "object",
@@ -60756,10 +60768,10 @@
       "tool": {
         "name": "improve_course_build",
         "title": "Improve a course",
-        "description": "Make the improvements the course's coaching offered (all, or the ids the person picked), only after they say yes: each revises the section it names, and the course is reviewed again.",
+        "description": "Make the improvements the course's coaching offered (all, or the ids the person picked), only after they say yes: each revises the section it names and is kept at once, replacing the section's earlier text, and the course is reviewed again (a round that leaves it worse is undone).",
         "annotations": {
           "readOnlyHint": false,
-          "destructiveHint": false,
+          "destructiveHint": true,
           "idempotentHint": false,
           "openWorldHint": false
         }

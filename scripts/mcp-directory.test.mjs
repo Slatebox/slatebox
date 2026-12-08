@@ -395,16 +395,21 @@ test("a browser opening /mcp/apps gets the directory app's setup page; other GET
 
 // Tool-hint guard (OpenAI plugin review findings, 2026-12-08): what a host is served over the wire, on /mcp/apps and on
 // /mcp with every typed tool, carries each action's declared hints (its flags, then tool.annotations), and any tool whose
-// words say it deletes, takes down, replaces, throws away or publishes to the open web is destructive, or is listed in
+// words say it deletes, takes down, replaces, throws away or publishes to the open web, or that a change it makes is kept
+// ("revises the section it names, kept at once": the earlier text is gone), is destructive, or is listed in
 // HINT_JUSTIFIED with why it is not.
 const SAYS_LOSS = /\b(delet\w*|take[sn]? (?:\w+ )?down|replac\w*|cannot be brought back|throw(?:s|n)? away|overwrit\w*|for good|remov\w*|open web)\b/i;
-// Not destructive though their words match SAYS_LOSS, and why. A name here that no longer matches, or is now destructive, fails.
+// A change and, in the same sentence, that it is kept (improve_course_build, OpenAI plugin review 2026-12-08).
+const SAYS_KEPT_CHANGE = /\b(revis\w*|rewrit\w*|chang\w*|edit\w*|redraw\w*|redo\w*|redone|reword\w*|restyl\w*|updat\w*)\b[^.;]{0,120}?\b(kept|keeps|stays|saved)\b/i;
+const saysLoss = (words) => words.match(SAYS_LOSS)?.[0] || words.match(SAYS_KEPT_CHANGE)?.[0];
+// Not destructive though their words match SAYS_LOSS or SAYS_KEPT_CHANGE, and why. A name here that no longer matches, or
+// is now destructive, fails.
 const HINT_JUSTIFIED = {
   change_course_component: "a waiting change people keep or discard; the section is unchanged until kept",
   update_infographic: "always a suggestion people keep or discard",
   ask_agent: "holds removals for a person to agree",
   propose_project_organization: "a proposal; it never deletes or renames",
-  refine_smart_component: "it removes nothing; an edit that would remove a card is refused",
+  refine_smart_component: "it removes nothing (an edit that would remove a card is held for a person), and a saved change has a receipt to undo it",
   start_team_import: "an import kept hidden until confirmed; discard deletes only the import",
   restore_slate: "it undoes a delete",
   move_slate_to_project: "a course step is taken out only when removeCourseStep says so, and moving takes nothing away",
@@ -417,7 +422,11 @@ const HINT_JUSTIFIED = {
   cast_exercise_vote: "the person's own dot, taken back",
   refresh_ideas_for_you: "made-for-you suggestions drawn again; nothing the person made",
   show_room_join_card: "it draws its own join card again",
-  draft_course_step: "a drafted question the agent wrote without a source is thrown away, not anything the person made",
+  draft_course_step: "a draft that changes nothing until kept; a drafted question without a source is thrown away, not anything the person made",
+  revise_course_section: "the change waits as a pending revision; keep_course_section (destructive) is what replaces the section",
+  revise_course_step: "a new draft that changes nothing until learn.build.apply keeps it",
+  propose_course_outline: "a plan that changes nothing until learn.build.apply keeps it",
+  relayout_infographic: "one suggestion; nothing changes until a person keeps it",
 };
 const expectedHints = (title, action) => {
   const said = action.tool?.annotations || {};
@@ -443,17 +452,19 @@ test("tools/list on /mcp/apps and /mcp serves every tool's declared hints, and w
       const action = world.registry.get(methodOf.get(tool.name));
       assert.ok(action, `${label} ${tool.name}`);
       assert.deepEqual(tool.annotations, expectedHints(tool.title, action), `${label} ${tool.name}`);
-      if (tool.annotations.readOnlyHint || !SAYS_LOSS.test(tool.description)) continue;
+      const said = saysLoss(tool.description);
+      if (tool.annotations.readOnlyHint || !said) continue;
       if (tool.annotations.destructiveHint) continue;
-      assert.ok(HINT_JUSTIFIED[tool.name], `${label} ${tool.name} says "${tool.description.match(SAYS_LOSS)[0]}" but is not destructiveHint: mark it destructive or justify it in HINT_JUSTIFIED`);
+      assert.ok(HINT_JUSTIFIED[tool.name], `${label} ${tool.name} says "${said}" but is not destructiveHint: mark it destructive or justify it in HINT_JUSTIFIED`);
       matched.add(tool.name);
     }
   }
   assert.deepEqual([...matched].sort(), Object.keys(HINT_JUSTIFIED).sort(), "HINT_JUSTIFIED lists only tools that still need it");
-  // The five OpenAI flagged (rescan of 2026-12-04, and again on 2026-12-08), and three found by this audit.
+  // The five OpenAI flagged (rescan of 2026-12-04, and again on 2026-12-08), improve_course_build (flagged 2026-12-08), and
+  // three found by this audit.
   const byName = new Map(all.map((tool) => [tool.name, tool]));
   const appsByName = new Map(apps.map((tool) => [tool.name, tool]));
-  for (const name of ["keep_course_section", "make_course_preview", "publish_public_course", "set_course_visibility", "unpublish_course"])
+  for (const name of ["keep_course_section", "make_course_preview", "publish_public_course", "set_course_visibility", "unpublish_course", "improve_course_build"])
     assert.equal(appsByName.get(name).annotations.destructiveHint, true, `/mcp/apps ${name}`);
   for (const name of ["remove_room_ask", "sync_lti_class", "make_infographic_hero"]) assert.equal(byName.get(name).annotations.destructiveHint, true, name);
 });

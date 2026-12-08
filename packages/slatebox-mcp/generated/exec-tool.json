@@ -2369,7 +2369,7 @@
     {
       "name": "improve_course_build",
       "title": "Improve a course",
-      "description": "Make the improvements the course's coaching offered (all, or the ids the person picked), only after they say yes: each revises the section it names, and the course is reviewed again.\n\nImprove a course. Make the improvements a drafted course's coaching offers (coaching.suggestions): each one is a revision of the section it names, kept at once, and then the whole course is reviewed again, so coaching says how it does now and what would lift it next. Leave suggestions out to make all of them, or name the ids (fix-1...) the person picked. Only after the person says yes. Each revision is one of the build's revisions and one agent call on its spending limit, plus one review; a section whose revision cannot be made is left as it was and listed in improved.skipped. 409 nothing_to_improve when nothing specific is left.",
+      "description": "Make the improvements the course's coaching offered (all, or the ids the person picked), only after they say yes: each revises the section it names and is kept at once, replacing the section's earlier text, and the course is reviewed again (a round that leaves it worse is undone).\n\nImprove a course. Make the improvements a drafted course's coaching offers (coaching.suggestions): each one is a revision of the section it names, kept at once, and then the whole course is reviewed again, so coaching says how it does now and what would lift it next. Leave suggestions out to make all of them, or name the ids (fix-1...) the person picked. Only after the person says yes. Each revision is one of the build's revisions and one agent call on its spending limit, plus one review; a section whose revision cannot be made is left as it was and listed in improved.skipped. 409 nothing_to_improve when nothing specific is left.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2410,7 +2410,7 @@
       "annotations": {
         "title": "Improve a course",
         "readOnlyHint": false,
-        "destructiveHint": false,
+        "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": false
       },

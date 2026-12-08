@@ -145,7 +145,7 @@ export const DIRECTORY_TOOLS = Object.freeze([
   // The quality bar never refuses (owner 2026-12-05): a built course comes with coaching, and a yes makes it better
   {
     name: 'improve_course_build',
-    description: 'Make the improvements a built course\'s coaching offers (the person\'s yes first): each one changes the section it names and is kept, then the course is reviewed again and its coaching says how it does now. Give the ids the person picked, or none for all of them. Counts toward the build\'s agent time and its revisions.',
+    description: 'Make the improvements a built course\'s coaching offers (the person\'s yes first): each one changes the section it names and is kept at once, replacing the section as it was (the earlier version cannot be brought back), then the course is reviewed again and its coaching says how it does now. Give the ids the person picked, or none for all of them. Counts toward the build\'s agent time and its revisions.',
   },
   {
     name: 'revise_course_section',

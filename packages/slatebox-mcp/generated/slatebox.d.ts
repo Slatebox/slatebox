@@ -5667,6 +5667,8 @@ declare namespace slatebox.learn {
     answers: Record<string, unknown>;
     /** Your own answers to the smart components on the course slate, by componentId: your placements or words, whether right, and what was released to you once you answered. */
     components?: Record<string, unknown>;
+    /** The badge checks (each era check), by path step: passed, attempts used and left of the attempts a window allows (of), locked and retryAt while in the cool-off after the last failed attempt, the pass mark and the cool-off hours. Nothing about your answers. */
+    assessments?: Record<string, unknown>;
     /** Your quick recalls for this course (courses.recall): rounds at 3 and 10 days, each question naming its check board on the course slate, the one due now, when the next comes due. Null before you answer a check. */
     recall?: Record<string, unknown> | null;
     /** mine: your "Was this worth your time?" (1 to 5) or null; canRate: false on your own course (its author never rates it); course: the course's mean and count once rated (the finale's rating board, or courses.rate). */
@@ -5825,6 +5827,8 @@ declare namespace slatebox.learn {
     answers: Record<string, unknown>;
     /** Your own answers to the smart components on the course slate, by componentId: your placements or words, whether right, and what was released to you once you answered. */
     components?: Record<string, unknown>;
+    /** The badge checks (each era check), by path step: passed, attempts used and left of the attempts a window allows (of), locked and retryAt while in the cool-off after the last failed attempt, the pass mark and the cool-off hours. Nothing about your answers. */
+    assessments?: Record<string, unknown>;
     /** Your quick recalls for this course (courses.recall): rounds at 3 and 10 days, each question naming its check board on the course slate, the one due now, when the next comes due. Null before you answer a check. */
     recall?: Record<string, unknown> | null;
     /** mine: your "Was this worth your time?" (1 to 5) or null; canRate: false on your own course (its author never rates it); course: the course's mean and count once rated (the finale's rating board, or courses.rate). */
@@ -7285,6 +7289,8 @@ declare namespace slatebox.learn {
     percent?: number;
     /** A board of a check group (an era check, one board per question): how many of its boards you answered and, once all are, the group's score and whether it passed (a percentage over the summed points). */
     group?: Record<string, unknown>;
+    /** A badge check (an era check, or a board of its check group): its attempt window after this answer (pathStepId, passed, used, of, left, locked, retryAt, passMark, coolOffHours). A badge check says only its score once graded whole, and nothing of a board's own answer, until it is passed; during the cool-off an answer is refused with 429 cool_off. */
+    assessment?: Record<string, unknown>;
     /** An estimate: closerThanMost, whether you came closer than most of the class (a yes or no, never anyone's number). */
     delight?: Record<string, unknown>;
     /** A spectrum asked again: your own earlier answer (never anyone else's), to show how far you moved. */
