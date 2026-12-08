@@ -20,6 +20,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+- Alignment guides are back: while you drag a note or a selection, thin dashed lines show when its edges or center line up with another note, and the drag snaps gently into line. They show only to you and never in presentations or read-only views.
+
 ## [2.17.2] - 2026-12-07
 
 ### Changed
