@@ -20,6 +20,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.17.8] - 2026-12-08
+
+### Fixed
+
+- **mcp:** improve_course_build is destructive, and the hint guard reads "changed and kept" ([82809903](https://github.com/Slatebox/slatebox/commit/82809903c0e8a34457edb48bbb3a6950f846a8f7))
+
 ## [2.17.7] - 2026-12-08
 
 ### Added
@@ -3145,7 +3151,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.17.7...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.17.8...HEAD
+[2.17.8]: https://github.com/Slatebox/slatebox/compare/v2.17.7...v2.17.8
 [2.17.7]: https://github.com/Slatebox/slatebox/compare/v2.17.6...v2.17.7
 [2.17.6]: https://github.com/Slatebox/slatebox/compare/v2.17.5...v2.17.6
 [2.17.5]: https://github.com/Slatebox/slatebox/compare/v2.17.4...v2.17.5
