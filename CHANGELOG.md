@@ -20,6 +20,14 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.17.6] - 2026-12-08
+
+### Fixed
+
+- **learn:** teach before you test - every graded question comes after the stops that teach it ([401244c8](https://github.com/Slatebox/slatebox/commit/401244c8c2a7553ef9d74d2bd73c9ee975589d45))
+- **learn:** a scrap of taughtAs words no longer passes teach-before-test ([040269ac](https://github.com/Slatebox/slatebox/commit/040269ace47096dffb6431d356b31f02b3828e94))
+- **mcp:** tool-hint guard over the wire, and three more destructive hints ([b948483d](https://github.com/Slatebox/slatebox/commit/b948483d4ba7b5e12ba8acd3010c3eaaf5a694f9))
+
 ## [2.17.5] - 2026-12-08
 
 ### Highlights
@@ -3127,7 +3135,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.17.5...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.17.6...HEAD
+[2.17.6]: https://github.com/Slatebox/slatebox/compare/v2.17.5...v2.17.6
 [2.17.5]: https://github.com/Slatebox/slatebox/compare/v2.17.4...v2.17.5
 [2.17.4]: https://github.com/Slatebox/slatebox/compare/v2.17.3...v2.17.4
 [2.17.3]: https://github.com/Slatebox/slatebox/compare/v2.17.2...v2.17.3
