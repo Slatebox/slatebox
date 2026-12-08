@@ -20,6 +20,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.17.10] - 2026-12-08
+
+### Fixed
+
+- **library:** one name per module, so the item page finds LibraryNext ([7778f526](https://github.com/Slatebox/slatebox/commit/7778f526026283ed69d5960e7b495e9fbfdd397e))
+
 ## [2.17.9] - 2026-12-08
 
 ### Added
@@ -3169,7 +3175,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.17.9...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.17.10...HEAD
+[2.17.10]: https://github.com/Slatebox/slatebox/compare/v2.17.9...v2.17.10
 [2.17.9]: https://github.com/Slatebox/slatebox/compare/v2.17.8...v2.17.9
 [2.17.8]: https://github.com/Slatebox/slatebox/compare/v2.17.7...v2.17.8
 [2.17.7]: https://github.com/Slatebox/slatebox/compare/v2.17.6...v2.17.7
