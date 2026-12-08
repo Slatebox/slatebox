@@ -20,6 +20,16 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.17.7] - 2026-12-08
+
+### Added
+
+- **learn:** badges that mean something: practice hints and Review, server-held badge-check attempts, guest sign-in ask ([8ddf72cc](https://github.com/Slatebox/slatebox/commit/8ddf72cce2b73172220c1c1adb19fbf7cbdf2c0a))
+
+### Fixed
+
+- **learn:** a badge-check pass made during a cool-off never counts ([890c87bb](https://github.com/Slatebox/slatebox/commit/890c87bb5f5cadc17288bd4d2cb55d426824f06a))
+
 ## [2.17.6] - 2026-12-08
 
 ### Fixed
@@ -3135,7 +3145,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.17.6...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.17.7...HEAD
+[2.17.7]: https://github.com/Slatebox/slatebox/compare/v2.17.6...v2.17.7
 [2.17.6]: https://github.com/Slatebox/slatebox/compare/v2.17.5...v2.17.6
 [2.17.5]: https://github.com/Slatebox/slatebox/compare/v2.17.4...v2.17.5
 [2.17.4]: https://github.com/Slatebox/slatebox/compare/v2.17.3...v2.17.4
