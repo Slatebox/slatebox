@@ -136,6 +136,10 @@ test('the page leads with Play, puts Play and Open a copy above the preview in o
   assert.match(player, /curPresentation\.currentView === curPresentation\.viewpoints\.length - 1\s*\n\s*&& ending\(/)
   const next = app('imports/ui/components/library/LibraryNext.jsx')
   assert.match(next, /window\.self !== window\.top/)
+  // Open a copy on the end panel is the panel's lead action: light on the dark panel, never the theme's black-on-black
+  // (TEST v2.17.10: #111 text on #000)
+  assert.match(next, /data-library-play-end-copy=""/)
+  assert.match(next, /sx=\{\{ color: '#111', bgcolor: '#fff', '&:hover': \{ bgcolor: '#e6e6e6' \}, minHeight: 36 \}\}[^\n]*\n[^\n]*data-library-play-end-copy/)
   assert.match(next, /celebrate\(\{ size: 'small', reason: 'done' \}\)/)
   assert.match(app('imports/ui/delight/index.js'), /reason === 'done' \? '✓ All done'/)
 })

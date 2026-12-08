@@ -122,7 +122,7 @@ export function LibraryPlayEnd({ item, onReplay }) {
         <IconButton size="small" onClick={() => setOpen(false)} aria-label="Close" sx={{ color: 'inherit', mt: -0.5, mr: -0.5 }}><CloseIcon fontSize="small" /></IconButton>
       </Box>
       <Box sx={{ display: 'flex', gap: 1, mt: 1.5, flexWrap: 'wrap' }}>
-        <Button size="small" variant="contained" color="inherit" sx={{ color: '#111', minHeight: 36 }} startIcon={<ContentCopyIcon aria-hidden />}
+        <Button size="small" variant="contained" color="inherit" sx={{ color: '#111', bgcolor: '#fff', '&:hover': { bgcolor: '#e6e6e6' }, minHeight: 36 }} startIcon={<ContentCopyIcon aria-hidden />}
           component={RouterLink} to={`/library/${encodeURIComponent(item.slug)}?copy=1`} data-library-play-end-copy="">{NEXT_WORDS.copy}</Button>
         <Button size="small" variant="outlined" sx={{ color: 'inherit', borderColor: 'rgba(255,255,255,0.5)', minHeight: 36 }} startIcon={<ReplayIcon aria-hidden />}
           onClick={() => { setOpen(false); onReplay?.() }} data-library-play-end-replay="">{NEXT_WORDS.replay}</Button>
