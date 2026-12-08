@@ -746,10 +746,10 @@ export const BLOOMS_REVISED = {
     sections: [
       { id: 'hero', kind: 'hero', data: { concept: 'books and a classroom where students learn to think', sceneId: 'learning', mode: 'vector' } },
       { id: 'levels', kind: 'process', heading: 'Six ways of thinking, simple to complex', icon: 'graduation', data: { numbered: true, steps: [
-        { label: 'Remember', note: 'List, define, recall.', icon: 'book' },
+        { label: 'Remember', note: 'Recognize, recall, list.', icon: 'book' },
         { label: 'Understand', note: 'Explain, summarize, classify.', icon: 'lightbulb' },
         { label: 'Apply', note: 'Solve, carry out, use.', icon: 'gear' },
-        { label: 'Analyze', note: 'Compare, organize, break down.', icon: 'search' },
+        { label: 'Analyze', note: 'Differentiate, organize, attribute.', icon: 'search' },
         { label: 'Evaluate', note: 'Check, critique, justify.', icon: 'scale' },
         { label: 'Create', note: 'Plan, design, produce.', icon: 'sparkle' },
       ] } },
@@ -764,7 +764,7 @@ export const BLOOMS_REVISED = {
       } },
       { id: 'changed', kind: 'timeline', heading: 'What the revision changed', icon: 'refresh', data: { orientation: 'horizontal', events: [
         { when: 'Bloom and colleagues', value: ref('f-original'), label: 'The original', note: 'Six nouns, from Knowledge up to Evaluation.' },
-        { when: 'Anderson and Krathwohl', value: ref('f-revised'), label: 'The revision', note: 'Six verbs, Create on top, plus kinds of knowledge.' },
+        { when: 'Anderson and Krathwohl', value: ref('f-revised'), label: 'The revision', note: 'Six verbs, Create on top, knowledge its own axis.' },
       ] } },
       { id: 'numbers', kind: 'stat', heading: 'The taxonomy in numbers', icon: 'grid', data: { items: [
         { label: 'ways of thinking', note: 'remember to create', value: ref('f-processes'), icon: 'lightbulb' },
@@ -827,7 +827,7 @@ export const AGENT_WORKFLOW_PATTERNS = {
         { label: 'workflow patterns', note: 'Anthropic, 2024', value: ref('f-workflows'), icon: 'refresh' },
         { label: 'parts of an agent', note: 'model, tools, instructions', value: ref('f-parts'), icon: 'gear' },
         { label: 'multi-agent patterns', note: 'manager or handoffs', value: ref('f-multi'), icon: 'users' },
-        { label: 'times a person steps in', note: 'repeated failure, high risk', value: ref('f-triggers'), icon: 'person' },
+        { label: 'reasons a person steps in', note: 'repeated failure, high risk', value: ref('f-triggers'), icon: 'person' },
       ] } },
       { id: 'guard', kind: 'process', heading: 'Keep people in charge', icon: 'shield', data: { numbered: false, steps: [
         { label: 'Clear tools', note: 'Document and test each one.', icon: 'document' },
