@@ -40,12 +40,13 @@ const steps = [
     'The Act does not switch on all at once, and a 2026 amendment moved some of its dates. Article 4 is one of the first parts to apply.',
     'Knowing the dates tells your team what already applies today and what is still to come.',
   ], [
+    // in date order: the room draws them as its key facts, first to last (teach before you test)
+    { id: 'lit-f8', text: 'The Regulation was published in the Official Journal of the European Union on 12 July 2024 and entered into force on the twentieth day after.', source: ACT, check: 'enter into force on the twentieth day following that of its publication' },
     { id: 'lit-f5', text: 'Chapters I and II, which hold Article 4 and the banned practices, apply from 2 February 2025.', source: art(113), check: 'Chapters I and II shall apply from 2 February 2025' },
     { id: 'lit-f6', text: 'The Regulation applies in general from 2 August 2026.', source: art(113), check: 'It shall apply from 2 August 2026' },
     { id: 'lit-f7', text: 'The rules for high-risk AI systems listed in Annex III apply from 2 December 2027.', source: art(113), check: '2 December 2027 as regards AI systems classified as high-risk pursuant to Article 6(2) and Annex III' },
     { id: 'lit-f10', text: 'The rules for high-risk AI systems under Article 6(1) and Annex I (safety parts of regulated products) apply from 2 August 2028.', source: art(113), check: '2 August 2028 as regards AI systems classified as high-risk pursuant to Article 6(1) and Annex I' },
     { id: 'lit-f11', text: 'The Act was amended by Regulation (EU) 2026/1744 of 8 July 2026.', source: ACT, check: 'REGULATION (EU) 2026/1744' },
-    { id: 'lit-f8', text: 'The Regulation was published in the Official Journal of the European Union on 12 July 2024 and entered into force on the twentieth day after.', source: ACT, check: 'enter into force on the twentieth day following that of its publication' },
   ]),
   check('check-article-4', 'Check: what Article 4 asks', [
     { type: 'truefalse', prompt: 'Someone who uses an AI tool only for a personal, non-professional activity counts as a deployer under the Act.', answer: false, explain: 'The Act\'s definition of a deployer leaves out personal, non-professional use.', factId: 'lit-f4' },

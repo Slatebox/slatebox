@@ -1,0 +1,159 @@
+// Teach before you test (owner 2026-12-08, standing rule): every scored question comes after the stops that teach what
+// it asks. The owner hit "In which month does each date of the Act fall?" at stop 13 of 48 of AI literacy at work, when
+// only one of its four dates had been shown: the lesson held every date in its facts, but the slate never drew them.
+// The gate (course-teach.mjs teachBeforeTest) reads a compiled course stop by stop; the compiler draws each lesson's
+// tested facts in its room under "Key facts" (keyFactsByExhibit); the public builder mends a course that asks first
+// (teachFirst) and says what it changed; the quality checklist carries it as a catalog listing item.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
+import { compileCourse } from '../web/app/imports/api/common/learn/course-compile.mjs'
+import {
+  answerTokens, keyFactsByExhibit, monthLabel, numberVariants, teachBeforeTest, teachProblemLine, visibleByStop,
+} from '../web/app/imports/api/common/learn/course-teach.mjs'
+import { courseQuality, isListingItem, qualityBar, teachItem } from '../web/app/imports/api/common/learn/course-quality.mjs'
+import { ym } from '../web/app/imports/api/common/learn/library-courses/interactions.mjs'
+import { createSourceVerifier } from '../web/app/server/learn/source-verify.mjs'
+import { BUILDER_KINDS, compileDraft, confirmedSources, partsFromDraft, scriptFrom, taughtFirstNote, teachFirst, teachingSentence } from '../web/app/server/learn/public-builder.mjs'
+import { CANDIDATES, DRAFT, webFetch } from './public-builder-fixture.mjs'
+
+const entryOf = (slug) => LIBRARY_COURSES.find((entry) => entry.slug === slug)
+const compiled = (entry, script = entry.script) => compileCourse(script, { path: entry.steps })
+const gate = (entry, out = compiled(entry), script = entry.script) => teachBeforeTest(out, { script, path: entry.steps })
+const stopOf = (out, id) => out.tour.steps.findIndex((t) => t.id === id)
+
+test('the owner\'s stop: AI literacy at work teaches the four dates of the Act before it asks them (stop 13 of 48)', () => {
+  const e = entryOf('ai-literacy-at-work')
+  const out = compiled(e)
+  const at = stopOf(out, 'c-check-article-4~q2')
+  assert.equal(at + 1, 13, 'the timeline question the owner saw')
+  const seen = visibleByStop(out, { script: e.script }).slice(0, at).join(' ')
+  for (const date of ['12 july 2024', '2 february 2025', '2 august 2026', '2 december 2027']) assert.ok(seen.includes(date), `${date} is shown before the question`)
+  // the lesson's room draws them, under Key facts, as notes of the room itself (no callout, no pill)
+  const room = out.slates[0].nodes.filter((n) => /^x-when-it-applies__fact\d+$/.test(n.id))
+  assert.equal(room.length, 4)
+  assert.equal(out.slates[0].nodes.find((n) => n.id === 'x-when-it-applies__facts-k').text, 'Key facts')
+  assert.deepEqual(gate(e, out).problems, [])
+  // without those notes the course is what the owner played: the timeline asks four dates the slate never showed
+  const bare = { ...out, slates: out.slates.map((s) => ({ ...s, nodes: s.nodes.filter((n) => !n.id.startsWith('x-when-it-applies__fact')) })) }
+  const problems = gate(e, bare).problems.filter((p) => p.stopId === 'c-check-article-4~q2')
+  assert.equal(problems.length, 1)
+  assert.equal(problems[0].stop, 13)
+  // all four of its facts untaught (a source card's "Jul 2024" date is the only month shown), two months never shown
+  assert.deepEqual(problems[0].missing.filter((m) => m.kind === 'fact').map((m) => m.id).sort(), ['lit-f5', 'lit-f6', 'lit-f7', 'lit-f8'])
+  assert.deepEqual(problems[0].missing.filter((m) => m.kind === 'token').map((m) => m.text), ['Most of the Act applies: August 2026', 'High-risk rules for Annex III uses apply: December 2027'])
+  assert.match(teachProblemLine(problems[0]), /^stop 13 \(c-check-article-4 question 2\), "In which month does each date of the Act fall\?"/)
+})
+
+test('a check asked before the lesson that teaches it fails the gate; the same check after it passes', () => {
+  const e = entryOf('ai-literacy-at-work')
+  // the Article 4 check moved before the lesson on dates (its second question asks those dates)
+  const steps = [...e.script.steps]
+  const check = steps.findIndex((s) => s.id === 'c-check-article-4')
+  const [moved] = steps.splice(check, 1)
+  steps.splice(steps.findIndex((s) => s.id === 'x-when-it-applies'), 0, moved)
+  const early = { ...e.script, steps }
+  const { problems } = gate(e, compiled(e, early), early)
+  assert.ok(problems.some((p) => p.stopId === 'c-check-article-4~q2' && p.missing.some((m) => m.kind === 'fact' && m.id === 'lit-f6')), JSON.stringify(problems.map(teachProblemLine)))
+  assert.deepEqual(gate(e).problems, [])
+})
+
+test('predict-then-reveal passes: a guess before its room is never scored, its reveal teaches it, and its answer is not drawn first', () => {
+  const e = entryOf('ai-2010-2026')
+  const out = compiled(e)
+  // "Estimate, then see" asks AlexNet's error rate before its room: the room does not draw that fact (it would be on
+  // the slate before the guess), and a later question that rests on it counts it taught by the reveal
+  const keyFacts = [...keyFactsByExhibit(e.script, e.steps).values()].flat().join(' ')
+  assert.ok(!keyFacts.includes('15.3'))
+  assert.ok(!JSON.stringify(out.slates).includes('15.3'), 'the guess\'s answer stays on the server')
+  const guess = stopOf(out, 'q-estimate-alexnet')
+  assert.ok(guess > 0 && guess < stopOf(out, 'x-alexnet'), 'the guess comes before the room that answers it')
+  assert.equal(out.tour.steps[guess].kind, 'estimate', 'ungraded: a guess, never a scored question')
+  assert.ok(visibleByStop(out, { script: e.script }).revealed[guess].includes('alexnet-f1'))
+  assert.deepEqual(gate(e, out).problems, [])
+  // a prediction is titled as a guess by the public builder, and its reveal is required (partSteps)
+  const made = partsFromDraft({ title: 'T', overview: { steps: [] }, sections: [{ title: 'S', steps: [
+    { kind: 'predict', prompt: 'Who launched it?', choices: ['The Soviet Union', 'The United States'], answer: 'The Soviet Union', reveal: 'The Soviet Union, in 1957.', citeIds: ['a1'] },
+    { kind: 'predict', prompt: 'Who landed?', choices: ['A', 'B'], answer: 'A' },
+  ], check: { questions: [] } }], finale: { headline: 'Done' } }, { sources: { artifacts: [{ id: 'a1', url: 'https://example.org/a', title: 'A', type: 'page', date: '1957' }], quotes: [], videos: [] } })
+  const predicts = made.parts.flatMap((p) => p.steps).filter((s) => s.kind === 'predict')
+  assert.deepEqual(predicts.map((s) => s.title), ['Your guess'], 'a prediction with no reveal is dropped')
+})
+
+test('what a question needs: every fact it names, every date and number its answer is; a worked-out answer needs its facts', () => {
+  assert.equal(monthLabel(ym(2024, 7)), 'July 2024')
+  const place = answerTokens({ type: 'place', unit: 'month', prompt: 'A customer asks in March 2026. When is each deadline?', chips: [{ label: 'Arrives', at: ym(2026, 3) }, { label: 'Due', at: ym(2026, 4) }] })
+  assert.deepEqual(place.map((t) => t.label), ['Due: April 2026'], 'a date the prompt gives is not asked')
+  assert.ok(place[0].any.includes('Apr 2026') && place[0].any.includes('2026-04'))
+  assert.ok(numberVariants(175e9).includes('175 billion'))
+  assert.ok(numberVariants(1207959552).includes('1.2 billion'))
+  assert.ok(numberVariants(7).includes('seven'))
+  assert.deepEqual(answerTokens({ type: 'estimate', answer: 729, derive: true }), [], 'derive: worked out (27 x 27), only its facts are needed')
+  assert.deepEqual(answerTokens({ type: 'single', prompt: 'Which year?', answer: 'In 2005' }).map((t) => t.label), ['the answer: 2005'])
+  // the bigram table's size is 27 x 27: marked derive, it passes; the same question asking for the number written out fails
+  const e = entryOf('bigrams-to-mlp')
+  const path = structuredClone(e.steps)
+  const q = path.find((s) => s.stepId === 'check-bigrams').questions.find((x) => x.type === 'estimate')
+  assert.equal(q.derive, true)
+  delete q.derive
+  const out = compileCourse(e.script, { path })
+  const problems = teachBeforeTest(out, { script: e.script, path }).problems
+  assert.ok(problems.some((p) => p.stepId === 'c-check-bigrams' && p.missing.some((m) => m.text === 'the answer 729')))
+})
+
+test('every built-in course passes teach before you test (the 16 public courses on PROD)', () => {
+  assert.equal(LIBRARY_COURSES.length, 16)
+  for (const e of LIBRARY_COURSES) {
+    const { checked, problems } = gate(e)
+    assert.ok(checked >= 9, `${e.slug}: its graded questions are read (${checked})`)
+    assert.deepEqual(problems.map(teachProblemLine), [], e.slug)
+  }
+})
+
+test('the quality checklist: teach-before-test on the compiled tour, a catalog listing item (the bar never refuses)', () => {
+  const e = entryOf('ai-literacy-at-work')
+  const out = compiled(e)
+  const pass = courseQuality({ script: e.script, minutes: 30, compiled: out, path: e.steps, library: true }).items.find((i) => i.id === 'teach-before-test')
+  assert.equal(pass.pass, true)
+  const bare = { ...out, slates: out.slates.map((s) => ({ ...s, nodes: s.nodes.filter((n) => !n.id.startsWith('x-when-it-applies__fact')) })) }
+  const item = teachItem(bare, { script: e.script, path: e.steps })
+  assert.equal(item.pass, false)
+  assert.match(item.detail, /stop 13 \(c-check-article-4 question 2\)/)
+  assert.match(item.fixHint, /Your guess/)
+  assert.ok(isListingItem('teach-before-test'))
+  const bar = qualityBar({ items: [item] })
+  assert.deepEqual([bar.usable, bar.meetsBar, bar.below.map((i) => i.id)], [true, false, ['teach-before-test']], 'it publishes link only; the catalog waits')
+})
+
+test('the public builder teaches first and says so: a timeline asking a date no room showed gets it as a key fact', async () => {
+  const verified = await createSourceVerifier({ fetchUrl: async (url) => webFetch(url), sleep: async () => {} }).verifySources(CANDIDATES)
+  const sources = confirmedSources(verified)
+  const d = structuredClone(DRAFT)
+  // the first section's check asks when Apollo 11 landed, a section before the Apollo room
+  d.sections[0].check.questions.push({ type: 'place', prompt: 'When did these happen?', chips: [{ label: 'Sputnik 1', at: 1957 }, { label: 'Apollo 11', at: 1969 }], citeIds: ['a4', 'a1'] })
+  const parts = partsFromDraft(d, { sources }).parts
+  const untaught = (ps) => {
+    const made = scriptFrom(ps, { sources })
+    return teachBeforeTest(compileDraft(made.script, made.path).compiled, { script: made.script, path: made.path }).problems
+  }
+  assert.ok(untaught(parts).some((p) => p.missing.some((m) => m.text === 'Apollo 11: 1969')))
+  const out = teachFirst(parts, { sources, minutes: 10 })
+  assert.ok(!untaught(out.parts).some((p) => p.missing.some((m) => m.text === 'Apollo 11: 1969')))
+  const sputnik = out.parts.flatMap((p) => p.steps).find((s) => s.kind === 'exhibit' && s.title === 'Sputnik 1')
+  assert.ok(sputnik.keyFacts.includes('Apollo 11: 1969.'))
+  const change = out.taught.find((t) => t.line === 'Apollo 11: 1969.')
+  assert.deepEqual([change.sectionId, change.exhibit], ['s1', 'Sputnik 1'])
+  // the explanation, released only once a learner answers, is never copied onto the slate
+  assert.ok(!JSON.stringify(out.parts).includes('"October 1957."') || JSON.stringify(parts).includes('"October 1957."'))
+  for (const p of out.parts) for (const s of p.steps) for (const fact of s.keyFacts || []) assert.ok(!['October 1957.', 'The landing was in 1969.'].includes(fact))
+  const said = taughtFirstNote(out.taught, out.parts.map((p) => ({ sectionId: p.sectionId, title: p.title })))
+  assert.match(said, /^So no question asks about something before the course teaches it, I made /)
+  assert.match(said, /in "The start of the race", "Sputnik 1" now says "Apollo 11: 1969\."/)
+  // a course with nothing to mend comes back as it was
+  assert.deepEqual(teachFirst(out.parts, { sources, minutes: 10 }).taught, [])
+  // a question that names nothing taught finds the earlier sentence that says its answer
+  const found = teachingSentence({ type: 'single', prompt: 'What did it start?', answer: 'The space race' }, [{ title: 'Sputnik 1', whatChanged: 'A satellite circled the Earth.', whyItMattered: 'It started the space race.' }])
+  assert.deepEqual(found && [found.exhibit.title, found.sentence], ['Sputnik 1', 'It started the space race.'])
+  assert.equal(teachingSentence({ type: 'truefalse', prompt: 'Sputnik carried people.', answer: false }, [{ whatChanged: 'Sputnik carried people.' }]), null, 'a false statement is never "taught" by a sentence')
+  assert.ok(BUILDER_KINDS.length > 0)
+})

@@ -90,6 +90,8 @@ const steps = [
       explain: 'Statistics first, then center and scale, then the learned weight and bias.', factId: 'tv-f11',
     }),
     estimateQuestion('nano-gpt has 48 channels. One layer norm holds a gamma and a beta for each channel. How many learned numbers is that?', {
+      // worked out from what was taught, not a number the course states (teach before you test: course-teach.mjs)
+      derive: true,
       range: [0, 300], unit: 'number', format: 'plain', answer: 96, tolerance: { kind: 'abs', full: 0, half: 12 },
       explain: '48 weights (gamma) and 48 biases (beta): 96.', factId: 'tv-f13',
     }),
@@ -126,6 +128,8 @@ const steps = [
       explain: 'The query meets only past keys and its own: t = 0 to 3. Keys from t = 4 and 5 are in its future; the card\'s shader discards them.', factId: 'tv-f19',
     }),
     estimateQuestion('nano-gpt splits its 48 channels over 3 heads. How long is each head\'s query vector (A)?', {
+      // worked out from what was taught, not a number the course states (teach before you test: course-teach.mjs)
+      derive: true,
       range: [0, 64], unit: 'number', format: 'plain', answer: 16, tolerance: { kind: 'abs', full: 0, half: 4 },
       explain: 'A = C / number of heads = 48 / 3 = 16, the length the scores are scaled by: divide by the square root of 16, which is 4.', factId: 'tv-f7',
     }),
@@ -179,6 +183,8 @@ const steps = [
       explain: 'c_fc to 4 x C, GELU, c_proj back to C, then the residual add: the four lit lines on the card.', factId: 'tv-f31',
     }),
     estimateQuestion('GPT-3: 12,288 channels, an MLP four times as wide. Its two MLP matrices in one block hold about how many parameters?', {
+      // worked out from what was taught, not a number the course states (teach before you test: course-teach.mjs)
+      derive: true,
       scale: 'log', range: [1e6, 1e12], unit: 'number', format: 'count', answer: 1207959552, tolerance: { kind: 'ratio', full: 0.25, half: 1 },
       explain: '12,288 x 49,152 for the way up and the same for the way down: about 1.2 billion, in every block.', factId: 'tv-f33',
     }),
@@ -247,6 +253,8 @@ const steps = [
       explain: 'Embed (lesson 1\'s card), then the blocks, a final layer norm and the logits, then softmax: the lines lit on the stacking card.', factId: 'tv-f40',
     }),
     estimateQuestion('Logits 2, 1 and 0. At temperature 1 the first token\'s share is about 67%. Divide by temperature 2 first: what is its share now?', {
+      // worked out from what was taught, not a number the course states (teach before you test: course-teach.mjs)
+      derive: true,
       range: [0, 100], unit: 'percent', format: 'percent', answer: 51, tolerance: { kind: 'abs', full: 3, half: 10 },
       explain: 'The logits become 1, 0.5 and 0. e to the 1 over (e to the 1 + e to the 0.5 + 1) is about 51%: a higher temperature spreads the shares out.', factId: 'tv-f44',
     }),

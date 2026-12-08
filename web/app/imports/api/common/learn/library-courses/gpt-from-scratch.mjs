@@ -36,6 +36,8 @@ const steps = [
   check('check-next-character', 'Check: predict the next character', [
     { type: 'single', prompt: 'In get_batch, what are the targets y?', choices: ['The inputs shifted one character later', 'The same characters as x', 'Random characters', 'The validation text'], answer: 'The inputs shifted one character later', explain: 'y is taken from data[i+1:i+1+block_size]: at every position, the next character.', factId: 'g-f5' },
     estimateQuestion('Before any training, a model that spreads its guess evenly over the 65 characters: what is its loss (the negative log probability of the right character)?', {
+      // worked out from what was taught, not a number the course states (teach before you test: course-teach.mjs)
+      derive: true,
       range: [0, 10], unit: 'number', format: 'plain', answer: 4.17, tolerance: { kind: 'abs', full: 0.2, half: 0.6 },
       explain: 'Each character gets probability 1/65, and minus the log of 1/65 is ln 65, about 4.17. Training has to beat that.', factId: 'g-f1',
     }),
@@ -88,6 +90,8 @@ const steps = [
       explain: 'The lower-triangle mask keeps position 5 to itself and everything earlier; 6 to 8 are in its future.', factId: 'g-f9',
     }),
     estimateQuestion('Same sequence: counting itself, how many positions can position 5 attend to?', {
+      // worked out from what was taught, not a number the course states (teach before you test: course-teach.mjs)
+      derive: true,
       range: [0, 10], unit: 'number', format: 'plain', answer: 5, tolerance: { kind: 'abs', full: 0, half: 1 },
       explain: 'Row 5 of the lower triangle of ones (torch.tril) has 5 ones: positions 1 to 5.', factId: 'g-f10',
     }),
@@ -123,6 +127,8 @@ const steps = [
   check('check-transformer-block', 'Check: the transformer block', [
     { type: 'order', prompt: 'What happens in one block\'s forward pass, in order?', items: ['ln_1, then attention', 'Add attention\'s output to x', 'ln_2, then the MLP', 'Add the MLP\'s output to x'], explain: 'x = x + attn(ln_1(x)), then x = x + mlp(ln_2(x)).', factId: 'g-f18' },
     estimateQuestion('With biases, how many parameters are in one block at n_embd = 768?', {
+      // worked out from what was taught, not a number the course states (teach before you test: course-teach.mjs)
+      derive: true,
       scale: 'log', range: [1e5, 1e8], unit: 'number', format: 'count', answer: 7087872, tolerance: { kind: 'ratio', full: 0.1, half: 0.5 },
       explain: 'Two LayerNorms 2 x 1,536; c_attn 768 x 2,304 + 2,304; attention c_proj 768 x 768 + 768; c_fc 768 x 3,072 + 3,072; MLP c_proj 3,072 x 768 + 768. Total 7,087,872.', factId: 'g-f20',
     }),
@@ -143,6 +149,8 @@ const steps = [
   check('check-scale-up', 'Check: scale it up', [
     { type: 'single', prompt: 'What does weight tying share?', choices: ['Token embedding and output layer weights', 'Every block\'s attention weights', 'The query and key weights', 'Train and validation data'], answer: 'Token embedding and output layer weights', explain: 'wte.weight = lm_head.weight: one matrix both reads tokens in and scores them out.', factId: 'g-f26' },
     estimateQuestion('GPT-2 small: vocabulary 50,257 with tied weights, 1,024 positions, 12 blocks of 7,087,872, and a final LayerNorm. How many parameters in all?', {
+      // worked out from what was taught, not a number the course states (teach before you test: course-teach.mjs)
+      derive: true,
       scale: 'log', range: [1e6, 1e10], unit: 'number', format: 'count', answer: 124439808, tolerance: { kind: 'ratio', full: 0.1, half: 0.5 },
       explain: 'Token embedding 50,257 x 768 (shared with the output) + positions 1,024 x 768 + 12 x 7,087,872 + 1,536 = 124,439,808: the 124M in its name.', factId: 'g-f26',
     }),

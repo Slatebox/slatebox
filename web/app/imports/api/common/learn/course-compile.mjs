@@ -55,6 +55,7 @@ import { RATING_STATION, STATION_KINDS, checkQuestions, groupMembers, isCheckGro
 import { PHONE, phoneHead, phoneStation, placePhoneColumn } from './course-phone.mjs'
 import { region, regionKey, shiftRegions, unionOf } from './course-regions.mjs'
 import { buildsOnList, planJourneys } from './course-journey.mjs'
+import { keyFactsByExhibit } from './course-teach.mjs'
 
 export { RATING_STATION, STATION_BUILDERS, STATION_KINDS, STATION_SIZES, checkGroups, opaqueChips, stationBoard } from './course-stations.mjs'
 
@@ -623,6 +624,20 @@ function roomCell(room, era, ctx) {
     c.lines.push({ from: id('before'), to: id('after'), style: { lineColor: p.accent, lineWidth: 4, lineType: 'straight', showChildArrow: true } })
     pairBox = { x: LX, y: pairTop, width: LW, height: y + h - pairTop }
     y += h + 40
+  }
+  // the key facts: what the questions after this room ask, said here first (teach before you test, owner 2026-12-08:
+  // course-teach.mjs keyFactsByExhibit). A walked version stays as it walked.
+  const facts = ctx.callouts ? [] : ctx.keyFacts?.get(x.id) || []
+  if (facts.length) {
+    body.push(words(id('facts-k'), LX, y, LW, 30, 'Key facts', L.kicker(18, p.accent2)))
+    y += 44
+    // a note per fact (no bar or bullet notes: a course slate stays inside its note budget), set as the story is
+    facts.forEach((fact, i) => {
+      const h = textHeight(fact, L.body(26), LW)
+      body.push(words(id(`fact${i + 1}`), LX, y, LW, h, fact, L.body(26)))
+      y += h + 22
+    })
+    y += 28
   }
   const leftBottom = y
   // ---- the right column: the art, the videos, the sources
@@ -1582,6 +1597,7 @@ export function compileCourse(script, { path = [], budget = COURSE_BUDGET, split
     T: { ...DEFAULT_TYPE, ...(script.type || {}) },
     checks: new Map(path.filter((s) => s.kind === 'check').map((s) => [s.stepId, s])),
     exercises: new Map(path.filter((s) => s.kind === 'exercise').map((s) => [s.stepId, s])),
+    keyFacts: keyFactsByExhibit(script, path),
     callouts: callouts === true,
   }
   let out = build(script, ctx, split === 'era')

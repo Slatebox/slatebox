@@ -670,17 +670,19 @@ const reviewOf = (options) => {
 }
 // the stand-in reviser grows the section whatever it is asked (as the TEST run's agent did): a fix for exhibits adds
 // an exhibit with a reflection, a video and three more questions; a fix for depth adds chapters, a reading and a reflection
+const TWELVE = 'The Apollo program carried twelve astronauts to the Moon.'
 const reviseOf = (options) => {
   const asked = promptTextOf(options)
   const base = [{ kind: 'chapter', headline: 'A beeping ball', body: 'Sputnik started it.', scene: 'science-lab' }, exhibit('Sputnik 1', ['a4'], '1957-10')]
   const predict = { kind: 'predict', teaches: 'decide', prompt: 'Who launched the first satellite?', choices: ['The Soviet Union', 'The United States'], answer: 'The Soviet Union', reveal: 'The Soviet Union, in 1957.', citeIds: ['a4'] }
   // its section check mixes kinds as the draft's does (a one-answer question, a timeline, an estimate)
-  const mixed = [sputnikCheck.questions[0], { type: 'place', prompt: 'When did these happen?', chips: [{ label: 'Sputnik 1', at: 1957 }, { label: 'Apollo 11', at: 1969 }], citeIds: ['a4', 'a1'] }, { type: 'estimate', prompt: 'How many people walked on the Moon?', range: [0, 30], answer: 12, unit: 'number', citeIds: ['a2'] }]
+  // (as the agent now writes them: the estimate names the exhibit and words that teach it, teach before you test)
+  const mixed = [sputnikCheck.questions[0], { type: 'place', prompt: 'When did these happen?', chips: [{ label: 'Sputnik 1', at: 1957 }, { label: 'Apollo 11', at: 1969 }], citeIds: ['a4', 'a1'] }, { type: 'estimate', prompt: 'How many people walked on the Moon?', range: [0, 30], answer: 12, unit: 'number', citeIds: ['a2'], taughtBy: 'The Apollo program', taughtAs: TWELVE }]
   if (/depth/i.test(asked)) {
     return { title: 'The start of the race, in depth', steps: [
       { kind: 'chapter', headline: 'A beeping ball, in depth', body: 'Why Sputnik frightened a nation, in depth.', scene: 'science-lab' },
       exhibit('Sputnik 1', ['a4'], '1957-10', { whyItMattered: 'In depth: it made space a race of nations.' }),
-      exhibit('The Apollo program', ['a2'], '1961'),
+      exhibit('The Apollo program', ['a2'], '1961', { keyFacts: [TWELVE] }),
       { kind: 'chapter', headline: 'The shock', body: 'Schools changed their science lessons.' },
       { kind: 'chapter', headline: 'The answer', body: 'A new agency, NASA.' },
       predict,
@@ -689,7 +691,7 @@ const reviseOf = (options) => {
     ], check: { questions: mixed } }
   }
   return { title: 'The start of the race', steps: [
-    ...base, exhibit('The Apollo program', ['a2'], '1961'),
+    ...base, exhibit('The Apollo program', ['a2'], '1961', { keyFacts: [TWELVE] }),
     { kind: 'reflect', teaches: 'reflect', prompt: 'What would you have bet on in 1957?' },
     { kind: 'video', videoId: 'v1', caption: 'The landing in four minutes.' },
     predict,

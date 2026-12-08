@@ -40,6 +40,8 @@ const steps = [
   check('check-one-name-per-line', 'Check: one name per line', [
     { type: 'single', prompt: 'What is one training example in makemore\'s names.txt?', choices: ['One line: a single name', 'One character', 'The whole file', 'A pair of names'], answer: 'One line: a single name', explain: 'Each line is one training thing; the model learns to make more like them.', factId: 'm-f1' },
     estimateQuestion('names.txt uses the 26 lowercase letters. With the special 0 token, how big is the vocabulary?', {
+      // worked out from what was taught, not a number the course states (teach before you test: course-teach.mjs)
+      derive: true,
       range: [0, 50], unit: 'number', format: 'plain', answer: 27, tolerance: { kind: 'abs', full: 0, half: 2 },
       explain: 'len(chars) + 1: 26 letters and the special 0 token, 27 in all.', factId: 'm-f5',
     }),
@@ -57,6 +59,8 @@ const steps = [
   check('check-bigrams', 'Check: count the bigrams', [
     { type: 'single', prompt: 'How many previous characters does the bigram model use?', choices: ['One', 'Two', 'The whole name so far', 'None'], answer: 'One', explain: 'It only needs one previous character to predict the next.', factId: 'm-f10' },
     estimateQuestion('With a vocabulary of 27, how many numbers are in the bigram table?', {
+      // worked out from what was taught, not a number the course states (teach before you test: course-teach.mjs)
+      derive: true,
       scale: 'log', range: [10, 1e5], unit: 'number', format: 'count', answer: 729, tolerance: { kind: 'ratio', full: 0.05, half: 0.5 },
       explain: 'n by n: 27 x 27 = 729, one for every (previous, next) pair.', factId: 'm-f9',
     }),
@@ -102,6 +106,8 @@ const steps = [
   check('check-loss', 'Check: score it', [
     { type: 'single', prompt: 'Why are some targets set to -1?', choices: ['To mask the loss after the name ends', 'To mark the start of a name', 'To punish wrong guesses', 'To mark capital letters'], answer: 'To mask the loss after the name ends', explain: 'Index -1 masks the loss at the inactive positions past the end of the name.', factId: 'm-f17' },
     estimateQuestion('Before training, a model gives all 27 characters equal probability. What is its loss (minus the log of 1/27)?', {
+      // worked out from what was taught, not a number the course states (teach before you test: course-teach.mjs)
+      derive: true,
       range: [0, 10], unit: 'number', format: 'plain', answer: 3.3, tolerance: { kind: 'abs', full: 0.1, half: 0.5 },
       explain: 'Each true character gets 1/27; minus ln(1/27) = ln 27, about 3.30. Every trained model has to beat that.', factId: 'm-f16',
     }),
@@ -134,6 +140,8 @@ const steps = [
   check('check-embeddings-mlp', 'Check: embeddings and an MLP', [
     { type: 'single', prompt: 'Why does the embedding table have vocab_size + 1 rows?', choices: ['A blank token for positions before the start', 'A row for capital letters', 'Room for new characters later', 'To pad to a power of two'], answer: 'A blank token for positions before the start', explain: 'The +1 is a special blank token inserted before the beginning of the input.', factId: 'm-f25' },
     estimateQuestion('On names.txt, block_size is 16 (the longest name, 15, plus the start). With 27 characters and the defaults (n_embd = n_embd2 = 64), how many parameters does the MLP model hold?', {
+      // worked out from what was taught, not a number the course states (teach before you test: course-teach.mjs)
+      derive: true,
       scale: 'log', range: [1e3, 1e7], unit: 'number', format: 'count', answer: 69147, tolerance: { kind: 'ratio', full: 0.1, half: 0.5 },
       explain: 'Embeddings 28 x 64 = 1,792; hidden layer 16 x 64 x 64 + 64 = 65,600; output 64 x 27 + 27 = 1,755. Total 69,147.', factId: 'm-f27',
     }),

@@ -41,7 +41,7 @@
 //     minutes, policy: { sensitive: [] }, rubric: { scores } | null, suggested: { topic, tags }, itemId?, publishedAt? }
 import { createHash } from 'node:crypto'
 import { BUILTIN_AUTHOR, LIBRARY_LICENSE, libraryError, slugify } from '../../imports/api/common/library-model.mjs'
-import { courseQuality, failingItems, qualityBar, QUALITY_LIMITS, RUBRIC_KEYS, scriptArtifacts } from '../../imports/api/common/learn/course-quality.mjs'
+import { courseQuality, failingItems, qualityBar, QUALITY_LIMITS, RUBRIC_KEYS, scriptArtifacts, teachItem } from '../../imports/api/common/learn/course-quality.mjs'
 import { BUILDER_KINDS } from './public-builder.mjs'
 import { checkBadge, checkText, claimedAuthority } from '../../imports/api/common/learn/course-policy.mjs'
 import { cleanScript, validateScript } from '../../imports/api/common/learn/course-script.mjs'
@@ -281,6 +281,10 @@ export function createPublicCoursePublisher(deps) {
     if (!draft.rubric || draft.rubric.stale) quality.items = [...quality.items, { id: 'rubric_current', label: 'The quality review has seen the latest changes', pass: false, severity: 'error', detail: 'The quality review could not run on the latest changes, so a reviewer looks before the catalog lists it.' }]
     const credits = creditsItem(draft, choices.authorName, guest ? null : user?.verified)
     if (credits) quality.items = [...quality.items, credits]
+    // teach before you test, on the slates a learner plays: the catalog's bar, never a refusal (a course that does not
+    // compile is refused just below, as before)
+    const taught = teachingOf(entry, existing?.slug)
+    if (taught) quality.items = [...quality.items, taught]
     const bar = qualityBar(quality, { alsoListing: [...inferredSensitive(draft, verdict), ...(credits ? [CREDITS_ITEM] : [])] })
     if (!bar.usable || strict.length) {
       const words = [...bar.blocking.map((item) => item.label), ...strict.slice(0, 3).map((p) => p.message)]
@@ -468,6 +472,8 @@ export function createPublicCoursePublisher(deps) {
     // the bar, publishing with visibility public sends it to review for the catalog (never a refusal)
     const credits = choices.ok ? creditsItem(draft, choices.authorName, guest ? null : user?.verified) : null
     if (credits) items.push(credits)
+    const taught = teachingOf(entry, existing?.slug)
+    if (taught) items.push(taught)
     const bar = qualityBar({ items }, { alsoListing: [...inferredSensitive(draft, verdict), ...(credits ? [CREDITS_ITEM] : [])] })
     const ready = bar.usable
     return {
@@ -579,6 +585,19 @@ export function catalogNotes(bar, rubric = null) {
   const findings = (Array.isArray(rubric?.findings) ? rubric.findings : []).map((f) => String(f?.text || '').slice(0, 300)).filter(Boolean)
   return [...items, ...(low.length ? [`Lowest in the quality review: ${low.join(', ')}.`] : []), ...findings].slice(0, 12)
 }
+/**
+ * The teach-before-test item (course-quality.mjs teachItem) on the slates the entry compiles to: a listing item, so a
+ * course that asks before it teaches still publishes link only and waits for review before the catalog lists it.
+ * null when the entry does not compile (publish refuses that on its own).
+ */
+function teachingOf(entry, slug) {
+  try {
+    return teachItem(compiledCourse({ ...entry, slug: slug || 'draft' }), { script: entry.script, path: entry.steps || [] })
+  } catch {
+    return null
+  }
+}
+
 const catalogNote = (notes) => `Asked for the public catalog while under the quality bar. ${notes.slice(0, 4).join(' ')}`.slice(0, 600)
 
 /** What the author is told about the catalog after a publish or a visibility change. */

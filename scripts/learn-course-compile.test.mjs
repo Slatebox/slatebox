@@ -25,6 +25,7 @@ import {
 import { axisLayout } from 'slateboxjs/boards/axis'
 import { nestLayout } from 'slateboxjs/boards/nest'
 import { stationBoard } from '../web/app/imports/api/common/learn/course-stations.mjs'
+import { keyFactsByExhibit } from '../web/app/imports/api/common/learn/course-teach.mjs'
 import { ERA1_GROUP, R2_STEPS, r2Script } from './learn-course-r2-fixture.mjs'
 import { NOTE_MAX, boardScope, isNoteId, noteId } from '../web/app/imports/api/common/learn/course-layout.mjs'
 import { axisLessonSize } from '../web/app/imports/api/common/learn/course-phone.mjs'
@@ -175,9 +176,10 @@ test('the client output contains no keys: answers, reveals and explanations stay
     const client = forClient(c.out)
     assert.deepEqual(Object.keys(client).sort(), ['courseId', 'slates', 'stats', 'tour', 'v'])
     const json = JSON.stringify(client)
-    // what the lesson itself teaches is on the slate on purpose (a moment's facts and sources); an explanation that
-    // only restates a fact the room shows gives nothing away, any other must stay on the server
-    const taught = JSON.stringify(c.script.steps.filter((s) => !STATION_KINDS[s.kind]))
+    // what the lesson itself teaches is on the slate on purpose (a moment's facts and sources, and the key facts its
+    // room draws so a question never asks what was not taught: course-teach.mjs); an explanation that only restates a
+    // fact the room shows gives nothing away, any other must stay on the server
+    const taught = JSON.stringify([...c.script.steps.filter((s) => !STATION_KINDS[s.kind]), ...keyFactsByExhibit(c.script, c.entry?.steps || c.path || []).values()])
     let kept = 0
     for (const [boardId, release] of Object.entries(c.out.releases)) {
       if (release.reveal) { assert.ok(!json.includes(release.reveal), `${boardId}: the reveal is not in the client output`); kept++ }

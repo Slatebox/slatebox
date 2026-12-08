@@ -16,6 +16,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { gradeQuiz, readPlacements } from 'slateboxjs/workshops/model'
 import { AI_2010_2026_CLASSIC, SECURITY_AWARENESS_CLASSIC } from './fixtures/classic-courses/index.mjs'
 import { compileCourse } from '../web/app/imports/api/common/learn/course-compile.mjs'
+import { keyFactsByExhibit } from '../web/app/imports/api/common/learn/course-teach.mjs'
 import { gradeAnswer, questionChoices, scriptFromCourse, splitScript } from '../web/app/imports/api/common/learn/course-script.mjs'
 import { coursePackContent, seedCoursePack } from '../web/app/server/learn/course-pack.mjs'
 import { createLearnProgress } from '../web/app/server/learn/progress.mjs'
@@ -90,9 +91,10 @@ const PACKED = { ai: packCompiled(COMPILED.ai), sec: packCompiled(COMPILED.sec) 
 const COMPONENTS = { ai: componentsOf(PACKED.ai.content, PACKED.ai.secrets), sec: componentsOf(PACKED.sec.content, PACKED.sec.secrets) }
 const byKind = (which, kind) => [...COMPONENTS[which].values()].filter((c) => c.kind === kind)
 const AI_SECRETS = splitScript(scriptOf(AI)).secrets
-// What the lesson itself says in public (every step but the questions): an explanation may repeat a sentence of it.
+// What the lesson itself says in public (every step but the questions, and the key facts its rooms draw: teach before
+// you test, course-teach.mjs): an explanation may repeat a sentence of it.
 const QUESTION_KINDS = new Set(['poll', 'confidence', 'predict', 'check', 'eraCheck', 'reflect'])
-const lessonOf = (entry) => JSON.stringify(splitScript(scriptOf(entry)).script.steps.filter((s) => !QUESTION_KINDS.has(s.kind)))
+const lessonOf = (entry) => JSON.stringify([...splitScript(scriptOf(entry)).script.steps.filter((s) => !QUESTION_KINDS.has(s.kind)), ...keyFactsByExhibit(scriptOf(entry), entry.steps || []).values()])
 const LESSON = { ai: lessonOf(AI), sec: lessonOf(SEC) }
 
 // ---- the compiled course, split: what the browser may hold and what only the server reads -------------------------

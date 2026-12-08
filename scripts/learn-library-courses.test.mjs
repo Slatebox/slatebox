@@ -16,6 +16,8 @@ import { capsPlaceholders } from '../web/app/server/ai-control/lint.mjs'
 import { coursePreviewFacts } from '../web/app/imports/ui/components/library/gallery/galleryCopy.mjs'
 import { libraryCollection, makeLibrary } from './library-test-stores.mjs'
 import { learnWorld } from './learn-build-world.mjs'
+import { compileCourse } from '../web/app/imports/api/common/learn/course-compile.mjs'
+import { teachBeforeTest, teachProblemLine } from '../web/app/imports/api/common/learn/course-teach.mjs'
 
 const AI = 'ai-2010-2026'
 const SECURITY = 'security-awareness'
@@ -478,4 +480,14 @@ test("catalog wave 2 (F1 personal data, G2 accessibility): held from production,
   for (const step of wcagQuotes) assert.match(step.quote.by, /W3C Recommendation 12 December 2024, https:\/\/www\.w3\.org\/TR\/WCAG22\/, Copyright \u00a9 2020-2024 World Wide Web Consortium/, step.id)
   assert.ok(g2.script.credits.some((c) => c.license === "W3C Document License (quoted, not modified)"))
   assert.match(g2.description, /This course is based on the W3C Web Accessibility Initiative \(WAI\) Curricula on Web Accessibility/)
+})
+
+// teach before you test (owner 2026-12-08, standing): no graded question asks what its course has not shown before it
+// (course-teach.mjs; scripts/learn-teach-before-test.test.mjs has the gate's own cases)
+test('every library course teaches each fact, date and number a graded question asks before it asks it', () => {
+  for (const e of LIBRARY_COURSES) {
+    const { checked, problems } = teachBeforeTest(compileCourse(e.script, { path: e.steps }), { script: e.script, path: e.steps })
+    assert.ok(checked > 0, e.slug)
+    assert.deepEqual(problems.map(teachProblemLine), [], e.slug)
+  }
 })

@@ -60,13 +60,14 @@ import {
   classifyMaterial, classifyTopic, normalizeText, slateboxUseOf, withoutAuthority,
 } from '../../imports/api/common/learn/course-policy.mjs'
 import {
-  ARTIFACT_TYPES, ERA_PALETTES, QUESTION_TYPES, SCRIPT_LIMITS, SCRIPT_VERSION, BODY_CONTRAST, DISPLAY_CONTRAST,
+  ARTIFACT_TYPES, ERA_PALETTES, KEY_FACTS_MAX, QUESTION_TYPES, SCRIPT_LIMITS, SCRIPT_VERSION, BODY_CONTRAST, DISPLAY_CONTRAST,
   artifactUrls, cleanScript, contrastRatio, holdsTruth, splitScript, urlKey, validateScript, wordCount,
 } from '../../imports/api/common/learn/course-script.mjs'
 import { DOMAIN_ALLOWLIST, ENGAGEMENT_KINDS, FIT, QUALITY_LIMITS, RUBRIC_KEYS, RUN_MAX, STEP_SECONDS, TEACHES, courseQuality, courseText, estimateMinutes, fitPromptText, interactionKindOf, isListingItem, lengthBudget, qualityBar, questionKindOf, registrableDomain } from '../../imports/api/common/learn/course-quality.mjs'
 import { METER_CEILINGS } from '../ai-control/catalogue.mjs'
 import { compileCourse, forClient } from '../../imports/api/common/learn/course-compile.mjs'
 import { sectionTitleFrom } from '../../imports/api/common/learn/section-title.mjs'
+import { answerWords, teachBeforeTest, teachWords } from '../../imports/api/common/learn/course-teach.mjs'
 import { JOURNEY_LIMITS, JOURNEY_PRESETS, journeyPromptText } from '../../imports/api/common/learn/course-journey.mjs'
 import { SCENES } from '../../imports/api/common/infographics/kit/scenes.mjs'
 import { QUIZ_LIMITS } from '../../imports/api/common/learn/quiz.mjs'
@@ -229,6 +230,8 @@ const questionSchema = {
     explain: { type: 'string' },
     citeIds: { type: 'array', items: { type: 'string' }, description: 'The ids of the sources (a1, a2...) the question rests on.' },
     teaches: { type: 'string', enum: [...TEACHES], description: 'The concept the question teaches (the fit table in your instructions).' },
+    taughtBy: { type: 'string', description: 'The title of the earlier exhibit that teaches what this question asks (teach before you test).' },
+    taughtAs: { type: 'string', description: 'The words, copied exactly from that exhibit\'s whatChanged, whyItMattered or keyFacts, that teach the answer: every date or number the answer is appears in them.' },
   },
   required: ['type', 'prompt', 'answer'],
 }
@@ -270,6 +273,7 @@ const stepSchema = {
     quoteId: { type: 'string', description: 'exhibit: the id of a confirmed quote (q1...) from one of its sources.' },
     whatChanged: { type: 'string' },
     whyItMattered: { type: 'string' },
+    keyFacts: { type: 'array', maxItems: 4, items: { type: 'string' }, description: 'exhibit: up to 4 short sentences a source states that a later question asks (a date, a number, a rule), drawn in its room under Key facts.' },
     before: { type: 'string' },
     after: { type: 'string' },
     artifactId: { type: 'string', description: 'artifact: the id of the confirmed source a learner reads.' },
@@ -1391,6 +1395,12 @@ export function round2Draft(kind, step) {
   }
 }
 
+/** What taught a question (teach before you test, course-teach.mjs): the exhibit's title and its words, when given. */
+const taughtOf = (raw) => ({
+  ...(words(raw?.taughtBy, SCRIPT_LIMITS.title) && { taughtBy: words(raw.taughtBy, SCRIPT_LIMITS.title) }),
+  ...(sentences(raw?.taughtAs, SCRIPT_LIMITS.text) && { taughtAs: sentences(raw.taughtAs, SCRIPT_LIMITS.text) }),
+})
+
 function questionOf(raw, cite, { group = false } = {}) {
   if (!plain(raw)) return null
   const prompt = words(raw.prompt, SCRIPT_LIMITS.prompt)
@@ -1401,7 +1411,7 @@ function questionOf(raw, cite, { group = false } = {}) {
     const fields = round2Of(kind, raw, { graded: true })
     if (!fields) return null
     const { graded: _g, ...kept } = fields
-    const q = { type: raw.type, prompt, ...kept, teaches: FIT_KINDS[raw.teaches]?.includes(kind) ? raw.teaches : KIND_TEACHES[kind] }
+    const q = { type: raw.type, prompt, ...kept, teaches: FIT_KINDS[raw.teaches]?.includes(kind) ? raw.teaches : KIND_TEACHES[kind], ...taughtOf(raw) }
     if (words(raw.explain, SCRIPT_LIMITS.prompt)) q.explain = words(raw.explain, SCRIPT_LIMITS.prompt)
     return { question: q, cites: cite(raw.citeIds) }
   }
@@ -1424,6 +1434,7 @@ function questionOf(raw, cite, { group = false } = {}) {
   if (words(raw.explain, SCRIPT_LIMITS.prompt)) q.explain = words(raw.explain, SCRIPT_LIMITS.prompt)
   // a one-answer question teaches one fact (recall): a concept it cannot teach (the fit table) is left off, not kept wrong
   if (TEACHES.includes(raw.teaches) && FIT_KINDS[raw.teaches]?.includes('check')) q.teaches = raw.teaches
+  Object.assign(q, taughtOf(raw))
   const cites = cite(raw.citeIds)
   return { question: q, cites }
 }
@@ -1445,6 +1456,10 @@ export function kindOfUnnamed(raw) {
   if (typeof raw.headline === 'string' && raw.prompt === undefined && raw.artifactIds === undefined) return 'chapter'
   return undefined
 }
+
+/** An exhibit's key facts as written: short sentences, at most KEY_FACTS_DRAFTED of them, none twice. */
+const KEY_FACTS_DRAFTED = 4
+const keyFactsOf = (raw) => [...new Set(list(raw).map((f) => sentences(f, SCRIPT_LIMITS.text)).filter(Boolean))].slice(0, KEY_FACTS_DRAFTED)
 
 export function partSteps(rawSteps, ctx) {
   const { sources, eraId, part } = ctx
@@ -1496,6 +1511,7 @@ export function partSteps(rawSteps, ctx) {
         steps.push({
           ...base, pathStepId: readOf(), when, hero: { scene: sceneOf(raw.scene), alt: words(raw.alt, 140) || title },
           artifacts: shownArtifacts.map(shown), whatChanged, whyItMattered,
+          ...(keyFactsOf(raw.keyFacts).length && { keyFacts: keyFactsOf(raw.keyFacts) }),
           ...(quoteFits && { quote: { text: quote.text, by: quote.by, source: quote.source, check: quote.check, verifiedAt: quote.verifiedAt } }),
           ...(words(raw.before, 200) && words(raw.after, 200) && { beforeAfter: { before: words(raw.before, 200), after: words(raw.after, 200) } }),
           // the earlier moments it builds on, by their titles: scriptFrom turns them into threads (buildsOn)
@@ -1541,7 +1557,8 @@ export function partSteps(rawSteps, ctx) {
         const answer = fit ? choices[fit.at(raw.answer)] : undefined
         if (!prompt || choices.length < 2 || !answer || !reveal) { dropped.push({ what: base.id, why: 'incomplete prediction' }); continue }
         const cites = cite(raw.citeIds)
-        steps.push({ ...base, interactionId: base.id, ...teaches, prompt, choices, answer, reveal, ...(cites.length && { cites }) })
+        // a prediction is the one question asked before its teaching: "Your guess", never scored, its reveal straight after
+        steps.push({ ...base, title: 'Your guess', interactionId: base.id, ...teaches, prompt, choices, answer, reveal, ...(cites.length && { cites }) })
         break
       }
       case 'check': {
@@ -2020,6 +2037,120 @@ export function frameQuestions(parts, { sources, sensitive = [], minutes, now = 
 }
 
 /**
+ * Teach before you test (owner 2026-12-08): a question that asks what no earlier stop taught (course-teach.mjs
+ * teachBeforeTest on the compiled draft) is mended, never refused (the bar never refuses), and the person is told what
+ * changed (taughtFirstNote). In order:
+ *   - a question whose teaching exhibit (taughtBy) comes after it moves into the first section check after that
+ *     exhibit, when its own check keeps at least one question;
+ *   - a question that named no taught words names the sentence of an earlier exhibit that says its answer (the one
+ *     holding most of the answer's words, at least half of them), and that exhibit as taughtBy;
+ *   - what is still missing goes into the room of the exhibit that teaches it (taughtBy when it comes first, else the
+ *     last exhibit before the question) as a key fact: the question's own taughtAs words, or a timeline chip's date
+ *     ("Apollo 11: 1969"). An explanation is never copied there: it is released only once the learner answers.
+ * Kept only when fewer questions are then untaught, the course still compiles, and no other gate item starts failing.
+ * Pure. → { parts, taught: [{ sectionId, stepId, exhibit, question, line?, moved? }] }
+ */
+export function teachFirst(parts, { sources, sensitive = [], minutes = null, now = Date.now() } = {}) {
+  const run = (candidate) => {
+    try {
+      const made = scriptFrom(candidate, { sources, sensitive })
+      const compiled = compileDraft(made.script, made.path)
+      if (!compiled.ok) return null
+      const { problems } = teachBeforeTest(compiled.compiled, { script: made.script, path: made.path })
+      const failing = new Set(courseQuality({ script: made.script, minutes, sensitive, producerKinds: BUILDER_KINDS, now }).items.filter((item) => !item.pass && item.severity === 'error').map((item) => item.id))
+      return { problems, failing }
+    } catch {
+      return null
+    }
+  }
+  const before = run(list(parts))
+  if (!before || !before.problems.length) return { parts: list(parts), taught: [] }
+  const out = list(parts).map((p) => ({ ...p, steps: structuredClone(list(p.steps)) }))
+  const taught = []
+  const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase()
+  const flat = () => out.flatMap((part) => part.steps.map((step) => ({ part, step })))
+  const questionAt = (step, index) => (step.kind === 'eraCheck' ? list(step.questions)[index] : step.question)
+  // 1. a question asked before the exhibit it names moves to the first section check after that exhibit
+  for (const problem of [...before.problems].reverse()) {
+    const all = flat()
+    const at = all.findIndex((f) => f.step.id === problem.stepId)
+    const from = all[at]?.step
+    const q = from && questionAt(from, problem.question)
+    if (!q?.taughtBy || from.kind !== 'eraCheck' || list(from.questions).length < 2) continue
+    const teacher = all.findIndex((f) => f.step.kind === 'exhibit' && (same(f.step.title, q.taughtBy) || f.step.id === q.taughtBy))
+    if (teacher < at) continue
+    const into = all.slice(teacher).find((f) => f.step.kind === 'eraCheck')
+    if (!into || into.step === from || list(into.step.questions).length >= PUBLIC_BUILD_LIMITS.eraQuestions[1]) continue
+    from.questions = from.questions.filter((x) => x !== q)
+    into.step.questions = [...list(into.step.questions), q]
+    taught.push({ sectionId: into.part.sectionId, stepId: into.step.id, exhibit: all[teacher].step.title, question: into.step.questions.length - 1, moved: true })
+  }
+  // 2 and 3: name the words that teach it, then teach what is still missing in an earlier exhibit
+  const placed = run(out)
+  for (const problem of (placed || before).problems) {
+    const all = flat()
+    const at = all.findIndex((f) => f.step.id === problem.stepId)
+    if (at < 0) continue
+    const { part, step } = all[at]
+    const q = questionAt(step, problem.question)
+    if (!plain(q)) continue
+    const earlier = all.slice(0, at).filter((f) => f.step.kind === 'exhibit')
+    if (!q.taughtAs && problem.missing.some((m) => m.kind === 'unnamed')) {
+      const found = teachingSentence(q, earlier.map((f) => f.step))
+      if (found) {
+        q.taughtAs = found.sentence
+        q.taughtBy = found.exhibit.title
+        taught.push({ sectionId: earlier.find((f) => f.step === found.exhibit).part.sectionId, stepId: step.id, exhibit: found.exhibit.title, question: problem.question, named: true })
+      }
+    }
+    const room = earlier.find((f) => q.taughtBy && (same(f.step.title, q.taughtBy) || f.step.id === q.taughtBy))
+      || [...earlier].reverse().find((f) => f.part === part) || earlier.at(-1)
+    if (!room) continue
+    const lines = []
+    for (const m of problem.missing) {
+      if (m.kind === 'phrase') lines.push(m.text)
+      else if (m.kind === 'token' && q.type === 'place') lines.push(`${m.text}.`)
+    }
+    const keyFacts = list(room.step.keyFacts)
+    for (const line of [...new Set(lines.map((l) => sentences(l, SCRIPT_LIMITS.text)).filter(Boolean))]) {
+      if (keyFacts.includes(line) || keyFacts.length >= KEY_FACTS_MAX || exhibitSays(room.step, line)) continue
+      keyFacts.push(line)
+      taught.push({ sectionId: room.part.sectionId, stepId: step.id, exhibit: room.step.title, question: problem.question, line })
+    }
+    if (keyFacts.length) room.step.keyFacts = keyFacts
+  }
+  if (!taught.length) return { parts: list(parts), taught: [] }
+  const after = run(out)
+  if (!after || after.problems.length >= before.problems.length || [...after.failing].some((id) => !before.failing.has(id))) return { parts: list(parts), taught: [] }
+  return { parts: out, taught: taught.filter((t) => t.line || t.moved) }
+}
+
+/** Whether an exhibit already says these words (its story or its key facts). */
+const exhibitSays = (x, line) => [x.whatChanged, x.whyItMattered, x.quote?.text, ...list(x.keyFacts)].some((t) => String(t || '').toLowerCase().includes(String(line).toLowerCase().replace(/\.$/, '')))
+/**
+ * The sentence of an earlier exhibit that says a question's answer: the one holding most of the answer's words (at
+ * least half of them, and every number the answer is). A false statement is never "said" by a sentence. → { exhibit,
+ * sentence } | null
+ */
+export function teachingSentence(q, exhibits) {
+  const target = teachWords(answerWords(q))
+  if (!target.length) return null
+  const nums = target.filter((w) => /^\d/.test(w))
+  let best = null
+  for (const x of list(exhibits)) {
+    for (const block of [x.whatChanged, x.whyItMattered, ...list(x.keyFacts)]) {
+      for (const sentence of String(block || '').split(/(?<=[.!?])\s+/).map((t) => t.trim()).filter(Boolean)) {
+        const has = new Set(teachWords(sentence))
+        if (nums.some((n) => !has.has(n))) continue
+        const share = target.filter((w) => has.has(w)).length / target.length
+        if (share >= 0.5 && (!best || share > best.share)) best = { exhibit: x, sentence, share }
+      }
+    }
+  }
+  return best && { exhibit: best.exhibit, sentence: best.sentence }
+}
+
+/**
  * The course's parts with the named parts trimmed until the whole course fits its length's most minutes
  * (course-quality.mjs lengthBudget: the 'time' item's upper bound), never below what the length needs: its least
  * steps, exhibits (and an exhibit in every section that has one), polls/predictions and section-check questions.
@@ -2197,6 +2328,8 @@ export function readinessOf(final, sections, { now = Date.now() } = {}) {
       case 'canvas.cuts': case 'canvas.orient': case 'canvas.walk': case 'canvas.detail': case 'canvas.question': case 'canvas.purpose': case 'canvas.restraint':
         return revise(named(item) || bodies[0]?.sectionId, item, `${item.fixHint || item.label} ${item.detail || ''}`.trim())
       case 'time': return timeFix(item)
+      // teach before you test: the section of the question its detail names first
+      case 'teach-before-test': return revise(named(item) || bodies[0]?.sectionId, item, `${item.fixHint || item.label} ${item.detail || ''}`.trim())
       case 'rubric': return revise(kept.find((s) => list(s.advice).length)?.sectionId || bodies[0]?.sectionId, item, `${item.fixHint || item.label} Deepen the steps already here rather than adding new ones.${budget ? ` Keep the whole course within ${budget.most} minutes (it is about ${estimate} now).` : ''}`)
       case 'finale': {
         const finale = list(sections).find((s) => s.kind === 'finale')
@@ -2297,6 +2430,7 @@ export const GATE_WORDS = Object.freeze({
   'column-share': 'swap a sorting question for a different kind',
   'interaction-fit': 'match each question to what it teaches',
   'interaction-useful': 'give learners something to keep from it',
+  'teach-before-test': 'teach what each question asks before it asks it: a key fact in an earlier exhibit, or make the question a "Your guess" prediction',
 })
 /** At most this many improvements are offered (and applied by one "yes"): one revision of each named section. */
 export const COACH_LIMITS = Object.freeze({ suggestions: 3, minWords: 4 })
@@ -2383,7 +2517,7 @@ export function manualFixOf({ itemId, detail = '', sectionId, section, sections 
  *   sections the draft's sections ({ sectionId, kind, status, title })
  * → { meetsBar, usable, summary, suggestions: [{ id, sectionId, section, text, message }], ask, say }
  */
-export function coachingOf({ rubric = null, quality = null, sections = [], tried = [], failed = [], agent = true, sources = [] } = {}) {
+export function coachingOf({ rubric = null, quality = null, sections = [], tried = [], failed = [], agent = true, sources = [], taughtFirst = [] } = {}) {
   const bar = qualityBar(quality || { items: [] })
   const kept = list(sections).filter((s) => s.status !== 'discarded')
   const titleOf = (sectionId) => kept.find((s) => s.sectionId === sectionId)?.title || null
@@ -2459,8 +2593,24 @@ export function coachingOf({ rubric = null, quality = null, sections = [], tried
   const byHand = suggestions.filter((sug) => sug.manual)
   const ask = suggestions.length && agent ? (suggestions.length === 1 ? 'Want me to make this change now?' : 'Want me to make these changes now?')
     : byHand.length ? MANUAL_WORDS.ask : ''
-  const say = [summary, ...(suggestions.length ? ['Here is what would lift it most:', ...suggestions.flatMap((sug) => [`- ${sug.text}`, ...(sug.manual ? [`  ${sug.manual.text}`] : [])]), ask].filter(Boolean) : [])].join('\n')
-  return { meetsBar: bar.meetsBar, usable: bar.usable, summary, ...(weakest.length && { weakest }), suggestions, ask, say }
+  const taughtNote = taughtFirstNote(taughtFirst, kept)
+  const say = [summary, ...(taughtNote ? [taughtNote] : []), ...(suggestions.length ? ['Here is what would lift it most:', ...suggestions.flatMap((sug) => [`- ${sug.text}`, ...(sug.manual ? [`  ${sug.manual.text}`] : [])]), ask].filter(Boolean) : [])].join('\n')
+  return { meetsBar: bar.meetsBar, usable: bar.usable, summary, ...(taughtNote && { taughtFirst: taughtNote }), ...(weakest.length && { weakest }), suggestions, ask, say }
+}
+
+/**
+ * What teachFirst changed, said to the person (teach before you test: the builder fixes the order itself and says
+ * so): "So no question asks about something before the course teaches it, I made 2 changes: in "Section", "Exhibit"
+ * now says "…"; in "Section", a question now comes after "Exhibit"." The sections still in the course only; null when
+ * nothing changed. Pure.
+ */
+export function taughtFirstNote(taught, sections = []) {
+  const titleOf = new Map(list(sections).map((s) => [s.sectionId, s.title]))
+  const shown = list(taught).filter((t) => titleOf.has(t.sectionId) && (t.line || t.moved))
+  if (!shown.length) return null
+  const each = shown.slice(0, 3).map((t) => (t.moved ? `in "${titleOf.get(t.sectionId)}", a question now comes after "${t.exhibit}", which teaches it` : `in "${titleOf.get(t.sectionId)}", "${t.exhibit}" now says "${words(t.line, 120)}"`))
+  const more = shown.length > 3 ? `, and ${shown.length - 3} more` : ''
+  return `So no question asks about something before the course teaches it, I made ${shown.length === 1 ? 'one change' : `${shown.length} changes`}: ${each.join('; ')}${more}.`
 }
 
 /**
@@ -2573,7 +2723,7 @@ export function createPublicCourseBuilder({
         const steps = list(s.versions?.[s.current]?.steps)
         return { sectionId: s.sectionId, kind: s.kind, status: s.status, title: s.versions?.[s.current]?.title || '', steps: steps.map((st) => ({ id: st.id, kind: st.kind, title: st.title || st.prompt || st.headline || '', ...(st.kind === 'eraCheck' && { questions: list(st.questions).length }) })) }
       })
-      return coachingOf({ rubric: draft.rubric, quality: qualityOf(draft), tried: list(draft.coachTried), failed: list(draft.coachFailed), agent, sections, sources: shownSources(draft) })
+      return coachingOf({ rubric: draft.rubric, quality: qualityOf(draft), tried: list(draft.coachTried), failed: list(draft.coachFailed), agent, sections, sources: shownSources(draft), taughtFirst: list(draft.taughtFirst) })
     } catch {
       return null
     }
@@ -3196,7 +3346,9 @@ export function createPublicCourseBuilder({
     // columns just over the gate's share: a standalone column step goes when nothing else then fails (trimColumns)
     const trimmed = trimColumns(drawable, { sources: draft.sources, sensitive: draft.policy.sensitive, minutes, now: now().getTime() }).parts
     // a question asked without its moment in view loses the journey that hid it (frameQuestions)
-    const parts = frameQuestions(trimmed, { sources: draft.sources, sensitive: draft.policy.sensitive, minutes, now: now().getTime() }).parts
+    const framed = frameQuestions(trimmed, { sources: draft.sources, sensitive: draft.policy.sensitive, minutes, now: now().getTime() }).parts
+    // and a question that asks what nothing before it taught gets it taught first, in an earlier exhibit (teachFirst)
+    const { parts, taught } = teachFirst(framed, { sources: draft.sources, sensitive: draft.policy.sensitive, minutes, now: now().getTime() })
     // and so do the course's title, summary and badge name, which the catalog and the badge show
     if (checkText([made.title, made.summary, made.badgeName].join(' '), { mode: 'content' }).verdict !== 'ok') throw problem(422, 'declined', DECLINE_COPY.blocked)
     const at = now().toISOString()
@@ -3226,7 +3378,7 @@ export function createPublicCourseBuilder({
     let badgeName = scrubBareHosts(made.badgeName, hosts)
     if (!badgeNameFits(title, badgeName, basedOn)) badgeName = badgeFromTitle(title)
     // a fresh draft is unreviewed: a review of an earlier draft never stands for it
-    const saved = await save(draft, { title, summary: scrubBareHosts(made.summary, hosts), badgeName, sections, script: final.script, path: final.path, droppedSteps: made.dropped.length, rubric: null, working: improve ? 'improve' : 'review' })
+    const saved = await save(draft, { title, summary: scrubBareHosts(made.summary, hosts), badgeName, sections, script: final.script, path: final.path, droppedSteps: made.dropped.length, taughtFirst: taught, rubric: null, working: improve ? 'improve' : 'review' })
     return { draft: saved, input }
   }
 
@@ -3244,7 +3396,7 @@ export function createPublicCourseBuilder({
     if (draft.build?.buildMicros === null || draft.build?.buildMicros === undefined || status.leftMicros === null || status.leftMicros === undefined) return true
     return status.leftMicros >= Math.max(PUBLIC_BUILD_LIMITS.improveMinMicros, PUBLIC_BUILD_LIMITS.improveReserve * draft.build.buildMicros)
   }
-  const DRAFTED = ['title', 'summary', 'badgeName', 'sections', 'script', 'path', 'droppedSteps', 'rubric']
+  const DRAFTED = ['title', 'summary', 'badgeName', 'sections', 'script', 'path', 'droppedSteps', 'taughtFirst', 'rubric']
   // The gate's own items a rewrite can fix (the course's shape, its interactions, its time), as the findings it hands
   // the agent: each failing one's label and what it says (course-quality.mjs courseQuality, as the builder serves it)
   const SHAPE_ITEMS = new Set(['steps', 'exhibits', 'sections', 'era_checks', 'engagement', 'finale', 'exhibit_sources', 'cites', 'time', 'interaction-variety', 'interaction-runs', 'column-share', 'interaction-fit'])
@@ -3354,7 +3506,8 @@ export function createPublicCourseBuilder({
       const fitted = fitToLength(parts, { minutes, trim: [...ids] })
       const drawable = repairToCompile(fitted.removed.length ? fitted.parts : parts, { sources: best.sources, sensitive }).parts
       const trimmed = trimColumns(drawable, { sources: best.sources, sensitive, minutes, now: now().getTime() }).parts
-      const stepsOf = new Map(frameQuestions(trimmed, { sources: best.sources, sensitive, minutes, now: now().getTime() }).parts.map((p) => [p.sectionId, p.steps]))
+      const firstTaught = teachFirst(frameQuestions(trimmed, { sources: best.sources, sensitive, minutes, now: now().getTime() }).parts, { sources: best.sources, sensitive, minutes, now: now().getTime() })
+      const stepsOf = new Map(firstTaught.parts.map((p) => [p.sectionId, p.steps]))
       // what the shaping changed is written back: on the polished version, or as a version of its own elsewhere
       const out = sections.map((s) => {
         const steps = stepsOf.get(s.sectionId)
@@ -3364,7 +3517,7 @@ export function createPublicCourseBuilder({
       })
       const final = scriptFrom(out.filter((s) => s.status !== 'discarded').map(partOf), { sources: best.sources, sensitive })
       if (!compileDraft(final.script, final.path, { courseId: previewId(best._id) }).ok) return null
-      return { sections: out, script: final.script, path: final.path, gaps: gapsOf({ script: final.script, interview: best.interview, policy: best.policy }).length }
+      return { sections: out, script: final.script, path: final.path, taught: firstTaught.taught, gaps: gapsOf({ script: final.script, interview: best.interview, policy: best.policy }).length }
     }
     let ids = new Set(revised.keys())
     let tried = shaped(ids)
@@ -3382,7 +3535,7 @@ export function createPublicCourseBuilder({
       tried = pick.out
     }
     if (!ids.size || !tried) return null
-    const saved = await save(best, { sections: tried.sections, script: tried.script, path: tried.path, rubric: null, working: 'improve' })
+    const saved = await save(best, { sections: tried.sections, script: tried.script, path: tried.path, taughtFirst: [...list(best.taughtFirst), ...tried.taught], rubric: null, working: 'improve' })
     return { draft: await reviewing(principal, person, saved), revised: [...ids] }
   }
 
@@ -3407,9 +3560,23 @@ export function createPublicCourseBuilder({
     return { index, section: structuredClone(draft.sections[index]) }
   }
   async function changed(draft, index, section, { stale = false } = {}) {
-    const sections = draft.sections.map((s, i) => (i === index ? section : s))
+    let sections = draft.sections.map((s, i) => (i === index ? section : s))
+    // a changed course is taught before it is tested again (teachFirst): what it adds is written into the sections'
+    // versions in force, and said to the person (taughtFirst)
+    let taughtNow = []
+    if (stale) {
+      const sensitive = draft.policy?.sensitive || []
+      const fixed = teachFirst(sections.filter((s) => s.status !== 'discarded').map(partOf), { sources: draft.sources, sensitive, minutes: draft.interview?.minutes ?? null, now: now().getTime() })
+      const stepsOf = new Map(fixed.parts.map((p) => [p.sectionId, p.steps]))
+      sections = sections.map((s) => {
+        const steps = stepsOf.get(s.sectionId)
+        if (!steps || s.status === 'discarded' || JSON.stringify(steps) === JSON.stringify(s.versions[s.current].steps)) return s
+        return { ...s, versions: s.versions.map((v, i) => (i === s.current ? { ...v, steps } : v)) }
+      })
+      taughtNow = fixed.taught
+    }
     const final = scriptFrom(sections.filter((s) => s.status !== 'discarded').map(partOf), { sources: draft.sources, sensitive: draft.policy?.sensitive || [] })
-    const set = { sections, script: final.script, path: final.path }
+    const set = { sections, script: final.script, path: final.path, ...(taughtNow.length && { taughtFirst: [...list(draft.taughtFirst), ...taughtNow].slice(-20) }) }
     if (stale && draft.rubric) set.rubric = { ...draft.rubric, stale: true }
     return save(draft, set)
   }
@@ -3966,7 +4133,7 @@ function sourceIdsOf(step, sources) {
   const idOf = new Map(list(sources?.artifacts).map((a) => [urlKey(a.url), a.id]))
   const ids = (urls) => list(urls).map((url) => idOf.get(urlKey(url))).filter(Boolean)
   const out = { kind: step.kind, title: step.title }
-  for (const key of ['kicker', 'headline', 'body', 'when', 'whatChanged', 'whyItMattered', 'summary', 'caption', 'prompt', 'options', 'labels', 'choices', 'answer', 'reveal', 'question']) if (step[key] !== undefined) out[key] = structuredClone(step[key])
+  for (const key of ['kicker', 'headline', 'body', 'when', 'whatChanged', 'whyItMattered', 'keyFacts', 'summary', 'caption', 'prompt', 'options', 'labels', 'choices', 'answer', 'reveal', 'question']) if (step[key] !== undefined) out[key] = structuredClone(step[key])
   if (step.hero?.scene) out.scene = step.hero.scene
   if (step.kind === 'exhibit') out.artifactIds = ids(step.artifacts.map((a) => a.url))
   if (step.kind === 'artifact') out.artifactId = ids([step.artifact?.url])[0]
@@ -3974,7 +4141,7 @@ function sourceIdsOf(step, sources) {
   if (step.quote) out.quoteId = (list(sources?.quotes).find((q) => q.text === step.quote.text) || {}).id
   if (step.cites) out.citeIds = ids(step.cites)
   if (ROUND2_DRAFTED.includes(step.kind)) Object.assign(out, round2Draft(step.kind, step), { teaches: step.teaches })
-  const questionShown = (q) => (GROUP_QUESTION_TYPES[q.type] ? { type: q.type, prompt: q.prompt, ...round2Draft(GROUP_QUESTION_TYPES[q.type], q), ...(q.explain && { explain: q.explain }), ...(q.teaches && { teaches: q.teaches }) } : { ...q, cites: undefined })
+  const questionShown = (q) => (GROUP_QUESTION_TYPES[q.type] ? { type: q.type, prompt: q.prompt, ...round2Draft(GROUP_QUESTION_TYPES[q.type], q), ...(q.explain && { explain: q.explain }), ...(q.teaches && { teaches: q.teaches }), ...(q.taughtBy && { taughtBy: q.taughtBy }), ...(q.taughtAs && { taughtAs: q.taughtAs }) } : { ...q, cites: undefined })
   if (step.kind === 'eraCheck') return { kind: 'check-of-section', questions: (step.questions || []).map((q) => ({ ...questionShown(q), citeIds: ids(q.cites) })) }
   return out
 }

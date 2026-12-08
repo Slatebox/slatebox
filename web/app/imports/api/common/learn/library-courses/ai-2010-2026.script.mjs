@@ -177,6 +177,8 @@ const EXHIBITS = {
     whatChanged: 'A far larger model could pick up a new task from a few examples written into the prompt, with no retraining.',
     whyItMattered: 'It showed that a large enough model can do a new task from a few examples in the prompt.',
     beforeAfter: { before: 'Retrain the model for each task', after: 'Show it a few examples in the prompt' },
+    // its month, which era 2's check asks (gpt3-f1), without its size: the estimate before this room asks that
+    keyFacts: ['In May 2020 the paper Language Models are Few-Shot Learners introduced GPT-3.'],
   }),
   alphafold: exhibit('alphafold', 'era-2', 'flask', 'A lab flask: AI as a tool for science.', [A.alphafoldBlog, A.alphafoldNature, A.alphafoldCode, A.alphafoldDb], {
     quote: quote('Proteins are essential to life, and understanding their structure can facilitate a mechanistic understanding of their function.', 'Jumper et al., DeepMind', A.alphafoldNature.url),

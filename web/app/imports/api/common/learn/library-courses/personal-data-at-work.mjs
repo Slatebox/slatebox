@@ -117,6 +117,8 @@ const steps = [
   check('check-subject-access', 'Check: when someone asks for their data', [
     { type: 'truefalse', prompt: 'A request sent to a support agent on social media, without the words "subject access", can still be a valid request.', answer: true, explain: 'Requests can be verbal or written, including on social media, and need no particular words or contact.', factId: 'sar-f4' },
     placeQuestion('A customer asks for their data in March 2026. When does each deadline fall?', {
+      // worked out from what was taught, not a number the course states (teach before you test: course-teach.mjs)
+      derive: true,
       unit: 'month', range: [ym(2026, 1), ym(2026, 8)], tolerance: { full: 0, half: 1 },
       chips: [
         { id: 'arrives', label: 'The request arrives', at: ym(2026, 3), factId: 'sar-f2' },

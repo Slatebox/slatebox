@@ -125,6 +125,8 @@ export const SELF_HOSTED_FONTS = Object.freeze(['Fraunces', 'Lora', 'Inter', 'IB
 /** A code card: at most 16 lines of up to 110 characters, so it reads at the size the camera pushes in to. */
 export const CODE_LIMITS = Object.freeze({ lines: 16, lineChars: 110, file: 120, caption: 300, copyright: 160, license: 40 })
 export const SCRIPT_LIMITS = Object.freeze({ steps: 200, title: 140, text: 700, prompt: 300, option: 90, options: 6, choices: 4, artifacts: 8, quoteWords: 25, reflectChars: 1200, credits: 12 })
+/** The most key facts an exhibit's own script may give its room (course-teach.mjs keyFactsByExhibit). */
+export const KEY_FACTS_MAX = 6
 /** The most artifacts one predict or check may cite. */
 export const CITE_LIMIT = 4
 export const BODY_CONTRAST = 4.5
@@ -388,6 +390,8 @@ function kindProblems(step, where, bad) {
       }
       if (step.code !== undefined) codeProblems(step.code, where, bad, id)
       if (step.beforeAfter !== undefined && (!plain(step.beforeAfter) || !text(step.beforeAfter.before) || !text(step.beforeAfter.after))) bad('before_after', `${where}: before → after names both.`, id)
+      // the key facts its room draws (course-teach.mjs): what a later question asks, said here first
+      if (step.keyFacts !== undefined && (!Array.isArray(step.keyFacts) || step.keyFacts.length > KEY_FACTS_MAX || step.keyFacts.some((f) => !text(f) || text(f).length > SCRIPT_LIMITS.text))) bad('key_facts', `${where}: key facts are 1 to ${KEY_FACTS_MAX} short sentences, each ${SCRIPT_LIMITS.text} characters or fewer.`, id)
       break
     }
     case 'artifact':
@@ -807,7 +811,8 @@ export function splitScript(script) {
       return rest
     }
     if (step.kind === 'check') {
-      const { answer, explain, ...question } = step.question
+      // what taught it (taughtAs, taughtBy: the teach-before-test gate's) stays with the course's maker too
+      const { answer, explain, taughtAs: _taughtAs, taughtBy: _taughtBy, ...question } = step.question
       const choices = questionChoices(step.question)
       const key = step.question.type === 'truefalse' ? (answer ? 0 : 1)
         : step.question.type === 'multi' ? [...new Set(answer.map((a) => indexIn(choices, a)))].sort((a, b) => a - b)

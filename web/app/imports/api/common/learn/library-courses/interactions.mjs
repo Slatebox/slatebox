@@ -69,14 +69,18 @@ export const reflect = (id, pathStepId, era, prompt, { toRetro = false } = {}) =
 
 // ---- era-check questions of the new graded kinds (a check step's questions; their keys go to the key store) --------
 
+// derive: true marks a question whose answer is worked out from what the course taught (27 x 27, ln 65, a deadline a
+// month on), not a date or number it states: the teach-before-test gate (course-teach.mjs) then needs only its facts
+// taught before it, never the answer itself written out.
+
 /** A graded timeline question: { type: 'place' }, each chip's true spot from its fact. */
-export const placeQuestion = (prompt, { unit = 'year', range, chips, tolerance = { full: 0, half: 1 }, explain, factId }) => ({
-  type: 'place', teaches: 'when', prompt, unit, range: [...range], chips: chips.map((c) => ({ ...c })), tolerance: { ...tolerance }, explain, factId,
+export const placeQuestion = (prompt, { unit = 'year', range, chips, tolerance = { full: 0, half: 1 }, explain, factId, derive = false }) => ({
+  type: 'place', teaches: 'when', prompt, unit, range: [...range], chips: chips.map((c) => ({ ...c })), tolerance: { ...tolerance }, explain, factId, ...(derive && { derive: true }),
 })
 
 /** A graded estimate question: { type: 'estimate' }, one marker. */
-export const estimateQuestion = (prompt, { scale = 'linear', range, unit, format, answer, tolerance, explain, factId }) => ({
-  type: 'estimate', teaches: 'how-much', prompt, scale, range: [...range], unit, ...(format && { format }), mode: 'point', answer, ...(tolerance && { tolerance: { ...tolerance } }), explain, factId,
+export const estimateQuestion = (prompt, { scale = 'linear', range, unit, format, answer, tolerance, explain, factId, derive = false }) => ({
+  type: 'estimate', teaches: 'how-much', prompt, scale, range: [...range], unit, ...(format && { format }), mode: 'point', answer, ...(tolerance && { tolerance: { ...tolerance } }), explain, factId, ...(derive && { derive: true }),
 })
 
 /** A graded tree question: { type: 'tree' }, a root, parents (given, each with an id), and cards each under its parent's id. */

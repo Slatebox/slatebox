@@ -88,6 +88,8 @@ const steps = [
   check('check-training', 'Check: train', [
     { type: 'single', prompt: 'In "aaabdaaabac" encoded as [258, 100, 258, 97, 99], what is token 100?', choices: ['The letter d', 'The third merge', 'A space', 'The letter a'], answer: 'The letter d', explain: 'Ids under 256 are single bytes, and d is byte 100.', factId: 't-f18' },
     estimateQuestion('You train with vocab_size = 32,768. How many merges does the loop run?', {
+      // worked out from what was taught, not a number the course states (teach before you test: course-teach.mjs)
+      derive: true,
       scale: 'log', range: [1e2, 1e6], unit: 'number', format: 'count', answer: 32512, tolerance: { kind: 'ratio', full: 0.05, half: 0.5 },
       explain: 'num_merges = vocab_size - 256 = 32,768 - 256 = 32,512.', factId: 't-f15',
     }),
@@ -118,6 +120,8 @@ const steps = [
   check('check-encode-decode', 'Check: encode and decode', [
     { type: 'single', prompt: 'When two learned merges could both apply, which does encode do first?', choices: ['The one learned first (lowest index)', 'The most common pair in this text', 'The one on the left', 'The one learned last'], answer: 'The one learned first (lowest index)', explain: 'Encode replays merges in training order: the pair with the lowest merge index.', factId: 't-f21' },
     estimateQuestion('A 4,000-byte English file: about how many tokens, at the typical rate?', {
+      // worked out from what was taught, not a number the course states (teach before you test: course-teach.mjs)
+      derive: true,
       scale: 'log', range: [10, 1e5], unit: 'number', format: 'count', answer: 1000, tolerance: { kind: 'ratio', full: 0.25, half: 1 },
       explain: 'About 4 bytes a token on average: 4,000 / 4 = 1,000 tokens.', factId: 't-f23',
     }),

@@ -21,7 +21,12 @@ export const ARTIFACTS = Object.freeze({
   wiki: 'https://en.wikipedia.org/wiki/Bread',
   bbc: 'https://www.bbc.co.uk/news/science',
 })
-const exhibit = (id, era, artifacts) => ({ id, kind: 'exhibit', era, title: `Moment ${id}`, pathStepId: `read-${id}`, when: '1900', hero: { scene: 'timeline', alt: 'A timeline' }, artifacts, whatChanged: `Something changed at ${id} that mattered to how people baked.`, whyItMattered: `It opened the way for what came after ${id}.` })
+const exhibit = (id, era, artifacts, keyFacts = null) => ({ id, kind: 'exhibit', era, title: `Moment ${id}`, pathStepId: `read-${id}`, when: '1900', hero: { scene: 'timeline', alt: 'A timeline' }, artifacts, whatChanged: `Something changed at ${id} that mattered to how people baked.`, whyItMattered: `It opened the way for what came after ${id}.`, ...(keyFacts && { keyFacts }) })
+// teach before you test (course-teach.mjs): what the checks after a moment ask, its room says first
+const TAUGHT = Object.freeze({
+  e2: ['Yeast makes dough rise.', 'The bread slicer came in 1928.'],
+  e3: ['Toasters came before sliced bread.', 'A loaf bakes for about 40 minutes.'],
+})
 
 export function fixtureScript({ verifiedAt = FRESH } = {}) {
   const a = (key, title, extra) => art(ARTIFACTS[key], title, { verifiedAt, ...extra })
@@ -38,11 +43,11 @@ export function fixtureScript({ verifiedAt = FRESH } = {}) {
       // every interaction names what it teaches and is picked for it (the gate's interaction items: the builder makes
       // round 2's kinds, so its courses are held to them): a spectrum for where you stand, checks for one fact
       { id: 'p1', kind: 'spectrum', era: 'early', title: 'Your bread', interactionId: 'p1', teaches: 'stance', prompt: 'How often do you bake?', labels: ['Never', 'Every week'] },
-      exhibit('e2', 'early', [a('nature', 'Deep learning'), a('wiki', 'Bread')]),
+      exhibit('e2', 'early', [a('nature', 'Deep learning'), a('wiki', 'Bread')], [...TAUGHT.e2]),
       { id: 'c1', kind: 'check', era: 'early', title: 'Quick check', interactionId: 'c1', teaches: 'recall', cites: [ARTIFACTS.nature], question: { type: 'truefalse', prompt: 'Yeast makes dough rise.', answer: true } },
       { id: 'pr1', kind: 'predict', era: 'early', title: 'Predict', interactionId: 'pr1', teaches: 'decide', cites: [ARTIFACTS.arxiv], prompt: 'What came next?', choices: ['Mills', 'Ovens'], answer: 'Mills', reveal: 'Mills came next.' },
       { id: 'k1', kind: 'eraCheck', era: 'early', title: 'Early check', pathStepId: 'check-early' },
-      exhibit('e3', 'modern', [a('nasa', 'Apollo program')]),
+      exhibit('e3', 'modern', [a('nasa', 'Apollo program')], [...TAUGHT.e3]),
       { id: 'cf1', kind: 'spectrum', era: 'modern', title: 'Where you stand', interactionId: 'cf1', teaches: 'stance', prompt: 'Sliced bread or a whole loaf?', labels: ['Sliced', 'Whole loaf'] },
       { id: 'a1', kind: 'artifact', era: 'modern', title: 'Read this', artifact: a('bbc', 'Science news'), reader: 'side' },
       { id: 'c2', kind: 'check', era: 'modern', title: 'Check two', interactionId: 'c2', teaches: 'recall', cites: [ARTIFACTS.nasa], question: { type: 'single', prompt: 'Which came first?', choices: ['Sliced bread', 'Toasters'], answer: 'Toasters' } },

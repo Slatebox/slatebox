@@ -59,25 +59,23 @@ const steps = [
   ]),
   check('check-four-principles', 'Check: four principles', [
     { type: 'single', prompt: 'Which business does the European Accessibility Act exempt from its requirements for services?', choices: ['A microenterprise providing services', 'Any company outside the EU', 'Any company with an accessibility statement', 'Any service sold through an app'], answer: 'A microenterprise providing services', explain: 'Article 4(5) exempts microenterprises providing services; the rest are covered when they sell listed services to EU consumers.', factId: 'pour-f10' },
-    // a real tree: guidelines sit under their principle (the learner places two of them), then each fix under the
-    // closest group; a fix under the right principle but not its guideline earns half
-    treeQuestion('Which principle does each guideline belong to, and which group does each fix fall under?', {
+    // the four principles as this lesson teaches them (teach before you test, owner 2026-12-08): the tree of
+    // guidelines and fixes rests on the later lessons, so it is asked in the last check
+    treeQuestion('Which principle does each need belong to?', {
       root: 'The four principles',
       parents: [
         { id: 'perceivable', label: 'Perceivable' },
         { id: 'operable', label: 'Operable' },
         { id: 'understandable', label: 'Understandable' },
         { id: 'robust', label: 'Robust' },
-        { id: 'text-alternatives', label: 'Text alternatives', under: 'perceivable', place: true },
-        { id: 'keyboard', label: 'Keyboard accessible', under: 'operable', place: true },
       ],
       cards: [
-        { id: 'alt', label: 'A product photo gets alt text', under: 'text-alternatives', factId: 'img-f5' },
-        { id: 'tab', label: 'The date picker works with the Tab key', under: 'keyboard', factId: 'kb-f1' },
-        { id: 'error', label: 'An error says which field and what went wrong', under: 'understandable', factId: 'fm-f2' },
-        { id: 'name', label: 'A custom toggle exposes its name and role', under: 'robust', factId: 'fm-f3' },
+        { id: 'senses', label: 'Content people can take in, whichever senses they rely on', under: 'perceivable', factId: 'pour-f1' },
+        { id: 'keyboard', label: 'Everything works from the keyboard', under: 'operable', factId: 'pour-f5' },
+        { id: 'follow', label: 'People can follow how the interface behaves', under: 'understandable', factId: 'pour-f3' },
+        { id: 'readers', label: 'It keeps working with screen readers', under: 'robust', factId: 'pour-f4' },
       ],
-      explain: 'Text alternatives and contrast are perceivable; keyboard use and visible focus are operable; clear errors are understandable; a component that tells assistive technology its name and role is robust.', factId: 'pour-f4',
+      explain: 'Perceivable: people can take in the content. Operable: they can use every control, from the keyboard too. Understandable: they can follow the content and how the interface behaves. Robust: it keeps working with assistive technologies such as screen readers.', factId: 'pour-f2',
     }),
     placeQuestion('When did each of these happen?', {
       unit: 'month', range: [ym(2022, 1), ym(2026, 6)], tolerance: { full: 0, half: 2 },
@@ -187,6 +185,27 @@ const steps = [
     { id: 'fm-f8', text: 'WCAG 3.3.3 (level AA): if your product spots a mistake and knows how to fix it, it suggests the fix, unless that would weaken security or defeat the purpose of the form.', source: sc('error-suggestion'), check: 'is automatically detected and suggestions for correction are known' },
   ]),
   check('check-forms', 'Check: forms', [
+    // asked last, once images, keyboard and forms were taught (teach before you test, course-teach.mjs): a real tree:
+    // guidelines sit under their principle (the learner places two of them), then each fix under the
+    // closest group; a fix under the right principle but not its guideline earns half
+    treeQuestion('Which principle does each guideline belong to, and which group does each fix fall under?', {
+      root: 'The four principles',
+      parents: [
+        { id: 'perceivable', label: 'Perceivable' },
+        { id: 'operable', label: 'Operable' },
+        { id: 'understandable', label: 'Understandable' },
+        { id: 'robust', label: 'Robust' },
+        { id: 'text-alternatives', label: 'Text alternatives', under: 'perceivable', place: true },
+        { id: 'keyboard', label: 'Keyboard accessible', under: 'operable', place: true },
+      ],
+      cards: [
+        { id: 'alt', label: 'A product photo gets alt text', under: 'text-alternatives', factId: 'img-f5' },
+        { id: 'tab', label: 'The date picker works with the Tab key', under: 'keyboard', factId: 'kb-f1' },
+        { id: 'error', label: 'An error says which field and what went wrong', under: 'understandable', factId: 'fm-f2' },
+        { id: 'name', label: 'A custom toggle exposes its name and role', under: 'robust', factId: 'fm-f3' },
+      ],
+      explain: 'Text alternatives and contrast are perceivable; keyboard use and visible focus are operable; clear errors are understandable; a component that tells assistive technology its name and role is robust.', factId: 'pour-f4',
+    }),
     { type: 'truefalse', prompt: 'Tying a label to its input in code also gives people a larger area to click or tap.', answer: true, explain: 'Clicking an associated label activates its control, so the target is larger.', factId: 'fm-f5' },
     // the life of one field, from first sight to a fixed mistake, with the tempting shortcut as the decoy
     slotQuestion('What makes one email field accessible, from what people meet first?', {

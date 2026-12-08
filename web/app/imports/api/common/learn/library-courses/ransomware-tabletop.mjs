@@ -69,20 +69,22 @@ const steps = [
     { id: 'rw-f13', text: 'Incident communication falls into four kinds: coordination, notification, public communication and voluntary information sharing.', source: PDF, check: 'tend to fall into four categories' },
   ]),
   check('check-during', 'Check: during', [
-    treeQuestion('Which function does each ransomware move belong to?', {
-      root: 'Ransomware response (CSF 2.0)',
+    // the moves of this lesson, sorted by what they do (teach before you test, owner 2026-12-08: the Respond or
+    // Recover sort below needs the recovery lesson first, so it is asked in the last check)
+    treeQuestion('Which part of the response is each move?', {
+      root: 'During a ransomware incident',
       parents: [
-        { id: 'respond', label: 'Respond' },
-        { id: 'recover', label: 'Recover' },
+        { id: 'contain', label: 'Contain it' },
+        { id: 'eradicate', label: 'Clean it out' },
+        { id: 'tell', label: 'Tell people' },
       ],
       cards: [
-        { id: 'isolate', label: 'Move the infected computer onto an isolated network', under: 'respond', factId: 'rw-f8' },
-        { id: 'check-backups', label: 'Check the backups for corruption first', under: 'recover', factId: 'rw-f15' },
-        { id: 'disable', label: 'Disable the breached user accounts', under: 'respond', factId: 'rw-f9' },
-        { id: 'restore', label: 'Restore systems from clean backups', under: 'recover', factId: 'rw-f14' },
-        { id: 'notify', label: 'Notify affected partners as the contract requires', under: 'respond', factId: 'rw-f11' },
+        { id: 'isolate', label: 'Move the infected computer onto an isolated network', under: 'contain', factId: 'rw-f8' },
+        { id: 'delete', label: 'Delete the malware', under: 'eradicate', factId: 'rw-f9' },
+        { id: 'disable', label: 'Disable the breached user accounts', under: 'eradicate', factId: 'rw-f9' },
+        { id: 'notify', label: 'Notify affected partners as the contract requires', under: 'tell', factId: 'rw-f11' },
       ],
-      explain: 'Containment, eradication and notification are Respond; checking backups and restoring are Recover.', factId: 'rw-f14',
+      explain: 'Moving the computer onto an isolated network contains it; deleting malware and disabling breached accounts is eradication, which removes the attacker\'s foothold; partners are notified as the law and contracts require.', factId: 'rw-f9',
     }),
     estimateQuestion('How many kinds of incident communication does NIST name?', {
       range: [1, 10], unit: 'number', format: 'plain', answer: 4, tolerance: { kind: 'abs', full: 0, half: 1 },
@@ -103,6 +105,22 @@ const steps = [
     { id: 'rw-f18', text: 'A lessons-learned meeting as recovery winds down is a chance to review what happened, what was done and how well it worked.', source: PDF, check: 'recovery efforts are concluding, especially if the incident was major' },
   ]),
   check('check-after', 'Check: after', [
+    // asked here, after the recovery lesson: two of its moves are Recover (teach before you test, course-teach.mjs)
+    treeQuestion('Which function does each ransomware move belong to?', {
+      root: 'Ransomware response (CSF 2.0)',
+      parents: [
+        { id: 'respond', label: 'Respond' },
+        { id: 'recover', label: 'Recover' },
+      ],
+      cards: [
+        { id: 'isolate', label: 'Move the infected computer onto an isolated network', under: 'respond', factId: 'rw-f8' },
+        { id: 'check-backups', label: 'Check the backups for corruption first', under: 'recover', factId: 'rw-f15' },
+        { id: 'disable', label: 'Disable the breached user accounts', under: 'respond', factId: 'rw-f9' },
+        { id: 'restore', label: 'Restore systems from clean backups', under: 'recover', factId: 'rw-f14' },
+        { id: 'notify', label: 'Notify affected partners as the contract requires', under: 'respond', factId: 'rw-f11' },
+      ],
+      explain: 'Containment, eradication and notification are Respond; checking backups and restoring are Recover.', factId: 'rw-f14',
+    }),
     // every slot's order is NIST's: check before restoring, check before production, lessons as recovery concludes (public
     // updates go on throughout, so they are not a step in this line)
     slotQuestion('How does the recovery go, step by step?', {

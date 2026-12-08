@@ -67,7 +67,8 @@ export const DRAFT = {
     ], check: { questions: [q('When did Sputnik launch?', ['a4'], { choices: ['1957', '1961', '1969'], answer: '1957', explain: 'October 1957.' }), q('Who launched it?', ['a4'], { choices: ['The Soviet Union', 'NASA'], answer: 'The Soviet Union' }), { type: 'truefalse', prompt: 'Sputnik carried people.', answer: false, citeIds: ['a4'] }] } },
     { title: 'Apollo', span: '1961 to 1972', palette: 'transformer', colors: { bg: '#ffffff', bg2: '#ffffff', ink: '#eeeeee', accent: '#eeeeee', accent2: '#eeeeee', muted: '#eeeeee' }, steps: [
       { kind: 'chapter', headline: 'One giant leap', scene: 'growth-summit' },
-      { kind: 'exhibit', title: 'Apollo 11', when: '1969-07-20', artifactIds: ['a1', 'a3'], quoteId: 'q1', whatChanged: 'People walked on the Moon.', whyItMattered: 'It ended the race.', scene: 'road-ahead' },
+      // teach before you test: the check asks how many walked on the Moon, so the room says it first (keyFacts)
+      { kind: 'exhibit', title: 'Apollo 11', when: '1969-07-20', artifactIds: ['a1', 'a3'], quoteId: 'q1', whatChanged: 'People walked on the Moon.', whyItMattered: 'It ended the race.', keyFacts: ['The Apollo program carried twelve astronauts to the Moon.'], scene: 'road-ahead' },
       { kind: 'video', videoId: 'v1', caption: 'The landing in four minutes.' },
       { kind: 'check', question: q('When did Apollo 11 land?', ['a1']) },
     ], check: { questions: [q('Year of the landing?'), q('Which rocket?', ['a3'], { choices: ['Saturn V', 'Sputnik'], answer: 'Saturn V' }), q('How many walked on the Moon?', ['a2'], { choices: ['Six', 'Twelve'], answer: 'Twelve' })] } },
@@ -247,12 +248,15 @@ export function varied(draft) {
   out.sections = out.sections.map((section, i) => {
     const steps = section.steps.map((step, j) => (i > 0 && step.kind === 'poll' ? { kind: 'spectrum', prompt: step.prompt, labels: ['No', 'Yes'], teaches: 'stance' } : named(step)))
     const at = steps.findIndex((step) => step.kind === 'exhibit')
+    // teach before you test: the section check's estimate (how many walked on the Moon) is said in its first room
+    const facts = new Set([...(steps[at].keyFacts || []), 'The Apollo program carried twelve astronauts to the Moon.'])
+    steps[at] = { ...steps[at], keyFacts: [...facts] }
     steps.splice(at + 1, 0, { kind: 'timeline', prompt: 'Put the moments on their years.', chips: [{ label: 'Sputnik 1', at: 1957 }, { label: 'Apollo 11', at: 1969 }, { label: 'Apollo 17', at: 1972 }], citeIds: ['a4', 'a1', 'a2'], teaches: 'when' })
     const classic = section.check.questions[0]
     return {
       ...section, steps,
       // after the first section, the classic question gives way to a graded ranking (columns stay under 40%)
-      check: { questions: [i > 0 ? { type: 'rank', prompt: 'Order the missions, first to last.', items: ['Sputnik 1', 'Apollo 11', 'Apollo 17'], answer: ['Sputnik 1', 'Apollo 11', 'Apollo 17'], citeIds: ['a4', 'a1', 'a2'] } : classic, { type: 'place', prompt: 'When did these happen?', chips: [{ label: 'Sputnik 1', at: 1957 }, { label: 'Apollo 11', at: 1969 }], citeIds: ['a4', 'a1'] }, { type: 'estimate', prompt: 'How many people walked on the Moon?', range: [0, 30], answer: 12, unit: 'number', citeIds: ['a2'] }] },
+      check: { questions: [i > 0 ? { type: 'rank', prompt: 'Order the missions, first to last.', items: ['Sputnik 1', 'Apollo 11', 'Apollo 17'], answer: ['Sputnik 1', 'Apollo 11', 'Apollo 17'], citeIds: ['a4', 'a1', 'a2'] } : classic, { type: 'place', prompt: 'When did these happen?', chips: [{ label: 'Sputnik 1', at: 1957 }, { label: 'Apollo 11', at: 1969 }], citeIds: ['a4', 'a1'] }, { type: 'estimate', prompt: 'How many people walked on the Moon?', range: [0, 30], answer: 12, unit: 'number', citeIds: ['a2'], taughtBy: steps[at].title, taughtAs: 'The Apollo program carried twelve astronauts to the Moon.' }] },
     }
   })
   return out

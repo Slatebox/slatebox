@@ -10,6 +10,7 @@ import { splitScript, validateScript } from './course-script.mjs'
 import { JOURNEY_LIMITS, JOURNEY_REASONS, approachMs, beatsOf, restIndex } from './course-journey.mjs'
 import { holdsMiddle, iou, regionMap } from './course-regions.mjs'
 import { DISCLAIMER_TEXT, REPUTABLE_SOURCES, SENSITIVE_KINDS, sourceTier } from './course-policy.mjs'
+import { teachBeforeTest, teachProblemLine } from './course-teach.mjs'
 
 export const COURSE_LENGTHS = Object.freeze([10, 15, 30])
 /** The least a course of each length holds. */
@@ -179,6 +180,7 @@ export function courseText(script) {
     push(step.question?.prompt)
     push(step.quote?.text)
     if (step.beforeAfter) { push(step.beforeAfter.before); push(step.beforeAfter.after) }
+    for (const fact of Array.isArray(step.keyFacts) ? step.keyFacts : []) push(fact)
   }
   return parts.join(' ')
 }
@@ -676,6 +678,24 @@ export function journeyItems(compiled, { severity = 'error' } = {}) {
   return items
 }
 
+/**
+ * Teach before you test (owner 2026-12-08, standing rule): every graded question comes after the stops that teach what
+ * it asks (course-teach.mjs teachBeforeTest, measured on the compiled tour). A question before its teaching is only
+ * ever a prediction ("Your guess": never scored, its reveal straight after). `path` holds a library course's facts.
+ * → the item, as courseQuality's.
+ */
+export function teachItem(compiled, { script, path = [], severity = 'error' } = {}) {
+  const { checked, problems } = teachBeforeTest(compiled, { script, path })
+  const shown = problems.slice(0, 3).map(teachProblemLine).join('. ')
+  return {
+    id: 'teach-before-test', label: 'Every question comes after the stops that teach what it asks', pass: problems.length === 0, severity,
+    ...(problems.length && {
+      detail: `${problems.length} of ${checked} questions ask what was not taught before them: ${shown}${problems.length > 3 ? ` and ${problems.length - 3} more` : ''}.`,
+      fixHint: 'Teach what each question asks in an earlier exhibit (a key fact, in the words its source uses), move the question after the exhibit that teaches it, or make it a "Your guess" prediction whose reveal comes straight after.',
+    }),
+  }
+}
+
 // ---- the checklist ------------------------------------------------------------------------------------------------
 
 /**
@@ -695,6 +715,8 @@ export function journeyItems(compiled, { severity = 'error' } = {}) {
  *   otherCourses      other public courses, same shape → warn at 0.85
  *   now               Date or ms (the checks' clock; verifiedAt must be within 24 hours of it)
  *   compiled          the course compiled (compileCourse): its tour is measured by the canvas items (journeyItems)
+ *                     and by teach-before-test (teachItem)
+ *   path              the course's path steps when they hold facts (a library course's): teach-before-test reads them
  *   config            { reputable, shorteners, spamHosts, domainAllowlist, imageHosts } to override the lists here
  *                     (imageHosts: the hosts of the app's own image store; a hero image elsewhere fails 'links')
  */
@@ -751,6 +773,8 @@ export function courseQuality(input = {}) {
 
   // a course must use the canvas (camera journeys), measured on the compiled tour when it is given
   if (input.compiled?.tour) items.push(...journeyItems(input.compiled))
+  // and every question comes after what teaches it (teach before you test), on the same compiled tour
+  if (input.compiled?.tour) items.push(teachItem(input.compiled, { script, path: Array.isArray(input.path) ? input.path : Array.isArray(course?.steps) ? course.steps : [] }))
 
   // artifacts per exhibit and cites
   const bareExhibits = ofKind('exhibit').filter((step) => !Array.isArray(step.artifacts) || step.artifacts.length < 1)
@@ -870,7 +894,7 @@ export const failingItems = (result) => (result?.items || []).filter((entry) => 
  */
 export const LISTING_ITEMS = Object.freeze([
   'rubric', 'rubric_current', 'length', 'steps', 'exhibits', 'sections', 'engagement', 'finale', 'time',
-  'interaction-variety', 'interaction-runs', 'column-share', 'interaction-fit', 'interaction-useful',
+  'interaction-variety', 'interaction-runs', 'column-share', 'interaction-fit', 'interaction-useful', 'teach-before-test',
 ])
 /** Whether a checklist item is part of the catalog's bar (LISTING_ITEMS, and every canvas.* journey item). */
 export const isListingItem = (id) => LISTING_ITEMS.includes(id) || String(id || '').startsWith('canvas.')
