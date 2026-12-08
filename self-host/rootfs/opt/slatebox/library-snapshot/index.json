@@ -1,7 +1,7 @@
 {
   "format": "slatebox-library-snapshot",
   "version": 1,
-  "builtAt": "2026-12-08T15:12:51.343Z",
+  "builtAt": "2026-12-08T23:46:05.264Z",
   "origin": "https://app.slatebox.com",
   "items": [
     {
@@ -62,7 +62,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "e25d5e330d6da7014a67cc2e805860525500f2576b5d20298f0288042e06c8b9",
+      "contentHash": "1533dc6a179b194a09ac68d14d04331f42c772c82fde150d20e733286f9c7955",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/accessibility-for-product-teams",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-accessibility-for-product-teams?version=1"
@@ -92,7 +92,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "330d87094e7b65ecf7ce2b624bcb8890f509197b977308949108cc6e7e15500b",
+      "contentHash": "6b6649d4e12df88b2eacce022265dabcba7c0a1a4c63822f0f676192a2eaeea9",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/ai-2010-2026",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-ai-2010-2026?version=1"
@@ -107,7 +107,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "fa9903bf362ec0381b0473d3f041f56cfb11422d0bd3ea131decda7996e408df",
+      "contentHash": "947efdf43c05274f9325638ddc2ab7bd24e9cbb2360da02c68bbfd8b9342395b",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/ai-literacy-at-work",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-ai-literacy-at-work?version=1"
@@ -122,7 +122,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "10c8995b0b8f87ec887b3176fa6a09a8120c83d01ba472ce2cbb0285df321982",
+      "contentHash": "2a699e421a12b078f7d0074fe7547426a7bddea5d5903c3907b0b9bdba14b48e",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/backprop-from-scratch",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-backprop-from-scratch?version=1"
@@ -137,7 +137,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "8ca6b15bfc6998b964b59250132d5c414d752fd4befd816de2fed1851997642c",
+      "contentHash": "0208c44f4eb3f3651c984455b5b5d1160b8b983f79f7f177a337dffe24a2f59b",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/bigrams-to-mlp",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-bigrams-to-mlp?version=1"
@@ -167,7 +167,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "b3e00c3c5b9737ad87938090450b447552bbe282f5245d797746aab3000a7c4b",
+      "contentHash": "6578608f423364186d98c1df404ebddfad81c316c2937e2490f3f4e75cb589cc",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/evals-for-llm-apps",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-evals-for-llm-apps?version=1"
@@ -197,7 +197,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "4870ef767fba15d36e9aadc602a8182c0d84da011ef2388e34931f076365d3da",
+      "contentHash": "5988d2f4fd6578a4b55911533f4136ae35ce4c429c12e89a82280bbf9005493e",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/gpt-from-scratch",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-gpt-from-scratch?version=1"
@@ -227,7 +227,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "643e8f94578a20d76643c70ae260df823a61785def03abcd8d790b08a01f4347",
+      "contentHash": "746d002f5fb5221c55ea9e2d8b10afa0ec199670ef1284314019268c9e63bf4b",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/personal-data-at-work",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-personal-data-at-work?version=1"
@@ -242,7 +242,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "cd31d98368e7cc76ec45d1631a30a189ddffe915eb261a4fa38ba09769bf4d75",
+      "contentHash": "5587d6e882b856c42ecaeb0eb171d2040f8f1e76282f69b18b6146062fbdf2f7",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/ransomware-tabletop",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-ransomware-tabletop?version=1"
@@ -257,7 +257,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "01ad439b1aa34cd9bfefdc8134ecec037e494ddc68552ff37361ab5152edaf41",
+      "contentHash": "09b4a48d28f72cfe5ea331552a056e583f1bb5191b419ce179fad9a10c32238c",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/secure-your-startup",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-secure-your-startup?version=1"
@@ -272,7 +272,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "3590dbd9384569618550b22bb9868b8a268dd88839adcb4ef980b6faa76cc923",
+      "contentHash": "a1486f16cc5ea0e5ff2d91ed219e541a16b517e86c9fa50e4f1f64348f2d2e9a",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/security-awareness",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-security-awareness?version=1"
@@ -287,7 +287,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "d286e59aeac1995037e78143177a808cb6d2aaaccf02e729f6ffa34f53274dc9",
+      "contentHash": "03ffa12671e667c829e2077b7faf9fcf0dfd8c3623d5dbfbd3d99ba5647b6ca6",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/threat-modeling-as-a-team",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-threat-modeling-as-a-team?version=1"
@@ -302,7 +302,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "c0d6fa001acd02503fe0b9fe3fe9f6e6ea08c102f3ff738ef9368c00beeea3ff",
+      "contentHash": "2992bedb79ab3415ba72cd3fb2dcd4fd43463cff6246840ec8ca805314cea38d",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/tokenizer-from-scratch",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-tokenizer-from-scratch?version=1"
@@ -317,7 +317,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "836e8c7ba313b93630b73fd712895f8155668ae66da9f862151fbc9a22be6f9a",
+      "contentHash": "970e25bea7445872b628889bcd1b9fb480cbb47f23f2ac5451ad192e6e982399",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/transformer-visually",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-course-transformer-visually?version=1"
@@ -348,7 +348,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "5c48272796d1345bed80ed3f8fed7cc9ab3c8bd7a4e207700f9c3bfc05b03580",
+      "contentHash": "e2f56ea43a37a67863873bc17375eacf998b04c18ad1bb3ca28bb4e0e35e4a9a",
       "updatedAt": "2025-12-31T23:59:52.000Z",
       "url": "https://app.slatebox.com/library/customer-go-live",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-customer-go-live?version=1"
@@ -444,7 +444,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "7c6a9a19afd0f5e23d5488f3e0d03c52108a1d9eb70f3e9494be1ea292b60c2c",
+      "contentHash": "fcd352f386ae8db07a4637739ecbd150c27785d4e85fa85d529aee2373dfa231",
       "updatedAt": "2025-12-31T23:59:51.000Z",
       "url": "https://app.slatebox.com/library/hiring-plan",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-hiring-plan?version=1"
@@ -493,27 +493,10 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "7e5da57c189658601008908cd6249dfe7fb797cccadf04747b5c2ac928c957eb",
+      "contentHash": "2344c0b9b2fb3c038f0a17ce14c04115791cd2054e8efb3a71cc1eb4c6ebc940",
       "updatedAt": "2025-12-31T23:59:55.000Z",
       "url": "https://app.slatebox.com/library/a-sprint-one-page",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-a-sprint-one-page?version=1"
-    },
-    {
-      "id": "builtin-infographic-blooms-taxonomy-revised",
-      "slug": "blooms-taxonomy-revised",
-      "kind": "slate",
-      "format": "infographic",
-      "origin": "builtin",
-      "title": "Bloom’s taxonomy, revised, on one page",
-      "summary": "The six ways of thinking in the 2001 revision, the four kinds of knowledge, and what changed from 1956, with verbs to write objectives and questions. Sources cited.",
-      "category": "learn",
-      "author": "Slatebox",
-      "license": "CC-BY-4.0",
-      "version": 1,
-      "contentHash": "82acb20e4eb920ed4a9f594e555d5467e2a678fe9d8f60ee28185d4f9275ecc5",
-      "updatedAt": "2025-12-31T23:59:46.000Z",
-      "url": "https://app.slatebox.com/library/blooms-taxonomy-revised",
-      "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-blooms-taxonomy-revised?version=1"
     },
     {
       "id": "builtin-infographic-agent-workflow-patterns",
@@ -527,10 +510,27 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "6de76e9409453758fff28ec5d8b6985533583d8de813d16b9df5170f4f17bc38",
+      "contentHash": "78f432d091d2d38ae572580df842e895e1c27a4ffb91eb5ac17329f47e36e32f",
       "updatedAt": "2025-12-31T23:59:45.000Z",
       "url": "https://app.slatebox.com/library/agent-workflow-patterns",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-agent-workflow-patterns?version=1"
+    },
+    {
+      "id": "builtin-infographic-blooms-taxonomy-revised",
+      "slug": "blooms-taxonomy-revised",
+      "kind": "slate",
+      "format": "infographic",
+      "origin": "builtin",
+      "title": "Bloom’s taxonomy, revised, on one page",
+      "summary": "The six ways of thinking in the 2001 revision, the four kinds of knowledge, and what changed from 1956, with verbs to write objectives and questions. Sources cited.",
+      "category": "learn",
+      "author": "Slatebox",
+      "license": "CC-BY-4.0",
+      "version": 1,
+      "contentHash": "2bd488f65ebf76cd4253e5e2e00cacc622acc14f2a824a5ac7ae6816a2a976d8",
+      "updatedAt": "2025-12-31T23:59:46.000Z",
+      "url": "https://app.slatebox.com/library/blooms-taxonomy-revised",
+      "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-blooms-taxonomy-revised?version=1"
     },
     {
       "id": "builtin-infographic-c4-model-for-architecture",
@@ -544,7 +544,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "9fce3451f7552cc1433a92080940b897d6f5ea26fcc1aa4e48931b82f1a116fd",
+      "contentHash": "9ea78e7652d082e04095354aae731dda6d922d78da2a200411f2a8c1db07f599",
       "updatedAt": "2025-12-31T23:59:48.000Z",
       "url": "https://app.slatebox.com/library/c4-model-for-architecture",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-c4-model-for-architecture?version=1"
@@ -561,7 +561,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "701afdb1ed41a0e9cd20e80e71488c5b05d514a5506297a4c622ac0fd1fb94ab",
+      "contentHash": "13ffded428fa06f0c86eb1711c325eb11efa17122ae2932c4bb31ef5a048a7f7",
       "updatedAt": "2025-12-31T23:59:54.000Z",
       "url": "https://app.slatebox.com/library/dora-four-keys",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-dora-four-keys?version=1"
@@ -578,7 +578,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "6c9cbdece4e37d10c952f8734fcd332a448c1f2412281a5f9b75c8230eed5107",
+      "contentHash": "92ee7cb0f64e988212f6fbe663bd6dcaa2af816bd032af04560ba678b2124a1d",
       "updatedAt": "2025-12-31T23:59:51.000Z",
       "url": "https://app.slatebox.com/library/how-a-transformer-reads-a-sentence",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-how-a-transformer-reads-a-sentence?version=1"
@@ -595,7 +595,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "1c4ce02a10a7b3672a465ff00aaa1d272fc55009db804550c1d93e61762092d8",
+      "contentHash": "73dfcf60231321a3debacb407aebccca2260befb9bcfea7c5a7a64a5c1b8d70c",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/how-mcp-works",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-how-mcp-works?version=1"
@@ -612,7 +612,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "003fd0007382c8c7b802c22711035b89b30a573c32501d7a68966b89cb3420a8",
+      "contentHash": "d570a6971045e5fa633f3c157d5251247e4f0afa0fb3c4175c4fc2d4b651910d",
       "updatedAt": "2025-12-31T23:59:58.000Z",
       "url": "https://app.slatebox.com/library/incident-response-life-cycle-nist",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-incident-response-life-cycle-nist?version=1"
@@ -629,7 +629,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "a7bb923853574b849f5c45d45502baadb7d8c4c14ab73cf255df9bc3972247aa",
+      "contentHash": "9c925eadd23ed7336ef565d0768b0ebe85f8e7fd1c64d3def2a7dcb8ba60bdc5",
       "updatedAt": "2025-12-31T23:59:56.000Z",
       "url": "https://app.slatebox.com/library/okrs-vs-kpis",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-okrs-vs-kpis?version=1"
@@ -646,7 +646,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "77052a76498c269906243a72e4646e2bb261345884595be2da4f8000a6f8eb40",
+      "contentHash": "403f73b08ba0c1d3d030c496b2cf513377c3da3121ae283779390a262a94f4f8",
       "updatedAt": "2025-12-31T23:59:50.000Z",
       "url": "https://app.slatebox.com/library/phishing-kill-chain",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-phishing-kill-chain?version=1"
@@ -663,7 +663,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "bf0ad07010c3a89445e2a2bcb83b6b5d37c33c0e7f730d2ee4ca06564ee6849a",
+      "contentHash": "e162c40c4f1200f268c0d2e19072ead2d2ef17b476faad9f1e0acae43259b4be",
       "updatedAt": "2025-12-31T23:59:47.000Z",
       "url": "https://app.slatebox.com/library/prompt-injection-how-it-works",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-prompt-injection-how-it-works?version=1"
@@ -680,7 +680,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "18bb27e5ae18dbc8488e75d93058ffe9b13413a688cbdc90b85b1d4488ef11fb",
+      "contentHash": "ff6e66966f83f0e51323e5a708bba0866526cc83fd112758e5a321a8c4cd16ec",
       "updatedAt": "2025-12-31T23:59:52.000Z",
       "url": "https://app.slatebox.com/library/rag-vs-fine-tuning",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-rag-vs-fine-tuning?version=1"
@@ -697,7 +697,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "fd75265465bc08dc494df1cc12bfcb7a177b45bb03f570a0f8d1618799a6a7aa",
+      "contentHash": "b9d36556fd363fff26a751e096523e6e2c2e9bc49ad8a0b88eb794fba2801af1",
       "updatedAt": "2025-12-31T23:59:49.000Z",
       "url": "https://app.slatebox.com/library/retro-formats-at-a-glance",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-retro-formats-at-a-glance?version=1"
@@ -714,7 +714,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "4bb71b6e49106b10d3f89406bafc212a54d4d566af6a34e0fb5b7bcfa9ce2ec8",
+      "contentHash": "682158a75e1f5cfa1653e84449e002ecb025de92f2d6344b6e4be7c43ac6356a",
       "updatedAt": "2025-12-31T23:59:59.000Z",
       "url": "https://app.slatebox.com/library/soc-2-path-in-8-steps",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-soc-2-path-in-8-steps?version=1"
@@ -731,7 +731,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "1df09f4791cacfbf4581538abfd41eb52148ddd631326967023681aa9d56843b",
+      "contentHash": "76e8e903ed8ba3aef2d262e33d03503570e09d65f2144dd796d95440bd3ba405",
       "updatedAt": "2025-12-31T23:59:53.000Z",
       "url": "https://app.slatebox.com/library/wcag-color-contrast-at-a-glance",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-wcag-color-contrast-at-a-glance?version=1"
@@ -748,7 +748,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "4806c972dcdc40ef6f7801fbcfec1d190f1b78c72ce635628fd8209e03799800",
+      "contentHash": "934c14aac53b936c206ec7858012cffe52768a54c066da1f99af8b96f879ece9",
       "updatedAt": "2025-12-31T23:59:57.000Z",
       "url": "https://app.slatebox.com/library/what-an-llm-eval-is",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-what-an-llm-eval-is?version=1"
@@ -764,7 +764,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "4aef30150e316287f33867516676658304c4172056af7548b80b32b529da0d8c",
+      "contentHash": "b0bf8a9e52ba7e32a37f4fc8a822c962f41e8753ff6dc2bb9f0e0d79d68a6a23",
       "updatedAt": "2025-12-31T23:59:53.000Z",
       "url": "https://app.slatebox.com/library/launch-plan",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-launch-plan?version=1"
@@ -840,10 +840,11 @@
       "origin": "builtin",
       "title": "The 41-minute checkout outage",
       "summary": "An incident review that replays the timeline minute by minute, in Blueprint. An example built by Slatebox.",
+      "category": "meetings",
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "750452782c4bafd9f59f9ef023783f85826f7314ddaaf7b9f9b9132bf7d5235f",
+      "contentHash": "5aa5c06b87013f7276e62b6706f687a99d8dfc867a23f28573c026468bab16a0",
       "updatedAt": "2025-12-31T23:59:59.000Z",
       "url": "https://app.slatebox.com/library/checkout-postmortem",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-presentation-checkout-postmortem?version=1"
@@ -855,10 +856,11 @@
       "origin": "builtin",
       "title": "Your first month",
       "summary": "A new teammate’s first 30 days as a route with stops, in Journey. An example built by Slatebox.",
+      "category": "plan",
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "e02aca777fd328c58da46a76c8e84d612b810e293cfdb908b5aef6c68eeb4368",
+      "contentHash": "371d2ce48e6e3737ed0fdd6b8186cea00317221df0a09a2afc93bb5e0830d7f0",
       "updatedAt": "2025-12-31T23:59:55.000Z",
       "url": "https://app.slatebox.com/library/first-month",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-presentation-first-month?version=1"
@@ -870,6 +872,7 @@
       "origin": "builtin",
       "title": "Q3 investor update",
       "summary": "A quarterly update with the runway as the headline, in Editorial. An example built by Slatebox.",
+      "category": "track",
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
@@ -885,10 +888,11 @@
       "origin": "builtin",
       "title": "Launch day war room",
       "summary": "A launch, live: the countdown, the signals, the owners and the risks, in Neon. An example built by Slatebox.",
+      "category": "track",
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "54df44813f0803e3748114e090efc3fd68e0f82c413732677d9b883ab6e5c248",
+      "contentHash": "31f33b55c7b1081d8219f34b080218f5f7318c8fd790d04a0c654f8fea6e9a15",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/launch-war-room",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-presentation-launch-war-room?version=1"
@@ -900,6 +904,7 @@
       "origin": "builtin",
       "title": "What night nurses told us",
       "summary": "Forty interviews with night nurses, sorted into piles and the pilots they led to, in Sketchbook. An example built by Slatebox.",
+      "category": "decide",
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
@@ -915,6 +920,7 @@
       "origin": "builtin",
       "title": "2027: three bets",
       "summary": "A travel app’s roadmap told as three bets, in Voyage. An example built by Slatebox.",
+      "category": "plan",
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
@@ -930,6 +936,7 @@
       "origin": "builtin",
       "title": "Your own Slatebox",
       "summary": "Your own Slatebox: one command, one container, on your own server, in Neon. An example built by Slatebox.",
+      "category": "plan",
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
@@ -945,10 +952,11 @@
       "origin": "builtin",
       "title": "Trail crew season",
       "summary": "A volunteer trail crew’s season: six weeks, four camps, one trail, in Journey. An example built by Slatebox.",
+      "category": "plan",
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "59b63980bd1b2f3e1448d38ccf0fc1e4a5a3a2d031115f1cb0e134a2fdebac10",
+      "contentHash": "08aaf2afb8d6eb9daa169fb7ad143ceeeb1c229d8d14774f8e439ebc4e7c4900",
       "updatedAt": "2025-12-31T23:59:53.000Z",
       "url": "https://app.slatebox.com/library/trail-crew",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-presentation-trail-crew?version=1"
@@ -960,6 +968,7 @@
       "origin": "builtin",
       "title": "Why trials stall: 212 answers",
       "summary": "A research readout built from survey piles, in Sketchbook. An example built by Slatebox.",
+      "category": "decide",
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
