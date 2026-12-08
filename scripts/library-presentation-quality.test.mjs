@@ -241,6 +241,11 @@ test('captured stills: served only while the deck and title are the ones capture
     assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 630], slug)
     assert.ok(png.length < 250 * 1024, `${slug}: ${png.length} bytes`)
   }
+  // every built-in deck has a fresh still (a new deck shipped without one shared as a drawn cover of plain blocks)
+  for (const deck of builtinDecks()) {
+    assert.ok(manifest[deck.slug], `${deck.slug}: no committed still (node scripts/presentation-og-capture.mjs ${deck.slug})`)
+    assert.equal(manifest[deck.slug].source, deckSource(deck.slug), `${deck.slug}: the still is older than the deck`)
+  }
 })
 
 test('a presentation\'s page names its share picture (og:image, a large card); other kinds keep theirs', () => {
