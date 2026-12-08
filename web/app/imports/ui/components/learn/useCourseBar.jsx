@@ -13,7 +13,7 @@
 //   onSave(index, { leave, cam })   // courseSaver({ call: learnApi.player.step, itemId, tour, stepIds })
 //   <CourseBar bar={course.bar} type={script.type} onGo={course.go} onClose={course.close} />
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { canGo, courseBarModel, startState, visit } from '../../../api/common/learn/course-bar.mjs'
+import { canGo, canReturn, courseBarModel, startState, visit } from '../../../api/common/learn/course-bar.mjs'
 
 const ALWAYS_MET = () => true
 const NO_START = Object.freeze({})
@@ -92,6 +92,13 @@ export default function useCourseBar({ tour, eras, title, start = NO_START, isMe
     return true
   }, [])
 
+  /** Back to the question (after a Review): a stop already reached, never held by the bar's gate. → whether it moved. */
+  const back = useCallback((i) => {
+    if (!canReturn(hooks.current.tour, live.current, i) || !presenter.current) return false
+    presenter.current.goTo(i)
+    return true
+  }, [])
+
   /**
    * Close: the place is saved (the server keeps the stop, and the camera when the learner is away from the stop's own
    * framing), then the page leaves, even if saving failed.
@@ -107,5 +114,5 @@ export default function useCourseBar({ tour, eras, title, start = NO_START, isMe
 
   // beatNow: where the camera is in the current stop's beats right now (read by the saver as a move settles)
   const beatNow = useCallback(() => beatRef.current, [])
-  return { bar, onStep, attach, go, close, explore, index: state.index, reached: state.reached, beat: beatOn, beatNow }
+  return { bar, onStep, attach, go, back, close, explore, index: state.index, reached: state.reached, beat: beatOn, beatNow }
 }

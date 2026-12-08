@@ -565,7 +565,9 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   const backFromReview = useCallback(() => {
     const to = reviewFrom
     setReviewFrom(null)
-    if (to !== null) courseRef.current.go(to)
+    // back, not go: the question may sit past a gate the bar holds (a resume, a reopened badge check), and the learner
+    // was just there
+    if (to !== null) courseRef.current.back(to)
   }, [reviewFrom])
   // back at the question by any way: nothing to return to
   useEffect(() => { if (reviewFrom !== null && course.index === reviewFrom) setReviewFrom(null) }, [course.index, reviewFrom])

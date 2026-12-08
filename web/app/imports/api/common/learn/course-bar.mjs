@@ -51,6 +51,17 @@ export function canGo(tour, { index, reached, isMet } = {}, i) {
   return i <= Math.max(index ?? 0, barLimit(tour, reached, isMet))
 }
 
+/**
+ * Whether "Back to the question" (a practice hint's Review) can return to stop `i`: any stop already reached, gate or
+ * not. The learner stood there before Review flew them back, so the bar's gate limit (which a resumed learner, or a
+ * badge-check group closed for a new attempt, can sit behind) never holds them away from it.
+ */
+export function canReturn(tour, { index, reached } = {}, i) {
+  const steps = tour?.steps || []
+  if (!Number.isInteger(i) || i < 0 || i >= steps.length || i === index) return false
+  return i <= Math.max(index ?? 0, Number(reached) || 0)
+}
+
 /** The breadcrumb: { course, era: 'span · title' | '', stop } (the opening era, and an era named as the course is, add nothing after the course title). */
 export function barCrumb({ title = '', eras = [], stop } = {}) {
   const era = stopEra(eras, stop)

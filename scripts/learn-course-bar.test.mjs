@@ -12,7 +12,7 @@ import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-cou
 import { compileCourse, forClient } from '../web/app/imports/api/common/learn/course-compile.mjs'
 import { ERA_PALETTES } from '../web/app/imports/api/common/learn/course-script.mjs'
 import {
-  STOP_WORDS, barCrumb, barLimit, canGo, courseBarModel, courseSaver, nearestEarlier, savePoint, startState, stopEra, visit,
+  STOP_WORDS, barCrumb, barLimit, canGo, canReturn, courseBarModel, courseSaver, nearestEarlier, savePoint, startState, stopEra, visit,
 } from '../web/app/imports/api/common/learn/course-bar.mjs'
 
 const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
@@ -110,6 +110,23 @@ test('segments reach only visited stops: the furthest reached, never past an unm
   const bar = courseBarModel({ tour, eras: ERAS, index: 0, reached: far, isMet: met })
   assert.deepEqual(bar.segments.filter((s) => s.reachable).map((s) => s.index), Array.from({ length: poll }, (_, k) => k + 1))
   assert.ok(!canGo(tour, { index: 0, reached: 5 }, -1) && !canGo(tour, { index: 0, reached: 5 }, 1.5) && !canGo(tour, { index: 0, reached: 999 }, tour.steps.length))
+})
+
+test('Back to the question: a stop already reached is always a way back, even past a gate the bar holds', () => {
+  const poll = at('q-start-rank')
+  const far = at('x-alexnet')
+  const met = (stop) => !(stop.id === 'q-start-rank')
+  // beyond an unmet gate (a resume, a closed badge-check group): Review flew back, the question is ahead of the limit
+  assert.ok(!canGo(tour, { index: poll + 2, reached: far, isMet: met }, far), 'the bar holds the gate')
+  assert.ok(canReturn(tour, { index: poll + 2, reached: far }, far), 'the question the learner came from is a way back')
+  assert.ok(!canReturn(tour, { index: poll + 2, reached: far }, far + 1), 'never past the furthest reached')
+  assert.ok(!canReturn(tour, { index: far, reached: far }, far), 'the current stop is not a move')
+  assert.ok(!canReturn(tour, { index: 0, reached: 5 }, -1) && !canReturn(tour, { index: 0, reached: 5 }, 1.5) && !canReturn(tour, { index: 0, reached: 999 }, tour.steps.length))
+  // the player's "Back to the question" returns this way, not through the bar's gate
+  const player = read('imports/ui/components/learn/CourseSlatePlayer.jsx')
+  assert.match(player, /const backFromReview = useCallback\(\(\) => \{[^}]*courseRef\.current\.back\(to\)/)
+  const hook = read('imports/ui/components/learn/useCourseBar.jsx')
+  assert.match(hook, /const back = useCallback\(\(i\) => \{\s*if \(!canReturn\(/)
 })
 
 test('moves: a settled stop is visited and pushes the furthest reached; going back keeps it', () => {
@@ -423,6 +440,51 @@ test('in a page: resume cuts to the saved stop and puts the camera back; an expl
     assert.deepEqual(saved.at(-1), { stop: 'x-gans', cam: { viewbox: looking } })
     looking = null
     assert.equal(await course.explore(), null, 'at rest on the stop: nothing to save')
+    await act(async () => { root.unmount() })
+  } finally {
+    for (const k of keys) before[k] ? Object.defineProperty(globalThis, k, before[k]) : delete globalThis[k]
+    dom.window.close()
+  }
+})
+
+test('in a page: Back to the question returns the camera past a gate the bar holds (a learner beyond it)', async () => {
+  const { JSDOM } = appRequire('jsdom')
+  const dom = new JSDOM('<!doctype html><div id="root"></div>', { pretendToBeVisual: true, url: 'http://localhost/' })
+  const keys = ['window', 'document', 'navigator', 'HTMLElement', 'Element', 'Node', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'MouseEvent']
+  const before = Object.fromEntries(keys.map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]))
+  for (const k of keys) Object.defineProperty(globalThis, k, { value: k === 'window' ? dom.window : dom.window[k], configurable: true, writable: true })
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  try {
+    const { createRoot } = appRequire('react-dom/client')
+    const { act } = React
+    let course = null
+    const far = at('x-alexnet')
+    const taught = at('q-start-rank') + 2
+    const presenter = {
+      moves: [],
+      goTo(index, opts = {}) { this.moves.push([index, Boolean(opts.instant)]); course.onStep({ index, flying: true }); course.onStep({ index, flying: false }) },
+    }
+    function Host() {
+      course = useCourseBar({
+        tour, eras: ERAS, title: TITLE, start: { at: 'x-alexnet', seen: tour.steps.slice(0, far + 1).map((s) => s.id) },
+        isMet: (stop) => stop.id !== 'q-start-rank',
+      })
+      return null
+    }
+    const root = createRoot(dom.window.document.getElementById('root'))
+    await act(async () => { root.render(React.createElement(Host)) })
+    await act(async () => { course.attach(presenter) })
+    // Review: the camera flies back to the stop that taught the question
+    await act(async () => { assert.equal(course.go(taught), true) })
+    assert.equal(course.index, taught)
+    // the bar holds the unmet gate, but the way back to the question is open
+    assert.equal(course.go(far), false)
+    let moved = null
+    await act(async () => { moved = course.back(far) })
+    assert.equal(moved, true)
+    assert.deepEqual(presenter.moves.at(-1), [far, false], 'the camera went back to the question')
+    assert.equal(course.index, far)
+    assert.equal(course.back(far + 1), false, 'never past the furthest reached')
     await act(async () => { root.unmount() })
   } finally {
     for (const k of keys) before[k] ? Object.defineProperty(globalThis, k, before[k]) : delete globalThis[k]
