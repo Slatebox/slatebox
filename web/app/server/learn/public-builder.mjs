@@ -60,7 +60,7 @@ import {
   classifyMaterial, classifyTopic, normalizeText, slateboxUseOf, withoutAuthority,
 } from '../../imports/api/common/learn/course-policy.mjs'
 import {
-  ARTIFACT_TYPES, ERA_PALETTES, KEY_FACTS_MAX, QUESTION_TYPES, SCRIPT_LIMITS, SCRIPT_VERSION, BODY_CONTRAST, DISPLAY_CONTRAST,
+  ARTIFACT_TYPES, ERA_PALETTES, HINT_CHARS, KEY_FACTS_MAX, QUESTION_TYPES, SCRIPT_LIMITS, SCRIPT_VERSION, BODY_CONTRAST, DISPLAY_CONTRAST,
   artifactUrls, cleanScript, contrastRatio, holdsTruth, splitScript, urlKey, validateScript, wordCount,
 } from '../../imports/api/common/learn/course-script.mjs'
 import { DOMAIN_ALLOWLIST, ENGAGEMENT_KINDS, FIT, QUALITY_LIMITS, RUBRIC_KEYS, RUN_MAX, STEP_SECONDS, TEACHES, courseQuality, courseText, estimateMinutes, fitPromptText, interactionKindOf, isListingItem, lengthBudget, qualityBar, questionKindOf, registrableDomain } from '../../imports/api/common/learn/course-quality.mjs'
@@ -290,6 +290,7 @@ const stepSchema = {
     question: questionSchema,
     citeIds: { type: 'array', items: { type: 'string' }, description: 'predict, check, timeline, estimate, tree, pipeline or a graded rank: the ids of the sources it rests on.' },
     teaches: { type: 'string', enum: [...TEACHES], description: 'any interactive step: the concept it teaches, picked first; its kind comes from the fit table in your instructions.' },
+    hint: { type: 'string', description: 'check, timeline, estimate, tree, pipeline or a graded rank (practice): a nudge shown after a wrong try, 160 characters or fewer, that points the way without giving the answer. Never on a section check.' },
     journey: {
       type: 'object', description: 'Optional camera moves around this step (camera journeys in your instructions); leave it out and the defaults use the canvas.',
       properties: {
@@ -1492,6 +1493,8 @@ export function partSteps(rawSteps, ctx) {
     const kindName = { poll: 'quick-poll', confidence: 'confidence-scale' }[raw.kind] || raw.kind
     const fitting = TEACHES.includes(raw.teaches) && FIT_KINDS[raw.teaches]?.includes(kindName) ? raw.teaches : COMPONENT_TEACHES[raw.kind]
     const teaches = fitting ? { teaches: fitting } : {}
+    // a practice question's nudge after a wrong try (assessment.mjs practiceHint); a section check (the badge's) has none
+    const hint = typeof raw.hint === 'string' && raw.hint.trim() ? { hint: words(raw.hint, HINT_CHARS) } : {}
     switch (raw.kind) {
       case 'chapter': {
         const headline = words(raw.headline || raw.title, SCRIPT_LIMITS.title)
@@ -1567,7 +1570,7 @@ export function partSteps(rawSteps, ctx) {
         // a one-question check's concept is the step's (the agent may name it on the step or on its question)
         const { teaches: onQuestion, ...question } = made.question
         const concept = teaches.teaches || onQuestion
-        steps.push({ ...base, title: words(raw.title || made.question.prompt, SCRIPT_LIMITS.title), interactionId: base.id, ...(concept && { teaches: concept }), question, ...(made.cites.length && { cites: made.cites }) })
+        steps.push({ ...base, title: words(raw.title || made.question.prompt, SCRIPT_LIMITS.title), interactionId: base.id, ...(concept && { teaches: concept }), ...hint, question, ...(made.cites.length && { cites: made.cites }) })
         break
       }
       case 'reflect': {
@@ -1584,7 +1587,7 @@ export function partSteps(rawSteps, ctx) {
         const concept = teaches.teaches && FIT_KINDS[teaches.teaches]?.includes(raw.kind) ? teaches.teaches : KIND_TEACHES[raw.kind]
         const truth = raw.kind !== 'spectrum' && !(raw.kind === 'rank' && !fields.answer)
         const cites = truth ? cite(raw.citeIds) : []
-        steps.push({ ...base, title: labelText(raw.title || prompt, BOARD_TITLE_CHARS), interactionId: base.id, teaches: concept, prompt, ...fields, ...(cites.length && { cites }) })
+        steps.push({ ...base, title: labelText(raw.title || prompt, BOARD_TITLE_CHARS), interactionId: base.id, teaches: concept, ...(truth && hint), prompt, ...fields, ...(cites.length && { cites }) })
         break
       }
       default:

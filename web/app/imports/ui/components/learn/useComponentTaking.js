@@ -5,8 +5,9 @@ import { useTracker } from 'meteor/react-meteor-data'
 import { workshopNodeIds } from 'slateboxjs/workshops/model'
 import { CreativeStates } from '../../../api/client/creativeSlateStates'
 import { delightContext, delightFor, delightKindOf, dropDelight, gradedDelight, gradedInteractionDelight, rankClassOf, rankNeed, revealDelight } from '../../../api/common/delight.mjs'
-import { answeredCount, checkErrorWords, checkQuestions, checkStageView, createAnswerSync, nextQuestionIndex, placementsAfterMove, PRACTICE_WORDS, questionDone, questionsLeft, questionsLeftWords, submitWord, takesCheck } from '../../../api/common/learn/check-taking.mjs'
-import { answeredOnce, answerShape, answersWhenWhole, applyResponse, componentErrorWords, courseAttempt, courseTransport, earlierOnBoard, isRound2, responseAnswered, responseOfBoard, reopenedAttempt, retriesOnMove, revealChanges, round2Qid, ONCE_WORDS, wantsTally, withoutTruth, withTally, withTruth, writeRule, wrongWords } from '../../../api/common/learn/component-taking.mjs'
+import { answeredCount, checkErrorWords, checkQuestions, checkStageView, createAnswerSync, nextQuestionIndex, placementsAfterMove, PRACTICE_WORDS, questionDone, questionsLeft, questionsLeftWords, questionType, submitWord, takesCheck } from '../../../api/common/learn/check-taking.mjs'
+import { answeredOnce, answerShape, answersWhenWhole, applyResponse, componentErrorWords, courseAttempt, courseTransport, earlierOnBoard, isGraded, isRound2, responseAnswered, responseOfBoard, reopenedAttempt, retriesOnMove, revealChanges, round2Qid, ONCE_WORDS, wantsTally, withoutTruth, withTally, withTruth, writeRule, wrongWords } from '../../../api/common/learn/component-taking.mjs'
+import { hintShape, practiceHint, shuffledForAttempt } from '../../../api/common/learn/assessment.mjs'
 // The delight kit loads the first time something celebrates, never with the page.
 const kit = () => import('../../delight')
 
@@ -62,6 +63,10 @@ export default function useComponentTaking({ source = null, shareId = null, enab
   const taking = course ? Boolean(enabled && board && (questions || write || round2)) : Boolean(record && takesCheck({ board, canEdit: Boolean(record.canEdit), learnStepKind }))
   // a course board graded for feedback that counts toward nothing (course-play.mjs practiceBoard): checked, not submitted
   const practice = Boolean(course && from.practice)
+  // a badge check (assessment.mjs: an era check's board, `assessment` its attempt window from the server): no hints,
+  // nothing said of a board's own answer until the check is passed, its chips in a new order each attempt. Every other
+  // graded course board is practice in that sense: unlimited tries, each wrong one bringing the next hint
+  const assessment = Boolean(course && from.assessment)
   // a quick recall asks a course board again: an answer of its own, never the course's (recall.mjs)
   const sourceKey = course ? `course:${from.itemId}:${from.componentId}${from.recall ? ':recall-' + from.recall : ''}` : `slate:${slateId}`
   const [attempt, setAttempt] = React.useState(null)
@@ -93,8 +98,15 @@ export default function useComponentTaking({ source = null, shareId = null, enab
   // an answer just graded not quite right: { text, n } (n counts them, so the strip shakes and says it again each time)
   const [wrong, setWrong] = React.useState(null)
   const wrongAt = React.useRef(0)
+  // wrong tries at this board, for its hints (assessment.mjs practiceHint): a nudge, the stop that taught it, then rings
+  const [tries, setTries] = React.useState(0)
+  const triesRef = React.useRef(0)
   const sayWrong = React.useCallback((graded) => {
     if (!course || !retriesOnMove(graded, boardRef.current, { release: releaseRef.current })) return
+    // a badge check says its attempt's score and attempts left instead (CheckBar, assessmentWords): never "not quite"
+    if (fromRef.current?.assessment) return
+    triesRef.current += 1
+    setTries(triesRef.current)
     wrongAt.current += 1
     setWrong({ text: wrongWords(boardRef.current, { practice: Boolean(fromRef.current?.practice) }), n: wrongAt.current })
   }, [course])
@@ -214,6 +226,8 @@ export default function useComponentTaking({ source = null, shareId = null, enab
     setIndex(0)
     setSaid('')
     setWrong(null)
+    triesRef.current = 0
+    setTries(0)
     setNote('')
     setTally(null)
     // another component: its own released reveal and words (or none), never the last component's
@@ -238,9 +252,13 @@ export default function useComponentTaking({ source = null, shareId = null, enab
       const drawn = now?.drawn ?? (now?.response ? applyResponse(workshop, now.response) : workshop)
       return withTally(withTruth(drawn, release), tally)
     }
-    const staged = checkStageView(workshop, { placements: now?.placements ?? [], perQuestion: now?.state === 'submitted' ? now.perQuestion : null, qid })
+    // a badge check's chips wait in a new order each attempt; a practice board rings which chips are right only once all
+    // are right or its third hint says so (practiceHint showRight); before that the strip's hint is the help
+    const asked = fromRef.current?.assessment ? shuffledForAttempt(workshop, `${fromRef.current.componentId}:${fromRef.current.assessment.attempt ?? 1}`) : workshop
+    const rings = !course || fromRef.current?.assessment || now?.correct === true || triesRef.current >= 3
+    const staged = checkStageView(asked, { placements: now?.placements ?? [], perQuestion: now?.state === 'submitted' && rings ? now.perQuestion : null, qid })
     return withTally(staged, tally)
-  }, [qid, tally, release])
+  }, [qid, tally, release, tries])
 
   // A chip moved on the canvas: the learner's placements for this question as the canvas now has them. They are
   // theirs at once (drawn where they let go) and go to their answer in turn. False puts the chip back (a right answer,
@@ -336,7 +354,9 @@ export default function useComponentTaking({ source = null, shareId = null, enab
     const kind = delightKindOf(boardRef.current)
     let after = SETTLE_MS + 120 * marks.length + 150
     let burst = false
-    if (kind === 'knowledge-check') marks.forEach((mark, i) => setTimeout(() => delight(mark.event, { nodeId: names.card(mark.cardId) }), SETTLE_MS + 120 * i))
+    // a practice board not all right shows which chips are right only from its third hint (the strip's hint helps first)
+    const hushed = course && !fromRef.current?.assessment && graded?.state === 'submitted' && graded.correct !== true && triesRef.current + (finale ? 1 : 0) < 3
+    if (kind === 'knowledge-check' && !hushed) marks.forEach((mark, i) => setTimeout(() => delight(mark.event, { nodeId: names.card(mark.cardId) }), SETTLE_MS + 120 * i))
     else if (graded?.state === 'submitted') {
       // a round 2 board's graded moment: chips glowing in turn, a branch sweeping, a packet running, a wrong slot shaking
       const question = graded.perQuestion?.find((item) => item.qid === qidRef.current) ?? graded.perQuestion?.[0] ?? null
@@ -416,10 +436,15 @@ export default function useComponentTaking({ source = null, shareId = null, enab
 
   const turn = React.useCallback((by) => { stopAdvance(); setNote(''); setIndex((n) => Math.max(0, Math.min(count - 1, n + by))); setVersion((n) => n + 1) }, [count, stopAdvance])
 
+  // a practice board's hint after a wrong try (assessment.mjs practiceHint), never on a badge check, never once right
+  const tip = course && !assessment && board && isGraded(board) && attempt?.correct !== true
+    ? practiceHint({ wrongs: tries, hint: from.hint ?? null, shape: hintShape({ shape: answerShape(board), type: qid ? questionType(board, qid) : null }), teaching: from.teaching ?? null })
+    : null
+
   return {
     taking,
     // for useWorkshopOnCanvas: the learner's view, their moves and words; `version` redraws the board when any changes
-    check: taking ? { view, onMove, ...(write && { onWrite, written: words }), version: `${version}:${qid}:${tally?.total ?? ''}:${release?.truth ? 't' : ''}` } : null,
+    check: taking ? { view, onMove, ...(write && { onWrite, written: words }), version: `${version}:${qid}:${tally?.total ?? ''}:${release?.truth ? 't' : ''}:${tries >= 3 ? 'r' : ''}` } : null,
     attempt,
     // the whole board, for answering by keyboard (CheckKeys.jsx)
     board,
@@ -450,5 +475,11 @@ export default function useComponentTaking({ source = null, shareId = null, enab
     // course components: what the server released once answered, and the class's counts on a tallied board
     release,
     tally,
+    // practice: the hint after a wrong try, and Review (the camera to the stop that taught it, and back)
+    tip,
+    review: tip?.review && from.onReview ? () => from.onReview(tip.review) : null,
+    // a badge check: its attempt window as the server says it, and starting the next attempt after a failed one
+    assessment: assessment ? from.assessment : null,
+    nextAttempt: assessment && from.onNextAttempt ? () => from.onNextAttempt(from.checkStepId || null, from.componentId) : null,
   }
 }

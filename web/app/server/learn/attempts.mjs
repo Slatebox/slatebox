@@ -63,8 +63,8 @@ export function createLearnAttempts({ collection, now = () => Date.now(), rate =
   return {
     mine,
 
-    /** The open attempt at this check, or a new one (n + 1 after the last). */
-    async start(slate, boardId, learner, { via = 'app', projectId = null, courseVersion = null } = {}) {
+    /** The open attempt at this check, or a new one (n + 1 after the last). `counted`: it uses up a badge check's attempt. */
+    async start(slate, boardId, learner, { via = 'app', projectId = null, courseVersion = null, counted = false } = {}) {
       take(slate._id, learner)
       for (let attempt = 0; attempt < TRIES; attempt += 1) {
         const docs = await mine(slate._id, boardId, learner)
@@ -79,6 +79,8 @@ export function createLearnAttempts({ collection, now = () => Date.now(), rate =
           _id: idOf(slate._id, boardId, learner, n), slateId: slate._id, shareId: slate.shareId, boardId, projectId, courseVersion,
           userId: learner.userId, guestId: learner.guestId, learner: learner.key, placements: [], rev: 1, state: 'open', score: null, max: null,
           perQuestion: null, keyRev: null, via, n, startedAt: new Date(now()), submittedAt: null,
+          // a badge check's attempt graded under its attempt rules (assessment.mjs attemptWindow counts only these)
+          ...(counted && { counted: true }),
         }
         try {
           await collection.insertOne(doc)

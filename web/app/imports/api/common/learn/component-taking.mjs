@@ -463,5 +463,7 @@ export function componentErrorWords(error) {
   if (code === 'answer_first') return 'Answer first to see how everyone answered.'
   if (code === 'no_key') return 'This question can’t be graded just now. Try again later.'
   if (code === 'rate_limited') return 'Too many changes at once. Wait a moment and try again.'
+  // a badge check in its cool-off (assessment.mjs): the server's words say when the next attempt opens
+  if (code === 'cool_off') return error.reason || 'You have used your attempts at this badge check. Come back later for the next one.'
   return error?.reason || 'That did not go through. Try again.'
 }

@@ -22,6 +22,7 @@ import VolumeOffIcon from '@mui/icons-material/VolumeOff'
 import { onSoundsChange, setSoundsOn, soundsOn } from '../../delight/sounds'
 import { checkStripWords, firstHint, PRACTICE_WORDS, questionHint, questionSentence } from '../../../api/common/learn/check-taking.mjs'
 import { ONCE_WORDS } from '../../../api/common/learn/component-taking.mjs'
+import { assessmentWords, nextAttemptWord } from '../../../api/common/learn/assessment.mjs'
 import CheckKeys from './CheckKeys'
 import Round2Keys from './Round2Keys'
 import { round2KeyMode } from '../../../api/common/learn/round2-keyboard.mjs'
@@ -81,6 +82,18 @@ export function wrongLine(wrong, graded = '') {
   return rest ? `${wrong.text} ${rest}` : wrong.text
 }
 
+/**
+ * A badge check's attempt as graded whole (assessment.mjs): its check group's score once every board is answered, or an
+ * era check board's own once submitted. → { percent, passed } or null while nothing is graded.
+ */
+export function assessmentVerdict(attempt) {
+  if (attempt?.state !== 'submitted') return null
+  const g = attempt.group
+  if (g?.complete && Number.isFinite(g.percent)) return { percent: g.percent, passed: g.passed === true }
+  if (Number.isFinite(attempt.score) && Number.isFinite(attempt.max) && attempt.max > 0) return { percent: Math.round((attempt.score / attempt.max) * 100), passed: attempt.correct === true }
+  return null
+}
+
 /** An estimate answered once: "Answered: here's the truth.", then the grade's own words (how close the guess was). */
 export function onceLine(graded = '') {
   const rest = String(graded || '').replace(/^Question \d+: /, '').trim()
@@ -103,6 +116,9 @@ export default function CheckBar({ check, top = 12, palette = null, docked = fal
   // group: a board of one question in a check group ({ index, of }: the strip names it as its card does); practice: a
   // board graded for feedback that counts toward nothing (it is checked, never submitted for a grade)
   const { attempt, index, count, qid, answered, busy, said, left = null, done = false, note = '', board = null, group = null, practice = false, wrong = null, retry = false, once = false } = check
+  // a practice board's hint after a wrong try (with Review), or a badge check's attempt window (assessment.mjs)
+  const { tip = null, assessment = null } = check
+  const verdict = assessment ? assessmentVerdict(attempt) : null
   const submitted = attempt?.state === 'submitted'
   const open = attempt?.state === 'open'
   const several = count > 1
@@ -115,7 +131,10 @@ export default function CheckBar({ check, top = 12, palette = null, docked = fal
   const graded = questionSentence(attempt, qid, { count, group, practice })
   // a not-quite answer leads with what to do next; an estimate answered once with "Answered: here's the truth."
   let line = graded
-  if (wrong) line = wrongLine(wrong, graded)
+  // a badge check: its score once graded whole, the attempts left or when the next opens, and its rules before a start;
+  // never a hint, never which piece is right
+  if (assessment) line = verdict || assessment.locked || (open && answered === 0) ? assessmentWords(assessment, { graded: verdict }) : graded
+  else if (wrong) line = wrongLine(wrong, graded)
   else if (once) line = onceLine(graded)
   const sentence = line || note || hint || (open && answered === 0 ? firstHint(practice) : '')
   // said aloud once per answer (the role=status region below): the not-quite words, or the answered-once line
@@ -124,7 +143,7 @@ export default function CheckBar({ check, top = 12, palette = null, docked = fal
   else if (once) spoken = <span>{ONCE_WORDS.line}</span>
   // on a phone the how-to line is left out: the board's own instruction line says it, and the strip's second and third
   // rows pushed the stop down a quarter of the screen. A grade, a turn just made or a refusal still shows.
-  const hintOnly = !said && !graded && !note
+  const hintOnly = !said && !graded && !note && !(assessment && line)
   const phoneLine = { '@media (max-width: 599.95px)': { display: 'none' } }
   // a course stop (the docked strip) at any width: its board says how to answer right under the question, so the strip
   // keeps the how-to line for a screen reader only and never shows the instruction twice
@@ -151,11 +170,23 @@ export default function CheckBar({ check, top = 12, palette = null, docked = fal
       {attempt && !submitted && (
         <Button {...control} sx={{ ...control.sx, px: 1.5, height: docked ? 36 : 28, fontWeight: 600 }} variant={ready ? 'contained' : 'outlined'} disableElevation data-check-submit="" data-check-ready={ready ? 'yes' : 'no'} data-check-practice={practice ? '' : undefined} onClick={check.submit}>{practice ? PRACTICE_WORDS.button : 'Submit'}</Button>
       )}
-      {submitted && !retry && !once && <Button {...control} sx={{ ...control.sx, px: 1.5, height: docked ? 36 : 28, fontWeight: 600 }} variant={attempt?.correct === true ? 'outlined' : 'contained'} disableElevation data-check-again="" onClick={check.again}>Try again</Button>}
+      {submitted && !retry && !once && <Button {...control} sx={{ ...control.sx, px: 1.5, height: docked ? 36 : 28, fontWeight: 600 }} variant={attempt?.correct === true ? 'outlined' : 'contained'} disableElevation data-check-again="" onClick={check.again}>{assessment && attempt?.correct == null ? 'Change answer' : 'Try again'}</Button>}
+      {/* a badge check failed with attempts left: the next attempt starts from nothing, at its first question */}
+      {assessment && verdict && !verdict.passed && !assessment.locked && check.nextAttempt && (
+        <Button {...control} sx={{ ...control.sx, px: 1.5, height: docked ? 36 : 28, fontWeight: 600 }} variant="contained" disableElevation data-check-next-attempt="" onClick={check.nextAttempt}>{nextAttemptWord(assessment)}</Button>
+      )}
       <SoundsToggle />
       {(said || sentence || docked) && (
         <Box component="span" key={!said && wrong ? `wrong-${wrong.n}` : 'said'} sx={{ fontSize: docked ? 14 : 13, color: said || wrong ? 'error.main' : 'text.secondary', flexBasis: '100%', px: 0.5, pb: 0.25, textAlign: docked ? 'center' : 'left', minHeight: docked ? 20 : 0, ...(!said && wrong && { fontWeight: 600, ...SHAKE }), ...howTo }} data-check-said="" data-check-wrong={!said && wrong ? wrong.n : undefined} data-check-once={once ? '' : undefined}>
           {said || sentence}
+        </Box>
+      )}
+      {/* a practice board's hint after a wrong try: a nudge, the stop that taught it, then which pieces are right; Review
+          takes the camera to that stop and brings the learner back */}
+      {tip && !said && (
+        <Box component="span" data-check-hint={tip.level} sx={{ flexBasis: '100%', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: docked ? 'center' : 'flex-start', gap: 1, px: 0.5, pb: 0.25, fontSize: docked ? 14 : 13 }}>
+          <span>{tip.text}</span>
+          {check.review && <Button size="small" variant="outlined" sx={{ minWidth: 0, px: 1.25, height: 28, textTransform: 'none', fontWeight: 600, ...FOCUS_RING }} data-check-review="" onClick={check.review}>Review</Button>}
         </Box>
       )}
       <Box component="span" role="status" aria-live="polite" aria-atomic="true" sx={HIDDEN} data-check-wrong-said="">

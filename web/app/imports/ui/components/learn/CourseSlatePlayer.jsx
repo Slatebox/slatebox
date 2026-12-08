@@ -42,6 +42,7 @@ import { rectOfNote } from '../../common/viewCull.mjs'
 import { phoneSlate, phoneStep, playsPhone } from '../../../api/common/learn/course-phone-play.mjs'
 import { nextCourseWords, recallTour } from '../../../api/common/learn/recall.mjs'
 import { delightFor, finaleDelightEvent, recallDelight } from '../../../api/common/delight.mjs'
+import { isAssessment, teachingStep } from '../../../api/common/learn/assessment.mjs'
 import CourseBar from './CourseBar'
 import CheckBar from './CheckBar'
 import AddToLinkedIn from './AddToLinkedIn'
@@ -102,6 +103,10 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   const [progress, setProgress] = useState(state.progress)
   const progressRef = useRef(progress)
   progressRef.current = progress
+  // the badge checks' attempt windows as the server says them (learn.course assessments, then each answer's), by path step
+  const [assessments, setAssessments] = useState(() => (recalling ? {} : state.assessments || {}))
+  // Review: the stop the learner flew back from (a practice hint's Review), to bring them back to the question
+  const [reviewFrom, setReviewFrom] = useState(null)
   // the finale's "Claim your badge" note acts (claimAction): the certificate opens, or the learner hears what is left
   const claims = useRef(new Set())
   // the map's cards: each note of a card, by note id, with the stop it goes to (course-play.mjs mapNotes)
@@ -225,11 +230,21 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       .filter(Boolean)
     if (answerCutOff(rects, host.getBoundingClientRect())) p.resume?.()
   }
+  // a badge check's board (assessment.mjs): its attempt window; any other graded board gets hints and Review
+  const badgeCheck = Boolean(spec && isAssessment(spec) && !recalling)
+  const teaching = useMemo(() => {
+    if (!spec || badgeCheck) return null
+    const found = teachingStep(script.steps, spec.stepId)
+    return found && tour.steps.some((s) => s.id === found.stepId) ? { stopId: found.stepId, title: found.title } : null
+  }, [spec, badgeCheck, script, tour])
   const taking = useComponentTaking({
     source: spec ? {
       kind: 'course', itemId, componentId, stopId: stop?.id, board: spec.model, saved: components[componentId] || null,
       // its place in a check group (the strip names it as its card does) and whether it is practice (checked, not graded)
       group: spec.group ?? null, practice: practiceBoard(spec),
+      // practice: the author's hint (the script step's) and the stop that taught it; a badge check: its attempts
+      hint: script.steps.find((s) => s.id === spec.stepId)?.hint ?? null, teaching, onReview: (to) => review(to),
+      ...(badgeCheck && { assessment: assessments[spec.pathStepId] || {}, checkStepId: spec.checkStepId || null, onNextAttempt: (group) => nextAttempt(group) }),
       // a recall's answers are graded against the course's keys and kept on the recall, never as the course's answers
       ...(recalling && { recall: recall.day, respond: (input) => learnApi.player.recallAnswer({ itemId, day: recall.day, componentId: input.componentId, answer: input.answer }) }),
     } : null,
@@ -279,6 +294,8 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
           }
         }).catch(() => { /* each board shows its truth when the course opens again */ })
       }
+      // a badge check's window after this answer: attempts used and left, or when the next attempt opens
+      if (result.assessment?.pathStepId) setAssessments((had) => ({ ...had, [result.assessment.pathStepId]: result.assessment }))
       heard(result)
       if (result.round) setRecallRound(result.round)
       if (result.kind === 'rating') cheer('rate')
@@ -538,6 +555,40 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
     const to = finaleJump(tour, progressRef.current)
     setClaimSaid({ ...action, ...(to && { to, toLabel: mapWords(tour, to).label }) })
   }, [state.course, tour])
+  // Review (a practice hint): the camera flies to the stop that taught the question, and "Back to the question" returns
+  const review = useCallback((to) => {
+    const i = tour.steps.findIndex((s) => s.id === to)
+    const from = courseRef.current.index
+    if (i < 0 || i === from) return
+    if (courseRef.current.go(i)) setReviewFrom(from)
+  }, [tour])
+  const backFromReview = useCallback(() => {
+    const to = reviewFrom
+    setReviewFrom(null)
+    if (to !== null) courseRef.current.go(to)
+  }, [reviewFrom])
+  // back at the question by any way: nothing to return to
+  useEffect(() => { if (reviewFrom !== null && course.index === reviewFrom) setReviewFrom(null) }, [course.index, reviewFrom])
+  // A badge check failed with attempts left: the next attempt starts from nothing. Every board of its check group is
+  // empty again (the server takes only this attempt's answers), its gates closed, and the camera goes to its first
+  // question; an era check of one board opens a fresh attempt where it is.
+  const nextAttempt = useCallback((group) => {
+    const members = group ? [...specs.current.values()].filter((b) => b.checkStepId === group).map((b) => b.id) : [componentRef.current]
+    setComponents((had) => {
+      const next = { ...had }
+      for (const id of members) delete next[id]
+      return next
+    })
+    for (const id of members) {
+      const need = tour.steps.find((s) => s.gate?.component === id)?.gate?.need || 'passed'
+      putGate(id, componentGate(null, need))
+      const b = specs.current.get(id)
+      if (b?.model?.quiz) { try { presenter.current?.board?.(id)?.update(checkStageView(b.model, { placements: [], perQuestion: null })) } catch { /* the plain board stays */ } }
+    }
+    takingRef.current?.again?.()
+    const first = group ? tour.steps.findIndex((s) => s.id === group) : -1
+    if (first >= 0 && first !== courseRef.current.index) courseRef.current.go(first)
+  }, [tour, putGate])
   // A map card pressed: the stop it names, when the learner has reached it (the course bar's own rule); else they hear
   // how to get there.
   const goMap = useCallback((to) => {
@@ -649,6 +700,12 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
           {claimSaid.to && <Button onClick={() => goMap(claimSaid.to)} size="small" variant="outlined" data-course-claim-go="" aria-label={claimSaid.toLabel} sx={{ textTransform: 'none', color: palette.ink, borderColor: palette.accent, flexShrink: 0 }}>Go there</Button>}
           {claimSaid.linkedInUrl && <AddToLinkedIn linkedInUrl={claimSaid.linkedInUrl} issuer={claimSaid.issuer} buttonSx={{ textTransform: 'none', color: palette.ink, borderColor: palette.accent }} />}
           {claimSaid.signup && <Button href={courseSignupPath(state.item.slug, stop?.id)} size="small" variant="contained" disableElevation sx={{ textTransform: 'none', bgcolor: palette.accent, color: palette.bg, flexShrink: 0, '&:hover': { bgcolor: palette.accent } }}>Make a free account</Button>}
+        </Box>
+      )}
+      {reviewFrom !== null && course.index !== reviewFrom && (
+        <Box role="status" data-course-review-back="" sx={{ position: 'absolute', bottom: 24, ...CENTERED_NOTE, zIndex: 6, display: 'flex', alignItems: 'center', gap: 1.5, px: 2, py: 1, borderRadius: 1.5, fontSize: 15, bgcolor: palette.bg2, color: palette.ink, border: `1px solid ${palette.accent}` }}>
+          <span>Reviewing the lesson.</span>
+          <Button onClick={backFromReview} size="small" variant="contained" disableElevation data-course-review-return="" sx={{ textTransform: 'none', bgcolor: palette.accent, color: palette.bg, flexShrink: 0, '&:hover': { bgcolor: palette.accent } }}>Back to the question</Button>
         </Box>
       )}
       {team && !claimSaid && (

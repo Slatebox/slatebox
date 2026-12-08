@@ -136,6 +136,15 @@ export function checkStripWords({ index = 0, count = 0, attempt = null, answered
   const where = stripPlace({ index, count, group, practice })
   if (!attempt) return where
   if (attempt.state === 'submitted') {
+    // a badge check's board says nothing of its own answer (assessment.mjs): only the group's score once it is graded
+    // whole, and until then how many of its questions are answered
+    if (attempt.scoreText === undefined && attempt.max === undefined && !practice) {
+      const g = attempt.group
+      if (g?.complete && Number.isFinite(g.percent)) return `${where} · Score ${g.percent}% · ${g.passed ? 'Passed' : 'Not passed'}`
+      if (g && Number.isFinite(g.answered) && Number.isFinite(g.of)) return `${where} · Answered · ${g.answered} of ${g.of} questions answered`
+      if (attempt.correct === true) return `${where} · Passed`
+      return `${where} · Answered`
+    }
     const score = `${where} · Score ${attempt.scoreText ?? `${attempt.score ?? 0} of ${attempt.max ?? 0}`}`
     // practice counts toward nothing: there is no pass to win, so no "Passed" or "try again"; an estimate answered once
     // (its truth on the board: component-taking.mjs answeredOnce) is not tried again, so it never says "try again"

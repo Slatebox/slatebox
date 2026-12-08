@@ -6,7 +6,7 @@
 //
 // courseQuality(input) → { ok, items: [{ id, label, pass, severity: 'error'|'warn', detail?, fixHint? }] }
 // ok is true when every 'error' item passes; a 'warn' item (a near-duplicate of someone else's course) never blocks.
-import { splitScript, validateScript } from './course-script.mjs'
+import { holdsTruth, splitScript, validateScript } from './course-script.mjs'
 import { JOURNEY_LIMITS, JOURNEY_REASONS, approachMs, beatsOf, restIndex } from './course-journey.mjs'
 import { holdsMiddle, iou, regionMap } from './course-regions.mjs'
 import { DISCLAIMER_TEXT, REPUTABLE_SOURCES, SENSITIVE_KINDS, sourceTier } from './course-policy.mjs'
@@ -770,6 +770,16 @@ export function courseQuality(input = {}) {
 
   // interactions: varied, no runs, columns capped, each fitting its concept, something to keep (round 2 standing rule)
   items.push(...interactionItems(script, { minutes: length, library: input.library === true, eraCheckKinds: input.eraCheckKinds || {}, severity: interactionSeverity(input.producerKinds) }))
+
+  // practice and the badge's checks (assessment.mjs): every graded practice question in a lesson offers a hint after a
+  // wrong try (its own nudge; the default nudge otherwise); the badge checks are the era checks, which give none. A
+  // warning: the player still gives the default nudge, then the stop that taught it.
+  const unhinted = steps.filter((step) => (step.kind === 'check' || (['timeline', 'estimate', 'rank', 'tree', 'pipeline'].includes(step.kind) && holdsTruth(step))) && !(typeof step.hint === 'string' && step.hint.trim()))
+  item('practice-hints', 'Every practice question has a hint for a wrong try', unhinted.length === 0, {
+    severity: 'warn',
+    detail: unhinted.length ? `No hint: ${unhinted.slice(0, 8).map((s) => s.id).join(', ')}.` : undefined,
+    fixHint: 'Give each practice question a short nudge (hint) that points the way without giving the answer. Badge checks (era checks) give no hints.',
+  })
 
   // a course must use the canvas (camera journeys), measured on the compiled tour when it is given
   if (input.compiled?.tour) items.push(...journeyItems(input.compiled))

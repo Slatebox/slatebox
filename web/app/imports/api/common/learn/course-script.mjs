@@ -55,6 +55,9 @@
 //               under (secret) }] }  a parent to place keeps its under in the secrets too
 //   pipeline    { interactionId, prompt, slots: [{ id, label?, caption? (secret) }], pieces: [{ id, label,
 //               slot (secret): a slot's id, or null for a decoy }], loop? }
+// A practice question in a lesson (a check, or a timeline, estimate, ranking, tree or flow on its own: PRACTICE_HINT_KINDS)
+// may carry hint: a short nudge (HINT_CHARS or fewer, never the answer), its first hint after a wrong try (assessment.mjs
+// practiceHint: then the stop that taught it, then which pieces are right). An eraCheck is the badge's own check: no hints.
 // Every interactive step may say what it teaches (teaches: one of TEACHES) and cite its artifacts (cites: a public
 // course must cite on every step that holds a truth). A reflect may carry toRetro: true (its owner may take it into the
 // retro). chain, riskmap, spot, dial and scenario are designed and switched off (PLANNED_KINDS): a script naming one is
@@ -105,6 +108,9 @@ export const AXIS_KINDS = Object.freeze(['timeline', 'estimate', 'spectrum'])
  * land in the engine. A script naming one is refused with this sentence, never played as something else.
  */
 export const PLANNED_KINDS = Object.freeze({ chain: 'connect cause and effect', riskmap: 'place on a 2 by 2', spot: 'find it in the picture', dial: 'drag and watch', scenario: 'choose your path' })
+/** The practice questions that may carry a hint (a nudge after a wrong try), and how long it may be. */
+export const PRACTICE_HINT_KINDS = Object.freeze(['check', 'timeline', 'estimate', 'rank', 'tree', 'pipeline'])
+export const HINT_CHARS = 160
 /** What an interactive step teaches: the concept the interaction is chosen from (course-quality.mjs FIT reads it). */
 export const TEACHES = Object.freeze(['when', 'how-much', 'stance', 'priority', 'is-a', 'flow', 'leads-to', 'two-factors', 'spot', 'depends', 'decide', 'recall', 'reflect'])
 /** A check group's round 2 question types, and the step kind each one is built as. */
@@ -260,6 +266,11 @@ export function validateScript(script, course = null, { requireCites = false } =
       else interactions.add(step.interactionId)
     }
     if (step.teaches !== undefined && (!INTERACTIVE_KINDS.includes(step.kind) || !TEACHES.includes(step.teaches))) bad('teaches', `${where}: teaches names what an interactive step teaches, one of: ${TEACHES.join(', ')}.`, step.id)
+    if (step.hint !== undefined && (!PRACTICE_HINT_KINDS.includes(step.kind) || typeof step.hint !== 'string' || !step.hint.trim() || step.hint.length > HINT_CHARS)) {
+      bad('hint', step.kind === 'eraCheck'
+        ? `${where}: a badge check (eraCheck) gives no hints; hints belong on the practice questions before it.`
+        : `${where}: a hint is a short nudge of ${HINT_CHARS} characters or fewer, on a practice question (${PRACTICE_HINT_KINDS.join(', ')}).`, step.id)
+    }
     kindProblems(step, where, bad)
     for (const credit of step.credits || []) {
       if (!plain(credit) || !text(credit.what) || !text(credit.who) || !text(credit.license) || !https(credit.url)) bad('credit', `${where}: each credit names what, who, license and an https url.`, step.id)

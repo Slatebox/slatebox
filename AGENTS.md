@@ -36,3 +36,24 @@ concept. This applies to every course: library courses, team courses built with 
 
    Library scripts are reworked to pass before they ship again. Never loosen these checks to get a course through:
    change the course instead.
+
+### Badges mean something: practice and badge checks (owner, 2026-12-08)
+
+`web/app/imports/api/common/learn/assessment.mjs` holds the rules; the server (`server/learn/enrollments.mjs`) enforces them.
+
+1. **Practice** is every graded question inside a lesson (a check, or a timeline, estimate, ranking, tree or flow on its
+   own). Unlimited tries, never counted toward the badge. Each wrong try brings the next hint: a nudge (the script
+   step's `hint`, else a default for how it is answered), then the stop that taught it, then which pieces are right.
+   Review flies the camera to that stop and "Back to the question" returns. Give every practice question a `hint`
+   (160 characters or fewer, never the answer); the gate warns without one (`practice-hints`).
+2. **Badge checks** are the era checks (one board, or a check group of one board per question). No hints. A board says
+   nothing of its own answer; the check is graded once every question is answered, and then only its score is said
+   until it is passed. Pass mark (default 80%), 3 attempts, then a 24-hour cool-off (`course.completion.attempts`,
+   `coolOffHours` to change). Attempts are counted on the server (`learnAttempts` `counted`), agents' included; an
+   answer during the cool-off is refused with 429 `cool_off`. A failed check group is answered whole again (Start
+   attempt N); one board moved never re-grades it. Never put a `hint` on an eraCheck.
+3. **The credential states the rules** (`achievement.criteria.narrative`), each result carries `status: Completed`,
+   and the evidence names the attempt that passed and its date.
+4. **Guests are asked first**: before a course starts, a visitor or guest sees "Sign in so your certificate counts"
+   (Sign in, Create account, Continue as guest). Only a signed-in person is issued a certificate; a guest's attempts
+   come with them when they sign up.

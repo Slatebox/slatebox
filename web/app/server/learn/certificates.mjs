@@ -43,6 +43,7 @@ import { chainOf, recordHash, verifyRecords, GENESIS } from '../attestations/cor
 import { authorNameOf } from '../common/slate-authors.mjs'
 import { UNNAMED_AUTHOR } from '../../imports/api/common/library-model.mjs'
 import { deriveProgress, passMarkOf, percentOf } from '../../imports/api/common/learn/course-model.mjs'
+import { assessmentNarrative, assessmentPolicy } from '../../imports/api/common/learn/assessment.mjs'
 import { LearnError } from './keys.mjs'
 import { badgeColor, badgeSvg, linkedInAddUrl } from './certificate-render.mjs'
 import { signerOf } from '../credentials/core.mjs'
@@ -291,7 +292,9 @@ export function credentialInput(row, user, { verifyUrl, description = null, host
   const achievementId = `urn:slatebox:course:${row.course.projectId}`
   const checks = Array.isArray(row.checks) ? row.checks : []
   const score = row.score?.max ? ` Score ${row.score.score} of ${row.score.max} (${row.score.percent}%).` : ''
-  const perCheck = checks.length ? ` Checks: ${checks.map((c) => `${c.title || c.stepId} ${c.percent}%`).join('; ')}.` : ''
+  // each check's score, and (a certificate from the badge-check rules on) the attempt that passed it and its date
+  const passedOn = (c) => (Number.isInteger(c.attempt) || c.passedAt ? ` (${[Number.isInteger(c.attempt) && `attempt ${c.attempt}`, c.passedAt && `passed ${String(c.passedAt).slice(0, 10)}`].filter(Boolean).join(', ')})` : '')
+  const perCheck = checks.length ? ` Checks: ${checks.map((c) => `${c.title || c.stepId} ${c.percent}%${passedOn(c)}`).join('; ')}.` : ''
   // the sources the course was adapted from, and that their authors neither issue nor endorse it (badge-standards.mjs)
   const attribution = attributionText(row.badge?.basedOn)
   const summary = String(description || `Finished the course "${row.course.title}" (version ${row.course.version}) and passed its knowledge checks.`).slice(0, 600)
@@ -307,7 +310,9 @@ export function credentialInput(row, user, { verifyUrl, description = null, host
       achievementType: 'CertificateOfCompletion',
       name: row.badge?.name || row.course.title,
       description: attribution ? `${summary} ${attribution}` : summary,
-      criteria: { narrative: row.badge?.criteria || 'Finished every required step of the course and passed its knowledge checks.' },
+      // the author's criteria and the rules every check was held to (assessment.mjs assessmentNarrative): a certificate
+      // issued before the rules (its checks carry no attempts) says the criteria alone, as it did
+      criteria: { narrative: checks.some((c) => Number.isInteger(c.attempts)) ? assessmentNarrative({ criteria: row.badge?.criteria, checks }) : (row.badge?.criteria || 'Finished every required step of the course and passed its knowledge checks.') },
       image: { id: `data:image/svg+xml;base64,${Buffer.from(art, 'utf8').toString('base64')}`, caption: `Badge: ${row.badge?.name || row.course.title}` },
       version: String(row.course.version ?? 0),
       otherIdentifier: [
@@ -320,7 +325,8 @@ export function credentialInput(row, user, { verifyUrl, description = null, host
       ...(resultDescription.length && { resultDescription }),
     },
     recipient: { ...(email && { email }), ...(row.learner?.name && { name: row.learner.name }) },
-    results: checks.filter((c) => c.stepId).map((c) => ({ resultDescription: resultId(c), value: String(c.percent) })),
+    // a passed check is Completed (OB 3.0 ResultStatus), its percent beside it: the two never come apart
+    results: checks.filter((c) => c.stepId).map((c) => ({ resultDescription: resultId(c), value: String(c.percent), status: 'Completed' })),
     evidence: [{
       id: verifyUrl,
       name: `Certificate record: ${row.course.title}`,
@@ -524,6 +530,9 @@ export function createCertificates({ store, users, attempts, record = async () =
 
     // every required check passed by the learner's own attempt, in the app (since the renewal window opened)
     const checks = []
+    // a course taken in the course player (its drive 'lib:<itemId>', enrollments.mjs courseKey) is held to the badge-check
+    // rules on the server; a project course's checks on ordinary slates are not (yet), so its credential never claims them
+    const enforced = String(drive?._id || '').startsWith('lib:')
     for (const step of course.path.filter((item) => item.kind === 'check' && item.required !== false)) {
       const docs = (await attempts.mine(step.slateId, step.boardId || 'main', learner)).filter((doc) => doc.state === 'submitted')
       const mark = passMarkOf(course, step)
@@ -536,7 +545,14 @@ export function createCertificates({ store, users, attempts, record = async () =
         return refuse({ refused: since ? 'renew_checks' : 'not_passed', message: since ? 'Pass the knowledge checks again to renew the certificate.' : 'Pass every knowledge check first.', stepId: step.stepId })
       }
       const best = own.reduce((top, doc) => (percentOf(doc.score, doc.max) > percentOf(top.score, top.max) ? doc : top))
-      checks.push({ stepId: step.stepId, title: step.title || '', score: best.score, max: best.max, percent: percentOf(best.score, best.max), passMark: mark, attemptId: best._id })
+      // the attempt that passed it and when; and, where the server holds the badge-check rules (a library or public course
+      // taken in the course player: assessment.mjs, enrollments.mjs), those rules, which the credential then states
+      const rules = enforced ? assessmentPolicy(course, step) : null
+      checks.push({
+        stepId: step.stepId, title: step.title || '', score: best.score, max: best.max, percent: percentOf(best.score, best.max), passMark: mark, attemptId: best._id,
+        ...(Number.isInteger(best.n) && { attempt: best.n }), ...(best.submittedAt && { passedAt: new Date(best.submittedAt).toISOString() }),
+        ...(rules && { attempts: rules.attempts, coolOffHours: rules.coolOffHours }),
+      })
     }
     const score = checks.reduce((sum, c) => sum + c.score, 0)
     const max = checks.reduce((sum, c) => sum + c.max, 0)

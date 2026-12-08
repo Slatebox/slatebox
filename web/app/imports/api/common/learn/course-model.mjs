@@ -114,6 +114,17 @@ export function cleanCourse(input, prior = null) {
   const path = rawPath.map((step, i) => cleanStep(step, i))
   const completionIn = plain(input.completion) ? input.completion : (prior?.completion ?? {})
   const completion = { allRequired: true, passMark: mark(completionIn.passMark, 'The course\'s pass mark') ?? DEFAULT_PASS_MARK }
+  // the badge checks' attempts and the wait after them (assessment.mjs: 3 and 24 hours unless the author says)
+  const attempts = completionIn.attempts ?? null
+  if (attempts !== null) {
+    if (!Number.isInteger(attempts) || attempts < 1 || attempts > 10) throw invalid('attempts is a whole number from 1 to 10.')
+    completion.attempts = attempts
+  }
+  const coolOffHours = completionIn.coolOffHours ?? null
+  if (coolOffHours !== null) {
+    if (!Number.isInteger(coolOffHours) || coolOffHours < 0 || coolOffHours > 168) throw invalid('coolOffHours is a whole number of hours from 0 to 168.')
+    completion.coolOffHours = coolOffHours
+  }
   const badgeIn = input.badge === undefined ? prior?.badge : input.badge
   let badge = null
   if (badgeIn !== null && badgeIn !== undefined) {

@@ -1,3 +1,5 @@
+// Meaningful badges (feat/meaningful-badges, 2026-12-08): a complete course gives each practice check a hint (the gate's
+// practice-hints warning), so the complete course here has one on each of its two checks.
 // Public course quality gate (course-quality.mjs): every check the builder runs before Publish, each failing item with
 // a fix hint. A small 10-minute course that passes everything is the baseline; each test breaks one rule and expects
 // exactly that item to fail.
@@ -53,13 +55,13 @@ function baseScript() {
       exhibit('e1', 'early', [A.arxiv]),
       { id: 'p1', kind: 'poll', era: 'early', title: 'Your bread', interactionId: 'p1', teaches: 'stance', prompt: 'Do you bake?', options: ['Yes', 'No'] },
       exhibit('e2', 'early', [A.nature, A.wiki]),
-      { id: 'c1', kind: 'check', era: 'early', title: 'Quick check', interactionId: 'c1', teaches: 'recall', cites: [A.nature.url], question: { type: 'truefalse', prompt: 'Yeast makes dough rise.', answer: true } },
+      { id: 'c1', kind: 'check', era: 'early', title: 'Quick check', interactionId: 'c1', teaches: 'recall', hint: 'Think about what the yeast eats.', cites: [A.nature.url], question: { type: 'truefalse', prompt: 'Yeast makes dough rise.', answer: true } },
       { id: 'pr1', kind: 'predict', era: 'early', title: 'Predict', interactionId: 'pr1', teaches: 'decide', cites: [A.arxiv.url], prompt: 'What came next?', choices: ['Mills', 'Ovens'], answer: 'Mills', reveal: 'Mills came next.' },
       { id: 'k1', kind: 'eraCheck', era: 'early', title: 'Early check', pathStepId: 'check-early' },
       exhibit('e3', 'modern', [A.nasa]),
       { id: 'v0', kind: 'video', era: 'modern', title: 'Kneading, up close', media: { url: 'https://www.youtube.com/watch?v=M7lc1UVf-VE', title: 'Kneading', publisher: 'Example Bakery', credit: 'Example Bakery', seconds: 15, verifiedAt: FRESH } },
       { id: 'a1', kind: 'artifact', era: 'modern', title: 'Read this', artifact: A.bbc, reader: 'side' },
-      { id: 'c2', kind: 'check', era: 'modern', title: 'Check two', interactionId: 'c2', teaches: 'recall', cites: [A.nasa.url], question: { type: 'single', prompt: 'Which came first?', choices: ['Sliced bread', 'Toasters'], answer: 'Toasters' } },
+      { id: 'c2', kind: 'check', era: 'modern', title: 'Check two', interactionId: 'c2', teaches: 'recall', hint: 'One needs the other to exist first.', cites: [A.nasa.url], question: { type: 'single', prompt: 'Which came first?', choices: ['Sliced bread', 'Toasters'], answer: 'Toasters' } },
       { id: 'k2', kind: 'eraCheck', era: 'modern', title: 'Modern check', pathStepId: 'check-modern' },
       { id: 'end', kind: 'finale', era: 'modern', title: 'Done', headline: 'You know your bread' },
     ],

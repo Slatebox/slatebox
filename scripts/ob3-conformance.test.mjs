@@ -74,8 +74,9 @@ test('a freshly issued credential conforms: the OB 3.0 JSON schema it names, its
   assert.equal(a.inLanguage, 'en')
   assert.deepEqual(a.alignment, ALIGNMENT.map((entry) => ({ type: ['Alignment'], ...entry })))
   assert.deepEqual(a.resultDescription, [{ id: `urn:slatebox:course:${t.projectId}:check:check`, type: ['ResultDescription'], name: 'AlexNet check', resultType: 'Percent', valueMin: '0', valueMax: '100', requiredValue: '50' }])
-  // the learner's result on each check, as the evidence's narrative also says
-  assert.deepEqual(vc.credentialSubject.result, [{ type: ['Result'], resultDescription: a.resultDescription[0].id, value: '100' }])
+  // the learner's result on each check, as the evidence's narrative also says, with its status (OB 3.0 ResultStatus: the
+  // implementation guide recommends it, so a passed check is never read apart from its percent; feat/meaningful-badges)
+  assert.deepEqual(vc.credentialSubject.result, [{ type: ['Result'], resultDescription: a.resultDescription[0].id, value: '100', status: 'Completed' }])
   assert.match(vc.evidence[0].narrative, /Checks: AlexNet check 100%/)
   assert.equal(vc.evidence[0].id, certificate.verifyUrl)
   // attribution for the source it was adapted from, and that its authors do not issue or endorse the badge
@@ -146,7 +147,7 @@ test('proof and status: eddsa-rdfc-2022 verifies against the key in the DID docu
   const check = await t.credentials.verifyCredential(vc)
   assert.deepEqual([check.ok, check.problems], [true, []])
   assert.deepEqual(check.summary.achievement.alignment.map((entry) => entry.targetCode), ['A03:2021', 'Article 4'])
-  assert.deepEqual(check.summary.results, [{ name: 'AlexNet check', value: '100', status: null }])
+  assert.deepEqual(check.summary.results, [{ name: 'AlexNet check', value: '100', status: 'Completed' }])
 })
 
 test('/verify shows the issuer, the achievement, its criteria, alignment, sources and evidence', async () => {
