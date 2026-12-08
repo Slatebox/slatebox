@@ -20,6 +20,16 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.17.11] - 2026-12-08
+
+### Added
+
+- **library:** the corpus wave's new items lead to each other ([27db4712](https://github.com/Slatebox/slatebox/commit/27db4712e52e494c7faee8bfbd602b5bdc02f5d2))
+
+### Fixed
+
+- **library:** the play end panel's Open a copy reads light on the dark panel ([eaca3a07](https://github.com/Slatebox/slatebox/commit/eaca3a07cd5db3112370a06148b08ccfbe7290fc))
+
 ## [2.17.10] - 2026-12-08
 
 ### Fixed
@@ -3175,7 +3185,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.17.10...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.17.11...HEAD
+[2.17.11]: https://github.com/Slatebox/slatebox/compare/v2.17.10...v2.17.11
 [2.17.10]: https://github.com/Slatebox/slatebox/compare/v2.17.9...v2.17.10
 [2.17.9]: https://github.com/Slatebox/slatebox/compare/v2.17.8...v2.17.9
 [2.17.8]: https://github.com/Slatebox/slatebox/compare/v2.17.7...v2.17.8
