@@ -166,7 +166,7 @@ export function padded(d, x0, y0, x1, y1) {
  * A ribbon the camera follows: a smooth curve from (x0, y0) to (x1, y1) that bows out by `bow` of
  * its length, as a stroke-only path in canvas coordinates. → { d, box }
  */
-export function ribbon(x0, y0, x1, y1, bow = 0.35) {
+export function ribbon(x0, y0, x1, y1, bow = 0.35, frame = null) {
   const mx = (x0 + x1) / 2
   const my = (y0 + y1) / 2
   const dx = x1 - x0
@@ -181,7 +181,13 @@ export function ribbon(x0, y0, x1, y1, bow = 0.35) {
   const xs = [x0, x1, c1[0], c2[0]]
   const ys = [y0, y1, c1[1], c2[1]]
   const pad = 20
-  const box = { x: Math.min(...xs) - pad, y: Math.min(...ys) - pad, width: Math.max(...xs) - Math.min(...xs) + pad * 2, height: Math.max(...ys) - Math.min(...ys) + pad * 2 }
+  let box = { x: Math.min(...xs) - pad, y: Math.min(...ys) - pad, width: Math.max(...xs) - Math.min(...xs) + pad * 2, height: Math.max(...ys) - Math.min(...ys) + pad * 2 }
+  // A frame keeps the note's box at least that big (the stroke drawn inside it), so what is placed around it stays put.
+  if (frame) {
+    const bx0 = Math.min(box.x, frame.x)
+    const by0 = Math.min(box.y, frame.y)
+    box = { x: bx0, y: by0, width: Math.max(box.x + box.width, frame.x + frame.width) - bx0, height: Math.max(box.y + box.height, frame.y + frame.height) - by0 }
+  }
   const d = `M${f(x0)},${f(y0)} C${f(c1[0])},${f(c1[1])} ${f(c2[0])},${f(c2[1])} ${f(x1)},${f(y1)}`
   return { d: padded(d, box.x, box.y, box.x + box.width, box.y + box.height), box }
 }

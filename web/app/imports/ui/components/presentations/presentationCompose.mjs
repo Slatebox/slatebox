@@ -193,6 +193,19 @@ function unionBoxes(boxes) {
 const overlaps = (a, b, gap = 0) => a.x < b.x + b.width + gap && b.x < a.x + a.width + gap && a.y < b.y + b.height + gap && b.y < a.y + a.height + gap
 const inflate = (b, d) => ({ x: b.x - d, y: b.y - d, width: b.width + d * 2, height: b.height + d * 2 })
 const centre = (b) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 })
+// Where the line from a box's centre toward a point leaves the box, `gap` past its edge: a ribbon starts and ends here,
+// beside a note's words rather than on them (checkout-postmortem's Replay ribbon ran through "The timeline" and the
+// outage's own label, 2026-12-08).
+const rim = (b, toward, gap = 0) => {
+  const c = centre(b)
+  const dx = toward.x - c.x
+  const dy = toward.y - c.y
+  const len = Math.hypot(dx, dy)
+  if (!len) return c
+  const t = Math.min(dx ? (b.width / 2) / Math.abs(dx) : Infinity, dy ? (b.height / 2) / Math.abs(dy) : Infinity)
+  const k = Math.min(1, t + gap / len)
+  return { x: c.x + dx * k, y: c.y + dy * k }
+}
 
 /**
  * The slate's groups, as steps show them: the root's branches (each with what grows from it), or
@@ -1522,9 +1535,19 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
     if (L === 'trace') {
       // A ribbon from this branch back to the root: the camera follows the line home.
       const target = root && boxes.get(root)
-      const from = centre(leadBox)
-      const to = target ? centre(target) : centre(B)
-      const rib = P.ribbon(from.x, from.y, to.x, to.y, 0.38)
+      const start = centre(leadBox)
+      const home = target ? centre(target) : centre(B)
+      // Drawn from the branch's edge to the root's edge (never through either note's words), in the box the
+      // centre-to-centre ribbon had, so the label and every later step's art keep their places.
+      const ribFrame = P.ribbon(start.x, start.y, home.x, home.y, 0.38).box
+      const from = target ? rim(leadBox, home, U * 0.2) : start
+      let to = target ? rim(target, start, U * 0.2) : home
+      // A root that nearly touches the branch (a big round root) leaves no room between their edges: end the ribbon at
+      // the edge of the root's middle band (where its words sit) instead, so the line home still shows.
+      if (target && Math.hypot(to.x - from.x, to.y - from.y) < U * 0.8) to = rim({ x: target.x, y: home.y - target.height * 0.2, width: target.width, height: target.height * 0.4 }, start, U * 0.2)
+      // Notes that sit close leave a short gap: bow it out at least half a unit so it still reads as a line home.
+      const gapLen = Math.hypot(to.x - from.x, to.y - from.y) || 1
+      const rib = P.ribbon(from.x, from.y, to.x, to.y, Math.max(0.38, (U * 0.5) / gapLen), ribFrame)
       const ribbonId = add('ribbon', { x: rib.box.x, y: rib.box.y, w: rib.box.width, h: rib.box.height }, { vectorPath: rib.d, backgroundColor: 'transparent', borderColor: kit.ribbon.color, borderWidth: kit.ribbon.width, borderStyle: kit.ribbon.dash === 'solid' ? 'solid' : kit.ribbon.dash }, [at])
       own.push(ribbonId)
       const label = s.headline || 'Back to the center'

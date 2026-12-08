@@ -162,3 +162,30 @@ test('only the step\'s own slate notes light the labels in their rows; an outlin
   const lit = litWithGround(['sb-stage-9-heading'], boxes, { labels: new Set(['cell', 'heading']) })
   assert.deepEqual([...lit].sort(), ['sb-stage-9-heading'])
 })
+
+test('a trace ribbon runs between notes, never through their words (checkout-postmortem\'s Replay ribbon crossed "The timeline" and the outage\'s label)', () => {
+  let ribbons = 0
+  for (const deck of decks) {
+    for (const node of deck.slate.nodes.filter((n) => n.options.styleRole === 'ribbon')) {
+      ribbons += 1
+      const m = String(node.options.vectorPath).match(/M(-?[\d.]+),(-?[\d.]+) C(-?[\d.]+),(-?[\d.]+) (-?[\d.]+),(-?[\d.]+) (-?[\d.]+),(-?[\d.]+)/)
+      assert.ok(m, `${deck.slug}: ${node.options.id} is a curve`)
+      const p = m.slice(1).map(Number)
+      for (const other of deck.slate.nodes) {
+        const o = other.options
+        if (o === node.options || !String(o.text || '').trim()) continue
+        // where the words sit: the shape's text box when it has one, else the whole note
+        const tb = o.textBox
+        const w = tb ? { x: o.xPos + tb.x * o.width, y: o.yPos + tb.y * o.height, width: tb.w * o.width, height: tb.h * o.height } : boxOf(o)
+        for (let i = 0; i <= 100; i += 1) {
+          const t = i / 100
+          const u = 1 - t
+          const x = u * u * u * p[0] + 3 * u * u * t * p[2] + 3 * u * t * t * p[4] + t * t * t * p[6]
+          const y = u * u * u * p[1] + 3 * u * u * t * p[3] + 3 * u * t * t * p[5] + t * t * t * p[7]
+          assert.ok(!(x > w.x && x < w.x + w.width && y > w.y && y < w.y + w.height), `${deck.slug}: ${node.options.id} runs through ${o.id}'s words`)
+        }
+      }
+    }
+  }
+  assert.ok(ribbons >= 2, 'the trace decks draw their ribbons')
+})
