@@ -386,7 +386,7 @@ export default function LibraryItem() {
           </Box>
         )}
       </Box>
-      {/* where to go next: an infographic's related items and making one of your own (libraryNext.mjs nextStepsFor);
+      {/* where to go next: an infographic's related items and making one of your own (nextSteps.mjs nextStepsFor);
           a presentation's next items from the library (resolveNext) */}
       {item && !isDeck && <LibraryNextSteps item={item} />}
       {isDeck && <LibraryNextSection next={next} />}

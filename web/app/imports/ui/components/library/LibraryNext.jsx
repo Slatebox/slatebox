@@ -1,4 +1,4 @@
-// A presentation's next step (libraryNext.mjs): "Keep going" under the item page, and the panel the player shows on the
+// A presentation's next step (nextSteps.mjs): "Keep going" under the item page, and the panel the player shows on the
 // deck's last step (with a small burst of confetti, or a still "well done" with reduced motion: ui/delight celebrate).
 // Each offers the deck's next items, read from the library, and Make your own.
 import React, { useEffect, useState } from 'react'
@@ -15,7 +15,7 @@ import ReplayIcon from '@mui/icons-material/Replay'
 import ContentCopyIcon from '@mui/icons-material/ContentCopy'
 import CloseIcon from '@mui/icons-material/Close'
 import libraryApi from '../../../api/client/library'
-import { MAKE_YOUR_OWN, NEXT_WORDS, kindsToRead, listQueryFor, resolveNext } from './libraryNext.mjs'
+import { MAKE_YOUR_OWN, NEXT_WORDS, kindsToRead, listQueryFor, resolveNext } from './nextSteps.mjs'
 
 const CELEBRATED = new Set()
 const KIND_ICONS = { presentation: SlideshowOutlinedIcon, infographic: InsightsOutlinedIcon, course: SchoolOutlinedIcon }

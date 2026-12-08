@@ -19,7 +19,7 @@ import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-cou
 import { showcasePresentations } from '../web/app/server/library/showcase/presentations.mjs'
 import { SHOWCASE_PREFIX, seedShowcase } from '../web/app/server/library/showcase.mjs'
 import { CATALOG_DECK_PREFIX, catalogDeckContent, seedCatalogDecks } from '../web/app/server/library/catalog-decks.mjs'
-import { kindsToRead, listQueryFor, resolveNext, MAKE_YOUR_OWN } from '../web/app/imports/ui/components/library/libraryNext.mjs'
+import { kindsToRead, listQueryFor, resolveNext, MAKE_YOUR_OWN } from '../web/app/imports/ui/components/library/nextSteps.mjs'
 import { firstStepNotes, frameRegion } from '../web/app/imports/ui/components/library/previewFrame.mjs'
 import { createPresentationOg, pathBox, presentationCard, presentationOgSvg, stillBandDocument } from '../web/app/server/library/presentation-og.mjs'
 import { STILLS_DIR, STILLS_MANIFEST, builtinDecks, createStills, deckSource, stillIsFresh } from '../web/app/server/library/presentation-stills.mjs'

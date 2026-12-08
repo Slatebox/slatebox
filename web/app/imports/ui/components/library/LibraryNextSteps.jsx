@@ -1,4 +1,4 @@
-// The end of a library item's page: "Keep going" (libraryNext.mjs). The items that go deeper on the same topic as
+// The end of a library item's page: "Keep going" (nextSteps.mjs). The items that go deeper on the same topic as
 // cards, each its kind and title, and "Make your own" where the item is something a person can ask the agent for.
 import React from 'react'
 import Box from '@mui/material/Box'
@@ -8,7 +8,7 @@ import ArrowForwardIcon from '@mui/icons-material/ArrowForward'
 import OpenInNewIcon from '@mui/icons-material/OpenInNew'
 import AutoAwesomeOutlinedIcon from '@mui/icons-material/AutoAwesomeOutlined'
 import { Link as RouterLink } from '../../router'
-import { NEXT_WORDS, makeYourOwnFor, nextStepsFor } from './libraryNext.mjs'
+import { NEXT_WORDS, makeYourOwnFor, nextStepsFor } from './nextSteps.mjs'
 
 const cardSx = {
   display: 'flex', flexDirection: 'column', gap: 0.5, p: 2, minHeight: 96, borderRadius: 2, border: 1, borderColor: 'divider',

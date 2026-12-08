@@ -8,7 +8,7 @@ import { applyPlanToJSON } from 'slateboxjs/operations'
 import { LIBRARY_INFOGRAPHICS } from '../web/app/imports/api/common/library-infographics/index.mjs'
 import { INFOGRAPHIC_RELATED } from '../web/app/imports/api/common/library-infographics/related.mjs'
 import { infographicShowcaseContent } from '../web/app/server/library/infographic-showcase.mjs'
-import { MAKE_INFOGRAPHIC_SAY, makeYourOwnFor, nextStepsFor } from '../web/app/imports/ui/components/library/libraryNext.mjs'
+import { MAKE_INFOGRAPHIC_SAY, makeYourOwnFor, nextStepsFor } from '../web/app/imports/ui/components/library/nextSteps.mjs'
 import { linkedWords } from '../web/app/imports/api/common/first-slate-route.mjs'
 
 const app = (path) => readFileSync(new URL('../web/app/' + path, import.meta.url), 'utf8')
