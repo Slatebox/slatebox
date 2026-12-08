@@ -218,7 +218,8 @@ export const ltiClassesSync = defineAction({
   ...recorded,
   input: { type: 'object', properties: { classId }, required: ['classId'], additionalProperties: false },
   output: classDetail,
-  tool: { name: 'sync_lti_class', title: 'Bring in an LMS class list', description: 'Read the class list of an LMS class the person teaches from the LMS and keep it in Slatebox: people added, names updated, people who left removed.', annotations: { openWorldHint: true } },
+  // destructiveHint true (tool-hint audit, 2026-12-08): people who left the LMS class are removed from it here.
+  tool: { name: 'sync_lti_class', title: 'Bring in an LMS class list', description: 'Read the class list of an LMS class the person teaches from the LMS and keep it in Slatebox: people added, names updated, people who left removed.', annotations: { destructiveHint: true, openWorldHint: true } },
   handler: async (principal, input, { deps }) => service(deps).syncClass({ actor: actorOf(principal), userId: principal.userId, classId: input.classId }),
 })
 

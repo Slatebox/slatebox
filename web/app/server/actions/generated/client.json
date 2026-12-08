@@ -9014,7 +9014,7 @@
       "tool": {
         "name": "make_infographic_hero",
         "title": "Make an infographic's hero picture",
-        "description": "Make the picture at the top of a slate's infographic with the chosen image model (no text in it), labeled as agent-drawn; a first picture and up to 3 new ones per infographic.\n\nMake an infographic's hero picture. Make the hero picture at the top of a slate's infographic with the image model your administrator chose (no text in it: the words stay real notes), replacing the drawn hero. It carries an \"Agent-drawn image\" label and, unless credit is false, a line naming the model. An infographic gets its first picture and then up to 3 new ones (409 hero_cap after that). Each picture counts as one agent request; 403 hero_off when no image model is chosen.",
+        "description": "Make the picture at the top of a slate's infographic with the chosen image model (no text in it), labeled as agent-drawn; a new one replaces the picture there. A first picture and up to 3 new ones per infographic.\n\nMake an infographic's hero picture. Make the hero picture at the top of a slate's infographic with the image model your administrator chose (no text in it: the words stay real notes), replacing the drawn hero. It carries an \"Agent-drawn image\" label and, unless credit is false, a line naming the model. An infographic gets its first picture and then up to 3 new ones (409 hero_cap after that). Each picture counts as one agent request; 403 hero_off when no image model is chosen.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -9056,7 +9056,7 @@
         "annotations": {
           "title": "Make an infographic's hero picture",
           "readOnlyHint": false,
-          "destructiveHint": false,
+          "destructiveHint": true,
           "idempotentHint": false,
           "openWorldHint": true
         }
@@ -16373,7 +16373,7 @@
         "annotations": {
           "title": "Bring in an LMS class list",
           "readOnlyHint": false,
-          "destructiveHint": false,
+          "destructiveHint": true,
           "idempotentHint": true,
           "openWorldHint": true
         }
@@ -20773,7 +20773,7 @@
       "tool": {
         "name": "remove_room_ask",
         "title": "Remove Ask the room",
-        "description": "Take a poll, rating or pace check for the room off a slate, with its question card.\n\nRemove Ask the room. Take a question for the room off a slate: its question card and results area go too (results already revealed stay as notes). Needs edit access.",
+        "description": "Take a poll, rating or pace check for the room off a slate, with its question card and results area (results not yet revealed are lost).\n\nRemove Ask the room. Take a question for the room off a slate: its question card and results area go too (results already revealed stay as notes). Needs edit access.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -20808,7 +20808,7 @@
         "annotations": {
           "title": "Remove Ask the room",
           "readOnlyHint": false,
-          "destructiveHint": false,
+          "destructiveHint": true,
           "idempotentHint": false,
           "openWorldHint": false
         }

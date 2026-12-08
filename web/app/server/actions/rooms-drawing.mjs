@@ -268,7 +268,9 @@ export const roomsRemoveAsk = defineAction({
   input: { type: 'object', properties: { shareId: shareIdInput, askId: { type: 'string', pattern: '^[A-Za-z0-9_-]{8,64}$' } }, required: ['shareId', 'askId'], additionalProperties: false },
   output: { type: 'object', properties: { removed: { type: 'boolean' } }, required: ['removed'] },
   load: loadEditable,
-  tool: { name: 'remove_room_ask', title: 'Remove Ask the room', description: 'Take a poll, rating or pace check for the room off a slate, with its question card.' },
+  // destructiveHint true (tool-hint audit, 2026-12-08): the question card and results area go, and answers not yet
+  // revealed go with them. The exec gate is unchanged.
+  tool: { name: 'remove_room_ask', title: 'Remove Ask the room', description: 'Take a poll, rating or pace check for the room off a slate, with its question card and results area (results not yet revealed are lost).', annotations: { destructiveHint: true } },
   async handler(principal, input, ctx) {
     const { deps, resource: slate } = ctx
     const asks = asksOf(deps)

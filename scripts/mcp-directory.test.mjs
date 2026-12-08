@@ -392,3 +392,68 @@ test("a browser opening /mcp/apps gets the directory app's setup page; other GET
   const off = await setup(t, { typedTools: false });
   assert.equal((await fetch(off.base + DIRECTORY_PATH, { headers: { accept: "text/html" } })).status, 404);
 });
+
+// Tool-hint guard (OpenAI plugin review findings, 2026-12-08): what a host is served over the wire, on /mcp/apps and on
+// /mcp with every typed tool, carries each action's declared hints (its flags, then tool.annotations), and any tool whose
+// words say it deletes, takes down, replaces, throws away or publishes to the open web is destructive, or is listed in
+// HINT_JUSTIFIED with why it is not.
+const SAYS_LOSS = /\b(delet\w*|take[sn]? (?:\w+ )?down|replac\w*|cannot be brought back|throw(?:s|n)? away|overwrit\w*|for good|remov\w*|open web)\b/i;
+// Not destructive though their words match SAYS_LOSS, and why. A name here that no longer matches, or is now destructive, fails.
+const HINT_JUSTIFIED = {
+  change_course_component: "a waiting change people keep or discard; the section is unchanged until kept",
+  update_infographic: "always a suggestion people keep or discard",
+  ask_agent: "holds removals for a person to agree",
+  propose_project_organization: "a proposal; it never deletes or renames",
+  refine_smart_component: "it removes nothing; an edit that would remove a card is refused",
+  start_team_import: "an import kept hidden until confirmed; discard deletes only the import",
+  restore_slate: "it undoes a delete",
+  move_slate_to_project: "a course step is taken out only when removeCourseStep says so, and moving takes nothing away",
+  rate_course: "a learner's own rating, sent again",
+  answer_check: "a learner's own placements, sent again",
+  answer_course_step: "a learner's own answer, sent again",
+  add_private_idea: "the person's own idea, taken back before it is revealed",
+  add_exercise_idea: "the person's own idea, taken back before it is revealed",
+  cast_vote: "the person's own dot, taken back",
+  cast_exercise_vote: "the person's own dot, taken back",
+  refresh_ideas_for_you: "made-for-you suggestions drawn again; nothing the person made",
+  show_room_join_card: "it draws its own join card again",
+  draft_course_step: "a drafted question the agent wrote without a source is thrown away, not anything the person made",
+};
+const expectedHints = (title, action) => {
+  const said = action.tool?.annotations || {};
+  const readOnlyHint = action.readOnly && said.readOnlyHint !== false;
+  return {
+    title,
+    readOnlyHint,
+    destructiveHint: !readOnlyHint && (Boolean(action.destructive) || said.destructiveHint === true),
+    idempotentHint: said.idempotentHint === false ? false : readOnlyHint || Boolean(action.idempotent),
+    openWorldHint: Boolean(action.openWorld) || said.openWorldHint === true,
+  };
+};
+
+test("tools/list on /mcp/apps and /mcp serves every tool's declared hints, and words of loss are destructive", async (t) => {
+  const { world, connect } = await setup(t);
+  const methodOf = new Map(tools.typed.map((tool) => [tool.name, tool.method]));
+  const apps = (await (await connect(DIRECTORY_PATH)).listTools()).tools;
+  const all = (await (await connect("/mcp?tools=all")).listTools()).tools;
+  const matched = new Set();
+  for (const [label, listed] of [["/mcp/apps", apps], ["/mcp", all]]) {
+    for (const tool of listed) {
+      if (tool.name === "exec" || tool.name === "describe") continue;
+      const action = world.registry.get(methodOf.get(tool.name));
+      assert.ok(action, `${label} ${tool.name}`);
+      assert.deepEqual(tool.annotations, expectedHints(tool.title, action), `${label} ${tool.name}`);
+      if (tool.annotations.readOnlyHint || !SAYS_LOSS.test(tool.description)) continue;
+      if (tool.annotations.destructiveHint) continue;
+      assert.ok(HINT_JUSTIFIED[tool.name], `${label} ${tool.name} says "${tool.description.match(SAYS_LOSS)[0]}" but is not destructiveHint: mark it destructive or justify it in HINT_JUSTIFIED`);
+      matched.add(tool.name);
+    }
+  }
+  assert.deepEqual([...matched].sort(), Object.keys(HINT_JUSTIFIED).sort(), "HINT_JUSTIFIED lists only tools that still need it");
+  // The five OpenAI flagged (rescan of 2026-12-04, and again on 2026-12-08), and three found by this audit.
+  const byName = new Map(all.map((tool) => [tool.name, tool]));
+  const appsByName = new Map(apps.map((tool) => [tool.name, tool]));
+  for (const name of ["keep_course_section", "make_course_preview", "publish_public_course", "set_course_visibility", "unpublish_course"])
+    assert.equal(appsByName.get(name).annotations.destructiveHint, true, `/mcp/apps ${name}`);
+  for (const name of ["remove_room_ask", "sync_lti_class", "make_infographic_hero"]) assert.equal(byName.get(name).annotations.destructiveHint, true, name);
+});

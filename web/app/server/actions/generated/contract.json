@@ -36571,10 +36571,10 @@
       "tool": {
         "name": "make_infographic_hero",
         "title": "Make an infographic's hero picture",
-        "description": "Make the picture at the top of a slate's infographic with the chosen image model (no text in it), labeled as agent-drawn; a first picture and up to 3 new ones per infographic.",
+        "description": "Make the picture at the top of a slate's infographic with the chosen image model (no text in it), labeled as agent-drawn; a new one replaces the picture there. A first picture and up to 3 new ones per infographic.",
         "annotations": {
           "readOnlyHint": false,
-          "destructiveHint": false,
+          "destructiveHint": true,
           "idempotentHint": false,
           "openWorldHint": true
         }
@@ -38539,7 +38539,7 @@
         "description": "Read the class list of an LMS class the person teaches from the LMS and keep it in Slatebox: people added, names updated, people who left removed.",
         "annotations": {
           "readOnlyHint": false,
-          "destructiveHint": false,
+          "destructiveHint": true,
           "idempotentHint": true,
           "openWorldHint": true
         }
@@ -68731,10 +68731,10 @@
       "tool": {
         "name": "remove_room_ask",
         "title": "Remove Ask the room",
-        "description": "Take a poll, rating or pace check for the room off a slate, with its question card.",
+        "description": "Take a poll, rating or pace check for the room off a slate, with its question card and results area (results not yet revealed are lost).",
         "annotations": {
           "readOnlyHint": false,
-          "destructiveHint": false,
+          "destructiveHint": true,
           "idempotentHint": false,
           "openWorldHint": false
         }

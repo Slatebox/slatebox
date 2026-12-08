@@ -54,7 +54,10 @@ export default defineAction({
   tool: {
     name: 'make_infographic_hero',
     title: 'Make an infographic\'s hero picture',
-    description: 'Make the picture at the top of a slate\'s infographic with the chosen image model (no text in it), labeled as agent-drawn; a first picture and up to 3 new ones per infographic.',
+    description: 'Make the picture at the top of a slate\'s infographic with the chosen image model (no text in it), labeled as agent-drawn; a new one replaces the picture there. A first picture and up to 3 new ones per infographic.',
+    // destructiveHint true (tool-hint audit, 2026-12-08): a new picture replaces the drawn one, an overwrite a host
+    // should ask about first (the registry's rule, as style_presentation). The exec gate is unchanged.
+    annotations: { destructiveHint: true },
   },
   async handler(principal, input, ctx) {
     const service = serviceOf(ctx.deps)
