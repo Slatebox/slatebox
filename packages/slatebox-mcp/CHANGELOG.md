@@ -13,6 +13,13 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.22.1] - 2026-12-08
+
+### Fixed
+
+- **mcp:** tool-hint guard over the wire, and three more destructive hints ([b948483d](https://github.com/Slatebox/slatebox/commit/b948483d4ba7b5e12ba8acd3010c3eaaf5a694f9))
+- **mcp:** improve_course_build is destructive, and the hint guard reads "changed and kept" ([82809903](https://github.com/Slatebox/slatebox/commit/82809903c0e8a34457edb48bbb3a6950f846a8f7))
+
 ## [0.22.0] - 2026-12-07
 
 ### Fixed
@@ -677,7 +684,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.22.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.22.1...HEAD
+[0.22.1]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.22.0...slatebox-mcp%400.22.1
 [0.22.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.21.0...slatebox-mcp%400.22.0
 [0.21.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.16...slatebox-mcp%400.21.0
 [0.20.16]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.15...slatebox-mcp%400.20.16
