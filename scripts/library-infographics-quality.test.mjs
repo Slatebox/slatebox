@@ -65,3 +65,18 @@ test('the item page ends with next steps, puts an infographic’s action first o
   const live = app('imports/ui/components/library/LibraryLiveSlate.jsx')
   assert.match(live, /engine\.announce = \(\) => \{\}/)
 })
+
+test('the corpus wave links its new items to each other (teachers, agents, retros), not only to older ones', async () => {
+  const { LIBRARY_COURSE_RELATED } = await import('../web/app/imports/api/common/learn/library-courses/related.mjs')
+  const { presentationNext } = await import('../web/app/imports/api/common/library-decks/listing.mjs')
+  const slugs = (list) => list.map((e) => e.slug).filter(Boolean)
+  assert.deepEqual(slugs(INFOGRAPHIC_RELATED['blooms-taxonomy-revised']), ['retrieval-practice-in-10-minutes', 'formative-assessment-in-10-minutes', 'check-before-you-share'])
+  assert.equal(slugs(INFOGRAPHIC_RELATED['agent-workflow-patterns'])[0], 'agents-on-your-canvas')
+  assert.ok(slugs(INFOGRAPHIC_RELATED['retro-formats-at-a-glance']).includes('running-a-team-retrospective'))
+  assert.ok(slugs(LIBRARY_COURSE_RELATED['check-before-you-share']).includes('blooms-taxonomy-revised'))
+  assert.equal(slugs(LIBRARY_COURSE_RELATED['agents-on-your-canvas'])[0], 'agent-workflow-patterns')
+  for (const deck of ['retrieval-practice-in-10-minutes', 'formative-assessment-in-10-minutes']) {
+    assert.ok(slugs(presentationNext(deck)).includes('blooms-taxonomy-revised'), deck)
+    assert.ok(slugs(presentationNext(deck)).includes('check-before-you-share'), deck)
+  }
+})

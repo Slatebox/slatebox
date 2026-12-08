@@ -70,8 +70,8 @@ export const INFOGRAPHIC_RELATED = Object.freeze({
   ],
   'retro-formats-at-a-glance': [
     component('retro', 'Retro'),
+    deck('running-a-team-retrospective', 'Run a retrospective that changes something'),
     sheet('a-sprint-one-page', 'A sprint, one page'),
-    deck('running-a-blameless-postmortem', 'Running a blameless postmortem'),
   ],
   'c4-model-for-architecture': [
     page('https://slatebox.com/recipes/architecture-diagram-from-code/', 'Keep an architecture diagram in step with your code'),
@@ -85,10 +85,13 @@ export const INFOGRAPHIC_RELATED = Object.freeze({
   ],
   // wave 4 (2026-12-08): teachers and agents
   'blooms-taxonomy-revised': [
+    deck('retrieval-practice-in-10-minutes', 'Make it stick: retrieval practice in 10 minutes'),
+    deck('formative-assessment-in-10-minutes', 'Where are they now? Formative assessment in 10 minutes'),
+    course('check-before-you-share', 'Check before you share: lateral reading for students'),
     page('https://slatebox.com/education/', 'Free for K-12 and higher ed'),
-    page('https://slatebox.com/courses/', 'Free courses with certificates, and a course builder'),
   ],
   'agent-workflow-patterns': [
+    course('agents-on-your-canvas', 'Put an agent on your team\'s canvas: MCP, tools and approvals'),
     sheet('how-mcp-works', 'How MCP works'),
     course('evals-for-llm-apps', 'Evals: how to tell if an LLM app works'),
     sheet('prompt-injection-how-it-works', 'Prompt injection: how it works and how to defend'),

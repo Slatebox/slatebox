@@ -44,6 +44,9 @@ const D = {
   llmTop10: deck('llm-app-security-risks-2025', 'Top 10 security risks for LLM apps (2025), at a glance'),
   postmortem: deck('running-a-blameless-postmortem', 'Running a blameless postmortem'),
   zeroTrust: deck('zero-trust-explained', 'Zero trust, explained'),
+  retrieval: deck('retrieval-practice-in-10-minutes', 'Make it stick: retrieval practice in 10 minutes'),
+  formative: deck('formative-assessment-in-10-minutes', 'Where are they now? Formative assessment in 10 minutes'),
+  retro: deck('running-a-team-retrospective', 'Run a retrospective that changes something'),
 }
 const I = {
   contrast: info('wcag-color-contrast-at-a-glance', 'Color contrast at a glance (WCAG)'),
@@ -58,6 +61,8 @@ const I = {
   transformer: info('how-a-transformer-reads-a-sentence', 'How a transformer reads a sentence'),
   c4: info('c4-model-for-architecture', 'The C4 model for architecture'),
   injection: info('prompt-injection-how-it-works', 'Prompt injection: how it works and how to defend'),
+  blooms: info('blooms-taxonomy-revised', 'Bloom’s taxonomy, revised, on one page'),
+  agentPatterns: info('agent-workflow-patterns', 'Agent workflow patterns at a glance'),
 }
 
 export const LIBRARY_COURSE_RELATED = Object.freeze({
@@ -78,9 +83,10 @@ export const LIBRARY_COURSE_RELATED = Object.freeze({
   'bigrams-to-mlp': Object.freeze([C.gpt, C.backprop, C.tokenizer, I.transformer]),
   'evals-for-llm-apps': Object.freeze([I.eval, C.agents, I.injection, C.literacy]),
   // the corpus additions of 2026-12-08; three older lists now point at them too (personal data, AI literacy, evals)
-  'check-before-you-share': Object.freeze([C.literacy, I.phishing, C.security, C.ai]),
-  'agents-on-your-canvas': Object.freeze([D.mcp, I.mcp, D.llmTop10, C.evals]),
-  'your-first-week-here': Object.freeze([C.security, D.passkeys, I.phishing, C.personal]),
+  // teachers: the other new teaching items (corpus wave, 2026-12-08) come right after the next course
+  'check-before-you-share': Object.freeze([C.literacy, D.retrieval, I.blooms, D.formative]),
+  'agents-on-your-canvas': Object.freeze([I.agentPatterns, D.mcp, I.mcp, C.evals]),
+  'your-first-week-here': Object.freeze([C.security, D.retro, D.passkeys, C.personal]),
 })
 
 /** The related items of a course (by its slug), most useful first; [] for a course with none listed. */
