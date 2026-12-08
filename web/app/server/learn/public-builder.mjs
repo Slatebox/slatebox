@@ -67,7 +67,7 @@ import { DOMAIN_ALLOWLIST, ENGAGEMENT_KINDS, FIT, QUALITY_LIMITS, RUBRIC_KEYS, R
 import { METER_CEILINGS } from '../ai-control/catalogue.mjs'
 import { compileCourse, forClient } from '../../imports/api/common/learn/course-compile.mjs'
 import { sectionTitleFrom } from '../../imports/api/common/learn/section-title.mjs'
-import { answerWords, teachBeforeTest, teachWords } from '../../imports/api/common/learn/course-teach.mjs'
+import { TAUGHT_AS_WORDS, answerWords, teachBeforeTest, teachWords } from '../../imports/api/common/learn/course-teach.mjs'
 import { JOURNEY_LIMITS, JOURNEY_PRESETS, journeyPromptText } from '../../imports/api/common/learn/course-journey.mjs'
 import { SCENES } from '../../imports/api/common/infographics/kit/scenes.mjs'
 import { QUIZ_LIMITS } from '../../imports/api/common/learn/quiz.mjs'
@@ -2095,7 +2095,8 @@ export function teachFirst(parts, { sources, sensitive = [], minutes = null, now
     const q = questionAt(step, problem.question)
     if (!plain(q)) continue
     const earlier = all.slice(0, at).filter((f) => f.step.kind === 'exhibit')
-    if (!q.taughtAs && problem.missing.some((m) => m.kind === 'unnamed')) {
+    // no taught words named, or only a scrap of them (course-teach.mjs TAUGHT_AS_WORDS): name the sentence that says it
+    if ((!q.taughtAs || teachWords(q.taughtAs).length < TAUGHT_AS_WORDS) && problem.missing.some((m) => m.kind === 'unnamed')) {
       const found = teachingSentence(q, earlier.map((f) => f.step))
       if (found) {
         q.taughtAs = found.sentence

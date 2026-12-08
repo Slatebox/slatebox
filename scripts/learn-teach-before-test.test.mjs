@@ -110,6 +110,20 @@ test('every built-in course passes teach before you test (the 16 public courses 
   }
 })
 
+test('a scrap of taught words proves nothing: a public question naming "the race" still needs its answer shown first', () => {
+  const script = { steps: [
+    { id: 'x-sputnik', kind: 'exhibit', title: 'Sputnik 1', whatChanged: 'The race began.' },
+    { id: 'c-1', kind: 'check', interactionId: 'c-1', question: { type: 'single', prompt: 'Who landed first on the Moon?', choices: ['Apollo 11 astronauts', 'Luna crew'], answer: 'Apollo 11 astronauts', taughtAs: 'The race' } },
+  ] }
+  const compiledStub = { tour: { steps: [{ id: 'x-sputnik', kind: 'exhibit' }, { id: 'c-1', kind: 'check' }] }, slates: [{ nodes: [{ id: 'x-sputnik__story', text: 'The race began.' }] }] }
+  const { problems } = teachBeforeTest(compiledStub, { script })
+  assert.deepEqual(problems.map((p) => p.missing.map((m) => m.kind)), [['unnamed', 'token']], 'its words and its number (11) were never shown')
+  // the same question naming the sentence that says its answer passes once that sentence is on the slate
+  const taught = { steps: [{ ...script.steps[0], whatChanged: 'Apollo 11 astronauts landed first on the Moon.' }, { ...script.steps[1], question: { ...script.steps[1].question, taughtAs: 'Apollo 11 astronauts landed first on the Moon.' } }] }
+  const shown = { ...compiledStub, slates: [{ nodes: [{ id: 'x-sputnik__story', text: 'Apollo 11 astronauts landed first on the Moon.' }] }] }
+  assert.deepEqual(teachBeforeTest(shown, { script: taught }).problems, [])
+})
+
 test('the quality checklist: teach-before-test on the compiled tour, a catalog listing item (the bar never refuses)', () => {
   const e = entryOf('ai-literacy-at-work')
   const out = compiled(e)

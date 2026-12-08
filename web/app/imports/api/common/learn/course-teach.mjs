@@ -205,6 +205,8 @@ export function answerWords(q) {
 }
 /** The least share of a question's answer words that must have been shown before it, when it names nothing taught. */
 export const ANSWER_SHOWN = 0.5
+/** The fewest content words a question's taughtAs needs to stand for its teaching on its own (else ANSWER_SHOWN applies too). */
+export const TAUGHT_AS_WORDS = 3
 
 // ---- what a learner has seen ---------------------------------------------------------------------------------------------
 
@@ -318,8 +320,10 @@ export function teachBeforeTest(compiled, { script, path = [] } = {}) {
       }
       const own = phrases(q.taughtAs)
       for (const phrase of own) if (!before.includes(teachText(phrase))) missing.push({ kind: 'phrase', text: phrase })
-      // a question that names nothing taught (an older public course's): most of its answer's words were shown before it
-      if (!ids.some((id) => facts.has(id)) && !own.length) {
+      // a question that names nothing taught (an older public course's), or names only a scrap of words (fewer than
+      // TAUGHT_AS_WORDS content words: "the Act" is on every slate, so it proves nothing): most of its answer's words
+      // were shown before it
+      if (!ids.some((id) => facts.has(id)) && !own.some((phrase) => teachWords(phrase).length >= TAUGHT_AS_WORDS)) {
         const target = teachWords(answerWords(q))
         const shown = new Set(teachWords(before))
         if (target.length && target.filter((w) => shown.has(w)).length / target.length < ANSWER_SHOWN) missing.push({ kind: 'unnamed', text: `its answer ("${answerWords(q).slice(0, 80)}")` })
