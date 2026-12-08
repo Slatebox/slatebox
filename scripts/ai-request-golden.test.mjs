@@ -34,11 +34,15 @@ test('the four call sites send the same request as before, with their own reques
   }
 })
 
-test('the meter features stay as they were: canvas and agent meter as workshop, board chat as lane-chat and map-chat', () => {
+test('the meter features stay as they were: canvas and agent meter as workshop, board chat as lane-chat and map-chat', async () => {
   const read = (path) => readFileSync(here(`../web/app/${path}`), 'utf8')
   assert.match(read('server/agents/meteor.js'), /runAIAction\(\{ feature: 'workshop', userId \}, \(\) => fn\(\{ useAI: true, model: modelFor\(null, 'agent'\) \}\)\)/)
   const canvas = read('server/methods/canvas-conversation.js')
-  assert.match(canvas, /runAIAction\(\{ feature: 'workshop' \}, turn\)/)
+  // The canvas ask is metered with CANVAS_ASK_METER since beb1280e8 (a larger estimate and ceiling, so a draft's repair
+  // is not refused); its meter feature is still workshop.
+  assert.match(canvas, /runAIAction\(CANVAS_ASK_METER, turn\)/)
+  const { CANVAS_ASK_METER } = await import('../web/app/server/metering/canvas-ask.mjs')
+  assert.equal(CANVAS_ASK_METER.feature, 'workshop')
   assert.match(canvas, /export function modelFor\(shareId, feature = 'canvas'(, userId = null)?\)/)
   const workshops = read('server/methods/workshops.js')
   assert.match(workshops, /runAIAction\(\{ feature: map \? 'map-chat' : 'lane-chat' \}/)
