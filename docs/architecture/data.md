@@ -22,7 +22,7 @@ flowchart LR
     ga_s4nie3j6gogc["+2 more parts<br>5 collections"]
     ga_wkffgunmrhu3["Agents and usage<br>5 collections"]
     ga_yfd2wvu4v7rw["Developer tools<br>4 collections"]
-    ga_zkyghb36e5jy["Enterprise and integrations<br>4 collections"]
+    ga_zkyghb36e5jy["Enterprise and integrations<br>5 collections"]
   end
 
   ga_7kci45zpm54i ~~~ ga_flr6gjth64gi ~~~ ga_hynvfngzriqp
