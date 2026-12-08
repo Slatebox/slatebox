@@ -20,6 +20,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.17.4] - 2026-12-08
+
+### Fixed
+
+- **readme:** serve the badges from the repository, not through GitHub's image proxy ([e8ce24af](https://github.com/Slatebox/slatebox/commit/e8ce24af9d7d1e473e55c01b4da72a6c6db85225))
+
 ## [2.17.3] - 2026-12-08
 
 ### Highlights
@@ -3104,7 +3110,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.17.3...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.17.4...HEAD
+[2.17.4]: https://github.com/Slatebox/slatebox/compare/v2.17.3...v2.17.4
 [2.17.3]: https://github.com/Slatebox/slatebox/compare/v2.17.2...v2.17.3
 [2.17.2]: https://github.com/Slatebox/slatebox/compare/v2.17.1...v2.17.2
 [2.17.1]: https://github.com/Slatebox/slatebox/compare/v2.17.0...v2.17.1
