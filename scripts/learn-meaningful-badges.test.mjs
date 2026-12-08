@@ -28,7 +28,7 @@ import { createCompiledFallback } from '../web/app/server/learn/course-compiled.
 import { createCertificates, createCertificateStore, credentialInput } from '../web/app/server/learn/certificates.mjs'
 import {
   ASSESSMENT_DEFAULTS, assessmentNarrative, assessmentPolicy, assessmentWords, attemptWindow, DEFAULT_NUDGES, hintShape, isAssessment, nextAttemptWord,
-  practiceHint, shuffledForAttempt, teachingStep, untilWords,
+  passedWithinRules, practiceHint, shuffledForAttempt, teachingStep, untilWords,
 } from '../web/app/imports/api/common/learn/assessment.mjs'
 import { checkStripWords } from '../web/app/imports/api/common/learn/check-taking.mjs'
 import { cleanCourse } from '../web/app/imports/api/common/learn/course-model.mjs'
@@ -161,6 +161,25 @@ test('attemptWindow: three counted fails lock until 24 hours after the third; th
   assert.equal(attemptWindow([fail(0), fail(1), fail(2, { score: 4 })], policy, t0 + 3 * HOUR).passed, true)
   // a course with no cool-off: never locked
   assert.equal(attemptWindow(three, assessmentPolicy({ completion: { coolOffHours: 0 } }), t0 + 3 * HOUR).locked, false)
+})
+test('a pass made during a cool-off never counts (two tabs at once, or a guest’s attempts brought into a locked account)', () => {
+  const policy = assessmentPolicy()
+  const t0 = Date.parse('2026-12-08T12:00:00Z')
+  const at = (id, h, score = 1) => ({ _id: id, state: 'submitted', counted: true, score, max: 4, submittedAt: new Date(t0 + h * HOUR) })
+  // three fails lock until hour 26; a pass at hour 5 (made by another identity, claimed later) is void
+  const docs = [at('a1', 0), at('a2', 1), at('a3', 2), at('g1', 5, 4)]
+  const win = attemptWindow(docs, policy, t0 + 6 * HOUR)
+  assert.deepEqual(pick(win), { used: 3, left: 0, locked: true, retryAt: new Date(t0 + 26 * HOUR).toISOString(), attempt: 5, passed: false })
+  const within = passedWithinRules(docs, policy)
+  assert.equal(within(docs[3]), false)
+  // the same pass once the window opened again counts
+  const later = [at('a1', 0), at('a2', 1), at('a3', 2), at('p1', 27, 4)]
+  assert.equal(attemptWindow(later, policy, t0 + 28 * HOUR).passed, true)
+  assert.equal(passedWithinRules(later, policy)(later[3]), true)
+  // a pass from before the rules (not counted) still passes
+  const legacy = [{ _id: 'old', state: 'submitted', score: 4, max: 4, submittedAt: new Date(t0) }]
+  assert.equal(attemptWindow(legacy, policy, t0).passed, true)
+  assert.equal(passedWithinRules(legacy, policy)(legacy[0]), true)
 })
 function pick(win) {
   const { used, left, locked, retryAt, attempt: n, passed } = win
@@ -434,7 +453,7 @@ test('the credential states the rules, each check’s result is Completed, and t
   assert.match(narrative, /passed at 80% or more, graded on the server/)
   assert.match(narrative, /no hints/)
   assert.match(narrative, /At most 3 attempts, then a 24-hour wait before the next attempts\./)
-  assert.match(narrative, /Taken by the holder, signed in, never by an agent\./)
+  assert.match(narrative, /Taken by the holder, never by an agent\./)
   assert.deepEqual(input.results, [{ resultDescription: `urn:slatebox:course:lib:builtin-course-ai:check:era1`, value: '100', status: 'Completed' }])
   assert.equal(input.achievement.resultDescription[0].requiredValue, '80')
   assert.match(input.evidence[0].narrative, /Era 1 check 100% \(attempt 2, passed 2026-12-08\)/)
@@ -442,6 +461,21 @@ test('the credential states the rules, each check’s result is Completed, and t
   const plain = credentialInput({ _id: 'r1', seq: 1, entryHash: 'e', chain: 'c', issuer: 'Walkers', issuedBy: { kind: 'team' }, orgId: 'o1', badge: { criteria: 'Pass it.' }, checks: [{ stepId: 's', title: 'Check', percent: 90, passMark: 80, attempt: 4 }], course: { projectId: 'p1', title: 'Security', version: 1 }, issuedAt: '2026-12-05T00:00:00.000Z' }, user, { verifyUrl: 'https://app.test/verify/r1' })
   assert.equal(plain.achievement.criteria.narrative, 'Pass it.')
   assert.equal(assessmentNarrative({ criteria: '', checks: [] }), 'Finished every required step of the course and passed its knowledge checks.')
+})
+
+test('no certificate rests on a pass made during a cool-off', async () => {
+  const t0 = Date.parse('2026-12-08T12:00:00Z')
+  const user = { _id: 'ann', emails: [{ address: 'ann@example.com', verified: true }], profile: { name: 'Ann Lee' }, isAnonymous: false }
+  const fail = (id, h) => ({ _id: id, n: 1, state: 'submitted', counted: true, via: 'app', score: 1, max: 4, submittedAt: new Date(t0 + h * HOUR) })
+  const attempts = { mine: async () => [fail('a1', 0), fail('a2', 1), fail('a3', 2), { _id: 'g1', n: 1, state: 'submitted', counted: true, via: 'app', score: 4, max: 4, submittedAt: new Date(t0 + 5 * HOUR) }] }
+  const certificates = createCertificates({
+    store: createCertificateStore({ collection: libraryCollection() }), users: { findOne: async () => user }, attempts, libraryCourse: async () => true,
+    now: () => t0 + 6 * HOUR, origin: () => 'https://app.test',
+  })
+  const course = { title: 'AI', version: 3, completion: { allRequired: true, passMark: 80 }, path: [{ stepId: 'era1', kind: 'check', title: 'Era 1 check', slateId: 'lib.era1', required: true }] }
+  const out = await certificates.certify({ drive: { _id: 'lib:builtin-course-ai', name: 'AI', libraryCourse: { itemId: 'builtin-course-ai' } }, course, learner: { userId: 'ann' }, steps: { era1: { bestApp: { score: 4, max: 4 } } } })
+  assert.equal(out.certificate, undefined)
+  assert.equal(out.refused, 'not_passed')
 })
 
 // ---- the guest ask ----------------------------------------------------------------------------------------------------

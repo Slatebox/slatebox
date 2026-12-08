@@ -41,7 +41,7 @@ import {
 import { cleanBeat, cleanCam, continuePlace, mergeEnrollment, nearestStop, pickAnswer, stepOfStop, stopOrder } from '../../imports/api/common/learn/course-resume.mjs'
 import { choicePlacements, nextCourse, ratingOf, readRecallAnswers, recallDeck, starsOfPlacements } from '../../imports/api/common/learn/recall.mjs'
 import { badgeView, CERTIFICATE_POLICY, heldOf, policyHeldMessage } from './certificates.mjs'
-import { assessmentPolicy, assessmentView, attemptWindow, isAssessment, untilWords } from '../../imports/api/common/learn/assessment.mjs'
+import { assessmentPolicy, assessmentView, attemptWindow, isAssessment, passedWithinRules, untilWords } from '../../imports/api/common/learn/assessment.mjs'
 
 // A moment is read after MOMENT_READ_SECONDS on its stops in all, less a second for the trip to the server.
 export const DWELL_MS = (MOMENT_READ_SECONDS - 1) * 1000
@@ -294,20 +294,23 @@ export function createEnrollments({
     const answered = await attempts.answer(slate, learner, { attemptId: open._id, boardId: 'main', placements, rev: open.rev, via })
     const { doc: graded } = await attempts.submit(slate, learner, { attemptId: answered._id, boardId: 'main', via }, async (attempt) => ({ ...(await grader(attempt)), keyRev: version.n }))
     const percent = percentOf(graded.score, graded.max)
-    const pathStep = course.path.find((p) => p.stepId === pathStepId)
+    const pathStep = course.path.find((p) => p.stepId === pathStepId) || null
     // the learner's checks, read afresh from their attempts (as courses.mjs refresh does for a project course)
-    const mineAll = (await attempts.mine(slate._id, 'main', learner)).filter((a) => a.state === 'submitted')
+    // (a pass made outside the badge-check rules, during a cool-off, never counts as the best: assessment.mjs)
+    const tried = await attempts.mine(slate._id, 'main', learner)
+    const within = passedWithinRules(tried, assessmentPolicy(course, pathStep))
+    const mineAll = tried.filter((a) => a.state === 'submitted' && (percentOf(a.score, a.max) < passMarkOf(course, pathStep) || within(a)))
     const best = (list) => list.reduce((top, a) => (!top || percentOf(a.score, a.max) > percentOf(top.score, top.max) ? a : top), null)
     const any = best(mineAll)
     const own = best(mineAll.filter((a) => a.via === 'app'))
     const kept = await progress.update(courseKey(item._id), learner, (mine) => ({
-      steps: { ...mine.steps, [pathStepId]: { ...(mine.steps[pathStepId] || {}), seenAt: mine.steps[pathStepId]?.seenAt || new Date(at), attempts: mineAll.length, best: any ? { score: any.score, max: any.max, via: any.via } : null, bestApp: own ? { score: own.score, max: own.max } : null } },
+      steps: { ...mine.steps, [pathStepId]: { ...(mine.steps[pathStepId] || {}), seenAt: mine.steps[pathStepId]?.seenAt || new Date(at), attempts: tried.filter((a) => a.state === 'submitted').length, best: any ? { score: any.score, max: any.max, via: any.via } : null, bestApp: own ? { score: own.score, max: own.max } : null } },
       courseVersion: doc.version,
     }), { limit: false })
     const out = await stampAndAward(item, course, learner, kept, via)
     const after = await windowFor(item, course, learner, pathStepId)
     return {
-      record: { answer: null, correct: percent >= passMarkOf(course, pathStep), score: graded.score, max: graded.max, percent, perQuestion: graded.perQuestion || [], attemptId: graded._id },
+      record: { answer: null, correct: percent >= passMarkOf(course, pathStep) && within(graded), score: graded.score, max: graded.max, percent, perQuestion: graded.perQuestion || [], attemptId: graded._id },
       credential: out.credential, progress: { ...progressView(course, out.doc), ...(out.held && { certificateHeld: out.held }) },
       assessment: { pathStepId, ...assessmentView(after) },
     }
@@ -371,7 +374,8 @@ export function createEnrollments({
       assessment = out.assessment
     }
     await responses.updateMany({ _id: { $in: rows.map((r) => r._id) } }, { $set: { correct: group.passed, group: { checkStepId: group.checkStepId, score: group.score, max: group.max, percent: group.percent, passed: group.passed } } })
-    if (group.passed) {
+    // (a pass the badge-check rules do not count, graded during a cool-off, releases nothing: assessment.mjs)
+    if (group.passed && (!assessment || assessment.passed)) {
       // passed: each board's held truth joins what was released to this learner (their own rows only)
       for (const row of rows) if (row.heldTruth) await responses.updateOne({ _id: row._id }, { $set: { release: { ...(row.release || {}), truth: row.heldTruth } } })
     }
@@ -472,7 +476,8 @@ export function createEnrollments({
     // A badge check says nothing about the answers until it is passed: a board of a check group says only that it was
     // answered (never its own score, nor how many pieces are right: that made brute force trivial), and a graded attempt
     // only its score. Once passed (or answered again after a pass, as practice) everything is said as before.
-    const passedNow = Boolean(group?.complete && group.passed) || (component.kind === 'eraCheck' && record.correct === true)
+    // (passed within the rules: a pass graded during a cool-off, two tabs at once, says nothing more)
+    const passedNow = Boolean(assessment?.passed) && (Boolean(group?.complete && group.passed) || (component.kind === 'eraCheck' && record.correct === true))
     const hush = badge && !passedBefore && !passedNow && !win?.passed
     if (badge && !assessment) assessment = { pathStepId: component.pathStepId, ...assessmentView(win) }
     if (hush) release = null

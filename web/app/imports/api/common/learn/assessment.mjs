@@ -68,18 +68,11 @@ const passes = (doc, passMark) => percentOf(doc?.score, doc?.max) >= passMark
  * answering for its person uses the person's attempts, so no agent can practice on a badge check for them).
  */
 export function attemptWindow(docs = [], policy = assessmentPolicy(), now = Date.now()) {
-  const submitted = (Array.isArray(docs) ? docs : []).filter((doc) => doc?.state === 'submitted')
-  const passed = submitted.some((doc) => passes(doc, policy.passMark))
-  const counted = submitted.filter((doc) => doc.counted === true && Number.isFinite(time(doc.submittedAt))).sort((a, b) => time(a.submittedAt) - time(b.submittedAt))
-  let used = 0
-  let lockedUntil = null
-  for (const doc of counted) {
-    const at = time(doc.submittedAt)
-    if (lockedUntil !== null && at >= lockedUntil) { used = 0; lockedUntil = null }
-    used += 1
-    if (used >= policy.attempts && !passes(doc, policy.passMark)) lockedUntil = at + policy.coolOffMs
-  }
+  const { submitted, valid, used: usedThen, lockedUntil: lockedThen } = replay(docs, policy)
+  let used = usedThen
+  let lockedUntil = lockedThen
   if (lockedUntil !== null && now >= lockedUntil) { used = 0; lockedUntil = null }
+  const passed = valid.size > 0
   const locked = !passed && lockedUntil !== null
   const best = submitted.length ? Math.max(...submitted.map((doc) => percentOf(doc.score, doc.max))) : null
   return {
@@ -87,6 +80,43 @@ export function attemptWindow(docs = [], policy = assessmentPolicy(), now = Date
     retryAt: locked ? new Date(lockedUntil).toISOString() : null, attempt: submitted.length + 1, best,
     passMark: policy.passMark, coolOffHours: policy.coolOffHours,
   }
+}
+
+/**
+ * The learner's attempts replayed in the order they were submitted, under the rules: which passes count for the badge
+ * (`valid`, attempt ids), the attempts used in the last window and when its cool-off ends. A counted attempt submitted
+ * while a cool-off was running (two tabs submitting at once, or a guest's attempts brought into an account that was in
+ * its cool-off then: claimGuest) uses up nothing and never passes the check. An attempt from before the rules (no
+ * `counted`) that passed still passes, so no earlier pass is taken away.
+ */
+function replay(docs, policy) {
+  const submitted = (Array.isArray(docs) ? docs : []).filter((doc) => doc?.state === 'submitted')
+  const valid = new Set()
+  for (const doc of submitted) if (doc.counted !== true && passes(doc, policy.passMark)) valid.add(doc._id ?? doc)
+  const counted = submitted.filter((doc) => doc.counted === true && Number.isFinite(time(doc.submittedAt))).sort((a, b) => time(a.submittedAt) - time(b.submittedAt))
+  let used = 0
+  let lockedUntil = null
+  for (const doc of counted) {
+    const at = time(doc.submittedAt)
+    if (lockedUntil !== null) {
+      if (at < lockedUntil) continue // made during a cool-off: void
+      used = 0
+      lockedUntil = null
+    }
+    used += 1
+    if (passes(doc, policy.passMark)) valid.add(doc._id ?? doc)
+    else if (used >= policy.attempts) lockedUntil = at + policy.coolOffMs
+  }
+  return { submitted, valid, used, lockedUntil }
+}
+
+/**
+ * Whether one attempt passed a badge check within its rules (attemptWindow's replay): what the certificate and the
+ * learner's progress accept. `docs` are all the learner's attempts at the check.
+ */
+export function passedWithinRules(docs = [], policy = assessmentPolicy()) {
+  const { valid } = replay(docs, policy)
+  return (doc) => valid.has(doc?._id ?? doc)
 }
 
 /** What the browser is told of a window (learn.respond, learn.course): never anything about the answers. */
@@ -283,7 +313,7 @@ export function assessmentNarrative({ criteria = '', checks = [] } = {}) {
     `Each of the ${plural(list.length, 'knowledge check')} was passed at ${markText}, graded on the server.`,
     'Badge checks give no hints and say only the score until they are passed.',
     tries.length === 1 && waits.length === 1 ? `At most ${plural(tries[0], 'attempt')}, then a ${waits[0]}-hour wait before the next attempts.` : 'Attempts are limited, with a wait after the last one.',
-    'Taken by the holder, signed in, never by an agent. Every attempt is kept on the server.',
+    'Taken by the holder, never by an agent. Every attempt is kept on the server.',
   ]
   return `${own} ${rules.join(' ')}`
 }

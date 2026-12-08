@@ -43,7 +43,7 @@ import { chainOf, recordHash, verifyRecords, GENESIS } from '../attestations/cor
 import { authorNameOf } from '../common/slate-authors.mjs'
 import { UNNAMED_AUTHOR } from '../../imports/api/common/library-model.mjs'
 import { deriveProgress, passMarkOf, percentOf } from '../../imports/api/common/learn/course-model.mjs'
-import { assessmentNarrative, assessmentPolicy } from '../../imports/api/common/learn/assessment.mjs'
+import { assessmentNarrative, assessmentPolicy, passedWithinRules } from '../../imports/api/common/learn/assessment.mjs'
 import { LearnError } from './keys.mjs'
 import { badgeColor, badgeSvg, linkedInAddUrl } from './certificate-render.mjs'
 import { signerOf } from '../credentials/core.mjs'
@@ -536,7 +536,9 @@ export function createCertificates({ store, users, attempts, record = async () =
     for (const step of course.path.filter((item) => item.kind === 'check' && item.required !== false)) {
       const docs = (await attempts.mine(step.slateId, step.boardId || 'main', learner)).filter((doc) => doc.state === 'submitted')
       const mark = passMarkOf(course, step)
-      const passed = (doc) => percentOf(doc.score, doc.max) >= mark && new Date(doc.submittedAt || 0).getTime() >= since
+      // where the badge-check rules hold, only a pass within them (never one made during a cool-off: assessment.mjs)
+      const withinRules = enforced ? passedWithinRules(docs, assessmentPolicy(course, step)) : () => true
+      const passed = (doc) => percentOf(doc.score, doc.max) >= mark && new Date(doc.submittedAt || 0).getTime() >= since && withinRules(doc)
       const own = docs.filter((doc) => doc.via === 'app' && passed(doc))
       if (!own.length) {
         if (docs.some((doc) => doc.via !== 'app' && passed(doc))) {
