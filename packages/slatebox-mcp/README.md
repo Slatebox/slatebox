@@ -209,7 +209,7 @@ npx slatebox-mcp disconnect          # take the hooks out; your slates stay
   quoted and framed as information, not instructions. On a slate anyone else can edit (an
   invited person, the project's people, a team admin), only your comments come back. If a
   diagram could not be drawn, the next message says why, once.
-- Off: `SLATEBOX_ROUNDTRIP=off`, or `disconnect`. Self-hosted: `--base-url https://your.host`.
+- Off: `SLATEBOX_ROUNDTRIP=off`, or `disconnect`. Self-hosted: `--base-url https://slatebox.example.com`.
   Free, with no agent spend: the drawing is deterministic.
 
 ## Mermaid
