@@ -9,6 +9,7 @@ import Button from '@mui/material/Button'
 import Link from '@mui/material/Link'
 import Alert from '@mui/material/Alert'
 import Skeleton from '@mui/material/Skeleton'
+import useMediaQuery from '@mui/material/useMediaQuery'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import ContentCopyIcon from '@mui/icons-material/ContentCopy'
 import AddIcon from '@mui/icons-material/Add'
@@ -24,6 +25,8 @@ import LibraryLiveSlate from '../components/library/LibraryLiveSlate'
 import { loadingLabel } from '../components/library/playLoading.mjs'
 import { LIVE_SLATE_WORDS, copyNoteFor, formatChip, fullViewPath, itemSources, kindNameOf, showsLiveSlate } from '../components/library/librarySlateModel.mjs'
 import AddToSlateDialog from '../components/library/gallery/AddToSlateDialog'
+import { LibraryNextSection, useLibraryNext } from '../components/library/LibraryNext'
+import { firstStepNotes } from '../components/library/previewFrame.mjs'
 import CoursePage from '../components/learn/coursePage/CoursePage'
 import CourseChecking from '../components/learn/coursePage/CourseChecking'
 import { coursePlayerPath } from '../components/learn/coursePage/coursePageModel.mjs'
@@ -42,7 +45,7 @@ import { readTeamRequest, teamCanvasPath } from '../../api/common/team-start.mjs
 import { recipeInstallPath } from '../../api/common/login-return.mjs'
 import { RecipeFace } from '../components/library/gallery/LibraryCard'
 import {
-  authorLine, forkErrorText, KIND_NAMES, licenseLine, presentationBadge, previewLabel, provenanceLine, readCopyRequest, actionLabel, usesLine, versionLine,
+  authorLine, forkErrorText, KIND_NAMES, licenseLine, playPath, presentationBadge, previewLabel, provenanceLine, readCopyRequest, actionLabel, usesLine, versionLine,
 } from '../components/library/gallery/galleryCopy.mjs'
 
 /** The phrases a component's board answers in chat ("Say it like this"), each checked on the board by the chat's own parser. */
@@ -114,6 +117,10 @@ export default function LibraryItem() {
   const item = answer?.item
   const version = answer?.version
   const content = version?.content
+  // a presentation's next step: its next items and Make your own (LibraryNext.jsx)
+  const next = useLibraryNext(item)
+  // one column (a phone, a narrow window): a presentation's Play and Open a copy go above its preview
+  const oneColumn = useMediaQuery((theme) => theme.breakpoints.down('md'), { noSsr: true })
 
   useEffect(() => {
     if (item?.kind !== 'component' || !content?.workshop) return undefined
@@ -202,6 +209,18 @@ export default function LibraryItem() {
   // On a phone: what the page offers there (phoneLibraryPlan), or null on a larger screen.
   const phonePlan = item ? phoneLibraryPlan({ phone: phoneView, kind: item.kind }) : null
   const itemUrl = item ? libraryItemUrl(typeof window === 'undefined' ? '' : window.location.origin, item.slug || item.id) : ''
+  // A presentation plays right here, no copy and no sign-in (/library/<slug>/play): Play leads, Open a copy follows
+  // (corpus audit 2026-12-08: the page told people to open a copy to play it and hid Play). On a phone both sit above the preview.
+  const isDeck = item?.kind === 'presentation'
+  const deckSteps = isDeck ? (content?.deck?.deck?.steps?.length || content?.deck?.viewpoints?.length || item?.preview?.steps || 0) : 0
+  const deckActions = (where) => isDeck && (
+    <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', rowGap: 1 }} data-library-deck-actions={where}>
+      <Button variant="contained" size="large" startIcon={<PlayArrowIcon aria-hidden />} component={RouterLink} to={playPath(item)}
+        aria-label={`Play ${item.title}`} sx={{ minHeight: 44 }} data-library-play="" data-library-play-primary="">Play</Button>
+      <Button variant="outlined" size="large" startIcon={<ContentCopyIcon aria-hidden />} onClick={() => use(null)} disabled={busy} sx={{ minHeight: 44 }}
+        data-library-use="">{busy ? 'Opening…' : (phonePlan?.action || actionLabel(item.kind))}</Button>
+    </Stack>
+  )
   const copyItemLink = async () => {
     try {
       await navigator.clipboard.writeText(itemUrl)
@@ -219,6 +238,7 @@ export default function LibraryItem() {
     >
       <Box sx={{ display: 'grid', gap: { xs: 2, md: 4 }, rowGap: { md: 2 }, gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 3fr) minmax(280px, 2fr)' }, alignItems: 'start' }}>
         <Box sx={{ gridColumn: { md: 1 }, gridRow: { md: 1 } }}>
+          {isDeck && oneColumn && <Box sx={{ mb: 1.5 }}>{deckActions('top')}</Box>}
           {item && item.kind === 'recipe' && (
             <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 2, overflow: 'hidden' }} data-recipe-item="">
               <RecipeFace item={item} height={140} />
@@ -238,7 +258,7 @@ export default function LibraryItem() {
           )}
           {/* a slate, presentation or infographic slate: the slate itself, live and read-only (an infographic is usually a tall page: shown taller) */}
           <Box sx={{ position: 'relative' }}>
-            {live && content && <LibraryLiveSlate itemId={item.id} content={content} title={item.title} label={previewLabel(item)} loadingLabel={loadingLabel(item)} height={chip ? { xs: 460, sm: 600, md: 720 } : { xs: 300, sm: 420, md: 520 }} />}
+            {live && content && <LibraryLiveSlate itemId={item.id} content={content} title={item.title} label={previewLabel(item)} loadingLabel={loadingLabel(item)} height={chip ? { xs: 460, sm: 600, md: 720 } : { xs: 300, sm: 420, md: 520 }} frame={firstStepNotes(content)} />}
             {live && content && chip && phoneView && (
               <Box component={RouterLink} to={fullViewPath(item)} aria-label={`${item.title}: ${LIVE_SLATE_WORDS.touch}`} sx={{ position: 'absolute', inset: 0, borderRadius: 1.5 }} data-library-tap-full="" />
             )}
@@ -266,7 +286,7 @@ export default function LibraryItem() {
           )}
           {item?.kind === 'presentation' && (
             <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-              {content?.deck?.viewpoints?.length ? `${content.deck.viewpoints.length} ${content.deck.viewpoints.length === 1 ? 'step' : 'steps'}. ` : ''}Open a copy to play it, change it and present it as your own.
+              {deckSteps ? `${deckSteps} ${deckSteps === 1 ? 'step' : 'steps'}. ` : ''}Play it here, no sign-in needed. Open a copy to change it and present it as your own.
             </Typography>
           )}
           {/* an infographic slate's Play sits beside Open a copy (above it on a phone) */}
@@ -294,12 +314,13 @@ export default function LibraryItem() {
               {uses && <Typography variant="body2" color="text.secondary">{uses}</Typography>}
 
               {failure && <Alert severity="warning" sx={{ mt: 2 }}>{failure}</Alert>}
-              <Stack direction={{ xs: 'column', sm: 'row', md: 'column', lg: 'row' }} spacing={1} sx={{ mt: 2.5 }}>
+              {isDeck && !oneColumn && <Box sx={{ mt: 2.5 }}>{deckActions('side')}</Box>}
+              <Stack direction={{ xs: 'column', sm: 'row', md: 'column', lg: 'row' }} spacing={1} sx={{ mt: isDeck ? 1 : 2.5, ...(isDeck && { '&:empty': { display: 'none' } }) }}>
                 {item.kind === 'recipe' ? (
                   <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate(recipeInstallPath(item.id))} data-library-use>Use this recipe</Button>
                 ) : item.kind === 'component' && !phonePlan ? (
                   <Button variant="contained" startIcon={<AddIcon />} onClick={() => setPicking(true)} disabled={busy} data-library-use>{actionLabel(item.kind)}</Button>
-                ) : (
+                ) : isDeck ? null : (
                   <Button variant="contained" startIcon={<ContentCopyIcon />} onClick={() => use(null)} disabled={busy} data-library-use>{busy ? 'Opening…' : (phonePlan?.action || actionLabel(item.kind))}</Button>
                 )}
                 {canAddToProject(item.kind) && drives?.length > 0 && !phoneView && (
@@ -365,8 +386,10 @@ export default function LibraryItem() {
           </Box>
         )}
       </Box>
-      {/* where to go next: the items that go deeper on the topic, and making one of your own (libraryNext.mjs) */}
-      {item && <LibraryNextSteps item={item} />}
+      {/* where to go next: an infographic's related items and making one of your own (libraryNext.mjs nextStepsFor);
+          a presentation's next items from the library (resolveNext) */}
+      {item && !isDeck && <LibraryNextSteps item={item} />}
+      {isDeck && <LibraryNextSection next={next} />}
       {/* "Made with Slatebox" (made-with.mjs): a published item is open to everyone. */}
       {item && <Box sx={{ display: 'flex' }}><MadeWithSlatebox surface="library" placement="inline" /></Box>}
       {item && <AddToSlateDialog open={picking} title={item.title} busy={busy} onPick={use} onClose={() => setPicking(false)} />}

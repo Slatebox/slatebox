@@ -15,6 +15,7 @@ import { LIVE_SLATE_WORDS, liveSlateTakesTouches, viewerSlate } from './libraryS
 import { loadSlateFaces } from '../presentations/slateFaces.mjs'
 import { PlayLoading } from '../SlateLoading'
 import { composeCamera } from '../../common/gpuCamera.mjs'
+import { frameRegion } from './previewFrame.mjs'
 
 /** Every focusable thing the engine drew, out of the tab order (a focused note would scroll the page under the canvas). */
 function unfocusable(root) {
@@ -30,8 +31,9 @@ function unfocusable(root) {
  * title    the item's title (the canvas's name, for a screen reader)
  * height   the box's height (a number, a CSS length, or MUI breakpoints); `fill` takes the parent's whole box instead
  * loadingLabel  what a screen reader hears while it draws (playLoading.mjs loadingLabel: "Loading infographic")
+ * frame    note ids to open on (previewFrame.mjs firstStepNotes: a presentation's first step) instead of the whole slate
  */
-export default function LibraryLiveSlate({ itemId, content, title = '', height = 480, fill = false, label = '', loadingLabel = 'Loading slate' }) {
+export default function LibraryLiveSlate({ itemId, content, title = '', height = 480, fill = false, label = '', loadingLabel = 'Loading slate', frame = null }) {
   const hostRef = useRef(null)
   const [state, setState] = useState('drawing')
   // On a phone the box on the item page lets the page scroll past it (liveSlateTakesTouches); its full view pans.
@@ -81,18 +83,28 @@ export default function LibraryLiveSlate({ itemId, content, title = '', height =
       try { await slate.loadAllFonts?.() } catch { /* fonts are a nicety */ }
       if (!alive) return
       slate.nodes?.allNodes?.forEach((node) => { try { node.centerText?.() } catch { /* a note without words */ } })
-      slate.fitToContent?.()
+      // the frame asked for (a presentation's first step), as large as the box allows; else the whole slate
+      const show = () => {
+        const notes = (slate?.nodes?.allNodes || []).map((node) => {
+          const o = node.options || {}
+          return { id: o.id, x: o.x ?? o.xPos, y: o.y ?? o.yPos, width: o.width, height: o.height }
+        })
+        const region = frame ? frameRegion(notes, frame, { width: host.clientWidth, height: host.clientHeight }) : null
+        if (region && slate?.fitToWidth) slate.fitToWidth(region, 0, 8)
+        else slate?.fitToContent?.()
+      }
+      show()
       unfocusable(canvas)
       // the engine behind the view, for checks that read the notes as drawn (never enumerable)
       Object.defineProperty(host, 'sbLiveSlate', { value: slate, configurable: true })
-      // a new box size (the window, the page's columns) frames the whole slate again
+      // a new box size (the window, the page's columns) frames it again
       if (typeof ResizeObserver !== 'undefined') {
-        let frame = 0
+        let raf = 0
         let first = true
         watch = new ResizeObserver(() => {
           if (first) { first = false; return }
-          cancelAnimationFrame(frame)
-          frame = requestAnimationFrame(() => { try { slate?.resize?.(); slate?.fitToContent?.() } catch { /* gone */ } })
+          cancelAnimationFrame(raf)
+          raf = requestAnimationFrame(() => { try { slate?.resize?.(); show() } catch { /* gone */ } })
         })
         watch.observe(host)
       }

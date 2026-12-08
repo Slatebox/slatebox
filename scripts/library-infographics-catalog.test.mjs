@@ -195,7 +195,8 @@ test('the share picture: the infographic\'s cover in its theme\'s colors with it
   on = false
   assert.equal(await og.picture('remote-i1'), null)
   // the route tries a course's picture, then an infographic's
-  assert.match(app('server/learn/public-catalog-meteor.js'), /picture: async \(slug\) => \(await courseOg\.picture\(slug\)\) \|\| infographicOg\.picture\(slug\)/)
+  // a course's picture first, then an infographic's (then a presentation's, presentation-og.mjs, since 2026-12-08)
+  assert.match(app('server/learn/public-catalog-meteor.js'), /picture: async \(slug\) => \(await courseOg\.picture\(slug\)\) \|\| \(await infographicOg\.picture\(slug\)\) \|\| presentationOg\.picture\(slug\)/)
 })
 
 test('the test record is one the compiler writes', () => {

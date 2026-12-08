@@ -137,7 +137,7 @@ export const P6_GOVUK = Object.freeze({
   slug: 'eleven-design-principles-govuk',
   title: 'Eleven design principles from GOV.UK',
   summary: 'The UK government’s eleven design principles on a poster wall, each with our own before and after, then a frame to write your team’s five.',
-  description: 'A 9-minute poster wall for product, design and engineering teams: the eleven Government Design Principles from GOV.UK, from "Start with user needs" and "Do less" to "Minimise environmental impact" (added in 2025). Each card carries the principle, a one-line gist, a short quote from the page and a before and after example we drew; the deck ends with blank cards for writing your own team’s five. Contains public sector information licensed under the Open Government Licence v3.0; not endorsed by GDS or the UK Government.',
+  description: 'A 9-minute poster wall for product, design and engineering teams: the eleven Government Design Principles from GOV.UK, from "Start with user needs" to "Minimise environmental impact" (added in 2025), each with a gist, a short quote and a before and after example we drew. It ends with blank cards for your own team\'s five. Contains public sector information licensed under the Open Government Licence v3.0; not endorsed by GDS or the UK Government.',
   topic: 'product',
   tags: Object.freeze(['design', 'product', 'principles', 'kickoff']),
   minutes: 9,

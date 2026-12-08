@@ -254,7 +254,7 @@ export const P4_TOP10 = Object.freeze({
   title: 'Top 10 web app security risks of 2025, at a glance',
   license: P4_LICENSE,
   summary: 'The OWASP® Top 10:2025 as a hand of ten cards: what goes wrong, the first fix, and what moved since 2021. CC BY-SA 4.0.',
-  description: 'A 12-minute card table for engineering onboarding and audits: how the OWASP® Top 10:2025 is built (test data from over 2.8 million applications plus a community survey), what moved since 2021, and A01 to A10 one card at a time, each with what goes wrong and the first thing to do, regrouped into design, build and run. Adapted from the OWASP® Top 10:2025 (OWASP Top 10 Team, The OWASP® Foundation); not affiliated with or endorsed by OWASP. This deck is licensed CC BY-SA 4.0: copy and adapt it, and your adaptation stays CC BY-SA 4.0.',
+  description: 'A 12-minute card table for engineering onboarding and audits: how the 2025 list is built, what moved since 2021, and A01 to A10 one card at a time, each with what goes wrong and the first thing to do. Adapted from the OWASP® Top 10:2025 (OWASP Top 10 Team, The OWASP® Foundation); not affiliated with or endorsed by OWASP. This deck is licensed CC BY-SA 4.0: copy and adapt it, and your adaptation stays CC BY-SA 4.0.',
   topic: 'security',
   tags: Object.freeze(['security', 'engineering', 'application security', 'secure coding']),
   minutes: 12,

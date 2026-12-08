@@ -195,7 +195,7 @@ export const P11_ZERO_TRUST = Object.freeze({
   slug: 'zero-trust-explained',
   title: 'Zero trust, explained',
   summary: 'Never trust the network, check every request: the castle that stops working, the checkpoint that replaces it, seven tenets and the road to maturity.',
-  description: 'A 10-minute night-architecture deck for engineering, IT and security teams: why the castle-and-moat model fails, how a zero trust checkpoint works (policy engine, policy administrator, policy enforcement point), the seven tenets of NIST SP 800-207 in plain words, CISA’s Zero Trust Maturity Model 2.0 drawn as a building (five pillars on three cross-cutting capabilities) and its four stages, from Traditional to Optimal. Adapted from NIST SP 800-207 and CISA’s Zero Trust Maturity Model 2.0 (both public domain); not endorsed by NIST or CISA.',
+  description: 'A 10-minute night-architecture deck for engineering, IT and security teams: why the castle-and-moat model fails, how a zero trust checkpoint decides, the seven tenets of NIST SP 800-207 in plain words, and CISA\'s maturity model drawn as a building with its four stages. Adapted from NIST SP 800-207 and CISA\'s Zero Trust Maturity Model 2.0 (both public domain); not endorsed by NIST or CISA.',
   topic: 'security',
   tags: Object.freeze(['zero trust', 'security', 'identity', 'network security', 'it', 'architecture']),
   minutes: 10,

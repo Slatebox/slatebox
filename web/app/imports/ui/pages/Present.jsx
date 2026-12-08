@@ -9,6 +9,7 @@ import PresentPublishedSlate from '../components/PresentPublishedSlate'
 import readLibraryItem from '../components/library/libraryItemRead'
 import { loadingLabel } from '../components/library/playLoading.mjs'
 import { libraryPlayRow } from '../components/presentations/libraryPlay.mjs'
+import { LibraryPlayEnd } from '../components/library/LibraryNext'
 
 const palette = {
   primary: {
@@ -107,10 +108,16 @@ export default function Present() {
   const { slateShareId, slug } = useParams()
   // what a screen reader hears while it loads: a library item says what it is (an infographic, a presentation)
   const [label, setLabel] = useState('Loading presentation')
+  // a library presentation's item: its last step offers what comes next (LibraryNext.jsx LibraryPlayEnd)
+  const [libraryItem, setLibraryItem] = useState(null)
   useEffect(() => {
     if (!slug) return undefined
     let gone = false
-    readLibraryItem(slug).then((answer) => { if (!gone && answer?.item) setLabel(loadingLabel(answer.item)) }, () => {})
+    readLibraryItem(slug).then((answer) => {
+      if (gone || !answer?.item) return
+      setLabel(loadingLabel(answer.item))
+      setLibraryItem(answer.item)
+    }, () => {})
     return () => { gone = true }
   }, [slug])
 
@@ -146,7 +153,10 @@ export default function Present() {
             overflow: 'hidden',
           }}
         >
-          {slug ? <PresentPublishedSlate slateShareId={slug} load={libraryDeck} loadingLabel={label} /> : <PresentPublishedSlate slateShareId={slateShareId} />}
+          {slug
+            ? <PresentPublishedSlate slateShareId={slug} load={libraryDeck} loadingLabel={label}
+                ending={libraryItem?.kind === 'presentation' ? ({ replay }) => <LibraryPlayEnd item={libraryItem} onReplay={replay} /> : null} />
+            : <PresentPublishedSlate slateShareId={slateShareId} />}
         </Container>
       </ThemeProvider>
     </Box>

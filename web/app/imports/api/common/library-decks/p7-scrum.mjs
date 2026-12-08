@@ -252,7 +252,7 @@ export const P7_SCRUM = Object.freeze({
   title: 'The Scrum Guide in 10 minutes',
   license: P7_LICENSE,
   summary: 'The 2020 Scrum Guide on one chalkboard: 3 accountabilities, 5 events, 3 artifacts and their commitments, plus our tips. CC BY-SA 4.0.',
-  description: 'A 10-minute playbook for teams adopting or resetting Scrum, adapted from The Scrum Guide (2020) by Ken Schwaber and Jeff Sutherland: the three pillars and five values, the Developers, Product Owner and Scrum Master, the Sprint with its four events and their timeboxes, and the Product Backlog, Sprint Backlog and Increment with the Product Goal, Sprint Goal and Definition of Done. It ends on common slips, clearly labeled as Slatebox tips. Not endorsed by the authors. This deck is licensed CC BY-SA 4.0: copy and adapt it, and your adaptation stays CC BY-SA 4.0.',
+  description: 'A 10-minute playbook for teams adopting or resetting Scrum: the pillars and values, the three accountabilities, the Sprint and its four events with their timeboxes, and the three artifacts with their commitments. It ends on common slips, labeled as Slatebox tips. Adapted from The Scrum Guide (2020) by Ken Schwaber and Jeff Sutherland; not endorsed by the authors. This deck is licensed CC BY-SA 4.0: copy and adapt it, and your adaptation stays CC BY-SA 4.0.',
   topic: 'team',
   tags: Object.freeze(['scrum', 'agile', 'teams', 'onboarding']),
   minutes: 10,

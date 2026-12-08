@@ -231,7 +231,7 @@ export function mountCourseRoutes(app, { og, addressOf = () => 'unknown', allowe
     if (!allowed(addressOf(req), 5, 240)) return res.status(429).type('text/plain').send('Too many requests. Try again in a minute.')
     try {
       const found = await og.picture(slug)
-      if (!found) return res.status(404).type('text/plain').send('There is no public course or infographic at that address.')
+      if (!found) return res.status(404).type('text/plain').send('There is no public course, infographic or presentation at that address.')
       res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400')
       res.setHeader('ETag', found.etag)
       if (req.headers['if-none-match'] === found.etag) return res.status(304).end()

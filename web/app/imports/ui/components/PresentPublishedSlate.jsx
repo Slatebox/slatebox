@@ -28,7 +28,9 @@ import { PLAY_BG, PLAY_INK } from './library/playLoading.mjs'
 const publishedDeck = (slateShareId) => Meteor.callAsync(CONSTANTS.methods.presentations.forPlayer, { slateShareId, asPublished: true })
 
 // loadingLabel: what a screen reader hears while it loads (a library item says what it is: "Loading infographic")
-export default function PresentPublishedSlate({ slateShareId, surfaceId = 'presentMain', load = publishedDeck, loadingLabel = 'Loading presentation' }) {
+// ending({ replay }): what the deck's last step shows over the stage once the viewer gets there (a library item's next
+// step, LibraryNext.jsx LibraryPlayEnd); nothing by default.
+export default function PresentPublishedSlate({ slateShareId, surfaceId = 'presentMain', load = publishedDeck, loadingLabel = 'Loading presentation', ending = null }) {
   const refMethods = useRef(null)
   const containerRef = useRef(null)
   const [curPresentation, setCurPresentation] = useAtom(currentPresentation)
@@ -289,6 +291,10 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
           )}
         </>
       )}
+      {/* the last step of a deck of more than one, once drawn: the page's ending (a library item's next step) */}
+      {ending && drawn && published && !curPresentation.autoplayOnPublish && curPresentation.viewpoints?.length > 1
+        && curPresentation.currentView === curPresentation.viewpoints.length - 1
+        && ending({ replay: () => refMethods.current?.handleRestart?.() })}
       {!(drawn && published) && !stageFailed && <PlayLoading label={loadingLabel} bg={PLAY_BG} ink={PLAY_INK} fixed={false} zIndex={12} />}
       {/* "Made with Slatebox" (made-with.mjs): a published presentation is shared with whoever opens it. */}
       <MadeWithSlatebox surface={curPresentation.isEmbedded ? 'embed' : 'present'} show={Boolean(published)}

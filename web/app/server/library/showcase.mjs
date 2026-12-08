@@ -19,6 +19,7 @@ import { playerSlateCopy } from '../methods/presentationDeck.mjs'
 import { checkSize, contentHash, contentSize } from './snapshot.mjs'
 import { previewOf } from './core.mjs'
 import { showcasePresentations } from './showcase/presentations.mjs'
+import { SHOWCASE_DESCRIPTIONS, presentationCategory } from '../../imports/api/common/library-decks/listing.mjs'
 
 const SYSTEM = { kind: 'system', userId: null, name: 'Slatebox' }
 export const SHOWCASE_PREFIX = 'builtin-presentation-'
@@ -68,6 +69,9 @@ export async function seedShowcase({ items, versions, events, newId, now = Date.
     const meta = { title: entry.title, summary: entry.summary, synonyms: [] }
     const fields = {
       kind: 'presentation', origin: 'builtin', slug: entry.slug, title: entry.title, summary: entry.summary, synonyms: [],
+      // what it is for and that its facts are made up (listing.mjs), and its group in the library and on the site
+      ...(SHOWCASE_DESCRIPTIONS[entry.slug] && { description: SHOWCASE_DESCRIPTIONS[entry.slug] }),
+      ...(presentationCategory(entry.slug) && { category: presentationCategory(entry.slug) }),
       categoryLocked: false, authorId: null, authorName: BUILTIN_AUTHOR, status: 'published', reviewStatus: null,
       license: LIBRARY_LICENSE, catalogOrder: index, preview: previewOf(content),
     }
@@ -91,7 +95,7 @@ export async function seedShowcase({ items, versions, events, newId, now = Date.
       continue
     }
     const current = existing.publishedVersion ? await versions.findOne({ itemId: _id, n: existing.publishedVersion }) : null
-    const metaChanged = ['title', 'summary', 'slug'].some((field) => existing[field] !== fields[field])
+    const metaChanged = ['title', 'summary', 'slug', 'description', 'category'].some((field) => (existing[field] ?? null) !== (fields[field] ?? null))
     if (current?.contentHash === hash && existing.status === 'published' && !metaChanged) {
       report.unchanged.push(_id)
       continue

@@ -52,12 +52,15 @@ export function libraryItemHead(item, { appOrigin, siteOrigin, infographicsOn = 
   // (a public course not yet indexable has no gallery page on the site: its own page is the canonical one)
   const site = sitePageFor(item, siteOrigin)
   const canonical = site && !APP_CANONICAL.has(item.kind) ? `${String(site).replace(/\/$/, '')}/gallery/${item.slug}/` : `${app}/library/${item.slug}`
+  // a presentation's share picture (presentation-og.mjs: its first step as it plays, with its title)
+  const image = item.kind === 'presentation' ? `${app}/library/${item.slug}/og.png${item.publishedVersion ? `?v=${item.publishedVersion}` : ''}` : null
   return [
     ...held,
-    presentationMeta({ description, author }, 'name'),
+    presentationMeta({ description, author, ...(image && { 'twitter:card': 'summary_large_image', 'twitter:image': image, 'twitter:title': item.title }) }, 'name'),
     presentationMeta({
       'og:title': title, 'og:description': description, 'og:type': 'article', 'og:url': `${app}/library/${item.slug}`,
       'og:site_name': 'Slatebox', 'og:locale': 'en_US',
+      ...(image && { 'og:image': image, 'og:image:width': '1200', 'og:image:height': '630', 'og:image:alt': `${item.title}, a presentation on Slatebox` }),
       ...(item.publishedAt && { 'article:published_time': new Date(item.publishedAt).toISOString() }),
     }),
     `<link rel="canonical" href="${canonical.replaceAll('"', '&quot;')}">`,

@@ -16,6 +16,8 @@ import { createBudget } from '../attestations/routes.mjs'
 import { clientAddress } from '../actions/http.mjs'
 import { createInfographicOg } from '../library/infographic-og.mjs'
 import { libraryInfographicsHere } from '../../imports/api/common/infographics/flag.mjs'
+import { createPresentationOg } from '../library/presentation-og.mjs'
+import { createStills } from '../library/presentation-stills.mjs'
 
 const appOrigin = () => (Meteor.settings.public?.baseUrl || Meteor.absoluteUrl()).replace(/\/$/, '')
 // the marketing site holds a course's canonical page on Slatebox Cloud; a self-hosted server has none
@@ -51,7 +53,15 @@ const infographicOg = createInfographicOg({
   render: async (svg) => (await renderSvgToPng(svg, { density: 72, timeoutMs: 15000, maxInputBytes: 4 * 1024 * 1024, limitInputPixels: 4e6, waitMs: 8000 })).png,
   on: libraryInfographicsHere,
 })
-const libraryOg = { picture: async (slug) => (await courseOg.picture(slug)) || infographicOg.picture(slug) }
+// A published presentation's share picture (library/presentation-og.mjs): Slatebox's own decks use the captured still
+// of their first step (private/library-og, read as a private asset), any other deck a cover drawn from it.
+const presentationOg = createPresentationOg({
+  items: LibraryItems.rawCollection(),
+  versions: LibraryVersions.rawCollection(),
+  render: async (svg) => (await renderSvgToPng(svg, { density: 72, timeoutMs: 15000, maxInputBytes: 4 * 1024 * 1024, limitInputPixels: 4e6, waitMs: 8000 })).png,
+  still: createStills({ readFile: async (path) => { try { return Buffer.from(await Assets.getBinaryAsync(path)) } catch { return null } } }), // eslint-disable-line no-undef
+})
+const libraryOg = { picture: async (slug) => (await courseOg.picture(slug)) || (await infographicOg.picture(slug)) || presentationOg.picture(slug) }
 
 /** GET /library/<slug>/og.png, GET /c/<slug> and GET /i/<slug> on the app's express app. */
 export function mountPublicCourseRoutes(app) {

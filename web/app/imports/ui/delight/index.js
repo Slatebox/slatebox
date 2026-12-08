@@ -43,7 +43,7 @@ function stillSuccess(reason) {
   const note = document.createElement('div')
   note.setAttribute('role', 'status')
   note.setAttribute('data-celebration', 'still')
-  note.textContent = reason === 'credential' ? '✓ Certificate earned' : reason === 'finish' ? '✓ Course complete' : '✓ Passed'
+  note.textContent = reason === 'credential' ? '✓ Certificate earned' : reason === 'finish' ? '✓ Course complete' : reason === 'done' ? '✓ All done' : '✓ Passed'
   Object.assign(note.style, { position: 'fixed', left: '50%', top: '18%', transform: 'translateX(-50%)', zIndex: '2147483000', pointerEvents: 'none',
     background: '#e8f5e9', color: '#1b5e20', border: '1px solid #a5d6a7', borderRadius: '10px', padding: '10px 18px', font: '600 16px system-ui, sans-serif' })
   document.body.appendChild(note)

@@ -208,7 +208,7 @@ export const P8_MCP = Object.freeze({
   slug: 'mcp-in-10-minutes',
   title: 'MCP in 10 minutes: how agents use tools',
   summary: 'The Model Context Protocol on a blueprint: the host, clients and servers, what a server offers, one tool call start to finish, and the consent rules.',
-  description: 'A 10-minute blueprint for engineers and product teams: what the Model Context Protocol (MCP) is, who plays which part (the host the person uses, one client per server, the servers), the three things a server offers (tools, resources, prompts) and who decides to use each, one tool call walked from discovery to answer, the rule that the person approves before a tool runs, and the two ways a server runs. Adapted from the MCP documentation (CC BY 4.0), with facts checked against the 2026-07-28 specification; not affiliated with the MCP project.',
+  description: 'A 10-minute blueprint for engineers and product teams: what the Model Context Protocol (MCP) is, the host, clients and servers, the tools, resources and prompts a server offers, one tool call from discovery to answer, and why the person approves before a tool runs. Adapted from the MCP documentation (CC BY 4.0), checked against the 2026-07-28 specification; not affiliated with the MCP project.',
   topic: 'engineering',
   tags: Object.freeze(['mcp', 'model context protocol', 'agents', 'tools', 'engineering', 'integrations']),
   minutes: 10,

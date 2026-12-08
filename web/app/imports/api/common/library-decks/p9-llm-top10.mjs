@@ -202,7 +202,7 @@ export const P9_LLM_TOP10 = Object.freeze({
   title: 'Top 10 security risks for LLM apps (2025), at a glance',
   license: P9_LICENSE,
   summary: 'The OWASP® Top 10 for LLM Applications 2025 as ten warning labels, mapped onto an LLM app, each with a first defense. CC BY-SA 4.0.',
-  description: 'A 10-minute hazard wall for teams building on large language models: an anatomy of an LLM app showing where each risk lands, then LLM01 to LLM10 one warning label at a time (prompt injection, sensitive information disclosure, supply chain, data and model poisoning, improper output handling, excessive agency, system prompt leakage, vector and embedding weaknesses, misinformation, unbounded consumption), each with what goes wrong and the first thing to do, regrouped into what goes in, what the model knows and what comes out. Adapted from the OWASP® Top 10 for LLM Applications 2025 (OWASP GenAI Security Project); not affiliated with or endorsed by OWASP. This deck is licensed CC BY-SA 4.0: copy and adapt it, and your adaptation stays CC BY-SA 4.0.',
+  description: 'A 10-minute hazard wall for teams building on large language models: where each risk lands in an LLM app, then LLM01 to LLM10 one warning label at a time, each with what goes wrong and the first thing to do. Adapted from the OWASP® Top 10 for LLM Applications 2025 (OWASP GenAI Security Project); not affiliated with or endorsed by OWASP. This deck is licensed CC BY-SA 4.0: copy and adapt it, and your adaptation stays CC BY-SA 4.0.',
   topic: 'security',
   tags: Object.freeze(['security', 'llm', 'agents', 'prompt injection', 'application security']),
   minutes: 10,

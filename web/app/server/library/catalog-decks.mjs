@@ -13,6 +13,7 @@
 import { BUILTIN_AUTHOR, LIBRARY_LICENSE } from '../../imports/api/common/library-model.mjs'
 import { buildDeck } from '../../imports/api/common/library-decks/kit.mjs'
 import { CATALOG_DECKS, seededCatalogDecks } from '../../imports/api/common/library-decks/index.mjs'
+import { presentationCategory } from '../../imports/api/common/library-decks/listing.mjs'
 import { storedSlateLayout } from '../methods/presentationLayout.mjs'
 import { sanitizeLayout } from '../methods/presentationRequest.mjs'
 import { playerSlateCopy } from '../methods/presentationDeck.mjs'
@@ -68,7 +69,7 @@ export async function seedCatalogDecks({ items, versions, events, newId, apply, 
     const meta = { title: entry.title, summary: entry.summary, description: entry.description, synonyms: [...(entry.tags || [])] }
     const fields = {
       kind: 'presentation', origin: 'builtin', slug: entry.slug, title: entry.title, summary: entry.summary, description: entry.description,
-      synonyms: [...(entry.tags || [])], categoryLocked: false, authorId: null, authorName: BUILTIN_AUTHOR, status: 'published', reviewStatus: null,
+      synonyms: [...(entry.tags || [])], ...(presentationCategory(entry.slug) && { category: presentationCategory(entry.slug) }), categoryLocked: false, authorId: null, authorName: BUILTIN_AUTHOR, status: 'published', reviewStatus: null,
       license: entry.license || LIBRARY_LICENSE, attribution: attributionOf(entry), catalogOrder: 100 + index, preview: previewOf(content),
     }
     const holder = await items.findOne({ slug: entry.slug })
@@ -88,7 +89,7 @@ export async function seedCatalogDecks({ items, versions, events, newId, apply, 
       continue
     }
     const current = existing.publishedVersion ? await versions.findOne({ itemId: _id, n: existing.publishedVersion }) : null
-    const metaChanged = ['title', 'summary', 'description', 'slug'].some((field) => existing[field] !== fields[field]) ||
+    const metaChanged = ['title', 'summary', 'description', 'slug', 'category'].some((field) => (existing[field] ?? null) !== (fields[field] ?? null)) ||
       JSON.stringify(existing.attribution || null) !== JSON.stringify(fields.attribution)
     if (current?.contentHash === hash && existing.status === 'published' && !metaChanged) {
       report.unchanged.push(_id)
