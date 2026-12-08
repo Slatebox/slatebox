@@ -20,7 +20,22 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.17.3] - 2026-12-08
+
+### Highlights
+
 - Alignment guides are back: while you drag a note or a selection, thin dashed lines show when its edges or center line up with another note, and the drag snaps gently into line. They show only to you and never in presentations or read-only views.
+
+### Added
+
+- **my-courses:** count courses in flight in the menu, drop the strip from My slates ([147f7402](https://github.com/Slatebox/slatebox/commit/147f7402c7e9a46d8d169a1c0ae820f7a8e470ff))
+- **projects:** pulse beside projects that keep themselves up to date ([f5ecb41b](https://github.com/Slatebox/slatebox/commit/f5ecb41b21be47ed819bf650335a47c3a5f69066))
+
+### Fixed
+
+- **my-courses:** the in-flight count survives a guest saving their account in place ([8fe93fbe](https://github.com/Slatebox/slatebox/commit/8fe93fbee86d6b1b0237712e8cde978536b1f04b))
+- **recipes:** API surface slate drawn as a packed diagram, no y 5,000 pin ([410aea51](https://github.com/Slatebox/slatebox/commit/410aea51911b4fa692cf07ac7477b4cff14b6163))
+- **projects:** the live dot stops when recipes are paused, without a reload ([5965ebc1](https://github.com/Slatebox/slatebox/commit/5965ebc1f0a02685d569f5139512532b36d3a995))
 
 ## [2.17.2] - 2026-12-07
 
@@ -3089,7 +3104,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.17.2...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.17.3...HEAD
+[2.17.3]: https://github.com/Slatebox/slatebox/compare/v2.17.2...v2.17.3
 [2.17.2]: https://github.com/Slatebox/slatebox/compare/v2.17.1...v2.17.2
 [2.17.1]: https://github.com/Slatebox/slatebox/compare/v2.17.0...v2.17.1
 [2.17.0]: https://github.com/Slatebox/slatebox/compare/v2.16.0...v2.17.0
