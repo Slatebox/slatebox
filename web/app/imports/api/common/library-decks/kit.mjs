@@ -40,6 +40,12 @@ export const DECK_GLYPHS = Object.freeze({
   shard: { w: 100, h: 100, d: 'M0 0L100 30L36 100Z' },
   check: { w: 100, h: 78, d: 'M0 44L14 30L36 52L86 0L100 14L36 78Z' },
   cross: { w: 100, h: 100, d: 'M14 0L50 36L86 0L100 14L64 50L100 86L86 100L50 64L14 100L0 86L36 50L0 14Z' },
+  // education and team decks (2026-12-08): a flag (where learners are going), a map pin (where they are now), a light
+  // bulb (an insight), a stack of flash cards (recall)
+  flag: { w: 100, h: 100, d: 'M0 0L12 0L12 100L0 100ZM12 4L100 4L80 30L100 56L12 56Z' },
+  pin: { w: 80, h: 100, d: 'M40 0C62 0 80 18 80 40C80 66 40 100 40 100C40 100 0 66 0 40C0 18 18 0 40 0ZM40 22A18 18 0 1 0 40 58A18 18 0 1 0 40 22Z' },
+  bulb: { w: 100, h: 100, d: 'M50 0C78 0 96 20 96 44C96 62 84 72 76 82L76 90L24 90L24 82C16 72 4 62 4 44C4 20 22 0 50 0ZM28 94L72 94L72 100L28 100Z' },
+  cards: { w: 100, h: 80, d: 'M14 0L100 0L100 64L92 64L92 8L14 8ZM0 16L86 16L86 80L0 80Z' },
   packet: { w: 100, h: 64, d: 'M8 0L92 0Q100 0 100 8L100 56Q100 64 92 64L8 64Q0 64 0 56L0 8Q0 0 8 0ZM8 8L50 38L92 8L92 12L50 44L8 12Z' },
 })
 

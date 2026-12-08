@@ -45,18 +45,24 @@ const ATTRIBUTION = {
   'mcp-in-10-minutes': 'Adapted from the Model Context Protocol documentation (modelcontextprotocol.io) by the Model Context Protocol contributors, licensed CC BY 4.0 (creativecommons.org/licenses/by/4.0). Facts checked against the MCP specification, version 2026-07-28. Changes: condensed, reorganized and re-illustrated by Slatebox.',
   'llm-app-security-risks-2025': 'Adapted from the OWASP® Top 10 for LLM Applications 2025 by the OWASP GenAI Security Project, © The OWASP® Foundation, Inc. (https://genai.owasp.org/llm-top-10/), licensed CC BY-SA 4.0. Changes: condensed, reorganized and re-illustrated by Slatebox. This adaptation is licensed CC BY-SA 4.0. The OWASP® Word Mark is a registered service mark of OWASP Foundation, Inc.; this presentation is not affiliated with or endorsed by OWASP.',
   'running-a-blameless-postmortem': 'Draws on NIST SP 800-61 Rev. 3 (NIST, 2025); NIST content is not subject to copyright in the US. The meeting steps, questions, template and example incident are Slatebox practice, not NIST guidance. Not endorsed by NIST.',
+  // wave 4 (2026-12-08): findings from copyrighted research and books, in our own words; each deck stays CC BY 4.0
+  'retrieval-practice-in-10-minutes': 'Draws on Roediger and Karpicke (2006), “Test-enhanced learning”, Psychological Science 17(3), 249-255; Dunlosky, Rawson, Marsh, Nathan and Willingham (2013), Psychological Science in the Public Interest 14(1), 4-58; and Agarwal and Bain (2019), Powerful Teaching. Findings reported in our own words; the charts are drawn from the published numbers. The classroom moves and lesson plan are Slatebox practice.',
+  'formative-assessment-in-10-minutes': 'Draws on Black and Wiliam (1998), “Inside the Black Box”; Leahy, Lyon, Thompson and Wiliam (2005), Educational Leadership 63(3); Wiliam and Thompson (2007); Butler (1988), British Journal of Educational Psychology 58; and Kingston and Nash (2011), Educational Measurement: Issues and Practice 30(4). Findings reported in our own words. The hinge question, its misconceptions and the Monday moves are Slatebox practice.',
+  'running-a-team-retrospective': 'Draws on Esther Derby and Diana Larsen, Agile Retrospectives: Making Good Teams Great (Pragmatic Bookshelf, 2006), for the five phases and the activities named, described in our own words; and Norman L. Kerth, Project Retrospectives: A Handbook for Team Reviews (Dorset House, 2001), for one short quoted fragment of the prime directive. The hour’s plan, the traps and their fixes are Slatebox practice.',
   'zero-trust-explained': 'Adapted from NIST SP 800-207, Zero Trust Architecture (NIST, 2020); NIST content is not subject to copyright in the US. Adapted from CISA Zero Trust Maturity Model, Version 2.0 (CISA, 2023), a US Government work in the public domain. Not endorsed by NIST or CISA.',
 }
 /** Wave 3 decks: read 2026-12-06. */
 const WAVE3 = new Set(['mcp-in-10-minutes', 'llm-app-security-risks-2025', 'running-a-blameless-postmortem', 'zero-trust-explained'])
+/** Wave 4 decks: read 2026-12-08 (copyrighted research and books: facts in our own words, one short quote each). */
+const WAVE4 = new Set(['retrieval-practice-in-10-minutes', 'formative-assessment-in-10-minutes', 'running-a-team-retrospective'])
 /** The decks adapted from a share-alike source: each is published CC BY-SA 4.0 (the plan, section 3). */
 const SHARE_ALIKE = new Set(['web-app-security-risks-2025', 'scrum-guide-in-10-minutes', 'llm-app-security-risks-2025'])
-const SOURCE_MARK = /CSRB|Cyber Safety Review Board|NIST|CISA|NCSC|CSWP|Top 10:2025|GOV\.UK|Scrum Guide|MCP docs|Top 10 for LLM Applications 2025/
+const SOURCE_MARK = /CSRB|Cyber Safety Review Board|NIST|CISA|NCSC|CSWP|Top 10:2025|GOV\.UK|Scrum Guide|MCP docs|Top 10 for LLM Applications 2025|Roediger and Karpicke|Wiliam|Kerth/
 const built = new Map(CATALOG_DECKS.map((entry) => [entry.slug, buildDeck(entry, applyPlanToJSON)]))
 const textsOf = (slate) => slate.nodes.map((n) => String(n.options?.text || ''))
 
-test('ten decks in order: wave 1 (Lapsus$, the CSF wheel, passkeys), wave 2 (web app risks, GOV.UK, Scrum), then wave 3 (MCP, LLM app risks, postmortems, zero trust)', () => {
-  assert.deepEqual(CATALOG_DECKS.map((e) => e.slug), ['lapsus-how-a-breach-happens', 'nist-csf-2-in-10-minutes', 'passkeys-explained', 'web-app-security-risks-2025', 'eleven-design-principles-govuk', 'scrum-guide-in-10-minutes', 'mcp-in-10-minutes', 'llm-app-security-risks-2025', 'running-a-blameless-postmortem', 'zero-trust-explained'])
+test('thirteen decks in order: wave 1 (Lapsus$, the CSF wheel, passkeys), wave 2 (web app risks, GOV.UK, Scrum), wave 3 (MCP, LLM app risks, postmortems, zero trust), then wave 4 (retrieval practice, formative assessment, retrospectives)', () => {
+  assert.deepEqual(CATALOG_DECKS.map((e) => e.slug), ['lapsus-how-a-breach-happens', 'nist-csf-2-in-10-minutes', 'passkeys-explained', 'web-app-security-risks-2025', 'eleven-design-principles-govuk', 'scrum-guide-in-10-minutes', 'mcp-in-10-minutes', 'llm-app-security-risks-2025', 'running-a-blameless-postmortem', 'zero-trust-explained', 'retrieval-practice-in-10-minutes', 'formative-assessment-in-10-minutes', 'running-a-team-retrospective'])
   for (const e of CATALOG_DECKS) {
     assert.match(e.slug, /^[a-z0-9][a-z0-9-]*$/)
     assert.ok(e.title.length <= 80 && e.summary.length <= 160 && e.description.length <= 2000, e.slug)
@@ -127,10 +133,12 @@ test('rights: the exact attribution on the citation card and the record; the sta
       }
       // public domain, the OGL, or CC BY 4.0 (adapted with attribution; the deck stays CC BY 4.0); a specification read
       // for facts only says so, and none of its text is adapted
+      // a copyrighted paper or book (wave 4) is read for facts only: findings in our own words, at most one short quote
+      if (WAVE4.has(e.slug)) assert.match(s.license, /^All rights reserved by the (publisher|author) \(facts only, no text adapted/, `${e.slug}: a copyrighted source is used for facts only`)
       assert.match(s.license, /public domain|not subject to copyright|Open Government Licence v3\.0|^CC BY 4\.0\b|facts only, no text adapted/, `${e.slug}: only public-domain, OGL or CC BY sources`)
       assert.doesNotMatch(s.license, /NC|ND|SA|ShareAlike|NonCommercial/, `${e.slug}: no share-alike or NC/ND source`)
     }
-    assert.equal(e.attribution.licenseRead, WAVE3.has(e.slug) ? '2026-12-06' : '2026-12-05')
+    assert.equal(e.attribution.licenseRead, WAVE4.has(e.slug) ? '2026-12-08' : WAVE3.has(e.slug) ? '2026-12-06' : '2026-12-05')
     assert.ok(e.attribution.excluded.length >= 2, `${e.slug}: what was left out is recorded`)
   }
 })
@@ -201,17 +209,17 @@ test('the CSF wheel is one reusable set of notes: a hub and five wedges, each na
   for (const glyph of ['gavel', 'shield', 'siren', 'rewind']) assert.ok(DECK_GLYPHS[glyph], glyph)
 })
 
-test('published (owner greenlight 2026-12-06): nothing held, so every server seeds all ten, previews and production alike', () => {
+test('published (owner greenlight 2026-12-06): nothing held, so every server seeds all thirteen, previews and production alike', () => {
   assert.deepEqual([...HELD_CATALOG_DECKS], [])
   for (const env of ['prod', 'production', undefined, 'selfhost', '', 'dev', 'test', 'stage']) {
     assert.deepEqual(seededCatalogDecks(env).map((e) => e.slug), CATALOG_DECKS.map((e) => e.slug), String(env))
   }
-  for (const slug of ['web-app-security-risks-2025', 'eleven-design-principles-govuk', 'scrum-guide-in-10-minutes', ...WAVE3]) {
+  for (const slug of ['web-app-security-risks-2025', 'eleven-design-principles-govuk', 'scrum-guide-in-10-minutes', ...WAVE3, ...WAVE4]) {
     assert.ok(seededCatalogDecks('prod').some((e) => e.slug === slug), `${slug}: published on production`)
   }
 })
 
-test('seeded on production: all ten published, share-alike ones under CC BY-SA 4.0, and re-seeding changes nothing', async () => {
+test('seeded on production: all thirteen published, share-alike ones under CC BY-SA 4.0, and re-seeding changes nothing', async () => {
   const w = world()
   const report = await seedCatalogDecks({ ...w, env: 'prod' })
   assert.equal(report.created.length, CATALOG_DECKS.length)
@@ -227,7 +235,7 @@ test('seeded on production: all ten published, share-alike ones under CC BY-SA 4
 let n = 0
 const world = () => ({ items: libraryCollection(), versions: libraryCollection(), events: libraryCollection(), newId: () => 'e' + ++n, apply: applyPlanToJSON, now: () => Date.parse('2026-12-05T00:00:00Z') })
 
-test('seeded on TEST: ten published presentations, each with its slate, deck, license and attribution record', async () => {
+test('seeded on TEST: thirteen published presentations, each with its slate, deck, license and attribution record', async () => {
   const w = world()
   const report = await seedCatalogDecks({ ...w, env: 'test' })
   assert.equal(report.created.length, CATALOG_DECKS.length)
@@ -428,4 +436,34 @@ test('wave 3 facts stay as the sources word them (read 2026-12-06)', async () =>
   assert.match(p10, /Slatebox practice/)
   const P10 = CATALOG_DECKS.find((e) => e.slug === 'running-a-blameless-postmortem')
   assert.deepEqual([...P10.attribution.linkOnly], ['https://sre.google/sre-book/postmortem-culture/'], 'the CC BY-NC-ND SRE book is linked, never adapted')
+})
+
+test('wave 4 facts stay as the sources report them (read 2026-12-08)', async () => {
+  const { RESULTS, RATINGS } = await import('../web/app/imports/api/common/library-decks/p12-retrieval.mjs')
+  const { STRATEGIES, HINGE } = await import('../web/app/imports/api/common/library-decks/p13-formative.mjs')
+  const { PHASES, HOUR } = await import('../web/app/imports/api/common/library-decks/p14-retro.mjs')
+  // Roediger and Karpicke (2006), experiment 2: 5 minutes SSSS 83%, STTT 71%; 1 week SSSS 40%, STTT 61%; read 14.2 against 3.4 times
+  assert.deepEqual([RESULTS.soon.reread, RESULTS.soon.recall, RESULTS.week.reread, RESULTS.week.recall], [83, 71, 40, 61])
+  assert.deepEqual([RESULTS.readings.reread, RESULTS.readings.recall], [14.2, 3.4])
+  const retrieval = textsOf(built.get('retrieval-practice-in-10-minutes').slate).join('\n')
+  for (const said of ['61%', '40%', '83%', '71%', '14.2', '3.4', 'by 21 points']) assert.ok(retrieval.includes(said), said)
+  // Dunlosky et al. (2013): two techniques rated high, three moderate, five low; rereading low
+  assert.deepEqual(RATINGS.map((r) => r.items.length), [2, 3, 5])
+  assert.deepEqual(RATINGS[0].items, ['Practice testing', 'Distributed practice'])
+  assert.ok(RATINGS[2].items.includes('Rereading') && RATINGS[2].items.includes('Highlighting and underlining'))
+  // five strategies; the hinge question has one right answer and each wrong one names a misconception
+  assert.equal(STRATEGIES.length, 5)
+  assert.deepEqual(HINGE.filter((h) => h.right).map((h) => h.value), ['0.3'])
+  assert.ok(Math.max(...HINGE.map((h) => Number(h.value))) === 0.3, 'the right answer is the largest')
+  assert.ok(HINGE.filter((h) => !h.right).every((h) => h.why.length > 10))
+  const formative = textsOf(built.get('formative-assessment-in-10-minutes').slate).join('\n')
+  assert.match(formative, /0\.4 to 0\.7/)
+  assert.match(formative, /About 0\.2/)
+  // Derby and Larsen's five phases, in order; the hour adds up
+  assert.deepEqual(PHASES.map((p) => p.name), ['Set the stage', 'Gather data', 'Generate insights', 'Decide what to do', 'Close'])
+  assert.equal(HOUR.reduce((sum, h) => sum + h.minutes, 0), 60)
+  assert.match(textsOf(built.get('running-a-team-retrospective').slate).join('\n'), /“everyone did the best job they could, given what they knew at the time”/)
+  // a question for the room on each teaching deck (the "Your turn" or hinge step a presenter can turn into a phone poll)
+  assert.match(retrieval, /Your turn/)
+  assert.match(formative, /Which number is the largest\?/)
 })

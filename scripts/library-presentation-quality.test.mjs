@@ -37,7 +37,7 @@ let n = 0
 const world = () => ({ items: libraryCollection(), versions: libraryCollection(), events: libraryCollection(), newId: () => 'e' + ++n, now: () => Date.parse('2026-12-08T00:00:00Z') })
 
 test('every built-in presentation has a library category, and nothing else is listed', () => {
-  assert.equal(BUILTIN.length, 19)
+  assert.equal(BUILTIN.length, 22)
   assert.deepEqual(Object.keys(PRESENTATION_CATEGORIES).sort(), [...BUILTIN].sort())
   for (const [slug, category] of Object.entries(PRESENTATION_CATEGORIES)) assert.ok(LIBRARY_CATEGORIES.includes(category), `${slug}: ${category}`)
   // more than one group on the site's presentations page
@@ -212,7 +212,7 @@ test('the share picture: a fresh still for Slatebox\'s own deck, a drawn cover o
 
 test('captured stills: served only while the deck and title are the ones captured; every kept still is a 1200 by 630 PNG', async () => {
   const decks = builtinDecks()
-  assert.equal(decks.length, 19)
+  assert.equal(decks.length, 22)
   assert.ok(decks.every((deck) => /^[0-9a-f]{32}$/.test(deck.source)))
   assert.equal(deckSource('someone-elses'), null)
   const fresh = { 'roadmap-bets': { source: deckSource('roadmap-bets'), title: '2027: three bets' } }

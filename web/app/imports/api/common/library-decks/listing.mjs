@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Slatebox LLC and Slatebox contributors. MIT License (LICENSE at the repository root).
 //
-// How the library lists Slatebox's own presentations (the 10 catalog decks, library-decks/, and the 9 showcase decks,
+// How the library lists Slatebox's own presentations (the 13 catalog decks, library-decks/, and the 9 showcase decks,
 // server/library/showcase/presentations.mjs), beside what the decks themselves say (corpus audit 2026-12-08):
 //   - PRESENTATION_CATEGORIES: each deck's library category, so the library and slatebox.com/gallery/presentations/
 //     group them (all 19 sat in one "More" group before);
@@ -23,6 +23,9 @@ export const PRESENTATION_CATEGORIES = Object.freeze({
   'llm-app-security-risks-2025': 'learn',
   'running-a-blameless-postmortem': 'meetings',
   'zero-trust-explained': 'learn',
+  'retrieval-practice-in-10-minutes': 'learn',
+  'formative-assessment-in-10-minutes': 'learn',
+  'running-a-team-retrospective': 'meetings',
   // the showcase decks: examples of a team's own deck, by what the team uses it for
   'launch-war-room': 'track',
   'checkout-postmortem': 'meetings',
@@ -57,11 +60,14 @@ export const PRESENTATION_NEXT = Object.freeze({
   'nist-csf-2-in-10-minutes': [{ kind: 'presentation', slug: 'zero-trust-explained' }, { kind: 'infographic', slug: 'soc-2-path-in-8-steps' }, { kind: 'course', slug: 'incident-response' }],
   'web-app-security-risks-2025': [{ kind: 'presentation', slug: 'llm-app-security-risks-2025' }, { kind: 'course', slug: 'threat-modeling-as-a-team' }, { kind: 'infographic', slug: 'c4-model-for-architecture' }],
   'eleven-design-principles-govuk': [{ kind: 'course', slug: 'accessibility-for-product-teams' }, { kind: 'infographic', slug: 'wcag-color-contrast-at-a-glance' }, { kind: 'presentation', slug: 'scrum-guide-in-10-minutes' }],
-  'scrum-guide-in-10-minutes': [{ kind: 'infographic', slug: 'a-sprint-one-page' }, { kind: 'infographic', slug: 'retro-formats-at-a-glance' }, { kind: 'presentation', slug: 'running-a-blameless-postmortem' }],
+  'scrum-guide-in-10-minutes': [{ kind: 'infographic', slug: 'a-sprint-one-page' }, { kind: 'presentation', slug: 'running-a-team-retrospective' }, { kind: 'infographic', slug: 'retro-formats-at-a-glance' }],
   'mcp-in-10-minutes': [{ kind: 'infographic', slug: 'how-mcp-works' }, { kind: 'presentation', slug: 'llm-app-security-risks-2025' }, { kind: 'infographic', slug: 'prompt-injection-how-it-works' }],
   'llm-app-security-risks-2025': [{ kind: 'infographic', slug: 'prompt-injection-how-it-works' }, { kind: 'presentation', slug: 'mcp-in-10-minutes' }, { kind: 'course', slug: 'evals-for-llm-apps' }],
   'running-a-blameless-postmortem': [{ kind: 'presentation', slug: 'checkout-postmortem' }, { kind: 'infographic', slug: 'incident-response-life-cycle-nist' }, { kind: 'course', slug: 'incident-response' }],
   'zero-trust-explained': [{ kind: 'presentation', slug: 'passkeys-explained' }, { kind: 'presentation', slug: 'nist-csf-2-in-10-minutes' }, { kind: 'course', slug: 'threat-modeling-as-a-team' }],
+  'retrieval-practice-in-10-minutes': [{ kind: 'presentation', slug: 'formative-assessment-in-10-minutes' }, { kind: 'course', slug: 'ai-literacy-at-work' }, { kind: 'presentation', slug: 'running-a-team-retrospective' }],
+  'formative-assessment-in-10-minutes': [{ kind: 'presentation', slug: 'retrieval-practice-in-10-minutes' }, { kind: 'course', slug: 'ai-literacy-at-work' }, { kind: 'presentation', slug: 'running-a-team-retrospective' }],
+  'running-a-team-retrospective': [{ kind: 'infographic', slug: 'retro-formats-at-a-glance' }, { kind: 'presentation', slug: 'running-a-blameless-postmortem' }, { kind: 'infographic', slug: 'a-sprint-one-page' }],
   'launch-war-room': [{ kind: 'presentation', slug: 'checkout-postmortem' }, { kind: 'infographic', slug: 'dora-four-keys' }, { kind: 'presentation', slug: 'running-a-blameless-postmortem' }],
   'checkout-postmortem': [{ kind: 'presentation', slug: 'running-a-blameless-postmortem' }, { kind: 'infographic', slug: 'incident-response-life-cycle-nist' }, { kind: 'course', slug: 'incident-response' }],
   'investor-update': [{ kind: 'presentation', slug: 'roadmap-bets' }, { kind: 'infographic', slug: 'okrs-vs-kpis' }, { kind: 'presentation', slug: 'launch-war-room' }],
