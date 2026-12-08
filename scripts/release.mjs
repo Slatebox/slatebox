@@ -53,6 +53,11 @@ export const ARTIFACTS = {
     excludePaths: ['packages/slatebox/**', 'packages/slatebox-mcp/**', 'packages/create-slatebox/**', 'package-lock.json',
       'cliff.toml', 'scripts/release.mjs', 'scripts/release.test.mjs', 'docs/releasing.md'],
     includePaths: [],
+    // The README's badges are files in .github/badges (scripts/readme-badges.mjs): the release refreshes them and
+    // commits what changed in its chore(release) commit, with the release badge drawn for the new tag. Best effort:
+    // the badges come from img.shields.io and api.scorecard.dev, so a failed fetch keeps the old file and never
+    // stops a release.
+    refresh: [{ script: 'scripts/readme-badges.mjs', args: (tag) => ['--release', tag], paths: ['.github/badges'] }],
     latest: true,
   },
   slatebox: {
@@ -481,7 +486,13 @@ function release(name, spec, opts) {
   for (const [file, text] of writes) writeFileSync(file, text)
   // generated files that carry this version (artifact.regenerate): rendered after the version files moved
   for (const r of artifact.regenerate || []) execFileSync(process.execPath, [r.script], { stdio: ['ignore', 'pipe', 'inherit'] })
-  git(['add', '--', ...writes.keys(), ...(artifact.regenerate || []).flatMap((r) => r.paths)])
+  // best-effort refreshes (artifact.refresh): a failure is a warning, and whatever they did write is committed
+  for (const r of artifact.refresh || []) {
+    const run = spawnSync(process.execPath, [r.script, ...r.args(tag)], { encoding: 'utf8', timeout: 180000 })
+    for (const line of (run.stdout || '').split('\n')) if (line.trim() && !line.startsWith('same')) console.log(`${path.basename(r.script)}: ${line}`)
+    if (run.status !== 0) console.warn(`warning: ${r.script} ${run.error ? `did not finish (${run.error.message})` : `exited ${run.status}`}; old files kept where it failed:\n${(run.stderr || '').trim()}`)
+  }
+  git(['add', '--', ...writes.keys(), ...[...(artifact.regenerate || []), ...(artifact.refresh || [])].flatMap((r) => r.paths)])
   git(['commit', '--quiet', '-m', `chore(release): ${tag}`, '-m', `${artifact.title} ${version}. Notes: ${changelogPath}.`])
   if (opts.tag) {
     const dir = mkdtempSync(path.join(tmpdir(), 'slatebox-release-'))

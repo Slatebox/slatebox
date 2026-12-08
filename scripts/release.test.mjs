@@ -175,10 +175,33 @@ test('a slatebox release re-renders the one-click scripts that carry its version
   for (const r of regen) assert.ok(existsSync(r.script), r.script)
   const source = readFileSync('scripts/release.mjs', 'utf8')
   assert.match(source, /for \(const r of artifact\.regenerate \|\| \[\]\) execFileSync\(process\.execPath, \[r\.script\]/)
-  assert.match(source, /git\(\['add', '--', \.\.\.writes\.keys\(\), \.\.\.\(artifact\.regenerate \|\| \[\]\)\.flatMap\(\(r\) => r\.paths\)\]\)/)
+  assert.match(source, /git\(\['add', '--', \.\.\.writes\.keys\(\), \.\.\.\[\.\.\.\(artifact\.regenerate \|\| \[\]\), \.\.\.\(artifact\.refresh \|\| \[\]\)\]\.flatMap\(\(r\) => r\.paths\)\]\)/)
   // the other artifacts generate nothing
   assert.equal(ARTIFACTS.app.regenerate, undefined)
   assert.equal(ARTIFACTS['slatebox-mcp'].regenerate, undefined)
+})
+
+test('an app release refreshes the README badges into its commit, the release badge drawn for the new tag (v2.17.4 carried v2.17.3)', async () => {
+  const [refresh] = ARTIFACTS.app.refresh
+  assert.equal(ARTIFACTS.app.refresh.length, 1)
+  assert.equal(refresh.script, 'scripts/readme-badges.mjs')
+  assert.ok(existsSync(refresh.script))
+  assert.deepEqual(refresh.paths, ['.github/badges'])
+  assert.deepEqual(refresh.args('v2.17.5'), ['--release', 'v2.17.5'])
+  // best effort: a failed refresh warns, and its paths are still added to the release commit
+  const source = readFileSync('scripts/release.mjs', 'utf8')
+  assert.match(source, /for \(const r of artifact\.refresh \|\| \[\]\) \{\n\s+const run = spawnSync\(process\.execPath, \[r\.script, \.\.\.r\.args\(tag\)\]/)
+  assert.match(source, /if \(run\.status !== 0\) console\.warn\(/)
+  assert.equal(ARTIFACTS.slatebox.refresh, undefined)
+  assert.equal(ARTIFACTS['slatebox-mcp'].refresh, undefined)
+
+  const { badgesFor, BADGES } = await import('./readme-badges.mjs')
+  assert.equal(badgesFor(), BADGES)
+  const release = (tag) => badgesFor({ release: tag }).find((b) => b.file === 'release.svg').url
+  assert.equal(release('v2.17.5'), 'https://img.shields.io/badge/release-v2.17.5-2f5d50')
+  assert.equal(release('v3.0.0-rc.1'), 'https://img.shields.io/badge/release-v3.0.0--rc.1-2f5d50')
+  assert.deepEqual(badgesFor({ release: 'v2.17.5' }).filter((b) => b.file !== 'release.svg'), BADGES.filter((b) => b.file !== 'release.svg'))
+  for (const bad of ['', '2.17.5', 'slatebox@0.5.0', 'v2.17.5/../x']) assert.throws(() => badgesFor({ release: bad }), /--release needs an app tag/)
 })
 
 // slatebox@0.5.5 pinned image 2.2.1 while 2.9.1 was live: an installer release now refuses a pin
