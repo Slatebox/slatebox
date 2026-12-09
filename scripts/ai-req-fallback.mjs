@@ -80,8 +80,8 @@ export async function run(appRoot) {
   })
   const withFallback = (provider, model) => route(provider, model, KEY, { fallbackModelId: 'stub:gemini-3.5-flash' })
   const fallbackRoute = route('stub', 'gemini-3.5-flash', FALLBACK_KEY)
-  const turnsDownBad = ({ message }) => (/"bad"/.test(message?.content || '') ? { code: 'notUsable', retryPrompt: 'Again.' } : null)
-  const pick = (row) => ({ connection: row.connection, attempt: row.attempt, model: row.model, status: row.status, routeRole: row.routeRole ?? null })
+  const turnsDownBad = ({ message }) => (/"bad"/.test(message?.content || '') ? { code: 'notUsable', retryPrompt: 'Again.', rejected: { check: 'Not usable.', sample: 'bad, write to ana@club.org' } } : null)
+  const pick = (row) => ({ connection: row.connection, attempt: row.attempt, model: row.model, status: row.status, routeRole: row.routeRole ?? null, ...(row.rejected && { rejected: row.rejected }) })
   const out = {}
   let racingNotices = 0
   const scenario = async (name, part, fallback, request = {}, cap = {}) => {

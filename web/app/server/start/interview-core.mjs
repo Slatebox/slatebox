@@ -28,6 +28,7 @@ import { fitPlanToKind, namedKindOf, planKindProblem } from '../../imports/api/c
 import { siteHostsFromTurns } from '../common/site-reader.mjs'
 import { chipFor, guessLines, nameCandidates } from '../common/site-guess.mjs'
 import { TILE_WORDS, validTileId } from '../../imports/api/common/personal-tiles.mjs'
+import { rejectionOf } from '../methods/ai/rejection.mjs'
 import { promptText } from '../ai-control/prompts/index.mjs'
 import { usSpellingTurn } from '../../imports/api/common/us-spelling.mjs'
 import { wrapData } from '../ai-control/render.mjs'
@@ -178,7 +179,8 @@ export function talkRequest({ site = '', siteNote = '', guesses = [], history = 
         return null
       } catch (error) {
         const problem = typeof error?.message === 'string' ? error.message.slice(0, 400) : ''
-        return { code: 'invalid-start-turn', retryPrompt: text('start.interview.retry', { planOnly, ...(problem && { problem }) }) }
+        // kept on the call's audit row: which check failed and the start of the answer, masked (rejection.mjs)
+        return { code: 'invalid-start-turn', retryPrompt: text('start.interview.retry', { planOnly, ...(problem && { problem }) }), rejected: rejectionOf({ check: problem, message: answer, toolCall }) }
       }
     },
   }
@@ -238,7 +240,8 @@ export function startRequest({ facts = '', tools = '', history = [], message, pl
         return null
       } catch (error) {
         const problem = typeof error?.message === 'string' ? error.message.slice(0, 400) : ''
-        return { code: 'invalid-start-turn', retryPrompt: text('start.interview.retry', { planOnly, ...(problem && { problem }) }) }
+        // kept on the call's audit row: which check failed and the start of the answer, masked (rejection.mjs)
+        return { code: 'invalid-start-turn', retryPrompt: text('start.interview.retry', { planOnly, ...(problem && { problem }) }), rejected: rejectionOf({ check: problem, message: answer, toolCall }) }
       }
     },
   }

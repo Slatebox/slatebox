@@ -11,6 +11,7 @@ import { connectionRequest } from './connection-request.mjs'
 import { answerShape, answersAsJson } from './answer-mode.mjs'
 import { carriesImages, featureTitle, surfaceFor } from './connections.mjs'
 import { chosenShapeAbort } from './shape-abort.mjs'
+import { auditRejection } from './rejection.mjs'
 import { aiDeadlineMessage } from './ai-deadline.mjs'
 import { fallbackFits, forFallback, ownFallback, providerFailureKind } from './ai-fallback.mjs'
 import utils from '../../../imports/api/common/utils'
@@ -56,6 +57,7 @@ async function recordProviderTelemetry({
   invalidPayloadLength,
   absorb = null,
   capSent = null,
+  rejected = null,
 }) {
   const auditId = Random.id()
   const absorbs = Boolean(absorb) && mayHaveBilled(usage, responseStatus)
@@ -91,6 +93,8 @@ async function recordProviderTelemetry({
       // the output cap this call was sent with and its key (max_tokens or max_completion_tokens), beside usage's
       // outputTokens and reasoningTokens: whether a cap held, and how much of it thinking took
       ...(capSent && { capSent }),
+      // an answer a check refused: which check, and the start of the answer, masked (rejection.mjs)
+      ...(rejected && { rejected }),
       ...(aiOpts?.modelId && { modelId: aiOpts.modelId }),
       ...(aiOpts?.promptVersions && { promptVersions: aiOpts.promptVersions }),
       levelOfDetail: aiOpts?.detailLevel,
@@ -485,6 +489,7 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
         usage,
         errCount: responseValidationErrors,
         error: validationError.code || 'responseValidationFailed',
+        rejected: auditRejection(validationError),
       })
 
       if (charged.stop) return { abort: true, abortMessage: charged.abortMessage, fallbackBlocked: true, provider, model }

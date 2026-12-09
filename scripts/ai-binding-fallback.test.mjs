@@ -130,6 +130,9 @@ test('the real req(): error and unusable answer go to the fallback once; our dea
   assert.equal(out.error.result.fallbackFrom.role, 'fallback')
   // an answer the feature turns down: the fallback, with the original prompts
   assert.deepEqual(rows('invalid'), [['server:bad', 'invalid_response', 'primary'], ['server:stub', 'success', 'fallback']])
+  // the turned-down answer's row keeps which check failed and the start of the answer, masked (rejection.mjs)
+  assert.deepEqual(out.invalid.audits[0].rejected, { check: 'Not usable.', sample: 'bad, write to [email]' })
+  assert.equal(out.invalid.audits[1].rejected, undefined)
   assert.equal(out.invalid.result.abort, false)
   // our own deadline: without a stated deadline, given up as before; with time left, the fallback answers
   assert.deepEqual(out.deadlineNoBudget.asked, ['part'])
