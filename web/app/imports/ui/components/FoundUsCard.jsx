@@ -8,8 +8,8 @@ import { registrationDetails } from '../jotai/atoms'
 import CONSTANTS from '../../api/common/constants'
 import { privacySignal, readRemembered } from '../../api/common/growth.mjs'
 import {
-  FOUND_US_AGENTS, FOUND_US_AGENT_LABELS, FOUND_US_COPY, FOUND_US_HINTS, FOUND_US_LABELS, FOUND_US_OTHER_MAX,
-  consentPendingOn, foundUsCardDue, foundUsGuess, foundUsOrder,
+  FOUND_US_ABOVE_COOKIE, FOUND_US_AGENTS, FOUND_US_AGENT_LABELS, FOUND_US_COPY, FOUND_US_HINTS, FOUND_US_LABELS, FOUND_US_OTHER_MAX,
+  foundUsCardDue, foundUsGuess, foundUsOrder,
 } from '../../api/common/found-us.mjs'
 import { CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
 
@@ -23,7 +23,9 @@ const NEXT = { agent: 'agent', other: 'other' }
 
 /**
  * "How did you hear about Slatebox?" (imports/api/common/found-us.mjs): once, right after someone makes an account, a
- * small card with one-tap choices, in the guest's save card's place (the person just saved). Any choice is saved as it
+ * small card with one-tap choices, in the guest's save card's place (the person just saved). It is the post-sign-up
+ * screen: "Your account is ready." over the question, as soon as the account dialog closes (or the page is back from
+ * Google, GitHub or Microsoft), never waiting for the cookie notice; on a phone it sits just above that notice. Any choice is saved as it
  * is tapped; "An agent" then asks which one and "Other" offers a short line, both optional. Skip and × put it away for
  * good. It never blocks anything: errors are swallowed and the card simply goes. On a phone it sits along the bottom.
  */
@@ -38,22 +40,14 @@ export default function FoundUsCard() {
   const [choice, setChoice] = useState(null)
   const [other, setOther] = useState('')
   const asked = useRef(false)
-  const [, tick] = useState(0)
-  const waiting = { member: user?.member, student: user?.student, ask: user?.ask, cloud: Meteor.settings.public?.growth?.on === true, privacy: privacySignal(), dialogOpen }
-  // The cookie notice is answered first: while it is on the page the card waits (and looks again each second).
-  const consentPending = consentPendingOn()
-  const due = !asked.current && foundUsCardDue({ ...waiting, consentPending })
-  const dueAfterConsent = !asked.current && consentPending && foundUsCardDue(waiting)
-  useEffect(() => {
-    if (!dueAfterConsent) return undefined
-    const timer = setInterval(() => { if (!consentPendingOn()) tick((n) => n + 1) }, 1000)
-    return () => clearInterval(timer)
-  }, [dueAfterConsent])
+  const due = !asked.current && foundUsCardDue({
+    member: user?.member, student: user?.student, ask: user?.ask, cloud: Meteor.settings.public?.growth?.on === true, privacy: privacySignal(), dialogOpen,
+  })
 
   useEffect(() => {
     if (!due) return undefined
     const timer = setTimeout(() => {
-      if (asked.current || consentPendingOn()) return
+      if (asked.current) return
       asked.current = true
       // only the card whose call moved the account from 'due' shows (a second tab's does not)
       call({ step: 'shown' }).then((mine) => { if (mine === true) setPhase('ask') }, () => {})
@@ -97,9 +91,12 @@ export default function FoundUsCard() {
     <Paper elevation={4} role="region" aria-label={FOUND_US_COPY.title} data-found-us-card={phase}
       sx={{ width: phone ? '100%' : 360, maxWidth: phone ? '100%' : 'min(100%, calc(100vw - 32px))', p: 2, borderRadius: 2 }}>
       <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
-        <Typography variant="subtitle2" component="h2" sx={{ flex: 1, fontWeight: 700 }}>
-          {HEADINGS[phase] || FOUND_US_COPY.title}
-        </Typography>
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          {phase === 'ask' && <Typography variant="body2" color="text.secondary" data-found-us-welcome="" sx={{ mb: 0.25 }}>{FOUND_US_COPY.welcome}</Typography>}
+          <Typography variant="subtitle2" component="h2" sx={{ fontWeight: 700 }}>
+            {HEADINGS[phase] || FOUND_US_COPY.title}
+          </Typography>
+        </Box>
         <IconButton size="small" aria-label="Close" onClick={close} data-found-us-close="" sx={{ mt: -0.5, mr: -0.5 }}><Close fontSize="small" /></IconButton>
       </Box>
       {phase === 'ask' && <>
@@ -138,7 +135,7 @@ export default function FoundUsCard() {
     </Paper>
   )
   if (phone) {
-    return <Box sx={{ position: 'fixed', left: 12, right: 12, bottom: 'calc(12px + env(safe-area-inset-bottom, 0px))', zIndex: 1250 }}>{card}</Box>
+    return <Box sx={{ position: 'fixed', left: 12, right: 12, bottom: FOUND_US_ABOVE_COOKIE, zIndex: 1250 }}>{card}</Box>
   }
   // On a canvas, in the corner dock where the guest's save card was (CanvasCornerDock.jsx); elsewhere, its own place.
   return <CornerDockItem order={DOCK_ORDER.guestSave} fallback={{ position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 72px)', zIndex: 1250 }}>

@@ -6,7 +6,7 @@ import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import {
   FOUND_US_AGENTS, FOUND_US_ANSWER_MS, FOUND_US_CHOICES, FOUND_US_COPY, FOUND_US_DETAIL_MS, FOUND_US_LABELS, FOUND_US_OTHER_MAX, FOUND_US_STEPS,
-  COOKIE_NOTICE_SELECTOR, cleanFoundUsOther, consentPendingOn, foundUsCardDue, foundUsStepKind, readFoundUsAnswer,
+  FOUND_US_ABOVE_COOKIE, cleanFoundUsOther, foundUsCardDue, foundUsStepKind, readFoundUsAnswer,
 } from '../web/app/imports/api/common/found-us.mjs'
 import { SIDE_STEPS } from '../web/app/imports/api/common/growth.mjs'
 import { FoundUsProblem, createFoundUs } from '../web/app/server/growth/found-us-core.mjs'
@@ -287,19 +287,26 @@ test('the server asks on every sign-up path, publishes only the ask, and refuses
   assert.match(read('web/app/server/social-signin/meteor.js'), /growthStep\(user\._id, 'signup'\)/)
 })
 
-test('the cookie notice is answered first: the card never shows (or covers it) while the notice is on the page', () => {
+test('the card is the post-sign-up screen: it never waits for the cookie notice, and on a phone sits above it', () => {
+  // launch day 2026-12-09: 3 of 4 new accounts never saw the question because it waited for the notice; 0 answers ever
   const base = { member: true, ask: 'due', cloud: true }
-  assert.equal(foundUsCardDue({ ...base, consentPending: true }), false)
-  assert.equal(foundUsCardDue({ ...base, consentPending: false }), true)
-  // the notice's own marker, read from the page
-  assert.match(read('web/app/imports/ui/components/CookieNotice.jsx'), /data-cookie-notice=""/)
-  assert.equal(COOKIE_NOTICE_SELECTOR, '[data-cookie-notice]')
-  assert.equal(consentPendingOn({ querySelector: (q) => (q === '[data-cookie-notice]' ? {} : null) }), true)
-  assert.equal(consentPendingOn({ querySelector: () => null }), false)
-  assert.equal(consentPendingOn(undefined), false)
+  assert.equal(foundUsCardDue(base), true)
+  // an unanswered notice no longer holds it back (whatever a caller passes)
+  assert.equal(foundUsCardDue({ ...base, consentPending: true }), true)
+  const shared = read('web/app/imports/api/common/found-us.mjs')
+  assert.doesNotMatch(shared, /consentPending|COOKIE_NOTICE_SELECTOR/)
   const card = read('web/app/imports/ui/components/FoundUsCard.jsx')
-  assert.match(card, /const due = !asked\.current && foundUsCardDue\(\{ \.\.\.waiting, consentPending \}\)/)
-  // checked again right before it shows, and looked at again each second while the notice waits
-  assert.match(card, /if \(asked\.current \|\| consentPendingOn\(\)\) return/)
-  assert.match(card, /setInterval\(\(\) => \{ if \(!consentPendingOn\(\)\) tick/)
+  assert.doesNotMatch(card, /consentPending|setInterval|cookie notice is answered first/i)
+  assert.match(card, /const due = !asked\.current && foundUsCardDue\(\{\n\s*member: user\?\.member, student: user\?\.student, ask: user\?\.ask, cloud: [^,]+, privacy: privacySignal\(\), dialogOpen,\n\s*\}\)/)
+  // it still waits for the account dialog to close, a moment, then only its own 'shown' call shows it
+  assert.match(card, /if \(asked\.current\) return\n\s*asked\.current = true/)
+  // "Your account is ready." over the question, while the choices show
+  assert.equal(FOUND_US_COPY.welcome, 'Your account is ready.')
+  assert.match(card, /\{phase === 'ask' && <Typography [^>]*data-found-us-welcome=""[^>]*>\{FOUND_US_COPY\.welcome\}<\/Typography>\}/)
+  // phone: just above the notice while it is there (main.css --sb-cookie-room), at the foot once it is answered
+  assert.equal(FOUND_US_ABOVE_COOKIE, 'calc(12px + env(safe-area-inset-bottom, 0px) + var(--sb-cookie-room, 0px))')
+  assert.match(card, /position: 'fixed', left: 12, right: 12, bottom: FOUND_US_ABOVE_COOKIE, zIndex: 1250/)
+  assert.match(read('web/app/imports/ui/common/main.css'), /@media\(max-width:599\.95px\)\{body:has\(\.sb-cookie\)\{--sb-cookie-strip:48px;--sb-cookie-room:56px\}\}/)
+  // the notice keeps its own place and marker, under the card
+  assert.match(read('web/app/imports/ui/components/CookieNotice.jsx'), /data-cookie-notice=""/)
 })
