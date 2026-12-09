@@ -20,6 +20,16 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.17.16] - 2026-12-09
+
+### Added
+
+- **install-stats:** anonymous opt-out install count ([8b5cb995](https://github.com/Slatebox/slatebox/commit/8b5cb9954342999db4a5e5aa349bef0b76f15a1f))
+
+### Fixed
+
+- **install-stats:** export plans show the Privacy line; dev-copy installs record the count off ([a8f5ae28](https://github.com/Slatebox/slatebox/commit/a8f5ae2835fcb941ba8435da35063ce385e6ec41))
+
 ## [2.17.15] - 2026-12-09
 
 ### Added
@@ -3220,7 +3230,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.17.15...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.17.16...HEAD
+[2.17.16]: https://github.com/Slatebox/slatebox/compare/v2.17.15...v2.17.16
 [2.17.15]: https://github.com/Slatebox/slatebox/compare/v2.17.14...v2.17.15
 [2.17.14]: https://github.com/Slatebox/slatebox/compare/v2.17.13...v2.17.14
 [2.17.13]: https://github.com/Slatebox/slatebox/compare/v2.17.12...v2.17.13
