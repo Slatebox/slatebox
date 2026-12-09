@@ -10,6 +10,12 @@
 // - people: one row per counted account { source, campaign, firstDay, steps: { step: day } }, so
 //   each step counts once per account. The account's own id, nothing else about them. Removed with
 //   the account, when the browser asks not to be tracked, or PEOPLE_TTL_DAYS after it was made.
+// - signups (optional): one row per person who signed up { keys, day, at, repeats? }, so a sign-up counts once per
+//   person even when the account (and its people row) is deleted and made again (launch day 2026-12-09: 5 sign-up
+//   events, 3 people). keys are keyed hashes of the account's stable identities (io.signupKeys: its email addresses
+//   and its Google, GitHub or Microsoft ids, HMAC under the server's key), never an address or an account id. Kept
+//   SIGNUP_TTL_DAYS; outlives the account on purpose (that is the point), dropped when the browser asks not to be
+//   tracked (forget with { signup: true }).
 // - the account's first touch (io.keepFirstTouch: users.firstTouch { source, campaign, day }), copied once
 //   from its people row, so where a guest came from stays with the account when it signs up, and outlives
 //   the people row. Removed with the people row (forget) and with the account. Never for an account from
@@ -55,6 +61,10 @@ export const RAW_TTL_DAYS = 90
 export const AGGREGATE_TTL_DAYS = 800
 // a people row goes this long after it was made (a guest that never came back, an account long counted)
 export const PEOPLE_TTL_DAYS = 400
+// a sign-up's identity row (signups) goes this long after the sign-up, like the counts it keeps honest
+export const SIGNUP_TTL_DAYS = 800
+// the signups row that says the backfill from the people rows ran (backfillSignups): one server does it, once
+export const SIGNUP_BACKFILL_MARK = 'backfill:people-v1'
 // an account older than this is never new to the funnel, whatever the browser remembers
 export const NEW_ACCOUNT_DAYS = 365
 export const SUMMARY_WEEKS = 12
@@ -124,7 +134,9 @@ export function readVisit(input) {
  * The recorder.
  * stores: { events, days, people } (raw Mongo collections)
  * io: { account(userId) -> { createdAt, isAnonymous } | null, state(userId) -> { slate, share, invite, paid: { kind: bool } },
- *       keepFirstTouch(userId, { source, campaign, day, probe? }) (optional), forgetFirstTouch(userId) (optional) }
+ *       keepFirstTouch(userId, { source, campaign, day, probe? }) (optional), forgetFirstTouch(userId) (optional),
+ *       signupKeys(userId) -> [hashed identity] (optional: without it, or with none, a sign-up counts once per account) }
+ * signups: the raw collection of sign-up identity rows (optional, see the top of this file).
  * on(): whether this server is Slatebox Cloud.
  */
 /** A counted step's kind, as kept: see reach (a known name, a clean label, or none). */
@@ -134,7 +146,7 @@ const baseSideLabel = (step, kind) => (LIVE_STEPS.includes(step) ? readLiveStart
 const SIDE_KINDS = { 'first-change': readFirstChangeKind, ...Object.fromEntries(TEAMMATE_STEPS.map((step) => [step, teammateReasonKind])) }
 const sideLabel = (step, kind) => (SIDE_KINDS[step] ? SIDE_KINDS[step](kind) : baseSideLabel(step, kind))
 
-export function createGrowthFunnel({ events, days, people, io, on = () => false, now = () => Date.now(), log = console, recheckMs = RECHECK_MS, remembered = 5000, labelsPerDay = LABELS_PER_DAY }) {
+export function createGrowthFunnel({ events, days, people, signups = null, io, on = () => false, now = () => Date.now(), log = console, recheckMs = RECHECK_MS, remembered = 5000, labelsPerDay = LABELS_PER_DAY }) {
   // when each account's state was last read, so a busy account costs a few reads a while, not a read per report
   const checked = new Map()
   // the source and campaign labels browsers brought today (LABELS_PER_DAY)
@@ -160,6 +172,37 @@ export function createGrowthFunnel({ events, days, people, io, on = () => false,
       { $inc: { n: 1 }, $setOnInsert: { day, week, source, campaign, step, kind, at: new Date(Date.parse(`${day}T00:00:00Z`)) } },
       { upsert: true },
     )
+  }
+
+  /**
+   * Whether this account's sign-up is its person's first: none of its identity keys (io.signupKeys) is on a signups row.
+   * The first one makes the row; a repeat (an account deleted and made again with the same address or Google id) adds
+   * any new key to the person's row and is not counted. Without the store, the keys or on an error: counted (once per
+   * account, as before), so a sign-up is never lost to this check.
+   */
+  async function firstSignup(person) {
+    if (!signups || !io.signupKeys) return true
+    try {
+      const keys = [...new Set((await io.signupKeys(person._id)) || [])].filter((k) => typeof k === 'string' && k)
+      if (!keys.length) return true
+      const before = await signups.findOne({ keys: { $in: keys } }, { projection: { _id: 1 } })
+      if (before) {
+        await signups.updateOne({ _id: before._id }, { $addToSet: { keys: { $each: keys } }, $inc: { repeats: 1 } }).catch(() => {})
+        return false
+      }
+      const at = now()
+      try {
+        await signups.insertOne({ keys, day: dayOf(at), at: new Date(at), ...(person.probe === true && { probe: true }) })
+      } catch (error) {
+        // another server made the person's row a moment ago (the unique index on keys): a repeat
+        if (error?.code === 11000) return false
+        throw error
+      }
+      return true
+    } catch (error) {
+      log.warn?.(`growth: sign-up identity not checked (${error?.message})`)
+      return true
+    }
   }
 
   /** Marks a step for an account once; true when this call was the first. */
@@ -257,6 +300,8 @@ export function createGrowthFunnel({ events, days, people, io, on = () => false,
       return true
     }
     if (await markOnce(person, step)) {
+      // a sign-up counts once per person, not per account (firstSignup): a repeat is marked on the row, never counted
+      if (step === 'signup' && !(await firstSignup(person))) return false
       // an agent starter says which (the slate's origin, the starter's id): a clean label, else none
       // (and an architecture step, which repository: its campaign label)
       // (and a share or an invitation, the control it came from: stepSource, a known name only)
@@ -448,16 +493,59 @@ export function createGrowthFunnel({ events, days, people, io, on = () => false,
     checked.delete(userId)
   }
 
-  /** Forget an account: its people row and its first touch (the browser asked, or the account went). Raw events never hold its id. */
-  async function forget(userId) {
+  /**
+   * Forget an account: its people row and its first touch (the browser asked, or the account went). Raw events never hold
+   * its id. { signup: true } (the browser asked not to be tracked): its sign-up identity row too. Not when the account
+   * goes: that row is what keeps the same person, back with a new account, from counting as a second sign-up.
+   */
+  async function forget(userId, { signup = false } = {}) {
     if (typeof userId !== 'string' || !userId) return false
+    if (signup && signups && io.signupKeys) {
+      const keys = (await io.signupKeys(userId)) || []
+      if (keys.length) await signups.deleteMany({ keys: { $in: keys } })
+    }
     await people.deleteOne({ _id: userId })
     if (io.forgetFirstTouch) await io.forgetFirstTouch(userId)
     return true
   }
 
+  /**
+   * Once per database (the SIGNUP_BACKFILL_MARK row, so one server of many does it): a signups row for every account
+   * already counted as signed up (its people row's steps.signup day), so an account from before this check that is
+   * deleted and made again is not counted a second time. → how many rows it made, or null when another server had it.
+   */
+  async function backfillSignups() {
+    if (!on() || !signups || !io.signupKeys) return null
+    try {
+      await signups.insertOne({ _id: SIGNUP_BACKFILL_MARK, at: new Date(now()) })
+    } catch (error) {
+      if (error?.code === 11000) return null
+      throw error
+    }
+    let made = 0
+    for await (const person of people.find({ 'steps.signup': { $exists: true } }, { projection: { _id: 1, 'steps.signup': 1, probe: 1 } })) {
+      const day = person.steps?.signup
+      if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day)) continue
+      const keys = [...new Set((await io.signupKeys(person._id)) || [])].filter((k) => typeof k === 'string' && k)
+      if (!keys.length) continue
+      const before = await signups.findOne({ keys: { $in: keys } }, { projection: { _id: 1 } })
+      if (before) {
+        await signups.updateOne({ _id: before._id }, { $addToSet: { keys: { $each: keys } } }).catch(() => {})
+        continue
+      }
+      try {
+        await signups.insertOne({ keys, day, at: new Date(Date.parse(`${day}T00:00:00Z`)), backfill: true, ...(person.probe === true && { probe: true }) })
+        made += 1
+      } catch (error) {
+        if (error?.code !== 11000) throw error
+      }
+    }
+    return made
+  }
+
   return {
     visit: safely(visit, { counted: [] }),
+    backfillSignups: safely(backfillSignups, null),
     step: safely(step, false),
     anonymousStep: safely(anonymousStep, false),
     prompt: safely(prompt, false),
@@ -590,9 +678,15 @@ export function growthSummary(rows, { now = Date.now(), weeks = SUMMARY_WEEKS, t
   }
 }
 
-export async function ensureGrowthIndexes({ events, days, people }) {
+export async function ensureGrowthIndexes({ events, days, people, signups = null }) {
   await events.createIndex({ at: 1 }, { expireAfterSeconds: RAW_TTL_DAYS * 86400 })
   await days.createIndex({ at: 1 }, { expireAfterSeconds: AGGREGATE_TTL_DAYS * 86400 })
   await days.createIndex({ day: 1 })
   await people.createIndex({ at: 1 }, { expireAfterSeconds: PEOPLE_TTL_DAYS * 86400 })
+  if (signups) {
+    await signups.createIndex({ at: 1 }, { expireAfterSeconds: SIGNUP_TTL_DAYS * 86400 })
+    // one person, one row: no identity key on two rows (the backfill mark has no keys, so it is left out)
+    await signups.createIndex({ keys: 1 }, { unique: true, partialFilterExpression: { keys: { $exists: true } } })
+    await signups.createIndex({ day: 1 })
+  }
 }

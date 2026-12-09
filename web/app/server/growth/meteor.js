@@ -13,6 +13,8 @@ import { LIBRARY_STEPS, LIVE_ENTRY_STEPS, PAY_CLOSE_STAGES, libraryStepKind, PAY
 import { cloudOn } from '../cloud-lock-meteor'
 import { isInstanceAdmin } from '../permissions'
 import { createDailyOnce, createGrowthFunnel, ensureGrowthIndexes, growthSummary, SUMMARY_WEEKS } from './funnel-core.mjs'
+import { SIGNUP_SERVICES, createSignupKeys } from './signup-keys.mjs'
+import { loadMasterKey } from '../metering/vault.mjs'
 import { FoundUsProblem, createFoundUs } from './found-us-core.mjs'
 import { createTogether, ensureTogetherIndexes } from './together-core.mjs'
 
@@ -22,6 +24,12 @@ const GrowthPeople = new Mongo.Collection('growthPeople')
 const events = GrowthEvents.rawCollection()
 const days = GrowthDays.rawCollection()
 const people = GrowthPeople.rawCollection()
+// one row per person who signed up, by keyed hashes of their identities (signup-keys.mjs), so a deleted and remade
+// account is one sign-up, not two
+const GrowthSignups = new Mongo.Collection('growthSignups')
+const signups = GrowthSignups.rawCollection()
+const signupKeysOf = createSignupKeys(loadMasterKey()?.key)
+const SIGNUP_FIELDS = { emails: 1, ...Object.fromEntries(SIGNUP_SERVICES.map((service) => [`services.${service}.id`, 1])) }
 const GrowthTogether = new Mongo.Collection('growthTogether')
 const togetherRooms = GrowthTogether.rawCollection()
 const raw = (collection) => collection.rawCollection()
@@ -50,6 +58,11 @@ const io = {
   async account(userId) {
     return Meteor.users.rawCollection().findOne({ _id: userId }, { projection: { createdAt: 1, isAnonymous: 1, 'classroom.student': 1 } })
   },
+  // the account's sign-up identities, hashed (signup-keys.mjs); [] without the server's key or the account
+  async signupKeys(userId) {
+    const user = await Meteor.users.rawCollection().findOne({ _id: userId }, { projection: SIGNUP_FIELDS })
+    return user ? signupKeysOf(user) : []
+  },
   // what an account has done so far: read only, by indexed fields, one row each at most
   async state(userId) {
     const user = await Meteor.users.rawCollection().findOne({ _id: userId }, { projection: { orgId: 1, isOrgOwner: 1, 'pro.status': 1 } })
@@ -75,7 +88,7 @@ const io = {
   },
 }
 
-export const growth = createGrowthFunnel({ events, days, people, io, on })
+export const growth = createGrowthFunnel({ events, days, people, signups, io, on })
 
 // "How did you hear about Slatebox?" (found-us.mjs, growth tick 44): asked once, right after an account is made. Its
 // answer is kept on the account (users.foundUs) and counted as the funnel's side steps found-us and found-us-agent.
@@ -220,10 +233,10 @@ Meteor.methods({
       throw error
     }
   },
-  // The browser sends Do Not Track or Global Privacy Control: forget this account's row.
+  // The browser sends Do Not Track or Global Privacy Control: forget this account's row (and its sign-up identity row).
   async [CONSTANTS.methods.growth.forget]() {
     if (!this.userId) return false
-    return growth.forget(this.userId)
+    return growth.forget(this.userId, { signup: true })
   },
   async [CONSTANTS.methods.admin.growth](options) {
     if (!(await isInstanceAdmin(this.userId))) throw new Meteor.Error('denied', 'Only an administrator of this server can see this.')
@@ -264,6 +277,9 @@ Meteor.publish(null, function foundUsAsk() {
 
 Meteor.startup(() => {
   if (!on()) return
-  ensureGrowthIndexes({ events, days, people }).catch((error) => console.warn(`growth: indexes not made (${error.message})`))
+  ensureGrowthIndexes({ events, days, people, signups })
+    .then(() => growth.backfillSignups())
+    .then((made) => { if (made !== null) console.log(`[growth] sign-up identities backfilled: ${made}`) })
+    .catch((error) => console.warn(`growth: indexes not made (${error.message})`))
   ensureTogetherIndexes(togetherRooms).catch((error) => console.warn(`growth: together index not made (${error.message})`))
 })

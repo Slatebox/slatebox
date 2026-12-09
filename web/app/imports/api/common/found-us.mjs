@@ -52,6 +52,8 @@ export const FOUND_US_STEPS = Object.freeze(['found-us', 'found-us-agent'])
 export const FOUND_US_STEP_LABELS = Object.freeze({ 'found-us': 'Said how they heard about Slatebox', 'found-us-agent': 'Said which agent' })
 
 export const FOUND_US_COPY = Object.freeze({
+  // the line above the question: the card is the moment right after sign-up, so it says so first
+  welcome: 'Your account is ready.',
   title: 'How did you hear about Slatebox?',
   body: 'Optional, one tap. It tells us what is working.',
   // with a guessed choice (foundUsGuess): {choice} is its label
@@ -114,18 +116,19 @@ export function foundUsStepKind(step, kind) {
 /**
  * Whether the card shows now: a member (not a guest, not a student) whose account is marked 'due', on Slatebox Cloud,
  * in a browser that has not asked not to be tracked, with the account dialog closed (it shows after the dialog, never
- * over it), and with no cookie notice on the page (consentPending: the person answers that first; on a phone both sit
- * at the foot of the screen, so the card would cover it).
+ * over it). It is the post-sign-up moment itself, so it never waits for anything else: an unanswered cookie notice
+ * stays where it is and the card sits above it (FOUND_US_ABOVE_COOKIE). Launch day 2026-12-09: waiting for the notice
+ * meant 3 of 4 new accounts never saw the question, and 0 answers ever.
  */
-export function foundUsCardDue({ member, student = false, ask, cloud, privacy = false, dialogOpen = false, consentPending = false }) {
-  return Boolean(member && !student && cloud && !privacy && !dialogOpen && !consentPending && ask === 'due')
+export function foundUsCardDue({ member, student = false, ask, cloud, privacy = false, dialogOpen = false }) {
+  return Boolean(member && !student && cloud && !privacy && !dialogOpen && ask === 'due')
 }
 
-/** Whether the cookie notice is still waiting for its answer on this page (CookieNotice.jsx renders data-cookie-notice until Got it). */
-export const COOKIE_NOTICE_SELECTOR = '[data-cookie-notice]'
-export function consentPendingOn(doc = globalThis.document) {
-  try { return Boolean(doc?.querySelector(COOKIE_NOTICE_SELECTOR)) } catch { return false }
-}
+/**
+ * How far above the foot of the screen the card sits on a phone: clear of an unanswered cookie notice (main.css sets
+ * --sb-cookie-room while the notice is on the page, 0 once it is answered), so neither covers the other.
+ */
+export const FOUND_US_ABOVE_COOKIE = 'calc(12px + env(safe-area-inset-bottom, 0px) + var(--sb-cookie-room, 0px))'
 
 // The launch tags and sites, as the launch welcome knows them (first-slate-route.mjs LAUNCH_WELCOMES; a test keeps the two
 // the same). Written here so the server's funnel, which reads this file, never loads the start page's modules.
