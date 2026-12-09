@@ -20,6 +20,20 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.17.15] - 2026-12-09
+
+### Added
+
+- **guest-save:** one-click save in the guest save nudge ([f90d4acf](https://github.com/Slatebox/slatebox/commit/f90d4acf5a13792294e634283852de67639c6f63))
+
+### Fixed
+
+- **growth:** count a sign-up once per person; ask "how did you hear" right after sign-up ([00136838](https://github.com/Slatebox/slatebox/commit/00136838160466005eac42cd59bf3795bc33f791))
+- **growth:** a deleted account's sign-up identity row goes 30 days later, not 800 ([0829b508](https://github.com/Slatebox/slatebox/commit/0829b508fdd1a9df90711a5d49aa0d4d0e55e9c9))
+- **guest-save:** one-click nudge review fixes ([e3dea854](https://github.com/Slatebox/slatebox/commit/e3dea8544b5780b3f1e4417f9edcc6ebd8e73da0))
+- **interview:** keep why an interview answer was refused on its audit row ([13bfb0b4](https://github.com/Slatebox/slatebox/commit/13bfb0b47942ba1fabacc6777a4ff6ded3f550ed))
+- **interview:** never keep a refused answer that holds something sensitive ([2af00204](https://github.com/Slatebox/slatebox/commit/2af00204ad8a36622a441507aff6deda3b18b8f5))
+
 ## [2.17.14] - 2026-12-09
 
 ### Fixed
@@ -3206,7 +3220,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.17.14...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.17.15...HEAD
+[2.17.15]: https://github.com/Slatebox/slatebox/compare/v2.17.14...v2.17.15
 [2.17.14]: https://github.com/Slatebox/slatebox/compare/v2.17.13...v2.17.14
 [2.17.13]: https://github.com/Slatebox/slatebox/compare/v2.17.12...v2.17.13
 [2.17.12]: https://github.com/Slatebox/slatebox/compare/v2.17.11...v2.17.12
