@@ -20,6 +20,13 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.17.14] - 2026-12-09
+
+### Fixed
+
+- **slatebox:** install the signed 2.17.12 image, not 2.9.1 ([03d26fd9](https://github.com/Slatebox/slatebox/commit/03d26fd92b1587df4f1db4fee09935539e32ce6c))
+- **tests:** ai-control, voting and groups green again (red in the post-ship suite since 40df710ab) ([ce247638](https://github.com/Slatebox/slatebox/commit/ce2476380c69af5b06bd8ac6f784c4258b47a39b))
+
 ## [2.17.13] - 2026-12-09
 
 ### Fixed
@@ -3199,7 +3206,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.17.13...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.17.14...HEAD
+[2.17.14]: https://github.com/Slatebox/slatebox/compare/v2.17.13...v2.17.14
 [2.17.13]: https://github.com/Slatebox/slatebox/compare/v2.17.12...v2.17.13
 [2.17.12]: https://github.com/Slatebox/slatebox/compare/v2.17.11...v2.17.12
 [2.17.11]: https://github.com/Slatebox/slatebox/compare/v2.17.10...v2.17.11
