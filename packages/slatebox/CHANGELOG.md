@@ -13,6 +13,10 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-09
+
+### Highlights
+
 - New installs get Slatebox 2.17.16, the release Slatebox Cloud runs (`ghcr.io/slatebox/slatebox@sha256:1922b6ae…`,
   built and signed by GitHub from the v2.17.16 tag), in place of 2.9.1. It adds the shared library copied from
   Slatebox Cloud (`SLATEBOX_LIBRARY_SYNC`, `SLATEBOX_LIBRARY_ORIGIN`) and the install-count settings
@@ -22,6 +26,21 @@ release's highlights.
   the versions, npx, the OS and processor type and a random id. No email, host name or address. Off with
   `--no-telemetry`, `SLATEBOX_TELEMETRY=0` or `DO_NOT_TRACK=1`, which also turns off the server's own weekly ping on
   an image that has it. Never sent from a git checkout. See docs/install-telemetry.md.
+
+### Added
+
+- **install-stats:** anonymous opt-out install count ([8b5cb995](https://github.com/Slatebox/slatebox/commit/8b5cb9954342999db4a5e5aa349bef0b76f15a1f))
+
+### Changed
+
+- Runs slatebox-mcp [0.22.1](https://github.com/Slatebox/slatebox/releases/tag/slatebox-mcp%400.22.1) (was 0.20.3).
+
+### Fixed
+
+- **copy:** US spelling sweep, builtin version words refresh, guard test ([5a8e8120](https://github.com/Slatebox/slatebox/commit/5a8e8120225ad8539d753aa351a0dc8df327b6bf))
+- **slatebox:** install the signed 2.17.12 image, not 2.9.1 ([03d26fd9](https://github.com/Slatebox/slatebox/commit/03d26fd92b1587df4f1db4fee09935539e32ce6c))
+- **install-stats:** export plans show the Privacy line; dev-copy installs record the count off ([a8f5ae28](https://github.com/Slatebox/slatebox/commit/a8f5ae2835fcb941ba8435da35063ce385e6ec41))
+- **slatebox:** install the signed 2.17.16 image, with the install-count settings ([11c0b957](https://github.com/Slatebox/slatebox/commit/11c0b95744fbc9fad6d74f524b7c0cecf13fe14f))
 
 ## [0.5.6] - 2026-12-05
 
@@ -374,7 +393,8 @@ First release of `npx slatebox`. Installs the self-host image 0.1.0, pinned by d
 
 _Not tagged:_ `0.0.0-stage` (2026-11-24) only reserved the package name on npm.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox%400.5.6...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox%400.6.0...HEAD
+[0.6.0]: https://github.com/Slatebox/slatebox/compare/slatebox%400.5.6...slatebox%400.6.0
 [0.5.6]: https://github.com/Slatebox/slatebox/compare/slatebox%400.5.5...slatebox%400.5.6
 [0.5.5]: https://github.com/Slatebox/slatebox/compare/slatebox%400.5.4...slatebox%400.5.5
 [0.5.4]: https://github.com/Slatebox/slatebox/compare/slatebox%400.5.3...slatebox%400.5.4

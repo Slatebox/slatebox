@@ -1,6 +1,6 @@
 {
   "name": "slatebox",
-  "version": "0.5.6",
+  "version": "0.6.0",
   "description": "Run your own Slatebox, the open-source whiteboard for your team and agents, with one command: npx slatebox install. One container with the app, live collaboration and MongoDB, single sign-on (Keycloak) included. Gives it a free team address (your-team.slatebox.team) with no DNS, ports or certificates, or uses your own domain; installs on Docker here, a server over SSH, Kubernetes, or writes the files. Also runs agent scripts against any Slatebox (slatebox exec).",
   "keywords": [
     "slatebox",
