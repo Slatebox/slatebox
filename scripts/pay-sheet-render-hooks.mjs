@@ -1,9 +1,9 @@
 // Lets a node:test render the pay sheet's real components (MIT, test support): JSX in web/app/imports
 // is compiled with the app's own @babel/core and the small JSX transform below (React.createElement,
 // the classic runtime the sheet's files use), Meteor's extensionless relative imports resolve as the
-// app's bundler resolves them, MUI's CommonJS builds load with their default exports, and three
-// modules are stand-ins the test drives: meteor/meteor, meteor/react-meteor-data and the payment SDK
-// loader (@stripe/stripe-js/pure). The real @stripe/react-stripe-js provider and elements run.
+// app's bundler resolves them, MUI's CommonJS builds load with their default exports, and four
+// modules are stand-ins the test drives: meteor/meteor, meteor/react-meteor-data, the payment SDK
+// loader (@stripe/stripe-js/pure) and the account step's sign-in (account-signin.js). The real @stripe/react-stripe-js provider and elements run.
 // Used by scripts/pay-sheet-mount.test.mjs (registered from there, before anything is imported).
 import { registerHooks, createRequire } from 'node:module'
 import { existsSync, readFileSync, statSync } from 'node:fs'
@@ -19,7 +19,8 @@ const appFile = (url) => url.startsWith(imports) || url.startsWith(enterpriseCli
 const appParent = pathToFileURL(join(app, 'package.json')).href
 const appRequire = createRequire(appParent)
 const babel = appRequire('@babel/core')
-const STUBS = { 'meteor/meteor': 'meteor', 'meteor/react-meteor-data': 'tracker', '@stripe/stripe-js/pure': 'stripe' }
+// './account-signin': the pay sheet's account step's way to the app's sign-in (providers, passkeys, the account form)
+const STUBS = { 'meteor/meteor': 'meteor', 'meteor/react-meteor-data': 'tracker', '@stripe/stripe-js/pure': 'stripe', './account-signin': 'signin' }
 const STUB_URL = 'pay-sheet-stub:'
 const MUI_WRAP = '?mui-default'
 const EXTS = ['', '.jsx', '.js', '.mjs', '/index.jsx', '/index.js']
@@ -108,6 +109,7 @@ registerHooks({
         meteor: 'const h = () => globalThis.__paySheetTest; export const Meteor = { get settings() { return h().settings }, userId: () => h().userId(), user: () => h().user(), subscribe: n => h().subscribe(n), callAsync: (n, a) => h().call(n, a), isClient: true, isServer: false, startup: f => f() }',
         tracker: "import React from 'react'; export const useTracker = fn => { const [, bump] = React.useState(0); React.useEffect(() => globalThis.__paySheetTest.watch(() => bump(n => n + 1)), []); return fn() }",
         stripe: 'export const loadStripe = key => globalThis.__paySheetTest.loadStripe(key)',
+        signin: 'const s = () => globalThis.__paySheetTest.signin || {}; export const useSignInProviders = () => s().providers || []; export const usePasskeysHere = () => Boolean(s().passkeys); export const startProvider = (p, o) => s().startProvider?.(p, o); export const useAccountActions = () => ({ passkey: e => s().passkey?.(e) ?? false, email: m => s().email?.(m) })',
       }[name]
       return { format: 'module', source, shortCircuit: true }
     }

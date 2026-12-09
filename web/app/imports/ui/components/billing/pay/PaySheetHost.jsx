@@ -13,6 +13,7 @@ import { reportPay, useOfferLinkReport } from '../report-prompt'
 import { payTransitions } from './pay-funnel.mjs'
 import ProNudge, { proSheetClosed } from './ProNudge'
 import { preconnectStripe } from './stripe-hints.mjs'
+import { ACCOUNT_FIRST_ACTIONS, dropPendingPay, isGuestAccount, takePendingPay } from './account-first.mjs'
 
 // The one pay sheet (design §2): mounted once at the app root (App.jsx), it renders nothing until a
 // surface opens it with usePaySheet().open({ action, wallet, reason, retry, from }). The sheet and
@@ -72,6 +73,10 @@ export function useLoadedAllowance() {
 }
 
 
+const tabStorage = () => { try { return window.sessionStorage } catch { return null } }
+// a guest (or nobody signed in) opening a pane that pays signs in first (account-first.mjs)
+const guestHere = () => isGuestAccount({ userId: Meteor.userId(), user: Meteor.user() })
+
 const defaultChoice = (action, summary) => {
   if (action === 'pro' || action === 'business') return { interval: 'month' }
   if (action === 'topup') return { amountCents: (summary?.topUpAmounts || [1000])[0] }
@@ -92,7 +97,7 @@ export function usePaySheet() {
     pending.retry = typeof retry === 'function' ? retry : null
     pending.owner = pending.retry ? owner.current : null
     warmPayments()
-    dispatch({ type: 'open', request: { action, wallet: action === 'topup' ? wallet || 'me' : null, reason, from, ...(surface && { surface }) }, attemptId: newAttempt(), choice: choice || defaultChoice(action, summary), inApp: payUi().inApp })
+    dispatch({ type: 'open', request: { action, wallet: action === 'topup' ? wallet || 'me' : null, reason, from, ...(surface && { surface }) }, attemptId: newAttempt(), choice: choice || defaultChoice(action, summary), inApp: payUi().inApp, guest: guestHere() })
   }, [dispatch, summary])
   return { open, prefetch: prefetchPaySheet }
 }
@@ -156,17 +161,34 @@ export default function PaySheetHost({ children = null }) {
       setQuery(next, { replace: true })
       return
     }
-    // A guest (an exec or MCP &pay= link opened signed out) saves their account or signs in first:
-    // the link stays in the address, and the pane opens once they are a member (design §4.1).
-    // Pro is the exception: a guest pays it at once and gives their email in the sheet (/pro, pro-claim.mjs).
-    if (account === 'guest' && asked.open && asked.open.action !== 'pro') return
+    // A guest (an exec or MCP &pay= link opened signed out, the site's /pro): Pro, Business and a top-up open on the
+    // account step (account-first.mjs); Your Pro and the card wait in the address until they are a member (design §4.1).
+    if (account === 'guest' && asked.open && !ACCOUNT_FIRST_ACTIONS.includes(asked.open.action)) return
     const next = new URLSearchParams(query)
     PAY_PARAMS.forEach(p => next.delete(p))
     setQuery(next, { replace: true })
     warmPayments()
     if (asked.back) dispatch({ type: 'return', ...asked.back })
-    else dispatch({ type: 'open', request: { action: asked.open.action, wallet: asked.open.wallet, from: asked.open.from, reason: '', surface: asked.open.from === 'site' ? 'site' : 'link' }, attemptId: newAttempt(), choice: asked.open.choice || defaultChoice(asked.open.action, null), inApp: payUi().inApp })
+    else dispatch({ type: 'open', request: { action: asked.open.action, wallet: asked.open.wallet, from: asked.open.from, reason: '', surface: asked.open.from === 'site' ? 'site' : 'link' }, attemptId: newAttempt(), choice: asked.open.choice || defaultChoice(asked.open.action, null), inApp: payUi().inApp, guest: account === 'guest' })
   }, [query, userId, account])
+
+  // Account first: the guest is a member now. The sheet still on the account step (a popup, a passkey) goes on to the
+  // payment with the choice they made; a sign-in that left the page (a phone's redirect, the account form) opens the
+  // sheet again with what they had picked, kept for this tab. Either way the payment session is asked for now, once.
+  useEffect(() => {
+    if (account !== 'member') return
+    if (state.stage === 'account') {
+      dropPendingPay(tabStorage())
+      warmPayments()
+      dispatch({ type: 'signed-in', attemptId: newAttempt() })
+      return
+    }
+    if (state.stage !== 'closed') return
+    const pending = takePendingPay(tabStorage())
+    if (!pending || !paymentsHere()) return
+    warmPayments()
+    dispatch({ type: 'open', request: { ...pending.request, reason: '' }, attemptId: newAttempt(), choice: pending.choice || defaultChoice(pending.request.action, null), inApp: payUi().inApp })
+  }, [account, state.stage])
 
   // The pay funnel: a Pro or Business pane shown, or closed without paying (pay-funnel.mjs). A member who closed Get Pro
   // may see one note about it in a later session (ProNudge.jsx).

@@ -10,9 +10,9 @@ import { useTheme } from '@mui/material/styles'
 import CONSTANTS from '../../../../api/common/constants'
 import { allowance } from '../../../jotai/atoms'
 import { awaitsVerification, canClose } from './sheet-machine.mjs'
-import { sheetHeader, welcomeCopy } from './pay-copy.mjs'
+import { businessBrings, liveIncluded, sheetHeader, welcomeCopy } from './pay-copy.mjs'
 import { makeSession, newAttempt, payUi } from './pay-env'
-import { SheetHeader, visuallyHidden } from './SheetParts'
+import { CheckList, SheetBody, SheetFooter, SheetHeader, visuallyHidden } from './SheetParts'
 import ProPane from './ProPane'
 import BusinessPane from './BusinessPane'
 import TopUpPane from './TopUpPane'
@@ -23,10 +23,14 @@ import TeamStep from './TeamStep'
 import VerifyStep from './VerifyStep'
 import Welcome from './Welcome'
 import ClaimStep from './ClaimStep'
+import AccountStep from './AccountStep'
+import useLiveStatus from './useLiveStatus'
+import { dropPendingPay, rememberPendingPay } from './account-first.mjs'
 
 // The pay sheet (design §5, §6): a centred dialog on a wide screen, a bottom drawer on a phone, one
 // pane at a time (Pro, Top-up, Card, Manage, blocked) and the Welcome after a payment, all driven by
-// sheet-machine.mjs. Loaded on the first open (PaySheetHost.jsx).
+// sheet-machine.mjs. Loaded on the first open (PaySheetHost.jsx). A guest sees the pane's choice with the account
+// step where Pay would be (account-first.mjs): the payment session is made only once they are signed in.
 //
 // Focus: the processor's 3DS challenge and Link sign-in open as overlays on <body>, outside this
 // dialog, so the dialog does not enforce focus (MUI would pull it back and nobody could type the
@@ -44,14 +48,17 @@ export default function PaySheet({ state, dispatch }) {
   const phone = useMediaQuery(theme.breakpoints.down('sm'))
   const [summary, setAllowance] = useAtom(allowance)
   const { publishableKey } = payUi()
-  // a guest pays Pro with no sign-up first, giving their email in the sheet (server/pro-claim.mjs)
+  // a guest signs in from the sheet before paying (the account step); the teacher's line and Your Pro are a member's
   const guest = useTracker(() => Meteor.user()?.isAnonymous === true, [])
+  const liveOn = liveIncluded(useLiveStatus())
   const paperRef = useRef(null)
   const [announcement, setAnnouncement] = useState('')
   const announce = useCallback(text => { setAnnouncement(''); setTimeout(() => setAnnouncement(text), 30) }, [])
   const open = state.stage !== 'closed'
   const closable = canClose(state)
-  const close = () => { if (closable) dispatch({ type: 'close' }) }
+  const tab = () => { try { return window.sessionStorage } catch { return null } }
+  // closed before the sign-in finished: nothing opens by itself later
+  const close = () => { if (!closable) return; if (state.stage === 'account') dropPendingPay(tab()); dispatch({ type: 'close' }) }
 
   // a session for the chosen interval or amount: at once when the sheet opens (or Try again, a renewal), debounced after
   // a change (a quick change of mind makes one). The cleanup clears the timer, so a remount still makes one.
@@ -104,6 +111,16 @@ export default function PaySheet({ state, dispatch }) {
       }
     },
   }
+  // the account step: what they picked is kept for this tab from their click, for a sign-in that leaves the page
+  pay.account = state.stage === 'account' ? (
+    <AccountStep
+      action={state.request?.action}
+      phone={phone}
+      onChosen={() => rememberPendingPay(tab(), { request: state.request, choice: state.choice })}
+      // the account form opens over the page: the sheet steps aside, and reopens with the same choice once it is saved
+      onEmail={() => dispatch({ type: 'close' })}
+    />
+  ) : null
   const choose = choice => dispatch({ type: 'change', choice, attemptId: newAttempt() })
   // the Business pane's team step made the team: the same choice again, with a new session for the team
   const teamMade = () => dispatch({ type: 'change', choice: state.choice || { interval: 'month' }, attemptId: newAttempt() })
@@ -190,11 +207,13 @@ export default function PaySheet({ state, dispatch }) {
     const head = <SheetHeader eyebrow={header.eyebrow} title={header.title} titleId={TITLE_ID} onClose={close} closable={closable} />
     let body = null
     // a person without a team asked for Business: they name one here (the checkout said business-no-team)
-    if (s.stage === 'blocked' && s.request?.action === 'business' && s.blocked?.code === 'business-no-team') body = <TeamStep onMade={teamMade} onClose={close} />
+    // a guest's Business: what it brings and the account step (the team and the amounts come once they are signed in)
+    if (s.stage === 'account' && s.request?.action === 'business') body = <><SheetBody><CheckList rows={businessBrings({ live: liveOn })} /></SheetBody><SheetFooter>{pay.account}</SheetFooter></>
+    else if (s.stage === 'blocked' && s.request?.action === 'business' && s.blocked?.code === 'business-no-team') body = <TeamStep onMade={teamMade} onClose={close} />
     // refused only for an unconfirmed email: Resend and I've verified, then on to the payment (never the blocked pane's dead end)
     else if (awaitsVerification(s) && !guest) body = <VerifyStep action={s.request.action} onVerified={verified} onClose={close} />
     else if (s.stage === 'blocked') body = <BlockedPane blocked={s.blocked} onClose={close} />
-    else if (s.request?.action === 'pro') body = <ProPane state={s} summary={summary} onChoose={choose} pay={pay} guest={guest} />
+    else if (s.request?.action === 'pro') body = <ProPane state={s} summary={summary} onChoose={choose} pay={pay} guest={guest || s.stage === 'account'} />
     else if (s.request?.action === 'business') body = <BusinessPane state={s} summary={summary} onChoose={choose} onTeam={teamMade} onClose={close} pay={pay} />
     else if (s.request?.action === 'topup') body = <TopUpPane state={s} summary={summary} onChoose={choose} pay={pay} />
     else if (s.request?.action === 'card') body = <CardPane state={s} summary={summary} pay={pay} onBack={summary?.proState ? () => openPane('manage') : null} />
