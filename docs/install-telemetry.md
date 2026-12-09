@@ -50,8 +50,9 @@ and a server's weekly `active` like this:
 ## What Slatebox keeps
 
 Slatebox Cloud stores those fields, when the ping arrived, and the country Cloudflare names for the
-request (the `CF-IPCountry` header), if any. Your IP address is used in memory only, to limit
-requests (30 an hour per address), and is never stored. Each ping is deleted after 180 days. Only
+request (the `CF-IPCountry` header), if any. The install count stores no IP address: the app uses
+it in memory only, to limit requests (30 an hour per address). Like any request to
+app.slatebox.com, it passes through Cloudflare and our web server on the way. Each ping is deleted after 180 days. Only
 counts are ever read out (Admin › Installs on Slatebox Cloud): installs started, finished and
 failed (by step), upgrades, and installs running in the last 7 days by version, method, people
 range and country. A second weekly ping from the same install within 6 days is dropped.
@@ -69,7 +70,14 @@ Any of these turns it off:
   container's settings turned it off, the switch says so and cannot turn it back on.
 
 It is also off on Slatebox Cloud itself, in a development run of the app, in a copy of the installer
-run from a git checkout (unless `SLATEBOX_TELEMETRY=1`), and in the image's own test containers.
+run from a git checkout (unless `SLATEBOX_TELEMETRY=1`; such an install is recorded off, so its
+server sends nothing either), and in the image's own test containers.
+
+The installer's plan shows the Privacy line for every install, change, upgrade and export. A server
+started without the installer (`docker run`, or an existing install that updates itself to a release
+with the count) does not see a plan: its start log says `Install count: on ...` and its first ping
+goes out an hour after it starts. Set `SLATEBOX_TELEMETRY=0` or `DO_NOT_TRACK=1` before then, or turn
+it off in Admin › Registration.
 
 ## Never in the way
 

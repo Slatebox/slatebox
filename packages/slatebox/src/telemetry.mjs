@@ -56,9 +56,11 @@ export function telemetryChoice(ctx, answers = null) {
   const typed = ctx.cliFlags?.telemetry
   if (typed === false) return { on: false, why: 'flag', shown: true }
   if (envSaysOff(env)) return { on: false, why: 'env', shown: true }
-  if (answers?.telemetry === 'off' && typed !== true) return { on: false, why: 'answers', shown: true }
+  // A development copy before the answers: it records the count off for its server (cli.mjs
+  // prepareAnswers), and still says nothing about it in the plan.
   const npm = ctx.fromNpm ?? fromNpm()
   if (!npm && !(typeof env.SLATEBOX_TELEMETRY === 'string' && ON.test(env.SLATEBOX_TELEMETRY.trim()))) return { on: false, why: 'development', shown: false }
+  if (answers?.telemetry === 'off' && typed !== true) return { on: false, why: 'answers', shown: true }
   return { on: true, why: null, shown: true }
 }
 

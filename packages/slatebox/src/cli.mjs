@@ -367,8 +367,9 @@ export async function main(argv, io = {}) {
   ctx.emitPlan = plan => {
     // Moving an existing install to another address: what stops working, said in every plan.
     if (ctx.addressChange && plan.action !== 'claim' && !plan.warnings.includes(ctx.addressChange.warning)) plan.warnings.push(ctx.addressChange.warning)
-    // The install count, said in one line before anything is sent (telemetry.mjs).
-    if (['install', 'change', 'upgrade'].includes(plan.action) && plan.target !== 'export') {
+    // The install count, said in one line before anything is sent (telemetry.mjs). An export says it
+    // too: the installer sends nothing for it, but the server its files start sends the weekly ping.
+    if (['install', 'change', 'upgrade', 'export'].includes(plan.action)) {
       const line = planLine(ctx.telemetry)
       if (line) plan.telemetry = line
     }
@@ -495,6 +496,9 @@ async function prepareAnswers(ctx, flags, positionals, revise = null) {
   const name = cliFlags.name || file?.name || flags.name || 'slatebox'
   const record = readRecord(ctx.home, name)
   let partial = collect({ record, env: ctx.env, file, flags: cliFlags })
+  // A development copy of the installer sends nothing and says nothing, so the server it installs
+  // must not send its weekly ping either: the install is recorded with the count off (as --no-telemetry).
+  if (telemetryChoice(ctx).why === 'development') partial.telemetry = 'off'
   if (revise && ctx.interviewed) {
     partial = structuredClone(ctx.interviewed)
     SECTIONS[revise]?.(partial)

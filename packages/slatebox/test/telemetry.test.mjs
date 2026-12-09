@@ -182,6 +182,27 @@ test('a development copy (a checkout, these tests) sends nothing and the plan sa
   assert.deepEqual(pings, [])
   assert.doesNotMatch(result.stdout, /Privacy:/)
   assert.ok(!existsSync(join(home, 'installs', 'slatebox', TELEMETRY_FILE)))
+  // The server it installed sends no weekly ping either: recorded off, and the container told.
+  const env = parseEnvFile(readFileSync(join(home, 'installs', 'slatebox', 'slatebox.env'), 'utf8'))
+  assert.equal(env.SLATEBOX_TELEMETRY, 'off')
+  assert.equal(parse(readFileSync(join(home, 'installs', 'slatebox', 'install.yaml'), 'utf8')).telemetry, 'off')
+})
+
+test('an export says the line too: the installer sends nothing, but the server its files start sends the weekly ping', async () => {
+  const { docker, home } = setup()
+  const { pings, fetch } = cloud()
+  const out = join(home, 'export-out')
+  const result = await cli(['install', 'export', '--format', 'compose', '--out', out, '--image', IMAGE, '--ai', 'none', '--backups', 'off', '--yes'], { run: docker.run, home, fetch, io: NPM })
+  assert.equal(result.code, 0, result.stderr)
+  assert.match(result.stdout, /Privacy:\s+Sends an anonymous install count/)
+  assert.deepEqual(pings, [], 'an export sends nothing itself')
+  const off = await cli(['install', 'export', '--format', 'compose', '--out', join(home, 'export-off'), '--image', IMAGE, '--ai', 'none', '--backups', 'off', '--yes', '--no-telemetry'], { run: docker.run, home, fetch, io: NPM })
+  assert.equal(off.code, 0, off.stderr)
+  assert.match(off.stdout, /Privacy:\s+Off: this install sends no install count\./)
+  assert.deepEqual(pings, [])
+  assert.equal(parseEnvFile(readFileSync(join(home, 'export-out', 'slatebox.env'), 'utf8')).SLATEBOX_INSTALL_METHOD, 'compose')
+  assert.equal(parseEnvFile(readFileSync(join(home, 'export-out', 'slatebox.env'), 'utf8')).SLATEBOX_TELEMETRY, undefined)
+  assert.equal(parseEnvFile(readFileSync(join(home, 'export-off', 'slatebox.env'), 'utf8')).SLATEBOX_TELEMETRY, 'off', 'the exported server is told')
 })
 
 test('a plan only (--dry-run) shows the line and sends nothing', async () => {
