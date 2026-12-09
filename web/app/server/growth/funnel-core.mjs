@@ -14,8 +14,10 @@
 //   person even when the account (and its people row) is deleted and made again (launch day 2026-12-09: 5 sign-up
 //   events, 3 people). keys are keyed hashes of the account's stable identities (io.signupKeys: its email addresses
 //   and its Google, GitHub or Microsoft ids, HMAC under the server's key), never an address or an account id. Kept
-//   SIGNUP_TTL_DAYS; outlives the account on purpose (that is the point), dropped when the browser asks not to be
-//   tracked (forget with { signup: true }).
+//   SIGNUP_TTL_DAYS while the account lives. When the account is deleted the row is marked goneAt and goes
+//   SIGNUP_GONE_DAYS later (the privacy page's "deleted from the live service within 30 days"): long enough that a
+//   delete-and-remake counts once, never kept for good. Dropped at once when the browser asks not to be tracked
+//   (forget with { signup: true }).
 // - the account's first touch (io.keepFirstTouch: users.firstTouch { source, campaign, day }), copied once
 //   from its people row, so where a guest came from stays with the account when it signs up, and outlives
 //   the people row. Removed with the people row (forget) and with the account. Never for an account from
@@ -63,6 +65,8 @@ export const AGGREGATE_TTL_DAYS = 800
 export const PEOPLE_TTL_DAYS = 400
 // a sign-up's identity row (signups) goes this long after the sign-up, like the counts it keeps honest
 export const SIGNUP_TTL_DAYS = 800
+// after its account is deleted, a sign-up's identity row goes this long later (goneAt), unless the person is back sooner
+export const SIGNUP_GONE_DAYS = 30
 // the signups row that says the backfill from the people rows ran (backfillSignups): one server does it, once
 export const SIGNUP_BACKFILL_MARK = 'backfill:people-v1'
 // an account older than this is never new to the funnel, whatever the browser remembers
@@ -187,7 +191,8 @@ export function createGrowthFunnel({ events, days, people, signups = null, io, o
       if (!keys.length) return true
       const before = await signups.findOne({ keys: { $in: keys } }, { projection: { _id: 1 } })
       if (before) {
-        await signups.updateOne({ _id: before._id }, { $addToSet: { keys: { $each: keys } }, $inc: { repeats: 1 } }).catch(() => {})
+        // back with a new account: the row lives with it again (goneAt cleared)
+        await signups.updateOne({ _id: before._id }, { $addToSet: { keys: { $each: keys } }, $inc: { repeats: 1 }, $unset: { goneAt: '' } }).catch(() => {})
         return false
       }
       const at = now()
@@ -495,14 +500,16 @@ export function createGrowthFunnel({ events, days, people, signups = null, io, o
 
   /**
    * Forget an account: its people row and its first touch (the browser asked, or the account went). Raw events never hold
-   * its id. { signup: true } (the browser asked not to be tracked): its sign-up identity row too. Not when the account
-   * goes: that row is what keeps the same person, back with a new account, from counting as a second sign-up.
+   * its id. { signup: true } (the browser asked not to be tracked): its sign-up identity row too, at once. When the
+   * account goes (no flag; called before the account is removed, so its identities can still be read): the row is
+   * marked goneAt and deleted SIGNUP_GONE_DAYS later, so a remake within that time counts once, and nothing outlives it.
    */
   async function forget(userId, { signup = false } = {}) {
     if (typeof userId !== 'string' || !userId) return false
-    if (signup && signups && io.signupKeys) {
+    if (signups && io.signupKeys) {
       const keys = (await io.signupKeys(userId)) || []
-      if (keys.length) await signups.deleteMany({ keys: { $in: keys } })
+      if (keys.length && signup) await signups.deleteMany({ keys: { $in: keys } })
+      else if (keys.length) await signups.updateMany({ keys: { $in: keys } }, { $set: { goneAt: new Date(now()) } })
     }
     await people.deleteOne({ _id: userId })
     if (io.forgetFirstTouch) await io.forgetFirstTouch(userId)
@@ -685,6 +692,8 @@ export async function ensureGrowthIndexes({ events, days, people, signups = null
   await people.createIndex({ at: 1 }, { expireAfterSeconds: PEOPLE_TTL_DAYS * 86400 })
   if (signups) {
     await signups.createIndex({ at: 1 }, { expireAfterSeconds: SIGNUP_TTL_DAYS * 86400 })
+    // a deleted account's row goes SIGNUP_GONE_DAYS after the deletion (forget)
+    await signups.createIndex({ goneAt: 1 }, { expireAfterSeconds: SIGNUP_GONE_DAYS * 86400 })
     // one person, one row: no identity key on two rows (the backfill mark has no keys, so it is left out)
     await signups.createIndex({ keys: 1 }, { unique: true, partialFilterExpression: { keys: { $exists: true } } })
     await signups.createIndex({ day: 1 })
