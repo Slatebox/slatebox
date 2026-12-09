@@ -16,7 +16,7 @@ flowchart LR
     ga_hynvfngzriqp["Operations and metrics<br>9 collections"]
     ga_ic2khq6ygxg2["Core canvas components<br>3 collections"]
     ga_j6hfhqnwgyf5["Learning and classrooms<br>22 collections"]
-    ga_pu2qklffeqbd["Core server and methods<br>36 collections"]
+    ga_pu2qklffeqbd["Core server and methods<br>37 collections"]
     ga_pxmfl2vyadl6["Authentication and identity<br>29 collections"]
     ga_rjs5hiemx524["Shared core API<br>69 collections"]
     ga_s4nie3j6gogc["+2 more parts<br>5 collections"]
@@ -31,7 +31,7 @@ flowchart LR
   ga_wkffgunmrhu3 ~~~ ga_yfd2wvu4v7rw ~~~ ga_zkyghb36e5jy
 ```
 
-As of Slatebox/slatebox @ df0c936.
+As of Slatebox/slatebox @ 76940f9.
 
 Collections by the part of the code that keeps them; each box links to that part's container.
 

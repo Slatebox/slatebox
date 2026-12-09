@@ -24,7 +24,7 @@ flowchart LR
   ga_hj3ld4ucrw2u <-->|"reads and writes"| ga_nfcfosb4hhqn
 ```
 
-As of Slatebox/slatebox @ df0c936.
+As of Slatebox/slatebox @ 76940f9.
 
 Collaboration and projects: Manages user projects, collaborative rooms, voice communication relays, and workspace export packages. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 

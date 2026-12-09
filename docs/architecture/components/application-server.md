@@ -55,7 +55,7 @@ flowchart LR
   ga_nh7uxjbfl46g ~~~ ga_yd4td62rktag
 ```
 
-As of Slatebox/slatebox @ df0c936.
+As of Slatebox/slatebox @ 76940f9.
 
 Application server: Serves the main application, handles its backend methods, and provides its API. A part with modules opens them; the others link to their folder on GitHub.
 

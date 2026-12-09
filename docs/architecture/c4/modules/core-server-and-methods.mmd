@@ -1,31 +1,31 @@
-%% slatebox:b6a3b44c5c rev:14 hash:b89dff3ffad1a305
+%% slatebox:b6a3b44c5c rev:17 hash:ddffaaa14f949d17
 %% Modules: Core server and methods
-%% As of Slatebox/slatebox @ df0c936
+%% As of Slatebox/slatebox @ 76940f9
 %% Core server and methods: Meteor server boot routines, core business logic methods, and primary server actions. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 %% 32 smaller folders are shown together as one box.
 %% Not drawn: more imports between these folders.
 %% Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Package by zahrotul fuadah, Server by YOSHA, code by BlockSurvey, hierarchy by Stephen Copinger.
 flowchart LR
   subgraph ga_wbw7k6mtdy5v["Core server and methods"]
-    ga_3zxk6vts7r4q["Shapes<br>Shape library and search services"]
-    ga_65yqnd6r36cv["Server<br>Base server functions and billing routes"]
-    ga_ask36gfqnjf3["Feedback<br>User feedback intake and relaying"]
+    ga_3zxk6vts7r4q["Shapes<br>Shape library, search, and generations"]
+    ga_65yqnd6r36cv["Core server services<br>API tokens, billing, admin, and webhooks"]
     ga_djsavcbrnuw3["+32 more folders"]
-    ga_johgkfms55ny["Start<br>Startup processes for core server components"]
-    ga_kr3h3fjijlqt["Education<br>Educational domain verifications and mailing"]
-    ga_la6mwzx64jqz["Walkthroughs<br>Processing walkthroughs and audio…"]
-    ga_mukiwp2qtj4t["Shared code<br>Shared core utilities and helper functions"]
-    ga_n52f2xmds7j4["Admin<br>Admin dashboards and subscription management"]
-    ga_pqy6vqx2q5ps("Self-host setup<br>Setup routines for self-hosted instances")
-    ga_yciwpmsgod5l[/"Methods<br>Business logic and integration methods"/]
-    ga_yzzmkkfehe3i["Actions<br>Server actions and API endpoint handlers"]
+    ga_hd7f5svoyckn["Growth<br>Funnel, signup, and together tracking"]
+    ga_johgkfms55ny["Starter talk builders<br>Interview, talk, and tile builders"]
+    ga_kr3h3fjijlqt["Education<br>Education domains, verification, and reviews"]
+    ga_la6mwzx64jqz["Walkthroughs<br>Walkthrough audio processing and…"]
+    ga_mukiwp2qtj4t["Shared server code<br>Accounts, signatures, prompts, and AWS…"]
+    ga_n52f2xmds7j4["Admin<br>Admin dashboard and usage tracking"]
+    ga_pqy6vqx2q5ps("Self-host setup<br>Self-hosting guards and state checks")
+    ga_yciwpmsgod5l[/"Core business methods<br>Business, canvas, email, and organization…"/]
+    ga_yzzmkkfehe3i["Primary server actions<br>Account, agent, agents, and API actions"]
   end
   ga_65yqnd6r36cv <-->|"uses / reads and writes"| ga_djsavcbrnuw3
   ga_65yqnd6r36cv -->|"uses"| ga_mukiwp2qtj4t
   ga_65yqnd6r36cv <-->|"calls / reads and writes"| ga_yciwpmsgod5l
-  ga_djsavcbrnuw3 -->|"uses"| ga_mukiwp2qtj4t
   ga_n52f2xmds7j4 -->|"reads and writes"| ga_65yqnd6r36cv
   ga_yciwpmsgod5l <-->|"uses / calls"| ga_djsavcbrnuw3
+  ga_yciwpmsgod5l -->|"reads and writes"| ga_hd7f5svoyckn
   ga_yciwpmsgod5l -->|"uses"| ga_mukiwp2qtj4t
   ga_yzzmkkfehe3i -->|"reads and writes"| ga_65yqnd6r36cv
   ga_yzzmkkfehe3i -->|"uses / reads and writes"| ga_djsavcbrnuw3
@@ -33,8 +33,8 @@ flowchart LR
   ga_yzzmkkfehe3i -->|"calls / reads and writes"| ga_yciwpmsgod5l
   click ga_3zxk6vts7r4q "https://github.com/Slatebox/slatebox/tree/main/web/app/server/shapes" _blank
   click ga_65yqnd6r36cv "https://github.com/Slatebox/slatebox/tree/main/web/app/server" _blank
-  click ga_ask36gfqnjf3 "https://github.com/Slatebox/slatebox/tree/main/web/app/server/feedback" _blank
   click ga_djsavcbrnuw3 "https://github.com/Slatebox/slatebox/tree/main/web/app" _blank
+  click ga_hd7f5svoyckn "https://github.com/Slatebox/slatebox/tree/main/web/app/server/growth" _blank
   click ga_johgkfms55ny "https://github.com/Slatebox/slatebox/tree/main/web/app/server/start" _blank
   click ga_kr3h3fjijlqt "https://github.com/Slatebox/slatebox/tree/main/web/app/server/education" _blank
   click ga_la6mwzx64jqz "https://github.com/Slatebox/slatebox/tree/main/web/app/server/walkthroughs" _blank
