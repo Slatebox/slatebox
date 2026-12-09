@@ -4,7 +4,7 @@ import { useTracker } from 'meteor/react-meteor-data'
 import { atom, useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { useSearchParams } from '../../../router'
 import CONSTANTS from '../../../../api/common/constants'
-import { allowance, globalMessage } from '../../../jotai/atoms'
+import { allowance, globalMessage, registrationDetails } from '../../../jotai/atoms'
 import { POLL_DELAYS_MS, initialSheet, sheetReducer } from './sheet-machine.mjs'
 import { PAY_PARAMS, payRequestFromQuery } from './pay-url.mjs'
 import { newAttempt, payUi, paymentsHere } from './pay-env'
@@ -189,6 +189,17 @@ export default function PaySheetHost({ children = null }) {
     warmPayments()
     dispatch({ type: 'open', request: { ...pending.request, reason: '' }, attemptId: newAttempt(), choice: pending.choice || defaultChoice(pending.request.action, null), inApp: payUi().inApp })
   }, [account, state.stage])
+
+  // Use email instead, then the account form closed with the person still a guest (they gave up on it): the kept choice
+  // is forgotten, so a later sign-in (the save nudge, the sign-in page) never opens the sheet or makes a payment session.
+  // Read from the account itself, not the tracker: a save turns the account member before the form closes.
+  const formOpen = useAtomValue(registrationDetails)?.registrationOpen === true
+  const formWasOpen = useRef(formOpen)
+  useEffect(() => {
+    const was = formWasOpen.current
+    formWasOpen.current = formOpen
+    if (was && !formOpen && isGuestAccount({ userId: Meteor.userId(), user: Meteor.user() })) dropPendingPay(tabStorage())
+  }, [formOpen])
 
   // The pay funnel: a Pro or Business pane shown, or closed without paying (pay-funnel.mjs). A member who closed Get Pro
   // may see one note about it in a later session (ProNudge.jsx).

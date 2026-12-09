@@ -118,7 +118,7 @@ export default function PaySheet({ state, dispatch }) {
       phone={phone}
       onChosen={() => rememberPendingPay(tab(), { request: state.request, choice: state.choice })}
       // the account form opens over the page: the sheet steps aside, and reopens with the same choice once it is saved
-      onEmail={() => dispatch({ type: 'close' })}
+      onEmail={() => dispatch({ type: 'step-aside' })}
     />
   ) : null
   const choose = choice => dispatch({ type: 'change', choice, attemptId: newAttempt() })

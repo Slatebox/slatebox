@@ -128,3 +128,20 @@ test('the words: plain, US spelling, "agent" never "AI", and say nothing is char
   assert.match(ACCOUNT_WORDS.lead('topup'), /the amount you picked/)
   assert.match(ACCOUNT_WORDS.fine, /Nothing is charged/)
 })
+
+test('Use email instead steps the sheet aside: closed, the choice kept, and not counted as a close', () => {
+  const account = open({ guest: true })
+  const aside = sheetReducer(account, { type: 'step-aside' })
+  assert.equal(aside.stage, 'closed')
+  assert.equal(aside.aside, true)
+  assert.deepEqual(payTransitions(account, aside), [], 'stepping aside is not giving up')
+  // a real close from the account step is one, before-account
+  const closed = sheetReducer(account, { type: 'close' })
+  assert.deepEqual(payTransitions(account, closed).map(c => c.stage), ['before-account'])
+  // only from the account step; a member's pane is never stepped aside
+  const member = open()
+  assert.equal(sheetReducer(member, { type: 'step-aside' }), member)
+  // the next open starts clean
+  const again = sheetReducer(aside, { type: 'open', request: { action: 'pro' }, attemptId: 'a2', choice: { interval: 'year' }, inApp: true })
+  assert.equal(again.aside, undefined)
+})
