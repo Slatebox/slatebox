@@ -184,10 +184,10 @@ export default function PaySheetHost({ children = null }) {
       return
     }
     if (state.stage !== 'closed') return
-    const pending = takePendingPay(tabStorage())
-    if (!pending || !paymentsHere()) return
+    const kept = takePendingPay(tabStorage())
+    if (!kept || !paymentsHere()) return
     warmPayments()
-    dispatch({ type: 'open', request: { ...pending.request, reason: '' }, attemptId: newAttempt(), choice: pending.choice || defaultChoice(pending.request.action, null), inApp: payUi().inApp })
+    dispatch({ type: 'open', request: { ...kept.request, reason: '' }, attemptId: newAttempt(), choice: kept.choice || defaultChoice(kept.request.action, null), inApp: payUi().inApp })
   }, [account, state.stage])
 
   // Use email instead, then the account form closed with the person still a guest (they gave up on it): the kept choice
