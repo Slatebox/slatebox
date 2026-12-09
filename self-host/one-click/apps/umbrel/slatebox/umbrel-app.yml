@@ -2,7 +2,7 @@ manifestVersion: 1
 id: slatebox
 category: productivity
 name: Slatebox
-version: "2.17.12"
+version: "2.17.16"
 tagline: The open-source whiteboard for your team and agents
 description: >-
   Slates, diagrams and mind maps your team and your agents build together, live.

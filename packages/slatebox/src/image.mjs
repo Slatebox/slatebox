@@ -18,14 +18,15 @@ export const DEFAULT_REPOSITORY = 'ghcr.io/slatebox/slatebox'
 // and room-bound relay tokens; 2.2.1 has per-team single sign-on, SCIM 2.0 and the activity log
 // (SLATEBOX_AUDIT_RETENTION_DAYS); 2.9.1 has invite-only sign-up and phones (SLATEBOX_SIGNUP,
 // SLATEBOX_MOBILE), SLATEBOX_SSO_ADMIN_PUBLIC, review retention, courses and badges and the
-// exec-first MCP; 2.17.12 (the release Slatebox Cloud runs) adds the shared library copied from
-// Slatebox Cloud (SLATEBOX_LIBRARY_SYNC, SLATEBOX_LIBRARY_ORIGIN). PINNED_DIGEST is the published
-// multi-arch index of ghcr.io/slatebox/slatebox:2.17.12 (linux/amd64 and linux/arm64), built and
-// signed by GitHub from the v2.17.12 tag; `npm publish` refuses to run without it, and
+// exec-first MCP; 2.17.12 adds the shared library copied from
+// Slatebox Cloud (SLATEBOX_LIBRARY_SYNC, SLATEBOX_LIBRARY_ORIGIN); 2.17.16 adds the anonymous install count
+// (SLATEBOX_TELEMETRY, SLATEBOX_INSTALL_METHOD) and is the release Slatebox Cloud runs. PINNED_DIGEST is the published
+// multi-arch index of ghcr.io/slatebox/slatebox:2.17.16 (linux/amd64 and linux/arm64), built and
+// signed by GitHub from the v2.17.16 tag; `npm publish` refuses to run without it, and
 // test/publish-pin.test.mjs fails when PINNED_TAG falls more than one minor behind the app version
 // (the root package.json).
-export const PINNED_TAG = '2.17.12'
-export const PINNED_DIGEST = 'sha256:01d3d1f6f6878f2feb1cea8ea29bced81976f3e09c7cf8fc87c03d3be6350415'
+export const PINNED_TAG = '2.17.16'
+export const PINNED_DIGEST = 'sha256:1922b6aec360d6d9c236289690464db8c1fbadbef715effcca41ca8bff47154e'
 export const DEFAULT_IMAGE = PINNED_DIGEST ? `${DEFAULT_REPOSITORY}@${PINNED_DIGEST}` : `${DEFAULT_REPOSITORY}:${PINNED_TAG}`
 
 // What the pinned image accepts: its own `slatebox settings --json` (self-host/rootfs/opt/slatebox/
@@ -39,7 +40,8 @@ export const PINNED_CAPABILITIES = Object.freeze({
     'SLATEBOX_AI_PRIVATE_ENDPOINTS', 'SLATEBOX_SETTINGS', 'SLATEBOX_SSO', 'SLATEBOX_SSO_ONLY', 'SLATEBOX_SSO_ADMIN', 'SLATEBOX_SSO_DEFAULT_ROLE',
     'SLATEBOX_SSO_DOMAINS', 'SLATEBOX_SSO_ADMIN_PUBLIC', 'SLATEBOX_MOBILE', 'SLATEBOX_SIGNUP', 'SLATEBOX_KEY_ENCRYPTION_KEY', 'SLATEBOX_TUNNEL_TOKEN',
     'SLATEBOX_LICENSE', 'SLATEBOX_LICENSE_FILE', 'SLATEBOX_UPDATES', 'SLATEBOX_UPDATE_FEED', 'SLATEBOX_LIBRARY_SYNC', 'SLATEBOX_LIBRARY_ORIGIN',
-    'SLATEBOX_AUDIT_RETENTION_DAYS', 'SLATEBOX_REVIEW_RETENTION_DAYS', 'MONGO_URL', 'MONGO_OPLOG_URL',
+    'SLATEBOX_AUDIT_RETENTION_DAYS', 'SLATEBOX_REVIEW_RETENTION_DAYS', 'SLATEBOX_TELEMETRY', 'SLATEBOX_INSTALL_METHOD',
+    'MONGO_URL', 'MONGO_OPLOG_URL',
   ]),
   commands: Object.freeze(['backup', 'restore', 'password-link', 'setup-link', 'health', 'version', 'sso', 'ai', 'settings', 'tunnel', 'updates', 'restore-on-start']),
   source: 'pinned',

@@ -1,6 +1,6 @@
 # Slatebox on Fly.io: one Machine from the public image, with a volume for /data (your slates,
 # accounts and the database). One Machine only: the database lives on its volume.
-#   fly launch --copy-config --no-deploy --name <app> --image ghcr.io/slatebox/slatebox:2.17.12
+#   fly launch --copy-config --no-deploy --name <app> --image ghcr.io/slatebox/slatebox:2.17.16
 #   fly secrets set SLATEBOX_URL=https://<app>.fly.dev
 #   fly deploy --ha=false
 #   fly ssh console -C "slatebox setup-link"
@@ -8,7 +8,7 @@ app = "slatebox"
 primary_region = "iad"
 
 [build]
-  image = "ghcr.io/slatebox/slatebox:2.17.12"
+  image = "ghcr.io/slatebox/slatebox:2.17.16"
 
 [env]
   SLATEBOX_HTTPS = "off"

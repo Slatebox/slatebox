@@ -13,9 +13,10 @@ release's highlights.
 
 ## [Unreleased]
 
-- New installs get Slatebox 2.17.12, the release Slatebox Cloud runs (`ghcr.io/slatebox/slatebox@sha256:01d3d1f6…`,
-  built and signed by GitHub from the v2.17.12 tag), in place of 2.9.1. It adds the shared library copied from
-  Slatebox Cloud (`SLATEBOX_LIBRARY_SYNC`, `SLATEBOX_LIBRARY_ORIGIN`), which a plan now knows before the image is pulled.
+- New installs get Slatebox 2.17.16, the release Slatebox Cloud runs (`ghcr.io/slatebox/slatebox@sha256:1922b6ae…`,
+  built and signed by GitHub from the v2.17.16 tag), in place of 2.9.1. It adds the shared library copied from
+  Slatebox Cloud (`SLATEBOX_LIBRARY_SYNC`, `SLATEBOX_LIBRARY_ORIGIN`) and the install-count settings
+  (`SLATEBOX_TELEMETRY`, `SLATEBOX_INSTALL_METHOD`), which a plan now knows before the image is pulled.
 - An anonymous install count, on by default and said in the plan ("Sends an anonymous install count (version, OS,
   a random id). Turn off: --no-telemetry."): install started, finished (or the step that failed) and upgraded, with
   the versions, npx, the OS and processor type and a random id. No email, host name or address. Off with
