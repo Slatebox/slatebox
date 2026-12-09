@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { REJECT_LIMITS, answerText, auditRejection, maskSample, rejectionOf } from '../web/app/server/methods/ai/rejection.mjs'
+import { REJECT_LIMITS, WITHHELD, answerText, auditRejection, maskSample, rejectionOf } from '../web/app/server/methods/ai/rejection.mjs'
 import { startRequest, talkRequest } from '../web/app/server/start/interview-core.mjs'
 import { PLAN_TOOL_NAME } from '../web/app/imports/api/common/start-interview.mjs'
 
@@ -60,6 +60,20 @@ test('the setup interview and the slate talk return the rejection beside the cod
   assert.equal(plain.code, 'invalid-start-turn')
   assert.match(plain.rejected.check, /^Ask one short question/)
   assert.equal(plain.rejected.sample, '')
+})
+
+test('an answer holding something sensitive is withheld, not kept (the plan check refuses exactly those)', () => {
+  const start = startRequest({ history: [{ role: 'user', content: 'x' }, { role: 'assistant', content: 'y?' }], message: 'z', planNow: true, text })
+  const plan = { title: 'Managing my diagnosis', blurb: 'b', summary: 'I was diagnosed with diabetes', icon: 'nope', boards: [] }
+  const out = start.validateResponse({ toolCall: call(PLAN_TOOL_NAME, plan) })
+  assert.equal(out.code, 'invalid-start-turn')
+  assert.equal(out.rejected.sample, WITHHELD)
+  assert.ok(!JSON.stringify(out.rejected).includes('diabetes'))
+  // a pasted key echoed back by the model is not kept either, nor anything the row is handed directly
+  assert.equal(rejectionOf({ check: 'c', message: { content: 'Is sk-ant-abcdefghijklmnopqrstuv your key?' } }).sample, WITHHELD)
+  assert.equal(auditRejection({ rejected: { check: 'c', sample: 'my card 4111 1111 1111 1111' } }).sample, WITHHELD)
+  // the check's words are masked too (a refused tool name is the model's)
+  assert.equal(rejectionOf({ check: 'Call a or b, not https://evil.example.com' }).check, 'Call a or b, not [url]')
 })
 
 test('req.js keeps the rejection on the invalid_response row', () => {

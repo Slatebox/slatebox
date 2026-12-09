@@ -2,6 +2,8 @@
 // invalid_response, as `rejected`) so the prompt or the reader can be fixed: which check failed (the check's own words,
 // written by Slatebox) and the first REJECT_LIMITS.sample characters of the model's answer, with email addresses, web
 // addresses and long numbers masked. Nothing else of the talk is kept: never the person's message, the history or a key.
+import { sensitive } from '../../../imports/api/common/interview.mjs'
+
 export const REJECT_LIMITS = Object.freeze({ check: 200, sample: 200, read: 20_000 })
 
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g
@@ -31,13 +33,19 @@ export function answerText({ message = null, toolCall = null } = {}) {
   return [call, words].filter(Boolean).join(' ').replace(/\s+/g, ' ')
 }
 
+// what the sample says instead when the answer holds something sensitive (a key, a card or identity number, health,
+// pay, beliefs: interview.mjs sensitive) — masking only covers addresses and long numbers, so such an answer is not kept
+export const WITHHELD = '[withheld: sensitive]'
+
 /**
  * The rejection a check returns beside its code and retry: { check, sample }, bounded and masked. Masked before it is
- * cut, so an address the cut would split is never half kept.
+ * cut, so an address the cut would split is never half kept. An answer that holds anything sensitive is not kept at all
+ * (the plan check refuses exactly those, so without this the row would keep what it refused).
  */
 export function rejectionOf({ check = '', message = null, toolCall = null } = {}) {
-  const said = typeof check === 'string' ? check.replace(/\s+/g, ' ').trim().slice(0, REJECT_LIMITS.check) : ''
-  const sample = maskSample(answerText({ message, toolCall })).slice(0, REJECT_LIMITS.sample)
+  const said = typeof check === 'string' ? maskSample(check.replace(/\s+/g, ' ').trim()).slice(0, REJECT_LIMITS.check) : ''
+  const answer = answerText({ message, toolCall })
+  const sample = sensitive(answer.slice(0, REJECT_LIMITS.read)) ? WITHHELD : maskSample(answer).slice(0, REJECT_LIMITS.sample)
   return { ...(said && { check: said }), sample }
 }
 
@@ -45,7 +53,8 @@ export function rejectionOf({ check = '', message = null, toolCall = null } = {}
 export function auditRejection(validationError) {
   const rejected = validationError?.rejected
   if (!rejected || typeof rejected !== 'object') return null
-  const check = typeof rejected.check === 'string' ? rejected.check.slice(0, REJECT_LIMITS.check) : ''
-  const sample = typeof rejected.sample === 'string' ? maskSample(rejected.sample).slice(0, REJECT_LIMITS.sample) : ''
+  const check = typeof rejected.check === 'string' ? maskSample(rejected.check).slice(0, REJECT_LIMITS.check) : ''
+  const raw = typeof rejected.sample === 'string' ? rejected.sample : ''
+  const sample = raw && sensitive(raw.slice(0, REJECT_LIMITS.read)) ? WITHHELD : maskSample(raw).slice(0, REJECT_LIMITS.sample)
   return check || sample ? { ...(check && { check }), ...(sample && { sample }) } : null
 }
