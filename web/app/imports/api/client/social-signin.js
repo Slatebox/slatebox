@@ -52,9 +52,10 @@ export function onSocialSignIn(fn) {
 
 /**
  * Start a sign-in. next: where to go once signed in (a path on this site). phone: the page's phone view.
- * The popup's end is reported through the same hooks as a redirect's.
+ * The popup's end is reported through the same hooks as a redirect's. onError: told when the popup ends without a
+ * sign-in (closed, refused).
  */
-export function startSocialSignIn(provider, { next = '/', phone = false } = {}) {
+export function startSocialSignIn(provider, { next = '/', phone = false, onError = null } = {}) {
   const service = provider?.service
   if (!isSocialService(service) || typeof Meteor[LOGIN[service]] !== 'function') return
   rememberSocialStart(storage(), { service, guestToken: sessionToHandOver(), next })
@@ -65,6 +66,7 @@ export function startSocialSignIn(provider, { next = '/', phone = false } = {}) 
     // back to this same page: it goes on to `next` once the sign-in is done
     ...(loginStyle === 'redirect' && { redirectUrl: window.location.href }),
   }, (error) => {
+    if (error && typeof onError === 'function') { try { onError(error) } catch { /* the caller's own */ } }
     // a popup that could not open at all reaches no login hook
     if (error && socialStartPending(storage())) {
       takeSocialStart(storage())

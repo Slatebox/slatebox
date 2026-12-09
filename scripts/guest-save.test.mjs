@@ -217,7 +217,7 @@ test('the nudge after a Keep: both conversations mark it, the nudge asks with th
   // clicked: the moment that showed it, with the offer chosen (google, passkey, sign-up for More ways)
   assert.match(nudge, /const clicked = \(offer\) => \{ if \(moment\) reportPrompt\(moment, 'clicked', offer\) \}/)
   assert.match(nudge, /const moreWays = \(\) => \{ dismiss\(\); clicked\('sign-up'\); saveYourWork\(\) \}/)
-  assert.match(nudge, /: afterKeep \? keptWords\(card\.allowance\) : nudgeWords\(/)
+  assert.match(nudge, /\(afterKeep \? keptWords\(card\.allowance\) : nudgeWords\(/)
   assert.match(nudge, /oneClickWords\(\{ reason: card\.reason, allowance: card\.allowance \}\)/)
   assert.match(nudge, /data-guest-save-nudge=\{afterKeep \? 'kept' : ''\}/)
   // Not now and the close button still put it away; it never blocks (no dialog, no backdrop)
@@ -420,13 +420,22 @@ test('one-click save: a save started from the card is kept for the tab and count
   assert.equal(readPendingSave(pendingSave('save-nudge', 'sign-up', at), at), null, 'the dialog converts by the server')
   for (const junk of [null, '', '{', '{"offer":"google","at":5}', JSON.stringify({ moment: '', offer: 'google', at })]) assert.equal(readPendingSave(junk, at), null, String(junk))
   const nudge = read('web/app/imports/ui/components/GuestSaveNudge.jsx')
-  assert.match(nudge, /SAVE_PENDING_KEY, pendingSave\(moment, 'google', Date\.now\(\)\)\)\n\s*\/\/[^\n]*\n\s*startSocialSignIn\(google, \{ next: `\$\{pathname\}\$\{search \|\| ''\}`, phone: phoneView \}\)/)
+  assert.match(nudge, /SAVE_PENDING_KEY, pendingSave\(moment, 'google', Date\.now\(\)\)\)\n\s*\/\/[^\n]*\n\s*startSocialSignIn\(google, \{\n\s*next: `\$\{pathname\}\$\{search \|\| ''\}`, phone: phoneView,\n\s*\/\/[^\n]*\n\s*onError: \(\) => session\.remove\(SAVE_PENDING_KEY\),\n\s*\}\)/)
+  // a Google popup closed or refused leaves no pending save behind (a later save by other means is not the card's)
+  const social = read('web/app/imports/api/client/social-signin.js')
+  assert.match(social, /export function startSocialSignIn\(provider, \{ next = '\/', phone = false, onError = null \} = \{\}\)/)
+  assert.match(social, /\}, \(error\) => \{\n\s*if \(error && typeof onError === 'function'\)/)
+  // the converted report waits for a member for sure (a guest flag not yet here is not one) and is not spent by a guest
+  assert.match(nudge, /member: isMember\(u\)/)
+  // one sign-up ask at a time: never beside the Save your work dialog; a Keep or share while the card showed is answered
+  assert.match(nudge, /\|\| registration\?\.registrationOpen === true/)
+  assert.match(nudge, /const dismiss = \(\) => \{ lastShown\.current = Date\.now\(\); setCard\(null\) \}/)
   assert.match(nudge, /SAVE_PENDING_KEY, pendingSave\(moment, 'passkey', Date\.now\(\)\)\)/)
   assert.match(nudge, /const sent = await saveAccountWithPasskey\(\{ email: address \}\)/)
   // a failed passkey save is not counted
   assert.match(nudge, /\} catch \(err\) \{\n\s*session\.remove\(SAVE_PENDING_KEY\)/)
   // the saved account says it ended, once
-  assert.match(nudge, /if \(!user\?\.id \|\| user\.guest\) return\n\s*const pending = readPendingSave\(session\.read\(SAVE_PENDING_KEY\), Date\.now\(\)\)\n\s*session\.remove\(SAVE_PENDING_KEY\)\n\s*if \(pending\) reportSaveConverted\(pending\.moment, pending\.offer\)/)
+  assert.match(nudge, /if \(!user\?\.id \|\| !user\.member\) return\n\s*const pending = readPendingSave\(session\.read\(SAVE_PENDING_KEY\), Date\.now\(\)\)\n\s*session\.remove\(SAVE_PENDING_KEY\)\n\s*if \(pending\) reportSaveConverted\(pending\.moment, pending\.offer\)/)
   const report = read('web/app/imports/ui/components/billing/report-prompt.js')
   assert.match(report, /export function reportSaveConverted\(moment, offer, retryMs = 5000\)/)
   assert.match(report, /Meteor\.callAsync\('growth\.prompt', \{ moment, stage: 'converted', offer \}\)/)

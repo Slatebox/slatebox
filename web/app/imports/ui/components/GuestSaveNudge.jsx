@@ -6,7 +6,8 @@ import { useAtomValue, useSetAtom } from 'jotai'
 import { Box, Button, IconButton, Paper, TextField, Typography } from '@mui/material'
 import Close from '@mui/icons-material/Close'
 import KeyIcon from '@mui/icons-material/Key'
-import { conversationMinimised, conversationOpen, currentSlate, globalMessage } from '../jotai/atoms'
+import { conversationMinimised, conversationOpen, currentSlate, globalMessage, registrationDetails } from '../jotai/atoms'
+import { isMember } from '../../api/common/account-kind.mjs'
 import CONSTANTS from '../../api/common/constants'
 import { useSaveYourWork } from './AccountMenu'
 import { reportPrompt, reportSaveConverted } from './billing/report-prompt'
@@ -108,11 +109,12 @@ function GoogleMark() {
 export default function GuestSaveNudge() {
   const { pathname, search } = useLocation()
   const shareId = /^\/canvas\/([^/]+)/.exec(pathname)?.[1] ?? null
-  const user = useTracker(() => { const u = Meteor.user(); return u ? { id: u._id, guest: u.isAnonymous === true } : null }, [])
+  const user = useTracker(() => { const u = Meteor.user(); return u ? { id: u._id, guest: u.isAnonymous === true, member: isMember(u) } : null }, [])
   const slate = useAtomValue(currentSlate)
   const open = useAtomValue(conversationOpen)
   const minimised = useAtomValue(conversationMinimised)
   const setGlobalMessage = useSetAtom(globalMessage)
+  const registration = useAtomValue(registrationDetails)
   const saveYourWork = useSaveYourWork()
   const providers = useSocialProviders()
   const phoneView = usePhoneView()
@@ -146,11 +148,13 @@ export default function GuestSaveNudge() {
   // A one-click save from the card ended: the account is a member now (Google: after the popup, or the redirect back
   // to this page; a passkey: in place). Counted completed from the nudge, once, by the saved account.
   useEffect(() => {
-    if (!user?.id || user.guest) return
+    // a member for sure: an account whose guest flag has not arrived yet is not one (account-kind.mjs), so a guest page
+    // resuming its session never spends the pending save on a report the server refuses
+    if (!user?.id || !user.member) return
     const pending = readPendingSave(session.read(SAVE_PENDING_KEY), Date.now())
     session.remove(SAVE_PENDING_KEY)
     if (pending) reportSaveConverted(pending.moment, pending.offer)
-  }, [user?.id, user?.guest])
+  }, [user?.id, user?.member])
 
   // The ~3 minutes of a slate that opened with something on it, and the screen changing size (a phone held
   // sideways, the panel moving).
@@ -199,7 +203,8 @@ export default function GuestSaveNudge() {
   }, [])
 
   const phone = matches('(max-width: 600px)')
-  const covered = (open && !minimised && !matches('(min-width: 1000px)')) || listening()
+  // the Save your work dialog open (More ways, the account menu): one sign-up ask at a time
+  const covered = (open && !minimised && !matches('(min-width: 1000px)')) || listening() || registration?.registrationOpen === true
   const thisSlate = opened.current.shareId === shareId
   const seen = loaded && Boolean(read(nudgeSeenKey(shareId)))
   // a Keep on this page since the card last showed, or one kept before a reload on a slate it never showed on
@@ -277,20 +282,34 @@ export default function GuestSaveNudge() {
   // Out of the way while the conversation or the Listening UI takes its place (back when they go).
   if (!card || card.shareId !== shareId || !guest || !loaded || covered) return null
   const afterKeep = card.reason === 'kept'
-  const moment = card.moment
+  const { moment } = card
   const oneClick = Boolean(google || passkeyHere)
-  const words = oneClick
-    ? oneClickWords({ reason: card.reason, allowance: card.allowance })
-    : afterKeep ? keptWords(card.allowance) : nudgeWords(returningGuest(read(NUDGE_FIRST_DAY_KEY), today()), card.reason === 'edit')
-  const dismiss = () => setCard(null)
+  const plainWords = () => (afterKeep ? keptWords(card.allowance) : nudgeWords(returningGuest(read(NUDGE_FIRST_DAY_KEY), today()), card.reason === 'edit'))
+  const words = oneClick ? oneClickWords({ reason: card.reason, allowance: card.allowance }) : plainWords()
+  // put away: a Keep or a share tried while the card was on screen was answered by it, so it does not ask again at once
+  const dismiss = () => { lastShown.current = Date.now(); setCard(null) }
   const clicked = (offer) => { if (moment) reportPrompt(moment, 'clicked', offer) }
   const continueWithGoogle = () => {
     clicked('google')
     if (moment) session.write(SAVE_PENDING_KEY, pendingSave(moment, 'google', Date.now()))
     // back to this slate once signed in; the guest's slates come along (social-signin.js)
-    startSocialSignIn(google, { next: `${pathname}${search || ''}`, phone: phoneView })
+    startSocialSignIn(google, {
+      next: `${pathname}${search || ''}`, phone: phoneView,
+      // the popup closed or refused: no save from the card is under way (a later save by other means is not the card's)
+      onError: () => session.remove(SAVE_PENDING_KEY),
+    })
   }
   const askPasskey = () => { clicked('passkey'); setError(''); setAsking(true) }
+  // Resend from the after-save toast: says what happened, as the dialog's does (Register.jsx resendVerification)
+  const resend = async (address) => {
+    try {
+      const result = await Meteor.callAsync(CONSTANTS.methods.users.sendVerification)
+      let text = 'Email verification requires a mail server on this instance.'
+      if (result?.alreadyConfirmed) text = `${address} is already confirmed.`
+      else if (result?.sent) text = AFTER_SAVE_WORDS.resent(result.address || address)
+      setGlobalMessage({ visible: true, text, severity: 'info', autoHide: 30000 })
+    } catch { /* the toast's own button: nothing more to say */ }
+  }
   const savePasskey = async (event) => {
     event.preventDefault()
     if (waitingKey) return
@@ -305,7 +324,7 @@ export default function GuestSaveNudge() {
       dismiss()
       setGlobalMessage({
         visible: true, text: after.text, severity: 'info', autoHide: 60000,
-        ...(after.resend && { action: { label: AFTER_SAVE_WORDS.resend, run: () => Meteor.callAsync(CONSTANTS.methods.users.sendVerification).catch(() => {}) } }),
+        ...(after.resend && { action: { label: AFTER_SAVE_WORDS.resend, run: () => resend(address) } }),
       })
     } catch (err) {
       session.remove(SAVE_PENDING_KEY)
