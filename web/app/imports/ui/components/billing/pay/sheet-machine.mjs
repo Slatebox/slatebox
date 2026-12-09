@@ -15,7 +15,8 @@
 // Account first (a guest, or nobody signed in, opening Pro, Business or a top-up; account-first.mjs):
 //   closed ─open→ account (the choice and our own figures, Continue with Google / a passkey; no payment session)
 //   account ─change→ account (the new choice, still no session) · ─signed-in→ preparing at once under a new attempt,
-//   with the choice they made (or ready, hosted, where in-app payments are off). A member's open is unchanged.
+//   with the choice they made (or ready, hosted, where in-app payments are off) · ─step-aside→ closed (the email form
+//   over the page; not counted as a close). A member's open is unchanged.
 
 import { accountFirst } from './account-first.mjs'
 
@@ -238,6 +239,11 @@ export function sheetReducer(state = initialSheet, event = {}) {
     }
     case 'close':
       return close(state)
+    case 'step-aside':
+      // the account step's email form opens over the page: the sheet closes without the person having given up
+      // (not a close for the pay funnel; the choice is kept for the tab and the sheet reopens once they are a member)
+      if (state.stage !== 'account') return state
+      return { ...initialSheet, aside: true }
     case 'retried':
       return { ...state, retry: null }
     case 'reset':

@@ -575,6 +575,39 @@ test('Use email instead: the sheet steps aside for the account form and reopens 
   }
 })
 
+test('Use email instead, then the account form closed while still a guest: forgotten, and a later sign-in opens nothing', async () => {
+  world.reset(); world.summaryMs = 0; phone = false
+  world.guest = true
+  world.signin.providers = [GOOGLE]
+  win.sessionStorage.clear()
+  const { registrationDetails } = await import('../web/app/imports/ui/jotai/atoms.js')
+  const { useSetAtom } = await import('app:jotai')
+  let setForm = null
+  function Form() { setForm = useSetAtom(registrationDetails); return null }
+  const app = await mountApp({ path: '/', chat: () => h(Form) })
+  try {
+    openSheet({ action: 'pro', choice: { interval: 'year' } })
+    await until(() => document.querySelector('[data-pay-account-email]'), 'the account step')
+    document.querySelector('[data-pay-account-email]').click()
+    await until(() => (stage() ?? 'closed') === 'closed', 'the sheet steps aside')
+    // the stand-in sign-in does not open the app's form: open it, as account-signin.js does, then close it unsaved
+    flushSync(() => setForm(current => ({ ...current, type: 'registration', registrationOpen: true })))
+    await wait(20)
+    assert.ok(kept(), 'kept while the form is open')
+    flushSync(() => setForm(current => ({ ...current, registrationOpen: false })))
+    await wait(20)
+    assert.equal(kept(), null, 'the form closed with no account: forgotten')
+    // later, a sign-in somewhere else (the save nudge): no sheet, no payment session
+    becomeMember()
+    await wait(300)
+    assert.equal(stage() ?? 'closed', 'closed')
+    assert.equal(world.counts.checkoutCalls.length, 0, 'no payment session at all')
+  } finally {
+    app.unmount()
+    win.sessionStorage.clear()
+  }
+})
+
 test('a guest on the site\'s /pro link (?pay=pro&plan=yearly) gets the account step on the yearly plan, no session', async () => {
   world.reset(); world.summaryMs = 0; phone = false
   world.guest = true

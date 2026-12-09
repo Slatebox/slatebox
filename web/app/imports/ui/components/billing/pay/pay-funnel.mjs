@@ -36,7 +36,8 @@ export function payTransitions(prev, next) {
   const was = payPane(prev)
   const is = payPane(next)
   const same = was && is && prev.request === next.request
-  if (was && !same && !next?.paid) out.push({ step: 'closed', plan: prev.request.action, surface: surfaceOf(prev.request), stage: closeStage(prev) })
+  // stepped aside for the account form (account-first.mjs): not given up, so not a close
+  if (was && !same && !next?.paid && !next?.aside) out.push({ step: 'closed', plan: prev.request.action, surface: surfaceOf(prev.request), stage: closeStage(prev) })
   if (is && !same) out.push({ step: 'shown', plan: next.request.action, surface: surfaceOf(next.request) })
   return out
 }
