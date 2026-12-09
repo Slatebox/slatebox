@@ -13,7 +13,7 @@ flowchart LR
   subgraph ga_eublbgxc7fo2["Database store [mongo]"]
     ga_7kci45zpm54i["Collaboration and projects<br>14 collections"]
     ga_flr6gjth64gi["Enterprise integrations<br>40 collections"]
-    ga_hynvfngzriqp["Operations and metrics<br>9 collections"]
+    ga_hynvfngzriqp["Operations and metrics<br>10 collections"]
     ga_ic2khq6ygxg2["Core canvas components<br>3 collections"]
     ga_j6hfhqnwgyf5["Learning and classrooms<br>22 collections"]
     ga_pu2qklffeqbd["Core server and methods<br>37 collections"]
