@@ -37,7 +37,7 @@
 //   browser asked not to be tracked is never counted by the server either).
 import {
   AGENT_STEPS, ARCH_STEPS, COURSE_STEPS, readFirstChangeKind, LIBRARY_STEPS, libraryStepKind, LIVE_STEPS, LIVE_ENTRY_STEPS, liveEntryKind, courseStepKind, readLiveStartKind, CONVERSION_OFFER, MOMENT_OFFERS, PAID_KINDS, PAY_PLANS, PAY_STEPS, PROMPT_CONVERT_DAYS, PROMPT_MOMENTS, PROMPT_STEPS, SIDE_STEPS, STARTER_STEPS, STEPS, DIRECT, EXISTING, OTHER,
-  TEAMMATE_STEPS, TOGETHER_STEPS, teammateReasonKind, togetherKind, automatedFromHeaders, cleanLabel, dayOf, payKind, paySurface, privacySignalFromHeaders, probeFromHeaders, promptKind, promptStep, readPromptKind, stepSource, weekOf,
+  TEAMMATE_STEPS, TOGETHER_STEPS, teammateReasonKind, togetherKind, automatedFromHeaders, cleanLabel, dayOf, payKind, paySurface, pageConverts, privacySignalFromHeaders, probeFromHeaders, promptKind, promptStep, readPromptKind, stepSource, weekOf,
 } from '../../imports/api/common/growth.mjs'
 import { FOUND_US_AGENTS, FOUND_US_CHOICES, FOUND_US_STEPS, foundUsStepKind } from '../../imports/api/common/found-us.mjs'
 
@@ -433,13 +433,20 @@ export function createGrowthFunnel({ events, days, people, signups = null, io, o
   /**
    * A paid prompt shown or clicked: { userId, moment, stage, offer, via }. via 'app' (the page: its notice, its chat
    * buttons) or 'agent' (a refusal an agent got over the API, exec or MCP; a click on one of its links the person opened).
-   * A click says the prompt was shown too, by the same door. Converted is never reported: the server counts it from
-   * the signup and paid steps (convert). → whether anything new was counted.
+   * A click says the prompt was shown too, by the same door. Converted is counted by the server from the signup and
+   * paid steps (convert), except a one-click save from the guest save nudge's card (pageConverts: Google or a passkey),
+   * which the page reports once the account is a member: Google's account is often another than the guest's, so no
+   * signup step could tie it to the nudge. → whether anything new was counted.
    */
   async function prompt({ userId, moment, stage, offer = null, via = 'app' }) {
     if (!on() || typeof userId !== 'string' || !userId) return false
-    if (stage !== 'shown' && stage !== 'clicked') return false
     if (via !== 'app' && via !== 'agent') return false
+    if (stage === 'converted') {
+      if (via !== 'app' || !pageConverts(moment, offer)) return false
+      const member = await people.findOne({ _id: userId })
+      return member ? reachPrompt(member, 'prompt-converted', promptKind(moment, offer)) : false
+    }
+    if (stage !== 'shown' && stage !== 'clicked') return false
     if (!promptKind(moment) || (stage === 'clicked' && !promptKind(moment, offer))) return false
     const person = await people.findOne({ _id: userId })
     if (!person) return false

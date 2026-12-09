@@ -108,6 +108,12 @@ export const STARTER_STEP_LABELS = Object.freeze({
 //   the ended Listening bar offered the way on right there (TryEndOffer.jsx, gate-model.mjs tryEndOffer): Get Slatebox
 //   Pro with its price, in place (pay sheet surface 'live'), or Get Slatebox Business for a team owner or admin. The
 //   moment of most intent: the person has just seen the agent build their slate. Saved accounts only (a guest has no try).
+// - save-after-share: the same nudge, right after the guest tried to share their own slate (opened Share, then closed it;
+//   growth t69, 2026-12-09). Guests only.
+// One-click save (growth t69): the save moments' card carries Continue with Google and Save with a passkey itself, so
+// their offers are sign-up (More ways: the registration dialog), google and passkey. A save that ends from the card is
+// reported by the page as converted with its offer (PAGE_CONVERTED): Continue with Google makes (or signs in to) another
+// account than the guest's, so the server's own signup step could never tie it back to the nudge the guest saw.
 // Converted: the account later signed up, paid for Pro, topped up, added its own key or got Business (the funnel's own
 // signup and paid steps), within PROMPT_CONVERT_DAYS of the moment last being shown, once per moment and offer.
 export const PROMPT_STEPS = Object.freeze(['prompt-shown', 'prompt-clicked', 'prompt-converted', 'prompt-agent-shown', 'prompt-agent-clicked'])
@@ -116,8 +122,9 @@ export const PROMPT_STAGES = Object.freeze(['shown', 'clicked', 'converted'])
 export const PROMPT_VIAS = Object.freeze(['app', 'agent'])
 /** The step a moment's stage is counted as, by door. */
 export const promptStep = (stage, via = 'app') => (via === 'agent' && stage !== 'converted' ? `prompt-agent-${stage}` : `prompt-${stage}`)
-export const PROMPT_MOMENTS = Object.freeze(['agent-limit', 'business-sso', 'business-scim', 'business-log', 'business-live', 'save-after-keep', 'menu-pro', 'save-after-edit', 'save-nudge', 'live-try-end'])
-export const PROMPT_OFFERS = Object.freeze(['sign-up', 'verify', 'pro', 'topup', 'own-key', 'business'])
+export const PROMPT_MOMENTS = Object.freeze(['agent-limit', 'business-sso', 'business-scim', 'business-log', 'business-live', 'save-after-keep', 'menu-pro', 'save-after-edit', 'save-nudge', 'live-try-end', 'save-after-share'])
+export const PROMPT_OFFERS = Object.freeze(['sign-up', 'verify', 'pro', 'topup', 'own-key', 'business', 'google', 'passkey'])
+const SAVE_OFFERS = Object.freeze(['sign-up', 'google', 'passkey'])
 /** Which offers each moment makes (a click or a conversion of any other is not counted for it). */
 export const MOMENT_OFFERS = Object.freeze({
   'agent-limit': Object.freeze(['sign-up', 'verify', 'pro', 'topup', 'own-key']),
@@ -125,12 +132,17 @@ export const MOMENT_OFFERS = Object.freeze({
   'business-scim': Object.freeze(['business']),
   'business-log': Object.freeze(['business']),
   'business-live': Object.freeze(['business', 'pro']),
-  'save-after-keep': Object.freeze(['sign-up']),
+  'save-after-keep': SAVE_OFFERS,
   'menu-pro': Object.freeze(['pro']),
-  'save-after-edit': Object.freeze(['sign-up']),
-  'save-nudge': Object.freeze(['sign-up']),
+  'save-after-edit': SAVE_OFFERS,
+  'save-nudge': SAVE_OFFERS,
   'live-try-end': Object.freeze(['pro', 'business']),
+  'save-after-share': SAVE_OFFERS,
 })
+/** The guest save nudge's moments (guests only when shown or clicked). */
+export const SAVE_MOMENTS = Object.freeze(['save-after-keep', 'save-after-edit', 'save-nudge', 'save-after-share'])
+/** Whether the page itself may report this moment and offer converted: a one-click save from the nudge's card, ended. */
+export const pageConverts = (moment, offer) => SAVE_MOMENTS.includes(moment) && (offer === 'google' || offer === 'passkey')
 export const PROMPT_CONVERT_DAYS = 30
 export const PROMPT_MOMENT_LABELS = Object.freeze({
   'agent-limit': 'Free agent requests used up',
@@ -143,6 +155,7 @@ export const PROMPT_MOMENT_LABELS = Object.freeze({
   'save-after-edit': 'Guest asked to save after their first change',
   'save-nudge': 'Guest asked to save (5 notes, or 3 minutes on a filled slate)',
   'live-try-end': 'Free listening try ran out during a call',
+  'save-after-share': 'Guest asked to save after trying to share',
 })
 export const PROMPT_OFFER_LABELS = Object.freeze({
   'sign-up': 'Saved their work',
@@ -151,6 +164,8 @@ export const PROMPT_OFFER_LABELS = Object.freeze({
   topup: 'Top-up',
   'own-key': 'Own key',
   business: 'Slatebox Business',
+  google: 'Saved with Google (one click)',
+  passkey: 'Saved with a passkey (one click)',
 })
 /** The funnel step (and paid kind) that converts an offer: signup → sign-up, paid pro → pro, and so on. */
 export const CONVERSION_OFFER = Object.freeze({ signup: 'sign-up', 'paid:pro': 'pro', 'paid:topup': 'topup', 'paid:ownkey': 'own-key', 'paid:business': 'business' })

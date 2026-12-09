@@ -14,7 +14,7 @@ import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { buildClientManifest } from '../web/app/server/actions/client-render.mjs'
 import { boundActions } from '../web/app/server/actions/exec-binding.mjs'
 import { promotionalWords } from '../web/app/server/actions/agent-surface.mjs'
-import { GUEST_REQUIRED, SAVED_ALREADY, TEAM_REQUIRED } from '../web/app/server/actions/growth-prompt.mjs'
+import { CONVERTED_ONLY, GUEST_REQUIRED, NOT_SAVED_YET, SAVED_ALREADY, TEAM_REQUIRED } from '../web/app/server/actions/growth-prompt.mjs'
 
 const person = { kind: 'person', userId: 'ada', tokenId: null, tokenName: null, scopes: [] }
 const guest = { kind: 'guest', userId: 'gus', tokenId: null, tokenName: null, scopes: [] }
@@ -187,4 +187,30 @@ test('live-try-end (growth tick 45): a saved account reports the ended bar\'s of
     { userId: 'lou', moment: 'live-try-end', stage: 'clicked', offer: 'pro', via: 'app' },
     { userId: 'ada', moment: 'live-try-end', stage: 'clicked', offer: 'business', via: 'app' },
   ])
+})
+
+// growth t69 (2026-12-09): the save nudge's card saves in one step (Continue with Google, Save with a passkey). A guest
+// reports it shown and the offer clicked; the saved account (Google's may be another than the guest's) reports it ended.
+test('one-click save: a guest clicks google or passkey; the saved account reports converted; nothing else may', async () => {
+  const { registry, calls } = world()
+  for (const moment of ['save-after-edit', 'save-after-share']) {
+    await registry.run(guest, 'growth.prompt', { moment, stage: 'shown' })
+    for (const offer of ['google', 'passkey', 'sign-up']) await registry.run(guest, 'growth.prompt', { moment, stage: 'clicked', offer })
+  }
+  await registry.run(loner, 'growth.prompt', { moment: 'save-after-edit', stage: 'converted', offer: 'google' })
+  await registry.run(person, 'growth.prompt', { moment: 'save-nudge', stage: 'converted', offer: 'passkey' })
+  // still a guest: the save has not ended
+  await refused(registry.run(guest, 'growth.prompt', { moment: 'save-after-edit', stage: 'converted', offer: 'google' }), 403, 'forbidden', NOT_SAVED_YET)
+  // only google or passkey on a save moment, by the page's own door
+  await refused(registry.run(loner, 'growth.prompt', { moment: 'save-after-edit', stage: 'converted', offer: 'sign-up' }), 400, 'invalid_input', CONVERTED_ONLY)
+  await refused(registry.run(loner, 'growth.prompt', { moment: 'agent-limit', stage: 'converted', offer: 'google' }), 400, 'invalid_input', CONVERTED_ONLY)
+  await refused(registry.run(loner, 'growth.prompt', { moment: 'save-nudge', stage: 'converted', offer: 'google', via: 'agent' }), 400, 'invalid_input', CONVERTED_ONLY)
+  await refused(registry.run(null, 'growth.prompt', { moment: 'save-nudge', stage: 'converted', offer: 'google' }), 401, 'unauthorized')
+  // a member still may not report the guest's shown or clicked
+  await refused(registry.run(loner, 'growth.prompt', { moment: 'save-after-share', stage: 'shown' }), 403, 'forbidden', SAVED_ALREADY)
+  assert.deepEqual(calls.filter((c) => c.stage === 'converted'), [
+    { userId: 'lou', moment: 'save-after-edit', stage: 'converted', offer: 'google', via: 'app' },
+    { userId: 'ada', moment: 'save-nudge', stage: 'converted', offer: 'passkey', via: 'app' },
+  ])
+  assert.equal(calls.filter((c) => c.stage === 'clicked').length, 6)
 })

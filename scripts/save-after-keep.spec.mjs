@@ -45,15 +45,23 @@ test('a guest keeps a change from Ask Slatebox and is asked once to save their w
   await expect(card).toBeVisible({ timeout: 20000 })
   await expect(card.getByRole('heading', { name: 'Keep this slate.' })).toBeVisible()
   const body = await card.innerText()
-  expect(body).toMatch(/Save your work \(free\) and this slate stays yours on every device\. You'll also get \d+ agent requests a day instead of \d+\.|Save your work to keep this slate on every device and invite your team\./)
+  // One-click save (growth t69): where Google or a passkey can save here, the card says so and offers them itself;
+  // elsewhere the plain Save your work card.
+  const oneClick = await card.evaluate(el => el.hasAttribute('data-guest-save-one-click'))
+  if (oneClick) {
+    expect(body).toMatch(/Right now it lives in this browser only\. Save it to open it on any device and invite your team\.( You'll also get \d+ agent requests a day instead of \d+\.)?/)
+    await expect(card.getByRole('button', { name: 'More ways' })).toBeVisible()
+  } else {
+    expect(body).toMatch(/Save your work \(free\) and this slate stays yours on every device\. You'll also get \d+ agent requests a day instead of \d+\.|Save your work to keep this slate on every device and invite your team\./)
+    await expect(card.getByRole('button', { name: 'Save your work' })).toBeVisible()
+  }
   expect(body).not.toMatch(/\bAI\b/)
   // Non-blocking: the canvas and the conversation still take input while it shows.
   await expect(box).toBeEditable()
-  await expect(card.getByRole('button', { name: 'Save your work' })).toBeVisible()
   await card.getByRole('button', { name: 'Not now' }).click()
   await expect(nudge(page)).toHaveCount(0)
 
-  // Once per slate: a reload (and another Keep) does not ask again.
+  // Once per slate: a reload does not ask again.
   await page.reload()
   await page.waitForURL(/\/canvas\/[A-Za-z0-9]+$/, { timeout: 60000 })
   await page.waitForTimeout(5000)

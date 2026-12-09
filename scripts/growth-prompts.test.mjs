@@ -8,6 +8,7 @@ import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import {
   CONVERSION_OFFER, MOMENT_OFFERS, PAID_KINDS, PROMPT_CONVERT_DAYS, PROMPT_MOMENTS, PROMPT_OFFERS, PROMPT_STEPS, SIDE_STEPS, promptKind, promptStep, readPromptKind,
+  PROMPT_MOMENT_LABELS, PROMPT_OFFER_LABELS, SAVE_MOMENTS, pageConverts,
 } from '../web/app/imports/api/common/growth.mjs'
 import { createDailyOnce, createGrowthFunnel, growthSummary, promptMark } from '../web/app/server/growth/funnel-core.mjs'
 import { NEXT_STEP_LABELS, NEXT_STEP_PATHS, OFFER_PARAM, agentLimitOffers, isAgentLimitRefusal, nextStepLinks, offerFromQuery, offerOfPayAction } from '../web/app/imports/api/billing/next-step.mjs'
@@ -79,18 +80,21 @@ test('the moments, their offers and their kinds: side steps beside the funnel, n
   assert.deepEqual([promptStep('shown'), promptStep('clicked', 'app'), promptStep('shown', 'agent'), promptStep('clicked', 'agent'), promptStep('converted', 'agent')],
     ['prompt-shown', 'prompt-clicked', 'prompt-agent-shown', 'prompt-agent-clicked', 'prompt-converted'])
   for (const step of PROMPT_STEPS) assert.ok(SIDE_STEPS.includes(step), step)
-  assert.deepEqual(PROMPT_MOMENTS, ['agent-limit', 'business-sso', 'business-scim', 'business-log', 'business-live', 'save-after-keep', 'menu-pro', 'save-after-edit', 'save-nudge', 'live-try-end'])
-  // growth tick 41: the save nudge right after a guest's own first change, and by its other rules; saving is the one offer
-  for (const moment of ['save-after-edit', 'save-nudge']) {
-    assert.deepEqual(MOMENT_OFFERS[moment], ['sign-up'], moment)
+  assert.deepEqual(PROMPT_MOMENTS, ['agent-limit', 'business-sso', 'business-scim', 'business-log', 'business-live', 'save-after-keep', 'menu-pro', 'save-after-edit', 'save-nudge', 'live-try-end', 'save-after-share'])
+  // growth tick 41: the save nudge right after a guest's own changes, and by its other rules; t69 (2026-12-09): its card
+  // saves in one step too (Continue with Google, Save with a passkey), and asks after a share tried. Saving is its offer,
+  // in three ways: sign-up (More ways: the registration dialog), google and passkey. Never a paid offer.
+  for (const moment of ['save-after-edit', 'save-nudge', 'save-after-keep', 'save-after-share']) {
+    assert.deepEqual(MOMENT_OFFERS[moment], ['sign-up', 'google', 'passkey'], moment)
     assert.equal(promptKind(moment, 'sign-up'), `${moment}.sign-up`)
+    assert.equal(promptKind(moment, 'google'), `${moment}.google`)
     assert.equal(promptKind(moment, 'pro'), null)
   }
   assert.deepEqual(MOMENT_OFFERS['agent-limit'], ['sign-up', 'verify', 'pro', 'topup', 'own-key'])
   for (const moment of ['business-sso', 'business-scim', 'business-log']) assert.deepEqual(MOMENT_OFFERS[moment], ['business'])
   assert.deepEqual(MOMENT_OFFERS['business-live'], ['business', 'pro'])
   // growth tick 24: a guest kept an agent change and the save nudge asked; its one offer is saving (sign-up)
-  assert.deepEqual(MOMENT_OFFERS['save-after-keep'], ['sign-up'])
+  assert.deepEqual(MOMENT_OFFERS['save-after-keep'], ['sign-up', 'google', 'passkey'])
   assert.equal(promptKind('save-after-keep', 'pro'), null)
   // growth tick 21: the account menu opened with its Get Slatebox Pro row; its one offer is Pro
   assert.deepEqual(MOMENT_OFFERS['menu-pro'], ['pro'])
@@ -521,4 +525,29 @@ test('live-try-end (growth tick 45): a free listening try that ran out during a 
   await funnel.visit({ userId: 't45', input: { source: 'direct' } })
   assert.equal(count('prompt-converted', 'live-try-end.pro'), 1)
   assert.equal(count('prompt-converted', 'live-try-end.business'), 0)
+})
+
+// growth t69 (2026-12-09): 3 real sign-ups on launch day, all with Google or a passkey, and none from the save nudge. Its
+// card now saves in one step; Continue with Google makes (or signs in to) another account than the guest's, so the
+// server's signup step could never tie the save to the nudge. The page reports it converted, by the saved account.
+test('one-click save: the page reports a Google or passkey save from the nudge converted, once, and nothing else', async () => {
+  const { funnel, count } = setup({ accounts: { m1: member() } })
+  await funnel.visit({ userId: 'm1', input: { source: 'hn', first: true } })
+  assert.equal(pageConverts('save-after-edit', 'google'), true)
+  assert.equal(pageConverts('save-after-share', 'passkey'), true)
+  assert.equal(pageConverts('save-after-edit', 'sign-up'), false, 'the dialog\'s sign-up converts by the server\'s signup step')
+  assert.equal(pageConverts('agent-limit', 'google'), false)
+  assert.equal(pageConverts('menu-pro', 'passkey'), false)
+  assert.deepEqual([...SAVE_MOMENTS], ['save-after-keep', 'save-after-edit', 'save-nudge', 'save-after-share'])
+  assert.equal(await funnel.prompt({ userId: 'm1', moment: 'save-after-edit', stage: 'converted', offer: 'google' }), true)
+  assert.equal(await funnel.prompt({ userId: 'm1', moment: 'save-after-edit', stage: 'converted', offer: 'google' }), false, 'once')
+  assert.equal(count('prompt-converted', 'save-after-edit.google'), 1)
+  // never for an offer the page does not convert, another moment, or the agent's door
+  assert.equal(await funnel.prompt({ userId: 'm1', moment: 'save-after-edit', stage: 'converted', offer: 'sign-up' }), false)
+  assert.equal(await funnel.prompt({ userId: 'm1', moment: 'agent-limit', stage: 'converted', offer: 'sign-up' }), false)
+  assert.equal(await funnel.prompt({ userId: 'm1', moment: 'save-nudge', stage: 'converted', offer: 'passkey', via: 'agent' }), false)
+  // an account its browser never reported (no people row): nothing
+  assert.equal(await funnel.prompt({ userId: 'nobody', moment: 'save-nudge', stage: 'converted', offer: 'passkey' }), false)
+  assert.equal(PROMPT_OFFER_LABELS.google, 'Saved with Google (one click)')
+  assert.equal(PROMPT_MOMENT_LABELS['save-after-share'], 'Guest asked to save after trying to share')
 })

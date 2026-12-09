@@ -25,6 +25,23 @@ export function reportPrompt(moment, stage, offer = null, via = 'app') {
 }
 
 /**
+ * A one-click save from the guest save nudge's card ended (growth.mjs pageConverts: google or passkey), said by the saved
+ * account. Its people row may be a moment behind a brand-new account (the browser's visit report makes it), so a report
+ * that was not counted is asked once more a few seconds later (counted once per account either way).
+ */
+export function reportSaveConverted(moment, offer, retryMs = 5000) {
+  try {
+    if (!counting() || !Meteor.userId()) return
+    const ask = () => Meteor.callAsync('growth.prompt', { moment, stage: 'converted', offer })
+    ask().then((answer) => {
+      if (answer?.on && answer.counted !== true) setTimeout(() => { ask().catch(() => {}) }, retryMs)
+    }, () => {})
+  } catch {
+    /* never in the way */
+  }
+}
+
+/**
  * The pay funnel (pay-funnel.mjs): a Pro or Business pane shown, with where it was opened, or closed without paying, with
  * how far the person got (before-account, before-card, after-card, after-error). Only that, never the card, the amount or an address.
  */

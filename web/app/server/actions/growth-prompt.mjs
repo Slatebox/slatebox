@@ -12,18 +12,26 @@
 // counts that refusal shown by its door, and the person's click on a link counts when the page opens it.
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
-import { MOMENT_OFFERS, PROMPT_MOMENTS, PROMPT_OFFERS, PROMPT_VIAS } from '../../imports/api/common/growth.mjs'
+import { MOMENT_OFFERS, PROMPT_MOMENTS, PROMPT_OFFERS, PROMPT_VIAS, SAVE_MOMENTS, pageConverts } from '../../imports/api/common/growth.mjs'
 
 const TEAM_MOMENTS = new Set(['business-sso', 'business-scim', 'business-log'])
 // a guest's own moments: the free agent requests, and the save nudge (guests only: a member has saved): right after a Keep,
-// right after their own first change, and by its other rules (5 notes, about 3 minutes on a filled slate)
-const GUEST_ONLY = new Set(['save-after-keep', 'save-after-edit', 'save-nudge'])
+// right after their own first change, after a share tried, and by its other rules (5 notes, about 3 minutes on a filled slate)
+const GUEST_ONLY = new Set(SAVE_MOMENTS)
 
 export const TEAM_REQUIRED = 'Single sign-on, SCIM and the activity log are for teams. Join or make a team first.'
 export const GUEST_REQUIRED = 'Slatebox Business and Slatebox Live are for saved accounts. Save your work first.'
 export const SAVED_ALREADY = 'The save nudge is a guest\'s moment: this account has saved its work already.'
+export const NOT_SAVED_YET = 'Converted is a saved account\'s report: a one-click save from the save nudge that has ended.'
+export const CONVERTED_ONLY = 'converted is reported by the page only for a one-click save from the save nudge (google or passkey).'
 
 async function refusal(principal, input, deps) {
+  // a one-click save from the nudge's card, ended: the saved account (Google's may be another than the guest's) says so
+  if (input.stage === 'converted') {
+    if (!pageConverts(input.moment, input.offer) || (input.via && input.via !== 'app')) throw problem(400, 'invalid_input', CONVERTED_ONLY)
+    if (principal.kind === 'guest') throw problem(403, 'forbidden', NOT_SAVED_YET)
+    return
+  }
   if (input.stage === 'clicked' && !input.offer) throw problem(400, 'invalid_input', 'clicked needs the offer the person chose.')
   if (input.stage === 'shown' && input.offer) throw problem(400, 'invalid_input', 'shown takes no offer.')
   if (input.offer && !MOMENT_OFFERS[input.moment]?.includes(input.offer)) {
@@ -50,7 +58,7 @@ const growthPrompt = defineAction({
   id: 'growth.prompt',
   title: 'Report a next-step offer',
   description:
-    'The page says that the person was shown one of Slatebox\'s next-step offers, or chose one, so Slatebox can tell which offers help. moment agent-limit: the day\'s agent allowance ran out. business-sso, business-scim, business-log: a team opened single sign-on, SCIM or the activity log, which come with Slatebox Business on Slatebox Cloud. business-live: listening to a call, which comes with Pro or Business there. save-after-keep: a guest kept an agent change and was asked to save their work (guests only). save-after-edit: a guest was asked to save their work right after their own first change on their slate (guests only). save-nudge: a guest was asked to save their work by the other rules of the nudge: 5 notes, or about 3 minutes on a filled slate (guests only). menu-pro: the account menu opened with its Get Slatebox Pro row (a guest or a member). live-try-end: the one listening try a new account gets ran out during a call, and the ended Listening bar offered Pro or Business. stage shown or clicked; clicked names the offer. via agent: the person opened one of the next-step links an agent passed on. Counted once per person per moment, first-party, and only on Slatebox Cloud: on a self-hosted server, or for someone who asked not to be tracked, nothing is kept and counted is false. Team moments need a team; Business and Live moments need a saved account.',
+    'The page says that the person was shown one of Slatebox\'s next-step offers, or chose one, so Slatebox can tell which offers help. moment agent-limit: the day\'s agent allowance ran out. business-sso, business-scim, business-log: a team opened single sign-on, SCIM or the activity log, which come with Slatebox Business on Slatebox Cloud. business-live: listening to a call, which comes with Pro or Business there. save-after-keep: a guest kept an agent change and was asked to save their work (guests only). save-after-edit: a guest was asked to save their work right after their own first change on their slate (guests only). save-nudge: a guest was asked to save their work by the other rules of the nudge: 5 notes, or about 3 minutes on a filled slate (guests only). menu-pro: the account menu opened with its Get Slatebox Pro row (a guest or a member). live-try-end: the one listening try a new account gets ran out during a call, and the ended Listening bar offered Pro or Business. save-after-share: a guest was asked to save their work right after trying to share their slate (guests only). The save moments offer sign-up, google and passkey (the card\'s one-click buttons). stage shown or clicked; clicked names the offer; converted, only for a one-click save from the save nudge (google or passkey) once it has ended, by the saved account. via agent: the person opened one of the next-step links an agent passed on. Counted once per person per moment, first-party, and only on Slatebox Cloud: on a self-hosted server, or for someone who asked not to be tracked, nothing is kept and counted is false. Team moments need a team; Business and Live moments need a saved account.',
   toolset: 'funnel',
   kind: 'write',
   changesNoSlate: true,
@@ -62,9 +70,9 @@ const growthPrompt = defineAction({
   input: {
     type: 'object',
     properties: {
-      moment: { type: 'string', enum: [...PROMPT_MOMENTS], description: 'Which offer: agent-limit, business-sso, business-scim, business-log, business-live, save-after-keep, menu-pro, save-after-edit, save-nudge or live-try-end.' },
-      stage: { type: 'string', enum: ['shown', 'clicked'], description: 'shown: the person saw it. clicked: they chose an offer (name it).' },
-      offer: { type: 'string', enum: [...PROMPT_OFFERS], description: 'With clicked: sign-up, verify, pro, topup or own-key (agent-limit); business (the Business moments); pro (business-live, menu-pro); pro or business (live-try-end); sign-up (save-after-keep, save-after-edit, save-nudge).' },
+      moment: { type: 'string', enum: [...PROMPT_MOMENTS], description: 'Which offer: agent-limit, business-sso, business-scim, business-log, business-live, save-after-keep, menu-pro, save-after-edit, save-nudge, live-try-end or save-after-share.' },
+      stage: { type: 'string', enum: ['shown', 'clicked', 'converted'], description: 'shown: the person saw it. clicked: they chose an offer (name it). converted: a one-click save from the save nudge ended (google or passkey), reported by the saved account.' },
+      offer: { type: 'string', enum: [...PROMPT_OFFERS], description: 'With clicked: sign-up, verify, pro, topup or own-key (agent-limit); business (the Business moments); pro (business-live, menu-pro); pro or business (live-try-end); sign-up, google or passkey (save-after-keep, save-after-edit, save-nudge, save-after-share). With converted: google or passkey (the save moments).' },
       via: { type: 'string', enum: [...PROMPT_VIAS], description: 'app (default): the page\'s own notice or button. agent: a next-step link an agent passed on, opened by the person.' },
     },
     required: ['moment', 'stage'],

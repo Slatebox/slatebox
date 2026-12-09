@@ -2,26 +2,41 @@ import React, { useEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { useLocation } from '../router'
-import { useAtomValue } from 'jotai'
-import { Box, Button, IconButton, Paper, Typography } from '@mui/material'
+import { useAtomValue, useSetAtom } from 'jotai'
+import { Box, Button, IconButton, Paper, TextField, Typography } from '@mui/material'
 import Close from '@mui/icons-material/Close'
-import { conversationMinimised, conversationOpen, currentSlate } from '../jotai/atoms'
+import KeyIcon from '@mui/icons-material/Key'
+import { conversationMinimised, conversationOpen, currentSlate, globalMessage } from '../jotai/atoms'
 import CONSTANTS from '../../api/common/constants'
 import { useSaveYourWork } from './AccountMenu'
-import { reportPrompt } from './billing/report-prompt'
+import { reportPrompt, reportSaveConverted } from './billing/report-prompt'
 import { CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
 import { markTeammateKept } from '../../api/common/teammate-nudge.mjs'
+import { startSocialSignIn } from '../../api/client/social-signin'
+import { useSocialProviders } from '../social/SocialSignIn'
+import { passkeysAvailable, saveAccountWithPasskey } from '../passkeys/passkeys'
+import { browserErrorText } from '../passkeys/passkey-copy.mjs'
+import { AFTER_SAVE_WORDS, afterGuestSave } from '../common/guestRegistration.mjs'
+import usePhoneView from '../common/usePhoneView'
 import {
-  AGENT_KEPT_EVENT, EDIT_PAUSE_MS, EDIT_SETTLE_MS, GUEST_EDIT_EVENT, NUDGE_COPY, NUDGE_FIRST_DAY_KEY, NUDGE_FIRST_RUN_MS, SAVE_AFTER_KEEP_MOMENT, agentKeptKey,
-  editCounts, isPersonEdit, keptWords, nudgeMoment, nudgeReason, nudgeSeenKey, nudgeWords, opensFilled, returningGuest, slateNoteCount,
+  AGENT_KEPT_EVENT, EDIT_PAUSE_MS, GUEST_EDIT_EVENT, NUDGE_COPY, NUDGE_FIRST_DAY_KEY, NUDGE_FIRST_RUN_MS, NUDGE_SESSION_KEY,
+  ONE_CLICK_COPY, SAVE_AFTER_KEEP_MOMENT, SAVE_PENDING_KEY, SHARE_ATTEMPT_EVENT, TYPING_QUIET_MS, agentKeptKey, editCounts,
+  editTally, isPersonEdit, keptWords, nudgeMoment, nudgeReason, nudgeSeenKey, nudgeWords, oneClickWords, opensFilled,
+  pendingSave, quietNow, readPendingSave, returningGuest, sessionShowing, slateNoteCount,
 } from '../../api/common/guest-save.mjs'
 
 const read = (key) => { try { return localStorage.getItem(key) } catch { return null } }
 const write = (key, value) => { try { localStorage.setItem(key, value) } catch { /* private mode: shown this visit only */ } }
+const session = {
+  read: (key) => { try { return sessionStorage.getItem(key) } catch { return null } },
+  write: (key, value) => { try { sessionStorage.setItem(key, value) } catch { /* private mode */ } },
+  remove: (key) => { try { sessionStorage.removeItem(key) } catch { /* private mode */ } },
+}
 const today = () => new Date().toISOString().slice(0, 10)
 const matches = (query) => typeof window.matchMedia === 'function' && window.matchMedia(query).matches
 // The Listening UI (Slatebox Live's bar and badge) sits bottom left too.
 const listening = () => Boolean(document.querySelector('[data-live-bar],[data-live-badge]'))
+const looksLikeEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || '').trim())
 
 /**
  * A guest pressed Keep changes on an agent change on this slate (NativeCanvasConversation, WorkshopConversation): the
@@ -34,13 +49,14 @@ export function markAgentKept(shareId) {
     if (shareId) markTeammateKept(shareId)
     if (!shareId || Meteor.user()?.isAnonymous !== true) return
     write(agentKeptKey(shareId), today())
-    window.dispatchEvent(new CustomEvent(AGENT_KEPT_EVENT, { detail: { shareId } }))
+    window.dispatchEvent(new CustomEvent(AGENT_KEPT_EVENT, { detail: { shareId, at: Date.now() } }))
   } catch { /* never in the way of the Keep */ }
 }
 
 /**
  * The canvas saw its person's own change on this slate (Canvas.jsx onSlateChanged, guest-save.mjs EDIT_EVENTS): a guest's
- * first change is when the nudge asks (nudgeReason 'edit'). Said to the nudge on the page only; members are never told.
+ * 2nd own change is when the nudge asks (nudgeReason 'edit', NUDGE_EDITS). Said to the nudge on the page only; members are
+ * never told.
  */
 export function markGuestEdit(shareId, type) {
   try {
@@ -50,39 +66,91 @@ export function markGuestEdit(shareId, type) {
 }
 
 /**
- * A guest's own slate asks once to keep it: a small card at the bottom left, over the canvas, right after the guest's
- * own first change on it (once they pause), when the slate reaches 5 notes, or about 3 minutes after a slate that
- * opened with something on it (a first-run board, an example or library copy, a board) opens. Once per slate (this
- * browser); on a phone only after a Keep or the guest's own first change (guest-save.mjs PHONE_RULES); never over the conversation (under the canvas below 1000px wide) or the Listening UI. Save your work
- * opens the registration dialog; Not now and × put it away. Shown and Save your work are counted in the growth funnel
- * by the rule that showed it (nudgeMoment: save-after-keep, save-after-edit, save-nudge).
+ * A guest tried to share their slate (SlateSharing: Share opened, then closed): a later meaningful moment, when the nudge
+ * may ask once more this session (nudgeReason 'share'). Members are never told.
+ */
+export function markShareAttempt(shareId) {
+  try {
+    if (!shareId || Meteor.user()?.isAnonymous !== true) return
+    window.dispatchEvent(new CustomEvent(SHARE_ATTEMPT_EVENT, { detail: { shareId, at: Date.now() } }))
+  } catch { /* never in the way of sharing */ }
+}
+
+// Google's "G", in its own colors (Google's sign-in branding asks for it on a Continue with Google button).
+function GoogleMark() {
+  return <Box component="svg" viewBox="0 0 48 48" aria-hidden="true" sx={{ width: 18, height: 18, flex: 'none' }}>
+    <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+    <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+    <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+    <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+  </Box>
+}
+
+/**
+ * A guest's own slate asks to keep it: a small card at the bottom left, over the canvas, that saves in one step where it
+ * can (growth t69, 2026-12-09): Continue with Google (where this server set Google up) and Save with a passkey (where the
+ * browser and server can: an email, then the device's own prompt), with More ways (the registration dialog) and a quiet
+ * Not now. Either way the guest's slates come with them, as from the dialog (social-signin.js hands them over; a passkey
+ * saves the guest's own account in place).
+ *
+ * When: after the guest's 2nd own change on it (NUDGE_EDITS, once they pause), when the slate reaches 5 notes, or about
+ * 3 minutes after a slate that opened with something on it (a first-run board, an example or library copy, a board)
+ * opens; or right after a Keep or a share tried. Never under the guest's hand (a press held, a drag, a key pressed in the
+ * last TYPING_QUIET_MS: quietNow). At most once a browser session (NUDGE_SESSION_KEY), plus once more after a later
+ * meaningful moment (a Keep, a share tried); once per slate otherwise. On a phone only after a Keep, a share tried or the
+ * guest's own changes (guest-save.mjs PHONE_RULES); never over the conversation (under the canvas below 1000px wide) or
+ * the Listening UI.
+ *
+ * Counted in the growth funnel by the rule that showed it (nudgeMoment: save-after-keep, save-after-share,
+ * save-after-edit, save-nudge): shown; clicked with the offer (google, passkey, sign-up for More ways); and, once a
+ * Google or passkey save from the card ends, converted with its offer (reportSaveConverted, from the saved account).
  */
 export default function GuestSaveNudge() {
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   const shareId = /^\/canvas\/([^/]+)/.exec(pathname)?.[1] ?? null
   const user = useTracker(() => { const u = Meteor.user(); return u ? { id: u._id, guest: u.isAnonymous === true } : null }, [])
   const slate = useAtomValue(currentSlate)
   const open = useAtomValue(conversationOpen)
   const minimised = useAtomValue(conversationMinimised)
+  const setGlobalMessage = useSetAtom(globalMessage)
   const saveYourWork = useSaveYourWork()
-  const [shown, setShown] = useState(false)
+  const providers = useSocialProviders()
+  const phoneView = usePhoneView()
+  // the card on screen: { shareId, reason, moment, allowance } (null: none)
+  const [card, setCard] = useState(null)
   const [, tick] = useState(0)
   const opened = useRef({ shareId: null, at: 0, notes: 0 })
-  // the guest's first own change on the slate open now (markGuestEdit)
-  const edit = useRef({ shareId: null, at: 0 })
+  // the guest's own changes on the slate open now (markGuestEdit, editTally)
+  const edits = useRef({ shareId: null, count: 0, lastAt: 0 })
+  // the latest Keep and share tried on this page (markAgentKept, markShareAttempt), and when the card last showed
+  const keptNow = useRef({ shareId: null, at: 0 })
+  const sharedNow = useRef({ shareId: null, at: 0 })
+  const lastShown = useRef(0)
+  // the guest's hands: a press held (a drag, a resize) and the last key pressed (quietNow)
+  const hands = useRef({ pressed: false, lastKeyAt: 0 })
   const guest = Boolean(user?.guest)
   const loaded = Boolean(shareId && slate && slate.shareId === shareId)
   const notes = loaded ? slateNoteCount(slate) : 0
 
-  // A slate opening (or another one): its clock and its notes then start again.
+  // A slate opening (or another one): its clock, its notes and the guest's changes then start again.
   useEffect(() => {
     if (!loaded || opened.current.shareId === shareId) return
     opened.current = { shareId, at: Date.now(), notes }
-    setShown(false)
+    edits.current = { shareId, count: 0, lastAt: 0 }
+    setCard(null)
     if (guest) {
       if (!read(NUDGE_FIRST_DAY_KEY)) write(NUDGE_FIRST_DAY_KEY, today())
     }
   }, [loaded, shareId, guest])
+
+  // A one-click save from the card ended: the account is a member now (Google: after the popup, or the redirect back
+  // to this page; a passkey: in place). Counted completed from the nudge, once, by the saved account.
+  useEffect(() => {
+    if (!user?.id || user.guest) return
+    const pending = readPendingSave(session.read(SAVE_PENDING_KEY), Date.now())
+    session.remove(SAVE_PENDING_KEY)
+    if (pending) reportSaveConverted(pending.moment, pending.offer)
+  }, [user?.id, user?.guest])
 
   // The ~3 minutes of a slate that opened with something on it, and the screen changing size (a phone held
   // sideways, the panel moving).
@@ -99,91 +167,195 @@ export default function GuestSaveNudge() {
   useEffect(() => {
     const again = () => tick(n => n + 1)
     let pause = null
-    // the first change after the slate settled counts (later ones change nothing); asked again once the guest has paused
+    // asked again once the guest has paused after their latest change
     const onEdit = (event) => {
       const { shareId: on, at } = event.detail || {}
-      if (!on || (edit.current.shareId === on && edit.current.at >= opened.current.at + EDIT_SETTLE_MS)) return
-      edit.current = { shareId: on, at }
+      if (!on || on !== opened.current.shareId) return
+      const tally = editTally(edits.current, at, opened.current.at)
+      edits.current = { shareId: on, ...tally }
       clearTimeout(pause)
       pause = setTimeout(again, EDIT_PAUSE_MS + 50)
     }
+    const onKept = (event) => { const { shareId: on, at } = event.detail || {}; if (on) keptNow.current = { shareId: on, at: at || Date.now() }; again() }
+    const onShare = (event) => { const { shareId: on, at } = event.detail || {}; if (on) sharedNow.current = { shareId: on, at: at || Date.now() }; again() }
+    const down = () => { hands.current.pressed = true }
+    const up = () => { if (hands.current.pressed) { hands.current.pressed = false; clearTimeout(pause); pause = setTimeout(again, EDIT_PAUSE_MS + 50) } }
+    const key = () => { hands.current.lastKeyAt = Date.now() }
     window.addEventListener('resize', again)
-    window.addEventListener(AGENT_KEPT_EVENT, again)
+    window.addEventListener(AGENT_KEPT_EVENT, onKept)
+    window.addEventListener(SHARE_ATTEMPT_EVENT, onShare)
     window.addEventListener(GUEST_EDIT_EVENT, onEdit)
+    window.addEventListener('pointerdown', down, true)
+    window.addEventListener('pointerup', up, true)
+    window.addEventListener('pointercancel', up, true)
+    window.addEventListener('keydown', key, true)
     return () => {
       clearTimeout(pause)
-      window.removeEventListener('resize', again); window.removeEventListener(AGENT_KEPT_EVENT, again); window.removeEventListener(GUEST_EDIT_EVENT, onEdit)
+      window.removeEventListener('resize', again); window.removeEventListener(AGENT_KEPT_EVENT, onKept); window.removeEventListener(SHARE_ATTEMPT_EVENT, onShare)
+      window.removeEventListener(GUEST_EDIT_EVENT, onEdit)
+      window.removeEventListener('pointerdown', down, true); window.removeEventListener('pointerup', up, true); window.removeEventListener('pointercancel', up, true)
+      window.removeEventListener('keydown', key, true)
     }
   }, [])
 
   const phone = matches('(max-width: 600px)')
   const covered = (open && !minimised && !matches('(min-width: 1000px)')) || listening()
-  const kept = loaded && guest && Boolean(read(agentKeptKey(shareId)))
   const thisSlate = opened.current.shareId === shareId
-  // a change made before the slate settled (it opening), or on another slate, does not count
-  const edited = loaded && guest && thisSlate && edit.current.shareId === shareId &&
-    editCounts({ openedAt: opened.current.at, editedAt: edit.current.at, now: Date.now() })
-  const reason = !shown && loaded ? nudgeReason({
+  const seen = loaded && Boolean(read(nudgeSeenKey(shareId)))
+  // a Keep on this page since the card last showed, or one kept before a reload on a slate it never showed on
+  const kept = loaded && guest && ((keptNow.current.shareId === shareId && keptNow.current.at > lastShown.current) ||
+    (!seen && Boolean(read(agentKeptKey(shareId)))))
+  const shared = loaded && guest && sharedNow.current.shareId === shareId && sharedNow.current.at > lastShown.current
+  // changes made before the slate settled (it opening), or on another slate, do not count
+  const edited = loaded && guest && thisSlate && edits.current.shareId === shareId &&
+    editCounts({ openedAt: opened.current.at, editedAt: edits.current.lastAt, now: Date.now(), edits: edits.current.count })
+  const now = Date.now()
+  const busy = !quietNow({ ...hands.current, now })
+  const state = loaded ? {
     guest,
     own: Boolean(user?.id && slate.userId === user.id),
     phone,
     covered,
-    seen: Boolean(read(nudgeSeenKey(shareId))),
+    seen,
+    session: sessionShowing(session.read(NUDGE_SESSION_KEY)),
     notes,
-    openNotes: opened.current.shareId === shareId ? opened.current.notes : notes,
+    openNotes: thisSlate ? opened.current.notes : notes,
     firstRun: slate.firstRun,
     board,
-    openedMs: opened.current.shareId === shareId ? Date.now() - opened.current.at : 0,
+    openedMs: thisSlate ? now - opened.current.at : 0,
     edited,
     kept,
-  }) : null
-  const due = reason !== null
-  // Right after a Keep: what saving brings today, as the meter says it (null: no meter, or it could not tell).
-  const [why, setWhy] = useState(null)
-  // the growth moment the nudge on screen is counted as (guest-save.mjs nudgeMoment): after a Keep, after an edit, or the others
-  const [moment, setMoment] = useState(null)
-  // Shown once per slate: marked as it shows, so a reload does not show it again.
+    shared,
+  } : null
+  const reason = !card && state ? nudgeReason({ ...state, busy }) : null
+  // due but under the guest's hand: asked again shortly, once their hands are off
+  const waiting = !card && !reason && state && busy && nudgeReason(state) !== null
   useEffect(() => {
-    if (!due) return
+    if (!waiting) return undefined
+    const timer = setTimeout(() => tick(n => n + 1), hands.current.pressed ? 400 : TYPING_QUIET_MS)
+    return () => clearTimeout(timer)
+  })
+
+  // Shown: marked as it shows (this slate's seen, the session's count), so a reload does not show it again.
+  useEffect(() => {
+    if (!reason) return
     write(nudgeSeenKey(shareId), today())
-    if (!kept) {
-      const counted = nudgeMoment(reason)
-      setWhy(null); setMoment({ shareId, name: counted, edit: reason === 'edit' }); setShown(true); reportPrompt(counted, 'shown'); return
+    session.write(NUDGE_SESSION_KEY, String((Number(session.read(NUDGE_SESSION_KEY)) || 0) + 1))
+    lastShown.current = Date.now()
+    const counted = nudgeMoment(reason)
+    if (reason !== 'kept') {
+      setCard({ shareId, reason, moment: counted, allowance: null }); reportPrompt(counted, 'shown'); return
     }
     const shownFor = shareId
     const show = (allowance) => {
       if (opened.current.shareId !== shownFor) return
-      setWhy({ shareId: shownFor, allowance })
-      setMoment({ shareId: shownFor, name: SAVE_AFTER_KEEP_MOMENT, edit: false })
-      setShown(true)
+      setCard({ shareId: shownFor, reason, moment: SAVE_AFTER_KEEP_MOMENT, allowance })
       reportPrompt(SAVE_AFTER_KEEP_MOMENT, 'shown')
     }
     if (Meteor.settings.public?.metered !== true) { show(null); return }
     Meteor.callAsync(CONSTANTS.methods.meter.agentAllowance).then(show, () => show(null))
-  }, [due])
+  }, [reason])
 
-  const [away, setAway] = useState(null)
+  // The one-click ways this card offers: Google where this server set it up, a passkey where browser and server can.
+  const google = providers.find(p => p.service === 'google') || null
+  const [passkeyHere, setPasskeyHere] = useState(false)
+  const showing = Boolean(card)
+  useEffect(() => {
+    if (!showing) return undefined
+    let live = true
+    passkeysAvailable().then(available => { if (live) setPasskeyHere(available === true) }, () => {})
+    return () => { live = false }
+  }, [showing])
+  // Save with a passkey: its email step, the device's prompt, and what went wrong
+  const [asking, setAsking] = useState(false)
+  const [email, setEmail] = useState('')
+  const [emailBad, setEmailBad] = useState(false)
+  const [waitingKey, setWaitingKey] = useState(false)
+  const [error, setError] = useState('')
+  useEffect(() => { setAsking(false); setEmail(''); setEmailBad(false); setError('') }, [card?.shareId, card?.reason])
+
   // Out of the way while the conversation or the Listening UI takes its place (back when they go).
-  if (!shown || !guest || !loaded || covered || away === shareId) return null
-  const afterKeep = why?.shareId === shareId
-  const counted = moment?.shareId === shareId ? moment : null
-  const words = afterKeep ? keptWords(why.allowance) : nudgeWords(returningGuest(read(NUDGE_FIRST_DAY_KEY), today()), Boolean(counted?.edit))
-  const dismiss = () => setAway(shareId)
+  if (!card || card.shareId !== shareId || !guest || !loaded || covered) return null
+  const afterKeep = card.reason === 'kept'
+  const moment = card.moment
+  const oneClick = Boolean(google || passkeyHere)
+  const words = oneClick
+    ? oneClickWords({ reason: card.reason, allowance: card.allowance })
+    : afterKeep ? keptWords(card.allowance) : nudgeWords(returningGuest(read(NUDGE_FIRST_DAY_KEY), today()), card.reason === 'edit')
+  const dismiss = () => setCard(null)
+  const clicked = (offer) => { if (moment) reportPrompt(moment, 'clicked', offer) }
+  const continueWithGoogle = () => {
+    clicked('google')
+    if (moment) session.write(SAVE_PENDING_KEY, pendingSave(moment, 'google', Date.now()))
+    // back to this slate once signed in; the guest's slates come along (social-signin.js)
+    startSocialSignIn(google, { next: `${pathname}${search || ''}`, phone: phoneView })
+  }
+  const askPasskey = () => { clicked('passkey'); setError(''); setAsking(true) }
+  const savePasskey = async (event) => {
+    event.preventDefault()
+    if (waitingKey) return
+    const address = email.trim()
+    if (!looksLikeEmail(address)) { setEmailBad(true); return }
+    setEmailBad(false); setError(''); setWaitingKey(true)
+    if (moment) session.write(SAVE_PENDING_KEY, pendingSave(moment, 'passkey', Date.now()))
+    try {
+      // the guest's own account is saved in place, with a passkey made on this device: its slates stay
+      const sent = await saveAccountWithPasskey({ email: address })
+      const after = afterGuestSave({ sent: sent === true, email: address, passkey: true })
+      dismiss()
+      setGlobalMessage({
+        visible: true, text: after.text, severity: 'info', autoHide: 60000,
+        ...(after.resend && { action: { label: AFTER_SAVE_WORDS.resend, run: () => Meteor.callAsync(CONSTANTS.methods.users.sendVerification).catch(() => {}) } }),
+      })
+    } catch (err) {
+      session.remove(SAVE_PENDING_KEY)
+      const text = browserErrorText(err)
+      if (text) setError(text)
+    } finally {
+      setWaitingKey(false)
+    }
+  }
+  const moreWays = () => { dismiss(); clicked('sign-up'); saveYourWork() }
+  const big = { textTransform: 'none', fontWeight: 600, minHeight: phone ? 44 : 36, justifyContent: 'center' }
+
   // On a canvas it sits in the corner dock (CanvasCornerDock.jsx), nearest Undo/Redo, below Listen to a call;
   // elsewhere in its own fixed place.
   return <CornerDockItem order={DOCK_ORDER.guestSave} fallback={{ position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 72px)', zIndex: 1250 }}>
-  <Paper elevation={4} role="region" aria-label={words.title} data-guest-save-nudge={afterKeep ? 'kept' : ''} data-guest-save-moment={counted?.name || ''}
-    sx={{ width: 320, maxWidth: 'min(100%, calc(100vw - 32px))', p: 2, borderRadius: 2 }}>
+  <Paper elevation={4} role="region" aria-label={words.title} data-guest-save-nudge={afterKeep ? 'kept' : ''} data-guest-save-moment={moment || ''}
+    data-guest-save-one-click={oneClick ? '' : undefined}
+    sx={{
+      width: phone ? 'calc(100vw - 32px)' : 320, maxWidth: 'min(100%, calc(100vw - 32px))', p: 2, borderRadius: 2,
+      animation: 'sbSaveNudgeIn .22s ease-out',
+      '@keyframes sbSaveNudgeIn': { from: { opacity: 0, transform: 'translateY(8px)' }, to: { opacity: 1, transform: 'none' } },
+      '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
+    }}>
     <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
       <Typography variant="subtitle2" component="h2" sx={{ flex: 1, fontWeight: 700 }}>{words.title}</Typography>
       <IconButton size="small" aria-label="Close" onClick={dismiss} sx={{ mt: -.5, mr: -.5 }}><Close fontSize="small" /></IconButton>
     </Box>
     <Typography variant="body2" color="text.secondary" sx={{ mt: .5 }}>{words.body}</Typography>
-    <Box sx={{ display: 'flex', gap: 1, mt: 1.5 }}>
+    {oneClick ? <Box sx={{ display: 'grid', gap: 1, mt: 1.5 }}>
+      {google && <Button variant="outlined" color="inherit" fullWidth data-guest-save-google="" startIcon={<GoogleMark />}
+        onClick={continueWithGoogle} sx={{ ...big, borderColor: 'divider', bgcolor: 'background.paper' }}>{ONE_CLICK_COPY.google}</Button>}
+      {passkeyHere && !asking && <Button variant={google ? 'outlined' : 'contained'} fullWidth data-guest-save-passkey="" startIcon={<KeyIcon />}
+        onClick={askPasskey} sx={big}>{ONE_CLICK_COPY.passkey}</Button>}
+      {passkeyHere && asking && <Box component="form" noValidate onSubmit={savePasskey} data-guest-save-passkey-form="" sx={{ display: 'grid', gap: 1 }}>
+        <TextField size="small" type="email" autoComplete="email" inputMode="email" autoFocus fullWidth
+          label={ONE_CLICK_COPY.passkeyEmail} value={email} onChange={(e) => { setEmail(e.target.value); setEmailBad(false) }}
+          error={emailBad} helperText={emailBad ? 'Enter a valid email address.' : undefined} />
+        <Button type="submit" variant="contained" fullWidth disabled={waitingKey} startIcon={<KeyIcon />} data-guest-save-passkey-go="" sx={big}>
+          {waitingKey ? ONE_CLICK_COPY.passkeyWaiting : ONE_CLICK_COPY.passkeyGo}</Button>
+      </Box>}
+      {error && <Typography variant="body2" color="error" role="alert">{error}</Typography>}
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1 }}>
+        <Button size="small" data-guest-save-nudge-save="" sx={{ textTransform: 'none' }} onClick={moreWays}>{ONE_CLICK_COPY.more}</Button>
+        <Button size="small" color="inherit" data-guest-save-nudge-later="" sx={{ textTransform: 'none', color: 'text.secondary' }} onClick={dismiss}>{ONE_CLICK_COPY.later}</Button>
+      </Box>
+    </Box> : <Box sx={{ display: 'flex', gap: 1, mt: 1.5 }}>
       <Button size="small" variant="contained" data-guest-save-nudge-save="" sx={{ textTransform: 'none' }}
-        onClick={() => { dismiss(); if (!afterKeep && counted?.name) reportPrompt(counted.name, 'clicked', 'sign-up'); if (afterKeep) reportPrompt(SAVE_AFTER_KEEP_MOMENT, 'clicked', 'sign-up'); saveYourWork() }}>{NUDGE_COPY.save}</Button>
+        onClick={moreWays}>{NUDGE_COPY.save}</Button>
       <Button size="small" data-guest-save-nudge-later="" sx={{ textTransform: 'none' }} onClick={dismiss}>{NUDGE_COPY.later}</Button>
-    </Box>
+    </Box>}
   </Paper>
   </CornerDockItem>
 }

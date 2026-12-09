@@ -38,6 +38,7 @@ import Box from '@mui/material/Box'
 import CONSTANTS from '../../../api/common/constants'
 import { Permissions, SlateAccess, Slates } from '../../../api/common/models'
 import PublishStatus from '../library/PublishStatus'
+import { markShareAttempt } from '../GuestSaveNudge'
 import { publishKindFor } from '../library/libraryCopy.mjs'
 import { libraryInfographicsHere } from '../../../api/common/infographics/flag.mjs'
 import LinkProtection from './LinkProtection'
@@ -231,6 +232,15 @@ export default function SlateSharing({ slate }) {
   const [copied, setCopied] = useState(null)
   // however Share was closed, the next opening starts plain
   useEffect(() => { if (!openShareDialog) { setShareAsk(null); setCopied(null) } }, [openShareDialog])
+  // A guest who opened Share on their own slate and closed it tried to share it: the save nudge may ask once more then
+  // (GuestSaveNudge markShareAttempt, guest-save.mjs nudgeReason 'share'). Members are never told.
+  const shareWasOpen = React.useRef(false)
+  useEffect(() => {
+    if (openShareDialog) { shareWasOpen.current = true; return }
+    if (!shareWasOpen.current) return
+    shareWasOpen.current = false
+    if (ownSlate && ownSlate.userId === Meteor.userId()) markShareAttempt(slate?.shareId)
+  }, [openShareDialog])
 
   // "Run it with your team" (team-start.mjs): a copy opened from slatebox.com's team link (?team=1) opens with Share at
   // its team step, once: the flag leaves the address first, so a reload or Back never asks again. The person's own slate

@@ -7,6 +7,8 @@ import {
   AGENT_KEPT_EVENT, SAVE_AFTER_KEEP_MOMENT, agentKeptKey, keptWords,
   EDIT_BODY, EDIT_EVENTS, EDIT_PAUSE_MS, EDIT_SETTLE_MS, GUEST_EDIT_EVENT, SAVE_AFTER_EDIT_MOMENT, SAVE_NUDGE_MOMENT, editCounts, isPersonEdit,
   PHONE_RULES, nudgeMoment, nudgeReason,
+  EDIT_GROUP_MS, NUDGE_EDITS, NUDGE_SESSION_KEY, ONE_CLICK_COPY, ONE_CLICK_OFFERS, SAVE_AFTER_SHARE_MOMENT, SAVE_PENDING_KEY, SAVE_PENDING_MS,
+  SHARE_ATTEMPT_EVENT, TYPING_QUIET_MS, editTally, oneClickWords, pendingSave, quietNow, readPendingSave, sessionShowing,
   GUEST_AGENT_REASON, NUDGE_COPY, NUDGE_FIRST_RUN_MS, NUDGE_NOTES, SAVE_TO_ASK_MESSAGE, isGuestRefusal, nudgeDue, nudgeSeenKey, opensFilled,
   nudgeWords, returningGuest, savedSince, slateNoteCount,
 } from '../web/app/imports/api/common/guest-save.mjs'
@@ -168,9 +170,13 @@ test('the nudge after a Keep: right away, once per slate, a phone too, never for
   assert.equal(nudgeDue({ ...base }), false)
   assert.equal(nudgeDue({ ...base, kept: true }), true)
   assert.equal(nudgeDue({ ...base, board: true, kept: true }), true)
-  for (const off of [{ guest: false }, { own: false }, { covered: true }, { seen: true }]) {
+  for (const off of [{ guest: false }, { own: false }, { covered: true }, { busy: true }, { session: null }]) {
     assert.equal(nudgeDue({ ...base, kept: true, ...off }), false, JSON.stringify(off))
   }
+  // t69 (2026-12-09): a fresh Keep is a later meaningful moment: it asks again on a slate where the card showed before,
+  // as the session's second showing (the component counts a Keep only when it is new since the card last showed)
+  assert.equal(nudgeReason({ ...base, kept: true, seen: true }), 'kept')
+  assert.equal(nudgeReason({ ...base, kept: true, session: 'second' }), 'kept')
   // a phone asks after a Keep too (PHONE_RULES), still never over the conversation
   assert.equal(nudgeReason({ ...base, kept: true, phone: true }), 'kept')
   assert.equal(nudgeDue({ ...base, kept: true, phone: true, covered: true }), false)
@@ -200,18 +206,23 @@ test('the nudge after a Keep: both conversations mark it, the nudge asks with th
   const nudge = read('web/app/imports/ui/components/GuestSaveNudge.jsx')
   // a guest only, kept in local storage (a Keep may reload the page), and said to a nudge already on the page
   assert.match(nudge, /export function markAgentKept\(shareId\) \{[\s\S]*?if \(!shareId \|\| Meteor\.user\(\)\?\.isAnonymous !== true\) return\n\s*write\(agentKeptKey\(shareId\), today\(\)\)\n\s*window\.dispatchEvent\(new CustomEvent\(AGENT_KEPT_EVENT/)
-  assert.match(nudge, /window\.addEventListener\(AGENT_KEPT_EVENT, again\)/)
-  assert.match(nudge, /const kept = loaded && guest && Boolean\(read\(agentKeptKey\(shareId\)\)\)/)
-  assert.match(nudge, /\n    kept,\n  \}\)/)
-  // the seen mark first (once per slate), then the meter's numbers (none off Cloud), then shown is counted
-  assert.match(nudge, /write\(nudgeSeenKey\(shareId\), today\(\)\)\n\s*if \(!kept\)/)
+  assert.match(nudge, /window\.addEventListener\(AGENT_KEPT_EVENT, onKept\)/)
+  // a Keep new since the card last showed, or one kept before a reload on a slate the card never showed on
+  assert.match(nudge, /const kept = loaded && guest && \(\(keptNow\.current\.shareId === shareId && keptNow\.current\.at > lastShown\.current\) \|\|\n\s*\(!seen && Boolean\(read\(agentKeptKey\(shareId\)\)\)\)\)/)
+  assert.match(nudge, /\n    kept,\n    shared,\n  \} : null/)
+  // the seen mark first (once per slate) and the session's count, then the meter's numbers (none off Cloud), then shown
+  assert.match(nudge, /write\(nudgeSeenKey\(shareId\), today\(\)\)\n\s*session\.write\(NUDGE_SESSION_KEY, /)
   assert.match(nudge, /if \(Meteor\.settings\.public\?\.metered !== true\) \{ show\(null\); return \}\n\s*Meteor\.callAsync\(CONSTANTS\.methods\.meter\.agentAllowance\)\.then\(show, \(\) => show\(null\)\)/)
   assert.match(nudge, /reportPrompt\(SAVE_AFTER_KEEP_MOMENT, 'shown'\)/)
-  assert.match(nudge, /if \(afterKeep\) reportPrompt\(SAVE_AFTER_KEEP_MOMENT, 'clicked', 'sign-up'\); saveYourWork\(\)/)
-  assert.match(nudge, /const words = afterKeep \? keptWords\(why\.allowance\) : nudgeWords\(/)
+  // clicked: the moment that showed it, with the offer chosen (google, passkey, sign-up for More ways)
+  assert.match(nudge, /const clicked = \(offer\) => \{ if \(moment\) reportPrompt\(moment, 'clicked', offer\) \}/)
+  assert.match(nudge, /const moreWays = \(\) => \{ dismiss\(\); clicked\('sign-up'\); saveYourWork\(\) \}/)
+  assert.match(nudge, /: afterKeep \? keptWords\(card\.allowance\) : nudgeWords\(/)
+  assert.match(nudge, /oneClickWords\(\{ reason: card\.reason, allowance: card\.allowance \}\)/)
   assert.match(nudge, /data-guest-save-nudge=\{afterKeep \? 'kept' : ''\}/)
   // Not now and the close button still put it away; it never blocks (no dialog, no backdrop)
   assert.match(nudge, /data-guest-save-nudge-later="" sx=\{\{ textTransform: 'none' \}\} onClick=\{dismiss\}/)
+  assert.match(nudge, /data-guest-save-nudge-later="" sx=\{\{ textTransform: 'none', color: 'text\.secondary' \}\} onClick=\{dismiss\}/)
   assert.doesNotMatch(nudge, /<Dialog|Backdrop|Modal/)
   const native = read('web/app/imports/ui/components/NativeCanvasConversation.jsx')
   assert.match(native, /const kept=await keeping\n\s*\/\/[^\n]*\n\s*markAgentKept\(shareId\)/)
@@ -237,7 +248,7 @@ test('the nudge after the guest\'s own first change: once it settles, once per s
   // a phone asks after the guest's own change too (PHONE_RULES); still never over the conversation
   assert.equal(nudgeReason({ ...base, edited: true, phone: true }), 'edit')
   assert.equal(nudgeReason({ ...base, edited: true, phone: true, covered: true }), null)
-  for (const off of [{ guest: false }, { own: false }, { covered: true }, { seen: true }]) {
+  for (const off of [{ guest: false }, { own: false }, { covered: true }, { seen: true }, { busy: true }, { session: 'second' }, { session: null }]) {
     assert.equal(nudgeReason({ ...base, edited: true, ...off }), null, JSON.stringify(off))
     assert.equal(nudgeDue({ ...base, edited: true, ...off }), false, JSON.stringify(off))
   }
@@ -249,18 +260,33 @@ test('the nudge after the guest\'s own first change: once it settles, once per s
   assert.equal(GUEST_EDIT_EVENT, 'slatebox:guest-edit')
 })
 
-test('only the guest\'s own change counts: after the slate settles, and once they pause', () => {
+test('only the guest\'s own changes count: after the slate settles, the 2nd of them, and once they pause', () => {
   assert.equal(EDIT_SETTLE_MS, 3000)
   assert.equal(EDIT_PAUSE_MS, 1500)
+  // t69 (2026-12-09): the 2nd own change, not 1.5 s after the first (often a slip or a try, and the card came under the hand)
+  assert.equal(NUDGE_EDITS, 2)
   const openedAt = 100_000
   // no change, or one made while the slate was still opening (layout, fitting)
-  assert.equal(editCounts({ openedAt, editedAt: 0, now: openedAt + 60_000 }), false)
-  assert.equal(editCounts({ openedAt, editedAt: openedAt + EDIT_SETTLE_MS - 1, now: openedAt + 60_000 }), false)
-  // a change after it settled: not under the guest's hand, only once they pause
+  assert.equal(editCounts({ openedAt, editedAt: 0, now: openedAt + 60_000, edits: 2 }), false)
+  assert.equal(editCounts({ openedAt, editedAt: openedAt + EDIT_SETTLE_MS - 1, now: openedAt + 60_000, edits: 2 }), false)
+  // changes after it settled: the 2nd one, not under the guest's hand, only once they pause
   const editedAt = openedAt + EDIT_SETTLE_MS
-  assert.equal(editCounts({ openedAt, editedAt, now: editedAt + EDIT_PAUSE_MS - 1 }), false)
-  assert.equal(editCounts({ openedAt, editedAt, now: editedAt + EDIT_PAUSE_MS }), true)
+  assert.equal(editCounts({ openedAt, editedAt, now: editedAt + EDIT_PAUSE_MS, edits: 1 }), false, 'one change is not enough')
+  assert.equal(editCounts({ openedAt, editedAt, now: editedAt + EDIT_PAUSE_MS - 1, edits: 2 }), false)
+  assert.equal(editCounts({ openedAt, editedAt, now: editedAt + EDIT_PAUSE_MS, edits: 2 }), true)
+  assert.equal(editCounts({ openedAt, editedAt, now: editedAt + EDIT_PAUSE_MS }), false, 'no tally: nothing counts')
   assert.equal(editCounts(), false)
+  // the tally: changes while the slate settles are not counted; changes close together (a drag's moves, a word's
+  // letters) are one change; one after a gap is the next
+  let tally = editTally(undefined, openedAt + 1000, openedAt)
+  assert.deepEqual(tally, { count: 0, lastAt: 0 })
+  tally = editTally(tally, editedAt, openedAt)
+  assert.deepEqual(tally, { count: 1, lastAt: editedAt })
+  for (const step of [200, 400, 600, 1800]) tally = editTally(tally, editedAt + step, openedAt)
+  assert.deepEqual(tally, { count: 1, lastAt: editedAt + 1800 }, 'one burst is one change')
+  tally = editTally(tally, editedAt + 1800 + EDIT_GROUP_MS, openedAt)
+  assert.deepEqual(tally, { count: 2, lastAt: editedAt + 1800 + EDIT_GROUP_MS })
+  assert.deepEqual(editTally(tally, 0, openedAt), tally, 'no time: nothing')
   // the person's own edits; views (zoom, pan, cursors, presence) and the agent's own events are not
   for (const type of ['onNodeAdded', 'onNodeDeleted', 'onNodeTextChanged', 'onNodesMove', 'onNodeLinkAdded']) assert.equal(isPersonEdit(type), true, type)
   for (const type of ['onZoom', 'onCanvasMove', 'onMouseMoved', 'onCursorMoved', 'onPresenceChanged', 'onNodeAITextChanged', 'onSlateAISet', 'onSlateChanged', undefined, null, '']) {
@@ -287,14 +313,18 @@ test('every showing of the nudge is counted by the rule that showed it, and its 
   // the canvas tells it of a guest's own change only (a member is never told), and it asks again once the guest pauses
   assert.match(nudge, /export function markGuestEdit\(shareId, type\) \{[\s\S]*?if \(!shareId \|\| !isPersonEdit\(type\) \|\| Meteor\.user\(\)\?\.isAnonymous !== true\) return\n\s*window\.dispatchEvent\(new CustomEvent\(GUEST_EDIT_EVENT/)
   assert.match(nudge, /window\.addEventListener\(GUEST_EDIT_EVENT, onEdit\)/)
+  assert.match(nudge, /const tally = editTally\(edits\.current, at, opened\.current\.at\)/)
   assert.match(nudge, /pause = setTimeout\(again, EDIT_PAUSE_MS \+ 50\)/)
-  assert.match(nudge, /editCounts\(\{ openedAt: opened\.current\.at, editedAt: edit\.current\.at, now: Date\.now\(\) \}\)/)
-  assert.match(nudge, /\n    edited,\n    kept,\n  \}\) : null/)
-  // shown: every rule, once per slate (the seen mark first); the Keep's own count is unchanged
-  assert.match(nudge, /write\(nudgeSeenKey\(shareId\), today\(\)\)\n\s*if \(!kept\) \{\n\s*const counted = nudgeMoment\(reason\)\n\s*setWhy\(null\); setMoment\(\{ shareId, name: counted, edit: reason === 'edit' \}\); setShown\(true\); reportPrompt\(counted, 'shown'\); return\n\s*\}/)
-  // clicked: the rule that showed it, never counted twice for a Keep
-  assert.match(nudge, /if \(!afterKeep && counted\?\.name\) reportPrompt\(counted\.name, 'clicked', 'sign-up'\); if \(afterKeep\) reportPrompt\(SAVE_AFTER_KEEP_MOMENT, 'clicked', 'sign-up'\); saveYourWork\(\)/)
-  assert.match(nudge, /data-guest-save-moment=\{counted\?\.name \|\| ''\}/)
+  assert.match(nudge, /editCounts\(\{ openedAt: opened\.current\.at, editedAt: edits\.current\.lastAt, now: Date\.now\(\), edits: edits\.current\.count \}\)/)
+  assert.match(nudge, /\n    edited,\n    kept,\n    shared,\n  \} : null/)
+  // never under the guest's hand: a press held or a key just pressed waits, then asks again
+  assert.match(nudge, /const busy = !quietNow\(\{ \.\.\.hands\.current, now \}\)/)
+  assert.match(nudge, /const reason = !card && state \? nudgeReason\(\{ \.\.\.state, busy \}\) : null/)
+  assert.match(nudge, /window\.addEventListener\('pointerdown', down, true\)/)
+  assert.match(nudge, /window\.addEventListener\('keydown', key, true\)/)
+  // shown: every rule (the seen mark first, the session's count); the Keep's own count is unchanged
+  assert.match(nudge, /const counted = nudgeMoment\(reason\)\n\s*if \(reason !== 'kept'\) \{\n\s*setCard\(\{ shareId, reason, moment: counted, allowance: null \}\); reportPrompt\(counted, 'shown'\); return\n\s*\}/)
+  assert.match(nudge, /data-guest-save-moment=\{moment \|\| ''\}/)
   // the canvas's change events reach it, every one, in the same place the page marks an edit to save
   const canvas = read('web/app/imports/ui/pages/Canvas.jsx')
   assert.match(canvas, /import \{ markGuestEdit \} from '\.\.\/components\/GuestSaveNudge'/)
@@ -305,20 +335,127 @@ test('every showing of the nudge is counted by the rule that showed it, and its 
 
 // growth-dirs 2026-12-06: phones ask on the two rules where the guest made the slate theirs, never on the notes or time
 // rules (a phone opens slates in view mode, so those would ask people who are only looking), and the card renders there.
-test('on a phone: the nudge asks after a Keep or the guest\'s own change, never on notes or time alone', () => {
-  assert.deepEqual([...PHONE_RULES], ['kept', 'edit'])
+test('on a phone: the nudge asks after a Keep, a share tried or the guest\'s own changes, never on notes or time alone', () => {
+  assert.deepEqual([...PHONE_RULES], ['kept', 'share', 'edit'])
   const base = { guest: true, own: true, phone: true, notes: 0, openNotes: 0, openedMs: 0 }
   assert.equal(nudgeReason({ ...base, kept: true }), 'kept')
   assert.equal(nudgeReason({ ...base, notes: 1, edited: true }), 'edit')
   assert.equal(nudgeReason({ ...base, notes: 6 }), null)
   assert.equal(nudgeReason({ ...base, notes: 41, openNotes: 41, openedMs: NUDGE_FIRST_RUN_MS }), null)
   assert.equal(nudgeReason({ ...base, board: true, openedMs: NUDGE_FIRST_RUN_MS }), null)
-  for (const off of [{ guest: false }, { own: false }, { covered: true }, { seen: true }]) {
+  assert.equal(nudgeReason({ ...base, shared: true }), 'share')
+  for (const off of [{ guest: false }, { own: false }, { covered: true }, { busy: true }]) {
     assert.equal(nudgeReason({ ...base, kept: true, ...off }), null, JSON.stringify(off))
     assert.equal(nudgeReason({ ...base, edited: true, ...off }), null, JSON.stringify(off))
   }
+  assert.equal(nudgeReason({ ...base, edited: true, seen: true }), null)
   const nudge = read('web/app/imports/ui/components/GuestSaveNudge.jsx')
   // the card itself no longer hides on a phone (the rule decides), and it fits a phone's width
-  assert.match(nudge, /if \(!shown \|\| !guest \|\| !loaded \|\| covered \|\| away === shareId\) return null/)
+  assert.match(nudge, /if \(!card \|\| card\.shareId !== shareId \|\| !guest \|\| !loaded \|\| covered\) return null/)
   assert.match(nudge, /maxWidth: 'min\(100%, calc\(100vw - 32px\)\)'/)
+})
+
+// growth t69 (2026-12-09, launch day): 3 real sign-ups, all with Google or a passkey; 0 from the save nudge (shown 13
+// times, clicked once, then dropped in the sign-up dialog). The card now saves in one step, asks after the guest's 2nd own
+// change and never under their hand, at most once a session plus once more after a later meaningful moment.
+test('one-click save: at most once a session, plus once more after a Keep or a share tried', () => {
+  assert.equal(NUDGE_SESSION_KEY, 'slatebox:guest-save-nudge:session')
+  assert.deepEqual([0, null, '0', 1, '1', 2, 7].map(sessionShowing), ['first', 'first', 'first', 'second', 'second', null, null])
+  const base = { guest: true, own: true, notes: 6, openNotes: 0, openedMs: 10 * 60_000, edited: true }
+  // the first showing: any rule
+  assert.equal(nudgeReason({ ...base, session: 'first' }), 'edit')
+  // the second: only a Keep or a share tried, on this slate or another, even one it showed on before
+  assert.equal(nudgeReason({ ...base, session: 'second' }), null)
+  assert.equal(nudgeReason({ ...base, session: 'second', kept: true, seen: true }), 'kept')
+  assert.equal(nudgeReason({ ...base, session: 'second', shared: true, seen: true }), 'share')
+  // none left
+  assert.equal(nudgeReason({ ...base, session: null, kept: true }), null)
+  assert.equal(nudgeMoment('share'), SAVE_AFTER_SHARE_MOMENT)
+  assert.equal(SAVE_AFTER_SHARE_MOMENT, 'save-after-share')
+  assert.equal(SHARE_ATTEMPT_EVENT, 'slatebox:guest-share-attempt')
+})
+
+test('one-click save: never mid-drag or while typing', () => {
+  assert.equal(TYPING_QUIET_MS, 2500)
+  const now = 1_000_000
+  assert.equal(quietNow({ now }), true)
+  assert.equal(quietNow({ pressed: true, now }), false, 'a press held: a drag, a resize')
+  assert.equal(quietNow({ lastKeyAt: now - 100, now }), false, 'typing')
+  assert.equal(quietNow({ lastKeyAt: now - TYPING_QUIET_MS, now }), true)
+  for (const reason of ['kept', 'share', 'edit']) {
+    const state = { guest: true, own: true, kept: reason === 'kept', shared: reason === 'share', edited: reason === 'edit' }
+    assert.equal(nudgeReason(state), reason)
+    assert.equal(nudgeReason({ ...state, busy: true }), null, reason)
+  }
+  const nudge = read('web/app/imports/ui/components/GuestSaveNudge.jsx')
+  // due but busy: asked again once the hands are off
+  assert.match(nudge, /const waiting = !card && !reason && state && busy && nudgeReason\(state\) !== null/)
+  assert.match(nudge, /setTimeout\(\(\) => tick\(n => n \+ 1\), hands\.current\.pressed \? 400 : TYPING_QUIET_MS\)/)
+})
+
+test('one-click save: the words, plain and honest, agent not AI, no prices', () => {
+  assert.deepEqual(oneClickWords(), {
+    title: 'Keep this slate. Free, one click.',
+    body: 'Right now it lives in this browser only. Save it to open it on any device and invite your team.',
+  })
+  assert.equal(oneClickWords({ reason: 'share' }).body, 'Save it so this slate and the links you share stay yours.')
+  const allowance = { tier: 'guest', perDay: 10, savedPerDay: 13 }
+  assert.match(oneClickWords({ reason: 'kept', allowance }).body, / You'll also get 13 agent requests a day instead of 10\.$/)
+  assert.doesNotMatch(oneClickWords({ reason: 'edit', allowance }).body, /agent requests/)
+  assert.doesNotMatch(oneClickWords({ reason: 'kept', allowance: { ...allowance, paused: true } }).body, /agent requests/)
+  assert.deepEqual([ONE_CLICK_COPY.google, ONE_CLICK_COPY.passkey, ONE_CLICK_COPY.more, ONE_CLICK_COPY.later],
+    ['Continue with Google', 'Save with a passkey', 'More ways', 'Not now'])
+  for (const words of [...Object.values(ONE_CLICK_COPY), oneClickWords({ reason: 'kept', allowance }).body]) {
+    assert.doesNotMatch(words, /\bAI\b|\$|\bPro\b|price|month|unlimited|colour|organis/i, words)
+  }
+})
+
+test('one-click save: a save started from the card is kept for the tab and counted once it ends', () => {
+  assert.deepEqual([...ONE_CLICK_OFFERS], ['google', 'passkey'])
+  const at = 5_000_000
+  const kept = pendingSave('save-after-edit', 'google', at)
+  assert.deepEqual(readPendingSave(kept, at + 1000), { moment: 'save-after-edit', offer: 'google' })
+  assert.equal(readPendingSave(kept, at + SAVE_PENDING_MS + 1), null, 'stale')
+  assert.equal(readPendingSave(kept, at - 1), null)
+  assert.equal(readPendingSave(pendingSave('save-nudge', 'sign-up', at), at), null, 'the dialog converts by the server')
+  for (const junk of [null, '', '{', '{"offer":"google","at":5}', JSON.stringify({ moment: '', offer: 'google', at })]) assert.equal(readPendingSave(junk, at), null, String(junk))
+  const nudge = read('web/app/imports/ui/components/GuestSaveNudge.jsx')
+  assert.match(nudge, /SAVE_PENDING_KEY, pendingSave\(moment, 'google', Date\.now\(\)\)\)\n\s*\/\/[^\n]*\n\s*startSocialSignIn\(google, \{ next: `\$\{pathname\}\$\{search \|\| ''\}`, phone: phoneView \}\)/)
+  assert.match(nudge, /SAVE_PENDING_KEY, pendingSave\(moment, 'passkey', Date\.now\(\)\)\)/)
+  assert.match(nudge, /const sent = await saveAccountWithPasskey\(\{ email: address \}\)/)
+  // a failed passkey save is not counted
+  assert.match(nudge, /\} catch \(err\) \{\n\s*session\.remove\(SAVE_PENDING_KEY\)/)
+  // the saved account says it ended, once
+  assert.match(nudge, /if \(!user\?\.id \|\| user\.guest\) return\n\s*const pending = readPendingSave\(session\.read\(SAVE_PENDING_KEY\), Date\.now\(\)\)\n\s*session\.remove\(SAVE_PENDING_KEY\)\n\s*if \(pending\) reportSaveConverted\(pending\.moment, pending\.offer\)/)
+  const report = read('web/app/imports/ui/components/billing/report-prompt.js')
+  assert.match(report, /export function reportSaveConverted\(moment, offer, retryMs = 5000\)/)
+  assert.match(report, /Meteor\.callAsync\('growth\.prompt', \{ moment, stage: 'converted', offer \}\)/)
+  assert.match(SAVE_PENDING_KEY, /^slatebox:/)
+})
+
+test('one-click save: the card reuses the app\'s own sign-in, offers only what this server has, and suits a phone and reduced motion', () => {
+  const nudge = read('web/app/imports/ui/components/GuestSaveNudge.jsx')
+  // the same Google sign-in as the dialog (its guest hand-over) and the same passkey save (the guest account in place)
+  assert.match(nudge, /import \{ startSocialSignIn \} from '\.\.\/\.\.\/api\/client\/social-signin'/)
+  assert.match(nudge, /import \{ useSocialProviders \} from '\.\.\/social\/SocialSignIn'/)
+  assert.match(nudge, /import \{ passkeysAvailable, saveAccountWithPasskey \} from '\.\.\/passkeys\/passkeys'/)
+  // Google only where this server set it up (none under SSO only), a passkey only where browser and server can;
+  // neither: the old Save your work button (no dead controls)
+  assert.match(nudge, /const google = providers\.find\(p => p\.service === 'google'\) \|\| null/)
+  assert.match(nudge, /passkeysAvailable\(\)\.then\(available => \{ if \(live\) setPasskeyHere\(available === true\) \}/)
+  assert.match(nudge, /const oneClick = Boolean\(google \|\| passkeyHere\)/)
+  assert.match(nudge, /\{google && <Button [^\n]*data-guest-save-google=""/)
+  assert.match(nudge, /data-guest-save-passkey=""/)
+  assert.match(nudge, /onClick=\{moreWays\}>\{NUDGE_COPY\.save\}<\/Button>/)
+  // reduced motion: no entrance movement; a phone: full-width buttons, 44px targets, the card fits the screen
+  assert.match(nudge, /'@media \(prefers-reduced-motion: reduce\)': \{ animation: 'none' \}/)
+  assert.match(nudge, /minHeight: phone \? 44 : 36/)
+  assert.match(nudge, /maxWidth: 'min\(100%, calc\(100vw - 32px\)\)'/)
+  assert.match(nudge, /type="email" autoComplete="email" inputMode="email"/)
+  assert.doesNotMatch(nudge, /<Dialog|Backdrop|Modal/)
+  // a share tried: the Share dialog closed on the guest's own slate
+  const sharing = read('web/app/imports/ui/components/slate/SlateSharing.jsx')
+  assert.match(sharing, /import \{ markShareAttempt \} from '\.\.\/GuestSaveNudge'/)
+  assert.match(sharing, /if \(ownSlate && ownSlate\.userId === Meteor\.userId\(\)\) markShareAttempt\(slate\?\.shareId\)/)
+  assert.match(nudge, /export function markShareAttempt\(shareId\) \{[\s\S]*?if \(!shareId \|\| Meteor\.user\(\)\?\.isAnonymous !== true\) return\n\s*window\.dispatchEvent\(new CustomEvent\(SHARE_ATTEMPT_EVENT/)
 })
