@@ -124,3 +124,26 @@ export function seedOnce({ lease, name, build, seed, retryMs = 10_000, giveUpMs 
   settled.catch(() => settleFirst(false))
   return { first, settled }
 }
+
+/**
+ * This server's build, the same on every server started from one image and different for the next one. The Docker
+ * build has no .git, so Meteor.gitCommitHash is undefined on Slatebox Cloud and self-host; a build keyed on the pod
+ * would never match and every server would seed again, one after another. The server program's app.js (its size and
+ * modified time, fixed in the image layer; rebuilt by `meteor run` on every change) names the build instead.
+ *   env         SLATEBOX_BUILD, when set, wins
+ *   serverDir   the server program's folder (__meteor_bootstrap__.serverDir)
+ *   statSync    fs.statSync
+ *   commit      Meteor.gitCommitHash, the last resort before null
+ */
+export function bundleBuild({ env = {}, serverDir = null, statSync = null, commit = null } = {}) {
+  if (env.SLATEBOX_BUILD) return String(env.SLATEBOX_BUILD)
+  if (serverDir && statSync) {
+    try {
+      const stat = statSync(`${serverDir}/app/app.js`)
+      return `app.js:${stat.size}:${Math.round(stat.mtimeMs)}`
+    } catch {
+      // no app.js where Meteor keeps it: fall through
+    }
+  }
+  return commit || null
+}

@@ -28,7 +28,8 @@ import { migrateInfographicSlates } from './migrations/infographic-native.mjs'
 import { contentHash as libraryContentHash } from './library/snapshot.mjs'
 import { ensureLaunchIndexes } from './migrations/launch-indexes-001.mjs'
 import { isStopping } from './shutdown.mjs'
-import { createStartupLease, seedOnce } from './startup-lease.mjs'
+import { bundleBuild, createStartupLease, seedOnce } from './startup-lease.mjs'
+import { statSync } from 'fs'
 import { mountPhonePage, roomsRouter } from './rooms/meteor'
 import { ROOMS_PATH } from './rooms/http.mjs'
 import './bootstrap/all'
@@ -551,7 +552,7 @@ Meteor.startup(async () => {
     }
     const holder = `${process.env.HOSTNAME || 'server'}:${process.pid}`
     const lease = createStartupLease({ locks: MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection('startupLeases'), holder })
-    const build = Meteor.gitCommitHash || process.env.SLATEBOX_BUILD || holder
+    const build = bundleBuild({ env: process.env, serverDir: globalThis.__meteor_bootstrap__?.serverDir, statSync, commit: Meteor.gitCommitHash }) || holder
     const seeding = seedOnce({
       lease, name: 'library-seed', build, seed: seedLibrary,
       log: (what, error) => console.error('[library] seed lease', what, error?.message || ''),

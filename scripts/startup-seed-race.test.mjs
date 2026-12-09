@@ -15,7 +15,7 @@ import { validateWorkshop } from 'slateboxjs/workshops/model'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { catalogSamples } from 'slateboxjs/workshops/samples'
 import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
-import { createStartupLease, seedOnce } from '../web/app/server/startup-lease.mjs'
+import { bundleBuild, createStartupLease, seedOnce } from '../web/app/server/startup-lease.mjs'
 import { seedBuiltins } from '../web/app/server/library/builtins.mjs'
 import { insertVersionOnce } from '../web/app/server/library/seed-insert.mjs'
 import { COURSE_PACK_PREFIX, seedCoursePack } from '../web/app/server/learn/course-pack.mjs'
@@ -254,4 +254,21 @@ test('a slate made again under a removed slate\'s id takes over its event row in
   assert.equal(events.docs[0]._id, 'crs1:1')
   assert.equal(events.docs[0].at, made.slate.lastSaved ?? events.docs[0].at)
   assert.ok(events.docs[0].at > 1, 'the row is the new slate\'s')
+})
+
+test('the build is the same on every server of one image (no .git in the image) and changes with the next image', () => {
+  const image = (size, mtimeMs) => (path) => {
+    assert.equal(path, '/opt/bundle/bundle/programs/server/app/app.js')
+    return { size, mtimeMs }
+  }
+  const serverDir = '/opt/bundle/bundle/programs/server'
+  const podA = bundleBuild({ env: { HOSTNAME: 'pod-a' }, serverDir, statSync: image(80439875, 1765224600000.4) })
+  const podB = bundleBuild({ env: { HOSTNAME: 'pod-b' }, serverDir, statSync: image(80439875, 1765224600000.4) })
+  assert.ok(podA)
+  assert.equal(podA, podB, 'two servers of one image share the build, so the second skips a seeded build')
+  assert.notEqual(bundleBuild({ serverDir, statSync: image(80440001, 1765300000000) }), podA, 'the next image is a new build')
+  assert.equal(bundleBuild({ env: { SLATEBOX_BUILD: 'v2.17.13' }, serverDir, statSync: image(1, 1) }), 'v2.17.13')
+  const missing = () => { throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }) }
+  assert.equal(bundleBuild({ serverDir, statSync: missing, commit: 'abc123' }), 'abc123')
+  assert.equal(bundleBuild({ serverDir, statSync: missing }), null)
 })
