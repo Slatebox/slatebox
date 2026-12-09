@@ -1,8 +1,9 @@
 // Install registrations (Slatebox Cloud only): the people who chose, at the end of `npx slatebox
-// install`, to tell Slatebox who they are. Opt-in only. There is no anonymous ping: an install that
-// did not opt in sends nothing, and a self-hosted server never sends anything itself (only the
-// installer does, once at the install and once at each `slatebox upgrade` while opted in), except
-// feedback a person chooses to send to Slatebox (server/feedback/relay.mjs); admins can turn that off.
+// install`, to tell Slatebox who they are. Opt-in only: an install that did not opt in sends no
+// registration, and a self-hosted server never sends one itself (only the installer does, once at the
+// install and once at each `slatebox upgrade` while opted in). The anonymous install count, with no
+// email or name and off with --no-telemetry, is apart: pings-core.mjs. So is feedback a person
+// chooses to send to Slatebox (server/feedback/relay.mjs); admins can turn that off.
 //
 // What a registration holds, and nothing more:
 //   installId   a random id the installer made (a UUID), not derived from the computer

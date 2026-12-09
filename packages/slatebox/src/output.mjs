@@ -45,6 +45,9 @@ export class Output {
 
   /** A step in progress, for both audiences. */
   step(id, status, detail = '') {
+    // The last step begun, and the one that failed: the install count names it when an install fails (telemetry.mjs).
+    if (status === 'start') this.lastStep = id
+    if (status === 'fail') this.failedStep = id
     this.event({ event: 'step', id, status, ...(detail ? { detail } : {}) })
     if (this.listener) return this.listener.step(id, status, this.redactor.redact(detail || id))
     if (!this.json || this.debugOn) {

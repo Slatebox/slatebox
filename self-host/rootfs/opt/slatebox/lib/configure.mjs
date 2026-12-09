@@ -11,7 +11,7 @@ import {
 import { appSettings as ssoAppSettings, issuerFor, keycloakEnv, ssoMode } from './sso.mjs'
 import { operatorAI } from './ai-config.mjs'
 import { phoneSettings, ssoAdminWithTunnel } from './phones.mjs'
-import { DATABASE_SETTINGS, PROVIDER_KEY, SETTINGS as KNOWN, auditRetention, reviewRetention, runtimeFacts } from './settings.mjs'
+import { DATABASE_SETTINGS, PROVIDER_KEY, SETTINGS as KNOWN, auditRetention, reviewRetention, runtimeFacts, telemetrySetting } from './settings.mjs'
 
 // Payments and metering run only on Slatebox Cloud, under its signed license: a self-hosted
 // Slatebox is never a paid service, so its settings cannot switch them on.
@@ -305,6 +305,9 @@ function main() {
   // How long signed-off diagram versions are kept (settings.attestations.retentionDays).
   const reviews = reviewRetention(setting('SLATEBOX_REVIEW_RETENTION_DAYS'))
   if (reviews.problem) throw new Plain(reviews.problem)
+  // The anonymous install count: on unless SLATEBOX_TELEMETRY=0 or DO_NOT_TRACK=1 (settings.selfHosted.telemetry).
+  const telemetry = telemetrySetting({ telemetry: setting('SLATEBOX_TELEMETRY'), doNotTrack: setting('DO_NOT_TRACK'), method: setting('SLATEBOX_INSTALL_METHOD') })
+  if (telemetry.problem) throw new Plain(telemetry.problem)
 
   // Every setting is valid. Only now is anything written.
   for (const dir of [RUN, TMP_DIR, ...(externalMongo ? [] : [DB_DIR]), ...(sso.enabled ? [KEYCLOAK_DATA, join(RUN, 'keycloak-tmp')] : [])]) {
@@ -349,6 +352,8 @@ function main() {
   settings.audit = { ...settings.audit, retentionDays: retention.days }
   settings.attestations = { ...settings.attestations, retentionDays: reviews.days }
   settings.selfHosted.updates = { mode: updates.mode, ...(updates.feed ? { feedUrl: updates.feed } : {}), ...runtimeFacts() }
+  // Rendered here, so SLATEBOX_SETTINGS cannot turn the install count on past SLATEBOX_TELEMETRY or DO_NOT_TRACK.
+  settings.selfHosted.telemetry = { ...(settings.selfHosted.telemetry && typeof settings.selfHosted.telemetry === 'object' ? settings.selfHosted.telemetry : {}), on: telemetry.on, method: telemetry.method }
   if (ai.on) {
     settings.selfHosted.workshopAI = true
   } else if (settings.selfHosted.workshopAI !== true) {
@@ -407,6 +412,7 @@ function main() {
     SLATEBOX_SIGNUP: phones.signup,
     SLATEBOX_UPDATES: updates.mode,
     SLATEBOX_UPDATE_FEED: updates.feed,
+    SLATEBOX_TELEMETRY: telemetry.on ? 'on' : 'off',
   }))
   if (!externalMongo) {
     writePrivate(MONGO_KEY_FILE, secrets.mongoKey + '\n', 0o400)
@@ -428,6 +434,7 @@ function main() {
   say(`Sign-up:   ${phones.summary.signup}`)
   say(`Library:   ${library.sync === 'off' ? 'the copy in this image only; nothing is fetched (SLATEBOX_LIBRARY_SYNC=off)' : `more from ${library.origin || 'app.slatebox.com'} when someone asks, else the copy in this image`}`)
   say(`Updates:   ${{ auto: 'checked on GitHub every 6 hours; applied as Admin › Updates says', notify: 'checked on GitHub every 6 hours; never applied by themselves (SLATEBOX_UPDATES=notify)', off: 'off: no update check leaves this server (SLATEBOX_UPDATES=off)' }[updates.mode]}`)
+  say(`Install count: ${telemetry.on ? 'on, an anonymous ping once a week (version, how it was started, OS, a random id, people as a range); off with SLATEBOX_TELEMETRY=0 or in Admin › Registration' : `off (${telemetry.why}): this server sends no install count`}`)
   if (ignoredLicenseSettings.length) say(`License:   ${ignoredLicenseSettings.join(' and ')} ignored: no longer needed, integrations are free on every install`)
   for (const line of ai.summary) say(line)
   const kekSource = {

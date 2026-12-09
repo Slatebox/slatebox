@@ -32,6 +32,10 @@ export const SETTINGS = Object.freeze([
   'SLATEBOX_AUDIT_RETENTION_DAYS',
   // How long signed-off diagram versions are kept, in days: 730 or more, or 0 to keep them until removed.
   'SLATEBOX_REVIEW_RETENTION_DAYS',
+  // The anonymous install count (web/app/server/installs/telemetry-core.mjs): SLATEBOX_TELEMETRY=0 (or off)
+  // stops the weekly "still running" ping for good; DO_NOT_TRACK=1 does the same. SLATEBOX_INSTALL_METHOD
+  // says how this container was started (npx, docker or compose), the installer and the compose file set it.
+  'SLATEBOX_TELEMETRY', 'SLATEBOX_INSTALL_METHOD',
 ])
 export const DATABASE_SETTINGS = Object.freeze(['MONGO_URL', 'MONGO_OPLOG_URL'])
 // One key variable per provider in SLATEBOX_AI_PROVIDERS (its keyEnv), never listed by name.
@@ -76,4 +80,18 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     process.exit(2)
   }
   process.stdout.write(`${JSON.stringify({ settings: [...SETTINGS, ...DATABASE_SETTINGS], providerKey: PROVIDER_KEY.source, commands: COMMANDS })}\n`)
+}
+
+// SLATEBOX_TELEMETRY, DO_NOT_TRACK and SLATEBOX_INSTALL_METHOD → settings.selfHosted.telemetry:
+// { on, method }. Off with SLATEBOX_TELEMETRY 0, off, false or no, or DO_NOT_TRACK set to anything but
+// empty, 0 or false. → { on, method } or { problem } (the sentence configure.mjs stops with).
+export const INSTALL_METHODS = Object.freeze(['npx', 'docker', 'compose'])
+export function telemetrySetting({ telemetry, doNotTrack, method } = {}) {
+  const t = typeof telemetry === 'string' ? telemetry.trim() : ''
+  if (t && !/^(0|1|on|off|true|false|yes|no)$/i.test(t)) return { problem: `SLATEBOX_TELEMETRY is on or off (received ${t.slice(0, 20)})` }
+  const m = typeof method === 'string' ? method.trim() : ''
+  if (m && !INSTALL_METHODS.includes(m)) return { problem: `SLATEBOX_INSTALL_METHOD is ${INSTALL_METHODS.join(', ')} (received ${m.slice(0, 20)})` }
+  const dnt = typeof doNotTrack === 'string' && doNotTrack.trim() !== '' && !/^(0|false)$/i.test(doNotTrack.trim())
+  const off = /^(0|off|false|no)$/i.test(t) || dnt
+  return { on: !off, method: m || 'docker', why: off ? (dnt && !/^(0|off|false|no)$/i.test(t) ? 'DO_NOT_TRACK' : 'SLATEBOX_TELEMETRY') : null }
 }

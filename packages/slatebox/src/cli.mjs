@@ -33,6 +33,7 @@ import { PHONES_USAGE, phoneLines, phonesCommand } from './phones.mjs'
 import { TUNNEL_USAGE, addressChange, tunnelCommand } from './tunnel.mjs'
 import { REGISTER_USAGE, readRegistration, refreshAfterUpgrade, registerCommand, registrationChoice, registrationStep } from './register.mjs'
 import { runAs, setRunAs } from './invocation.mjs'
+import { flushPings, planLine, sendPing, slateboxVersionOf, telemetryChoice, installIdFor, TELEMETRY_LINE } from './telemetry.mjs'
 
 const PKG = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
 
@@ -138,7 +139,14 @@ With --yes, --json, an agent, or nobody to ask, nothing is asked and nothing is 
                           how it was installed, this computer's OS and processor type, the
                           install size and a random install id, once (again at slatebox upgrade)
   --register-company <name>   --no-register (skip, and do not ask)
-  The server never sends anything. Remove it: slatebox register --off, or Admin › Registration.
+  The server never sends it again. Remove it: slatebox register --off, or Admin › Registration.
+
+Install count (anonymous, on by default): ${TELEMETRY_LINE}
+  It sends when an install starts, finishes (ok, or the step that failed) or is upgraded: the
+  Slatebox and installer versions, npx, this computer's OS and processor type, and a random id
+  made here. The server sends the same once a week, with its count of people as a range. No
+  email, host name or address. Off: --no-telemetry, SLATEBOX_TELEMETRY=0 or DO_NOT_TRACK=1 (the
+  server too), or Admin › Registration on the server. --telemetry turns it back on.
 
   --new-encryption-key    replace a lost SLATEBOX_KEY_ENCRYPTION_KEY over existing data
                           (keys people saved become unreadable; refused without it)
@@ -343,6 +351,11 @@ export async function main(argv, io = {}) {
     teamHealthAttempts: io.teamHealthAttempts, teamHealthDelay: io.teamHealthDelay,
     uid: io.uid, schedulerTimeout: io.schedulerTimeout, statfs: io.statfs, localPort: io.localPort, portFree: io.portFree, healthPoll: io.healthPoll, adminPoll: io.adminPoll,
   }
+  // The anonymous install count (telemetry.mjs): worked out again once the answers are known.
+  ctx.fromNpm = io.fromNpm
+  ctx.telemetryTimeout = io.telemetryTimeout
+  ctx.telemetryFlush = io.telemetryFlush
+  ctx.telemetry = telemetryChoice(ctx)
   // The wizard in the terminal is for the install (and its plan); every other command, and every
   // run that is not rich (src/ui/mode.mjs), keeps the plain line prompts.
   if (interactive && ['install', 'plan'].includes(positionals[0]) && !ctx.yes) {
@@ -354,6 +367,11 @@ export async function main(argv, io = {}) {
   ctx.emitPlan = plan => {
     // Moving an existing install to another address: what stops working, said in every plan.
     if (ctx.addressChange && plan.action !== 'claim' && !plan.warnings.includes(ctx.addressChange.warning)) plan.warnings.push(ctx.addressChange.warning)
+    // The install count, said in one line before anything is sent (telemetry.mjs).
+    if (['install', 'change', 'upgrade'].includes(plan.action) && plan.target !== 'export') {
+      const line = planLine(ctx.telemetry)
+      if (line) plan.telemetry = line
+    }
     out.event({ event: 'plan', ...plan })
     if (ctx.rich) {
       // The wizard shows the plan as its review (ctx.confirm); a plan only run shows it all here.
@@ -368,6 +386,16 @@ export async function main(argv, io = {}) {
     else out.say(`\n${text}\n`)
   }
   ctx.confirm = async plan => {
+    await approve(plan)
+    // The plan is approved: an install starts (once, and only for slatebox install).
+    if (ctx.telemetry?.on && ctx.command === 'install' && !ctx.planOnly && !ctx.telemetryStarted && ['install', 'change'].includes(plan.action) && plan.target !== 'export') {
+      ctx.telemetryStarted = true
+      ctx.telemetryInstallId = installIdFor(ctx.home, plan.name)
+      ctx.telemetryVersion = slateboxVersionOf(plan.image?.ref || ctx.answers?.image)
+      sendPing(ctx, { event: 'install_started', version: ctx.telemetryVersion, installId: ctx.telemetryInstallId })
+    }
+  }
+  const approve = async plan => {
     if (ctx.yes) return
     if (ctx.rich) {
       const local = plan.target === 'local' || plan.target === 'export'
@@ -388,8 +416,10 @@ export async function main(argv, io = {}) {
   try {
     const result = await dispatch(ctx, positionals, flags)
     ctx.prompt?.close()
+    await flushPings(ctx)
     return result ?? 0
   } catch (error) {
+    await telemetryFailed(ctx, error)
     if (ctx.rich && error instanceof InstallError) ctx.prompt.fatal(error)
     ctx.prompt?.close()
     if (ctx.rich && error instanceof InstallError) {
@@ -616,8 +646,27 @@ async function showSecretOnce(ctx, record, name) {
   ctx.stdout.write(`${value}\n`)
 }
 
+/**
+ * An install or upgrade that failed after it began: the install count says which step (or
+ * cancelled), then gives the ping a moment. Never throws.
+ */
+async function telemetryFailed(ctx, error) {
+  try {
+    const step = error instanceof InstallError && error.exitCode === EXIT.CANCELLED ? 'cancelled' : ctx.out.failedStep || ctx.out.lastStep || 'unknown'
+    if (ctx.telemetryStarted && !ctx.telemetryDone) {
+      ctx.telemetryDone = true
+      sendPing(ctx, { event: 'install_completed', outcome: 'fail', step, version: ctx.telemetryVersion, installId: ctx.telemetryInstallId })
+    } else if (ctx.telemetryUpgrade && !ctx.telemetryDone) {
+      ctx.telemetryDone = true
+      sendPing(ctx, { event: 'upgrade_completed', outcome: 'fail', step, version: ctx.telemetryUpgrade.version, installId: ctx.telemetryUpgrade.installId })
+    }
+    await flushPings(ctx)
+  } catch { /* the install count never changes how a run ends */ }
+}
+
 async function dispatch(ctx, positionals, flags) {
   const [command, sub, ...rest] = positionals
+  ctx.command = command
   switch (command) {
     case 'agent-prompt':
       ctx.stdout.write(AGENT_PROMPT)
@@ -666,6 +715,7 @@ async function dispatch(ctx, positionals, flags) {
         const prepared = await prepareAnswers(ctx, flags, positionals, revise)
         answers = prepared.answers
         ctx.answers = answers
+        ctx.telemetry = telemetryChoice(ctx, answers)
         // An existing install moving to another address: listed in the plan, and with --yes it also
         // takes --confirm-address-change (a person at the terminal approves the plan itself).
         ctx.addressChange = addressChange(prepared.record, answers)
@@ -686,6 +736,11 @@ async function dispatch(ctx, positionals, flags) {
         else if (!ctx.json) ctx.out.say(`Nothing was changed. To apply: ${runAs()} install ${flags.answers ? `--answers ${flags.answers} ` : ''}... (the same answers)${ctx.interactive ? '' : ' --yes'}`)
         return 0
       }
+      // The install finished (sent before the closing questions, which a person may leave with Ctrl-C).
+      if (ctx.telemetryStarted && !ctx.telemetryDone) {
+        ctx.telemetryDone = true
+        sendPing(ctx, { event: 'install_completed', outcome: 'ok', version: done.version || ctx.telemetryVersion, installId: ctx.telemetryInstallId })
+      }
       if (!done.nothingToChange) await ensureUpdater(ctx, ctx.record, flags)
       // The phone app: the outside check, and the pairing page with its QR code.
       const phones = done.target === 'export' ? [] : await phoneLines(ctx, answers)
@@ -705,7 +760,13 @@ async function dispatch(ctx, positionals, flags) {
       const { answers, errors } = resolveAnswers(collect({ record }), {})
       if (errors.length) throw new InstallError(EXIT.USAGE, 'The install record is not valid.', { fields: errors })
       const imageRef = upgradeImage(record, flags)
+      ctx.telemetry = telemetryChoice(ctx, answers)
+      if (ctx.telemetry.on) ctx.telemetryUpgrade = { version: slateboxVersionOf(imageRef), installId: installIdFor(ctx.home, record.name) }
       const done = await withRecordLock(ctx, record, () => applyTarget(ctx, answers, { record, imageRef, explicitContext: true, refresh: true }))
+      if (ctx.telemetryUpgrade && !ctx.telemetryDone) {
+        ctx.telemetryDone = true
+        if (!done.nothingToChange) sendPing(ctx, { event: 'upgrade_completed', outcome: 'ok', version: done.version || ctx.telemetryUpgrade.version, installId: ctx.telemetryUpgrade.installId })
+      }
       await ensureUpdater(ctx, ctx.record || record, flags)
       await upgradeRegistration(ctx, ctx.record || record, done)
       return finish(ctx, done, done.nothingToChange ? [`Already up to date: ${done.name} runs ${done.imageDigest}.`] : ['', `Upgraded. Slatebox is running at ${done.address} (${done.imageDigest}).`])

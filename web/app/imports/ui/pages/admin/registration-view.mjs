@@ -33,3 +33,21 @@ export async function removeAtCloud(view, { fetch, timeoutMs = 15000 }) {
     if (timer) clearTimeout(timer)
   }
 }
+
+// The anonymous install count's card on Admin › Registration (server/installs/telemetry-core.mjs).
+export const TELEMETRY_WORDS = Object.freeze({
+  title: 'Anonymous install count',
+  on: 'On: once a week this server tells Slatebox it is still running',
+  off: 'Off: this server sends no install count',
+  detail: 'Once a week, Slatebox gets only: the Slatebox version, how it was started (npx, docker or compose), the operating system and processor type, a random id this server made for itself, and how many people have an account here as a range (1, 2-10, 11-50 or 51+). No email, host name, address or slate. Slatebox keeps no IP address and deletes each ping after 180 days.',
+  locked: 'Off by this server\'s settings (SLATEBOX_TELEMETRY=0 or DO_NOT_TRACK=1 when it started). Remove that setting to turn it on here.',
+  development: 'Off in a development run.',
+})
+
+/** The card's fine print line for a status from telemetry.status. */
+export function telemetryNote(view) {
+  if (view?.why === 'setting') return TELEMETRY_WORDS.locked
+  if (view?.why === 'development') return TELEMETRY_WORDS.development
+  const last = view?.lastActiveAt ? ` Last sent ${new Date(view.lastActiveAt).toISOString().slice(0, 10)}.` : ''
+  return `${TELEMETRY_WORDS.detail}${last}`
+}

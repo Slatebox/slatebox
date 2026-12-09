@@ -256,6 +256,8 @@ const CONSTANTS = {
       // Opted-in install registrations (server/installs/registrations-meteor.js, Slatebox Cloud only)
       installRegistrations: 'admin.installRegistrations',
       removeInstallRegistration: 'admin.removeInstallRegistration',
+      // The anonymous install count's totals (server/installs/pings-meteor.js, Slatebox Cloud only)
+      installPings: 'admin.installPings',
       // The orphan photo sweep (server/upload-removal.js): a dry run unless apply
       orphanPhotos: 'admin.orphanPhotos',
       // Unlinked subscriptions (server/admin/unlinked-meteor.js): paid ones with no account or team
@@ -303,6 +305,11 @@ const CONSTANTS = {
     registration: {
       status: 'registration.status',
       forget: 'registration.forget',
+    },
+    // Admin › Registration on a self-hosted server: the anonymous install count's switch (server/installs/telemetry-meteor.js)
+    telemetry: {
+      status: 'telemetry.status',
+      set: 'telemetry.set',
     },
     // The growth funnel's browser reports (server/growth/meteor.js, Slatebox Cloud only)
     growth: {

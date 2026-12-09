@@ -176,6 +176,26 @@ npx slatebox register you@example.com     # optional: register this install with
 npx slatebox register --off               # remove the registration; nothing is sent again
 ```
 
+## Anonymous install count
+
+The plan says: *Sends an anonymous install count (version, OS, a random id). Turn off: --no-telemetry.*
+
+On by default, so we can tell whether anyone installs Slatebox and where installs fail. The
+installer sends `install_started` once you approve the plan, `install_completed` when it ends (ok,
+or the name of the step that failed) and `upgrade_completed` after `npx slatebox upgrade`. A
+running server sends `active` once a week. Each holds only: the event, the Slatebox version, the
+installer version (not from the server), how it was installed (`npx`, `docker` or `compose`), the
+operating system and processor type, a random install id (made here, kept in
+`~/.slatebox/installs/<name>/telemetry.json`; the server makes its own), and for `active` the
+number of people with an account as a range (1, 2-10, 11-50, 51+). No email, host name, address,
+team or slate. Slatebox Cloud keeps no IP address, adds only the country Cloudflare names, and
+deletes each ping after 180 days.
+
+Turn it off with `--no-telemetry` (or `telemetry: off` in an answers file), `SLATEBOX_TELEMETRY=0`
+or `DO_NOT_TRACK=1`: the install and its server then send nothing. An administrator can also turn
+the server's weekly ping off in **Admin › Registration**. A copy of the installer run from a git
+checkout never sends it. Details: [docs/install-telemetry.md](../../docs/install-telemetry.md).
+
 ## Registration (optional)
 
 At the end of the install, after the health checks, a person at the terminal is asked once for
@@ -187,7 +207,7 @@ asking. The environment and answers files never register.
 What is sent to Slatebox Cloud, once: the email, the company if you give one, the installer
 version, how it was installed (this computer, a server over SSH, or Kubernetes), this computer's
 operating system and processor type, the install size, and a random install id. It is sent again
-only when you run `npx slatebox upgrade` (the new version). The server itself never sends anything.
+only when you run `npx slatebox upgrade` (the new version). The server itself never sends it.
 
 The installer keeps a removal token in `~/.slatebox/installs/<name>/registration.json` (mode
 0600) and records what was sent in the server, where **Admin › Registration** shows it. Remove it
@@ -268,7 +288,8 @@ you confirm. The team stays where it was until you remove it there.
   command lines (`ps` can read those); they travel on standard input or in
   0600 files.
 - Re-running with the same answers changes nothing.
-- Nothing phones home. The installer contacts the image registry, Slatebox
+- Nothing else phones home. Apart from the anonymous install count above (off with
+  `--no-telemetry`), the installer contacts the image registry, Slatebox
   Cloud only when you ask for a team address or choose to register, and only
   with your consent get.docker.com; Slatebox itself contacts Cloudflare's tunnel when it has a
   team address, the certificate authority when you give a domain, and the AI

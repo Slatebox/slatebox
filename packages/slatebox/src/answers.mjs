@@ -8,6 +8,7 @@ import { normalizeProvider, PROVIDER_KINDS } from './ai/settings-adapter.mjs'
 import { teamAddressProblem, teamUrl } from './cloud.mjs'
 import { runAs } from './invocation.mjs'
 import { tunnelHostProblem } from './targets/cloudflare.mjs'
+import { envSaysOff } from './telemetry.mjs'
 
 export const TARGETS = ['local', 'ssh', 'k8s', 'export']
 export const SIZES = Object.freeze({
@@ -35,6 +36,8 @@ export const ANSWER_FLAGS = {
   // a file or a variable (or typed hidden), or made with a Cloudflare API token used once.
   'cloudflare-tunnel': 'string', 'cloudflare-tunnel-token-file': 'string', 'cloudflare-tunnel-token-env': 'string',
   'cloudflare-api-token-env': 'string', 'cloudflare-api-token-file': 'string',
+  // The anonymous install count (telemetry.mjs): --no-telemetry turns it off for this install and its server.
+  telemetry: 'boolean',
 }
 // Global flags that also have an environment form.
 const GLOBAL_ENV_FLAGS = { answers: 'string', json: 'boolean', agent: 'string', 'image-archive': 'string', home: 'string', debug: 'boolean', 'health-timeout': 'string', 'cloud-url': 'string' }
@@ -150,6 +153,7 @@ export function answersFromFlags(flags) {
   set('sso.adminPublic', flags['sso-admin-public'])
   set('mobile', flags.mobile)
   set('signup', flags.signup)
+  if (flags.telemetry !== undefined) set('telemetry', flags.telemetry ? 'on' : 'off')
   set('mail.urlFrom', flags['mail-url-from'])
   set('mail.from', flags['mail-from'])
   set('backups.to', flags.backups)
@@ -183,6 +187,9 @@ export function collect({ record, env = {}, file, flags = {} }) {
   if (file?.ssh && 'installDocker' in file.ssh) file = { ...file, ssh: Object.fromEntries(Object.entries(file.ssh).filter(([key]) => key !== 'installDocker')) }
   if (file) out = deepMerge(out, file)
   out = deepMerge(out, answersFromFlags(flags))
+  // SLATEBOX_TELEMETRY=0 or DO_NOT_TRACK=1 turn the install count off, as --no-telemetry does, and
+  // nothing else turns it back on (telemetry.mjs).
+  if (envSaysOff(env)) out.telemetry = 'off'
   return out
 }
 
@@ -311,6 +318,9 @@ export function resolveAnswers(partial, ctx = {}) {
   if (p.image) a.image = p.image
   if (a.image !== undefined && (typeof a.image !== 'string' || !IMAGE_REF.test(a.image))) err('image', 'an image reference, like ghcr.io/slatebox/slatebox:latest')
   if (p.acmeCa) a.acmeCa = p.acmeCa
+  // The anonymous install count: kept in the record only when it is off (on is the default).
+  if (p.telemetry !== undefined && p.telemetry !== null && p.telemetry !== 'on' && p.telemetry !== 'off') err('telemetry', 'on or off')
+  if (p.telemetry === 'off') a.telemetry = 'off'
 
   // --- target-specific sections
   if (a.target === 'ssh') {

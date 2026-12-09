@@ -180,6 +180,42 @@ function Tally({ title, rows, labels = null }) {
   )
 }
 
+const PING_METHODS = Object.freeze({ npx: 'npx slatebox install', docker: 'docker run', compose: 'docker compose' })
+
+// The anonymous install count (server/installs/pings-core.mjs): counts only, never a row.
+function InstallCount() {
+  const [data, setData] = useState(null)
+  const [error, setError] = useState(null)
+  useEffect(() => { Meteor.callAsync(CONSTANTS.methods.admin.installPings).then(setData, (e) => setError(e.reason || e.message)) }, [])
+  const steps = (rows) => (rows?.length ? rows.map((r) => `${r.value} ${num(r.count)}`).join(', ') : 'none')
+  return (
+    <Section id="install-count" title="Install count (anonymous)"
+      detail={`Installs that did not turn it off (--no-telemetry, SLATEBOX_TELEMETRY=0, DO_NOT_TRACK=1, or Admin › Registration on their server) say when an install starts, finishes or is upgraded, and a running server says so once a week. A random id per install, never a name, email or IP address; each ping is deleted after ${data?.retentionDays || 180} days.`}>
+      {error && <Alert severity="error" sx={{ mb: 1.5 }}>{error}</Alert>}
+      {!error && !data && <Skeleton variant="rounded" height={120} />}
+      {data && data.on === false && <Typography variant="body2" color="text.secondary">The install count is kept on Slatebox Cloud only.</Typography>}
+      {data && data.on && (
+        <Box data-installs-pings="">
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, 1fr)', sm: 'repeat(5, 1fr)' }, gap: 2, mb: 2 }}>
+            <Stat value={data.week.active} label="Running, last 7 days" note="sent the weekly ping" />
+            <Stat value={data.week.started} label="Installs started, 7 days" note={`${num(data.today.started)} today`} />
+            <Stat value={data.week.completed} label="Finished, 7 days" note={`${num(data.today.completed)} today`} />
+            <Stat value={data.week.failed} label="Failed, 7 days" note={`${num(data.today.failed)} today`} />
+            <Stat value={data.week.upgrades} label="Upgrades, 7 days" note={`${num(data.week.upgradeFailed)} failed`} />
+          </Box>
+          <Typography variant="body2" sx={{ mb: 1.5 }}>{`Failed at, 7 days: ${steps(data.week.failedSteps)}`}</Typography>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(4, 1fr)' }, gap: 2 }}>
+            <Tally title="Installed with" rows={data.byMethod} labels={PING_METHODS} />
+            <Tally title="Version running" rows={data.byVersion} />
+            <Tally title="People" rows={data.bySeats} />
+            <Tally title="Country" rows={data.byCountry} />
+          </Box>
+        </Box>
+      )}
+    </Section>
+  )
+}
+
 // The installs whose owners chose to register at the end of npx slatebox install (opt-in only).
 function Registrations() {
   const [data, setData] = useState(null)
@@ -209,7 +245,7 @@ function Registrations() {
   }
   return (
     <Section id="registrations" title="Registered installs"
-      detail={`People who chose to register at the end of npx slatebox install. Nobody else sends anything. Each one can remove theirs (slatebox register --off, Admin › Registration on their server, or the link in any email). A registration with no contact for ${data?.retentionDays ? Math.round(data.retentionDays / 365) : 2} years is deleted. Counts and the list are confirmed addresses only: an address not confirmed within a week is deleted.`}>
+      detail={`People who chose to register at the end of npx slatebox install. Nobody else sends an email or name. Each one can remove theirs (slatebox register --off, Admin › Registration on their server, or the link in any email). A registration with no contact for ${data?.retentionDays ? Math.round(data.retentionDays / 365) : 2} years is deleted. Counts and the list are confirmed addresses only: an address not confirmed within a week is deleted.`}>
       {error && <Alert severity="error" sx={{ mb: 1.5 }}>{error}</Alert>}
       {!error && !data && <Skeleton variant="rounded" height={120} />}
       {data && data.on === false && <Typography variant="body2" color="text.secondary">Registrations are kept on Slatebox Cloud only.</Typography>}
@@ -274,7 +310,7 @@ export default function Installs() {
 
   const sections = [...ADMIN_SECTIONS, ...(growthOn(Meteor.settings) ? CLOUD_SECTIONS : []), INSTALLS_SECTION]
   return (
-    <AppPage title="Installs" subtitle="How self-hosted Slatebox is picked up: the installs whose owners chose to register, and the download counts npm and GitHub publish for anyone. An install that did not register sends nothing.">
+    <AppPage title="Installs" subtitle="How self-hosted Slatebox is picked up: the anonymous install count, the installs whose owners chose to register, and the download counts npm and GitHub publish for anyone.">
       <Box component="nav" aria-label="Admin sections" sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 3 }} data-admin-sections="">
         {sections.map((section) => (
           <Button key={section.id} component={RouterLink} to={section.to} size="small" disableElevation
@@ -287,6 +323,7 @@ export default function Installs() {
         <Button size="small" startIcon={<Refresh />} onClick={load} disabled={busy}>Reload</Button>
         {data?.fetchedAt && <Typography variant="body2" color="text.secondary">Counted {when(data.fetchedAt)}. Counts refresh at most every 6 hours.</Typography>}
       </Box>
+      <Box sx={{ mb: 2 }}><InstallCount /></Box>
       <Box sx={{ mb: 2 }}><Registrations /></Box>
       {error && <Alert severity="error">{error}</Alert>}
       {!error && !data && <Skeleton variant="rounded" height={240} />}

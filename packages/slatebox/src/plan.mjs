@@ -8,7 +8,7 @@
  *   image?: {ref: string, pinned: string, previous?: string},
  *   files: {path: string, note?: string}[], commands: string[], objects: string[],
  *   ports: string[], secretsLocation: string|null, warnings: string[], notes: string[],
- *   changes: string[],
+ *   changes: string[], telemetry?: string,
  * }} Plan
  */
 
@@ -36,6 +36,7 @@ export function formatPlan(plan) {
   }
   if (plan.ports.length) lines.push(`  Ports:     ${plan.ports.join(', ')}`)
   if (plan.secretsLocation) lines.push(`  Secrets:   ${plan.secretsLocation}`)
+  if (plan.telemetry) lines.push(`  Privacy:   ${plan.telemetry}`)
   const section = (label, items) => {
     if (!items.length) return
     lines.push('', `  ${label}:`)

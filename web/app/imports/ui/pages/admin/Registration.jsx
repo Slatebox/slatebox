@@ -1,8 +1,9 @@
 // Admin › Registration (/admin/registration), on a self-hosted server: whether the person who
-// installed it chose to register it with Slatebox, exactly what was sent, and Remove. This server
-// never sends anything to Slatebox (except feedback a person chooses to send there, which an admin can
-// turn off in Admin > Feedback): the installer sent the registration (opt-in), and Remove here
-// goes from this browser straight to Slatebox Cloud with the install's removal token
+// installed it chose to register it with Slatebox, exactly what was sent, and Remove; and the
+// anonymous install count's switch. This server sends Slatebox only its weekly install count (off
+// here, or with SLATEBOX_TELEMETRY=0) and feedback a person chooses to send there (off in
+// Admin > Feedback): the installer sent the registration (opt-in), and Remove here goes from this
+// browser straight to Slatebox Cloud with the install's removal token
 // (server/installs/registration-local.mjs).
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
@@ -10,16 +11,19 @@ import { Link as RouterLink } from '../../router'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
+import FormControlLabel from '@mui/material/FormControlLabel'
 import Link from '@mui/material/Link'
 import Skeleton from '@mui/material/Skeleton'
+import Switch from '@mui/material/Switch'
 import Typography from '@mui/material/Typography'
 import AppPage from '../../common/AppPage'
 import { AccountSection, FinePrint, MONO } from '../../common/AccountLayout'
 import CONSTANTS from '../../../api/common/constants'
 import { ADMIN_SECTIONS, SELF_HOST_SECTIONS } from '../../../api/common/server-admin.mjs'
-import { METHOD_LABELS, SIZE_LABELS, removeAtCloud } from './registration-view.mjs'
+import { METHOD_LABELS, SIZE_LABELS, TELEMETRY_WORDS, removeAtCloud, telemetryNote } from './registration-view.mjs'
 
 const M = CONSTANTS.methods.registration
+const T = CONSTANTS.methods.telemetry
 const when = (d) => (d ? new Date(d).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : '–')
 
 function Row({ label, children }) {
@@ -28,6 +32,28 @@ function Row({ label, children }) {
       <Typography color="text.secondary">{label}</Typography>
       <Box>{children}</Box>
     </Box>
+  )
+}
+
+// The anonymous install count: on unless this server's settings or an administrator turned it off.
+function TelemetryCard() {
+  const [view, setView] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  useEffect(() => { Meteor.callAsync(T.status).then(setView, (e) => setError(e.reason || e.message)) }, [])
+  if (!view?.selfHosted) return error ? <Alert severity="warning">{error}</Alert> : null
+  const change = async (event) => {
+    setBusy(true)
+    setError('')
+    try { setView(await Meteor.callAsync(T.set, event.target.checked)) } catch (e) { setError(e.reason || e.message) } finally { setBusy(false) }
+  }
+  return (
+    <AccountSection title={TELEMETRY_WORDS.title} data-telemetry="" data-telemetry-on={view.on ? 'true' : 'false'}>
+      <FormControlLabel control={<Switch checked={view.on} onChange={change} disabled={busy || view.locked} inputProps={{ 'data-telemetry-switch': '' }} />}
+        label={view.on ? TELEMETRY_WORDS.on : TELEMETRY_WORDS.off} />
+      <FinePrint>{telemetryNote(view)}</FinePrint>
+      {error && <FinePrint role="alert">{error}</FinePrint>}
+    </AccountSection>
   )
 }
 
@@ -59,7 +85,7 @@ export default function Registration() {
 
   const removeUrl = view?.removeUrl
   return (
-    <AppPage title="Registration" subtitle="Registering is optional. It tells Slatebox who runs this install, so we can reach you about security fixes and new releases. This server sends nothing itself, except feedback someone here chooses to send to Slatebox (you can turn that off in Feedback).">
+    <AppPage title="Registration" subtitle="Registering is optional. It tells Slatebox who runs this install, so we can reach you about security fixes and new releases. Apart from that, this server sends only an anonymous install count once a week (you can turn it off below) and feedback someone here chooses to send to Slatebox (you can turn that off in Feedback).">
       <Box component="nav" aria-label="Admin sections" sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 3 }} data-admin-sections="">
         {[...ADMIN_SECTIONS, ...SELF_HOST_SECTIONS].map((section) => (
           <Button key={section.id} component={RouterLink} to={section.to} size="small" disableElevation
@@ -100,11 +126,12 @@ export default function Registration() {
           )}
           {view.state === 'none' && (
             <AccountSection title="Not registered">
-              <Typography>This install is not registered. It sends nothing to Slatebox, except feedback someone here chooses to send there.</Typography>
+              <Typography>This install is not registered. It sends Slatebox no email or name: only the anonymous install count below, and feedback someone here chooses to send there.</Typography>
               <FinePrint>{'To register, run slatebox register you@example.com on the computer that installed it. It sends your email, an optional company, the installer version, how it was installed, the computer\'s operating system and processor type, the install size and a random install id.'}</FinePrint>
             </AccountSection>
           )}
           {view.selfHosted === false && <Alert severity="info">Registration is for self-hosted servers.</Alert>}
+          <TelemetryCard />
         </Box>
       )}
     </AppPage>

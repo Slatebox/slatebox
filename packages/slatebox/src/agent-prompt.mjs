@@ -24,11 +24,16 @@ you what it still needs. Follow these steps exactly.
      Slatebox. It sends their email, a company if they give one, the installer
      version, how it was installed, the computer's operating system and
      processor type, the install size and a random install id, once (and again
-     at each \`npx slatebox upgrade\`). The server never sends anything. Only if they
+     at each \`npx slatebox upgrade\`). The server never sends it. Only if they
      say yes, add \`--register <their email>\` (and \`--register-company <name>\`)
      to the install command. Otherwise add \`--no-register\`. Never put it in the
      answers file or the environment (it is ignored there), and never register
      with an address they did not give you.
+   - The anonymous install count (on by default): tell them the plan's Privacy
+     line. It sends when the install starts, finishes or is upgraded, and the
+     server once a week: versions, OS and processor type, a random id, and the
+     server's count of people as a range. No email, name or address. If they
+     want it off, add \`--no-telemetry\` (or \`telemetry: off\` in the answers file).
 2. **Write an answers file** \`slatebox.yaml\` (no secrets in it):
 
    \`\`\`yaml

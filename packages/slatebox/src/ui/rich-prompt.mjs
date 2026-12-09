@@ -586,6 +586,7 @@ export function createRichPrompt({ input, output, term, redactor, version = '', 
     const size = typeof answers.size === 'string' ? answers.size : answers.size ? (Object.entries(SIZE_NAMES).find(([, s]) => s.cpu === answers.size.cpu && s.storage === answers.size.storage)?.[0] || `${answers.size.memory}, ${answers.size.cpu} CPU`) : 'small'
     pair('Backups', backups, 'Size', size)
     if (plan.secretsLocation) kv('Secrets', plan.secretsLocation)
+    if (plan.telemetry) kv('Privacy', plan.telemetry)
     for (const change of plan.changes || []) kv('Change', change)
     line('')
     for (const text of box(title, rows, footer ? 'd shows every file and command' : '')) line(text)

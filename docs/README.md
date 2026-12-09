@@ -22,6 +22,7 @@ Welcome! This documentation provides technical details, architectural insights, 
   - [Security architecture on a slate](security-architecture.md) (typed notes and lines, trust boundaries, STRIDE, the threat model, CRA Annex VII and FDA templates)
   - [One-click Slatebox](self-host-one-click.md) (cloud servers, DigitalOcean, AWS, Akamai, Vultr, hosting platforms and home server stores: each target, its checks, and the owner steps to make it live)
   - [Install registration](install-registration.md) (opt-in: what the installer sends, the Cloud endpoint, removal, retention)
+  - [Anonymous install count](install-telemetry.md) (on by default, off with --no-telemetry: exactly what is sent, what is kept, every off switch)
   - [Dot voting and the shared timer](voting.md) (Vote and timer on the canvas, the rules agents vote by too, hidden until the reveal, `votes.*` and `set_timer`)
   - [Private ideas](private-ideas.md) (Private ideas on the canvas: everyone writes alone, ideas revealed together as notes, without names by default; `ideas.*`, `start_private_round`, `reveal_private_round`)
   - [Knowledge checks](knowledge-checks.md) (Slatebox Learn: a quiz board graded on the server, answers kept apart from the board; `learn.*`, `start_check_attempt`, `submit_check`)

@@ -1,0 +1,88 @@
+# Anonymous install count
+
+Self-hosted Slatebox counts installs anonymously, so we can tell whether people install it, which
+versions run, and where installs fail. It is on by default and easy to turn off. It never sends an
+email, a name, a host name, an address or anything about your slates.
+
+The installer's plan says it in one line, before anything is sent:
+
+> Privacy: Sends an anonymous install count (version, OS, a random id). Turn off: --no-telemetry.
+
+## What is sent
+
+To `POST https://app.slatebox.com/api/install-ping`, one small JSON object per event:
+
+| Event | Sent by | When |
+| --- | --- | --- |
+| `install_started` | the installer | after you approve the plan of `npx slatebox install` |
+| `install_completed` | the installer | when the install ends: `outcome` `ok`, or `fail` with the failing step's name |
+| `upgrade_completed` | the installer | after `npx slatebox upgrade` changed something: `ok`, or `fail` with the step |
+| `active` | your server | once every 7 days while it runs, the first an hour after it starts |
+
+Every field, and nothing else (Slatebox Cloud refuses any other field):
+
+| Field | Example | |
+| --- | --- | --- |
+| `event` | `install_started` | one of the four above |
+| `version` | `2.17.14` | the Slatebox version installed or running |
+| `installerVersion` | `0.5.7` | the installer's version (not in `active`) |
+| `method` | `npx` | how it was installed: `npx`, `docker` or `compose` |
+| `os`, `arch` | `linux`, `x64` | the operating system and processor type of what sent it |
+| `installId` | a UUID | random, made where it is sent from; never derived from the computer |
+| `outcome`, `step` | `fail`, `health` | `*_completed` only; `step` only with `fail` |
+| `seats` | `2-10` | `active` only: people with an account, as a range: `1`, `2-10`, `11-50`, `51+` |
+
+The installer keeps its id in `~/.slatebox/installs/<name>/telemetry.json` (delete it for a new
+one). Your server makes its own and keeps it in its database (`systemSettings`, `installTelemetry`).
+
+An installer `install_started` looks like this:
+
+```json
+{"event":"install_started","version":"2.17.12","installerVersion":"0.5.7","method":"npx","os":"darwin","arch":"arm64","installId":"0b7f3c4e-2d1a-4c5b-9e8f-1a2b3c4d5e6f"}
+```
+
+and a server's weekly `active` like this:
+
+```json
+{"event":"active","version":"2.17.14","method":"npx","os":"linux","arch":"x64","installId":"1c8a4d5f-3e2b-4d6c-af90-2b3c4d5e6f70","seats":"2-10"}
+```
+
+## What Slatebox keeps
+
+Slatebox Cloud stores those fields, when the ping arrived, and the country Cloudflare names for the
+request (the `CF-IPCountry` header), if any. Your IP address is used in memory only, to limit
+requests (30 an hour per address), and is never stored. Each ping is deleted after 180 days. Only
+counts are ever read out (Admin › Installs on Slatebox Cloud): installs started, finished and
+failed (by step), upgrades, and installs running in the last 7 days by version, method, people
+range and country. A second weekly ping from the same install within 6 days is dropped.
+
+## Turning it off
+
+Any of these turns it off:
+
+- `npx slatebox install --no-telemetry`, or `telemetry: off` in an answers file. The installer sends
+  nothing, and tells your server (`SLATEBOX_TELEMETRY=off`), so it sends nothing either. The install
+  record keeps it off for later runs and upgrades; `--telemetry` turns it back on.
+- `SLATEBOX_TELEMETRY=0` (or `off`) in the environment of the installer or the container.
+- `DO_NOT_TRACK=1` in the environment of the installer or the container.
+- **Admin › Registration › Anonymous install count** on your server: the weekly ping stops. When the
+  container's settings turned it off, the switch says so and cannot turn it back on.
+
+It is also off on Slatebox Cloud itself, in a development run of the app, in a copy of the installer
+run from a git checkout (unless `SLATEBOX_TELEMETRY=1`), and in the image's own test containers.
+
+## Never in the way
+
+Every ping is fire-and-forget with a short timeout (3 seconds for the installer, 5 for the server).
+The installer gives pings at most 2.5 seconds at the end of a run. A Slatebox Cloud that is slow,
+down or refusing never changes how an install or upgrade ends, and the server tries a failed weekly
+ping again a day later.
+
+## Where it is in the code
+
+- The installer: `packages/slatebox/src/telemetry.mjs` (the choice, the payload, the send).
+- Your server: `web/app/server/installs/telemetry-core.mjs` and `telemetry-meteor.js`.
+- Slatebox Cloud: `web/app/server/installs/pings-core.mjs` and `pings-meteor.js`.
+- The image's settings: `self-host/rootfs/opt/slatebox/lib/settings.mjs` (`telemetrySetting`).
+
+Registration, which sends your email, is separate and opt-in only: [Install registration](install-registration.md).

@@ -5,7 +5,8 @@
 // only), the removal page, Admin > Installs' registrations (admin.installRegistrations) and its
 // Remove button (admin.removeInstallRegistration), and the daily retention sweep.
 // On a self-hosted server: Admin > Registration (registration.status, registration.forget) reads
-// what the installer recorded here. The server itself never sends a registration anywhere.
+// what the installer recorded here. The server itself never sends a registration anywhere (its
+// anonymous weekly install count is apart: server/installs/telemetry-core.mjs).
 import { randomBytes } from 'node:crypto'
 import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'

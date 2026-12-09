@@ -213,6 +213,8 @@ export const AUDIT_ACTIONS = Object.freeze({
   'feedback.replied': { group: 'feedback', text: 'replied to a feedback item by email' },
   'feedback.deleted': { group: 'feedback', text: 'deleted a feedback item' },
   'feedback.centralChanged': { group: 'feedback', text: 'turned sending feedback to Slatebox {outcome} on this server' },
+  // The anonymous install count's switch in Admin › Registration (server/installs/telemetry-meteor.js)
+  'telemetry.changed': { group: 'cloudConnect', text: 'turned the anonymous install count {outcome} on this server' },
   // Slatebox Cloud Connect, on a self-hosted server (web/app/server/cloud-connect, enterprise/server/connect):
   // fixed codes and counts only
   'cloudConnect.paired': { group: 'cloudConnect', text: 'paired this server with a Slatebox Cloud team' },

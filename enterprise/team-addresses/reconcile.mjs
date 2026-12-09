@@ -5,7 +5,7 @@
 // lease). Our database decides; Cloudflare is made to match it.
 //
 //   finish     claims left releasing, failed claims left needing cleanup, renames past 24 hours
-//   status     lastSeen from Cloudflare's own tunnel status (installs never phone home); more than
+//   status     lastSeen from Cloudflare's own tunnel status (installs never report their tunnel); more than
 //              one connector client on a tunnel tells the owner (a copied token)
 //   drift      an active claim's ingress and CNAME put back; a suspended one kept at 451
 //   orphans    tunnels named sbx-<this instance>-… and records commented

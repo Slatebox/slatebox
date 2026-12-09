@@ -35,6 +35,6 @@ Next:  slatebox status   slatebox logs   slatebox upgrade   slatebox uninstall
 
 Register this install with Slatebox? This is optional, and Enter skips.
 We send your email, a company if you give one, the installer version, how it was installed, this computer's operating system and processor type, the install size and a random install id.
-We send it now, and again only when you run slatebox upgrade. The server never sends anything.
+We send it now, and again only when you run slatebox upgrade. The server never sends it.
 Remove it any time with slatebox register --off.
 Not registered. Nothing was sent. To register later: slatebox register you@example.com

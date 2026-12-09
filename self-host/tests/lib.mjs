@@ -78,7 +78,8 @@ export async function start({ data, port, env = {}, args = [], image = IMAGE, pu
   port ||= await freePort()
   const id = containerName || name('box')
   const url = env.SLATEBOX_URL || `http://localhost:${port}`
-  const envArgs = Object.entries({ SLATEBOX_URL: url, ...env })
+  // A test container never sends the anonymous install count (DO_NOT_TRACK: any image takes it).
+  const envArgs = Object.entries({ SLATEBOX_URL: url, DO_NOT_TRACK: '1', ...env })
     .filter(([, value]) => value !== undefined)
     .flatMap(([key, value]) => ['-e', `${key}=${value}`])
   const ports = (publish || [`${port}:7070`]).flatMap(mapping => ['-p', mapping])

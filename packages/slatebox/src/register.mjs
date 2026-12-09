@@ -9,7 +9,8 @@
 //   installing computer's operating system and processor type, the install size, and a random
 //   install id made here.
 // It is sent again only by `slatebox upgrade` (the new version), while registered. The running
-// server never sends anything: the installer records the registration in the server's database
+// server never sends it (its anonymous weekly install count is apart: telemetry.mjs): the installer
+// records the registration in the server's database
 // for Admin > Registration, which only shows it (and removes it, from the admin's browser).
 //
 // Removal: `slatebox register --off`, Admin > Registration, or the link in any email from Slatebox.
@@ -279,7 +280,7 @@ export async function askToRegister(ctx) {
   const intro = [
     'Register this install with Slatebox? This is optional, and Enter skips.',
     `We send ${WHAT_IS_SENT}.`,
-    `We send it now, and again only when you run ${runAs()} upgrade. The server never sends anything.`,
+    `We send it now, and again only when you run ${runAs()} upgrade. The server never sends it.`,
     `Remove it any time with ${runAs()} register --off.`,
   ]
   if (rich) for (const line of intro) p.note('info', line)

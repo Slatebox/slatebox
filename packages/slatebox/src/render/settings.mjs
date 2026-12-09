@@ -111,6 +111,11 @@ export function settingsFor(answers, caps, { deferred = false } = {}) {
   // Said in the review for any address phones could use (https with a public name).
   if (phones.possible) notes.push(reachLines(answers).join(' '))
 
+  // The anonymous install count (src/telemetry.mjs): how this server was installed, and off when the
+  // person turned it off. Only on an image that takes them; an older image sends no count anyway.
+  if (known.has('SLATEBOX_INSTALL_METHOD')) env.SLATEBOX_INSTALL_METHOD = answers.target === 'export' && (answers.export?.format ?? 'compose') === 'compose' ? 'compose' : 'npx'
+  if (answers.telemetry === 'off' && known.has('SLATEBOX_TELEMETRY')) env.SLATEBOX_TELEMETRY = 'off'
+
   const ai = aiEnv(answers.ai, caps, { target: k8s ? 'k8s' : answers.target })
   // A multi-provider image names one key variable per provider; those are not in its list.
   for (const name of [...Object.keys(ai.env), ...Object.keys(ai.secrets).filter(name => !name.startsWith('SLATEBOX_AI_KEY_'))]) require(name, 'this AI setup')

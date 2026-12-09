@@ -1,8 +1,9 @@
 # Install registration
 
-Registering a self-hosted install is optional. It tells Slatebox who runs it. Nothing else
-reports: there is no anonymous ping, and a self-hosted server never sends anything itself, except
-feedback a person chooses to send to Slatebox; admins can turn that off ([Send feedback](feedback.md)).
+Registering a self-hosted install is optional. It tells Slatebox who runs it. Apart from it,
+installs send only the [anonymous install count](install-telemetry.md) (no email or name; off with
+`--no-telemetry`), and a self-hosted server sends nothing else itself, except feedback a person
+chooses to send to Slatebox; admins can turn that off ([Send feedback](feedback.md)).
 While an install is registered, that feedback carries its install id and a proof signed with its
 removal token, so Slatebox Cloud knows it came from a registered install. The token itself is never sent.
 
@@ -44,7 +45,8 @@ Once, to `POST https://app.slatebox.com/api/v1/install-registrations`:
 | `installId` | a UUID | random, made by the installer |
 
 `slatebox upgrade` sends the same fields again, without the email (`PUT .../<installId>`), while
-the install is registered. Nothing else ever sends: not the server, not the host updater.
+the install is registered. Nothing else ever sends a registration: not the server, not the host
+updater. (The anonymous install count is separate: [install-telemetry.md](install-telemetry.md).)
 
 Slatebox Cloud stores those fields, when the registration was made, when it last heard from it,
 and how many upgrades it reported. It stores no IP address, host name, team address or slate data.
