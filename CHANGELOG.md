@@ -20,6 +20,14 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.17.13] - 2026-12-09
+
+### Fixed
+
+- **startup:** seed the library on one server at a time; repair broken course records ([969fe789](https://github.com/Slatebox/slatebox/commit/969fe789714dddc863f234db2294f267c27cc6f3))
+- **startup:** close the seeders' insertOnce guards ([b011799b](https://github.com/Slatebox/slatebox/commit/b011799b1fdd14b539d6993840db38449ad39191))
+- **startup:** key the seed lease on the image's build, not the pod ([1ea485a2](https://github.com/Slatebox/slatebox/commit/1ea485a23582eb63aaf4e9f9da6b6540fb40f5a4))
+
 ## [2.17.12] - 2026-12-08
 
 ### Added
@@ -3191,7 +3199,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.17.12...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.17.13...HEAD
+[2.17.13]: https://github.com/Slatebox/slatebox/compare/v2.17.12...v2.17.13
 [2.17.12]: https://github.com/Slatebox/slatebox/compare/v2.17.11...v2.17.12
 [2.17.11]: https://github.com/Slatebox/slatebox/compare/v2.17.10...v2.17.11
 [2.17.10]: https://github.com/Slatebox/slatebox/compare/v2.17.9...v2.17.10
