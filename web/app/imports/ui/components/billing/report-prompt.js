@@ -26,7 +26,7 @@ export function reportPrompt(moment, stage, offer = null, via = 'app') {
 
 /**
  * The pay funnel (pay-funnel.mjs): a Pro or Business pane shown, with where it was opened, or closed without paying, with
- * how far the person got (before-card, after-card, after-error). Only that, never the card, the amount or an address.
+ * how far the person got (before-account, before-card, after-card, after-error). Only that, never the card, the amount or an address.
  */
 export function reportPay(step, { plan, surface, stage = null }) {
   try {

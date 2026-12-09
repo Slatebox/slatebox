@@ -33,8 +33,10 @@ async function until(check, label, ms = 4000) {
 
 // The world the stand-ins read: the server's answers, the account, and the counted SDK.
 const world = {
-  counts: null, sessions: 0, summaryMs: 0, accountReady: true, watchers: new Set(), failNext: 0, verified: true, refuse: null,
+  counts: null, sessions: 0, summaryMs: 0, accountReady: true, watchers: new Set(), failNext: 0, verified: true, refuse: null, guest: false,
   reset() {
+    this.guest = false
+    this.signin = { providers: [], passkeys: false, started: [], passkeyClicks: 0, emailAsked: [] }
     this.sessions = 0
     this.failNext = 0
     this.verified = true
@@ -64,11 +66,23 @@ globalThis.__paySheetTest = {
   settings: { public: { stripe: { inApp: true, publishableKey: 'pk_test_sheet' }, payments: { cloud: true }, baseUrl: 'http://localhost' } },
   userId: () => 'u1',
   // a member whose email is confirmed: Business is paid only by one (teams/team-verify.mjs, arrival-team-verify.test.mjs)
-  user: () => ({ _id: 'u1', isAnonymous: false, emails: [{ address: 'u1@example.com', verified: world.verified }] }),
+  // world.guest: an anonymous account (account first: the sheet signs them in before any payment session)
+  user: () => (world.guest ? { _id: 'u1', isAnonymous: true, emails: [] } : { _id: 'u1', isAnonymous: false, emails: [{ address: 'u1@example.com', verified: world.verified }] }),
+  // the account step's sign-in (account-signin.js), as the test drives it
+  get signin() {
+    const s = world.signin
+    return {
+      providers: s.providers,
+      passkeys: s.passkeys,
+      startProvider: (provider, options) => { s.started.push({ service: provider.service, ...options }) },
+      passkey: () => { s.passkeyClicks += 1; return true },
+      email: message => { s.emailAsked.push(message) },
+    }
+  },
   subscribe: () => ({ ready: () => world.accountReady }),
   watch(f) { world.watchers.add(f); return () => world.watchers.delete(f) },
   async call(name, args) {
-    if (name.endsWith('checkout')) {
+    if (name.endsWith('checkout') || name.endsWith('createTopUp')) {
       world.counts.checkoutCalls.push(args)
       // a failure with no reason from the server (the network, a processor hiccup): a plain Error, no code
       if (world.failNext > 0) { world.failNext -= 1; await wait(10); throw new Error('socket hang up') }
@@ -409,5 +423,195 @@ test('every other refusal keeps the blocked pane with the server\'s reason', asy
   } finally {
     app.unmount()
     phone = false
+  }
+})
+
+// ---- Account first (growth 2026-12-09): a guest opening Pro, Business or a top-up signs in first, and no payment
+// session is made until they have (launch day: a guest opened Pro, a session was made, the sheet closed 2 s later and
+// the session expired unpaid; 21 expired sessions in a week). Signed-in members keep the flow above.
+const GOOGLE = { service: 'google', name: 'Google', label: 'Continue with Google' }
+const becomeMember = () => { world.guest = false; rerunTrackers() }
+const kept = () => JSON.parse(win.sessionStorage.getItem('sb-pay-after-sign-in') || 'null')
+
+test('a guest opening Pro sees the plan and Continue with Google first, and no payment session is made on open', async () => {
+  world.reset(); world.summaryMs = 0; phone = false
+  world.guest = true
+  world.signin.providers = [GOOGLE]
+  world.signin.passkeys = true
+  win.sessionStorage.clear()
+  const app = await mountApp({ path: '/' })
+  try {
+    openSheet({ action: 'pro', from: 'profile', surface: 'menu', choice: { interval: 'month' } })
+    await until(() => stage() === 'account' && document.querySelector('[data-pay-account]'), 'the account step')
+    await wait(300)
+    assert.equal(world.counts.checkoutCalls.length, 0, 'no payment session on open')
+    assert.equal(world.counts.init, 0, 'no checkout on open')
+    assert.equal(world.counts.paymentCreated, 0, 'no payment fields on open')
+    const sheet = document.querySelector('[data-pay-stage]')
+    assert.equal(sheet.querySelector('[data-pay-button]'), null, 'no Pay button before an account')
+    const google = sheet.querySelector('[data-pay-account-provider="google"]')
+    assert.equal(google?.textContent, 'Continue with Google', 'Google first')
+    assert.ok(sheet.querySelector('[data-pay-account-passkey]'), 'a passkey')
+    assert.ok(sheet.querySelector('[data-pay-account-email]'), 'the email form, as the other way')
+    assert.match(sheet.textContent, /\$5\.00/, 'our own figures for the plan')
+    assert.doesNotMatch(sheet.textContent, /\bAI\b/)
+    // a change of mind before the account: still no session
+    sheet.querySelector('input[type="radio"][value="year"]').click()
+    await wait(400)
+    assert.equal(world.counts.checkoutCalls.length, 0, 'no session for a change of plan either')
+    // Continue with Google: what they picked is kept for this tab (a phone's redirect), and the provider starts
+    document.querySelector('[data-pay-account-provider="google"]').click()
+    assert.deepEqual(world.signin.started.map(s => s.service), ['google'])
+    assert.deepEqual(kept()?.request?.action, 'pro')
+    assert.deepEqual(kept()?.choice, { interval: 'year' }, 'the plan they picked')
+    assert.equal(world.counts.checkoutCalls.length, 0, 'still none before the account exists')
+    // the popup ends: a member now. The same sheet goes straight on to the payment, once, with the plan they picked
+    becomeMember()
+    await until(paymentReady, 'the Payment Element')
+    await wait(150)
+    rerunTrackers()
+    await wait(150)
+    assert.equal(world.counts.checkoutCalls.length, 1, 'one payment session, after the sign-in')
+    assert.equal(world.counts.checkoutCalls[0].interval, 'year', 'the plan they picked')
+    assert.equal(world.counts.paymentCreated, 1)
+    assert.equal(document.querySelectorAll('[data-pay-stage]').length, 1, 'the same sheet')
+    assert.equal(kept(), null, 'nothing left to reopen later')
+  } finally {
+    app.unmount()
+    win.sessionStorage.clear()
+  }
+})
+
+test('a guest who closes the account step makes no session, and nothing opens after a later sign-in', async () => {
+  world.reset(); world.summaryMs = 0; phone = false
+  world.guest = true
+  world.signin.providers = [GOOGLE]
+  win.sessionStorage.clear()
+  const app = await mountApp({ path: '/' })
+  try {
+    openSheet({ action: 'pro', choice: { interval: 'month' } })
+    await until(() => document.querySelector('[data-pay-account-provider="google"]'), 'the account step')
+    document.querySelector('[data-pay-account-provider="google"]').click()
+    assert.ok(kept(), 'kept for the sign-in')
+    document.querySelector('[data-pay-stage] button[aria-label="Close"]').click()
+    await until(() => (stage() ?? 'closed') === 'closed', 'closed')
+    assert.equal(kept(), null, 'closed: forgotten')
+    becomeMember()
+    await wait(300)
+    assert.equal(world.counts.checkoutCalls.length, 0, 'no payment session at all')
+    assert.equal(world.counts.loadStripe, 0, 'the payment SDK never loaded')
+  } finally {
+    app.unmount()
+    win.sessionStorage.clear()
+  }
+})
+
+test('a guest top-up on a phone: the amount, a passkey, then one top-up session for that amount', async () => {
+  world.reset(); world.summaryMs = 0; phone = true
+  world.guest = true
+  world.signin.passkeys = true
+  win.sessionStorage.clear()
+  const app = await mountApp({ path: '/' })
+  try {
+    openSheet({ action: 'topup', choice: { amountCents: 1000 } })
+    await until(() => stage() === 'account' && document.querySelector('[data-pay-account-passkey]'), 'the account step')
+    assert.ok(document.querySelector('.MuiDrawer-root'), 'the bottom drawer')
+    assert.equal(document.querySelector('[data-pay-account-provider]'), null, 'no provider set up here: none shown')
+    await wait(300)
+    assert.equal(world.counts.checkoutCalls.length, 0, 'no top-up session on open')
+    document.querySelector('[data-pay-account-passkey]').click()
+    await wait(20)
+    assert.equal(world.signin.passkeyClicks, 1)
+    becomeMember()
+    await until(paymentReady, 'the Payment Element')
+    assert.equal(world.counts.checkoutCalls.length, 1)
+    assert.equal(world.counts.checkoutCalls[0].amountCents, 1000, 'the amount they picked')
+  } finally {
+    app.unmount()
+    phone = false
+    win.sessionStorage.clear()
+  }
+})
+
+test('a sign-in that left the page (a phone\'s redirect): back as a member, the sheet opens on the plan kept, one session', async () => {
+  world.reset(); world.summaryMs = 0; phone = false
+  win.sessionStorage.clear()
+  win.sessionStorage.setItem('sb-pay-after-sign-in', JSON.stringify({ request: { action: 'pro', wallet: null, from: 'site', surface: 'site' }, choice: { interval: 'year' }, at: Date.now() - 20000 }))
+  const app = await mountApp({ path: '/' })
+  try {
+    await until(paymentReady, 'the Payment Element')
+    await wait(150)
+    assert.equal(world.counts.checkoutCalls.length, 1)
+    assert.equal(world.counts.checkoutCalls[0].interval, 'year')
+    assert.equal(kept(), null, 'taken once')
+  } finally {
+    app.unmount()
+    win.sessionStorage.clear()
+  }
+})
+
+test('Use email instead: the sheet steps aside for the account form and reopens on the same plan once saved', async () => {
+  world.reset(); world.summaryMs = 0; phone = false
+  world.guest = true
+  world.signin.providers = [GOOGLE]
+  win.sessionStorage.clear()
+  const app = await mountApp({ path: '/' })
+  try {
+    openSheet({ action: 'pro', choice: { interval: 'year' } })
+    await until(() => document.querySelector('[data-pay-account-email]'), 'the account step')
+    document.querySelector('[data-pay-account-email]').click()
+    await until(() => (stage() ?? 'closed') === 'closed', 'the sheet steps aside')
+    assert.equal(world.signin.emailAsked.length, 1, 'the account form')
+    assert.match(world.signin.emailAsked[0], /Slatebox Pro goes on your Slatebox account/)
+    assert.ok(kept(), 'the plan is kept while the form is open')
+    assert.equal(world.counts.checkoutCalls.length, 0)
+    becomeMember()
+    await until(paymentReady, 'the Payment Element')
+    assert.equal(world.counts.checkoutCalls.length, 1)
+    assert.equal(world.counts.checkoutCalls[0].interval, 'year')
+  } finally {
+    app.unmount()
+    win.sessionStorage.clear()
+  }
+})
+
+test('a guest on the site\'s /pro link (?pay=pro&plan=yearly) gets the account step on the yearly plan, no session', async () => {
+  world.reset(); world.summaryMs = 0; phone = false
+  world.guest = true
+  world.signin.providers = [GOOGLE]
+  win.sessionStorage.clear()
+  const app = await mountApp({ path: '/?pay=pro&plan=yearly' })
+  try {
+    await until(() => stage() === 'account', 'the account step')
+    await wait(300)
+    assert.equal(world.counts.checkoutCalls.length, 0)
+    assert.equal(document.querySelector('input[type="radio"][value="year"]').checked, true, 'the plan from the link')
+  } finally {
+    app.unmount()
+    win.sessionStorage.clear()
+  }
+})
+
+test('a guest opening Business sees what it brings and the account step; the team and the session come after the sign-in', async () => {
+  world.reset(); world.summaryMs = 0; phone = false
+  world.guest = true
+  world.signin.providers = [GOOGLE]
+  world.offer = businessOffer()
+  win.sessionStorage.clear()
+  const app = await mountApp({ path: '/team' })
+  try {
+    openSheet({ action: 'business', choice: { interval: 'month' } })
+    await until(() => stage() === 'account' && document.querySelector('[data-pay-account]'), 'the account step')
+    await wait(200)
+    assert.equal(world.counts.checkoutCalls.length, 0)
+    assert.match(document.body.textContent, /Get Slatebox Business for your team/)
+    document.querySelector('[data-pay-account-provider="google"]').click()
+    becomeMember()
+    await until(paymentReady, 'the Payment Element')
+    assert.equal(world.counts.checkoutCalls.length, 1)
+    assert.equal(world.counts.checkoutCalls[0].interval, 'month')
+  } finally {
+    app.unmount()
+    win.sessionStorage.clear()
   }
 })

@@ -291,9 +291,10 @@ export function certificateCourseKind(drive) {
 }
 
 // The pay sheet's own steps (growth pay funnel, 2026-12-02), for Pro and Business: the sheet shown (with where it was
-// opened), a Checkout session made for it (checkout-started; the sheet makes one as soon as it opens a payable pane),
-// the payment completed, a session that ran out unpaid (checkout-expired, from the processor's webhook), and the sheet
-// closed without paying (with how far the person got: before-card, after-card, after-error). Counted once per account
+// opened), a Checkout session made for it (checkout-started; the sheet makes one as soon as it opens a payable pane for a
+// member, and for a guest only once they have signed in from its account step), the payment completed, a session that
+// ran out unpaid (checkout-expired, from the processor's webhook), and the sheet closed without paying (with how far the
+// person got: before-account, a guest who closed the account step; before-card, after-card, after-error). Counted once per account
 // per day per step and kind (payStep in funnel-core.mjs), never per click, so a reload or a quick change of mind is one.
 // kind: '<plan>.<surface>', and '<plan>.<surface>.<stage>' for a close. No card data, no email, no account id in a row.
 export const PAY_STEPS = Object.freeze(['pay-sheet-shown', 'checkout-started', 'checkout-completed', 'checkout-expired', 'pay-sheet-closed'])
@@ -304,7 +305,7 @@ export const PAY_PLANS = Object.freeze(['pro', 'business'])
 // Listening bar once a free listening try ran out during a call (live, growth tick 45), and the Business notice on
 // single sign-on, SCIM or the activity log, right where a team owner or admin found it off (security, growth tick 58).
 export const PAY_SURFACES = Object.freeze(['menu', 'profile', 'team', 'site', 'link', 'manage', 'recovery', 'draft', 'call', 'image', 'pictures', 'plan', 'agents', 'voice', 'live', 'security', 'other'])
-export const PAY_CLOSE_STAGES = Object.freeze(['before-card', 'after-card', 'after-error'])
+export const PAY_CLOSE_STAGES = Object.freeze(['before-account', 'before-card', 'after-card', 'after-error'])
 export const PAY_STEP_LABELS = Object.freeze({
   'pay-sheet-shown': 'Opened the pay sheet',
   'checkout-started': 'A payment session was made',

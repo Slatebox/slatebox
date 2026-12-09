@@ -65,7 +65,7 @@ function setup({ on = true, now = T0 } = {}) {
 // --- the shared rules --------------------------------------------------------------------------
 test('pay steps, plans, surfaces and stages: a kind is said one way and read back the same', () => {
   assert.deepEqual([...PAY_STEPS], ['pay-sheet-shown', 'checkout-started', 'checkout-completed', 'checkout-expired', 'pay-sheet-closed'])
-  assert.deepEqual([...PAY_CLOSE_STAGES], ['before-card', 'after-card', 'after-error'])
+  assert.deepEqual([...PAY_CLOSE_STAGES], ['before-account', 'before-card', 'after-card', 'after-error'])
   for (const step of PAY_STEPS) assert.ok(!SIDE_STEPS.includes(step), 'counted by payStep only, never once for good like a side step')
   assert.equal(payKind('pay-sheet-shown', { plan: 'pro', surface: 'menu' }), 'pro.menu')
   assert.equal(payKind('checkout-started', { plan: 'business', surface: 'team' }), 'business.team')

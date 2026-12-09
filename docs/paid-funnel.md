@@ -130,7 +130,7 @@ Steps, counted once per account per day per step and kind (`PAY_STEPS` in `growt
 | `checkout-started` | `pro.checkout`, `business.checkout` | `<plan>.<surface>` (the surface last shown) |
 | `checkout-completed` | the webhook (`pay-funnel.mjs`) | `<plan>.<surface>` |
 | `checkout-expired` | the webhook | `<plan>.<surface>` |
-| `pay-sheet-closed` | the page | `<plan>.<surface>.<stage>`: `before-card`, `after-card` (something was typed in the card field), `after-error` (a payment was refused) |
+| `pay-sheet-closed` | the page | `<plan>.<surface>.<stage>`: `before-account` (a guest closed the account step; no session was made), `before-card`, `after-card` (something was typed in the card field), `after-error` (a payment was refused) |
 
 `plan` is `pro` or `business`. `surface` is `menu`, `profile`, `team`, `site` (the site's /pro and /business links),
 `link` (any other `?pay=` link), `manage` (Your Pro), `recovery` (the note below), `live` (the ended Listening bar after a free listening try), `security` (the Business notice on single sign-on, SCIM or the activity log), the in-place refusals by what the

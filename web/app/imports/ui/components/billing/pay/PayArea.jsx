@@ -5,8 +5,21 @@ import { Fine, PayAlert, PayButton, SheetBody, SheetFooter, Totals } from './She
 // The lower half of a paying pane: in the app (the Payment Element in StripeCheckout.jsx), or, where
 // in-app payments are off (public.stripe.inApp false, no publishable key, self-host, the dev mock),
 // the same choice and totals with a Pay button that goes to the hosted page (today's redirect).
-export default function PayArea({ state, pay, before = null, lines, payLabel, hostedLabel, hostedRows = null, fine = null, mode = 'payment', askEmail = false }) {
+// Before an account (a guest: account-first.mjs), the same choice and our own figures, and the account step where Pay
+// would be: no payment session and no payment fields until they are signed in.
+export default function PayArea({ state, pay, before = null, lines, payLabel, hostedLabel, hostedRows = null, fine = null, mode = 'payment' }) {
   const confirming = state.stage === 'confirming'
+  if (state.stage === 'account') {
+    return (
+      <>
+        <SheetBody>
+          {before}
+          {hostedRows && <Totals rows={hostedRows} />}
+        </SheetBody>
+        <SheetFooter>{pay.account}</SheetFooter>
+      </>
+    )
+  }
   if (state.hosted || state.session?.ui === 'hosted') {
     return (
       <>
@@ -44,7 +57,6 @@ export default function PayArea({ state, pay, before = null, lines, payLabel, ho
       onTouched={pay.onTouched}
       announce={pay.announce}
       phone={pay.phone}
-      askEmail={askEmail}
     />
   )
 }

@@ -276,10 +276,11 @@ test('a signed-out person following a &pay= link keeps it through sign-in (desig
   assert.equal(loginReturn(new URLSearchParams('')), null)
   // the login page goes on to the pane (/login?pay=pro)
   assert.match(read('imports/ui/pages/Login.jsx'), /loginReturn\(query\)/)
-  // a guest's profile asks them to save their account; the link waits in the address until they have,
-  // except Pro, which a guest pays at once with their email in the sheet (owner, 2026-11-23; pro-claim.mjs)
+  // a guest: Your Pro and the card wait in the address until they have an account; Pro, Business and a top-up open on
+  // the sheet's account step, which signs them in before any payment session (account first, 2026-12-09)
   const host = read('imports/ui/components/billing/pay/PaySheetHost.jsx')
-  assert.match(host, /if \(account === 'guest' && asked\.open && asked\.open\.action !== 'pro'\) return/)
+  assert.match(host, /if \(account === 'guest' && asked\.open && !ACCOUNT_FIRST_ACTIONS\.includes\(asked\.open\.action\)\) return/)
+  assert.match(host, /guest: account === 'guest'/)
   assert.match(host, /Meteor\.subscribe\(CONSTANTS\.publications\.users\.me\)\.ready\(\)/)
 })
 

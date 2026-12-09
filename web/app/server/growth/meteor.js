@@ -196,7 +196,7 @@ Meteor.methods({
     return growth.anonymousStep({ step, kind, source: cleanLabel(input.source), campaign: cleanLabel(input.campaign ?? ''), probe: input.probe === true, headers: this.connection?.httpHeaders || {} })
   },
   // The pay sheet (pay funnel): shown, with where it was opened, or closed without paying, with how far the person got
-  // (before-card, after-card, after-error). Pro and Business only; once per account per day per kind (funnel-core).
+  // (before-account, before-card, after-card, after-error). Pro and Business only; once per account per day per kind (funnel-core).
   async [CONSTANTS.methods.growth.pay](input) {
     if (!on() || !this.userId || !input || typeof input !== 'object') return false
     const step = { shown: 'pay-sheet-shown', closed: 'pay-sheet-closed' }[input.step]

@@ -5,8 +5,8 @@ import { paySurface } from '../../../../api/common/growth.mjs'
 import { proPricesInWords } from '../../../../api/pro/prices.mjs'
 
 const PLANS = new Set(['pro', 'business'])
-// the stages in which a pane is on screen to be paid (the Welcome after a payment is not one)
-const PAYING = new Set(['preparing', 'retry', 'ready', 'confirming', 'blocked'])
+// the stages in which a pane is on screen to be paid (the Welcome after a payment is not one); a guest's account step is one
+const PAYING = new Set(['account', 'preparing', 'retry', 'ready', 'confirming', 'blocked'])
 // a payment that was tried and failed: what the person typed was refused (an expiry is not one)
 const TRIED = new Set(['declined', 'invalid', 'tax', 'generic', 'refused'])
 
@@ -15,8 +15,12 @@ const payPane = state => PAYING.has(state?.stage) && PLANS.has(state?.request?.a
 /** Where a pane was opened from, as counted: the request's surface, else its from (draft, call, …). */
 export const surfaceOf = request => paySurface(request?.surface || request?.from)
 
-/** How far a person got before closing a pane: 'after-error' (a payment refused), 'after-card' (typed in the card field), 'before-card'. */
+/**
+ * How far a person got before closing a pane: 'before-account' (a guest closed the account step: no payment session was
+ * made), 'after-error' (a payment refused), 'after-card' (typed in the card field), 'before-card'.
+ */
 export function closeStage(state) {
+  if (state?.stage === 'account') return 'before-account'
   if (state?.stage === 'ready' && TRIED.has(state.error?.kind)) return 'after-error'
   if (state?.touched) return 'after-card'
   return 'before-card'

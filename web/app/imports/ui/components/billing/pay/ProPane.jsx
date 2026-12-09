@@ -78,5 +78,5 @@ export default function ProPane({ state, summary = null, onChoose, pay, guest = 
     return checkout.tax?.status === 'ready' ? `Pay ${checkout.total.total.amount}` : `Pay ${checkout.total.subtotal.amount} + tax`
   }
   const hostedLabel = `Pay ${money(fig.cents)} + tax`
-  return <PayArea state={state} pay={pay} before={before} lines={lines} payLabel={payLabel} hostedLabel={hostedLabel} hostedRows={[{ label: fig.line, value: money(fig.cents) }, { label: 'Tax', value: 'Where applicable', muted: true }]} fine={fine} askEmail={guest} />
+  return <PayArea state={state} pay={pay} before={before} lines={lines} payLabel={payLabel} hostedLabel={hostedLabel} hostedRows={[{ label: fig.line, value: money(fig.cents) }, { label: 'Tax', value: 'Where applicable', muted: true }]} fine={fine} />
 }

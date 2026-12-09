@@ -12,8 +12,14 @@
 //   card setup: finalizing ─needs-action→ Manage with the bank step waiting · ─card-declined→ card pane again
 // Unconfirmed email: preparing ─refused 'unverified'→ blocked (the sheet shows the verify panel, not the blocked pane)
 //   ─verified→ preparing at once under a new attempt, with the same choice (no reopening the sheet)
+// Account first (a guest, or nobody signed in, opening Pro, Business or a top-up; account-first.mjs):
+//   closed ─open→ account (the choice and our own figures, Continue with Google / a passkey; no payment session)
+//   account ─change→ account (the new choice, still no session) · ─signed-in→ preparing at once under a new attempt,
+//   with the choice they made (or ready, hosted, where in-app payments are off). A member's open is unchanged.
 
-export const STAGES = Object.freeze(['closed', 'preparing', 'retry', 'blocked', 'ready', 'confirming', 'finalizing', 'welcome'])
+import { accountFirst } from './account-first.mjs'
+
+export const STAGES = Object.freeze(['closed', 'account', 'preparing', 'retry', 'blocked', 'ready', 'confirming', 'finalizing', 'welcome'])
 
 // Actions that pay through a Checkout session; 'manage' needs none, the rest are not payments.
 export const SESSION_ACTIONS = Object.freeze(['pro', 'topup', 'card', 'business'])
@@ -103,9 +109,11 @@ export function confirmOutcome(result, seen = {}) {
 
 const fresh = (state, patch) => ({ ...state, error: null, ...patch })
 
-function open(state, { request, attemptId, choice = null, inApp = true }) {
+function open(state, { request, attemptId, choice = null, inApp = true, guest = false }) {
   const action = request?.action
   const base = { ...initialSheet, request: { wallet: null, from: 'profile', reason: '', ...request }, attemptId, choice }
+  // a guest signs in first: nothing is asked of the processor until they have an account (account-first.mjs)
+  if (accountFirst({ action, guest })) return { ...base, stage: 'account', hosted: !inApp }
   if (SESSION_ACTIONS.includes(action)) return inApp ? { ...base, stage: 'preparing', quick: true } : { ...base, stage: 'ready', hosted: true }
   if (action === 'manage') return { ...base, stage: 'ready' }
   return { ...base, stage: 'blocked', blocked: { kind: BLOCKED_ACTIONS.has(action) ? action : 'none' } }
@@ -163,7 +171,13 @@ export function sheetReducer(state = initialSheet, event = {}) {
       // the email is confirmed now: the same payment, asked for again at once under a new attempt
       if (!awaitsVerification(state) || !event.attemptId) return state
       return fresh(state, { stage: state.hosted ? 'ready' : 'preparing', quick: true, retrying: false, attemptId: event.attemptId, session: state.hosted ? state.session : null, blocked: null, renewed: false })
+    case 'signed-in':
+      // the guest has an account now: on to the payment with the choice they made, at once, under a new attempt
+      if (state.stage !== 'account' || !event.attemptId) return state
+      return fresh(state, { stage: state.hosted ? 'ready' : 'preparing', quick: true, retrying: false, attemptId: event.attemptId, session: null })
     case 'change':
+      // before the account: only the choice changes (no session yet)
+      if (state.stage === 'account') return { ...state, choice: event.choice }
       if (!['ready', 'preparing', 'retry', 'blocked'].includes(state.stage) || !state.request) return state
       return fresh(state, { quick: false, retrying: false, stage: state.hosted ? 'ready' : 'preparing', choice: event.choice, attemptId: event.attemptId, session: state.hosted ? state.session : null, blocked: null, renewed: false })
     case 'card-touched':
