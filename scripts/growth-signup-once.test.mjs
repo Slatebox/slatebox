@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
-import { SIGNUP_BACKFILL_MARK, SIGNUP_TTL_DAYS, createGrowthFunnel, ensureGrowthIndexes } from '../web/app/server/growth/funnel-core.mjs'
+import { SIGNUP_BACKFILL_MARK, SIGNUP_GONE_DAYS, SIGNUP_TTL_DAYS, createGrowthFunnel, ensureGrowthIndexes } from '../web/app/server/growth/funnel-core.mjs'
 import { createSignupKeys, signupIdentities } from '../web/app/server/growth/signup-keys.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
@@ -55,6 +55,7 @@ function collection({ uniqueKeys = false } = {}) {
       const nextDoc = structuredClone(doc)
       for (const [k, v] of Object.entries(update.$set || {})) set(nextDoc, k, v)
       for (const [k, v] of Object.entries(update.$inc || {})) set(nextDoc, k, (get(nextDoc, k) || 0) + v)
+      for (const k of Object.keys(update.$unset || {})) delete nextDoc[k]
       for (const [k, v] of Object.entries(update.$addToSet || {})) {
         const list = get(nextDoc, k) || []
         for (const item of v.$each || [v]) if (!list.includes(item)) list.push(item)
@@ -63,6 +64,11 @@ function collection({ uniqueKeys = false } = {}) {
       if (clash(nextDoc, doc._id)) throw dup()
       rows.set(doc._id, nextDoc)
       return { matchedCount: 1, modifiedCount: 1 }
+    },
+    async updateMany(filter, update) {
+      let n = 0
+      for (const d of [...rows.values()]) if (matches(d, filter)) { const nd = structuredClone(d); for (const [k, v] of Object.entries(update.$set || {})) set(nd, k, v); rows.set(d._id, nd); n += 1 }
+      return { matchedCount: n, modifiedCount: n }
     },
     async deleteOne(filter) { const d = [...rows.values()].find((x) => matches(x, filter)); if (d) rows.delete(d._id); return { deletedCount: d ? 1 : 0 } },
     async deleteMany(filter) { let n = 0; for (const d of [...rows.values()]) if (matches(d, filter)) { rows.delete(d._id); n += 1 } return { deletedCount: n } },
@@ -193,11 +199,19 @@ test('an error in the identity check counts the sign-up rather than losing it', 
   assert.equal(signups(), 1)
 })
 
-test('account deletion keeps the identity row; "do not track" drops it', async () => {
-  const { signUp, remove, funnel, stores } = setup()
+test('account deletion keeps the identity row only SIGNUP_GONE_DAYS (goneAt); a remake clears it; "do not track" drops it', async () => {
+  const { signUp, remove, funnel, stores, clock } = setup()
   await signUp('d1', { emails: [{ address: 'd@example.com' }] })
+  assert.equal([...stores.signups.rows.values()][0].goneAt, undefined)
+  clock.at = T0 + DAY
   await remove('d1')
   assert.equal(stores.signups.rows.size, 1)
+  // marked when the account went, so the goneAt TTL index (30 days) deletes it: nothing about them kept for good
+  assert.equal(SIGNUP_GONE_DAYS, 30)
+  assert.equal([...stores.signups.rows.values()][0].goneAt.toISOString(), new Date(T0 + DAY).toISOString())
+  // back within those days with a new account: one sign-up, and the row lives with the new account again
+  assert.equal(await signUp('d3', { emails: [{ address: 'd@example.com' }] }), false)
+  assert.equal([...stores.signups.rows.values()][0].goneAt, undefined)
   await signUp('d2', { emails: [{ address: 'keep@example.com' }] })
   assert.equal(stores.signups.rows.size, 2)
   assert.equal(await funnel.forget('d2', { signup: true }), true)
@@ -229,11 +243,12 @@ test('backfill: every account already counted gets its row once (one server of m
   assert.equal(signups(), 0)
 })
 
-test('indexes: TTL on at, one row per identity key (unique, the mark left out), by day', async () => {
+test('indexes: TTL on at and on goneAt, one row per identity key (unique, the mark left out), by day', async () => {
   const stores = { events: collection(), days: collection(), people: collection(), signups: collection() }
   await ensureGrowthIndexes(stores)
   const idx = stores.signups.indexes
   assert.deepEqual(idx.find((i) => i.spec.at).options, { expireAfterSeconds: SIGNUP_TTL_DAYS * 86400 })
+  assert.deepEqual(idx.find((i) => i.spec.goneAt).options, { expireAfterSeconds: SIGNUP_GONE_DAYS * 86400 })
   assert.deepEqual(idx.find((i) => i.spec.keys).options, { unique: true, partialFilterExpression: { keys: { $exists: true } } })
   assert.ok(idx.find((i) => i.spec.day))
   // and still fine for a caller with no signups store
@@ -246,7 +261,7 @@ test('the Meteor glue: hashed identities under the server key, the store passed 
   assert.match(glue, /const signupKeysOf = createSignupKeys\(loadMasterKey\(\)\?\.key\)/)
   assert.match(glue, /createGrowthFunnel\(\{ events, days, people, signups, io, on \}\)/)
   assert.match(glue, /growth\.forget\(this\.userId, \{ signup: true \}\)/)
-  // account deletion forgets the people row but keeps the identity row
+  // account deletion forgets the people row; the identity row is only marked goneAt (deleted 30 days later)
   assert.match(glue, /export const forgetGrowthOf = \(userId\) => growth\.forget\(userId\)\n/)
   assert.match(glue, /ensureGrowthIndexes\(\{ events, days, people, signups \}\)\n\s*\.then\(\(\) => growth\.backfillSignups\(\)\)/)
   // the projection reads addresses and provider ids only (no password, no tokens)

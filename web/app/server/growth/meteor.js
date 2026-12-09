@@ -160,7 +160,7 @@ export const growthPrompts = {
   record: ({ userId, moment, stage, offer = null, via = 'app' }) => growth.prompt({ userId, moment, stage, offer, via }),
 }
 
-/** Removes what the funnel kept for an account (with the account). */
+/** Removes what the funnel kept for an account (with the account; call it before the account is removed: its sign-up identity row is marked to go in 30 days). */
 export const forgetGrowthOf = (userId) => growth.forget(userId)
 
 Meteor.methods({
