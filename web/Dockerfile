@@ -5,7 +5,10 @@ FROM geoffreybooth/meteor-base:3.6.1 AS meteor-build
 # a packed SlateboxJS artifact beside package.json in a disposable context.
 COPY ./app $APP_SOURCE_FOLDER/
 
-RUN bash $SCRIPTS_FOLDER/build-app-npm-dependencies.sh
+# The lock decides every version: npm ci, with no fallback. (meteor-base's build-app-npm-dependencies.sh runs
+# `meteor npm ci || meteor npm install`, so a lock npm ci refused was quietly re-resolved to whatever was newest.)
+# npm ci fails when package.json and the lock disagree; scripts/candidate-lock.mjs keeps the staged lock as committed.
+RUN cd "$APP_SOURCE_FOLDER" && meteor npm ci --no-audit --no-fund
 
 # meteor build outgrew meteor-tool's default 4 GB V8 heap (OOM at 4,096 MB with public courses, 2026-12-04);
 # the build container has ~16 GB, so give the tool 8 GB.
