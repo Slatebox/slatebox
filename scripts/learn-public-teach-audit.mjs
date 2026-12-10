@@ -29,7 +29,7 @@ try {
   if (process.argv.includes('--json')) console.log(JSON.stringify(rows, null, 2))
   else {
     for (const row of rows) {
-      console.log(`${row.status.padEnd(20)} ${row.slug || row.itemId} v${row.version ?? '-'} (${row.checked} graded)`)
+      console.log(`${row.status.padEnd(20)} ${row.slug || row.itemId} v${row.version ?? '-'} (${row.checked} graded${row.source === 'kept' ? ', its kept entry read with today\'s compiler' : ''})`)
       for (const p of row.problems) console.log(`  ${p.line}`)
     }
     const asks = rows.filter((r) => r.status === 'asks_before_teaching').length
