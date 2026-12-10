@@ -5,6 +5,7 @@
 // Not counted: Slatebox staff (a verified primary email at a staff domain: metering/staff.mjs), this server's
 // administrators, our own probes (marked at first touch, a made-up .invalid address, the probe user agent), crawlers and
 // headless browsers, and the item's own author (demand.mjs).
+import { createHmac } from 'node:crypto'
 import { Meteor } from 'meteor/meteor'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import { check, Match } from 'meteor/check'
@@ -17,11 +18,17 @@ import { isStaff } from '../metering/staff.mjs'
 import { loadMasterKey } from '../metering/vault.mjs'
 import { isInstanceAdmin } from '../permissions'
 
+function markSecret() {
+  const master = loadMasterKey()?.key
+  return master ? createHmac('sha256', master).update('slatebox library demand marks').digest('base64') : 'slatebox-library-demand'
+}
+
 const demand = createLibraryDemand({
   items: LibraryItems.rawCollection(),
   counters: LibraryCounters.rawCollection(),
   // the marks are keyed with the server's own key where it has one, so they cannot be matched to account ids
-  secret: loadMasterKey()?.key?.toString('base64') || 'slatebox-library-demand',
+  // (a key derived for this use only, never the encryption key itself)
+  secret: markSecret(),
 })
 
 async function staffDomains() {
@@ -33,14 +40,14 @@ async function staffDomains() {
   }
 }
 
-/** Whether this account is left out of the counts: staff, an administrator of this server, or a probe. */
+/** Whether this account is left out of the counts (staff, an administrator of this server, or a probe), and whether it is a guest (counted, never adds to popularity). */
 async function leftOut(userId) {
-  if (!userId) return { staff: false, probe: false }
+  if (!userId) return { staff: false, probe: false, guest: false }
   const user = await Meteor.users.findOneAsync(userId, { fields: { emails: 1, isAnonymous: 1, isDisabled: 1, 'classroom.student': 1, 'firstTouch.probe': 1 } })
-  if (!user) return { staff: false, probe: false }
+  if (!user) return { staff: false, probe: false, guest: true }
   const probe = user.firstTouch?.probe === true || (user.emails || []).some((entry) => /\.invalid$/i.test(String(entry?.address || '')))
   const staff = isStaff(user, await staffDomains()) || (!user.isAnonymous && (await isInstanceAdmin(userId)))
-  return { staff, probe }
+  return { staff, probe, guest: user.isAnonymous === true }
 }
 
 /** A copy, add or branch the library core made (core.mjs bump): counted for the day's demand. Never throws. */

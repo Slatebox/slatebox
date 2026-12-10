@@ -73,7 +73,10 @@ or ids, and go by a TTL (day marks after 2 days, daily counts after 120). On a s
 they stay on that server.
 
 The popular order (`/api/v1/library?sort=popular`, and the site that lists from it) counts plays as
-well as copies. Admin › Library review › Demand shows 14 days of views, plays, finished, copies,
+well as copies. As with copies, only a signed-in account that is not a guest adds to it, once per
+item: plays from browsers with no account, guest accounts and replays on later days show in the
+demand table but do not move the popular order. Only known link preview services (Slack, X, Facebook,
+LinkedIn, Discord and the like) count as a share picture fetch; browsers and search crawlers do not. Admin › Library review › Demand shows 14 days of views, plays, finished, copies,
 shares and the finish rate (finished as a share of plays).
 
 ## Tests

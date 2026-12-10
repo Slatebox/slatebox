@@ -18,8 +18,9 @@
 // The mark is a keyed one-way hash of the day, item, event and who: it never holds an account id, a visitor id, an
 // address or a name, and cannot link one person across items or days. Marks go 2 days after they are made, daily rows
 // DEMAND_TTL_DAYS after their day (a TTL index on demandExpiresAt: meteor.js ensureLibraryIndexes).
-// The item keeps running totals (counts.views, plays, shares, completes); a counted play also adds one to its
-// popularity, which already counts each person's first copy, add and branch, so the popular order is plays + copies.
+// The item keeps running totals (counts.views, plays, shares, completes); a signed-in (not guest) account's first play
+// of an item also adds one to its popularity, which already counts each person's first copy, add and branch, so the
+// popular order is plays + copies and neither can be pumped by made-up visitor ids, guests or daily replays.
 // Pure over injected collections: tested in scripts/library-demand.test.mjs.
 import { createHmac } from 'node:crypto'
 
@@ -29,6 +30,8 @@ export const BROWSER_DEMAND_EVENTS = Object.freeze(['view', 'play', 'share', 'co
 export const DEMAND_TTL_DAYS = 120
 export const DEMAND_TABLE_DAYS = 14
 const MARK_TTL_MS = 2 * 86_400_000
+// a play's popularity mark: once per signed-in account and item a year (as uses.mjs counts a copy once per account)
+const POPULARITY_MARK_TTL_MS = 365 * 86_400_000
 const DAY_MS = 86_400_000
 // the item's running total for each event (a copy is already counted by uses.mjs, once per person)
 const TOTAL_FIELD = Object.freeze({ view: 'views', play: 'plays', share: 'shares', complete: 'completes' })
@@ -58,14 +61,14 @@ export function whoKey(event, { userId = null, visitor = null, fetcher = null } 
 
 /**
  * The link preview service a share picture's user agent names, as a short label (slackbot, twitterbot,
- * facebookexternalhit, linkedinbot, discordbot, ...): its first product token. → a label or null.
+ * facebookexternalhit, linkedinbot, discordbot, ...). → a label, or null for anything else.
  */
 export function fetcherOf(userAgent) {
   if (typeof userAgent !== 'string' || !userAgent.trim()) return null
-  const known = userAgent.match(/(slackbot|twitterbot|facebookexternalhit|linkedinbot|discordbot|telegrambot|whatsapp|skypeuripreview|redditbot|mastodon|bluesky|applebot|googlebot|bingbot|iframely|embedly|teams|outlook)/i)
-  if (known) return known[1].toLowerCase()
-  const first = userAgent.trim().split(/[\s/;()]+/)[0]?.toLowerCase().replace(/[^a-z0-9._-]/g, '').slice(0, 40)
-  return first && FETCHER.test(first) ? first : null
+  // link preview services only: a search crawler (Googlebot, Bingbot, Applebot) indexing the picture is not a share, and
+  // a browser loading it (a gallery card's thumbnail, the picture opened in a tab) is not one either
+  const known = userAgent.match(/(slackbot|twitterbot|facebookexternalhit|linkedinbot|discordbot|telegrambot|whatsapp|skypeuripreview|redditbot|mastodon|bluesky|iframely|embedly|microsoftpreview|teams|outlook)/i)
+  return known ? known[1].toLowerCase() : null
 }
 
 /** Completes as a whole percent of plays (at most 100), or null when nothing was played. */
@@ -83,7 +86,7 @@ export function createLibraryDemand({ items, counters, now = Date.now, secret = 
 
   /**
    * Count one event on one item. item: its library document (or its _id: it is read). who: { userId, visitor,
-   * fetcher, staff, probe, automated }. → whether it counted (false: excluded, not countable, or already today).
+   * fetcher, staff, probe, automated, guest (a guest account: counted, but never adds to popularity) }. → whether it counted (false: excluded, not countable, or already today).
    */
   async function count({ item, event, who = {} }) {
     if (!DEMAND_EVENTS.includes(event) || !items || !counters) return false
@@ -109,8 +112,20 @@ export function createLibraryDemand({ items, counters, now = Date.now, secret = 
       { $inc: { [`n.${event}`]: 1 }, $setOnInsert: { kind: 'demand-day', itemId: doc._id, itemKind: kind, day, demandExpiresAt: new Date(Date.parse(`${day}T00:00:00Z`) + DEMAND_TTL_DAYS * DAY_MS) } },
       { upsert: true },
     )
+    // popularity is public (the /api/v1/library popular order, the site's lists), so a play only adds to it as a copy
+    // does in uses.mjs: a signed-in account that is not a guest, once per item (a year), never a browser's visitor id
+    // (made up freely) nor the same person playing again the next day
+    let popular = false
+    if (event === 'play' && typeof who.userId === 'string' && who.userId && who.guest !== true) {
+      try {
+        await counters.insertOne({ _id: `demand-pop:${doc._id}:${mark(['popularity', doc._id, key])}`, kind: 'demand-mark', demandExpiresAt: new Date(at + POPULARITY_MARK_TTL_MS) })
+        popular = true
+      } catch (error) {
+        if (error?.code !== 11000) throw error
+      }
+    }
     const total = TOTAL_FIELD[event]
-    if (total) await items.updateOne({ _id: doc._id }, { $inc: { [`counts.${total}`]: 1, ...(event === 'play' && { popularity: 1 }) } })
+    if (total) await items.updateOne({ _id: doc._id }, { $inc: { [`counts.${total}`]: 1, ...(popular && { popularity: 1 }) } })
     return true
   }
 

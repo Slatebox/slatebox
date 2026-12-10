@@ -45,7 +45,7 @@ test("one person counts once per item, event and day; again the next day", async
   const deck = await items.findOne({ _id: "deck" });
   assert.equal(deck.counts.plays, 3);
   assert.equal(deck.counts.views, 1);
-  assert.equal(deck.popularity, 3, "each counted play adds to popularity");
+  assert.equal(deck.popularity, 2, "a play adds to popularity once per account and item, not again the next day");
   const day = await counters.findOne({ _id: "demand-day:deck:2026-12-10" });
   assert.deepEqual(day.n, { play: 2, view: 1 });
   assert.equal(day.itemKind, "presentation");
@@ -66,6 +66,9 @@ test("a browser with no account counts by its visitor id; a share picture by its
   assert.equal(fetcherOf("facebookexternalhit/1.1"), "facebookexternalhit");
   assert.equal(fetcherOf("Mozilla/5.0 (compatible; Discordbot/2.0)"), "discordbot");
   assert.equal(fetcherOf(""), null);
+  assert.equal(fetcherOf("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0 Safari/537.36"), null, "a browser loading the picture is not a share");
+  assert.equal(fetcherOf("Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"), null, "a search crawler is not a share");
+  assert.equal(fetcherOf("curl/8.4.0"), null);
 });
 
 test("staff, probes, crawlers and the item's author are never counted; nor unpublished items or integrations", async () => {
@@ -139,6 +142,19 @@ test("the demand table: 14 days of views, plays, completes, copies and finish ra
   assert.deepEqual(table.totals, { views: 3, plays: 5, completes: 2, copies: 4, shares: 0, completionRate: 40 });
   assert.equal(completionRate({ plays: 0, completes: 3 }), null);
   assert.equal(completionRate({ plays: 2, completes: 5 }), 100, "never more than 100");
+});
+
+test("popularity cannot be pumped: visitor ids, guest accounts and replays add plays, never popularity", async () => {
+  const { demand, items, setNow } = world();
+  for (let i = 0; i < 5; i++) assert.equal(await demand.count({ item: "deck", event: "play", who: { visitor: `made-up-visitor-${i}` } }), true);
+  assert.equal(await demand.count({ item: "deck", event: "play", who: { userId: "guest1", guest: true } }), true);
+  assert.equal(await demand.count({ item: "deck", event: "view", who: { userId: "dan" } }), true);
+  assert.equal(await demand.count({ item: "deck", event: "play", who: { userId: "dan" } }), true);
+  setNow(T0 + 3 * DAY);
+  assert.equal(await demand.count({ item: "deck", event: "play", who: { userId: "dan" } }), true, "counted for the day's demand");
+  const deck = await items.findOne({ _id: "deck" });
+  assert.equal(deck.counts.plays, 8);
+  assert.equal(deck.popularity, 1, "only dan's first play adds to popularity");
 });
 
 test("/api/v1/library popular order counts plays as well as copies", async () => {
