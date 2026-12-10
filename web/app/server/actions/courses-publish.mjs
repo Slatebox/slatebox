@@ -61,7 +61,7 @@ export const coursesPublish = defineAction({
   output: {
     type: 'object',
     properties: {
-      itemId: { type: 'string' }, slug: { type: 'string' }, url: { type: 'string', description: 'The course page.' }, status: { type: 'string' },
+      itemId: { type: 'string' }, slug: { type: 'string' }, url: { type: 'string', description: 'The course page.' }, quickUrl: { type: 'string', description: 'Where its quick run plays (about 10 minutes: the opening, a few core lessons and two badge checks, on the same slate; progress carries into the full course, and the badge needs the full course). Give the person both links. Absent for a course of 20 steps or fewer.' }, status: { type: 'string' },
       reviewStatus: { type: ['string', 'null'] }, version: { type: 'integer' }, changed: { type: 'boolean', description: 'false: published again with nothing changed (no new version).' },
       course: courseShape, listing: listingShape,
     },

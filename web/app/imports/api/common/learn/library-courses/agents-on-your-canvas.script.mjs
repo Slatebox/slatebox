@@ -9,6 +9,10 @@
 // reflection that names one agent and what to switch off. Every graded truth names its fact
 // (agents-on-your-canvas.mjs); every fact names its page. Art is the app's own kit; no logo.
 import { estimate, pipeline, rank, reflect, spectrum, assertSourced } from './interactions.mjs'
+import { quickRun } from '../course-quick.mjs'
+
+/** The quick run (course-quick.mjs): the opening, core exhibits and badge checks it plays, each check after what teaches it. */
+export const QUICK_RUN = Object.freeze(['ch-open', 'x-simplest-thing', 'c-check-simplest-thing', 'x-five-patterns', 'c-check-five-patterns', 'x-mcp-plug'])
 
 export const AGENTS_VERIFIED = '2026-12-08'
 export const AGENTS_NOT_ENDORSED = 'Not affiliated with or endorsed by Anthropic, the Model Context Protocol project or OWASP.'
@@ -223,7 +227,7 @@ export function agentsScript(path) {
     camera: 2,
     eras: ERAS,
     type: { display: 'Space Grotesk', text: 'Inter', mono: 'IBM Plex Mono' },
-    steps,
+    steps: quickRun(steps, QUICK_RUN),
     credits: [
       { what: 'Facts and one short named quote from Anthropic\'s "Building effective agents" (2024-12-19) and "Introducing the Model Context Protocol" (2024-11-25), cited and linked, never copied beyond the quote.', who: 'Anthropic', license: 'Cited, not copied', url: S.bea },
       { what: 'Facts and short named quotes from the Model Context Protocol docs and specification (Tools, version 2025-11-25), cited and linked.', who: 'Model Context Protocol', license: 'Cited, not copied', url: S.mcpTools },

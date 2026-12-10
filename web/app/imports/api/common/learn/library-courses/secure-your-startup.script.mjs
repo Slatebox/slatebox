@@ -13,6 +13,10 @@
 // (secure-your-startup.mjs); every fact names its page. Quotes are 15 words or fewer, verbatim and named. Art is the
 // app's own kit: no agency logo, seal or figure.
 import { pipeline, rank, reflect, spectrum, assertSourced } from './interactions.mjs'
+import { quickRun } from '../course-quick.mjs'
+
+/** The quick run (course-quick.mjs): the opening, core exhibits and badge checks it plays, each check after what teaches it. */
+export const QUICK_RUN = Object.freeze(['ch-open', 'x-six-areas', 'c-check-six-areas', 'q-predict-insurance', 'x-govern-identify', 'x-protect', 'c-check-govern-protect'])
 
 const VERIFIED = '2026-12-05'
 /** The FTC's "Cybersecurity for Small Business" (September 2025): a work of the US government. */
@@ -188,7 +192,7 @@ export function startupScript(path) {
     camera: 2,
     eras: ERAS,
     type: { display: 'Space Grotesk', text: 'Inter', mono: 'IBM Plex Mono' },
-    steps,
+    steps: quickRun(steps, QUICK_RUN),
     credits: [
       { what: 'Source: United States Federal Trade Commission, www.ftc.gov. Portions adapted from U.S. Federal Trade Commission materials ("Cybersecurity for Small Business"), which are not subject to copyright in the United States. Changes: rewritten in our own words with new visuals and checks. Not endorsed by the FTC.', who: 'Federal Trade Commission', license: 'Public domain in the US (a work of the US government)', url: 'https://www.ftc.gov/policy-notices/website-policy' },
       { what: 'NIST Cybersecurity Framework content summarized from National Institute of Standards and Technology (2024), The NIST Cybersecurity Framework (CSF) 2.0, NIST Cybersecurity White Paper 29. Republished courtesy of the National Institute of Standards and Technology. The wheel is described in words, never NIST\'s figure. Not endorsed by NIST.', who: 'National Institute of Standards and Technology', license: 'Not subject to copyright in the US; NIST grants a worldwide right to derivative works', url: 'https://www.nist.gov/open/copyright-fair-use-and-licensing-statements-srd-data-software-and-technical-series-publications' },

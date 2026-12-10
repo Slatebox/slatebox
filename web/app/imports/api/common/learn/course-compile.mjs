@@ -36,7 +36,9 @@
 //            toRetro?, checkStepId? and group?: { index, of, points, passMark } (a check group's question) }]
 //   tour     a version 5 deck: { version: 5, decor: [], steps: [{ id (stable resume key: the script step id, or
 //            '<stepId>~frame', '<eraId>~door', '~overview', '~map'), slate, era, kind, title, kicker, box, lit, camera,
-//            via, drill?, deep?, explore?, gate?, effect?, pathStepId?, map?: [{ to (a stop id), notes: [note ids] }] }] }
+//            via, drill?, deep?, explore?, gate?, effect?, pathStepId?, map?: [{ to (a stop id), notes: [note ids] }] }],
+//            quick?: [step id] }: the quick run's steps (course-quick.mjs), the script's own marks, or for a course over
+//            20 steps that marks none (an agent-built one) picked here, each badge check after what teaches it
 //   keys     server only (keys.mjs): { [slateKey]: { [boardId]: { [keyRef]: QuizKeyEntry } } }
 //   releases server only: what a learner is given once they answer: { [boardId]: { reveal?, explain?: { [qid]: text },
 //            truth?: the key type the server draws the truth from ('place', 'estimate', 'rank', 'tree', 'slot') } }
@@ -56,6 +58,8 @@ import { PHONE, phoneHead, phoneStation, placePhoneColumn } from './course-phone
 import { region, regionKey, shiftRegions, unionOf } from './course-regions.mjs'
 import { buildsOnList, planJourneys } from './course-journey.mjs'
 import { keyFactsByExhibit } from './course-teach.mjs'
+import { markedQuick, wantsQuick } from './course-quick.mjs'
+import { taughtQuick } from './course-quick-teach.mjs'
 
 export { RATING_STATION, STATION_BUILDERS, STATION_KINDS, STATION_SIZES, checkGroups, opaqueChips, stationBoard } from './course-stations.mjs'
 
@@ -1636,6 +1640,9 @@ export function compileCourse(script, { path = [], budget = COURSE_BUDGET, split
     if (problems.length) throw Object.assign(new Error(`compileCourse: the script has problems: ${problems.map((p) => p.message).join(' ')}`), { problems })
   }
   checkIds(out)
+  // the quick run (course-quick.mjs): the script's own marks, else picked for it and taught first (course-quick-teach)
+  const quick = markedQuick(script).length ? markedQuick(script) : wantsQuick(script) ? taughtQuick(out, { script, path }).ids : []
+  if (quick.length) out.tour.quick = quick
   return { v: ctx.camera ? CAMERA_COMPILE_VERSION : COMPILE_VERSION, courseId: script.courseId || '', ...out, stats: { ...stats, split: splitDone ? 'era' : 'none' } }
 }
 

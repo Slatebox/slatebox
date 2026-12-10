@@ -13,6 +13,10 @@
 // word (15 words or fewer) with its address, copyright notice and status; the EAA is quoted from EUR-Lex. Art is the
 // app's own kit: no W3C, WAI or EU mark.
 import { estimate, rank, reflect, spectrum, assertSourced } from './interactions.mjs'
+import { quickRun } from '../course-quick.mjs'
+
+/** The quick run (course-quick.mjs): the opening, core exhibits and badge checks it plays, each check after what teaches it. */
+export const QUICK_RUN = Object.freeze(['ch-open', 'q-predict-principle', 'x-four-principles', 'x-accessibility-act', 'c-check-four-principles', 'x-images', 'x-contrast', 'c-check-perceivable'])
 
 const VERIFIED = '2026-12-05'
 /** WCAG 2.2, the latest published version (W3C Recommendation, 12 December 2024): quoted only, never modified. */
@@ -181,7 +185,7 @@ export function accessibilityScript(path) {
     camera: 2,
     eras: ERAS,
     type: { display: 'Anton', text: 'Manrope', mono: 'IBM Plex Mono' },
-    steps,
+    steps: quickRun(steps, QUICK_RUN),
     credits: [
       { what: 'Based on the W3C Web Accessibility Initiative (WAI) Curricula on Web Accessibility: foundation modules (What is Web Accessibility; Principles, Standards, and Checks), developer modules (Images; Forms), designer modules (Visual Design; Interaction Design; Forms Design) and the content author module Images. Changes: restructured as an interactive Slatebox course, rewritten in our own words, with new questions and visuals', who: 'Daniel Montalvo and Shadi Abou-Zahra, eds. Copyright © 2026 World Wide Web Consortium (W3C®). Date: Updated 31 August 2022. https://www.w3.org/WAI/curricula/. Not endorsed by W3C or WAI', license: 'CC BY 4.0', url: CC_BY_4 },
       { what: 'Short quotations, unmodified, from Web Content Accessibility Guidelines (WCAG) 2.2, W3C Recommendation 12 December 2024, https://www.w3.org/TR/WCAG22/', who: 'Copyright © 2020-2024 World Wide Web Consortium', license: 'W3C Document License (quoted, not modified)', url: W3C_DOC_LICENSE },

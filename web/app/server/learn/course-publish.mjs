@@ -144,6 +144,8 @@ export function courseTourDeck(compiled, { itemId, version, shareIds }) {
     })),
     // which course version it plays and which slate each key is (presentationDeck.mjs keeps learn-mode fields only then)
     learn: { itemId, version, courseId: compiled.courseId || '', root: compiled.slates.find((s) => !s.up)?.key || compiled.slates[0]?.key, slates: { ...shareIds } },
+    // the quick run's steps (course-quick.mjs; course-compile.mjs tour.quick): the player's ?run=quick plays them
+    ...(Array.isArray(compiled.tour.quick) && compiled.tour.quick.length && { quick: [...compiled.tour.quick] }),
   }
 }
 

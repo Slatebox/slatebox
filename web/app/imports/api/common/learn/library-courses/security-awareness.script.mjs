@@ -12,6 +12,10 @@
 // with a check phrase scripts/learn-course-sources.mjs looks for. Kit art only: no real bank, brand or person. Plain
 // words, US spelling, "agent" not "AI".
 import { rank, reflect, spectrum, assertSourced } from './interactions.mjs'
+import { quickRun } from '../course-quick.mjs'
+
+/** The quick run (course-quick.mjs): the opening, core exhibits and badge checks it plays, each check after what teaches it. */
+export const QUICK_RUN = Object.freeze(['ch-open', 'x-phishing', 'c-check-phishing', 'x-passwords-mfa', 'c-check-passwords-mfa', 'x-social-engineering'])
 
 const VERIFIED = '2026-12-04'
 
@@ -124,7 +128,7 @@ export function securityScript(path) {
     camera: 2,
     eras: ERAS,
     type: { display: 'Space Grotesk', text: 'Inter', mono: 'IBM Plex Mono' },
-    steps,
+    steps: quickRun(steps, QUICK_RUN),
     credits: [
       { what: 'Typefaces: Space Grotesk, Inter and IBM Plex Mono', who: 'Their designers, self-hosted by Slatebox', license: 'SIL Open Font License 1.1', url: 'https://openfontlicense.org/' },
       { what: 'Hero art: the Slatebox infographic kit', who: 'Slatebox LLC and contributors', license: 'MIT', url: 'https://github.com/Slatebox/slatebox' },

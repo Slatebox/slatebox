@@ -794,7 +794,8 @@ export function createCourseBuilder({
   /**
    * learn.build.slates: the course as slates. What the builder kept, compiled by the one course compiler and published
    * as real slates owned by the project's owner (a new version each time; the earlier ones stay as they were).
-   * → { projectId, version, root (share id), url, presentationId, slates, stops, split, skipped, stats }
+   * quick: the steps of its quick run, as the compiler picked them (course-quick.mjs; course-compile.mjs tour.quick).
+   * → { projectId, version, root (share id), url, presentationId, slates, stops, quick, split, skipped, stats }
    */
   async function courseSlates(principal, { projectId }) {
     const { who, drive } = await editorOf(principal, projectId)
@@ -829,7 +830,7 @@ export function createCourseBuilder({
     await record({ action: 'learn.course_changed', target: { type: 'project', id: drive._id, name: drive.course.title }, ...(drive.orgId && { orgId: drive.orgId }), details: { projectId: drive._id, mode: 'course slates', version } })
     return {
       projectId: drive._id, version, root: published.root, url: linkTo(published.root), presentationId: published.presentationId,
-      slates: Object.keys(published.slates).length, stops: compiled.tour.steps.length, split: compiled.stats.split !== 'none', skipped, stats,
+      slates: Object.keys(published.slates).length, stops: compiled.tour.steps.length, quick: [...(compiled.tour.quick || [])], split: compiled.stats.split !== 'none', skipped, stats,
     }
   }
 

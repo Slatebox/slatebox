@@ -20,6 +20,11 @@
 // A guest (owner 2026-12-10) plays the lessons with no ask; just before their first badge check the sign-in ask comes
 // over the stop (course-start.mjs checkAsk, GuestStartAsk), and the course bar carries a small guest line the whole way
 // (progress saved in this browser only; Create account, back to the same stop).
+//
+// The quick run (`quick`, course-quick.mjs quickTour; 2026-12-10): the opening, a few core exhibits and two badge checks
+// of the same tour, the camera panning and zooming the one slate between them, ending on the course's real finale with
+// "You finished the quick run" over it. Its answers and its place are the course's own (the same saver), so they carry
+// into the full course; the badge needs the full course, and Continue the full course opens the first stop it still needs.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { Slatebox } from 'slateboxjs'
@@ -48,6 +53,7 @@ import { nextCourseWords, recallTour } from '../../../api/common/learn/recall.mj
 import { delightFor, finaleDelightEvent, recallDelight } from '../../../api/common/delight.mjs'
 import { isAssessment, teachingStep } from '../../../api/common/learn/assessment.mjs'
 import { checkAsk, courseSignInPath, GUEST_BAR_WORDS } from '../../../api/common/learn/course-start.mjs'
+import { QUICK_WORDS, fullCoursePath, quickTour } from '../../../api/common/learn/course-quick.mjs'
 import CourseBar from './CourseBar'
 import GuestStartAsk from './GuestStartAsk'
 import CheckBar from './CheckBar'
@@ -85,12 +91,15 @@ const writtenOf = (spec, saved) => {
 /** How often the stop on screen tells the server it is still open (learn.courseStep event stay). */
 export const STAY_EVERY_MS = 10_000
 
-export default function CourseSlatePlayer({ state, asked = null, recall = null, onClose, onEarned, onPlace, account = 'member', choseGuest = true, onGuest = null }) {
+export default function CourseSlatePlayer({ state, asked = null, recall = null, quick = false, onClose, onEarned, onPlace, account = 'member', choseGuest = true, onGuest = null }) {
   const itemId = state.item.id
   // a quick recall plays the course's own check stops again, on its own slate (recall.mjs recallTour)
   const recallStops = useMemo(() => (recall ? recallTour(state.slates.tour, recall) : null), [state.slates.tour, recall])
   const recalling = Boolean(recallStops)
-  const tour = recallStops || state.slates.tour
+  // the quick run plays a marked subset of the same tour, ending on its finale (course-quick.mjs quickTour)
+  const quickStops = useMemo(() => (quick && !recallStops ? quickTour(state.slates.tour, state.script) : null), [quick, recallStops, state.slates.tour, state.script])
+  const quickRun = Boolean(quickStops)
+  const tour = recallStops || quickStops || state.slates.tour
   const saved0 = recalling ? {} : (state.components || {})
   const [recallRound, setRecallRound] = useState(null)
   const script = state.script
@@ -156,8 +165,9 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
     if (out?.progress) setProgress(out.progress)
     if (out?.progress?.credential?.issuedNow) onEarned?.(out.progress.credential)
   }, [onEarned])
-  // a recall leaves the course's place as it was: nothing is saved
-  const save = useMemo(() => (recalling ? null : courseSaver({
+  // a recall leaves the course's place as it was: nothing is saved. The quick run saves as the course does, but never
+  // its finale as the place: Continue where you left off must not land the full course on its last stop.
+  const saveAll = useMemo(() => (recalling ? null : courseSaver({
     call: async (input) => { const out = await learnApi.player.step(input); heard(out); return out },
     itemId, tour, stepIds: script.steps.map((s) => s.id),
     // camera journeys: the beat the camera rests on at that stop (a stop of one beat saves none: its rest is the stop)
@@ -168,6 +178,7 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       return bar.id || null
     },
   })), [itemId, tour, script, heard, recalling])
+  const save = useMemo(() => (saveAll && quickRun ? (index, options) => (tour.steps[index]?.quickFinale ? Promise.resolve(null) : saveAll(index, options)) : saveAll), [saveAll, quickRun, tour])
 
   const isMet = useCallback((stop) => {
     const id = stop?.gate?.component
@@ -179,13 +190,18 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
     if (recalling) return { at: tour.steps[0]?.id || null, seen: [] }
     const at = askedStart(tour, asked)
     const e = state.enrollment
+    if (quickRun && !at) {
+      // the quick run picks up where its learner was only when that is one of its own stops (never its finale)
+      const own = tour.steps.find((s) => s.id === e.at && !s.quickFinale)
+      return own ? { at: own.id, atStep: e.atStep, seen: e.seen || [], cam: e.cam, beat: e.beat || null } : { at: tour.steps[0]?.id || null, seen: e.seen || [] }
+    }
     return at ? { at, seen: e.seen || [] } : { at: e.at, atStep: e.atStep, seen: e.seen || [], cam: e.cam, beat: e.beat || null }
-  }, [tour, asked, state.enrollment, recalling])
+  }, [tour, asked, state.enrollment, recalling, quickRun])
   // what the badge still needs, as the server's progress says: the bar draws those stops unfinished, and the finale
   // counts the same steps (stopsLeft and leftWords both read stepsLeft), so the two always agree
   const left = useMemo(() => (recalling ? null : stopsLeft({ tour, script, progress, path: state.course?.path })), [recalling, tour, script, progress, state.course])
   const course = useCourseBar({
-    tour, eras: script.eras, title: recalling ? `Quick recall · ${state.item.title}` : state.item.title, start, isMet, percent: recalling ? null : progress?.percent ?? null,
+    tour, eras: script.eras, title: recalling ? `Quick recall · ${state.item.title}` : quickRun ? `${QUICK_WORDS.title} · ${state.item.title}` : state.item.title, start, isMet, percent: recalling ? null : progress?.percent ?? null,
     left, onSave: save, onClose,
   })
   const courseRef = useRef(course)
@@ -485,7 +501,8 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
     const words = nextCourseWords(state.next)
     const slots = [...nexts.current].filter(([, stopId]) => stopId === step.id).map(([id]) => ({ id, text: words }))
     if (words && slots.length) { presenter.current?.fill?.(slots); markClaims() }
-    const event = finaleDelightEvent(progressRef.current)
+    // the quick run's finish line is celebrated too (a medium burst: the full course keeps the big one)
+    const event = finaleDelightEvent(progressRef.current) || (step.quickFinale ? 'pass' : null)
     if (event && !celebrated.current) { celebrated.current = true; cheer(event) }
   }, [recalling, state.next, state.course, script, state.item.title])
   // On the finale, the card follows the progress as it comes back (the move onto the finale times the last stop): it
@@ -683,6 +700,8 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
     : null
   const strip = Boolean(spec?.model && isGraded(spec.model) && taking.taking)
   const team = recalling ? null : teamExerciseNote(stop, state.course?.path)
+  // the quick run's way into the full course: the first stop the badge still needs (finaleJump), else the course's start
+  const fullCourseHref = quickRun ? fullCoursePath(slug, finaleJump(state.slates.tour, progress)) : null
   const onStripHeight = useCallback((h) => {
     // kept for the next graded stop's framing; the stop on screen is not moved under the learner (a longer sentence
     // grows the strip down into the stop's own margin)
@@ -732,6 +751,13 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
         <Box role="status" data-course-recall-done="" sx={{ position: 'absolute', top: barHeight + 12, ...CENTERED_NOTE, zIndex: 6, display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 1.5, maxWidth: 'calc(100% - 24px)', px: 2, py: 1, borderRadius: 1.5, fontSize: 15, bgcolor: palette.bg2, color: palette.ink, border: `1px solid ${palette.accent}` }}>
           <span>{`Quick recall done: ${recallRound.score} of ${recallRound.max} right.${recallRound.passed ? ' Well remembered.' : ' The next one asks again what you missed.'}`}</span>
           <Button onClick={course.close} size="small" variant="contained" disableElevation sx={{ textTransform: 'none', bgcolor: palette.accent, color: palette.bg, flexShrink: 0, '&:hover': { bgcolor: palette.accent } }}>Back to the course page</Button>
+        </Box>
+      )}
+      {/* the quick run's finish line: on the course's real finale, what the run was worth and the way into the full course */}
+      {quickRun && stop?.quickFinale && mounted && !claimSaid && (
+        <Box role="status" data-course-quick-done="" sx={{ position: 'absolute', top: barHeight + 12, ...CENTERED_NOTE, zIndex: 6, display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 1.5, maxWidth: 'min(720px, calc(100% - 24px))', px: 2, py: 1, borderRadius: 1.5, fontSize: 15, bgcolor: palette.bg2, color: palette.ink, border: `1px solid ${palette.accent}` }}>
+          <span>{QUICK_WORDS.finale}</span>
+          <Button href={fullCourseHref} size="small" variant="contained" disableElevation data-course-quick-full="" sx={{ textTransform: 'none', bgcolor: palette.accent, color: palette.bg, flexShrink: 0, '&:hover': { bgcolor: palette.accent } }}>{QUICK_WORDS.continue}</Button>
         </Box>
       )}
       {/* a guest's sign-in ask, just before their first badge check (course-start.mjs checkAsk): a modal over the stop */}

@@ -10,6 +10,10 @@
 // fact names its page. Quotes are 15 words or fewer, verbatim, each named. Art is the app's own kit; no logo.
 import { estimate, reflect, spectrum, assertSourced } from './interactions.mjs'
 import { AUTHOR, EXCERPTS, LECTURES, MIT_LICENSE_URL, MIT_NOTICE, NANOGPT_COPYRIGHT, NANOGPT_MODEL, NANOGPT_PREPARE, NANOGPT_REPO, NANOGPT_TRAIN, NOT_ENDORSED, VERIFIED, segment } from './ai-code.mjs'
+import { quickRun } from '../course-quick.mjs'
+
+/** The quick run (course-quick.mjs): the opening, core exhibits and badge checks it plays, each check after what teaches it. */
+export const QUICK_RUN = Object.freeze(['ch-open', 'x-next-character', 'c-check-next-character', 'x-baseline', 'c-check-baseline', 'x-weighted-average'])
 
 /** The papers the course cites (arXiv abstract pages; the attention paper's HTML for the words inside it). */
 export const PAPERS = Object.freeze({
@@ -174,7 +178,7 @@ export function gptScript(path) {
     camera: 2,
     eras: ERAS,
     type: { display: 'Space Grotesk', text: 'Inter', mono: 'IBM Plex Mono' },
-    steps,
+    steps: quickRun(steps, QUICK_RUN),
     credits: [
       { what: `Code adapted from nanoGPT (${NANOGPT_REPO}), ${NANOGPT_COPYRIGHT}. ${MIT_NOTICE} Changes: excerpted and annotated on the slate; no line altered.`, who: AUTHOR, license: 'MIT', url: MIT_LICENSE_URL },
       { what: `Lecture by ${AUTHOR}, embedded with YouTube's own player and never copied. ${NOT_ENDORSED}`, who: AUTHOR, license: 'YouTube Terms of Service (embed only)', url: 'https://www.youtube.com/t/terms' },

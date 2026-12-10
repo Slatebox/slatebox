@@ -6,6 +6,7 @@ import Typography from '@mui/material/Typography'
 import Button from '@mui/material/Button'
 import Alert from '@mui/material/Alert'
 import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded'
+import BoltRoundedIcon from '@mui/icons-material/BoltRounded'
 import EditNoteOutlinedIcon from '@mui/icons-material/EditNoteOutlined'
 import WorkspacePremiumOutlinedIcon from '@mui/icons-material/WorkspacePremiumOutlined'
 import CourseHeroArt from './CourseHeroArt'
@@ -13,6 +14,7 @@ import { readableInk } from './courseTheme.mjs'
 import { heroTitleLook } from './coursePageModel.mjs'
 import { COURSE_COPY } from '../../library/gallery/galleryCopy.mjs'
 import { minutesText } from '../../../../api/common/learn/course-model.mjs'
+import { QUICK_WORDS } from '../../../../api/common/learn/course-quick.mjs'
 
 const LEVEL_WORDS = { intro: 'Introductory', core: 'Core', advanced: 'Advanced' }
 
@@ -21,7 +23,7 @@ const LEVEL_WORDS = { intro: 'Introductory', core: 'Core', advanced: 'Advanced' 
  * it is made of (counted, never typed), the badge, and the two actions. Start course (or Resume at the learner's step)
  * opens the guided player on the published course; "Copy this course to edit it" makes a project of the person's own.
  */
-export default function CourseHero({ item, course, look, counts, actions, playerTo, onCopy, busy, failure, sceneId, place }) {
+export default function CourseHero({ item, course, look, counts, actions, playerTo, quickTo = null, onCopy, busy, failure, sceneId, place }) {
   const { hero, fonts } = look
   const art = look.eras[look.eras.length - 1]?.palette || look.neutral.palette
   const onAccent = readableInk([hero.accent], ['#111111', '#FFFFFF'])
@@ -88,6 +90,19 @@ export default function CourseHero({ item, course, look, counts, actions, player
         >
           {actions.primary.label}
         </Button>
+        {actions.quick && quickTo && (
+          <Button
+            component={RouterLink}
+            to={quickTo}
+            size="large"
+            variant="outlined"
+            startIcon={<BoltRoundedIcon />}
+            data-course-quick=""
+            sx={{ color: hero.ink, borderColor: hero.accent, borderWidth: 2, fontWeight: 700, fontSize: 17, px: 3, py: 1.25, borderRadius: 999, textTransform: 'none', '&:hover': { borderColor: hero.accent, borderWidth: 2, bgcolor: 'rgba(255,255,255,0.06)' } }}
+          >
+            {actions.quick.label}
+          </Button>
+        )}
         {actions.copy && (
           <Button
             size="large"
@@ -103,7 +118,7 @@ export default function CourseHero({ item, course, look, counts, actions, player
         )}
       </Stack>
       <Typography component="p" sx={{ fontFamily: fonts.text, fontSize: 14, color: hero.muted, mt: 1.5, maxWidth: '46em' }} data-course-caption="">
-        {place ? `You are at ${place.text}. ${COURSE_COPY.continueCaption}` : COURSE_COPY.startCaption}{actions.copy ? ` ${COURSE_COPY.caption}` : ''}
+        {place ? `You are at ${place.text}. ${COURSE_COPY.continueCaption}` : actions.quick ? COURSE_COPY.startCaption.replace(/^Start course/, QUICK_WORDS.full) : COURSE_COPY.startCaption}{actions.quick ? ` ${QUICK_WORDS.caption}` : ''}{actions.copy ? ` ${COURSE_COPY.caption}` : ''}
       </Typography>
       </Box>
 

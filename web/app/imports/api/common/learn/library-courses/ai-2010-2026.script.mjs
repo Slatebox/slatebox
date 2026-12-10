@@ -10,6 +10,13 @@
 // AI is the subject of this course, so the copy says AI; plain words and US spelling otherwise.
 
 import { estimate, pipeline, rank, reflect, spectrum, timeline, ym, assertSourced } from './interactions.mjs'
+import { quickRun } from '../course-quick.mjs'
+
+/**
+ * The quick run (course-quick.mjs): the opening, core exhibits and two practice checks. No era check: each asks about
+ * every moment of its era (a timeline of all of them), which no run under 12 stops teaches first.
+ */
+export const QUICK_RUN = Object.freeze(['ch-open', 'q-predict-alphago', 'x-alphago', 'x-transformer', 'x-gpt1-bert', 'q-check-transformer', 'x-chatgpt', 'q-timeline-chatgpt'])
 
 const VERIFIED = '2026-12-03'
 const ARXIV = 'https://arxiv.org/abs/'
@@ -402,7 +409,7 @@ export function aiScript(checks, moments) {
     camera: 2,
     eras: ERAS,
     type: { display: 'Fraunces', text: 'Lora', mono: 'IBM Plex Mono' },
-    steps,
+    steps: quickRun(steps, QUICK_RUN),
     credits: [
       { what: 'Typefaces: Fraunces, Lora, IBM Plex Mono and Anton', who: 'Their designers, self-hosted by Slatebox', license: 'SIL Open Font License 1.1', url: 'https://openfontlicense.org/' },
       { what: 'Hero art: the Slatebox infographic kit', who: 'Slatebox LLC and contributors', license: 'MIT', url: 'https://github.com/Slatebox/slatebox' },

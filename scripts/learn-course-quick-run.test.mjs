@@ -1,0 +1,401 @@
+// The quick run and a finish line people reach (2026-12-10, from the learner data: 77 starts, 0 completions ever;
+// courses ran 44 to 80 stops and 79% of learners stopped by step 1). Every course over 20 steps offers "Quick run, about
+// 10 minutes" beside "Full course": a marked subset of its stops (quick: true on the script's steps), played on the same
+// slate with the camera's own pans and zooms (no deck cuts), ending on the course's real finale with "You finished the
+// quick run". No badge for it; its answers and passed checks are the course's own and carry into the full course.
+//   1. every library course marks one under 12 stops, each check in it taught first, about 10 minutes;
+//   2. the compiler picks one for a course that marks none (an agent-built course), and publish keeps it as data;
+//   3. the quality gate's quick-run item; the course page's two buttons; the player's ?run=quick; the deck keeps it;
+//   4. the publish answer and the CLI name the quick-run link;
+//   5. a short built-in course played through the real server: the quick run to its finale (no badge), then the full
+//      course on to the finale and the certificate, the quick run's passed checks kept (nobody had ever reached it).
+// The browser walk of the same finish line on a local build is learn-course-finish-line.spec.mjs.
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import 'slateboxjs/workshops/behaviour'
+import { applyPlanToJSON } from 'slateboxjs/operations'
+import { gradeQuiz, readPlacements, validateWorkshop } from 'slateboxjs/workshops/model'
+import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
+import { compileCourse } from '../web/app/imports/api/common/learn/course-compile.mjs'
+import { courseQuality, estimateMinutes, quickItem, quickMinutes } from '../web/app/imports/api/common/learn/course-quality.mjs'
+import {
+  QUICK_LIMITS, QUICK_WORDS, asksQuick, deriveQuick, fullCoursePath, markedQuick, quickRun, quickRunPath, quickRunUrl, quickStopCount, quickSteps, quickTour, wantsQuick, withQuick,
+} from '../web/app/imports/api/common/learn/course-quick.mjs'
+import { quickTeachProblems, taughtQuick } from '../web/app/imports/api/common/learn/course-quick-teach.mjs'
+import { validateScript } from '../web/app/imports/api/common/learn/course-script.mjs'
+import { courseSaver, savePoint } from '../web/app/imports/api/common/learn/course-bar.mjs'
+import { claimAction, componentGate, finaleJump, slateShareOf, stopComponent } from '../web/app/imports/api/common/learn/course-play.mjs'
+import { courseActions } from '../web/app/imports/ui/components/learn/coursePage/coursePageModel.mjs'
+import { COURSE_PACK_PREFIX, compiledCourse, seedCoursePack } from '../web/app/server/learn/course-pack.mjs'
+import { courseTourDeck, createCoursePublisher } from '../web/app/server/learn/course-publish.mjs'
+import { createCompiledFallback } from '../web/app/server/learn/course-compiled.mjs'
+import { createEnrollments } from '../web/app/server/learn/enrollments.mjs'
+import { createLearnKeys } from '../web/app/server/learn/keys.mjs'
+import { createSlateSaveCore } from '../web/app/server/slate-save-core.mjs'
+import { readStepSlate } from '../web/app/server/methods/presentationStepSlateRead.mjs'
+import { sanitizeBakedDeck } from '../web/app/server/methods/presentationDeck.mjs'
+import { coursesPublish } from '../web/app/server/actions/courses-publish.mjs'
+import { libraryCollection } from './library-test-stores.mjs'
+import { world as certificateWorld } from './learn-test-world.mjs'
+
+const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
+const facts = (entry) => Object.fromEntries(entry.steps.filter((s) => s.kind === 'check').map((s) => [s.stepId, s.questions.length]))
+const compiledOf = new Map()
+const compiled = (entry) => {
+  if (!compiledOf.has(entry.slug)) compiledOf.set(entry.slug, compileCourse(entry.script, { path: entry.steps }))
+  return compiledOf.get(entry.slug)
+}
+
+// ---- 1. every library course ----------------------------------------------------------------------------------------
+
+test('every library course over 20 steps marks a quick run under 12 stops: the opening, core exhibits, checks, the finale', () => {
+  for (const entry of LIBRARY_COURSES) {
+    const { script } = entry
+    assert.ok(wantsQuick(script), `${entry.slug}: ${script.steps.length} steps wants a quick run`)
+    const ids = markedQuick(script)
+    assert.ok(ids.length > 0, `${entry.slug}: marks its own (quick: true on its steps)`)
+    assert.ok(quickStopCount(script) < QUICK_LIMITS.under, `${entry.slug}: ${quickStopCount(script)} stops`)
+    const byId = new Map(script.steps.map((s) => [s.id, s]))
+    assert.equal(ids[0], script.steps[0].id, `${entry.slug}: opens on the course's opening`)
+    const exhibits = ids.filter((id) => byId.get(id).kind === 'exhibit').length
+    assert.ok(exhibits >= 3 && exhibits <= 4, `${entry.slug}: ${exhibits} core exhibits`)
+    const checks = ids.filter((id) => ['eraCheck', 'check'].includes(byId.get(id).kind)).length
+    assert.ok(checks >= 1, `${entry.slug}: ${checks} checks`)
+    assert.ok(!script.steps.some((s) => s.kind === 'finale' && s.quick), `${entry.slug}: the finale ends the run unmarked`)
+    assert.equal(validateScript(script).ok, true, `${entry.slug}: the marks follow the course format`)
+  }
+  // every course but the AI history takes two badge checks: its era checks each ask about every moment of the era
+  for (const entry of LIBRARY_COURSES.filter((e) => e.slug !== 'ai-2010-2026')) {
+    const kinds = markedQuick(entry.script).map((id) => entry.script.steps.find((s) => s.id === id).kind)
+    assert.equal(kinds.filter((k) => k === 'eraCheck').length, 2, `${entry.slug}: two badge checks`)
+  }
+})
+
+test('the quick run is about 10 minutes (8 to 13 by the gate\'s own seconds), against 25 to 60 for the full course', () => {
+  for (const entry of LIBRARY_COURSES) {
+    const minutes = quickMinutes(entry.script, { eraCheckQuestions: facts(entry) })
+    assert.ok(minutes >= 8 && minutes <= 13, `${entry.slug}: about ${minutes} minutes`)
+    assert.ok(estimateMinutes(entry.script, { eraCheckQuestions: facts(entry) }) > minutes * 2, `${entry.slug}: well under the full course`)
+  }
+})
+
+test('teach before you test inside the run: no check in a library quick run asks what the run did not teach first', () => {
+  for (const entry of LIBRARY_COURSES) {
+    const problems = quickTeachProblems(compiled(entry), { script: entry.script, path: entry.steps })
+    assert.deepEqual(problems.map((p) => `${p.stepId} q${p.question + 1}`), [], `${entry.slug}: every question taught first`)
+  }
+})
+
+test('the quick run plays the same slate: its stops are the course\'s own (beats and gates kept, no cuts), then the real finale', () => {
+  for (const entry of LIBRARY_COURSES) {
+    const c = compiled(entry)
+    assert.deepEqual(c.tour.quick, markedQuick(entry.script), `${entry.slug}: the compiler writes the marks on the tour`)
+    const tour = quickTour(c.tour, entry.script)
+    assert.ok(tour, `${entry.slug}: a quick tour`)
+    const full = new Map(c.tour.steps.map((s) => [s.id, s]))
+    const finale = tour.steps.at(-1)
+    assert.equal(finale.kind, 'finale')
+    assert.equal(finale.quickFinale, true, 'the run ends on the course\'s finale, marked')
+    assert.equal(tour.steps.filter((s) => s.kind === 'finale').length, 1)
+    for (const stop of tour.steps.slice(0, -1)) {
+      assert.deepEqual(stop, full.get(stop.id), `${entry.slug} ${stop.id}: the course's own stop, beats and gate as they are`)
+      assert.notEqual(stop.via, 'cut', `${entry.slug} ${stop.id}: the camera pans, never cuts`)
+    }
+    assert.equal(tour.steps[0].id, '~overview', 'it opens on the overview of the whole slate')
+    // every badge check plays whole: each of its questions, the group's gate on its last
+    for (const id of markedQuick(entry.script).filter((x) => entry.script.steps.find((s) => s.id === x).kind === 'eraCheck')) {
+      const own = c.tour.steps.filter((s) => s.id.split('~')[0] === id).map((s) => s.id)
+      assert.deepEqual(tour.steps.filter((s) => s.id.split('~')[0] === id).map((s) => s.id), own, `${entry.slug} ${id}: all of its questions`)
+    }
+    assert.ok(tour.steps.length < c.tour.steps.length / 2, `${entry.slug}: ${tour.steps.length} of ${c.tour.steps.length} stops`)
+  }
+})
+
+test('the quality gate: every library course passes quick-run, measured on its compiled tour', () => {
+  for (const entry of LIBRARY_COURSES) {
+    const item = quickItem(entry.script, { compiled: compiled(entry), path: entry.steps, eraCheckQuestions: facts(entry) })
+    assert.equal(item.id, 'quick-run')
+    assert.equal(item.pass, true, `${entry.slug}: ${item.detail}`)
+    assert.match(item.detail, /marked for the quick run, about \d+ minutes\./)
+  }
+})
+
+// ---- 2. a course that marks none --------------------------------------------------------------------------------------
+
+const unmarked = (entry) => ({ ...entry.script, steps: entry.script.steps.map(({ quick: _q, ...rest }) => rest) })
+
+test('deriveQuick: a course over 20 steps that marks none gets one (opening, core exhibits, two checks), a short one none', () => {
+  const SEC = LIBRARY_COURSES.find((e) => e.slug === 'security-awareness')
+  const script = unmarked(SEC)
+  assert.deepEqual(markedQuick(script), [])
+  const ids = deriveQuick(script)
+  assert.equal(ids[0], 'ch-open')
+  assert.deepEqual(ids.filter((id) => id.startsWith('c-')), ['c-check-phishing', 'c-check-passwords-mfa'], 'the first two sections that end in a badge check')
+  assert.ok(ids.length + 1 < QUICK_LIMITS.under)
+  assert.deepEqual(quickSteps(script), ids, 'with no marks the derived run is the run')
+  const short = { ...script, steps: script.steps.slice(0, QUICK_LIMITS.over) }
+  assert.deepEqual(deriveQuick(short), [], 'a course of 20 steps or fewer needs none')
+  assert.equal(quickItem(short).pass, true)
+  assert.match(quickItem(short).detail, /short enough to need none/)
+  // withQuick stamps the picks as data, and leaves a marked script alone
+  const stamped = withQuick(script, ids)
+  assert.deepEqual(markedQuick(stamped), ids)
+  assert.equal(withQuick(SEC.script, ['x-phishing']), SEC.script, 'a script that marks its own keeps its own')
+})
+
+test('the compiler picks the run for a course that marks none, each check after what teaches it, and publish keeps it as data', () => {
+  for (const entry of LIBRARY_COURSES) {
+    const script = unmarked(entry)
+    const out = compileCourse(script, { path: entry.steps })
+    assert.ok(Array.isArray(out.tour.quick) && out.tour.quick.length > 0, `${entry.slug}: the compiler picked a run`)
+    assert.ok(out.tour.quick.length + 1 < QUICK_LIMITS.under, `${entry.slug}: under 12 stops`)
+    assert.deepEqual(quickTeachProblems(out, { script, path: entry.steps, ids: out.tour.quick }), [], `${entry.slug}: taught first`)
+    assert.equal(quickItem(script, { compiled: out, path: entry.steps }).pass, true, `${entry.slug}: the gate's item passes on the compiler's pick`)
+    assert.deepEqual(taughtQuick(out, { script, path: entry.steps }).ids, out.tour.quick, 'the gate measures the run the compiler picks')
+  }
+  // a check the run cannot teach under 12 stops leaves it, with whatever had joined for it (the AI history's era checks)
+  const AI = LIBRARY_COURSES.find((e) => e.slug === 'ai-2010-2026')
+  const picked = compileCourse(unmarked(AI), { path: AI.steps }).tour.quick
+  assert.ok(!picked.some((id) => id.startsWith('c-check-')), 'no untaught badge check in the picked run')
+  assert.ok(picked.filter((id) => id.startsWith('x-')).length >= QUICK_LIMITS.exhibitsMin)
+  // public publish stamps the compiler's pick on the script it keeps (quick: true as data)
+  const publish = read('web/app/server/learn/public-publish.mjs')
+  assert.match(publish, /pack = coursePackContent\(\{ \.\.\.packed, script: withQuick\(packed\.script, compiled\.tour\?\.quick \|\| \[\]\) \}\)/)
+})
+
+test('quickRun (a library script\'s marks) refuses an id that names no step, and never marks the finale', () => {
+  const steps = [{ id: 'a', kind: 'chapter' }, { id: 'b', kind: 'exhibit' }, { id: 'f', kind: 'finale' }]
+  assert.deepEqual(quickRun(steps, ['a', 'f']).map((s) => Boolean(s.quick)), [true, false, false])
+  assert.throws(() => quickRun(steps, ['a', 'gone']), /no step called gone/)
+  const SEC = LIBRARY_COURSES.find((e) => e.slug === 'security-awareness')
+  const bad = { ...SEC.script, steps: SEC.script.steps.map((s) => (s.kind === 'finale' ? { ...s, quick: true } : s.id === 'ch-open' ? { ...s, quick: 'yes' } : s)) }
+  assert.deepEqual(validateScript(bad).problems.filter((p) => p.code === 'quick').map((p) => p.stepId).sort(), ['ch-open', 'f-badge'])
+})
+
+// ---- 3. the gate, the page, the player, the deck ----------------------------------------------------------------------
+
+test('quick-run fails a marked run of 12 stops or more, one with no exhibit, and one whose check asks what it never taught', () => {
+  const SEC = LIBRARY_COURSES.find((e) => e.slug === 'security-awareness')
+  const long = { ...unmarked(SEC), steps: quickRun(unmarked(SEC).steps, unmarked(SEC).steps.filter((s) => s.kind !== 'finale').slice(0, 11).map((s) => s.id)) }
+  const tooLong = quickItem(long)
+  assert.equal(tooLong.pass, false)
+  assert.match(tooLong.detail, /^12 stops/)
+  assert.match(tooLong.fixHint, /under 12 stops/)
+  const noExhibit = { ...unmarked(SEC), steps: quickRun(unmarked(SEC).steps, ['ch-open', 'c-check-phishing']) }
+  assert.equal(quickItem(noExhibit).pass, false)
+  // the check without the exhibit that teaches it: measured on the compiled tour
+  const untaught = { ...unmarked(SEC), steps: quickRun(unmarked(SEC).steps, ['ch-open', 'x-passwords-mfa', 'c-check-phishing']) }
+  const item = quickItem(untaught, { compiled: compileCourse(untaught, { path: SEC.steps }), path: SEC.steps })
+  assert.equal(item.pass, false)
+  assert.match(item.detail, /asks what it does not teach first: stop \d+ \(c-check-phishing/)
+  // courseQuality carries the item, as an error
+  const found = courseQuality({ script: long, minutes: 30 }).items.find((i) => i.id === 'quick-run')
+  assert.equal(found.severity, 'error')
+  assert.equal(found.pass, false)
+})
+
+test('the course page offers "Quick run, about 10 minutes" beside "Full course" until the badge is earned', () => {
+  assert.equal(QUICK_WORDS.offer, 'Quick run, about 10 minutes')
+  assert.equal(QUICK_WORDS.full, 'Full course')
+  const start = courseActions({ quick: true })
+  assert.deepEqual(start.primary, { label: 'Full course', stepId: null })
+  assert.deepEqual(start.quick, { label: 'Quick run, about 10 minutes' })
+  const going = courseActions({ quick: true, progress: { percent: 20 } })
+  assert.equal(going.primary.label, 'Continue where you left off', 'a learner with a place continues it')
+  assert.deepEqual(going.quick, { label: 'Quick run, about 10 minutes' })
+  assert.equal(courseActions({ quick: true, progress: { complete: true } }).quick, undefined, 'the badge earned: the full course only')
+  assert.equal(courseActions({}).quick, undefined, 'a course with no quick run: as before')
+  assert.equal(quickRunPath('git-for-teams'), '/library/git-for-teams/play?run=quick')
+  const hero = read('web/app/imports/ui/components/learn/coursePage/CourseHero.jsx')
+  assert.match(hero, /data-course-quick=""/)
+  assert.match(hero, /\{actions\.quick\.label\}/)
+  const page = read('web/app/imports/ui/components/learn/coursePage/CoursePage.jsx')
+  assert.match(page, /quickTo=\{actions\.quick \? quickRunPath\(item\.slug \|\| item\.id\) : null\}/)
+})
+
+test('the player: ?run=quick plays the quick tour, never saves its finale as the place, and ends with the finish line', () => {
+  assert.equal(asksQuick('?run=quick'), true)
+  assert.equal(asksQuick('?run=quick&step=x-phishing'), true)
+  assert.equal(asksQuick('?step=x'), false)
+  assert.equal(QUICK_WORDS.finale, 'You finished the quick run. Your progress carries into the full course; the badge needs the full course.')
+  assert.equal(fullCoursePath('git-for-teams', 'x-merges'), '/library/git-for-teams/play?step=x-merges')
+  assert.equal(fullCoursePath('git-for-teams', null), '/library/git-for-teams/play')
+  assert.equal(fullCoursePath('git-for-teams', 'bad id"'), '/library/git-for-teams/play')
+  const page = read('web/app/imports/ui/pages/CoursePlayer.jsx')
+  assert.match(page, /const \[quick\] = useState\(\(\) => asksQuick\(location\.search\)\)/)
+  assert.match(page, /quick=\{!recall && quick\}/)
+  const player = read('web/app/imports/ui/components/learn/CourseSlatePlayer.jsx')
+  assert.match(player, /quickTour\(state\.slates\.tour, state\.script\)/)
+  assert.match(player, /const tour = recallStops \|\| quickStops \|\| state\.slates\.tour/)
+  assert.match(player, /tour\.steps\[index\]\?\.quickFinale \? Promise\.resolve\(null\) : saveAll\(index, options\)/, 'the finale is never saved as the place')
+  assert.match(player, /data-course-quick-done=""/)
+  assert.match(player, /\{QUICK_WORDS\.finale\}/)
+  assert.match(player, /fullCoursePath\(slug, finaleJump\(state\.slates\.tour, progress\)\)/, 'Continue the full course opens the first stop the badge needs')
+  assert.match(player, /\$\{QUICK_WORDS\.title\} · \$\{state\.item\.title\}/, 'the course bar says it is the quick run')
+  // no badge for the quick run: the finish line gives way to the claim's own words (what is left for the badge)
+  assert.match(player, /quickRun && stop\?\.quickFinale && mounted && !claimSaid/)
+})
+
+test('the deck keeps the quick run: courseTourDeck carries tour.quick, the deck check keeps it on a course tour only', () => {
+  const SEC = LIBRARY_COURSES.find((e) => e.slug === 'security-awareness')
+  const c = compiled(SEC)
+  const deck = courseTourDeck(c, { itemId: COURSE_PACK_PREFIX + SEC.slug, version: 1, shareIds: { [c.slates[0].key]: 'sh1' } })
+  assert.deepEqual(deck.quick, markedQuick(SEC.script))
+  assert.equal(JSON.stringify(sanitizeBakedDeck(structuredClone(deck))), JSON.stringify(deck), 'the tour survives the deck check byte for byte')
+  const { learn: _learn, ...plainDeck } = deck
+  assert.equal(sanitizeBakedDeck(structuredClone(plainDeck)).quick, undefined, 'a deck that is no course tour never gains it')
+  assert.deepEqual(quickTour({ ...c.tour, quick: deck.quick }, unmarked(SEC)).steps.map((s) => s.id), quickTour(c.tour, SEC.script).steps.map((s) => s.id), 'the tour\'s pick plays where the script marks none')
+})
+
+// ---- 4. the publish answer and the CLI name the link -----------------------------------------------------------------
+
+test('publish answers quickUrl, and the MCP and CLI answers name the quick-run link', () => {
+  assert.ok(coursesPublish.output.properties.quickUrl, 'courses.publish declares quickUrl')
+  assert.match(coursesPublish.output.properties.quickUrl.description, /Give the person both links/)
+  assert.equal(quickRunUrl('https://app.slatebox.com/', 'git-for-teams', LIBRARY_COURSES.find((e) => e.slug === 'git-for-teams').script), 'https://app.slatebox.com/library/git-for-teams/play?run=quick')
+  assert.equal(quickRunUrl('https://app.slatebox.com', 'x', { steps: [] }), null)
+  const publish = read('web/app/server/learn/public-publish.mjs')
+  assert.match(publish, /\.\.\.\(quickUrl && \{ quickUrl \}\)/)
+  const cli = read('packages/slatebox-mcp/src/course.js')
+  assert.match(cli, /Quick run, about 10 minutes: \$\{out\.quickUrl\}/)
+  const contract = JSON.parse(read('web/app/server/actions/generated/contract.json'))
+  assert.match(JSON.stringify(contract), /"quickUrl"/, 'the generated contract carries it')
+})
+
+// ---- 5. the finish line, through the real server ----------------------------------------------------------------------
+
+const store = (rows = []) => {
+  const c = libraryCollection(rows)
+  c.deleteMany = async () => ({ deletedCount: 0 })
+  return c
+}
+
+/** The right answer to a stop's board, as the player sends it (learn-course-slate-play.test.mjs's, for round 2 too). */
+function rightAnswer(stop, model, keys) {
+  if (stop.kind === 'reflect') return { text: 'I will check the sender before I click.' }
+  const rule = model.behaviour?.rules?.find((r) => r.kind === 'answer')
+  if (model.kind === 'axis' && !rule) return { t: 'values', at: { me: 72 } }
+  if (model.rank && !rule) return { t: 'order', order: model.cards.map((c) => c.id) }
+  const q = rule?.questions?.[0]
+  const key = q && keys?.[q.keyRef]
+  if (q?.type === 'place') return { t: 'values', at: { ...key.at } }
+  if (q?.type === 'estimate') return model.axis.range ? { t: 'ranges', at: { guess: [key.value - 1, key.value + 1] } } : { t: 'values', at: { guess: key.value } }
+  if (q?.type === 'tree') return { t: 'parents', parent: { ...key.parent } }
+  if (q?.type === 'slot') return { placements: Object.entries(key.slot).map(([laneId, cardId]) => ({ cardId, laneId, index: 0 })) }
+  if (rule) return { placements: rightPlacements(model, keys) }
+  return { placements: [{ cardId: model.quiz.questions[0].cards[0], laneId: model.quiz.questions[0].lanes[0], index: 0 }] }
+}
+function rightPlacements(workshop, keys) {
+  const out = []
+  const rule = workshop.behaviour.rules.find((r) => r.kind === 'answer')
+  for (const q of workshop.quiz.questions) {
+    const key = keys[rule.questions.find((x) => x.qid === q.qid).keyRef]
+    if (key.lane) out.push({ cardId: q.cards[0], laneId: key.lane, index: 0 })
+    else if (key.lanes && Array.isArray(key.lanes)) key.lanes.forEach((laneId) => out.push({ cardId: q.cards[q.lanes.indexOf(laneId)], laneId, index: 0 }))
+    else if (key.order) key.order.forEach((cardId, j) => out.push({ cardId, laneId: q.lanes[j], index: 0 }))
+    else Object.entries(key.pairs).forEach(([cardId, laneId]) => out.push({ cardId, laneId, index: 0 }))
+  }
+  return out
+}
+
+/** The library seeded through the real publisher; enrollments with real progress, attempts and certificates (unsigned). */
+async function finishWorld(entry) {
+  const t = await certificateWorld({ signing: false })
+  const now = t.clock.now
+  const slates = store(); const events = store(); const access = store(); const presentations = store()
+  let share = 0; let key = 0
+  const publisher = createCoursePublisher({
+    saveCore: createSlateSaveCore({ slates, events, now }), slates, access, presentations, keys: createLearnKeys({ collection: store(), now }),
+    generateShareId: async () => 'sh' + String(share += 1).padStart(6, '0'),
+    applyPlan: applyPlanToJSON, validate: validateWorkshop, linkTo: (id) => `https://app.test/canvas/${id}`, newKey: () => 'k' + (key += 1), now,
+  })
+  const items = t.libraryItems; const versions = store(); const secrets = store()
+  let n = 0
+  const report = await seedCoursePack({ items, versions, events: store(), secrets, newId: () => 'e' + (n += 1), now, courses: [entry], publisher })
+  assert.deepEqual(report.failed, [])
+  const svc = createEnrollments({
+    enrollments: store(), responses: store(), items, versions, secrets, progress: t.learn.progress, attempts: t.learn.attempts,
+    certificates: t.learn.certificates, buildStore: store(), grade: { read: readPlacements, quiz: gradeQuiz }, isReviewer: async () => false,
+    now, appOrigin: () => 'https://app.example', presentations, compiledFallback: createCompiledFallback({ courses: [entry] }),
+  })
+  const stepSlate = (shareId) => readStepSlate({ findSlate: async (id) => slates.docs.find((d) => d.shareId === id) || null, canRead: async () => true }, { shareId })
+  return { t, svc, stepSlate, presentations }
+}
+
+/**
+ * Play `tour` as the slate player does: courseSaver over learn.courseStep (the quick run never saves its finale as the
+ * place), an exhibit read for 20 s with a heartbeat, every other stop 6 s, each gate's board answered right unless it
+ * was answered already. → { progress, answered }
+ */
+async function play(w, principal, { itemId, state, tour, boards, keysOf, answered = new Set() }) {
+  let progress = state.progress
+  const call = async (input) => { const out = await w.svc.step(principal, input); if (out?.progress) progress = out.progress; return out }
+  const saveAll = courseSaver({ call, itemId, tour, stepIds: state.script.steps.map((s) => s.id) })
+  const save = (i, options) => (tour.steps[i]?.quickFinale ? null : saveAll(i, options))
+  for (let i = 0; i < tour.steps.length; i += 1) {
+    const stop = tour.steps[i]
+    await save(i)
+    if (stop.kind === 'exhibit') { w.t.clock.add(10_000); await save(i, { stay: true }); w.t.clock.add(10_000) } else w.t.clock.add(6_000)
+    const id = stopComponent(tour, i)
+    if (!id || stop.kind === 'finale' || answered.has(id)) continue
+    const board = boards.get(id)
+    assert.ok(board, `${stop.id}: its board ${id} is on its slate`)
+    const out = await w.svc.respond(principal, { itemId, componentId: id, stepId: stop.id, answer: rightAnswer(stop, board.model, keysOf(id)) })
+    if (stop.gate?.need === 'passed') assert.ok(componentGate({ correct: out.correct ?? null }, 'passed').passed, `${stop.id}: passed`)
+    answered.add(id)
+    if (out.progress) progress = out.progress
+  }
+  return { progress, answered }
+}
+
+test('the finish line: Security awareness\'s quick run to its finale (no badge), then the full course to the certificate', async () => {
+  const SEC = LIBRARY_COURSES.find((e) => e.slug === 'security-awareness')
+  const itemId = COURSE_PACK_PREFIX + SEC.slug
+  const w = await finishWorld(SEC)
+  const hal = { kind: 'person', userId: 'hal' }
+  const state = await w.svc.enroll(hal, { itemId: SEC.slug })
+  const full = state.slates.tour
+  assert.deepEqual(full.quick, markedQuick(SEC.script), 'the published tour carries the quick run')
+  const c = compiledCourse(SEC)
+  const keysOf = (id) => { for (const slate of Object.values(c.keys)) if (slate[id]) return slate[id]; return null }
+  const boards = new Map()
+  for (const k of new Set(full.steps.map((s) => s.slate))) for (const b of (await w.stepSlate(slateShareOf(state.slates, k))).boards) boards.set(b.id, b)
+
+  // the quick run, as ?run=quick plays it: the same stops of the same slate, ending on the finale
+  const quick = quickTour(full, state.script)
+  assert.ok(quick.steps.length < 20, `${quick.steps.length} stops`)
+  const first = await play(w, hal, { itemId, state, tour: quick, boards, keysOf })
+  assert.equal(first.progress.complete, false, 'no badge for the quick run')
+  assert.ok(first.progress.percent > 0 && first.progress.percent < 100, `${first.progress.percent}% carried into the full course`)
+  const between = await w.svc.state(hal, { itemId })
+  assert.notEqual(between.enrollment.at, quick.steps.at(-1).id, 'the place is the run\'s last lesson, never the finale')
+  assert.ok(quick.steps.some((s) => s.id === between.enrollment.at), 'the place is a stop of the run')
+  const passed = Object.entries(between.components).filter(([, mine]) => mine?.correct === true || mine?.passed === true).map(([id]) => id)
+  assert.ok(passed.some((id) => id.startsWith('c-check-phishing')), 'the quick run\'s badge checks are passed and kept')
+  assert.equal(w.t.certCollection.docs().length, 0, 'no certificate for the quick run')
+  // the claim on the quick run's finale says what is left for the badge, never a certificate
+  const said = claimAction({ progress: between.progress, criteria: between.course.badge.criteria, path: between.course.path })
+  assert.equal(said.open, undefined)
+  assert.match(said.say, /You are \d+% of the way there\./)
+  // Continue the full course opens the first stop the badge still needs
+  const next = finaleJump(full, between.progress)
+  assert.ok(next && full.steps.some((s) => s.id === next), `Continue the full course goes to ${next}`)
+  assert.equal(fullCoursePath(SEC.slug, next), `/library/${SEC.slug}/play?step=${encodeURIComponent(next)}`)
+
+  // the full course: every stop again, the quick run's answers already the learner's own, on to the finale
+  const second = await play(w, hal, { itemId, state: between, tour: full, boards, keysOf, answered: new Set(Object.keys(between.components)) })
+  assert.equal(second.progress.complete, true, `the course is complete (${second.progress.done}/${second.progress.required})`)
+  assert.equal(second.progress.percent, 100)
+  const after = await w.svc.state(hal, { itemId })
+  assert.equal(after.enrollment.at, full.steps.at(-1).id, 'the full course ends on its finale')
+  assert.equal(full.steps.at(-1).kind, 'finale')
+  const row = w.t.certCollection.docs()[0]
+  assert.ok(row, 'the certificate is issued: the end screen reached')
+  const { certificate } = await w.t.learn.certificates.get(hal, { certificateId: row._id })
+  assert.equal(certificate.badge.name, SEC.course.badge.name)
+  assert.ok(certificate.checks.every((check) => check.percent === 100), 'every badge check passed, the quick run\'s among them')
+  assert.equal(after.progress.credential?.certificateId, row._id)
+  const claim = claimAction({ progress: after.progress, criteria: after.course.badge.criteria, path: after.course.path })
+  assert.match(String(claim.open || ''), /^https?:\/\//, 'Claim your badge opens the certificate')
+})

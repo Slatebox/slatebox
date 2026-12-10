@@ -45,6 +45,7 @@ import { courseQuality, failingItems, qualityBar, QUALITY_LIMITS, RUBRIC_KEYS, s
 import { BUILDER_KINDS } from './public-builder.mjs'
 import { checkBadge, checkText, claimedAuthority } from '../../imports/api/common/learn/course-policy.mjs'
 import { cleanScript, validateScript } from '../../imports/api/common/learn/course-script.mjs'
+import { quickRunPath, withQuick } from '../../imports/api/common/learn/course-quick.mjs'
 import {
   CATALOG_WORDS, COURSE_VERSION_BYTES, COURSE_VISIBILITY, isPublicCourse, publicCourseShape, readPublishChoices,
 } from '../../imports/api/common/learn/public-course-model.mjs'
@@ -298,8 +299,9 @@ export function createPublicCoursePublisher(deps) {
     const slugBase = existing?.slug
     try {
       const packed = { ...entry, slug: slugBase || 'draft' }
-      pack = coursePackContent(packed)
       compiled = compiledCourse(packed)
+      // the quick run the compiler picked (course-quick.mjs), kept as data on the script's steps too (quick: true)
+      pack = coursePackContent({ ...packed, script: withQuick(packed.script, compiled.tour?.quick || []) })
     } catch (error) {
       throw fail(422, 'quality_failed', 'Not ready to publish yet: the course does not hold together as a course.', { problems: error?.details?.problems || [] })
     }
@@ -365,7 +367,7 @@ export function createPublicCoursePublisher(deps) {
       await events.insertOne({ _id: newId(), itemId: id, at: at(), actor: { kind: 'author', userId: principal.userId, name: choices.authorName }, type: 'auto_published', version: n, message: 'Published through the course builder.' })
       if (listing.catalog.state === 'in_review') await events.insertOne({ _id: newId(), itemId: id, at: at(), actor: { kind: 'author', userId: principal.userId, name: choices.authorName }, type: 'catalog_requested', version: n, message: catalogNote(listing.notes) })
       await drafts.updateOne({ _id: draft._id }, { $set: { itemId: id, publishedAt: at(), publishedVersion: n } })
-      return answer(item, n)
+      return answer(item, n, { quick: compiled.tour?.quick })
     }
     const set = {
       title: entry.title, summary: entry.summary, description: entry.description || '', authorName: choices.authorName, updatedAt: at(),
@@ -385,11 +387,13 @@ export function createPublicCoursePublisher(deps) {
     if (changed) await events.insertOne({ _id: newId(), itemId: id, at: at(), actor: { kind: 'author', userId: principal.userId, name: choices.authorName }, type: 'auto_published', version: n, message: 'Published again through the course builder.' })
     if (listing.decided && listing.catalog.state === 'in_review') await events.insertOne({ _id: newId(), itemId: id, at: at(), actor: { kind: 'author', userId: principal.userId, name: choices.authorName }, type: 'catalog_requested', version: n, message: catalogNote(listing.notes) })
     await drafts.updateOne({ _id: draft._id }, { $set: { publishedAt: at(), publishedVersion: n } })
-    return answer(await items.findOne({ _id: id }), n, { changed })
+    return answer(await items.findOne({ _id: id }), n, { changed, quick: compiled.tour?.quick })
   }
 
-  function answer(item, n, { changed = true } = {}) {
-    return { itemId: item._id, slug: item.slug, url: url(item), status: item.status, reviewStatus: item.reviewStatus, version: n, changed, course: publicCourseShape(item), listing: listingAnswer(item) }
+  // quickUrl: where its quick run plays (course-quick.mjs), named in every agent's and the CLI's answer, when it has one
+  function answer(item, n, { changed = true, quick = null } = {}) {
+    const quickUrl = Array.isArray(quick) && quick.length ? `${appOrigin().replace(/\/$/, '')}${quickRunPath(item.slug)}` : null
+    return { itemId: item._id, slug: item.slug, url: url(item), ...(quickUrl && { quickUrl }), status: item.status, reviewStatus: item.reviewStatus, version: n, changed, course: publicCourseShape(item), listing: listingAnswer(item) }
   }
 
   async function setVisibility(principal, { itemId, visibility } = {}) {

@@ -12,6 +12,10 @@
 // Every graded truth names its fact (personal-data-at-work.mjs); every fact names its ICO page or GDPR article. Quotes
 // are 15 words or fewer, verbatim from where they are named. Art is the app's own kit: no ICO image or logo, no EU emblem.
 import { pipeline, rank, reflect, spectrum, assertSourced } from './interactions.mjs'
+import { quickRun } from '../course-quick.mjs'
+
+/** The quick run (course-quick.mjs): the opening, core exhibits and badge checks it plays, each check after what teaches it. */
+export const QUICK_RUN = Object.freeze(['ch-open', 'x-what-is-personal-data', 'x-special-category', 'c-check-what-is-personal-data', 'x-collect-less', 'x-lawful-basis', 'c-check-collect-and-basis'])
 
 const VERIFIED = '2026-12-05'
 /** Regulation (EU) 2016/679 on EUR-Lex: the Official Journal text in English (each article has its own anchor). */
@@ -193,7 +197,7 @@ export function personalDataScript(path) {
     camera: 2,
     eras: ERAS,
     type: { display: 'Fraunces', text: 'Inter', mono: 'IBM Plex Mono' },
-    steps,
+    steps: quickRun(steps, QUICK_RUN),
     credits: [
       { what: 'Text adapted from What is personal data? (ICO guidance), restructured and explained in plain words with new questions and visuals', who: 'Information Commission\u2019s Office, What is personal data?, undated; read 5 December 2026, licensed under the Open Government Licence', license: 'Open Government Licence v3.0', url: ICO.personal },
       { what: 'Text adapted from What is special category data? (ICO guidance), restructured and explained in plain words with new questions and visuals', who: 'Information Commission\u2019s Office, What is special category data?, undated; read 5 December 2026, licensed under the Open Government Licence', license: 'Open Government Licence v3.0', url: ICO.special },

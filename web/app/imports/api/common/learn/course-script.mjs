@@ -58,6 +58,8 @@
 // A practice question in a lesson (a check, or a timeline, estimate, ranking, tree or flow on its own: PRACTICE_HINT_KINDS)
 // may carry hint: a short nudge (HINT_CHARS or fewer, never the answer), its first hint after a wrong try (assessment.mjs
 // practiceHint: then the stop that taught it, then which pieces are right). An eraCheck is the badge's own check: no hints.
+// Any step but the finale may carry quick: true, marking it for the course's quick run (course-quick.mjs: the opening,
+// 3 or 4 core exhibits and 2 badge checks, under 12 stops with the finale, played on the same slate).
 // Every interactive step may say what it teaches (teaches: one of TEACHES) and cite its artifacts (cites: a public
 // course must cite on every step that holds a truth). A reflect may carry toRetro: true (its owner may take it into the
 // retro). chain, riskmap, spot, dial and scenario are designed and switched off (PLANNED_KINDS): a script naming one is
@@ -271,6 +273,8 @@ export function validateScript(script, course = null, { requireCites = false } =
         ? `${where}: a badge check (eraCheck) gives no hints; hints belong on the practice questions before it.`
         : `${where}: a hint is a short nudge of ${HINT_CHARS} characters or fewer, on a practice question (${PRACTICE_HINT_KINDS.join(', ')}).`, step.id)
     }
+    // the quick run (course-quick.mjs): quick: true marks a step of it; the finale ends every run and is never marked
+    if (step.quick !== undefined && (step.quick !== true || step.kind === 'finale')) bad('quick', `${where}: quick is true on a step of the quick run (the finale ends every run unmarked), or left out.`, step.id)
     kindProblems(step, where, bad)
     for (const credit of step.credits || []) {
       if (!plain(credit) || !text(credit.what) || !text(credit.who) || !text(credit.license) || !https(credit.url)) bad('credit', `${where}: each credit names what, who, license and an https url.`, step.id)

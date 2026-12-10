@@ -226,7 +226,8 @@ test('Start course enrolls (the player), never copies; Continue where you left o
   assert.doesNotMatch(COURSE_COPY.startCaption, /project|copy/i, 'starting makes nothing of the person\'s own')
   // a learner with a place sees Continue: the caption beside it never says Start
   assert.doesNotMatch(COURSE_COPY.continueCaption, /\bStart\b|project|copy/i)
-  assert.match(ui('components/learn/coursePage/CourseHero.jsx'), /place \? `You are at \$\{place\.text\}\. \$\{COURSE_COPY\.continueCaption\}` : COURSE_COPY\.startCaption/)
+  // with a quick run offered the start caption names the Full course button it sits under (course-quick.mjs)
+  assert.match(ui('components/learn/coursePage/CourseHero.jsx'), /place \? `You are at \$\{place\.text\}\. \$\{COURSE_COPY\.continueCaption\}` : actions\.quick \? COURSE_COPY\.startCaption\.replace\(\/\^Start course\/, QUICK_WORDS\.full\) : COURSE_COPY\.startCaption/)
   assert.equal(forkErrorText({ error: 'sign_in_to_use' }), 'Sign up to copy this course and edit it.')
   const server = readFileSync(new URL('../web/app/server/learn/course-pack.mjs', import.meta.url), 'utf8')
   assert.equal(server.match(/Sign up to copy this course and edit it\. You can take the course without an account\./g).length, 2)
@@ -286,7 +287,7 @@ test('on a phone the page stacks (hero, tabs, content) and Start course is there
   assert.match(hero, /gridTemplateColumns: \{ xs: '1fr', sm: `repeat/, 'the eras stack')
   assert.match(page('CoursePathTrack.jsx'), /gridTemplateColumns: \{ xs: '1fr', md: 'minmax\(220px, 1fr\) minmax\(0, 2\.4fr\)' \}/)
   assert.match(page('CourseAbout.jsx'), /gridTemplateColumns: \{ xs: '1fr', md: 'minmax\(0, 2fr\) minmax\(260px, 1fr\)' \}/)
-  assert.match(page('CoursePage.jsx'), /courseActions\(\{ progress, place, signedIn, guest, phone \}\)/)
+  assert.match(page('CoursePage.jsx'), /courseActions\(\{ progress, place, signedIn, guest, phone, quick \}\)/)
   const item = ui('pages/LibraryItem.jsx')
   // Restated (growth tick 56, library-phone.test.mjs): the larger-screen note is gone from the item page (a phone opens a
   // copy of every other kind); the course page still returns before the phone plan of the other kinds.
