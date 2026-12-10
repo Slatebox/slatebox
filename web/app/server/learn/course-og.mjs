@@ -223,7 +223,8 @@ export function createCourseOg({ catalog, render, faces = null, keep = 120 }) {
  * The routes: GET /library/<slug>/og.png (the share picture) and GET /c/<slug> (the short share link: a 301 to
  * /library/<slug>, its query kept). og: createCourseOg; allowed(address, cost): a per-address budget; addressOf(req).
  */
-export function mountCourseRoutes(app, { og, addressOf = () => 'unknown', allowed = () => true, log = (m, d) => console.error(m, d) }) { // eslint-disable-line no-console
+// onShared({ slug, userAgent }): a share picture was answered (library demand counts it as a share; never waited on)
+export function mountCourseRoutes(app, { og, addressOf = () => 'unknown', allowed = () => true, onShared = () => {}, log = (m, d) => console.error(m, d) }) { // eslint-disable-line no-console
   app.get('/library/:slug/og.png', async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff')
     const slug = String(req.params.slug || '')
@@ -234,6 +235,7 @@ export function mountCourseRoutes(app, { og, addressOf = () => 'unknown', allowe
       if (!found) return res.status(404).type('text/plain').send('There is no public course, infographic or presentation at that address.')
       res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400')
       res.setHeader('ETag', found.etag)
+      try { Promise.resolve(onShared({ slug, userAgent: String(req.headers['user-agent'] || '') })).catch(() => {}) } catch { /* never in the picture's way */ }
       if (req.headers['if-none-match'] === found.etag) return res.status(304).end()
       return res.status(200).type('image/png').send(found.png)
     } catch (error) {

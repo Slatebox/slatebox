@@ -106,6 +106,8 @@ import './admin/meteor'
 import './admin/unlinked-meteor'
 // The growth funnel (Slatebox Cloud only): the browser's visit reports and the admin Growth page
 import './growth/meteor'
+// Library demand on every server: item pages seen, players started, links shared, last steps, copies (Admin › Library review › Demand)
+import './library/demand-meteor'
 // Request to join a team, and the viewer bar of a Living architecture slate opened from GitHub
 import './join-requests/meteor'
 import './installs/meteor' // Admin › Installs: self-host adoption from npm and GitHub's public counts (Cloud)

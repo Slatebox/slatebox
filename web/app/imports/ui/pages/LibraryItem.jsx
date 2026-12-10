@@ -36,6 +36,7 @@ import LibraryAddOutlinedIcon from '@mui/icons-material/LibraryAddOutlined'
 import usePhoneView from '../common/usePhoneView'
 import { PHONE_LIBRARY_COPY, libraryItemUrl, libraryMailto, openMadeSlateEditing, phoneLibraryPlan } from '../common/phoneView.mjs'
 import reportLibraryStep from '../components/library/libraryGrowth'
+import reportLibraryDemand from '../components/library/libraryDemand'
 import MadeWithSlatebox from '../components/MadeWithSlatebox'
 import LibraryNextSteps from '../components/library/LibraryNextSteps'
 import DownloadPackageButton from '../components/library/packages/DownloadPackageButton'
@@ -106,6 +107,7 @@ export default function LibraryItem() {
       setAnswer(body)
       rememberContent(body.item.id, body.version.content)
       reportLibraryStep('open', body.item, { phone: phoneView })
+      reportLibraryDemand('view', body.item)
       document.title = `${body.item.title} · Library · Slatebox`
     }, (err) => {
       if (!gone && err?.error === 'course_checking') setChecking(true)
@@ -222,6 +224,7 @@ export default function LibraryItem() {
     </Stack>
   )
   const copyItemLink = async () => {
+    reportLibraryDemand('share', item)
     try {
       await navigator.clipboard.writeText(itemUrl)
       setLinkCopied(true)

@@ -8,6 +8,7 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react'
 import { useParams } from '../router'
 import readLibraryItem from '../components/library/libraryItemRead'
+import reportLibraryDemand from '../components/library/libraryDemand'
 import { PlayLoading } from '../components/SlateLoading'
 import { PLAY_BG, PLAY_INK, loadingLabel } from '../components/library/playLoading.mjs'
 
@@ -33,6 +34,8 @@ export default function LibraryPlay() {
         if (gone) return
         setLabel(loadingLabel(answer?.item))
         setKind(answer?.item?.kind === 'course' ? 'course' : 'other')
+        // the player started: library demand's play (once per item in a tab)
+        if (answer?.item) reportLibraryDemand('play', answer.item)
       },
       // not readable here: Present says so as it says it for any presentation
       () => { if (!gone) setKind('other') },

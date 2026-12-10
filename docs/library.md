@@ -61,6 +61,21 @@ seeded where recipes run.
 Where recipes do not run (a locked install, or recipes turned off), the library takes no recipe
 (`404 recipes_off`), lists none, and shows no Recipes tab.
 
+## Demand
+
+Each published item counts how often it is looked at, played, shared, finished and copied
+(`web/app/server/library/demand.mjs`): a view is its page opened, a play its player started, a share
+its link copied or its share picture fetched by a link preview, finished a course's finale or a
+deck's last step, and a copy any copy, add or branch. One person (an account, a guest account too)
+or one browser with no account counts once per item, event and day. Slatebox staff, administrators,
+test accounts, crawlers and the item's own author are left out. The rows hold no names, addresses
+or ids, and go by a TTL (day marks after 2 days, daily counts after 120). On a self-hosted server
+they stay on that server.
+
+The popular order (`/api/v1/library?sort=popular`, and the site that lists from it) counts plays as
+well as copies. Admin › Library review › Demand shows 14 days of views, plays, finished, copies,
+shares and the finish rate (finished as a share of plays).
+
 ## Tests
 
 ```sh

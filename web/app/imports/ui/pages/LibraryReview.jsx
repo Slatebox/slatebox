@@ -19,7 +19,11 @@ import libraryApi from '../../api/client/library'
 import { INTEGRATION_AUTH_LABELS, categoryLabel } from '../../api/common/library-model.mjs'
 import { KindTitle, QUEUE_TABS, kindFiltersFor, waitedFor } from '../components/library/libraryCopy.mjs'
 import CourseModerationBar from '../components/learn/coursePage/CourseModerationBar'
+import LibraryDemand from './admin/LibraryDemand'
 import { FEATURE_DONE } from '../components/learn/coursePage/courseModeration.mjs'
+
+// Demand: each item's views, plays, completes, copies and shares, 14 days (admin/LibraryDemand.jsx)
+const DEMAND_TAB = 'demand'
 
 // The tabs that list what is published at once: public courses, presentations and infographics (owner 2026-12-06).
 const COURSE_TABS = ['reported', 'catalog_review', 'auto_published']
@@ -59,6 +63,8 @@ export default function LibraryReview() {
   React.useEffect(() => { if (typeof answer?.integrations === 'boolean') setKnownIntegrations(answer.integrations) }, [answer])
 
   React.useEffect(() => {
+    // Demand is its own table (admin/LibraryDemand.jsx), not a queue
+    if (tab === DEMAND_TAB) return undefined
     let live = true
     setAnswer(null)
     setProblem('')
@@ -147,7 +153,9 @@ export default function LibraryReview() {
       <LibrarySyncCard />
       <AccountTabs value={tab} onChange={(_event, next) => setTab(next)} aria-label="Queue">
         {QUEUE_TABS.map((entry) => <Tab key={entry.id} value={entry.id} label={entry.label} data-testid={`queue-tab-${entry.id}`} />)}
+        <Tab value={DEMAND_TAB} label="Demand" data-testid="queue-tab-demand" />
       </AccountTabs>
+      {tab === DEMAND_TAB ? <LibraryDemand /> : <>
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mt: SPACE.group }} role="group" aria-label="Kind">
         {kindFiltersFor({ integrations: answer?.integrations ?? knownIntegrations, infographics: Boolean(answer?.infographics) }).map((entry) => (
           <Chip key={entry.id || 'all'} label={entry.label} clickable color={kind === entry.id ? 'primary' : 'default'}
@@ -207,6 +215,7 @@ export default function LibraryReview() {
           </Box>
         ))}
       </Box>
+      </>}
       <Dialog open={Boolean(unpublishing)} onClose={() => setUnpublishing(null)} fullWidth maxWidth="xs">
         <DialogTitle>Take “{unpublishing?.title}” out of the library?</DialogTitle>
         <DialogContent>

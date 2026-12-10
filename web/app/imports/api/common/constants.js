@@ -260,6 +260,8 @@ const CONSTANTS = {
       installPings: 'admin.installPings',
       // The orphan photo sweep (server/upload-removal.js): a dry run unless apply
       orphanPhotos: 'admin.orphanPhotos',
+      // Library demand (server/library/demand-meteor.js): each item's views, plays, completes, copies and shares, 14 days
+      libraryDemand: 'admin.libraryDemand',
       // Unlinked subscriptions (server/admin/unlinked-meteor.js): paid ones with no account or team
       unlinked: {
         list: 'admin.unlinked.list',
@@ -328,6 +330,9 @@ const CONSTANTS = {
       // a library item opened or copied, on a phone or a wide screen (imports/api/common/growth.mjs LIBRARY_STEPS)
       library: 'growth.library',
     },
+    // Library demand from the browser (server/library/demand-meteor.js): an item's page seen, its player started, its
+    // link copied, its last step reached; counted once per person or browser, item, event and day, on every server
+    libraryDemand: 'library.demand',
     // The consent page for an app connecting over OAuth (server/oauth/meteor.js)
     oauth: {
       describe: 'oauth.describe',
