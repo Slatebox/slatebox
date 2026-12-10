@@ -57,6 +57,10 @@ const SLATE_MENU = [
   { uiAction: 'Send to a compliance tool', where: 'Signed-off versions > Send', actionId: 'evidence.send', askIntent: 'evidence.send', card: 'evidence', mcpTool: 'evidence_destinations', personOnlyReason: 'Sending evidence is an outward write to the team\'s compliance tool.', handoff: 'card:evidence' },
   { uiAction: 'Versions', where: 'Slate menu > Versions', actionId: 'versions.list', askIntent: 'versions.list', card: 'versions-picker', mcpTool: 'list_slate_versions' },
   { uiAction: 'Restore a version', where: 'Slate menu > Versions > Restore', actionId: 'versions.restore', askIntent: 'versions.restore', card: 'confirm', mcpTool: 'restore_slate_version' },
+  // Make a course from a slate (owner 2026-12-10: team training from your own slates): the builder reads the slate
+  // (modules from frames, notes with their ids, lines, linked slates) and talks the course through; publishing stays
+  // the person's own separate step (courses.publish).
+  { uiAction: 'Make a course from this slate', where: 'Slate menu > Make a course from this slate', actionId: 'courses.fromSlate', askIntent: 'courses.fromSlate', card: 'course', mcpTool: 'make_course_from_slate' },
   { uiAction: 'Copy link', where: 'Slate menu > Copy link', actionId: 'slates.issueInvite', askIntent: 'share.copyLink', card: 'share', mcpTool: 'create_slate_invite' },
   { uiAction: 'Export as Mermaid', where: 'Slate menu > Mermaid', actionId: 'slates.exportMermaid', askIntent: 'export.mermaid', card: 'mermaid', mcpTool: 'export_mermaid' },
   { uiAction: 'Import Mermaid', where: 'Slate menu > Mermaid', actionId: 'slates.importMermaid', askIntent: 'import.file', card: 'preview-keep-discard', mcpTool: 'import_mermaid' },

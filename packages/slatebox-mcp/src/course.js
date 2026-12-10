@@ -22,6 +22,10 @@ export const COURSE_HELP = `Usage:
                                                      a course from your own resources (ids, or https links):
                                                      --attest says you wrote them or may use them (ask first);
                                                      --go builds straight away, else Slatebox asks a few things
+  slatebox course from-slate SHAREID [--brief TEXT] [--go] [--attest]
+                                                     a private training course from one of your slates: its
+                                                     frames become modules, each fact points back at its note;
+                                                     the slate is only read (--attest: someone else's slate)
   slatebox course talk BUILD "WHAT YOU WANT"         answer Slatebox about a course from resources ("go now" builds)
   slatebox course answer BUILD [--audience new|some|deep] [--minutes 10|15|30] [--angle TEXT] | --skip
                                                      research, draft and review it
@@ -133,6 +137,12 @@ export function courseCall(words, values) {
         method: "courses.build.start",
         input: { resources: rest, ...(values.brief && { brief: values.brief }), ...(values.go && { go: true }), ...(values.attest && { attest: true }), ...(values.credit && { credit: values.credit }), ...(values.topic && { topic: values.topic }) },
       };
+    case "from-slate":
+      // make a course from a slate (courses.fromSlate): read only; the course stays private until published
+      return {
+        method: "courses.fromSlate",
+        input: { shareId: need(rest[0], "the slate (its shareId)"), ...(values.brief && { brief: values.brief }), ...(values.go && { go: true }), ...(values.attest && { attest: true }), ...(values.credit && { credit: values.credit }) },
+      };
     case "talk":
       return { method: "courses.build.talk", input: { draftId: need(rest[0], "the build (draftId)"), message: need(rest.slice(1).join(" ").trim(), "what you want, or go now") } };
     case "answer":
@@ -207,14 +217,14 @@ export function courseCall(words, values) {
     case "catalog":
       return { method: "courses.catalog", input: { ...(values.topic && { topic: values.topic }), ...(values.q && { q: values.q }) } };
     default:
-      throw new UsageError("Choose start, resource, from, talk, answer, status, revise, improve, keep, discard, component, check, view, preview, publish, list, mine, visibility, unpublish, report or catalog.");
+      throw new UsageError("Choose start, resource, from, from-slate, talk, answer, status, revise, improve, keep, discard, component, check, view, preview, publish, list, mine, visibility, unpublish, report or catalog.");
   }
 }
 
 /** One plain line for the person about what came back and what to do next (stderr; the JSON goes to stdout). */
 export function nextLine(method, out) {
   const draft = out?.drafts?.[0] ?? out;
-  if (method === "courses.build.start" || method === "courses.build.answer" || method === "courses.build.status" || method.startsWith("courses.build.") && draft?.stage) {
+  if (method === "courses.build.start" || method === "courses.fromSlate" || method === "courses.build.answer" || method === "courses.build.status" || method.startsWith("courses.build.") && draft?.stage) {
     if (draft?.stage === "declined") return `Declined: ${draft.message}`;
     if (draft?.stage === "interview" && draft.from === "resources") return `Build ${draft.draftId}: ${draft.talk?.reply || "Slatebox read your resources."} Answer: slatebox course talk ${draft.draftId} "for product managers", or "go now".`;
     if (draft?.stage === "interview") return `Build ${draft.draftId}: who is it for (${draft.chips.audience.map((c) => c.id).join(", ")}), how long (${draft.chips.minutes.map((c) => c.id).join(", ")} minutes), any angle? Answer: slatebox course answer ${draft.draftId} --audience new --minutes ${draft.chips.minutes[0]?.id ?? 10}, or --skip.`;

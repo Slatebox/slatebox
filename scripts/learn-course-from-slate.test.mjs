@@ -1,0 +1,311 @@
+// Make a course from a slate (owner 2026-12-10: team training from your own slates). The adapter that turns a slate
+// into the course builder's source (server/learn/slate-source.mjs): frames and groups become modules, notes keep
+// their ids and addresses, lines say how the parts connect, linked child slates come along only when the person may
+// open them, notes they cannot see stay out, and the caps hold. Then the builder's outline request with that source
+// (a snapshot), a Living architecture fixture whose outline facts cite note ids (and whose exhibits point back at the
+// notes), the course from resources path the slate menu and Ask Slatebox open (the same talk, build and publish gate as
+// a post), courses.fromSlate on the registry, MCP, the CLI and Ask Slatebox.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync, writeFileSync, existsSync } from 'node:fs'
+import { ORIGIN, ARCH_SLATE, COMPONENTS_SLATE, SECRET_SLATE, ARCH_SHARE_ID, COMPONENTS_SHARE_ID, SECRET_SHARE_ID, archOutline } from './fixtures/course-from-slate.mjs'
+import {
+  SLATE_SOURCE_LIMITS, citeNoteFacts, drillTargets, noteLink, noteOfLink, noteVisible, slateCourseSource, slateModules, withoutNoteAddresses,
+} from '../web/app/server/learn/slate-source.mjs'
+import { outlineRequest, createCourseBuilder } from '../web/app/server/learn/builder.mjs'
+import { cleanOutline } from '../web/app/imports/api/common/learn/course-build.mjs'
+import { scriptFromCourse } from '../web/app/imports/api/common/learn/course-script.mjs'
+import { createResourceReader } from '../web/app/server/learn/resource-reader.mjs'
+import { hostedSourcePage } from '../web/app/server/learn/resource-course.mjs'
+import { resolvePublicCourseCaps } from '../web/app/imports/api/common/learn/public-course-caps.mjs'
+import { memoryMongo } from './memory-mongo.mjs'
+import { DRAFT, world as builderWorld } from './public-builder-fixture.mjs'
+import { fakeCollection } from './project-test-stores.mjs'
+
+const deepFreeze = (value) => {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value)
+    for (const v of Object.values(value)) deepFreeze(v)
+  }
+  return value
+}
+const arch = () => deepFreeze(structuredClone(ARCH_SLATE))
+const source = (extra = {}) => slateCourseSource({ slate: arch(), children: [structuredClone(COMPONENTS_SLATE)], viewerId: 'ada', origin: ORIGIN, ...extra })
+const link = (shareId, id) => noteLink(ORIGIN, shareId, id)
+
+// ---- the adapter -----------------------------------------------------------------------------------------------------
+
+test('adapter: frames become modules (by role or by the box that holds notes), a group outside a frame is one, loose notes open the course', () => {
+  const { modules } = slateModules({ title: ARCH_SLATE.title, nodes: arch().nodes, viewerId: 'ada', origin: ORIGIN })
+  const byTitle = Object.fromEntries(modules.map((m) => [m.title, m.notes.map((n) => n.id)]))
+  assert.deepEqual(modules.map((m) => m.title), ['Acme: System context', 'Web tier', 'Payments provider', 'Services tier'])
+  assert.deepEqual(byTitle['Web tier'], ['fr-web', 'web-app', 'cdn'], 'a frame with words of its own beyond its title reads them first')
+  assert.deepEqual(byTitle['Services tier'], ['api', 'orders-db'], 'a frame by its box alone (no role) names its module')
+  assert.deepEqual(byTitle['Payments provider'], ['payments', 'email'], 'a group (options.groupId) outside any frame is one module')
+  assert.deepEqual(byTitle['Acme: System context'], ['legend', 'drill-secret'])
+})
+
+test('adapter: every note keeps its id and its own address, so a fact can point back at the real note', () => {
+  const s = source()
+  assert.equal(s.ok, true)
+  assert.equal(s.address, `${ORIGIN}/canvas/${ARCH_SHARE_ID}`)
+  const api = s.notes.find((n) => n.id === 'api')
+  assert.deepEqual(api, { id: 'api', shareId: ARCH_SHARE_ID, link: `${ORIGIN}/canvas/${ARCH_SHARE_ID}?note=api`, module: 'Services tier' })
+  for (const n of s.notes) assert.ok(s.text.includes(`[${n.link}] `), `${n.id} is in the text with its address`)
+  assert.deepEqual(noteOfLink(api.link, ORIGIN), { shareId: ARCH_SHARE_ID, noteId: 'api' })
+  assert.equal(noteOfLink(`https://evil.example/canvas/${ARCH_SHARE_ID}?note=api`, ORIGIN), null, 'another site is never a note')
+  assert.deepEqual(s.modules.find((m) => m.title === 'Services tier'), { title: 'Services tier', shareId: ARCH_SHARE_ID, noteIds: ['api', 'orders-db'] })
+})
+
+test('adapter: lines say how the parts connect, with their labels, once both ends are read', () => {
+  const s = source()
+  assert.match(s.text, /- "Checkout API" -> "Orders database" \(writes orders\)/)
+  assert.match(s.text, /- "Storefront web app" -> "Checkout API" \(calls over HTTPS\)/)
+  assert.match(s.text, /- "Order service" -> "Stock service" \(reserves\)/)
+  assert.equal(s.text.match(/"Checkout API" -> "Orders database"/g).length, 1, 'each line once')
+})
+
+test('adapter: visibility: hidden, private-to-someone-else and decoration notes stay out; child slates come only when passed (the person may open them)', () => {
+  const s = source()
+  for (const gone of ['hidden-note', 'private-note', 'glow']) assert.equal(s.notes.some((n) => n.id === gone), false, gone)
+  assert.doesNotMatch(s.text, /Kafka|nobody should read|decorative/)
+  // a note private to the person themselves is theirs to read
+  assert.equal(noteVisible({ options: { id: 'x', text: 'mine', privateTo: 'ada' } }, 'ada'), true)
+  assert.equal(noteVisible({ options: { id: 'x', text: 'theirs', visibleTo: ['ben'] } }, 'ada'), false)
+  // the drill targets the caller checks: both links, before any is read
+  assert.deepEqual(drillTargets({ nodes: ARCH_SLATE.nodes, viewerId: 'ada', origin: ORIGIN }), [COMPONENTS_SHARE_ID, SECRET_SHARE_ID])
+  // the Components slate was passed (readable); the Secrets slate was not, so it is skipped, never read
+  assert.deepEqual(s.children, [{ shareId: COMPONENTS_SHARE_ID, title: 'Components: Checkout API', from: 'api' }])
+  assert.equal(s.skipped.children, 1)
+  assert.ok(s.notes.some((n) => n.shareId === COMPONENTS_SHARE_ID && n.id === 'c-stock'))
+  assert.doesNotMatch(s.text, /vault root token/)
+  // a child slate the caller did not ask for (not a drill target here) is never read either
+  const stray = slateCourseSource({ slate: arch(), children: [structuredClone(SECRET_SLATE), { ...structuredClone(SECRET_SLATE), shareId: 'unlinked9' }], viewerId: 'ada', origin: ORIGIN })
+  assert.equal(stray.notes.some((n) => n.shareId === 'unlinked9'), false)
+})
+
+test('adapter: read only: the slate (a recipe-kept, locked one here) and its children are never changed', () => {
+  const frozen = arch()
+  const child = deepFreeze(structuredClone(COMPONENTS_SLATE))
+  const before = JSON.stringify([frozen, child])
+  const s = slateCourseSource({ slate: frozen, children: [child], viewerId: 'ada', origin: ORIGIN })
+  assert.equal(s.ok, true)
+  assert.equal(s.locked, true, 'a locked slate is read like any other')
+  assert.equal(JSON.stringify([frozen, child]), before)
+})
+
+test('adapter: size caps: the text, the notes, one child slate\'s notes and the child slates each stop at their cap', () => {
+  const many = Array.from({ length: 600 }, (_, i) => ({ options: { id: `n${i}`, text: `Step ${i}: ${'the team ships work in small reviewed slices '.repeat(3)}`, xPos: (i % 20) * 200, yPos: Math.floor(i / 20) * 200, width: 180, height: 80 } }))
+  const big = slateCourseSource({ slate: { shareId: 'big1', title: 'Big', nodes: many }, viewerId: 'ada', origin: ORIGIN })
+  assert.ok(big.text.length <= SLATE_SOURCE_LIMITS.chars, `${big.text.length} chars`)
+  assert.ok(big.notes.length <= SLATE_SOURCE_LIMITS.notes)
+  assert.equal(big.truncated, true)
+  assert.ok(big.skipped.notes > 0)
+  // one long note is cut to noteChars
+  const long = slateCourseSource({ slate: { shareId: 'long1', title: 'Long', nodes: [{ options: { id: 'a', text: 'word '.repeat(500), xPos: 0, yPos: 0 } }] }, origin: ORIGIN })
+  assert.ok(long.text.split('\n').find((l) => l.startsWith('[')).length <= SLATE_SOURCE_LIMITS.noteChars + link('long1', 'a').length + 3)
+  // child slates: at most `children`, each at most `childNotes` notes
+  const kids = Array.from({ length: 12 }, (_, k) => ({ shareId: `kid${k}`, title: `Kid ${k}`, nodes: Array.from({ length: 60 }, (_, i) => ({ options: { id: `k${k}-${i}`, text: `Kid ${k} part ${i}`, xPos: i * 200, yPos: 0 } })) }))
+  const parent = { shareId: 'par1', title: 'Parent', nodes: kids.map((kid, k) => ({ options: { id: `d${k}`, text: `${kid.title} ›`, xPos: k * 200, yPos: 0, link: { type: 'url', data: `${ORIGIN}/canvas/${kid.shareId}`, show: true } } })) }
+  const out = slateCourseSource({ slate: parent, children: kids, origin: ORIGIN })
+  assert.ok(out.children.length <= SLATE_SOURCE_LIMITS.children)
+  for (const kid of out.children) assert.ok(out.notes.filter((n) => n.shareId === kid.shareId).length <= SLATE_SOURCE_LIMITS.childNotes)
+  assert.ok(out.skipped.children >= 12 - SLATE_SOURCE_LIMITS.children)
+  // modules past the cap fold into the last one named
+  const framed = Array.from({ length: 20 }, (_, i) => [
+    { options: { id: `f${i}`, text: `Area ${i}`, sbRole: 'frame', xPos: i * 1000, yPos: 0, width: 900, height: 900 } },
+    { options: { id: `f${i}a`, text: `Area ${i} first part`, xPos: i * 1000 + 50, yPos: 50, width: 100, height: 50 } },
+  ]).flat()
+  const folded = slateCourseSource({ slate: { shareId: 'fr1', title: 'Frames', nodes: framed }, origin: ORIGIN })
+  assert.ok(folded.modules.length <= SLATE_SOURCE_LIMITS.modules)
+  // an empty slate has nothing to teach
+  assert.equal(slateCourseSource({ slate: { shareId: 'e1', title: 'Empty', nodes: [] }, origin: ORIGIN }).ok, false)
+  assert.equal(slateCourseSource({ slate: { shareId: 'bad id!', nodes: many }, origin: ORIGIN }).ok, false)
+})
+
+// ---- the builder's outline request, and outline facts that cite notes ------------------------------------------------
+
+const SNAPSHOT = new URL('./fixtures/course-from-slate.outline-request.json', import.meta.url)
+
+test('builder request snapshot: the outline request carries the slate source and its address (builder.mjs outlineRequest)', () => {
+  const s = source()
+  const request = outlineRequest({ topic: '', audience: 'new hires on the checkout team', minutes: 15, source: { text: s.text, address: s.address } })
+  assert.equal(request.function_call.name, 'propose_course_outline')
+  const sourceText = request.prompts[1].content[0].text
+  assert.ok(sourceText.includes(s.text), 'the whole source text is the document')
+  assert.ok(sourceText.includes(s.address), 'with the slate\'s address')
+  const shape = { system: request.system.length > 0, prompts: request.prompts.map((p) => ({ role: p.role, text: p.content[0].text })), tool: request.functions[0].name }
+  if (process.env.UPDATE_SNAPSHOTS || !existsSync(SNAPSHOT)) writeFileSync(SNAPSHOT, JSON.stringify(shape, null, 2) + '\n')
+  assert.deepEqual(shape, JSON.parse(readFileSync(SNAPSHOT, 'utf8')))
+})
+
+test('fixture Living architecture slate: outline facts cite note ids; a made-up note loses its source; exhibits point back at the notes', () => {
+  const s = source()
+  const cleaned = cleanOutline(archOutline(link), { minutes: 15 })
+  const { outline, cited, dropped } = citeNoteFacts(cleaned, s, ORIGIN)
+  assert.equal(cited, 4)
+  assert.equal(dropped, 1)
+  const facts = outline.modules.flatMap((m) => m.steps.flatMap((st) => st.facts))
+  assert.deepEqual(facts.filter((f) => f.noteId).map((f) => [f.shareId, f.noteId]), [[ARCH_SHARE_ID, 'web-app'], [ARCH_SHARE_ID, 'cdn'], [ARCH_SHARE_ID, 'api'], [COMPONENTS_SHARE_ID, 'c-stock']])
+  assert.equal(facts.find((f) => /made-up/.test(f.text)).source, null)
+  assert.equal(facts.find((f) => /Postgres is/.test(f.text)).source, 'https://www.postgresql.org/about/', 'an outside page stays as it is')
+  // the course's exhibits: each fact with a source becomes an artifact at that address, the note on its slate
+  const steps = outline.modules.flatMap((m) => m.steps).map((st) => ({ stepId: st.ref, kind: st.kind, title: st.title, facts: st.facts.filter((f) => f.source) }))
+  const script = scriptFromCourse({ course: { title: outline.title }, steps })
+  const urls = script.steps.filter((st) => st.kind === 'exhibit').flatMap((st) => st.artifacts.map((a) => a.url))
+  assert.ok(urls.includes(`${ORIGIN}/canvas/${ARCH_SHARE_ID}?note=api`))
+  assert.ok(urls.includes(`${ORIGIN}/canvas/${COMPONENTS_SHARE_ID}?note=c-stock`), 'a note on a linked child slate drills into that slate')
+})
+
+test('builder.propose with a slate: reads it through readSlateSource, sends it as the document, keeps note ids on the facts', async () => {
+  const requests = []
+  const reads = []
+  const suggestions = fakeCollection()
+  const builder = createCourseBuilder({
+    suggestions, buildStore: fakeCollection(), projects: fakeCollection(), slates: fakeCollection(),
+    projectsCore: { caller: async (p) => ({ user: { _id: p.userId, isAnonymous: false } }) },
+    courses: {}, keys: {}, slateIO: {},
+    readSlateSource: async (principal, shareId) => { reads.push([principal.userId, shareId]); return shareId === ARCH_SHARE_ID ? source() : null },
+    request: async (options) => { requests.push(options); return { json: { content: [{ type: 'tool_use', name: 'propose_course_outline', input: archOutline(link) }] } } },
+    run: async (fn) => fn({ route: 'allowance', spentMicros: 1000 }),
+    newId: () => 'sg1',
+    appOrigin: () => `${ORIGIN}/`,
+  })
+  const ada = { kind: 'person', userId: 'ada' }
+  const made = await builder.propose(ada, { slateId: ARCH_SHARE_ID, minutes: 15 })
+  assert.deepEqual(reads, [['ada', ARCH_SHARE_ID]])
+  assert.ok(requests[0].prompts[1].content[0].text.includes(`[${ORIGIN}/canvas/${ARCH_SHARE_ID}?note=api]`))
+  assert.deepEqual(made.input.slate, { shareId: ARCH_SHARE_ID, title: 'Acme: System context', notes: source().notes.length, children: 1, truncated: false })
+  assert.deepEqual(made.outline.from, { kind: 'slate', shareId: ARCH_SHARE_ID, address: `${ORIGIN}/canvas/${ARCH_SHARE_ID}` })
+  assert.equal(made.outline.modules[1].steps[0].facts[0].noteId, 'api')
+  // a slate the person may not open is not found, and nothing is asked of the agent
+  await assert.rejects(builder.propose(ada, { slateId: SECRET_SHARE_ID }), (e) => e.status === 404)
+  await assert.rejects(builder.propose(ada, { slateId: ARCH_SHARE_ID, url: 'https://a.example/page' }), (e) => e.status === 400)
+  await assert.rejects(builder.propose({ kind: 'guest', userId: 'g1' }, { slateId: ARCH_SHARE_ID }), (e) => e.status === 403)
+  assert.equal(requests.length, 1)
+})
+
+// ---- the course from resources path (the same talk, build and publish gate as a post) --------------------------------
+
+test('resource: a slate read with its source keeps note ids; its words and check phrase are its own words; its source page shows no addresses', () => {
+  const s = source()
+  const read = createResourceReader().fromSlate({ slateId: 'slate-db-id', title: s.title, nodes: ARCH_SLATE.nodes, source: s })
+  assert.equal(read.ok, true, JSON.stringify(read))
+  const r = read.resource
+  assert.equal(r.kind, 'slate')
+  assert.equal(r.shareId, ARCH_SHARE_ID)
+  assert.deepEqual(r.notes.find((n) => n.id === 'c-stock'), { id: 'c-stock', shareId: COMPONENTS_SHARE_ID, module: 'Components: Checkout API' })
+  assert.doesNotMatch(r.check, /\[|https:/, 'the check phrase is a sentence of the slate\'s own words')
+  const page = hostedSourcePage({ ...r, kind: 'slate' })
+  assert.ok(page.lines.every((l) => !/^\[https:/.test(l)), 'the source page never shows note addresses')
+  assert.ok(page.lines.some((l) => /Checkout API/.test(l)))
+  assert.equal(withoutNoteAddresses('[https://a.example/canvas/x?note=1] Words'), 'Words')
+})
+
+const RESOURCE_DRAFT = (() => {
+  const d = structuredClone(DRAFT)
+  const swap = (ids) => (Array.isArray(ids) ? ids.map((id) => (id === 'a4' ? 'a1' : id)) : ids)
+  for (const section of d.sections) {
+    section.steps = section.steps.filter((st) => !(st.kind === 'exhibit' && st.artifactIds?.includes('a99')))
+    for (const st of section.steps) { if (st.artifactIds) st.artifactIds = swap(st.artifactIds); if (st.citeIds) st.citeIds = swap(st.citeIds); if (st.question?.citeIds) st.question.citeIds = swap(st.question.citeIds) }
+    for (const q of section.check.questions) q.citeIds = swap(q.citeIds)
+  }
+  return d
+})()
+
+function slateWorld({ own = true } = {}) {
+  const store = memoryMongo()
+  const slates = { [ARCH_SHARE_ID]: ARCH_SLATE, [COMPONENTS_SHARE_ID]: COMPONENTS_SLATE }
+  const reads = []
+  const readSlate = async (principal, shareId) => {
+    reads.push(shareId)
+    const s = slates[shareId]
+    return s ? { slateId: `db-${shareId}`, title: s.title, nodes: structuredClone(s.nodes), own, author: own ? 'Ada Lovelace' : '' } : null
+  }
+  const w = builderWorld({
+    caps: resolvePublicCourseCaps({ metered: true }), tiers: { ada: 'pro' }, draft: RESOURCE_DRAFT,
+    builderDeps: { appOrigin: () => ORIGIN, resources: { store, reader: createResourceReader(), readSlate } },
+  })
+  return { ...w, store, reads }
+}
+const ada = { kind: 'person', userId: 'ada' }
+
+test('courses.fromSlate (builder): the slate becomes a resource with modules, notes and the child slates the person may open; then the same talk as a post', async () => {
+  const w = slateWorld()
+  const started = await w.builder.fromSlate(ada, { shareId: ARCH_SHARE_ID })
+  assert.equal(started.stage, 'interview', JSON.stringify(started).slice(0, 300))
+  assert.equal(started.from, 'resources')
+  assert.ok(w.reads.includes(SECRET_SHARE_ID), 'the Secrets slate was asked for, through readSlate (the canvas\'s own rule)')
+  const [doc] = await w.store.find({}).toArray()
+  assert.equal(doc.kind, 'slate')
+  assert.equal(doc.own, true)
+  assert.deepEqual(doc.children, [{ shareId: COMPONENTS_SHARE_ID, title: 'Components: Checkout API', from: 'api' }])
+  assert.match(doc.text, /^# Services tier$/m)
+  assert.doesNotMatch(doc.text, /vault root token/, 'a slate readSlate refused is never read')
+  // the talk call read the slate's modules
+  const talk = w.ai.calls.find((c) => c.function_call?.name === 'plan_resource_course')
+  assert.ok(talk, 'one talk call')
+  assert.match(JSON.stringify(talk.prompts), /Web tier/)
+})
+
+test('courses.fromSlate (builder): go builds it the way a post builds (the same quality review and gate); someone else\'s slate needs the person\'s word', async () => {
+  const w = slateWorld()
+  const started = await w.builder.fromSlate(ada, { shareId: ARCH_SHARE_ID, go: true })
+  assert.equal(started.stage, 'working')
+  await w.builder.settled(started.draftId)
+  const done = await w.builder.status(ada, { draftId: started.draftId })
+  const draft = done.drafts?.[0] ?? done
+  assert.equal(draft.stage, 'ready', JSON.stringify(draft.failure || {}))
+  assert.ok(draft.quality, 'the publish checklist ran')
+  assert.ok(draft.coaching, 'and the coaching the quality bar gives')
+  // someone else's slate: 409 attest_required, nothing spent
+  const theirs = slateWorld({ own: false })
+  await assert.rejects(theirs.builder.fromSlate(ada, { shareId: ARCH_SHARE_ID }), (e) => e.status === 409 && e.code === 'attest_required')
+  assert.equal(theirs.ai.calls.length, 0)
+  // a slate the person may not open
+  await assert.rejects(w.builder.fromSlate(ada, { shareId: 'nope12' }), (e) => e.status === 404)
+})
+
+// ---- every surface ---------------------------------------------------------------------------------------------------
+
+test('registry, MCP and the CLI: courses.fromSlate is one action, make_course_from_slate its tool, slatebox course from-slate its words', async () => {
+  const { createAppRegistry } = await import('../web/app/server/actions/index.mjs')
+  const registry = createAppRegistry()
+  const action = registry.list().find((a) => a.id === 'courses.fromSlate')
+  assert.ok(action, 'in the registry')
+  assert.equal(action.tool.name, 'make_course_from_slate')
+  assert.deepEqual(action.input.required, ['shareId'])
+  assert.doesNotMatch(`${action.description} ${action.tool.description}`, /\bAI\b/, 'agent, not AI')
+  const exec = JSON.parse(readFileSync(new URL('../packages/slatebox-mcp/generated/client.json', import.meta.url), 'utf8'))
+  assert.ok(JSON.stringify(exec).includes('courses.fromSlate'), 'the generated exec client has it')
+  const { courseCall, COURSE_HELP } = await import('../packages/slatebox-mcp/src/course.js')
+  assert.deepEqual(courseCall(['from-slate', ARCH_SHARE_ID], { go: true, brief: 'for new hires' }), { method: 'courses.fromSlate', input: { shareId: ARCH_SHARE_ID, brief: 'for new hires', go: true } })
+  assert.throws(() => courseCall(['from-slate'], {}), /shareId/)
+  assert.match(COURSE_HELP, /course from-slate SHAREID/)
+})
+
+test('Ask Slatebox: "turn this into a training course" on a slate answers with the Make it a course card for this slate', async () => {
+  const { matchChatIntent, intentReply } = await import('../web/app/imports/api/common/chat-intents/index.mjs')
+  const { courseBuilderLink } = await import('../web/app/imports/api/common/chat-intents/course.mjs')
+  for (const words of ['turn this into a training course', 'make a course from this slate', 'make this slate a course', 'Turn this into a course for new hires']) {
+    const found = matchChatIntent(words)
+    assert.deepEqual([found?.intent, found?.card, found?.actionId, found?.mcpTool], ['courses.fromSlate', 'course', 'courses.fromSlate', 'make_course_from_slate'], words)
+    assert.equal(found.args.slate, true)
+  }
+  assert.match(intentReply(matchChatIntent('make a course from this slate, go now')), /right away/)
+  assert.doesNotMatch(intentReply(matchChatIntent('turn this into a training course')), /\bAI\b/)
+  assert.equal(courseBuilderLink({ slate: true }, ARCH_SHARE_ID), `/courses/new?slate=${ARCH_SHARE_ID}`)
+  // a post or a link is still a course from resources; a mind map is not a course
+  assert.equal(matchChatIntent('turn this post into a course')?.intent, 'courses.fromResources')
+  assert.equal(matchChatIntent('turn my post into a course: https://blog.slatebox.com/a/')?.intent, 'courses.fromResources')
+  assert.notEqual(matchChatIntent('turn this into a mind map')?.intent, 'courses.fromSlate')
+})
+
+test('the slate menu offers it: in the canvas menu and in a list\'s slate menu, both opening the builder with this slate', () => {
+  const toolbar = readFileSync(new URL('../web/app/imports/ui/components/CanvasToolbar.jsx', import.meta.url), 'utf8')
+  assert.match(toolbar, /key: 'course', label: 'Make a course from this slate'/)
+  assert.match(toolbar, /courseBuilderLink\(\{ slate: true \}, route\)/)
+  const menu = readFileSync(new URL('../web/app/imports/ui/components/SlateMenu.jsx', import.meta.url), 'utf8')
+  assert.match(menu, /Make a course from this slate/)
+  assert.match(menu, /courseBuilderLink\(\{ slate: true \}, slate\.shareId\)/)
+})

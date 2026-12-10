@@ -16,6 +16,7 @@ import { createHash } from 'node:crypto'
 import { FetchRefused, checkUrl, safeFetch } from '../common/safe-fetch.mjs'
 import { decodeEntities, decodePage, robotsAllow } from '../common/site-reader.mjs'
 import { normalizeByline } from './resource-course.mjs'
+import { withoutNoteAddresses } from './slate-source.mjs'
 
 export { urlsIn } from '../../imports/api/common/learn/course-builder-ui.mjs'
 
@@ -271,14 +272,18 @@ export function slateText(nodes) {
 function finish(kind, base, raw, { minWords = RESOURCE_LIMITS.minWords, maxChars = RESOURCE_LIMITS.textChars } = {}) {
   const { text, truncated } = clip(raw, maxChars)
   if (!text) return refused('empty')
-  const words = wordsIn(text)
+  // a slate's source text (slate-source.mjs) starts each note with its address: words and the check phrase are its
+  // own words only, as its source page shows them
+  const plainText = base.notes ? withoutNoteAddresses(text) : text
+  const words = wordsIn(plainText)
   if (words < minWords) return refused('too_short')
   return {
     ok: true,
     resource: {
       kind, title: base.title || titleFrom(text, 'Your resource'), author: base.author || '', site: base.site || '', canonicalUrl: base.canonicalUrl || '',
-      date: base.date || '', license: base.license || '', text, words, sha256: sha256(text), check: checkPhraseOf(text), truncated,
+      date: base.date || '', license: base.license || '', text, words, sha256: sha256(text), check: checkPhraseOf(plainText), truncated,
       ...(base.sourceUrl && { sourceUrl: base.sourceUrl }), ...(base.slateId && { slateId: base.slateId }),
+      ...(base.notes && { shareId: base.shareId, notes: base.notes, modules: base.modules, children: base.children }),
     },
   }
 }
@@ -364,9 +369,18 @@ export function createResourceReader({ fetch: fetchPage = safeFetch, ca = undefi
     return finish('upload', base, raw)
   }
 
-  /** One of the person's slates (the caller checked they may read it): its notes in reading order. */
-  function fromSlate({ slateId = '', title = '', nodes = [], author = '' } = {}) {
-    return finish('slate', { title: String(title || '').trim().slice(0, RESOURCE_LIMITS.titleChars), author, slateId }, slateText(nodes), { minWords: 120 })
+  /**
+   * One of the person's slates (the caller checked they may read it): its notes in reading order; or, with source
+   * (slate-source.mjs slateCourseSource), its modules, notes with their addresses, lines and linked child slates. The
+   * source keeps each note's id, address and module, so a course's facts can point back at the real notes.
+   */
+  function fromSlate({ slateId = '', title = '', nodes = [], author = '', source = null } = {}) {
+    const base = { title: String(title || '').trim().slice(0, RESOURCE_LIMITS.titleChars), author, slateId }
+    if (source?.ok && source.text) {
+      const notes = source.notes.map(({ id, shareId, module }) => ({ id, shareId, module }))
+      return finish('slate', { ...base, shareId: source.shareId, notes, modules: source.modules.map(({ title: t, shareId, noteIds }) => ({ title: t, shareId, noteIds })), children: source.children }, source.text, { minWords: 120 })
+    }
+    return finish('slate', base, slateText(nodes), { minWords: 120 })
   }
 
   return Object.freeze({ readUrl, fromText, fromUpload, fromSlate })

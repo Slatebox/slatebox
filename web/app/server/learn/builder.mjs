@@ -29,9 +29,12 @@
 //   slateIO        { addNotes(principal, slate, items), setBoard(principal, slate, workshop), restore(principal, slate, snapshot),
 //                    remove(principal, slate), setParent(childShareId, parentShareId), present?(principal, slate) }
 //   readSource     (url, principal) → { ok, text, address, reason? }   a named site, read as outside data
+//   readSlateSource (principal, shareId) → slate-source.mjs slateCourseSource() | null   a slate the person may open,
+//                  with the child slates its drill links open that they may open too (make a course from a slate)
 //   request, run   the model call (feature course-build) and the meter
 //   publisher      course-publish.mjs createCoursePublisher (learn.build.slates); without one, slates is not available
 import { problem } from '../actions/errors.mjs'
+import { citeNoteFacts } from './slate-source.mjs'
 import { atLeast } from '../../imports/api/common/project-roles.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
 import { isArchiveDrive } from '../projects/project-access.mjs'
@@ -198,7 +201,7 @@ const asProblem = (error) => (error instanceof BuildError || error?.name === 'Le
   : error)
 
 export function createCourseBuilder({
-  suggestions, buildStore, projects, slates, projectsCore, courses, keys, slateIO, readSource = null,
+  suggestions, buildStore, projects, slates, projectsCore, courses, keys, slateIO, readSource = null, readSlateSource = null,
   request, run, audit = { record: async () => null }, newId, now = () => new Date(), appOrigin = () => '', publisher = null,
 }) {
   const record = (entry) => Promise.resolve(audit.record(entry)).catch(() => null)
@@ -335,18 +338,30 @@ export function createCourseBuilder({
   }
 
   // ---- propose an outline -----------------------------------------------------------------------
-  async function propose(principal, { projectId = null, topic = '', documentText = '', url = '', audience = '', minutes = 30 } = {}) {
+  async function propose(principal, { projectId = null, topic = '', documentText = '', url = '', slateId = '', audience = '', minutes = 30 } = {}) {
     const wish = words(topic, BUILD_LIMITS.topic)
     const doc = typeof documentText === 'string' ? documentText.trim().slice(0, BUILD_LIMITS.documentText) : ''
     const address = url ? cleanSource(url) : null
     if (url && !address) throw problem(400, 'invalid_request', 'Give the address of a web page, starting with https://.')
-    if (!wish && !doc && !address) throw problem(400, 'invalid_request', 'Say what the course is about, or give a document or a page to build it from.')
+    if ([doc, address, slateId].filter(Boolean).length > 1) throw problem(400, 'invalid_request', 'Build it from one thing: a document, a page or a slate.')
+    if (!wish && !doc && !address && !slateId) throw problem(400, 'invalid_request', 'Say what the course is about, or give a document, a page or a slate to build it from.')
+    // a slate the person may open (make a course from a slate): its modules, notes with their addresses, lines and the
+    // slates its drill links open, read only (a recipe-kept slate is read, never changed)
+    let slate = null
+    if (slateId) {
+      if (!readSlateSource) throw problem(501, 'not_available', 'Making a course from a slate is not available on this server.')
+      if (typeof slateId !== 'string' || !ID.test(slateId)) throw problem(404, 'not_found', 'Slate not found or unavailable.')
+      await signedIn(principal)
+      slate = await readSlateSource(principal, slateId)
+      if (!slate) throw problem(404, 'not_found', 'Slate not found or unavailable.')
+      if (!slate.ok) throw problem(422, 'slate_empty', 'That slate has no notes to teach from yet.')
+    }
     let driveId = null
     let who
     if (projectId) ({ who, drive: { _id: driveId } } = await editorOf(principal, projectId))
     else who = await signedIn(principal)
     // the named site, read first (understand first), as outside data
-    let source = doc ? { text: doc, address: '' } : null
+    let source = doc ? { text: doc, address: '' } : slate ? { text: slate.text, address: slate.address } : null
     if (address) {
       if (!readSource) throw problem(501, 'not_available', 'Reading a site is not available on this server.')
       const read = await readSource(address, principal)
@@ -354,13 +369,15 @@ export function createCourseBuilder({
       source = { text: String(read.text).slice(0, BUILD_LIMITS.documentText), address: read.address || address }
     }
     const id = newId()
-    const input = { topic: wish, audience: words(audience, BUILD_LIMITS.audience), minutes: Number.isInteger(minutes) ? Math.max(5, Math.min(600, minutes)) : 30, ...(address && { url: address }), ...(doc && { documentChars: doc.length }) }
+    const input = { topic: wish, audience: words(audience, BUILD_LIMITS.audience), minutes: Number.isInteger(minutes) ? Math.max(5, Math.min(600, minutes)) : 30, ...(address && { url: address }), ...(doc && { documentChars: doc.length }), ...(slate && { slate: { shareId: slateId, title: slate.title, notes: slate.notes.length, children: slate.children.length, truncated: slate.truncated } }) }
     await claimDrafting(driveId ? `drive:${driveId}` : `user:${who.user._id}`, { _id: id, kind: 'outline', driveId, createdBy: who.user._id, input })
     let usage = null
     try {
       const asked = await ask(principal, outlineRequest({ topic: wish, audience: input.audience, minutes: input.minutes, source }))
       usage = asked.usage
-      const outline = cleanOutline(readToolInput(asked.response, ['modules', 'title']), { minutes: input.minutes, audience: input.audience })
+      let outline = cleanOutline(readToolInput(asked.response, ['modules', 'title']), { minutes: input.minutes, audience: input.audience })
+      // from a slate: each fact that cites a note keeps that note's id, so its exhibit points back at the real note
+      if (slate) outline = { ...citeNoteFacts(outline, slate, appOrigin()).outline, from: { kind: 'slate', shareId: slateId, address: slate.address } }
       await suggestions.updateOne({ _id: id }, { $set: { status: 'proposed', outline, usage } })
       return view(await suggestions.findOne({ _id: id }))
     } catch (error) {

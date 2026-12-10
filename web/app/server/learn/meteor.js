@@ -36,6 +36,7 @@ import app from '../expressApp'
 import { createLearnReport } from './report.mjs'
 import { domainRoutes } from '../sso/domains.mjs'
 import { BUILD_FEATURE, createCourseBuilder } from './builder.mjs'
+import { readSlateSource } from './slate-source-read.js'
 import { createLearnSessions } from './sessions.mjs'
 import { createSlateIO } from './slate-io.mjs'
 import { createCourseStarter, isLibraryCourseDrive, seedCoursePack } from './course-pack.mjs'
@@ -301,6 +302,8 @@ learn.builder = createCourseBuilder({
   keys,
   slateIO,
   readSource,
+  // make a course from a slate: a slate the person may open, read only
+  readSlateSource,
   request: (options, principal) => req({ feature: BUILD_FEATURE, ...options, allowPlainText: true, userId: principal?.userId, maxTokens: 12000 }),
   run: (fn, principal) => runBuild(fn, principal),
   audit,

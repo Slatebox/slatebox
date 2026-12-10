@@ -64,6 +64,8 @@ import { chatReturnAsk } from '../../api/common/chat-intents/chat-return.mjs'
 import SyncIcon from '@mui/icons-material/Sync'
 import QrCode2 from '@mui/icons-material/QrCode2'
 import Poll from '@mui/icons-material/Poll'
+import SchoolOutlined from '@mui/icons-material/SchoolOutlined'
+import { courseBuilderLink } from '../../api/common/chat-intents/course.mjs'
 import { roomsHere } from '../../api/common/rooms/flag.mjs'
 import { opensRoomOnArrival } from '../../api/common/educator-start.mjs'
 // (the host's own rooms, and when the presenter's screen takes up a room already open: small, so not in the chunk)
@@ -291,6 +293,9 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
     // saved now; everyone signed in reads the signed-off versions (and an editor the recent ones) in Versions.
     user && !guest && (manage || (user.orgId && slate?.orgId === user.orgId)) && { key: 'review', label: 'Mark as reviewed', hint: 'Sign off this version', icon: <VerifiedOutlined />, run: () => openSignOff('review'), disabled: busy },
     user && !guest && { key: 'history', label: 'Versions', icon: <History />, run: onHistory, disabled: busy },
+    // Make a course from this slate (team training from your own slates): the course builder reads it (frames become
+    // modules, every fact points back at its note) and talks it through; the slate is only read (courses.fromSlate).
+    user && !guest && route && !overlayKind && { key: 'course', label: 'Make a course from this slate', hint: 'Team training, built by talking it through', icon: <SchoolOutlined />, run: () => navigate(courseBuilderLink({ slate: true }, route)) },
     'divider',
     { key: 'link', label: 'Copy link', hint: copyPlan === 'share' ? 'Private: make a link that opens' : undefined, icon: <LinkIcon />, run: copyLink },
     // Where it came from, on a phone too (the header shows it beside the name on a wide screen).

@@ -11,6 +11,9 @@ import DeleteIcon from '@mui/icons-material/Delete'
 import LockOpenIcon from '@mui/icons-material/LockOpen'
 import LockIcon from '@mui/icons-material/Lock'
 import DriveFileMoveOutlinedIcon from '@mui/icons-material/DriveFileMoveOutlined'
+import SchoolOutlinedIcon from '@mui/icons-material/SchoolOutlined'
+import { useNavigate } from '../router'
+import { courseBuilderLink } from '../../api/common/chat-intents/course.mjs'
 import { useAtom } from 'jotai'
 import MoreVertIcon from '@mui/icons-material/MoreVert'
 import MenuItem from '@mui/material/MenuItem'
@@ -37,6 +40,7 @@ import {
 // way to do what dragging a card does).
 export default function SlateMenu({ slate, projectRole = null, onMoveToFolder = null }) {
   const theme = useTheme()
+  const navigate = useNavigate()
   const [, setRerender] = useAtom(slateRererender)
   const [, setMessage] = useAtom(globalMessage)
 
@@ -163,6 +167,21 @@ export default function SlateMenu({ slate, projectRole = null, onMoveToFolder = 
                   <DriveFileMoveOutlinedIcon />
                 </ListItemIcon>
                 <Typography>Move to project…</Typography>
+              </MenuItem>
+            )}
+            {/* Make a course from this slate (team training): the course builder reads it; the slate is only read */}
+            {signedIn && slate.shareId && (
+              <MenuItem
+                data-course-from-slate=""
+                onClick={(e) => {
+                  hideSlateMenu(e)
+                  navigate(courseBuilderLink({ slate: true }, slate.shareId))
+                }}
+              >
+                <ListItemIcon>
+                  <SchoolOutlinedIcon />
+                </ListItemIcon>
+                <Typography>Make a course from this slate</Typography>
               </MenuItem>
             )}
             {/* A recipe that keeps this slate up to date, where recipes run (enterprise slot slate.makeRecipe) */}

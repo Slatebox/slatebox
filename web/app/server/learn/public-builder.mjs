@@ -74,6 +74,7 @@ import { QUIZ_LIMITS } from '../../imports/api/common/learn/quiz.mjs'
 import { componentsOf, gradeComponent, readComponentAnswer, releaseFor } from './component-answers.mjs'
 import { GO_PHRASES, isGoNow, sharedIn } from '../../imports/api/common/learn/course-builder-ui.mjs'
 import { ATTEST_VERSION, ATTEST_WORDS } from '../../imports/api/common/learn/public-course-caps.mjs'
+import { slateCourseSource, drillTargets } from './slate-source.mjs'
 import { RESOURCE_BUILD, basedOnOf, creditsOutlook, anyProvided, normalizeByline, providedSources, readPlan, resourceDefaults, resourceMessages, talkRequest } from './resource-course.mjs'
 
 export const PUBLIC_FEATURE = 'course-public-build'
@@ -2886,7 +2887,7 @@ export function createPublicCourseBuilder({
       const slate = readSlate ? await readSlate(principal, String(input.slateId)) : null
       if (!slate) throw problem(404, 'not_found', 'Slate not found or unavailable.')
       own = slate.own === true
-      read = reader.fromSlate({ slateId: slate.slateId, title: slate.title, nodes: slate.nodes, author: slate.author || '' })
+      read = reader.fromSlate({ slateId: slate.slateId, title: slate.title, nodes: slate.nodes, author: slate.author || '', source: await slateSource(principal, String(input.slateId), slate) })
     }
     if (!read?.ok) return { resourceId: null, readable: false, reason: read?.reason || 'unreadable', message: read?.message || 'Slatebox could not read that.', ...(input.url && { label: String(input.url).slice(0, 200) }) }
     // the words pass the policy before anything is kept: a resource Slatebox would not build from is declined now
@@ -2896,6 +2897,34 @@ export function createPublicCourseBuilder({
     const doc = { _id: newId(), userId: person.userId, ...read.resource, own, readAt: at, expiresAt: new Date(at.getTime() + PUBLIC_BUILD_LIMITS.draftDays * DAY) }
     await store.insertOne(doc)
     return resourceView(doc, { ...(access.via === 'try' && { freeTry: true }) })
+  }
+
+  // A slate as the course's source (slate-source.mjs): its frames and groups as modules, each note with its address,
+  // its lines, and the slates its drill links open that the person may open too (each read through readSlate, the
+  // canvas's own rule; any other is left out). Read only: a recipe-kept slate is read, never changed.
+  async function slateSource(principal, shareId, slate) {
+    const { readSlate } = resourceStore()
+    const origin = appOrigin() || ''
+    const viewerId = principal?.userId || null
+    const children = []
+    for (const childId of drillTargets({ nodes: slate.nodes, viewerId, origin })) {
+      if (childId === shareId) continue
+      const child = await readSlate(principal, childId).catch(() => null)
+      if (child) children.push({ shareId: childId, title: child.title, nodes: child.nodes })
+    }
+    return slateCourseSource({ slate: { shareId, title: slate.title, nodes: slate.nodes, locked: slate.locked === true }, children, viewerId, origin })
+  }
+
+  /**
+   * Make a course from a slate (courses.fromSlate; owner 2026-12-10: team training from your own slates). The slate is
+   * read as a resource (its modules, notes, lines and linked child slates) and the course is built from it the way a
+   * course from a post is: the same talk, defaults, quality review, teach-before-test audit and publish gate. The
+   * course is private until the person publishes it; the slate itself is never changed.
+   */
+  async function fromSlate(principal, { shareId = '', brief = '', go = false, attest = false, credit = '' } = {}) {
+    const added = await addResource(principal, { slateId: shareId })
+    if (!added.readable) throw problem(422, 'resource_unreadable', added.message || 'Slatebox could not read that slate.', { details: { reason: added.reason } })
+    return start(principal, { resources: [added.resourceId], brief, go, attest, credit })
   }
 
   async function loadResources(person, ids) {
@@ -4104,7 +4133,7 @@ export function createPublicCourseBuilder({
     }
   }
 
-  return Object.freeze({ start, answer, talk, addResource, settled, revise, improve, keep, discard, component, status, preview, previewSlates, finalScript, forPublish, view, tryAnswer })
+  return Object.freeze({ start, answer, talk, addResource, fromSlate, settled, revise, improve, keep, discard, component, status, preview, previewSlates, finalScript, forPublish, view, tryAnswer })
 }
 
 /** Where a working build is, for the author: which of the four steps, in plain words. */
