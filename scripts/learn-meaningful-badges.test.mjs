@@ -11,7 +11,7 @@
 //   - practice questions: unlimited tries; hints that grow (a nudge, the stop that taught it with Review, then rings)
 //   - the credential states the rules (criteria.narrative), each check's result is Completed, and the evidence names the
 //     attempt that passed and its date
-//   - a visitor or a guest is asked to sign in before the course starts, or continues as a guest
+//   - a visitor or a guest starts with no ask and is asked to sign in just before the first badge check, or continues as a guest
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
