@@ -27,7 +27,7 @@ const ERAS = [
 ]
 
 /** The organization behind each source page, by host. */
-const ORGS = [[/cisa\.gov/, 'CISA'], [/nist\.gov/, 'NIST'], [/ncsc\.gov\.uk/, 'The UK\'s National Cyber Security Centre']]
+const ORGS = [[/cisa\.gov/, 'CISA (US)'], [/nist\.gov/, 'NIST'], [/ncsc\.gov\.uk/, 'The UK\'s National Cyber Security Centre']]
 const orgOf = (url) => ORGS.find(([pattern]) => pattern.test(url))?.[1] || new URL(url).hostname
 
 /**
@@ -42,10 +42,12 @@ function lessonExhibit(lesson, era, hero, alt, titles) {
     id: `x-${lesson.stepId}`, pathStepId: lesson.stepId, era, kind: 'exhibit', title: lesson.title, slateRef: lesson.stepId, when: '2026',
     hero: { scene: hero, alt },
     artifacts: [...pages.values()].map((fact) => ({
-      type: 'page', title: titles[fact.source] || lesson.title, org: orgOf(fact.source), date: '2026', url: fact.source, verifiedAt: VERIFIED, check: fact.check, summary: fact.text,
+      type: 'page', title: titles[`${lesson.stepId} ${fact.source}`] || titles[fact.source] || lesson.title, org: orgOf(fact.source), date: '2026', url: fact.source, verifiedAt: VERIFIED, check: fact.check, summary: fact.text,
     })),
     whatChanged: lesson.notes[0],
     whyItMattered: lesson.notes[1],
+    // a skills course: its notes are what to know and why it matters, not a history's what changed
+    labels: { changed: 'What to know', why: 'Why it matters' },
   }
 }
 
@@ -57,6 +59,10 @@ const TITLES = {
   'https://www.cisa.gov/secure-our-world/recognize-and-report-phishing': 'Recognize and report phishing',
   'https://www.cisa.gov/secure-our-world/use-strong-passwords': 'Use strong passwords',
   'https://www.cisa.gov/MFA': 'Multifactor authentication',
+  // a page a lesson cites for something else is titled for what that lesson takes from it (2026-12-10 replay: the
+  // reporting lesson's lead card read "Multifactor authentication")
+  'incident-reporting https://www.cisa.gov/MFA': 'Report cyber incidents any time (CISA)',
+  'data-handling https://www.cisa.gov/secure-our-world/recognize-and-report-phishing': 'Share sensitive information safely (CISA)',
   'https://www.cisa.gov/news-events/news/avoiding-social-engineering-and-phishing-attacks': 'Avoiding social engineering and phishing attacks',
   'https://pages.nist.gov/800-63-4/sp800-63b.html': 'Digital identity guidelines: authentication (SP 800-63B)',
   'https://csrc.nist.gov/pubs/sp/800/88/r2/final': 'Guidelines for media sanitization (SP 800-88)',

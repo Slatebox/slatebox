@@ -16,7 +16,7 @@
 // Every fact names the article it comes from (an anchor on the EUR-Lex page) and `check` is a phrase copied from that
 // page (scripts/learn-course-sources.mjs fetches it again). AI is the subject of this course, so the copy says AI;
 // plain words and US spelling otherwise.
-import { estimateQuestion, placeQuestion, slotQuestion, treeQuestion, ym } from './interactions.mjs'
+import { estimateQuestion, placeQuestion, treeQuestion, ym } from './interactions.mjs'
 import { aiLiteracyScript, ACT } from './ai-literacy-at-work.script.mjs'
 
 const art = (n) => `${ACT}#art_${n}`
@@ -27,7 +27,7 @@ const check = (stepId, title, questions) => ({ stepId, kind: 'check', title, pas
 
 const steps = [
   lesson('article-4', 'What Article 4 asks of your team', [
-    'If your company uses AI tools at work, it is a deployer, and Article 4 applies to it.',
+    'Article 4 applies to providers, who build AI systems, and to deployers, who use them at work. If your company uses AI tools at work, it is a deployer.',
     'Article 4 asks for measures that support each person\'s AI literacy, suited to them and to how the tools are used. It sets no exam and no fixed level.',
   ], [
     { id: 'lit-f1', text: 'Article 4: providers and deployers of AI systems shall take measures to support the development of AI literacy of their staff and of others who operate or use AI systems on their behalf.', source: art(4), check: 'take measures to support the development of AI literacy of their staff' },
@@ -35,6 +35,7 @@ const steps = [
     { id: 'lit-f2', text: 'Those measures take into account people\'s technical knowledge, experience, education and training, the context the AI systems are used in, and the people they are used on.', source: art(4), check: 'taking into account their technical knowledge, experience, education and training' },
     { id: 'lit-f3', text: 'The Act defines AI literacy as the skills, knowledge and understanding to deploy AI systems in an informed way and to be aware of the opportunities and risks of AI and the harm it can cause.', source: art(3), check: 'gain awareness about the opportunities and risks of AI and possible harm it can cause' },
     { id: 'lit-f4', text: 'A deployer is any person or organization using an AI system under its authority, except when the use is a personal, non-professional activity.', source: art(3), check: 'except where the AI system is used in the course of a personal non-professional activity' },
+    { id: 'lit-f12', text: 'A provider is a person or organization that develops an AI system, or has one developed, and places it on the market or puts it into service under its own name or trademark.', source: art(3), check: 'puts the AI system into service under its own name or trademark' },
   ]),
   lesson('when-it-applies', 'When each part applies', [
     'The Act does not switch on all at once, and a 2026 amendment moved some of its dates. Article 4 is one of the first parts to apply.',
@@ -60,7 +61,7 @@ const steps = [
       ],
       explain: 'Published on 12 July 2024; Article 4 and the bans from 2 February 2025; most of the Act from 2 August 2026; the high-risk rules for Annex III uses from 2 December 2027, after the 2026 amendment.', factId: 'lit-f5',
     }),
-    { type: 'single', prompt: 'Who must take AI literacy measures under Article 4?', choices: ['Providers and deployers of AI systems', 'Only companies that build AI', 'Only public authorities', 'Only staff in technical jobs'], answer: 'Providers and deployers of AI systems', explain: 'Article 4 names both providers and deployers, for their staff and others who use AI systems on their behalf.', factId: 'lit-f1' },
+    { type: 'single', prompt: 'Who must take AI literacy measures under Article 4?', choices: ['Providers and deployers of AI systems', 'Only companies that build AI', 'Only public authorities', 'Only staff in technical jobs'], answer: 'Providers and deployers of AI systems', explain: 'Article 4 names both providers and deployers, for their staff and others who use AI systems on their behalf.', factId: 'lit-f1', factIds: ['lit-f12'] },
   ]),
   lesson('banned-uses', 'Uses the Act bans', [
     'A few uses of AI are banned outright, because of what they can do to people.',
@@ -80,9 +81,10 @@ const steps = [
     { id: 'risk-f6', text: 'High-risk (Annex III): AI systems that evaluate a person\'s creditworthiness or set their credit score, except systems that detect financial fraud.', source: ANNEX_III, check: 'with the exception of AI systems used for the purpose of detecting financial fraud' },
     { id: 'risk-f7', text: 'A duty to tell (Article 50): AI systems that interact directly with people must let them know they are interacting with an AI system, unless that is obvious.', source: art(50), check: 'informed that they are interacting with an AI system' },
     { id: 'risk-f8', text: 'A duty to tell (Article 50): a deployer that makes a deep fake image, audio or video must disclose that it was artificially generated or manipulated.', source: art(50), check: 'constituting a deep fake, shall disclose that the content has been artificially generated or manipulated' },
+    { id: 'risk-f10', text: 'Annex III groups its high-risk uses into named areas, among them employment and workers\' management, education and vocational training, and access to essential services such as credit.', source: ANNEX_III, check: 'Education and vocational training' },
   ]),
   check('check-risk-tiers', 'Check: sorted by risk', [
-    { type: 'truefalse', prompt: 'A system that sets a person\'s credit score is high-risk, but one that only detects financial fraud is not listed there.', answer: true, explain: 'Annex III lists credit scoring as high-risk, with an exception for detecting financial fraud.', factId: 'risk-f6' },
+    { type: 'truefalse', prompt: 'Annex III lists a system that sets a person\'s credit score as high-risk, but not one used only to detect financial fraud.', answer: true, explain: 'Annex III lists credit scoring as high-risk, with an exception for detecting financial fraud.', factId: 'risk-f6' },
     // a real family tree, not three columns: employment and education are kinds of high-risk use (the learner places
     // them), and a card under high-risk alone earns half (the right family, not the exact area)
     // two trees, not one: one tree of all five uses drew 2180 wide, its words at 11px at 1440 (course train c11)
@@ -110,7 +112,7 @@ const steps = [
         { id: 'screening', label: 'Filtering job applications', under: 'employment', factId: 'risk-f4' },
         { id: 'grading', label: 'Grading students\' learning outcomes', under: 'education', factId: 'risk-f5' },
       ],
-      explain: 'Annex III lists employment and education among its high-risk areas: tools that filter job applications or grade students\' learning outcomes are high-risk.', factId: 'risk-f4',
+      explain: 'Annex III lists employment and education among its high-risk areas: tools that filter job applications or grade students\' learning outcomes are high-risk.', factId: 'risk-f4', factIds: ['risk-f10'],
     }),
     estimateQuestion('Up to what share of a company\'s worldwide annual turnover can a fine for a banned practice reach?', {
       range: [0, 20], unit: 'percent', format: 'percent', answer: 7, tolerance: { kind: 'abs', full: 0, half: 2 },
@@ -137,7 +139,7 @@ const steps = [
   ], []),
   lesson('deployer-duties', 'What a deployer owes', [
     'A team that uses a high-risk system has duties of its own: who watches it, who is told, and what is kept.',
-    'For high-risk uses listed in Annex III they apply from 2 December 2027, and they come before, during and after the system is in use.',
+    'For high-risk uses listed in Annex III they apply from 2 December 2027. Before it goes live: tell the workers it affects and assign trained overseers. While it runs: follow its instructions and monitor it. Afterwards: keep its logs for at least six months.',
   ], [
     { id: 'over-f6', text: 'Deployers must give human oversight to people who have the necessary competence, training and authority, and the support they need.', source: art(26), check: 'assign human oversight to natural persons who have the necessary competence, training and authority' },
     { id: 'dep-f1', text: 'Before using a high-risk AI system at work, an employer must inform workers\' representatives and the affected workers that they will be subject to it.', source: art(26), check: 'and the affected workers that they will be subject to the use of the high-risk AI system' },
@@ -145,23 +147,23 @@ const steps = [
     { id: 'dep-f3', text: 'Deployers must keep the logs a high-risk system generates, as far as they control them, for at least six months unless other law says otherwise.', source: art(26), check: 'for a period appropriate to the intended purpose of the high-risk AI system, of at least six months' },
   ]),
   check('check-human-oversight', 'Check: keep a person in charge', [
-    { type: 'multi', prompt: 'Which of these must a person overseeing a high-risk AI system be able to do?', choices: ['Override or reverse its output', 'Stop it safely', 'Understand its limits', 'Let it decide alone when it seems sure'], answer: ['Override or reverse its output', 'Stop it safely', 'Understand its limits'], explain: 'Article 14 names understanding limits, overriding or reversing the output, and stopping the system safely.', factId: 'over-f4' },
-    // a flow with a decoy: the deployer's duties for a high-risk hiring tool, from before it goes live to afterwards
-    slotQuestion('Your company will use a high-risk hiring tool. What are the deployer\'s duties, from before it goes live?', {
-      slots: [
-        { id: 'inform', label: 'Before', caption: 'Before it goes live at work: tell workers\' representatives and the affected workers.' },
-        { id: 'assign', label: 'Then', caption: 'Give oversight to people with the competence, training and authority for it.' },
-        { id: 'monitor', label: 'While it runs', caption: 'Use it as its instructions say and monitor how it works.' },
-        { id: 'logs', label: 'Afterwards', caption: 'Keep the logs it makes for at least six months.' },
+    { type: 'multi', prompt: 'Which of these must a person overseeing a high-risk AI system be able to do?', choices: ['Override or reverse its output', 'Stop it safely', 'Understand its limits', 'Let it decide alone when it seems sure'], answer: ['Override or reverse its output', 'Stop it safely', 'Understand its limits'], explain: 'Article 14 names understanding limits, overriding or reversing the output, and stopping the system safely.', factId: 'over-f4', factIds: ['over-f1', 'over-f5'] },
+    // phases, not a made-up order: telling workers and assigning overseers both come before go-live, and Article 26 sets
+    // no order between them (2026-12-10 replay: a four-slot flow keyed one, and its captions gave each slot away)
+    treeQuestion('Your company will use a high-risk hiring tool. When does each of the deployer\'s duties fall?', {
+      root: 'The deployer\'s duties',
+      parents: [
+        { id: 'before', label: 'Before it goes live' },
+        { id: 'during', label: 'While it runs' },
+        { id: 'after', label: 'Afterwards' },
       ],
-      pieces: [
-        { id: 'p-inform', label: 'Tell the workers it affects', slot: 'inform', factId: 'dep-f1' },
-        { id: 'p-assign', label: 'Assign trained overseers', slot: 'assign', factId: 'over-f6' },
-        { id: 'p-monitor', label: 'Follow its instructions and monitor it', slot: 'monitor', factId: 'dep-f2' },
-        { id: 'p-logs', label: 'Keep its logs', slot: 'logs', factId: 'dep-f3' },
+      cards: [
+        { id: 'logs', label: 'Keep its logs for at least six months', under: 'after', factId: 'dep-f3' },
+        { id: 'inform', label: 'Tell the workers it affects', under: 'before', factId: 'dep-f1' },
+        { id: 'monitor', label: 'Follow its instructions and monitor it', under: 'during', factId: 'dep-f2' },
+        { id: 'assign', label: 'Assign trained overseers', under: 'before', factId: 'over-f6' },
       ],
-      decoys: ['Let the tool decide alone'],
-      explain: 'Tell workers before it goes live, give oversight to trained people, follow the instructions and monitor it, and keep the logs.', factId: 'over-f6',
+      explain: 'Before it goes live, tell the workers it affects and give oversight to trained people; while it runs, follow its instructions and monitor it; afterwards, keep its logs for at least six months.', factId: 'over-f6',
     }),
     { type: 'truefalse', prompt: 'Automation bias is the tendency to rely on an AI system\'s output without enough thought.', answer: true, explain: 'Article 14 names it: automatically relying or over-relying on the output.', factId: 'over-f2' },
   ]),
@@ -172,7 +174,7 @@ const steps = [
     { id: 'ppl-f2', text: 'Deployers of high-risk systems listed in Annex III that make or help make decisions about people must tell those people the system is used on them.', source: art(26), check: 'shall inform the natural persons that they are subject to the use of the high-risk AI system' },
     { id: 'ppl-f5', text: 'Where a deployer controls the input data, it must make sure the data is relevant and sufficiently representative for the system\'s purpose.', source: art(26), check: 'input data is relevant and sufficiently representative' },
     { id: 'ppl-f6', text: 'Providers of AI systems that generate synthetic audio, images, video or text must mark the output in a machine-readable way as artificially generated or manipulated.', source: art(50), check: 'marked in a machine-readable format and detectable as artificially generated or manipulated' },
-    { id: 'ppl-f7', text: 'High-risk AI systems must be designed and developed so that people can oversee them effectively while they are in use.', source: art(14), check: 'that they can be effectively overseen by natural persons during the period in which they are in use' },
+    { id: 'ppl-f7', text: 'Providers must design and develop high-risk AI systems so that people can oversee them effectively while they are in use (Article 14, with Article 16).', source: art(14), check: 'that they can be effectively overseen by natural persons during the period in which they are in use' },
   ]),
   check('check-people-and-data', 'Check: tell people, keep records', [
     { type: 'truefalse', prompt: 'A customer chatbot must let people know they are talking to an AI system, unless that is obvious.', answer: true, explain: 'Article 50 asks for it, unless it is obvious to a reasonably well-informed person.', factId: 'risk-f7' },

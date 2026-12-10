@@ -128,7 +128,7 @@ export function gptScript(path) {
     eraCheck('average', 'check-weighted-average', 'Check: attention is a weighted average'),
     // ---- lesson 4
     chapter('ch-self-attention', 'self-attention', 'self-attention', 'Lesson 4', 'Self-attention', { scene: 'team-meeting', alt: 'A table of people.' }),
-    predict('q-predict-scale', 'self-attention', 'self-attention', 'Without the 1 over square root of head size scaling, with large heads, what happens to the softmax?',
+    predict('q-predict-scale', 'self-attention', 'self-attention', 'Without the 1 over square root of head size scaling, with a large head size, what happens to the softmax?',
       ['It gets very peaked, with tiny gradients', 'It spreads out evenly', 'Nothing changes', 'It gives negative weights'],
       'It gets very peaked, with tiny gradients',
       'Large dot products push the softmax toward one position, into regions with extremely small gradients. Scaling keeps it soft enough to learn.',
@@ -140,7 +140,7 @@ export function gptScript(path) {
     chapter('ch-block', 'block', 'transformer-block', 'Lesson 5', 'The transformer block', { scene: 'city-skyline', alt: 'A skyline.' }),
     estimate('q-layernorm-params', 'transformer-block', 'block', 'Warm up: one LayerNorm at n_embd = 768 has a weight and a bias per channel. How many parameters?', {
       range: [0, 4000], unit: 'number', format: 'count', answer: 1536, tolerance: { kind: 'abs', full: 50, half: 300 },
-      reveal: '768 weights and 768 biases: 1,536. Now count a whole block.', factId: 'g-f21', title: 'Estimate it',
+      reveal: 'Each LayerNorm has a weight and a bias of size n_embd: 768 weights and 768 biases, 1,536. Now count a whole block.', factId: 'g-f21', title: 'Estimate it',
     }),
     X.block,
     segment('transformer-block', 'block', L(4751, 5869), 'Go deeper, watch: multi-head attention, feed-forward, residuals and layernorm', 'Multi-head attention, the feed-forward layer, residual connections and layernorm. A correction at 1:20:05: normalize by the head size.'),

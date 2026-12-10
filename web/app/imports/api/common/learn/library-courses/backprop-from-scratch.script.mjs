@@ -8,7 +8,7 @@
 // expression graph, a flow for the training loop, a ranking and spectrums for where the learner stands. Every graded
 // truth names its fact (backprop-from-scratch.mjs); every fact names its page. Quotes are 15 words or fewer, verbatim,
 // each named. Art is the app's own kit; no logo. Plain words and US spelling.
-import { estimate, rank, reflect, spectrum, assertSourced } from './interactions.mjs'
+import { estimate, pipeline, rank, reflect, spectrum, assertSourced } from './interactions.mjs'
 import { AUTHOR, EXCERPTS, LECTURES, MICROGRAD_COPYRIGHT, MICROGRAD_DEMO, MICROGRAD_ENGINE, MICROGRAD_NN, MICROGRAD_REPO, MIT_LICENSE_URL, MIT_NOTICE, NOT_ENDORSED, VERIFIED, ZERO_TO_HERO_REPO, segment } from './ai-code.mjs'
 
 // A blueprint look: a near-black ground per lesson with one signal color. Each passes WCAG AA (ink and muted 4.5:1 on
@@ -98,7 +98,7 @@ export function backpropScript(path) {
     predict('q-predict-sign', 'derivatives', 'derivatives', 'y = a * b, with a = 2 and b = -3. You nudge a up by a tiny amount. What does y do?',
       ['Goes down, about 3 times the nudge', 'Goes up, about 3 times the nudge', 'Goes down, about 2 times the nudge', 'Stays the same'],
       'Goes down, about 3 times the nudge',
-      'a.grad is b, which is -3: y moves 3 times as far as the nudge, the other way. A product passes each input the other input\'s value; the card shows the same idea for a power.',
+      'y.backward() starts y\'s own gradient at 1 and sends it back. For a product, each input\'s gradient gets the other input\'s value times the output\'s gradient: a.grad = b x y.grad and b.grad = a x y.grad. So a.grad is b, which is -3: y moves 3 times as far as the nudge, the other way. The card shows the same idea for a power.',
       'bp-f4', [A.engine.url]),
     X.derivatives,
     segment('derivatives', 'derivatives', L(488, 1149), 'Go deeper, watch: derivatives, one input then several', 'Derivatives of a simple function, then of several inputs.'),
@@ -116,6 +116,15 @@ export function backpropScript(path) {
       reveal: 'a * b = -6, plus 10 is 4, times -2 is -8. Now walk the gradients back from L.', factId: 'bp-f6', title: 'Estimate it',
     }),
     X.byHand,
+    // one link of the chain before the check walks two (2026-12-10 replay: the card said "trace it" but showed no trace)
+    {
+      id: 'q-chain-step', pathStepId: 'backprop-by-hand', era: 'by-hand', kind: 'predict', title: 'Try one link', interactionId: 'q-chain-step', teaches: 'decide',
+      prompt: 'Warm up: L = d * f with f = -2, and L.grad = 1. What is d.grad?',
+      choices: ['-2', '2', '1', '-8'],
+      answer: '-2',
+      reveal: '-2: the product passes d the other input\'s value, f = -2, times L.grad = 1. A sum then passes d.grad to both of its inputs unchanged, and a product below it scales it again by its other input.',
+      factId: 'bp-f10', cites: [A.engine.url],
+    },
     segment('backprop-by-hand', 'by-hand', L(1930, 4142), 'Go deeper, watch: backpropagation by hand', 'Two manual examples: a small expression, then a neuron.'),
     eraCheck('by-hand', 'check-backprop-by-hand', 'Check: backprop by hand'),
     // ---- lesson 4
@@ -123,7 +132,7 @@ export function backpropScript(path) {
     predict('q-predict-plus-equals', 'backward-automatic', 'automatic', 'b = a + a, then b.backward(). If each _backward set grad with = instead of +=, what would a.grad be?',
       ['1', '2', '0', '4'],
       '1',
-      'With =, the second input\'s update overwrites the first, so a.grad = 1. micrograd adds with +=, so a.grad = 2, which is right: b = 2a.',
+      'With =, the second input\'s update overwrites the first, so a.grad = 1. In micrograd each _backward adds to grad (+=) rather than setting it, so a Value used twice gets the sum of both contributions: a.grad = 2, which is right, since b = 2a.',
       'bp-f13', [A.engine.url]),
     X.automatic,
     segment('backward-automatic', 'automatic', L(4142, 5225), 'Go deeper, watch: backward for each operation, then for the graph', 'Backward per operation, topological sort, and a bug when a node is used twice.'),
@@ -138,7 +147,7 @@ export function backpropScript(path) {
     chapter('ch-network', 'network', 'neural-net', 'Lesson 6', 'A neural network from neurons', { scene: 'team-meeting', alt: 'Many hands at one table.' }),
     estimate('q-neuron-params', 'neural-net', 'network', 'Warm up: Neuron(3) takes 3 inputs. How many parameters does it hold?', {
       range: [0, 10], unit: 'number', format: 'plain', answer: 4, tolerance: { kind: 'abs', full: 0, half: 1 },
-      reveal: 'Three weights, one per input, and one bias: 4. Now count a whole network.', factId: 'bp-f17', title: 'Estimate it',
+      reveal: 'A Neuron holds one weight per input and one bias: three weights and one bias, 4. Now count a whole network, where each layer\'s inputs are the last layer\'s outputs.', factId: 'bp-f17', title: 'Estimate it',
     }),
     X.network,
     segment('neural-net', 'network', L(6235, 7272), 'Go deeper, watch: a neural network library in micrograd', 'Building a multi-layer perceptron, a tiny dataset and its loss, and gathering the parameters.'),
@@ -153,6 +162,22 @@ export function backpropScript(path) {
     X.training,
     segment('train-it', 'training', L(7272, 8206), 'Go deeper, watch: training the network', 'Gradient descent by hand, training the network, and a summary.'),
     segment('train-it', 'training', { ...LECTURES.backpropNinja(781, 6924) }, 'Stretch: backprop through tensors', 'Stretch: the same chain rule by hand through a real network\'s tensors, exercises 1 to 4.', '-ninja'),
+    // practice beside the stretch video, never scored: its layers are not taught in this course
+    pipeline('q-ninja-order', 'train-it', 'training', 'Stretch: in the Backprop Ninja lecture, which way does the hand-made backward pass go?', {
+      slots: [
+        { id: 'loss', label: 'First', caption: 'Where the backward pass starts.' },
+        { id: 'tanh', label: 'Then', caption: 'After the 2nd linear layer.' },
+        { id: 'batchnorm', label: 'Next', caption: 'Just below the nonlinearity.' },
+        { id: 'embedding', label: 'Finally', caption: 'After the 1st linear layer: the last stop.' },
+      ],
+      pieces: [
+        { id: 'p-loss', label: 'Cross entropy loss', slot: 'loss', factId: 'bp-f26' },
+        { id: 'p-tanh', label: 'tanh', slot: 'tanh', factId: 'bp-f26' },
+        { id: 'p-batchnorm', label: 'batchnorm', slot: 'batchnorm', factId: 'bp-f26' },
+        { id: 'p-embedding', label: 'Embedding table', slot: 'embedding', factId: 'bp-f26' },
+      ],
+      factId: 'bp-f26', graded: false, title: 'Stretch: put it in order',
+    }),
     eraCheck('training', 'check-train-it', 'Check: train it'),
     // ---- closing
     reflect('q-reflect', 'train-it', 'training', 'Where in your own work would reading the backward pass have saved you time?', { toRetro: false }),

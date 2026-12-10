@@ -18,6 +18,9 @@
 import { estimateQuestion, placeQuestion, slotQuestion, treeQuestion } from './interactions.mjs'
 import { gptScript, PAPERS } from './gpt-from-scratch.script.mjs'
 import { MIT_LICENSE_URL, NANOGPT_COPYRIGHT, NANOGPT_MODEL, NANOGPT_PREPARE, NANOGPT_REPO, NANOGPT_TRAIN, NOT_ENDORSED } from './ai-code.mjs'
+// the loss line is cited from makemore (the same author's code computes it the same way; model.py's line is not in the
+// page words the source checker reads)
+import { MAKEMORE_PY } from './lm-code.mjs'
 
 const lesson = (stepId, title, notes, facts) => ({ stepId, kind: 'read', title, notes, facts })
 const check = (stepId, title, questions) => ({ stepId, kind: 'check', title, passMark: 80, questions })
@@ -32,14 +35,15 @@ const steps = [
     { id: 'g-f3', text: 'encode turns a string into a list of integers, one per character, using the stoi mapping.', source: NANOGPT_PREPARE, check: 'encoder: take a string, output a list of integers' },
     { id: 'g-f4', text: 'The first 90% of the text is for training and the last 10% for validation.', source: NANOGPT_PREPARE, check: 'train_data = data[:int(n*0.9)]' },
     { id: 'g-f5', text: 'get_batch takes chunks at random offsets; the targets y are the inputs x shifted one position later.', source: NANOGPT_TRAIN, check: 'data[i+1:i+1+block_size]' },
+    { id: 'g-f37', text: 'The loss is the cross entropy: at each position, minus the natural log (ln) of the probability the model gave the right next character. A sure, correct guess scores 0, and lower is better: probability 1/2 gives ln 2, about 0.69.', source: MAKEMORE_PY, check: 'F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1), ignore_index=-1)' },
   ]),
   check('check-next-character', 'Check: predict the next character', [
     { type: 'single', prompt: 'In get_batch, what are the targets y?', choices: ['The inputs shifted one character later', 'The same characters as x', 'Random characters', 'The validation text'], answer: 'The inputs shifted one character later', explain: 'y is taken from data[i+1:i+1+block_size]: at every position, the next character.', factId: 'g-f5' },
-    estimateQuestion('Before any training, a model that spreads its guess evenly over the 65 characters: what is its loss (the negative log probability of the right character)?', {
+    estimateQuestion('Before any training, a model that spreads its guess evenly over the 65 characters: what is its loss, minus the natural log (ln) of the probability it gives the right character?', {
       // worked out from what was taught, not a number the course states (teach before you test: course-teach.mjs)
       derive: true,
       range: [0, 10], unit: 'number', format: 'plain', answer: 4.17, tolerance: { kind: 'abs', full: 0.2, half: 0.6 },
-      explain: 'Each character gets probability 1/65, and minus the log of 1/65 is ln 65, about 4.17. Training has to beat that.', factId: 'g-f1',
+      explain: 'Each character gets probability 1/65, and minus the log of 1/65 is ln 65, about 4.17. Training has to beat that.', factId: 'g-f1', factIds: ['g-f37'],
     }),
     estimateQuestion('What share of the text does nanoGPT train on? The rest is held out for validation.', {
       range: [0, 100], unit: 'percent', format: 'percent', answer: 90, tolerance: { kind: 'abs', full: 0, half: 5 },
@@ -55,7 +59,7 @@ const steps = [
     { id: 'g-f8', text: 'A much smaller version run on a CPU for about 3 minutes gets a loss of only 1.88.', source: NANOGPT_REPO, check: 'gets us a loss of only 1.88' },
   ]),
   check('check-baseline', 'Check: the bar to beat', [
-    { type: 'single', prompt: 'Which run reached the lower validation loss?', choices: ['The 6-layer GPU run, at 1.4697', 'The small CPU run, at 1.88', 'They tied', 'Neither beat 4.17'], answer: 'The 6-layer GPU run, at 1.4697', explain: 'Lower is better: 1.4697 beats 1.88, and both beat the untrained 4.17.', factId: 'g-f8' },
+    { type: 'single', prompt: 'Which run reached the lower validation loss?', choices: ['The 6-layer GPU run, at 1.4697', 'The small CPU run, at 1.88', 'They tied', 'Neither beat 4.17'], answer: 'The 6-layer GPU run, at 1.4697', explain: 'Lower is better: 1.4697 beats 1.88, and both beat the untrained 4.17.', factId: 'g-f8', factIds: ['g-f6'] },
     estimateQuestion('Untrained, the loss is about 4.17. Where does nanoGPT\'s baby GPT on Shakespeare end up (its best validation loss)?', {
       range: [0, 10], unit: 'number', format: 'plain', answer: 1.47, tolerance: { kind: 'abs', full: 0.15, half: 0.5 },
       explain: 'Its best validation loss is 1.4697, after about 3 minutes on one A100 GPU.', factId: 'g-f6',
@@ -105,12 +109,15 @@ const steps = [
     { id: 'g-f15', text: 'Without scaling, large dot products push the softmax into regions where it has extremely small gradients.', source: PAPERS.attentionHtml, check: 'pushing the softmax function into regions where it has extremely small gradients' },
     { id: 'g-f16', text: 'Attention maps a query and a set of key-value pairs to an output.', source: PAPERS.attentionHtml, check: 'mapping a query and a set of key-value pairs to an output' },
     { id: 'g-f17', text: 'Multiple heads let the model jointly attend to information from different representation subspaces at different positions.', source: PAPERS.attentionHtml, check: 'jointly attend to information from different representation subspaces at different positions' },
+    { id: 'g-f38', text: 'The heads split the channels evenly: each head gets n_embd / n_head of them (C // n_head in the code).', source: NANOGPT_MODEL, check: 'k = k.view(B, T, self.n_head, C // self.n_head).transpose(1, 2)' },
   ]),
   check('check-self-attention', 'Check: self-attention', [
-    { type: 'match', prompt: 'What job does each piece of attention do?', targets: ['Compared to score each position', 'Mixed together using the weights', 'Turns the scores into weights'], pairs: [{ item: 'Query and key', target: 'Compared to score each position' }, { item: 'Value', target: 'Mixed together using the weights' }, { item: 'Softmax', target: 'Turns the scores into weights' }], explain: 'Queries meet keys to score; a softmax makes the weights; the output is the weighted sum of the values.', factId: 'g-f16' },
+    { type: 'match', prompt: 'What job does each piece of attention do?', targets: ['Compared to score each position', 'Mixed together using the weights', 'Turns the scores into weights'], pairs: [{ item: 'Query and key', target: 'Compared to score each position', factId: 'g-f16' }, { item: 'Value', target: 'Mixed together using the weights', factId: 'g-f11' }, { item: 'Softmax', target: 'Turns the scores into weights', factId: 'g-f14' }], explain: 'Queries meet keys to score; a softmax makes the weights; the output is the weighted sum of the values.', factId: 'g-f16' },
     estimateQuestion('n_embd = 768, split over n_head = 12 heads. How many channels does each head get?', {
+      // worked out from the split taught in the room (g-f38), not a number the course states
+      derive: true,
       range: [0, 128], unit: 'number', format: 'plain', answer: 64, tolerance: { kind: 'abs', full: 0, half: 8 },
-      explain: 'The heads split the channels: C // n_head = 768 / 12 = 64.', factId: 'g-f13',
+      explain: 'The heads split the channels: C // n_head = 768 / 12 = 64.', factId: 'g-f13', factIds: ['g-f38'],
     }),
     { type: 'truefalse', prompt: 'One linear layer, c_attn, makes the queries, keys and values for all heads at once.', answer: true, explain: 'q, k, v come from one c_attn output, split in three.', factId: 'g-f13' },
   ]),
@@ -123,6 +130,8 @@ const steps = [
     { id: 'g-f20', text: 'c_attn maps n_embd channels to 3 times n_embd (queries, keys and values).', source: NANOGPT_MODEL, check: 'self.c_attn = nn.Linear(config.n_embd, 3 * config.n_embd, bias=config.bias)' },
     { id: 'g-f21', text: 'Each LayerNorm has a weight and a bias of size n_embd.', source: NANOGPT_MODEL, check: 'self.weight = nn.Parameter(torch.ones(ndim))' },
     { id: 'g-f22', text: 'By default the Linear layers and LayerNorms have biases, like GPT-2.', source: NANOGPT_MODEL, check: 'bias: bool = True' },
+    { id: 'g-f39', text: 'A Linear layer from a channels to b channels holds a x b weights plus b biases. The MLP\'s c_proj, for one, maps 4 x n_embd back to n_embd.', source: NANOGPT_MODEL, check: 'self.c_proj  = nn.Linear(4 * config.n_embd, config.n_embd, bias=config.bias)' },
+    { id: 'g-f40', text: 'After the heads, attention\'s own c_proj maps n_embd back to n_embd.', source: NANOGPT_MODEL, check: 'self.c_proj = nn.Linear(config.n_embd, config.n_embd, bias=config.bias)' },
   ]),
   check('check-transformer-block', 'Check: the transformer block', [
     { type: 'order', prompt: 'What happens in one block\'s forward pass, in order?', items: ['ln_1, then attention', 'Add attention\'s output to x', 'ln_2, then the MLP', 'Add the MLP\'s output to x'], explain: 'x = x + attn(ln_1(x)), then x = x + mlp(ln_2(x)).', factId: 'g-f18' },
@@ -130,7 +139,7 @@ const steps = [
       // worked out from what was taught, not a number the course states (teach before you test: course-teach.mjs)
       derive: true,
       scale: 'log', range: [1e5, 1e8], unit: 'number', format: 'count', answer: 7087872, tolerance: { kind: 'ratio', full: 0.1, half: 0.5 },
-      explain: 'Two LayerNorms 2 x 1,536; c_attn 768 x 2,304 + 2,304; attention c_proj 768 x 768 + 768; c_fc 768 x 3,072 + 3,072; MLP c_proj 3,072 x 768 + 768. Total 7,087,872.', factId: 'g-f20',
+      explain: 'Two LayerNorms 2 x 1,536; c_attn 768 x 2,304 + 2,304; attention c_proj 768 x 768 + 768; c_fc 768 x 3,072 + 3,072; MLP c_proj 3,072 x 768 + 768. Total 7,087,872.', factId: 'g-f20', factIds: ['g-f21', 'g-f22', 'g-f39', 'g-f40', 'g-f19'],
     }),
     { type: 'truefalse', prompt: 'The MLP widens each position to 4 times n_embd, then projects back.', answer: true, explain: 'c_fc goes to 4 * n_embd, GELU, then c_proj back to n_embd.', factId: 'g-f19' },
   ]),
@@ -143,16 +152,17 @@ const steps = [
     { id: 'g-f25', text: 'GPT-2\'s vocabulary has 50,257 tokens.', source: NANOGPT_MODEL, check: 'GPT-2 vocab_size of 50257' },
     { id: 'g-f26', text: 'The token embedding and the output layer share one weight matrix (weight tying).', source: NANOGPT_MODEL, check: 'self.transformer.wte.weight = self.lm_head.weight' },
     { id: 'g-f27', text: 'The position embedding has one row per position in the context (block_size by n_embd).', source: NANOGPT_MODEL, check: 'wpe = nn.Embedding(config.block_size, config.n_embd)' },
+    { id: 'g-f41', text: 'The token embedding wte has one row per vocabulary entry: vocab_size by n_embd (50,257 x 768 for GPT-2\'s own vocabulary at n_embd = 768).', source: NANOGPT_MODEL, check: 'wte = nn.Embedding(config.vocab_size, config.n_embd)' },
     { id: 'g-f28', text: 'nanoGPT\'s GitHub page (November 2025) calls it very old and deprecated, and points to nanochat.', source: NANOGPT_REPO, check: 'now very old and deprecated' },
     { id: 'g-f29', text: 'nanoGPT\'s train.py reproduces GPT-2 (124M) on OpenWebText on one 8XA100 40GB node in about 4 days.', source: NANOGPT_REPO, check: 'running on a single 8XA100 40GB node in about 4 days of training' },
   ]),
   check('check-scale-up', 'Check: scale it up', [
     { type: 'single', prompt: 'What does weight tying share?', choices: ['Token embedding and output layer weights', 'Every block\'s attention weights', 'The query and key weights', 'Train and validation data'], answer: 'Token embedding and output layer weights', explain: 'wte.weight = lm_head.weight: one matrix both reads tokens in and scores them out.', factId: 'g-f26' },
-    estimateQuestion('GPT-2 small: vocabulary 50,257 with tied weights, 1,024 positions, 12 blocks of 7,087,872, and a final LayerNorm. How many parameters in all?', {
+    estimateQuestion('GPT-2 small with GPT-2\'s own vocabulary of 50,257 (not nanoGPT\'s padded 50,304), tied weights, 1,024 positions, 12 blocks of 7,087,872 each, and a final LayerNorm: how many parameters in all?', {
       // worked out from what was taught, not a number the course states (teach before you test: course-teach.mjs)
       derive: true,
       scale: 'log', range: [1e6, 1e10], unit: 'number', format: 'count', answer: 124439808, tolerance: { kind: 'ratio', full: 0.1, half: 0.5 },
-      explain: 'Token embedding 50,257 x 768 (shared with the output) + positions 1,024 x 768 + 12 x 7,087,872 + 1,536 = 124,439,808: the 124M in its name.', factId: 'g-f26',
+      explain: 'Token embedding 50,257 x 768 (shared with the output) + positions 1,024 x 768 + 12 x 7,087,872 + 1,536 = 124,439,808: the 124M in its name.', factId: 'g-f26', factIds: ['g-f27', 'g-f41'],
     }),
     { type: 'truefalse', prompt: 'nanoGPT\'s own GitHub page now calls it deprecated and points to nanochat.', answer: true, explain: 'Its November 2025 update says so.', factId: 'g-f28' },
   ]),

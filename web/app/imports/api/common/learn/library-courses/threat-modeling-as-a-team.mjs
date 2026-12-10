@@ -36,7 +36,7 @@ const steps = [
     { id: 'tm-f7', text: 'Its principles include patterns that are highly recommended and anti-patterns that should be avoided.', source: MANIFESTO, check: 'anti-patterns that should be avoided' },
   ]),
   check('check-what-it-is', 'Check: four questions', [
-    { type: 'match', prompt: 'What does the Manifesto mean by each word?', targets: ['Analyzing representations of a system', 'What a threat model produces', 'A habit to avoid'], pairs: [{ item: 'Threat modeling', target: 'Analyzing representations of a system' }, { item: 'Threats', target: 'What a threat model produces' }, { item: 'Anti-pattern', target: 'A habit to avoid' }], explain: 'Threat modeling analyzes representations of a system; its output is known as threats; anti-patterns should be avoided.', factId: 'tm-f1' },
+    { type: 'match', prompt: 'What does the Manifesto mean by each word?', targets: ['Analyzing representations of a system', 'What threat modeling produces', 'A habit to avoid'], pairs: [{ item: 'Threat modeling', target: 'Analyzing representations of a system', factId: 'tm-f1' }, { item: 'Threats', target: 'What threat modeling produces', factId: 'tm-f4' }, { item: 'Anti-pattern', target: 'A habit to avoid', factId: 'tm-f7' }], explain: 'Threat modeling analyzes representations of a system; its output is known as threats; anti-patterns should be avoided.', factId: 'tm-f1' },
     // the four questions are asked in this order: each answer is what the next one works on
     slotQuestion('In what order does a team ask the four questions?', {
       slots: [
@@ -58,14 +58,14 @@ const steps = [
   ]),
   lesson('values', 'Five values', [
     'Each value is a trade: both sides matter, but when they pull apart, the left side wins.',
-    'Read them as a team\'s promises: fix design issues rather than tick boxes, talk to each other rather than hide behind tools, keep coming back.',
+    'Read them as a team\'s promises: fix design issues rather than tick boxes, put people before tools, do it rather than talk about it, keep coming back.',
   ], [
     { id: 'val-f1', text: 'A culture of finding and fixing design issues over checkbox compliance.', source: MANIFESTO, check: 'A culture of finding and fixing design issues over checkbox compliance' },
     { id: 'val-f2', text: 'People and collaboration over processes, methodologies and tools.', source: MANIFESTO, check: 'People and collaboration over processes, methodologies, and tools' },
     { id: 'val-f3', text: 'A journey of understanding over a security or privacy snapshot.', source: MANIFESTO, check: 'A journey of understanding over a security or privacy snapshot' },
     { id: 'val-f4', text: 'Doing threat modeling over talking about it.', source: MANIFESTO, check: 'Doing threat modeling over talking about it' },
     { id: 'val-f5', text: 'Continuous refinement over a single delivery.', source: MANIFESTO, check: 'Continuous refinement over a single delivery' },
-    { id: 'val-f6', text: 'There is value in the items on the right, but the items on the left are valued more.', source: MANIFESTO, check: 'while there is value in the items on the right, we value the items on the left more' },
+    { id: 'val-f6', text: 'In each of the five pairs the first item is valued more, though the second still has value.', source: MANIFESTO, check: 'while there is value in the items on the right, we value the items on the left more' },
   ]),
   lesson('principles', 'Four principles', [
     'Start early and come back often: a threat model follows the design as it changes, one manageable piece at a time.',
@@ -77,11 +77,12 @@ const steps = [
     { id: 'pri-f4', text: 'Dialog is key to establishing common understandings; documents record those understandings and enable measurement.', source: MANIFESTO, check: 'Dialog is key to establishing the common understandings that lead to value' },
   ]),
   check('check-values-principles', 'Check: values and principles', [
-    { type: 'match', prompt: 'What does the Manifesto value each value over?', targets: ['Checkbox compliance', 'Processes, methodologies and tools', 'Talking about it'], pairs: [{ item: 'Finding and fixing design issues', target: 'Checkbox compliance' }, { item: 'People and collaboration', target: 'Processes, methodologies and tools' }, { item: 'Doing threat modeling', target: 'Talking about it' }], explain: 'Finding and fixing design issues over checkbox compliance, people and collaboration over processes and tools, doing it over talking about it.', factId: 'val-f2' },
+    { type: 'match', prompt: 'What does the Manifesto value each value over?', targets: ['Checkbox compliance', 'Processes, methodologies and tools', 'Talking about it'], pairs: [{ item: 'Finding and fixing design issues', target: 'Checkbox compliance', factId: 'val-f1' }, { item: 'People and collaboration', target: 'Processes, methodologies and tools', factId: 'val-f2' }, { item: 'Doing threat modeling', target: 'Talking about it', factId: 'val-f4' }], explain: 'Finding and fixing design issues over checkbox compliance, people and collaboration over processes and tools, doing it over talking about it.', factId: 'val-f2' },
     { type: 'single', prompt: 'In a threat modeling session, what records the understanding the team reached by talking?', choices: ['Documents', 'Nobody\'s memory in particular', 'The tool\'s default report', 'Nothing: the talk is enough'], answer: 'Documents', explain: 'Dialog establishes the common understanding; documents record it and enable measurement.', factId: 'pri-f4' },
     estimateQuestion('How many values does the Manifesto list?', {
       range: [0, 12], unit: 'number', format: 'plain', answer: 5, tolerance: { kind: 'abs', full: 0, half: 1 },
-      explain: 'Five values, each a trade: this over that.', factId: 'val-f6',
+      // all five values are drawn in the room, so the count is of values the learner has read
+      explain: 'Five values, each a trade: this over that.', factId: 'val-f6', factIds: ['val-f1', 'val-f2', 'val-f3', 'val-f4', 'val-f5'],
     }),
   ]),
   lesson('patterns', 'Patterns that help, anti-patterns that hurt', [
@@ -99,7 +100,7 @@ const steps = [
     { id: 'anti-f4', text: 'Perfect representation: it is better to create several representations, because there is no single ideal view and others may show different problems.', source: MANIFESTO, check: 'there is no single ideal view' },
   ]),
   check('check-patterns', 'Check: patterns and anti-patterns', [
-    { type: 'match', prompt: 'What is the Manifesto\'s way out of each anti-pattern?', targets: ['Everyone can and should do it', 'Reach for practical solutions', 'Make more than one representation'], pairs: [{ item: 'Hero threat modeler', target: 'Everyone can and should do it' }, { item: 'Admiration for the problem', target: 'Reach for practical solutions' }, { item: 'Perfect representation', target: 'Make more than one representation' }], explain: 'Nobody needs a special mindset, analysis must reach solutions, and no single view is ideal.', factId: 'anti-f1' },
+    { type: 'match', prompt: 'What is the Manifesto\'s way out of each anti-pattern?', targets: ['Everyone can and should do it', 'Reach for practical solutions', 'Make more than one representation'], pairs: [{ item: 'Hero threat modeler', target: 'Everyone can and should do it', factId: 'anti-f1' }, { item: 'Admiration for the problem', target: 'Reach for practical solutions', factId: 'anti-f2' }, { item: 'Perfect representation', target: 'Make more than one representation', factId: 'anti-f4' }], explain: 'Nobody needs a special mindset, analysis must reach solutions, and no single view is ideal.', factId: 'anti-f1' },
     // values and anti-patterns really are two kinds of statement in the Manifesto (four cards, so the board reads at
     // 12.5 px or more at 1440)
     treeQuestion('Value or anti-pattern: where does the Manifesto put each statement?', {

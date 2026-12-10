@@ -35,12 +35,12 @@ const steps = [
   ]),
   check('check-text-to-tokens', 'Check: text in, integers out', [
     { type: 'single', prompt: 'What does a language model actually read?', choices: ['A sequence of integers (tokens)', 'Letters, one at a time', 'Whole sentences', 'Pixels of the text'], answer: 'A sequence of integers (tokens)', explain: 'Models see a sequence of numbers, known as tokens; the tokenizer makes them.', factId: 't-f1' },
-    { type: 'match', prompt: 'Which job of a tokenizer does each describe?', targets: ['Learn the vocabulary and merges', 'Text to tokens', 'Tokens to text'], pairs: [{ item: 'train', target: 'Learn the vocabulary and merges' }, { item: 'encode', target: 'Text to tokens' }, { item: 'decode', target: 'Tokens to text' }], explain: 'The three primary functions: train, encode, decode.', factId: 't-f2' },
+    { type: 'match', prompt: 'Which job of a tokenizer does each describe?', targets: ['Learn the vocabulary and merges', 'Text to tokens', 'Tokens to text'], pairs: [{ item: 'train', target: 'Learn the vocabulary and merges', factId: 't-f2' }, { item: 'encode', target: 'Text to tokens', factId: 't-f2' }, { item: 'decode', target: 'Tokens to text', factId: 't-f2' }], explain: 'The three primary functions: train, encode, decode.', factId: 't-f2' },
     { type: 'truefalse', prompt: 'Decoding a list of tokens gives back exactly the text that was encoded.', answer: true, explain: 'Byte pair encoding is reversible and lossless.', factId: 't-f3' },
   ]),
   lesson('bytes', 'Bytes first: UTF-8', [
     'Text is Unicode, and Unicode has far too many characters for a small table. So the tokenizer starts one level lower: the UTF-8 bytes, each an integer from 0 to 255.',
-    'An English letter is one byte; many other characters take two, three or four. Starting from bytes means any text at all can be encoded, even text the tokenizer never trained on.',
+    'An English letter is one byte, é two, a Korean syllable three, an emoji like 😉 four. Starting from bytes means any text at all can be encoded, even text the tokenizer never trained on.',
   ], [
     { id: 't-f5', text: 'In UTF-8, each character is encoded as a sequence of 1 to 4 bytes (octets).', source: RFC_3629, check: 'encoded using sequences of 1 to 4 octets' },
     { id: 't-f6', text: 'minbpe\'s BPE is "byte-level" because it runs on UTF-8 encoded strings.', source: MINBPE_README, check: 'because it runs on UTF-8 encoded strings' },
@@ -50,11 +50,11 @@ const steps = [
   ]),
   check('check-bytes', 'Check: bytes first', [
     { type: 'single', prompt: 'How many tokens does a fresh minbpe tokenizer know before any training?', choices: ['256, one per byte', '26, one per letter', '0', 'About 100,000'], answer: '256, one per byte', explain: 'The default vocabulary is 256: all bytes, no merges.', factId: 't-f8' },
-    estimateQuestion('How many bytes does UTF-8 use for the longest single character?', {
+    estimateQuestion('At most, how many bytes can UTF-8 use for one character?', {
       range: [0, 8], unit: 'number', format: 'plain', answer: 4, tolerance: { kind: 'abs', full: 0, half: 1 },
       explain: 'UTF-8 encodes every character in 1 to 4 bytes.', factId: 't-f5',
     }),
-    { type: 'match', prompt: 'How many UTF-8 bytes does each character take?', targets: ['1 byte', '2 bytes', '3 bytes', '4 bytes'], pairs: [{ item: 'a', target: '1 byte' }, { item: 'é', target: '2 bytes' }, { item: '안', target: '3 bytes' }, { item: '😉', target: '4 bytes' }], explain: 'UTF-8 uses 1 to 4 bytes: ASCII letters 1, accented Latin letters 2, Hangul 3, emoji 4.', factId: 't-f5' },
+    { type: 'match', prompt: 'How many UTF-8 bytes does each character take?', targets: ['1 byte', '2 bytes', '3 bytes', '4 bytes'], pairs: [{ item: 'a', target: '1 byte', factId: 't-f5' }, { item: 'é', target: '2 bytes', factId: 't-f5' }, { item: '안', target: '3 bytes', factId: 't-f5' }, { item: '😉', target: '4 bytes', factId: 't-f5' }], explain: 'UTF-8 uses 1 to 4 bytes: ASCII letters 1, accented Latin letters 2, Hangul 3, emoji 4.', factId: 't-f5' },
   ]),
   lesson('pair-counts', 'Count the pairs, merge the most common', [
     'Byte pair encoding has one idea. Count every pair of neighboring tokens, take the pair that appears most often, and give it a new token of its own.',
@@ -72,7 +72,7 @@ const steps = [
       range: [0, 6], unit: 'number', format: 'plain', answer: 3, tolerance: { kind: 'abs', full: 0, half: 1 },
       explain: 'Both (1, 2) pairs become 4: [4, 3, 4], three tokens instead of five.', factId: 't-f11',
     }),
-    { type: 'order', prompt: 'One merge step, in order:', items: ['Count every pair of neighbors', 'Take the most common pair', 'Mint a new token id for it', 'Replace the pair everywhere with the new id'], explain: 'get_stats, max by count, idx = 256 + i, then merge.', factId: 't-f12' },
+    { type: 'order', prompt: 'One merge step, in order:', items: ['Count every pair of neighbors', 'Take the most common pair', 'Mint a new token id for it', 'Replace the pair everywhere with the new id'], explain: 'get_stats counts the pairs, the highest count wins, it gets a new id, then merge replaces it everywhere.', factId: 't-f12' },
   ]),
   lesson('training', 'Train: merge, mint, repeat', [
     'Training is the merge step in a loop. You choose the vocabulary size; everything above the 256 bytes is a merge the loop has to find.',
@@ -132,12 +132,14 @@ const steps = [
         { id: 'apply', label: 'Then', caption: 'Merge it everywhere; repeat until no pair has a merge.' },
       ],
       pieces: [
-        { id: 'p-bytes', label: 'Text to UTF-8 bytes', slot: 'bytes', factId: 't-f20' },
+        { id: 'p-bytes', label: 'Text to UTF-8 bytes', slot: 'bytes', factId: 't-f7' },
         { id: 'p-pick', label: 'Lowest-index merge', slot: 'pick', factId: 't-f21' },
         { id: 'p-apply', label: 'Merge, repeat', slot: 'apply', factId: 't-f22' },
       ],
-      decoys: ['Count pairs in the new text'],
-      explain: 'Encode never counts the new text: it replays the learned merges, earliest first, until none applies.', factId: 't-f21',
+      // the decoy is what encode never does (the card shows get_stats listing the new text's pairs, to look up each
+      // one's merge index: 2026-12-10 replay)
+      decoys: ['Take the most common pair in the new text'],
+      explain: 'Encode lists the pairs in the new text only to look up each one\'s merge index; it never picks by count. It replays the learned merges, earliest first, until none applies.', factId: 't-f21',
     }),
   ]),
   lesson('split-and-special', 'Split first, and special tokens', [
@@ -154,14 +156,16 @@ const steps = [
   check('check-split-and-special', 'Check: split first, and special tokens', [
     { type: 'single', prompt: 'Why split the text with a regex before training?', choices: ['So no merge crosses a category boundary', 'To make training use less memory', 'To remove punctuation', 'To find the special tokens'], answer: 'So no merge crosses a category boundary', explain: 'Splitting by category (letters, numbers, punctuation) ensures no merges happen across those boundaries.', factId: 't-f24' },
     estimateQuestion('Trained to vocab_size = 32,768 (ids 0 to 32,767), what id should the first special token get?', {
-      scale: 'log', range: [1e3, 1e6], unit: 'number', format: 'count', answer: 32768, tolerance: { kind: 'ratio', full: 0.1, half: 0.5 },
+      // as tight as a log line allows a keyboard learner (2026-12-10 replay: the band was 10%). Its arrow steps land on
+      // 31,000 or 35,000 near the answer, so full marks need about 6%
+      scale: 'log', range: [1e3, 1e6], unit: 'number', format: 'count', answer: 32768, tolerance: { kind: 'ratio', full: 0.06, half: 0.3 },
       explain: 'The last merge is 32,767, so the first special token comes right after: exactly 32,768.', factId: 't-f29',
     }),
     { type: 'truefalse', prompt: 'By default, encode should turn any "<|endoftext|>" it finds in a user\'s text into the special token.', answer: false, explain: 'That is the footgun: special tokens must be allowed on purpose, or user text could inject them.', factId: 't-f28' },
   ]),
   lesson('why-tokens-matter', 'Why tokens explain odd behavior', [
     'Much that looks strange in a language model is tokenization: it cannot easily spell or count letters in a word it sees as one token, and long numbers arrive in pieces of up to three digits.',
-    'Text the tokenizer saw little of, often other languages, costs more tokens for the same meaning, so it fills the context faster. The vocabulary size you choose trades longer token lists against a bigger model.',
+    'Text the tokenizer saw little of, often other languages, costs more tokens for the same meaning, so it fills the context faster. The vocabulary size you choose trades longer token lists against a bigger model. The 2017 paper Attention Is All You Need introduced the Transformer, the kind of model that reads these tokens.',
   ], [
     { id: 't-f30', text: 'BPE lets a model see common subwords: "encoding" is often split into "encod" and "ing".', source: TIKTOKEN_README, check: 'split "encoding" into tokens like "encod" and "ing"' },
     { id: 't-f31', text: 'The GPT-4 split pattern takes numbers in runs of 1 to 3 digits.', source: MINBPE_REGEX, check: '\\p{L}+|\\p{N}{1,3}|' },
@@ -177,7 +181,7 @@ const steps = [
       chips: [
         { id: 'subword', label: 'Subword units (BPE for translation)', at: 2015, factId: 't-f33' },
         { id: 'attention', label: 'Attention Is All You Need', at: 2017, factId: 't-f34' },
-        { id: 'minbpe', label: 'minbpe', at: 2024, factId: 't-f35' },
+        { id: 'minbpe', label: 'minbpe (its license year)', at: 2024, factId: 't-f35' },
       ],
       explain: 'August 2015, June 2017, and minbpe in 2024 (its license year).', factId: 't-f33',
     }),

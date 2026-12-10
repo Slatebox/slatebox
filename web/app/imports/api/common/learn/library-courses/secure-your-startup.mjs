@@ -42,7 +42,7 @@ const steps = [
     { id: 'csf-f10', text: 'Recover: after an attack, restore the assets and operations an incident affected.', source: FTC, check: 'restore assets and operations that were impacted by a cybersecurity incident' },
   ]),
   check('check-six-areas', 'Check: one wheel, six areas', [
-    { type: 'match', prompt: 'What does each area ask of you?', targets: ['Know what you rely on and the risks to it', 'Find and analyze possible attacks', 'Restore what an incident affected'], pairs: [{ item: 'Identify', target: 'Know what you rely on and the risks to it' }, { item: 'Detect', target: 'Find and analyze possible attacks' }, { item: 'Recover', target: 'Restore what an incident affected' }], explain: 'Identify is understanding your assets and risks, Detect is finding and analyzing attacks, Recover is restoring what was affected.', factId: 'csf-f8' },
+    { type: 'match', prompt: 'What does each area ask of you?', targets: ['Know what you rely on and the risks to it', 'Find and analyze possible attacks', 'Restore what an incident affected'], pairs: [{ item: 'Identify', target: 'Know what you rely on and the risks to it', factId: 'csf-f8' }, { item: 'Detect', target: 'Find and analyze possible attacks', factId: 'csf-f9' }, { item: 'Recover', target: 'Restore what an incident affected', factId: 'csf-f10' }], explain: 'Identify is understanding your assets and risks, Detect is finding and analyzing attacks, Recover is restoring what was affected.', factId: 'csf-f8' },
     estimateQuestion('Into how many areas does the framework sort a company\'s security work?', {
       range: [0, 12], unit: 'number', format: 'plain', answer: 6, tolerance: { kind: 'abs', full: 0, half: 1 },
       explain: 'Six: Govern, Identify, Protect, Detect, Respond and Recover, worked on together.', factId: 'csf-f2',
@@ -103,7 +103,7 @@ const steps = [
   ]),
   lesson('plans', 'Detect, Respond, Recover: plans you test', [
     'You will not stop everything. Detect is noticing in time: watch for unauthorized access and look into anything unusual.',
-    'Respond and Recover are plans written before you need them and tested regularly, with customers and staff kept informed, and the lessons fed back into the policy.',
+    'Respond and Recover are three plans written before you need them and tested regularly: incident response, disaster recovery and business continuity. Keep customers and staff informed, and feed the lessons back into the policy.',
   ], [
     { id: 'de-f1', text: 'Detect: monitor your computers, devices and software for unauthorized access, and investigate unusual activity on your network or by your staff.', source: FTC, check: 'Monitor your computers, devices, and software for unauthorized access' },
     { id: 'rs-f1', text: 'Respond: have plans in place before an incident happens, and test them regularly.', source: FTC, check: 'Have plans in place before an incident happens' },
@@ -114,7 +114,7 @@ const steps = [
     { id: 'rc-f2', text: 'Update your cybersecurity policy and plan with lessons learned.', source: FTC, check: 'Update your cybersecurity policy and plan with lessons learned' },
   ]),
   check('check-plans', 'Check: plans you test', [
-    { type: 'match', prompt: 'Which question does each plan settle?', targets: ['How do we respond to a security incident?', 'How do we resume operations after an unplanned event?', 'How do we keep operating during a disruption?'], pairs: [{ item: 'Incident response plan', target: 'How do we respond to a security incident?' }, { item: 'Disaster recovery plan', target: 'How do we resume operations after an unplanned event?' }, { item: 'Business continuity plan', target: 'How do we keep operating during a disruption?' }], explain: 'Incident response is the security incident, disaster recovery is resuming operations, business continuity is operating through the disruption.', factId: 'rs-f3' },
+    { type: 'match', prompt: 'Which question does each plan settle?', targets: ['How do we respond to a security incident?', 'How do we resume operations after an unplanned event?', 'How do we keep operating during a disruption?'], pairs: [{ item: 'Incident response plan', target: 'How do we respond to a security incident?', factId: 'rs-f2' }, { item: 'Disaster recovery plan', target: 'How do we resume operations after an unplanned event?', factId: 'rs-f3' }, { item: 'Business continuity plan', target: 'How do we keep operating during a disruption?', factId: 'rs-f4' }], explain: 'Incident response is the security incident, disaster recovery is resuming operations, business continuity is operating through the disruption.', factId: 'rs-f3' },
     // the FTC's own order: plans in place and tested before an incident, people kept informed while you recover,
     // lessons back into the policy and plan after
     slotQuestion('What is the life of a plan, step by step?', {
@@ -171,7 +171,7 @@ const steps = [
   ]),
   lesson('web-host-email', 'Your web host and your email', [
     'Choosing a web host is a security decision: encryption included, software kept current, and a clear answer to who can change the site and how they sign in.',
-    'If your email uses your own domain, three tools stop scammers sending mail in your name. Ask for them by name.',
+    'If your email uses your own domain, three tools stop scammers sending mail in your name: SPF lists the servers allowed to send for your domain, DKIM signs each message, and DMARC checks the From address and says what to do with suspicious mail. Ask for them by name.',
   ], [
     { id: 'wh-f1', text: 'Ask whether TLS is included in the hosting plan. The service you choose should include the latest version of TLS: your address begins with https:// and what is sent to the site is encrypted.', source: FTC, check: 'Is TLS included in the hosting plan?' },
     { id: 'wh-f2', text: 'Use the latest software versions with up-to-date security patches, and know how to keep the website\'s software up to date.', source: FTC, check: 'use the latest versions with up-to-date security patches' },
@@ -186,9 +186,9 @@ const steps = [
     { id: 'em-f5', text: 'Certain well-known email services guarantee that the email system comes with SPF, DKIM and DMARC.', source: FTC, check: 'guarantee that the email system comes with SPF, DKIM, and DMARC' },
   ]),
   check('check-web-host-email', 'Check: web host and email', [
-    { type: 'match', prompt: 'Match each email tool to what it does.', targets: ['Checks a server may send mail for your domain', 'Signs outgoing mail so it can be checked', 'Checks the hidden address matches the From line'], pairs: [{ item: 'SPF', target: 'Checks a server may send mail for your domain' }, { item: 'DKIM', target: 'Signs outgoing mail so it can be checked' }, { item: 'DMARC', target: 'Checks the hidden address matches the From line' }], explain: 'SPF says which servers may send for your domain, DKIM signs the mail, DMARC checks the From address and says what to do with suspicious mail.', factId: 'em-f3' },
+    { type: 'match', prompt: 'Match each email tool to what it does.', targets: ['Checks a server may send mail for your domain', 'Signs outgoing mail so it can be checked', 'Checks the hidden address matches the From line'], pairs: [{ item: 'SPF', target: 'Checks a server may send mail for your domain', factId: 'em-f1' }, { item: 'DKIM', target: 'Signs outgoing mail so it can be checked', factId: 'em-f2' }, { item: 'DMARC', target: 'Checks the hidden address matches the From line', factId: 'em-f3' }], explain: 'SPF says which servers may send for your domain, DKIM signs the mail, DMARC checks the From address and says what to do with suspicious mail.', factId: 'em-f3' },
     { type: 'truefalse', prompt: 'Some well-known email services come with SPF, DKIM and DMARC.', answer: true, explain: 'Certain well-known email services guarantee the email system comes with all three.', factId: 'em-f5' },
-    { type: 'multi', prompt: 'Which are questions to ask a web host before you sign?', choices: ['Is TLS included in the hosting plan?', 'Has the provider had any recent breaches?', 'Where is visitor data stored, and is it encrypted?', 'How many other customers share our server?'], answer: ['Is TLS included in the hosting plan?', 'Has the provider had any recent breaches?', 'Where is visitor data stored, and is it encrypted?'], explain: 'Ask about TLS, recent breaches and how visitor data is stored and encrypted.', factId: 'wh-f5' },
+    { type: 'multi', prompt: 'Which are questions to ask a web host before you sign?', choices: ['Is TLS included in the hosting plan?', 'Has the provider had any recent breaches?', 'Where is visitor data stored, and is it encrypted?', 'How many page themes does the site builder include?'], answer: ['Is TLS included in the hosting plan?', 'Has the provider had any recent breaches?', 'Where is visitor data stored, and is it encrypted?'], explain: 'Ask about TLS, recent breaches and how visitor data is stored and encrypted. Page themes are a design question, not a security one.', factId: 'wh-f5', factIds: ['wh-f1', 'wh-f6'] },
   ]),
   lesson('insurance', 'Cyber insurance: what a policy covers', [
     'Recovering from an attack is expensive, and insurance can carry part of it. The first question for your agent is which kind you need: first-party, third-party, or both.',
@@ -207,7 +207,7 @@ const steps = [
     { id: 'ins-f11', text: 'Find out whether the insurer will help you pay ransom demands in case of a ransomware attack.', source: FTC, check: 'Help you pay ransom demands in case of ransomware attacks' },
   ]),
   check('check-insurance', 'Check: cyber insurance', [
-    { type: 'match', prompt: 'Three details to read in a policy. What does each one tell you?', targets: ['They defend you in a lawsuit or investigation', 'Help at any hour, every day of the year', 'They help you pay a ransom demand'], pairs: [{ item: 'Duty to defend', target: 'They defend you in a lawsuit or investigation' }, { item: '24-hour breach hotline', target: 'Help at any hour, every day of the year' }, { item: 'Ransom demand cover', target: 'They help you pay a ransom demand' }], explain: 'Look for "duty to defend" language, a 24-hour breach hotline every day of the year, and whether the insurer helps with ransom demands.', factId: 'ins-f6' },
+    { type: 'match', prompt: 'Three details to read in a policy. What does each one tell you?', targets: ['They defend you in a lawsuit or investigation', 'Help at any hour, every day of the year', 'They help you pay a ransom demand'], pairs: [{ item: 'Duty to defend', target: 'They defend you in a lawsuit or investigation', factId: 'ins-f6' }, { item: '24-hour breach hotline', target: 'Help at any hour, every day of the year', factId: 'ins-f7' }, { item: 'Ransom demand cover', target: 'They help you pay a ransom demand', factId: 'ins-f11' }], explain: 'Look for "duty to defend" language, a 24-hour breach hotline every day of the year, and whether the insurer helps with ransom demands.', factId: 'ins-f6' },
     treeQuestion('First-party or third-party: which coverage typically pays each cost?', {
       root: 'Cyber insurance',
       parents: [

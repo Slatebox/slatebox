@@ -257,17 +257,9 @@ const chapter = (id, era, kicker, headline, deckChapter, hero, body) => ({ id, p
 // a prediction, then the exhibit that reveals it; its answer and reveal go to the course pack's secrets
 const predict = (id, stepId, era, prompt, choices, answer, reveal, factId) => ({ id, pathStepId: stepId, era, kind: 'predict', title: 'Predict, then see', interactionId: id, teaches: 'decide', prompt, choices, answer, reveal, factId, revealStepId: `x-${stepId}` })
 
-/** A one-question check: an era check's own question (single choice or true or false), its answer kept apart. */
-function checkFrom(checks, id, checkStepId, index, era, pathStepId) {
-  const q = checks.find((c) => c.stepId === checkStepId).questions[index]
-  if (!['single', 'truefalse'].includes(q.type)) throw new Error(`ai script: ${checkStepId} question ${index} is not single or true or false`)
-  const question = { type: q.type, prompt: q.prompt, ...(q.type === 'single' && { choices: [...q.choices] }), answer: q.answer, explain: q.explain }
-  return { id, pathStepId, era, kind: 'check', title: 'One-question check', interactionId: id, teaches: 'recall', questionRef: { stepId: checkStepId, index }, question, factId: q.factId }
-}
-
 const eraCheck = (era, stepId, title) => ({ id: `c-${stepId}`, pathStepId: stepId, era, kind: 'eraCheck', title, slateRef: stepId })
 
-/** The script, given the course's knowledge checks (the one-question checks are drawn from them) and its moments. */
+/** The script, given the course's knowledge checks and its moments (the one-question check asks its own question). */
 export function aiScript(checks, moments) {
   const X = Object.fromEntries(Object.entries(EXHIBITS).map(([stepId, x]) => {
     const m = moments.find((item) => item.stepId === stepId)
@@ -289,13 +281,13 @@ export function aiScript(checks, moments) {
     // an estimate with a range: no options to rule out, and the width of your range is your confidence (calibration)
     estimate('q-estimate-alexnet', 'alexnet', 'era-1', 'In the 2012 ImageNet contest, how often was AlexNet\'s top-5 guess wrong?', {
       range: [0, 60], unit: 'percent', format: 'percent', mode: 'range', answer: 15.3, tolerance: { kind: 'abs', full: 10, half: 10 },
-      reveal: 'Its top-5 error rate was 15.3%, far ahead of the next entry.', factId: 'alexnet-f1', title: 'Estimate, then see',
+      reveal: 'AlexNet, by Alex Krizhevsky, Ilya Sutskever and Geoffrey Hinton, won the 2012 ImageNet challenge with a top-5 error rate of 15.3%, far ahead of the next entry.', factId: 'alexnet-f1', title: 'Estimate, then see',
     }),
     X.alexnet, reader('alexnet', 'era-1', A.alexnet, 'Read the AlexNet paper'), video('alexnet', 'era-1', V.feifei, 'Teaching computers to see', 'Fei-Fei Li, who led ImageNet, on why computers needed millions of labeled pictures before they could see.'),
     X.gans,
     spectrum('q-spectrum-gans', 'gans', 'era-1', 'A maker and a judge training each other: where would that pair help your team most?', ['Making new things', 'Checking things are real']),
     X.openai,
-    predict('q-predict-alphago', 'alphago', 'era-1', 'AlphaGo played Lee Sedol five games in Seoul. How did the match end?', ['5 to 0 for AlphaGo', '4 to 1 for AlphaGo', '3 to 2 for Lee Sedol', '4 to 1 for Lee Sedol'], '4 to 1 for AlphaGo', 'AlphaGo won four games to one; Lee Sedol won game four.', 'alphago-f1'),
+    predict('q-predict-alphago', 'alphago', 'era-1', 'AlphaGo played Lee Sedol five games in Seoul. How did the match end?', ['5 to 0 for AlphaGo', '4 to 1 for AlphaGo', '3 to 2 for Lee Sedol', '4 to 1 for Lee Sedol'], '4 to 1 for AlphaGo', 'In March 2016 in Seoul, DeepMind\'s AlphaGo beat top Go player Lee Sedol four games to one; Lee Sedol won game four.', 'alphago-f1'),
     X.alphago, video('alphago', 'era-1', V.alphago, 'The match in Seoul', 'Google DeepMind\'s documentary on AlphaGo\'s five-game match against Lee Sedol, from inside the team.'),
     // a timeline, not a quiz question: the era's spacing (one big moment almost every year)
     timeline('q-timeline-era-1', 'alphago', 'era-1', 'When did era 1\'s moments happen?', {
@@ -330,14 +322,18 @@ export function aiScript(checks, moments) {
       ],
       decoys: ['A new model for every task'], factId: 'gpt1-f1', title: 'Assemble the recipe',
     }),
-    checkFrom(checks, 'q-check-transformer', 'check-era-2', 0, 'era-2', 'gpt1-bert'),
+    // its own question on the transformer, not a copy of the era check's first (the badge question would be recall of
+    // this practice answer, 12 stops later: 2026-12-10 replay)
+    { id: 'q-check-transformer', pathStepId: 'gpt1-bert', era: 'era-2', kind: 'check', title: 'One-question check', interactionId: 'q-check-transformer', teaches: 'recall',
+      question: { type: 'truefalse', prompt: 'The Transformer was a network built only on attention.', answer: true, explain: 'Attention Is All You Need proposed the Transformer, a network built only on attention mechanisms. GPT, BERT, Claude and Llama all build on it.' },
+      factId: 'transformer-f1' },
     X.gpt2,
     spectrum('q-spectrum-gpt2', 'gpt2', 'era-2', 'Should a lab hold back a model until it understands the risks?', ['Always hold back', 'Share right away']),
     // a log scale makes the jump felt: GPT-2 is anchored, and GPT-3 sits two notches further along
     estimate('q-estimate-gpt3', 'gpt3', 'era-2', 'GPT-3 was much larger than GPT-2. How many parameters did it have?', {
       scale: 'log', range: [1e8, 1e13], unit: 'number', format: 'count', answer: 175e9, tolerance: { kind: 'ratio', full: 0.5, half: 2 },
       anchors: [{ label: 'GPT-2: 1.5 billion', at: 1.5e9, factId: 'gpt2-f1' }],
-      reveal: 'GPT-3 had 175 billion parameters; the full GPT-2 had 1.5 billion.', factId: 'gpt3-f1', title: 'Estimate, then see',
+      reveal: 'In May 2020 the paper Language Models are Few-Shot Learners introduced GPT-3, a language model with 175 billion parameters; the full GPT-2 had 1.5 billion.', factId: 'gpt3-f1', title: 'Estimate, then see',
     }),
     X.gpt3, reader('gpt3', 'era-2', A.gpt3, 'Read Language Models are Few-Shot Learners'),
     X.alphafold, video('alphafold', 'era-2', V.alphafold, 'Solving protein folding', 'Google DeepMind\'s short film on the AlphaFold team and its result at the CASP14 contest.'),
@@ -372,7 +368,7 @@ export function aiScript(checks, moments) {
     X.mcp, video('mcp', 'era-3', V.mcp, 'One plug for every tool', 'Anthropic explains the Model Context Protocol, an open standard that connects agents to data and tools.'),
     estimate('q-estimate-deepseek', 'deepseek-r1', 'era-3', 'A week after DeepSeek-R1 launched, how far did Nvidia\'s share price move in one day?', {
       range: [-30, 30], unit: 'percent', format: 'percent', answer: -18, tolerance: { kind: 'abs', full: 3, half: 8 },
-      reveal: 'Nvidia\'s share price dropped 18% on January 27, 2025.', factId: 'deepseek-f1', title: 'Estimate, then see',
+      reveal: 'DeepSeek launched DeepSeek-R1 on January 20, 2025. A week later, on January 27, Nvidia\'s share price dropped 18%.', factId: 'deepseek-f1', title: 'Estimate, then see',
     }),
     X['deepseek-r1'], reader('deepseek-r1', 'era-3', A.r1, 'Read the DeepSeek-R1 paper'),
     X.agents, video('agents', 'era-3', V.claudeCode, 'An agent that writes code', 'Anthropic introduces Claude Code, an agent that reads a codebase and makes changes from the terminal.'), video('agents', 'era-3', V.donated, 'Why MCP was given away', 'Anthropic on why it built the Model Context Protocol and handed it to an open foundation.'),

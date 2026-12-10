@@ -62,6 +62,8 @@ export function tokenizerScript(path) {
       ...notes('bytes'),
       code: { ...LM_EXCERPTS.tkVocab, caption: 'The vocabulary starts as the 256 single bytes. Each merge adds one token whose bytes are its two parts joined; special tokens come last.' },
       beforeAfter: { before: 'é', after: '[195, 169]: two bytes' },
+      // the four-byte case, shown before the check asks it (2026-12-10 replay: 😉 first appeared in the question)
+      keyFacts: ['😉 is [240, 159, 152, 137] in UTF-8: four bytes.'],
       buildsOn: [{ id: 'x-text-to-tokens', label: 'Text to integers' }],
     }),
     pairs: exhibit('pair-counts', 'merge', lesson('pair-counts').title, '0:23:50', 'team-meeting', 'A table of people, paired off: the pair seen most gets a name.', [A.base, A.subword], {
@@ -113,7 +115,7 @@ export function tokenizerScript(path) {
     chapter('ch-bytes', 'bytes', 'bytes', 'Lesson 2', 'Bytes first: UTF-8', { scene: 'data-cloud', alt: 'Linked points.' }),
     estimate('q-hangul-bytes', 'bytes', 'bytes', 'The Korean greeting 안녕하세요 is 5 characters. How many bytes is it in UTF-8?', {
       range: [0, 30], unit: 'number', format: 'plain', answer: 15, tolerance: { kind: 'abs', full: 0, half: 5 },
-      reveal: '15 bytes: each of these characters takes 3 bytes in UTF-8 (which uses 1 to 4 a character). A byte-level tokenizer starts from all 15.', factId: 't-f5', title: 'Estimate it',
+      reveal: '15 bytes. In UTF-8, each character is encoded as a sequence of 1 to 4 bytes, and each of these characters takes 3. A byte-level tokenizer starts from all 15.', factId: 't-f5', title: 'Estimate it',
     }),
     X.bytes,
     watch('bytes', 'bytes', L(896, 1367), 'Go deeper, watch: Unicode and its byte encodings', 'Strings in Python, Unicode code points, and the byte encodings: ASCII, UTF-8, UTF-16, UTF-32.'),

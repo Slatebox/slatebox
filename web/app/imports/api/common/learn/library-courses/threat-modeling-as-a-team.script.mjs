@@ -119,8 +119,10 @@ export function threatScript(path) {
     eraCheck('patterns', 'check-patterns', 'Check: patterns and anti-patterns'),
     // ---- briefing 5
     chapter('ch-habit', 'habit', 'team-habit', 'Briefing 5', 'Make it a team habit', { scene: 'road-ahead', alt: 'A road that keeps going: the model follows the system.' }),
-    // practice, not graded: the group wrote its values first and the team practice three years later
-    timeline('q-when-written', 'team-habit', 'habit', 'When did the working group write each one?', {
+    X.habit,
+    // practice, not graded: the group wrote its values first and the team practice three years later. After the room that
+    // introduces the Capabilities (2026-12-10 replay: before it, the learner was asked to date a document not yet named)
+    timeline('q-when-written', 'team-habit', 'habit', 'When did the authors write each one?', {
       range: [2016, 2026],
       chips: [
         { id: 'manifesto', label: 'The Manifesto', at: 2020, factId: 'cap-f9' },
@@ -128,7 +130,6 @@ export function threatScript(path) {
       ],
       title: 'Place it on the timeline',
     }),
-    X.habit,
     eraCheck('habit', 'check-team-habit', 'Check: a team habit'),
     // the first question, answered before the session: what are we working on?
     reflect('q-reflect-feature', 'team-habit', 'habit', 'What are we working on? Name one real feature your team will model in the live session, and what data it touches.', { toRetro: true }),
