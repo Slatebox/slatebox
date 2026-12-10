@@ -73,10 +73,11 @@ export function ransomwareScript(path, preReads = []) {
     // and updating leadership go on as required and all along, and the labels say so rather than inventing an order
     pipeline('q-who-hears', 'during', 'during', 'Who hears what, in what order, and what runs alongside?', {
       slots: [
-        { id: 'analyze', label: 'First', caption: 'Analyze and prioritize the incident.' },
-        { id: 'coordinate', label: 'Then', caption: 'Coordinate with the people inside and outside who have a role.' },
-        { id: 'notify', label: 'As required', caption: 'Notify affected parties as laws and contracts require.' },
-        { id: 'update', label: 'All along', caption: 'Update senior leadership regularly on major incidents.' },
+        // the captions say when, never the move itself (2026-12-10 replay: captions that echoed each piece made it word matching)
+        { id: 'analyze', label: 'First', caption: 'Before anyone else is brought in.' },
+        { id: 'coordinate', label: 'Then', caption: 'Once you know what it is and how urgent it is.' },
+        { id: 'notify', label: 'As required', caption: 'When the law and contracts say so.' },
+        { id: 'update', label: 'All along', caption: 'Throughout a major incident.' },
       ],
       pieces: [
         { id: 'p-analyze', label: 'Analyze and prioritize', slot: 'analyze', factId: 'rw-f10' },

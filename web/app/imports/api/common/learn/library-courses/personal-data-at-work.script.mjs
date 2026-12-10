@@ -103,7 +103,7 @@ export function personalDataScript(path) {
     'subject-access': exhibit('subject-access', 'access', lesson('subject-access').title, '2026', 'calendar', 'A calendar with one month circled.', [A.sar, A.art12], {
       quote: quote('People can make SARs verbally or in writing, including via social media.', 'Information Commission’s Office, A guide to subject access (16 July 2026)', A.sar.url),
       ...notes('subject-access'),
-      beforeAfter: { before: 'Only formal letters to the right address count', after: 'Any message asking for my data starts the clock' },
+      beforeAfter: { before: 'Only formal letters to the right address count', after: 'Any message asking for my data is a request' },
     }),
     breaches: exhibit('breaches', 'breach', lesson('breaches').title, '2016', 'clock', 'A clock: 72 hours from the moment you know.', [A.art33, A.breach], {
       quote: quote('not later than 72 hours after having become aware of it', `${GDPR_BY}, Article 33(1)`, A.art33.url),
@@ -143,7 +143,9 @@ export function personalDataScript(path) {
     eraCheck('collect', 'check-collect-and-basis', 'Check: collect less, with a reason'),
     // ---- lesson 4: subject access
     chapter('ch-access', 'access', 'subject-access', 'Lesson 5', 'When someone asks for their data', { scene: 'learning', alt: 'Books under a lamp: finding everything you hold about one person.' }),
-    // the request's flow, with the tempting shortcut as the decoy (practice: the true slots show once it is checked)
+    X['subject-access'],
+    // the request's flow, with the tempting shortcut as the decoy (practice: the true slots show once it is checked).
+    // After the room, so it practices what the room taught (2026-12-10 replay: before it, the order was asked blind)
     pipeline('q-sar-flow', 'subject-access', 'access', 'A customer writes "send me everything you have on me" in a support chat. What does your team do, step by step?', {
       slots: [
         { id: 'recognize', label: 'First', caption: 'Treat it as a subject access request: no form or special words needed.' },
@@ -160,14 +162,13 @@ export function personalDataScript(path) {
       decoys: ['Ask for our request form first'],
       factId: 'sar-f3', graded: false, title: 'Assemble the flow',
     }),
-    X['subject-access'],
     eraCheck('access', 'check-subject-access', 'Check: when someone asks for their data'),
     // ---- lesson 5: breaches
     chapter('ch-breach', 'breach', 'breaches', 'Lessons 6 and 7', 'A breach at 4pm on a Friday', { scene: 'city-skyline', alt: 'A skyline at dusk: the weekend is starting, the clock is not stopping.' }),
     predict('q-predict-friday', 'breaches', 'breach', 'Friday, 4pm: a colleague emails a spreadsheet of 300 customers\' names and card-payment history to the wrong client. What happens next?',
       ['Report it to the regulator within 72 hours if a risk is likely', 'Wait until Monday to decide', 'Nothing: it was an accident', 'Report it only if the client complains'],
       'Report it to the regulator within 72 hours if a risk is likely',
-      'Sending personal data to the wrong recipient is a breach, accident or not. If a risk to people is likely, it goes to the regulator within 72 hours of becoming aware, weekends included; if it is unlikely, record it and why.',
+      'Sending personal data to the wrong recipient is a breach, accident or not. If a risk to people is likely, you must notify the ICO, the regulator, within 72 hours of becoming aware, weekends included; if it is unlikely, you do not have to report it, but you should document why.',
       'br-f4', [A.breach.url, A.art33.url]),
     X.breaches,
     // the class's own order of real incidents by risk to people, before the graded check (kept: a team's shared view)

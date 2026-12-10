@@ -69,33 +69,35 @@ export const reflect = (id, pathStepId, era, prompt, { toRetro = false } = {}) =
 
 // ---- era-check questions of the new graded kinds (a check step's questions; their keys go to the key store) --------
 
+// factIds: the other facts a question rests on beyond its factId (a choice to rule out, the second half of a flow): the
+// room draws them and the gate checks them, as it does each chip's, piece's, card's and match pair's factId.
 // derive: true marks a question whose answer is worked out from what the course taught (27 x 27, ln 65, a deadline a
 // month on), not a date or number it states: the teach-before-test gate (course-teach.mjs) then needs only its facts
 // taught before it, never the answer itself written out.
 
 /** A graded timeline question: { type: 'place' }, each chip's true spot from its fact. */
-export const placeQuestion = (prompt, { unit = 'year', range, chips, tolerance = { full: 0, half: 1 }, explain, factId, derive = false }) => ({
-  type: 'place', teaches: 'when', prompt, unit, range: [...range], chips: chips.map((c) => ({ ...c })), tolerance: { ...tolerance }, explain, factId, ...(derive && { derive: true }),
+export const placeQuestion = (prompt, { unit = 'year', range, chips, tolerance = { full: 0, half: 1 }, explain, factId, factIds, derive = false }) => ({
+  type: 'place', teaches: 'when', prompt, unit, range: [...range], chips: chips.map((c) => ({ ...c })), tolerance: { ...tolerance }, explain, factId, ...(factIds && { factIds: [...factIds] }), ...(derive && { derive: true }),
 })
 
 /** A graded estimate question: { type: 'estimate' }, one marker. */
-export const estimateQuestion = (prompt, { scale = 'linear', range, unit, format, answer, tolerance, explain, factId, derive = false }) => ({
-  type: 'estimate', teaches: 'how-much', prompt, scale, range: [...range], unit, ...(format && { format }), mode: 'point', answer, ...(tolerance && { tolerance: { ...tolerance } }), explain, factId, ...(derive && { derive: true }),
+export const estimateQuestion = (prompt, { scale = 'linear', range, unit, format, answer, tolerance, explain, factId, factIds, derive = false }) => ({
+  type: 'estimate', teaches: 'how-much', prompt, scale, range: [...range], unit, ...(format && { format }), mode: 'point', answer, ...(tolerance && { tolerance: { ...tolerance } }), explain, factId, ...(factIds && { factIds: [...factIds] }), ...(derive && { derive: true }),
 })
 
 /** A graded tree question: { type: 'tree' }, a root, parents (given, each with an id), and cards each under its parent's id. */
-export const treeQuestion = (prompt, { root, parents, cards, explain, factId }) => ({
-  type: 'tree', teaches: 'is-a', prompt, root, parents: parents.map((p) => ({ ...p })), cards: cards.map((c) => ({ ...c })), explain, factId,
+export const treeQuestion = (prompt, { root, parents, cards, explain, factId, factIds }) => ({
+  type: 'tree', teaches: 'is-a', prompt, root, parents: parents.map((p) => ({ ...p })), cards: cards.map((c) => ({ ...c })), explain, factId, ...(factIds && { factIds: [...factIds] }),
 })
 
 /** A graded pipeline question: { type: 'slot' }, each slot's piece and caption. */
-export const slotQuestion = (prompt, { slots, pieces, decoys = [], explain, factId }) => ({
-  type: 'slot', teaches: 'flow', prompt, slots: slots.map((s) => ({ ...s })), pieces: [...pieces.map((p) => ({ ...p })), ...decoyPieces(decoys)], explain, factId,
+export const slotQuestion = (prompt, { slots, pieces, decoys = [], explain, factId, factIds }) => ({
+  type: 'slot', teaches: 'flow', prompt, slots: slots.map((s) => ({ ...s })), pieces: [...pieces.map((p) => ({ ...p })), ...decoyPieces(decoys)], explain, factId, ...(factIds && { factIds: [...factIds] }),
 })
 
-/** Every fact id a step or question rests on: its own factId and each chip's, piece's or card's. */
+/** Every fact id a step or question rests on: its own factId (and factIds), and each chip's, piece's, card's or match pair's. */
 export function factIdsOf(item) {
-  return [item?.factId, ...(item?.chips || []).map((c) => c.factId), ...(item?.pieces || []).map((p) => p.factId), ...(item?.cards || []).map((c) => c.factId)].filter(Boolean)
+  return [item?.factId, ...(item?.factIds || []), ...(item?.chips || []).map((c) => c.factId), ...(item?.pieces || []).map((p) => p.factId), ...(item?.cards || []).map((c) => c.factId), ...(item?.pairs || []).map((p) => p.factId)].filter(Boolean)
 }
 
 /** Throws when a step or question names a fact the course does not hold (source discipline: no unsourced truth). */

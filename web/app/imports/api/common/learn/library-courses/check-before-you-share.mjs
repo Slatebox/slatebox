@@ -32,7 +32,7 @@ const steps = [
     { id: 'lr-f6', text: 'Old rules such as "trust .org, be suspicious of .com" have not been true since people went online by dial-up modem.', source: S.stake, check: 'haven\'t been true since dial-up modems were used to get online' },
   ]),
   check('check-easily-duped', 'Badge check: fluent is not savvy', [
-    { type: 'single', prompt: 'On a news site\'s homepage, what did most middle schoolers think an ad labeled "sponsored content" was?', choices: ['A real news story', 'An advertisement', 'An opinion column', 'A press release'], answer: 'A real news story', explain: 'More than 80 percent believed the sponsored ad was a real news story.', factId: 'lr-f3' },
+    { type: 'single', prompt: 'What did most middle schoolers think an ad labeled "sponsored content" was?', choices: ['A real news story', 'An advertisement', 'An opinion column', 'A press release'], answer: 'A real news story', explain: 'More than 80 percent believed the sponsored ad was a real news story.', factId: 'lr-f3' },
     { type: 'truefalse', prompt: 'A .org address is a reliable sign that a site can be trusted.', answer: false, explain: 'The .org and .com rules have not been true since the days of dial-up modems: anyone can register either.', factId: 'lr-f6' },
     estimateQuestion('What share of high schoolers recognized and explained the blue checkmark on a verified account?', {
       range: [0, 100], unit: 'percent', format: 'percent', answer: 25, tolerance: { kind: 'abs', full: 5, half: 15 },
@@ -61,7 +61,7 @@ const steps = [
       ],
       cards: [
         { id: 'search-name', label: 'Search the group\'s name in a new tab', under: 'lateral', factId: 'lr-f9' },
-        { id: 'scan-results', label: 'Look over the results before clicking', under: 'lateral', factId: 'lr-f12' },
+        { id: 'scan-results', label: 'In a new tab, look over the search results before clicking', under: 'lateral', factId: 'lr-f12' },
         { id: 'logo', label: 'Judge it by its logo and design', under: 'vertical', factId: 'lr-f11' },
         { id: 'references', label: 'Count the references on the page', under: 'vertical', factId: 'lr-f11' },
       ],
@@ -83,7 +83,7 @@ const steps = [
   ]),
   check('check-read-laterally', 'Badge check: read laterally', [
     { type: 'single', prompt: 'What is vertical reading?', choices: ['Staying on a single webpage to judge it', 'Reading a page twice, top to bottom', 'Searching other sites about a source', 'Reading on a phone held upright'], answer: 'Staying on a single webpage to judge it', explain: 'Vertical reading stays on the page; lateral reading leaves it to see what others say.', factId: 'lr-f15' },
-    { type: 'match', prompt: 'Which question does each move answer?', targets: ['Who\'s behind it?', 'What\'s the evidence?', 'What do other sources say?'], pairs: [{ item: 'Search the publisher\'s name', target: 'Who\'s behind it?' }, { item: 'Open the study the post cites', target: 'What\'s the evidence?' }, { item: 'Look for news and fact-check coverage of the claim', target: 'What do other sources say?' }], explain: 'Three questions, three moves: the source, the evidence, and the wider coverage.', factId: 'lr-f18' },
+    { type: 'match', prompt: 'Which question does each move answer?', targets: ['Who\'s behind it?', 'What\'s the evidence?', 'What do other sources say?'], pairs: [{ item: 'Find out who runs and funds the site', target: 'Who\'s behind it?', factId: 'lr-f19' }, { item: 'Open the study the post cites', target: 'What\'s the evidence?', factId: 'lr-f20' }, { item: 'Look for news and fact-check coverage of the claim', target: 'What do other sources say?', factId: 'lr-f17' }], explain: 'Three questions, three moves: the source, the evidence, and the wider coverage.', factId: 'lr-f18' },
     { type: 'truefalse', prompt: 'A site\'s own About page is the best place to learn whether the site can be trusted.', answer: false, explain: 'What other sites say about a source beats what the source says about itself.', factId: 'lr-f16' },
   ]),
   lesson('sift', 'SIFT: four moves, about a minute', [
@@ -101,10 +101,11 @@ const steps = [
   check('check-sift', 'Badge check: SIFT', [
     slotQuestion('The four SIFT moves, first to last:', {
       slots: [
-        { id: 's', label: 'First', caption: 'Stop: do not read or share until you know what it is.' },
-        { id: 'i', label: 'Then', caption: 'Investigate the source: its expertise and agenda.' },
-        { id: 'f', label: 'Then', caption: 'Find better coverage of the claim itself.' },
-        { id: 't', label: 'Finally', caption: 'Trace the claim, quote or clip to its original context.' },
+        // the captions give each move's purpose, never its name (2026-12-10 replay: named captions made it word matching)
+        { id: 's', label: 'First', caption: 'Before you read or share anything, know what it is.' },
+        { id: 'i', label: 'Then', caption: 'Who made it: their expertise and agenda.' },
+        { id: 'f', label: 'Then', caption: 'What others report about the claim itself.' },
+        { id: 't', label: 'Finally', caption: 'Back to where the claim, quote or clip first appeared.' },
       ],
       pieces: [
         { id: 'p-stop', label: 'Stop', slot: 's', factId: 'lr-f22' },
@@ -127,7 +128,9 @@ const steps = [
   ], [
     { id: 'lr-f28', text: 'In a cluster-randomized study across an urban school district, students in experimental classrooms grew significantly in judging the credibility of digital content.', source: S.fieldStudy, check: 'students in experimental classrooms grew significantly in their ability to judge the credibility of digital content' },
     { id: 'lr-f29', text: 'Critical ignoring is choosing what to ignore and where to spend your limited attention.', source: S.ignoring, check: 'choosing what to ignore and where to invest one\'s limited attentional capacities' },
-    { id: 'lr-f30', text: 'Its three strategies: self-nudging, lateral reading, and "do not feed the trolls".', source: S.ignoring, check: 'do not feed the trolls' },
+    { id: 'lr-f30', text: 'Critical ignoring has three strategies: self-nudging, lateral reading, and "do not feed the trolls".', source: S.ignoring, check: 'do not feed the trolls' },
+    { id: 'lr-f38', text: 'Self-nudging means ignoring temptations by removing them from your digital surroundings, for example by turning off the notifications that pull you in.', source: S.ignoring, check: 'ignore temptations by removing them from their digital environments' },
+    { id: 'lr-f39', text: '"Do not feed the trolls" means not rewarding people who post to provoke with your attention.', source: S.ignoring, check: 'advises people to not reward malicious actors with attention' },
     { id: 'lr-f31', text: 'Teaching students to evaluate online sources should happen across the curriculum, not in a single subject.', source: S.acrossCurriculum, check: 'this instruction should happen across the curriculum' },
     { id: 'lr-f32', text: 'The Civic Online Reasoning curriculum offers free lessons and assessments for teachers.', source: S.corHome, check: 'The COR curriculum provides free lessons and assessments' },
     { id: 'lr-f37', text: 'In the lateral reading lessons, teachers model the move first, then guide students through structured activities.', source: S.corLateral, check: 'teachers model lateral reading and guide students through a series of structured activities' },
@@ -144,11 +147,11 @@ const steps = [
         { id: 'students', label: 'The student study', at: ym(2016, 11), factId: 'lr-f34' },
         { id: 'checkers', label: 'The fact checker study', at: ym(2017, 10), factId: 'lr-f35' },
         { id: 'sift', label: 'SIFT, the four moves', at: ym(2019, 6), factId: 'lr-f36' },
-        { id: 'dig', label: 'DIG goes independent', at: ym(2024, 1), factId: 'lr-f33' },
+        { id: 'dig', label: 'The Digital Inquiry Group goes independent', at: ym(2024, 1), factId: 'lr-f33' },
       ],
       explain: 'November 2016, October 2017, June 2019, January 2024: from finding the problem to free lessons that teach the fix.', factId: 'lr-f34',
     }),
-    { type: 'match', prompt: 'Which critical ignoring strategy is each?', targets: ['Self-nudging', 'Lateral reading', 'Do not feed the trolls'], pairs: [{ item: 'Turn off the notifications that pull you in', target: 'Self-nudging' }, { item: 'Check a source elsewhere before reading it', target: 'Lateral reading' }, { item: 'Do not reply to a post built to provoke', target: 'Do not feed the trolls' }], explain: 'Remove the temptation, vet the source elsewhere, and deny bad actors your attention.', factId: 'lr-f30' },
+    { type: 'match', prompt: 'Which critical ignoring strategy is each?', targets: ['Self-nudging', 'Lateral reading', 'Do not feed the trolls'], pairs: [{ item: 'Turn off the notifications that pull you in', target: 'Self-nudging', factId: 'lr-f38' }, { item: 'Check a source elsewhere before reading it', target: 'Lateral reading', factId: 'lr-f30' }, { item: 'Do not reply to a post built to provoke', target: 'Do not feed the trolls', factId: 'lr-f39' }], explain: 'Remove the temptation, vet the source elsewhere, and deny bad actors your attention.', factId: 'lr-f30', factIds: ['lr-f29'] },
   ]),
 ]
 

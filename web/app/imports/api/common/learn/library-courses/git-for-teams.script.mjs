@@ -26,7 +26,7 @@ const ERAS = [
   { id: 'tracking', title: 'How a change becomes a commit', span: 'Lesson 2', palette: { bg: '#0f1d17', bg2: '#1b3529', ink: '#eefaf3', accent: '#4ade80', accent2: '#fcd34d', muted: '#add3bf' } },
   { id: 'history', title: 'Go back in time', span: 'Lesson 3', palette: { bg: '#1a1426', bg2: '#30264a', ink: '#f6f1ff', accent: '#c4a5ff', accent2: '#ffb4a2', muted: '#cdc2e2' } },
   { id: 'branches', title: 'Branches', span: 'Lesson 4', palette: { bg: '#0c1a26', bg2: '#163049', ink: '#eef6fc', accent: '#38bdf8', accent2: '#fb923c', muted: '#a9c2d6' } },
-  { id: 'review', title: 'Pull requests and review', span: 'Lesson 5', palette: { bg: '#231211', bg2: '#42211f', ink: '#fff1ee', accent: '#ff7a6b', accent2: '#9ae6b4', muted: '#dcbab4' } },
+  { id: 'review', title: 'Remotes, pull requests and review', span: 'Lesson 5', palette: { bg: '#231211', bg2: '#42211f', ink: '#fff1ee', accent: '#ff7a6b', accent2: '#9ae6b4', muted: '#dcbab4' } },
   { id: 'conflicts', title: 'Conflicts', span: 'Lesson 6', palette: { bg: '#1e1a0b', bg2: '#3a3216', ink: '#fffbe9', accent: '#facc15', accent2: '#a5b4fc', muted: '#d6cda6' } },
 ]
 
@@ -136,7 +136,7 @@ export function gitScript(path) {
     predict('q-predict-undo', 'history-and-undo', 'history', 'A commit with a mistake is already in the shared repository. Which command undoes it so everyone gets the fix?',
       ['git revert', 'git restore', 'git add', 'git status'],
       'git revert',
-      'git revert makes a new commit that reverses the one with the mistake, so everyone who pulls gets the fix. git restore is for files not yet committed.',
+      'git revert makes a new commit that reverses the one with the mistake, so everyone who pulls gets the fix. git restore returns files not yet committed to an earlier state, or brings back a file from an earlier commit, while git revert reverses changes already committed to the local and project repositories.',
       'hist-f6', [A.history.url]),
     X.history,
     eraCheck('history', 'check-history-and-undo', 'Check: go back in time'),

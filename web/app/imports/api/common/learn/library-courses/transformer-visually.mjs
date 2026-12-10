@@ -26,7 +26,7 @@ const W = WALKTHROUGH
 const steps = [
   lesson('embedding', 'Tokens become vectors', [
     'A model never sees letters. Each token becomes an index, and the index picks a column of numbers the model learned: its embedding. A second learned column says where in the sequence the token sits.',
-    'Add the two and every token is a vector of the same length. Everything after this point is arithmetic on those vectors.',
+    'Add the two and every token is a vector of the same length: each column holds C numbers, its channels (nano-gpt: C = 48). The indices and the input embedding are worked out fresh for every input; only the two embedding matrices are learned. Everything after this point is arithmetic on those vectors.',
   ], [
     { id: 'tv-f1', text: 'The model in the walkthrough, nano-gpt, has about 85,000 parameters, and its job is to sort six letters into alphabetical order.', source: W.intro, check: 'with a mere 85,000 parameters' },
     { id: 'tv-f2', text: 'Each token is mapped to an integer, its token index, with a simple lookup table (in the walkthrough, A is 0, B is 1 and C is 2).', source: W.embedding, check: 'how the tokens are mapped to a sequence of integers using a simple lookup table' },
@@ -35,13 +35,13 @@ const steps = [
     { id: 'tv-f5', text: 'Both the token embeddings and the position embeddings are learned during training.', source: W.embedding, check: 'both of these position and token embeddings are learned during training' },
     { id: 'tv-f6', text: 'In the 3D view, what is learned during training is drawn in blue.', source: W.embedding, check: 'learned during training (indicated by their blue color)' },
     { id: 'tv-f7', text: 'nano-gpt has 48 channels split over 3 heads, 3 blocks and a vocabulary of 3 tokens.', source: LLMVIZ_PROGRAM, check: 'C: 48, nHeads: 3, A: 48 / 3, nBlocks: 3, vocabSize: 3,' },
-    { id: 'tv-f8', text: 'With GPT-3\'s numbers (a vocabulary of 50,257 and 12,288 dimensions), the embedding matrix alone holds 617,558,016 weights.', source: LESSONS.gpt, check: 'giving us 617,558,016 weights in total for this first step' },
+    { id: 'tv-f8', text: 'With GPT-3\'s numbers (a vocabulary of 50,257 and 12,288 channels), the embedding matrix alone holds 617,558,016 weights.', source: LESSONS.gpt, check: 'giving us 617,558,016 weights in total for this first step' },
     { id: 'tv-f9', text: 'Words with similar meanings tend to land on vectors close to each other.', source: LESSONS.gpt, check: 'words with similar meanings tend to land on vectors close to each other' },
   ]),
   check('check-embedding', 'Check: tokens become vectors', [
     { type: 'single', prompt: 'One column of the input embedding is made by adding which two columns?', choices: ['The token\'s embedding and its position\'s embedding', 'The token\'s index and its position', 'Two copies of the token\'s embedding', 'The query and the key'], answer: 'The token\'s embedding and its position\'s embedding', explain: 'The token index picks a column of the token embedding matrix, the position picks one of the position embedding matrix, and the two are added.', factId: 'tv-f4' },
-    treeQuestion('Is each block learned in training, or worked out for each input?', {
-      root: 'The blocks of the model',
+    treeQuestion('Is each part learned in training, or worked out for each input?', {
+      root: 'The parts of the model',
       parents: [
         { id: 'weights', label: 'Learned in training (drawn blue)' },
         { id: 'numbers', label: 'Worked out for each input' },
@@ -97,8 +97,8 @@ const steps = [
     }),
   ]),
   lesson('attend', 'Self-attention: columns talk', [
-    'Until now every column was worked on alone. In self-attention each column asks a question (its query), it and every earlier column offer a label (a key), and the best matches pass along what they hold (their values).',
-    'Scores are dot products, scaled down by the square root of the head size, and a column may only look back, never ahead.',
+    'Until now every column was worked on alone. In self-attention each column asks a question (its query), it and every earlier column offer a label (a key), and the best matches pass along what they hold (their values). Attention runs in several heads side by side: each head has its own query, key and value maps and works on an equal share of the channels, so its vectors are A = C / heads long.',
+    'Scores are dot products, scaled down by the square root of the head size, and a column may only look back, never ahead. Positions count from t = 0, as in llm-viz.',
   ], [
     { id: 'tv-f16', text: 'Self-attention is where the columns exchange information; in every other phase each column is processed on its own.', source: W.selfAttention, check: 'Up until now, and in all other phases, the columns can be regarded independently.' },
     { id: 'tv-f17', text: 'Each query, key and value vector comes from a matrix-vector multiplication with a bias added.', source: W.selfAttention, check: 'To produce one of these vectors, we perform a matrix-vector multiplication with a bias added.' },
@@ -110,7 +110,7 @@ const steps = [
     { id: 'tv-f23', text: 'GPT-3 runs 96 attention heads inside each block.', source: LESSONS.attention, check: 'GPT-3, for example, uses 96 attention heads inside each block' },
   ]),
   check('check-attend', 'Check: self-attention', [
-    { type: 'match', prompt: 'What job does each vector do in one attention head?', targets: ['What this column is looking for', 'What it is matched on', 'What it passes along'], pairs: [{ item: 'Query', target: 'What this column is looking for' }, { item: 'Key', target: 'What it is matched on' }, { item: 'Value', target: 'What it passes along' }], explain: 'A column compares its query with the keys of the columns before it; the output is their values, weighted by those scores.', factId: 'tv-f21' },
+    { type: 'match', prompt: 'What job does each vector do in one attention head?', targets: ['What this column is looking for', 'What it is matched on', 'What it passes along'], pairs: [{ item: 'Query', target: 'What this column is looking for', factId: 'tv-f19' }, { item: 'Key', target: 'What it is matched on', factId: 'tv-f19' }, { item: 'Value', target: 'What it passes along', factId: 'tv-f21' }], explain: 'A column compares its query with the keys of the columns before it; the output is their values, weighted by those scores.', factId: 'tv-f21' },
     // llm-viz counts positions from t = 0, as the walkthrough does
     treeQuestion('Six tokens, t = 0 to t = 5. What does the causal mask let the token at t = 3 do with each position?', {
       root: 'The token at t = 3',
@@ -148,7 +148,7 @@ const steps = [
   check('check-softmax', 'Check: softmax', [
     { type: 'single', prompt: 'Add 100 to every score in a row, then apply softmax. What happens to the shares?', choices: ['Nothing: they come out the same', 'They all get larger', 'The largest becomes 1, the rest 0', 'They no longer add up to 1'], answer: 'Nothing: they come out the same', explain: 'Adding a constant to every input leaves the softmax unchanged: that is why subtracting the max is safe.', factId: 'tv-f25' },
     { type: 'order', prompt: 'What does the card\'s softmax do, in order?', items: ['Find the row\'s largest score', 'Add up e to the power of each score minus that max', 'Each share: e to its score minus the max, over that sum'], explain: 'Pass 1 finds the max, pass 2 the shifted sum; the apply step divides each shifted exponential by it.', factId: 'tv-f28' },
-    estimateQuestion('The token at t = 3 attends over its row of the attention matrix, up to the diagonal. How many scores does that row\'s softmax share out?', {
+    estimateQuestion('Positions count from t = 0. The token at t = 3 attends over its row of the attention matrix, up to the diagonal. How many scores does that row\'s softmax share out?', {
       range: [0, 11], unit: 'number', format: 'plain', answer: 4, tolerance: { kind: 'abs', full: 0, half: 1 },
       explain: 'Up to the diagonal: t = 0, 1, 2 and 3, so 4 scores share the 1.', factId: 'tv-f27',
     }),
@@ -182,9 +182,8 @@ const steps = [
       decoys: ['Softmax over the vocabulary'],
       explain: 'c_fc to 4 x C, GELU, c_proj back to C, then the residual add: the four lit lines on the card.', factId: 'tv-f31',
     }),
+    // recall: the room states about 1.2 billion (tv-f33), so it is not a derivation (2026-12-10 replay)
     estimateQuestion('GPT-3: 12,288 channels, an MLP four times as wide. Its two MLP matrices in one block hold about how many parameters?', {
-      // worked out from what was taught, not a number the course states (teach before you test: course-teach.mjs)
-      derive: true,
       scale: 'log', range: [1e6, 1e12], unit: 'number', format: 'count', answer: 1207959552, tolerance: { kind: 'ratio', full: 0.25, half: 1 },
       explain: '12,288 x 49,152 for the way up and the same for the way down: about 1.2 billion, in every block.', factId: 'tv-f33',
     }),
@@ -200,7 +199,7 @@ const steps = [
     { id: 'tv-f39', text: 'GPT-3 had 175 billion parameters.', source: LESSONS.gpt, check: 'GPT-3, for example, had an astounding 175 billion parameters' },
   ]),
   check('check-stacking', 'Check: stack the blocks', [
-    { type: 'order', prompt: 'llm-viz defines these four model shapes. Which stacks the fewest blocks, and which the most?', items: ['nano-gpt', 'GPT-2 (small)', 'GPT-2 (XL)', 'GPT-3'], explain: '3, 12, 48 and 96 blocks.', factId: 'tv-f38' },
+    { type: 'order', prompt: 'llm-viz defines these four model shapes. From fewest blocks to most, how do they stack up?', items: ['nano-gpt', 'GPT-2 (small)', 'GPT-2 (XL)', 'GPT-3'], explain: '3, 12, 48 and 96 blocks.', factId: 'tv-f38' },
     estimateQuestion('GPT-3 stacks 96 blocks. How many parameters does the whole model have?', {
       scale: 'log', range: [1e6, 1e13], unit: 'number', format: 'count', answer: 175e9, tolerance: { kind: 'ratio', full: 0.25, half: 1 },
       explain: 'About 175 billion. The MLPs alone, at about 1.2 billion a block, are about two thirds of it.', factId: 'tv-f39',

@@ -125,6 +125,12 @@ export function lateralScript(path) {
     lateral: exhibit('read-laterally', 'lateral', lesson('read-laterally').title, 'Every unfamiliar site', 'data-cloud', 'Linked sites around one page: learn about it from the others.', [A.corLateral, A.corHome, A.uwGuide], {
       ...notes('read-laterally'),
       beforeAfter: { before: 'The site says it is trustworthy', after: 'Other sites say who runs it and why' },
+      // each question paired with its move, before the check matches them (2026-12-10 replay)
+      keyFacts: [
+        'Who\'s behind it? Find out who runs and funds the site: search its name in a new tab.',
+        'What\'s the evidence? Open the study or source the post cites, and check it says what the post claims.',
+        'What do other sources say? Look for news and fact-check coverage of the claim itself.',
+      ],
       buildsOn: [{ id: 'x-fact-checkers', label: 'How fact checkers read' }],
     }),
     sift: exhibit('sift', 'sift', lesson('sift').title, 'June 2019', 'road-ahead', 'A road with four signposts: stop, investigate, find, trace.', [A.sift], {
@@ -166,7 +172,7 @@ export function lateralScript(path) {
     predict('q-predict-experts', 'fact-checkers', 'checkers', 'Fact checkers, PhD historians and Stanford students judged the same websites. Who was fastest and most accurate?',
       ['Fact checkers', 'Historians', 'Stanford students', 'All about the same'],
       'Fact checkers',
-      'The fact checkers, by a wide margin. They did not read more carefully: they left the page sooner, to learn who was behind it.',
+      'The fact checkers were the fastest and most accurate, by a wide margin; historians and students were easily deceived by unreliable sources. The fact checkers did not read more carefully: they left the page sooner, to learn who was behind it.',
       'lr-f8', [A.ed2017.url]),
     X.checkers,
     X.restraint,

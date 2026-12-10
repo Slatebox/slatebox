@@ -687,7 +687,7 @@ test('round 2: an era check of round 2 questions is a check group: a board per q
   // the era check's own plate: how many questions and the pass mark, with no callout and no arrow
   assert.equal(nodeOf(slate, noteId(step.id, 'callout')), undefined)
   assert.equal(slate.lines.some((l) => l.to === noteId(step.id, 'prompt') || members.some((b) => l.to === b.prompt)), false)
-  assert.match(nodeOf(slate, noteId(step.id, 'prompt')).text, /^4 questions on what you just walked through\. Get 75% right to pass this era\.$/)
+  assert.match(nodeOf(slate, noteId(step.id, 'prompt')).text, /^4 questions on what you just walked through\. Get 75% right to pass this check\.$/)
   // the tour: a stop per board in order (the first is the script step's own id), the gate only on the last
   const ids = R2_OUT.tour.steps.map((t) => t.id)
   const at = ids.indexOf(step.id)

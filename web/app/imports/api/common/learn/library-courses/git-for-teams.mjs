@@ -48,7 +48,7 @@ const steps = [
       chips: [{ id: 'git', label: 'Git is created', at: 2005, factId: 'why-f4' }],
       explain: 'Linus Torvalds created Git in 2005, to track changes in the Linux kernel.', factId: 'why-f4',
     }),
-    { type: 'match', prompt: 'What does each word mean?', targets: ['A record of changes', 'All the commits and their metadata', 'Two people changed the same section'], pairs: [{ item: 'Commit', target: 'A record of changes' }, { item: 'Repository', target: 'All the commits and their metadata' }, { item: 'Conflict', target: 'Two people changed the same section' }], explain: 'A commit is one record of changes, a repository is the whole history, and a conflict is two changes to the same section.', factId: 'why-f3' },
+    { type: 'match', prompt: 'What does each word mean?', targets: ['A record of changes', 'All the commits and their metadata', 'Two people changed the same section'], pairs: [{ item: 'Commit', target: 'A record of changes', factId: 'why-f2' }, { item: 'Repository', target: 'All the commits and their metadata', factId: 'why-f2' }, { item: 'Conflict', target: 'Two people changed the same section', factId: 'why-f3' }], explain: 'A commit is one record of changes, a repository is the whole history, and a conflict is two changes to the same section.', factId: 'why-f3' },
   ]),
   lesson('tracking-changes', 'How a change becomes a commit', [
     'Git sees your files in three places: where you edit them, where you get the next commit ready, and the history where commits are kept.',
@@ -61,7 +61,7 @@ const steps = [
     { id: 'track-f5', text: 'git status shows the status of a repository.', source: CHANGES, check: 'shows the status of a repository' },
   ]),
   check('check-tracking-changes', 'Check: how a change becomes a commit', [
-    { type: 'match', prompt: 'Match each command to what it does.', targets: ['Shows where things stand', 'Puts files in the staging area', 'Saves the staged content as a commit'], pairs: [{ item: 'git status', target: 'Shows where things stand' }, { item: 'git add', target: 'Puts files in the staging area' }, { item: 'git commit', target: 'Saves the staged content as a commit' }], explain: 'git status shows the state, git add stages files, git commit records what is staged.', factId: 'track-f3' },
+    { type: 'match', prompt: 'Match each command to what it does.', targets: ['Shows where things stand', 'Puts files in the staging area', 'Saves the staged content as a commit'], pairs: [{ item: 'git status', target: 'Shows where things stand', factId: 'track-f5' }, { item: 'git add', target: 'Puts files in the staging area', factId: 'track-f2' }, { item: 'git commit', target: 'Saves the staged content as a commit', factId: 'track-f3' }], explain: 'git status shows the state, git add stages files, git commit records what is staged.', factId: 'track-f3' },
     { type: 'single', prompt: 'Where is the next commit built up?', choices: ['The staging area', 'The working directory', 'The remote repository', 'The commit message'], answer: 'The staging area', explain: 'The staging area is where the next commit is being built up.', factId: 'track-f1' },
     { type: 'truefalse', prompt: 'A good commit message accurately describes the changes in the commit.', answer: true, explain: 'Write a commit message that accurately describes your changes.', factId: 'track-f4' },
   ]),
@@ -150,8 +150,8 @@ const steps = [
   ]),
   check('check-pull-requests-and-review', 'Check: pull requests and review', [
     { type: 'single', prompt: 'You want your own copy of the team\'s repository to work in. Which command makes one?', choices: ['git clone', 'git commit', 'git status', 'git revert'], answer: 'git clone', explain: 'git clone copies a remote repository to create a local one, with a remote called origin.', factId: 'pr-f7' },
-    { type: 'match', prompt: 'Match each review decision to what it tells the author.', targets: ['Ready to merge', 'Address this before merging', 'General feedback only'], pairs: [{ item: 'Approve', target: 'Ready to merge' }, { item: 'Request changes', target: 'Address this before merging' }, { item: 'Comment', target: 'General feedback only' }], explain: 'Approve signals ready to merge, Request changes flags feedback to address first, Comment leaves general feedback.', factId: 'pr-f4' },
-    { type: 'truefalse', prompt: 'A draft pull request can be merged as soon as someone approves it.', answer: false, explain: 'Draft pull requests cannot be merged until they are marked ready.', factId: 'pr-f3' },
+    { type: 'match', prompt: 'Match each review decision to what it tells the author.', targets: ['Ready to merge', 'Address this before merging', 'General feedback only'], pairs: [{ item: 'Approve', target: 'Ready to merge', factId: 'pr-f4' }, { item: 'Request changes', target: 'Address this before merging', factId: 'pr-f4' }, { item: 'Comment', target: 'General feedback only', factId: 'pr-f4' }], explain: 'Approve signals ready to merge, Request changes flags feedback to address first, Comment leaves general feedback.', factId: 'pr-f4' },
+    { type: 'truefalse', prompt: 'A draft pull request can be merged as soon as someone approves it.', answer: false, explain: 'Draft pull requests cannot be merged until the author marks them ready for review.', factId: 'pr-f3' },
   ]),
   lesson('conflicts', 'Conflicts, and how to resolve them', [
     'A conflict is not an error. Git is refusing to guess which of two changes to the same lines should win.',
@@ -160,18 +160,19 @@ const steps = [
     { id: 'con-f1', text: 'Conflicts occur when two or more people change the same lines of the same file.', source: CONFLICT, check: 'Conflicts occur when two or more people change the same lines of the same file' },
     { id: 'con-f2', text: 'Version control does not let people overwrite each other\'s changes blindly; it highlights conflicts so they can be resolved.', source: CONFLICT, check: 'highlights conflicts so that they can be resolved' },
     { id: 'con-f3', text: 'In the file, <<<<<<< HEAD comes before your change, ======= separates the two changes, and >>>>>>> marks the end of the change that came in.', source: CONFLICT, check: 'as a separator between the conflicting changes' },
-    { id: 'con-f4', text: 'To resolve it you can keep your change, keep the other change, write something new to replace both, or drop the change.', source: CONFLICT, check: 'write something new to replace both' },
+    { id: 'con-f4', text: 'To resolve it you can keep your change, keep the other change, write something new to replace both, or drop the change, then delete the <<<<<<<, ======= and >>>>>>> markers.', source: CONFLICT, check: 'write something new to replace both' },
     { id: 'con-f5', text: 'To finish the merge, add the file and commit.', source: CONFLICT, check: 'To finish merging, we add' },
     { id: 'con-f6', text: 'To have fewer conflicts: pull more often, especially before starting new work; use topic branches; make smaller commits; and push work when it is done.', source: CONFLICT, check: 'Pull from upstream more frequently, especially before starting new work' },
   ]),
   check('check-conflicts', 'Check: conflicts', [
-    { type: 'match', prompt: 'What does each conflict marker mean?', targets: ['Your change starts here', 'Separates the two changes', 'The incoming change ends here'], pairs: [{ item: '<<<<<<< HEAD', target: 'Your change starts here' }, { item: '=======', target: 'Separates the two changes' }, { item: '>>>>>>>', target: 'The incoming change ends here' }], explain: 'Your change follows <<<<<<< HEAD, ======= separates the changes, and >>>>>>> ends the change that came in.', factId: 'con-f3' },
+    { type: 'match', prompt: 'What does each conflict marker mean?', targets: ['Your change starts here', 'Separates the two changes', 'The incoming change ends here'], pairs: [{ item: '<<<<<<< HEAD', target: 'Your change starts here', factId: 'con-f3' }, { item: '=======', target: 'Separates the two changes', factId: 'con-f3' }, { item: '>>>>>>>', target: 'The incoming change ends here', factId: 'con-f3' }], explain: 'Your change follows <<<<<<< HEAD, ======= separates the changes, and >>>>>>> ends the change that came in.', factId: 'con-f3' },
     // the flow of a resolution, with the tempting shortcut as the decoy
     slotQuestion('You pulled and Git reports a conflict. How do you resolve it, step by step?', {
       slots: [
-        { id: 'edit', label: 'First', caption: 'Edit the file: decide what stays and remove the markers.' },
-        { id: 'add', label: 'Then', caption: 'Add the file to the changes being made by the merge.' },
-        { id: 'commit', label: 'Finally', caption: 'Commit to finish the merge.' },
+        // the captions give the reason, never the step (2026-12-10 replay: captions naming each step gave the order away)
+        { id: 'edit', label: 'First', caption: 'The file has to make sense again before anything else.' },
+        { id: 'add', label: 'Then', caption: 'This tells the merge the conflict is settled.' },
+        { id: 'commit', label: 'Finally', caption: 'This finishes the merge.' },
       ],
       pieces: [
         { id: 'p-edit', label: 'Edit the file and remove the markers', slot: 'edit', factId: 'con-f4' },

@@ -14,7 +14,7 @@
 //
 // Every fact names the page it comes from and `check` is a phrase copied from that page (scripts/learn-course-sources.mjs
 // fetches it again). Plain words, US spelling.
-import { estimateQuestion, placeQuestion, slotQuestion, treeQuestion } from './interactions.mjs'
+import { estimateQuestion, slotQuestion, treeQuestion } from './interactions.mjs'
 import { evalsScript, EVALS_NOT_ENDORSED, EVALS_SOURCES as S } from './evals-for-llm-apps.script.mjs'
 
 const lesson = (stepId, title, notes, facts) => ({ stepId, kind: 'read', title, notes, facts })
@@ -29,23 +29,22 @@ const steps = [
     { id: 'e-f2', text: 'To know whether an AI product works, you need a way to measure success beyond vibe checks.', source: S.hamelEvals, check: 'measure success beyond vibe checks' },
     { id: 'e-f3', text: 'Product evals tailored to your users\' tasks measure something different from general model benchmarks.', source: S.hamelEvals, check: 'which measure something different from general model benchmarks' },
     { id: 'e-f4', text: 'Without evals, fixing one failure mode tends to surface others, like a game of whack-a-mole.', source: S.hamelEvals, check: 'resembling a game of whack-a-mole' },
-    { id: 'e-f5', text: 'The loop has three parts: evaluating quality (tests), debugging issues (logging and inspecting data), and changing the system.', source: S.hamelEvals, check: 'Debugging issues (ex: logging & inspecting data)' },
+    { id: 'e-f5', text: 'The loop has three parts: evaluating quality (tests), debugging issues (logging and inspecting data), and changing the system (prompt edits, fine-tuning, code).', source: S.hamelEvals, check: 'Debugging issues (ex: logging & inspecting data)' },
   ]),
   check('check-beyond-vibes', 'Check: beyond vibe checks', [
     { type: 'single', prompt: 'What do failing LLM products most often have in common, in the practitioner\'s experience?', choices: ['No robust evaluation system', 'The wrong model', 'Too short a prompt', 'Too little data'], answer: 'No robust evaluation system', explain: 'Unsuccessful products almost always share a root cause: a failure to create robust evaluation systems.', factId: 'e-f1' },
     { type: 'truefalse', prompt: 'A strong score on a public benchmark shows your app does your users\' tasks well.', answer: false, explain: 'Product evals tailored to your users\' tasks measure something different from general model benchmarks.', factId: 'e-f3' },
-    { type: 'match', prompt: 'Which part of the improvement loop is each?', targets: ['Evaluating quality', 'Debugging issues', 'Changing the system'], pairs: [{ item: 'Tests', target: 'Evaluating quality' }, { item: 'Logging and inspecting data', target: 'Debugging issues' }, { item: 'Prompt edits, fine-tuning, code', target: 'Changing the system' }], explain: 'Evaluate (tests), debug (logs and data), change (prompts, fine-tuning, code): teams that only do the last stall at a demo.', factId: 'e-f5' },
+    { type: 'match', prompt: 'Which part of the improvement loop is each?', targets: ['Evaluating quality', 'Debugging issues', 'Changing the system'], pairs: [{ item: 'Tests', target: 'Evaluating quality', factId: 'e-f5' }, { item: 'Logging and inspecting data', target: 'Debugging issues', factId: 'e-f5' }, { item: 'Prompt edits, fine-tuning, code', target: 'Changing the system', factId: 'e-f5' }], explain: 'Evaluate (tests), debug (logs and data), change (prompts, fine-tuning, code).', factId: 'e-f5' },
   ]),
   lesson('assertions', 'Level 1: fast assertions on every change', [
     'Start with checks a computer can make without judgment: the reply is valid JSON, a required field is filled, no internal id leaks, the tool call names a real tool.',
-    'They are cheap, so run them on every change, like unit tests. They catch the boring breakages early, so people can spend their attention on what needs judgment.',
+    'They are cheap, so run them on every change, like unit tests. They catch the boring breakages early, so people can spend their attention on what needs judgment: whether the tone suits an upset customer, or a summary is faithful, takes a person, or a judge checked against one.',
   ], [
     { id: 'e-f6', text: 'Unit tests for LLMs are assertions, like the ones you would write in pytest.', source: S.hamelEvals, check: 'Unit tests for LLMs are assertions' },
     { id: 'e-f7', text: 'These assertions should run fast and cheaply, so they can run every time the code changes.', source: S.hamelEvals, check: 'these assertions should run fast and cheaply' },
-    { id: 'e-f8', text: 'One cadence: Level 1 evals on every code change, Level 2 on a set cadence, Level 3 only after significant product changes.', source: S.hamelEvals, check: 'I often run Level 1 evals on every code change, Level 2 on a set cadence and Level 3 only after significant product changes' },
   ]),
   check('check-assertions', 'Check: fast assertions', [
-    { type: 'single', prompt: 'When do Level 1 assertions run?', choices: ['On every code change', 'Once a quarter', 'Only after launch', 'Only when users complain'], answer: 'On every code change', explain: 'They are fast and cheap, so they run on every code change.', factId: 'e-f8' },
+    { type: 'single', prompt: 'When do Level 1 assertions run?', choices: ['On every code change', 'Once a quarter', 'Only after launch', 'Only when users complain'], answer: 'On every code change', explain: 'They are fast and cheap, so they run on every code change.', factId: 'e-f7' },
     treeQuestion('Which checks can a plain assertion make, and which need judgment?', {
       root: 'A check on a reply',
       parents: [
@@ -64,7 +63,7 @@ const steps = [
   ]),
   lesson('look-at-data', 'Read the traces', [
     'A trace is the full record of one run: the input, every prompt, tool call and output. Log them all, and make reading them easy.',
-    'Most real failures are found by a person reading traces, naming what went wrong, and counting how often each kind happens. Tools help you read; they do not read for you.',
+    'Most real failures are found by a person reading a sample of traces, naming what went wrong, counting how often each kind happens, then fixing the most common kind first and checking again. Tools help you read; they do not read for you.',
   ], [
     { id: 'e-f9', text: 'Latent Space, quoting the practitioner: you must remove all friction from the process of looking at data.', source: S.latentEvals, check: 'You must remove all friction from the process of looking at data' },
     { id: 'e-f10', text: 'Level 2 begins with logging traces and looking at them.', source: S.hamelEvals, check: 'Logging Traces' },
@@ -74,7 +73,7 @@ const steps = [
   check('check-look-at-data', 'Check: read the traces', [
     { type: 'single', prompt: 'What does the practitioner say to do about looking at your data?', choices: ['Remove all friction from it', 'Leave it to a vendor\'s tool', 'Do it once before launch', 'Skip it if the metrics look fine'], answer: 'Remove all friction from it', explain: 'You must remove all friction from the process of looking at data.', factId: 'e-f9' },
     { type: 'order', prompt: 'Error analysis, in order:', items: ['Log every trace', 'Read a sample of traces', 'Name and count the failure kinds', 'Fix the most common, then re-check'], explain: 'Log, read, classify and count, then fix what matters most and check again.', factId: 'e-f12' },
-    { type: 'match', prompt: 'Which word names each?', targets: ['The full record of one run', 'An exact check in code', 'Naming and counting failure kinds'], pairs: [{ item: 'A trace', target: 'The full record of one run' }, { item: 'An assertion', target: 'An exact check in code' }, { item: 'Error analysis', target: 'Naming and counting failure kinds' }], explain: 'Log traces, check what code can with assertions, and find the rest by error analysis.', factId: 'e-f12' },
+    { type: 'match', prompt: 'Which word names each?', targets: ['The full record of one run', 'An exact check in code', 'Naming and counting failure kinds'], pairs: [{ item: 'A trace', target: 'The full record of one run', factId: 'e-f10' }, { item: 'An assertion', target: 'An exact check in code', factId: 'e-f6' }, { item: 'Error analysis', target: 'Naming and counting failure kinds', factId: 'e-f12' }], explain: 'Log traces, check what code can with assertions, and find the rest by error analysis.', factId: 'e-f12' },
   ]),
   lesson('pass-fail', 'One expert, pass or fail, with a critique', [
     'Pick the one person whose judgment defines good for this product, and have them grade real outputs. One clear voice beats a committee that never agrees.',
@@ -88,7 +87,7 @@ const steps = [
   check('check-pass-fail', 'Check: pass or fail, with a critique', [
     { type: 'single', prompt: 'Who should grade first?', choices: ['The one principal domain expert', 'A crowd of random raters', 'The model itself', 'Whoever has time'], answer: 'The one principal domain expert', explain: 'Step 1 is to find the principal domain expert.', factId: 'e-f13' },
     { type: 'truefalse', prompt: 'Starting out, a 1 to 5 score per dimension gives clearer results than pass or fail.', answer: false, explain: 'Uncalibrated 1 to 5 scales are unclear (what makes a 3 versus a 4?); start with pass or fail.', factId: 'e-f15' },
-    { type: 'match', prompt: 'What does each part of a grade give you?', targets: ['A clear yes or no', 'The reason, in words', 'The definition of good'], pairs: [{ item: 'Pass or fail', target: 'A clear yes or no' }, { item: 'The critique', target: 'The reason, in words' }, { item: 'The expert', target: 'The definition of good' }], explain: 'Binary calls are clear, critiques say why, and the principal expert is whose judgment counts.', factId: 'e-f16' },
+    { type: 'match', prompt: 'What does each part of a grade give you?', targets: ['A clear yes or no', 'The reason, in words', 'The definition of good'], pairs: [{ item: 'Pass or fail', target: 'A clear yes or no', factId: 'e-f14' }, { item: 'The critique', target: 'The reason, in words', factId: 'e-f16' }, { item: 'The expert', target: 'The definition of good', factId: 'e-f13' }], explain: 'Binary calls are clear, critiques say why, and the principal expert is whose judgment counts.', factId: 'e-f16' },
   ]),
   lesson('llm-judge', 'An LLM as the judge', [
     'Once the expert\'s calls and critiques exist, an LLM can be prompted with them to grade at scale. Then grade the judge: how often does it agree with the expert, on cases it was not shown?',
@@ -124,7 +123,7 @@ const steps = [
   ]),
   lesson('criteria-drift', 'Your criteria will move', [
     'You cannot write the perfect rubric first. Grading real outputs shows you what you care about, and that changes the rubric. Plan for it.',
-    'So build the judge in rounds: grade, write critiques, prompt the judge with them, compare, and update both the rubric and the judge when the expert changes their mind.',
+    'Researchers call this criteria drift: you need criteria to grade outputs, but grading outputs is how you find your criteria. So build the judge in rounds: grade, write critiques, prompt the judge with them, compare, and update both the rubric and the judge when the expert changes their mind.',
   ], [
     { id: 'e-f23', text: 'A 2024 study names criteria drift: users need criteria to grade outputs, but grading outputs helps users define criteria.', source: S.validators, check: 'users need criteria to grade outputs, but grading outputs helps users define criteria' },
     { id: 'e-f24', text: 'The guide builds the LLM judge iteratively.', source: S.hamelJudge, check: 'Build Your LLM as A Judge, Iteratively' },
@@ -160,19 +159,14 @@ const steps = [
     { id: 'e-f29', text: '"Your AI Product Needs Evals" was published on 29 March 2024.', source: S.hamelEvals, check: 'Published March 29, 2024' },
     { id: 'e-f30', text: '"Who Validates the Validators?" was submitted to arXiv on 18 April 2024.', source: S.validators, check: 'Submitted on 18 Apr 2024' },
     { id: 'e-f31', text: 'The LLM-as-a-judge guide was published on 29 October 2024.', source: S.hamelJudge, check: 'Published October 29, 2024' },
+    { id: 'e-f8', text: 'One cadence: Level 1 evals on every code change, Level 2 on a set cadence, Level 3 only after significant product changes.', source: S.hamelEvals, check: 'I often run Level 1 evals on every code change, Level 2 on a set cadence and Level 3 only after significant product changes' },
   ]),
   check('check-three-levels', 'Check: three levels', [
     { type: 'single', prompt: 'Which level is A/B testing with real users?', choices: ['Level 3', 'Level 1', 'Level 2', 'It is not a level'], answer: 'Level 3', explain: 'Level 1 unit tests, Level 2 human and model eval, Level 3 A/B testing.', factId: 'e-f27' },
     { type: 'order', prompt: 'From cheapest to costliest:', items: ['Level 1: assertions', 'Level 2: human and model grading', 'Level 3: A/B tests'], explain: 'Each level costs more than the one before, so each runs less often.', factId: 'e-f26' },
-    placeQuestion('When did each come out?', {
-      unit: 'month', range: [2023 * 12, 2025 * 12], tolerance: { full: 1, half: 3 },
-      chips: [
-        { id: 'mtbench', label: 'The LLM-as-a-judge study', at: 2023 * 12 + 5, factId: 'e-f28' },
-        { id: 'needs-evals', label: '"Your AI Product Needs Evals"', at: 2024 * 12 + 2, factId: 'e-f29' },
-        { id: 'judge-guide', label: 'The LLM judge guide', at: 2024 * 12 + 9, factId: 'e-f31' },
-      ],
-      explain: 'June 2023, March 2024, October 2024: the field went from asking whether judges work to how to build one well.', factId: 'e-f29',
-    }),
+    // when each level runs, the lesson's point (2026-12-10 replay: a timeline of four publication months was date
+    // trivia the lesson never explained, and its two judge labels were easy to swap)
+    { type: 'match', prompt: 'When does each level run?', targets: ['On every code change', 'On a set cadence', 'After significant product changes'], pairs: [{ item: 'Level 1: assertions', target: 'On every code change', factId: 'e-f8' }, { item: 'Level 2: human and model grading', target: 'On a set cadence', factId: 'e-f8' }, { item: 'Level 3: A/B tests', target: 'After significant product changes', factId: 'e-f8' }], explain: 'Cheap checks run on every change, grading runs on a schedule, and A/B tests wait for a big product change.', factId: 'e-f8' },
   ]),
 ]
 

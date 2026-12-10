@@ -82,6 +82,12 @@ export function accessibilityScript(path) {
       quote: quote('User interface components and navigation must be operable.', `${WCAG_STATUS} (Principle 2, quoted unmodified)`, A.operable.url),
       ...notes('four-principles'),
       beforeAfter: { before: 'Accessibility is a checklist at the end', after: 'Four principles every role designs for' },
+      // how WCAG is built, said before the checks that lean on it (2026-12-10 replay: the forms tree asked for guidelines
+      // and a principle the course never named)
+      keyFacts: [
+        'WCAG groups its success criteria into guidelines under each principle, and numbers each by its principle: 1 perceivable, 2 operable, 3 understandable, 4 robust. Guideline 1.1 Text alternatives sits under perceivable; guideline 2.1 Keyboard accessible sits under operable.',
+        'Each success criterion has a level: A is the minimum, and AA is what laws and buyers usually ask for.',
+      ],
     }),
     'accessibility-act': exhibit('accessibility-act', 'principles', lesson('accessibility-act').title, '2019', 'globe', 'A globe: one set of rules for selling across the EU.', [A.eaaApply, A.eaaScope, A.eaaMicro], {
       quote: quote('They shall apply those measures from 28 June 2025.', 'Directive (EU) 2019/882 (European Accessibility Act), Article 31(2)', A.eaaApply.url),
@@ -134,7 +140,7 @@ export function accessibilityScript(path) {
       'pour-f5', [A.principles.url]),
     X['four-principles'], reader('four-principles', 'principles', A.principles, 'Read the WAI module on principles'),
     X['accessibility-act'], reader('accessibility-act', 'principles', A.eaaScope, 'Read Article 2: what the Act covers'),
-    eraCheck('principles', 'check-four-principles', 'Check: four principles'),
+    eraCheck('principles', 'check-four-principles', 'Check: principles and the Act'),
     // ---- lessons 2 and 3: images and contrast
     chapter('ch-perceive', 'perceive', 'images', 'Lessons 3 and 4', 'Images and contrast', { scene: 'science-lab', alt: 'A bright lab: what people can and cannot see.' }),
     X.images,
@@ -143,7 +149,7 @@ export function accessibilityScript(path) {
     // a number to commit to before the criterion is shown
     estimate('q-estimate-contrast', 'contrast', 'perceive', 'Body text on its background: what contrast ratio must it reach at level AA (1 is no contrast, 21 is black on white)?', {
       range: [1, 21], unit: 'number', format: 'plain', answer: 4.5, tolerance: { kind: 'abs', full: 0.5, half: 1.5 },
-      reveal: 'At least 4.5:1 for body text; 3:1 for large text and for controls.', factId: 'ct-f1', title: 'Estimate, then see',
+      reveal: 'WCAG 1.4.3 Contrast (minimum), level AA: body text, including text shown as a picture, needs a contrast of 4.5:1 or more with what is behind it. Large text and controls need 3:1.', factId: 'ct-f1', title: 'Estimate, then see',
     }),
     X.contrast, reader('contrast', 'perceive', A.contrast, 'Read Success Criterion 1.4.3 in WCAG 2.2'),
     eraCheck('perceive', 'check-perceivable', 'Check: images and contrast'),

@@ -109,10 +109,14 @@ test('feedback is mixed into the flow: each era has a stance (spectrum or rank),
   for (const step of stepsOf('estimate')) assert.equal(SCRIPT.steps[SCRIPT.steps.indexOf(step) + 1].id, `x-${step.pathStepId}`, step.id)
   // the closing spectrum pairs with the opening one, so the learner sees how far they moved
   assert.equal(SCRIPT.steps.find((step) => step.id === 'q-end-spectrum').pairsWith, SCRIPT.steps.find((step) => step.kind === 'spectrum').interactionId)
-  // a one-question check is the era check's own question
+  // a one-question check asks its own question on a taught fact, never a copy of a badge question (2026-12-10 replay:
+  // the badge then scored recall of a practice answer from 12 stops before, not of the lesson)
+  const badge = AI.steps.filter((s) => s.kind === 'check').flatMap((s) => s.questions.map((q) => q.prompt))
+  assert.ok(stepsOf('check').length >= 1)
   for (const step of stepsOf('check')) {
-    const q = AI.steps.find((s) => s.stepId === step.questionRef.stepId).questions[step.questionRef.index]
-    assert.deepEqual([step.question.type, step.question.prompt, step.question.answer], [q.type, q.prompt, q.answer])
+    assert.ok(['single', 'truefalse'].includes(step.question.type), step.id)
+    assert.ok(!badge.includes(step.question.prompt), `${step.id} is not a badge question`)
+    assert.ok(facts.get(step.factId)?.source, step.id)
   }
   assert.equal(SCRIPT.steps[0].kind, 'chapter')
   assert.deepEqual(SCRIPT.steps.slice(-3).map((step) => step.kind), ['chapter', 'exercise', 'finale'])
