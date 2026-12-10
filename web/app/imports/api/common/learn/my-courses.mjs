@@ -16,7 +16,9 @@ export const MY_COURSES_LINE = 'Pick up where you left off, see what you finishe
 export const CREATE_LABEL = 'Create a course'
 export const CREATE_HINT = 'Start from a topic, or share your own posts and docs.'
 export const FREE_LINE = 'Every course here is free to take.'
-export const GUEST_LINE = 'You are taking courses as a guest. Save your account to keep them, your progress and your badges.'
+// a guest's courses (owner 2026-12-10, as the course's own ask and bar say: course-start.mjs): kept in this browser only
+export const GUEST_LINE = 'You are taking courses as a guest, so your progress is saved in this browser only. Create a free account to keep it, carry it to other devices and earn your badges.'
+export const GUEST_ACTION = 'Create account'
 export const FIND_LIMIT = 6
 export const RETAKE_STOP = '~overview'
 

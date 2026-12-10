@@ -126,7 +126,7 @@ test('the whole view, a guest\'s save-your-account prompt, empty states and the 
   assert.match(myCoursesReply({ continue: [{ title: 'X', percent: 30, place: null }] }, { mode: 'continue' }), /30% through X/)
   const empty = myCoursesView({ guest: true })
   assert.deepEqual([empty.continue, empty.completed, empty.made, empty.find.courses], [[], [], [], []])
-  assert.match(empty.guest.message, /Save your account to keep them/)
+  assert.match(empty.guest.message, /your progress is saved in this browser only\. Create a free account to keep it/)
   assert.match(myCoursesReply(empty), /no courses yet/)
   assert.match(myCoursesReply(empty, { mode: 'continue' }), /no course in progress/)
   for (const words of [EMPTY.continue, EMPTY.completed, EMPTY.made, EMPTY.find, EMPTY.search('x')]) {

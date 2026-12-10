@@ -4,7 +4,7 @@
 //   01  a practice check after two wrong tries: "Not quite", the second hint (the stop that taught it) and Review
 //   02  a badge check (a check group's question) after a failed attempt: its score, the attempts left, Start attempt 2
 //   03  the same badge check in its cool-off: all attempts used, when the next one opens
-//   04  the ask a visitor or a guest sees before the course starts
+//   04  the ask a guest sees just before their first badge check (drawn here on its own)
 // The strip is given the state the hook gives it (useComponentTaking), from the same pure pieces (assessment.mjs);
 // the server's grading and cool-off are proven in learn-meaningful-badges.test.mjs.
 //
