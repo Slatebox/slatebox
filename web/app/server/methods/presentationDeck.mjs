@@ -4,7 +4,7 @@
 // composes the same direction again: no AI is asked. Pure: what it needs is passed in.
 import { cleanBeats } from '../../imports/api/common/learn/course-journey.mjs'
 import {
-  STEP_LAYOUTS, composeDeck, deckFor, deckRecord, pictureSlots, remixDirection, safeImageUrl, withLanes,
+  STEP_LAYOUTS, composeDeck, deckFor, deckQuality, deckRecord, pictureSlots, remixDirection, safeImageUrl, withLanes,
 } from '../../imports/ui/components/presentations/presentationCompose.mjs'
 import { cleanStyleRef, resolveStyle } from '../../imports/ui/components/presentations/presentationStyles.mjs'
 import { ogCardMeasure, ogCardText } from './presentationCard.mjs'
@@ -388,7 +388,7 @@ export function styleChange(row, styleRef) {
   // words, its voice.
   const direction = { ...remixDirection(row.direction, layout, style, { name: row.name || '' }), style }
   const deck = composeDeck(layout, direction, { style })
-  return { style, direction, viewpoints: deck.steps }
+  return { style, direction, viewpoints: deck.steps, quality: deckQuality(deck, style) }
 }
 
 /**
@@ -412,10 +412,13 @@ export function wearDeckOnSlate(slateDoc, row, styleRef, { remix = true } = {}) 
     slate: worn.slate,
     deck: worn.deck,
     direction: worn.direction,
+    quality: worn.quality,
     change: {
       style,
       deck: worn.deck,
       direction: worn.direction,
+      // the quality bar over the deck as worn (presentation-quality.mjs): its coaching, kept with the deck
+      ...(worn.quality && { quality: worn.quality }),
       viewpoints: worn.deck.steps.map(({ nodeIds, narrative, duration, layout, kicker }) => ({ nodeIds, narrative, duration, layout, kicker })),
     },
   }

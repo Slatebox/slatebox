@@ -51,6 +51,22 @@ function RoomCode({ code, link }) {
   </Box>
 }
 
+// The quality bar's coaching on a presentation (presentation-quality.mjs): each idea a question with Keep and Discard.
+// The deck is saved either way; Keep composes it again with the change (presentations.coach).
+function Coaching({ items, busy, onPress }) {
+  return <Box component="ul" aria-label="Ideas to make it more striking" data-chat-card-coaching=""
+    sx={{ m: 0, p: 0, listStyle: 'none', display: 'grid', gap: 0.75 }}>
+    {items.map((item) => <Box component="li" key={item.id} data-chat-card-coach={item.id}
+      sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75, p: 1, borderRadius: 1.5, bgcolor: 'action.hover' }}>
+      <Typography variant="body2" sx={{ flex: '1 1 160px', minWidth: 0 }}>{item.ask}</Typography>
+      <Box sx={{ display: 'flex', gap: 0.5, flex: 'none' }}>
+        <Button size="small" variant="contained" disabled={busy} data-chat-card-button={`coach:keep:${item.id}`} onClick={() => onPress(`coach:keep:${item.id}`)}>Keep</Button>
+        <Button size="small" variant="text" disabled={busy} data-chat-card-button={`coach:discard:${item.id}`} onClick={() => onPress(`coach:discard:${item.id}`)}>Discard</Button>
+      </Box>
+    </Box>)}
+  </Box>
+}
+
 /** One card: its title, words, fields for its kind, and its buttons. */
 export function ChatActionCardView({ card, values, setValues, busy, onPress, slots = {} }) {
   const kind = card.kind
@@ -69,6 +85,7 @@ export function ChatActionCardView({ card, values, setValues, busy, onPress, slo
     {kind === 'present' && card.data?.steps?.length > 0 && <Box component="ol" sx={{ m: 0, pl: 2.5, typography: 'body2' }} aria-label="Steps" data-chat-card-steps="">
       {card.data.steps.map((caption, i) => <li key={i}>{caption}</li>)}
     </Box>}
+    {kind === 'present' && card.data?.coaching?.length > 0 && <Coaching items={card.data.coaching} busy={busy} onPress={onPress} />}
     {kind === 'room' && !card.done && <RoomCode code={card.data?.code} link={card.data?.link} />}
     {kind === 'roomAsk' && card.fields && !card.data?.askId && !card.done && <>
       <TextField size="small" label="Question" value={values.question ?? ''} onChange={(e) => set({ question: e.target.value })} disabled={busy} inputProps={{ 'data-chat-card-question': '' }} />

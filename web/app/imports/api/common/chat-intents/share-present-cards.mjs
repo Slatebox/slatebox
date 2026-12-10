@@ -25,6 +25,14 @@ const DEFAULT_POLL = Object.freeze(['Yes', 'No', 'Not sure'])
 
 const errorWords = (error) => error?.reason || error?.message || 'That did not work. Try again.'
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`
+/** The most coaching suggestions a presentation card offers at once (the rest stay in the checklist). */
+export const MAX_COACHING = 4
+// The quality bar's coaching (presentation-quality.mjs) as the card offers it: each a question with Keep and Discard.
+const coachingOf = (result, gone = []) => (Array.isArray(result?.checklist?.coaching) ? result.checklist.coaching : [])
+  .filter((entry) => entry && typeof entry.id === 'string' && typeof entry.ask === 'string' && !gone.includes(entry.id))
+  .slice(0, MAX_COACHING).map((entry) => ({ id: entry.id, ask: entry.ask }))
+const stepWords = (steps) => steps.map((s) => s.caption || s.kicker || s.title || '').filter(Boolean).slice(0, 12)
+const coachingLine = (count) => (count ? (count === 1 ? ' One idea to make it more striking: keep it or discard it.' : ` ${count} ideas to make it more striking: keep or discard each.`) : '')
 
 // The conversation's memory of what its cards started on this slate: the live presentation it leads, the room it
 // opened. Kept by the host (one per slate in the page) and passed in as `here.session`.
@@ -295,12 +303,14 @@ export function settle(card, actionId, result, session = createCardSession()) {
       return { ...card, done: true, buttons: [], words: 'The link is withdrawn. The slate is private again.' }
     case 'presentations.create': {
       const steps = Array.isArray(result?.steps) ? result.steps : []
+      const coaching = coachingOf(result)
       return {
         ...card, error: null, autoRun: null,
-        data: { ...card.data, presentationId: result.presentationId, link: result.link, steps: steps.map((s) => s.caption || s.kicker || s.title || '').filter(Boolean).slice(0, 12) },
-        words: `${plural(steps.length, 'step')}, saved for you. Present it here or to everyone with this slate open.`,
+        data: { ...card.data, presentationId: result.presentationId, link: result.link, steps: stepWords(steps), coaching, kept: [], discarded: [] },
+        words: `${plural(steps.length, 'step')}, saved for you. Present it here or to everyone with this slate open.${coachingLine(coaching.length)}`,
         buttons: [
-          { id: 'keep', label: 'Keep' },
+          // with ideas to keep or discard on the card, the card's own close is Done (Keep is each idea's)
+          { id: 'keep', label: coaching.length ? 'Done' : 'Keep' },
           { id: 'here', label: 'Present here', primary: true, client: { step: 'presentHere', args: { shareId } } },
           { id: 'everyone', label: 'Present to everyone', run: { actionId: 'presentations.live.start', input: { shareId } } },
         ],
@@ -368,8 +378,42 @@ export function settle(card, actionId, result, session = createCardSession()) {
   }
 }
 
+/**
+ * Keep or discard one coaching suggestion on a presentation card (`verdict`: 'keep' | 'discard'). Keep runs
+ * presentations.coach (the deck composed again with the change) and offers what the new checklist still suggests;
+ * Discard only takes it off the card. The deck is made and saved either way: coaching is never a refusal.
+ */
+export async function pressCoaching(card, coachId, verdict, { run } = {}) {
+  const data = card.data || {}
+  const open = Array.isArray(data.coaching) ? data.coaching : []
+  const entry = open.find((item) => item.id === coachId)
+  if (!entry) return card
+  const discarded = [...(data.discarded || [])]
+  if (verdict !== 'keep') {
+    discarded.push(coachId)
+    const coaching = open.filter((item) => item.id !== coachId)
+    return { ...card, error: null, data: { ...data, coaching, discarded }, words: coaching.length ? `Left as it was.${coachingLine(coaching.length)}` : 'Left as it was. The presentation is saved for you.' }
+  }
+  try {
+    const result = await run('presentations.coach', { shareId: data.shareId, coachId })
+    const kept = [...(data.kept || []), entry.ask]
+    // a suggestion made again after a change keeps the id it had: one discarded stays discarded
+    const coaching = coachingOf(result, discarded)
+    const steps = Array.isArray(result?.steps) ? result.steps : []
+    return {
+      ...card, error: null,
+      data: { ...data, steps: steps.length ? stepWords(steps) : data.steps, coaching, kept, discarded },
+      words: `Kept: ${entry.ask.replace(/\?$/, '').replace(/^(\w)/, (c) => c.toLowerCase())}.${coachingLine(coaching.length)}`,
+    }
+  } catch (error) {
+    return { ...card, error: errorWords(error) }
+  }
+}
+
 /** Press a button: confirm first where it asks, run its action or client step, and answer the next state. */
 export async function press(card, buttonId, { run, client, values = {}, session = createCardSession() } = {}) {
+  const coach = /^coach:(keep|discard):(.+)$/.exec(String(buttonId))
+  if (coach) return pressCoaching(card, coach[2], coach[1], { run })
   if (card.confirming) {
     if (buttonId === 'no') return { ...card, confirming: null }
     if (buttonId !== 'yes') return card
@@ -451,7 +495,7 @@ async function newCodeForSlate(card, input, { run, session }) {
 /** Every action a card here may run (for the parity test and the runner's allow list). */
 export const CARD_ACTIONS = Object.freeze([
   'invites.email', 'invites.approveEmail', 'invites.declineEmail', 'slates.issueInvite', 'slates.revokeInvite', 'invites.protect',
-  'presentations.create', 'presentations.live.start', 'presentations.live.move', 'presentations.live.end',
+  'presentations.create', 'presentations.coach', 'presentations.live.start', 'presentations.live.move', 'presentations.live.end',
   'rooms.open', 'rooms.showJoinCard', 'rooms.rotateCode', 'rooms.lock', 'rooms.unlock', 'rooms.end',
   'rooms.ask', 'rooms.openActivity', 'rooms.results', 'rooms.reveal', 'huddle.link',
 ])

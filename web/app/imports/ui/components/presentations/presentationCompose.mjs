@@ -14,6 +14,7 @@ import { groupNotes } from './presentationPlan.mjs'
 import { pollPart, roomDrawingKey } from '../../../api/common/rooms/layout.mjs'
 import { rotatedBounds } from './presentationFraming.mjs'
 import { phraseOf, voiceCaption, voiceKicker } from './presentationVoice.mjs'
+import { autoFixDirection, betterQuality, presentationQuality, qualityFeedback } from '../../../api/common/presentation-quality.mjs'
 
 export const DECK_VERSION = 4
 export const LAYOUTS = ['title', 'overview', 'dive', 'hero', 'treeBuild', 'trace', 'sweep', 'group', 'bigNumber', 'quote', 'split', 'compare', 'focus', 'cover', 'finale']
@@ -1736,13 +1737,28 @@ export function withLanes(direction, scenes, layout) {
  * What a deck saves: its direction (lanes first), its style and the steps it plays (the deck's
  * steps as viewpoints). `direction` is the AI's (normalized) or null for the local one.
  */
-export function deckRecord({ layout, direction = null, style = null, name = '', scenes = [] }) {
+export function deckRecord({ layout, direction = null, style = null, name = '', scenes = [], recompose = false, prepare = (dir) => dir }) {
   const base = direction ? normalizeDirection(direction, layout, { name }) : localDirection(layout, { name, scenes })
   const directed = withLanes(base, scenes, layout)
   const ref = cleanStyleRef(style || directed.style)
   const deck = composeDeck(layout, directed, { style: ref })
-  return { direction: { ...directed, style: ref }, style: ref, viewpoints: deck.steps }
+  const quality = deckQuality(deck, ref)
+  const record = { direction: { ...directed, style: ref }, style: ref, viewpoints: deck.steps, quality }
+  // The quality bar (presentation-quality.mjs): a deck that misses it gets one automatic recompose with its failures
+  // as feedback (each automatic suggestion kept), and keeps the recompose only when it misses less. A workshop's
+  // lanes are the host's own order: they are never recomposed. Whatever still fails is coaching, never a refusal.
+  if (!recompose || quality.ok || scenes?.length || !quality.coaching.some((entry) => entry.auto)) return record
+  const fixed = autoFixDirection(directed, quality)
+  if (fixed === directed) return record
+  const again = prepare(normalizeDirection({ ...fixed, style: ref }, layout, { name }))
+  const recomposed = composeDeck(layout, again, { style: ref })
+  const checked = deckQuality(recomposed, ref)
+  if (!betterQuality(checked, quality)) return { ...record, quality: { ...quality, feedback: qualityFeedback(quality) } }
+  return { direction: { ...again, style: ref }, style: ref, viewpoints: recomposed.steps, quality: { ...checked, recomposed: true, feedback: qualityFeedback(quality) } }
 }
+
+/** A composed deck held to the quality bar (presentation-quality.mjs), in the style it plays in. */
+export const deckQuality = (deck, style = deck?.style) => presentationQuality({ deck, style })
 
 /** The steps as viewpoints a presenter plays (the deck's steps, with the narrative its captions). */
 export const deckViewpoints = (deck) => deck.steps.map((step) => ({ ...step }))

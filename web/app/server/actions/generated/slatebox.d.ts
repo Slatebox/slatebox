@@ -9122,6 +9122,80 @@ declare namespace slatebox.presence {
 }
 
 declare namespace slatebox.presentations {
+  /** Keep a suggestion. Keep one suggestion from your latest presentation's checklist (presentations.get answers it: checklist.coaching, each with an id such as "spotlight:3"): a step made a spotlight, a hero shot or another layout so the deck does not repeat itself, its words cut to the budget, a style worn, or a title and an ending added. The deck is composed again with the change; a deck the slate wears is worn again (slates.undo takes it back). The bar coaches, never refuses: leave a suggestion you do not want. Answers the deck with its new checklist. @scope slates:write */
+  function coach(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    /** The suggestion to keep: its id in checklist.coaching. (1–64 characters) */
+    coachId: string;
+  }): Promise<({
+    presentationId: string;
+    version?: number;
+    name?: string;
+    published?: boolean;
+    /** The style it plays in. */
+    style: "voyage" | "stage" | "editorial" | "neon" | "sketch" | "blueprint" | "journey" | "calm" | null;
+    /** Every style it can play in. */
+    styles?: string[];
+    steps: Array<{
+      step: number;
+      layout: "title" | "overview" | "dive" | "hero" | "treeBuild" | "trace" | "sweep" | "group" | "bigNumber" | "quote" | "split" | "compare" | "focus" | "cover" | "finale";
+      kicker?: string;
+      caption: string;
+      /** How many of the slate's notes the step shows. */
+      notes?: number;
+      /** The notes the step shows (their ids on the slate). */
+      nodeIds?: string[];
+      /** What the camera frames, in canvas units (null when the step frames nothing on the slate as it is now). */
+      box?: {
+        x?: number;
+        y?: number;
+        width?: number;
+        height?: number;
+        [key: string]: unknown;
+      } | null;
+      /** How much of the screen the box fills (0 to 1). */
+      fill?: number;
+      /** Notes of the style hidden on this step (a caption or card of another step). */
+      hide?: string[];
+      /** How long the step usually shows, in milliseconds. */
+      duration?: number;
+      /** What the presenter says on this step (your own deck only; never shown to the audience). */
+      speakerNotes?: string;
+      [key: string]: unknown;
+    }>;
+    /** The presentation quality bar: varied layouts, a camera that moves (push-in, pull-back, pan), a style on the slate, no step that is only the whole diagram with a caption, a word budget per step, a title step and an end step. It coaches, never refuses: coaching lists what to change, and presentations.coach keeps a suggestion by its id. */
+    checklist?: {
+      /** True when the deck meets every item. */
+      ok?: boolean;
+      passed?: number;
+      total?: number;
+      /** True when Slatebox recomposed the deck once to meet more of the bar. */
+      recomposed?: boolean;
+      items?: Array<{
+        id: string;
+        label: string;
+        pass: boolean;
+        detail?: string;
+        fixHint?: string;
+        [key: string]: unknown;
+      }>;
+      /** What would make the deck more striking, each a yes-or-no question (Ask Slatebox shows them with Keep and Discard). */
+      coaching?: Array<{
+        id: string;
+        /** The step it is about, counted from 1 (0: the whole deck). */
+        step?: number;
+        ask: string;
+        item?: string;
+        [key: string]: unknown;
+      }>;
+      [key: string]: unknown;
+    } | null;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.presentations {
   /** Present. Create a presentation of a slate with the planner the Present button uses: the AI (feature presentation, counted like other AI use) groups the notes into steps and chooses each step's layout, kicker and caption, played on the live canvas with camera moves. Optional: a style (voyage, stage, editorial, neon, sketch, blueprint, journey, calm), a palette (3 to 6 colors) and a brief (what to focus on). Needs edit access to the slate. Each call plans a new version; mode "preview" plans and returns the steps and saves nothing. Returns the presentation id, its steps and a link that opens the slate and plays it. @scope slates:write @modes save|preview @openWorld */
   function create(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
@@ -9171,6 +9245,33 @@ declare namespace slatebox.presentations {
       speakerNotes?: string;
       [key: string]: unknown;
     }>;
+    /** The presentation quality bar: varied layouts, a camera that moves (push-in, pull-back, pan), a style on the slate, no step that is only the whole diagram with a caption, a word budget per step, a title step and an end step. It coaches, never refuses: coaching lists what to change, and presentations.coach keeps a suggestion by its id. */
+    checklist?: {
+      /** True when the deck meets every item. */
+      ok?: boolean;
+      passed?: number;
+      total?: number;
+      /** True when Slatebox recomposed the deck once to meet more of the bar. */
+      recomposed?: boolean;
+      items?: Array<{
+        id: string;
+        label: string;
+        pass: boolean;
+        detail?: string;
+        fixHint?: string;
+        [key: string]: unknown;
+      }>;
+      /** What would make the deck more striking, each a yes-or-no question (Ask Slatebox shows them with Keep and Discard). */
+      coaching?: Array<{
+        id: string;
+        /** The step it is about, counted from 1 (0: the whole deck). */
+        step?: number;
+        ask: string;
+        item?: string;
+        [key: string]: unknown;
+      }>;
+      [key: string]: unknown;
+    } | null;
     /** Opens the slate and plays this presentation (null in a preview). */
     link: string | null;
     /** True when Slatebox grouped the notes itself because the AI could not plan the slate; reason says why. */
@@ -9221,6 +9322,33 @@ declare namespace slatebox.presentations {
       speakerNotes?: string;
       [key: string]: unknown;
     }>;
+    /** The presentation quality bar: varied layouts, a camera that moves (push-in, pull-back, pan), a style on the slate, no step that is only the whole diagram with a caption, a word budget per step, a title step and an end step. It coaches, never refuses: coaching lists what to change, and presentations.coach keeps a suggestion by its id. */
+    checklist?: {
+      /** True when the deck meets every item. */
+      ok?: boolean;
+      passed?: number;
+      total?: number;
+      /** True when Slatebox recomposed the deck once to meet more of the bar. */
+      recomposed?: boolean;
+      items?: Array<{
+        id: string;
+        label: string;
+        pass: boolean;
+        detail?: string;
+        fixHint?: string;
+        [key: string]: unknown;
+      }>;
+      /** What would make the deck more striking, each a yes-or-no question (Ask Slatebox shows them with Keep and Discard). */
+      coaching?: Array<{
+        id: string;
+        /** The step it is about, counted from 1 (0: the whole deck). */
+        step?: number;
+        ask: string;
+        item?: string;
+        [key: string]: unknown;
+      }>;
+      [key: string]: unknown;
+    } | null;
     [key: string]: unknown;
   }>;
 }
@@ -9383,6 +9511,33 @@ declare namespace slatebox.presentations {
       speakerNotes?: string;
       [key: string]: unknown;
     }>;
+    /** The presentation quality bar: varied layouts, a camera that moves (push-in, pull-back, pan), a style on the slate, no step that is only the whole diagram with a caption, a word budget per step, a title step and an end step. It coaches, never refuses: coaching lists what to change, and presentations.coach keeps a suggestion by its id. */
+    checklist?: {
+      /** True when the deck meets every item. */
+      ok?: boolean;
+      passed?: number;
+      total?: number;
+      /** True when Slatebox recomposed the deck once to meet more of the bar. */
+      recomposed?: boolean;
+      items?: Array<{
+        id: string;
+        label: string;
+        pass: boolean;
+        detail?: string;
+        fixHint?: string;
+        [key: string]: unknown;
+      }>;
+      /** What would make the deck more striking, each a yes-or-no question (Ask Slatebox shows them with Keep and Discard). */
+      coaching?: Array<{
+        id: string;
+        /** The step it is about, counted from 1 (0: the whole deck). */
+        step?: number;
+        ask: string;
+        item?: string;
+        [key: string]: unknown;
+      }>;
+      [key: string]: unknown;
+    } | null;
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }

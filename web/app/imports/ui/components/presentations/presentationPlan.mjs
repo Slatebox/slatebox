@@ -4,6 +4,7 @@
 import { layoutNotes, rotatedBounds } from './presentationFraming.mjs'
 import { presentationNodeParts } from './presentationRuntime.mjs'
 import { roomDrawingKey } from '../../../api/common/rooms/layout.mjs'
+import { presentationQuality } from '../../../api/common/presentation-quality.mjs'
 
 /**
  * Decks planned by this planner. An older deck is planned again: one note per step (1), an AI
@@ -568,4 +569,22 @@ export function planFailureReason(failure) {
   if (/is not configured/i.test(message)) return 'Slatebox\'s planner is not set up on this server.'
   if (/returned no (viewpoints|presentation)/i.test(message)) return 'Slatebox returned no plan.'
   return message.replace(/^Sorry, I ran into a problem\.\s*/i, '') || 'Slatebox did not answer.'
+}
+
+/**
+ * A plan held to the quality bar (presentation-quality.mjs) as it plays: plain viewpoints over the slate's own notes
+ * (an automatic plan, a workshop's lanes, a slate of a note or two). Such a plan has no style, no title and no ending
+ * of its own, so it is coached toward a styled deck (Ask Slatebox: Keep or Discard), never refused.
+ * `plan`: the plan ({ viewpoints }) or its viewpoints. → presentationQuality's result.
+ */
+export function planQuality(plan, layout = null, { style = null } = {}) {
+  const viewpoints = Array.isArray(plan) ? plan : Array.isArray(plan?.viewpoints) ? plan.viewpoints : []
+  const notes = layout ? layoutNotes(layout).size : undefined
+  const result = presentationQuality({ steps: viewpoints, style, ...(notes ? { notes } : {}) })
+  if (result.ok) return result
+  // A plain plan has no art direction to change a step of: its coaching is to compose it as a styled deck (a title,
+  // push-ins, varied layouts and an ending, all at once), and the style to wear.
+  // (Slatebox picks the style that fits the slate, as Present does)
+  const compose = { id: 'compose', item: result.items.find((entry) => !entry.pass)?.id || 'title-step', step: 0, index: -1, ask: 'Make it a styled deck, with a title, close-ups and an ending?', change: { kind: 'compose' }, auto: false }
+  return { ...result, coaching: [compose] }
 }

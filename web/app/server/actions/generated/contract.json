@@ -25417,6 +25417,83 @@
               ]
             }
           },
+          "checklist": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The presentation quality bar: varied layouts, a camera that moves (push-in, pull-back, pan), a style on the slate, no step that is only the whole diagram with a caption, a word budget per step, a title step and an end step. It coaches, never refuses: coaching lists what to change, and presentations.coach keeps a suggestion by its id.",
+            "properties": {
+              "ok": {
+                "type": "boolean",
+                "description": "True when the deck meets every item."
+              },
+              "passed": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "integer"
+              },
+              "recomposed": {
+                "type": "boolean",
+                "description": "True when Slatebox recomposed the deck once to meet more of the bar."
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "pass": {
+                      "type": "boolean"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "fixHint": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "label",
+                    "pass"
+                  ]
+                }
+              },
+              "coaching": {
+                "type": "array",
+                "description": "What would make the deck more striking, each a yes-or-no question (Ask Slatebox shows them with Keep and Discard).",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "step": {
+                      "type": "integer",
+                      "description": "The step it is about, counted from 1 (0: the whole deck)."
+                    },
+                    "ask": {
+                      "type": "string"
+                    },
+                    "item": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "ask"
+                  ]
+                }
+              }
+            }
+          },
           "link": {
             "type": [
               "string",
@@ -25624,6 +25701,83 @@
                 "layout",
                 "caption"
               ]
+            }
+          },
+          "checklist": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The presentation quality bar: varied layouts, a camera that moves (push-in, pull-back, pan), a style on the slate, no step that is only the whole diagram with a caption, a word budget per step, a title step and an end step. It coaches, never refuses: coaching lists what to change, and presentations.coach keeps a suggestion by its id.",
+            "properties": {
+              "ok": {
+                "type": "boolean",
+                "description": "True when the deck meets every item."
+              },
+              "passed": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "integer"
+              },
+              "recomposed": {
+                "type": "boolean",
+                "description": "True when Slatebox recomposed the deck once to meet more of the bar."
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "pass": {
+                      "type": "boolean"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "fixHint": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "label",
+                    "pass"
+                  ]
+                }
+              },
+              "coaching": {
+                "type": "array",
+                "description": "What would make the deck more striking, each a yes-or-no question (Ask Slatebox shows them with Keep and Discard).",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "step": {
+                      "type": "integer",
+                      "description": "The step it is about, counted from 1 (0: the whole deck)."
+                    },
+                    "ask": {
+                      "type": "string"
+                    },
+                    "item": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "ask"
+                  ]
+                }
+              }
             }
           }
         },
@@ -25849,6 +26003,83 @@
                 "caption"
               ]
             }
+          },
+          "checklist": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The presentation quality bar: varied layouts, a camera that moves (push-in, pull-back, pan), a style on the slate, no step that is only the whole diagram with a caption, a word budget per step, a title step and an end step. It coaches, never refuses: coaching lists what to change, and presentations.coach keeps a suggestion by its id.",
+            "properties": {
+              "ok": {
+                "type": "boolean",
+                "description": "True when the deck meets every item."
+              },
+              "passed": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "integer"
+              },
+              "recomposed": {
+                "type": "boolean",
+                "description": "True when Slatebox recomposed the deck once to meet more of the bar."
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "pass": {
+                      "type": "boolean"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "fixHint": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "label",
+                    "pass"
+                  ]
+                }
+              },
+              "coaching": {
+                "type": "array",
+                "description": "What would make the deck more striking, each a yes-or-no question (Ask Slatebox shows them with Keep and Discard).",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "step": {
+                      "type": "integer",
+                      "description": "The step it is about, counted from 1 (0: the whole deck)."
+                    },
+                    "ask": {
+                      "type": "string"
+                    },
+                    "item": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "ask"
+                  ]
+                }
+              }
+            }
           }
         },
         "required": [
@@ -25865,6 +26096,290 @@
           "readOnlyHint": false,
           "destructiveHint": true,
           "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "presentations.coach",
+      "title": "Keep a suggestion",
+      "description": "Keep one suggestion from your latest presentation's checklist (presentations.get answers it: checklist.coaching, each with an id such as \"spotlight:3\"): a step made a spotlight, a hero shot or another layout so the deck does not repeat itself, its words cut to the budget, a style worn, or a title and an ending added. The deck is composed again with the change; a deck the slate wears is worn again (slates.undo takes it back). The bar coaches, never refuses: leave a suggestion you do not want. Answers the deck with its new checklist.",
+      "action": "presentations.coach",
+      "toolset": "presenting",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "slates:write",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/slates/{shareId}/presentation/coach",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "coachId"
+        ],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "coachId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[a-z]+(:[a-z0-9-]+)?$",
+            "description": "The suggestion to keep: its id in checklist.coaching."
+          }
+        },
+        "required": [
+          "shareId",
+          "coachId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "presentationId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "published": {
+            "type": "boolean"
+          },
+          "style": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "voyage",
+              "stage",
+              "editorial",
+              "neon",
+              "sketch",
+              "blueprint",
+              "journey",
+              "calm",
+              null
+            ],
+            "description": "The style it plays in."
+          },
+          "styles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Every style it can play in."
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "step": {
+                  "type": "integer"
+                },
+                "layout": {
+                  "type": "string",
+                  "enum": [
+                    "title",
+                    "overview",
+                    "dive",
+                    "hero",
+                    "treeBuild",
+                    "trace",
+                    "sweep",
+                    "group",
+                    "bigNumber",
+                    "quote",
+                    "split",
+                    "compare",
+                    "focus",
+                    "cover",
+                    "finale"
+                  ]
+                },
+                "kicker": {
+                  "type": "string"
+                },
+                "caption": {
+                  "type": "string"
+                },
+                "notes": {
+                  "type": "integer",
+                  "description": "How many of the slate's notes the step shows."
+                },
+                "nodeIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The notes the step shows (their ids on the slate)."
+                },
+                "box": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "description": "What the camera frames, in canvas units (null when the step frames nothing on the slate as it is now).",
+                  "properties": {
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    },
+                    "width": {
+                      "type": "number"
+                    },
+                    "height": {
+                      "type": "number"
+                    }
+                  }
+                },
+                "fill": {
+                  "type": "number",
+                  "description": "How much of the screen the box fills (0 to 1)."
+                },
+                "hide": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Notes of the style hidden on this step (a caption or card of another step)."
+                },
+                "duration": {
+                  "type": "integer",
+                  "description": "How long the step usually shows, in milliseconds."
+                },
+                "speakerNotes": {
+                  "type": "string",
+                  "description": "What the presenter says on this step (your own deck only; never shown to the audience)."
+                }
+              },
+              "required": [
+                "step",
+                "layout",
+                "caption"
+              ]
+            }
+          },
+          "checklist": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The presentation quality bar: varied layouts, a camera that moves (push-in, pull-back, pan), a style on the slate, no step that is only the whole diagram with a caption, a word budget per step, a title step and an end step. It coaches, never refuses: coaching lists what to change, and presentations.coach keeps a suggestion by its id.",
+            "properties": {
+              "ok": {
+                "type": "boolean",
+                "description": "True when the deck meets every item."
+              },
+              "passed": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "integer"
+              },
+              "recomposed": {
+                "type": "boolean",
+                "description": "True when Slatebox recomposed the deck once to meet more of the bar."
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "pass": {
+                      "type": "boolean"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "fixHint": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "label",
+                    "pass"
+                  ]
+                }
+              },
+              "coaching": {
+                "type": "array",
+                "description": "What would make the deck more striking, each a yes-or-no question (Ask Slatebox shows them with Keep and Discard).",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "step": {
+                      "type": "integer",
+                      "description": "The step it is about, counted from 1 (0: the whole deck)."
+                    },
+                    "ask": {
+                      "type": "string"
+                    },
+                    "item": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "ask"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "presentationId",
+          "style",
+          "steps"
+        ]
+      },
+      "tool": {
+        "name": "keep_presentation_suggestion",
+        "title": "Keep a presentation suggestion",
+        "description": "Keep one suggestion from your presentation's checklist (checklist.coaching in create_presentation and get_presentation): a step made a spotlight or another layout, its words cut, a style, a title and an ending. The deck is composed again with the change.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
           "openWorldHint": false
         }
       }
@@ -37389,6 +37904,7 @@
               "feedback.replied",
               "feedback.deleted",
               "feedback.centralChanged",
+              "telemetry.changed",
               "cloudConnect.paired",
               "cloudConnect.disconnected",
               "cloudConnect.removedByCloud",
@@ -37923,6 +38439,7 @@
               "feedback.replied",
               "feedback.deleted",
               "feedback.centralChanged",
+              "telemetry.changed",
               "cloudConnect.paired",
               "cloudConnect.disconnected",
               "cloudConnect.removedByCloud",

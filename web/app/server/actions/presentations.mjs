@@ -20,8 +20,63 @@ import { slateViewModel } from '../mcp/slate-view.mjs'
 import { DECK_FORMATS, exportDeckFile } from '../common/slate-export.mjs'
 import { deliverExport, EXPORT_TOOLSET, exportFileOutput, exportProblem, runExport } from './slate-export.mjs'
 import { MAX_SPEAKER_NOTE_CHARS, MAX_SPEAKER_NOTE_STEPS, notesForSteps, withNotes } from '../../imports/api/common/speaker-notes.mjs'
+import { applyCoaching, checklistOf, presentationQuality } from '../../imports/api/common/presentation-quality.mjs'
+import { composeDeck, deckQuality } from '../../imports/ui/components/presentations/presentationCompose.mjs'
+import { pushInDeckRecord } from '../../imports/ui/components/presentations/presentationPushIns.mjs'
+import { planQuality } from '../../imports/ui/components/presentations/presentationPlan.mjs'
+import { playsWornStyle } from '../../imports/ui/components/presentations/presentationBake.mjs'
 
 const hex = { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' }
+
+// The quality bar's checklist (presentation-quality.mjs), as every presentation result carries it: an outside agent
+// reads what its deck misses and keeps a suggestion by its id (presentations.coach), or improves the deck its own way.
+const checklistOutput = {
+  type: ['object', 'null'],
+  description: 'The presentation quality bar: varied layouts, a camera that moves (push-in, pull-back, pan), a style on the slate, no step that is only the whole diagram with a caption, a word budget per step, a title step and an end step. It coaches, never refuses: coaching lists what to change, and presentations.coach keeps a suggestion by its id.',
+  properties: {
+    ok: { type: 'boolean', description: 'True when the deck meets every item.' },
+    passed: { type: 'integer' },
+    total: { type: 'integer' },
+    recomposed: { type: 'boolean', description: 'True when Slatebox recomposed the deck once to meet more of the bar.' },
+    items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { id: { type: 'string' }, label: { type: 'string' }, pass: { type: 'boolean' }, detail: { type: 'string' }, fixHint: { type: 'string' } },
+        required: ['id', 'label', 'pass'],
+      },
+    },
+    coaching: {
+      type: 'array',
+      description: 'What would make the deck more striking, each a yes-or-no question (Ask Slatebox shows them with Keep and Discard).',
+      items: {
+        type: 'object',
+        properties: { id: { type: 'string' }, step: { type: 'integer', description: 'The step it is about, counted from 1 (0: the whole deck).' }, ask: { type: 'string' }, item: { type: 'string' } },
+        required: ['id', 'ask'],
+      },
+    },
+  },
+}
+
+const parsedLayout = (value) => {
+  if (typeof value !== 'string') return value && typeof value === 'object' ? value : null
+  try { return JSON.parse(value) } catch { return null }
+}
+
+// The bar over a saved deck: the checklist kept with it when it was made or restyled, else the bar over its steps as
+// saved (an older deck), the slate's worn style counted.
+export function qualityOf(row, slate = null) {
+  if (Array.isArray(row?.quality?.items)) return row.quality
+  if (!row) return null
+  if (row.direction?.steps && !playsWornStyle(row)) {
+    const layout = parsedLayout(row.presentationData)
+    if (layout?.nodes) {
+      try { return deckQuality(composeDeck(layout, row.direction, { style: row.style || row.direction.style }), row.style || row.direction.style) } catch { /* the steps as saved, below */ }
+    }
+  }
+  if (!row.direction?.steps && !playsWornStyle(row)) return planQuality(row.viewpoints || [], parsedLayout(row.presentationData), { style: row.style ?? null })
+  return presentationQuality({ steps: playsWornStyle(row) ? row.deck.steps : row.viewpoints || [], style: row.style ?? row.deck?.style ?? null, slateStyle: slate?.options?.style ?? null })
+}
 
 const deckOutput = {
   type: 'object',
@@ -56,6 +111,7 @@ const deckOutput = {
         required: ['step', 'layout', 'caption'],
       },
     },
+    checklist: checklistOutput,
   },
   required: ['presentationId', 'style', 'steps'],
 }
@@ -105,6 +161,7 @@ export const deckSummary = (row, slate = null, { withNotes: ownNotes = false } =
         ...(said && { speakerNotes: said[index] || '' }),
       }
     }),
+    checklist: checklistOf(qualityOf(row, slate)),
   }
 }
 
@@ -260,57 +317,121 @@ export const presentationsSetStyle = defineAction({
   load: loadSlate(true),
   tool: { name: 'style_presentation', title: 'Restyle a presentation', description: 'Put another style (voyage, stage, editorial, neon, sketch, blueprint, journey, calm) on a slate and its presentation, keeping its steps. The slate itself wears it: its background, its notes\' look, and the style\'s title cards, captions and art as real notes on the canvas; Present only plays the slate. undo_my_edit takes it back.', annotations: { destructiveHint: true } },
   async handler(principal, input, ctx) {
-    const { deps } = ctx
-    const slate = ctx.resource
-    const row = await deckOf(deps, input.shareId, principal)
+    const row = await deckOf(ctx.deps, input.shareId, principal)
     if (!row?.direction?.steps) throw problem(409, 'conflict', 'This presentation has no art direction to restyle. Open the slate and press Present to plan it again.')
     const overrides = input.palette ? { palette: input.palette } : {}
     const styleRef = Object.keys(overrides).length ? { id: input.style, overrides } : { id: input.style }
-    const extra = await asAgentWearing(principal, slate, ctx)
-    // The slate IS the presentation: the style goes on the slate as stored (inside the save core, so a
-    // person's save that lands first is built on), and the deck is the camera over it. One edit of the
-    // caller's own: slates.undo takes the whole style back.
-    let worn = null
-    let before = null
-    let undoable = null
-    if (typeof deps.saveCore?.save !== 'function') throw problem(503, 'unavailable', 'Styles cannot be worn on this server.')
-    let saved
-    try {
-      saved = await deps.saveCore.save({
-        slateId: slate._id,
-        actor: principal,
-        source: 'operations',
-        expectedRevision: slate.revision ?? 0,
-        conditions: { userId: slate.userId, orgId: slate.orgId ?? null, ...sharedSaveConditions(slate, principal.userId) },
-        build(current) {
-          before = current
-          worn = wearDeckOnSlate(current, row, styleRef)
-          if (!worn) throw problem(409, 'conflict', 'There is nothing on this slate to wear a style on.')
-          // Each line is kept on its own (defaultLineColor, put back, would recolor every line).
-          undoable = undoRecord(current, worn.slate, ['background', 'style'])
-          return { set: wornSlateSet(worn.slate) }
-        },
-      })
-    } catch (error) {
-      if (error?.status && error?.code) throw error
-      if (error?.code === 'slate_changed' || error?.code === 'save_refused')
-        throw problem(409, 'slate_changed', 'The slate changed while the style was being worn. Refresh and retry.')
-      throw error
+    return wearOnSlate(principal, ctx, row, styleRef, { message: `Wore the ${input.style} style on the slate: its canvas background, its notes' look and its art.` })
+  },
+})
+
+// A deck worn on the slate itself (the slate IS the presentation): inside the save core, so a person's save that
+// lands first is built on, and the deck is the camera over it. One edit of the caller's own: slates.undo takes the
+// whole style back. `remix: false` wears the direction as given (a kept suggestion), not remixed for the style.
+async function wearOnSlate(principal, ctx, row, styleRef, { message, remix = true } = {}) {
+  const { deps } = ctx
+  const slate = ctx.resource
+  const extra = await asAgentWearing(principal, slate, ctx)
+  let worn = null
+  let before = null
+  let undoable = null
+  if (typeof deps.saveCore?.save !== 'function') throw problem(503, 'unavailable', 'Styles cannot be worn on this server.')
+  let saved
+  try {
+    saved = await deps.saveCore.save({
+      slateId: slate._id,
+      actor: principal,
+      source: 'operations',
+      expectedRevision: slate.revision ?? 0,
+      conditions: { userId: slate.userId, orgId: slate.orgId ?? null, ...sharedSaveConditions(slate, principal.userId) },
+      build(current) {
+        before = current
+        worn = wearDeckOnSlate(current, row, styleRef, { remix })
+        if (!worn) throw problem(409, 'conflict', 'There is nothing on this slate to wear a style on.')
+        // Each line is kept on its own (defaultLineColor, put back, would recolor every line).
+        undoable = undoRecord(current, worn.slate, ['background', 'style'])
+        return { set: wornSlateSet(worn.slate) }
+      },
+    })
+  } catch (error) {
+    if (error?.status && error?.code) throw error
+    if (error?.code === 'slate_changed' || error?.code === 'save_refused')
+      throw problem(409, 'slate_changed', 'The slate changed while the style was being worn. Refresh and retry.')
+    throw error
+  }
+  const now = ctx.now ? ctx.now() : Date.now()
+  if (deps.operationRuns?.insertAsync && undoable) {
+    await deps.operationRuns.insertAsync({
+      userId: principal.userId, tokenId: principal.tokenId, slateId: slate._id, slateShareId: slate.shareId, idempotencyKey: null,
+      revision: saved.revision, plan: { message, operations: [] }, userMessage: message, report: {},
+      response: { ok: true, shareId: slate.shareId, revision: saved.revision, message, operations: [], report: {}, mode: 'save' },
+      undoable, undoneBy: null, createdAt: now, expiresAt: runExpiry(now),
+    })
+  }
+  if (extra.onApplied) await extra.onApplied({ before, after: worn.slate, revision: saved.revision })
+  await showAgent(principal, slate, { message, report: { targets: worn.deck.steps[0]?.nodeIds || [] } }, deps)
+  await deps.savePresentation(row._id, worn.change)
+  return deckSummary({ ...row, ...worn.change }, worn.slate, { withNotes: true })
+}
+
+// Keep one suggestion of the quality bar's coaching (Ask Slatebox's Keep, or an outside agent improving its deck): the
+// deck's art direction with the change made, composed again. A deck the slate wears is worn again (one edit of the
+// caller's own, slates.undo takes it back); any other deck is recomposed and saved. Discard needs no call.
+export const presentationsCoach = defineAction({
+  id: 'presentations.coach',
+  title: 'Keep a suggestion',
+  description:
+    'Keep one suggestion from your latest presentation\'s checklist (presentations.get answers it: checklist.coaching, each with an id such as "spotlight:3"): a step made a spotlight, a hero shot or another layout so the deck does not repeat itself, its words cut to the budget, a style worn, or a title and an ending added. The deck is composed again with the change; a deck the slate wears is worn again (slates.undo takes it back). The bar coaches, never refuses: leave a suggestion you do not want. Answers the deck with its new checklist.',
+  toolset: 'presenting',
+  kind: 'write',
+  scope: 'slates:write',
+  principals: ['agent'],
+  idempotency: 'optional',
+  mounts: { http: { method: 'POST', path: '/slates/{shareId}/presentation/coach', operationId: 'keepPresentationSuggestion' } },
+  input: {
+    type: 'object',
+    properties: {
+      shareId: shareIdInput,
+      coachId: { type: 'string', minLength: 1, maxLength: 64, pattern: '^[a-z]+(:[a-z0-9-]+)?$', description: 'The suggestion to keep: its id in checklist.coaching.' },
+    },
+    required: ['shareId', 'coachId'],
+    additionalProperties: false,
+  },
+  output: deckOutput,
+  load: loadSlate(true),
+  tool: { name: 'keep_presentation_suggestion', title: 'Keep a presentation suggestion', description: 'Keep one suggestion from your presentation\'s checklist (checklist.coaching in create_presentation and get_presentation): a step made a spotlight or another layout, its words cut, a style, a title and an ending. The deck is composed again with the change.' },
+  async handler(principal, input, ctx) {
+    const { deps } = ctx
+    const row = await deckOf(deps, input.shareId, principal)
+    if (!ownDeck(row, principal)) throw problem(404, 'not_found', 'You have no presentation of this slate to change. Create one (presentations.create).')
+    const open = qualityOf(row, ctx.resource)?.coaching || []
+    const suggestion = open.find((entry) => entry.id === input.coachId)
+    if (!suggestion) throw problem(409, 'conflict', 'That suggestion is not open any more. Read the checklist again (presentations.get) and keep one it lists.', { details: { reason: 'stale_suggestion', open: open.map((entry) => entry.id) } })
+    const change = suggestion.change || {}
+    const worn = playsWornStyle(row)
+    const layout = parsedLayout(row.presentationData)
+    // A plain plan (no art direction): Slatebox's own direction for the slate, with its push-ins, a title and an ending.
+    if (change.kind === 'compose' || (change.kind === 'style' && !row.direction?.steps)) {
+      if (!layout?.nodes) throw problem(409, 'conflict', 'This presentation was made before decks were composed. Open the slate and press Present to plan it again.')
+      const record = pushInDeckRecord({ layout, name: row.name || '', ...(change.style && { style: change.style }), recompose: true })
+      const set = { direction: record.direction, style: record.style, viewpoints: record.viewpoints, quality: record.quality }
+      await deps.savePresentation(row._id, set)
+      return deckSummary({ ...row, ...set }, ctx.resource, { withNotes: true })
     }
-    const message = `Wore the ${input.style} style on the slate: its canvas background, its notes' look and its art.`
-    const now = ctx.now ? ctx.now() : Date.now()
-    if (deps.operationRuns?.insertAsync && undoable) {
-      await deps.operationRuns.insertAsync({
-        userId: principal.userId, tokenId: principal.tokenId, slateId: slate._id, slateShareId: slate.shareId, idempotencyKey: null,
-        revision: saved.revision, plan: { message, operations: [] }, userMessage: message, report: {},
-        response: { ok: true, shareId: slate.shareId, revision: saved.revision, message, operations: [], report: {}, mode: 'save' },
-        undoable, undoneBy: null, createdAt: now, expiresAt: runExpiry(now),
-      })
+    if (!row.direction?.steps) throw problem(409, 'conflict', 'This presentation has no art direction to change. Open the slate and press Present to plan it again.')
+    if (change.kind === 'style') {
+      return wearOnSlate(principal, ctx, row, { id: change.style }, { message: `Wore the ${change.style} style on the slate, as the checklist suggested.` })
     }
-    if (extra.onApplied) await extra.onApplied({ before, after: worn.slate, revision: saved.revision })
-    await showAgent(principal, slate, { message, report: { targets: worn.deck.steps[0]?.nodeIds || [] } }, deps)
-    await deps.savePresentation(row._id, worn.change)
-    return deckSummary({ ...row, ...worn.change }, worn.slate, { withNotes: true })
+    const direction = applyCoaching(row.direction, suggestion)
+    if (direction === row.direction) throw problem(409, 'conflict', 'That suggestion no longer fits this presentation. Read the checklist again (presentations.get).', { details: { reason: 'stale_suggestion' } })
+    const ask = suggestion.ask.replace(/\?$/, '')
+    if (worn) return wearOnSlate(principal, ctx, { ...row, direction }, row.style || row.direction.style, { remix: false, message: `Kept a suggestion for the presentation: ${ask.charAt(0).toLowerCase()}${ask.slice(1)}.` })
+    if (!layout?.nodes) throw problem(409, 'conflict', 'This presentation was made before decks were composed. Open the slate and press Present to plan it again.')
+    const style = row.style || row.direction.style
+    const deck = composeDeck(layout, direction, { style })
+    const set = { direction, viewpoints: deck.steps, quality: deckQuality(deck, style) }
+    await deps.savePresentation(row._id, set)
+    return deckSummary({ ...row, ...set }, ctx.resource, { withNotes: true })
   },
 })
 
@@ -498,4 +619,4 @@ export const presentationsExport = defineAction({
   },
 })
 
-export default [presentationsCreate, presentationsGet, presentationsSetStyle, presentationsSetNotes, presentationsExport]
+export default [presentationsCreate, presentationsGet, presentationsSetStyle, presentationsCoach, presentationsSetNotes, presentationsExport]
