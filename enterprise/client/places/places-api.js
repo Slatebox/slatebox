@@ -28,7 +28,8 @@ export const placesApi = {
   async list({ shareId, place }) {
     try {
       // discover: up to the place's count of "Connect X" rows for agents not connected yet.
-      const answer = await call('places.list', { shareId, place, discover: true })
+      // a place not on a slate (Library > Recipes) is listed by its own method, with no shareId
+      const answer = shareId ? await call('places.list', { shareId, place, discover: true }) : await call('places.listLibrary', { discover: true })
       const entries = Array.isArray(answer) ? answer : Array.isArray(answer?.entries) ? answer.entries : []
       return { entries, hidden: Number.isInteger(answer?.hidden) ? answer.hidden : 0 }
     } catch (error) {

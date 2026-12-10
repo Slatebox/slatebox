@@ -68,8 +68,50 @@ export function readEntry(raw) {
     action: typeof raw.action === 'string' && /^[a-z][A-Za-z0-9]*(\.[a-z][A-Za-z0-9]*){1,3}$/.test(raw.action) ? raw.action : null,
     oneClick: raw.oneClick === true,
     client: text(raw.client, 40) || null,
+    pick: typeof raw.pick === 'string' && /^[a-z][A-Za-z0-9]*(\.[a-z][A-Za-z0-9]*){1,3}$/.test(raw.pick) ? raw.pick : null,
+    // A catalog recipe (Library > Recipes): its install wizard, on this origin only.
+    recipe: typeof raw.recipe === 'string' && /^[a-z0-9-]{1,40}$/.test(raw.recipe) ? raw.recipe : null,
+    href: typeof raw.href === 'string' && /^\/recipes\/install\/[a-z0-9-]{1,40}$/.test(raw.href) ? raw.href : null,
   }
 }
+
+/**
+ * What a click on a place row does, from the entry's own data (never its vendor):
+ *   unset    says it is not set up here, goes nowhere      connect  its Integrations page, with a way back
+ *   install  a catalog recipe's install wizard (Library > Recipes; the person turns it on there)
+ *   import   an import that picks from a connected tool: the host's picker (Import a diagram, focused on it)
+ *   oneClick the person's own one-click save              card     the entry's card, which waits for Approve
+ */
+export function placeClick(entry) {
+  if (!entry) return null
+  if (entry.state === 'unset') return 'unset'
+  if (entry.state === 'connect') return 'connect'
+  if (entry.recipe && entry.href) return 'install'
+  if (entry.verb === 'import' && entry.action) return 'import'
+  if (entry.oneClick && entry.state === 'ready') return 'oneClick'
+  return 'card'
+}
+
+/** A place's rows without the ones the host already draws with its own component (omit: entry ids). */
+export const withoutOwn = (entries, omit = []) => {
+  const skip = new Set(Array.isArray(omit) ? omit : [])
+  return (Array.isArray(entries) ? entries : []).filter((entry) => !skip.has(entry.id))
+}
+
+/**
+ * The note menu's rows (note.menu, selection only): what can run on the notes selected now. Nothing shows with
+ * nothing selected, and no Connect row ever shows there (its discover is 0).
+ */
+export const noteMenuRows = (entries, selection = []) => (Array.isArray(selection) && selection.length
+  ? (Array.isArray(entries) ? entries : []).filter((entry) => entry.state !== 'connect' && entry.state !== 'unset')
+  : [])
+
+// The words above a place's list, where its host draws one (Import a diagram, Library > Recipes).
+export const PLACE_LIST_WORDS = Object.freeze({
+  'import.from': Object.freeze({ title: 'From your connected tools', about: 'Bring in what a tool you connected has. It comes in as notes you can edit.', open: 'Import' }),
+  'library.recipe': Object.freeze({ title: 'For tools you connected', about: 'Recipes that keep a slate up to date from a tool you use. You pick, preview and turn each one on.', open: 'Set up' }),
+  'make.picture': Object.freeze({ title: 'Make with an agent', about: 'A picture from a tool you connected, made from what you select.', open: 'Make' }),
+})
 
 /** The entries one place shows, in the order it shows them: ready, then needs-see, then invite; the server's order within each. */
 export function placeEntries(list, place) {

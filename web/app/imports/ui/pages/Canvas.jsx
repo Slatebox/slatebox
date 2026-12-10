@@ -2317,6 +2317,7 @@ export default function Canvas() {
               <ImportDiagramDialog
                 open
                 picture={importOpen === 'picture'}
+                source={typeof importOpen === 'object' ? importOpen.source || null : null}
                 shareId={slate.current.shareId ?? id}
                 slate={slate.current}
                 // A slate that keeps its own drawing (a presentation, a board kind other than a workshop) takes no import.

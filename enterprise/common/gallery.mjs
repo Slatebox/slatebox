@@ -103,6 +103,12 @@ const LISTED = [
     group: 'dev',
     name: 'GitHub',
     url: 'https://api.githubcopilot.com/mcp/',
+    // Library > Recipes (library.recipe): the catalog recipes this tool keeps slates up to date with. A row opens the
+    // recipe's install wizard (connect inline, pick, preview, turn on); it runs and sends nothing by itself.
+    places: [
+      { place: 'library.recipe', key: 'github-architecture', recipe: 'github-architecture', label: 'Living architecture: code', lands: 'recipe' },
+      { place: 'library.recipe', key: 'github-infrastructure', recipe: 'github-infrastructure', label: 'Living architecture: infrastructure', lands: 'recipe' },
+    ],
     job: 'Code and issues',
     lands: 'Adds your commits, pull requests and issues as linked notes, and opens issues, comments and pull requests you approve.',
     try: 'My PRs to review',
@@ -168,6 +174,13 @@ const LISTED = [
     group: 'work',
     name: 'Linear',
     url: 'https://mcp.linear.app/mcp',
+    // Library > Recipes (library.recipe): the catalog recipes this tool keeps slates up to date with. A row opens the
+    // recipe's install wizard (connect inline, pick, preview, turn on); it runs and sends nothing by itself.
+    places: [
+      { place: 'library.recipe', key: 'linear-roadmap', recipe: 'linear-roadmap', label: 'Live roadmap from Linear', lands: 'recipe' },
+      { place: 'library.recipe', key: 'linear-cycle-board', recipe: 'linear-cycle-board', label: 'Cycle board from Linear', lands: 'recipe' },
+      { place: 'library.recipe', key: 'linear-release-map', recipe: 'linear-release-map', label: 'Release map from Linear and GitHub', lands: 'recipe' },
+    ],
     aliases: ['https://mcp.linear.app/mcp/readonly'],
     job: 'Issues',
     lands: 'Brings your team\'s issues and cycles onto the slate as linked notes, and files issues, comments and status changes you approve.',
@@ -1118,6 +1131,9 @@ export const NATIVE_CARDS = Object.freeze([
       { place: 'export.saveTo', key: 'gdocs', action: 'google.exportDoc', verb: 'doc', label: 'Google Docs', client: 'render', lands: 'file' },
       { place: 'export.saveTo', key: 'gslides', action: 'google.exportSlides', verb: 'deck', label: 'Google Slides', client: 'render', lands: 'file' },
       { place: 'present.menu', key: 'gslides-p', action: 'google.exportSlides', verb: 'deck', label: 'Make Google Slides', client: 'render', lands: 'link-note' },
+      // Library > Recipes: Google's catalog recipes (their install wizard; nothing runs from the row)
+      { place: 'library.recipe', key: 'google-sheet-board', recipe: 'google-sheet-board', label: 'Sheet-backed live board', lands: 'recipe' },
+      { place: 'library.recipe', key: 'google-design-doc', recipe: 'google-design-doc', label: 'Design doc to diagram', lands: 'recipe' },
     ],
   },
   {
@@ -1127,6 +1143,14 @@ export const NATIVE_CARDS = Object.freeze([
     group: 'workspace',
     name: 'Slack',
     url: NATIVE_ADDRESSES.slack,
+    // Library > Recipes (library.recipe): the catalog recipes this tool keeps slates up to date with. A row opens the
+    // recipe's install wizard (connect inline, pick, preview, turn on); it runs and sends nothing by itself.
+    places: [
+      { place: 'library.recipe', key: 'slack-decision-log', recipe: 'slack-decision-log', label: 'Decision log', lands: 'recipe' },
+      { place: 'library.recipe', key: 'slack-timeline', recipe: 'slack-timeline', label: 'Project timeline', lands: 'recipe' },
+      { place: 'library.recipe', key: 'slack-concepts', recipe: 'slack-concepts', label: 'Concept map', lands: 'recipe' },
+      { place: 'library.recipe', key: 'slack-digest', recipe: 'slack-digest', label: 'Weekly channel digest', lands: 'recipe' },
+    ],
     job: 'Team chat',
     lands: 'Brings Slack messages and threads onto the slate so decisions made in chat become notes, and posts messages and reactions you approve.',
     try: 'What did #launch decide about the pricing page this week?',

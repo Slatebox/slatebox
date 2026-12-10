@@ -65,7 +65,7 @@ import { quarantine, safeLink } from './results.mjs'
 import { actsWithoutAsking as actsByChoice, APPROVERS, CARD_LIMITS, cardLabel, cardText, failureOf, isApiToken, linkOf, previewOf, publicCard } from './outside.mjs'
 import { CONTEXT_LEVELS, packContext } from './context.mjs'
 import { knownWriteArgs, proposalOf, proposeKnownWrite, slateContent } from './write-proposal.mjs'
-import { entriesFor, entryTitle, matchSaveTo, parseEntryId, PLACE_FORMAT_SENDS, PLACE_IDS, PLACE_STATES, PLACES } from '../common/places.mjs'
+import { entriesFor, entryTitle, matchSaveTo, parseEntryId, PLACE_FORMAT_SENDS, PLACE_IDS, PLACE_STATES, PLACES, recipeInstallHref } from '../common/places.mjs'
 import { hrefFor, tileIdOf } from '../common/integrations-overview.mjs'
 import { createPlaceMemory, hiddenMemoryStore } from './place-memory.mjs'
 // The plan and layout words: the registry's (a version an administrator published, else the code's).
@@ -1399,6 +1399,7 @@ export function createConnectorService({
   async function placesList(principal, { shareId, place, discover = false }) {
     const at = PLACES[place]
     if (!at) refuse(400, 'invalid_request', 'That is not a place in Slatebox.')
+    if (!shareId && !at.slateless) refuse(400, 'invalid_request', `The ${at.where} is on a slate: give its shareId.`)
     const empty = { place, where: at.where, entries: [] }
     const rows = await placeRows(principal, { shareId, place, discover })
     if (!rows) return empty
@@ -1425,13 +1426,20 @@ export function createConnectorService({
    * Ask Slatebox) looks among all of them, so a vendor named in words is found past the place's caps.
    */
   async function placeRows(principal, { shareId, place, discover = false }) {
-    const found = await requireReader(principal, shareId)
-    if (!signedInPerson(principal) || !found.canEdit || principal.connector) return null
-    const slate = found.slate
-    const setting = await outsideAgentsOf(slate)
-    if (setting === 'off' || (setting === 'owner' && slate.userId !== principal.userId)) return null
-    if (await suggestions.paused?.(slate)) return null
-    const live = (await connections.find({ slateId: slate._id, status: { $ne: 'removed' } })).filter((doc) => doc.ownerId === principal.userId)
+    // A place that is not on a slate (Library > Recipes) asks for none: only who is asking counts there.
+    const slateless = PLACES[place]?.slateless === true && !shareId
+    let live = []
+    if (slateless) {
+      if (!signedInPerson(principal) || principal.connector) return null
+    } else {
+      const found = await requireReader(principal, shareId)
+      if (!signedInPerson(principal) || !found.canEdit || principal.connector) return null
+      const slate = found.slate
+      const setting = await outsideAgentsOf(slate)
+      if (setting === 'off' || (setting === 'owner' && slate.userId !== principal.userId)) return null
+      if (await suggestions.paused?.(slate)) return null
+      live = (await connections.find({ slateId: slate._id, status: { $ne: 'removed' } })).filter((doc) => doc.ownerId === principal.userId)
+    }
     const mine = await integrations.find({ ownerId: principal.userId })
     const person = principal.kind === 'person'
     const rows = []
@@ -1449,8 +1457,11 @@ export function createConnectorService({
       const own = card.kind === 'native' ? await Promise.resolve().then(() => nativeState(card.url, principal.userId)).catch(() => null)
         : entry.pick ? await Promise.resolve().then(() => pickState(entry.pick, principal)).catch(() => null) : null
       if (own && PLACE_STATES.includes(own)) state = own
+      // A catalog recipe (Library > Recipes): ready once the person connected its tool, else a Connect row.
+      // Its row only opens the install wizard, which connects inline too: nothing waits on an agent here.
+      else if (entry.recipe) state = integration?.status === 'active' ? 'ready' : integration?.status === 'paused' ? 'paused' : 'connect'
       else if (runs === 'action' || (runs === 'person' && entry.action)) state = integration?.status === 'active' ? 'ready' : integration?.status === 'paused' ? 'paused' : 'connect'
-      else if (doc) state = doc.status === 'paused' ? 'paused' : doc.status !== 'active' ? 'connect' : entry.sends === 'maySee' && (doc.contextLevel || 'request') === 'request' ? 'needs-see' : 'ready'
+      else if (doc) state = doc.status === 'paused' ? 'paused' : doc.status !== 'active' ? 'connect' : (entry.sends === 'maySee' || entry.sends === 'selection') && (doc.contextLevel || 'request') === 'request' ? 'needs-see' : 'ready'
       else if (integration) state = integration.status === 'active' ? 'invite' : integration.status === 'paused' ? 'paused' : 'connect'
       else state = 'connect'
       if ((state === 'connect' || state === 'unset') && !discover) continue
@@ -1467,6 +1478,7 @@ export function createConnectorService({
         runs,
         ...((runs === 'action' || entry.verb === 'import') && entry.action && { action: entry.action }),
         ...(entry.pick && { pick: entry.pick }),
+        ...(entry.recipe && { recipe: entry.recipe, href: recipeInstallHref(entry.recipe) }),
         // The one entry a person's click runs with no card at all (owner decision 1, 2026-12-03): a save
         // into their own account that an agent's run of would wait on a card (Google Drive). Other
         // actions into their own account (Docs, Slides) show the card in the app first, then run.
@@ -1589,6 +1601,9 @@ export function createConnectorService({
       if (!person) refuse(403, 'person_required', 'Only a person chooses what an agent may see.')
       if (!['selection', 'slate'].includes(sees)) refuse(400, 'invalid_request', 'Choose selection or slate.')
     }
+    // A catalog recipe (Library > Recipes): nothing runs here. It is added and turned on only by its person, in its
+    // install wizard (or by recipes.create, then recipes.activate): the answer is that wizard's link to hand over.
+    if (entry.recipe) return recipeInstall(principal, entryId)
     const write = writeOf(card, entry)
     // A built-in action with no card (Docs, Slides) draws the slate's pictures in the browser: it runs
     // from a person's own click in the app, never as a waiting card.
@@ -1632,7 +1647,10 @@ export function createConnectorService({
     const waiting = (await outside.find({ slateId: slate._id, kind: 'card' })).find((c) => c.origin === 'place' && c.entryId === entryId && c.requestedById === principal.userId && c.state === 'waiting')
     if (waiting) return { cards: [publicCard(waiting, principal.userId)], repeated: true, say: `${waiting.label} is already waiting for approval.` }
     const ids = Array.isArray(selection) ? selection.filter((id) => typeof id === 'string').slice(0, 60) : []
-    const packed = packContext({ slate, level: doc.contextLevel, selection: ids, request: entry.label, viewerId: principal.userId })
+    // A place that acts on the selection only (the note menu) sends the selected notes, never more, whatever it may see.
+    const packLevel = entry.sends === 'selection' && doc.contextLevel === 'slate' ? 'selection' : doc.contextLevel
+    if (entry.sends === 'selection' && !ids.length) refuse(400, 'invalid_request', `Select the notes for ${entry.label} first.`)
+    const packed = packContext({ slate, level: packLevel, selection: ids, request: entry.label, viewerId: principal.userId })
     const extra = {}
     const title = entryTitle(entry, slate.options?.name)
     const titleArg = write.fields?.title?.[0]
@@ -1651,6 +1669,28 @@ export function createConnectorService({
     // slate for them, said the way every pending hand-off is (pending, the card, where the person sees it).
     const handoff = !person && entry.action ? { pending: true, cardId: cards[0]._id, url: slateUrl(slate.shareId) } : {}
     return { cards: cards.map((c) => publicCard(c, principal.userId)), ...handoff, say: `${cards[0].label} waits for approval by ${approver}.` }
+  }
+
+  // A catalog recipe's entry run (Library > Recipes, places.run): nothing is added or sent. The answer is its install
+  // wizard's link, to hand to the person, who connects, picks, previews and turns it on (recipes_create adds a draft).
+  async function recipeInstall(principal, entryId) {
+    if (!signedInPerson(principal)) refuse(401, 'sign_in_required', 'Sign in first.')
+    const parsed = parseEntryId(entryId)
+    const card = parsed ? (await placeCards()).find((c) => c.id === parsed.cardId) : null
+    const entry = card?.places.find((e) => e.key === parsed.key) || null
+    if (!entry) refuse(404, 'not_found', 'That is not something Slatebox offers here.')
+    if (!entry.recipe) refuse(400, 'invalid_request', `${entry.label} is on a slate: give its shareId.`)
+    await checkPolicy(principal, card.url)
+    const row = ((await placeRows(principal, { place: entry.place, discover: true })) || []).find((r) => r.entryId === entryId) || null
+    audit({ kind: 'place_install', userId: principal.userId, entryId, ...(principal.tokenId && { tokenId: principal.tokenId }) })
+    return {
+      install: true,
+      recipe: entry.recipe,
+      url: `${appOrigin()}${recipeInstallHref(entry.recipe)}`,
+      cards: [],
+      ...(row?.state && row.state !== 'ready' && { state: row.state }),
+      say: `${entry.label}: open its install wizard to connect ${plainText(card.name, 40)}, pick what it keeps, preview it and turn it on. Nothing is added until its person turns it on.`,
+    }
   }
 
   // ---------- pending hand-offs: a built-in action an agent asked for, approved by its person ----------

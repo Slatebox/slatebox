@@ -45,7 +45,7 @@ export function MoreRows({ rows, open, onRow }) {
               role={row.toggle ? 'switch' : undefined} aria-checked={row.toggle ? row.value === 'On' : undefined}
               aria-expanded={OPENS.has(row.key) ? open === row.key : undefined}
               onClick={() => onRow(row.key)}>
-              {Icon ? <Icon aria-hidden /> : <span />}
+              {Icon ? <Icon aria-hidden /> : row.icon || <span />}
               <span>{row.label}</span>
               {row.toggle
                 ? <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}><span className="sb-value">{row.value}</span><span className="sb-switch" data-on={row.value === 'On'} aria-hidden /></span>

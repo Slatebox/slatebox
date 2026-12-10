@@ -13,7 +13,8 @@
 //   dedupe     notes with the same words in one group are one note.
 import { changeClauses, classifyTool, destructiveArgs, plainText, requestClauses } from './tools.mjs'
 import { safeLink } from './results.mjs'
-import { entryKind, entrySends, PLACE_CLIENT_HOOKS, PLACE_FORMATS, PLACE_LIMITS, PLACE_PICK, PLACE_TITLES, PLACE_VERBS, PLACES } from '../common/places.mjs'
+import { entryKind, entrySends, PLACE_CLIENT_HOOKS, PLACE_FORMATS, PLACE_LIMITS, PLACE_PICK, PLACE_RECIPE, PLACE_TITLES, PLACE_VERBS, PLACES } from '../common/places.mjs'
+import { LISTED_CATALOG } from '../common/recipes/catalog.mjs'
 
 export const AGENT_PLAN_LIMITS = Object.freeze({ steps: 4, calls: 5, runCalls: 6, each: 3, rounds: 3, notes: 12, valueChars: 100, rawBytes: 400000, patternChars: 200, patternText: 20000 })
 // Asks with no agent plan: one planning round of two calls (a read-me tool never counts).
@@ -619,6 +620,8 @@ export function matchWrite(recipe, request, writableNames) {
  *   write    a recipe.writes key: a known change, made from the notes the agent may see (content) or
  *            sending the slate itself (sends 'slate'); one a planner would have to fill is refused
  *   intent   a recipe.intents key: a known lookup
+ *   recipe   a recipe the catalog lists (Library > Recipes only): its row opens that recipe's install wizard,
+ *            where the person connects, picks, previews and turns it on; it names nothing else and sends nothing
  *   action   a registry action id (a built-in change such as google.saveToDrive): it must be one the
  *            registry has (actions: Map id -> { destructive }) and never destructive. With write too
  *            (Google Drive's save): the person's own click runs the action, an agent's runs the card
@@ -652,7 +655,16 @@ export function checkPlaces(raw, card = {}, { actions = null } = {}) {
       say('that is not a place in Slatebox.')
       continue
     }
-    if (!entry.write && !entry.intent && !entry.action) {
+    if (entry.recipe !== undefined) {
+      if (entry.write || entry.intent || entry.action) {
+        say('a recipe entry names nothing else.')
+        continue
+      }
+      if (!(typeof entry.recipe === 'string' && PLACE_RECIPE.test(entry.recipe) && LISTED_CATALOG.some((m) => m.id === entry.recipe))) {
+        say('that is not a recipe Slatebox offers.')
+        continue
+      }
+    } else if (!entry.write && !entry.intent && !entry.action) {
       say('it must name a known change (write), lookup (intent) or action.')
       continue
     }
@@ -698,7 +710,7 @@ export function checkPlaces(raw, card = {}, { actions = null } = {}) {
       say(`the ${place.where} does not take that kind of entry.`)
       continue
     }
-    const sends = entrySends(entry, write)
+    const sends = entrySends(entry, write, entry.place)
     if (!sends) {
       say('a click has no words for that change: name one made from the slate\'s notes or that sends the slate.')
       continue
@@ -752,6 +764,7 @@ export function checkPlaces(raw, card = {}, { actions = null } = {}) {
       label,
       ...(entry.write && { write: entry.write }),
       ...(entry.intent && { intent: entry.intent }),
+      ...(entry.recipe && { recipe: entry.recipe }),
       ...(entry.action && { action: entry.action }),
       ...(entry.verb && { verb: entry.verb }),
       ...(entry.title && { title: entry.title }),

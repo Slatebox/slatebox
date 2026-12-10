@@ -56,8 +56,9 @@ test('the places are a fixed, frozen table: each says what kinds, sends and land
 test('every built-in card\'s places pass checkPlaces unchanged; each action they name is a registry action and none is destructive', () => {
   const actions = registryActions()
   const cards = [...GALLERY, ...NATIVE_CARDS].filter((card) => card.places)
-  // Miro's and a past Zoom meeting's Import entries are gallery data too (conversational parity unit 2, 2026-12-04).
-  assert.deepEqual(cards.map((c) => c.id).sort(), ['canva', 'gamma', 'googledrive', 'miroboard', 'zoom'])
+  // Miro's and a past Zoom meeting's Import entries are gallery data too (conversational parity unit 2, 2026-12-04);
+  // GitHub, Linear, Slack and Google name their catalog recipes for Library > Recipes (agent places slice 3).
+  assert.deepEqual(cards.map((c) => c.id).sort(), ['canva', 'gamma', 'github', 'googledrive', 'linear', 'miroboard', 'slack', 'zoom'])
   for (const card of cards) {
     const { places, problems } = checkPlaces(card.places, card, { actions })
     assert.deepEqual(problems, [], card.id)
@@ -106,7 +107,9 @@ test('checkPlaces refuses, in plain words: unknown places and references, raw to
   refused({ ...base, args: { format: 'social' } }, /never a tool or its arguments/)
   refused({ place: 'present.menu', key: 'k', label: 'x' }, /must name a known change/)
   refused({ ...base, place: 'export.saveTo', write: undefined, intent: 'gammas' }, /does not take that kind/)
-  refused({ ...base, place: 'note.menu' }, /does not send the notes an agent may see/)
+  // The note menu acts on the selection only: a change made from notes sends the selected ones there (slice 3)
+  assert.deepEqual(one({ ...base, place: 'note.menu', lands: 'link-note' }).places.map((e) => e.sends), ['selection'])
+  refused({ ...base, place: 'make.picture', write: undefined, action: 'slates.saveToCanva', verb: 'picture' }, /does not send the slate itself/)
   refused({ ...base, lands: 'file' }, /cannot land as file/)
   refused({ ...base, label: 'x'.repeat(41) }, /at most 40 characters/)
   refused({ ...base, label: 'Open https://evil.example' }, /no web address/)
@@ -184,7 +187,7 @@ const GAMMA_RAW = [
 const json = (value) => ({ content: [{ type: 'text', text: JSON.stringify(value) }] })
 const consent = (raw, kinds) => normalizeTools(raw, kinds).map(({ name, title, description, group, destructive, hash }) => ({ name, title, description, group, ...(destructive && { destructive }), hash, policy: destructive ? 'off' : 'allow' }))
 
-function world({ placeMemory = null, contextLevel = 'slate', origin = 'https://test.slatebox.com', gammaHere = true, gammaConnected = true, driveHere = true, roles = { ada: 'edit', sam: 'edit', viv: 'read' }, outsideAgents = null, nativeOn } = {}) {
+function world({ cards = null, placeMemory = null, contextLevel = 'slate', origin = 'https://test.slatebox.com', gammaHere = true, gammaConnected = true, driveHere = true, roles = { ada: 'edit', sam: 'edit', viv: 'read' }, outsideAgents = null, nativeOn } = {}) {
   const slate = { _id: 'slateP', shareId: 'shareP', userId: 'ada', revision: 1, options: { name: 'Q1 plan' }, nodes: [
     { options: { id: 'n1', text: 'Launch plan', xPos: 0, yPos: 0, width: 200, height: 80 }, relationships: { associations: [] } },
     { options: { id: 'n2', text: 'Pricing: free for teams', xPos: 0, yPos: 160, width: 200, height: 80 }, relationships: { associations: [] } },
@@ -237,7 +240,7 @@ function world({ placeMemory = null, contextLevel = 'slate', origin = 'https://t
     sanitizeName: sanitizeClientName,
     presence: { plan: async () => {}, step: async () => {}, saved: async () => {}, end: async () => {} },
     vault: { available: () => true, describe: async () => null, tokenFor: async () => null, remove: async () => ({ removed: true }) },
-    gallery: async () => INVITE_CARDS,
+    gallery: async () => cards ?? INVITE_CARDS,
     origin: () => origin,
     sleep: async () => {},
     later: (fn) => queued.push(fn),
@@ -726,4 +729,68 @@ test('hide, show again and the way back are Meteor methods only, for people (no 
   assert.deepEqual(await actions['places.hide'].handler({ kind: 'person', userId: 'ada' }, { entryId: 'gamma.gamma-deck' }), { status: 200, body: { ok: 'placesHide' } })
   assert.deepEqual(await actions['places.resumeTake'].handler({ kind: 'person', userId: 'ada' }, { token: 'x' }), { status: 200, body: { ok: 'placesResumeTake' } })
   assert.deepEqual(seen.map((s) => s[0]), ['placesHide', 'placesResumeTake'])
+})
+
+// ---------- slice 3: Library > Recipes (library.recipe) and the note menu (note.menu) ----------
+
+const LINEAR_ROW = { _id: 'il', ownerId: 'ada', kind: 'mcp', address: 'https://mcp.linear.app/mcp', host: 'mcp.linear.app', galleryId: 'linear', name: 'Linear', tools: [], status: 'active', defaultContextLevel: 'request', colorIndex: 4 }
+
+test('Library > Recipes: with no slate, the catalog recipes of the tools a person connected are ready (their install wizard); one Connect row for the rest; a slate place still needs its shareId', async () => {
+  const w = world()
+  w.integrations.rows.push(LINEAR_ROW)
+  const listed = await w.service.placesList(w.ada, { place: 'library.recipe', discover: true })
+  assert.equal(listed.where, 'Library > Recipes')
+  const ready = listed.entries.filter((e) => e.state === 'ready')
+  // Linear (connected here) and Google Drive (Ada's Drive is connected in this world); Slack and GitHub are not
+  assert.deepEqual(ready.map((e) => e.entryId), ['linear.linear-roadmap', 'linear.linear-cycle-board', 'linear.linear-release-map', 'googledrive.google-sheet-board', 'googledrive.google-design-doc'])
+  assert.deepEqual([ready[0].kind, ready[0].sends, ready[0].recipe, ready[0].href, ready[0].sendsWords], ['recipe', 'none', 'linear-roadmap', '/recipes/install/linear-roadmap', 'Nothing from this slate'])
+  const offered = listed.entries.filter((e) => e.state === 'connect' || e.state === 'unset')
+  assert.ok(offered.length <= PLACES['library.recipe'].discover, JSON.stringify(offered))
+  assert.ok(listed.entries.length <= PLACES['library.recipe'].max + PLACES['library.recipe'].discover)
+  // nothing connected: no ready rows, never a dead one
+  const none = world({ gammaConnected: false, gammaHere: false, driveHere: false })
+  none.integrations.rows.splice(0, none.integrations.rows.length)
+  assert.deepEqual((await none.service.placesList(none.ada, { place: 'library.recipe' })).entries, [])
+  // every other place is on a slate
+  await assert.rejects(w.service.placesList(w.ada, { place: 'present.menu' }), /shareId/)
+  // an outside agent itself sees none; an agent acting for Ada sees what she sees
+  assert.deepEqual((await w.service.placesList({ ...w.adaToken, connector: { id: 'c1' } }, { place: 'library.recipe' })).entries, [])
+  assert.deepEqual((await w.service.placesList(w.adaToken, { place: 'library.recipe' })).entries.map((e) => e.entryId), ready.map((e) => e.entryId))
+})
+
+test('places.run on a recipe entry adds and sends nothing: it answers the install wizard link (MCP run_place_action), audited', async () => {
+  const w = world()
+  w.integrations.rows.push(LINEAR_ROW)
+  const ran = await w.service.placesRun(w.adaToken, { shareId: 'shareP', entryId: 'linear.linear-roadmap' })
+  assert.deepEqual([ran.install, ran.recipe, ran.url, ran.cards], [true, 'linear-roadmap', 'https://test.slatebox.com/recipes/install/linear-roadmap', []])
+  assert.equal(ran.state, undefined, 'ready: no state to explain')
+  assert.match(ran.say, /Nothing is added until its person turns it on/)
+  const person = await w.service.placesRun(w.ada, { shareId: 'shareP', entryId: 'linear.linear-roadmap' })
+  assert.equal(person.url, ran.url)
+  assert.deepEqual(w.calls, [])
+  assert.equal(w.outside.rows.length, 0, 'no card')
+  assert.ok(w.audits.some((a) => a.kind === 'place_install' && a.entryId === 'linear.linear-roadmap'))
+  // not connected yet: the same link (the wizard connects inline), and its state says so
+  const fresh = world()
+  assert.equal((await fresh.service.placesRun(fresh.ada, { shareId: 'shareP', entryId: 'linear.linear-roadmap' })).state, 'connect')
+  await assert.rejects(w.service.placesRun({ ...w.adaToken, connector: { id: 'c1' } }, { shareId: 'shareP', entryId: 'linear.linear-roadmap' }), /outside agent/)
+  // Library > Recipes off a slate is listed by its own Meteor method, for people only (no route, no tool)
+  const action = placeActions(() => w.service).find((a) => a.id === 'places.listLibrary')
+  assert.deepEqual([action.kind, action.principals, action.mounts.ddp, action.mounts.http ?? null, action.tool ?? null], ['read', ['person'], true, null, null])
+  assert.deepEqual((await action.handler(w.ada, { discover: true })).body.entries.filter((e) => e.state === 'ready').map((e) => e.entryId).slice(0, 3), ['linear.linear-roadmap', 'linear.linear-cycle-board', 'linear.linear-release-map'])
+})
+
+test('the note menu acts on the selection only: a change there sends the selected notes, never the slate, and asks for a selection first', async () => {
+  const gammaNote = { ...GAMMA, places: [...GAMMA.places, { place: 'note.menu', key: 'gamma-note', write: 'doc', verb: 'doc', label: 'Make a Gamma doc', lands: 'link-note' }] }
+  const cards = INVITE_CARDS.map((card) => (card.id === 'gamma' ? gammaNote : card))
+  const w = world({ cards })
+  const listed = await w.service.placesList(w.ada, { shareId: 'shareP', place: 'note.menu' })
+  assert.deepEqual(listed.entries.map((e) => [e.entryId, e.sends, e.state]), [['gamma.gamma-note', 'selection', 'ready']])
+  await assert.rejects(w.service.placesRun(w.ada, { shareId: 'shareP', entryId: 'gamma.gamma-note' }), /Select the notes/)
+  await w.service.placesRun(w.ada, { shareId: 'shareP', entryId: 'gamma.gamma-note', selection: ['n2'] })
+  const card = w.outside.rows.find((r) => r.kind === 'card')
+  assert.equal(card.args.inputText, 'Pricing: free for teams', 'Gamma may see the whole slate, yet only the selected note goes')
+  // an agent that may see only what is typed: needs-see first, never widened silently
+  const typed = world({ cards, contextLevel: 'request' })
+  assert.equal((await typed.service.placesList(typed.ada, { shareId: 'shareP', place: 'note.menu' })).entries[0].state, 'needs-see')
 })

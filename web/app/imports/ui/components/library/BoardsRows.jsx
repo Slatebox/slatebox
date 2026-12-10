@@ -4,11 +4,14 @@ import ButtonBase from '@mui/material/ButtonBase'
 import Typography from '@mui/material/Typography'
 import { requestLibrary } from './libraryBus'
 import { stripPicks } from './picks'
-import { useSetAtom } from 'jotai'
+import { useAtomValue, useSetAtom } from 'jotai'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import EnterpriseSlot from '../../common/EnterpriseSlot'
-import { importDiagramDialog } from '../../jotai/atoms'
+import { currentSlate, importDiagramDialog } from '../../jotai/atoms'
+import usePlaceItems from '../../common/usePlaceItems'
+import usePhoneView from '../../common/usePhoneView'
+import PlaceDockRows from './PlaceDockRows'
 import { dockAccent, dockLinkSx } from './dockLink.mjs'
 
 // The + menu's "Boards and starters" rows (library final.md §2.2): the desktop dock's and the phone
@@ -26,6 +29,11 @@ export function BoardsDock({ onDone, dark = false }) {
   const go = (detail) => { onDone?.(); requestLibrary(detail) }
   const openImport = useSetAtom(importDiagramDialog)
   const canImport = useCanImport()
+  // Agent places (import.from): the imports a connected tool offers here ("From <tool>", "Connect <tool>"), as data from
+  // the server, beside the dock's own imports. Not on a phone (as the Present menu's rows), nor for a guest.
+  const shareId = useAtomValue(currentSlate)?.shareId || null
+  const phone = usePhoneView()
+  const places = usePlaceItems('import.from', { enabled: Boolean(canImport && shareId && !phone), shareId })
   // On the dock's dark panel (`dark`) its links and focus ring take the dark mode's amber, in either mode.
   const accent = dockAccent(dark)
   const look = { display: 'block', borderRadius: 4, overflow: 'hidden', '&:focus-visible': { outline: '2px solid', outlineColor: accent } }
@@ -48,7 +56,9 @@ export function BoardsDock({ onDone, dark = false }) {
         {canImport && <ButtonBase onClick={() => { onDone?.(); openImport(true) }} data-import-diagram-open="" sx={dockLinkSx(dark)}>Import a diagram</ButtonBase>}
         {/* A Google Doc, sheet or file as notes to keep or discard, and the Zoom entries (enterprise; empty where its code is locked). */}
         <EnterpriseSlot name="addmenu.import" onDone={onDone} variant="dock" dark={dark} />
+        <PlaceDockRows items={places.items} dark={dark} onDone={onDone} />
       </span>
+      {places.view}
     </span>
   )
 }
