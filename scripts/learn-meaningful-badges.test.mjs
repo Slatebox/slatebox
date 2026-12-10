@@ -34,7 +34,7 @@ import { checkStripWords } from '../web/app/imports/api/common/learn/check-takin
 import { cleanCourse } from '../web/app/imports/api/common/learn/course-model.mjs'
 import { validateScript } from '../web/app/imports/api/common/learn/course-script.mjs'
 import { courseQuality } from '../web/app/imports/api/common/learn/course-quality.mjs'
-import { courseSignInPath, GUEST_ASK_WORDS, guestChoiceKey, startAsk } from '../web/app/imports/api/common/learn/course-start.mjs'
+import { checkAsk, courseSignInPath, GUEST_ASK_WORDS, guestChoiceKey, startAsk } from '../web/app/imports/api/common/learn/course-start.mjs'
 import { claimAction, courseSignupPath } from '../web/app/imports/api/common/learn/course-play.mjs'
 import { loginDestination } from '../web/app/imports/api/common/login-return.mjs'
 import { libraryCollection } from './library-test-stores.mjs'
@@ -480,13 +480,19 @@ test('no certificate rests on a pass made during a cool-off', async () => {
 
 // ---- the guest ask ----------------------------------------------------------------------------------------------------
 
-test('a visitor or a guest is asked to sign in before the course starts; a member is not; continuing as a guest is remembered', () => {
-  assert.equal(startAsk({ account: 'none' }), 'ask')
-  assert.equal(startAsk({ account: 'guest' }), 'ask')
-  assert.equal(startAsk({ account: 'guest', chose: true }), 'play')
+test('a visitor or a guest starts with no ask and is asked at the first badge check; a member never; continuing as a guest is remembered', () => {
+  // owner 2026-12-10: the ask moved from the start to just before the first badge check (learn-course-ask-at-first-check)
+  assert.equal(startAsk({ account: 'none' }), 'play')
+  assert.equal(startAsk({ account: 'guest' }), 'play')
   assert.equal(startAsk({ account: 'member' }), 'play')
   assert.equal(startAsk({ account: 'loading' }), 'wait', 'nothing decided on a guess')
-  assert.equal(GUEST_ASK_WORDS.title, 'Sign in so your certificate counts')
+  const check = { id: 'ec-check~q1', kind: 'eraCheck' }
+  assert.equal(checkAsk({ account: 'none', stop: check }), 'ask')
+  assert.equal(checkAsk({ account: 'guest', stop: check }), 'ask')
+  assert.equal(checkAsk({ account: 'guest', stop: { id: 'x-lesson', kind: 'exhibit' } }), 'play')
+  assert.equal(checkAsk({ account: 'guest', chose: true, stop: check }), 'play')
+  assert.equal(checkAsk({ account: 'member', stop: check }), 'play')
+  assert.equal(GUEST_ASK_WORDS.title, 'Save your progress and earn the badge')
   assert.deepEqual([GUEST_ASK_WORDS.signIn, GUEST_ASK_WORDS.create, GUEST_ASK_WORDS.continue], ['Sign in', 'Create account', 'Continue as guest'])
   assert.equal(guestChoiceKey('eu-ai-act'), 'slatebox.courseGuest.eu-ai-act')
   // sign in and create account come back into the course at the stop asked for
@@ -498,7 +504,8 @@ test('a visitor or a guest is asked to sign in before the course starts; a membe
   assert.equal(claimAction({ guest: true, progress: { complete: true } }).signup, true)
   const page = app('imports/ui/pages/CoursePlayer.jsx')
   assert.match(page, /if \(decision !== 'play'\) return undefined/)
-  assert.match(page, /<GuestStartAsk /)
+  assert.doesNotMatch(page, /<GuestStartAsk /, 'never asked before the course starts')
+  assert.match(app('imports/ui/components/learn/CourseSlatePlayer.jsx'), /<GuestStartAsk /)
   assert.match(app('imports/ui/components/learn/GuestStartAsk.jsx'), /data-course-guest-continue=""[^>]*>\{GUEST_ASK_WORDS\.continue\}/)
 })
 

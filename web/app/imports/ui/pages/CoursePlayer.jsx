@@ -4,7 +4,8 @@
 // mode under the course bar (CourseSlatePlayer). ?step=<id> opens a stop (the course page's path links here);
 // otherwise they pick up where they left off, on any device. The address names the stop the learner is on.
 // ?recall=<day> plays the quick recall due now (recall.mjs: the course's own check stops again, on the same slate);
-// one not due plays the course as usual.
+// one not due plays the course as usual. Nobody is asked to sign in before the course starts (owner 2026-12-10): a guest
+// is asked just before their first badge check (course-start.mjs checkAsk, drawn by CourseSlatePlayer).
 import React, { useCallback, useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
@@ -13,10 +14,9 @@ import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
 import Button from '@mui/material/Button'
 import learnApi from '../../api/client/learn'
-import { coursePlayable, courseSignupPath } from '../../api/common/learn/course-play.mjs'
+import { coursePlayable } from '../../api/common/learn/course-play.mjs'
 import { accountKind } from '../../api/common/account-kind.mjs'
-import { courseSignInPath, guestChoiceKey, startAsk } from '../../api/common/learn/course-start.mjs'
-import GuestStartAsk from '../components/learn/GuestStartAsk'
+import { guestChoiceKey, startAsk } from '../../api/common/learn/course-start.mjs'
 import CourseSlatePlayer from '../components/learn/CourseSlatePlayer'
 import CertificateToast from '../components/learn/CertificateToast'
 import CourseUpdatedNote from '../components/learn/CourseUpdatedNote'
@@ -36,15 +36,19 @@ export default function CoursePlayer() {
   const [updated, setUpdated] = useState(false)
   const [asked] = useState(() => new URLSearchParams(location.search).get('step'))
   const [recallDay] = useState(() => Number(new URLSearchParams(location.search).get('recall')) || null)
-  // a visitor or a guest is asked to sign in first, so the certificate counts (course-start.mjs); continuing as a guest
-  // is remembered for this course in this browser
+  // a visitor or a guest plays the lessons first and is asked to sign in just before the first badge check
+  // (course-start.mjs checkAsk); continuing as a guest is remembered for this course in this browser
   const account = useTracker(() => accountKind({ userId: Meteor.userId(), loggingIn: Meteor.loggingIn(), user: Meteor.user() }), [])
   const [chose, setChose] = useState(() => { try { return window.localStorage.getItem(guestChoiceKey(slug)) === '1' } catch { return false } })
-  const decision = startAsk({ account, chose })
   const asGuest = useCallback(() => {
     try { window.localStorage.setItem(guestChoiceKey(slug), '1') } catch { /* asked again next time */ }
     setChose(true)
   }, [slug])
+  // once the course starts it stays started: a visitor becoming a guest as they enroll passes through 'loading', which
+  // must not cancel the enrollment it is part of
+  const [started, setStarted] = useState(false)
+  const decision = started ? 'play' : startAsk({ account })
+  useEffect(() => { if (decision === 'play' && !started) setStarted(true) }, [decision, started])
 
   useEffect(() => {
     if (decision !== 'play') return undefined
@@ -84,9 +88,6 @@ export default function CoursePlayer() {
       </Box>
     )
   }
-  if (decision === 'ask' && !state) {
-    return <GuestStartAsk title={slug.replace(/-/g, ' ')} signInTo={courseSignInPath(slug, asked)} createTo={courseSignupPath(slug, asked)} onGuest={asGuest} bg={PLAY_BG} ink={PLAY_INK} />
-  }
   if (!state) {
     // the Slatebox mark waits on until the course slate has drawn its first stop (CourseSlatePlayer keeps it up)
     return <PlayLoading label="Loading course" bg={PLAY_BG} ink={PLAY_INK} />
@@ -94,7 +95,7 @@ export default function CoursePlayer() {
   const recall = recallDay && state.recall?.due?.day === recallDay ? state.recall.due : null
   return (
     <>
-      <CourseSlatePlayer state={state} asked={recall ? null : asked} recall={recall} onClose={onClose} onEarned={setEarned} onPlace={onPlace} />
+      <CourseSlatePlayer state={state} asked={recall ? null : asked} recall={recall} onClose={onClose} onEarned={setEarned} onPlace={onPlace} account={account} choseGuest={chose} onGuest={asGuest} />
       {earned && <CertificateToast credential={earned} title={state.item.title} onClose={() => setEarned(null)} />}
       <CourseUpdatedNote open={updated} onClose={() => setUpdated(false)} />
     </>

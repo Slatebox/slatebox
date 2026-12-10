@@ -16,6 +16,10 @@
 // link), and landing there with the course done celebrates (the delight kit). A quick recall (`recall`, recall.mjs)
 // plays the course's own check stops again on the same slate, the answers going to courses.recallAnswer; the course's
 // place is left as it was.
+//
+// A guest (owner 2026-12-10) plays the lessons with no ask; just before their first badge check the sign-in ask comes
+// over the stop (course-start.mjs checkAsk, GuestStartAsk), and the course bar carries a small guest line the whole way
+// (progress saved in this browser only; Create account, back to the same stop).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { Slatebox } from 'slateboxjs'
@@ -43,7 +47,9 @@ import { phoneSlate, phoneStep, playsPhone } from '../../../api/common/learn/cou
 import { nextCourseWords, recallTour } from '../../../api/common/learn/recall.mjs'
 import { delightFor, finaleDelightEvent, recallDelight } from '../../../api/common/delight.mjs'
 import { isAssessment, teachingStep } from '../../../api/common/learn/assessment.mjs'
+import { checkAsk, courseSignInPath, GUEST_BAR_WORDS } from '../../../api/common/learn/course-start.mjs'
 import CourseBar from './CourseBar'
+import GuestStartAsk from './GuestStartAsk'
 import CheckBar from './CheckBar'
 import AddToLinkedIn from './AddToLinkedIn'
 import BoardKeys from './BoardKeys'
@@ -79,7 +85,7 @@ const writtenOf = (spec, saved) => {
 /** How often the stop on screen tells the server it is still open (learn.courseStep event stay). */
 export const STAY_EVERY_MS = 10_000
 
-export default function CourseSlatePlayer({ state, asked = null, recall = null, onClose, onEarned, onPlace }) {
+export default function CourseSlatePlayer({ state, asked = null, recall = null, onClose, onEarned, onPlace, account = 'member', choseGuest = true, onGuest = null }) {
   const itemId = state.item.id
   // a quick recall plays the course's own check stops again, on its own slate (recall.mjs recallTour)
   const recallStops = useMemo(() => (recall ? recallTour(state.slates.tour, recall) : null), [state.slates.tour, recall])
@@ -669,6 +675,12 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   const palette = eraPalette(script, stop)
   // the keyboard answer row waits for the stop's board: never on an approach beat still framing a chapter card (K5)
   const keysShown = keysOnScreen(course.beat)
+  // a guest: the ask just before the first badge check (checkAsk), and the guest line in the course bar
+  const { slug } = state.item
+  const guestAsk = checkAsk({ account, chose: choseGuest, stop, path: state.course?.path, recalling }) === 'ask'
+  const guestLine = !recalling && (account === 'guest' || account === 'none')
+    ? { line: GUEST_BAR_WORDS.line, action: GUEST_BAR_WORDS.action, to: courseSignupPath(slug, stop?.id) }
+    : null
   const strip = Boolean(spec?.model && isGraded(spec.model) && taking.taking)
   const team = recalling ? null : teamExerciseNote(stop, state.course?.path)
   const onStripHeight = useCallback((h) => {
@@ -687,7 +699,7 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       '& [data-course-stage] g[tabindex="-1"]:focus': { outline: 'none' },
       '& [data-course-stage] g[tabindex="0"]:focus-visible': { outline: `3px solid ${palette.accent}`, outlineOffset: 4 },
     }}>
-      <CourseBar bar={course.bar} type={script.type} onGo={course.go} onClose={course.close} onHeight={setBarHeight} />
+      <CourseBar bar={course.bar} type={script.type} onGo={course.go} onClose={course.close} onHeight={setBarHeight} guest={guestLine} />
       {strip && <CheckBar check={taking} top={Math.max(0, barHeight - STRIP_TUCK)} palette={palette} docked onHeight={onStripHeight} keys={keysShown} />}
       {/* an ungraded board (a spectrum, a ranking, a poll) has no strip: its keyboard row stands alone, out of sight until Tab reaches it */}
       {!strip && spec?.model && taking.taking && <BoardKeys check={taking} top={barHeight + 12} palette={palette} keys={keysShown} />}
@@ -721,6 +733,10 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
           <span>{`Quick recall done: ${recallRound.score} of ${recallRound.max} right.${recallRound.passed ? ' Well remembered.' : ' The next one asks again what you missed.'}`}</span>
           <Button onClick={course.close} size="small" variant="contained" disableElevation sx={{ textTransform: 'none', bgcolor: palette.accent, color: palette.bg, flexShrink: 0, '&:hover': { bgcolor: palette.accent } }}>Back to the course page</Button>
         </Box>
+      )}
+      {/* a guest's sign-in ask, just before their first badge check (course-start.mjs checkAsk): a modal over the stop */}
+      {guestAsk && mounted && (
+        <GuestStartAsk title={state.item.title} signInTo={courseSignInPath(slug, stop?.id)} createTo={courseSignupPath(slug, stop?.id)} onGuest={onGuest} bg={palette.bg} ink={palette.ink} accent={palette.accent} />
       )}
       {/* the Slatebox mark on the course's own ground until the first stop is drawn (under the course bar: Close works) */}
       {!mounted && !failed && <PlayLoading label="Loading course" bg={palette.bg} ink={palette.ink} fixed={false} />}

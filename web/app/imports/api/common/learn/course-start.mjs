@@ -1,21 +1,28 @@
-// Before a course starts (Slatebox Learn, owner 2026-12-08: "before a user takes a course, if they're a guest/anonymous
-// slatebox user - we should ask them to sign in so that they get real credit"). Pure: the course player's page
-// (CoursePlayer.jsx) and the tests read it.
+// The course sign-in ask (Slatebox Learn). Pure: the course player (CoursePlayer.jsx, CourseSlatePlayer.jsx) and the
+// tests read it.
 //
-// A certificate is only ever issued to a signed-in person (certificates.mjs certify refuses guests). So a visitor or a
-// guest is asked first: Sign in, or Create account, so every badge check they pass counts toward a certificate; or
-// Continue as guest, which plays the whole course as practice for credit later: their progress and their badge-check
-// attempts are kept and come with them when they sign up (learn.claimGuest), and a guest who passes is asked to sign
-// in to claim the badge (course-play.mjs claimAction). Their choice is remembered per course in this browser, so the
-// ask is never in the way twice.
+// Owner 2026-12-10 (moving the 2026-12-08 ask): a visitor or a guest starts a course with no ask at all and plays the
+// lessons. The ask comes just before the FIRST scored badge check, where an account starts to matter: a certificate is
+// only ever issued to a signed-in person (certificates.mjs certify refuses guests). It says plainly that as a guest
+// their progress is kept only in this browser, and that a free account saves it, carries it to other devices and earns
+// the certificate. Sign in, Create account (both come back to the same stop, progress and attempts coming with them:
+// learn.claimGuest), or Continue as guest, which is remembered per course in this browser so the ask is never in the
+// way twice. A guest who passes is still asked to make an account to claim the badge (course-play.mjs claimAction),
+// and the course bar carries a small guest line (GUEST_BAR_WORDS) the whole way.
 
 export const GUEST_ASK_WORDS = Object.freeze({
-  title: 'Sign in so your certificate counts',
-  body: 'Badges are issued to people with a Slatebox account. Sign in or make a free account first, and every badge check you pass counts toward your certificate.',
-  guest: 'You can also take the course as a guest. Your progress and attempts are kept, and they come with you when you sign up.',
+  title: 'Save your progress and earn the badge',
+  body: 'You are taking this course as a guest, so your progress is kept only in this browser. Create a free account to save it, pick it up on any device, and earn the certificate when you pass.',
+  guest: 'You can keep going as a guest. Your progress stays in this browser, and it comes with you if you make an account later.',
   signIn: 'Sign in',
   create: 'Create account',
   continue: 'Continue as guest',
+})
+
+/** The small guest line the course bar carries for a guest the whole way (it links to sign-up, back to the same stop). */
+export const GUEST_BAR_WORDS = Object.freeze({
+  line: 'Guest: progress saved in this browser only.',
+  action: 'Create account',
 })
 
 const SLUG = /^[A-Za-z0-9_-]{1,120}$/
@@ -26,13 +33,41 @@ export const guestChoiceKey = (slug) => `slatebox.courseGuest.${String(slug || '
 
 /**
  * What the course page does before it enrolls anyone. `account` is account-kind.mjs accountKind ('none' | 'loading' |
- * 'guest' | 'member'); `chose` whether this browser already chose to continue as a guest for this course.
- * → 'wait' (the account is still arriving: decide nothing on a guess), 'ask' or 'play'.
+ * 'guest' | 'member'). → 'wait' (the account is still arriving: decide nothing on a guess) or 'play'. Nobody is asked
+ * at the start any more: a visitor becomes a guest as they enroll and plays the lessons first.
  */
-export function startAsk({ account = 'none', chose = false } = {}) {
+export function startAsk({ account = 'none' } = {}) {
+  return account === 'loading' ? 'wait' : 'play'
+}
+
+/**
+ * Whether a tour stop is a scored badge check: an era check's stop (course-compile.mjs tourStep kind 'eraCheck', each
+ * question of a check group too), or a stop of a path step the course's path counts as a check (`path`: the course's
+ * path, [{ stepId, kind }]).
+ */
+export function isBadgeCheckStop(stop, path = null) {
+  if (!stop || typeof stop !== 'object') return false
+  if (stop.kind === 'eraCheck') return true
+  if (!stop.pathStepId || !Array.isArray(path)) return false
+  return path.some((p) => p && p.kind === 'check' && p.stepId === stop.pathStepId)
+}
+
+/** The index of the course's first scored badge check in its tour, or -1 (a course with no badge check). */
+export function firstCheckIndex(tour, path = null) {
+  return (tour?.steps || []).findIndex((s) => isBadgeCheckStop(s, path))
+}
+
+/**
+ * Whether the stop on screen asks a guest to sign in. `account` as startAsk; `chose` whether this browser already chose
+ * to continue as a guest for this course; `stop` the tour stop on screen; `recalling` a quick recall (never asked: its
+ * stops are the course's checks again, played later). The first badge check the learner reaches asks (the course's
+ * first one, as the path goes); nothing before it does, and nothing after the choice.
+ * → 'wait' | 'ask' | 'play'
+ */
+export function checkAsk({ account = 'none', chose = false, stop = null, path = null, recalling = false } = {}) {
   if (account === 'loading') return 'wait'
-  if (account === 'member') return 'play'
-  return chose ? 'play' : 'ask'
+  if (account === 'member' || chose || recalling) return 'play'
+  return isBadgeCheckStop(stop, path) ? 'ask' : 'play'
 }
 
 /**
