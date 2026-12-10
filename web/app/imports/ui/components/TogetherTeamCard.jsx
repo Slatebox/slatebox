@@ -5,6 +5,7 @@ import Close from '@mui/icons-material/Close'
 import CONSTANTS from '../../api/common/constants'
 import { TOGETHER_COPY, doneWords, personLine } from '../../api/common/together-card.mjs'
 import { useSetAtom } from 'jotai'
+import { useTracker } from 'meteor/react-meteor-data'
 import { registrationDetails } from '../jotai/atoms'
 
 const errorWords = (error) => (typeof error?.reason === 'string' && error.reason) || (typeof error?.message === 'string' && error.message) || 'That did not work. Try again.'
@@ -25,6 +26,8 @@ export default function TogetherTeamCard({ shareId, data, focus = 'team', onDism
   // the Save your work dialog, as the account menu opens it (AccountMenu.jsx useSaveYourWork), back here after
   const setRegistration = useSetAtom(registrationDetails)
   const saveYourWork = ({ message }) => setRegistration({ type: 'registration', registrationOpen: true, registrationMessage: message, returnAfterSave: true })
+  // a guest who saves their account from this card stays on the page (same account id): Join the team, not Sign up again
+  const savedNow = useTracker(() => { const user = Meteor.user({ fields: { isAnonymous: 1 } }); return Boolean(user && user.isAnonymous !== true) }, [])
   if (!data || (data.view !== 'owner' && data.view !== 'guest')) return null
 
   async function run(options) {
@@ -61,7 +64,8 @@ export default function TogetherTeamCard({ shareId, data, focus = 'team', onDism
   // asked for a project in Ask Slatebox with no one else here: the project only
   const alone = owner && !(data.people || []).length
   const title = alone ? TOGETHER_COPY.project : owner ? TOGETHER_COPY.title(data.count || 2) : TOGETHER_COPY.guestTitle(data.owner || 'the owner')
-  const body = alone ? TOGETHER_COPY.projectAlone : owner ? TOGETHER_COPY.body : data.saved ? TOGETHER_COPY.guestBodyMember : TOGETHER_COPY.guestBodyGuest
+  const saved = data.saved === true || savedNow
+  const body = alone ? TOGETHER_COPY.projectAlone : owner ? TOGETHER_COPY.body : saved ? TOGETHER_COPY.guestBodyMember : TOGETHER_COPY.guestBodyGuest
   const done = Boolean(result)
   const projectFirst = owner && focus === 'project'
 
@@ -92,7 +96,7 @@ export default function TogetherTeamCard({ shareId, data, focus = 'team', onDism
         {onDismiss && <Button size="small" disabled={busy} data-together-dismiss="" sx={{ textTransform: 'none' }} onClick={onDismiss}>{TOGETHER_COPY.dismiss}</Button>}
       </>}
       {!owner && <>
-        {data.saved
+        {saved
           ? <Button size="small" variant="contained" disabled={busy} data-together-join="" sx={{ textTransform: 'none' }} onClick={accept}>{TOGETHER_COPY.join}</Button>
           : <Button size="small" variant="contained" disabled={busy} data-together-signup="" sx={{ textTransform: 'none' }}
             onClick={() => saveYourWork({ message: TOGETHER_COPY.guestTitle(data.owner || 'the owner'), returnAfterSave: true })}>{TOGETHER_COPY.signUp}</Button>}

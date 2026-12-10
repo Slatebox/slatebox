@@ -29,6 +29,7 @@ function matches(doc, filter) {
     if (want && typeof want === 'object' && !(want instanceof Date)) {
       if ('$gt' in want) return have instanceof Date && have.valueOf() > want.$gt.valueOf()
       if ('$in' in want) return want.$in.includes(have)
+      if ('$exists' in want) return (have !== undefined) === want.$exists
     }
     return have === want
   })
@@ -67,7 +68,7 @@ const staff = { _id: 'stf1', profile: { firstName: 'Sam' }, emails: [{ address: 
 const probe = { _id: 'prb1', profile: { firstName: 'Probe' }, firstTouch: { probe: true } }
 const staffCheck = (account) => account?.emails?.[0]?.address?.endsWith('@slatebox.com') === true
 
-function harness({ accounts = [owner, member, guest, staff, probe], liveRows = null, team = { orgId: 'org1', name: 'Ana\'s team', canInvite: true }, slate = {} } = {}) {
+function harness({ accounts = [owner, member, guest, staff, probe], liveRows = null, team = { orgId: 'org1', name: 'Ana\'s team', canInvite: true }, slate = {}, multi = true } = {}) {
   let clock = T0
   const cards = collection()
   const live = collection()
@@ -88,6 +89,7 @@ function harness({ accounts = [owner, member, guest, staff, probe], liveRows = n
       staffCheck: async () => staffCheck,
       rows: async (slateId) => (liveRows ? liveRows : presence.rows(slateId)),
       team: async () => team,
+      multi: async () => multi,
       makeTeam: async (who, name) => { team = { orgId: 'orgNew', name, canInvite: true }; return 'orgNew' },
       invite: async ({ orgId, user, invitedBy, slateId }) => {
         invites.push({ orgId, userId: user._id, invitedBy, slateId })
@@ -389,4 +391,34 @@ test('the canvas asks only while someone else is here, at most once a minute, an
   assert.equal(shouldAsk({ signedIn: true, othersHere: 1, lastAskAt: T0, now: T0 + ASK_EVERY_MS }), true)
   const mount = read('web/app/imports/ui/components/MainPaper.jsx')
   assert.match(mount, /<TogetherCardDock \/>/)
+})
+
+// --- review fixes (2026-12-10) ---
+test('Add to my team again (card, Ask Slatebox, an agent): together-card-added counts once per slate', async () => {
+  const h = harness()
+  await h.arrive('own1', 'k-own'); await h.arrive('mem1', 'k-mem')
+  await h.service.run({ userId: 'own1' }, 'share1', { team: true })
+  await h.service.run({ userId: 'own1' }, 'share1', { team: true })
+  await h.service.run({ userId: 'own1' }, 'share1', { team: false, project: true })
+  await h.service.run({ userId: 'own1' }, 'share1', { team: true, project: true })
+  assert.deepEqual(h.funnel.map((f) => f.step), ['together-card-added', 'together-card-project'])
+})
+
+test('one team per person on this server: refused before a team is made, nothing invited', async () => {
+  const h = harness({ team: null, multi: false })
+  await h.arrive('own1', 'k-own'); await h.arrive('mem1', 'k-mem')
+  await assert.rejects(h.service.run({ userId: 'own1' }, 'share1', { team: true }), (error) => error instanceof FromSlateProblem && error.code === 'teams_off')
+  assert.equal(h.invites.length, 0)
+  assert.equal(h.funnel.length, 0)
+})
+
+test('two owner tabs racing the first card: a duplicate key on the upsert is the same answer', async () => {
+  const h = harness()
+  await h.arrive('own1', 'k-own'); await h.arrive('mem1', 'k-mem')
+  const original = h.cards.updateOne
+  h.cards.updateOne = async () => { throw Object.assign(new Error('E11000 duplicate key'), { code: 11000 }) }
+  const answer = await h.service.card({ userId: 'own1' }, 'share1')
+  h.cards.updateOne = original
+  assert.equal(answer.view, 'owner')
+  assert.equal(h.funnel.length, 0)
 })

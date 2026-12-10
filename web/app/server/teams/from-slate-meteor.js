@@ -8,7 +8,7 @@ import { Mongo } from 'meteor/mongo'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import CONSTANTS from '../../imports/api/common/constants'
 import { Organizations, Permissions, Slates } from '../../imports/api/common/models'
-import { createSlateLive, createTeamFromSlate, ensureFromSlateIndexes, FromSlateProblem } from './from-slate-core.mjs'
+import { createSlateLive, createTeamFromSlate, ensureFromSlateIndexes, FromSlateProblem, TEAMS_OFF } from './from-slate-core.mjs'
 import { isStaff } from '../metering/staff.mjs'
 import { growthStep } from '../growth/meteor'
 import { audit } from '../audit/recorder.mjs'
@@ -30,7 +30,7 @@ let staffDomains = { at: 0, value: [] }
 const teamsStore = () => import('./store')
 const organizations = () => import('../methods/organizations')
 
-export const TEAMS_OFF = 'Adding people who already have an account needs more than one team per person on this server. Invite them by email from Team settings.'
+export { TEAMS_OFF }
 
 export const teamFromSlate = createTeamFromSlate({
   stores: { cards },
@@ -60,6 +60,10 @@ export const teamFromSlate = createTeamFromSlate({
       const claimIds = [CONSTANTS.claims.canAddUsers._id, CONSTANTS.claims.admin._id]
       const allowed = await Permissions.rawCollection().findOne({ userId: owner._id, orgId: org._id, claimId: { $in: claimIds } }, { projection: { _id: 1 } })
       return { orgId: org._id, name: org.name || 'Your team', canInvite: Boolean(allowed) }
+    },
+    async multi() {
+      const { multiTeam } = await teamsStore()
+      return multiTeam()
     },
     async makeTeam(owner, name) {
       const { createTeamFor } = await organizations()

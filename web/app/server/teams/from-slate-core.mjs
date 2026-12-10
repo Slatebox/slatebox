@@ -49,6 +49,7 @@ export const SAVE_FIRST = 'Save your account first: a team needs a saved account
 export const NO_ONE_HERE = 'No one else is on this slate right now. Share it, and once someone joins you can add them to your team.'
 export const CANNOT_INVITE = 'Only a team admin can invite people to this team. Ask your team\'s admin, or make your own team in Team settings.'
 export const NOT_FOUND = 'Slate not found or unavailable.'
+export const TEAMS_OFF = 'Adding people who already have an account needs more than one team per person on this server. Invite them by email from Team settings.'
 
 const isKey = (value) => typeof value === 'string' && value.length > 0 && value.length <= 128
 const personName = (account) => [account?.profile?.firstName, account?.profile?.lastName].map((part) => String(part || '').trim()).filter(Boolean).join(' ').slice(0, 80)
@@ -204,7 +205,9 @@ export function createTeamFromSlate({ stores, io }) {
     if (verdict.first) {
       const at = new Date(now())
       // once per slate: only the call that writes the row counts the step
+      // two of the owner's tabs at once: the losing upsert's duplicate key is the same answer (the row is there)
       const result = await cards.updateOne({ _id: String(slate._id) }, { $setOnInsert: { ownerId: slate.userId, state: 'shown', shownAt: at, at } }, { upsert: true })
+        .catch((error) => { if (error?.code === 11000) return null; throw error })
       if ((result?.upsertedCount ?? 0) === 1) io.funnel(slate.userId, CARD_STEPS.shown)
     }
     return { view: 'owner', count: people.length + 1, people: publicPeople(people) }
@@ -219,9 +222,13 @@ export function createTeamFromSlate({ stores, io }) {
     return { dismissed: true }
   }
 
+  /** The card's state moves on; → true only the first time this slate reaches `state` (its funnel step counts once). */
   async function mark(slate, state) {
     const at = new Date(now())
-    await cards.updateOne({ _id: String(slate._id) }, { $set: { state, at }, $setOnInsert: { ownerId: slate.userId, shownAt: at } }, { upsert: true })
+    const _id = String(slate._id)
+    await cards.updateOne({ _id }, { $set: { state, at }, $setOnInsert: { ownerId: slate.userId, shownAt: at } }, { upsert: true })
+    const first = await cards.updateOne({ _id, [`${state}At`]: { $exists: false } }, { $set: { [`${state}At`]: at } })
+    return (first?.modifiedCount ?? 0) === 1
   }
 
   /**
@@ -256,6 +263,8 @@ export function createTeamFromSlate({ stores, io }) {
       if (!people.length) throw new FromSlateProblem(409, 'no_one_here', NO_ONE_HERE)
       let current = await io.team(owner)
       let made = false
+      // a server with one team per person cannot invite an account that has one: refuse before making a team
+      if (io.multi && !(await io.multi()) && people.some((person) => isKey(person.id))) throw new FromSlateProblem(409, 'teams_off', TEAMS_OFF)
       if (!current) {
         const name = defaultTeamName(owner)
         const orgId = await io.makeTeam(owner, name)
@@ -272,8 +281,8 @@ export function createTeamFromSlate({ stores, io }) {
         result.people.push({ kind: person.kind, name: person.name, state: state === 'member' ? 'member' : 'invited' })
       }
       result.team = { name: current.name, made }
-      await mark(slate, 'added')
-      io.funnel(slate.userId, CARD_STEPS.added)
+      // counted once per slate, however often the card, Ask Slatebox or an agent adds again
+      if (await mark(slate, 'added')) io.funnel(slate.userId, CARD_STEPS.added)
     }
     if (project) {
       if (slate.projectId) {
@@ -282,9 +291,8 @@ export function createTeamFromSlate({ stores, io }) {
         const made = await io.createProject(principal, { name: projectName(slate) })
         await io.moveSlate(principal, slate.shareId, made.projectId)
         result.project = { projectId: made.projectId, name: made.name, made: true }
-        io.funnel(slate.userId, CARD_STEPS.project)
       }
-      await mark(slate, 'project')
+      if ((await mark(slate, 'project')) && result.project.made) io.funnel(slate.userId, CARD_STEPS.project)
     }
     return result
   }
