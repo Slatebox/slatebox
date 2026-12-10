@@ -110,7 +110,9 @@ export function creditFor(resource, credit = '', max = 120) {
  * → { artifacts, spine (the spine's id) }
  */
 export function providedSources(resources, { now = new Date(), hostedUrl = () => '', credit = '' } = {}) {
-  const docs = list(resources).filter((r) => r && typeof r.text === 'string' && r.text)
+  // a slate's source text carries note and slate addresses for the project builder's citations: the writer drafts from
+  // its words alone, so no private slate address can reach a course's text
+  const docs = list(resources).filter((r) => r && typeof r.text === 'string' && r.text).map((r) => (r.kind === 'slate' ? { ...r, text: withoutNoteAddresses(r.text) } : r))
   const order = docs.map((r, i) => ({ r, i })).sort((a, b) => b.r.text.length - a.r.text.length || a.i - b.i).map(({ r }) => r)
   const shares = textShares(order.map((r) => r.text.length))
   const today = new Date(now).toISOString().slice(0, 10)

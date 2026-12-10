@@ -16,7 +16,7 @@ import { outlineRequest, createCourseBuilder } from '../web/app/server/learn/bui
 import { cleanOutline } from '../web/app/imports/api/common/learn/course-build.mjs'
 import { scriptFromCourse } from '../web/app/imports/api/common/learn/course-script.mjs'
 import { createResourceReader } from '../web/app/server/learn/resource-reader.mjs'
-import { hostedSourcePage } from '../web/app/server/learn/resource-course.mjs'
+import { hostedSourcePage, providedSources } from '../web/app/server/learn/resource-course.mjs'
 import { resolvePublicCourseCaps } from '../web/app/imports/api/common/learn/public-course-caps.mjs'
 import { memoryMongo } from './memory-mongo.mjs'
 import { DRAFT, world as builderWorld } from './public-builder-fixture.mjs'
@@ -200,6 +200,13 @@ test('resource: a slate read with its source keeps note ids; its words and check
   assert.ok(page.lines.every((l) => !/^\[https:/.test(l)), 'the source page never shows note addresses')
   assert.ok(page.lines.some((l) => /Checkout API/.test(l)))
   assert.equal(withoutNoteAddresses('[https://a.example/canvas/x?note=1] Words'), 'Words')
+  // a published course's source page is public: no slate address (a link-shared slate opens for anyone holding it),
+  // and no instruction to the agent
+  const shown = page.lines.join('\n')
+  assert.doesNotMatch(shown, /\/canvas\//, 'the source page never shows a slate address')
+  assert.doesNotMatch(shown, /cite a fact by the address/, 'nor the agent\'s instruction')
+  assert.doesNotMatch(withoutNoteAddresses(s.text), /\/canvas\//)
+  assert.ok(providedSources([{ _id: 'r1', ...r }], { hostedUrl: (id) => `${ORIGIN}/courses/sources/${id}` }).artifacts.every((a) => !/\/canvas\//.test(a.excerpt)), 'the writer drafts from the words alone')
 })
 
 const RESOURCE_DRAFT = (() => {
@@ -213,14 +220,15 @@ const RESOURCE_DRAFT = (() => {
   return d
 })()
 
-function slateWorld({ own = true } = {}) {
+function slateWorld({ own = true, childOwn = own } = {}) {
   const store = memoryMongo()
   const slates = { [ARCH_SHARE_ID]: ARCH_SLATE, [COMPONENTS_SHARE_ID]: COMPONENTS_SLATE }
   const reads = []
   const readSlate = async (principal, shareId) => {
     reads.push(shareId)
     const s = slates[shareId]
-    return s ? { slateId: `db-${shareId}`, title: s.title, nodes: structuredClone(s.nodes), own, author: own ? 'Ada Lovelace' : '' } : null
+    const mine = shareId === ARCH_SHARE_ID ? own : childOwn
+    return s ? { slateId: `db-${shareId}`, title: s.title, nodes: structuredClone(s.nodes), own: mine, author: mine ? 'Ada Lovelace' : '' } : null
   }
   const w = builderWorld({
     caps: resolvePublicCourseCaps({ metered: true }), tiers: { ada: 'pro' }, draft: RESOURCE_DRAFT,
@@ -262,6 +270,12 @@ test('courses.fromSlate (builder): go builds it the way a post builds (the same 
   const theirs = slateWorld({ own: false })
   await assert.rejects(theirs.builder.fromSlate(ada, { shareId: ARCH_SHARE_ID }), (e) => e.status === 409 && e.code === 'attest_required')
   assert.equal(theirs.ai.calls.length, 0)
+  // their own slate that drills into someone else's slate: the child's notes come along, so the person's word is needed
+  const mixed = slateWorld({ own: true, childOwn: false })
+  await assert.rejects(mixed.builder.fromSlate(ada, { shareId: ARCH_SHARE_ID }), (e) => e.status === 409 && e.code === 'attest_required')
+  assert.equal(mixed.ai.calls.length, 0)
+  const [mixedDoc] = await mixed.store.find({}).toArray()
+  assert.equal(mixedDoc.own, false, 'a resource holding someone else\'s slate is not the person\'s own')
   // a slate the person may not open
   await assert.rejects(w.builder.fromSlate(ada, { shareId: 'nope12' }), (e) => e.status === 404)
 })

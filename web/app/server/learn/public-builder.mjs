@@ -2886,8 +2886,11 @@ export function createPublicCourseBuilder({
     else {
       const slate = readSlate ? await readSlate(principal, String(input.slateId)) : null
       if (!slate) throw problem(404, 'not_found', 'Slate not found or unavailable.')
-      own = slate.own === true
-      read = reader.fromSlate({ slateId: slate.slateId, title: slate.title, nodes: slate.nodes, author: slate.author || '', source: await slateSource(principal, String(input.slateId), slate) })
+      const { source, othersChildren } = await slateSource(principal, String(input.slateId), slate)
+      // the slates its drill links open come along: one that is not theirs makes the whole resource someone else's
+      // (attest before it is built from, as with any slate that is not theirs)
+      own = slate.own === true && !othersChildren
+      read = reader.fromSlate({ slateId: slate.slateId, title: slate.title, nodes: slate.nodes, author: slate.author || '', source })
     }
     if (!read?.ok) return { resourceId: null, readable: false, reason: read?.reason || 'unreadable', message: read?.message || 'Slatebox could not read that.', ...(input.url && { label: String(input.url).slice(0, 200) }) }
     // the words pass the policy before anything is kept: a resource Slatebox would not build from is declined now
@@ -2907,12 +2910,18 @@ export function createPublicCourseBuilder({
     const origin = appOrigin() || ''
     const viewerId = principal?.userId || null
     const children = []
+    const others = new Set()
     for (const childId of drillTargets({ nodes: slate.nodes, viewerId, origin })) {
       if (childId === shareId) continue
       const child = await readSlate(principal, childId).catch(() => null)
-      if (child) children.push({ shareId: childId, title: child.title, nodes: child.nodes })
+      if (!child) continue
+      children.push({ shareId: childId, title: child.title, nodes: child.nodes })
+      if (child.own !== true) others.add(childId)
     }
-    return slateCourseSource({ slate: { shareId, title: slate.title, nodes: slate.nodes, locked: slate.locked === true }, children, viewerId, origin })
+    const source = slateCourseSource({ slate: { shareId, title: slate.title, nodes: slate.nodes, locked: slate.locked === true }, children, viewerId, origin })
+    // only the child slates the source actually read count (the caps may leave some out)
+    const othersChildren = Boolean(source?.ok) && list(source.children).some((c) => others.has(c.shareId))
+    return { source, othersChildren }
   }
 
   /**

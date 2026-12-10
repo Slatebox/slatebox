@@ -36,6 +36,8 @@ export const SLATE_SOURCE_LIMITS = Object.freeze({
 const FRAME_ROLES = new Set(['frame', 'card', 'boundary', 'section'])
 const DECOR_ROLES = new Set(['background', 'backdrop', 'art', 'hero', 'divider'])
 const SHARE_ID = /^[A-Za-z0-9_-]{1,64}$/
+// the source text's own instruction to the agent (never shown to a reader: withoutNoteAddresses drops it)
+const CITE_LINE = 'Each note below starts with its own address in brackets: cite a fact by the address of the note that says it.'
 
 const list = (value) => (Array.isArray(value) ? value : [])
 const oneLine = (value, max) => String(value ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) // eslint-disable-line no-control-regex
@@ -171,7 +173,7 @@ export function slateCourseSource({ slate, children = [], viewerId = null, origi
   const head = [
     `Slate: ${title}`,
     `Address: ${address}`,
-    'Each note below starts with its own address in brackets: cite a fact by the address of the note that says it.',
+    CITE_LINE,
     '',
   ]
   const lines = [...head]
@@ -265,8 +267,17 @@ export function drillTargets({ nodes = [], viewerId = null, origin = '' } = {}) 
   return out.slice(0, SLATE_SOURCE_LIMITS.children * 2)
 }
 
-/** The source's text as a person reads it: no note addresses (a course's source page, a check phrase). */
-export const withoutNoteAddresses = (text) => String(text ?? '').replace(/^\[[^\]\s]+\]\s*/gm, '')
+/**
+ * The source's text as a person reads it (a published course's public source page, a check phrase, the words the
+ * writer drafts from): no note addresses, no slate addresses and no instruction to the agent. A slate's address must
+ * never reach a public page: a slate shared by link opens for anyone who has its address.
+ */
+export const withoutNoteAddresses = (text) => String(text ?? '')
+  .replace(/^\[[^\]\s]+\]\s*/gm, '')
+  .split('\n')
+  .filter((line) => !/^Address: \S+$/.test(line.trim()) && line.trim() !== CITE_LINE)
+  .map((line) => line.replace(/ \((?:https?:\/\/[^\s()]*)?\/canvas\/[A-Za-z0-9_-]{1,64}\)$/, ''))
+  .join('\n')
 
 /**
  * An outline's facts, each tied to the note it cites (builder.mjs propose with a slate): a fact whose source is the
