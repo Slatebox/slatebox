@@ -786,6 +786,8 @@ test('the note menu acts on the selection only: a change there sends the selecte
   const w = world({ cards })
   const listed = await w.service.placesList(w.ada, { shareId: 'shareP', place: 'note.menu' })
   assert.deepEqual(listed.entries.map((e) => [e.entryId, e.sends, e.state]), [['gamma.gamma-note', 'selection', 'ready']])
+  // its card says what goes: the selected notes, never "nothing" (review, 2026-12-10)
+  assert.equal(listed.entries[0].sendsWords, 'The text of the notes you select')
   await assert.rejects(w.service.placesRun(w.ada, { shareId: 'shareP', entryId: 'gamma.gamma-note' }), /Select the notes/)
   await w.service.placesRun(w.ada, { shareId: 'shareP', entryId: 'gamma.gamma-note', selection: ['n2'] })
   const card = w.outside.rows.find((r) => r.kind === 'card')
@@ -793,4 +795,9 @@ test('the note menu acts on the selection only: a change there sends the selecte
   // an agent that may see only what is typed: needs-see first, never widened silently
   const typed = world({ cards, contextLevel: 'request' })
   assert.equal((await typed.service.placesList(typed.ada, { shareId: 'shareP', place: 'note.menu' })).entries[0].state, 'needs-see')
+  // connected but not on this slate yet: no selection is refused before it is invited (nothing changes)
+  const away = world({ cards, gammaHere: false })
+  const before = away.connections.rows.length
+  await assert.rejects(away.service.placesRun(away.ada, { shareId: 'shareP', entryId: 'gamma.gamma-note', sees: 'selection' }), /Select the notes/)
+  assert.equal(away.connections.rows.length, before, 'nothing invited')
 })

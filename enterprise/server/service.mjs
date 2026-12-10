@@ -1387,6 +1387,8 @@ export function createConnectorService({
       if (level === 'selection') return 'The text of the notes you select'
       return `The notes ${plainText(card.name, 32)} may see`
     }
+    // The note menu: the notes selected when it runs, never more (whatever its agent may see).
+    if (entry.sends === 'selection') return 'The text of the notes you select'
     return 'Nothing from this slate'
   }
 
@@ -1617,6 +1619,8 @@ export function createConnectorService({
     if (!write) refuse(409, 'runs_in_app', `${entry.label} runs from a person's own click in the ${PLACES[entry.place].where}, in the app.`)
     if (entry.formats && format && !entry.formats.includes(format)) refuse(400, 'invalid_request', `Choose ${entry.formats.join(', ')}.`)
     if (format && !entry.formats) refuse(400, 'invalid_request', `${entry.label} takes no format.`)
+    // A place that acts on the selection only (the note menu): said before anything is invited or changed.
+    if (entry.sends === 'selection' && !(Array.isArray(selection) && selection.some((id) => typeof id === 'string'))) refuse(400, 'invalid_request', `Select the notes for ${entry.label} first.`)
     const live = await connections.find({ slateId: slate._id, status: { $ne: 'removed' } })
     let doc = live.find((d) => d.ownerId === principal.userId && sameCard(d, card)) || null
     if (!doc) {
@@ -1649,7 +1653,6 @@ export function createConnectorService({
     const ids = Array.isArray(selection) ? selection.filter((id) => typeof id === 'string').slice(0, 60) : []
     // A place that acts on the selection only (the note menu) sends the selected notes, never more, whatever it may see.
     const packLevel = entry.sends === 'selection' && doc.contextLevel === 'slate' ? 'selection' : doc.contextLevel
-    if (entry.sends === 'selection' && !ids.length) refuse(400, 'invalid_request', `Select the notes for ${entry.label} first.`)
     const packed = packContext({ slate, level: packLevel, selection: ids, request: entry.label, viewerId: principal.userId })
     const extra = {}
     const title = entryTitle(entry, slate.options?.name)

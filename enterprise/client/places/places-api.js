@@ -20,12 +20,31 @@ const call = (name, args) => Meteor.callAsync(name, args).catch((error) => {
   throw error
 })
 
+// A place's list, kept a short while per slate and place: the note's stylebar (Make a picture, the note menu)
+// mounts again on every selection and every drag, and each mount asked the server again. Anything that changes
+// what a place shows (hide, restore, a card run, coming back from another tab) drops every kept list at once.
+const LIST_KEEP_MS = 30000
+const kept = new Map() // `${shareId}|${place}` -> { at, answer }
+export const forgetPlaceLists = () => kept.clear()
+if (typeof window !== 'undefined') {
+  window.addEventListener('sb-places-changed', forgetPlaceLists)
+  window.addEventListener('focus', forgetPlaceLists)
+}
+
 export const placesApi = {
   /**
    * The entries for one place on this slate (places.list), and how many Connect rows the person hid there
    * ({ entries, hidden }). A server without places shows none.
    */
   async list({ shareId, place }) {
+    const key = `${shareId || ''}|${place}`
+    const fresh = kept.get(key)
+    if (fresh && Date.now() - fresh.at < LIST_KEEP_MS) return fresh.answer
+    const answer = await placesApi.listNow({ shareId, place })
+    if (!answer.notReady && !answer.failed) kept.set(key, { at: Date.now(), answer })
+    return answer
+  },
+  async listNow({ shareId, place }) {
     try {
       // discover: up to the place's count of "Connect X" rows for agents not connected yet.
       // a place not on a slate (Library > Recipes) is listed by its own method, with no shareId
@@ -35,7 +54,7 @@ export const placesApi = {
     } catch (error) {
       // a new slate before its first save: not ready yet (asked again), not "no entries"
       if (slateNotReady(error)) return { entries: [], hidden: 0, notReady: true }
-      return { entries: [], hidden: 0 }
+      return { entries: [], hidden: 0, failed: true }
     }
   },
   /** Hide one Connect row from the person's menus (every device). */

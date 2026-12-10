@@ -174,3 +174,13 @@ test('every Library > Recipes entry has its Ask Slatebox phrase (read as a recip
     assert.doesNotMatch(row.uiAction, /\bAI\b/)
   }
 })
+
+test('a place list is kept a short while (the stylebar mounts on every selection and drag) and dropped when places change', () => {
+  const api = read('enterprise/client/places/places-api.js')
+  assert.match(api, /const LIST_KEEP_MS = 30000/)
+  assert.match(api, /window\.addEventListener\('sb-places-changed', forgetPlaceLists\)/)
+  assert.match(api, /window\.addEventListener\('focus', forgetPlaceLists\)/)
+  // a new slate's "not ready yet" and a failed call are never kept
+  assert.match(api, /if \(!answer\.notReady && !answer\.failed\) kept\.set/)
+  assert.equal(read('enterprise/client/places/PlaceEntries.jsx').match(/export const PLACES_CHANGED = '([^']+)'/)[1], 'sb-places-changed')
+})
