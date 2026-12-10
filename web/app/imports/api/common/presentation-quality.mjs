@@ -389,6 +389,36 @@ export function checklistOf(result) {
   }
 }
 
+/**
+ * What a saved checklist was made over: the steps as saved (their notes, layout and words, a picture or not) and the
+ * style. A deck changed by any other path (a person's edit, a style worn in the browser, a revert, a late picture,
+ * notes added to a step in a room) no longer matches, so its stored checklist is not trusted (qualityOf recomputes).
+ */
+export function qualityKey(viewpoints, style) {
+  const steps = (Array.isArray(viewpoints) ? viewpoints : []).map((step) => [
+    idsOf(step?.nodeIds).join(','), text(step?.layout), text(step?.narrative ?? step?.caption), text(step?.kicker),
+    ART_FIELDS.some((field) => step?.[field] != null && step[field] !== '') ? 1 : 0,
+  ].join('|'))
+  const raw = `${styleIdOf(style)}#${steps.join('\n')}`
+  // FNV-1a, 32 bits, with the length: a short stamp, not a security check
+  let hash = 0x811c9dc5
+  for (let i = 0; i < raw.length; i += 1) hash = Math.imul(hash ^ raw.charCodeAt(i), 0x01000193) >>> 0
+  return `${raw.length.toString(36)}.${hash.toString(36)}`
+}
+
+/** A record to save ({ viewpoints, style, quality }) with its checklist stamped by qualityKey. */
+export function stampQuality(record) {
+  if (!record?.quality) return record
+  return { ...record, quality: { ...record.quality, key: qualityKey(record.viewpoints, record.style) } }
+}
+
+/** The stored checklist when it was made over the deck as it is now, else null (recompute it). */
+export function storedQuality(row) {
+  const quality = row?.quality
+  if (!Array.isArray(quality?.items) || typeof quality.key !== 'string') return null
+  return quality.key === qualityKey(row.viewpoints, row.style) ? quality : null
+}
+
 /** The words Ask Slatebox says above the coaching (never a refusal: the deck is made either way). */
 export function coachingWords(result) {
   const open = result?.coaching?.length || 0

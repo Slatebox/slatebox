@@ -32,6 +32,7 @@ import {
 } from './presentationDeck.mjs'
 import { carryImages, composeDeck, deckQuality, normalizeDirection, pendingImages } from '../../imports/ui/components/presentations/presentationCompose.mjs'
 import { cleanStyleRef } from '../../imports/ui/components/presentations/presentationStyles.mjs'
+import { stampQuality } from '../../imports/api/common/presentation-quality.mjs'
 import { pushInDeckRecord } from '../../imports/ui/components/presentations/presentationPushIns.mjs'
 import { storedSlateLayout } from './presentationLayout.mjs'
 import { promptsKey } from '../ai-control/prompts/index.mjs'
@@ -621,7 +622,7 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
   // refusal. A plain plan is coached toward a styled deck.
   let record = styled
     ? pushInDeckRecord({ layout, direction: automatic ? null : plan.direction, name: slate.name, scenes, recompose: true })
-    : { viewpoints: plan.viewpoints, direction: null, style: null, quality: planQuality(plan.viewpoints, layout) }
+    : stampQuality({ viewpoints: plan.viewpoints, direction: null, style: null, quality: planQuality(plan.viewpoints, layout) })
   // Pictures for every styled deck a signed-in person makes, the AI's or Slatebox's own: the
   // pictures this person's last deck found are reused; the rest are found within the time left.
   const imageTime = pictureTime(Date.now() - started)
@@ -641,10 +642,10 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
     foundImages = pictured.found
     const composed = composeDeck(layout, pictured.direction, { style: record.style })
     const checked = deckQuality(composed, record.style)
-    record = {
+    record = stampQuality({
       ...record, direction: pictured.direction, viewpoints: composed.steps,
       quality: { ...checked, ...(record.quality?.recomposed && { recomposed: true, feedback: record.quality.feedback }) },
-    }
+    })
   }
   const { viewpoints, direction, style, quality } = record
   // The speaker notes the AI drafted with its plan, kept for the deck's steps (speaker-notes.mjs).

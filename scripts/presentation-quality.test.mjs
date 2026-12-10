@@ -215,6 +215,24 @@ test('the checklist MCP, exec and the API answer: every item, the coaching open,
   assert.ok(deckSummary(older).checklist.coaching.length > 0)
 })
 
+test('a stored checklist is trusted only while the deck is as it was checked (an edit elsewhere recomputes it)', () => {
+  const all = idsOf(warRoom)
+  const walk = { title: 'Launch day', steps: [1, 2, 3, 4, 5].map((i) => ({ layout: 'group', nodeIds: all, caption: `Part ${i} of the launch, all on one slate` })) }
+  const record = deckRecord({ layout: warRoom, direction: walk, name: 'Launch day', recompose: true })
+  assert.equal(typeof record.quality.key, 'string')
+  const row = { _id: 'p1', version: 1, name: 'Launch day', presentationData: warRoom, ...record }
+  // as saved: the stored checklist (it remembers the recompose)
+  assert.equal(deckSummary(row).checklist.recomposed, true)
+  // a person's edit of the steps, a style worn in the browser, a revert or a room's notes: the stored one is stale
+  const edited = { ...row, viewpoints: row.viewpoints.map((step, i) => (i === 2 ? { ...step, nodeIds: all, narrative: 'All of it' } : step)) }
+  assert.equal(deckSummary(edited).checklist.recomposed, undefined)
+  const restyled = { ...row, style: { id: row.style.id === 'calm' ? 'neon' : 'calm' } }
+  assert.equal(deckSummary(restyled).checklist.recomposed, undefined)
+  // a checklist saved without a stamp is never trusted
+  const { key, ...unstamped } = row.quality
+  assert.equal(deckSummary({ ...row, quality: unstamped }).checklist.recomposed, undefined)
+})
+
 test('the registry: presentations.coach keeps a suggestion; every presentation result declares the checklist', () => {
   const registry = createAppRegistry()
   const coach = registry.get('presentations.coach')

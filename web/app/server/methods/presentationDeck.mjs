@@ -7,6 +7,7 @@ import {
   STEP_LAYOUTS, composeDeck, deckFor, deckQuality, deckRecord, pictureSlots, remixDirection, safeImageUrl, withLanes,
 } from '../../imports/ui/components/presentations/presentationCompose.mjs'
 import { cleanStyleRef, resolveStyle } from '../../imports/ui/components/presentations/presentationStyles.mjs'
+import { stampQuality } from '../../imports/api/common/presentation-quality.mjs'
 import { ogCardMeasure, ogCardText } from './presentationCard.mjs'
 import { artImage } from '../../imports/ui/components/presentations/presentationArt.mjs'
 import { MASKS, swoosh } from '../../imports/ui/components/presentations/presentationPaths.mjs'
@@ -388,7 +389,7 @@ export function styleChange(row, styleRef) {
   // words, its voice.
   const direction = { ...remixDirection(row.direction, layout, style, { name: row.name || '' }), style }
   const deck = composeDeck(layout, direction, { style })
-  return { style, direction, viewpoints: deck.steps, quality: deckQuality(deck, style) }
+  return stampQuality({ style, direction, viewpoints: deck.steps, quality: deckQuality(deck, style) })
 }
 
 /**
@@ -413,14 +414,14 @@ export function wearDeckOnSlate(slateDoc, row, styleRef, { remix = true } = {}) 
     deck: worn.deck,
     direction: worn.direction,
     quality: worn.quality,
-    change: {
+    // the quality bar over the deck as worn (presentation-quality.mjs): its coaching, kept with the deck, stamped
+    change: stampQuality({
       style,
       deck: worn.deck,
       direction: worn.direction,
-      // the quality bar over the deck as worn (presentation-quality.mjs): its coaching, kept with the deck
       ...(worn.quality && { quality: worn.quality }),
       viewpoints: worn.deck.steps.map(({ nodeIds, narrative, duration, layout, kicker }) => ({ nodeIds, narrative, duration, layout, kicker })),
-    },
+    }),
   }
 }
 

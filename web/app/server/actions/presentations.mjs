@@ -20,7 +20,7 @@ import { slateViewModel } from '../mcp/slate-view.mjs'
 import { DECK_FORMATS, exportDeckFile } from '../common/slate-export.mjs'
 import { deliverExport, EXPORT_TOOLSET, exportFileOutput, exportProblem, runExport } from './slate-export.mjs'
 import { MAX_SPEAKER_NOTE_CHARS, MAX_SPEAKER_NOTE_STEPS, notesForSteps, withNotes } from '../../imports/api/common/speaker-notes.mjs'
-import { applyCoaching, checklistOf, presentationQuality } from '../../imports/api/common/presentation-quality.mjs'
+import { applyCoaching, checklistOf, presentationQuality, stampQuality, storedQuality } from '../../imports/api/common/presentation-quality.mjs'
 import { composeDeck, deckQuality } from '../../imports/ui/components/presentations/presentationCompose.mjs'
 import { pushInDeckRecord } from '../../imports/ui/components/presentations/presentationPushIns.mjs'
 import { planQuality } from '../../imports/ui/components/presentations/presentationPlan.mjs'
@@ -66,8 +66,9 @@ const parsedLayout = (value) => {
 // The bar over a saved deck: the checklist kept with it when it was made or restyled, else the bar over its steps as
 // saved (an older deck), the slate's worn style counted.
 export function qualityOf(row, slate = null) {
-  if (Array.isArray(row?.quality?.items)) return row.quality
   if (!row) return null
+  const stored = storedQuality(row)
+  if (stored) return stored
   if (row.direction?.steps && !playsWornStyle(row)) {
     const layout = parsedLayout(row.presentationData)
     if (layout?.nodes) {
@@ -429,7 +430,7 @@ export const presentationsCoach = defineAction({
     if (!layout?.nodes) throw problem(409, 'conflict', 'This presentation was made before decks were composed. Open the slate and press Present to plan it again.')
     const style = row.style || row.direction.style
     const deck = composeDeck(layout, direction, { style })
-    const set = { direction, viewpoints: deck.steps, quality: deckQuality(deck, style) }
+    const set = stampQuality({ direction, style, viewpoints: deck.steps, quality: deckQuality(deck, style) })
     await deps.savePresentation(row._id, set)
     return deckSummary({ ...row, ...set }, ctx.resource, { withNotes: true })
   },
