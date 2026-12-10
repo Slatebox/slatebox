@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs'
 import {
   CONVERSION_OFFER, MOMENT_OFFERS, PAID_KINDS, PROMPT_CONVERT_DAYS, PROMPT_MOMENTS, PROMPT_OFFERS, PROMPT_STEPS, SIDE_STEPS, promptKind, promptStep, readPromptKind,
   PROMPT_MOMENT_LABELS, PROMPT_OFFER_LABELS, SAVE_MOMENTS, pageConverts,
+  SAVE_CARD_OUTCOMES, SAVE_CARD_STEPS, SAVE_CARD_STEP_LABELS, STEPS, readSaveCardKind, saveCardOutcomeKind, saveCardShownKind,
 } from '../web/app/imports/api/common/growth.mjs'
 import { createDailyOnce, createGrowthFunnel, growthSummary, promptMark } from '../web/app/server/growth/funnel-core.mjs'
 import { NEXT_STEP_LABELS, NEXT_STEP_PATHS, OFFER_PARAM, agentLimitOffers, isAgentLimitRefusal, nextStepLinks, offerFromQuery, offerOfPayAction } from '../web/app/imports/api/billing/next-step.mjs'
@@ -80,11 +81,12 @@ test('the moments, their offers and their kinds: side steps beside the funnel, n
   assert.deepEqual([promptStep('shown'), promptStep('clicked', 'app'), promptStep('shown', 'agent'), promptStep('clicked', 'agent'), promptStep('converted', 'agent')],
     ['prompt-shown', 'prompt-clicked', 'prompt-agent-shown', 'prompt-agent-clicked', 'prompt-converted'])
   for (const step of PROMPT_STEPS) assert.ok(SIDE_STEPS.includes(step), step)
-  assert.deepEqual(PROMPT_MOMENTS, ['agent-limit', 'business-sso', 'business-scim', 'business-log', 'business-live', 'save-after-keep', 'menu-pro', 'save-after-edit', 'save-nudge', 'live-try-end', 'save-after-share'])
+  assert.deepEqual(PROMPT_MOMENTS, ['agent-limit', 'business-sso', 'business-scim', 'business-log', 'business-live', 'save-after-keep', 'menu-pro', 'save-after-edit', 'save-nudge', 'live-try-end', 'save-after-share', 'save-on-leave'])
   // growth tick 41: the save nudge right after a guest's own changes, and by its other rules; t69 (2026-12-09): its card
   // saves in one step too (Continue with Google, Save with a passkey), and asks after a share tried. Saving is its offer,
   // in three ways: sign-up (More ways: the registration dialog), google and passkey. Never a paid offer.
-  for (const moment of ['save-after-edit', 'save-nudge', 'save-after-keep', 'save-after-share']) {
+  // save-v2 (2026-12-10): and as the guest leaves with something to keep (save-on-leave)
+  for (const moment of ['save-after-edit', 'save-nudge', 'save-after-keep', 'save-after-share', 'save-on-leave']) {
     assert.deepEqual(MOMENT_OFFERS[moment], ['sign-up', 'google', 'passkey'], moment)
     assert.equal(promptKind(moment, 'sign-up'), `${moment}.sign-up`)
     assert.equal(promptKind(moment, 'google'), `${moment}.google`)
@@ -538,7 +540,8 @@ test('one-click save: the page reports a Google or passkey save from the nudge c
   assert.equal(pageConverts('save-after-edit', 'sign-up'), false, 'the dialog\'s sign-up converts by the server\'s signup step')
   assert.equal(pageConverts('agent-limit', 'google'), false)
   assert.equal(pageConverts('menu-pro', 'passkey'), false)
-  assert.deepEqual([...SAVE_MOMENTS], ['save-after-keep', 'save-after-edit', 'save-nudge', 'save-after-share'])
+  assert.deepEqual([...SAVE_MOMENTS], ['save-after-keep', 'save-after-edit', 'save-nudge', 'save-after-share', 'save-on-leave'])
+  assert.equal(pageConverts('save-on-leave', 'google'), true)
   assert.equal(await funnel.prompt({ userId: 'm1', moment: 'save-after-edit', stage: 'converted', offer: 'google' }), true)
   assert.equal(await funnel.prompt({ userId: 'm1', moment: 'save-after-edit', stage: 'converted', offer: 'google' }), false, 'once')
   assert.equal(count('prompt-converted', 'save-after-edit.google'), 1)
@@ -550,4 +553,52 @@ test('one-click save: the page reports a Google or passkey save from the nudge c
   assert.equal(await funnel.prompt({ userId: 'nobody', moment: 'save-nudge', stage: 'converted', offer: 'passkey' }), false)
   assert.equal(PROMPT_OFFER_LABELS.google, 'Saved with Google (one click)')
   assert.equal(PROMPT_MOMENT_LABELS['save-after-share'], 'Guest asked to save after trying to share')
+  assert.equal(PROMPT_MOMENT_LABELS['save-on-leave'], 'Guest asked to save as they left with work to keep')
+  assert.equal(PROMPT_MOMENT_LABELS['save-nudge'], 'Guest asked to save (5 notes)')
+})
+
+// save-v2 (2026-12-10): v2.17.15's card showed 10 times on PROD with 0 clicks and nothing said why. The card's context
+// (why, phone or wide, how long the slate was open) and outcome (later, ignored, left, reopened, the button chosen) are
+// side steps beside the funnel, a known kind only, once per account per step and kind.
+test('save card side steps: known kinds only, once per account per kind, beside the funnel', async () => {
+  assert.deepEqual([...SAVE_CARD_STEPS], ['save-card-shown', 'save-card-outcome'])
+  for (const step of SAVE_CARD_STEPS) {
+    assert.ok(SIDE_STEPS.includes(step), step)
+    assert.ok(!STEPS.includes(step), step)
+    assert.ok(SAVE_CARD_STEP_LABELS[step], step)
+  }
+  assert.equal(saveCardShownKind('leave', 'wide', 0), 'leave-wide-lt30s')
+  assert.equal(saveCardShownKind('edit', 'phone', 90_000), 'edit-phone-lt2m')
+  assert.equal(saveCardShownKind('kept', 'wide', 20 * 60_000), 'kept-wide-15m-plus')
+  assert.equal(saveCardShownKind('time', 'wide', 1), null, 'the 3 minute rule is gone')
+  assert.equal(saveCardShownKind('kept', 'tablet', 1), null)
+  assert.equal(saveCardShownKind('kept', 'wide', -1), null)
+  assert.equal(saveCardShownKind('kept', 'wide', NaN), null)
+  assert.equal(saveCardOutcomeKind('kept', 'later', 'phone'), 'kept-later-phone')
+  assert.equal(saveCardOutcomeKind('kept', 'clicked', 'phone'), null)
+  assert.deepEqual([...SAVE_CARD_OUTCOMES], ['later', 'ignored', 'left', 'reopened', 'google', 'passkey', 'more'])
+  for (const kind of ['leave-wide-15m-plus', 'notes-phone-lt5m']) assert.equal(readSaveCardKind('save-card-shown', kind), kind)
+  for (const kind of ['leave-wide', 'leave-wide-lt1h', 'leave.wide.lt30s', 'kept-later-phone', 42]) assert.equal(readSaveCardKind('save-card-shown', kind), null, String(kind))
+  assert.equal(readSaveCardKind('save-card-outcome', 'share-ignored-wide'), 'share-ignored-wide')
+  for (const kind of ['share-ignored', 'share-ignored-wide-x', 'share-gone-wide']) assert.equal(readSaveCardKind('save-card-outcome', kind), null, kind)
+  assert.equal(readSaveCardKind('teammate-shown', 'kept'), null)
+
+  const { funnel, count } = setup({ accounts: { g1: guest() } })
+  await funnel.visit({ userId: 'g1', input: { source: 'hn', first: true } })
+  assert.equal(await funnel.step({ userId: 'g1', step: 'save-card-shown', kind: 'leave-wide-lt5m' }), true)
+  assert.equal(await funnel.step({ userId: 'g1', step: 'save-card-shown', kind: 'leave-wide-lt5m' }), false, 'once')
+  assert.equal(await funnel.step({ userId: 'g1', step: 'save-card-outcome', kind: 'leave-ignored-wide' }), true)
+  assert.equal(await funnel.step({ userId: 'g1', step: 'save-card-outcome', kind: 'leave-reopened-wide' }), true)
+  assert.equal(await funnel.step({ userId: 'g1', step: 'save-card-outcome', kind: 'leave-bogus-wide' }), false)
+  assert.equal(await funnel.step({ userId: 'g1', step: 'save-card-outcome', kind: null }), false)
+  assert.equal(count('save-card-shown', 'leave-wide-lt5m'), 1)
+  assert.equal(count('save-card-outcome', 'leave-ignored-wide'), 1)
+  assert.equal(count('save-card-outcome', 'leave-reopened-wide'), 1)
+
+  // the server's door: guests only, a known kind only; the page's report says no ids, no names, no slate content
+  const server = read('web/app/server/growth/meteor.js')
+  assert.match(server, /async \[CONSTANTS\.methods\.growth\.saveCard\]\(input\) \{[\s\S]*?readSaveCardKind\(step, input\.kind\)[\s\S]*?isAnonymous !== true\) return false/)
+  assert.match(server, /name: CONSTANTS\.methods\.growth\.saveCard, connectionId/)
+  const page = read('web/app/imports/ui/components/billing/report-prompt.js')
+  assert.match(page, /export function reportSaveCard\(step, kind\) \{[\s\S]*?counting\(\)[\s\S]*?'growth\.saveCard', \{ step, kind \}/)
 })

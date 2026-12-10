@@ -19,47 +19,42 @@ export const savedSince = (wasAnonymous, isAnonymous) => wasAnonymous === true &
 
 // ---- the nudge ------------------------------------------------------------------------------
 export const NUDGE_NOTES = 5
-export const NUDGE_FIRST_RUN_MS = 3 * 60 * 1000
 export const NUDGE_SEEN_PREFIX = 'slatebox:guest-save-nudge:'
-// the day this browser's guest first opened a slate: a guest back on a later day is welcomed back
-export const NUDGE_FIRST_DAY_KEY = 'slatebox:guest-save-nudge:first-day'
 
 export const NUDGE_COPY = Object.freeze({
   title: 'Keep this slate.',
-  body: 'As a guest, your slates live in this browser only. Save your work with an email to keep them on every device and invite your team.',
-  returningTitle: 'Welcome back.',
-  returningBody: "Save your work so your slates aren't tied to this browser.",
   save: 'Save your work',
   later: 'Not now',
 })
 
 export const nudgeSeenKey = (shareId) => NUDGE_SEEN_PREFIX + shareId
 
-/** Whether a slate opened with something on it to keep, so the ~3-minute nudge applies (nudgeDue). */
+/** Whether a slate opened with something on it (a first-run board, a board, a library or example copy with notes). */
 export const opensFilled = ({ firstRun = false, board = false, openNotes = 0 } = {}) => Boolean(firstRun) || Boolean(board) || openNotes > 0
 
 /**
  * Which rule makes the nudge show now, or null (nudgeDue: whether any does).
- *   guest: the person is a guest; own: the slate is theirs; phone: a phone-sized screen (only 'kept' and 'edit' ask there);
+ *   guest: the person is a guest; own: the slate is theirs; phone: a phone-sized screen (only PHONE_RULES ask there);
  *   covered: the conversation panel (under the canvas) or the Listening UI is in the nudge's place;
  *   seen: this slate's nudge was shown before; notes: notes on the slate now; openNotes: notes when it opened
  *   (a slate that opens with 5 or more shows it once the guest adds one, never on opening);
- *   firstRun: the slate is a first-run board; board: the slate holds a board (a library component's, a workshop's);
- *   openedMs: how long it has been open.
- * A slate that opened with something on it (a first-run board, an example or library copy with notes, a board)
- * also asks after about 3 minutes open: most guests look at what they got and never add a note, so the notes rule
- * alone never reached them. A blank slate asks only at 5 notes (nothing to keep before then).
- *   kept: the guest kept an agent change here; edited: the guest's own change counts now (editCounts).
- *   shared: the guest tried to share this slate (SHARE_ATTEMPT_EVENT); busy: the guest is mid-drag or typing (quietNow);
+ *   kept: the guest kept an agent change here; edited: the guest's own change counts now (editCounts);
+ *   shared: the guest tried to share this slate (SHARE_ATTEMPT_EVENT); leaving: the guest is heading out with something
+ *   to keep (leaveCounts: the pointer left the page by its top edge, toward the tabs or the address bar);
+ *   busy: the guest is mid-drag or typing (quietNow);
  *   session: which showing of this browser session this would be ('first', 'second', or null: none left; sessionShowing).
  * The rule that shows it, in this order:
  *   'kept': the guest just kept an agent change on this slate (agentKeptKey);
  *   'share': the guest just tried to share this slate;
- *   (a session's second showing: only those two)
+ *   'leave': the guest is leaving with something to keep (save-v2, 2026-12-10);
+ *   (a session's second showing: only those three)
  *   'edit': the guest made NUDGE_EDITS changes on the slate themselves since it opened (edited: editCounts);
- *   'notes': the slate reached 5 notes; 'time': a slate that opened with something on it has been open about 3 minutes.
+ *   'notes': the slate reached 5 notes.
+ * The ~3 minute rule on a slate that opened with something on it ('time') is gone (save-v2, 2026-12-10): on PROD,
+ * 2026-12-10 to 13:20Z, the card showed 10 times (5 by the notes or time rule, 3 after a Keep, 2 after an edit) with 0
+ * clicks; asking someone who has only looked is the weakest moment. Those guests are asked as they leave instead.
  */
-export function nudgeReason({ guest, own, phone = false, covered = false, seen = false, notes = 0, openNotes = 0, firstRun = false, board = false, openedMs = 0, kept = false, shared = false, edited = false, busy = false, session = 'first' }) {
+export function nudgeReason({ guest, own, phone = false, covered = false, seen = false, notes = 0, openNotes = 0, kept = false, shared = false, leaving = false, edited = false, busy = false, session = 'first' }) {
   // never under the guest's hand (busy: a press held, a drag, typing: quietNow), and at most twice a session (sessionShowing)
   if (!guest || !own || covered || busy || !session) return null
   // the guest just kept an agent change on this slate: the moment it became theirs (agentKeptKey). A later meaningful
@@ -67,16 +62,37 @@ export function nudgeReason({ guest, own, phone = false, covered = false, seen =
   if (kept) return 'kept'
   // the guest tried to share this slate (opened Share, then closed it): a later meaningful moment too
   if (shared) return 'share'
-  // a second showing in a session waits for one of those two moments
+  // the guest is leaving with something to keep (a change of their own, a Keep, or a filled slate they looked at a while)
+  if (leaving && !phone) return 'leave'
+  // a second showing in a session waits for one of those moments
   if (session === 'second' || seen) return null
   // the guest's own changes: NUDGE_EDITS of them (a note added, moved, linked, written in or taken away: EDIT_EVENTS)
   if (edited) return 'edit'
-  // On a phone only those two ask (PHONE_RULES): a phone opens slates in view mode, so the notes and time rules would
-  // ask people who are only looking.
+  // On a phone only those ask (PHONE_RULES): a phone opens slates in view mode, so the notes rule would ask people who
+  // are only looking.
   if (phone) return null
-  if (notes >= NUDGE_NOTES && notes > openNotes) return 'notes'
-  return opensFilled({ firstRun, board, openNotes }) && openedMs >= NUDGE_FIRST_RUN_MS ? 'time' : null
+  return notes >= NUDGE_NOTES && notes > openNotes ? 'notes' : null
 }
+
+// ---- leaving with something to keep (save-v2, 2026-12-10) -----------------------------------------------------
+/** A filled slate the guest has looked at this long is something to keep when they leave. */
+export const LEAVE_LOOKED_MS = 60 * 1000
+/**
+ * Whether the guest has something to keep as they leave: a change of their own (edits: editTally's count), an agent
+ * change kept, or a slate that opened with something on it (filled: opensFilled) open LEAVE_LOOKED_MS or more.
+ */
+export const leaveCounts = ({ edits = 0, kept = false, filled = false, openedMs = 0 } = {}) => (
+  edits >= 1 || Boolean(kept) || (Boolean(filled) && openedMs >= LEAVE_LOOKED_MS)
+)
+/**
+ * Whether a mouseout is the pointer leaving the page by its top edge (toward the tabs, the address bar, the close
+ * button): no element it went to (relatedTarget null) and at or above the top. A wide screen only: phones have no pointer.
+ */
+export const leavingByTop = ({ related = null, clientY = 1 } = {}) => related === null && Number(clientY) <= 0
+/** A pointer out by the top counts this long: a later change does not turn an old way out into leaving now. */
+export const LEAVE_FRESH_MS = 3000
+// counted in the growth funnel as its own moment (growth.mjs PROMPT_MOMENTS)
+export const SAVE_ON_LEAVE_MOMENT = 'save-on-leave'
 
 // Phones ask too, on the two rules where the guest made the slate theirs (growth-dirs, 2026-12-06). Phones can create
 // and edit slates since 2026-12-03, but the nudge still skipped every phone. Prod, 3 days to 2026-12-06: 15 guest slates,
@@ -101,37 +117,8 @@ export const agentKeptKey = (shareId) => AGENT_KEPT_PREFIX + shareId
 // counted in the growth funnel as a prompt moment (growth.mjs PROMPT_MOMENTS): shown, clicked (sign-up), converted
 export const SAVE_AFTER_KEEP_MOMENT = 'save-after-keep'
 
-/**
- * The nudge's words right after a Keep. allowance: the meter's summary for this guest (meter.agentAllowance: tier,
- * perDay, savedPerDay), or null where there is no meter (a self-hosted server) or it could not tell. The more-requests
- * line is said only when the meter says saving brings more today; otherwise no number and no "free" (self-host copy never
- * talks about payment).
- */
-export function keptWords(allowance = null) {
-  const now = allowance?.tier === 'guest' && !allowance.paused && Number.isInteger(allowance.perDay) ? allowance.perDay : null
-  const saved = Number.isInteger(allowance?.savedPerDay) ? allowance.savedPerDay : null
-  if (now !== null && saved !== null && saved > now) {
-    return { title: NUDGE_COPY.title, body: `Save your work (free) and this slate stays yours on every device. You'll also get ${saved} agent requests a day instead of ${now}.` }
-  }
-  return { title: NUDGE_COPY.title, body: 'Save your work to keep this slate on every device and invite your team.' }
-}
-
 /** The notes of a slate as the page keeps it (the currentSlate atom: the engine's export), comments left out. */
 export const slateNoteCount = (slate) => (Array.isArray(slate?.nodes) ? slate.nodes.filter((node) => node && !node.isComment && !node.options?.isComment).length : 0)
-
-/** Whether a guest is back on a later day than the first (days as YYYY-MM-DD). */
-export const returningGuest = (firstDay, today) => typeof firstDay === 'string' && typeof today === 'string' && firstDay < today
-
-// the nudge's words right after the guest's own first change (growth tick 41, below)
-export const EDIT_BODY = 'Your change is kept in this browser only. Save your work to keep this slate on every device and invite your team.'
-
-/** The nudge's heading and body: right after the guest's own first change, its words; a returning guest is welcomed back. */
-export const nudgeWords = (returning, edited = false) => {
-  if (edited) return { title: NUDGE_COPY.title, body: EDIT_BODY }
-  return returning
-    ? { title: NUDGE_COPY.returningTitle, body: NUDGE_COPY.returningBody }
-    : { title: NUDGE_COPY.title, body: NUDGE_COPY.body }
-}
 
 // ---- after a guest's own first change (growth tick 41, 2026-12-04) ---------------------------------------
 // Prod, guests made in the 7 days to 2026-12-04: 126 guests, 96 made a slate (69 of the 98 slates were library copies),
@@ -201,14 +188,8 @@ export const SAVE_AFTER_SHARE_MOMENT = 'save-after-share'
 
 /** The ways the card saves in one step: Google (where this server set it up) and a passkey (where browser and server can). */
 export const ONE_CLICK_OFFERS = Object.freeze(['google', 'passkey'])
-/**
- * The card's words when it can save in one step. allowance: as keptWords (after a Keep, what saving brings today).
- * reason: the rule that showed it. Plain, honest, no prices: saving is free.
- */
+/** The card's buttons and fixed words. Plain, honest, no prices: saving is free. */
 export const ONE_CLICK_COPY = Object.freeze({
-  title: 'Keep this slate. Free, one click.',
-  body: 'Right now it lives in this browser only. Save it to open it on any device and invite your team.',
-  share: 'Save it so this slate and the links you share stay yours.',
   google: 'Continue with Google',
   passkey: 'Save with a passkey',
   passkeyEmail: 'Email for your account',
@@ -216,13 +197,54 @@ export const ONE_CLICK_COPY = Object.freeze({
   passkeyWaiting: 'Waiting for your passkey…',
   more: 'More ways',
   later: 'Not now',
+  footnote: 'Free. Your slate comes with you.',
 })
-export function oneClickWords({ reason = null, allowance = null } = {}) {
+
+// ---- the card's words (save-v2, 2026-12-10) ---------------------------------------------------------------------
+// v2.17.15's card said the same general line at every moment ("Keep this slate. Free, one click." / "Right now it lives
+// in this browser only...") and was shown 10 times with 0 clicks. Now it names the guest's slate and says what saving
+// does for them at that moment: the agent's work kept, their changes, the people they share with, leaving.
+export const TITLE_MAX = 32
+/** The slate's name as the card says it: trimmed, one line, at most TITLE_MAX characters (an ellipsis past it), or ''. */
+export function cardSlateName(name) {
+  const clean = String(name ?? '').replace(/\s+/g, ' ').trim()
+  if (!clean || /^untitled/i.test(clean)) return ''
+  return clean.length > TITLE_MAX ? `${clean.slice(0, TITLE_MAX - 1).trimEnd()}…` : clean
+}
+/**
+ * The card's heading and body. reason: the rule that showed it (nudgeReason). name: the slate's name (options.name).
+ * phone: a phone-sized screen (the other device is then a laptop). allowance: the meter's summary after a Keep
+ * (meter.agentAllowance: tier, perDay, savedPerDay), or null where there is no meter: the more-requests line is said
+ * only when the meter says saving brings more today. notes: notes on the slate (the notes rule).
+ */
+export function saveCardWords({ reason = null, name = '', phone = false, allowance = null, notes = 0 } = {}) {
+  const shown = cardSlateName(name)
+  const title = shown ? `Keep \u201c${shown}\u201d` : 'Keep this slate'
+  const other = phone ? 'your laptop' : 'your phone'
   const now = allowance?.tier === 'guest' && !allowance.paused && Number.isInteger(allowance.perDay) ? allowance.perDay : null
   const saved = Number.isInteger(allowance?.savedPerDay) ? allowance.savedPerDay : null
   const more = reason === 'kept' && now !== null && saved !== null && saved > now ? ` You'll also get ${saved} agent requests a day instead of ${now}.` : ''
-  return { title: ONE_CLICK_COPY.title, body: (reason === 'share' ? ONE_CLICK_COPY.share : ONE_CLICK_COPY.body) + more }
+  const bodies = {
+    kept: `The agent's work is yours now, but only in this browser. Save it to open it on ${other} and invite your team.`,
+    edit: `Your changes live in this browser only. Save to open this slate on ${other} and invite your team.`,
+    share: 'Save so the people you invite always see your latest, and the link stays yours.',
+    leave: `Before you go: guest slates live in this browser only. Save it now and pick it up on ${other}.`,
+    notes: `${notes > 0 ? `${notes} notes and counting. ` : ''}Save to open this slate on ${other} and invite your team.`,
+  }
+  return { title, body: (bodies[reason] || `Right now it lives in this browser only. Save it to open it on ${other} and invite your team.`) + more }
 }
+
+// ---- on screen (save-v2, 2026-12-10) -----------------------------------------------------------------------------
+/**
+ * The card takes no press for this long after it appears, so a click meant for the canvas, aimed as it slid in, never
+ * lands on Not now or a sign-in by accident.
+ */
+export const SAVE_CARD_ARM_MS = 600
+/**
+ * On screen this long with no pointer over it and no focus in it: ignored. It folds into a small Save button in the same
+ * corner (the outcome 'ignored'), out of the way, and the guest can open it again. Not now folds it the same way.
+ */
+export const SAVE_CARD_IGNORE_MS = 45 * 1000
 
 /**
  * A save started from the card (Google: a popup, or a redirect and back; a passkey: in place), kept for this tab until
@@ -247,12 +269,13 @@ export function readPendingSave(value, now = 0) {
 // Counted in the growth funnel as prompt moments (growth.mjs PROMPT_MOMENTS): shown, clicked (sign-up), converted. Before
 // tick 41 only the nudge after a Keep was counted, so whether any other guest ever saw it could not be told.
 export const SAVE_AFTER_EDIT_MOMENT = 'save-after-edit'
-// the nudge's other rules: 5 notes, or about 3 minutes on a slate that opened with something on it
+// the nudge's other rule: 5 notes (before save-v2, also about 3 minutes on a slate that opened with something on it)
 export const SAVE_NUDGE_MOMENT = 'save-nudge'
 /** The growth moment a nudge reason is counted as. */
 export const nudgeMoment = (reason) => {
   if (reason === 'kept') return SAVE_AFTER_KEEP_MOMENT
   if (reason === 'edit') return SAVE_AFTER_EDIT_MOMENT
   if (reason === 'share') return SAVE_AFTER_SHARE_MOMENT
-  return reason === 'notes' || reason === 'time' ? SAVE_NUDGE_MOMENT : null
+  if (reason === 'leave') return SAVE_ON_LEAVE_MOMENT
+  return reason === 'notes' ? SAVE_NUDGE_MOMENT : null
 }

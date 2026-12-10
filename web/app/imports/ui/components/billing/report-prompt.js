@@ -42,6 +42,19 @@ export function reportSaveConverted(moment, offer, retryMs = 5000) {
 }
 
 /**
+ * The guest save card's context or outcome (growth.saveCard, growth.mjs SAVE_CARD_STEPS): step 'shown' or 'outcome',
+ * kind as saveCardShownKind / saveCardOutcomeKind make it. Only that: no ids, no names, no slate content.
+ */
+export function reportSaveCard(step, kind) {
+  try {
+    if (!counting() || !Meteor.userId() || !kind) return
+    Meteor.callAsync('growth.saveCard', { step, kind }).catch(() => {})
+  } catch {
+    /* never in the way */
+  }
+}
+
+/**
  * The pay funnel (pay-funnel.mjs): a Pro or Business pane shown, with where it was opened, or closed without paying, with
  * how far the person got (before-account, before-card, after-card, after-error). Only that, never the card, the amount or an address.
  */

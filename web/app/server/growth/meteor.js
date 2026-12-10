@@ -9,7 +9,7 @@ import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import { check, Match } from 'meteor/check'
 import CONSTANTS from '../../imports/api/common/constants'
 import { Organizations, ProviderKeys, SlateAccess, SlatePresentations, Slates, WalletLedger } from '../../imports/api/common/models'
-import { LIBRARY_STEPS, LIVE_ENTRY_STEPS, PAY_CLOSE_STAGES, libraryStepKind, PAY_PLANS, STARTER_STEPS, cleanLabel, liveEntryKind, growthOn, paySurface, probeFromHeaders, teammateReasonKind } from '../../imports/api/common/growth.mjs'
+import { SAVE_CARD_STEPS, readSaveCardKind, LIBRARY_STEPS, LIVE_ENTRY_STEPS, PAY_CLOSE_STAGES, libraryStepKind, PAY_PLANS, STARTER_STEPS, cleanLabel, liveEntryKind, growthOn, paySurface, probeFromHeaders, teammateReasonKind } from '../../imports/api/common/growth.mjs'
 import { cloudOn } from '../cloud-lock-meteor'
 import { isInstanceAdmin } from '../permissions'
 import { createDailyOnce, createGrowthFunnel, ensureGrowthIndexes, growthSummary, SUMMARY_WEEKS } from './funnel-core.mjs'
@@ -197,6 +197,16 @@ Meteor.methods({
     if (!reason) return false
     return growth.step({ userId: this.userId, step: 'teammate-shown', kind: reason })
   },
+  // The guest save card (save-v2, growth.mjs SAVE_CARD_STEPS): { step: 'shown' | 'outcome', kind }, a known kind only.
+  // A guest's own report (a member has saved); once per account per step and kind (funnel-core).
+  async [CONSTANTS.methods.growth.saveCard](input) {
+    if (!on() || !this.userId || !input || typeof input !== 'object') return false
+    const step = { shown: 'save-card-shown', outcome: 'save-card-outcome' }[input.step]
+    if (!SAVE_CARD_STEPS.includes(step) || !readSaveCardKind(step, input.kind)) return false
+    const user = await Meteor.users.findOneAsync({ _id: this.userId }, { fields: { isAnonymous: 1 } })
+    if (user?.isAnonymous !== true) return false
+    return growth.step({ userId: this.userId, step, kind: input.kind })
+  },
   // A library item's page opened ({ step: 'open', kind }) or a copy made from it ({ step: 'copy', kind }), kind
   // '<screen>-<item kind>' (growth tick 56: how many phone visitors open a library item and get their own copy). An
   // account's once per step and kind; a visitor with no account by the day, under the source their browser remembers.
@@ -260,6 +270,8 @@ DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.pay, con
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.starter, connectionId: () => true }, 10, 60000)
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.live, connectionId: () => true }, 10, 60000)
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.teammate, connectionId: () => true }, 10, 60000)
+// the save card's shown and outcome: a few a minute per connection
+DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.saveCard, connectionId: () => true }, 10, 60000)
 // a library item opened and a copy made: a few a minute per connection, and per address so many connections do not multiply it
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.library, connectionId: () => true }, 10, 60000)
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.library, clientAddress: () => true }, 60, 60000)

@@ -110,6 +110,9 @@ export const STARTER_STEP_LABELS = Object.freeze({
 //   moment of most intent: the person has just seen the agent build their slate. Saved accounts only (a guest has no try).
 // - save-after-share: the same nudge, right after the guest tried to share their own slate (opened Share, then closed it;
 //   growth t69, 2026-12-09). Guests only.
+// - save-on-leave: the same nudge as the guest heads out (the pointer leaves the page by its top edge) with something to
+//   keep: a change of their own, an agent change kept, or a filled slate looked at a minute or more (save-v2,
+//   2026-12-10; it replaces save-nudge's ~3 minute rule). Guests only, wide screens.
 // One-click save (growth t69): the save moments' card carries Continue with Google and Save with a passkey itself, so
 // their offers are sign-up (More ways: the registration dialog), google and passkey. A save that ends from the card is
 // reported by the page as converted with its offer (PAGE_CONVERTED): Continue with Google makes (or signs in to) another
@@ -122,7 +125,7 @@ export const PROMPT_STAGES = Object.freeze(['shown', 'clicked', 'converted'])
 export const PROMPT_VIAS = Object.freeze(['app', 'agent'])
 /** The step a moment's stage is counted as, by door. */
 export const promptStep = (stage, via = 'app') => (via === 'agent' && stage !== 'converted' ? `prompt-agent-${stage}` : `prompt-${stage}`)
-export const PROMPT_MOMENTS = Object.freeze(['agent-limit', 'business-sso', 'business-scim', 'business-log', 'business-live', 'save-after-keep', 'menu-pro', 'save-after-edit', 'save-nudge', 'live-try-end', 'save-after-share'])
+export const PROMPT_MOMENTS = Object.freeze(['agent-limit', 'business-sso', 'business-scim', 'business-log', 'business-live', 'save-after-keep', 'menu-pro', 'save-after-edit', 'save-nudge', 'live-try-end', 'save-after-share', 'save-on-leave'])
 export const PROMPT_OFFERS = Object.freeze(['sign-up', 'verify', 'pro', 'topup', 'own-key', 'business', 'google', 'passkey'])
 const SAVE_OFFERS = Object.freeze(['sign-up', 'google', 'passkey'])
 /** Which offers each moment makes (a click or a conversion of any other is not counted for it). */
@@ -138,9 +141,10 @@ export const MOMENT_OFFERS = Object.freeze({
   'save-nudge': SAVE_OFFERS,
   'live-try-end': Object.freeze(['pro', 'business']),
   'save-after-share': SAVE_OFFERS,
+  'save-on-leave': SAVE_OFFERS,
 })
 /** The guest save nudge's moments (guests only when shown or clicked). */
-export const SAVE_MOMENTS = Object.freeze(['save-after-keep', 'save-after-edit', 'save-nudge', 'save-after-share'])
+export const SAVE_MOMENTS = Object.freeze(['save-after-keep', 'save-after-edit', 'save-nudge', 'save-after-share', 'save-on-leave'])
 /** Whether the page itself may report this moment and offer converted: a one-click save from the nudge's card, ended. */
 export const pageConverts = (moment, offer) => SAVE_MOMENTS.includes(moment) && (offer === 'google' || offer === 'passkey')
 export const PROMPT_CONVERT_DAYS = 30
@@ -153,9 +157,10 @@ export const PROMPT_MOMENT_LABELS = Object.freeze({
   'save-after-keep': 'Guest asked to save after keeping an agent change',
   'menu-pro': 'Get Slatebox Pro in the account menu',
   'save-after-edit': 'Guest asked to save after their first change',
-  'save-nudge': 'Guest asked to save (5 notes, or 3 minutes on a filled slate)',
+  'save-nudge': 'Guest asked to save (5 notes)',
   'live-try-end': 'Free listening try ran out during a call',
   'save-after-share': 'Guest asked to save after trying to share',
+  'save-on-leave': 'Guest asked to save as they left with work to keep',
 })
 export const PROMPT_OFFER_LABELS = Object.freeze({
   'sign-up': 'Saved their work',
@@ -391,9 +396,49 @@ export const TOGETHER_STEP_LABELS = Object.freeze({ together: 'A second person j
 /** A together kind as kept: one of TOGETHER_KINDS, or null. */
 export const togetherKind = (kind) => (typeof kind === 'string' && TOGETHER_KINDS.includes(kind) ? kind : null)
 
+// Side steps too (save-v2, 2026-12-10): the guest save card's context and what became of it, so a read can tell why it
+// converts or not (v2.17.15: shown 10 times, clicked 0, and nothing said whether guests closed it, ignored it or left).
+// save-card-shown, kind '<reason>-<screen>-<open>': the rule that showed it (SAVE_CARD_REASONS), phone or wide, and how
+// long the slate had been open (SAVE_CARD_OPEN). save-card-outcome, kind '<reason>-<outcome>-<screen>': later (Not now),
+// ignored (on screen SAVE_CARD_IGNORE_MS untouched; it folds into the small Save button), left (the page hidden or left
+// with the card up), reopened (the small Save button pressed), google, passkey or more (a button chosen). Dot-free (each
+// names the account's once-only mark): once per account per step and kind. Reported by the page (growth.saveCard),
+// guests only. No ids, no names, no slate content.
+export const SAVE_CARD_STEPS = Object.freeze(['save-card-shown', 'save-card-outcome'])
+export const SAVE_CARD_STEP_LABELS = Object.freeze({
+  'save-card-shown': 'Saw the save card (why, screen, time open)',
+  'save-card-outcome': 'What became of the save card',
+})
+export const SAVE_CARD_REASONS = Object.freeze(['kept', 'share', 'leave', 'edit', 'notes'])
+export const SAVE_CARD_SCREENS = Object.freeze(['phone', 'wide'])
+export const SAVE_CARD_OUTCOMES = Object.freeze(['later', 'ignored', 'left', 'reopened', 'google', 'passkey', 'more'])
+export const SAVE_CARD_OPEN = Object.freeze([['lt30s', 30], ['lt2m', 120], ['lt5m', 300], ['lt15m', 900], ['15m-plus', Infinity]])
+/** The kind of save-card-shown: '<reason>-<screen>-<open bucket>', or null for an unknown reason or screen, or no time. */
+export function saveCardShownKind(reason, screen, openedMs) {
+  if (!SAVE_CARD_REASONS.includes(reason) || !SAVE_CARD_SCREENS.includes(screen)) return null
+  const seconds = Number(openedMs) / 1000
+  if (!Number.isFinite(seconds) || seconds < 0) return null
+  return `${reason}-${screen}-${SAVE_CARD_OPEN.find(([, under]) => seconds < under)[0]}`
+}
+/** The kind of save-card-outcome: '<reason>-<outcome>-<screen>', or null for an unknown name. */
+export function saveCardOutcomeKind(reason, outcome, screen) {
+  return SAVE_CARD_REASONS.includes(reason) && SAVE_CARD_OUTCOMES.includes(outcome) && SAVE_CARD_SCREENS.includes(screen) ? `${reason}-${outcome}-${screen}` : null
+}
+/** A save-card step's kind as kept: one these functions make, else null. */
+export function readSaveCardKind(step, kind) {
+  if (typeof kind !== 'string') return null
+  const parts = kind.split('-')
+  if (step === 'save-card-shown') {
+    const [reason, screen, ...open] = parts
+    return SAVE_CARD_REASONS.includes(reason) && SAVE_CARD_SCREENS.includes(screen) && SAVE_CARD_OPEN.some(([name]) => name === open.join('-')) ? kind : null
+  }
+  if (step === 'save-card-outcome') return parts.length === 3 && saveCardOutcomeKind(...parts) === kind ? kind : null
+  return null
+}
+
 /** Every side step beside the funnel. */
 // And "How did you hear about Slatebox?" (growth tick 44, found-us.mjs): the choice, and which agent.
-export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS, ...ARCH_STEPS, ...LIVE_STEPS, ...LIVE_ENTRY_STEPS, ...COURSE_STEPS, ...HUMAN_STEPS, ...FOUND_US_STEPS, ...TEAMMATE_STEPS, ...LIBRARY_STEPS, ...TOGETHER_STEPS])
+export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS, ...ARCH_STEPS, ...LIVE_STEPS, ...LIVE_ENTRY_STEPS, ...COURSE_STEPS, ...HUMAN_STEPS, ...FOUND_US_STEPS, ...TEAMMATE_STEPS, ...LIBRARY_STEPS, ...TOGETHER_STEPS, ...SAVE_CARD_STEPS])
 export const PAID_LABELS = Object.freeze({
   business: 'Slatebox Business',
   pro: 'Slatebox Pro',

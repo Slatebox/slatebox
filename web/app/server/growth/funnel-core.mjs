@@ -37,7 +37,7 @@
 //   browser asked not to be tracked is never counted by the server either).
 import {
   AGENT_STEPS, ARCH_STEPS, COURSE_STEPS, readFirstChangeKind, LIBRARY_STEPS, libraryStepKind, LIVE_STEPS, LIVE_ENTRY_STEPS, liveEntryKind, courseStepKind, readLiveStartKind, CONVERSION_OFFER, MOMENT_OFFERS, PAID_KINDS, PAY_PLANS, PAY_STEPS, PROMPT_CONVERT_DAYS, PROMPT_MOMENTS, PROMPT_STEPS, SIDE_STEPS, STARTER_STEPS, STEPS, DIRECT, EXISTING, OTHER,
-  TEAMMATE_STEPS, TOGETHER_STEPS, teammateReasonKind, togetherKind, automatedFromHeaders, cleanLabel, dayOf, payKind, paySurface, pageConverts, privacySignalFromHeaders, probeFromHeaders, promptKind, promptStep, readPromptKind, stepSource, weekOf,
+  SAVE_CARD_STEPS, readSaveCardKind, TEAMMATE_STEPS, TOGETHER_STEPS, teammateReasonKind, togetherKind, automatedFromHeaders, cleanLabel, dayOf, payKind, paySurface, pageConverts, privacySignalFromHeaders, probeFromHeaders, promptKind, promptStep, readPromptKind, stepSource, weekOf,
 } from '../../imports/api/common/growth.mjs'
 import { FOUND_US_AGENTS, FOUND_US_CHOICES, FOUND_US_STEPS, foundUsStepKind } from '../../imports/api/common/found-us.mjs'
 
@@ -293,6 +293,13 @@ export function createGrowthFunnel({ events, days, people, signups = null, io, o
     // a library item opened or copied (growth tick 56): once per account per step and kind ('<screen>-<item kind>')
     if (LIBRARY_STEPS.includes(step)) {
       const label = libraryStepKind(kind)
+      if (!label || !(await markOnce(person, courseMark(step, label)))) return false
+      await bump({ step, kind: label, source: person.source, campaign: person.campaign, probe: person.probe === true })
+      return true
+    }
+    // the guest save card's context and outcome (save-v2): once per account per step and kind, a known kind only
+    if (SAVE_CARD_STEPS.includes(step)) {
+      const label = readSaveCardKind(step, kind)
       if (!label || !(await markOnce(person, courseMark(step, label)))) return false
       await bump({ step, kind: label, source: person.source, campaign: person.campaign, probe: person.probe === true })
       return true
