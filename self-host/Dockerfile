@@ -112,7 +112,10 @@ COPY --from=engine /out/ $APP_SOURCE_FOLDER/
 # and the context ignores them; this stops the build if either guard is bypassed.
 RUN found="$(find "$APP_SOURCE_FOLDER" -name 'settings*.json' -not -path '*/node_modules/*')" \
  && if [ -n "$found" ]; then echo "Settings files must not enter the image:" >&2; echo "$found" >&2; exit 1; fi
-RUN bash $SCRIPTS_FOLDER/build-app-npm-dependencies.sh
+# The lock decides every version: npm ci, with no fallback. (meteor-base's build-app-npm-dependencies.sh runs
+# `meteor npm ci || meteor npm install`, so a lock npm ci refused was quietly re-resolved to whatever was newest.)
+# npm ci fails when package.json and the lock disagree; the engine stage above keeps the lock as committed.
+RUN cd "$APP_SOURCE_FOLDER" && meteor npm ci --no-audit --no-fund
 # meteor build outgrew meteor-tool's default 4 GB V8 heap (OOM at 4,096 MB with public courses, 2026-12-04);
 # the build container has ~16 GB, so give the tool 8 GB.
 ENV TOOL_NODE_FLAGS="--max-old-space-size=8192"

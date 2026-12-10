@@ -98,6 +98,9 @@ test(`${SERVERS} servers start at once: one seeds while the others start; the ot
   }))
   const firsts = await Promise.all(servers.map((server) => server.first))
   assert.equal(firsts.filter(Boolean).length, 1, 'exactly one server seeds before it serves')
+  // the start-up log says why: one seeds, the rest find the lease held (not "another server is seeding" for all)
+  const whys = await Promise.all(servers.map((server) => server.why))
+  assert.deepEqual([whys.filter((why) => why === 'seeding').length, whys.filter((why) => why === 'held').length], [1, SERVERS - 1])
   const outs = await Promise.all(servers.map((server) => server.settled))
   assert.equal(most, 1, 'never two seeding at once')
   assert.equal(runs, 1, 'the others found the build seeded and skipped it')
@@ -117,6 +120,27 @@ test(`${SERVERS} servers start at once: one seeds while the others start; the ot
   assert.equal(attempts, 2, 'the first run failed, so a second server ran it; then the rest skipped')
   assert.equal(settled.filter((out) => out.ran).length, 2)
   assert.equal((await locks.findOne({ _id: 'library-seed' })).done.ok, true)
+
+  // a server started after the run is recorded: nothing to seed, and it says so at once
+  const late = seedOnce({ lease: createStartupLease({ locks, holder: 'pod-late' }), name: 'library-seed', build: 'sha-2', seed: flaky, retryMs: 2, sleep })
+  assert.deepEqual([await late.first, await late.why, (await late.settled).skipped], [false, 'seeded', 'seeded'])
+  assert.equal(attempts, 2)
+})
+
+test('the start-up log lines keep apart from what the ship\'s seed check fails on, and print the courses verdict it reads', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const source = await readFile(new URL('../web/app/server/startup.js', import.meta.url), 'utf8')
+  assert.ok(!source.includes('another server is seeding'), 'the old line said every server waited on a seeder')
+  // slatebox-seed-check.sh: any "[library] seed " line is a failure; info lines must not read like one
+  const infos = [...source.matchAll(/console\.log\((['`])(\[library\][^'`]*)\1/g)].map((m) => m[2])
+  assert.ok(infos.some((line) => line.startsWith('[library] seeding held by another server')))
+  assert.ok(infos.some((line) => line.startsWith('[library] seeding skipped')))
+  for (const line of infos) assert.doesNotMatch(line, /\[library\] seed /, line)
+  // its verdict parse: "[library] courses whole N/M"
+  const verdict = source.match(/console\.log\(`(\[library\] courses whole \$\{have\}\/\$\{want\})/)
+  assert.ok(verdict, 'startup.js prints the courses verdict')
+  const printed = verdict[1].replace('${have}', '18').replace('${want}', '19') + ' ["builtin-course-x"]'
+  assert.deepEqual(printed.match(/\[library\] courses whole ([0-9]+)\/([0-9]+)/).slice(1), ['18', '19'])
 })
 
 // ---- seeders side by side, without the lease -------------------------------------------------------------------------
@@ -236,6 +260,23 @@ test('a course record broken the way PROD was (slate gone, or another share id) 
   assert.deepEqual(w.eventErrors, [], 'remade slates take their event rows over from the removed ones')
   const again = await seed()
   assert.deepEqual([again.repaired.length, again.unchanged.length], [0, COURSES.length], 'a whole record is left alone')
+  assert.deepEqual(again.whole, { have: COURSES.length, want: COURSES.length, broken: [] })
+})
+
+test('the courses verdict: every seeded course read back whole, and a record the repair cannot see is counted broken', async () => {
+  const w = courseWorld({ race: false })
+  const { seed } = w.server('one')
+  const first = await seed()
+  assert.deepEqual(first.whole, { have: COURSES.length, want: COURSES.length, broken: [] }, 'just published: whole')
+  // a published version with no compiled record (the repair needs one to rebuild): left as it is, and reported
+  const [lost] = COURSES.map((entry) => COURSE_PACK_PREFIX + entry.slug)
+  delete w.shared.versions.docs.find((row) => row.itemId === lost).compiled
+  const report = await seed()
+  assert.deepEqual(report.repaired, [])
+  assert.deepEqual(report.whole, { have: COURSES.length - 1, want: COURSES.length, broken: [lost] })
+  // without a publisher (a seed that publishes no slates) there is no verdict
+  const plain = await seedCoursePack({ items: libraryCollection(), versions: libraryCollection(), events: libraryCollection(), secrets: libraryCollection(), newId: () => 'x' + Math.random(), courses: COURSES })
+  assert.equal(plain.whole, undefined)
 })
 
 // ---- slate events ------------------------------------------------------------------------------------------------------
