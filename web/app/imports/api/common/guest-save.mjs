@@ -93,6 +93,10 @@ export const leavingByTop = ({ related = null, clientY = 1 } = {}) => related ==
 export const LEAVE_FRESH_MS = 3000
 // counted in the growth funnel as its own moment (growth.mjs PROMPT_MOMENTS)
 export const SAVE_ON_LEAVE_MOMENT = 'save-on-leave'
+// the slates the leaving rule asked on, in this browser (localStorage): once per slate, not once per page load, so a
+// guest back in a new tab on a slate they were already asked about as they left is not asked as they leave again
+export const LEAVE_ASKED_PREFIX = 'slatebox:guest-save-leave:'
+export const leaveAskedKey = (shareId) => LEAVE_ASKED_PREFIX + shareId
 
 // Phones ask too, on the two rules where the guest made the slate theirs (growth-dirs, 2026-12-06). Phones can create
 // and edit slates since 2026-12-03, but the nudge still skipped every phone. Prod, 3 days to 2026-12-06: 15 guest slates,

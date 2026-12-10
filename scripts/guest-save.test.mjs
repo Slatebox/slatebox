@@ -11,7 +11,7 @@ import {
   SHARE_ATTEMPT_EVENT, TYPING_QUIET_MS, editTally, pendingSave, quietNow, readPendingSave, sessionShowing,
   GUEST_AGENT_REASON, NUDGE_COPY, NUDGE_NOTES, SAVE_TO_ASK_MESSAGE, isGuestRefusal, nudgeDue, nudgeSeenKey, opensFilled,
   savedSince, slateNoteCount,
-  LEAVE_FRESH_MS, LEAVE_LOOKED_MS, SAVE_CARD_ARM_MS, SAVE_CARD_IGNORE_MS, SAVE_ON_LEAVE_MOMENT, TITLE_MAX, cardSlateName, leaveCounts, leavingByTop, saveCardWords,
+  LEAVE_FRESH_MS, LEAVE_LOOKED_MS, leaveAskedKey, SAVE_CARD_ARM_MS, SAVE_CARD_IGNORE_MS, SAVE_ON_LEAVE_MOMENT, TITLE_MAX, cardSlateName, leaveCounts, leavingByTop, saveCardWords,
 } from '../web/app/imports/api/common/guest-save.mjs'
 import { COPY, OWN_KEY_COPY, route } from '../web/app/server/metering/policy.mjs'
 import { draftingRefusal } from '../web/app/imports/api/common/native-canvas-conversation.mjs'
@@ -144,13 +144,18 @@ test('the nudge as the guest leaves: something to keep, a wide screen, once per 
   }
 })
 
-test('the nudge component: leaving by the top, with something to keep, once per slate on the page', () => {
+test('the nudge component: leaving by the top, with something to keep, once per slate in this browser', () => {
   const nudge = read('web/app/imports/ui/components/GuestSaveNudge.jsx')
   assert.match(nudge, /document\.addEventListener\('mouseout', onOut\)/)
   assert.match(nudge, /leavingByTop\(\{ related: event\.relatedTarget, clientY: event\.clientY \}\)/)
-  assert.match(nudge, /!leaveAsked\.current\.has\(shareId\) && leftNow\.current\.shareId === shareId &&\n\s*leftNow\.current\.at > lastShown\.current && now - leftNow\.current\.at < LEAVE_FRESH_MS && leaveCounts\(\{/)
+  assert.match(nudge, /!read\(leaveAskedKey\(shareId\)\) && leftNow\.current\.shareId === shareId &&\n\s*leftNow\.current\.at > lastShown\.current && now - leftNow\.current\.at < LEAVE_FRESH_MS && leaveCounts\(\{/)
   assert.match(nudge, /filled: opensFilled\(\{ firstRun: slate\.firstRun, board: Boolean\(slate\.creativeKind\), openNotes \}\)/)
-  assert.match(nudge, /if \(reason === 'leave'\) leaveAsked\.current\.add\(shareId\)/)
+  assert.match(nudge, /if \(reason === 'leave'\) write\(leaveAskedKey\(shareId\), today\(\)\)/)
+  // kept in the browser, not only on the page: a reload or a new tab does not ask as they leave the same slate again
+  assert.doesNotMatch(nudge, /leaveAsked\.current/)
+  assert.equal(leaveAskedKey('abc'), 'slatebox:guest-save-leave:abc')
+  // unarmed before the card is painted (a layout effect), so no first frame takes a press
+  assert.match(nudge, /useLayoutEffect\(\(\) => \{\n\s*if \(!card\) return undefined\n\s*setArmed\(false\)/)
   // the old ~3 minute timer is gone
   assert.doesNotMatch(nudge, /NUDGE_FIRST_RUN_MS|openedMs >= /)
 })

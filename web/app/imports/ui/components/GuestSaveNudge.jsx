@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { useLocation } from '../router'
@@ -23,7 +23,7 @@ import usePhoneView from '../common/usePhoneView'
 import {
   AGENT_KEPT_EVENT, EDIT_PAUSE_MS, GUEST_EDIT_EVENT, NUDGE_COPY, NUDGE_SESSION_KEY, ONE_CLICK_COPY,
   SAVE_CARD_ARM_MS, SAVE_CARD_IGNORE_MS, SAVE_PENDING_KEY, SHARE_ATTEMPT_EVENT, TYPING_QUIET_MS, agentKeptKey, cardSlateName,
-  LEAVE_FRESH_MS, editCounts, editTally, isPersonEdit, leaveCounts, leavingByTop, nudgeMoment, nudgeReason, nudgeSeenKey, opensFilled,
+  LEAVE_FRESH_MS, editCounts, leaveAskedKey, editTally, isPersonEdit, leaveCounts, leavingByTop, nudgeMoment, nudgeReason, nudgeSeenKey, opensFilled,
   pendingSave, quietNow, readPendingSave, saveCardWords, sessionShowing, slateNoteCount,
 } from '../../api/common/guest-save.mjs'
 
@@ -141,8 +141,6 @@ export default function GuestSaveNudge() {
   const keptNow = useRef({ shareId: null, at: 0 })
   const sharedNow = useRef({ shareId: null, at: 0 })
   const leftNow = useRef({ shareId: null, at: 0 })
-  // slates the leaving rule asked on this page: once each
-  const leaveAsked = useRef(new Set())
   const lastShown = useRef(0)
   // the guest's hands: a press held (a drag, a resize) and the last key pressed (quietNow)
   const hands = useRef({ pressed: false, lastKeyAt: 0 })
@@ -247,7 +245,7 @@ export default function GuestSaveNudge() {
   const openedMs = thisSlate ? now - opened.current.at : 0
   const openNotes = thisSlate ? opened.current.notes : notes
   // leaving (the pointer out by the top) since the card last showed, once per slate, with something to keep
-  const leaving = loaded && guest && thisSlate && !leaveAsked.current.has(shareId) && leftNow.current.shareId === shareId &&
+  const leaving = loaded && guest && thisSlate && !read(leaveAskedKey(shareId)) && leftNow.current.shareId === shareId &&
     leftNow.current.at > lastShown.current && now - leftNow.current.at < LEAVE_FRESH_MS && leaveCounts({
       edits: edits.current.shareId === shareId ? edits.current.count : 0,
       kept: keptHere,
@@ -287,7 +285,7 @@ export default function GuestSaveNudge() {
     write(nudgeSeenKey(shareId), today())
     session.write(NUDGE_SESSION_KEY, String((Number(session.read(NUDGE_SESSION_KEY)) || 0) + 1))
     lastShown.current = Date.now()
-    if (reason === 'leave') leaveAsked.current.add(shareId)
+    if (reason === 'leave') write(leaveAskedKey(shareId), today())
     const counted = nudgeMoment(reason)
     const shownFor = shareId
     const openFor = Date.now() - opened.current.at
@@ -307,7 +305,8 @@ export default function GuestSaveNudge() {
   }, [reason])
 
   // Armed a moment after it appears; folded once it has been on screen SAVE_CARD_IGNORE_MS untouched (ignored).
-  useEffect(() => {
+  // (a layout effect: unarmed before the card is painted, never left armed from the card before it)
+  useLayoutEffect(() => {
     if (!card) return undefined
     setArmed(false)
     const arm = setTimeout(() => setArmed(true), SAVE_CARD_ARM_MS)
