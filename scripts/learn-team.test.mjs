@@ -3,11 +3,14 @@
 // certificate as compliance evidence. Team owners and admins only. Over the MIT learn world (learn-test-world.mjs).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createTeamLearning, cleanRules } from '../enterprise/server/learn/service.mjs'
-import { teamLearningActions } from '../enterprise/server/learn/actions.mjs'
-import { addEvidenceSource, evidenceBundleFor, registerEvidenceBundles } from '../web/app/server/evidence/bundles.mjs'
-import { DAY, world } from './learn-test-world.mjs'
-import { courseRows, peopleRows, teamReportCsv, teamReportFileName } from '../enterprise/common/learn-report.mjs'
+// enterprise/ reads the app's modules by Meteor's root paths ('/server/...'): load the resolver test:enterprise uses
+// first, so the file passes run on its own (node --test scripts/learn-*.test.mjs) as well as inside that group.
+await import('./enterprise-resolve.mjs')
+const { createTeamLearning, cleanRules } = await import('../enterprise/server/learn/service.mjs')
+const { teamLearningActions } = await import('../enterprise/server/learn/actions.mjs')
+const { addEvidenceSource, evidenceBundleFor, registerEvidenceBundles } = await import('../web/app/server/evidence/bundles.mjs')
+const { DAY, world } = await import('./learn-test-world.mjs')
+const { courseRows, peopleRows, teamReportCsv, teamReportFileName } = await import('../enterprise/common/learn-report.mjs')
 
 async function team(extra = {}) {
   const t = await world()
