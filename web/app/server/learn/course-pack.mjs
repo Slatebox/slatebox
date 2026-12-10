@@ -262,7 +262,10 @@ export const compiledRecord = (compiled, published) => ({
 
 /**
  * Seed or refresh the library's courses. → { created, updated, unchanged, unpublished, skipped } (ids) and failed
- * ([{ id, message }]: a course that could not be refreshed this time, left as it was).
+ * ([{ id, message }]: a course that could not be refreshed this time, left as it was). With a publisher it also gives
+ * whole: { have, want, broken } — of the `want` courses this seed is responsible for (not the skipped ones), `have`
+ * end with a published record whose slates and tour resolve (publisher.problemsOf); broken lists the others' ids.
+ * server/startup.js prints it as "[library] courses whole have/want", which the ship's seed check reads.
  * deps: items, versions, events, secrets (collections), newId, now (ms), courses (defaults to LIBRARY_COURSES),
  * publisher (course-publish.mjs createCoursePublisher: a compiled course's version is published as real slates; without
  * one, versions name no slates).
@@ -271,6 +274,8 @@ export async function seedCoursePack({ items, versions, events, secrets, newId, 
   const report = { created: [], updated: [], unchanged: [], unpublished: [], skipped: [], failed: [], repaired: [] }
   const at = () => new Date(now())
   const ids = new Set()
+  // courses whose published record was just checked whole (the repair check below): the verdict need not read them again
+  const checkedWhole = new Set()
   for (const [index, entry] of courses.entries()) {
     const _id = COURSE_PACK_PREFIX + entry.slug
     ids.add(_id)
@@ -303,6 +308,7 @@ export async function seedCoursePack({ items, versions, events, secrets, newId, 
       // published again, the same version: its slates, sharing, answers and tour made afresh, and the record rewritten.
       if (publisher && compiled && current?.compiled && current.contentHash === hash && existing.publishedVersion === current.n) {
         const problems = await publisher.problemsOf(current.compiled)
+        if (!problems.length) checkedWhole.add(_id)
         if (problems.length) {
           const recorded = Object.values(current.compiled.slates || {}).map((ref) => ref.slateId)
           const ours = compiled.slates.map((slate) => courseSlateId(_id, current.n, slate.key))
@@ -363,7 +369,28 @@ export async function seedCoursePack({ items, versions, events, secrets, newId, 
     await events.insertOne({ _id: newId(), itemId: item._id, at: at(), actor: SYSTEM, type: 'unpublished', message: 'No longer part of Slatebox.' })
     report.unpublished.push(item._id)
   }
+  if (publisher) report.whole = await wholeCourses({ items, versions, publisher, ids: [...ids].filter((id) => !report.skipped.includes(id)), checkedWhole })
   return report
+}
+
+/**
+ * The verdict after a seed: each course's published record read back (its slates stored on the share ids it names, its
+ * tour on the root). A course with no published compiled record, or one that cannot be read, is broken; one that
+ * failed to refresh is judged by the record it was left with ("courses not refreshed" reports the failure). → { have, want, broken }
+ */
+async function wholeCourses({ items, versions, publisher, ids, checkedWhole }) {
+  const broken = []
+  for (const _id of ids) {
+    if (checkedWhole.has(_id)) continue
+    try {
+      const item = await items.findOne({ _id })
+      const version = item?.publishedVersion ? await versions.findOne({ itemId: _id, n: item.publishedVersion }) : null
+      if (item?.status !== 'published' || (await publisher.problemsOf(version?.compiled)).length) broken.push(_id)
+    } catch {
+      broken.push(_id)
+    }
+  }
+  return { have: ids.length - broken.length, want: ids.length, broken }
 }
 
 /** What Preview tells about a course: its record and path, nothing made. */
