@@ -182,4 +182,12 @@ const INFOGRAPHIC_FACTS = [
   { uiAction: 'Re-lay out from facts', where: 'Facts and sources > Re-lay out from facts', actionId: 'infographics.relayout', askIntent: 'infographic.relayout', card: 'infographic-relayout', mcpTool: 'relayout_infographic' },
 ]
 
-export const ROWS = Object.freeze([...SLATE_MENU, ...PRESENT_MENU, ...TOOLBAR, ...PLACE_ENTRIES, ...GALLERY_CARDS, ...INTEGRATIONS, ...COURSES, ...INFOGRAPHIC_FACTS].map((row) => Object.freeze(row)))
+// Team from a shared slate (2026-12-10): the owner's worked-together card on the canvas, when a second person is live,
+// by words in Ask Slatebox (chat-intents/team.mjs: the same card) and by an outside agent (team_from_slate, exec
+// team.fromSlate, POST /api/v1/slates/{shareId}/team: the same action, preview then confirm).
+const TEAM_FROM_SLATE = [
+  { uiAction: 'Add the people on a slate to my team', where: 'Worked-together card > Add to my team', actionId: 'team.fromSlate', askIntent: 'team.fromSlate', card: 'together-team', mcpTool: 'team_from_slate' },
+  { uiAction: 'Start a project with a shared slate', where: 'Worked-together card > Start a project with this slate', actionId: 'team.fromSlate', askIntent: 'team.project', card: 'together-team', mcpTool: 'team_from_slate' },
+]
+
+export const ROWS = Object.freeze([...SLATE_MENU, ...PRESENT_MENU, ...TOOLBAR, ...PLACE_ENTRIES, ...GALLERY_CARDS, ...INTEGRATIONS, ...COURSES, ...INFOGRAPHIC_FACTS, ...TEAM_FROM_SLATE].map((row) => Object.freeze(row)))

@@ -89,7 +89,8 @@ test('the card registry maps each kind to its component', () => {
   // Restated (My courses, 2026-12-05): the My courses card ("show my courses", "continue my course"; scripts/my-courses.test.mjs).
   // Restated (free Pro for teachers, 2026-12-05): the Free for teachers card (chat-intents/education.mjs).
   // Restated (show my classes, 2026-12-06): the Classes card (chat-intents/classes.mjs; scripts/classes-intent.test.mjs).
-  assert.deepEqual(Object.keys(CHAT_CARDS).sort(), ['classes', 'connect', 'connected', 'course', 'disconnect', 'download', 'embed', 'invite', 'mermaid', 'my-courses', 'save-to', 'teach'])
+  // Restated (Team from a shared slate, 2026-12-10): the worked-together card (chat-intents/team.mjs; scripts/together-card-render.test.mjs).
+  assert.deepEqual(Object.keys(CHAT_CARDS).sort(), ['classes', 'connect', 'connected', 'course', 'disconnect', 'download', 'embed', 'invite', 'mermaid', 'my-courses', 'save-to', 'teach', 'together-team'])
 })
 
 test('the Classes card ("show my classes") lists the classes from classes.list and opens the Classes page; it changes nothing', async () => {

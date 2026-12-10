@@ -37389,6 +37389,7 @@
               "feedback.replied",
               "feedback.deleted",
               "feedback.centralChanged",
+              "telemetry.changed",
               "cloudConnect.paired",
               "cloudConnect.disconnected",
               "cloudConnect.removedByCloud",
@@ -37923,6 +37924,7 @@
               "feedback.replied",
               "feedback.deleted",
               "feedback.centralChanged",
+              "telemetry.changed",
               "cloudConnect.paired",
               "cloudConnect.disconnected",
               "cloudConnect.removedByCloud",
@@ -39856,6 +39858,188 @@
         "name": "move_slates",
         "title": "Move slates between folders",
         "description": "Move slates between the folders of one of the person's projects, all or none.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "team.fromSlate",
+      "title": "Team from a shared slate",
+      "description": "Add the people live on a slate now to its owner's team, and keep the slate in a project. Each person gets an invitation in the app and joins only when they accept; a guest accepts after signing up. team (default true): invite everyone live; a person with no team yet gets one named after them. project (default false): start a project named after the slate and move the slate in (a slate already in a project stays there). Only the slate's owner may; only people live on the slate now are listed or invited, never Slatebox staff. mode \"preview\" saves nothing and answers who would be invited and the team and project names, to show the person first; then call again in mode \"save\". 409 no_one_here when no one else is on the slate.",
+      "action": "team.fromSlate",
+      "toolset": "team",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": true,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "modes": [
+        "save",
+        "preview"
+      ],
+      "idempotency": "optional",
+      "scope": "slates:share",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/slates/{shareId}/team",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "team",
+          "project"
+        ],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "team": {
+            "type": "boolean",
+            "default": true,
+            "description": "Invite everyone live on the slate to the owner's team."
+          },
+          "project": {
+            "type": "boolean",
+            "default": false,
+            "description": "Start a project named after the slate and move the slate in."
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "save",
+              "preview"
+            ],
+            "default": "save",
+            "description": "save (the default) writes; preview returns what would change and saves nothing. The response says which happened."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "save",
+              "preview"
+            ]
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "People on the slate now, the owner included."
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "member",
+                    "guest"
+                  ],
+                  "description": "member: a saved account. guest: a guest, shown as \"Guest\"."
+                },
+                "name": {
+                  "type": "string",
+                  "description": "A member's name; \"Guest\" for a guest."
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "invited",
+                    "member",
+                    "no-account"
+                  ],
+                  "description": "After a save: invited (they join when they accept; a guest after signing up), member (already on the team) or no-account (a visitor with no account: ask them to sign up)."
+                }
+              },
+              "required": [
+                "kind",
+                "name"
+              ]
+            }
+          },
+          "team": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "make": {
+                "type": "boolean"
+              },
+              "made": {
+                "type": "boolean"
+              },
+              "canInvite": {
+                "type": "boolean"
+              }
+            }
+          },
+          "project": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "projectId": {
+                "type": "string"
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "made": {
+                "type": "boolean"
+              },
+              "inProject": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "required": [
+          "shareId",
+          "mode",
+          "people"
+        ]
+      },
+      "tool": {
+        "name": "team_from_slate",
+        "title": "Add the people on a slate to your team",
+        "description": "Invite everyone live on one of the person's slates to their team (they join when they accept), and optionally start a project with the slate. Preview first (mode \"preview\"), then save.",
         "annotations": {
           "readOnlyHint": false,
           "destructiveHint": false,

@@ -15588,6 +15588,65 @@
       "kind": "write"
     },
     {
+      "name": "team_from_slate",
+      "title": "Add the people on a slate to your team",
+      "description": "Invite everyone live on one of the person's slates to their team (they join when they accept), and optionally start a project with the slate. Preview first (mode \"preview\"), then save.\n\nTeam from a shared slate. Add the people live on a slate now to its owner's team, and keep the slate in a project. Each person gets an invitation in the app and joins only when they accept; a guest accepts after signing up. team (default true): invite everyone live; a person with no team yet gets one named after them. project (default false): start a project named after the slate and move the slate in (a slate already in a project stays there). Only the slate's owner may; only people live on the slate now are listed or invited, never Slatebox staff. mode \"preview\" saves nothing and answers who would be invited and the team and project names, to show the person first; then call again in mode \"save\". 409 no_one_here when no one else is on the slate.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "team": {
+            "type": "boolean",
+            "default": true,
+            "description": "Invite everyone live on the slate to the owner's team."
+          },
+          "project": {
+            "type": "boolean",
+            "default": false,
+            "description": "Start a project named after the slate and move the slate in."
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "save",
+              "preview"
+            ],
+            "default": "save",
+            "description": "save (the default) writes; preview returns what would change and saves nothing. The response says which happened."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Add the people on a slate to your team",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "team.fromSlate",
+      "kind": "write"
+    },
+    {
       "name": "confirm_team_import",
       "title": "Make an imported team live",
       "description": "For an administrator of this server: make a pending imported team live, and optionally email its people to claim their accounts. The person agrees first.\n\nConfirm import. For an administrator of this server: makes a pending import's team live. Its slates and presentations get back the visibility they had (public, unlisted or private). With invite true, each person whose address the source had verified, and no account here uses in any letter case, gets an email to claim their placeholder; the answer lists addresses that already have an account (they must agree to move) and addresses the source had not verified (teamImports.invite invites each once its address is checked). Board rules stay switched off until a team admin reviews them.",
